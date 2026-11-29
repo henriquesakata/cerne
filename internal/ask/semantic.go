@@ -28,7 +28,13 @@ func semanticHits(dbPath, query string, opts RetrieveOptions) (hits []index.Vect
 		warn("cerne ask: semantic search unavailable (%s); keyword only", strings.Join(strings.Fields(err.Error()), " "))
 		return nil, false
 	}
+	// One deadline bounds the question's embedding and the cache completion.
 	ctx := context.Background()
+	if opts.Budget > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, opts.Budget)
+		defer cancel()
+	}
 	qv, err := opts.Embed(ctx, []string{query})
 	if err == nil && len(qv) != 1 {
 		err = fmt.Errorf("the embedder returned %d vectors for one text", len(qv))
@@ -36,7 +42,7 @@ func semanticHits(dbPath, query string, opts RetrieveOptions) (hits []index.Vect
 	if err != nil {
 		return unavailable(err)
 	}
-	done, missing, err := index.EnsureVectors(ctx, dbPath, opts.VecPath, opts.Model, opts.Embed, opts.Budget)
+	done, missing, err := index.EnsureVectors(ctx, dbPath, opts.VecPath, opts.Model, opts.Embed, 0)
 	if err != nil {
 		return unavailable(err)
 	}

@@ -187,3 +187,25 @@ func TestSemanticKeepsVigencyAfterFusion(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 }
+
+// Review round 1: a stalled embedder is bounded by the budget for the question too.
+func TestSemanticStalledQueryEmbedFallsBackWithinBudget(t *testing.T) {
+	repoDir, dbPath := seed(t)
+	var warn bytes.Buffer
+	o := semOpts(dbPath, &warn)
+	o.Budget = 100 * time.Millisecond
+	o.Embed = func(ctx context.Context, _ []string) ([][]float32, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	start := time.Now()
+	if _, err := RetrieveWith(repoDir, dbPath, "boletos", false, 10, o); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("took %v with a 100ms budget", time.Since(start))
+	}
+	if strings.Count(warn.String(), "\n") != 1 || !strings.HasPrefix(warn.String(), "cerne ask: semantic search unavailable (") {
+		t.Fatalf("warning = %q", warn.String())
+	}
+}
