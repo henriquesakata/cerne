@@ -19,7 +19,7 @@ func cursorMCPResult(t *testing.T, rs []Result) Result {
 	return Result{}
 }
 
-// F-0512 crit. 3: the install declares the read-only cerne server in
+// F-0512 crit. 3: the install declares the cerne server in
 // .cursor/mcp.json, keeps the user's other servers and keys, and a second run
 // changes nothing.
 func TestInstallCursorMCP(t *testing.T) {
