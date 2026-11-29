@@ -99,6 +99,7 @@ describe('FirstStepsBlock', () => {
 
 // Knowledge project (F-0529, critério 3): note and reference steps and the fixed
 // ask line, in both UI languages, never the feature texts.
+// E-0007 crit. 1
 // F-0529 crit. 3
 describe('FirstStepsBlock in a knowledge project', () => {
   afterEach(() => localStorage.removeItem('cerne-lang'))

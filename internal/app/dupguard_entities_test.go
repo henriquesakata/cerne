@@ -53,7 +53,7 @@ func TestCreateNoteRefusesSimilarLive(t *testing.T) {
 		t.Fatalf("err = %v, want ErrSimilarExists", err)
 	}
 	// F-0530: the way out teaches the correction an MCP client can also make.
-	for _, want := range []string{first.ID, "see it with 'cerne show " + first.ID + "'", "to correct it, supersede it with the new content: cerne note supersede " + first.ID + ` --reason "…" (new body on stdin)`, "proceed with --force if this is a distinct note"} {
+	for _, want := range []string{first.ID, "see it with 'cerne show " + first.ID + "'", "to correct it, supersede it with the new content: 'cerne note supersede " + first.ID + ` --reason "…"' (new body on stdin)`, "proceed with --force if this is a distinct note"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("message %q lacks %q", err.Error(), want)
 		}
