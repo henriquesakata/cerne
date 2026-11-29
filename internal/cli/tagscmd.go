@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
@@ -52,7 +53,8 @@ func runTags(cmd *cobra.Command, dir string, asJSON bool) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
 			Components map[string]map[string]int `json:"components"`
-		}{use})
+			Facets     []string                  `json:"facets"`
+		}{use, domain.ValidFacets})
 	}
 	if len(use) == 0 {
 		fmt.Fprintln(w, "No components in use. Tag with --component on new/retag; pick short, shared subsystem names.")
