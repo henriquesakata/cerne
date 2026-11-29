@@ -3,12 +3,14 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/mcp"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -102,8 +104,50 @@ func jsonExec(projDir string) mcp.Exec {
 		}
 		root.SetArgs(args)
 		if err := root.Execute(); err != nil {
-			return nil, err
+			return nil, mcpRefusal(err)
 		}
 		return out.Bytes(), nil
 	}
+}
+
+// mcpRefused is a CLI refusal reworded for an MCP client; it still matches the
+// refusal it replaces by errors.Is.
+type mcpRefused struct {
+	msg string
+	err error
+}
+
+func (e *mcpRefused) Error() string { return e.msg }
+func (e *mcpRefused) Unwrap() error { return e.err }
+
+// mcpRefusal rewrites the two refusals that end in --force or in a command the
+// MCP client lacks (F-0537): it has neither --force (F-0530) nor a reference
+// retire tool, so the message names the step it can take. The CLI keeps its
+// own text. Any other error comes back as it is.
+func mcpRefusal(err error) error {
+	var sim *app.SimilarExistsError
+	var near *app.NearComponentError
+	switch {
+	case errors.As(err, &sim) && len(sim.Live) > 0:
+		var b strings.Builder
+		b.WriteString(app.ErrSimilarExists.Error() + ":\n")
+		for _, m := range sim.Live {
+			fmt.Fprintf(&b, "  %s  [%s]  %s\n", m.ID, m.State, m.Title)
+		}
+		id := sim.Live[0].ID
+		fmt.Fprintf(&b, "it is already recorded: read it with the show tool (id %s)", id)
+		if strings.HasPrefix(id, "N-") {
+			fmt.Fprintf(&b, "; to correct it, call note_supersede with id %s and the new body", id)
+		}
+		b.WriteString("\nan MCP client cannot pass --force: if this is a distinct one, ask a human to register it from the CLI")
+		return &mcpRefused{b.String(), err}
+	case errors.As(err, &near):
+		msg := fmt.Sprintf("component %q is close to the existing %q — use %q", near.Component, near.Near, near.Near)
+		if near.BothNew {
+			msg = fmt.Sprintf("component %q is close to %q, also new in this call — keep one", near.Component, near.Near)
+		}
+		msg += "\nan MCP client cannot pass --force: if it is a different thing, ask a human to add it from the CLI"
+		return &mcpRefused{msg, err}
+	}
+	return err
 }
