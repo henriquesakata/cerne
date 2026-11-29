@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/index"
 )
@@ -28,7 +29,10 @@ func semanticHits(dbPath, query string, opts RetrieveOptions) (hits []index.Vect
 		warn("cerne ask: semantic search unavailable (%s); keyword only", strings.Join(strings.Fields(err.Error()), " "))
 		return nil, false
 	}
-	// One deadline bounds the question's embedding and the cache completion.
+	// The budget bounds the question's embedding (a stalled Ollama means
+	// keyword only) and what is left of it the cache completion, which never
+	// cancels a batch already sent.
+	start := time.Now()
 	ctx := context.Background()
 	if opts.Budget > 0 {
 		var cancel context.CancelFunc
@@ -42,7 +46,11 @@ func semanticHits(dbPath, query string, opts RetrieveOptions) (hits []index.Vect
 	if err != nil {
 		return unavailable(err)
 	}
-	done, missing, err := index.EnsureVectors(ctx, dbPath, opts.VecPath, opts.Model, opts.Embed, 0)
+	rest := time.Duration(0)
+	if opts.Budget > 0 {
+		rest = max(opts.Budget-time.Since(start), time.Nanosecond)
+	}
+	done, missing, err := index.EnsureVectors(context.Background(), dbPath, opts.VecPath, opts.Model, opts.Embed, rest)
 	if err != nil {
 		return unavailable(err)
 	}

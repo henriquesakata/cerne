@@ -68,8 +68,8 @@ func unitTexts(dbPath string) (texts []string, err error) {
 }
 
 // EnsureVectors embeds, into the cache at vecPath, the passages of the index at
-// dbPath that have no vector for model yet, in batches of 32 until budget runs
-// out (0 = no limit). done is how many passages have a vector afterwards,
+// dbPath that have no vector for model yet, in batches of at most 32 until the
+// budget runs out (0 = no limit); the budget never cancels a batch in flight. done is how many passages have a vector afterwards,
 // missing how many still lack one; a spent budget is not an error.
 func EnsureVectors(ctx context.Context, dbPath, vecPath, model string, embed EmbedFunc, budget time.Duration) (done, missing int, err error) {
 	texts, err := unitTexts(dbPath)
@@ -109,17 +109,25 @@ func EnsureVectors(ctx context.Context, dbPath, vecPath, model string, embed Emb
 		}
 	}
 	total := len(texts)
-	if budget > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, budget)
-		defer cancel()
+	// The budget only decides whether to START a batch: one already sent is
+	// bounded by the embedder's own timeout, so a slow machine still stores
+	// something on every call. The first batch is one unit; each next one is
+	// sized to fit what is left at the speed seen so far.
+	start := time.Now()
+	size := 1
+	if budget <= 0 {
+		size = embedBatch
 	}
 	for len(todo) > 0 && ctx.Err() == nil {
-		batch := todo[:min(embedBatch, len(todo))]
+		if budget > 0 && size == 0 {
+			break
+		}
+		batch := todo[:min(size, len(todo))]
+		t0 := time.Now()
 		vecs, err := embed(ctx, batch)
 		if err != nil {
 			if ctx.Err() != nil {
-				break // the budget ended mid-call: progress, not failure
+				break // the caller gave up: progress, not failure
 			}
 			return 0, 0, err
 		}
@@ -130,6 +138,18 @@ func EnsureVectors(ctx context.Context, dbPath, vecPath, model string, embed Emb
 			return 0, 0, err
 		}
 		todo = todo[len(batch):]
+		if budget > 0 {
+			perUnit := time.Since(t0).Seconds() / float64(len(batch))
+			left := (budget - time.Since(start)).Seconds()
+			switch {
+			case left <= 0:
+				size = 0 // spent: start nothing more
+			case perUnit <= 0:
+				size = embedBatch
+			default:
+				size = max(1, min(embedBatch, int(left/perUnit)))
+			}
+		}
 	}
 	// Units sharing a text share a vector, so count by unit, not by key.
 	missingUnits := 0

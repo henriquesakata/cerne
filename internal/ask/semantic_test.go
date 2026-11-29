@@ -158,13 +158,13 @@ func TestSemanticBudgetSpentReportsProgress(t *testing.T) {
 		if len(texts) == 1 && texts[0] == "vector search" {
 			return fakeEmbed(ctx, texts)
 		}
-		<-ctx.Done()
-		return nil, ctx.Err()
+		time.Sleep(40 * time.Millisecond * time.Duration(len(texts))) // a slow machine
+		return fakeEmbed(ctx, texts)
 	}
 	if _, err := RetrieveWith(repoDir, dbPath, "vector search", false, 10, o); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(warn.String(), "cerne ask: semantic: 0 of ") || !strings.HasSuffix(warn.String(), " passages embedded; the rest on the next ask\n") {
+	if !strings.HasPrefix(warn.String(), "cerne ask: semantic: ") || strings.HasPrefix(warn.String(), "cerne ask: semantic: 0 of ") || !strings.HasSuffix(warn.String(), " passages embedded; the rest on the next ask\n") {
 		t.Fatalf("warning = %q", warn.String())
 	}
 }

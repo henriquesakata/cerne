@@ -2,6 +2,7 @@ package index
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,15 +104,65 @@ func TestVectorsSurviveRebuildAndStayOutOfRepo(t *testing.T) {
 	}
 }
 
-func TestEnsureVectorsHonorsBudget(t *testing.T) {
-	_, db, vec := vectorFixture(t)
-	slow := func(ctx context.Context, texts []string) ([][]float32, error) {
-		<-ctx.Done()
-		return nil, ctx.Err()
+// sleepy is an embedder that costs perText per text, the way a slow machine does.
+func sleepy(perText time.Duration, maxBatch *int) EmbedFunc {
+	return func(ctx context.Context, texts []string) ([][]float32, error) {
+		*maxBatch = max(*maxBatch, len(texts))
+		select {
+		case <-time.After(perText * time.Duration(len(texts))):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
 	}
-	done, missing, err := EnsureVectors(context.Background(), db, vec, "m1", slow, 50*time.Millisecond)
-	if err != nil || done != 0 || missing == 0 {
-		t.Fatalf("done=%d missing=%d err=%v; a spent budget is progress, not an error", done, missing, err)
+}
+
+// Review round 3: on slow hardware every call still stores a unit, and repeated
+// calls finish the job; no call sends more than 32 texts.
+func TestEnsureVectorsProgressesWithASmallBudget(t *testing.T) {
+	repoDir := seedBackend(t)
+	for i := range 20 {
+		saveNoteBody(t, repoDir, fmt.Sprintf("N-01%02d", i), "n", fmt.Sprintf("unit number %d", i))
+	}
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := Rebuild(repoDir, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	vec := filepath.Join(filepath.Dir(db), "vectors.db")
+	var maxBatch int
+	embed := sleepy(40*time.Millisecond, &maxBatch)
+	done, missing, err := EnsureVectors(context.Background(), db, vec, "m1", embed, 150*time.Millisecond)
+	if err != nil || done == 0 || missing == 0 {
+		t.Fatalf("first call: done=%d missing=%d err=%v; want progress, not the end", done, missing, err)
+	}
+	for range 40 {
+		if missing == 0 {
+			break
+		}
+		if _, missing, err = EnsureVectors(context.Background(), db, vec, "m1", embed, 150*time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if missing != 0 {
+		t.Fatalf("still missing %d after repeated calls", missing)
+	}
+	if maxBatch > 32 {
+		t.Fatalf("a call sent %d texts", maxBatch)
+	}
+}
+
+// Review round 3: the budget decides whether to start a batch; it never
+// cancels one already sent.
+func TestEnsureVectorsBudgetDoesNotCancelInFlightBatch(t *testing.T) {
+	_, db, vec := vectorFixture(t)
+	var maxBatch int
+	done, _, err := EnsureVectors(context.Background(), db, vec, "m1", sleepy(200*time.Millisecond, &maxBatch), 50*time.Millisecond)
+	if err != nil || done == 0 {
+		t.Fatalf("done=%d err=%v; the in-flight batch must be stored", done, err)
 	}
 }
 
