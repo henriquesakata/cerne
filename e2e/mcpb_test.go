@@ -198,7 +198,7 @@ func TestMCPB_ManifestLaunch(t *testing.T) {
 func TestMCPB_ToolsMatchServer(t *testing.T) {
 	ctx := context.Background()
 	st, ct := sdk.NewInMemoryTransports()
-	noop := func([]string) ([]byte, error) { return []byte("{}"), nil }
+	noop := func([]string, string) ([]byte, error) { return []byte("{}"), nil }
 	if _, err := mcp.NewServer("test", noop).Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}

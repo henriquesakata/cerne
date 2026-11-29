@@ -13,12 +13,17 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// fakeExec records every command line it is asked to run and answers with a
-// fixed JSON body, so the tool surface is tested without a cerne project.
-type fakeExec struct{ calls [][]string }
+// fakeExec records every command line it is asked to run, with its stdin, and
+// answers with a fixed JSON body, so the tool surface is tested without a cerne
+// project.
+type fakeExec struct {
+	calls  [][]string
+	stdins []string
+}
 
-func (f *fakeExec) run(args []string) ([]byte, error) {
+func (f *fakeExec) run(args []string, stdin string) ([]byte, error) {
 	f.calls = append(f.calls, args)
+	f.stdins = append(f.stdins, stdin)
 	return []byte("{\"ok\": true}\n"), nil
 }
 
@@ -79,7 +84,7 @@ func TestMCP_BriefRunsBriefJSON(t *testing.T) {
 }
 
 // TestMCP_ToolArgv: every tool maps its typed fields, and only those, onto the
-// matching command with --json.
+// matching command with --json, and a read tool hands the command no stdin.
 func TestMCP_ToolArgv(t *testing.T) {
 	cases := []struct {
 		tool string
@@ -106,6 +111,9 @@ func TestMCP_ToolArgv(t *testing.T) {
 		}
 		if len(fe.calls) != 1 || !reflect.DeepEqual(fe.calls[0], c.want) {
 			t.Errorf("%s %v: executor calls = %q, want [%q]", c.tool, c.args, fe.calls, c.want)
+		}
+		if len(fe.stdins) != 1 || fe.stdins[0] != "" {
+			t.Errorf("%s %v: stdin = %q, want none", c.tool, c.args, fe.stdins)
 		}
 	}
 }
@@ -203,7 +211,7 @@ func TestMCP_HungCallTimesOutThenBusy(t *testing.T) {
 	t.Cleanup(func() { callTimeout = old })
 	release := make(chan struct{})
 	var n atomic.Int32
-	cs := connect(t, func([]string) ([]byte, error) {
+	cs := connect(t, func([]string, string) ([]byte, error) {
 		if n.Add(1) == 1 {
 			<-release
 		}
@@ -240,7 +248,7 @@ func TestMCP_HungCallTimesOutThenBusy(t *testing.T) {
 // a tool error and leaves the server serving.
 func TestMCP_PanicBecomesToolError(t *testing.T) {
 	var n atomic.Int32
-	cs := connect(t, func([]string) ([]byte, error) {
+	cs := connect(t, func([]string, string) ([]byte, error) {
 		if n.Add(1) == 1 {
 			panic("boom")
 		}

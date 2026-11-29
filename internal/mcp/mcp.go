@@ -18,10 +18,11 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Exec runs one cerne command line (e.g. ["brief", "--json"]) and returns its
-// stdout. internal/cli provides it; the indirection keeps this package from
-// importing internal/cli and lets tests inject a fake.
-type Exec func(args []string) ([]byte, error)
+// Exec runs one cerne command line (e.g. ["brief", "--json"]) with stdin as
+// the command's standard input (a write tool's body; "" for a read) and
+// returns its stdout. internal/cli provides it; the indirection keeps this
+// package from importing internal/cli and lets tests inject a fake.
+type Exec func(args []string, stdin string) ([]byte, error)
 
 // ErrBadArgument is a tool argument refused at the boundary, before any
 // command runs.
@@ -50,7 +51,7 @@ type gate struct {
 // once until it returns.
 // ponytail: an abandoned command runs to completion; pass a context through
 // Exec if commands ever learn to honour cancellation.
-func (g *gate) run(ctx context.Context, exec Exec, args []string) ([]byte, error) {
+func (g *gate) run(ctx context.Context, exec Exec, args []string, stdin string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	g.mu.Lock()
@@ -81,7 +82,7 @@ func (g *gate) run(ctx context.Context, exec Exec, args []string) ([]byte, error
 			<-g.sem
 			close(fin)
 		}()
-		out, err = exec(args)
+		out, err = exec(args, stdin)
 	}()
 	select {
 	case <-fin:
@@ -264,7 +265,7 @@ func add[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, shape fun
 		if err != nil {
 			return nil, nil, err
 		}
-		out, err := g.run(ctx, exec, args)
+		out, err := g.run(ctx, exec, args, "")
 		if err != nil {
 			return nil, nil, err
 		}

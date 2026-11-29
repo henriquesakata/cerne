@@ -68,16 +68,16 @@ func newMCPCmd() *cobra.Command {
 }
 
 // jsonExec runs one cerne command line in a fresh Root against projDir (none
-// when projDir is "") and
-// returns its stdout. The command never touches the process stdout (the MCP
-// channel) nor stdin. internal/mcp serializes the calls: Root keeps
-// package-level state (lastProject, write notice) that concurrent runs would
-// race on.
+// when projDir is "") with stdin as its input, and returns its stdout. The
+// command never touches the process stdout (the MCP channel) nor stdin: a body
+// comes in as the injected cobra In. internal/mcp serializes the calls: Root
+// keeps package-level state (lastProject, write notice) that concurrent runs
+// would race on.
 func jsonExec(projDir string) mcp.Exec {
-	return func(args []string) ([]byte, error) {
+	return func(args []string, stdin string) ([]byte, error) {
 		root := Root()
 		var out, errOut bytes.Buffer
-		root.SetIn(strings.NewReader(""))
+		root.SetIn(strings.NewReader(stdin))
 		root.SetOut(&out)
 		root.SetErr(&errOut)
 		args = append([]string(nil), args...)

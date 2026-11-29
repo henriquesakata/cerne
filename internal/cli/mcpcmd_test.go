@@ -187,6 +187,26 @@ func TestMCP_ToolMatchesJSONCommand(t *testing.T) {
 	}
 }
 
+// TestMCP_JSONExecFeedsStdin (F-0530): the executor hands the stdin it gets to
+// the command, so a write tool's body reaches the command like a piped one.
+func TestMCP_JSONExecFeedsStdin(t *testing.T) {
+	projDir, _, repoDir := mcpFixture(t)
+	out, err := jsonExec(projDir)([]string{"note", "new", "Stdin probe"}, "Corpo vindo do stdin.\n")
+	if err != nil {
+		t.Fatalf("note new: %v", err)
+	}
+	if !strings.Contains(string(out), "N-0002 created") {
+		t.Fatalf("output = %q, want N-0002 created", out)
+	}
+	body, err := os.ReadFile(filepath.Join(repoDir, "content", "notes", "N-0002.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "Corpo vindo do stdin.") {
+		t.Fatalf("note body = %q, want the stdin", body)
+	}
+}
+
 // TestMCP_StdoutOnlyProtocol: every byte the process writes to stdout during a
 // session that calls every tool is a JSON-RPC 2.0 frame.
 func TestMCP_StdoutOnlyProtocol(t *testing.T) {
@@ -422,7 +442,7 @@ func TestMCP_HelpNamesEveryTool(t *testing.T) {
 	}
 	ctx := context.Background()
 	st, ct := sdk.NewInMemoryTransports()
-	if _, err := mcp.NewServer("test", func([]string) ([]byte, error) { return nil, nil }).Connect(ctx, st, nil); err != nil {
+	if _, err := mcp.NewServer("test", func([]string, string) ([]byte, error) { return nil, nil }).Connect(ctx, st, nil); err != nil {
 		t.Fatalf("server connect: %v", err)
 	}
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "v0"}, nil).Connect(ctx, ct, nil)
