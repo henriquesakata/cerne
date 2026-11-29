@@ -534,8 +534,9 @@ func TestMCP_NoteSupersedeTool(t *testing.T) {
 	cs, _, stop := startMCP(t, projDir)
 	callTool(t, cs, "note_new", map[string]any{"title": "Gate remoto exige procuração", "body": "Primeira versão.", "components": []any{"gates"}, "facets": []any{"process"}, "gist": "Peça a procuração"})
 	text := callTool(t, cs, "note_supersede", map[string]any{"id": "N-0002", "reason": "corrigida", "body": "Versão corrigida.", "gist": "Peça a procuração assinada"})
-	if !strings.Contains(text, "N-0003 created") || !strings.Contains(text, "N-0002: active → superseded") {
-		t.Fatalf("note_supersede with body = %q", text)
+	if !strings.Contains(text, "N-0003 created") || !strings.Contains(text, "N-0002: active → superseded") ||
+		!strings.Contains(text, "  N-0003 inherits from N-0002: facets process · components gates · informs — · when —; gist: Peça a procuração assinada\n") {
+		t.Fatalf("note_supersede with body = %q, want the ids, the transition and what the successor carries", text)
 	}
 	callTool(t, cs, "note_supersede", map[string]any{"id": "N-0001", "reason": "coberta pela N-0003", "by": "N-0003"})
 	callTool(t, cs, "note_new", map[string]any{"title": "Nota temporária de sessão", "body": "x"})

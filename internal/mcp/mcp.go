@@ -273,7 +273,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, in.Body, nil
 		})
-	addWrite(s, g, exec, "note_supersede", "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over). With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
+	addWrite(s, g, exec, "note_supersede", "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over); the answer lists what the successor carries. With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
 		func(in noteSupersedeArgs) ([]string, string, error) {
 			if !idRe.MatchString(in.ID) {
 				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)

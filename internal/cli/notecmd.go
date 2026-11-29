@@ -676,6 +676,21 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 			return err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced. %s: %s → %s\n", succ.ID, out.ID, out.From, out.To)
+		// What the successor carries, so a client needs no show to check it.
+		g := "none"
+		if succ.Gist != "" {
+			g = succ.Gist
+		} else if old, err := store.LoadNote(ctx.repoDir, out.ID); err == nil && old.Gist != "" {
+			g = fmt.Sprintf("none (%s had one; set it with --gist)", out.ID)
+		}
+		list := func(v []string) string {
+			if len(v) == 0 {
+				return "—"
+			}
+			return strings.Join(v, ", ")
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "  %s inherits from %s: facets %s · components %s · informs %s · when %s; gist: %s\n",
+			succ.ID, out.ID, list(succ.Facets), list(succ.Components), list(succ.Informs), list(succ.When), g)
 		return nil
 	}
 	out, err := app.TransitionNote(ctx.repoDir, ctx.projDir, id, by, reason)

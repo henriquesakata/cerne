@@ -37,12 +37,29 @@ func TestNoteSupersedeWithBody(t *testing.T) {
 		t.Fatal("origin did not move")
 	}
 	// --title names the successor and --gist sets its one line, normalized.
-	if out, err := execCerneStdin(t, "Mais um ajuste.\n", "note", "supersede", "N-0002", "--reason", "r", "--title", "Gate remoto pede procuração assinada",
-		"--gist", " Peça a procuração  antes ", "--dir", projDir); err != nil || !strings.Contains(out, "N-0003 created") {
-		t.Fatalf("note supersede --title --gist: %v\n%s", err, out)
+	out2, err := execCerneStdin(t, "Mais um ajuste.\n", "note", "supersede", "N-0002", "--reason", "r", "--title", "Gate remoto pede procuração assinada",
+		"--gist", " Peça a procuração  antes ", "--dir", projDir)
+	if err != nil || !strings.Contains(out2, "N-0003 created") {
+		t.Fatalf("note supersede --title --gist: %v\n%s", err, out2)
 	}
 	if n, _ := store.LoadNote(repoDir, "N-0003"); n.Title != "Gate remoto pede procuração assinada" || n.Gist != "Peça a procuração antes" {
 		t.Fatalf("successor = %+v, want the given title and the normalized gist", n)
+	}
+	// A correction without --gist of a note that had one.
+	out3, err := execCerneStdin(t, "Terceira versão.\n", "note", "supersede", "N-0003", "--reason", "r", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("note supersede: %v\n%s", err, out3)
+	}
+	// F-0530 crit. 5: each output says what the successor carries, so the
+	// client needs no show to check it (Gauntlet round 1).
+	for _, c := range []struct{ out, line string }{
+		{out, "  N-0002 inherits from N-0001: facets process · components gates · informs — · when —; gist: none\n"},
+		{out2, "  N-0003 inherits from N-0002: facets process · components gates · informs — · when —; gist: Peça a procuração antes\n"},
+		{out3, "  N-0004 inherits from N-0003: facets process · components gates · informs — · when —; gist: none (N-0003 had one; set it with --gist)\n"},
+	} {
+		if !strings.Contains(c.out, c.line) {
+			t.Errorf("output lacks %q:\n%s", c.line, c.out)
+		}
 	}
 }
 
