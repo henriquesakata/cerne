@@ -76,7 +76,7 @@ func TestMCP_ListsTools(t *testing.T) {
 	}
 }
 
-// TestMCP_WriteToolArgv (F-0530 crit. 2-5, 7): each write tool maps its fields
+// TestMCP_WriteToolArgv (F-0530 crit. 2, 3, 4, 5 and 7): each write tool maps its fields
 // onto the matching command with every flag value as --flag=value, hands the
 // body over as stdin, and never adds --force, --file, --when or --no-archive.
 func TestMCP_WriteToolArgv(t *testing.T) {
