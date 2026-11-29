@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	neturl "net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -31,6 +32,12 @@ type FetchedSource struct{ Title, Body string }
 // line header (origin and date, in the project's docs language) over the
 // text of the page.
 func FetchReferenceBody(ctx context.Context, url string, fetch Fetcher, lang doclang.Lang, now time.Time) (FetchedSource, error) {
+	if isVideoURL(url) {
+		return FetchedSource{}, fmt.Errorf("%w: %s is a video, and its speech is not in the page: "+
+			"register it from a transcript with `cerne reference new --url <video> --file <transcript>`; "+
+			"the optional watch skill makes the transcript (install: npx skills add bradautomates/claude-video -g --skill watch)",
+			ErrVideoURL, url)
+	}
 	if m := githubRoot.FindStringSubmatch(url); m != nil {
 		return fetchGitHubReadme(ctx, m[1], m[2], fetch, lang, now)
 	}
@@ -90,6 +97,18 @@ func htmlTitle(body []byte) string {
 
 // githubAPIBase is swappable in tests.
 var githubAPIBase = "https://api.github.com"
+
+// isVideoURL reports a YouTube, youtu.be or Vimeo host. It looks at the host
+// only, so no request is needed to refuse.
+func isVideoURL(raw string) bool {
+	u, err := neturl.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	host = strings.TrimPrefix(host, "m.")
+	return host == "youtube.com" || host == "youtu.be" || host == "vimeo.com"
+}
 
 // githubRoot matches a repository's root page: owner and repo, nothing deeper.
 var githubRoot = regexp.MustCompile(`^https?://(?:www\.)?github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$`)

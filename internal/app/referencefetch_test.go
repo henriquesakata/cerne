@@ -103,6 +103,35 @@ func jsonResp(s string) FetchResponse {
 	return FetchResponse{Status: 200, ContentType: "application/json; charset=utf-8", Body: []byte(s)}
 }
 
+// F-0531 crit. 4: a video URL is refused with no request at all, and the
+// message names the watch skill and how to install it.
+func TestFetchReferenceBody_VideoRefused(t *testing.T) {
+	for _, u := range []string{
+		"https://www.youtube.com/watch?v=abc", "https://youtube.com/watch?v=abc", "https://m.youtube.com/watch?v=abc",
+		"https://youtu.be/abc", "https://vimeo.com/123", "https://www.vimeo.com/123",
+	} {
+		f := &fakeFetch{pages: map[string]FetchResponse{u: htmlResp(articleHTML)}}
+		_, err := FetchReferenceBody(context.Background(), u, f.fetch, doclang.EN, fetchDay)
+		if !errors.Is(err, ErrVideoURL) {
+			t.Errorf("%s: err = %v", u, err)
+			continue
+		}
+		for _, want := range []string{"--file", "npx skills add bradautomates/claude-video -g --skill watch"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: message %q lacks %q", u, err, want)
+			}
+		}
+		if len(f.calls) != 0 {
+			t.Errorf("%s: %d requests made", u, len(f.calls))
+		}
+	}
+	const page = "https://example.com/video"
+	f := &fakeFetch{pages: map[string]FetchResponse{page: htmlResp(articleHTML)}}
+	if _, err := FetchReferenceBody(context.Background(), page, f.fetch, doclang.EN, fetchDay); err != nil {
+		t.Fatalf("an ordinary /video page was refused: %v", err)
+	}
+}
+
 // F-0531 crit. 3: a repository root yields its README, not the HTML page.
 func TestFetchReferenceBody_GitHubReadme(t *testing.T) {
 	const readme = "# Repo\n\nUse it like this.\n"
