@@ -34,6 +34,7 @@ func seedEvent(t *testing.T, repoDir, id, typ string) {
 // TestNextKnowledgeFirstSteps: a knowledge project shows the note and
 // reference steps, ticked by their events, plus the fixed ask line, and never
 // the feature steps; with both done the block is gone.
+// E-0007 crit. 1
 // F-0529 crit. 2
 func TestNextKnowledgeFirstSteps(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)

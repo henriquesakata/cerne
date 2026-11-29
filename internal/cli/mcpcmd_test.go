@@ -440,6 +440,7 @@ func wantDoc(t *testing.T, repoDir, rel, id, body string) {
 	}
 }
 
+// E-0007 crit. 3
 // TestMCP_WriteToolsServed: F-0530 crit. 1 and 7 — by default the server adds
 // exactly note_new, note_supersede, reference_new and runbook_new to the eight
 // reading tools, none annotated read-only and only note_supersede destructive, while the
@@ -481,6 +482,7 @@ func TestMCP_WriteToolsServed(t *testing.T) {
 	}
 }
 
+// E-0007 crit. 2
 // TestMCP_WriteToolsRecord: F-0530 crit. 2, 3 and 4 — note_new, reference_new
 // and runbook_new record in the fixture's origin what the commands record, with
 // the body sent as stdin, and answer with the created id; the session's stdout
@@ -530,6 +532,7 @@ func TestMCP_WriteToolsRecord(t *testing.T) {
 	}
 }
 
+// E-0007 crit. 2
 // TestMCP_NoteSupersedeTool: F-0530 crit. 5 — with a body, note_supersede
 // corrects a note in one call: the successor keeps the title and the tags,
 // takes the gist given, and the old note ends superseded by it; with by, an

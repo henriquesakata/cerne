@@ -11,6 +11,7 @@ import (
 
 // TestInitKnowledgeClosing: init --knowledge marks the project and closes with
 // the knowledge steps, never the feature ones.
+// E-0007 crit. 1
 // F-0529 crit. 1
 func TestInitKnowledgeClosing(t *testing.T) {
 	gitignoreEnv(t)
