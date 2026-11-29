@@ -104,6 +104,12 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if _, err := tx.Exec(createTableSQL); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(dropPassagesSQL); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(createPassagesSQL); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(dropWorksSQL); err != nil {
 		return err
 	}
@@ -131,6 +137,9 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 		return err
 	}
 	if err := insertWhenRows(tx, rows); err != nil {
+		return err
+	}
+	if err := insertPassages(tx, rows); err != nil {
 		return err
 	}
 	if err := insertWorkRows(tx, workRows); err != nil {
@@ -239,12 +248,23 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	if hasWhen == 0 {
 		return errNoWhenTable
 	}
+	// Likewise an index without passages (F-0532) is skipped, not half-created:
+	// the freshness check rebuilds it whole.
+	var hasPassages int
+	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'passages'`).Scan(&hasPassages); err != nil {
+		return err
+	}
 	for id := range want {
 		if _, err := tx.Exec(`DELETE FROM docs WHERE entity_id = ?`, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM note_when WHERE entity_id = ?`, id); err != nil {
 			return err
+		}
+		if hasPassages > 0 {
+			if _, err := tx.Exec(`DELETE FROM passages WHERE entity_id = ?`, id); err != nil {
+				return err
+			}
 		}
 		if hasWorks > 0 && strings.HasPrefix(id, "W-") {
 			if _, err := tx.Exec(`DELETE FROM works_fts WHERE work_id = ?`, id); err != nil {
@@ -257,6 +277,11 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	}
 	if err := insertWhenRows(tx, rows); err != nil {
 		return err
+	}
+	if hasPassages > 0 {
+		if err := insertPassages(tx, rows); err != nil {
+			return err
+		}
 	}
 	if hasWorks > 0 {
 		if err := insertWorkRows(tx, workRows); err != nil {
