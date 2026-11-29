@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -17,8 +18,10 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/mcp"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // lockedBuf is a bytes.Buffer safe to fill from the client's read goroutine.
@@ -358,15 +361,20 @@ func TestMCP_RefusalsKept(t *testing.T) {
 	if !errors.Is(filesErr, project.ErrNoProject) || fOut != "" {
 		t.Fatalf("--project-files outside a project: err = %v, stdout = %q; want ErrNoProject and no output", filesErr, fOut)
 	}
+	// F-0530: --read-only is accepted beside --project-files and changes nothing.
+	if _, _, err := execCerneSplit(t, "mcp", "--project-files", "--read-only", "--dir", t.TempDir()); !errors.Is(err, project.ErrNoProject) {
+		t.Fatalf("--project-files --read-only outside a project: err = %v, want ErrNoProject", err)
+	}
 }
 
 // TestMCP_NoWriteTools: criterion 4 — every listed tool is read-only, the set is
-// exactly the six reading tools, and calling them all leaves the backend (the
-// origin and the cached clone: HEAD and files) untouched.
+// exactly the eight reading tools, and calling them all leaves the backend (the
+// origin and the cached clone: HEAD and files) untouched. F-0530 crit. 8: this
+// is the server started with --read-only.
 func TestMCP_NoWriteTools(t *testing.T) {
 	projDir, origin, repoDir := mcpFixture(t)
 	headBefore, cloneBefore, originBefore := gitHead(t, repoDir), treeDigest(t, repoDir), gitHead(t, origin)
-	cs, _, stop := startMCP(t, projDir)
+	cs, _, stop := startMCP(t, projDir, "--read-only")
 	if ins := cs.InitializeResult().Instructions; ins != "" { // F-0456 criterion 3
 		t.Errorf("inside a project the server sends no instructions, got %q", ins)
 	}
@@ -402,13 +410,195 @@ func TestMCP_NoWriteTools(t *testing.T) {
 	}
 }
 
-// TestMCP_ToolCommandsNeverTouchProcessStdio: the six commands behind the MCP
+// mcpCall is one tools/call answer: the text and whether it is a tool error.
+// A protocol error fails the test: a refusal must reach the client as a tool
+// result.
+func mcpCall(t *testing.T, cs *sdk.ClientSession, name string, args map[string]any) (string, bool) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("tools/call %s %v: protocol error %v, want a tool result", name, args, err)
+	}
+	if len(res.Content) != 1 {
+		t.Fatalf("tools/call %s %v: %+v", name, args, res)
+	}
+	return res.Content[0].(*sdk.TextContent).Text, res.IsError
+}
+
+// wantDoc fails unless the backend document at rel carries exactly body.
+func wantDoc(t *testing.T, repoDir, rel, id, body string) {
+	t.Helper()
+	got, err := os.ReadFile(filepath.Join(repoDir, rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "---\ncerne_id: " + id + "\n---\n\n" + strings.TrimSpace(body) + "\n"; string(got) != want {
+		t.Fatalf("%s = %q, want %q", rel, got, want)
+	}
+}
+
+// TestMCP_WriteToolsServed: F-0530 crit. 1 and 7 — by default the server adds
+// exactly note_new, note_supersede, reference_new and runbook_new to the eight
+// reading tools, each annotated neither read-only nor destructive, while the
+// reading tools stay read-only; no tool names a feature, epic, task, bug or
+// decision.
+func TestMCP_WriteToolsServed(t *testing.T) {
+	projDir, _, _ := mcpFixture(t)
+	cs, _, stop := startMCP(t, projDir)
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("tools/list: %v", err)
+	}
+	var names []string
+	for _, tool := range res.Tools {
+		names = append(names, tool.Name)
+		a := tool.Annotations
+		switch {
+		case slices.Contains(mcp.WriteToolNames, tool.Name):
+			if a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint {
+				t.Errorf("write tool %s annotations = %+v, want readOnly false and destructive false", tool.Name, a)
+			}
+		case a == nil || !a.ReadOnlyHint:
+			t.Errorf("reading tool %s is not read-only", tool.Name)
+		}
+		for _, w := range []string{"feature", "epic", "task", "bug", "decision"} {
+			if strings.Contains(tool.Name, w) {
+				t.Errorf("tool %s touches a %s", tool.Name, w)
+			}
+		}
+	}
+	sort.Strings(names)
+	if strings.Join(names, ",") != "ask,brief,context,guide,next,note_new,note_supersede,reference_new,runbook_new,search,show,status" {
+		t.Fatalf("tools = %v, want the eight reading tools and the four write tools", names)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+}
+
+// TestMCP_WriteToolsRecord: F-0530 crit. 2, 3 and 4 — note_new, reference_new
+// and runbook_new record in the fixture's origin what the commands record, with
+// the body sent as stdin, and answer with the created id; the session's stdout
+// stays JSON-RPC frames only.
+func TestMCP_WriteToolsRecord(t *testing.T) {
+	projDir, origin, repoDir := mcpFixture(t)
+	before := gitHead(t, origin)
+	cs, raw, stop := startMCP(t, projDir)
+
+	noteBody := "O índice SQLite é cache derivado: apague e reconstrua, nunca edite.\n"
+	text := callTool(t, cs, "note_new", map[string]any{"title": "Índice é cache derivado", "body": noteBody,
+		"components": []any{"sqlite"}, "facets": []any{"data"}, "informs": []any{"F-0001"}, "gist": "Rebuild the index, never edit it"})
+	if !strings.Contains(text, "N-0002 created") {
+		t.Fatalf("note_new = %q, want the created id", text)
+	}
+	refBody := "Tools carry annotations: readOnlyHint, destructiveHint.\n"
+	if text := callTool(t, cs, "reference_new", map[string]any{"title": "MCP tool annotations", "url": "https://modelcontextprotocol.io/specification",
+		"body": refBody, "components": []any{"mcp"}, "informs": []any{"F-0001"}}); !strings.Contains(text, "R-0001 registered") {
+		t.Fatalf("reference_new = %q, want the created id", text)
+	}
+	rbBody := "# Publicar release\n\n1. Crie a tag.\n2. Confira o CI.\n"
+	if text := callTool(t, cs, "runbook_new", map[string]any{"body": rbBody}); !strings.Contains(text, "RB-0001 created") {
+		t.Fatalf("runbook_new = %q, want the created id", text)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	assertOnlyFrames(t, raw, 4)
+
+	if after := gitHead(t, origin); after == before || after != gitHead(t, repoDir) {
+		t.Fatalf("origin %s (before %s), clone %s: the writes must be pushed", after, before, gitHead(t, repoDir))
+	}
+	wantDoc(t, repoDir, "content/notes/N-0002.md", "N-0002", noteBody)
+	wantDoc(t, repoDir, "content/references/R-0001.md", "R-0001", refBody)
+	wantDoc(t, repoDir, "content/runbooks/RB-0001.md", "RB-0001", rbBody)
+	n, err := store.LoadNote(repoDir, "N-0002")
+	if err != nil || n.Title != "Índice é cache derivado" || !slices.Equal(n.Components, []string{"sqlite"}) || !slices.Equal(n.Facets, []string{"data"}) ||
+		!slices.Equal(n.Informs, []string{"F-0001"}) || n.Gist != "Rebuild the index, never edit it" {
+		t.Fatalf("note = %+v (%v)", n, err)
+	}
+	r, err := store.LoadReference(repoDir, "R-0001")
+	if err != nil || r.URL != "https://modelcontextprotocol.io/specification" || !r.External || !slices.Equal(r.Informs, []string{"F-0001"}) {
+		t.Fatalf("reference = %+v (%v)", r, err)
+	}
+	if rb, err := store.LoadRunbook(repoDir, "RB-0001"); err != nil || rb.Title != "Publicar release" {
+		t.Fatalf("runbook = %+v (%v)", rb, err)
+	}
+}
+
+// TestMCP_NoteSupersedeTool: F-0530 crit. 5 — with a body, note_supersede
+// corrects a note in one call: the successor keeps the title and the tags and
+// the old note ends superseded by it; with by, an existing note replaces it;
+// with neither, the note is retired.
+func TestMCP_NoteSupersedeTool(t *testing.T) {
+	projDir, _, repoDir := mcpFixture(t)
+	cs, _, stop := startMCP(t, projDir)
+	callTool(t, cs, "note_new", map[string]any{"title": "Gate remoto exige procuração", "body": "Primeira versão.", "components": []any{"gates"}, "facets": []any{"process"}})
+	text := callTool(t, cs, "note_supersede", map[string]any{"id": "N-0002", "reason": "corrigida", "body": "Versão corrigida."})
+	if !strings.Contains(text, "N-0003 created") || !strings.Contains(text, "N-0002: active → superseded") {
+		t.Fatalf("note_supersede with body = %q", text)
+	}
+	callTool(t, cs, "note_supersede", map[string]any{"id": "N-0001", "reason": "coberta pela N-0003", "by": "N-0003"})
+	callTool(t, cs, "note_new", map[string]any{"title": "Nota temporária de sessão", "body": "x"})
+	callTool(t, cs, "note_supersede", map[string]any{"id": "N-0004", "reason": "obsoleta"})
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	for id, by := range map[string]string{"N-0002": "N-0003", "N-0001": "N-0003", "N-0004": ""} {
+		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteSuperseded || n.SupersededBy != by {
+			t.Errorf("%s = %+v (%v), want superseded by %q", id, n, err, by)
+		}
+	}
+	succ, err := store.LoadNote(repoDir, "N-0003")
+	if err != nil || succ.State != domain.NoteActive || succ.Title != "Gate remoto exige procuração" ||
+		!slices.Equal(succ.Components, []string{"gates"}) || !slices.Equal(succ.Facets, []string{"process"}) {
+		t.Fatalf("successor = %+v (%v), want active with the old title and tags", succ, err)
+	}
+	wantDoc(t, repoDir, "content/notes/N-0003.md", "N-0003", "Versão corrigida.")
+}
+
+// TestMCP_WriteRefusals: F-0530 crit. 6 — a refused write reaches the client
+// as a tool error with the command's or the boundary's message, and leaves the
+// origin and the cached clone as they were.
+func TestMCP_WriteRefusals(t *testing.T) {
+	projDir, origin, repoDir := mcpFixture(t)
+	cs, _, stop := startMCP(t, projDir)
+	callTool(t, cs, "note_new", map[string]any{"title": "Vocabulário de teste", "body": "x", "components": []any{"testing"}})
+	callTool(t, cs, "reference_new", map[string]any{"title": "Fonte única", "url": "https://example.org/a", "body": "x"})
+	originBefore, cloneBefore, treeBefore := gitHead(t, origin), gitHead(t, repoDir), treeDigest(t, repoDir)
+	for _, c := range []struct {
+		name, tool string
+		args       map[string]any
+		want       string
+	}{
+		{"duplicate note (F-0324)", "note_new", map[string]any{"title": "SSH gotcha", "body": "outro corpo"}, "cerne note supersede N-0001"},
+		{"duplicate reference (F-0324)", "reference_new", map[string]any{"title": "Outra fonte", "url": "https://example.org/a", "body": "x"}, "R-0001"},
+		{"near component (E-0005)", "note_new", map[string]any{"title": "Outro assunto bem diferente", "body": "x", "components": []any{"tests"}}, "component near an existing one"},
+		{"successor similar to another live note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "title": "SSH gotcha", "body": "x"}, "N-0001"},
+		{"unknown note", "note_supersede", map[string]any{"id": "N-0999", "reason": "r"}, "N-0999 not found"},
+		{"body with by", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "by": "N-0001", "body": "x"}, "--by"},
+		{"title starting with -", "note_new", map[string]any{"title": "--force", "body": "x"}, `starts with "-"`},
+		{"list item with a comma", "note_new", map[string]any{"title": "Lista quebrada", "body": "x", "components": []any{"a,b"}}, ""},
+	} {
+		text, isErr := mcpCall(t, cs, c.tool, c.args)
+		if !isErr || !strings.Contains(text, c.want) {
+			t.Errorf("%s: isError=%v text=%q, want a tool error naming %q", c.name, isErr, text, c.want)
+		}
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if gitHead(t, origin) != originBefore || gitHead(t, repoDir) != cloneBefore || treeDigest(t, repoDir) != treeBefore {
+		t.Fatal("a refused write changed the origin or the clone")
+	}
+}
+
+// TestMCP_ToolCommandsNeverTouchProcessStdio: the commands behind the MCP
 // tools write only through cmd.OutOrStdout/ErrOrStderr. A direct os.Stdout,
 // os.Stdin, fmt.Print* or os.Exit would corrupt the protocol channel (stdout)
 // or kill the server, so any appearance in their sources fails here.
 func TestMCP_ToolCommandsNeverTouchProcessStdio(t *testing.T) {
 	banned := regexp.MustCompile(`os\.Stdout|os\.Stdin|os\.Exit\(|fmt\.Print(ln|f)?\(`)
-	for _, name := range []string{"status", "brief", "next", "search", "show", "context", "ask"} {
+	for _, name := range []string{"status", "brief", "next", "search", "show", "context", "ask", "note", "reference", "runbook"} {
 		src, err := os.ReadFile(name + "cmd.go")
 		if err != nil {
 			t.Fatal(err)
@@ -434,15 +624,19 @@ func TestMCP_DirFlagDocumented(t *testing.T) {
 }
 
 // TestMCP_HelpNamesEveryTool: the help's tool list is the one the server
-// registers, so a new tool cannot ship undocumented (guide did).
+// registers, so a new tool cannot ship undocumented (guide did); F-0530: the
+// write tools included, and the --read-only switch that drops them.
 func TestMCP_HelpNamesEveryTool(t *testing.T) {
 	out, err := execCerne(t, "mcp", "--help")
 	if err != nil {
 		t.Fatalf("mcp --help: %v", err)
 	}
+	if !strings.Contains(out, "--read-only") {
+		t.Fatalf("mcp --help does not document --read-only:\n%s", out)
+	}
 	ctx := context.Background()
 	st, ct := sdk.NewInMemoryTransports()
-	if _, err := mcp.NewServer("test", func([]string, string) ([]byte, error) { return nil, nil }).Connect(ctx, st, nil); err != nil {
+	if _, err := mcp.NewServer("test", func([]string, string) ([]byte, error) { return nil, nil }, true).Connect(ctx, st, nil); err != nil {
 		t.Fatalf("server connect: %v", err)
 	}
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "v0"}, nil).Connect(ctx, ct, nil)
@@ -454,7 +648,7 @@ func TestMCP_HelpNamesEveryTool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tools/list: %v", err)
 	}
-	line := regexp.MustCompile(`Tools: ([a-z, ]+)\.`).FindStringSubmatch(out)
+	line := regexp.MustCompile(`Tools: ([a-z_, ]+)\.`).FindStringSubmatch(out)
 	if line == nil {
 		t.Fatalf("mcp --help has no \"Tools: …\" line:\n%s", out)
 	}
@@ -557,9 +751,9 @@ func TestCodexChatTurnWritesNothing(t *testing.T) {
 
 	// A tool that fails early is a no-op the hashes cannot see: every tool the
 	// turn is given must run for real (callTool fails on an error result) and
-	// answer something.
+	// answer something. The turn's server is read-only (F-0530).
 	called := map[string]bool{}
-	cs, _, stop := startMCP(t, projDir)
+	cs, _, stop := startMCP(t, projDir, "--read-only")
 	for _, c := range allCalls {
 		if strings.TrimSpace(callTool(t, cs, c.tool, c.args)) == "" {
 			t.Errorf("tool %s %v answered nothing", c.tool, c.args)

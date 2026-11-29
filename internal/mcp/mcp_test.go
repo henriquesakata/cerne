@@ -31,9 +31,15 @@ func (f *fakeExec) run(args []string, stdin string) ([]byte, error) {
 // session already past the initialize handshake.
 func connect(t *testing.T, exec Exec) *sdk.ClientSession {
 	t.Helper()
+	return connectWith(t, exec, true)
+}
+
+// connectWith is connect with the server's writes on or off.
+func connectWith(t *testing.T, exec Exec, write bool) *sdk.ClientSession {
+	t.Helper()
 	ctx := context.Background()
 	st, ct := sdk.NewInMemoryTransports()
-	if _, err := NewServer("test", exec).Connect(ctx, st, nil); err != nil {
+	if _, err := NewServer("test", exec, write).Connect(ctx, st, nil); err != nil {
 		t.Fatalf("server connect: %v", err)
 	}
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "v0"}, nil).Connect(ctx, ct, nil)
@@ -45,23 +51,128 @@ func connect(t *testing.T, exec Exec) *sdk.ClientSession {
 }
 
 // TestMCP_ListsTools: criterion 1 — after the handshake, tools/list names the
-// read-only tools, each marked read-only.
+// read-only tools, each marked read-only; F-0530 crit. 1: and the write tools,
+// each marked neither read-only nor destructive.
 func TestMCP_ListsTools(t *testing.T) {
 	cs := connect(t, (&fakeExec{}).run)
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("tools/list: %v", err)
 	}
-	got := map[string]bool{}
+	got := map[string]*sdk.ToolAnnotations{}
 	for _, tool := range res.Tools {
-		got[tool.Name] = true
-		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-			t.Errorf("tool %s is not annotated read-only", tool.Name)
-		}
+		got[tool.Name] = tool.Annotations
 	}
 	for _, want := range []string{"status", "brief", "next", "search", "show", "context", "ask", "guide"} {
-		if !got[want] {
-			t.Errorf("tools/list lacks %q; got %v", want, got)
+		if a, ok := got[want]; !ok || a == nil || !a.ReadOnlyHint {
+			t.Errorf("tool %s is missing or not annotated read-only: %+v", want, a)
+		}
+	}
+	for _, want := range []string{"note_new", "note_supersede", "reference_new", "runbook_new"} {
+		a, ok := got[want]
+		if !ok || a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint {
+			t.Errorf("write tool %s is missing or not annotated as a non-destructive write: %+v", want, a)
+		}
+	}
+}
+
+// TestMCP_WriteToolArgv (F-0530 crit. 2-5, 7): each write tool maps its fields
+// onto the matching command with every flag value as --flag=value, hands the
+// body over as stdin, and never adds --force, --file, --when or --no-archive.
+func TestMCP_WriteToolArgv(t *testing.T) {
+	cases := []struct {
+		tool  string
+		args  map[string]any
+		want  []string
+		stdin string
+	}{
+		{"note_new", map[string]any{"title": "SSH gotcha", "body": "go-git ignores ~/.ssh/config"},
+			[]string{"note", "new", "SSH gotcha"}, "go-git ignores ~/.ssh/config"},
+		{"note_new", map[string]any{"title": "t", "body": "b", "components": []any{"gitea", "kpack"}, "facets": []any{"infra"}, "informs": []any{"F-0001", "D-0002"}, "gist": "-pin the host key"},
+			[]string{"note", "new", "t", "--component=gitea,kpack", "--facet=infra", "--informs=F-0001,D-0002", "--gist=-pin the host key"}, "b"},
+		{"reference_new", map[string]any{"title": "MCP spec", "url": "https://modelcontextprotocol.io/spec", "body": "summary"},
+			[]string{"reference", "new", "MCP spec", "--url=https://modelcontextprotocol.io/spec"}, "summary"},
+		{"reference_new", map[string]any{"title": "t", "url": "u", "body": "b", "components": []any{"mcp"}, "facets": []any{"code"}, "informs": []any{"F-0530"}},
+			[]string{"reference", "new", "t", "--url=u", "--component=mcp", "--facet=code", "--informs=F-0530"}, "b"},
+		{"runbook_new", map[string]any{"body": "# Release\n\n1. tag"}, []string{"runbook", "new"}, "# Release\n\n1. tag"},
+		{"runbook_new", map[string]any{"body": "steps", "title": "Release"}, []string{"runbook", "new", "Release"}, "steps"},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "-obsolete"}, []string{"note", "supersede", "N-0001", "--reason=-obsolete"}, ""},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "by": "N-0002"}, []string{"note", "supersede", "N-0001", "--reason=r", "--by=N-0002"}, ""},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "fixed", "title": "New title"}, []string{"note", "supersede", "N-0001", "--reason=r", "--title=New title"}, "fixed"},
+	}
+	for _, c := range cases {
+		fe := &fakeExec{}
+		cs := connect(t, fe.run)
+		res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: c.tool, Arguments: c.args})
+		if err != nil || res.IsError {
+			t.Errorf("%s %v: err=%v res=%+v", c.tool, c.args, err, res)
+			continue
+		}
+		if len(fe.calls) != 1 || !reflect.DeepEqual(fe.calls[0], c.want) || fe.stdins[0] != c.stdin {
+			t.Errorf("%s %v: executor got %q stdin %q, want %q stdin %q", c.tool, c.args, fe.calls, fe.stdins, c.want, c.stdin)
+		}
+		for _, a := range fe.calls[0] {
+			for _, banned := range []string{"--force", "--file", "--when", "--no-archive"} {
+				if a == banned || strings.HasPrefix(a, banned+"=") {
+					t.Errorf("%s: argv carries %s", c.tool, banned)
+				}
+			}
+		}
+	}
+}
+
+// TestMCP_WriteToolsRefuseBadArgs (F-0530 crit. 6): a positional that starts
+// with "-", a malformed id, a missing or blank required field, a list item that
+// is blank, holds a comma or starts with "-", and an unknown field are refused
+// before any command runs.
+func TestMCP_WriteToolsRefuseBadArgs(t *testing.T) {
+	cases := []struct {
+		tool string
+		args map[string]any
+	}{
+		{"note_new", map[string]any{"title": "-h", "body": "b"}},
+		{"note_new", map[string]any{"title": "--force", "body": "b"}},
+		{"note_new", map[string]any{"title": "t"}},
+		{"note_new", map[string]any{"title": "t", "body": "   "}},
+		{"note_new", map[string]any{"body": "b"}},
+		{"note_new", map[string]any{"title": "t", "body": "b", "components": []any{"a,b"}}},
+		{"note_new", map[string]any{"title": "t", "body": "b", "facets": []any{"-x"}}},
+		{"note_new", map[string]any{"title": "t", "body": "b", "informs": []any{""}}},
+		{"note_new", map[string]any{"title": "t", "body": "b", "force": true}},
+		{"reference_new", map[string]any{"title": "t", "body": "b"}},
+		{"reference_new", map[string]any{"title": "t", "url": " ", "body": "b"}},
+		{"reference_new", map[string]any{"title": "-t", "url": "u", "body": "b"}},
+		{"reference_new", map[string]any{"title": "t", "url": "u", "body": "b", "no_archive": true}},
+		{"runbook_new", map[string]any{"title": "t"}},
+		{"runbook_new", map[string]any{"title": "-t", "body": "b"}},
+		{"note_supersede", map[string]any{"id": "--help", "reason": "r"}},
+		{"note_supersede", map[string]any{"id": "N-1", "reason": "r"}},
+		{"note_supersede", map[string]any{"id": "N-0001"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "  "}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "by": "../N-0002"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": " \n"}},
+	}
+	// Control: each tool exists and accepts a well-formed call, so a refusal
+	// below is the argument's, not an unknown tool's.
+	for tool, args := range map[string]map[string]any{
+		"note_new":       {"title": "t", "body": "b"},
+		"reference_new":  {"title": "t", "url": "u", "body": "b"},
+		"runbook_new":    {"body": "b"},
+		"note_supersede": {"id": "N-0001", "reason": "r"},
+	} {
+		if res, err := connect(t, (&fakeExec{}).run).CallTool(context.Background(), &sdk.CallToolParams{Name: tool, Arguments: args}); err != nil || res.IsError {
+			t.Fatalf("control %s %v: err=%v res=%+v", tool, args, err, res)
+		}
+	}
+	for _, c := range cases {
+		fe := &fakeExec{}
+		cs := connect(t, fe.run)
+		res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: c.tool, Arguments: c.args})
+		if err == nil && !res.IsError {
+			t.Errorf("%s %v: accepted, want refusal", c.tool, c.args)
+		}
+		if len(fe.calls) != 0 {
+			t.Errorf("%s %v: executor ran %q, want no command", c.tool, c.args, fe.calls)
 		}
 	}
 }
@@ -262,21 +373,33 @@ func TestMCP_PanicBecomesToolError(t *testing.T) {
 	}
 }
 
-// TestToolNamesMatchServer (F-0444): ToolNames is the served set, in order.
+// TestToolNamesMatchServer (F-0444): ToolNames is the set served with writes
+// off; F-0530 crit. 1, 7, 8: with writes on, ToolNames plus WriteToolNames,
+// exactly.
 func TestToolNamesMatchServer(t *testing.T) {
-	cs := connect(t, (&fakeExec{}).run)
-	res, err := cs.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		write bool
+		want  []string
+	}{
+		{false, ToolNames},
+		{true, append(append([]string(nil), ToolNames...), WriteToolNames...)},
+	} {
+		res, err := connectWith(t, (&fakeExec{}).run, c.write).ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var served []string
+		for _, tool := range res.Tools {
+			served = append(served, tool.Name)
+		}
+		sort.Strings(served)
+		want := append([]string(nil), c.want...)
+		sort.Strings(want)
+		if !reflect.DeepEqual(served, want) {
+			t.Fatalf("write=%v: want %v, served %v", c.write, c.want, served)
+		}
 	}
-	var served []string
-	for _, tool := range res.Tools {
-		served = append(served, tool.Name)
-	}
-	sort.Strings(served)
-	want := append([]string(nil), ToolNames...)
-	sort.Strings(want)
-	if !reflect.DeepEqual(served, want) {
-		t.Fatalf("ToolNames %v != served %v", ToolNames, served)
+	if !reflect.DeepEqual(WriteToolNames, []string{"note_new", "note_supersede", "reference_new", "runbook_new"}) {
+		t.Fatalf("WriteToolNames = %v: a new write tool needs its own spec (F-0530 crit. 7)", WriteToolNames)
 	}
 }

@@ -16,14 +16,18 @@ import (
 
 func newMCPCmd() *cobra.Command {
 	var dir string
-	var files bool
+	var files, readOnly bool
 	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "Serve the project's state, search and reading as read-only MCP tools over stdio",
+		Short: "Serve the project's state, search and reading, and note, reference and runbook writing, as MCP tools over stdio",
 		Long: "Speaks MCP on stdin/stdout for an MCP client. Register it with command \"cerne\" and args [\"mcp\"] in a\n" +
 			"project-scoped config (the client starts it in the project root), or args [\"mcp\", \"--dir\", \"/path/to/project\"]\n" +
 			"in a global one.\n" +
-			"Tools: status, brief, next, search, show, context, ask, guide. Each runs the command of the same name with --json and returns its output unchanged; none writes the backend.\n" +
+			"Tools: status, brief, next, search, show, context, ask, guide, note_new, note_supersede, reference_new, runbook_new.\n" +
+			"The first eight read: each runs the command of the same name with --json and returns its output unchanged.\n" +
+			"The last four write the backend as cerne note new, note supersede, reference new and runbook new do, with the\n" +
+			"body on stdin and the same refusals; none passes --force, and none creates or moves a feature or a decision.\n" +
+			"--read-only serves only the eight reading tools.\n" +
 			"Outside a cerne project it serves only guide, and its instructions say that cerne init starts a project.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -59,11 +63,12 @@ func newMCPCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return mcp.NewServer(version.Short(), jsonExec(ctx.projDir)).Run(cmd.Context(), &sdk.StdioTransport{})
+			return mcp.NewServer(version.Short(), jsonExec(ctx.projDir), !readOnly).Run(cmd.Context(), &sdk.StdioTransport{})
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory to serve (defaults to the current directory); use it in a global MCP client config")
 	cmd.Flags().BoolVar(&files, "project-files", false, "serve only committed project file lookup and reading")
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "serve only the reading tools: no note, reference or runbook writes")
 	return cmd
 }
 

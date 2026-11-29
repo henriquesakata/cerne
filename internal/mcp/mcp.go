@@ -1,7 +1,8 @@
-// Package mcp serves cerne's read-only commands as MCP tools (F-0363). Each
-// tool runs the matching CLI command with --json through an injected Exec and
-// returns its stdout untouched, so a tool's answer cannot drift from the
-// command's: there is one JSON builder, the command itself.
+// Package mcp serves cerne's reading commands as MCP tools (F-0363), and the
+// commands that record a note, a reference or a runbook (F-0530). Each tool
+// runs the matching CLI command through an injected Exec (a read with --json)
+// and returns its stdout untouched, so a tool's answer cannot drift from the
+// command's: there is one builder, the command itself.
 package mcp
 
 import (
@@ -131,13 +132,49 @@ type guideArgs struct {
 	Query string `json:"query" jsonschema:"what you want to do or know about cerne, in English; returns the matching skill, help and FAQ sections"`
 }
 
+type noteNewArgs struct {
+	Title      string   `json:"title" jsonschema:"the knowledge in one line"`
+	Body       string   `json:"body" jsonschema:"the note in markdown: the gotcha, invariant or convention, and why"`
+	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
+	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
+	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the note informs, e.g. F-0363, D-0001"`
+	Gist       string   `json:"gist,omitempty" jsonschema:"the one line (at most 160 characters) an agent needs when the note shows up: what to do or avoid"`
+}
+
+type noteSupersedeArgs struct {
+	ID     string  `json:"id" jsonschema:"the active note to supersede, e.g. N-0028"`
+	Reason string  `json:"reason" jsonschema:"why it no longer holds"`
+	By     string  `json:"by,omitempty" jsonschema:"an existing note that replaces it; not with body"`
+	Title  string  `json:"title,omitempty" jsonschema:"title of the successor body creates (default: the body's # heading, else the old title)"`
+	Body   *string `json:"body,omitempty" jsonschema:"the corrected content: creates the successor, which keeps the old note's tags; with neither body nor by the note is retired"`
+}
+
+type referenceNewArgs struct {
+	Title      string   `json:"title" jsonschema:"the source's title"`
+	URL        string   `json:"url" jsonschema:"the source's URL; a live reference with the same URL is refused"`
+	Body       string   `json:"body" jsonschema:"what the source says that matters to this project: a summary or the relevant excerpt"`
+	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
+	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
+	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the source motivated, e.g. F-0363, D-0001"`
+}
+
+type runbookNewArgs struct {
+	Body  string `json:"body" jsonschema:"the procedure in markdown, step by step"`
+	Title string `json:"title,omitempty" jsonschema:"the runbook's title (default: the body's # heading)"`
+}
+
 // ToolNames lists the tools NewServer serves, in order: the one list a client
 // config that must name its tools (Copilot's .mcp.json, F-0444) copies. A test
 // keeps it equal to what the server announces.
 var ToolNames = []string{"status", "brief", "next", "search", "show", "context", "ask", "guide"}
 
-// NewServer registers the tools on an MCP server named cerne.
-func NewServer(version string, exec Exec) *sdk.Server {
+// WriteToolNames lists the tools NewServer serves after ToolNames when writes
+// are on (F-0530), in order.
+var WriteToolNames = []string{"note_new", "note_supersede", "reference_new", "runbook_new"}
+
+// NewServer registers the tools on an MCP server named cerne: the reading
+// tools, then, with write, the ones that record knowledge.
+func NewServer(version string, exec Exec, write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "cerne", Version: version}, nil)
 	g := &gate{sem: make(chan struct{}, 1)}
 	add(s, g, exec, "status", "Feature states and the epics rollup: what exists and in which lifecycle state.", nil,
@@ -206,7 +243,110 @@ func NewServer(version string, exec Exec) *sdk.Server {
 			return []string{"ask", in.Question, "--json"}, nil
 		})
 	addGuide(s, g, exec)
+	if write {
+		addWriteTools(s, g, exec)
+	}
 	return s
+}
+
+// addWriteTools registers the tools that record knowledge (F-0530). Each runs
+// the CLI command of the same name, body on stdin, with every flag value as
+// --flag=value so a value never becomes a flag. None creates or moves a
+// feature, epic, task, bug or decision, and none passes --force, --file, --when
+// or --no-archive: the command's refusals reach the client as they are.
+func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
+	addWrite(s, g, exec, "note_new", "Record durable project knowledge (a gotcha, an invariant, a convention) as an active note, like `cerne note new` with the body on stdin. Returns the line with the created id. A live note with a similar title is refused: correct that one with note_supersede instead.",
+		func(in noteNewArgs) ([]string, string, error) {
+			if err := plainText("title", in.Title); err != nil {
+				return nil, "", err
+			}
+			if err := required("body", in.Body); err != nil {
+				return nil, "", err
+			}
+			args, err := tagFlags([]string{"note", "new", in.Title}, in.Components, in.Facets, in.Informs)
+			if err != nil {
+				return nil, "", err
+			}
+			if in.Gist != "" {
+				args = append(args, "--gist="+in.Gist)
+			}
+			return args, in.Body, nil
+		})
+	addWrite(s, g, exec, "note_supersede", "Correct or retire an active note, like `cerne note supersede`: with body, creates the corrected successor (same tags; title from title, the body's # heading or the old note) and supersedes the note by it in one write; with by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
+		func(in noteSupersedeArgs) ([]string, string, error) {
+			if !idRe.MatchString(in.ID) {
+				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
+			}
+			if err := required("reason", in.Reason); err != nil {
+				return nil, "", err
+			}
+			args := []string{"note", "supersede", in.ID, "--reason=" + in.Reason}
+			if in.By != "" {
+				if !idRe.MatchString(in.By) {
+					return nil, "", fmt.Errorf("by %q is not a cerne id (e.g. N-0029): %w", in.By, ErrBadArgument)
+				}
+				args = append(args, "--by="+in.By)
+			}
+			if in.Title != "" {
+				args = append(args, "--title="+in.Title)
+			}
+			var body string
+			if in.Body != nil {
+				if err := required("body", *in.Body); err != nil { // a blank body would retire the note instead
+					return nil, "", err
+				}
+				body = *in.Body
+			}
+			return args, body, nil
+		})
+	addWrite(s, g, exec, "reference_new", "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. Returns the line with the created id.",
+		func(in referenceNewArgs) ([]string, string, error) {
+			if err := plainText("title", in.Title); err != nil {
+				return nil, "", err
+			}
+			if err := required("url", in.URL); err != nil {
+				return nil, "", err
+			}
+			if err := required("body", in.Body); err != nil {
+				return nil, "", err
+			}
+			args, err := tagFlags([]string{"reference", "new", in.Title, "--url=" + in.URL}, in.Components, in.Facets, in.Informs)
+			return args, in.Body, err
+		})
+	addWrite(s, g, exec, "runbook_new", "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id.",
+		func(in runbookNewArgs) ([]string, string, error) {
+			if err := required("body", in.Body); err != nil {
+				return nil, "", err
+			}
+			args := []string{"runbook", "new"}
+			if in.Title != "" {
+				if err := plainText("title", in.Title); err != nil {
+					return nil, "", err
+				}
+				args = append(args, in.Title)
+			}
+			return args, in.Body, nil
+		})
+}
+
+// tagFlags appends the --component, --facet and --informs lists, each joined
+// by commas; an item must be non-blank, comma-free and not start with "-".
+func tagFlags(args []string, components, facets, informs []string) ([]string, error) {
+	for _, l := range []struct {
+		flag  string
+		items []string
+	}{{"component", components}, {"facet", facets}, {"informs", informs}} {
+		if len(l.items) == 0 {
+			continue
+		}
+		for _, it := range l.items {
+			if strings.TrimSpace(it) == "" || strings.Contains(it, ",") || strings.HasPrefix(strings.TrimSpace(it), "-") {
+				return nil, fmt.Errorf("%s item %q must be non-blank, without a comma and not start with \"-\": %w", l.flag, it, ErrBadArgument)
+			}
+		}
+		args = append(args, "--"+l.flag+"="+strings.Join(l.items, ","))
+	}
+	return args, nil
 }
 
 // noProjectInstructions reach the model at initialize when cerne mcp runs
@@ -236,10 +376,18 @@ func addGuide(s *sdk.Server, g *gate, exec Exec) {
 		})
 }
 
-// plainText refuses a blank value or one that cobra would parse as a flag.
-func plainText(field, v string) error {
+// required refuses a blank value.
+func required(field, v string) error {
 	if strings.TrimSpace(v) == "" {
 		return fmt.Errorf("%s is empty: %w", field, ErrBadArgument)
+	}
+	return nil
+}
+
+// plainText refuses a blank value or one that cobra would parse as a flag.
+func plainText(field, v string) error {
+	if err := required(field, v); err != nil {
+		return err
 	}
 	if strings.HasPrefix(v, "-") {
 		return fmt.Errorf("%s %q starts with \"-\": %w", field, v, ErrBadArgument)
@@ -252,6 +400,44 @@ func plainText(field, v string) error {
 // shape, when set, adds the boundary rules to the schema inferred from In, so
 // the client sees them; argv still enforces them.
 func add[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, shape func(props map[string]*jsonschema.Schema), argv func(In) ([]string, error)) {
+	register(s, g, exec, &sdk.ToolAnnotations{ReadOnlyHint: true}, name, desc, shape, func(in In) ([]string, string, error) {
+		args, err := argv(in)
+		return args, "", err
+	})
+}
+
+// addWrite registers one tool that writes the backend (F-0530); argv also
+// returns the command's stdin. Not destructive: a write only adds, and a
+// superseded note stays as history. Its schema carries the boundary rules of
+// writeShape.
+func addWrite[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, argv func(In) ([]string, string, error)) {
+	register(s, g, exec, &sdk.ToolAnnotations{DestructiveHint: jsonschema.Ptr(false)}, name, desc, writeShape, argv)
+}
+
+// writeShape publishes the write tools' boundary rules: required texts are
+// non-empty, ids follow cerne's pattern, list items carry no comma nor a
+// leading "-".
+func writeShape(p map[string]*jsonschema.Schema) {
+	for name, s := range p {
+		switch name {
+		case "title", "body", "url", "reason":
+			s.MinLength = jsonschema.Ptr(1)
+			if name == "body" { // noteSupersedeArgs.Body is a pointer: absent, not null
+				s.Type, s.Types = "string", nil
+			}
+		case "id", "by":
+			s.Pattern = idPattern
+		case "components", "facets", "informs":
+			if s.Items != nil {
+				s.Items.Pattern = `^[^,\-][^,]*$`
+			}
+		}
+	}
+}
+
+// register adds one tool whose handler turns the typed input into a command
+// line and its stdin, and returns the command's stdout as text.
+func register[In any](s *sdk.Server, g *gate, exec Exec, ann *sdk.ToolAnnotations, name, desc string, shape func(props map[string]*jsonschema.Schema), argv func(In) ([]string, string, error)) {
 	schema, err := jsonschema.For[In](nil)
 	if err != nil {
 		panic(fmt.Sprintf("tool %s: %v", name, err)) // a programming error in the In type
@@ -259,13 +445,13 @@ func add[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, shape fun
 	if shape != nil {
 		shape(schema.Properties)
 	}
-	tool := &sdk.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}}
+	tool := &sdk.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: ann}
 	sdk.AddTool(s, tool, func(ctx context.Context, _ *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
-		args, err := argv(in)
+		args, stdin, err := argv(in)
 		if err != nil {
 			return nil, nil, err
 		}
-		out, err := g.run(ctx, exec, args, "")
+		out, err := g.run(ctx, exec, args, stdin)
 		if err != nil {
 			return nil, nil, err
 		}
