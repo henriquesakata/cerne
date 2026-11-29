@@ -118,7 +118,7 @@ func TestAskWarmRefusesWithoutTheOwnersSettings(t *testing.T) {
 }
 
 func TestAskWarmTakesNoQuestion(t *testing.T) {
-	dir := t.TempDir() // never the project the test runs in
+	dir, _, _ := setupProject(t) // never the project the test runs in
 	if _, err := execCerne(t, "ask", "--warm", "parcelas", "--dir", dir); err == nil || !strings.Contains(err.Error(), "--warm takes no question") {
 		t.Fatalf("err = %v", err)
 	}
