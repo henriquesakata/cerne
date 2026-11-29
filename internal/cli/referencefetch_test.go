@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -125,6 +127,14 @@ func TestReferenceNewFetchRefusesABody(t *testing.T) {
 func TestReferenceNewFetchRefusesVideo(t *testing.T) {
 	projDir, origin, _ := setupProject(t)
 	head := originHead(t, origin)
+	old := referenceFetcher
+	referenceFetcher = func() app.Fetcher {
+		return func(_ context.Context, url string) (app.FetchResponse, error) {
+			t.Errorf("a video URL reached the network: %s", url)
+			return app.FetchResponse{}, errors.New("unexpected request")
+		}
+	}
+	defer func() { referenceFetcher = old }()
 	out, err := execCerne(t, "reference", "new", "--url", "https://youtu.be/abc", "--fetch", "--dir", projDir)
 	if err == nil || !strings.Contains(err.Error(), "npx skills add bradautomates/claude-video -g --skill watch") {
 		t.Fatalf("err = %v\n%s", err, out)
