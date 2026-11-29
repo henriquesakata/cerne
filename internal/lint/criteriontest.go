@@ -427,9 +427,19 @@ func EpicCriteriaWithoutChild(spec []byte) []int {
 	nums, _, dispensed := specCriterionTexts(spec)
 	var out []int
 	for _, n := range nums {
-		if !dispensed[n] && len(citedIDs(spec, n)) == 0 {
+		if !dispensed[n] && !citesWork(citedIDs(spec, n)) {
 			out = append(out, n)
 		}
 	}
 	return out
+}
+
+// citesWork reports whether ids holds a feature, task or bug (not a note or an epic).
+func citesWork(ids []string) bool {
+	for _, id := range ids {
+		if strings.HasPrefix(id, "F-") || strings.HasPrefix(id, "T-") || strings.HasPrefix(id, "B-") {
+			return true
+		}
+	}
+	return false
 }
