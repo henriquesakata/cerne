@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Dashboard, { gateCounts, LightModeNotice, FirstStepsBlock } from './Dashboard'
 import type { Feature } from './api'
+import { I18nProvider } from './i18n'
 
 // A faixa "Aguardando você" só vale se contar o gate certo: candidate espera
 // approve e implemented espera accept (F-0131). done/rejected/superseded já
@@ -93,6 +94,38 @@ describe('FirstStepsBlock', () => {
     expect(container).toBeEmptyDOMElement()
     rerender(<FirstStepsBlock />)
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+// Knowledge project (F-0529, critério 3): note and reference steps and the fixed
+// ask line, in both UI languages, never the feature texts.
+describe('FirstStepsBlock in a knowledge project', () => {
+  afterEach(() => localStorage.removeItem('cerne-lang'))
+  const steps = [
+    { key: 'note', done: true },
+    { key: 'reference', done: false },
+  ]
+  it.each([
+    ['en', 'Ask your agent to save what it learned as a note.', 'Register an external source with cerne reference new.', 'Query what the project knows: cerne ask.', 'done'],
+    ['pt-BR', 'Peça ao seu agente que grave como nota o que ele aprendeu.', 'Registre uma fonte externa com cerne reference new.', 'Consulte o que o projeto sabe: cerne ask.', 'feito'],
+  ])('shows the knowledge steps in %s', (lang, note, ref, ask, done) => {
+    localStorage.setItem('cerne-lang', lang)
+    render(
+      <I18nProvider>
+        <FirstStepsBlock steps={steps} knowledge />
+      </I18nProvider>,
+    )
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.getByText(ref)).toBeInTheDocument()
+    expect(screen.getByText(ask)).toBeInTheDocument()
+    expect(screen.getAllByText(done)).toHaveLength(1)
+    expect(screen.queryByText(/Kanban/)).toBeNull()
+  })
+
+  it('shows no ask line outside a knowledge project', () => {
+    render(<FirstStepsBlock steps={[{ key: 'ask', done: false }]} />)
+    expect(screen.queryByText(/cerne ask/)).toBeNull()
   })
 })
 

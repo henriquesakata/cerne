@@ -133,7 +133,9 @@ export type StateResponse = {
   stale_approvals?: string[]
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
-  first_steps?: { key: 'ask' | 'approve' | 'accept'; done: boolean }[]
+  first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
+  // F-0529: project.knowledge mark; adds the fixed `cerne ask` line to the steps.
+  knowledge?: boolean
 }
 
 export type FeatureDocs = {
