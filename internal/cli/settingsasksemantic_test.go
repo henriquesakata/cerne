@@ -9,6 +9,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // F-0532 crit. 4: with ask.semantic on and no model, ask answers by keyword
@@ -55,6 +56,15 @@ func TestSettingsAskSemanticRefusesAgent(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(rc); string(after) != string(before) {
 		t.Errorf("a refused write changed .cernerc:\n%s", after)
+	}
+}
+
+// F-0532 crit. 7 (review round 2): ask.embed_url is machine-only.
+func TestSettingsAskEmbedURLRefusesProjectScope(t *testing.T) {
+	projDir, _ := settingsProject(t, "")
+	out, err := execCerne(t, "settings", "set", "ask.embed_url", "http://example.test", "--scope", "project", "--dir", projDir)
+	if !errors.Is(err, project.ErrSettingScope) {
+		t.Fatalf("err = %v (%s), want ErrSettingScope", err, out)
 	}
 }
 

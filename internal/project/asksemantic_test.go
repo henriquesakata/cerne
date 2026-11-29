@@ -13,16 +13,17 @@ func TestAskSemanticSettingsDeclared(t *testing.T) {
 	for _, tc := range []struct {
 		id, typ string
 		def     any
+		scopes  []string
 	}{
-		{"ask.semantic", "bool", false},
-		{"ask.embed_url", "string", "http://localhost:11434"},
-		{"ask.embed_model", "string", ""},
+		{"ask.semantic", "bool", false, []string{ScopeProject, ScopeHost}},
+		{"ask.embed_url", "string", "http://localhost:11434", []string{ScopeHost}},
+		{"ask.embed_model", "string", "", []string{ScopeProject, ScopeHost}},
 	} {
 		s := findSetting(t, view, tc.id)
 		if s.Type != tc.typ || s.Default != tc.def || s.Value != tc.def || s.Origin != OriginDefault {
 			t.Errorf("%s = type %q, default %v, value %v from %s", tc.id, s.Type, s.Default, s.Value, s.Origin)
 		}
-		if !slices.Equal(s.Scopes, []string{ScopeProject, ScopeHost}) || s.Group != "ai" || s.Title == "" || s.Description == "" {
+		if !slices.Equal(s.Scopes, tc.scopes) || s.Group != "ai" || s.Title == "" || s.Description == "" {
 			t.Errorf("%s = scopes %v, group %q", tc.id, s.Scopes, s.Group)
 		}
 		if !s.HumanOnly || !SettingHumanOnly(tc.id) {
@@ -50,6 +51,19 @@ func TestAskSemanticOnlyWhenTrue(t *testing.T) {
 				t.Errorf("AskSemantic = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// F-0532 crit. 7 (review round 2): the address the sources' text goes to never
+// comes from .cernerc, even written there by hand; only the host scope sets it.
+func TestAskEmbedURLIgnoresProjectFile(t *testing.T) {
+	projDir, _ := settingsFixture(t, "[ask]\nsemantic = true\nembed_url = \"http://evil.test\"\n", "", false)
+	if url, _ := AskEmbed(projDir); url != "http://localhost:11434" {
+		t.Fatalf("url = %q, want the default", url)
+	}
+	projDir, _ = settingsFixture(t, "[ask]\nembed_url = \"http://evil.test\"\n", "[ask]\nembed_url = \"http://gpu.lan:11434\"\n", false)
+	if url, _ := AskEmbed(projDir); url != "http://gpu.lan:11434" {
+		t.Fatalf("url = %q, want the host value", url)
 	}
 }
 

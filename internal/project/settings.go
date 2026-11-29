@@ -140,8 +140,8 @@ var settingsRegistry = []Setting{
 	},
 	{
 		ID: "ask.embed_url", Group: "ai", Title: "Embedding server address", Type: "string", Default: "http://localhost:11434", MaxLen: 256,
-		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
-		Description: "The address of the Ollama server that embeds the text of your sources for semantic search. With ask.semantic on, that text is sent to this address and nowhere else. An agent cannot change this key through cerne settings: the address decides where the text goes.",
+		Scopes: []string{ScopeHost}, HumanOnly: true,
+		Description: "The address of the Ollama server that embeds the text of your sources for semantic search. With ask.semantic on, that text is sent to this address and nowhere else. Machine scope only: a project file never sets it, so a cloned repository cannot redirect your text. An agent cannot change this key through cerne settings: the address decides where the text goes.",
 	},
 	{
 		ID: "ask.semantic", Group: "ai", Title: "Semantic search in ask", Type: "bool", Default: false,
@@ -403,7 +403,12 @@ func AskEmbed(projDir string) (url, model string) {
 		v, _ := s.Value.(string)
 		switch s.ID {
 		case "ask.embed_url":
-			url = v
+			// Machine scope only: a .cernerc value, even one written by hand,
+			// must never choose where the text of the sources goes.
+			url, _ = s.Default.(string)
+			if h, ok := s.Stored[ScopeHost].(string); ok && h != "" {
+				url = h
+			}
 		case "ask.embed_model":
 			model = v
 		}
