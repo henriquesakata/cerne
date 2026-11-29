@@ -26,13 +26,13 @@ func newMCPCmd() *cobra.Command {
 		Long: "Speaks MCP on stdin/stdout for an MCP client. Register it with command \"cerne\" and args [\"mcp\"] in a\n" +
 			"project-scoped config (the client starts it in the project root), or args [\"mcp\", \"--dir\", \"/path/to/project\"]\n" +
 			"in a global one.\n" +
-			"Tools: status, brief, next, search, show, context, ask, guide, note_new, note_supersede, reference_new, runbook_new.\n" +
-			"The first eight read: each runs the command of the same name with --json and returns its output unchanged.\n" +
+			"Tools: status, brief, next, search, show, context, ask, guide, tags, note_new, note_supersede, reference_new, runbook_new.\n" +
+			"The first nine read: each runs the command of the same name with --json and returns its output unchanged.\n" +
 			"The last four write the backend as cerne note new, note supersede, reference new and runbook new do, with the\n" +
 			"body on stdin and the same refusals; none passes --force, and none creates or moves a feature or a decision.\n" +
 			"They neither create nor change a golden-path note (it becomes an agent skill: use the CLI), and they record\n" +
 			"an agent as the actor (CERNE_ACTOR=agent) unless the environment sets CERNE_ACTOR.\n" +
-			"--read-only serves only the eight reading tools.\n" +
+			"--read-only serves only the nine reading tools.\n" +
 			"Outside a cerne project it serves only guide, and its instructions say that cerne init starts a project.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
