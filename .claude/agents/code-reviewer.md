@@ -11,7 +11,7 @@ You review one cerne change you did not build. You receive the diff range (`base
 ## Method
 
 1. Read `CLAUDE.md`, then the diff whole (`git diff <base>..<head>`), then the files around each hunk.
-2. For each numbered criterion: is there a test that fails if the logic breaks, or reproducible evidence? "Covered" without proof is a finding.
+2. For each numbered criterion: is there a test that fails if the logic breaks, or reproducible evidence? "Covered" without proof is a finding. Then `rg -n "F-NNNN crit\." --glob '*_test.go' --glob '*.test.*'`: every numbered criterion needs a test carrying that exact mark (id plus number; a list like `crit. 2, 3` counts, a range or a bare `critério N` does not) — `cerne feature complete` refuses without it, so a missing or malformed mark is a finding.
 3. Run the plan's focused test commands yourself (with `nice`; `internal/cli` and `internal/app` only with `-run`). Never `go test ./...`.
 4. Hunt correctness, not style: edge cases, error paths, fail-open in hooks, read-only commands that write, network or backend writes where the spec forbids them, concurrency on the shared clone or cache, contracts other packages consume, golden outputs that changed by accident.
 
