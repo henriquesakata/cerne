@@ -146,6 +146,12 @@ func TestMCP_GoldenPathStaysOut(t *testing.T) {
 		if !isErr || !strings.Contains(text, "agent skills") || len(fe.calls) != 0 {
 			t.Errorf("note_new %v: isError=%v text=%q calls=%q, want a refusal before any command", comps, isErr, text, fe.calls)
 		}
+		// A reference never becomes a skill today, but the tools keep one rule.
+		fe = &fakeExec{}
+		text, isErr = callArgs(t, connect(t, fe.run), "reference_new", map[string]any{"title": "t", "url": "u", "body": "b", "components": comps})
+		if !isErr || !strings.Contains(text, "agent skills") || len(fe.calls) != 0 {
+			t.Errorf("reference_new %v: isError=%v text=%q calls=%q, want a refusal before any command", comps, isErr, text, fe.calls)
+		}
 	}
 	for _, args := range []map[string]any{
 		{"id": "N-0001", "reason": "r"},

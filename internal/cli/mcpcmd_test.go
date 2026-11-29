@@ -620,6 +620,7 @@ func TestMCP_WriteRefusals(t *testing.T) {
 		{"new golden-path note", "note_new", map[string]any{"title": "Nova instrução de agente", "body": "x", "components": []any{"golden-path"}}, "golden-path notes become agent skills"},
 		{"golden-path with a trailing space", "note_new", map[string]any{"title": "Instrução com espaço depois", "body": "x", "components": []any{"golden-path "}}, "golden-path notes become agent skills"},
 		{"golden-path with a leading space", "note_new", map[string]any{"title": "Instrução com espaço antes", "body": "x", "components": []any{" golden-path"}}, "golden-path notes become agent skills"},
+		{"golden-path reference", "reference_new", map[string]any{"title": "Fonte marcada", "url": "https://example.org/b", "body": "x", "components": []any{"golden-path"}}, "golden-path notes become agent skills"},
 		{"retire a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r"}, "golden-path notes become agent skills"},
 		{"correct a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "body": "Instrução trocada."}, "golden-path notes become agent skills"},
 	} {

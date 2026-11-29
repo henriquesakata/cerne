@@ -336,6 +336,11 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			if err := required("body", in.Body); err != nil {
 				return nil, "", err
 			}
+			// Only notes and runbooks load as skills today; one rule for every
+			// tool keeps a later loader from meeting an MCP-written golden-path.
+			if hasGoldenPath(in.Components) {
+				return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
+			}
 			args, err := tagFlags([]string{"reference", "new", in.Title, "--url=" + in.URL}, in.Components, in.Facets, in.Informs)
 			return args, in.Body, err
 		})
