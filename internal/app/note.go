@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -69,7 +70,7 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 			return "", err
 		}
 		// Duplicate guard (F-0324): before the id mint and any write.
-		forced, err := guardNote(repoDir, title, tagSet{normFacets, normComponents, cleaned}, force)
+		forced, err := guardNote(repoDir, title, "", tagSet{normFacets, normComponents, cleaned}, force)
 		if err != nil {
 			return "", err
 		}
@@ -172,6 +173,76 @@ func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error
 		return NoteOutcome{}, err
 	}
 	return out, nil
+}
+
+// SupersedeNoteWithContent corrects note id with new content (F-0530): in one
+// commit it creates the successor note with body and supersedes id by it. The
+// successor's title is title, else the body's "# " heading, else id's own; it
+// inherits id's facets, components, informs and when, not its gist (written for
+// the old body). The duplicate guard skips id, so the correction may keep the
+// title, and still refuses any other live similar note.
+func SupersedeNoteWithContent(repoDir, projDir, id, title, body, reason string) (NoteOutcome, store.Note, error) {
+	if strings.TrimSpace(reason) == "" {
+		return NoteOutcome{}, store.Note{}, fmt.Errorf("--reason is required")
+	}
+	if strings.TrimSpace(body) == "" {
+		return NoteOutcome{}, store.Note{}, fmt.Errorf("the successor's body cannot be empty")
+	}
+	var out NoteOutcome
+	var succ store.Note
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		old, err := store.LoadNote(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", fmt.Errorf("note %s not found in backend", id)
+		}
+		if err != nil {
+			return "", err
+		}
+		newState, err := domain.TransitionNote(old.State, domain.ActionSupersede)
+		if err != nil {
+			return "", err
+		}
+		t := strings.TrimSpace(title)
+		if t == "" {
+			t = strings.TrimSpace(doccheck.BodyTitle([]byte(body)))
+		}
+		if t == "" {
+			t = old.Title
+		}
+		if _, err := guardNote(repoDir, t, id, tagSet{old.Facets, old.Components, old.Informs}, false); err != nil {
+			return "", err
+		}
+		newID, err := store.NextID(repoDir, "N")
+		if err != nil {
+			return "", err
+		}
+		now := time.Now().UTC()
+		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: old.Informs, Facets: old.Facets,
+			Components: old.Components, When: old.When, CreatedAt: now, UpdatedAt: now}
+		if err := store.SaveNote(repoDir, succ); err != nil {
+			return "", err
+		}
+		if err := writeNoteBody(repoDir, newID, t, body); err != nil {
+			return "", err
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(newID, "note.created", map[string]string{"title": t}, EventActor())); err != nil {
+			return "", err
+		}
+		oldState := old.State
+		old.State, old.SupersededBy, old.Reason, old.UpdatedAt = newState, newID, reason, now
+		if err := store.SaveNote(repoDir, old); err != nil {
+			return "", err
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(id, "note.superseded", map[string]string{"by": newID, "reason": reason}, EventActor())); err != nil {
+			return "", err
+		}
+		out = NoteOutcome{ID: id, From: oldState, To: newState}
+		return fmt.Sprintf("cerne: supersede %s by %s (%s)", id, newID, t), nil
+	})
+	if err != nil {
+		return NoteOutcome{}, store.Note{}, err
+	}
+	return out, succ, nil
 }
 
 // KeepNote marks note id as durable in the backend clone at repoDir: the note

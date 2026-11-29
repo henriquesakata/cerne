@@ -342,7 +342,9 @@ func guardPending(repoDir, title, from string, force bool) (bool, error) {
 	return guardEntity(kindPending, matches, "", force)
 }
 
-func guardNote(repoDir, title string, tags tagSet, force bool) (bool, error) {
+// guardNote checks the live notes but except, the note a successor replaces
+// (F-0530): correcting a note keeps its title.
+func guardNote(repoDir, title, except string, tags tagSet, force bool) (bool, error) {
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return false, err
@@ -350,7 +352,7 @@ func guardNote(repoDir, title string, tags tagSet, force bool) (bool, error) {
 	var matches []SimilarMatch
 	var signals string
 	for _, n := range notes {
-		if n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
+		if n.ID != except && n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
 			if len(matches) == 0 {
 				signals = sharedSignals(n.ID, tags, tagSet{n.Facets, n.Components, n.Informs})
 			}

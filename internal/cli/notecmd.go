@@ -616,32 +616,55 @@ func runNoteGist(cmd *cobra.Command, dir, id, gist string, clear bool) error {
 }
 
 func newNoteSupersedeCmd(dir *string) *cobra.Command {
-	var by, reason string
+	var by, reason, title, file string
 	cmd := &cobra.Command{
 		Use:   "supersede <id>",
-		Short: "Supersede or retire a note (--by optional; --reason required)",
+		Short: "Supersede or retire a note, or correct it with a new body (--reason required)",
 		Long: "Moves a note from active to superseded. With --by, the successor note supersedes it (the corrected " +
-			"knowledge materializes in its place); without --by, the note is simply retired. The old note becomes " +
+			"knowledge materializes in its place); with a body (--file or piped stdin), the successor is created from it " +
+			"in the same commit, titled by --title, else the body's '# ' heading, else the old title, with the old note's " +
+			"facets, components, informs and triggers (not its gist); with neither, the note is simply retired. The old note becomes " +
 			"searchable history ('cerne search'/'ask').",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteSupersede(cmd, *dir, args[0], by, reason)
+			return runNoteSupersede(cmd, *dir, args[0], by, reason, title, file)
 		},
 	}
 	cmd.Flags().StringVar(&by, "by", "", "id of the note that supersedes (optional; empty = just retire)")
 	cmd.Flags().StringVar(&reason, "reason", "", "reason for the supersession/retirement (required)")
+	cmd.Flags().StringVar(&title, "title", "", "title of the successor a body creates (default: the body's '# ' heading, else the old title)")
+	cmd.Flags().StringVar(&file, "file", "", "file with the successor's body (defaults to piped stdin)")
 	return verbs.MarkLifecycle(cmd)
 }
 
-func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason string) error {
+func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file string) error {
 	// Validate the required reason before resolveProject so bad invocations
 	// fail fast without touching origin.
 	if strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("--reason is required")
 	}
+	body, err := readOptionalBody(cmd, file)
+	if err != nil {
+		return err
+	}
+	withBody := strings.TrimSpace(body) != ""
+	if withBody && by != "" {
+		return fmt.Errorf("a body and --by do not go together: --by names an existing successor, a body creates one")
+	}
+	if !withBody && cmd.Flags().Changed("title") {
+		return fmt.Errorf("--title names the successor a body creates: pass the body with --file or on stdin")
+	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
+	}
+	if withBody {
+		out, succ, err := app.SupersedeNoteWithContent(ctx.repoDir, ctx.projDir, id, title, body, reason)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced. %s: %s → %s\n", succ.ID, out.ID, out.From, out.To)
+		return nil
 	}
 	out, err := app.TransitionNote(ctx.repoDir, ctx.projDir, id, by, reason)
 	if err != nil {
