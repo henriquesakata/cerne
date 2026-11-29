@@ -2,6 +2,7 @@ package index
 
 import (
 	"database/sql"
+	"errors"
 	"regexp"
 	"strings"
 )
@@ -116,4 +117,28 @@ func queryPassages(db *sql.DB, q string, args ...any) ([]Passage, error) {
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// EntityResults returns the display fields (kind, state, title, superseded_by)
+// of each id's first document; ids the index does not have are left out.
+func EntityResults(dbPath string, ids []string) (map[string]Result, error) {
+	db, err := openDB(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	out := make(map[string]Result, len(ids))
+	for _, id := range ids {
+		r := Result{EntityID: id}
+		err := db.QueryRow(`SELECT kind, state, title, superseded_by FROM docs WHERE entity_id = ? ORDER BY rowid LIMIT 1`, id).
+			Scan(&r.Kind, &r.State, &r.Title, &r.SupersededBy)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[id] = r
+	}
+	return out, nil
 }

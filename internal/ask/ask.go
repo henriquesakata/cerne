@@ -4,11 +4,13 @@
 package ask
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/index"
@@ -49,6 +51,14 @@ const passageGap = "\n[…]\n"
 // the plain Retrieve.
 type RetrieveOptions struct {
 	Passages bool // deliver whole passages instead of the 12-token snippet
+	// Embed, when set, also orders by embedding similarity (fused with the
+	// keyword order) with Model's vectors cached at VecPath, completed within
+	// Budget; a failure falls back to keyword only with one line on Warn.
+	Embed   index.EmbedFunc
+	Model   string
+	VecPath string
+	Budget  time.Duration
+	Warn    io.Writer
 }
 
 var terminalStates = map[string]bool{"superseded": true, "rejected": true, "obsolete": true, "retired": true}
@@ -90,9 +100,27 @@ func Retrieve(repoDir, dbPath, query string, history bool, limit int) ([]Snippet
 func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts RetrieveOptions) ([]Snippet, error) {
 	// One source per entity, ranked by keyword coverage (F-0367): the same
 	// retrieval as `cerne search`'s broadened path.
-	hits, err := index.RankEntities(dbPath, query, limit)
+	var sem []index.VectorHit
+	semantic := false
+	if opts.Passages && opts.Embed != nil {
+		sem, semantic = semanticHits(dbPath, query, opts)
+	}
+	rank := limit
+	if semantic {
+		rank = max(limit, semanticPool) // the fusion needs a deeper keyword list
+	}
+	hits, err := index.RankEntities(dbPath, query, rank)
 	if err != nil {
 		return nil, err
+	}
+	inKeyword := map[string]bool{}
+	for _, h := range hits {
+		inKeyword[h.EntityID] = true
+	}
+	if semantic {
+		if hits, inKeyword, err = fuseEntities(dbPath, hits, sem, limit); err != nil {
+			return nil, err
+		}
 	}
 
 	var entitySnips []Snippet
@@ -118,12 +146,9 @@ func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts R
 			}
 		}
 		if opts.Passages {
-			if ps, err := index.TopPassages(dbPath, h.EntityID, query, maxPassages); err == nil && len(ps) > 0 {
-				snip.Passages = make([]Passage, len(ps))
-				for i, p := range ps {
-					snip.Passages[i] = Passage{Text: p.Text, Pos: p.Pos, Match: "keyword"}
-				}
-				snip.Text = joinPassages(snip.Passages)
+			if ps, err := entityPassages(dbPath, h.EntityID, query, inKeyword[h.EntityID], sem, semantic); err == nil && len(ps) > 0 {
+				snip.Passages = ps
+				snip.Text = joinPassages(ps)
 			}
 		}
 		entitySnips = append(entitySnips, snip)
