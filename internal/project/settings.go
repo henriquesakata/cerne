@@ -271,6 +271,11 @@ var settingsRegistry = []Setting{
 		},
 	},
 	{
+		ID: "project.knowledge", Group: "general", Title: "Knowledge project", Type: "bool", Default: false,
+		Scopes:      []string{ScopeProject},
+		Description: "On marks a project that only keeps knowledge: cerne next, the Dashboard and the end of cerne init show first steps for notes, references and questions instead of the feature steps. It hides no feature, gate or kanban.",
+	},
+	{
 		ID: "references.archive", Group: "integrations", Title: "Archive public sources", Type: "bool", Default: false,
 		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
 		Description: "On, cerne reference new and cerne reference archive send the URL of an external reference, and nothing else, to the Wayback Machine of the Internet Archive and keep the link of the dated copy. Only a page that answers 200 to an anonymous request is sent: never an internal host, an ignored source, a share-link host, a URL with a secret or credentials, or a page an anonymous request cannot read; a reference registered with --no-archive is never sent. A private page that answers 200 to anyone holding its link still passes, so review cerne reference archive --dry-run before the first real run. Off sends nothing, and a project that stores off (or a value that is not true) stays off whatever the machine scope says. An agent cannot change this key through cerne settings: it is the project owner's decision.",
@@ -939,4 +944,15 @@ func fieldIDs(s Setting) []string {
 		ids[i] = f.ID
 	}
 	return ids
+}
+
+// KnowledgeProject is project.knowledge for the project at (or above) projDir
+// (F-0529): true only when it resolves to true.
+func KnowledgeProject(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "project.knowledge" {
+			return s.Value == true
+		}
+	}
+	return false
 }

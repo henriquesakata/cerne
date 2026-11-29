@@ -124,6 +124,9 @@ const ptBR = {
     firstStepAsk: 'Peça ao seu agente a primeira funcionalidade.',
     firstStepApprove: 'Aprove a spec no',
     firstStepAccept: 'Aceite a entrega.',
+    firstStepNote: 'Peça ao seu agente que grave como nota o que ele aprendeu.',
+    firstStepReference: 'Registre uma fonte externa com cerne reference new.',
+    firstStepAskLine: 'Consulte o que o projeto sabe: cerne ask.',
     firstStepsGuide: 'Guia da primeira semana',
     roster: 'Features por estado',
     totalFeatures: (n: number) => `${n} feature(s) no total`,
@@ -1863,6 +1866,9 @@ const ptBR = {
       'Issue trackers': 'Trackers de issues',
       "The trackers a card can be mirrored to: a unique name, the kind, the https address of the issues repository (https://<host>/<owner>/<repo>) and an optional label that picks which outside issues mirror sync turns into ideas. The first one is the default of cerne feature mirror. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Os trackers para onde um card pode ser espelhado: um nome único, o tipo, o endereço https do repositório de issues (https://<host>/<owner>/<repo>) e uma label opcional, que escolhe quais issues de fora o mirror sync transforma em ideas. O primeiro é o padrão do cerne feature mirror. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
+      'Knowledge project': 'Projeto de conhecimento',
+      "On marks a project that only keeps knowledge: cerne next, the Dashboard and the end of cerne init show first steps for notes, references and questions instead of the feature steps. It hides no feature, gate or kanban.":
+        'Ligado, marca um projeto que só guarda conhecimento: o cerne next, o Dashboard e o fim do cerne init mostram primeiros passos de notas, referências e perguntas no lugar dos passos de feature. Não esconde feature, gate nem kanban.',
       'Archive public sources': 'Arquivar fontes públicas',
       "On, cerne reference new and cerne reference archive send the URL of an external reference, and nothing else, to the Wayback Machine of the Internet Archive and keep the link of the dated copy. Only a page that answers 200 to an anonymous request is sent: never an internal host, an ignored source, a share-link host, a URL with a secret or credentials, or a page an anonymous request cannot read; a reference registered with --no-archive is never sent. A private page that answers 200 to anyone holding its link still passes, so review cerne reference archive --dry-run before the first real run. Off sends nothing, and a project that stores off (or a value that is not true) stays off whatever the machine scope says. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Ligado, o cerne reference new e o cerne reference archive enviam a URL de uma referência externa, e nada mais, ao Wayback Machine do Internet Archive e guardam o link da cópia datada. Só vai uma página que responde 200 a um acesso anônimo: nunca um host interno, uma fonte ignorada, um host de link de compartilhamento, uma URL com segredo ou credencial, nem uma página que um acesso anônimo não lê; uma referência registrada com --no-archive nunca é enviada. Uma página privada que responde 200 a quem tem o link ainda passa: confira o cerne reference archive --dry-run antes do primeiro envio real. Desligado, nada é enviado, e um projeto que guarda desligado (ou um valor que não é true) fica desligado, diga o que disser o escopo da máquina. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
@@ -1982,6 +1988,9 @@ const en: Messages = {
     firstStepAsk: 'Ask your agent for the first feature.',
     firstStepApprove: 'Approve the spec on the',
     firstStepAccept: 'Accept the delivery.',
+    firstStepNote: 'Ask your agent to save what it learned as a note.',
+    firstStepReference: 'Register an external source with cerne reference new.',
+    firstStepAskLine: 'Query what the project knows: cerne ask.',
     firstStepsGuide: 'First-week guide',
     roster: 'Features by state',
     totalFeatures: (n: number) => `${n} feature(s) total`,

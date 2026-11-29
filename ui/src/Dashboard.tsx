@@ -153,7 +153,7 @@ function AttentionBand() {
 
 // FirstStepsBlock (T-0011): the first-use checklist, served by the backend
 // (app.FirstSteps). An empty list (after the first accept) renders nothing.
-export function FirstStepsBlock({ steps }: { steps?: { key: string; done: boolean }[] }) {
+export function FirstStepsBlock({ steps, knowledge }: { steps?: { key: string; done: boolean }[]; knowledge?: boolean }) {
   const { t } = useT()
   if (!steps || steps.length === 0) return null
   const d = t.dashboard
@@ -165,6 +165,8 @@ export function FirstStepsBlock({ steps }: { steps?: { key: string; done: boolea
       </>
     ),
     accept: d.firstStepAccept,
+    note: d.firstStepNote,
+    reference: d.firstStepReference,
   }
   return (
     <section className="dash-attention">
@@ -177,6 +179,7 @@ export function FirstStepsBlock({ steps }: { steps?: { key: string; done: boolea
           </li>
         ))}
       </ol>
+      {knowledge && <p>{d.firstStepAskLine}</p>}
       <p className="dash-light-mode">
         <a href="https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md">{d.firstStepsGuide}</a>
       </p>
@@ -186,7 +189,7 @@ export function FirstStepsBlock({ steps }: { steps?: { key: string; done: boolea
 
 function FirstStepsBand() {
   const { data } = useCard(fetchState)
-  return <FirstStepsBlock steps={data?.first_steps} />
+  return <FirstStepsBlock steps={data?.first_steps} knowledge={data?.knowledge} />
 }
 
 export default function Dashboard() {
