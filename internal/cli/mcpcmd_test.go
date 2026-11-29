@@ -617,9 +617,9 @@ func TestMCP_WriteRefusals(t *testing.T) {
 		args       map[string]any
 		want       string
 	}{
-		{"duplicate note (F-0324)", "note_new", map[string]any{"title": "SSH gotcha", "body": "outro corpo"}, "cerne note supersede N-0001"},
+		{"duplicate note (F-0324)", "note_new", map[string]any{"title": "SSH gotcha", "body": "outro corpo"}, "note_supersede"},
 		{"duplicate reference (F-0324)", "reference_new", map[string]any{"title": "Outra fonte", "url": "https://example.org/a", "body": "x"}, "R-0001"},
-		{"near component (E-0005)", "note_new", map[string]any{"title": "Outro assunto bem diferente", "body": "x", "components": []any{"tests"}}, "component near an existing one"},
+		{"near component (E-0005)", "note_new", map[string]any{"title": "Outro assunto bem diferente", "body": "x", "components": []any{"tests"}}, `use "testing"`},
 		{"successor similar to another live note", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "title": "SSH gotcha", "body": "x"}, "N-0001"},
 		{"unknown note", "note_supersede", map[string]any{"id": "N-0999", "reason": "r"}, "N-0999"},
 		{"body with by", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "by": "N-0001", "body": "x"}, "--by"},
@@ -639,6 +639,53 @@ func TestMCP_WriteRefusals(t *testing.T) {
 		text, isErr := mcpCall(t, cs, c.tool, c.args)
 		if !isErr || !strings.Contains(text, c.want) {
 			t.Errorf("%s: isError=%v text=%q, want a tool error naming %q", c.name, isErr, text, c.want)
+		}
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if gitHead(t, origin) != originBefore || gitHead(t, repoDir) != cloneBefore || treeDigest(t, repoDir) != treeBefore {
+		t.Fatal("a refused write changed the origin or the clone")
+	}
+}
+
+// TestMCP_RefusalsNameOnlyWhatTheClientCanDo: F-0537 crit. 1, 2, 4 — a client
+// without --force (F-0530) and without a retire tool is told the step it can
+// take: the existing id, note_supersede, or a human at the CLI. Nothing is
+// written.
+func TestMCP_RefusalsNameOnlyWhatTheClientCanDo(t *testing.T) {
+	projDir, origin, repoDir := mcpFixture(t)
+	cs, _, stop := startMCP(t, projDir)
+	callTool(t, cs, "note_new", map[string]any{"title": "Vocabulário de teste", "body": "x", "components": []any{"testing"}})
+	callTool(t, cs, "reference_new", map[string]any{"title": "Fonte única", "url": "https://example.org/a", "body": "x"})
+	originBefore, cloneBefore, treeBefore := gitHead(t, origin), gitHead(t, repoDir), treeDigest(t, repoDir)
+	for _, c := range []struct {
+		name, tool string
+		args       map[string]any
+		want, deny []string
+	}{
+		{"duplicate note", "note_new", map[string]any{"title": "SSH gotcha", "body": "outro corpo"},
+			[]string{"N-0001", "already recorded", "call note_supersede with id N-0001", "cannot pass --force"}, []string{"proceed with --force", "cerne note supersede"}},
+		{"duplicate reference", "reference_new", map[string]any{"title": "Outra fonte", "url": "https://example.org/a", "body": "x"},
+			[]string{"R-0001", "already recorded", "show tool (id R-0001)", "cannot pass --force", "ask a human"}, []string{"proceed with --force", "retire", "note_supersede"}},
+		{"near component", "note_new", map[string]any{"title": "Outro assunto bem diferente", "body": "x", "components": []any{"tests"}},
+			[]string{`use "testing"`, "cannot pass --force", "ask a human"}, []string{"pass --force if", "cerne tags"}},
+		{"two new near names", "note_new", map[string]any{"title": "Outro assunto qualquer", "body": "x", "components": []any{"kpack", "kpacks"}},
+			[]string{`"kpacks" is close to "kpack"`, "keep one", "cannot pass --force"}, []string{"pass --force if"}},
+	} {
+		text, isErr := mcpCall(t, cs, c.tool, c.args)
+		if !isErr {
+			t.Errorf("%s: want a tool error, got %q", c.name, text)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: %q does not say %q", c.name, text, w)
+			}
+		}
+		for _, d := range c.deny {
+			if strings.Contains(text, d) {
+				t.Errorf("%s: %q still says %q", c.name, text, d)
+			}
 		}
 	}
 	if err := stop(); err != nil {

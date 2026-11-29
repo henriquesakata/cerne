@@ -14,6 +14,23 @@ import (
 // near one it has (E-0005 criterion 21); the message names the existing one.
 var ErrNearComponent = errors.New("component near an existing one")
 
+// NearComponentError carries the names of the refusal, so a surface without
+// --force (the MCP server) can word its own next step (F-0537). Wraps
+// ErrNearComponent; the CLI only needs the message.
+type NearComponentError struct {
+	Component, Near string
+	BothNew         bool // Near is also new in the same write
+}
+
+func (e *NearComponentError) Unwrap() error { return ErrNearComponent }
+
+func (e *NearComponentError) Error() string {
+	if e.BothNew {
+		return fmt.Sprintf("%s: %q is close to %q, also new in this write — keep one, or pass --force if they are different things", ErrNearComponent, e.Component, e.Near)
+	}
+	return fmt.Sprintf("%s: %q is close to the existing %q — use %q (see 'cerne tags'), or pass --force if it is a different thing", ErrNearComponent, e.Component, e.Near, e.Near)
+}
+
 // ComponentUsage counts, for each component in the backend at repoDir, the
 // entities carrying it by kind (feature, note, decision, reference, runbook,
 // pending, idea), over every state: the vocabulary a writer is checked
@@ -122,10 +139,10 @@ func checkNear(comps []string, use map[string]map[string]int) error {
 		}
 		near, ok := domain.NearComponent(c, vocab)
 		if ok && use[near] == nil {
-			return fmt.Errorf("%w: %q is close to %q, also new in this write — keep one, or pass --force if they are different things", ErrNearComponent, c, near)
+			return &NearComponentError{Component: c, Near: near, BothNew: true}
 		}
 		if ok {
-			return fmt.Errorf("%w: %q is close to the existing %q — use %q (see 'cerne tags'), or pass --force if it is a different thing", ErrNearComponent, c, near, near)
+			return &NearComponentError{Component: c, Near: near}
 		}
 		vocab = append(vocab, c) // a later new name of the same write is checked against it
 	}
