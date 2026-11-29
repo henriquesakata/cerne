@@ -28,6 +28,8 @@ func newMCPCmd() *cobra.Command {
 			"The first eight read: each runs the command of the same name with --json and returns its output unchanged.\n" +
 			"The last four write the backend as cerne note new, note supersede, reference new and runbook new do, with the\n" +
 			"body on stdin and the same refusals; none passes --force, and none creates or moves a feature or a decision.\n" +
+			"They neither create nor change a golden-path note (it becomes an agent skill: use the CLI), and they record\n" +
+			"an agent as the actor (CERNE_ACTOR=agent) unless the environment sets CERNE_ACTOR.\n" +
 			"--read-only serves only the eight reading tools.\n" +
 			"Outside a cerne project it serves only guide, and its instructions say that cerne init starts a project.",
 		Args: cobra.NoArgs,
