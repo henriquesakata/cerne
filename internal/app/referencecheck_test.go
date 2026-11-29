@@ -512,3 +512,26 @@ func TestCheckReferencesRefusesBadIDs(t *testing.T) {
 		t.Fatal("fetcher called despite a bad id")
 	}
 }
+
+// F-0531: a body cut at the cap is flagged; one of exactly the cap is not.
+func TestNewHTTPFetcherFlagsTruncatedBody(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		size      int
+		truncated bool
+	}{{"over the cap", maxCheckBody + 1, true}, {"at the cap", maxCheckBody, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write(make([]byte, tc.size))
+			}))
+			defer srv.Close()
+			resp, err := NewHTTPFetcher(5*time.Second)(context.Background(), srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.Truncated != tc.truncated || len(resp.Body) != maxCheckBody {
+				t.Fatalf("truncated=%v len=%d, want truncated=%v len=%d", resp.Truncated, len(resp.Body), tc.truncated, maxCheckBody)
+			}
+		})
+	}
+}
