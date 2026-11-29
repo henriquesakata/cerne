@@ -616,6 +616,7 @@ func TestMCP_WriteRefusals(t *testing.T) {
 		{"body with by", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "by": "N-0001", "body": "x"}, "--by"},
 		{"title starting with -", "note_new", map[string]any{"title": "--force", "body": "x"}, `starts with "-"`},
 		{"list item with a comma", "note_new", map[string]any{"title": "Lista quebrada", "body": "x", "components": []any{"a,b"}}, ""},
+		{"title with a line break", "note_new", map[string]any{"title": "Título\n## Linha injetada", "body": "x"}, "must be one line"},
 		{"new golden-path note", "note_new", map[string]any{"title": "Nova instrução de agente", "body": "x", "components": []any{"golden-path"}}, "golden-path notes become agent skills"},
 		{"retire a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r"}, "golden-path notes become agent skills"},
 		{"correct a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "body": "Instrução trocada."}, "golden-path notes become agent skills"},

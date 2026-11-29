@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -270,6 +271,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			if err := plainText("title", in.Title); err != nil {
 				return nil, "", err
 			}
+			if err := oneLine("title", in.Title, "gist", in.Gist); err != nil {
+				return nil, "", err
+			}
 			if err := required("body", in.Body); err != nil {
 				return nil, "", err
 			}
@@ -291,6 +295,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
 			}
 			if err := required("reason", in.Reason); err != nil {
+				return nil, "", err
+			}
+			if err := oneLine("reason", in.Reason, "title", in.Title, "gist", in.Gist); err != nil {
 				return nil, "", err
 			}
 			args := []string{"note", "supersede", in.ID, "--reason=" + in.Reason}
@@ -323,6 +330,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			if err := required("url", in.URL); err != nil {
 				return nil, "", err
 			}
+			if err := oneLine("title", in.Title, "url", in.URL); err != nil {
+				return nil, "", err
+			}
 			if err := required("body", in.Body); err != nil {
 				return nil, "", err
 			}
@@ -337,6 +347,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			args := []string{"runbook", "new"}
 			if in.Title != "" {
 				if err := plainText("title", in.Title); err != nil {
+					return nil, "", err
+				}
+				if err := oneLine("title", in.Title); err != nil {
 					return nil, "", err
 				}
 				args = append(args, in.Title)
@@ -425,6 +438,20 @@ func addGuide(s *sdk.Server, g *gate, exec Exec) {
 func required(field, v string) error {
 	if strings.TrimSpace(v) == "" {
 		return fmt.Errorf("%s is empty: %w", field, ErrBadArgument)
+	}
+	return nil
+}
+
+// oneLine refuses a line break or any other control character in the one-line
+// fields of a write, given as name, value pairs (F-0530): a title, reason, gist
+// or URL with one would inject lines into CONTEXT.md or the commit message.
+func oneLine(pairs ...string) error {
+	for p := 0; p+1 < len(pairs); p += 2 {
+		for i, r := range pairs[p+1] {
+			if unicode.IsControl(r) {
+				return fmt.Errorf("%s has the control character %U at byte %d: it must be one line: %w", pairs[p], r, i, ErrBadArgument)
+			}
+		}
 	}
 	return nil
 }

@@ -203,6 +203,17 @@ func TestMCP_WriteToolsRefuseBadArgs(t *testing.T) {
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "  "}},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "by": "../N-0002"}},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": " \n"}},
+		// A one-line field with a line break or another control character
+		// would inject lines into CONTEXT.md and the commit message.
+		{"note_new", map[string]any{"title": "a\nb", "body": "b"}},
+		{"note_new", map[string]any{"title": "a\rb", "body": "b"}},
+		{"note_new", map[string]any{"title": "t", "body": "b", "gist": "do this\nthen that"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r\n## injected"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "b", "title": "t\x00"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "b", "gist": "g\x1b[31m"}},
+		{"reference_new", map[string]any{"title": "t\n", "url": "u", "body": "b"}},
+		{"reference_new", map[string]any{"title": "t", "url": "https://example.org/\r\nX: y", "body": "b"}},
+		{"runbook_new", map[string]any{"title": "t\tx", "body": "b"}},
 	}
 	// Control: each tool exists and accepts a well-formed call, so a refusal
 	// below is the argument's, not an unknown tool's.
