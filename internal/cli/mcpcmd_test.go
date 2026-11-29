@@ -190,7 +190,7 @@ func TestMCP_ToolMatchesJSONCommand(t *testing.T) {
 	}
 }
 
-// TestMCP_JSONExecFeedsStdin (F-0530): the executor hands the stdin it gets to
+// TestMCP_JSONExecFeedsStdin (F-0530 crit. 2): the executor hands the stdin it gets to
 // the command, so a write tool's body reaches the command like a piped one.
 func TestMCP_JSONExecFeedsStdin(t *testing.T) {
 	projDir, _, repoDir := mcpFixture(t)
@@ -751,7 +751,7 @@ func TestCodexChatTurnWritesNothing(t *testing.T) {
 
 	// A tool that fails early is a no-op the hashes cannot see: every tool the
 	// turn is given must run for real (callTool fails on an error result) and
-	// answer something. The turn's server is read-only (F-0530).
+	// answer something. The turn's server is read-only (F-0530 crit. 8).
 	called := map[string]bool{}
 	cs, _, stop := startMCP(t, projDir, "--read-only")
 	for _, c := range allCalls {
