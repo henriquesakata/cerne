@@ -49,6 +49,10 @@ func TestCriterionTests_EpicCriterionProvenByChildren(t *testing.T) {
 			[]store.Feature{{ID: "F-9102", State: domain.StateDone}}, 1},
 		{"cites a child and a stranger", ctHead + "1. QUANDO a O SISTEMA DEVE b, provado por [[F-9101]] e [[F-9102]].\n", domain.StateDone, []TestMark{marked},
 			[]store.Feature{{ID: "F-9102", State: domain.StateDone}}, 1},
+		{"rejected child", cite, domain.StateRejected, []TestMark{marked}, nil, 1},
+		{"superseded child", cite, domain.StateSuperseded, []TestMark{marked}, nil, 1},
+		{"criterion cites the epic itself", ctHead + "1. QUANDO a O SISTEMA DEVE b, provado por [[E-9100]].\n", domain.StateDone, []TestMark{marked}, nil, 1},
+		{"citation inside a code span", ctHead + "1. QUANDO a O SISTEMA DEVE b, provado por `[[F-9101]]`.\n", domain.StateDone, []TestMark{marked}, nil, 1},
 		{"own mark still counts", ctHead + "1. QUANDO a O SISTEMA DEVE b.\n", domain.StateInDevelopment, []TestMark{{ID: "E-9100", Nums: []int{1}, File: "a", Line: 2}}, nil, 0},
 	}
 	for _, c := range cases {
