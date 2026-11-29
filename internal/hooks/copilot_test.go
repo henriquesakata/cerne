@@ -189,6 +189,32 @@ func wantMCPServer() map[string]any {
 	return map[string]any{"type": "stdio", "command": "cerne", "args": []any{"mcp"}, "tools": tools}
 }
 
+// TestInstallCopilotMCPKeepsAReadOnlyChoice (F-0530 crit. 8): an entry the user
+// switched to cerne mcp --read-only is a choice, not the old default: the
+// install leaves it byte for byte, reported skipped.
+func TestInstallCopilotMCPKeepsAReadOnlyChoice(t *testing.T) {
+	dir := t.TempDir()
+	var old []string
+	for _, n := range mcp.ToolNames {
+		old = append(old, `"`+n+`"`)
+	}
+	chosen := `{"mcpServers":{"cerne":{"type":"stdio","command":"cerne","args":["mcp","--read-only"],"tools":[` + strings.Join(old, ",") + `]}}}`
+	path := filepath.Join(dir, ".mcp.json")
+	if err := os.WriteFile(path, []byte(chosen), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	results, err := Install(dir, ProviderCopilot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != chosen {
+		t.Fatalf("read-only entry rewritten:\n%s", b)
+	}
+	if st := statuses(results)["copilot: .mcp.json"]; st != StatusSkipped {
+		t.Fatalf("status = %v, want skipped", st)
+	}
+}
+
 // TestInstallCopilotMCPUpgradesReadOnlyEntry (F-0530): the entry an earlier
 // install wrote (the reading tools only) is ours, so a new install widens it to
 // the write tools instead of reporting a foreign server; the state goes from
