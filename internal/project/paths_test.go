@@ -31,6 +31,19 @@ func TestIndexPath(t *testing.T) {
 	}
 }
 
+// F-0532 crit. 5
+func TestVectorsPath(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CERNE_CACHE_DIR", root)
+	got, err := VectorsPath("demo")
+	if err != nil {
+		t.Fatalf("VectorsPath: %v", err)
+	}
+	if want := filepath.Join(root, "demo", "vectors.db"); got != want {
+		t.Fatalf("VectorsPath = %q, want %q (beside index.db)", got, want)
+	}
+}
+
 func TestBackendDataDir_EnvOverride(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CERNE_DATA_DIR", root)

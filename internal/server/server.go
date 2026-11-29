@@ -735,7 +735,8 @@ func ensureIndex(repoDir, projectID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) || (err == nil && !index.HasWorks(dbPath)) {
+		// (a missing index, or one built before passages were indexed)
 		if err := index.Rebuild(repoDir, dbPath, time.Time{}); err != nil {
 			return "", err
 		}
@@ -830,7 +831,7 @@ func handleAsk(w http.ResponseWriter, r *http.Request, repoDir, projDir, project
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	snips, err := ask.Retrieve(repoDir, dbPath, query, req.History, 10)
+	snips, err := ask.RetrieveWith(repoDir, dbPath, query, req.History, 10, app.AskRetrieveOptions(projDir, projectID, os.Stderr))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

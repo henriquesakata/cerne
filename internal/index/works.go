@@ -195,9 +195,9 @@ func runWorkQuery(db *sql.DB, match string, limit int) ([]WorkResult, int, error
 	return out, total, rows.Err()
 }
 
-// HasWorks reports whether the index at dbPath has the works table; an index
-// built before works were indexed (or with an older works schema) does not
-// and must be rebuilt once.
+// HasWorks reports whether the index at dbPath has the works and passages
+// tables; an index built before works or passages were indexed (or with an
+// older works schema) does not and must be rebuilt once (N-0079).
 func HasWorks(dbPath string) bool {
 	db, err := openDB(dbPath)
 	if err != nil {
@@ -205,5 +205,5 @@ func HasWorks(dbPath string) bool {
 	}
 	defer db.Close()
 	var n int
-	return db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'works_fts' AND sql LIKE '%raw_title%'`).Scan(&n) == nil && n > 0
+	return db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE (name = 'works_fts' AND sql LIKE '%raw_title%') OR name = 'passages'`).Scan(&n) == nil && n == 2
 }

@@ -134,6 +134,21 @@ type SettingsView struct {
 // endpoint and the UI all derive from it. Kept in id order.
 var settingsRegistry = []Setting{
 	{
+		ID: "ask.embed_model", Group: "ai", Title: "Embedding model", Type: "string", Default: "", MaxLen: 256,
+		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
+		Description: "The Ollama model that embeds sources and questions for semantic search, for example a multilingual one such as bge-m3 (you pull it yourself with ollama pull). Empty keeps cerne ask on keywords. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+	},
+	{
+		ID: "ask.embed_url", Group: "ai", Title: "Embedding server address", Type: "string", Default: "http://localhost:11434", MaxLen: 256,
+		Scopes: []string{ScopeHost}, HumanOnly: true,
+		Description: "The address of the Ollama server that embeds the text of your sources for semantic search. With ask.semantic on, that text is sent to this address and nowhere else. Machine scope only: a project file never sets it, so a cloned repository cannot redirect your text. An agent cannot change this key through cerne settings: the address decides where the text goes.",
+	},
+	{
+		ID: "ask.semantic", Group: "ai", Title: "Semantic search in ask", Type: "bool", Default: false,
+		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
+		Description: "On, cerne ask also orders sources by the similarity of embeddings computed by a local Ollama model, so a question in one language finds a source in another. The first ask after many new sources is slow while the vectors are computed, and they stay in this machine's cache. Off, nothing leaves the machine and ask uses keywords only. A project that stores off (or a value that is not true) stays off whatever the machine scope says. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+	},
+	{
 		ID: "channel.human_name", Group: "general", Title: "Your name in the channel", Type: "string", Default: "",
 		Scopes:      []string{ScopeHost},
 		Description: "The name that signs the messages you send from the UI on a project's permanent channel. It applies to every project on this machine. It is not the project's name, which is set in the “Project name” field of the Settings screen. Empty uses your OS user name.",
@@ -374,7 +389,35 @@ func PromptNotes(projDir string) bool {
 // says nothing else. A project value that is not true (false, or one the
 // resolution skips as invalid) or an unreadable project file keeps it off,
 // whatever the host scope stores.
-func ReferencesArchive(projDir string) bool {
+func ReferencesArchive(projDir string) bool { return projectOptIn(projDir, "references.archive") }
+
+// AskSemantic is ask.semantic (F-0532), read with the same rule as
+// ReferencesArchive: off unless it resolves to true and the project scope
+// does not say otherwise.
+func AskSemantic(projDir string) bool { return projectOptIn(projDir, "ask.semantic") }
+
+// AskEmbed is the Ollama address and the embedding model of ask.embed_url and
+// ask.embed_model (F-0532).
+func AskEmbed(projDir string) (url, model string) {
+	for _, s := range ResolveSettings(projDir).Settings {
+		v, _ := s.Value.(string)
+		switch s.ID {
+		case "ask.embed_url":
+			// Machine scope only: a .cernerc value, even one written by hand,
+			// must never choose where the text of the sources goes.
+			url, _ = s.Default.(string)
+			if h, ok := s.Stored[ScopeHost].(string); ok && h != "" {
+				url = h
+			}
+		case "ask.embed_model":
+			model = v
+		}
+	}
+	return url, model
+}
+
+// projectOptIn reads a bool key that stays off for any doubt in the project scope.
+func projectOptIn(projDir, id string) bool {
 	view := ResolveSettings(projDir)
 	for _, p := range view.Errors {
 		if p.Scope == ScopeProject {
@@ -382,7 +425,7 @@ func ReferencesArchive(projDir string) bool {
 		}
 	}
 	for _, s := range view.Settings {
-		if s.ID != "references.archive" {
+		if s.ID != id {
 			continue
 		}
 		if v, ok := s.Stored[ScopeProject]; ok && v != true {

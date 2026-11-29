@@ -47,6 +47,16 @@ func IndexPath(projectID string) (string, error) {
 	return filepath.Join(dir, "index.db"), nil
 }
 
+// VectorsPath is the passage-embedding cache (F-0532): vectors.db beside
+// index.db, derived like it, but it survives an index rebuild.
+func VectorsPath(projectID string) (string, error) {
+	dir, err := CacheDir(projectID)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "vectors.db"), nil
+}
+
 // IndexPathForRepo is the index.db sibling of the repo/ clone, for callers
 // that only know the clone's directory (the same file IndexPath names).
 func IndexPathForRepo(repoDir string) string {

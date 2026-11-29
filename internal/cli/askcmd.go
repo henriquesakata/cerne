@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/ask"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/llm"
@@ -84,7 +85,7 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 	if !opts.asJSON {
 		noteIndexAge(cmd.ErrOrStderr(), ctx.cfg.Backend, synced)
 	}
-	snippets, err := ask.Retrieve(ctx.repoDir, dbPath, query, opts.history, 10)
+	snippets, err := ask.RetrieveWith(ctx.repoDir, dbPath, query, opts.history, 10, app.AskRetrieveOptions(ctx.projDir, ctx.cfg.ProjectID, cmd.ErrOrStderr()))
 	if err != nil {
 		return err
 	}
