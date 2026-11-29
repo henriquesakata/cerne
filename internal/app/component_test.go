@@ -191,6 +191,26 @@ func TestNewNamesNearEachOtherInOneWrite(t *testing.T) {
 	}
 }
 
+// F-0537 crit. 3: the near-component refusal carries its names and keeps the
+// CLI text byte for byte.
+func TestNearComponentErrorIsTypedAndKeepsText(t *testing.T) {
+	err := checkNear([]string{"tests"}, map[string]map[string]int{"testing": {"note": 1}})
+	var ne *NearComponentError
+	if !errors.As(err, &ne) || ne.Component != "tests" || ne.Near != "testing" || ne.BothNew || !errors.Is(err, ErrNearComponent) {
+		t.Fatalf("existing: err = %#v, want NearComponentError tests~testing", err)
+	}
+	if want := `component near an existing one: "tests" is close to the existing "testing" — use "testing" (see 'cerne tags'), or pass --force if it is a different thing`; err.Error() != want {
+		t.Fatalf("text = %q, want %q", err.Error(), want)
+	}
+	err = checkNear([]string{"kpack", "kpacks"}, map[string]map[string]int{})
+	if !errors.As(err, &ne) || !ne.BothNew || ne.Component != "kpacks" || ne.Near != "kpack" {
+		t.Fatalf("both new: err = %#v", err)
+	}
+	if want := `component near an existing one: "kpacks" is close to "kpack", also new in this write — keep one, or pass --force if they are different things`; err.Error() != want {
+		t.Fatalf("text = %q, want %q", err.Error(), want)
+	}
+}
+
 func boolWord(b bool) string {
 	if b {
 		return "forced"
