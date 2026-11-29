@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -22,8 +23,8 @@ func newReferenceCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reference",
 		Short: "Register and manage references in the backend",
-		Long: "Register and manage references in the backend. Three commands reach the network: 'reference check' " +
-			"(one request per source), 'reference archive', and 'reference new' when a human turned references.archive on " +
+		Long: "Register and manage references in the backend. Four commands reach the network: 'reference check' " +
+			"(one request per source), 'reference archive', 'reference new --fetch' (it downloads the page or README it registers), and 'reference new' when a human turned references.archive on " +
 			"(it then tries to archive the page it registers; --no-archive keeps one source out). Everything else, " +
 			"lint, pull and push included, reads what is recorded.",
 	}
@@ -46,6 +47,10 @@ var archiveNet = app.NewArchiveNet
 
 // referenceCheckTimeout bounds each URL of `reference check` (F-0501).
 const referenceCheckTimeout = 15 * time.Second
+
+// referenceFetcher is the Fetcher `reference new --fetch` downloads with
+// (F-0531); a var so tests swap it.
+var referenceFetcher = func() app.Fetcher { return app.NewHTTPFetcher(referenceCheckTimeout) }
 
 func newReferenceCheckCmd(dir *string) *cobra.Command {
 	return verbs.MarkLocal(&cobra.Command{
@@ -315,7 +320,7 @@ func runReferenceRetire(cmd *cobra.Command, dir, id, reason string) error {
 
 func newReferenceNewCmd(dir *string) *cobra.Command {
 	var url, informs, file, facet, component string
-	var force, noArchive bool
+	var force, noArchive, fetch bool
 	cmd := &cobra.Command{
 		Use:   "new [title]",
 		Short: "Register an external source (article/doc) as a reference",
@@ -325,10 +330,11 @@ func newReferenceNewCmd(dir *string) *cobra.Command {
 			"(F-/E-/T-/B-/D-/RB-/N-/I-) it motivated. Use --facet (closed axis: infra,code,data,process,auth) and " +
 			"--component (subsystem/tool, e.g. gitea,kpack) to categorize — both multi-valued, " +
 			"comma-separated. A live reference with the same normalized URL refuses the creation (F-0324); --force overrides it. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title. " +
+			"--fetch downloads the URL and records its text as the body (a GitHub repository's root gives its README), under a header line with the origin and the date; it is the only flag that makes 'reference new' request anything, it cannot be combined with --file or a stdin body, and the title defaults to the page's <title>. A video URL is refused: register a video from a transcript with --file (the optional 'watch' skill makes one). " +
 			"With references.archive on, the page is then archived as 'cerne reference archive' does; --no-archive marks the source as never sent to the archive service, now or later.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runReferenceNew(cmd, *dir, args, url, informs, file, facet, component, force, noArchive)
+			return runReferenceNew(cmd, *dir, args, url, informs, file, facet, component, force, noArchive, fetch)
 		},
 	}
 	cmd.Flags().StringVar(&url, "url", "", "source URL (required)")
@@ -338,20 +344,52 @@ func newReferenceNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&component, "component", "", "components (comma-separated subsystem/tool tags, e.g. gitea,kpack)")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0324) for a consciously distinct source, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	cmd.Flags().BoolVar(&noArchive, "no-archive", false, "never send this source's URL to the archive service, now or later (F-0503)")
+	cmd.Flags().BoolVar(&fetch, "fetch", false, "download the URL and record its text (or a GitHub repository's README) as the body")
 	_ = cmd.MarkFlagRequired("url")
 	return verbs.MarkChatTool(cmd)
 }
 
-func runReferenceNew(cmd *cobra.Command, dir string, args []string, url, informs, file, facet, component string, force, noArchive bool) error {
+// errReferenceFetchWithBody: --fetch takes the body from the URL, so a body
+// from --file or stdin would be silently dropped.
+var errReferenceFetchWithBody = errors.New("--fetch takes the body from the URL: drop --file and the stdin body")
+
+// referenceTitle is the title argument, else the fetched page's title, else
+// the body's `# ` heading.
+func referenceTitle(args []string, body, fetchedTitle string) (string, error) {
+	if len(args) == 0 && strings.TrimSpace(fetchedTitle) != "" {
+		return strings.TrimSpace(fetchedTitle), nil
+	}
+	return newTitle(args, body)
+}
+
+func runReferenceNew(cmd *cobra.Command, dir string, args []string, url, informs, file, facet, component string, force, noArchive, fetch bool) error {
 	content, err := readReferenceContent(cmd, file)
 	if err != nil {
 		return err
 	}
-	title, err := newTitle(args, content)
+	if fetch && (file != "" || strings.TrimSpace(content) != "") {
+		return errReferenceFetchWithBody
+	}
+	var fetched app.FetchedSource
+	if !fetch {
+		if _, err := newTitle(args, content); err != nil {
+			return err
+		}
+	}
+	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
 	}
-	ctx, err := resolveProject(dir)
+	if fetch {
+		// After resolveProject (the header follows docs_language) and before
+		// CreateExternalReference, where the id is minted (F-0531 crit. 5).
+		fetched, err = app.FetchReferenceBody(cmd.Context(), url, referenceFetcher(), store.DocsLanguage(ctx.repoDir), time.Now())
+		if err != nil {
+			return err
+		}
+		content = fetched.Body
+	}
+	title, err := referenceTitle(args, content, fetched.Title)
 	if err != nil {
 		return err
 	}
