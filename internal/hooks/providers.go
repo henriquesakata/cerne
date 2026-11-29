@@ -483,11 +483,16 @@ func installCopilot(projDir string) []Result {
 	}
 }
 
-// copilotMCPServer is the read-only cerne server as Copilot's .mcp.json wants
-// it: the CLI requires the explicit tools list (F-0444).
+// copilotMCPServer is the cerne server as Copilot's .mcp.json wants it: the
+// CLI requires the explicit tools list (F-0444), the reading and the write
+// tools (F-0530).
 func copilotMCPServer() map[string]any {
-	tools := make([]any, len(mcp.ToolNames))
-	for i, n := range mcp.ToolNames {
+	return copilotMCPServerWith(append(append([]string(nil), mcp.ToolNames...), mcp.WriteToolNames...))
+}
+
+func copilotMCPServerWith(names []string) map[string]any {
+	tools := make([]any, len(names))
+	for i, n := range names {
 		tools[i] = n
 	}
 	return map[string]any{"type": "stdio", "command": "cerne", "args": []any{"mcp"}, "tools": tools}
@@ -495,13 +500,14 @@ func copilotMCPServer() map[string]any {
 
 // copilotMCP merges the cerne server into the root .mcp.json; it returns the
 // result and the JSON block for the repository settings (the cloud agent's only
-// MCP source).
+// MCP source). The entry an install before F-0530 wrote, the reading tools
+// only, is replaced: it is cerne's own, not a server the user declared.
 func copilotMCP(projDir string) (Result, string) {
 	server := copilotMCPServer()
 	blockRaw, _ := marshalIndentNoHTML(map[string]any{"mcpServers": map[string]any{"cerne": server}}, "", "  ")
-	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, "add the read-only cerne server by hand (block below)")
+	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, copilotMCPServerWith(mcp.ToolNames), "add the cerne server by hand (block below)")
 	if r.Status == StatusCreated || r.Status == StatusUpdated {
-		r.Note = "read-only server, also read by Claude Code from this file"
+		r.Note = "cerne server (reads, and writes notes, references and runbooks), also read by Claude Code from this file"
 	}
 	return r, string(blockRaw)
 }
@@ -520,10 +526,11 @@ func decodeObject(raw []byte) (map[string]any, bool) {
 }
 
 // mergeMCPServer merges server as mcpServers.cerne into the JSON file at path,
-// keeping every other server and key (Copilot F-0444, Cursor F-0512). A
-// different cerne entry or an unreadable file stays untouched, reported
-// skipped with manual, the step to do by hand.
-func mergeMCPServer(asset, path string, server map[string]any, manual string) Result {
+// keeping every other server and key (Copilot F-0444, Cursor F-0512). A cerne
+// entry equal to replaces (an older form cerne wrote; nil for none) is
+// updated; any other different cerne entry or an unreadable file stays
+// untouched, reported skipped with manual, the step to do by hand.
+func mergeMCPServer(asset, path string, server, replaces map[string]any, manual string) Result {
 	skip := func(note string) Result { return Result{Asset: asset, Status: StatusSkipped, Note: note} }
 	root := map[string]any{}
 	raw, err := os.ReadFile(path)
@@ -546,12 +553,17 @@ func mergeMCPServer(asset, path string, server map[string]any, manual string) Re
 	}
 	if cur, has := servers["cerne"]; has {
 		// Compare through JSON so both sides carry the same dynamic types.
-		wantRaw, _ := json.Marshal(server)
-		want, _ := decodeObject(wantRaw)
-		if reflect.DeepEqual(cur, any(want)) {
+		same := func(m map[string]any) bool {
+			raw, _ := json.Marshal(m)
+			want, _ := decodeObject(raw)
+			return reflect.DeepEqual(cur, any(want))
+		}
+		if same(server) {
 			return Result{Asset: asset, Status: StatusUnchanged}
 		}
-		return skip(`a different "cerne" server is already declared — left as is; ` + manual)
+		if replaces == nil || !same(replaces) {
+			return skip(`a different "cerne" server is already declared — left as is; ` + manual)
+		}
 	}
 	servers["cerne"] = server
 	out, err := marshalIndentNoHTML(root, "", "  ")

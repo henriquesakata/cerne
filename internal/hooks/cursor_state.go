@@ -13,7 +13,7 @@ import (
 // same string installCursor writes. Consumers compare against it to detect drift.
 func CursorRule() string { return cursorRules }
 
-// cursorMCPServer is the read-only cerne server as Cursor's .cursor/mcp.json
+// cursorMCPServer is the cerne server as Cursor's .cursor/mcp.json
 // wants it (no tools list — Cursor resolves them dynamically, unlike Copilot).
 func cursorMCPServer() map[string]any {
 	return map[string]any{"type": "stdio", "command": "cerne", "args": []any{"mcp"}}

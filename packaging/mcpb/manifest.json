@@ -3,8 +3,8 @@
   "name": "cerne",
   "display_name": "cerne",
   "version": "${VERSION}",
-  "description": "Living docs for AI-agent projects: feature state, decisions and search as read-only MCP tools.",
-  "long_description": "cerne keeps a project's living documentation as structured data: which features exist and in which lifecycle state, the decisions (ADRs), notes, runbooks and references, with full-text search over their history. This bundle serves one cerne project to the client over stdio, read-only: no tool writes anything, and nothing is sent anywhere but the client. The project folder must already be a cerne project (`cerne init`); see the repository for installing the CLI.",
+  "description": "Living docs for AI-agent projects: feature state, decisions, search and note writing as MCP tools.",
+  "long_description": "cerne keeps a project's living documentation as structured data: which features exist and in which lifecycle state, the decisions (ADRs), notes, runbooks and references, with full-text search over their history. This bundle serves one cerne project to the client over stdio: the reading tools write nothing, and four tools record knowledge in the project's backend as the CLI does (a note, its correction, a reference, a runbook); none creates or moves a feature or a decision, and nothing is sent anywhere but the client and the backend, except a new reference's URL to the archive service when the project turns references.archive on. The project folder must already be a cerne project (`cerne init`); see the repository for installing the CLI.",
   "author": {
     "name": "henriquesakata",
     "url": "https://github.com/henriquesakata"
@@ -40,7 +40,11 @@
     { "name": "show", "description": "Read one entity by id: its metadata and its documents." },
     { "name": "context", "description": "The task package: a feature's stage document, its epic and the notes and decisions that inform it, within a token budget." },
     { "name": "ask", "description": "The sources that answer a question, ranked, with snippets. Makes no LLM call." },
-    { "name": "guide", "description": "How to use cerne itself: the matching sections of its skill, command help and FAQ." }
+    { "name": "guide", "description": "How to use cerne itself: the matching sections of its skill, command help and FAQ." },
+    { "name": "note_new", "description": "Record durable project knowledge as an active note; returns its id. A similar live note is refused." },
+    { "name": "note_supersede", "description": "Correct a note with new content and its one-line gist, replace it with another note, or retire it; the old one stays as history." },
+    { "name": "reference_new", "description": "Register an external source with its URL and what it says that matters here; returns its id." },
+    { "name": "runbook_new", "description": "Create an active runbook (an operational procedure) from its body; returns its id." }
   ],
   "user_config": {
     "project_dir": {

@@ -138,7 +138,7 @@ The agent works through the CLI; its read commands take `--json`. `cerne init` i
 - **Hooks.** At session start, the workflow rules and the work in progress. After a command runs, a reminder to register an external source. At the end of a turn, a closeout check. Before context compaction, a handoff code so the next session can resume. Plus an optional gate that denies file edits until the session has registered what it is working on.
 - **Coordination.** Work entries (`W-`) show who is on what; handoffs (`HO-`) pass a task between sessions with one code; `feature new` and `work start` refuse a title close to one already in flight.
 
-Agents without a shell can use the read-only [MCP server](#agents-without-a-shell-mcp).
+Agents without a shell read the project and record what they learn through the [MCP server](#agents-without-a-shell-mcp).
 
 ### Compared with other approaches
 
@@ -240,7 +240,7 @@ A project with only code needs no import: run `cerne init`, then ask your agent 
 
 ### Agents without a shell: MCP
 
-`cerne mcp` serves the project to any MCP client over stdio, with eight read-only tools: `status`, `brief`, `next`, `search`, `show`, `context` and `ask` return exactly what the command of the same name prints with `--json`, and `guide` answers how to use cerne itself from its skill, help and FAQ. None writes anything, and `ask` returns the ranked sources without calling a model.
+`cerne mcp` serves the project to any MCP client over stdio. Eight tools read: `status`, `brief`, `next`, `search`, `show`, `context` and `ask` return exactly what the command of the same name prints with `--json`, and `guide` answers how to use cerne itself from its skill, help and FAQ. None of them writes anything, and `ask` returns the ranked sources without calling a model. Four tools record knowledge the way the CLI does, with the same refusals: `note_new`, `note_supersede` (correct a note with new content, or retire it), `reference_new` and `runbook_new`. None passes `--force`, none creates or moves a feature or a decision, and none creates or changes a golden-path note, since those become agent skills. Writes are recorded as an agent unless `CERNE_ACTOR` says otherwise. `cerne mcp --read-only` serves only the eight reading tools.
 
 In a project-scoped config (for example a `.mcp.json` at the project root, which the client starts from there):
 
@@ -291,7 +291,7 @@ cerne is built for Claude Code, Cursor, Codex CLI, Gemini CLI and GitHub Copilot
 | **Codex CLI** | Hooks and `.codex/config.toml`, the guide in `.agents/skills/` plus a pointer in `AGENTS.md` | **Early testing.** Built from Codex's documentation; hands-on testing has only just started |
 | **Gemini CLI** | `.gemini/settings.json` and `.gemini/.env`, the guide in `.gemini/skills/` plus a pointer in `GEMINI.md` | **Not tested.** Built from Gemini's documentation |
 | **GitHub Copilot** | An instructions file in `.github/instructions/cerne.instructions.md`, hooks in `.github/hooks/cerne.json`, the guide in `.github/skills/` | **Early testing.** Hooks probed on Copilot CLI; VS Code agent mode and the cloud agent are not verified |
-| **Any MCP client** | `cerne mcp`, read-only, over stdio | Covered by automated tests through the MCP Go SDK client; not validated against specific clients |
+| **Any MCP client** | `cerne mcp` over stdio: reads, and records notes, references and runbooks (`--read-only` to only read) | Covered by automated tests through the MCP Go SDK client; not validated against specific clients |
 
 `init` delivers the guide to Claude Code always, and to the other agents only when their config folder (`.cursor/`, `.codex/`, `.gemini/`) exists in the project; it closes with the agents it connected and how to connect the others (`init --verbose` prints one line per agent and per installed file). To add one whose folder is missing:
 

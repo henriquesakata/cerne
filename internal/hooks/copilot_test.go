@@ -179,12 +179,73 @@ func TestInstallCopilotHooksTouchesOnlyItsFile(t *testing.T) {
 	}
 }
 
+// wantMCPServer is the cerne server with the reading and, since F-0530, the
+// write tools: Copilot serves only the tools the list names.
 func wantMCPServer() map[string]any {
 	var tools []any
-	for _, n := range mcp.ToolNames {
+	for _, n := range append(append([]string(nil), mcp.ToolNames...), mcp.WriteToolNames...) {
 		tools = append(tools, n)
 	}
 	return map[string]any{"type": "stdio", "command": "cerne", "args": []any{"mcp"}, "tools": tools}
+}
+
+// TestInstallCopilotMCPKeepsAReadOnlyChoice (F-0530 crit. 8): an entry the user
+// switched to cerne mcp --read-only is a choice, not the old default: the
+// install leaves it byte for byte, reported skipped.
+func TestInstallCopilotMCPKeepsAReadOnlyChoice(t *testing.T) {
+	dir := t.TempDir()
+	var old []string
+	for _, n := range mcp.ToolNames {
+		old = append(old, `"`+n+`"`)
+	}
+	chosen := `{"mcpServers":{"cerne":{"type":"stdio","command":"cerne","args":["mcp","--read-only"],"tools":[` + strings.Join(old, ",") + `]}}}`
+	path := filepath.Join(dir, ".mcp.json")
+	if err := os.WriteFile(path, []byte(chosen), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	results, err := Install(dir, ProviderCopilot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != chosen {
+		t.Fatalf("read-only entry rewritten:\n%s", b)
+	}
+	if st := statuses(results)["copilot: .mcp.json"]; st != StatusSkipped {
+		t.Fatalf("status = %v, want skipped", st)
+	}
+}
+
+// TestInstallCopilotMCPUpgradesReadOnlyEntry (F-0530): the entry an earlier
+// install wrote (the reading tools only) is ours, so a new install widens it to
+// the write tools instead of reporting a foreign server; the state goes from
+// divergent to ok.
+func TestInstallCopilotMCPUpgradesReadOnlyEntry(t *testing.T) {
+	dir := t.TempDir()
+	var old []string
+	for _, n := range mcp.ToolNames {
+		old = append(old, `"`+n+`"`)
+	}
+	legacy := `{"mcpServers":{"cerne":{"type":"stdio","command":"cerne","args":["mcp"],"tools":[` + strings.Join(old, ",") + `]},"team":{"command":"x"}}}`
+	if err := os.WriteFile(filepath.Join(dir, ".mcp.json"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if CopilotMCPState(dir) != FileDivergent {
+		t.Fatalf("legacy entry state = %s, want divergent", CopilotMCPState(dir))
+	}
+	results, err := Install(dir, ProviderCopilot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := statuses(results)["copilot: .mcp.json"]; st != StatusUpdated {
+		t.Fatalf("status = %v, want updated", st)
+	}
+	servers := readMCP(t, dir)["mcpServers"].(map[string]any)
+	if !reflect.DeepEqual(servers["cerne"], wantMCPServer()) || servers["team"] == nil {
+		t.Fatalf("servers = %v", servers)
+	}
+	if CopilotMCPState(dir) != FileOK {
+		t.Fatalf("state after install = %s, want ok", CopilotMCPState(dir))
+	}
 }
 
 func readMCP(t *testing.T, dir string) map[string]any {
@@ -200,7 +261,7 @@ func readMCP(t *testing.T, dir string) map[string]any {
 	return m
 }
 
-// TestInstallCopilotMCP (F-0444 crit. 3): the read-only server lands in the
+// TestInstallCopilotMCP (F-0444 crit. 3): the cerne server lands in the
 // root .mcp.json with the explicit tool list, beside the team's servers.
 func TestInstallCopilotMCP(t *testing.T) {
 	dir := t.TempDir()

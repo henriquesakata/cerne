@@ -523,7 +523,9 @@ func (p *cliProvider) completeCodex(ctx context.Context, prompt string) (string,
 			"-c", `mcp_servers.cerne_project.tools.search_files.approval_mode="approve"`)
 		// F-0439: cerne's own read tools (status, search, show…) beside the
 		// files. Every name in mcp.ToolNames is a read command; none writes.
-		cerneArgv, _ := json.Marshal([]string{"mcp", "--dir", root})
+		// --read-only (F-0530): the server serves no write tool at all, so an
+		// indexed document that steers the model has none to reach for.
+		cerneArgv, _ := json.Marshal([]string{"mcp", "--read-only", "--dir", root})
 		args = append(args, "-c", "mcp_servers.cerne.command="+string(command), "-c", "mcp_servers.cerne.args="+string(cerneArgv))
 		for _, name := range cerneReadTools {
 			args = append(args, "-c", "mcp_servers.cerne.tools."+name+`.approval_mode="approve"`)

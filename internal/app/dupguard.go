@@ -238,13 +238,14 @@ func (e *SimilarExistsError) Unwrap() error { return ErrSimilarExists }
 
 // entityKind describes one creation verb guarded by F-0324: the noun for the
 // message and the way out of the live set, as a format taking the existing id.
-// Every command quoted there runs as printed (no placeholders); decisions have
-// no retire (they are superseded by another decision), so theirs is prose naming
-// the order rather than a command.
+// Every command quoted there runs as printed except a reason left as "…";
+// decisions have no retire (they are superseded by another decision), so theirs
+// is prose naming the order rather than a command. A note's way out is the
+// correction (F-0530), which an MCP client without --force can also make.
 type entityKind struct{ noun, remedy string }
 
 var (
-	kindNote      = entityKind{"note", `retire it with 'cerne note retire %[1]s --reason "re-registered"'`}
+	kindNote      = entityKind{"note", `to correct it, supersede it with the new content: cerne note supersede %[1]s --reason "…" (new body on stdin)`}
 	kindDecision  = entityKind{"decision", "to replace it, re-run with --force and then supersede %[1]s with the new decision (cerne decision supersede %[1]s --by <the new id> --reason …)"}
 	kindReference = entityKind{"reference", `retire it with 'cerne reference retire %[1]s --reason "re-registered"'`}
 	kindPending   = entityKind{"pending", `drop it with 'cerne pending drop %[1]s --reason "re-registered"'`}
@@ -342,7 +343,9 @@ func guardPending(repoDir, title, from string, force bool) (bool, error) {
 	return guardEntity(kindPending, matches, "", force)
 }
 
-func guardNote(repoDir, title string, tags tagSet, force bool) (bool, error) {
+// guardNote checks the live notes but except, the note a successor replaces
+// (F-0530): correcting a note keeps its title.
+func guardNote(repoDir, title, except string, tags tagSet, force bool) (bool, error) {
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return false, err
@@ -350,7 +353,7 @@ func guardNote(repoDir, title string, tags tagSet, force bool) (bool, error) {
 	var matches []SimilarMatch
 	var signals string
 	for _, n := range notes {
-		if n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
+		if n.ID != except && n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
 			if len(matches) == 0 {
 				signals = sharedSignals(n.ID, tags, tagSet{n.Facets, n.Components, n.Informs})
 			}

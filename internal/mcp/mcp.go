@@ -1,31 +1,44 @@
-// Package mcp serves cerne's read-only commands as MCP tools (F-0363). Each
-// tool runs the matching CLI command with --json through an injected Exec and
-// returns its stdout untouched, so a tool's answer cannot drift from the
-// command's: there is one JSON builder, the command itself.
+// Package mcp serves cerne's reading commands as MCP tools (F-0363), and the
+// commands that record a note, a reference or a runbook (F-0530). Each tool
+// runs the matching CLI command through an injected Exec (a read with --json)
+// and returns its stdout untouched, so a tool's answer cannot drift from the
+// command's: there is one builder, the command itself.
 package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/domain"
 )
 
-// Exec runs one cerne command line (e.g. ["brief", "--json"]) and returns its
-// stdout. internal/cli provides it; the indirection keeps this package from
-// importing internal/cli and lets tests inject a fake.
-type Exec func(args []string) ([]byte, error)
+// Exec runs one cerne command line (e.g. ["brief", "--json"]) with stdin as
+// the command's standard input (a write tool's body; "" for a read) and
+// returns its stdout. internal/cli provides it; the indirection keeps this
+// package from importing internal/cli and lets tests inject a fake.
+type Exec func(args []string, stdin string) ([]byte, error)
 
 // ErrBadArgument is a tool argument refused at the boundary, before any
 // command runs.
 var ErrBadArgument = errors.New("invalid argument")
+
+// ErrGoldenPath refuses an MCP write that would create or change a golden-path
+// note (F-0530): sync_skills installs those as agent skills, so a write with no
+// human in the loop must not reach them. The CLI keeps writing them.
+var ErrGoldenPath = errors.New("golden-path notes become agent skills; change them from the CLI")
 
 // ErrBusy refuses a call while an earlier one that timed out is still running.
 var ErrBusy = errors.New("busy: an earlier call is still running; retry later")
@@ -50,7 +63,7 @@ type gate struct {
 // once until it returns.
 // ponytail: an abandoned command runs to completion; pass a context through
 // Exec if commands ever learn to honour cancellation.
-func (g *gate) run(ctx context.Context, exec Exec, args []string) ([]byte, error) {
+func (g *gate) run(ctx context.Context, exec Exec, args []string, stdin string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	g.mu.Lock()
@@ -81,7 +94,7 @@ func (g *gate) run(ctx context.Context, exec Exec, args []string) ([]byte, error
 			<-g.sem
 			close(fin)
 		}()
-		out, err = exec(args)
+		out, err = exec(args, stdin)
 	}()
 	select {
 	case <-fin:
@@ -130,13 +143,50 @@ type guideArgs struct {
 	Query string `json:"query" jsonschema:"what you want to do or know about cerne, in English; returns the matching skill, help and FAQ sections"`
 }
 
+type noteNewArgs struct {
+	Title      string   `json:"title" jsonschema:"the knowledge in one line"`
+	Body       string   `json:"body" jsonschema:"the note in markdown: the gotcha, invariant or convention, and why"`
+	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
+	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
+	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the note informs, e.g. F-0363, D-0001"`
+	Gist       string   `json:"gist,omitempty" jsonschema:"the one line (at most 160 characters) an agent needs when the note shows up: what to do or avoid"`
+}
+
+type noteSupersedeArgs struct {
+	ID     string  `json:"id" jsonschema:"the active note to supersede, e.g. N-0028"`
+	Reason string  `json:"reason" jsonschema:"why it no longer holds"`
+	By     string  `json:"by,omitempty" jsonschema:"an existing note that replaces it; not with body"`
+	Title  string  `json:"title,omitempty" jsonschema:"title of the successor body creates (default: the body's # heading, else the old title)"`
+	Body   *string `json:"body,omitempty" jsonschema:"the corrected content: creates the successor, which keeps the old note's tags; with neither body nor by the note is retired"`
+	Gist   string  `json:"gist,omitempty" jsonschema:"with body: the successor's one line (at most 160 characters) an agent needs when the note shows up; the old gist is not carried over"`
+}
+
+type referenceNewArgs struct {
+	Title      string   `json:"title" jsonschema:"the source's title"`
+	URL        string   `json:"url" jsonschema:"the source's URL; a live reference with the same URL is refused"`
+	Body       string   `json:"body" jsonschema:"what the source says that matters to this project: a summary or the relevant excerpt"`
+	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
+	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
+	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the source motivated, e.g. F-0363, D-0001"`
+}
+
+type runbookNewArgs struct {
+	Body  string `json:"body" jsonschema:"the procedure in markdown, step by step"`
+	Title string `json:"title,omitempty" jsonschema:"the runbook's title (default: the body's # heading)"`
+}
+
 // ToolNames lists the tools NewServer serves, in order: the one list a client
 // config that must name its tools (Copilot's .mcp.json, F-0444) copies. A test
 // keeps it equal to what the server announces.
 var ToolNames = []string{"status", "brief", "next", "search", "show", "context", "ask", "guide"}
 
-// NewServer registers the tools on an MCP server named cerne.
-func NewServer(version string, exec Exec) *sdk.Server {
+// WriteToolNames lists the tools NewServer serves after ToolNames when writes
+// are on (F-0530), in order.
+var WriteToolNames = []string{"note_new", "note_supersede", "reference_new", "runbook_new"}
+
+// NewServer registers the tools on an MCP server named cerne: the reading
+// tools, then, with write, the ones that record knowledge.
+func NewServer(version string, exec Exec, write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "cerne", Version: version}, nil)
 	g := &gate{sem: make(chan struct{}, 1)}
 	add(s, g, exec, "status", "Feature states and the epics rollup: what exists and in which lifecycle state.", nil,
@@ -205,7 +255,194 @@ func NewServer(version string, exec Exec) *sdk.Server {
 			return []string{"ask", in.Question, "--json"}, nil
 		})
 	addGuide(s, g, exec)
+	if write {
+		addWriteTools(s, g, exec)
+	}
 	return s
+}
+
+// addWriteTools registers the tools that record knowledge (F-0530). Each runs
+// the CLI command of the same name, body on stdin, with every flag value as
+// --flag=value so a value never becomes a flag. None creates or moves a
+// feature, epic, task, bug or decision, and none passes --force, --file, --when
+// or --no-archive: the command's refusals reach the client as they are.
+func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
+	addWrite(s, g, exec, "note_new", false, "Record durable project knowledge (a gotcha, an invariant, a convention) as an active note, like `cerne note new` with the body on stdin. Returns the line with the created id. A live note with a similar title is refused: correct that one with note_supersede instead.",
+		func(in noteNewArgs) ([]string, string, error) {
+			in.Title = strings.TrimSpace(in.Title) // checked as forwarded
+			if err := plainText("title", in.Title); err != nil {
+				return nil, "", err
+			}
+			if err := oneLine("title", in.Title, "gist", in.Gist); err != nil {
+				return nil, "", err
+			}
+			if err := required("body", in.Body); err != nil {
+				return nil, "", err
+			}
+			if hasGoldenPath(in.Components) {
+				return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
+			}
+			args, err := tagFlags([]string{"note", "new", in.Title}, in.Components, in.Facets, in.Informs)
+			if err != nil {
+				return nil, "", err
+			}
+			if in.Gist != "" {
+				args = append(args, "--gist="+in.Gist)
+			}
+			return args, in.Body, nil
+		})
+	addWrite(s, g, notGoldenPath(exec), "note_supersede", true, "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over); the answer lists what the successor carries. With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
+		func(in noteSupersedeArgs) ([]string, string, error) {
+			// Checked as forwarded. The command trims the title too, and an
+			// empty one means the body's heading: so does a blank one here.
+			in.Reason, in.Title = strings.TrimSpace(in.Reason), strings.TrimSpace(in.Title)
+			if !idRe.MatchString(in.ID) {
+				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
+			}
+			if err := required("reason", in.Reason); err != nil {
+				return nil, "", err
+			}
+			if err := oneLine("reason", in.Reason, "title", in.Title, "gist", in.Gist); err != nil {
+				return nil, "", err
+			}
+			args := []string{"note", "supersede", in.ID, "--reason=" + in.Reason}
+			if in.By != "" {
+				if !idRe.MatchString(in.By) {
+					return nil, "", fmt.Errorf("by %q is not a cerne id (e.g. N-0029): %w", in.By, ErrBadArgument)
+				}
+				args = append(args, "--by="+in.By)
+			}
+			if in.Title != "" {
+				args = append(args, "--title="+in.Title)
+			}
+			if in.Gist != "" {
+				args = append(args, "--gist="+in.Gist)
+			}
+			var body string
+			if in.Body != nil {
+				if err := required("body", *in.Body); err != nil { // a blank body would retire the note instead
+					return nil, "", err
+				}
+				if err := derivedTitleOneLine(in.Title, *in.Body); err != nil {
+					return nil, "", err
+				}
+				body = *in.Body
+			}
+			return args, body, nil
+		})
+	addWrite(s, g, exec, "reference_new", false, "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. Returns the line with the created id.",
+		func(in referenceNewArgs) ([]string, string, error) {
+			in.Title, in.URL = strings.TrimSpace(in.Title), strings.TrimSpace(in.URL) // checked as forwarded
+			if err := plainText("title", in.Title); err != nil {
+				return nil, "", err
+			}
+			if err := required("url", in.URL); err != nil {
+				return nil, "", err
+			}
+			if err := oneLine("title", in.Title, "url", in.URL); err != nil {
+				return nil, "", err
+			}
+			if err := required("body", in.Body); err != nil {
+				return nil, "", err
+			}
+			// Only notes and runbooks load as skills today; one rule for every
+			// tool keeps a later loader from meeting an MCP-written golden-path.
+			if hasGoldenPath(in.Components) {
+				return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
+			}
+			args, err := tagFlags([]string{"reference", "new", in.Title, "--url=" + in.URL}, in.Components, in.Facets, in.Informs)
+			return args, in.Body, err
+		})
+	addWrite(s, g, exec, "runbook_new", false, "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id.",
+		func(in runbookNewArgs) ([]string, string, error) {
+			in.Title = strings.TrimSpace(in.Title) // checked as forwarded; a blank one means the body's heading
+			if err := required("body", in.Body); err != nil {
+				return nil, "", err
+			}
+			args := []string{"runbook", "new"}
+			if err := derivedTitleOneLine(in.Title, in.Body); err != nil {
+				return nil, "", err
+			}
+			if in.Title != "" {
+				if err := plainText("title", in.Title); err != nil {
+					return nil, "", err
+				}
+				if err := oneLine("title", in.Title); err != nil {
+					return nil, "", err
+				}
+				args = append(args, in.Title)
+			}
+			return args, in.Body, nil
+		})
+}
+
+// notGoldenPath wraps note_supersede's Exec (F-0530): it reads the note with
+// `show <id> --json` and refuses one that carries golden-path before running
+// the write, both under the one gate slot of the call. args is note_supersede's
+// argv, ["note", "supersede", <id>, ...]. A show that fails or that cannot be
+// read refuses too.
+// ponytail: a CLI retag to golden-path between the read and the write is not
+// seen; move the check into the command's critical section if that ever matters.
+func notGoldenPath(exec Exec) Exec {
+	return func(args []string, stdin string) ([]byte, error) {
+		id := args[2]
+		out, err := exec([]string{"show", id, "--json"}, "")
+		if err != nil {
+			return nil, err
+		}
+		var shown struct {
+			Kind   string `json:"kind"`
+			Entity *struct {
+				Components []string `json:"components"`
+			} `json:"entity"`
+		}
+		if err := json.Unmarshal(out, &shown); err != nil {
+			return nil, fmt.Errorf("note %s: cannot read its components: %w", id, err)
+		}
+		if shown.Kind != "note" || shown.Entity == nil { // fail closed: only a note read whole goes on
+			return nil, fmt.Errorf("%s did not read as a note (kind %q): %w", id, shown.Kind, ErrBadArgument)
+		}
+		if slices.Contains(shown.Entity.Components, domain.GoldenPathComponent) {
+			return nil, fmt.Errorf("%s: %w", id, ErrGoldenPath)
+		}
+		return exec(args, stdin)
+	}
+}
+
+// tagFlags appends the --component, --facet and --informs lists, each joined
+// by commas; an item must be non-blank, comma-free and not start with "-".
+func tagFlags(args []string, components, facets, informs []string) ([]string, error) {
+	for _, l := range []struct {
+		flag  string
+		items []string
+	}{{"component", components}, {"facet", facets}, {"informs", informs}} {
+		if len(l.items) == 0 {
+			continue
+		}
+		for _, it := range l.items {
+			if strings.TrimSpace(it) == "" || strings.Contains(it, ",") || strings.HasPrefix(strings.TrimSpace(it), "-") {
+				return nil, fmt.Errorf("%s item %q must be non-blank, without a comma and not start with \"-\": %w", l.flag, it, ErrBadArgument)
+			}
+		}
+		args = append(args, "--"+l.flag+"="+strings.Join(trimmed(l.items), ","))
+	}
+	return args, nil
+}
+
+// trimmed is a list as the command reads it: each item trimmed (splitInforms).
+func trimmed(items []string) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = strings.TrimSpace(it)
+	}
+	return out
+}
+
+// hasGoldenPath reports whether components, normalized exactly as the command
+// normalizes them (each item trimmed, then domain.NormalizeComponents), carry
+// golden-path: checking the raw items let "golden-path " pass as golden-path-.
+func hasGoldenPath(components []string) bool {
+	return slices.Contains(domain.NormalizeComponents(trimmed(components)), domain.GoldenPathComponent)
 }
 
 // noProjectInstructions reach the model at initialize when cerne mcp runs
@@ -235,10 +472,43 @@ func addGuide(s *sdk.Server, g *gate, exec Exec) {
 		})
 }
 
-// plainText refuses a blank value or one that cobra would parse as a flag.
-func plainText(field, v string) error {
+// required refuses a blank value.
+func required(field, v string) error {
 	if strings.TrimSpace(v) == "" {
 		return fmt.Errorf("%s is empty: %w", field, ErrBadArgument)
+	}
+	return nil
+}
+
+// oneLine refuses a line break or any other control character in the one-line
+// fields of a write, given as name, value pairs (F-0530): a title, reason, gist
+// or URL with one would inject lines into CONTEXT.md or the commit message.
+func oneLine(pairs ...string) error {
+	for p := 0; p+1 < len(pairs); p += 2 {
+		for i, r := range pairs[p+1] {
+			if unicode.IsControl(r) {
+				return fmt.Errorf("%s has the control character %U at byte %d: it must be one line: %w", pairs[p], r, i, ErrBadArgument)
+			}
+		}
+	}
+	return nil
+}
+
+// derivedTitleOneLine runs oneLine on the title the command derives from the
+// body's "# " heading (doccheck.BodyTitle, the commands' own reader) when no
+// title is given: it is stored like an explicit one. title must arrive
+// trimmed, since the command trims it before choosing the heading.
+func derivedTitleOneLine(title, body string) error {
+	if title != "" {
+		return nil
+	}
+	return oneLine("title (the body's # heading)", doccheck.BodyTitle([]byte(body)))
+}
+
+// plainText refuses a blank value or one that cobra would parse as a flag.
+func plainText(field, v string) error {
+	if err := required(field, v); err != nil {
+		return err
 	}
 	if strings.HasPrefix(v, "-") {
 		return fmt.Errorf("%s %q starts with \"-\": %w", field, v, ErrBadArgument)
@@ -251,6 +521,44 @@ func plainText(field, v string) error {
 // shape, when set, adds the boundary rules to the schema inferred from In, so
 // the client sees them; argv still enforces them.
 func add[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, shape func(props map[string]*jsonschema.Schema), argv func(In) ([]string, error)) {
+	register(s, g, exec, &sdk.ToolAnnotations{ReadOnlyHint: true}, name, desc, shape, func(in In) ([]string, string, error) {
+		args, err := argv(in)
+		return args, "", err
+	})
+}
+
+// addWrite registers one tool that writes the backend (F-0530); argv also
+// returns the command's stdin. destructive marks a tool that takes a live entity
+// out of the current state (note_supersede), even though it stays as history;
+// the others only add. Its schema carries the boundary rules of writeShape.
+func addWrite[In any](s *sdk.Server, g *gate, exec Exec, name string, destructive bool, desc string, argv func(In) ([]string, string, error)) {
+	register(s, g, exec, &sdk.ToolAnnotations{DestructiveHint: jsonschema.Ptr(destructive)}, name, desc, writeShape, argv)
+}
+
+// writeShape publishes the write tools' boundary rules: required texts are
+// non-empty, ids follow cerne's pattern, list items carry no comma nor a
+// leading "-".
+func writeShape(p map[string]*jsonschema.Schema) {
+	for name, s := range p {
+		switch name {
+		case "title", "body", "url", "reason":
+			s.MinLength = jsonschema.Ptr(1)
+			if name == "body" { // noteSupersedeArgs.Body is a pointer: absent, not null
+				s.Type, s.Types = "string", nil
+			}
+		case "id", "by":
+			s.Pattern = idPattern
+		case "components", "facets", "informs":
+			if s.Items != nil {
+				s.Items.Pattern = `^[^,\-][^,]*$`
+			}
+		}
+	}
+}
+
+// register adds one tool whose handler turns the typed input into a command
+// line and its stdin, and returns the command's stdout as text.
+func register[In any](s *sdk.Server, g *gate, exec Exec, ann *sdk.ToolAnnotations, name, desc string, shape func(props map[string]*jsonschema.Schema), argv func(In) ([]string, string, error)) {
 	schema, err := jsonschema.For[In](nil)
 	if err != nil {
 		panic(fmt.Sprintf("tool %s: %v", name, err)) // a programming error in the In type
@@ -258,13 +566,13 @@ func add[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, shape fun
 	if shape != nil {
 		shape(schema.Properties)
 	}
-	tool := &sdk.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}}
+	tool := &sdk.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: ann}
 	sdk.AddTool(s, tool, func(ctx context.Context, _ *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
-		args, err := argv(in)
+		args, stdin, err := argv(in)
 		if err != nil {
 			return nil, nil, err
 		}
-		out, err := g.run(ctx, exec, args)
+		out, err := g.run(ctx, exec, args, stdin)
 		if err != nil {
 			return nil, nil, err
 		}
