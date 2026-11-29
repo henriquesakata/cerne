@@ -86,6 +86,9 @@ func (e *ollamaEmbedder) Embed(ctx context.Context, texts []string) ([][]float32
 		if d.Index < 0 || d.Index >= len(out) {
 			return nil, fmt.Errorf("%w: bad index in response", ErrEmbedUnavailable)
 		}
+		if len(d.Embedding) == 0 || out[d.Index] != nil {
+			return nil, fmt.Errorf("%w: empty or duplicated embedding in response", ErrEmbedUnavailable)
+		}
 		out[d.Index] = d.Embedding
 	}
 	return out, nil

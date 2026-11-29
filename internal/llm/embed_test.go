@@ -74,6 +74,17 @@ func TestOllamaEmbedderModelMissing(t *testing.T) {
 	}
 }
 
+func TestOllamaEmbedderRejectsDuplicateIndex(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,2]},{"index":0,"embedding":[3,4]}]}`))
+	}))
+	defer srv.Close()
+	_, err := NewOllamaEmbedder(srv.URL, "m", time.Second).Embed(context.Background(), []string{"a", "b"})
+	if !errors.Is(err, ErrEmbedUnavailable) {
+		t.Fatalf("err = %v, want ErrEmbedUnavailable", err)
+	}
+}
+
 func TestOllamaEmbedderUnavailable(t *testing.T) {
 	var path string
 	srv := fakeOllama(t, &path)

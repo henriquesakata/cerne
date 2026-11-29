@@ -152,6 +152,9 @@ func storeVectors(db *sql.DB, model string, texts []string, vecs [][]float32) er
 	}
 	defer tx.Rollback()
 	for i, s := range texts {
+		if len(vecs[i]) == 0 {
+			continue // never cache an empty vector as present
+		}
 		if _, err := tx.Exec(`INSERT OR REPLACE INTO vectors (key, model, dim, vec) VALUES (?, ?, ?, ?)`,
 			vectorKey(model, s), model, len(vecs[i]), encodeVec(vecs[i])); err != nil {
 			return err
