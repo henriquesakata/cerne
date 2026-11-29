@@ -118,11 +118,18 @@ func TestAskWarmRefusesWithoutTheOwnersSettings(t *testing.T) {
 }
 
 func TestAskWarmTakesNoQuestion(t *testing.T) {
-	if _, err := execCerne(t, "ask", "--warm", "parcelas"); err == nil || !strings.Contains(err.Error(), "--warm takes no question") {
+	dir := t.TempDir() // never the project the test runs in
+	if _, err := execCerne(t, "ask", "--warm", "parcelas", "--dir", dir); err == nil || !strings.Contains(err.Error(), "--warm takes no question") {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := execCerne(t, "ask"); err == nil {
+	if _, err := execCerne(t, "ask", "--dir", dir); err == nil {
 		t.Fatal("ask with neither a question nor --warm ran")
+	}
+	// The output flags shape an answer --warm never prints: refuse, not ignore.
+	for _, f := range []string{"--json", "--history", "--no-preamble", "--max-sources=3", "--max-snippet=80"} {
+		if _, err := execCerne(t, "ask", "--warm", f, "--dir", dir); err == nil || !strings.Contains(err.Error(), "warm") {
+			t.Errorf("ask --warm %s: err = %v, want a refusal", f, err)
+		}
 	}
 }
 

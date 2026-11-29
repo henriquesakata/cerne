@@ -76,6 +76,9 @@ func newAskCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&opts.noPreamble, "no-preamble", false, "omit the answer instruction (saves tokens)")
 	cmd.Flags().BoolVar(&opts.asJSON, "json", false, "emit just the retrieved sources, in JSON")
 	cmd.Flags().BoolVar(&opts.warm, "warm", false, "embed every passage still without a vector now, with no question (semantic search on)")
+	for _, f := range []string{"json", "history", "no-preamble", "max-sources", "max-snippet"} {
+		cmd.MarkFlagsMutuallyExclusive("warm", f) // they shape an answer --warm never prints
+	}
 	return cmd
 }
 
