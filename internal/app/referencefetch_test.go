@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
@@ -95,5 +96,62 @@ func TestFetchReferenceBody_Failures(t *testing.T) {
 	}, doclang.EN, fetchDay)
 	if !errors.Is(err, ErrFetchFailed) || !strings.Contains(err.Error(), "no route") {
 		t.Fatalf("transport error = %v", err)
+	}
+}
+
+func jsonResp(s string) FetchResponse {
+	return FetchResponse{Status: 200, ContentType: "application/json; charset=utf-8", Body: []byte(s)}
+}
+
+// F-0531 crit. 3: a repository root yields its README, not the HTML page.
+func TestFetchReferenceBody_GitHubReadme(t *testing.T) {
+	const readme = "# Repo\n\nUse it like this.\n"
+	enc := base64.StdEncoding.EncodeToString([]byte(readme))
+	api := githubAPIBase + "/repos/dono/repo"
+	for _, u := range []string{
+		"https://github.com/dono/repo", "https://github.com/dono/repo/", "https://github.com/dono/repo.git",
+		"https://www.github.com/dono/repo", "http://github.com/dono/repo",
+	} {
+		f := &fakeFetch{pages: map[string]FetchResponse{
+			api:             jsonResp(`{"full_name":"dono/repo","description":"A tool"}`),
+			api + "/readme": jsonResp(`{"encoding":"base64","content":"` + enc + `"}`),
+		}}
+		got, err := FetchReferenceBody(context.Background(), u, f.fetch, doclang.EN, fetchDay)
+		if err != nil {
+			t.Fatalf("%s: %v", u, err)
+		}
+		if got.Title != "dono/repo — A tool" {
+			t.Errorf("%s: title %q", u, got.Title)
+		}
+		if want := "> Source: README · fetched 2026-11-29\n\n" + readme; got.Body != want {
+			t.Errorf("%s: body %q want %q", u, got.Body, want)
+		}
+		if len(f.calls) != 2 {
+			t.Errorf("%s: %d calls %v", u, len(f.calls), f.calls)
+		}
+	}
+
+	// no description: the title is the repository alone
+	f := &fakeFetch{pages: map[string]FetchResponse{
+		api:             jsonResp(`{"full_name":"dono/repo","description":null}`),
+		api + "/readme": jsonResp(`{"encoding":"base64","content":"` + enc + `"}`),
+	}}
+	got, err := FetchReferenceBody(context.Background(), "https://github.com/dono/repo", f.fetch, doclang.PT, fetchDay)
+	if err != nil || got.Title != "dono/repo" || !strings.HasPrefix(got.Body, "> Fonte: README · coletada em 2026-11-29\n\n") {
+		t.Fatalf("no description: %+v %v", got, err)
+	}
+
+	// a missing README refuses
+	f = &fakeFetch{pages: map[string]FetchResponse{api: jsonResp(`{"full_name":"dono/repo"}`)}}
+	if _, err := FetchReferenceBody(context.Background(), "https://github.com/dono/repo", f.fetch, doclang.EN, fetchDay); !errors.Is(err, ErrFetchFailed) {
+		t.Fatalf("missing README err = %v", err)
+	}
+
+	// a deeper URL is a plain page
+	const deep = "https://github.com/dono/repo/tree/main/docs"
+	f = &fakeFetch{pages: map[string]FetchResponse{deep: htmlResp(articleHTML)}}
+	got, err = FetchReferenceBody(context.Background(), deep, f.fetch, doclang.EN, fetchDay)
+	if err != nil || got.Title != "A Study of Things" || len(f.calls) != 1 || f.calls[0] != deep {
+		t.Fatalf("deep url: %+v %v %v", got, err, f.calls)
 	}
 }
