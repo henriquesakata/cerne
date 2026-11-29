@@ -162,9 +162,10 @@ type noteSupersedeArgs struct {
 }
 
 type referenceNewArgs struct {
-	Title      string   `json:"title" jsonschema:"the source's title"`
+	Title      string   `json:"title,omitempty" jsonschema:"the source's title; required unless fetch is set, which defaults it to the page's title"`
 	URL        string   `json:"url" jsonschema:"the source's URL; a live reference with the same URL is refused"`
-	Body       string   `json:"body" jsonschema:"what the source says that matters to this project: a summary or the relevant excerpt"`
+	Body       string   `json:"body,omitempty" jsonschema:"what the source says that matters to this project: a summary or the relevant excerpt; required unless fetch is set, and not allowed with it"`
+	Fetch      bool     `json:"fetch,omitempty" jsonschema:"download the URL and record its text as the body (a GitHub repository's root gives its README); video URLs are refused"`
 	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
 	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
 	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the source motivated, e.g. F-0363, D-0001"`
@@ -330,11 +331,13 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, body, nil
 		})
-	addWrite(s, g, exec, "reference_new", false, "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. Returns the line with the created id.",
+	addWrite(s, g, exec, "reference_new", false, "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. With fetch, the cerne downloads the page (or a GitHub repository's README) and records its text, and its title when none is given, so send no body; a video URL is refused (register a video from a transcript as the body). Returns the line with the created id.",
 		func(in referenceNewArgs) ([]string, string, error) {
 			in.Title, in.URL = strings.TrimSpace(in.Title), strings.TrimSpace(in.URL) // checked as forwarded
-			if err := plainText("title", in.Title); err != nil {
-				return nil, "", err
+			if in.Title != "" || !in.Fetch {                                          // with fetch, no title means the page's
+				if err := plainText("title", in.Title); err != nil {
+					return nil, "", err
+				}
 			}
 			if err := required("url", in.URL); err != nil {
 				return nil, "", err
@@ -342,15 +345,24 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			if err := oneLine("title", in.Title, "url", in.URL); err != nil {
 				return nil, "", err
 			}
-			if err := required("body", in.Body); err != nil {
-				return nil, "", err
+			if !in.Fetch { // with fetch the command refuses a body itself
+				if err := required("body", in.Body); err != nil {
+					return nil, "", err
+				}
 			}
 			// Only notes and runbooks load as skills today; one rule for every
 			// tool keeps a later loader from meeting an MCP-written golden-path.
 			if hasGoldenPath(in.Components) {
 				return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
 			}
-			args, err := tagFlags([]string{"reference", "new", in.Title, "--url=" + in.URL}, in.Components, in.Facets, in.Informs)
+			args := []string{"reference", "new"}
+			if in.Title != "" {
+				args = append(args, in.Title)
+			}
+			if in.Fetch {
+				args = append(args, "--fetch")
+			}
+			args, err := tagFlags(append(args, "--url="+in.URL), in.Components, in.Facets, in.Informs)
 			return args, in.Body, err
 		})
 	addWrite(s, g, exec, "runbook_new", false, "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id.",

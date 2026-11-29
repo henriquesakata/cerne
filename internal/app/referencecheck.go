@@ -79,9 +79,11 @@ type FetchResponse struct {
 	Status      int
 	ContentType string
 	Body        []byte
+	Truncated   bool // the body was cut at the size cap
 }
 
-// Fetcher gets one URL. Only `cerne reference check` ever calls one (F-0501).
+// Fetcher gets one URL. `cerne reference check` (F-0501) and
+// `cerne reference new --fetch` (F-0531) call one.
 type Fetcher func(ctx context.Context, url string) (FetchResponse, error)
 
 // CheckResult is the outcome of checking one reference: Result is ok, changed,
@@ -311,11 +313,15 @@ func NewHTTPFetcher(timeout time.Duration) Fetcher {
 			return FetchResponse{}, err
 		}
 		defer resp.Body.Close()
-		body, err := io.ReadAll(io.LimitReader(resp.Body, maxCheckBody))
+		body, err := io.ReadAll(io.LimitReader(resp.Body, maxCheckBody+1))
 		if err != nil {
 			return FetchResponse{}, err
 		}
-		return FetchResponse{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: body}, nil
+		truncated := len(body) > maxCheckBody
+		if truncated {
+			body = body[:maxCheckBody]
+		}
+		return FetchResponse{Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: body, Truncated: truncated}, nil
 	}
 }
 

@@ -199,6 +199,9 @@ func validate(cmd *cobra.Command, rest []string) error {
 			return fmt.Errorf("--%s is not allowed (the project is the chat's; pass content as stdin)", f)
 		}
 	}
+	if cmd.Flags().Lookup("fetch") != nil && cmd.Flags().Changed("fetch") {
+		return errors.New("--fetch is not allowed (the chat process does not fetch URLs)")
+	}
 	if err := cmd.ValidateArgs(cmd.Flags().Args()); err != nil {
 		return err
 	}

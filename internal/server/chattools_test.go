@@ -401,6 +401,7 @@ func typedTree() *cobra.Command {
 	newRef.Flags().Bool("force", false, "bypass the duplicate guard")
 	newRef.Flags().String("file", "", "content file")
 	newRef.Flags().String("dir", "", "project dir")
+	newRef.Flags().Bool("fetch", false, "download the URL")
 	_ = newRef.Flags().MarkHidden("dir")
 	verbs.MarkChatTool(newRef)
 	return root
@@ -441,6 +442,9 @@ func TestTypedToolsGeneratedFromMarks(t *testing.T) {
 	}
 	if _, ok := props["dir"]; ok {
 		t.Fatalf("dir must not be offered: %v", props)
+	}
+	if _, ok := props["fetch"]; ok {
+		t.Fatalf("fetch must not be offered: %v", props)
 	}
 	if req := tool.Schema["required"].([]string); !slices.Equal(req, []string{"title"}) {
 		t.Fatalf("required = %v, want [title]", req)
@@ -498,6 +502,10 @@ func TestTypedToolDecodesToSameArgv(t *testing.T) {
 	}
 	if _, err := decodeToolCall(typedTree(), llm.ToolCall{Name: "cerne_reference_new", Input: json.RawMessage(`{"title":"T","file":"/etc/passwd"}`)}); !errors.Is(err, verbs.ErrInvalidArguments) {
 		t.Fatalf("file field err = %v, want ErrInvalidArguments", err)
+	}
+
+	if _, err := decodeToolCall(typedTree(), llm.ToolCall{Name: "cerne_reference_new", Input: json.RawMessage(`{"title":"T","url":"u","fetch":true}`)}); !errors.Is(err, verbs.ErrInvalidArguments) || !strings.Contains(err.Error(), `unknown field "fetch"`) {
+		t.Fatalf("fetch field err = %v, want unknown field", err)
 	}
 
 	setTree(t, typedTree)
