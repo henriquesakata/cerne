@@ -153,6 +153,7 @@ func TestRunNamedErrors(t *testing.T) {
 		{"unknown flag", "reference new", []string{"T", "--url", "u", "--nope"}, nil, verbs.ErrInvalidArguments, "invalid_arguments"},
 		{"dir flag", "reference new", []string{"T", "--url", "u", "--dir", "/tmp"}, nil, verbs.ErrInvalidArguments, "invalid_arguments"},
 		{"file flag", "reference new", []string{"T", "--url", "u", "--file", "x"}, nil, verbs.ErrInvalidArguments, "invalid_arguments"},
+		{"fetch flag", "reference new", []string{"T", "--url", "https://example.com", "--fetch"}, nil, verbs.ErrInvalidArguments, "invalid_arguments"},
 		{"core refusal", "reference new", []string{"x", "--url="}, nil, verbs.ErrCommandFailed, "command_failed"},
 		{"missing binary", "status", nil, func(t *testing.T, e *verbs.Env) { e.Bin = "/nonexistent/cerne" }, verbs.ErrExecFailed, "exec_failed"},
 		{"timeout", "status", nil, func(t *testing.T, e *verbs.Env) {
