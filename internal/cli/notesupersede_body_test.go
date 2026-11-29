@@ -36,17 +36,18 @@ func TestNoteSupersedeWithBody(t *testing.T) {
 	if gitHead(t, origin) == before {
 		t.Fatal("origin did not move")
 	}
-	// --title names the successor.
-	if out, err := execCerneStdin(t, "Mais um ajuste.\n", "note", "supersede", "N-0002", "--reason", "r", "--title", "Gate remoto pede procuração assinada", "--dir", projDir); err != nil || !strings.Contains(out, "N-0003 created") {
-		t.Fatalf("note supersede --title: %v\n%s", err, out)
+	// --title names the successor and --gist sets its one line, normalized.
+	if out, err := execCerneStdin(t, "Mais um ajuste.\n", "note", "supersede", "N-0002", "--reason", "r", "--title", "Gate remoto pede procuração assinada",
+		"--gist", " Peça a procuração  antes ", "--dir", projDir); err != nil || !strings.Contains(out, "N-0003 created") {
+		t.Fatalf("note supersede --title --gist: %v\n%s", err, out)
 	}
-	if n, _ := store.LoadNote(repoDir, "N-0003"); n.Title != "Gate remoto pede procuração assinada" {
-		t.Fatalf("successor title = %q", n.Title)
+	if n, _ := store.LoadNote(repoDir, "N-0003"); n.Title != "Gate remoto pede procuração assinada" || n.Gist != "Peça a procuração antes" {
+		t.Fatalf("successor = %+v, want the given title and the normalized gist", n)
 	}
 }
 
-// F-0530 crit. 5: a body with --by, and --title without a body, are refused
-// before anything is written.
+// F-0530 crit. 5: a body with --by, --title or --gist without a body, and a
+// blank --gist are refused before anything is written.
 func TestNoteSupersedeBodyRefusals(t *testing.T) {
 	projDir, origin, _ := setupProject(t)
 	for _, title := range []string{"Primeira nota do teste", "Segunda nota sem relação"} {
@@ -62,6 +63,8 @@ func TestNoteSupersedeBodyRefusals(t *testing.T) {
 	}{
 		{"Corpo novo.\n", []string{"--by", "N-0002"}, "--by"},
 		{"", []string{"--title", "Outro título"}, "--title"},
+		{"", []string{"--gist", "Faça assim"}, "--gist"},
+		{"Corpo novo.\n", []string{"--gist", "  "}, "empty gist"},
 	} {
 		args := append([]string{"note", "supersede", "N-0001", "--reason", "r", "--dir", projDir}, c.args...)
 		out, err := execCerneStdin(t, c.stdin, args...)

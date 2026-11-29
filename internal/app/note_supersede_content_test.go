@@ -28,7 +28,7 @@ func TestSupersedeNoteWithContent(t *testing.T) {
 	}
 	before := commitCount(t, origin)
 
-	out, succ, err := SupersedeNoteWithContent(repoDir, projDir, old.ID, "", "Corpo corrigido.\n", "corrigida")
+	out, succ, err := SupersedeNoteWithContent(repoDir, projDir, old.ID, "", "Corpo corrigido.\n", "", "corrigida")
 	if err != nil {
 		t.Fatalf("SupersedeNoteWithContent: %v", err)
 	}
@@ -79,11 +79,31 @@ func TestSupersedeNoteWithContentTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, s, err := SupersedeNoteWithContent(repoDir, projDir, a.ID, "", "# Título vindo do corpo\n\ntexto", "r"); err != nil || s.Title != "Título vindo do corpo" {
+	if _, s, err := SupersedeNoteWithContent(repoDir, projDir, a.ID, "", "# Título vindo do corpo\n\ntexto", "", "r"); err != nil || s.Title != "Título vindo do corpo" {
 		t.Fatalf("heading title: %+v %v", s, err)
 	}
-	if _, s, err := SupersedeNoteWithContent(repoDir, projDir, b.ID, "Título explícito novo", "# Outro\n\ntexto", "r"); err != nil || s.Title != "Título explícito novo" {
+	if _, s, err := SupersedeNoteWithContent(repoDir, projDir, b.ID, "Título explícito novo", "# Outro\n\ntexto", "", "r"); err != nil || s.Title != "Título explícito novo" {
 		t.Fatalf("explicit title: %+v %v", s, err)
+	}
+}
+
+// F-0530 crit. 5: gist sets the successor's one line, normalized as note new
+// normalizes it; the old note's gist is never carried over.
+func TestSupersedeNoteWithContentGist(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	old, err := CreateNote(repoDir, projDir, "Gate remoto exige procuração", "c", nil, nil, nil, nil, "o gist antigo", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, succ, err := SupersedeNoteWithContent(repoDir, projDir, old.ID, "", "corpo corrigido", "  peça a  procuração\nantes ", "r")
+	if err != nil {
+		t.Fatalf("SupersedeNoteWithContent: %v", err)
+	}
+	if succ.Gist != "peça a procuração antes" {
+		t.Fatalf("successor gist = %q, want the normalized one", succ.Gist)
+	}
+	if n, _ := store.LoadNote(repoDir, succ.ID); n.Gist != "peça a procuração antes" {
+		t.Fatalf("stored gist = %q", n.Gist)
 	}
 }
 
@@ -109,16 +129,17 @@ func TestSupersedeNoteWithContentRefusals(t *testing.T) {
 	}
 	before := commitCount(t, origin)
 	for _, c := range []struct {
-		name, id, title, body, reason string
-		is                            error
+		name, id, title, body, gist, reason string
+		is                                  error
 	}{
-		{"similar live note", old.ID, other.Title, "novo corpo", "r", ErrSimilarExists},
-		{"empty body", old.ID, "", "  \n", "r", nil},
-		{"empty reason", old.ID, "", "novo corpo", " ", nil},
-		{"unknown note", "N-0999", "", "novo corpo", "r", nil},
-		{"superseded note", retired.ID, "", "novo corpo", "r", nil},
+		{"similar live note", old.ID, other.Title, "novo corpo", "", "r", ErrSimilarExists},
+		{"empty body", old.ID, "", "  \n", "", "r", nil},
+		{"empty reason", old.ID, "", "novo corpo", "", " ", nil},
+		{"unknown note", "N-0999", "", "novo corpo", "", "r", nil},
+		{"superseded note", retired.ID, "", "novo corpo", "", "r", nil},
+		{"gist over the cap", old.ID, "", "novo corpo", strings.Repeat("g", domain.GistMax+1), "r", domain.ErrGistTooLong},
 	} {
-		_, _, err := SupersedeNoteWithContent(repoDir, projDir, c.id, c.title, c.body, c.reason)
+		_, _, err := SupersedeNoteWithContent(repoDir, projDir, c.id, c.title, c.body, c.gist, c.reason)
 		if err == nil || (c.is != nil && !errors.Is(err, c.is)) {
 			t.Errorf("%s: err = %v, want a refusal (%v)", c.name, err, c.is)
 		}

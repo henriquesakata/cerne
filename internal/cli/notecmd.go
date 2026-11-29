@@ -616,32 +616,41 @@ func runNoteGist(cmd *cobra.Command, dir, id, gist string, clear bool) error {
 }
 
 func newNoteSupersedeCmd(dir *string) *cobra.Command {
-	var by, reason, title, file string
+	var by, reason, title, file, gist string
 	cmd := &cobra.Command{
 		Use:   "supersede <id>",
 		Short: "Supersede or retire a note, or correct it with a new body (--reason required)",
 		Long: "Moves a note from active to superseded. With --by, the successor note supersedes it (the corrected " +
 			"knowledge materializes in its place); with a body (--file or piped stdin), the successor is created from it " +
 			"in the same commit, titled by --title, else the body's '# ' heading, else the old title, with the old note's " +
-			"facets, components, informs and triggers (not its gist); with neither, the note is simply retired. The old note becomes " +
+			"facets, components, informs and triggers; its gist is --gist's, never the old one; with neither, the note is simply retired. The old note becomes " +
 			"searchable history ('cerne search'/'ask').",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteSupersede(cmd, *dir, args[0], by, reason, title, file)
+			return runNoteSupersede(cmd, *dir, args[0], by, reason, title, file, gist)
 		},
 	}
 	cmd.Flags().StringVar(&by, "by", "", "id of the note that supersedes (optional; empty = just retire)")
 	cmd.Flags().StringVar(&reason, "reason", "", "reason for the supersession/retirement (required)")
 	cmd.Flags().StringVar(&title, "title", "", "title of the successor a body creates (default: the body's '# ' heading, else the old title)")
 	cmd.Flags().StringVar(&file, "file", "", "file with the successor's body (defaults to piped stdin)")
+	cmd.Flags().StringVar(&gist, "gist", "", "the successor's one line (at most 160 runes) an agent needs when the note shows up; with a body only")
 	return verbs.MarkLifecycle(cmd)
 }
 
-func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file string) error {
+func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist string) error {
 	// Validate the required reason before resolveProject so bad invocations
 	// fail fast without touching origin.
 	if strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("--reason is required")
+	}
+	// An explicit --gist is validated even when blank, as note new does.
+	if cmd.Flags().Changed("gist") {
+		g, err := domain.NormalizeGist(gist)
+		if err != nil {
+			return err
+		}
+		gist = g
 	}
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
@@ -654,12 +663,15 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file strin
 	if !withBody && cmd.Flags().Changed("title") {
 		return fmt.Errorf("--title names the successor a body creates: pass the body with --file or on stdin")
 	}
+	if !withBody && cmd.Flags().Changed("gist") {
+		return fmt.Errorf("--gist is the one line of the successor a body creates: pass the body with --file or on stdin")
+	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
 	}
 	if withBody {
-		out, succ, err := app.SupersedeNoteWithContent(ctx.repoDir, ctx.projDir, id, title, body, reason)
+		out, succ, err := app.SupersedeNoteWithContent(ctx.repoDir, ctx.projDir, id, title, body, gist, reason)
 		if err != nil {
 			return err
 		}

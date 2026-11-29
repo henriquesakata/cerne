@@ -147,6 +147,7 @@ type noteSupersedeArgs struct {
 	By     string  `json:"by,omitempty" jsonschema:"an existing note that replaces it; not with body"`
 	Title  string  `json:"title,omitempty" jsonschema:"title of the successor body creates (default: the body's # heading, else the old title)"`
 	Body   *string `json:"body,omitempty" jsonschema:"the corrected content: creates the successor, which keeps the old note's tags; with neither body nor by the note is retired"`
+	Gist   string  `json:"gist,omitempty" jsonschema:"with body: the successor's one line (at most 160 characters) an agent needs when the note shows up; the old gist is not carried over"`
 }
 
 type referenceNewArgs struct {
@@ -272,7 +273,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, in.Body, nil
 		})
-	addWrite(s, g, exec, "note_supersede", "Correct or retire an active note, like `cerne note supersede`: with body, creates the corrected successor (same tags; title from title, the body's # heading or the old note) and supersedes the note by it in one write; with by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
+	addWrite(s, g, exec, "note_supersede", "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over). With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
 		func(in noteSupersedeArgs) ([]string, string, error) {
 			if !idRe.MatchString(in.ID) {
 				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
@@ -289,6 +290,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			if in.Title != "" {
 				args = append(args, "--title="+in.Title)
+			}
+			if in.Gist != "" {
+				args = append(args, "--gist="+in.Gist)
 			}
 			var body string
 			if in.Body != nil {

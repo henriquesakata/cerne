@@ -179,14 +179,21 @@ func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error
 // commit it creates the successor note with body and supersedes id by it. The
 // successor's title is title, else the body's "# " heading, else id's own; it
 // inherits id's facets, components, informs and when, not its gist (written for
-// the old body). The duplicate guard skips id, so the correction may keep the
-// title, and still refuses any other live similar note.
-func SupersedeNoteWithContent(repoDir, projDir, id, title, body, reason string) (NoteOutcome, store.Note, error) {
+// the old body): gist, normalized like CreateNote's, is the successor's own ("" for
+// none). The duplicate guard skips id, so the correction may keep the title,
+// and still refuses any other live similar note.
+func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason string) (NoteOutcome, store.Note, error) {
 	if strings.TrimSpace(reason) == "" {
 		return NoteOutcome{}, store.Note{}, fmt.Errorf("--reason is required")
 	}
 	if strings.TrimSpace(body) == "" {
 		return NoteOutcome{}, store.Note{}, fmt.Errorf("the successor's body cannot be empty")
+	}
+	if gist != "" {
+		var err error
+		if gist, err = domain.NormalizeGist(gist); err != nil {
+			return NoteOutcome{}, store.Note{}, err
+		}
 	}
 	var out NoteOutcome
 	var succ store.Note
@@ -218,7 +225,7 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, reason string) 
 		}
 		now := time.Now().UTC()
 		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: old.Informs, Facets: old.Facets,
-			Components: old.Components, When: old.When, CreatedAt: now, UpdatedAt: now}
+			Components: old.Components, When: old.When, Gist: gist, CreatedAt: now, UpdatedAt: now}
 		if err := store.SaveNote(repoDir, succ); err != nil {
 			return "", err
 		}

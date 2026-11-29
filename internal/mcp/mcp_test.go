@@ -99,6 +99,7 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "-obsolete"}, []string{"note", "supersede", "N-0001", "--reason=-obsolete"}, ""},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "by": "N-0002"}, []string{"note", "supersede", "N-0001", "--reason=r", "--by=N-0002"}, ""},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "fixed", "title": "New title"}, []string{"note", "supersede", "N-0001", "--reason=r", "--title=New title"}, "fixed"},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "fixed", "gist": "-ask first"}, []string{"note", "supersede", "N-0001", "--reason=r", "--gist=-ask first"}, "fixed"},
 	}
 	for _, c := range cases {
 		fe := &fakeExec{}

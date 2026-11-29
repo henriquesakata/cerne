@@ -526,14 +526,14 @@ func TestMCP_WriteToolsRecord(t *testing.T) {
 }
 
 // TestMCP_NoteSupersedeTool: F-0530 crit. 5 — with a body, note_supersede
-// corrects a note in one call: the successor keeps the title and the tags and
-// the old note ends superseded by it; with by, an existing note replaces it;
-// with neither, the note is retired.
+// corrects a note in one call: the successor keeps the title and the tags,
+// takes the gist given, and the old note ends superseded by it; with by, an
+// existing note replaces it; with neither, the note is retired.
 func TestMCP_NoteSupersedeTool(t *testing.T) {
 	projDir, _, repoDir := mcpFixture(t)
 	cs, _, stop := startMCP(t, projDir)
-	callTool(t, cs, "note_new", map[string]any{"title": "Gate remoto exige procuração", "body": "Primeira versão.", "components": []any{"gates"}, "facets": []any{"process"}})
-	text := callTool(t, cs, "note_supersede", map[string]any{"id": "N-0002", "reason": "corrigida", "body": "Versão corrigida."})
+	callTool(t, cs, "note_new", map[string]any{"title": "Gate remoto exige procuração", "body": "Primeira versão.", "components": []any{"gates"}, "facets": []any{"process"}, "gist": "Peça a procuração"})
+	text := callTool(t, cs, "note_supersede", map[string]any{"id": "N-0002", "reason": "corrigida", "body": "Versão corrigida.", "gist": "Peça a procuração assinada"})
 	if !strings.Contains(text, "N-0003 created") || !strings.Contains(text, "N-0002: active → superseded") {
 		t.Fatalf("note_supersede with body = %q", text)
 	}
@@ -550,8 +550,8 @@ func TestMCP_NoteSupersedeTool(t *testing.T) {
 	}
 	succ, err := store.LoadNote(repoDir, "N-0003")
 	if err != nil || succ.State != domain.NoteActive || succ.Title != "Gate remoto exige procuração" ||
-		!slices.Equal(succ.Components, []string{"gates"}) || !slices.Equal(succ.Facets, []string{"process"}) {
-		t.Fatalf("successor = %+v (%v), want active with the old title and tags", succ, err)
+		!slices.Equal(succ.Components, []string{"gates"}) || !slices.Equal(succ.Facets, []string{"process"}) || succ.Gist != "Peça a procuração assinada" {
+		t.Fatalf("successor = %+v (%v), want active with the old title and tags and the new gist", succ, err)
 	}
 	wantDoc(t, repoDir, "content/notes/N-0003.md", "N-0003", "Versão corrigida.")
 }
