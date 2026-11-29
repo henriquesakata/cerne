@@ -365,14 +365,7 @@ func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Featu
 	for _, k := range kids {
 		byID[k.ID] = k
 	}
-	var body string
-	for _, l := range criteriaLines(spec) {
-		if m := numberedItemRe.FindStringSubmatch(l.Text); m != nil && m[1] == strconv.Itoa(n) {
-			body = l.Text
-			break
-		}
-	}
-	cited, _ := mdlink.WikiLinks(body, func(t string) (string, bool) { return mdlink.CanonicalID(t), true })
+	cited := citedIDs(spec, n)
 	if len(cited) == 0 {
 		return false, ""
 	}
@@ -412,4 +405,31 @@ func coveredAll(criteria, tested, manual []int) bool {
 		}
 	}
 	return true
+}
+
+// citedIDs returns the ids a criterion cites with id-form wiki-links.
+func citedIDs(spec []byte, n int) []string {
+	var body string
+	for _, l := range criteriaLines(spec) {
+		if m := numberedItemRe.FindStringSubmatch(l.Text); m != nil && m[1] == strconv.Itoa(n) {
+			body = l.Text
+			break
+		}
+	}
+	cited, _ := mdlink.WikiLinks(body, func(t string) (string, bool) { return mdlink.CanonicalID(t), true })
+	return cited
+}
+
+// EpicCriteriaWithoutChild returns the numbered criteria of an epic's spec that
+// cite no feature, task or bug and are not dispensed with "(manual
+// verification)": the ones its complete will ask a test mark for (F-0534).
+func EpicCriteriaWithoutChild(spec []byte) []int {
+	nums, _, dispensed := specCriterionTexts(spec)
+	var out []int
+	for _, n := range nums {
+		if !dispensed[n] && len(citedIDs(spec, n)) == 0 {
+			out = append(out, n)
+		}
+	}
+	return out
 }
