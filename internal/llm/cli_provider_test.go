@@ -1220,7 +1220,9 @@ func TestCodexChatArgv(t *testing.T) {
 		t.Fatalf("project-files server = %v, want %v", got, want)
 	}
 	// F-0439: cerne's read tools, each approved, and nothing that writes.
-	cerne, _ := json.Marshal([]string{"mcp", "--dir", root})
+	// F-0530 crit. 8: the server itself is read-only, so an indexed document
+	// that steers the model finds no write tool there.
+	cerne, _ := json.Marshal([]string{"mcp", "--read-only", "--dir", root})
 	if !slices.Contains(chat, "mcp_servers.cerne.args="+string(cerne)) {
 		t.Fatalf("no cerne read-only server in %v", chat)
 	}
