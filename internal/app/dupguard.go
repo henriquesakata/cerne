@@ -245,7 +245,7 @@ func (e *SimilarExistsError) Unwrap() error { return ErrSimilarExists }
 type entityKind struct{ noun, remedy string }
 
 var (
-	kindNote      = entityKind{"note", `to correct it, supersede it with the new content: cerne note supersede %[1]s --reason "…" (new body on stdin)`}
+	kindNote      = entityKind{"note", `to correct it, supersede it with the new content: 'cerne note supersede %[1]s --reason "…"' (new body on stdin)`}
 	kindDecision  = entityKind{"decision", "to replace it, re-run with --force and then supersede %[1]s with the new decision (cerne decision supersede %[1]s --by <the new id> --reason …)"}
 	kindReference = entityKind{"reference", `retire it with 'cerne reference retire %[1]s --reason "re-registered"'`}
 	kindPending   = entityKind{"pending", `drop it with 'cerne pending drop %[1]s --reason "re-registered"'`}
