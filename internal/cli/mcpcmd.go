@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"os"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -62,6 +63,14 @@ func newMCPCmd() *cobra.Command {
 			}
 			if err != nil {
 				return err
+			}
+			// The client behind the server is an agent, and client configs set no
+			// actor: without this a write would be recorded as the human (F-0530).
+			// A CERNE_ACTOR the environment does set is kept.
+			if os.Getenv("CERNE_ACTOR") == "" {
+				if err := os.Setenv("CERNE_ACTOR", "agent"); err != nil {
+					return err
+				}
 			}
 			return mcp.NewServer(version.Short(), jsonExec(ctx.projDir), !readOnly).Run(cmd.Context(), &sdk.StdioTransport{})
 		},

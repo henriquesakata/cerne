@@ -73,6 +73,9 @@ func startMCP(t *testing.T, projDir string, flags ...string) (cs *sdk.ClientSess
 	oldIn, oldOut := os.Stdin, os.Stdout
 	os.Stdin, os.Stdout = inR, outW
 	restore := func() { os.Stdin, os.Stdout = oldIn, oldOut }
+	// cerne mcp stamps CERNE_ACTOR=agent on this process when it is unset
+	// (F-0530): restore it after the test, so later tests keep the human default.
+	t.Setenv("CERNE_ACTOR", os.Getenv("CERNE_ACTOR"))
 
 	done := make(chan error, 1)
 	go func() {
@@ -555,6 +558,32 @@ func TestMCP_NoteSupersedeTool(t *testing.T) {
 		t.Fatalf("successor = %+v (%v), want active with the old title and tags and the new gist", succ, err)
 	}
 	wantDoc(t, repoDir, "content/notes/N-0003.md", "N-0003", "Versão corrigida.")
+}
+
+// TestMCP_WritesCarryAnAgentActor: F-0530 crit. 2 — client configs set no
+// CERNE_ACTOR, so cerne mcp stamps CERNE_ACTOR=agent when it is unset: writes
+// through the server record an agent actor, not the human default, and
+// note_supersede (a lifecycle verb) still runs under it.
+func TestMCP_WritesCarryAnAgentActor(t *testing.T) {
+	projDir, _, repoDir := mcpFixture(t)
+	t.Setenv("CERNE_ACTOR", "")
+	os.Unsetenv("CERNE_ACTOR")
+	cs, _, stop := startMCP(t, projDir)
+	callTool(t, cs, "note_new", map[string]any{"title": "Escrita pelo cliente MCP", "body": "Primeira."})
+	callTool(t, cs, "note_supersede", map[string]any{"id": "N-0002", "reason": "corrigida", "body": "Segunda."})
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := evs[len(evs)-3:]
+	for i, want := range [][2]string{{"note.created", "N-0002"}, {"note.created", "N-0003"}, {"note.superseded", "N-0002"}} {
+		if last[i].Type != want[0] || last[i].EntityID != want[1] || !strings.HasPrefix(last[i].Actor, "agent:") {
+			t.Errorf("event %d = %s %s by %q, want %s %s by an agent", i, last[i].Type, last[i].EntityID, last[i].Actor, want[0], want[1])
+		}
+	}
 }
 
 // TestMCP_WriteRefusals: F-0530 crit. 6 and 7 — a refused write reaches the
