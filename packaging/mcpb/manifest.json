@@ -3,8 +3,8 @@
   "name": "cerne",
   "display_name": "cerne",
   "version": "${VERSION}",
-  "description": "Living docs for AI-agent projects: feature state, decisions and search as read-only MCP tools.",
-  "long_description": "cerne keeps a project's living documentation as structured data: which features exist and in which lifecycle state, the decisions (ADRs), notes, runbooks and references, with full-text search over their history. This bundle serves one cerne project to the client over stdio, read-only: no tool writes anything, and nothing is sent anywhere but the client. The project folder must already be a cerne project (`cerne init`); see the repository for installing the CLI.",
+  "description": "Living docs for AI-agent projects: feature state, decisions, search and note writing as MCP tools.",
+  "long_description": "cerne keeps a project's living documentation as structured data: which features exist and in which lifecycle state, the decisions (ADRs), notes, runbooks and references, with full-text search over their history. This bundle serves one cerne project to the client over stdio: the reading tools write nothing, and four tools record knowledge in the project's backend as the CLI does (a note, its correction, a reference, a runbook); none creates or moves a feature or a decision, and nothing is sent anywhere but the client and the backend, except a new reference's URL to the archive service when the project turns references.archive on. The project folder must already be a cerne project (`cerne init`); see the repository for installing the CLI.",
   "author": {
     "name": "henriquesakata",
     "url": "https://github.com/henriquesakata"

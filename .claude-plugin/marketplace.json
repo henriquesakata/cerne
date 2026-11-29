@@ -9,7 +9,7 @@
     {
       "name": "cerne",
       "source": "./",
-      "description": "Living documentation for AI-assisted projects: features, decisions and their lifecycle kept as structured data in git, with the authoring skill, session hooks and a read-only MCP server for your agent. Needs the cerne CLI (brew install henriquesakata/tap/cerne).",
+      "description": "Living documentation for AI-assisted projects: features, decisions and their lifecycle kept as structured data in git, with the authoring skill, session hooks and an MCP server through which your agent reads the project and records notes, references and runbooks. Needs the cerne CLI (brew install henriquesakata/tap/cerne).",
       "category": "documentation",
       "tags": ["documentation", "living-documentation", "spec-driven-development", "adr", "feature-lifecycle", "knowledge-base", "kanban", "mcp"]
     }
