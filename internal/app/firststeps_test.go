@@ -7,6 +7,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 )
 
+// F-0529 crit. 2, 5, 6
 func TestFirstSteps(t *testing.T) {
 	ev := func(typ string) domain.Event { return domain.Event{Type: typ} }
 	tests := []struct {

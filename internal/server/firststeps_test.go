@@ -54,7 +54,8 @@ func TestState_FirstSteps(t *testing.T) {
 // TestState_KnowledgeFirstSteps (F-0529): in a knowledge project /api/state
 // lists note and reference from the event log and says knowledge: true; a code
 // project says knowledge: false.
-func TestState_KnowledgeFirstSteps(t *testing.T) { // critérios 3 e 4
+// F-0529 crit. 3, 4
+func TestState_KnowledgeFirstSteps(t *testing.T) {
 	repoDir, projDir := newBackend(t)
 	type body struct {
 		firstStepsBody

@@ -11,7 +11,8 @@ import (
 
 // TestInitKnowledgeClosing: init --knowledge marks the project and closes with
 // the knowledge steps, never the feature ones.
-func TestInitKnowledgeClosing(t *testing.T) { // critério 1
+// F-0529 crit. 1
+func TestInitKnowledgeClosing(t *testing.T) {
 	gitignoreEnv(t)
 	localBackendEnv(t)
 	dir := gitRepoDir(t)
@@ -42,7 +43,8 @@ func TestInitKnowledgeClosing(t *testing.T) { // critério 1
 }
 
 // TestInitWithoutKnowledgeClosesAsToday: no flag, no mark, the feature closing.
-func TestInitWithoutKnowledgeClosesAsToday(t *testing.T) { // critério 4
+// F-0529 crit. 4
+func TestInitWithoutKnowledgeClosesAsToday(t *testing.T) {
 	gitignoreEnv(t)
 	localBackendEnv(t)
 	dir := gitRepoDir(t)

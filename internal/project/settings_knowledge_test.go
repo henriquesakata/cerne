@@ -9,7 +9,8 @@ import (
 
 // TestKnowledgeProjectSetting pins F-0529: project.knowledge is a project-scoped
 // bool, off by default; KnowledgeProject is true only when it resolves to true.
-func TestKnowledgeProjectSetting(t *testing.T) { // critério 5
+// F-0529 crit. 5
+func TestKnowledgeProjectSetting(t *testing.T) {
 	var s Setting
 	for _, r := range settingsRegistry {
 		if r.ID == "project.knowledge" {

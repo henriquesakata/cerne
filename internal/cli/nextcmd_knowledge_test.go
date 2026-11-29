@@ -34,7 +34,8 @@ func seedEvent(t *testing.T, repoDir, id, typ string) {
 // TestNextKnowledgeFirstSteps: a knowledge project shows the note and
 // reference steps, ticked by their events, plus the fixed ask line, and never
 // the feature steps; with both done the block is gone.
-func TestNextKnowledgeFirstSteps(t *testing.T) { // critérios 2 e 5
+// F-0529 crit. 2
+func TestNextKnowledgeFirstSteps(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	markKnowledge(t, projDir)
 	out, err := execCerne(t, "next", "--dir", projDir)
@@ -65,7 +66,8 @@ func TestNextKnowledgeFirstSteps(t *testing.T) { // critérios 2 e 5
 
 // TestNextKnowledgeWithFeature: a knowledge project that gains a feature keeps
 // the feature out of the first steps but lists it in its section.
-func TestNextKnowledgeWithFeature(t *testing.T) { // critério 6
+// F-0529 crit. 6
+func TestNextKnowledgeWithFeature(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	markKnowledge(t, projDir)
 	now := time.Now().UTC()
@@ -91,7 +93,8 @@ func TestNextKnowledgeWithFeature(t *testing.T) { // critério 6
 
 // TestNextCodeProjectIgnoresNotes: a project without the mark keeps the feature
 // steps even when notes and references exist.
-func TestNextCodeProjectIgnoresNotes(t *testing.T) { // critério 4
+// F-0529 crit. 4
+func TestNextCodeProjectIgnoresNotes(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	seedEvent(t, repoDir, "N-0001", "note.created")
 	out, err := execCerne(t, "next", "--dir", projDir)
