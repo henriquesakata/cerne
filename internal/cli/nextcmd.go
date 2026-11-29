@@ -312,9 +312,10 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	// First steps (E-0004): derived from the event log, shown above the
 	// sections until the first accept; nothing is stored for them.
 	if events, err := store.ReadEvents(ctx.repoDir); err == nil {
-		if steps := app.FirstSteps(events, false); len(steps) > 0 {
+		knowledge := project.KnowledgeProject(ctx.projDir)
+		if steps := app.FirstSteps(events, knowledge); len(steps) > 0 {
 			printed = true
-			printFirstSteps(out, steps)
+			printFirstSteps(out, steps, knowledge)
 		}
 	}
 	for _, g := range q.Groups {
@@ -420,12 +421,14 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 
 // firstStepText is the line each first step shows, by key.
 var firstStepText = map[string]string{
-	"ask":     `Ask your agent: "` + guide.FirstFeatureAsk + `"`,
-	"approve": "Approve the spec: cerne ui → Kanban, or cerne feature approve <id>",
-	"accept":  "Accept the delivery: cerne feature accept <id>",
+	"ask":       `Ask your agent: "` + guide.FirstFeatureAsk + `"`,
+	"approve":   "Approve the spec: cerne ui → Kanban, or cerne feature approve <id>",
+	"accept":    "Accept the delivery: cerne feature accept <id>",
+	"note":      `Ask your agent: "` + guide.FirstNoteAsk + `"`,
+	"reference": `Register an external source: cerne reference new "<title>" --url <url>`,
 }
 
-func printFirstSteps(out io.Writer, steps []app.FirstStep) {
+func printFirstSteps(out io.Writer, steps []app.FirstStep, knowledge bool) {
 	fmt.Fprintf(out, "FIRST STEPS (guide: %s):\n", guide.FirstWeekURL)
 	for _, s := range steps {
 		mark := " "
@@ -433,6 +436,9 @@ func printFirstSteps(out io.Writer, steps []app.FirstStep) {
 			mark = "x"
 		}
 		fmt.Fprintf(out, "  [%s] %s\n", mark, firstStepText[s.Key])
+	}
+	if knowledge {
+		fmt.Fprintf(out, "      %s\n", guide.KnowledgeAskLine)
 	}
 	fmt.Fprintln(out)
 }

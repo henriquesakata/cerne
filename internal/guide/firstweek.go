@@ -8,3 +8,11 @@ const FirstWeekURL = "https://github.com/henriquesakata/cerne/blob/main/docs/fir
 // FirstFeatureAsk is the example request a new user hands their agent to
 // start the first feature (E-0004, criteria 1 and 4).
 const FirstFeatureAsk = "Use cerne to plan <a small change you want>: register the feature and write its spec."
+
+// FirstNoteAsk is the example request the first steps of a knowledge project
+// (F-0529) hand an agent: save what it learned as a note.
+const FirstNoteAsk = "Use cerne to remember <something you learned>: save it as a note."
+
+// KnowledgeAskLine is the fixed query line under those steps; `cerne ask`
+// writes no event, so it is not a step.
+const KnowledgeAskLine = `Query what the project knows: cerne ask "<question>"`
