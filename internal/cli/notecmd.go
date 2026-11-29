@@ -361,6 +361,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 		return err
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
+	untagged := untaggedNotice(cmd, facet, component)
 	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, false, force)
 	if err != nil {
 		return err
@@ -373,9 +374,11 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	// stub: keep the fill + push next step.
 	if strings.TrimSpace(body) != "" {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced. Run 'cerne pull' to materialize locally.\n", n.ID)
+		untagged(n.ID)
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (active). Next step: fill in the note at '.docs/current/notes/%s-<slug>.md' and run 'cerne push'.\n", n.ID, n.ID)
+	untagged(n.ID)
 	return nil
 }
 
@@ -699,4 +702,17 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", out.ID, out.From, out.To)
 	return nil
+}
+
+// untaggedNotice returns the call that, once the entity is recorded, says it has
+// no facet and no component and how to tag the next one (F-0536 crit. 2); it does
+// nothing when either flag carries a value. The line follows the success line, so
+// an MCP client that gets this output unchanged sees it.
+func untaggedNotice(cmd *cobra.Command, facet, component string) func(id string) {
+	if len(splitInforms(facet))+len(splitInforms(component)) > 0 {
+		return func(string) {}
+	}
+	return func(id string) {
+		fmt.Fprintf(cmd.OutOrStdout(), "  %s has no tag: next time pass a facet (%s) or a component from cerne tags (MCP: the tags tool)\n", id, strings.Join(domain.ValidFacets, ", "))
+	}
 }
