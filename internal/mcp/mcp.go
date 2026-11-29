@@ -277,7 +277,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			if err := required("body", in.Body); err != nil {
 				return nil, "", err
 			}
-			if slices.Contains(domain.NormalizeComponents(in.Components), domain.GoldenPathComponent) {
+			if hasGoldenPath(in.Components) {
 				return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
 			}
 			args, err := tagFlags([]string{"note", "new", in.Title}, in.Components, in.Facets, in.Informs)
@@ -402,9 +402,25 @@ func tagFlags(args []string, components, facets, informs []string) ([]string, er
 				return nil, fmt.Errorf("%s item %q must be non-blank, without a comma and not start with \"-\": %w", l.flag, it, ErrBadArgument)
 			}
 		}
-		args = append(args, "--"+l.flag+"="+strings.Join(l.items, ","))
+		args = append(args, "--"+l.flag+"="+strings.Join(trimmed(l.items), ","))
 	}
 	return args, nil
+}
+
+// trimmed is a list as the command reads it: each item trimmed (splitInforms).
+func trimmed(items []string) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = strings.TrimSpace(it)
+	}
+	return out
+}
+
+// hasGoldenPath reports whether components, normalized exactly as the command
+// normalizes them (each item trimmed, then domain.NormalizeComponents), carry
+// golden-path: checking the raw items let "golden-path " pass as golden-path-.
+func hasGoldenPath(components []string) bool {
+	return slices.Contains(domain.NormalizeComponents(trimmed(components)), domain.GoldenPathComponent)
 }
 
 // noProjectInstructions reach the model at initialize when cerne mcp runs

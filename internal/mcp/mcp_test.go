@@ -138,7 +138,9 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 // spelled) before any command runs, and note_supersede refuses a note that
 // carries it after reading it, with or without a body, and never writes.
 func TestMCP_GoldenPathStaysOut(t *testing.T) {
-	for _, comps := range [][]any{{"golden-path"}, {"gates", "Golden Path"}} {
+	// The command trims each item before it normalizes: an edge space must not
+	// slip past as golden-path- or -golden-path.
+	for _, comps := range [][]any{{"golden-path"}, {"gates", "Golden Path"}, {"golden-path "}, {" golden-path"}, {"\tGolden Path "}} {
 		fe := &fakeExec{}
 		text, isErr := callArgs(t, connect(t, fe.run), "note_new", map[string]any{"title": "t", "body": "b", "components": comps})
 		if !isErr || !strings.Contains(text, "agent skills") || len(fe.calls) != 0 {
