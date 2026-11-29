@@ -7,9 +7,11 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +19,8 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/henriquesakata/cerne/internal/domain"
 )
 
 // Exec runs one cerne command line (e.g. ["brief", "--json"]) with stdin as
@@ -28,6 +32,11 @@ type Exec func(args []string, stdin string) ([]byte, error)
 // ErrBadArgument is a tool argument refused at the boundary, before any
 // command runs.
 var ErrBadArgument = errors.New("invalid argument")
+
+// ErrGoldenPath refuses an MCP write that would create or change a golden-path
+// note (F-0530): sync_skills installs those as agent skills, so a write with no
+// human in the loop must not reach them. The CLI keeps writing them.
+var ErrGoldenPath = errors.New("golden-path notes become agent skills; change them from the CLI")
 
 // ErrBusy refuses a call while an earlier one that timed out is still running.
 var ErrBusy = errors.New("busy: an earlier call is still running; retry later")
@@ -264,6 +273,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			if err := required("body", in.Body); err != nil {
 				return nil, "", err
 			}
+			if slices.Contains(domain.NormalizeComponents(in.Components), domain.GoldenPathComponent) {
+				return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
+			}
 			args, err := tagFlags([]string{"note", "new", in.Title}, in.Components, in.Facets, in.Informs)
 			if err != nil {
 				return nil, "", err
@@ -273,7 +285,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, in.Body, nil
 		})
-	addWrite(s, g, exec, "note_supersede", "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over); the answer lists what the successor carries. With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
+	addWrite(s, g, notGoldenPath(exec), "note_supersede", "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over); the answer lists what the successor carries. With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
 		func(in noteSupersedeArgs) ([]string, string, error) {
 			if !idRe.MatchString(in.ID) {
 				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
@@ -331,6 +343,35 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, in.Body, nil
 		})
+}
+
+// notGoldenPath wraps note_supersede's Exec (F-0530): it reads the note with
+// `show <id> --json` and refuses one that carries golden-path before running
+// the write, both under the one gate slot of the call. args is note_supersede's
+// argv, ["note", "supersede", <id>, ...]. A show that fails or that cannot be
+// read refuses too.
+// ponytail: a CLI retag to golden-path between the read and the write is not
+// seen; move the check into the command's critical section if that ever matters.
+func notGoldenPath(exec Exec) Exec {
+	return func(args []string, stdin string) ([]byte, error) {
+		id := args[2]
+		out, err := exec([]string{"show", id, "--json"}, "")
+		if err != nil {
+			return nil, err
+		}
+		var shown struct {
+			Entity struct {
+				Components []string `json:"components"`
+			} `json:"entity"`
+		}
+		if err := json.Unmarshal(out, &shown); err != nil {
+			return nil, fmt.Errorf("note %s: cannot read its components: %w", id, err)
+		}
+		if slices.Contains(shown.Entity.Components, domain.GoldenPathComponent) {
+			return nil, fmt.Errorf("%s: %w", id, ErrGoldenPath)
+		}
+		return exec(args, stdin)
+	}
 }
 
 // tagFlags appends the --component, --facet and --informs lists, each joined

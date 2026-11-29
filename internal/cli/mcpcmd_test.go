@@ -557,11 +557,17 @@ func TestMCP_NoteSupersedeTool(t *testing.T) {
 	wantDoc(t, repoDir, "content/notes/N-0003.md", "N-0003", "Versão corrigida.")
 }
 
-// TestMCP_WriteRefusals: F-0530 crit. 6 — a refused write reaches the client
-// as a tool error with the command's or the boundary's message, and leaves the
-// origin and the cached clone as they were.
+// TestMCP_WriteRefusals: F-0530 crit. 6 and 7 — a refused write reaches the
+// client as a tool error with the command's or the boundary's message, and
+// leaves the origin and the cached clone as they were. Golden-path notes, which
+// become agent skills, are neither created nor changed through MCP.
 func TestMCP_WriteRefusals(t *testing.T) {
 	projDir, origin, repoDir := mcpFixture(t)
+	golden := filepath.Join(t.TempDir(), "golden.md")
+	mustWrite(t, golden, "Rode o release pelo script.\n")
+	if out, err := execCerne(t, "note", "new", "Caminho dourado do release", "--component", "golden-path", "--file", golden, "--dir", projDir); err != nil {
+		t.Fatalf("seed golden-path note: %v\n%s", err, out)
+	}
 	cs, _, stop := startMCP(t, projDir)
 	callTool(t, cs, "note_new", map[string]any{"title": "Vocabulário de teste", "body": "x", "components": []any{"testing"}})
 	callTool(t, cs, "reference_new", map[string]any{"title": "Fonte única", "url": "https://example.org/a", "body": "x"})
@@ -574,11 +580,14 @@ func TestMCP_WriteRefusals(t *testing.T) {
 		{"duplicate note (F-0324)", "note_new", map[string]any{"title": "SSH gotcha", "body": "outro corpo"}, "cerne note supersede N-0001"},
 		{"duplicate reference (F-0324)", "reference_new", map[string]any{"title": "Outra fonte", "url": "https://example.org/a", "body": "x"}, "R-0001"},
 		{"near component (E-0005)", "note_new", map[string]any{"title": "Outro assunto bem diferente", "body": "x", "components": []any{"tests"}}, "component near an existing one"},
-		{"successor similar to another live note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "title": "SSH gotcha", "body": "x"}, "N-0001"},
-		{"unknown note", "note_supersede", map[string]any{"id": "N-0999", "reason": "r"}, "N-0999 not found"},
-		{"body with by", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "by": "N-0001", "body": "x"}, "--by"},
+		{"successor similar to another live note", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "title": "SSH gotcha", "body": "x"}, "N-0001"},
+		{"unknown note", "note_supersede", map[string]any{"id": "N-0999", "reason": "r"}, "N-0999"},
+		{"body with by", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "by": "N-0001", "body": "x"}, "--by"},
 		{"title starting with -", "note_new", map[string]any{"title": "--force", "body": "x"}, `starts with "-"`},
 		{"list item with a comma", "note_new", map[string]any{"title": "Lista quebrada", "body": "x", "components": []any{"a,b"}}, ""},
+		{"new golden-path note", "note_new", map[string]any{"title": "Nova instrução de agente", "body": "x", "components": []any{"golden-path"}}, "golden-path notes become agent skills"},
+		{"retire a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r"}, "golden-path notes become agent skills"},
+		{"correct a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "body": "Instrução trocada."}, "golden-path notes become agent skills"},
 	} {
 		text, isErr := mcpCall(t, cs, c.tool, c.args)
 		if !isErr || !strings.Contains(text, c.want) {

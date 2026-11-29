@@ -109,10 +109,20 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 			t.Errorf("%s %v: err=%v res=%+v", c.tool, c.args, err, res)
 			continue
 		}
-		if len(fe.calls) != 1 || !reflect.DeepEqual(fe.calls[0], c.want) || fe.stdins[0] != c.stdin {
-			t.Errorf("%s %v: executor got %q stdin %q, want %q stdin %q", c.tool, c.args, fe.calls, fe.stdins, c.want, c.stdin)
+		// note_supersede first reads the note (the golden-path check), then writes.
+		calls := 1
+		if c.tool == "note_supersede" {
+			calls = 2
+			if len(fe.calls) == 2 && (!reflect.DeepEqual(fe.calls[0], []string{"show", c.args["id"].(string), "--json"}) || fe.stdins[0] != "") {
+				t.Errorf("%s %v: first call %q stdin %q, want show --json and no stdin", c.tool, c.args, fe.calls[0], fe.stdins[0])
+			}
 		}
-		for _, a := range fe.calls[0] {
+		last := len(fe.calls) - 1
+		if len(fe.calls) != calls || !reflect.DeepEqual(fe.calls[last], c.want) || fe.stdins[last] != c.stdin {
+			t.Errorf("%s %v: executor got %q stdin %q, want %q stdin %q", c.tool, c.args, fe.calls, fe.stdins, c.want, c.stdin)
+			continue
+		}
+		for _, a := range fe.calls[last] {
 			for _, banned := range []string{"--force", "--file", "--when", "--no-archive"} {
 				if a == banned || strings.HasPrefix(a, banned+"=") {
 					t.Errorf("%s: argv carries %s", c.tool, banned)
@@ -120,6 +130,46 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestMCP_GoldenPathStaysOut (F-0530 crit. 6 and 7): a golden-path note becomes
+// an installed agent skill, so note_new refuses the component (however it is
+// spelled) before any command runs, and note_supersede refuses a note that
+// carries it after reading it, with or without a body, and never writes.
+func TestMCP_GoldenPathStaysOut(t *testing.T) {
+	for _, comps := range [][]any{{"golden-path"}, {"gates", "Golden Path"}} {
+		fe := &fakeExec{}
+		text, isErr := callArgs(t, connect(t, fe.run), "note_new", map[string]any{"title": "t", "body": "b", "components": comps})
+		if !isErr || !strings.Contains(text, "agent skills") || len(fe.calls) != 0 {
+			t.Errorf("note_new %v: isError=%v text=%q calls=%q, want a refusal before any command", comps, isErr, text, fe.calls)
+		}
+	}
+	for _, args := range []map[string]any{
+		{"id": "N-0001", "reason": "r"},
+		{"id": "N-0001", "reason": "r", "body": "corrected"},
+	} {
+		var calls [][]string
+		exec := func(a []string, _ string) ([]byte, error) {
+			calls = append(calls, a)
+			return []byte(`{"kind":"note","entity":{"id":"N-0001","components":["gates","golden-path"]}}`), nil
+		}
+		text, isErr := callArgs(t, connect(t, exec), "note_supersede", args)
+		if !isErr || !strings.Contains(text, "golden-path notes become agent skills") {
+			t.Errorf("note_supersede %v: isError=%v text=%q, want the golden-path refusal", args, isErr, text)
+		}
+		if len(calls) != 1 || calls[0][0] != "show" {
+			t.Errorf("note_supersede %v: calls = %q, want only the read", args, calls)
+		}
+	}
+}
+
+func callArgs(t *testing.T, cs *sdk.ClientSession, name string, args map[string]any) (string, bool) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("call %s: protocol error %v, want a tool result", name, err)
+	}
+	return res.Content[0].(*sdk.TextContent).Text, res.IsError
 }
 
 // TestMCP_WriteToolsRefuseBadArgs (F-0530 crit. 6): a positional that starts
