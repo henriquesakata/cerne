@@ -52,7 +52,7 @@ func connectWith(t *testing.T, exec Exec, write bool) *sdk.ClientSession {
 
 // TestMCP_ListsTools: criterion 1 — after the handshake, tools/list names the
 // read-only tools, each marked read-only; F-0530 crit. 1: and the write tools,
-// each marked neither read-only nor destructive.
+// none read-only, only note_supersede destructive.
 func TestMCP_ListsTools(t *testing.T) {
 	cs := connect(t, (&fakeExec{}).run)
 	res, err := cs.ListTools(context.Background(), nil)
@@ -68,10 +68,11 @@ func TestMCP_ListsTools(t *testing.T) {
 			t.Errorf("tool %s is missing or not annotated read-only: %+v", want, a)
 		}
 	}
-	for _, want := range []string{"note_new", "note_supersede", "reference_new", "runbook_new"} {
+	// note_supersede retires a live note: destructive; the other three only add.
+	for want, destructive := range map[string]bool{"note_new": false, "note_supersede": true, "reference_new": false, "runbook_new": false} {
 		a, ok := got[want]
-		if !ok || a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint {
-			t.Errorf("write tool %s is missing or not annotated as a non-destructive write: %+v", want, a)
+		if !ok || a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint != destructive {
+			t.Errorf("write tool %s is missing or not annotated as a write with destructive=%v: %+v", want, destructive, a)
 		}
 	}
 }

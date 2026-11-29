@@ -442,7 +442,7 @@ func wantDoc(t *testing.T, repoDir, rel, id, body string) {
 
 // TestMCP_WriteToolsServed: F-0530 crit. 1 and 7 — by default the server adds
 // exactly note_new, note_supersede, reference_new and runbook_new to the eight
-// reading tools, each annotated neither read-only nor destructive, while the
+// reading tools, none annotated read-only and only note_supersede destructive, while the
 // reading tools stay read-only; no tool names a feature, epic, task, bug or
 // decision.
 func TestMCP_WriteToolsServed(t *testing.T) {
@@ -458,8 +458,10 @@ func TestMCP_WriteToolsServed(t *testing.T) {
 		a := tool.Annotations
 		switch {
 		case slices.Contains(mcp.WriteToolNames, tool.Name):
-			if a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint {
-				t.Errorf("write tool %s annotations = %+v, want readOnly false and destructive false", tool.Name, a)
+			// note_supersede retires a live note; the other three only add.
+			destructive := tool.Name == "note_supersede"
+			if a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint != destructive {
+				t.Errorf("write tool %s annotations = %+v, want readOnly false and destructive %v", tool.Name, a, destructive)
 			}
 		case a == nil || !a.ReadOnlyHint:
 			t.Errorf("reading tool %s is not read-only", tool.Name)

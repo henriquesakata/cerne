@@ -265,7 +265,7 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 // feature, epic, task, bug or decision, and none passes --force, --file, --when
 // or --no-archive: the command's refusals reach the client as they are.
 func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
-	addWrite(s, g, exec, "note_new", "Record durable project knowledge (a gotcha, an invariant, a convention) as an active note, like `cerne note new` with the body on stdin. Returns the line with the created id. A live note with a similar title is refused: correct that one with note_supersede instead.",
+	addWrite(s, g, exec, "note_new", false, "Record durable project knowledge (a gotcha, an invariant, a convention) as an active note, like `cerne note new` with the body on stdin. Returns the line with the created id. A live note with a similar title is refused: correct that one with note_supersede instead.",
 		func(in noteNewArgs) ([]string, string, error) {
 			if err := plainText("title", in.Title); err != nil {
 				return nil, "", err
@@ -285,7 +285,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, in.Body, nil
 		})
-	addWrite(s, g, notGoldenPath(exec), "note_supersede", "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over); the answer lists what the successor carries. With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
+	addWrite(s, g, notGoldenPath(exec), "note_supersede", true, "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over); the answer lists what the successor carries. With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
 		func(in noteSupersedeArgs) ([]string, string, error) {
 			if !idRe.MatchString(in.ID) {
 				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
@@ -315,7 +315,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, body, nil
 		})
-	addWrite(s, g, exec, "reference_new", "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. Returns the line with the created id.",
+	addWrite(s, g, exec, "reference_new", false, "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. Returns the line with the created id.",
 		func(in referenceNewArgs) ([]string, string, error) {
 			if err := plainText("title", in.Title); err != nil {
 				return nil, "", err
@@ -329,7 +329,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			args, err := tagFlags([]string{"reference", "new", in.Title, "--url=" + in.URL}, in.Components, in.Facets, in.Informs)
 			return args, in.Body, err
 		})
-	addWrite(s, g, exec, "runbook_new", "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id.",
+	addWrite(s, g, exec, "runbook_new", false, "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id.",
 		func(in runbookNewArgs) ([]string, string, error) {
 			if err := required("body", in.Body); err != nil {
 				return nil, "", err
@@ -452,11 +452,11 @@ func add[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, shape fun
 }
 
 // addWrite registers one tool that writes the backend (F-0530); argv also
-// returns the command's stdin. Not destructive: a write only adds, and a
-// superseded note stays as history. Its schema carries the boundary rules of
-// writeShape.
-func addWrite[In any](s *sdk.Server, g *gate, exec Exec, name, desc string, argv func(In) ([]string, string, error)) {
-	register(s, g, exec, &sdk.ToolAnnotations{DestructiveHint: jsonschema.Ptr(false)}, name, desc, writeShape, argv)
+// returns the command's stdin. destructive marks a tool that takes a live entity
+// out of the current state (note_supersede), even though it stays as history;
+// the others only add. Its schema carries the boundary rules of writeShape.
+func addWrite[In any](s *sdk.Server, g *gate, exec Exec, name string, destructive bool, desc string, argv func(In) ([]string, string, error)) {
+	register(s, g, exec, &sdk.ToolAnnotations{DestructiveHint: jsonschema.Ptr(destructive)}, name, desc, writeShape, argv)
 }
 
 // writeShape publishes the write tools' boundary rules: required texts are
