@@ -32,11 +32,12 @@ var ErrCacheBackendMismatch = errors.New("cached backend clone points at a diffe
 
 func newInitCmd() *cobra.Command {
 	var (
-		name    string
-		backend string
-		modules []string
-		dir     string
-		docs    string
+		name      string
+		backend   string
+		modules   []string
+		dir       string
+		docs      string
+		knowledge bool
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -51,20 +52,21 @@ func newInitCmd() *cobra.Command {
 				}
 				targetDir = wd
 			}
-			return runInit(cmd, targetDir, name, backend, modules, docs)
+			return runInit(cmd, targetDir, name, backend, modules, docs, knowledge)
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "project name")
 	cmd.Flags().StringVar(&backend, "backend", "", "backend git URL or local path (default: a local bare repo in the per-user data dir)")
 	cmd.Flags().StringArrayVar(&modules, "module", nil, "module to register (repeatable)")
 	cmd.Flags().StringVar(&docs, "docs-language", "", "language cerne scaffolds documents in, for a new backend: en (default) or pt-BR")
+	cmd.Flags().BoolVar(&knowledge, "knowledge", false, "mark a knowledge-only project: the first steps are notes, references and questions, not features")
 	cmd.Flags().StringVar(&dir, "dir", "", "target project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
 }
 
-func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []string, docs string) (err error) {
+func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []string, docs string, knowledge bool) (err error) {
 	// Validated before anything is cloned or written.
 	docsLang := doclang.EN
 	if docs != "" {
@@ -193,6 +195,11 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		return err
 	}
 	created = false // the configured project owns the clone now
+	if knowledge {
+		if err := project.SetSetting(targetDir, "project.knowledge", project.ScopeProject, "true"); err != nil {
+			return err
+		}
+	}
 	lock := project.Lock{Version: 1, Backend: backend, Snapshot: head}
 	if err := project.SaveLock(targetDir, lock); err != nil {
 		return err
@@ -289,8 +296,14 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintf(out, "  2. Connect %s (found on your PATH): cerne hook install --provider %s && cerne skill install\n", strings.Join(names, ", "), flags)
 		step = 3
 	}
-	fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstFeatureAsk)
-	fmt.Fprintf(out, "  %d. Approve the spec on the dashboard.\n", step+1)
+	if project.KnowledgeProject(targetDir) {
+		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstNoteAsk)
+		fmt.Fprintf(out, "  %d. Register an external source: cerne reference new \"<title>\" --url <url>\n", step+1)
+		fmt.Fprintf(out, "  %d. %s\n", step+2, guide.KnowledgeAskLine)
+	} else {
+		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstFeatureAsk)
+		fmt.Fprintf(out, "  %d. Approve the spec on the dashboard.\n", step+1)
+	}
 	agents := "Agents connected: none (skills install failed, see the warning above)."
 	if len(connected) > 0 {
 		agents = "Agents connected: " + strings.Join(connected, ", ") + "."
