@@ -41,7 +41,7 @@ func newAskCmd() *cobra.Command {
 	var dir string
 	var opts askOpts
 	cmd := &cobra.Command{
-		Use:   "ask <question> | ask --warm",
+		Use:   "ask <question>",
 		Short: "Q&A over current state, diving into history (LLM layer)",
 		Long: "Assembles the context (wiki + FTS index), current-first, each source tagged by " +
 			"state. In delegation mode (default) it prints the assembled prompt for the host agent " +

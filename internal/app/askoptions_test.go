@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func askProject(t *testing.T, cernerc string) string {
@@ -34,6 +35,14 @@ func TestAskRetrieveOptionsOnBuildsEmbedder(t *testing.T) {
 	o := AskRetrieveOptions(askProject(t, "[ask]\nsemantic = true\nembed_model = \"bge-m3\"\n"), "p", &bytes.Buffer{})
 	if o.Embed == nil || o.Model != "bge-m3" || filepath.Base(o.VecPath) != "vectors.db" || o.Budget == 0 {
 		t.Fatalf("options = %+v", o)
+	}
+}
+
+// F-0533 crit. 8: --warm runs rounds of the plain ask's budget, which stays 20 s.
+func TestAskRetrieveOptionsBudgetStaysTwentySeconds(t *testing.T) {
+	o := AskRetrieveOptions(askProject(t, "[ask]\nsemantic = true\nembed_model = \"bge-m3\"\n"), "p", &bytes.Buffer{})
+	if o.Budget != 20*time.Second {
+		t.Fatalf("budget = %v, want 20s", o.Budget)
 	}
 }
 

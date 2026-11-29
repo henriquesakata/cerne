@@ -55,7 +55,7 @@ func semanticHits(dbPath, query string, opts RetrieveOptions) (hits []index.Vect
 		return unavailable(err)
 	}
 	if missing > 0 {
-		warn("cerne ask: semantic: %d of %d passages embedded; the rest on the next ask", done, done+missing)
+		warn("cerne ask: semantic: %d of %d passages embedded; the rest on the next ask, or all now with cerne ask --warm", done, done+missing)
 	}
 	hits, err = index.Nearest(dbPath, opts.VecPath, opts.Model, qv[0], semanticPool)
 	if err != nil {
