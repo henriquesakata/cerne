@@ -6,6 +6,7 @@ package ask
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,6 +29,26 @@ type Snippet struct {
 	// any terminal-state entity, and implemented-feature prose (spec/plan/result
 	// describe the world at implementation time, not the current state).
 	Historical bool `json:"historical,omitempty"`
+	// Passages are the whole windows Text is made of, when the source was
+	// retrieved by passage (F-0532); empty on the plain snippet path.
+	Passages []Passage `json:"passages,omitempty"`
+}
+
+// Passage is one delivered window of a source: its text, where it starts in
+// the document (in words) and how it was found.
+type Passage struct {
+	Text  string `json:"text"`
+	Pos   int    `json:"pos"`
+	Match string `json:"match"` // keyword
+}
+
+// passageGap joins the windows of one source in Snippet.Text.
+const passageGap = "\n[…]\n"
+
+// RetrieveOptions turns on the F-0532 retrieval of Retrieve; the zero value is
+// the plain Retrieve.
+type RetrieveOptions struct {
+	Passages bool // deliver whole passages instead of the 12-token snippet
 }
 
 var terminalStates = map[string]bool{"superseded": true, "rejected": true, "obsolete": true, "retired": true}
@@ -62,6 +83,11 @@ func vigencyTier(kind, state string) int {
 // when any hit is a decision, the references page when any hit is a reference,
 // and the module pages of the feature hits. Every snippet carries its state.
 func Retrieve(repoDir, dbPath, query string, history bool, limit int) ([]Snippet, error) {
+	return RetrieveWith(repoDir, dbPath, query, history, limit, RetrieveOptions{})
+}
+
+// RetrieveWith is Retrieve with the options of F-0532.
+func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts RetrieveOptions) ([]Snippet, error) {
 	// One source per entity, ranked by keyword coverage (F-0367): the same
 	// retrieval as `cerne search`'s broadened path.
 	hits, err := index.RankEntities(dbPath, query, limit)
@@ -89,6 +115,15 @@ func Retrieve(repoDir, dbPath, query string, history bool, limit int) ([]Snippet
 			// External references carry their source URL so the answer can cite it.
 			if r, err := store.LoadReference(repoDir, h.EntityID); err == nil && r.External {
 				snip.URL = r.URL
+			}
+		}
+		if opts.Passages {
+			if ps, err := index.TopPassages(dbPath, h.EntityID, query, maxPassages); err == nil && len(ps) > 0 {
+				snip.Passages = make([]Passage, len(ps))
+				for i, p := range ps {
+					snip.Passages[i] = Passage{Text: p.Text, Pos: p.Pos, Match: "keyword"}
+				}
+				snip.Text = joinPassages(snip.Passages)
 			}
 		}
 		entitySnips = append(entitySnips, snip)
@@ -128,6 +163,17 @@ func Retrieve(repoDir, dbPath, query string, history bool, limit int) ([]Snippet
 		}
 	}
 	return append(snips, entitySnips...), nil
+}
+
+// maxPassages is the cap of windows delivered per entity.
+const maxPassages = 3
+
+func joinPassages(ps []Passage) string {
+	texts := make([]string, len(ps))
+	for i, p := range ps {
+		texts[i] = p.Text
+	}
+	return strings.Join(texts, passageGap)
 }
 
 // ReadWikiPage loads a compiled page body (rel without extension, e.g.
@@ -227,7 +273,14 @@ func Trim(snippets []Snippet, maxSources, maxSnippetRunes int) []Snippet {
 	}
 	out := make([]Snippet, len(snippets))
 	for i, s := range snippets {
-		if maxSnippetRunes > 0 {
+		if maxSnippetRunes > 0 && len(s.Passages) > 0 {
+			// Cut each window, not the joined text.
+			s.Passages = slices.Clone(s.Passages)
+			for j := range s.Passages {
+				s.Passages[j].Text = cutRunes(s.Passages[j].Text, maxSnippetRunes)
+			}
+			s.Text = joinPassages(s.Passages)
+		} else if maxSnippetRunes > 0 {
 			if r := []rune(s.Text); len(r) > maxSnippetRunes {
 				s.Text = strings.TrimRight(string(r[:maxSnippetRunes]), " ") + "…"
 			}
@@ -235,4 +288,11 @@ func Trim(snippets []Snippet, maxSources, maxSnippetRunes int) []Snippet {
 		out[i] = s
 	}
 	return out
+}
+
+func cutRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return strings.TrimRight(string(r[:n]), " ") + "…"
+	}
+	return s
 }

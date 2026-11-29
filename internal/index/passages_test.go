@@ -50,7 +50,7 @@ func saveNoteBody(t *testing.T, repoDir, id, title, body string) {
 	writeContent(t, repoDir, "content/notes/"+id+".md", "---\ncerne_id: "+id+"\n---\n\n"+body+"\n")
 }
 
-// criterion 1
+// F-0532 crit. 1
 func TestPassagesLongDocumentIsWindowed(t *testing.T) {
 	repoDir := seedBackend(t)
 	saveNoteBody(t, repoDir, "N-0050", "Long", words(1000, "w"))
@@ -74,7 +74,7 @@ func TestPassagesLongDocumentIsWindowed(t *testing.T) {
 	}
 }
 
-// criterion 1
+// F-0532 crit. 1
 func TestPassagesShortDocumentIsOneUnit(t *testing.T) {
 	repoDir := seedBackend(t)
 	saveNoteBody(t, repoDir, "N-0051", "Short", words(300, "s"))

@@ -84,7 +84,7 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 	if !opts.asJSON {
 		noteIndexAge(cmd.ErrOrStderr(), ctx.cfg.Backend, synced)
 	}
-	snippets, err := ask.Retrieve(ctx.repoDir, dbPath, query, opts.history, 10)
+	snippets, err := ask.RetrieveWith(ctx.repoDir, dbPath, query, opts.history, 10, ask.RetrieveOptions{Passages: true})
 	if err != nil {
 		return err
 	}

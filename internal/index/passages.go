@@ -66,3 +66,54 @@ func insertPassages(tx *sql.Tx, rows []row) error {
 	}
 	return nil
 }
+
+// Passage is a window TopPassages picked for an entity.
+type Passage struct {
+	Text string
+	Pos  int // start, in words
+}
+
+// TopPassages returns up to n passages of entityID best matching query's
+// keywords (bm25 order). An entity none of whose passages match (it was found
+// by its title) yields its first passage.
+func TopPassages(dbPath, entityID, query string, n int) ([]Passage, error) {
+	db, err := openDB(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	terms := keywordTerms(query)
+	if len(terms) > maxCoverageTerms {
+		terms = terms[:maxCoverageTerms]
+	}
+	if len(terms) > 0 {
+		parts := make([]string, len(terms))
+		for i, t := range terms {
+			parts[i] = termQuery(t)
+		}
+		out, err := queryPassages(db, `SELECT body, CAST(pos AS INTEGER) FROM passages
+			WHERE passages MATCH ? AND entity_id = ? ORDER BY rank LIMIT ?`, strings.Join(parts, " OR "), entityID, n)
+		if err != nil || len(out) > 0 {
+			return out, err
+		}
+	}
+	return queryPassages(db, `SELECT body, CAST(pos AS INTEGER) FROM passages
+		WHERE entity_id = ? ORDER BY rowid LIMIT 1`, entityID)
+}
+
+func queryPassages(db *sql.DB, q string, args ...any) ([]Passage, error) {
+	rows, err := db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Passage
+	for rows.Next() {
+		var p Passage
+		if err := rows.Scan(&p.Text, &p.Pos); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

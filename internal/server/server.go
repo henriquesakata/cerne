@@ -831,7 +831,7 @@ func handleAsk(w http.ResponseWriter, r *http.Request, repoDir, projDir, project
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	snips, err := ask.Retrieve(repoDir, dbPath, query, req.History, 10)
+	snips, err := ask.RetrieveWith(repoDir, dbPath, query, req.History, 10, ask.RetrieveOptions{Passages: true})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
