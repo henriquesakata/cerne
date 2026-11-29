@@ -565,7 +565,7 @@ func testsOf(repoDir string, env riskEnv, f store.Feature) (c RiskCheck, tested 
 		}
 	}
 	if events, err := store.ReadEvents(repoDir); err == nil {
-		for _, fi := range lint.CheckCriterionTests(repoDir, f, events, idx) {
+		for _, fi := range lint.CheckCriterionTests(repoDir, f, nil, events, idx) {
 			if fi.Rule == lint.RuleOrphanCriterionTest {
 				why = append(why, fi.Detail)
 			}

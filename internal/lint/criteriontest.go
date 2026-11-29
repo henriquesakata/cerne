@@ -14,6 +14,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/mdlink"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -222,6 +223,12 @@ func specCriterionTexts(spec []byte) (nums []int, text map[int]string, dispensed
 // is charged — the scan is blind, not the author). Reads only the backend's
 // spec; never runs a test.
 func CriterionTestFindings(repoDir string, features []store.Feature, events []domain.Event, idx TestIndex) []Finding {
+	return criterionFindings(repoDir, features, features, events, idx)
+}
+
+// criterionFindings charges the entities of `features`; `all` is where an epic
+// finds its children (F-0534).
+func criterionFindings(repoDir string, features, all []store.Feature, events []domain.Event, idx TestIndex) []Finding {
 	var charged []store.Feature
 	for _, f := range features {
 		if underCriterionRule(f, events) {
@@ -271,12 +278,23 @@ func CriterionTestFindings(repoDir string, features []store.Feature, events []do
 					Detail: fmt.Sprintf(`%s:%d marks "%s crit. %d" but the spec of %s has no %s %d — fix or remove the mark`, m.File, m.Line, f.ID, n, f.ID, cite, n)})
 			}
 		}
+		var kids []store.Feature
+		if IsEpic(f.ID, all) {
+			kids = childrenOf(f.ID, all)
+		}
 		for _, n := range nums {
 			if covered[n] || dispensed[n] {
 				continue
 			}
+			why := ""
+			if len(kids) > 0 {
+				var ok bool
+				if ok, why = provenByChildren(repoDir, f.ID, specOf(repoDir, f.ID), n, kids, idx); ok {
+					continue
+				}
+			}
 			out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
-				Detail: fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d" (%s) — comment the test that proves it, or end the criterion with "(manual verification)" / "(%s)" if it is not tested`, cite, n, f.ID, f.ID, n, text[n], manualVerificationPT)})
+				Detail: fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d" (%s) — comment the test that proves it, or end the criterion with "(manual verification)" / "(%s)" if it is not tested%s`, cite, n, f.ID, f.ID, n, text[n], manualVerificationPT, why)})
 		}
 	}
 	return out
@@ -309,13 +327,89 @@ func CriterionCoverage(repoDir, id string, idx TestIndex) (criteria, tested, man
 
 // CheckCriterionTests returns the findings of ONE entity that block `complete`
 // (F-0473 criterion 6): criterion-without-test and orphan-criterion-test. The
-// config finding never blocks (criterion 8).
-func CheckCriterionTests(repoDir string, f store.Feature, events []domain.Event, idx TestIndex) []Finding {
+// config finding never blocks (criterion 8). `all` is where an epic finds its
+// children (F-0534); a feature that is no epic never reads it.
+func CheckCriterionTests(repoDir string, f store.Feature, all []store.Feature, events []domain.Event, idx TestIndex) []Finding {
 	var out []Finding
-	for _, fi := range CriterionTestFindings(repoDir, []store.Feature{f}, events, idx) {
+	for _, fi := range criterionFindings(repoDir, []store.Feature{f}, all, events, idx) {
 		if fi.Rule != RuleCriterionTestsConfig {
 			out = append(out, fi)
 		}
 	}
 	return out
+}
+
+// IsEpic reports whether id is an epic: an E- id, or the Parent of a feature
+// in all (F-0534).
+func IsEpic(id string, all []store.Feature) bool {
+	return strings.HasPrefix(id, "E-") || len(childrenOf(id, all)) > 0
+}
+
+func childrenOf(id string, all []store.Feature) []store.Feature {
+	var kids []store.Feature
+	for _, c := range all {
+		if c.Parent == id {
+			kids = append(kids, c)
+		}
+	}
+	return kids
+}
+
+// provenByChildren reports whether criterion n of epic id (whose spec is spec)
+// is covered by the children it cites with id-form wiki-links (F-0534): it
+// cites at least one, every id it cites is a child, every cited child is
+// implemented or done and every criterion of each is marked or dispensed. When
+// not, why says which condition failed, ready to append to a finding.
+func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Feature, idx TestIndex) (ok bool, why string) {
+	byID := map[string]store.Feature{}
+	for _, k := range kids {
+		byID[k.ID] = k
+	}
+	var body string
+	for _, l := range criteriaLines(spec) {
+		if m := numberedItemRe.FindStringSubmatch(l.Text); m != nil && m[1] == strconv.Itoa(n) {
+			body = l.Text
+			break
+		}
+	}
+	cited, _ := mdlink.WikiLinks(body, func(t string) (string, bool) { return mdlink.CanonicalID(t), true })
+	if len(cited) == 0 {
+		return false, ""
+	}
+	for _, cid := range cited {
+		k, isChild := byID[cid]
+		switch {
+		case !isChild:
+			return false, fmt.Sprintf("; it cites %s, which is not a child of %s", cid, id)
+		case k.State != domain.StateImplemented && k.State != domain.StateDone:
+			return false, fmt.Sprintf("; the child %s it cites is %s, not implemented yet", cid, k.State)
+		case !childProven(repoDir, k, idx):
+			return false, fmt.Sprintf("; the child %s it cites still has a criterion with no test mark", cid)
+		}
+	}
+	return true, ""
+}
+
+// childProven reports whether every criterion of the child is marked or
+// dispensed; a bug is proven by any mark of its id.
+func childProven(repoDir string, k store.Feature, idx TestIndex) bool {
+	if strings.HasPrefix(k.ID, "B-") {
+		for _, m := range idx.Marks {
+			if m.ID == k.ID {
+				return true
+			}
+		}
+		return false
+	}
+	criteria, tested, manual := CriterionCoverage(repoDir, k.ID, idx)
+	return coveredAll(criteria, tested, manual)
+}
+
+func coveredAll(criteria, tested, manual []int) bool {
+	for _, n := range criteria {
+		if !slices.Contains(tested, n) && !slices.Contains(manual, n) {
+			return false
+		}
+	}
+	return true
 }

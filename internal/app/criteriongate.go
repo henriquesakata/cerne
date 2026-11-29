@@ -37,7 +37,10 @@ func CheckCriterionTests(repoDir, projDir string, f store.Feature) error {
 	if err != nil {
 		cfg = project.Config{}
 	}
-	findings := lint.CheckCriterionTests(repoDir, f, events, ScanProjectTests(projDir, cfg))
+	// An epic is proven by its children (F-0534); whether f is one is known
+	// only from the whole list. An unreadable list leaves f charged as a plain feature.
+	all, _ := store.LoadAllFeatures(repoDir)
+	findings := lint.CheckCriterionTests(repoDir, f, all, events, ScanProjectTests(projDir, cfg))
 	if len(findings) == 0 {
 		return nil
 	}
