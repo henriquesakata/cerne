@@ -170,7 +170,7 @@ func firstSteps(repoDir string) []firstStep {
 	if err != nil {
 		return steps
 	}
-	for _, s := range app.FirstSteps(events) {
+	for _, s := range app.FirstSteps(events, false) {
 		steps = append(steps, firstStep{Key: s.Key, Done: s.Done})
 	}
 	return steps
