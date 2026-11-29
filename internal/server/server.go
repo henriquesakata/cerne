@@ -156,6 +156,10 @@ type stateResponse struct {
 	// FirstSteps is the first-use checklist (T-0011) derived from the event log
 	// by app.FirstSteps: empty once a feature was accepted. Never persisted.
 	FirstSteps []firstStep `json:"first_steps"`
+	// Knowledge is the project.knowledge mark (F-0529): the UI then adds the
+	// fixed `cerne ask` line under the steps, which the list cannot say once
+	// it is empty.
+	Knowledge bool `json:"knowledge"`
 }
 
 type firstStep struct {
@@ -164,13 +168,13 @@ type firstStep struct {
 }
 
 // firstSteps reads the log best-effort: an unreadable log hides the checklist.
-func firstSteps(repoDir string) []firstStep {
+func firstSteps(repoDir string, knowledge bool) []firstStep {
 	steps := []firstStep{}
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return steps
 	}
-	for _, s := range app.FirstSteps(events, false) {
+	for _, s := range app.FirstSteps(events, knowledge) {
 		steps = append(steps, firstStep{Key: s.Key, Done: s.Done})
 	}
 	return steps
@@ -254,6 +258,7 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	knowledge := project.KnowledgeProject(projDir)
 	if proj.Modules == nil {
 		proj.Modules = []string{} // contract: modules is always a list
 	}
@@ -275,7 +280,8 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		ActiveWork:         activeWorkByRef(repoDir),
 		StaleApprovals:     stale,
 		Gauntlet:           gauntletMode(projDir),
-		FirstSteps:         firstSteps(repoDir),
+		FirstSteps:         firstSteps(repoDir, knowledge),
+		Knowledge:          knowledge,
 	})
 }
 
