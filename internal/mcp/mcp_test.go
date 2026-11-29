@@ -97,6 +97,7 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 			[]string{"reference", "new", "t", "--url=u", "--component=mcp", "--facet=code", "--informs=F-0530"}, "b"},
 		{"runbook_new", map[string]any{"body": "# Release\n\n1. tag"}, []string{"runbook", "new"}, "# Release\n\n1. tag"},
 		{"runbook_new", map[string]any{"body": "steps", "title": "Release"}, []string{"runbook", "new", "Release"}, "steps"},
+		{"runbook_new", map[string]any{"body": "# Release\r\n\r\n1. tag\r\n"}, []string{"runbook", "new"}, "# Release\r\n\r\n1. tag\r\n"}, // CRLF is one line break
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "-obsolete"}, []string{"note", "supersede", "N-0001", "--reason=-obsolete"}, ""},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "by": "N-0002"}, []string{"note", "supersede", "N-0001", "--reason=r", "--by=N-0002"}, ""},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "fixed", "title": "New title"}, []string{"note", "supersede", "N-0001", "--reason=r", "--title=New title"}, "fixed"},
@@ -222,6 +223,10 @@ func TestMCP_WriteToolsRefuseBadArgs(t *testing.T) {
 		{"reference_new", map[string]any{"title": "t\n", "url": "u", "body": "b"}},
 		{"reference_new", map[string]any{"title": "t", "url": "https://example.org/\r\nX: y", "body": "b"}},
 		{"runbook_new", map[string]any{"title": "t\tx", "body": "b"}},
+		// A title the command derives from the body's "# " heading is checked too.
+		{"runbook_new", map[string]any{"body": "# Release\rInjected\n\n1. tag"}},
+		{"runbook_new", map[string]any{"body": "# Release \x1b[31mred\n\n1. tag"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "# Fixed\rInjected\n\ntext"}},
 	}
 	// Control: each tool exists and accepts a well-formed call, so a refusal
 	// below is the argument's, not an unknown tool's.

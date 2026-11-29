@@ -21,6 +21,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 )
 
@@ -318,6 +319,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 				if err := required("body", *in.Body); err != nil { // a blank body would retire the note instead
 					return nil, "", err
 				}
+				if err := derivedTitleOneLine(in.Title, *in.Body); err != nil {
+					return nil, "", err
+				}
 				body = *in.Body
 			}
 			return args, body, nil
@@ -350,6 +354,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 				return nil, "", err
 			}
 			args := []string{"runbook", "new"}
+			if err := derivedTitleOneLine(in.Title, in.Body); err != nil {
+				return nil, "", err
+			}
 			if in.Title != "" {
 				if err := plainText("title", in.Title); err != nil {
 					return nil, "", err
@@ -475,6 +482,16 @@ func oneLine(pairs ...string) error {
 		}
 	}
 	return nil
+}
+
+// derivedTitleOneLine runs oneLine on the title the command derives from the
+// body's "# " heading (doccheck.BodyTitle, the commands' own reader) when no
+// title is given: it is stored like an explicit one.
+func derivedTitleOneLine(title, body string) error {
+	if title != "" {
+		return nil
+	}
+	return oneLine("title (the body's # heading)", doccheck.BodyTitle([]byte(body)))
 }
 
 // plainText refuses a blank value or one that cobra would parse as a flag.
