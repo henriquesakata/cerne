@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"strings"
@@ -24,6 +25,9 @@ type fakeExec struct {
 func (f *fakeExec) run(args []string, stdin string) ([]byte, error) {
 	f.calls = append(f.calls, args)
 	f.stdins = append(f.stdins, stdin)
+	if args[0] == "show" && len(args) > 1 && strings.HasPrefix(args[1], "N-") { // note_supersede's read: a note's shape
+		return []byte(`{"kind":"note","entity":{"id":"` + args[1] + `","state":"active"}}`), nil
+	}
 	return []byte("{\"ok\": true}\n"), nil
 }
 
@@ -169,6 +173,32 @@ func TestMCP_GoldenPathStaysOut(t *testing.T) {
 		}
 		if len(calls) != 1 || calls[0][0] != "show" {
 			t.Errorf("note_supersede %v: calls = %q, want only the read", args, calls)
+		}
+	}
+}
+
+// TestMCP_SupersedePreReadFailsClosed (F-0530 crit. 6 and 7): when the read
+// before note_supersede fails, is not JSON, has no entity or is not a note, the
+// call is refused and the write never runs.
+func TestMCP_SupersedePreReadFailsClosed(t *testing.T) {
+	for name, answer := range map[string]func() ([]byte, error){
+		"show error":    func() ([]byte, error) { return nil, errors.New("note N-0001 not found in backend") },
+		"not JSON":      func() ([]byte, error) { return []byte("N-0001  note  [active]\n"), nil },
+		"no entity":     func() ([]byte, error) { return []byte(`{"kind":"note"}`), nil },
+		"another shape": func() ([]byte, error) { return []byte(`{"ok": true}`), nil },
+		"not a note":    func() ([]byte, error) { return []byte(`{"kind":"feature","entity":{"id":"N-0001"}}`), nil },
+		"null entity":   func() ([]byte, error) { return []byte(`{"kind":"note","entity":null}`), nil },
+	} {
+		var calls [][]string
+		exec := func(a []string, _ string) ([]byte, error) {
+			calls = append(calls, a)
+			return answer()
+		}
+		if _, isErr := callArgs(t, connect(t, exec), "note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "b"}); !isErr {
+			t.Errorf("%s: accepted, want a refusal", name)
+		}
+		if len(calls) != 1 || calls[0][0] != "show" {
+			t.Errorf("%s: calls = %q, want only the read", name, calls)
 		}
 	}
 }

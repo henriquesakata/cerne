@@ -385,12 +385,16 @@ func notGoldenPath(exec Exec) Exec {
 			return nil, err
 		}
 		var shown struct {
-			Entity struct {
+			Kind   string `json:"kind"`
+			Entity *struct {
 				Components []string `json:"components"`
 			} `json:"entity"`
 		}
 		if err := json.Unmarshal(out, &shown); err != nil {
 			return nil, fmt.Errorf("note %s: cannot read its components: %w", id, err)
+		}
+		if shown.Kind != "note" || shown.Entity == nil { // fail closed: only a note read whole goes on
+			return nil, fmt.Errorf("%s did not read as a note (kind %q): %w", id, shown.Kind, ErrBadArgument)
 		}
 		if slices.Contains(shown.Entity.Components, domain.GoldenPathComponent) {
 			return nil, fmt.Errorf("%s: %w", id, ErrGoldenPath)
