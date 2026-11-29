@@ -546,8 +546,14 @@ func TestMCP_NoteSupersedeTool(t *testing.T) {
 	callTool(t, cs, "note_supersede", map[string]any{"id": "N-0001", "reason": "coberta pela N-0003", "by": "N-0003"})
 	callTool(t, cs, "note_new", map[string]any{"title": "Nota temporária de sessão", "body": "x"})
 	callTool(t, cs, "note_supersede", map[string]any{"id": "N-0004", "reason": "obsoleta"})
+	// F-0530 crit. 6: a title with edge spaces is stored trimmed, as checked.
+	callTool(t, cs, "note_new", map[string]any{"title": "Nota de título aparado", "body": "x"})
+	callTool(t, cs, "note_supersede", map[string]any{"id": "N-0005", "reason": "r", "title": " Título aparado ", "body": "y"})
 	if err := stop(); err != nil {
 		t.Fatalf("cerne mcp: %v", err)
+	}
+	if n, err := store.LoadNote(repoDir, "N-0006"); err != nil || n.Title != "Título aparado" {
+		t.Errorf("N-0006 title = %q (%v), want it trimmed", n.Title, err)
 	}
 	for id, by := range map[string]string{"N-0002": "N-0003", "N-0001": "N-0003", "N-0004": ""} {
 		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteSuperseded || n.SupersededBy != by {
@@ -617,6 +623,9 @@ func TestMCP_WriteRefusals(t *testing.T) {
 		{"title starting with -", "note_new", map[string]any{"title": "--force", "body": "x"}, `starts with "-"`},
 		{"list item with a comma", "note_new", map[string]any{"title": "Lista quebrada", "body": "x", "components": []any{"a,b"}}, ""},
 		{"title with a line break", "note_new", map[string]any{"title": "Título\n## Linha injetada", "body": "x"}, "must be one line"},
+		// A blank title trims to none and the command takes the heading.
+		{"blank title over a broken heading", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "title": " ", "body": "# Corrigida\r## Injetada\n\ntexto"}, "must be one line"},
+		{"NBSP title over a broken heading", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "title": " ", "body": "# Corrigida\r## Injetada\n\ntexto"}, "must be one line"},
 		{"new golden-path note", "note_new", map[string]any{"title": "Nova instrução de agente", "body": "x", "components": []any{"golden-path"}}, "golden-path notes become agent skills"},
 		{"golden-path with a trailing space", "note_new", map[string]any{"title": "Instrução com espaço depois", "body": "x", "components": []any{"golden-path "}}, "golden-path notes become agent skills"},
 		{"golden-path with a leading space", "note_new", map[string]any{"title": "Instrução com espaço antes", "body": "x", "components": []any{" golden-path"}}, "golden-path notes become agent skills"},

@@ -102,6 +102,14 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 		{"runbook_new", map[string]any{"body": "# Release\n\n1. tag"}, []string{"runbook", "new"}, "# Release\n\n1. tag"},
 		{"runbook_new", map[string]any{"body": "steps", "title": "Release"}, []string{"runbook", "new", "Release"}, "steps"},
 		{"runbook_new", map[string]any{"body": "# Release\r\n\r\n1. tag\r\n"}, []string{"runbook", "new"}, "# Release\r\n\r\n1. tag\r\n"}, // CRLF is one line break
+		// F-0530 crit. 6: the value checked is the value forwarded: titles, the
+		// reason and the URL go trimmed, and a blank optional title goes as none.
+		{"note_new", map[string]any{"title": " Real ", "body": "b"}, []string{"note", "new", "Real"}, "b"},
+		{"reference_new", map[string]any{"title": " Real ", "url": " https://example.org/a ", "body": "b"}, []string{"reference", "new", "Real", "--url=https://example.org/a"}, "b"},
+		{"runbook_new", map[string]any{"title": " Real ", "body": "b"}, []string{"runbook", "new", "Real"}, "b"},
+		{"runbook_new", map[string]any{"title": " ", "body": "# Release\n\n1. tag"}, []string{"runbook", "new"}, "# Release\n\n1. tag"},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": " r ", "title": " Real ", "body": "b"}, []string{"note", "supersede", "N-0001", "--reason=r", "--title=Real"}, "b"},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "title": " ", "body": "# Fixed\n\nb"}, []string{"note", "supersede", "N-0001", "--reason=r"}, "# Fixed\n\nb"},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "-obsolete"}, []string{"note", "supersede", "N-0001", "--reason=-obsolete"}, ""},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "by": "N-0002"}, []string{"note", "supersede", "N-0001", "--reason=r", "--by=N-0002"}, ""},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "fixed", "title": "New title"}, []string{"note", "supersede", "N-0001", "--reason=r", "--title=New title"}, "fixed"},
@@ -250,13 +258,19 @@ func TestMCP_WriteToolsRefuseBadArgs(t *testing.T) {
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r\n## injected"}},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "b", "title": "t\x00"}},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "b", "gist": "g\x1b[31m"}},
-		{"reference_new", map[string]any{"title": "t\n", "url": "u", "body": "b"}},
+		{"reference_new", map[string]any{"title": "t\nx", "url": "u", "body": "b"}}, // an edge break trims away; an inner one stays
 		{"reference_new", map[string]any{"title": "t", "url": "https://example.org/\r\nX: y", "body": "b"}},
 		{"runbook_new", map[string]any{"title": "t\tx", "body": "b"}},
 		// A title the command derives from the body's "# " heading is checked too.
 		{"runbook_new", map[string]any{"body": "# Release\rInjected\n\n1. tag"}},
 		{"runbook_new", map[string]any{"body": "# Release \x1b[31mred\n\n1. tag"}},
 		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "body": "# Fixed\rInjected\n\ntext"}},
+		// A blank title trims to none, so the command falls back to the heading:
+		// the heading is what gets checked.
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "title": " ", "body": "# Corrigida\r## Injetada\n\ntexto"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "title": "\t", "body": "# Corrigida\r## Injetada\n\ntexto"}},
+		{"note_supersede", map[string]any{"id": "N-0001", "reason": "r", "title": " ", "body": "# Corrigida\r## Injetada\n\ntexto"}},
+		{"runbook_new", map[string]any{"title": " ", "body": "# Release\rInjected\n\n1. tag"}},
 	}
 	// Control: each tool exists and accepts a well-formed call, so a refusal
 	// below is the argument's, not an unknown tool's.

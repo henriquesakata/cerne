@@ -269,6 +269,7 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 	addWrite(s, g, exec, "note_new", false, "Record durable project knowledge (a gotcha, an invariant, a convention) as an active note, like `cerne note new` with the body on stdin. Returns the line with the created id. A live note with a similar title is refused: correct that one with note_supersede instead.",
 		func(in noteNewArgs) ([]string, string, error) {
+			in.Title = strings.TrimSpace(in.Title) // checked as forwarded
 			if err := plainText("title", in.Title); err != nil {
 				return nil, "", err
 			}
@@ -292,6 +293,9 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 		})
 	addWrite(s, g, notGoldenPath(exec), "note_supersede", true, "Correct or retire an active note, like `cerne note supersede`. With body, one call creates the corrected successor and supersedes the note by it: the successor inherits the old note's facets, components, informs and when, takes its title from title, the body's # heading or the old note, and gist sets its one-line summary (the old gist is not carried over); the answer lists what the successor carries. With by, an existing note replaces it; with neither, it is retired. The old note stays as searchable history.",
 		func(in noteSupersedeArgs) ([]string, string, error) {
+			// Checked as forwarded. The command trims the title too, and an
+			// empty one means the body's heading: so does a blank one here.
+			in.Reason, in.Title = strings.TrimSpace(in.Reason), strings.TrimSpace(in.Title)
 			if !idRe.MatchString(in.ID) {
 				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
 			}
@@ -328,6 +332,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 		})
 	addWrite(s, g, exec, "reference_new", false, "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. Returns the line with the created id.",
 		func(in referenceNewArgs) ([]string, string, error) {
+			in.Title, in.URL = strings.TrimSpace(in.Title), strings.TrimSpace(in.URL) // checked as forwarded
 			if err := plainText("title", in.Title); err != nil {
 				return nil, "", err
 			}
@@ -350,6 +355,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 		})
 	addWrite(s, g, exec, "runbook_new", false, "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id.",
 		func(in runbookNewArgs) ([]string, string, error) {
+			in.Title = strings.TrimSpace(in.Title) // checked as forwarded; a blank one means the body's heading
 			if err := required("body", in.Body); err != nil {
 				return nil, "", err
 			}
@@ -490,7 +496,8 @@ func oneLine(pairs ...string) error {
 
 // derivedTitleOneLine runs oneLine on the title the command derives from the
 // body's "# " heading (doccheck.BodyTitle, the commands' own reader) when no
-// title is given: it is stored like an explicit one.
+// title is given: it is stored like an explicit one. title must arrive
+// trimmed, since the command trims it before choosing the heading.
 func derivedTitleOneLine(title, body string) error {
 	if title != "" {
 		return nil
