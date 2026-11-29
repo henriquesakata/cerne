@@ -681,7 +681,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 		if succ.Gist != "" {
 			g = succ.Gist
 		} else if old, err := store.LoadNote(ctx.repoDir, out.ID); err == nil && old.Gist != "" {
-			g = fmt.Sprintf("none (%s had one; set it with --gist)", out.ID)
+			g = fmt.Sprintf("none (%s had one; set it with --gist, or gist through MCP)", out.ID)
 		}
 		list := func(v []string) string {
 			if len(v) == 0 {

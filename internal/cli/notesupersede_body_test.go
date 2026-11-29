@@ -55,7 +55,7 @@ func TestNoteSupersedeWithBody(t *testing.T) {
 	for _, c := range []struct{ out, line string }{
 		{out, "  N-0002 inherits from N-0001: facets process · components gates · informs — · when —; gist: none\n"},
 		{out2, "  N-0003 inherits from N-0002: facets process · components gates · informs — · when —; gist: Peça a procuração antes\n"},
-		{out3, "  N-0004 inherits from N-0003: facets process · components gates · informs — · when —; gist: none (N-0003 had one; set it with --gist)\n"},
+		{out3, "  N-0004 inherits from N-0003: facets process · components gates · informs — · when —; gist: none (N-0003 had one; set it with --gist, or gist through MCP)\n"},
 	} {
 		if !strings.Contains(c.out, c.line) {
 			t.Errorf("output lacks %q:\n%s", c.line, c.out)
