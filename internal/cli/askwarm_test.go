@@ -135,12 +135,13 @@ func TestAskWarmTakesNoQuestion(t *testing.T) {
 
 // F-0533 crit. 8: the address and the model come only from the owner's
 // settings, never from a flag.
+// F-0538 crit. 6: nor the batch size or its target.
 func TestAskWarmHasNoModelOrAddressFlag(t *testing.T) {
 	cmd := newAskCmd()
 	if cmd.Flags().Lookup("warm") == nil {
 		t.Fatal("no --warm flag")
 	}
-	for _, name := range []string{"model", "embed-model", "url", "embed-url", "embed-budget", "budget"} {
+	for _, name := range []string{"model", "embed-model", "url", "embed-url", "embed-budget", "budget", "batch", "batch-size", "target", "timeout"} {
 		if cmd.Flags().Lookup(name) != nil {
 			t.Errorf("ask registers --%s", name)
 		}
