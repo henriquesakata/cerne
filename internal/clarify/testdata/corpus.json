@@ -568,6 +568,77 @@
         "b"
       ],
       "recommended": 0
+    },
+    {
+      "name": "B-0095: a wiki-link in an option does not close the marker",
+      "content": "[ESCLARECER: como declara? | cita com [[F-NNNN]] no criterio (recomendada) | tabela | sem declaracao]",
+      "spans": [
+        {
+          "raw": "[ESCLARECER: como declara? | cita com [[F-NNNN]] no criterio (recomendada) | tabela | sem declaracao]",
+          "offset": 0,
+          "resolved": false
+        }
+      ],
+      "question": "como declara?",
+      "options": [
+        "cita com [[F-NNNN]] no criterio",
+        "tabela",
+        "sem declaracao"
+      ],
+      "recommended": 1
+    },
+    {
+      "name": "B-0095: the pipe of an alias wiki-link is not an option separator",
+      "content": "[ESCLARECER: q? | veja [[F-1|texto]] | b]",
+      "spans": [
+        {
+          "raw": "[ESCLARECER: q? | veja [[F-1|texto]] | b]",
+          "offset": 0,
+          "resolved": false
+        }
+      ],
+      "question": "q?",
+      "options": [
+        "veja [[F-1|texto]]",
+        "b"
+      ]
+    },
+    {
+      "name": "B-0095: a wiki-link on a continuation line stays in the marker",
+      "content": "[ESCLARECER: q? | uma opcao\n  cita [[F-2]] aqui | b]",
+      "spans": [
+        {
+          "raw": "[ESCLARECER: q? | uma opcao\n  cita [[F-2]] aqui | b]",
+          "offset": 0,
+          "resolved": false
+        }
+      ],
+      "question": "q?",
+      "options": [
+        "uma opcao cita [[F-2]] aqui",
+        "b"
+      ]
+    },
+    {
+      "name": "B-0095: an unbalanced [[ still closes at its first ]",
+      "content": "x [ESCLARECER: q? | a [[F-1 | b] y",
+      "spans": [
+        {
+          "raw": "[ESCLARECER: q? | a [[F-1 | b]",
+          "offset": 2,
+          "resolved": false
+        }
+      ],
+      "question": "q?",
+      "options": [
+        "a [[F-1",
+        "b"
+      ]
+    },
+    {
+      "name": "B-0095: an unclosed marker followed by many [[ is not a marker",
+      "content": "[ESCLARECER: [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a x\n",
+      "spans": []
     }
   ],
   "_resolve_comment": "Resolution parity (F-0193): each case rewrites ONE anchored open marker to its resolved form. Go replays via clarify.Resolve + manual splice (TestResolveCorpus); TS replays via resolveMarker (Clarify.test.tsx). want=null means the rewriter must refuse (anchor mismatch or already resolved).",
@@ -675,6 +746,14 @@
       "offset": 2,
       "answer": "sim",
       "want": "x [ESCLARECIDO: o bloco `[gates] accept = \"auto\"` continua humano? → sim] y"
+    },
+    {
+      "name": "B-0095: answering a wiki-link option keeps only that option",
+      "content": "[ESCLARECER: como declara? | cita com [[F-NNNN]] no criterio (recomendada) | tabela | sem declaracao]",
+      "raw": "[ESCLARECER: como declara? | cita com [[F-NNNN]] no criterio (recomendada) | tabela | sem declaracao]",
+      "offset": 0,
+      "answer": "cita com [[F-NNNN]] no criterio",
+      "want": "[ESCLARECIDO: como declara? → cita com [[F-NNNN]] no criterio]"
     }
   ],
   "_correct_comment": "Correction parity (F-0197): each case rewrites ONE anchored RESOLVED marker, appending the new answer to its trail instead of replacing it. Go replays via clarify.Correct + manual splice (TestCorrectCorpus); TS replays via correctMarker (Clarify.test.tsx). want=null means the rewriter must refuse (anchor mismatch, or a still-open marker — correcting an open marker is answering it). Anchor offsets stay BEFORE any arrow: the arrow is 3 bytes in Go and 1 code unit in TS, so a later offset would not agree on both sides.",

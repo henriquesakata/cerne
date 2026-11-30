@@ -48,8 +48,14 @@ const RESOLVED_WORDS = new Set(VOCABS.map((v) => v.resolved))
 // começa depois dela na MESMA linha, como antes (a classe da 1ª linha admite [); fronteira de bloco markdown não é detectada,
 // então marcador SEM fecho absorve as linhas seguintes sem [ do parágrafo;
 // upgrade = span via mdast.
+// Link wiki por id balanceado, [[id]] ou [[id|texto]] (F-0167), aceito no corpo
+// (B-0095). Sem colchete nem crase dentro: a classe de um caractere só é
+// tentada no "[" depois que o link falha, e morre no "]" dele — sem
+// backtracking exponencial (B-0001). Espelho de wikiLink no Go.
+const WIKI_LINK = '\\[\\[[^\\[\\]\\n`]*\\]\\]'
+
 export const CLARIFY_RE = new RegExp(
-  `\\[«?(${MARKER_WORDS.join('|')})»?(?::[ \\t]*((?:\`[^\`\\n]*\`|[^\\]\\n\`])*(?:\`[^\`\\]\\n]*)?(?:\\n[ \\t]*[^\\[\\] \\t\\r\\n][^\\[\\]\\n]*)*))?\\]`,
+  `\\[«?(${MARKER_WORDS.join('|')})»?(?::[ \\t]*((?:\`[^\`\\n]*\`|${WIKI_LINK}|[^\\]\\n\`])*(?:\`[^\`\\]\\n]*)?(?:\\n[ \\t]*[^\\[\\] \\t\\r\\n](?:${WIKI_LINK}|[^\\[\\]\\n])*)*))?\\]`,
   'g',
 )
 
@@ -117,7 +123,11 @@ export function parseClarification(raw: string): ClarifyInfo | null {
       answer: answers[answers.length - 1],
     }
   }
-  const parts = unescapeSeparator(body).split('|')
+  // O pipe de [[id|texto]] não separa opções (B-0095).
+  const parts = unescapeSeparator(body)
+    .replace(new RegExp(WIKI_LINK, 'g'), (l) => l.replaceAll('|', '\0'))
+    .split('|')
+    .map((p) => p.replaceAll('\0', '|'))
   let recommended = 0
   const options: string[] = []
   for (const p of parts.slice(1)) {

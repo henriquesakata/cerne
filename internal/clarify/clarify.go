@@ -106,7 +106,29 @@ var resolvedWords = func() map[string]bool {
 // first-line class allows "["); markdown block boundaries (list item,
 // heading, table row, quote) are not detected, so an UNCLOSED marker absorbs the following bracket-free lines of its paragraph; upgrade =
 // span via mdast (a real markdown parse).
-var markerRe = regexp.MustCompile(`\[«?(` + markerWords() + `)»?(?::[ \t]*(` + "(?:`[^`\\n]*`|[^\\]\\n`])*(?:`[^`\\]\\n]*)?" + `(?:\n[ \t]*[^\[\] \t\r\n][^\[\]\n]*)*))?\]`)
+var markerRe = regexp.MustCompile(`\[«?(` + markerWords() + `)»?(?::[ \t]*(` + "(?:`[^`\\n]*`|" + wikiLink + "|[^\\]\\n`])*(?:`[^`\\]\\n]*)?" + `(?:\n[ \t]*[^\[\] \t\r\n](?:` + wikiLink + `|[^\[\]\n])*)*))?\]`)
+
+// wikiLink is a balanced id-form wiki-link, [[id]] or [[id|text]] (F-0167),
+// allowed inside a marker body (B-0095). It holds no bracket or backtick, so a
+// marker opener never starts inside it, and on the first line the engine can
+// only try the single-char class on its "[" after the link fails — which dies
+// at the link's "]", so no exponential backtracking in JS (B-0001).
+const wikiLink = "\\[\\[[^\\[\\]\\n`]*\\]\\]"
+
+// wikiLinkRe finds the links whose "|" must not split options.
+var wikiLinkRe = regexp.MustCompile(wikiLink)
+
+// splitOptions splits an open marker body on "|", except inside [[…]]: the
+// pipe of an alias link [[id|text]] is not an option separator (B-0095).
+func splitOptions(body string) []string {
+	const hold = "\x00"
+	body = wikiLinkRe.ReplaceAllStringFunc(body, func(l string) string { return strings.ReplaceAll(l, "|", hold) })
+	parts := strings.Split(body, "|")
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(p, hold, "|")
+	}
+	return parts
+}
 
 // lineBreakRe is a soft line break with the indentation around it: markdown
 // renders it as one space, and so does the parsed body.
@@ -248,7 +270,7 @@ func Parse(content string) []Clarification {
 			}
 			c.Answer = c.Answers[len(c.Answers)-1]
 		} else {
-			parts := strings.Split(unescapeSeparator(body), "|")
+			parts := splitOptions(unescapeSeparator(body))
 			c.Question = strings.TrimSpace(parts[0])
 			for _, p := range parts[1:] {
 				opt := strings.TrimSpace(p)

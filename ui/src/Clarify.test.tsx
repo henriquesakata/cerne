@@ -86,6 +86,7 @@ describe('clarify helpers', () => {
     )
   })
 
+  // B-0095: o corpus fixa um link wiki dentro do corpo do marcador.
   // O lado TS da trava de paridade Go↔TS (critério 4 da F-0182): o MESMO
   // corpus é lido por internal/clarify/clarify_test.go. Um vocabulário
   // adicionado num lado só quebra a rodada do outro.

@@ -254,6 +254,7 @@ func TestParse(t *testing.T) {
 // testdata/corpus.json is read by ui/src/Clarify.test.tsx, and both parsers
 // must return identical span sets. A vocabulary added on one side only fails
 // the other side's run of this corpus.
+// B-0095: the corpus pins a wiki-link inside a marker body.
 func TestParseCorpus(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "corpus.json"))
 	if err != nil {
