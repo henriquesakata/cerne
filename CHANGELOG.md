@@ -18,6 +18,140 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.17.0] - 2026-11-30
+
+### Highlights
+
+- **A project that only keeps knowledge.** `cerne init --knowledge` starts a
+  project whose first steps are notes, references and questions. An MCP
+  client with no shell can now write notes, references and runbooks by the
+  same rules as the CLI, and read the tag vocabulary before it tags.
+  ([#249](https://github.com/henriquesakata/cerne/pull/249),
+  [#250](https://github.com/henriquesakata/cerne/pull/250),
+  [#255](https://github.com/henriquesakata/cerne/pull/255),
+  [#257](https://github.com/henriquesakata/cerne/pull/257))
+- **`cerne ask` reads long sources whole.** Answers cite whole passages
+  instead of a short snippet, and with semantic search on, a local Ollama
+  model finds a source by meaning, in another language too. `cerne ask --warm`
+  fills the vector cache in one go. `cerne reference new --url … --fetch`
+  registers a page or a GitHub README from its URL.
+  ([#251](https://github.com/henriquesakata/cerne/pull/251),
+  [#253](https://github.com/henriquesakata/cerne/pull/253),
+  [#256](https://github.com/henriquesakata/cerne/pull/256),
+  [#260](https://github.com/henriquesakata/cerne/pull/260),
+  [#262](https://github.com/henriquesakata/cerne/pull/262))
+- **How long the agent really worked.** `cerne cost` measures active time
+  per card, split by phase and by activity, with the time spent waiting on a
+  person left out.
+  ([#247](https://github.com/henriquesakata/cerne/pull/247))
+- **Cursor on its own.** cerne's hooks and skills work in Cursor with no
+  `.claude/` folder, sessions keep their identity and resume after a
+  compaction, `cerne harness` audits `.cursor/`, and the Backlog chat reads
+  images on `cursor-cli`.
+  ([#242](https://github.com/henriquesakata/cerne/pull/242),
+  [#243](https://github.com/henriquesakata/cerne/pull/243),
+  [#244](https://github.com/henriquesakata/cerne/pull/244),
+  [#245](https://github.com/henriquesakata/cerne/pull/245))
+
+### Added
+
+- Knowledge projects. `cerne init --knowledge` sets `project.knowledge`, and
+  the end of `cerne init`, `cerne next` and the Dashboard then show first
+  steps for notes, references and `cerne ask` instead of the feature steps.
+  The steps are checked off from the project's own note and reference events.
+  It hides no feature, gate or kanban.
+  ([#249](https://github.com/henriquesakata/cerne/pull/249))
+- MCP write tools. `cerne mcp` serves `note_new`, `note_supersede`,
+  `reference_new` and `runbook_new` after the reading tools. Each one runs the
+  CLI command of the same name and returns its output, created id included;
+  a refusal (a duplicate, a near component, an unknown id) is a tool error
+  and writes nothing. No tool passes `--force`, and none touches a feature,
+  epic, task, bug or decision. `cerne mcp --read-only` serves the reading
+  tools only, and the Codex chat turn uses it.
+  ([#250](https://github.com/henriquesakata/cerne/pull/250))
+- `cerne note supersede <id> --reason … [--title …]` with a body (`--file`
+  or stdin) creates the successor and supersedes the old note by it in one
+  commit. The successor inherits the facets, components, informs and when.
+  ([#250](https://github.com/henriquesakata/cerne/pull/250))
+- The MCP `tags` tool lists the components in use and the closed set of
+  facets, and `cerne tags --json` now carries the facets too. A `note_new` or
+  `reference_new` with no tag says so and points to the tool.
+  ([#257](https://github.com/henriquesakata/cerne/pull/257))
+- `cerne reference new --url <url> --fetch` (and `fetch` on the MCP
+  `reference_new`) downloads the page and records its text as the body, under
+  a line with the origin and the date; a GitHub repository's root gives its
+  README, and the title defaults to the page's `<title>`. A video URL is
+  refused: register it from a transcript with `--file`. `--fetch` is the only
+  flag that makes `reference new` request anything, and the Backlog chat does
+  not offer it.
+  ([#253](https://github.com/henriquesakata/cerne/pull/253))
+- `cerne ask` answers from whole passages. The index keeps a long document
+  as overlapping passages of about 300 words, and an answer carries up to
+  three of them per source.
+  ([#251](https://github.com/henriquesakata/cerne/pull/251))
+- Semantic search in `cerne ask`, off by default. With `ask.semantic` on and
+  `ask.embed_model` set (for example `bge-m3`, pulled with `ollama pull`),
+  `ask` merges the keyword order with the order of a local Ollama model's
+  embeddings, so a question in one language finds a source in another. The
+  text goes only to `ask.embed_url` (`http://localhost:11434` by default),
+  which a project file cannot set. The vectors stay in this machine's cache,
+  and only `ask` computes them; when the model cannot be reached, `ask` falls
+  back to keywords and says so in one line. All three keys are human-only.
+  ([#251](https://github.com/henriquesakata/cerne/pull/251))
+- `cerne ask --warm` embeds every passage still without a vector, with no
+  question, in batches sized by the measured speed of the model, and prints
+  one progress line per batch. Ctrl-C stops between batches, and the next run
+  picks up where it stopped. When a plain `ask` runs out of time, its warning
+  names `--warm`.
+  ([#256](https://github.com/henriquesakata/cerne/pull/256),
+  [#260](https://github.com/henriquesakata/cerne/pull/260),
+  [#262](https://github.com/henriquesakata/cerne/pull/262))
+- An epic criterion that cites its children with `[[F-NNNN]]` counts as
+  tested when every cited child is implemented or done with all of its
+  criteria marked. `cerne feature approve --check` warns about an epic
+  criterion that cites no child and is not marked for manual verification.
+  ([#258](https://github.com/henriquesakata/cerne/pull/258))
+- Active time in `cerne cost`. For each card, the time the agent worked,
+  measured from the pauses in its transcripts: a pause that ends at a prompt
+  or at the answer to a question, and anything past 30 minutes of any pause,
+  count as waiting. The time is split by phase (spec, plan, implementation,
+  review) and by activity (research, writing, code, test and build,
+  delegation, reply), with the wall clock across sessions, subagents and
+  waiting shown apart. It is in the `Time:` block of `cerne cost` (text and
+  `--json`), the `## Custo` stamp, the project view and the Costs screen.
+  Older stamps read *not measured*, never zero.
+  ([#247](https://github.com/henriquesakata/cerne/pull/247))
+- Cursor:
+  - The Backlog chat accepts images on `cursor-cli`, passed with `--image`;
+    the chat's sandbox is unchanged.
+    ([#242](https://github.com/henriquesakata/cerne/pull/242))
+  - A Cursor session has its own identity in the War Room, the channel,
+    work and handoffs, and in doc attribution. After a compaction, the next
+    tool call gets the open work or handoff back, once.
+    ([#243](https://github.com/henriquesakata/cerne/pull/243))
+  - `cerne hook install --provider cursor` installs the full hook set in
+    `.cursor/hooks.json` and the `cerne-authoring` and `cerne-self-learning`
+    skills in `.cursor/skills/`, with no `.claude/` folder needed. When
+    Cursor also runs the `.claude` hooks, each hook runs once.
+    ([#245](https://github.com/henriquesakata/cerne/pull/245))
+  - `cerne harness` lists Cursor among the readers of the shared files and
+    reports `.cursor/` hooks, rules and skills as ok, divergent or missing,
+    with the command that fixes each one.
+    ([#244](https://github.com/henriquesakata/cerne/pull/244))
+
+### Changed
+
+- `cerne mcp` is no longer read-only: it serves the four write tools unless
+  started with `--read-only`. Copilot's `.mcp.json` lists the new tools, and
+  the next `cerne hook install` widens an older entry.
+  ([#250](https://github.com/henriquesakata/cerne/pull/250))
+- The duplicate-note refusal now teaches `cerne note supersede` with a body
+  instead of `note retire`.
+  ([#250](https://github.com/henriquesakata/cerne/pull/250))
+- Refusals sent to an MCP client name only what an MCP client can do: no
+  `--force` and no `retire`. The CLI text is unchanged.
+  ([#255](https://github.com/henriquesakata/cerne/pull/255))
+
 ### Fixed
 
 - War Room: recovering a room's facilitation goes through the human gate
@@ -27,6 +161,49 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the facilitation from the human and close the room. The command drops its
   `--port` flag, since it no longer talks to the ui.
   ([#246](https://github.com/henriquesakata/cerne/pull/246))
+- The agent hook no longer binds a session to a card because a command
+  quoted `cerne feature start`, `work start` or `handoff take` in its text:
+  only a cerne command that actually runs counts, `cerne.exe` included.
+  ([#248](https://github.com/henriquesakata/cerne/pull/248))
+- An `[ESCLARECER: …]` option that holds a wiki-link (`[[F-0123]]` or
+  `[[F-0123|text]]`) no longer closes the marker, and the pipe inside the
+  link no longer splits the option, in the CLI and in the UI.
+  ([#259](https://github.com/henriquesakata/cerne/pull/259))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.17.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.17.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start when nobody edited it; if you did, run `cerne skill install`.
+  On Cursor, run `cerne hook install --provider cursor` to get the full hook
+  set and the skills in `.cursor/skills/`.
+- **MCP clients can now write.** A client configured with `cerne mcp` gets
+  the note, reference and runbook write tools. To keep it read-only, add
+  `--read-only` to its command.
+- **`cerne room facilitator reset` has no `--port`.** Drop the flag from
+  scripts that pass it.
+- **Semantic search is opt-in.** Pull an embedding model (`ollama pull
+  bge-m3`), set `ask.embed_model` and turn `ask.semantic` on in Settings or
+  `cerne settings set`, then run `cerne ask --warm` once.
+
+### Known limitations
+
+- Semantic search needs a local Ollama, and embedding many sources on a
+  CPU-only machine is slow the first time.
+- `cerne cost` does not sum active time on an epic, the UI does not show
+  seconds, and time waiting on a permission prompt counts as active.
+- Images in the Backlog chat do not work on `gemini-cli` or the remote
+  `cerne serve`.
+- `cerne ui` trusts the `Origin` header as the page's proof, so a local
+  process that forges it still passes.
+
+**Full changelog:** [v0.16.0...v0.17.0](https://github.com/henriquesakata/cerne/compare/v0.16.0...v0.17.0)
 
 ## [0.16.0] - 2026-11-26
 
@@ -1334,7 +1511,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/henriquesakata/cerne/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/henriquesakata/cerne/compare/v0.15.2...v0.16.0
 [0.15.2]: https://github.com/henriquesakata/cerne/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/henriquesakata/cerne/compare/v0.15.0...v0.15.1
