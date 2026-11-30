@@ -25,6 +25,8 @@ You review one cerne change you did not build. You receive the diff range (`base
 - Tests isolated: `CERNE_CACHE_DIR` / `CERNE_CONFIG_DIR` (and any new data-dir override) point at `t.TempDir()`; nothing writes to the real user dirs or the real backend.
 - `ui/**` changed → `ui/dist` rebuilt on Linux `node:24` and committed (F-0136).
 - `docs.lock` untouched on a feature branch.
+- No test asserts on the real clock (a `time.Sleep` against a budget, a measured speed, a deadline): it passes locally and fails on a loaded CI runner (B-0096). The fix is an injected clock or injected durations; a wider margin is `important`, not a fix.
+- A new test in `internal/cli`, `internal/app` or `internal/server` that checks the whole repo (a contract, a golden, a list that must cover every verb) has a name `GUARDS` in `scripts/preflight.sh` matches, or the preflight never runs it before a push.
 
 ## Spec review mode (before the human approve)
 
