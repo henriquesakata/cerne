@@ -24,9 +24,13 @@ var ErrWarmStalled = errors.New("semantic: a batch embedded no new passage")
 // behind and a last line with the total and the time taken. Vectors stored
 // before a cancel or a failure stay.
 func Warm(ctx context.Context, dbPath string, opts RetrieveOptions, out io.Writer) error {
-	start := time.Now()
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	start := now()
 	prev := -1
-	done, missing, err := index.WarmVectors(ctx, dbPath, opts.VecPath, opts.Model, opts.Embed, opts.Budget, func(done, missing int) error {
+	done, missing, err := index.WarmVectors(ctx, dbPath, opts.VecPath, opts.Model, opts.Embed, opts.Budget, now, func(done, missing int) error {
 		if done <= prev {
 			return fmt.Errorf("%w (%d of %d embedded)", ErrWarmStalled, done, done+missing)
 		}
@@ -43,7 +47,7 @@ func Warm(ctx context.Context, dbPath string, opts RetrieveOptions, out io.Write
 	case err != nil:
 		return oneLineErr{err}
 	case missing == 0:
-		fmt.Fprintf(out, "semantic: all %d passages embedded in %s\n", total, time.Since(start).Round(time.Second))
+		fmt.Fprintf(out, "semantic: all %d passages embedded in %s\n", total, now().Sub(start).Round(time.Second))
 		return nil
 	case ctx.Err() != nil:
 		return fmt.Errorf("%w: %d of %d passages embedded; cerne ask --warm again embeds the rest", ctx.Err(), done, total)

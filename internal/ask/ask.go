@@ -59,6 +59,9 @@ type RetrieveOptions struct {
 	VecPath string
 	Budget  time.Duration
 	Warn    io.Writer
+	// Now is the clock --warm measures each batch's speed with (nil:
+	// time.Now); tests pass a fake one so the sizing never reads real time.
+	Now func() time.Time
 }
 
 var terminalStates = map[string]bool{"superseded": true, "rejected": true, "obsolete": true, "retired": true}
