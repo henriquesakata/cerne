@@ -92,7 +92,8 @@ var resolvedWords = func() map[string]bool {
 // (a soft line break renders as a space in markdown, F-0317); each
 // continuation must carry, after its indentation, a non-blank char other than
 // a bracket, so a blank line (paragraph end) stops the match, and no
-// continuation line contains an opening bracket, so a marker that starts on a
+// continuation line contains an opening bracket (bar an id-form wiki-link,
+// which can never hold a marker), so a marker that starts on a
 // LATER line is never absorbed. The body never contains a closing bracket outside an inline code span
 // (a closed backtick pair on the first line, or a last unpaired backtick —
 // unambiguous on purpose: a backtick matching two branches backtracks
@@ -108,12 +109,17 @@ var resolvedWords = func() map[string]bool {
 // span via mdast (a real markdown parse).
 var markerRe = regexp.MustCompile(`\[«?(` + markerWords() + `)»?(?::[ \t]*(` + "(?:`[^`\\n]*`|" + wikiLink + "|[^\\]\\n`])*(?:`[^`\\]\\n]*)?" + `(?:\n[ \t]*[^\[\] \t\r\n](?:` + wikiLink + `|[^\[\]\n])*)*))?\]`)
 
-// wikiLink is a balanced id-form wiki-link, [[id]] or [[id|text]] (F-0167),
-// allowed inside a marker body (B-0095). It holds no bracket or backtick, so a
-// marker opener never starts inside it, and on the first line the engine can
-// only try the single-char class on its "[" after the link fails — which dies
-// at the link's "]", so no exponential backtracking in JS (B-0001).
-const wikiLink = "\\[\\[[^\\[\\]\\n`]*\\]\\]"
+// wikiLink is an id-form wiki-link, [[F-0123]] or [[F-0123|text]] (F-0167),
+// allowed inside a marker body (B-0095). The id part is the cerne id shape
+// (letters, a dash, alphanumerics, loose enough for the placeholder F-NNNN) so
+// text like [[ESCLARECER: x]] is NOT a link and a marker written in double
+// brackets stays a marker. The alias pipe may carry the GFM escape that Resolve
+// writes. It holds no bracket or backtick, so the engine only tries the
+// single-char class on its "[" after the link fails, which dies at the link's
+// "]": no exponential backtracking in JS (B-0001).
+// ponytail: an alias with inline code ([[F-1|`x`]]) is not a link here and
+// still closes the marker at its first "]"; write the alias without backticks.
+const wikiLink = "\\[\\[[A-Za-z]+-[A-Za-z0-9]+(?:\\\\?\\|[^\\[\\]\\n`]*)?\\]\\]"
 
 // wikiLinkRe finds the links whose "|" must not split options.
 var wikiLinkRe = regexp.MustCompile(wikiLink)

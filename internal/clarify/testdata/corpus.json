@@ -639,6 +639,39 @@
       "name": "B-0095: an unclosed marker followed by many [[ is not a marker",
       "content": "[ESCLARECER: [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a [[a x\n",
       "spans": []
+    },
+    {
+      "name": "B-0095: a continuation line does not swallow a double-bracket marker",
+      "content": "[ESCLARECER: q | a\n  b [[ESCLARECER: x]] c]",
+      "spans": [
+        {
+          "raw": "[ESCLARECER: x]",
+          "offset": 24,
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "name": "B-0095: an unclosed opener with two links ends at the last link",
+      "content": "[ESCLARECER: q | [[F-1]] and [[F-2]] tail",
+      "spans": [
+        {
+          "raw": "[ESCLARECER: q | [[F-1]] and [[F-2]",
+          "offset": 0,
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "name": "B-0095: a resolved marker keeps an escaped-pipe alias link whole",
+      "content": "[ESCLARECIDO: q? → veja [[F-1\\|texto]]]",
+      "spans": [
+        {
+          "raw": "[ESCLARECIDO: q? → veja [[F-1\\|texto]]]",
+          "offset": 0,
+          "resolved": true
+        }
+      ]
     }
   ],
   "_resolve_comment": "Resolution parity (F-0193): each case rewrites ONE anchored open marker to its resolved form. Go replays via clarify.Resolve + manual splice (TestResolveCorpus); TS replays via resolveMarker (Clarify.test.tsx). want=null means the rewriter must refuse (anchor mismatch or already resolved).",
@@ -754,6 +787,14 @@
       "offset": 0,
       "answer": "cita com [[F-NNNN]] no criterio",
       "want": "[ESCLARECIDO: como declara? → cita com [[F-NNNN]] no criterio]"
+    },
+    {
+      "name": "B-0095: answering an alias option escapes its pipe and the result still parses",
+      "content": "[ESCLARECER: q? | veja [[F-1|texto]] | b]",
+      "raw": "[ESCLARECER: q? | veja [[F-1|texto]] | b]",
+      "offset": 0,
+      "answer": "veja [[F-1|texto]]",
+      "want": "[ESCLARECIDO: q? → veja [[F-1\\|texto]]]"
     }
   ],
   "_correct_comment": "Correction parity (F-0197): each case rewrites ONE anchored RESOLVED marker, appending the new answer to its trail instead of replacing it. Go replays via clarify.Correct + manual splice (TestCorrectCorpus); TS replays via correctMarker (Clarify.test.tsx). want=null means the rewriter must refuse (anchor mismatch, or a still-open marker — correcting an open marker is answering it). Anchor offsets stay BEFORE any arrow: the arrow is 3 bytes in Go and 1 code unit in TS, so a later offset would not agree on both sides.",

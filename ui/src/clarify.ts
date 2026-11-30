@@ -48,11 +48,16 @@ const RESOLVED_WORDS = new Set(VOCABS.map((v) => v.resolved))
 // começa depois dela na MESMA linha, como antes (a classe da 1ª linha admite [); fronteira de bloco markdown não é detectada,
 // então marcador SEM fecho absorve as linhas seguintes sem [ do parágrafo;
 // upgrade = span via mdast.
-// Link wiki por id balanceado, [[id]] ou [[id|texto]] (F-0167), aceito no corpo
-// (B-0095). Sem colchete nem crase dentro: a classe de um caractere só é
-// tentada no "[" depois que o link falha, e morre no "]" dele — sem
-// backtracking exponencial (B-0001). Espelho de wikiLink no Go.
-const WIKI_LINK = '\\[\\[[^\\[\\]\\n`]*\\]\\]'
+// Link wiki por id, [[F-0123]] ou [[F-0123|texto]] (F-0167), aceito no corpo
+// (B-0095). A parte do id tem a forma de id do cerne (letras, traço,
+// alfanuméricos; solta o bastante para o placeholder F-NNNN), então
+// [[ESCLARECER: x]] NÃO é link e um marcador entre colchetes duplos segue
+// marcador. O pipe do alias pode levar o escape GFM que o Resolve grava. Sem
+// colchete nem crase: a classe de um caractere só é tentada no "[" depois que o
+// link falha, e morre no "]" — sem backtracking exponencial (B-0001).
+// ponytail: alias com código inline ([[F-1|`x`]]) não é link aqui e ainda
+// fecha o marcador no primeiro "]". Espelho de wikiLink no Go.
+const WIKI_LINK = '\\[\\[[A-Za-z]+-[A-Za-z0-9]+(?:\\\\?\\|[^\\[\\]\\n`]*)?\\]\\]'
 
 export const CLARIFY_RE = new RegExp(
   `\\[«?(${MARKER_WORDS.join('|')})»?(?::[ \\t]*((?:\`[^\`\\n]*\`|${WIKI_LINK}|[^\\]\\n\`])*(?:\`[^\`\\]\\n]*)?(?:\\n[ \\t]*[^\\[\\] \\t\\r\\n](?:${WIKI_LINK}|[^\\[\\]\\n])*)*))?\\]`,

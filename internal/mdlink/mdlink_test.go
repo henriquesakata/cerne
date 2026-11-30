@@ -88,6 +88,16 @@ func TestWikiLinks(t *testing.T) {
 	}
 }
 
+// B-0095: a clarification answer escapes the alias pipe (`\|`, GFM-safe); the
+// link must still count for backlinks and broken-link checks.
+func TestWikiLinksEscapedAliasPipe(t *testing.T) {
+	resolve := func(target string) (string, bool) { return target, target == "F-0001" }
+	resolved, broken := WikiLinks(`see [[F-0001\|the spec]] now`, resolve)
+	if want := []string{"F-0001"}; !reflect.DeepEqual(resolved, want) || len(broken) != 0 {
+		t.Fatalf("resolved = %v broken = %v, want %v and none", resolved, broken, want)
+	}
+}
+
 // TestWikiLinksSkipsCode: wiki-link syntax inside fenced blocks (e.g. TOML
 // [[historical]] tables) and inline code spans is never extracted.
 func TestWikiLinksSkipsCode(t *testing.T) {
