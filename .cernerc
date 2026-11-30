@@ -10,6 +10,9 @@ pin_writer = "ci"
 sync_skills = true
 # F-0117: every push incrementally recompiles the dirty wiki pages via [llm].
 compile_on_push = true
+# B-0096: the shell tests of scripts/ (*_test.sh) mark criteria too, beside the
+# default patterns (F-0473), which this list replaces.
+test_patterns = ["*_test.go", "*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.sh"]
 
 # F-0353: this CLI prints English (F-0124), so the lint warns when a spec
 # criterion quotes a pt-BR CLI message (spec-cli-literal-pt).
