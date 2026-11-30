@@ -47,8 +47,8 @@ func Warm(ctx context.Context, dbPath string, opts RetrieveOptions, out io.Write
 		return nil
 	case ctx.Err() != nil:
 		return fmt.Errorf("%w: %d of %d passages embedded; cerne ask --warm again embeds the rest", ctx.Err(), done, total)
-	default: // the pass only stops early on a cancel or an error
-		return fmt.Errorf("%w (%d of %d embedded)", ErrWarmStalled, done, total)
+	default: // the pass ends early only on a cancel or an error: these got empty vectors
+		return fmt.Errorf("semantic: the embedder returned an empty vector for %d of %d passages; they stay without one", missing, total)
 	}
 }
 

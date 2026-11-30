@@ -103,12 +103,18 @@ func TestWarmBatchesFitTheRoundBudget(t *testing.T) {
 }
 
 // F-0538 crit. 1: the speed is measured once per run, not once per round.
+// Rounds of 100 ms at 20 ms a passage gave batches 1, 4, 1, 4…; one pass gives
+// 1 and then batches of about 5.
 func TestWarmMeasuresOnceNotEveryRound(t *testing.T) {
-	dbPath, opts := warmSeed(t)
+	_, dbPath := seedSpecs(t, map[string]string{"F-0001": longSpec(4000, 700, "vector search")})
+	opts := semOpts(dbPath, nil)
 	c := &countingEmbed{sleep: 20 * time.Millisecond}
 	opts.Embed, opts.Budget = c.fn, 100*time.Millisecond
 	if err := Warm(context.Background(), dbPath, opts, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
+	}
+	if len(c.batches) < 4 {
+		t.Fatalf("%d batches: the seed must need several to tell one pass from rounds", len(c.batches))
 	}
 	for i, b := range c.batches[1 : len(c.batches)-1] { // the last one holds what is left
 		if len(b) < 2 {
@@ -200,6 +206,32 @@ func TestWarmStopsWhenARoundStoresNothing(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Warm kept looping with no progress")
+	}
+}
+
+// F-0538 crit. 4: a pass whose embedder answers an empty vector for some
+// passages keeps the others and says why those stay missing (Gauntlet critic,
+// finding 4), instead of reporting a stalled batch.
+func TestWarmReportsPassagesLeftWithEmptyVectors(t *testing.T) {
+	dbPath, opts := warmSeed(t)
+	opts.Budget = 100 * time.Millisecond
+	var first string
+	opts.Embed = func(ctx context.Context, texts []string) ([][]float32, error) {
+		out, err := fakeEmbed(ctx, texts)
+		for i, s := range texts {
+			if first == "" {
+				first = s
+			}
+			if s == first {
+				out[i] = nil
+			}
+		}
+		return out, err
+	}
+	var out bytes.Buffer
+	err := Warm(context.Background(), dbPath, opts, &out)
+	if err == nil || errors.Is(err, ErrWarmStalled) || !strings.Contains(err.Error(), "empty vector for 1 of ") {
+		t.Fatalf("err = %v, want the one passage left with an empty vector named", err)
 	}
 }
 
