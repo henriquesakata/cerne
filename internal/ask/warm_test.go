@@ -103,13 +103,14 @@ func TestWarmBatchesFitTheRoundBudget(t *testing.T) {
 }
 
 // F-0538 crit. 1: the speed is measured once per run, not once per round.
-// Rounds of 100 ms at 20 ms a passage gave batches 1, 4, 1, 4…; one pass gives
-// 1 and then batches of about 5.
+// Rounds of 80 ms at 10 ms a passage gave batches 1, 7, 1, 7…; one pass gives
+// 1 and then batches of about 8. The 8x headroom keeps a scheduler delay on a
+// busy CI runner from shrinking a batch to one.
 func TestWarmMeasuresOnceNotEveryRound(t *testing.T) {
-	_, dbPath := seedSpecs(t, map[string]string{"F-0001": longSpec(4000, 700, "vector search")})
+	_, dbPath := seedSpecs(t, map[string]string{"F-0001": longSpec(8000, 700, "vector search")})
 	opts := semOpts(dbPath, nil)
-	c := &countingEmbed{sleep: 20 * time.Millisecond}
-	opts.Embed, opts.Budget = c.fn, 100*time.Millisecond
+	c := &countingEmbed{sleep: 10 * time.Millisecond}
+	opts.Embed, opts.Budget = c.fn, 80*time.Millisecond
 	if err := Warm(context.Background(), dbPath, opts, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}

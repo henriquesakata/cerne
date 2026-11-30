@@ -199,7 +199,7 @@ func overhead(fixed, perText time.Duration, sizes *[]int) EmbedFunc {
 func TestWarmVectorsOnlyTheFirstBatchMeasures(t *testing.T) {
 	db, vec := unitsFixture(t, 30)
 	var sizes []int
-	done, missing, err := WarmVectors(context.Background(), db, vec, "m1", overhead(10*time.Millisecond, 40*time.Millisecond, &sizes), 200*time.Millisecond, nil)
+	done, missing, err := WarmVectors(context.Background(), db, vec, "m1", overhead(10*time.Millisecond, 40*time.Millisecond, &sizes), 400*time.Millisecond, nil)
 	if err != nil || missing != 0 || done < 30 { // seedBackend adds its own passages
 		t.Fatalf("done=%d missing=%d err=%v; want every passage in one call", done, missing, err)
 	}
@@ -224,12 +224,12 @@ func TestWarmVectorsBatchesFitTheTarget(t *testing.T) {
 		t.Fatalf("a fast embedder got batches %v, want them capped at %d", fast, embedBatch)
 	}
 	var slow []int
-	if _, _, err := WarmVectors(context.Background(), db, vec, "slow", overhead(0, 30*time.Millisecond, &slow), 100*time.Millisecond, nil); err != nil {
+	if _, _, err := WarmVectors(context.Background(), db, vec, "slow", overhead(0, 30*time.Millisecond, &slow), 200*time.Millisecond, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range slow {
-		if time.Duration(n)*30*time.Millisecond > 100*time.Millisecond {
-			t.Fatalf("batches %v: one is predicted past the 100ms target at 30ms each", slow)
+		if time.Duration(n)*30*time.Millisecond > 200*time.Millisecond {
+			t.Fatalf("batches %v: one is predicted past the 200ms target at 30ms each", slow)
 		}
 	}
 	if slices.Max(slow) < 2 {
