@@ -342,7 +342,7 @@ func CheckCriterionTests(repoDir string, f store.Feature, all []store.Feature, e
 // IsEpic reports whether id is an epic: an E- id, or the Parent of a feature
 // in all (F-0534).
 func IsEpic(id string, all []store.Feature) bool {
-	return strings.HasPrefix(id, "E-") || len(childrenOf(id, all)) > 0
+	return domain.IsEpicID(id) || len(childrenOf(id, all)) > 0
 }
 
 func childrenOf(id string, all []store.Feature) []store.Feature {
@@ -385,16 +385,16 @@ func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Featu
 
 // childProven reports whether every criterion of the child is marked or
 // dispensed; a bug is proven by any mark of its id.
-func childProven(repoDir string, k store.Feature, idx TestIndex) bool {
-	if strings.HasPrefix(k.ID, "B-") {
+func childProven(repoDir string, f store.Feature, idx TestIndex) bool {
+	if strings.HasPrefix(f.ID, "B-") {
 		for _, m := range idx.Marks {
-			if m.ID == k.ID {
+			if m.ID == f.ID {
 				return true
 			}
 		}
 		return false
 	}
-	criteria, tested, manual := CriterionCoverage(repoDir, k.ID, idx)
+	criteria, tested, manual := CriterionCoverage(repoDir, f.ID, idx)
 	return coveredAll(criteria, tested, manual)
 }
 
@@ -437,7 +437,7 @@ func EpicCriteriaWithoutChild(spec []byte) []int {
 // citesWork reports whether ids holds a feature, task or bug (not a note or an epic).
 func citesWork(ids []string) bool {
 	for _, id := range ids {
-		if strings.HasPrefix(id, "F-") || strings.HasPrefix(id, "T-") || strings.HasPrefix(id, "B-") {
+		if domain.IsFeatureID(id) && !domain.IsEpicID(id) {
 			return true
 		}
 	}
