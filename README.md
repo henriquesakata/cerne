@@ -238,6 +238,16 @@ cerne import --agent --ingest --yes   # apply it
 
 A project with only code needs no import: run `cerne init`, then ask your agent to register the features in progress and the decisions in force (`cerne feature new`, `cerne decision new`). From there, follow the [first-week guide](docs/first-week.md): the first feature, the backlog and the daily routine.
 
+### A project without code
+
+For a project that only keeps knowledge (research, articles, posts, videos), mark it at `init`:
+
+```bash
+cerne init --name my-notes --knowledge
+```
+
+The end of `init`, `cerne next` and the Dashboard then show knowledge first steps instead of the feature ones: save what you learned as a note (`cerne note new`), register a source (`cerne reference new "<title>" --url <url>`, with `--fetch` to record the page's text), and ask across all of it (`cerne ask "<question>"`). A video is registered from its transcript (`--file`), and a repeated routine, such as how a post gets published, fits a runbook (`cerne runbook new`). The mark hides nothing: features, gates and the kanban are still there when you need them. An existing project turns it on with `cerne settings set project.knowledge true --scope project`.
+
 ### Agents without a shell: MCP
 
 `cerne mcp` serves the project to any MCP client over stdio. Eight tools read: `status`, `brief`, `next`, `search`, `show`, `context` and `ask` return exactly what the command of the same name prints with `--json`, and `guide` answers how to use cerne itself from its skill, help and FAQ. None of them writes anything, and `ask` returns the ranked sources without calling a model. Four tools record knowledge the way the CLI does, with the same refusals: `note_new`, `note_supersede` (correct a note with new content, or retire it), `reference_new` and `runbook_new`. None passes `--force`, none creates or moves a feature or a decision, and none creates or changes a golden-path note, since those become agent skills. Writes are recorded as an agent unless `CERNE_ACTOR` says otherwise. `cerne mcp --read-only` serves only the eight reading tools.
