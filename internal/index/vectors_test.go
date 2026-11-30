@@ -232,6 +232,39 @@ func TestWarmVectorsBatchesFitTheTarget(t *testing.T) {
 			t.Fatalf("batches %v: one is predicted past the 100ms target at 30ms each", slow)
 		}
 	}
+	if slices.Max(slow) < 2 {
+		t.Fatalf("batches %v: a sizer stuck at one passage fits any target", slow)
+	}
+}
+
+// F-0538 crit. 2: a machine that slows down mid-pass gets smaller batches at
+// once, not after the whole-pass mean catches up (Gauntlet critic, finding 2).
+func TestWarmVectorsShrinksAtOnceOnASlowdown(t *testing.T) {
+	db, vec := unitsFixture(t, 60)
+	var sizes []int
+	calls := 0
+	embed := func(ctx context.Context, texts []string) ([][]float32, error) {
+		calls++
+		per := time.Millisecond
+		if calls > 2 {
+			per = 25 * time.Millisecond // the load spike, from the third batch
+		}
+		sizes = append(sizes, len(texts))
+		time.Sleep(per * time.Duration(len(texts)))
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	}
+	if _, _, err := WarmVectors(context.Background(), db, vec, "m1", embed, 50*time.Millisecond, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Batches 1 and 2 run at 1ms (sizes 1, 32), batch 3 at 25ms. The whole-pass
+	// mean is then about 13ms (a batch of 3); the last batch's 25ms gives 2.
+	if len(sizes) < 4 || sizes[3] > 2 {
+		t.Fatalf("batches %v: after the first slow batch the next must fit 50ms at 25ms each (<= 2)", sizes)
+	}
 }
 
 // F-0538 crit. 3

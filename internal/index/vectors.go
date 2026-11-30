@@ -97,14 +97,16 @@ func EnsureVectors(ctx context.Context, dbPath, vecPath, model string, embed Emb
 
 // WarmVectors embeds every passage EnsureVectors would, in one pass with no
 // budget (F-0538): the first batch is one unit, to measure; each next one is
-// sized to last about target at the speed measured over the whole pass, at
-// most 32 units (target <= 0: always 32). progress, when set, is called after
+// sized to last about target at the speed measured over the whole pass, or
+// at the last batch's speed when that is slower (a load spike shrinks the next
+// batch at once instead of after the mean catches up), at most 32 units
+// (target <= 0: always 32). progress, when set, is called after
 // every stored batch; an error it returns stops the pass and is returned.
 func WarmVectors(ctx context.Context, dbPath, vecPath, model string, embed EmbedFunc, target time.Duration, progress func(done, missing int) error) (done, missing int, err error) {
 	units, spent := 0, time.Duration(0)
 	return fillVectors(ctx, dbPath, vecPath, model, embed, 1, func(n int, took, _ time.Duration) int {
 		units, spent = units+n, spent+took
-		perUnit := spent / time.Duration(units)
+		perUnit := max(spent/time.Duration(units), took/time.Duration(n))
 		if target <= 0 || perUnit <= 0 {
 			return embedBatch
 		}
