@@ -87,10 +87,16 @@ func TestWarmBatchesFitTheRoundBudget(t *testing.T) {
 	if err := Warm(context.Background(), dbPath, opts, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
+	largest := 0
 	for _, b := range c.batches {
 		if time.Duration(len(b))*c.sleep > opts.Budget {
 			t.Fatalf("a batch of %d at %v each overruns the %v round", len(b), c.sleep, opts.Budget)
 		}
+		largest = max(largest, len(b))
+	}
+	// Batches of one would pass the bound above without sizing anything.
+	if largest < 2 {
+		t.Fatalf("every batch held one passage (%d batches): the round never sized a batch to its budget", len(c.batches))
 	}
 }
 
