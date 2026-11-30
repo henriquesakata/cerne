@@ -222,3 +222,19 @@ func barImpediment(err error) ApproveImpediment {
 	}
 	return ApproveImpediment{code, err.Error(), true}
 }
+
+// epicCriterionWarnings is one line per criterion of an epic's spec that cites
+// no child and is not dispensed with "(manual verification)": the criteria
+// whose complete will ask for a test marked with the epic's own id (F-0534).
+// Nothing for a feature that is no epic, or when the backend cannot be listed.
+func epicCriterionWarnings(repoDir string, f store.Feature, spec []byte) []string {
+	all, err := store.LoadAllFeatures(repoDir)
+	if err != nil || !lint.IsEpic(f.ID, all) {
+		return nil
+	}
+	var out []string
+	for _, n := range lint.EpicCriteriaWithoutChild(spec) {
+		out = append(out, fmt.Sprintf("criterion %d cites no child and is not marked (manual verification): complete will ask for a test marked %s crit. %d", n, f.ID, n))
+	}
+	return out
+}

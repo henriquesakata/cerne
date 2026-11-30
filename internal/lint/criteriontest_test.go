@@ -200,15 +200,15 @@ func TestCheckCriterionTests_GateFindings(t *testing.T) {
 	repo := ctRepo(t, "F-9001", ctSpec)
 	f := ctFeat("F-9001", domain.StateInDevelopment)
 	ev := []domain.Event{ctStarted("F-9001", ctAfter)}
-	if got := CheckCriterionTests(repo, f, ev, ctIdx()); len(got) != 3 {
+	if got := CheckCriterionTests(repo, f, nil, ev, ctIdx()); len(got) != 3 {
 		t.Errorf("gate findings = %v, want 3", ctRules(got))
 	}
 	full := ctIdx(TestMark{ID: "F-9001", Nums: []int{1, 2, 3}, File: "a", Line: 1})
-	if got := CheckCriterionTests(repo, f, ev, full); len(got) != 0 {
+	if got := CheckCriterionTests(repo, f, nil, ev, full); len(got) != 0 {
 		t.Errorf("covered feature refused: %v", got)
 	}
 	// an empty scan is a config finding, never a refusal
-	if got := CheckCriterionTests(repo, f, ev, TestIndex{}); len(got) != 0 {
+	if got := CheckCriterionTests(repo, f, nil, ev, TestIndex{}); len(got) != 0 {
 		t.Errorf("empty scan refused: %v", got)
 	}
 }
