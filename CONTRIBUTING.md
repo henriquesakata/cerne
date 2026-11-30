@@ -20,6 +20,7 @@ You need Go at the version in `go.mod` or newer. Node 24 is only needed if you t
 ```bash
 go build -ldflags="-s -w" -o cerne ./cmd/cerne   # the UI is embedded, no separate step
 go test ./internal/<pkg>/ -run TestName -v       # focused tests while you work
+sh scripts/preflight.sh                          # before a push: the repo-wide guards, ~3 min
 go vet ./... && go test ./... -count=1 -timeout 30m   # the full suite
 ```
 
