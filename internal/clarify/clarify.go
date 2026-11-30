@@ -92,7 +92,8 @@ var resolvedWords = func() map[string]bool {
 // (a soft line break renders as a space in markdown, F-0317); each
 // continuation must carry, after its indentation, a non-blank char other than
 // a bracket, so a blank line (paragraph end) stops the match, and no
-// continuation line contains an opening bracket, so a marker that starts on a
+// continuation line contains an opening bracket (bar an id-form wiki-link,
+// which can never hold a marker), so a marker that starts on a
 // LATER line is never absorbed. The body never contains a closing bracket outside an inline code span
 // (a closed backtick pair on the first line, or a last unpaired backtick —
 // unambiguous on purpose: a backtick matching two branches backtracks
@@ -106,7 +107,34 @@ var resolvedWords = func() map[string]bool {
 // first-line class allows "["); markdown block boundaries (list item,
 // heading, table row, quote) are not detected, so an UNCLOSED marker absorbs the following bracket-free lines of its paragraph; upgrade =
 // span via mdast (a real markdown parse).
-var markerRe = regexp.MustCompile(`\[«?(` + markerWords() + `)»?(?::[ \t]*(` + "(?:`[^`\\n]*`|[^\\]\\n`])*(?:`[^`\\]\\n]*)?" + `(?:\n[ \t]*[^\[\] \t\r\n][^\[\]\n]*)*))?\]`)
+var markerRe = regexp.MustCompile(`\[«?(` + markerWords() + `)»?(?::[ \t]*(` + "(?:`[^`\\n]*`|" + wikiLink + "|[^\\]\\n`])*(?:`[^`\\]\\n]*)?" + `(?:\n[ \t]*[^\[\] \t\r\n](?:` + wikiLink + `|[^\[\]\n])*)*))?\]`)
+
+// wikiLink is an id-form wiki-link, [[F-0123]] or [[F-0123|text]] (F-0167),
+// allowed inside a marker body (B-0095). The id part is the cerne id shape
+// (letters, a dash, alphanumerics, loose enough for the placeholder F-NNNN) so
+// text like [[ESCLARECER: x]] is NOT a link and a marker written in double
+// brackets stays a marker. The alias pipe may carry the GFM escape that Resolve
+// writes. It holds no bracket or backtick, so the engine only tries the
+// single-char class on its "[" after the link fails, which dies at the link's
+// "]": no exponential backtracking in JS (B-0001).
+// ponytail: an alias with inline code ([[F-1|`x`]]) is not a link here and
+// still closes the marker at its first "]"; write the alias without backticks.
+const wikiLink = "\\[\\[[A-Za-z]+-[A-Za-z0-9]+(?:\\\\?\\|[^\\[\\]\\n`]*)?\\]\\]"
+
+// wikiLinkRe finds the links whose "|" must not split options.
+var wikiLinkRe = regexp.MustCompile(wikiLink)
+
+// splitOptions splits an open marker body on "|", except inside [[…]]: the
+// pipe of an alias link [[id|text]] is not an option separator (B-0095).
+func splitOptions(body string) []string {
+	const hold = "\x00"
+	body = wikiLinkRe.ReplaceAllStringFunc(body, func(l string) string { return strings.ReplaceAll(l, "|", hold) })
+	parts := strings.Split(body, "|")
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(p, hold, "|")
+	}
+	return parts
+}
 
 // lineBreakRe is a soft line break with the indentation around it: markdown
 // renders it as one space, and so does the parsed body.
@@ -248,7 +276,7 @@ func Parse(content string) []Clarification {
 			}
 			c.Answer = c.Answers[len(c.Answers)-1]
 		} else {
-			parts := strings.Split(unescapeSeparator(body), "|")
+			parts := splitOptions(unescapeSeparator(body))
 			c.Question = strings.TrimSpace(parts[0])
 			for _, p := range parts[1:] {
 				opt := strings.TrimSpace(p)

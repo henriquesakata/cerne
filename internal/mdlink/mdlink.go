@@ -59,7 +59,7 @@ func ContentLinks(content string, resolve func(target string) (id string, ok boo
 // <alpha>-<digits> ids is by design (F-0167): [[some title]] or a TOML
 // [[table]] in prose is not a wiki-link for cerne, so it can never false-
 // positive — title resolution was cut from v1.
-var wikiRx = regexp.MustCompile(`\[\[([A-Za-z]+-\d+)(?:\|[^\]\n]*)?\]\]`)
+var wikiRx = regexp.MustCompile(`\[\[([A-Za-z]+-\d+)(?:\\?\|[^\]\n]*)?\]\]`)
 
 // WikiLinks parses the id-form wiki-links of content and classifies each
 // distinct target with resolve, mirroring the ContentLinks contract: targets
