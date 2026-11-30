@@ -181,12 +181,24 @@ func unitsFixture(t *testing.T, n int) (db, vec string) {
 	return db, filepath.Join(filepath.Dir(db), "vectors.db")
 }
 
-// overhead charges a fixed cost per request plus perText per text, the way
-// Ollama does on a CPU, and records the size of every batch.
-func overhead(fixed, perText time.Duration, sizes *[]int) EmbedFunc {
+// fakeClock is the clock WarmVectors measures speed with in these tests: the
+// fake embedders advance it by what a batch would cost, so the sizing never
+// reads real time and a busy runner cannot change a batch.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *fakeClock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+
+func (c *fakeClock) advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
+
+// overhead charges, on clk, a fixed cost per request plus perText per text,
+// the way Ollama does on a CPU, and records the size of every batch.
+func overhead(clk *fakeClock, fixed, perText time.Duration, sizes *[]int) EmbedFunc {
 	return func(ctx context.Context, texts []string) ([][]float32, error) {
 		*sizes = append(*sizes, len(texts))
-		time.Sleep(fixed + perText*time.Duration(len(texts)))
+		clk.advance(fixed + perText*time.Duration(len(texts)))
 		out := make([][]float32, len(texts))
 		for i := range out {
 			out[i] = []float32{1, 0}
@@ -199,7 +211,8 @@ func overhead(fixed, perText time.Duration, sizes *[]int) EmbedFunc {
 func TestWarmVectorsOnlyTheFirstBatchMeasures(t *testing.T) {
 	db, vec := unitsFixture(t, 30)
 	var sizes []int
-	done, missing, err := WarmVectors(context.Background(), db, vec, "m1", overhead(10*time.Millisecond, 40*time.Millisecond, &sizes), 200*time.Millisecond, nil)
+	clk := &fakeClock{}
+	done, missing, err := WarmVectors(context.Background(), db, vec, "m1", overhead(clk, 10*time.Millisecond, 40*time.Millisecond, &sizes), 200*time.Millisecond, clk.now, nil)
 	if err != nil || missing != 0 || done < 30 { // seedBackend adds its own passages
 		t.Fatalf("done=%d missing=%d err=%v; want every passage in one call", done, missing, err)
 	}
@@ -216,21 +229,53 @@ func TestWarmVectorsOnlyTheFirstBatchMeasures(t *testing.T) {
 // F-0538 crit. 2
 func TestWarmVectorsBatchesFitTheTarget(t *testing.T) {
 	db, vec := unitsFixture(t, 40)
+	clk := &fakeClock{}
 	var fast []int
-	if _, _, err := WarmVectors(context.Background(), db, vec, "fast", overhead(0, time.Millisecond, &fast), time.Second, nil); err != nil {
+	if _, _, err := WarmVectors(context.Background(), db, vec, "fast", overhead(clk, 0, time.Millisecond, &fast), time.Second, clk.now, nil); err != nil {
 		t.Fatal(err)
 	}
 	if m := slices.Max(fast); m != embedBatch {
 		t.Fatalf("a fast embedder got batches %v, want them capped at %d", fast, embedBatch)
 	}
 	var slow []int
-	if _, _, err := WarmVectors(context.Background(), db, vec, "slow", overhead(0, 30*time.Millisecond, &slow), 100*time.Millisecond, nil); err != nil {
+	if _, _, err := WarmVectors(context.Background(), db, vec, "slow", overhead(clk, 0, 30*time.Millisecond, &slow), 100*time.Millisecond, clk.now, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range slow {
-		if time.Duration(n)*30*time.Millisecond > 100*time.Millisecond {
-			t.Fatalf("batches %v: one is predicted past the 100ms target at 30ms each", slow)
+	// 100ms at 30ms a passage fits 3: no batch more, and a sizer stuck at one
+	// passage fails too.
+	if m := slices.Max(slow); m != 3 {
+		t.Fatalf("batches %v at 30ms each against a 100ms target, want them at 3", slow)
+	}
+}
+
+// F-0538 crit. 2: a machine that slows down mid-pass gets smaller batches at
+// once, not after the whole-pass mean catches up (Gauntlet critic, finding 2).
+func TestWarmVectorsShrinksAtOnceOnASlowdown(t *testing.T) {
+	db, vec := unitsFixture(t, 60)
+	var sizes []int
+	clk := &fakeClock{}
+	calls := 0
+	embed := func(ctx context.Context, texts []string) ([][]float32, error) {
+		calls++
+		per := time.Millisecond
+		if calls > 2 {
+			per = 25 * time.Millisecond // the load spike, from the third batch
 		}
+		sizes = append(sizes, len(texts))
+		clk.advance(per * time.Duration(len(texts)))
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	}
+	if _, _, err := WarmVectors(context.Background(), db, vec, "m1", embed, 50*time.Millisecond, clk.now, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Batches 1 and 2 run at 1ms (sizes 1, 32), batch 3 at 25ms. The whole-pass
+	// mean is then about 13ms (a batch of 3); the last batch's 25ms gives 2.
+	if len(sizes) < 4 || sizes[3] != 2 {
+		t.Fatalf("batches %v: after the first slow batch the next must fit 50ms at 25ms each (<= 2)", sizes)
 	}
 }
 
@@ -238,9 +283,10 @@ func TestWarmVectorsBatchesFitTheTarget(t *testing.T) {
 func TestWarmVectorsReportsEveryBatch(t *testing.T) {
 	db, vec := unitsFixture(t, 12)
 	var sizes []int
+	clk := &fakeClock{}
 	type report struct{ done, missing int }
 	var got []report
-	_, _, err := WarmVectors(context.Background(), db, vec, "m1", overhead(0, 5*time.Millisecond, &sizes), 20*time.Millisecond, func(done, missing int) error {
+	_, _, err := WarmVectors(context.Background(), db, vec, "m1", overhead(clk, 0, 5*time.Millisecond, &sizes), 20*time.Millisecond, clk.now, func(done, missing int) error {
 		got = append(got, report{done, missing})
 		return nil
 	})
@@ -266,8 +312,9 @@ func TestWarmVectorsCancelKeepsStoredVectors(t *testing.T) {
 	db, vec := unitsFixture(t, 10)
 	ctx, cancel := context.WithCancel(context.Background())
 	var sizes []int
+	clk := &fakeClock{}
 	reports := 0
-	done, missing, err := WarmVectors(ctx, db, vec, "m1", overhead(0, time.Millisecond, &sizes), time.Nanosecond, func(int, int) error {
+	done, missing, err := WarmVectors(ctx, db, vec, "m1", overhead(clk, 0, time.Millisecond, &sizes), time.Nanosecond, clk.now, func(int, int) error {
 		if reports++; reports == 2 {
 			cancel() // Ctrl-C after the second batch
 		}
@@ -278,7 +325,7 @@ func TestWarmVectorsCancelKeepsStoredVectors(t *testing.T) {
 	}
 	left := missing
 	var c counting
-	if _, missing, err := WarmVectors(context.Background(), db, vec, "m1", c.fn, time.Second, nil); err != nil || missing != 0 || len(c.texts) != left {
+	if _, missing, err := WarmVectors(context.Background(), db, vec, "m1", c.fn, time.Second, nil, nil); err != nil || missing != 0 || len(c.texts) != left {
 		t.Fatalf("resume: missing=%d err=%v, embedded %d texts; want only the %d left", missing, err, len(c.texts), left)
 	}
 }
@@ -292,12 +339,28 @@ func TestWarmVectorsCountsOnlyStoredVectors(t *testing.T) {
 	}
 	var dones []int
 	stop := fmt.Errorf("stop")
-	_, _, err := WarmVectors(context.Background(), db, vec, "m1", empty, time.Second, func(done, _ int) error {
+	_, _, err := WarmVectors(context.Background(), db, vec, "m1", empty, time.Second, nil, func(done, _ int) error {
 		dones = append(dones, done)
 		return stop
 	})
 	if err != stop || len(dones) != 1 || dones[0] != 0 {
 		t.Fatalf("err=%v dones=%v; want the progress error back and 0 stored", err, dones)
+	}
+}
+
+// sleeper costs perText of real time per text and records every batch:
+// EnsureVectors reads the real clock. What the test below asserts holds at any
+// speed: the first batch is one by construction, and a slower machine only
+// stops the budget earlier.
+func sleeper(perText time.Duration, sizes *[]int) EmbedFunc {
+	return func(ctx context.Context, texts []string) ([][]float32, error) {
+		*sizes = append(*sizes, len(texts))
+		time.Sleep(perText * time.Duration(len(texts)))
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
 	}
 }
 
@@ -307,7 +370,7 @@ func TestEnsureVectorsStillStartsEachCallWithOne(t *testing.T) {
 	db, vec := unitsFixture(t, 20)
 	for call := range 2 {
 		var sizes []int
-		_, missing, err := EnsureVectors(context.Background(), db, vec, "m1", overhead(0, 40*time.Millisecond, &sizes), 150*time.Millisecond)
+		_, missing, err := EnsureVectors(context.Background(), db, vec, "m1", sleeper(40*time.Millisecond, &sizes), 150*time.Millisecond)
 		if err != nil || missing == 0 {
 			t.Fatalf("call %d: missing=%d err=%v; want the budget to stop it early", call, missing, err)
 		}

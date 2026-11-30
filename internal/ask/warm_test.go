@@ -25,19 +25,43 @@ func warmSeed(t *testing.T) (dbPath string, opts RetrieveOptions) {
 	return dbPath, opts
 }
 
-// countingEmbed wraps fakeEmbed and records every batch it is sent.
+// countingEmbed wraps fakeEmbed and records every batch it is sent. With a
+// clock, each batch advances it by cost per text: a slow machine, measured on
+// a fake clock so a busy runner never changes a batch.
 type countingEmbed struct {
 	mu      sync.Mutex
 	batches [][]string
-	sleep   time.Duration // per text: a slow machine
+	cost    time.Duration
+	clock   *fakeClock
 }
 
 func (c *countingEmbed) fn(ctx context.Context, texts []string) ([][]float32, error) {
 	c.mu.Lock()
 	c.batches = append(c.batches, append([]string(nil), texts...))
 	c.mu.Unlock()
-	time.Sleep(c.sleep * time.Duration(len(texts)))
+	if c.clock != nil {
+		c.clock.advance(c.cost * time.Duration(len(texts)))
+	}
 	return fakeEmbed(ctx, texts)
+}
+
+// fakeClock is the clock Warm measures speed with in these tests.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (k *fakeClock) now() time.Time { k.mu.Lock(); defer k.mu.Unlock(); return k.t }
+
+func (k *fakeClock) advance(d time.Duration) { k.mu.Lock(); k.t = k.t.Add(d); k.mu.Unlock() }
+
+// costed sets opts to embed through a countingEmbed that costs cost per text
+// on a fake clock, and to measure on that clock.
+func costed(opts *RetrieveOptions, cost time.Duration) *countingEmbed {
+	k := &fakeClock{}
+	c := &countingEmbed{cost: cost, clock: k}
+	opts.Embed, opts.Now = c.fn, k.now
+	return c
 }
 
 func (c *countingEmbed) texts() (n int) {
@@ -84,15 +108,15 @@ func TestWarmEmbedsEveryPassageInRounds(t *testing.T) {
 // F-0538 crit. 2
 func TestWarmBatchesFitTheRoundBudget(t *testing.T) {
 	dbPath, opts := warmSeed(t)
-	c := &countingEmbed{sleep: 20 * time.Millisecond}
-	opts.Embed, opts.Budget = c.fn, 100*time.Millisecond
+	c := costed(&opts, 20*time.Millisecond)
+	opts.Budget = 100 * time.Millisecond
 	if err := Warm(context.Background(), dbPath, opts, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	largest := 0
 	for _, b := range c.batches {
-		if time.Duration(len(b))*c.sleep > opts.Budget {
-			t.Fatalf("a batch of %d at %v each overruns the %v round", len(b), c.sleep, opts.Budget)
+		if time.Duration(len(b))*c.cost > opts.Budget {
+			t.Fatalf("a batch of %d at %v each overruns the %v round", len(b), c.cost, opts.Budget)
 		}
 		largest = max(largest, len(b))
 	}
@@ -103,16 +127,22 @@ func TestWarmBatchesFitTheRoundBudget(t *testing.T) {
 }
 
 // F-0538 crit. 1: the speed is measured once per run, not once per round.
+// Rounds of 100 ms at 20 ms a passage gave batches 1, 4, 1, 4…; one pass
+// measures on the first passage and then sends batches of exactly 5.
 func TestWarmMeasuresOnceNotEveryRound(t *testing.T) {
-	dbPath, opts := warmSeed(t)
-	c := &countingEmbed{sleep: 20 * time.Millisecond}
-	opts.Embed, opts.Budget = c.fn, 100*time.Millisecond
+	_, dbPath := seedSpecs(t, map[string]string{"F-0001": longSpec(4000, 700, "vector search")})
+	opts := semOpts(dbPath, nil)
+	c := costed(&opts, 20*time.Millisecond)
+	opts.Budget = 100 * time.Millisecond
 	if err := Warm(context.Background(), dbPath, opts, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
+	if len(c.batches) < 4 || len(c.batches[0]) != 1 {
+		t.Fatalf("%d batches, the first of %d: want a 1-passage probe and several batches", len(c.batches), len(c.batches[0]))
+	}
 	for i, b := range c.batches[1 : len(c.batches)-1] { // the last one holds what is left
-		if len(b) < 2 {
-			t.Fatalf("batch %d held one passage (%d batches): only the first may measure", i+1, len(c.batches))
+		if len(b) != 5 {
+			t.Fatalf("batch %d held %d passages: 100ms at 20ms a passage is 5", i+1, len(b))
 		}
 	}
 }
@@ -200,6 +230,32 @@ func TestWarmStopsWhenARoundStoresNothing(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Warm kept looping with no progress")
+	}
+}
+
+// F-0538 crit. 4: a pass whose embedder answers an empty vector for some
+// passages keeps the others and says why those stay missing (Gauntlet critic,
+// finding 4), instead of reporting a stalled batch.
+func TestWarmReportsPassagesLeftWithEmptyVectors(t *testing.T) {
+	dbPath, opts := warmSeed(t)
+	opts.Budget = 100 * time.Millisecond
+	var first string
+	opts.Embed = func(ctx context.Context, texts []string) ([][]float32, error) {
+		out, err := fakeEmbed(ctx, texts)
+		for i, s := range texts {
+			if first == "" {
+				first = s
+			}
+			if s == first {
+				out[i] = nil
+			}
+		}
+		return out, err
+	}
+	var out bytes.Buffer
+	err := Warm(context.Background(), dbPath, opts, &out)
+	if err == nil || errors.Is(err, ErrWarmStalled) || !strings.Contains(err.Error(), "empty vector for 1 of ") {
+		t.Fatalf("err = %v, want the one passage left with an empty vector named", err)
 	}
 }
 
