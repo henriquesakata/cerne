@@ -153,9 +153,10 @@ var allCalls = []struct {
 	{"context", map[string]any{"id": "F-0001", "budget": 1}, []string{"context", "F-0001", "--json", "--budget", "1"}},
 	{"ask", map[string]any{"question": "qual banco usar?"}, []string{"ask", "qual banco usar?", "--json"}},
 	{"guide", map[string]any{"query": "settings"}, []string{"guide", "settings", "--json"}},
+	{"tags", map[string]any{}, []string{"tags", "--json"}}, // F-0536 crit. 1
 }
 
-// TestMCP_ToolMatchesJSONCommand: criterion 2 — every tool answers exactly the
+// TestMCP_ToolMatchesJSONCommand: F-0536 crit. 1; criterion 2 — every tool answers exactly the
 // bytes its command prints with --json, and a second call with other arguments
 // is not polluted by the first (fresh cli.Root per call).
 func TestMCP_ToolMatchesJSONCommand(t *testing.T) {
@@ -371,9 +372,10 @@ func TestMCP_RefusalsKept(t *testing.T) {
 }
 
 // TestMCP_NoWriteTools: criterion 4 — every listed tool is read-only, the set is
-// exactly the eight reading tools, and calling them all leaves the backend (the
+// exactly the nine reading tools, and calling them all leaves the backend (the
 // origin and the cached clone: HEAD and files) untouched. F-0530 crit. 8: this
-// is the server started with --read-only.
+// is the server started with --read-only. F-0536 crit. 4: tags is a read, so it is
+// still served.
 func TestMCP_NoWriteTools(t *testing.T) {
 	projDir, origin, repoDir := mcpFixture(t)
 	headBefore, cloneBefore, originBefore := gitHead(t, repoDir), treeDigest(t, repoDir), gitHead(t, origin)
@@ -393,8 +395,8 @@ func TestMCP_NoWriteTools(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "ask,brief,context,guide,next,search,show,status" {
-		t.Fatalf("tools = %v, want exactly the eight reading tools", names)
+	if strings.Join(names, ",") != "ask,brief,context,guide,next,search,show,status,tags" {
+		t.Fatalf("tools = %v, want exactly the nine reading tools", names)
 	}
 	for _, c := range allCalls {
 		callTool(t, cs, c.tool, c.args)
@@ -442,7 +444,7 @@ func wantDoc(t *testing.T, repoDir, rel, id, body string) {
 
 // E-0007 crit. 3
 // TestMCP_WriteToolsServed: F-0530 crit. 1 and 7 — by default the server adds
-// exactly note_new, note_supersede, reference_new and runbook_new to the eight
+// exactly note_new, note_supersede, reference_new and runbook_new to the nine
 // reading tools, none annotated read-only and only note_supersede destructive, while the
 // reading tools stay read-only; no tool names a feature, epic, task, bug or
 // decision.
@@ -474,8 +476,8 @@ func TestMCP_WriteToolsServed(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "ask,brief,context,guide,next,note_new,note_supersede,reference_new,runbook_new,search,show,status" {
-		t.Fatalf("tools = %v, want the eight reading tools and the four write tools", names)
+	if strings.Join(names, ",") != "ask,brief,context,guide,next,note_new,note_supersede,reference_new,runbook_new,search,show,status,tags" {
+		t.Fatalf("tools = %v, want the nine reading tools and the four write tools", names)
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("cerne mcp: %v", err)

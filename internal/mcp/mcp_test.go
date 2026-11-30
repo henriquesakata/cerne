@@ -57,6 +57,29 @@ func connectWith(t *testing.T, exec Exec, write bool) *sdk.ClientSession {
 // TestMCP_ListsTools: criterion 1 — after the handshake, tools/list names the
 // read-only tools, each marked read-only; F-0530 crit. 1: and the write tools,
 // none read-only, only note_supersede destructive.
+// F-0536 crit. 3: the descriptions of note_new and reference_new send the agent
+// to the tags tool before it creates a component.
+func TestMCP_WriteDescriptionsCiteTags(t *testing.T) {
+	cs := connect(t, (&fakeExec{}).run)
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("tools/list: %v", err)
+	}
+	seen := 0
+	for _, tool := range res.Tools {
+		if tool.Name != "note_new" && tool.Name != "reference_new" {
+			continue
+		}
+		seen++
+		if !strings.Contains(strings.ToLower(tool.Description), "read the tags tool before creating a component") {
+			t.Errorf("%s description does not send the agent to the tags tool: %q", tool.Name, tool.Description)
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("saw %d of note_new and reference_new", seen)
+	}
+}
+
 func TestMCP_ListsTools(t *testing.T) {
 	cs := connect(t, (&fakeExec{}).run)
 	res, err := cs.ListTools(context.Background(), nil)
@@ -67,7 +90,7 @@ func TestMCP_ListsTools(t *testing.T) {
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations
 	}
-	for _, want := range []string{"status", "brief", "next", "search", "show", "context", "ask", "guide"} {
+	for _, want := range []string{"status", "brief", "next", "search", "show", "context", "ask", "guide", "tags"} {
 		if a, ok := got[want]; !ok || a == nil || !a.ReadOnlyHint {
 			t.Errorf("tool %s is missing or not annotated read-only: %+v", want, a)
 		}

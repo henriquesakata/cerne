@@ -394,12 +394,14 @@ func runReferenceNew(cmd *cobra.Command, dir string, args []string, url, informs
 		return err
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
+	untagged := untaggedNotice(cmd, facet, component)
 	r, err := app.CreateExternalReference(ctx.repoDir, ctx.projDir, title, url, content, splitInforms(informs), splitInforms(facet), splitInforms(component), force, noArchive)
 	if err != nil {
 		return err
 	}
 	notice()
 	fmt.Fprintf(cmd.OutOrStdout(), "%s registered (external: %s).\n", r.ID, r.URL)
+	untagged(r.ID)
 	if noArchive || !project.ReferencesArchive(ctx.projDir) {
 		return nil
 	}

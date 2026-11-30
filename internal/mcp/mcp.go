@@ -179,7 +179,7 @@ type runbookNewArgs struct {
 // ToolNames lists the tools NewServer serves, in order: the one list a client
 // config that must name its tools (Copilot's .mcp.json, F-0444) copies. A test
 // keeps it equal to what the server announces.
-var ToolNames = []string{"status", "brief", "next", "search", "show", "context", "ask", "guide"}
+var ToolNames = []string{"status", "brief", "next", "search", "show", "context", "ask", "guide", "tags"}
 
 // WriteToolNames lists the tools NewServer serves after ToolNames when writes
 // are on (F-0530), in order.
@@ -256,6 +256,8 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 			return []string{"ask", in.Question, "--json"}, nil
 		})
 	addGuide(s, g, exec)
+	add(s, g, exec, "tags", "The components in use, with how many entities of each kind carry each, plus the closed set of facets (infra, code, data, process, auth). Read it before tagging a note or a reference, and before creating a component.", nil,
+		func(noArgs) ([]string, error) { return []string{"tags", "--json"}, nil })
 	if write {
 		addWriteTools(s, g, exec)
 	}
@@ -268,7 +270,7 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 // feature, epic, task, bug or decision, and none passes --force, --file, --when
 // or --no-archive: the command's refusals reach the client as they are.
 func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
-	addWrite(s, g, exec, "note_new", false, "Record durable project knowledge (a gotcha, an invariant, a convention) as an active note, like `cerne note new` with the body on stdin. Returns the line with the created id. A live note with a similar title is refused: correct that one with note_supersede instead.",
+	addWrite(s, g, exec, "note_new", false, "Record durable project knowledge (a gotcha, an invariant, a convention) as an active note, like `cerne note new` with the body on stdin. Returns the line with the created id. A live note with a similar title is refused: correct that one with note_supersede instead. Read the tags tool before creating a component.",
 		func(in noteNewArgs) ([]string, string, error) {
 			in.Title = strings.TrimSpace(in.Title) // checked as forwarded
 			if err := plainText("title", in.Title); err != nil {
@@ -331,7 +333,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, body, nil
 		})
-	addWrite(s, g, exec, "reference_new", false, "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. With fetch, the cerne downloads the page (or a GitHub repository's README) and records its text, and its title when none is given, so send no body; a video URL is refused (register a video from a transcript as the body). Returns the line with the created id.",
+	addWrite(s, g, exec, "reference_new", false, "Register an external source (article, doc, spec) as a reference with its URL and what it says that matters here, like `cerne reference new`; search and ask then cite it. With fetch, the cerne downloads the page (or a GitHub repository's README) and records its text, and its title when none is given, so send no body; a video URL is refused (register a video from a transcript as the body). Returns the line with the created id. Read the tags tool before creating a component.",
 		func(in referenceNewArgs) ([]string, string, error) {
 			in.Title, in.URL = strings.TrimSpace(in.Title), strings.TrimSpace(in.URL) // checked as forwarded
 			if in.Title != "" || !in.Fetch {                                          // with fetch, no title means the page's
