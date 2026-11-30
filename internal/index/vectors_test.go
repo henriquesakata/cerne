@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -163,6 +164,156 @@ func TestEnsureVectorsBudgetDoesNotCancelInFlightBatch(t *testing.T) {
 	done, _, err := EnsureVectors(context.Background(), db, vec, "m1", sleepy(200*time.Millisecond, &maxBatch), 50*time.Millisecond)
 	if err != nil || done == 0 {
 		t.Fatalf("done=%d err=%v; the in-flight batch must be stored", done, err)
+	}
+}
+
+// unitsFixture is an index with n one-passage notes.
+func unitsFixture(t *testing.T, n int) (db, vec string) {
+	t.Helper()
+	repoDir := seedBackend(t)
+	for i := range n {
+		saveNoteBody(t, repoDir, fmt.Sprintf("N-01%02d", i), "n", fmt.Sprintf("unit number %d", i))
+	}
+	db = filepath.Join(t.TempDir(), "index.db")
+	if err := Rebuild(repoDir, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	return db, filepath.Join(filepath.Dir(db), "vectors.db")
+}
+
+// overhead charges a fixed cost per request plus perText per text, the way
+// Ollama does on a CPU, and records the size of every batch.
+func overhead(fixed, perText time.Duration, sizes *[]int) EmbedFunc {
+	return func(ctx context.Context, texts []string) ([][]float32, error) {
+		*sizes = append(*sizes, len(texts))
+		time.Sleep(fixed + perText*time.Duration(len(texts)))
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	}
+}
+
+// F-0538 crit. 1
+func TestWarmVectorsOnlyTheFirstBatchMeasures(t *testing.T) {
+	db, vec := unitsFixture(t, 30)
+	var sizes []int
+	done, missing, err := WarmVectors(context.Background(), db, vec, "m1", overhead(10*time.Millisecond, 40*time.Millisecond, &sizes), 200*time.Millisecond, nil)
+	if err != nil || missing != 0 || done < 30 { // seedBackend adds its own passages
+		t.Fatalf("done=%d missing=%d err=%v; want every passage in one call", done, missing, err)
+	}
+	if sizes[0] != 1 {
+		t.Fatalf("first batch %d, want 1 to measure", sizes[0])
+	}
+	for i, n := range sizes[1 : len(sizes)-1] { // the last one holds what is left
+		if n < 3 {
+			t.Fatalf("batch %d held %d passages (%v): only the first batch may be small", i+1, n, sizes)
+		}
+	}
+}
+
+// F-0538 crit. 2
+func TestWarmVectorsBatchesFitTheTarget(t *testing.T) {
+	db, vec := unitsFixture(t, 40)
+	var fast []int
+	if _, _, err := WarmVectors(context.Background(), db, vec, "fast", overhead(0, time.Millisecond, &fast), time.Second, nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := slices.Max(fast); m != embedBatch {
+		t.Fatalf("a fast embedder got batches %v, want them capped at %d", fast, embedBatch)
+	}
+	var slow []int
+	if _, _, err := WarmVectors(context.Background(), db, vec, "slow", overhead(0, 30*time.Millisecond, &slow), 100*time.Millisecond, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range slow {
+		if time.Duration(n)*30*time.Millisecond > 100*time.Millisecond {
+			t.Fatalf("batches %v: one is predicted past the 100ms target at 30ms each", slow)
+		}
+	}
+}
+
+// F-0538 crit. 3
+func TestWarmVectorsReportsEveryBatch(t *testing.T) {
+	db, vec := unitsFixture(t, 12)
+	var sizes []int
+	type report struct{ done, missing int }
+	var got []report
+	_, _, err := WarmVectors(context.Background(), db, vec, "m1", overhead(0, 5*time.Millisecond, &sizes), 20*time.Millisecond, func(done, missing int) error {
+		got = append(got, report{done, missing})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(sizes) || len(got) < 2 {
+		t.Fatalf("%d reports for %d batches", len(got), len(sizes))
+	}
+	total := got[0].done + got[0].missing
+	for i, r := range got {
+		if r.done+r.missing != total || (i > 0 && r.done <= got[i-1].done) {
+			t.Fatalf("reports %v: done must grow every batch, over the same total", got)
+		}
+	}
+	if last := got[len(got)-1]; last.missing != 0 {
+		t.Fatalf("last report %v, want nothing missing", last)
+	}
+}
+
+// F-0538 crit. 4
+func TestWarmVectorsCancelKeepsStoredVectors(t *testing.T) {
+	db, vec := unitsFixture(t, 10)
+	ctx, cancel := context.WithCancel(context.Background())
+	var sizes []int
+	reports := 0
+	done, missing, err := WarmVectors(ctx, db, vec, "m1", overhead(0, time.Millisecond, &sizes), time.Nanosecond, func(int, int) error {
+		if reports++; reports == 2 {
+			cancel() // Ctrl-C after the second batch
+		}
+		return nil
+	})
+	if err != nil || done != 2 || missing == 0 {
+		t.Fatalf("done=%d missing=%d err=%v; want the 2 stored passages kept", done, missing, err)
+	}
+	left := missing
+	var c counting
+	if _, missing, err := WarmVectors(context.Background(), db, vec, "m1", c.fn, time.Second, nil); err != nil || missing != 0 || len(c.texts) != left {
+		t.Fatalf("resume: missing=%d err=%v, embedded %d texts; want only the %d left", missing, err, len(c.texts), left)
+	}
+}
+
+// WarmVectors counts what was stored: a batch of empty vectors is no progress,
+// so the caller's progress check can stop instead of looping.
+func TestWarmVectorsCountsOnlyStoredVectors(t *testing.T) {
+	db, vec := unitsFixture(t, 3)
+	empty := func(_ context.Context, texts []string) ([][]float32, error) {
+		return make([][]float32, len(texts)), nil
+	}
+	var dones []int
+	stop := fmt.Errorf("stop")
+	_, _, err := WarmVectors(context.Background(), db, vec, "m1", empty, time.Second, func(done, _ int) error {
+		dones = append(dones, done)
+		return stop
+	})
+	if err != stop || len(dones) != 1 || dones[0] != 0 {
+		t.Fatalf("err=%v dones=%v; want the progress error back and 0 stored", err, dones)
+	}
+}
+
+// F-0538 crit. 5: the ask's own completion still measures with one passage on
+// every call and stops at its budget.
+func TestEnsureVectorsStillStartsEachCallWithOne(t *testing.T) {
+	db, vec := unitsFixture(t, 20)
+	for call := range 2 {
+		var sizes []int
+		_, missing, err := EnsureVectors(context.Background(), db, vec, "m1", overhead(0, 40*time.Millisecond, &sizes), 150*time.Millisecond)
+		if err != nil || missing == 0 {
+			t.Fatalf("call %d: missing=%d err=%v; want the budget to stop it early", call, missing, err)
+		}
+		if sizes[0] != 1 {
+			t.Fatalf("call %d batches %v: the first one must be 1", call, sizes)
+		}
 	}
 }
 

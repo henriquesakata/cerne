@@ -49,7 +49,7 @@ func newAskCmd() *cobra.Command {
 			"To save tokens: --max-sources N (limits the number of sources), --max-snippet N (truncates each " +
 			"snippet), --no-preamble (omits the answer instruction), --json (emits just the sources, structured). " +
 			"With semantic search on, --warm takes no question and embeds every passage still without a vector, " +
-			"in rounds of the ask budget with one progress line each, so a slow machine fills the cache in one run; " +
+			"in batches sized by the measured speed to last about the ask budget, with one progress line each, so a slow machine fills the cache in one run; " +
 			"interrupted, it keeps what it stored and the next --warm resumes.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if opts.warm {

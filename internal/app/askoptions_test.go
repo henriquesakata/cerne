@@ -39,6 +39,7 @@ func TestAskRetrieveOptionsOnBuildsEmbedder(t *testing.T) {
 }
 
 // F-0533 crit. 8: --warm runs rounds of the plain ask's budget, which stays 20 s.
+// F-0538 crit. 5: the plain ask keeps its 20 s; --warm uses it as the batch target.
 func TestAskRetrieveOptionsBudgetStaysTwentySeconds(t *testing.T) {
 	o := AskRetrieveOptions(askProject(t, "[ask]\nsemantic = true\nembed_model = \"bge-m3\"\n"), "p", &bytes.Buffer{})
 	if o.Budget != 20*time.Second {
