@@ -149,6 +149,7 @@ func TestSemanticOffSaysNothing(t *testing.T) {
 	}
 }
 
+// F-0533 crit. 7
 func TestSemanticBudgetSpentReportsProgress(t *testing.T) {
 	repoDir, dbPath := seedSpecs(t, map[string]string{"F-0001": longSpec(1000, 100, "vector search")})
 	var warn bytes.Buffer
@@ -164,7 +165,7 @@ func TestSemanticBudgetSpentReportsProgress(t *testing.T) {
 	if _, err := RetrieveWith(repoDir, dbPath, "vector search", false, 10, o); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(warn.String(), "cerne ask: semantic: ") || strings.HasPrefix(warn.String(), "cerne ask: semantic: 0 of ") || !strings.HasSuffix(warn.String(), " passages embedded; the rest on the next ask\n") {
+	if !strings.HasPrefix(warn.String(), "cerne ask: semantic: ") || strings.HasPrefix(warn.String(), "cerne ask: semantic: 0 of ") || !strings.HasSuffix(warn.String(), " passages embedded; the rest on the next ask, or all now with cerne ask --warm\n") {
 		t.Fatalf("warning = %q", warn.String())
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -26,7 +27,15 @@ type askOpts struct {
 	asJSON     bool
 	maxSources int
 	maxSnippet int
+	warm       bool
 }
+
+// The refusals of `cerne ask --warm` (F-0533): both keys are the project
+// owner's (HumanOnly), so the command never turns the search on itself.
+var (
+	errWarmSemanticOff = errors.New("ask.semantic is off for this project: only the project owner turns semantic search on (cerne settings set ask.semantic true)")
+	errWarmNoModel     = errors.New("ask.embed_model is not set: only the project owner chooses the embedding model (cerne settings set ask.embed_model <model>)")
+)
 
 func newAskCmd() *cobra.Command {
 	var dir string
@@ -38,10 +47,25 @@ func newAskCmd() *cobra.Command {
 			"state. In delegation mode (default) it prints the assembled prompt for the host agent " +
 			"to answer inline. Use --history to include superseded/obsolete entities (tagged). " +
 			"To save tokens: --max-sources N (limits the number of sources), --max-snippet N (truncates each " +
-			"snippet), --no-preamble (omits the answer instruction), --json (emits just the sources, structured).",
-		Args: cobra.ExactArgs(1),
+			"snippet), --no-preamble (omits the answer instruction), --json (emits just the sources, structured). " +
+			"With semantic search on, --warm takes no question and embeds every passage still without a vector, " +
+			"in rounds of the ask budget with one progress line each, so a slow machine fills the cache in one run; " +
+			"interrupted, it keeps what it stored and the next --warm resumes.",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if opts.warm {
+				if len(args) > 0 {
+					return fmt.Errorf("--warm takes no question")
+				}
+				return nil
+			}
+			return cobra.ExactArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runAsk(cmd, dir, args[0], opts)
+			query := ""
+			if len(args) == 1 {
+				query = args[0]
+			}
+			return runAsk(cmd, dir, query, opts)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -51,12 +75,16 @@ func newAskCmd() *cobra.Command {
 	cmd.Flags().IntVar(&opts.maxSnippet, "max-snippet", 0, "limit of characters per snippet (0 = whole)")
 	cmd.Flags().BoolVar(&opts.noPreamble, "no-preamble", false, "omit the answer instruction (saves tokens)")
 	cmd.Flags().BoolVar(&opts.asJSON, "json", false, "emit just the retrieved sources, in JSON")
+	cmd.Flags().BoolVar(&opts.warm, "warm", false, "embed every passage still without a vector now, with no question (semantic search on)")
+	for _, f := range []string{"json", "history", "no-preamble", "max-sources", "max-snippet"} {
+		cmd.MarkFlagsMutuallyExclusive("warm", f) // they shape an answer --warm never prints
+	}
 	return cmd
 }
 
 func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 	query = strings.TrimSpace(query)
-	if query == "" {
+	if query == "" && !opts.warm {
 		return fmt.Errorf("the question cannot be empty")
 	}
 	// Offline by design, like search: reads the cached clone and local index.
@@ -80,6 +108,9 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 		}
 	} else if err != nil {
 		return err
+	}
+	if opts.warm {
+		return runAskWarm(cmd, ctx.projDir, ctx.cfg.ProjectID, dbPath)
 	}
 	synced := indexSyncedAt(dbPath, ctx.repoDir)
 	if !opts.asJSON {
@@ -141,4 +172,20 @@ func askFailureCause(err error) string {
 		}
 	}
 	return "unknown error"
+}
+
+// runAskWarm fills the vector cache at once (F-0533) with the options a plain
+// ask uses, so the model and the address come only from the owner's settings.
+// Ctrl-C cancels between batches: what was stored stays for the next run.
+func runAskWarm(cmd *cobra.Command, projDir, projectID, dbPath string) error {
+	opts := app.AskRetrieveOptions(projDir, projectID, cmd.ErrOrStderr())
+	switch {
+	case opts.Embed == nil:
+		return errWarmSemanticOff
+	case opts.Model == "":
+		return errWarmNoModel
+	}
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
+	defer stop()
+	return ask.Warm(ctx, dbPath, opts, cmd.OutOrStdout())
 }
