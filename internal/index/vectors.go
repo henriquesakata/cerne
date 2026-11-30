@@ -69,9 +69,58 @@ func unitTexts(dbPath string) (texts []string, err error) {
 
 // EnsureVectors embeds, into the cache at vecPath, the passages of the index at
 // dbPath that have no vector for model yet, in batches of at most 32 until the
-// budget runs out (0 = no limit); the budget never cancels a batch in flight. done is how many passages have a vector afterwards,
-// missing how many still lack one; a spent budget is not an error.
+// budget runs out (0 = no limit); the budget never cancels a batch in flight.
+// done is how many passages have a vector afterwards, missing how many still
+// lack one; a spent budget is not an error.
 func EnsureVectors(ctx context.Context, dbPath, vecPath, model string, embed EmbedFunc, budget time.Duration) (done, missing int, err error) {
+	if budget <= 0 {
+		return fillVectors(ctx, dbPath, vecPath, model, embed, embedBatch,
+			func(int, time.Duration, time.Duration) int { return embedBatch }, nil)
+	}
+	// The budget only decides whether to START a batch: one already sent is
+	// bounded by the embedder's own timeout, so a slow machine still stores
+	// something on every call. The first batch is one unit; each next one is
+	// sized to fit what is left at the speed of the last one.
+	return fillVectors(ctx, dbPath, vecPath, model, embed, 1, func(n int, took, elapsed time.Duration) int {
+		left := budget - elapsed
+		perUnit := took / time.Duration(n)
+		switch {
+		case left <= 0:
+			return 0 // spent: start nothing more
+		case perUnit <= 0:
+			return embedBatch
+		default:
+			return max(1, min(embedBatch, int(left/perUnit)))
+		}
+	}, nil)
+}
+
+// WarmVectors embeds every passage EnsureVectors would, in one pass with no
+// budget (F-0538): the first batch is one unit, to measure; each next one is
+// sized to last about target at the speed measured over the whole pass, at
+// most 32 units (target <= 0: always 32). progress, when set, is called after
+// every stored batch; an error it returns stops the pass and is returned.
+func WarmVectors(ctx context.Context, dbPath, vecPath, model string, embed EmbedFunc, target time.Duration, progress func(done, missing int) error) (done, missing int, err error) {
+	units, spent := 0, time.Duration(0)
+	return fillVectors(ctx, dbPath, vecPath, model, embed, 1, func(n int, took, _ time.Duration) int {
+		units, spent = units+n, spent+took
+		perUnit := spent / time.Duration(units)
+		if target <= 0 || perUnit <= 0 {
+			return embedBatch
+		}
+		return max(1, min(embedBatch, int(target/perUnit)))
+	}, progress)
+}
+
+// fillVectors is the loop of EnsureVectors and WarmVectors: it embeds the
+// passages without a vector for model, first in a batch of first units, then
+// in batches of next(size, took, elapsed) units — size and took of the batch
+// just stored, elapsed since the loop began; 0 stops. A cancelled ctx stops it
+// with no error: what was stored stays. done and missing count passages by the
+// vectors actually stored, so an embedder answering empty vectors makes no
+// progress.
+func fillVectors(ctx context.Context, dbPath, vecPath, model string, embed EmbedFunc, first int,
+	next func(n int, took, elapsed time.Duration) int, progress func(done, missing int) error) (done, missing int, err error) {
 	texts, err := unitTexts(dbPath)
 	if err != nil {
 		return 0, 0, err
@@ -99,29 +148,23 @@ func EnsureVectors(ctx context.Context, dbPath, vecPath, model string, embed Emb
 	}
 	rows.Close()
 
+	// Units sharing a text share a vector, so count by unit, not by key.
+	unitsOf := map[string]int{}
 	var todo []string
-	queued := map[string]bool{}
 	for _, s := range texts {
 		k := vectorKey(model, s)
-		if !have[k] && !queued[k] {
-			queued[k] = true
+		if have[k] {
+			continue
+		}
+		if unitsOf[k] == 0 {
 			todo = append(todo, s)
 		}
+		unitsOf[k]++
+		missing++
 	}
 	total := len(texts)
-	// The budget only decides whether to START a batch: one already sent is
-	// bounded by the embedder's own timeout, so a slow machine still stores
-	// something on every call. The first batch is one unit; each next one is
-	// sized to fit what is left at the speed seen so far.
 	start := time.Now()
-	size := 1
-	if budget <= 0 {
-		size = embedBatch
-	}
-	for len(todo) > 0 && ctx.Err() == nil {
-		if budget > 0 && size == 0 {
-			break
-		}
+	for size := first; len(todo) > 0 && size > 0 && ctx.Err() == nil; {
 		batch := todo[:min(size, len(todo))]
 		t0 := time.Now()
 		vecs, err := embed(ctx, batch)
@@ -129,40 +172,29 @@ func EnsureVectors(ctx context.Context, dbPath, vecPath, model string, embed Emb
 			if ctx.Err() != nil {
 				break // the caller gave up: progress, not failure
 			}
-			return 0, 0, err
+			return total - missing, missing, err
 		}
 		if len(vecs) != len(batch) {
-			return 0, 0, fmt.Errorf("embedder returned %d vectors for %d texts", len(vecs), len(batch))
+			return total - missing, missing, fmt.Errorf("embedder returned %d vectors for %d texts", len(vecs), len(batch))
 		}
 		if err := storeVectors(vdb, model, batch, vecs); err != nil {
-			return 0, 0, err
+			return total - missing, missing, err
 		}
-		todo = todo[len(batch):]
-		if budget > 0 {
-			perUnit := time.Since(t0).Seconds() / float64(len(batch))
-			left := (budget - time.Since(start)).Seconds()
-			switch {
-			case left <= 0:
-				size = 0 // spent: start nothing more
-			case perUnit <= 0:
-				size = embedBatch
-			default:
-				size = max(1, min(embedBatch, int(left/perUnit)))
+		took := time.Since(t0)
+		for i, s := range batch {
+			if len(vecs[i]) > 0 {
+				missing -= unitsOf[vectorKey(model, s)]
 			}
 		}
-	}
-	// Units sharing a text share a vector, so count by unit, not by key.
-	missingUnits := 0
-	left := map[string]bool{}
-	for _, s := range todo {
-		left[s] = true
-	}
-	for _, s := range texts {
-		if left[s] {
-			missingUnits++
+		todo = todo[len(batch):]
+		if progress != nil {
+			if err := progress(total-missing, missing); err != nil {
+				return total - missing, missing, err
+			}
 		}
+		size = next(len(batch), took, time.Since(start))
 	}
-	return total - missingUnits, missingUnits, nil
+	return total - missing, missing, nil
 }
 
 func storeVectors(db *sql.DB, model string, texts []string, vecs [][]float32) error {
