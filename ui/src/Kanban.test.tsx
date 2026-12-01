@@ -389,7 +389,7 @@ describe('Kanban — coluna Backlog recolhível (F-0342)', () => {
     render(<Kanban />)
     await waitFor(() => expect(backlog()).toBeInTheDocument())
     const empty = backlog()?.querySelector('.column-empty a[href="#/backlog"]')
-    expect(empty).toHaveTextContent('Nenhuma candidata — criar no Backlog')
+    expect(empty).toHaveTextContent('Nenhuma candidata — criar no Brainstorming')
     expect(backlog()?.querySelectorAll('a[href="#/backlog"]')).toHaveLength(1)
   })
 
@@ -402,7 +402,7 @@ describe('Kanban — coluna Backlog recolhível (F-0342)', () => {
     await waitFor(() => expect(backlogIds()).toHaveLength(0))
     expect(backlog()?.querySelector('.column-empty')).toHaveTextContent('Nenhuma candidata no filtro')
     expect(backlog()?.querySelector('.column-empty a')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Abrir no Backlog' })).toHaveAttribute('href', '#/backlog')
+    expect(screen.getByRole('link', { name: 'Abrir no Brainstorming' })).toHaveAttribute('href', '#/backlog')
   })
 
   // Critério 6: atalho para o Backlog; criação não vem para o Kanban.
@@ -410,7 +410,7 @@ describe('Kanban — coluna Backlog recolhível (F-0342)', () => {
     payload = withCandidates()
     render(<Kanban />)
     await waitFor(() => expect(backlogIds()).toHaveLength(2))
-    expect(screen.getByRole('link', { name: 'Abrir no Backlog' })).toHaveAttribute('href', '#/backlog')
+    expect(screen.getByRole('link', { name: 'Abrir no Brainstorming' })).toHaveAttribute('href', '#/backlog')
     expect(
       document.querySelector(
         'textarea, form, [contenteditable], input[type="text"], .ideas-panel, [class^="backlog-chat"]',

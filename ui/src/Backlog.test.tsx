@@ -643,7 +643,7 @@ describe('Backlog — coluna de histórico no painel do chat (F-0431)', () => {
 // B-0048: the candidates column collapses into a narrow strip, like the
 // kanban's Backlog column (F-0342), so the chat takes the width.
 describe('Backlog — coluna de candidatas recolhível (B-0048)', () => {
-  const toggle = () => screen.getByRole('button', { name: /^backlog$/i })
+  const toggle = () => screen.getByRole('button', { name: /^brainstorming$/i })
 
   it('recolhe e expande a coluna; recolhida, as candidatas saem do DOM e a página marca o layout', async () => {
     payload = state([feature('F-0001'), feature('F-0002')])
