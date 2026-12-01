@@ -92,7 +92,17 @@ func Scan(rootDir string, modules []string) ([]Candidate, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(cands, runbooks...), nil
+	cands = append(cands, runbooks...)
+	return appendSuperpowers(cands, root)
+}
+
+// appendSuperpowers adds the docs/superpowers/ candidates to cands.
+func appendSuperpowers(cands []Candidate, root string) ([]Candidate, error) {
+	sp, err := scanSuperpowers(root)
+	if err != nil {
+		return nil, err
+	}
+	return append(cands, sp...), nil
 }
 
 // scanCases maps every NNNN_name folder under <root>/<relCases> that has a
