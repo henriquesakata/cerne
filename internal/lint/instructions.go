@@ -34,7 +34,9 @@ const (
 )
 
 var (
-	instrLink   = regexp.MustCompile(`\]\(\s*<?([^)\s>]+)`)
+	instrLink   = regexp.MustCompile(`\]\(\s*(<[^>]*>|[^)\s]+)`)
+	instrCode   = regexp.MustCompile("`[^`]*`")
+	instrExt    = regexp.MustCompile(`(?i)\.(md|mdx|txt|rst|json|ya?ml|toml)$`)
 	instrImport = regexp.MustCompile(`^\s*@(\S+)`)
 	instrInline = regexp.MustCompile("`([^`\\s]*/[^`\\s]*\\.md)`")
 	instrScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
@@ -48,7 +50,7 @@ var instrPlaceholders = []string{"<", "{", "*", "...", "NNN", "X.Y"}
 func instrLocal(raw string) string {
 	raw, _, _ = strings.Cut(raw, "#")
 	raw = strings.TrimRight(raw, ".,;:)")
-	if raw == "" || instrScheme.MatchString(raw) || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "~") {
+	if raw == "" || instrScheme.MatchString(raw) || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "~") || strings.HasPrefix(raw, "$") || strings.HasPrefix(raw, "%") {
 		return ""
 	}
 	for _, p := range instrPlaceholders {
@@ -84,14 +86,26 @@ func instrCitations(text string) (out []instrCitation) {
 			continue
 		}
 		var raws []string
-		for _, m := range instrLink.FindAllStringSubmatch(line, -1) {
-			raws = append(raws, m[1])
+		prose := instrCode.ReplaceAllString(line, "") // inline code is prose about a link, not a link
+		for _, m := range instrLink.FindAllStringSubmatch(prose, -1) {
+			t := m[1]
+			if strings.HasPrefix(t, "<") {
+				t = strings.TrimSuffix(strings.TrimPrefix(t, "<"), ">")
+			}
+			if !strings.ContainsAny(t, " \t") {
+				raws = append(raws, t)
+			}
 		}
-		if m := instrImport.FindStringSubmatch(line); m != nil && strings.ContainsAny(m[1], "/.") {
-			raws = append(raws, m[1])
+		if m := instrImport.FindStringSubmatch(prose); m != nil {
+			t := strings.TrimRight(m[1], ".,;:)")
+			if instrExt.MatchString(t) || strings.HasPrefix(t, "./") || strings.HasPrefix(t, "../") {
+				raws = append(raws, t)
+			}
 		}
 		for _, m := range instrInline.FindAllStringSubmatch(line, -1) {
-			raws = append(raws, m[1])
+			if !strings.HasPrefix(m[1], "@") {
+				raws = append(raws, m[1])
+			}
 		}
 		seen := map[string]bool{}
 		for _, r := range raws {
@@ -103,6 +117,9 @@ func instrCitations(text string) (out []instrCitation) {
 	}
 	return out
 }
+
+// inProject reports whether a cleaned relative path stays inside the project.
+func inProject(p string) bool { return p != ".." && !strings.HasPrefix(p, "../") }
 
 // HasOwnContent reports whether the file has content of its own: not a
 // symlink, and, without cerne's managed block, more than 5 non-empty lines or
@@ -128,11 +145,20 @@ func InstructionFindings(files []InstructionFile, onDisk func(rel string) bool, 
 		dir := path.Dir(f.Path)
 		for _, c := range instrCitations(f.Text) {
 			a, b := path.Join(dir, c.Path), path.Clean(c.Path)
-			if onDisk(a) || onDisk(b) {
+			ina, inb := inProject(a), inProject(b)
+			if !ina && !inb {
+				continue // escapes the project: out of the lint, and out of the git batch
+			}
+			if ina && onDisk(a) || inb && onDisk(b) {
 				continue
 			}
 			misses = append(misses, miss{f, c, a, b})
-			cands = append(cands, a, b)
+			if ina {
+				cands = append(cands, a)
+			}
+			if inb {
+				cands = append(cands, b)
+			}
 		}
 	}
 	var ign map[string]bool
@@ -179,7 +205,7 @@ func instrOwnContent(f InstructionFile) bool {
 		}
 		lines++
 		for _, n := range instrNames {
-			pointer = pointer || strings.Contains(line, n)
+			pointer = pointer || n != path.Base(f.Path) && strings.Contains(line, n)
 		}
 	}
 	return lines > 5 || lines > 0 && !pointer
@@ -206,7 +232,7 @@ func laggingInstructions(files []InstructionFile) []Finding {
 		}
 		for _, o := range own {
 			if o.LastEdit.After(f.LastEdit) {
-				out = append(out, Finding{Rule: RuleInstructionFileLagging, File: f.Path,
+				out = append(out, Finding{Rule: RuleInstructionFileLagging, File: f.Path, Line: 1,
 					Detail: fmt.Sprintf("%s has not changed in %d commits (last edit %s) while %s changed on %s: turn it into a pointer (@%s) or review it",
 						f.Path, f.CommitsSince, f.LastEdit.Format("2006-01-02"), o.Path, o.LastEdit.Format("2006-01-02"), o.Path)})
 				break

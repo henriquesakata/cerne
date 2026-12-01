@@ -3,6 +3,7 @@ package harness
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -162,10 +163,35 @@ func ProjectPathOnDisk(projDir string) func(rel string) bool {
 // lint cannot know whether it would be generated). A git failure answers none.
 func ProjectPathsIgnored(projDir string) func(rels []string) map[string]bool {
 	return func(rels []string) map[string]bool {
-		out, _ := instrGitRun(projDir, strings.Join(rels, "\x00")+"\x00", "check-ignore", "--stdin", "-z")
 		ign := map[string]bool{}
-		for _, p := range strings.Split(string(out), "\x00") {
-			if p != "" {
+		var paths []string
+		for _, r := range rels {
+			if r != ".." && !strings.HasPrefix(r, "../") { // outside the repo: git aborts
+				paths = append(paths, r)
+			}
+		}
+		if len(paths) == 0 {
+			return ign
+		}
+		out, err := instrGitRun(projDir, strings.Join(paths, "\x00")+"\x00", "check-ignore", "--stdin", "-z")
+		var ee *exec.ExitError
+		if err == nil || errors.As(err, &ee) && ee.ExitCode() == 1 { // 1: none ignored
+			for _, p := range strings.Split(string(out), "\x00") {
+				if p != "" {
+					ign[p] = true
+				}
+			}
+			return ign
+		}
+		// The batch aborted (exit 128 on a path git cannot check, such as one
+		// under a symlinked folder), cutting the answer: ask path by path, and a
+		// path that fails on its own counts as ignored (fail-open).
+		if _, err := instrGit(projDir, "rev-parse", "--git-dir"); err != nil {
+			return ign // not a repository (or no git): nothing is ignored
+		}
+		for _, p := range paths {
+			_, err := instrGit(projDir, "check-ignore", "-q", "--", p)
+			if !errors.As(err, &ee) || ee.ExitCode() != 1 {
 				ign[p] = true
 			}
 		}

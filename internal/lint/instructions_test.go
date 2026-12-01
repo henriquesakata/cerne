@@ -10,6 +10,78 @@ func instrFindings(path, text string, exists func(string) bool) []Finding {
 	return InstructionFindings([]InstructionFile{{Path: path, Text: text}}, exists, nil)
 }
 
+// F-0539 crit. 3: a citation that escapes the project stays out of the lint
+// and out of the git batch, so it cannot abort the ignored paths after it.
+func TestInstructionEscapingPathStaysOutOfTheBatch(t *testing.T) {
+	var asked []string
+	ignored := func(rels []string) map[string]bool {
+		asked = append(asked, rels...)
+		return map[string]bool{".docs/CONTEXT.md": true}
+	}
+	text := "[a](../x.md)\n[b](.docs/CONTEXT.md)"
+	got := InstructionFindings([]InstructionFile{{Path: "CLAUDE.md", Text: text}}, func(string) bool { return false }, ignored)
+	if len(got) != 0 {
+		t.Errorf("findings = %+v", got)
+	}
+	for _, r := range asked {
+		if r == ".." || strings.HasPrefix(r, "../") {
+			t.Errorf("escaping path %q reached the git batch", r)
+		}
+	}
+	// From a subfolder, ../x.md still resolves inside the project.
+	got = InstructionFindings([]InstructionFile{{Path: "sub/CLAUDE.md", Text: "[a](../x.md)"}}, func(string) bool { return false }, nil)
+	if len(got) != 1 {
+		t.Errorf("sub/../x.md must be checked: %+v", got)
+	}
+}
+
+// F-0539 crit. 2: what sits inside an inline code span is prose about a link.
+func TestInstructionLinkInsideInlineCodeIsIgnored(t *testing.T) {
+	text := "Write links as `[text](docs/a.md)` and imports as `@docs/b.md`.\nBut `docs/c.md` is a real citation."
+	got := instrFindings("AGENTS.md", text, never)
+	if len(got) != 1 || got[0].Line != 2 || !strings.Contains(got[0].Detail, "docs/c.md") {
+		t.Errorf("findings = %+v", got)
+	}
+}
+
+// F-0539 crit. 2: a target with a space is skipped.
+func TestInstructionTargetWithSpaceIsSkipped(t *testing.T) {
+	if got := instrFindings("AGENTS.md", "[x](<my file.md>) [y](<other.md>)", never); len(got) != 1 || !strings.Contains(got[0].Detail, "other.md") {
+		t.Errorf("findings = %+v", got)
+	}
+}
+
+// F-0539 crit. 2, 3: @ counts as an import only for something that looks like a file.
+func TestInstructionImportMustLookLikeAFile(t *testing.T) {
+	text := strings.Join([]string{
+		"@types/node", "@foo.bar", "@someone.", "@docs/guide.md", "@./local.md", "@$HOME/x.md", "[v](%VAR%/x.md) [w]($ROOT/y.md)",
+	}, "\n")
+	got := instrFindings("AGENTS.md", text, never)
+	if len(got) != 2 || got[0].Line != 4 || got[1].Line != 5 {
+		t.Errorf("findings = %+v", got)
+	}
+}
+
+// F-0539 crit. 3: an unterminated fence skips the rest of the file (pins the behaviour).
+func TestInstructionUnterminatedFenceSkipsTheRest(t *testing.T) {
+	if got := instrFindings("AGENTS.md", "```\n[a](docs/a.md)\n[b](docs/b.md)", never); len(got) != 0 {
+		t.Errorf("findings = %+v", got)
+	}
+}
+
+// F-0539 crit. 4: a pointer must name a DIFFERENT instruction file; the lagging finding has a line.
+func TestInstructionOwnContentAndLine(t *testing.T) {
+	day := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	titled := "# CLAUDE.md\nuse tabs\nrun the tests\n"
+	got := InstructionFindings([]InstructionFile{
+		lagFile("CLAUDE.md", titled, 300, day),
+		lagFile("AGENTS.md", strings.Repeat("rule\n", 8), 0, day.Add(time.Hour)),
+	}, func(string) bool { return true }, nil)
+	if len(got) != 1 || got[0].Rule != RuleInstructionFileLagging || got[0].Line != 1 {
+		t.Errorf("findings = %+v", got)
+	}
+}
+
 // F-0539 crit. 3: git-ignored paths are asked in one batch, only the missing ones.
 func TestInstructionIgnoredPathsAreBatched(t *testing.T) {
 	calls := 0

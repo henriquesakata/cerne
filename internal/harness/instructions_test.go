@@ -39,7 +39,7 @@ func instrPaths(files []lint.InstructionFile) []string {
 	return p
 }
 
-// F-0539 crit. 1 and 4
+// F-0539 crit. 1, 4
 func TestProjectInstructionFilesInGit(t *testing.T) {
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q")
@@ -126,6 +126,29 @@ func TestProjectPathExists(t *testing.T) {
 	}
 	if len(ProjectPathsIgnored(t.TempDir())([]string{"gone.md"})) != 0 {
 		t.Error("outside git nothing is ignored")
+	}
+}
+
+// F-0539 crit. 3: a path git cannot check (under a symlinked folder) aborts the
+// batch with exit 128; the paths after it must still be answered, and the
+// uncheckable one counts as ignored (fail-open).
+func TestProjectPathsIgnoredSurvivesAnUncheckablePath(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	writeAt(t, dir, ".gitignore", ".docs/\n")
+	writeAt(t, dir, "real/x.md", "x\n")
+	if err := os.Symlink("real", filepath.Join(dir, "link")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	ign := ProjectPathsIgnored(dir)([]string{"link/x.md", ".docs/CONTEXT.md", "gone.md", "../out.md"})
+	if !ign[".docs/CONTEXT.md"] {
+		t.Errorf(".docs/CONTEXT.md lost after the failing path: %v", ign)
+	}
+	if !ign["link/x.md"] {
+		t.Errorf("an uncheckable path must count as ignored: %v", ign)
+	}
+	if ign["gone.md"] || ign["../out.md"] {
+		t.Errorf("unexpected ignored: %v", ign)
 	}
 }
 
