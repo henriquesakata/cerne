@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 )
 
@@ -332,6 +333,9 @@ func installMarkedGitHook(projDir, name, snippet, marker, fresh, body string) Re
 	case strings.Contains(string(existing), marker):
 		return Result{Asset: name, Status: StatusUnchanged}
 	default:
+		if why := appendRefusal(dst, string(existing)); why != "" {
+			return skipped(why + " — add to it by hand: " + snippet)
+		}
 		content := string(existing)
 		if !strings.HasSuffix(content, "\n") {
 			content += "\n"
@@ -342,6 +346,39 @@ func installMarkedGitHook(projDir, name, snippet, marker, fresh, body string) Re
 		}
 		return Result{Asset: name, Status: StatusUpdated}
 	}
+}
+
+// appendRefusal says why a block of sh must not go at the end of the foreign
+// hook at dst ("" when it may, F-0545 critic): a symlink would be replaced by
+// a copy, a hook git does not run (not executable) would start running, and
+// another interpreter's script (Overcommit's Ruby, Python) would break.
+func appendRefusal(dst, content string) string {
+	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return "existing hook is a symlink"
+	}
+	if fi, err := os.Stat(dst); err == nil && runtime.GOOS != "windows" && fi.Mode()&0o111 == 0 {
+		return "existing hook is not executable"
+	}
+	first, _, _ := strings.Cut(content, "\n")
+	f := strings.Fields(strings.TrimPrefix(first, "#!"))
+	if !strings.HasPrefix(first, "#!") || len(f) == 0 {
+		return "" // no interpreter named: git runs it with sh
+	}
+	prog := filepath.Base(f[0])
+	if prog == "env" {
+		prog = ""
+		for _, a := range f[1:] {
+			if !strings.HasPrefix(a, "-") {
+				prog = filepath.Base(a)
+				break
+			}
+		}
+	}
+	switch prog {
+	case "sh", "bash", "dash", "ksh", "zsh", "ash":
+		return ""
+	}
+	return "existing hook is not a shell script (" + prog + ")"
 }
 
 // syncHookNames are the git hook slots that sync the optional skills with

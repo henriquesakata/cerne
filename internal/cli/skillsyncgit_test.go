@@ -217,3 +217,55 @@ func TestSyncGitHookFailOpen(t *testing.T) { // F-0545 crit. 3
 		}
 	})
 }
+
+// With hooks.auto_refresh off the hooks would change nothing, so the pull
+// does not write them (the explicit cerne hook install still does).
+func TestPullSkipsSyncGitHooksWithAutoRefreshOff(t *testing.T) { // F-0545 crit. 5
+	projDir, _, _ := setupGitProject(t)
+	if err := project.SetSettingValue(projDir, "hooks.auto_refresh", project.ScopeProject, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(projDir, ".git", "hooks", "post-merge")); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, err := execCerneSplit(t, "pull", "--dir", projDir); err != nil || strings.Contains(stderr, "git hooks") {
+		t.Fatalf("pull: %v\n%s", err, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(projDir, ".git", "hooks", "post-merge")); !os.IsNotExist(err) {
+		t.Fatalf("pull wrote post-merge with hooks.auto_refresh off (stat %v)", err)
+	}
+}
+
+// The block appended to a foreign hook runs after it under real git, and the
+// checkout keeps the foreign hook's exit status.
+func TestSyncBlockRunsAfterForeignHook(t *testing.T) { // F-0545 crit. 1, F-0545 crit. 2
+	cerneOnPath(t)
+	dir := t.TempDir()
+	initGitRepo(t, dir, "main")
+	if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/tmp/b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.SetSuperpowersSkills(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "--no-verify", "-m", "init")
+	ran := filepath.Join(t.TempDir(), "foreign-ran")
+	foreign := "#!/bin/sh\ntouch '" + ran + "'\nfalse\n"
+	if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", "post-checkout"), []byte(foreign), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range hooks.InstallSyncGitHooks(dir) {
+		if r.Asset == "post-checkout" && r.Status != hooks.StatusUpdated {
+			t.Fatalf("post-checkout: %+v, want updated", r)
+		}
+	}
+	stderr, err := gitEnv(t, dir, os.Environ(), "checkout", "-q", "-b", "x")
+	if err == nil {
+		t.Fatalf("git checkout exit 0: the foreign hook's failing status was lost\n%s", stderr)
+	}
+	if _, serr := os.Stat(ran); serr != nil {
+		t.Fatalf("the foreign hook did not run: %v", serr)
+	}
+	assertSuperpowersSkills(t, dir, true, "git checkout through a foreign post-checkout")
+}

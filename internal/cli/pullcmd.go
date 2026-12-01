@@ -171,10 +171,13 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 	// F-0545: nor does .git/hooks, so the pull heals the hooks that sync the
 	// Superpowers skills at git pull/checkout. A skip (core.hooksPath, not a
 	// repo, a protected .git) stays silent: it would repeat on every pull.
+	// With hooks.auto_refresh off the hooks would change nothing: not written.
 	var installed []string
-	for _, r := range hooks.InstallSyncGitHooks(ctx.projDir) {
-		if r.Status == hooks.StatusCreated || r.Status == hooks.StatusUpdated {
-			installed = append(installed, r.Asset)
+	if project.AutoRefresh(ctx.projDir) {
+		for _, r := range hooks.InstallSyncGitHooks(ctx.projDir) {
+			if r.Status == hooks.StatusCreated || r.Status == hooks.StatusUpdated {
+				installed = append(installed, r.Asset)
+			}
 		}
 	}
 	if len(installed) > 0 {

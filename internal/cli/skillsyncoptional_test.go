@@ -62,6 +62,18 @@ func TestSkillSyncOptionalNoChangeWritesNothing(t *testing.T) { // F-0545 crit. 
 	if info, err := os.Stat(skill); err != nil || !info.ModTime().Equal(old) {
 		t.Fatalf("second sync rewrote %s (mtime %v, want %v, err %v)", skill, info.ModTime(), old, err)
 	}
+	// Off with the folders already gone: what every checkout of such a
+	// project runs. Nothing printed, nothing created.
+	if err := project.SetSuperpowersSkills(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	syncOptional(t, dir)
+	if o, e := syncOptional(t, dir); o != "" || e != "" {
+		t.Fatalf("sync with the choice off and no folders printed:\nstdout: %q\nstderr: %q", o, e)
+	}
+	if _, err := os.Stat(filepath.Dir(skill)); !os.IsNotExist(err) {
+		t.Fatalf("choice off: %s still there (stat %v)", filepath.Dir(skill), err)
+	}
 }
 
 func TestSkillSyncOptionalLeavesCanonicalSkills(t *testing.T) { // F-0545 crit. 7
