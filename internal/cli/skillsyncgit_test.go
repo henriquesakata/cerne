@@ -112,6 +112,32 @@ func TestGitPullAndCheckoutSyncSuperpowersSkills(t *testing.T) { // F-0545 crit.
 	assertSuperpowersSkills(t, c2, true, "git pull --rebase replaying a commit that turns it on")
 }
 
+// .git/hooks never travels in a clone: the pull, the routine sync point,
+// installs the sync hooks the way it re-registers the merge driver.
+func TestPullInstallsSyncGitHooks(t *testing.T) { // F-0545 crit. 2
+	projDir, _, _ := setupGitProject(t)
+	for _, slot := range []string{"post-merge", "post-checkout", "post-rewrite"} {
+		if err := os.Remove(filepath.Join(projDir, ".git", "hooks", slot)); err != nil {
+			t.Fatalf("init did not install %s: %v", slot, err)
+		}
+	}
+	_, stderr, err := execCerneSplit(t, "pull", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("pull: %v\n%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "cerne: installed the git hooks post-merge, post-checkout, post-rewrite") {
+		t.Fatalf("pull does not say it installed the hooks:\n%s", stderr)
+	}
+	for _, slot := range []string{"post-merge", "post-checkout", "post-rewrite"} {
+		if b, err := os.ReadFile(filepath.Join(projDir, ".git", "hooks", slot)); err != nil || !strings.Contains(string(b), "cerne skill sync-optional") {
+			t.Fatalf("%s after pull: %v\n%s", slot, err, b)
+		}
+	}
+	if _, stderr, err = execCerneSplit(t, "pull", "--dir", projDir); err != nil || strings.Contains(stderr, "git hooks") {
+		t.Fatalf("second pull: %v\n%s", err, stderr)
+	}
+}
+
 // gitEnv runs git in dir with env as its whole environment.
 func gitEnv(t *testing.T, dir string, env []string, args ...string) (stderr string, err error) {
 	t.Helper()
