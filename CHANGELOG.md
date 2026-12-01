@@ -9,34 +9,19 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
-### Changed
+### Added
 
-- The Backlog tab of `cerne ui` is now called Brainstorming, in both
-  languages, along with the texts that point to it. The kanban column of
-  candidates keeps the name Backlog, and the `#/backlog` route is unchanged.
-  ([#272](https://github.com/henriquesakata/cerne/pull/272))
+- Arch Linux: the `cerne-bin` package on the AUR, with the release binary
+  checked against `SHA256SUMS`, updated by each stable release. `cerne update`
+  leaves a binary in `/usr/bin` to the system package manager and prints
+  `yay -Syu cerne-bin`. The publishing job is in place but stays off until
+  the AUR reopens account registration.
+  ([#201](https://github.com/henriquesakata/cerne/pull/201))
+
+## [0.17.1] - 2026-12-01
 
 ### Added
 
-- `cerne hook install` and `cerne pull` write three git hooks, `post-merge`,
-  `post-checkout` and `post-rewrite`, that sync `cerne-brainstorming` and
-  `cerne-writing-plans` with the committed `skills.superpowers` while
-  `git pull`, `git pull --rebase` or `git checkout` runs, so on another clone
-  the first agent session after the pull already lists the right skills. They
-  touch only those two folders, follow `hooks.auto_refresh`, never fail git,
-  and append below a marker to a hook already in the slot. Under
-  `core.hooksPath` cerne writes nothing and prints the line to add,
-  `cerne skill sync-optional`.
-  ([#276](https://github.com/henriquesakata/cerne/pull/276))
-- The `skills.superpowers` setting turns the optional `cerne-brainstorming`
-  and `cerne-writing-plans` skills on and off from the Settings screen of
-  `cerne ui` (Integrations) or `cerne settings`, off by default. Turning it on
-  installs both skills; turning it off deletes their folders only, and the
-  next skill renewal on another clone deletes them there too. A folder that
-  cannot be deleted keeps the choice on and is named in the refusal. With
-  the automatic refresh on, the session start syncs both skills with the
-  committed choice.
-  ([#275](https://github.com/henriquesakata/cerne/pull/275))
 - `cerne import` brings in a project's `docs/superpowers/`: the spec and plan
   of the same topic become one feature, with its state read from the plan's
   checkboxes (no plan: `candidate`; all checked: `implemented`; some:
@@ -44,23 +29,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   versions of a topic and other files are counted in the summary and left
   out. No model involved.
   ([#270](https://github.com/henriquesakata/cerne/pull/270))
-- `cerne lint` and `cerne next` now read the project's instruction files
-  (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`):
-  `instruction-broken-path` names a cited local path that does not exist, and
-  `instruction-file-lagging` names a secondary instruction file with its own
-  content that fell 200 commits or more behind another one. Both are advisory.
-  ([#268](https://github.com/henriquesakata/cerne/pull/268))
 - A project that uses the Superpowers plugin: the work-gate hook denies a
   new spec or plan file under `docs/superpowers/specs/` or
   `docs/superpowers/plans/` and points the agent to `cerne feature new`,
   `cerne idea new` or the feature's `plan.md`. Existing files stay editable.
   ([#267](https://github.com/henriquesakata/cerne/pull/267))
-- Arch Linux: the `cerne-bin` package on the AUR, with the release binary
-  checked against `SHA256SUMS`, updated by each stable release. `cerne update`
-  leaves a binary in `/usr/bin` to the system package manager and prints
-  `yay -Syu cerne-bin`. The publishing job is in place but stays off until
-  the AUR reopens account registration.
-  ([#201](https://github.com/henriquesakata/cerne/pull/201))
 - `cerne skill install --superpowers` installs two optional skills,
   `cerne-brainstorming` and `cerne-writing-plans`. They are adapted from
   obra/superpowers v7.0.2 (MIT, with the `LICENSE` in each folder). In a cerne
@@ -74,6 +47,38 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   both skills only in that project. `--superpowers=false` deletes both
   skills and the choice.
   ([#271](https://github.com/henriquesakata/cerne/pull/271))
+- The `skills.superpowers` setting turns the optional `cerne-brainstorming`
+  and `cerne-writing-plans` skills on and off from the Settings screen of
+  `cerne ui` (Integrations) or `cerne settings`, off by default. Turning it on
+  installs both skills; turning it off deletes their folders only, and the
+  next skill renewal on another clone deletes them there too. A folder that
+  cannot be deleted keeps the choice on and is named in the refusal. With
+  the automatic refresh on, the session start syncs both skills with the
+  committed choice.
+  ([#275](https://github.com/henriquesakata/cerne/pull/275))
+- `cerne hook install` and `cerne pull` write three git hooks, `post-merge`,
+  `post-checkout` and `post-rewrite`, that sync `cerne-brainstorming` and
+  `cerne-writing-plans` with the committed `skills.superpowers` while
+  `git pull`, `git pull --rebase` or `git checkout` runs, so on another clone
+  the first agent session after the pull already lists the right skills. They
+  touch only those two folders, follow `hooks.auto_refresh`, never fail git,
+  and append below a marker to a hook already in the slot. Under
+  `core.hooksPath` cerne writes nothing and prints the line to add,
+  `cerne skill sync-optional`.
+  ([#276](https://github.com/henriquesakata/cerne/pull/276))
+- `cerne lint` and `cerne next` now read the project's instruction files
+  (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`):
+  `instruction-broken-path` names a cited local path that does not exist, and
+  `instruction-file-lagging` names a secondary instruction file with its own
+  content that fell 200 commits or more behind another one. Both are advisory.
+  ([#268](https://github.com/henriquesakata/cerne/pull/268))
+
+### Changed
+
+- The Backlog tab of `cerne ui` is now called Brainstorming, in both
+  languages, along with the texts that point to it. The kanban column of
+  candidates keeps the name Backlog, and the `#/backlog` route is unchanged.
+  ([#272](https://github.com/henriquesakata/cerne/pull/272))
 
 ### Fixed
 
@@ -82,6 +87,29 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `[spec]: ../specs/….md` definition anywhere in the file) with that spec,
   instead of making the plan a feature of its own.
   ([#274](https://github.com/henriquesakata/cerne/pull/274))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.17.1` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.17.1`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start when nobody edited it; if you did, run `cerne skill install`.
+- **Three new git hooks.** The next `cerne pull` or `cerne hook install` adds
+  `post-merge`, `post-checkout` and `post-rewrite` to `.git/hooks`. A hook
+  you already have in one of those slots is kept, with cerne's lines added
+  below a marker. With `core.hooksPath` set, add the line cerne prints.
+- **Projects that use Superpowers.** An agent can no longer create a new
+  spec or plan under `docs/superpowers/specs/` or `docs/superpowers/plans/`;
+  it is sent to `cerne feature new` instead. Bring the existing ones in with
+  `cerne import`, and turn on `skills.superpowers` for the adapted skills.
+- **The Backlog tab is now Brainstorming.** Links to `#/backlog` still work.
+
+**Full changelog:** [v0.17.0...v0.17.1](https://github.com/henriquesakata/cerne/compare/v0.17.0...v0.17.1)
 
 ## [0.17.0] - 2026-11-30
 
@@ -1576,7 +1604,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/henriquesakata/cerne/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/henriquesakata/cerne/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/henriquesakata/cerne/compare/v0.15.2...v0.16.0
 [0.15.2]: https://github.com/henriquesakata/cerne/compare/v0.15.1...v0.15.2
