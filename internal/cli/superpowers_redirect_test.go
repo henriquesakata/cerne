@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -17,6 +18,18 @@ func TestSuperpowersRedirect(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp := func(rel string) string { return filepath.Join(proj, filepath.FromSlash(rel)) }
+	locked := filepath.Join(proj, "docs", "superpowers", "specs", "locked")
+	lockedOK := false
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		if err := os.MkdirAll(locked, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+		lockedOK = true
+	}
 	cases := []struct {
 		name  string
 		paths []string
@@ -36,6 +49,15 @@ func TestSuperpowersRedirect(t *testing.T) {
 		{"other superpowers folder", []string{sp("docs/superpowers/reports/x.md")}, nil},
 		// F-0540 crit. 3
 		{"outside the project", []string{filepath.Join(t.TempDir(), "docs", "superpowers", "specs", "x.md")}, nil},
+		// F-0540 crit. 2: case-insensitive disks
+		{"mixed-case spec", []string{sp("Docs/Superpowers/Specs/x.md")}, []string{"cerne feature new"}},
+	}
+	if lockedOK { // any stat error but "not exist" fails open (N-0021)
+		cases = append(cases, struct {
+			name  string
+			paths []string
+			want  []string
+		}{"unreadable parent", []string{filepath.Join(locked, "x.md")}, nil})
 	}
 	for _, c := range cases {
 		got := superpowersRedirect(proj, c.paths)

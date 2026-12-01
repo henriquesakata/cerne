@@ -73,6 +73,9 @@ func TestHookWorkGateSuperpowersPasses(t *testing.T) {
 		// F-0540 crit. 4
 		"path only in content (crit. 4)": hookJSON(t, "s", projDir, "Write",
 			map[string]any{"file_path": filepath.Join(projDir, "notes.md"), "content": "see " + newSpec}, nil),
+		// F-0540 crit. 4
+		"apply_patch body line that quotes a header (crit. 4)": copilotPayload("s", projDir, "PreToolUse", "apply_patch",
+			`{"command":`+jsonString("*** Begin Patch\n*** Add File: notes.md\n+*** Add File: docs/superpowers/specs/x.md\n*** End Patch\n")+`}`, ""),
 		"broken payload (crit. 5)": "garbage{",
 		"no .cernerc (crit. 5)": hookJSON(t, "s", bare, "Write",
 			map[string]any{"file_path": filepath.Join(bare, "docs", "superpowers", "specs", "x.md")}, nil),
