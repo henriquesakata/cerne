@@ -104,22 +104,48 @@ func instrCitations(text string) (out []instrCitation) {
 	return out
 }
 
-// InstructionFindings applies both instruction rules. exists answers whether
-// a project-relative path is present (on disk, or ignored by git).
-func InstructionFindings(files []InstructionFile, exists func(rel string) bool) []Finding {
-	var out []Finding
+// HasOwnContent reports whether the file has content of its own: not a
+// symlink, and, without cerne's managed block, more than 5 non-empty lines or
+// no mention of another instruction file (a pointer such as "@AGENTS.md").
+func (f InstructionFile) HasOwnContent() bool { return instrOwnContent(f) }
+
+// InstructionFindings applies both instruction rules. onDisk answers whether a
+// project-relative path exists; ignored is asked once, for every cited path
+// that is missing, and answers which of them git ignores (a generated file
+// such as .docs/CONTEXT.md is valid). A nil ignored means none.
+func InstructionFindings(files []InstructionFile, onDisk func(rel string) bool, ignored func(rels []string) map[string]bool) []Finding {
+	type miss struct {
+		f    InstructionFile
+		c    instrCitation
+		a, b string
+	}
+	var misses []miss
+	var cands []string
 	for _, f := range files {
 		if f.Symlink {
 			continue
 		}
 		dir := path.Dir(f.Path)
 		for _, c := range instrCitations(f.Text) {
-			if exists(path.Join(dir, c.Path)) || exists(path.Clean(c.Path)) {
+			a, b := path.Join(dir, c.Path), path.Clean(c.Path)
+			if onDisk(a) || onDisk(b) {
 				continue
 			}
-			out = append(out, Finding{Rule: RuleInstructionBrokenPath, File: f.Path, Line: c.Line,
-				Detail: fmt.Sprintf("%s cites %s, which does not exist: fix the path or remove the line", f.Path, c.Path)})
+			misses = append(misses, miss{f, c, a, b})
+			cands = append(cands, a, b)
 		}
+	}
+	var ign map[string]bool
+	if len(cands) > 0 && ignored != nil {
+		ign = ignored(cands)
+	}
+	var out []Finding
+	for _, m := range misses {
+		if ign[m.a] || ign[m.b] {
+			continue
+		}
+		out = append(out, Finding{Rule: RuleInstructionBrokenPath, File: m.f.Path, Line: m.c.Line,
+			Detail: fmt.Sprintf("%s cites %s, which does not exist: fix the path or remove the line", m.f.Path, m.c.Path)})
 	}
 	return append(out, laggingInstructions(files)...)
 }

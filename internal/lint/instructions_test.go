@@ -7,7 +7,26 @@ import (
 )
 
 func instrFindings(path, text string, exists func(string) bool) []Finding {
-	return InstructionFindings([]InstructionFile{{Path: path, Text: text}}, exists)
+	return InstructionFindings([]InstructionFile{{Path: path, Text: text}}, exists, nil)
+}
+
+// F-0539 crit. 3: git-ignored paths are asked in one batch, only the missing ones.
+func TestInstructionIgnoredPathsAreBatched(t *testing.T) {
+	calls := 0
+	ignored := func(rels []string) map[string]bool {
+		calls++
+		return map[string]bool{".docs/CONTEXT.md": true}
+	}
+	text := "[a](.docs/CONTEXT.md) [b](here.md) [c](gone.md) [d](gone2.md)"
+	got := InstructionFindings([]InstructionFile{{Path: "CLAUDE.md", Text: text}}, func(r string) bool { return r == "here.md" }, ignored)
+	if calls != 1 || len(got) != 2 {
+		t.Errorf("calls = %d, findings = %+v", calls, got)
+	}
+	calls = 0
+	InstructionFindings([]InstructionFile{{Path: "CLAUDE.md", Text: "[b](here.md)"}}, func(string) bool { return true }, ignored)
+	if calls != 0 {
+		t.Errorf("nothing is missing, yet ignored was asked %d times", calls)
+	}
 }
 
 func never(string) bool { return false }
@@ -100,7 +119,7 @@ func TestInstructionFileLagging(t *testing.T) {
 	}
 	for _, c := range cases {
 		var got []string
-		for _, f := range InstructionFindings(c.files, func(string) bool { return true }) {
+		for _, f := range InstructionFindings(c.files, func(string) bool { return true }, nil) {
 			if f.Rule == RuleInstructionFileLagging {
 				got = append(got, f.File)
 				if c.want != "" && c.name == "stale own content with a newer sibling" && !strings.Contains(f.Detail, "250") {

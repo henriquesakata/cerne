@@ -65,7 +65,7 @@ func instructionFindings(projDir string) ([]lint.Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	return lint.InstructionFindings(files, harness.ProjectPathExists(projDir)), nil
+	return lint.InstructionFindings(files, harness.ProjectPathOnDisk(projDir), harness.ProjectPathsIgnored(projDir)), nil
 }
 
 type basePass struct {

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -42,11 +43,11 @@ func instrPaths(files []lint.InstructionFile) []string {
 func TestProjectInstructionFilesInGit(t *testing.T) {
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q")
-	for _, rel := range []string{"AGENTS.md", "docs/x/CLAUDE.md", "testdata/AGENTS.md", "vendor/a/CLAUDE.md", "node_modules/p/GEMINI.md", "fixtures/CLAUDE.md", ".github/copilot-instructions.md", "README.md"} {
-		writeAt(t, dir, rel, "text of "+rel+"\n")
+	for _, rel := range []string{"AGENTS.md", "CLAUDE.md", "docs/x/CLAUDE.md", "testdata/AGENTS.md", "vendor/a/CLAUDE.md", "node_modules/p/GEMINI.md", "fixtures/CLAUDE.md", ".github/copilot-instructions.md", "README.md"} {
+		writeAt(t, dir, rel, "rules of "+rel+"\n"+strings.Repeat("rule\n", 7))
 	}
 	writeAt(t, dir, "GEMINI.md", "untracked\n")
-	gitIn(t, dir, "add", "AGENTS.md", "docs", "testdata", "vendor", "node_modules", "fixtures", ".github", "README.md")
+	gitIn(t, dir, "add", "AGENTS.md", "CLAUDE.md", "docs", "testdata", "vendor", "node_modules", "fixtures", ".github", "README.md")
 	gitIn(t, dir, "commit", "-q", "-m", "first")
 	for i := 0; i < 6; i++ {
 		gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
@@ -56,12 +57,12 @@ func TestProjectInstructionFilesInGit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{".github/copilot-instructions.md", "AGENTS.md", "docs/x/CLAUDE.md"}
+	want := []string{".github/copilot-instructions.md", "AGENTS.md", "CLAUDE.md", "docs/x/CLAUDE.md"}
 	if got := instrPaths(files); !slices.Equal(got, want) {
 		t.Fatalf("files = %v, want %v", got, want)
 	}
 	for _, f := range files {
-		if f.Path == "AGENTS.md" && (!f.HasHistory || f.CommitsSince != 6 || f.LastEdit.IsZero() || f.Text != "text of AGENTS.md\n") {
+		if f.Path == "AGENTS.md" && (!f.HasHistory || f.CommitsSince != 6 || f.LastEdit.IsZero() || !strings.HasPrefix(f.Text, "rules of AGENTS.md")) {
 			t.Errorf("AGENTS.md = %+v", f)
 		}
 	}
@@ -114,13 +115,51 @@ func TestProjectPathExists(t *testing.T) {
 	gitIn(t, dir, "init", "-q")
 	writeAt(t, dir, ".gitignore", ".docs/\nCLAUDE.local.md\n")
 	writeAt(t, dir, "real.md", "x\n")
-	exists := ProjectPathExists(dir)
-	for rel, want := range map[string]bool{"real.md": true, ".docs/CONTEXT.md": true, "CLAUDE.local.md": true, "gone.md": false} {
-		if got := exists(rel); got != want {
-			t.Errorf("exists(%q) = %v, want %v", rel, got, want)
+	if !ProjectPathOnDisk(dir)("real.md") || ProjectPathOnDisk(dir)("gone.md") {
+		t.Error("ProjectPathOnDisk is wrong")
+	}
+	ign := ProjectPathsIgnored(dir)([]string{"real.md", ".docs/CONTEXT.md", "CLAUDE.local.md", "gone.md"})
+	for rel, want := range map[string]bool{"real.md": false, ".docs/CONTEXT.md": true, "CLAUDE.local.md": true, "gone.md": false} {
+		if ign[rel] != want {
+			t.Errorf("ignored(%q) = %v, want %v", rel, ign[rel], want)
 		}
 	}
-	if ProjectPathExists(t.TempDir())("gone.md") {
-		t.Error("a missing path outside git must not exist")
+	if len(ProjectPathsIgnored(t.TempDir())([]string{"gone.md"})) != 0 {
+		t.Error("outside git nothing is ignored")
+	}
+}
+
+// F-0539 crit. 4: the history calls run only with two root files that have
+// content of their own (no wall-clock assertion: the calls are counted).
+func TestProjectInstructionFilesHistoryOnlyWithTwoRootFiles(t *testing.T) {
+	own := "one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+	count := func(dir string) (history int) {
+		orig := instrGitRun
+		defer func() { instrGitRun = orig }()
+		instrGitRun = func(d, stdin string, args ...string) ([]byte, error) {
+			if args[0] == "log" || args[0] == "rev-list" {
+				history++
+			}
+			return orig(d, stdin, args...)
+		}
+		if _, err := ProjectInstructionFiles(dir); err != nil {
+			t.Fatal(err)
+		}
+		return history
+	}
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	writeAt(t, dir, "AGENTS.md", own)
+	writeAt(t, dir, "CLAUDE.md", "@AGENTS.md\n") // a pointer: no content of its own
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "commit", "-q", "-m", "first")
+	if n := count(dir); n != 0 {
+		t.Errorf("one root file with content: %d history calls, want 0", n)
+	}
+	writeAt(t, dir, "GEMINI.md", own)
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "commit", "-q", "-m", "second")
+	if n := count(dir); n != 4 { // log + rev-list for each of the two
+		t.Errorf("two root files with content: %d history calls, want 4", n)
 	}
 }

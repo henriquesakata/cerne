@@ -38,10 +38,19 @@ func instrSkipped(rel string) bool {
 	return false
 }
 
-func instrGit(projDir string, args ...string) ([]byte, error) {
+// instrGitRun runs git in projDir; a var so a test can count the calls.
+var instrGitRun = func(projDir, stdin string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), instrGitBudget)
 	defer cancel()
-	return exec.CommandContext(ctx, "git", append([]string{"-C", projDir}, args...)...).Output()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", projDir}, args...)...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	return cmd.Output()
+}
+
+func instrGit(projDir string, args ...string) ([]byte, error) {
+	return instrGitRun(projDir, "", args...)
 }
 
 // ProjectInstructionFiles reads the project's agent instruction files
@@ -97,10 +106,22 @@ func ProjectInstructionFiles(projDir string) ([]lint.InstructionFile, error) {
 			}
 			f.Text = string(b)
 		}
-		if inGit && (!strings.Contains(rel, "/") || rel == ".github/copilot-instructions.md") {
-			instrHistory(projDir, &f)
-		}
 		out = append(out, f)
+	}
+	// The history only feeds the lagging rule, which needs two root files with
+	// content of their own: with fewer, no git history call runs (latency).
+	if inGit {
+		var roots []int
+		for i, f := range out {
+			if (!strings.Contains(f.Path, "/") || f.Path == ".github/copilot-instructions.md") && f.HasOwnContent() {
+				roots = append(roots, i)
+			}
+		}
+		if len(roots) >= 2 {
+			for _, i := range roots {
+				instrHistory(projDir, &out[i])
+			}
+		}
 	}
 	return out, nil
 }
@@ -128,16 +149,26 @@ func instrHistory(projDir string, f *lint.InstructionFile) {
 	f.LastEdit, f.CommitsSince, f.HasHistory = time.Unix(secs, 0), n, true
 }
 
-// ProjectPathExists answers whether a project-relative path is present: on
-// disk, or absent but ignored by git (a generated file such as .docs/CONTEXT.md
-// is valid, the lint cannot know whether it would be generated). A git failure
-// leaves only the disk.
-func ProjectPathExists(projDir string) func(rel string) bool {
+// ProjectPathOnDisk answers whether a project-relative path exists on disk.
+func ProjectPathOnDisk(projDir string) func(rel string) bool {
 	return func(rel string) bool {
-		if _, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel))); err == nil {
-			return true
-		}
-		_, err := instrGit(projDir, "check-ignore", "-q", "--", rel)
+		_, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel)))
 		return err == nil
+	}
+}
+
+// ProjectPathsIgnored answers, in one git call, which of the project-relative
+// paths git ignores (a generated file such as .docs/CONTEXT.md is valid: the
+// lint cannot know whether it would be generated). A git failure answers none.
+func ProjectPathsIgnored(projDir string) func(rels []string) map[string]bool {
+	return func(rels []string) map[string]bool {
+		out, _ := instrGitRun(projDir, strings.Join(rels, "\x00")+"\x00", "check-ignore", "--stdin", "-z")
+		ign := map[string]bool{}
+		for _, p := range strings.Split(string(out), "\x00") {
+			if p != "" {
+				ign[p] = true
+			}
+		}
+		return ign
 	}
 }
