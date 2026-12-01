@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 )
 
@@ -24,16 +25,22 @@ func newSkillCmd() *cobra.Command {
 func newSkillInstallCmd() *cobra.Command {
 	var dir string
 	var providers []string
+	var superpowers bool
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Install/update the canonical cerne skills under .claude/skills/ and the detected agents' folders",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSkillInstall(cmd, dir, providers)
+			var choice *bool // nil: the flag was not given, the choice stays as it is
+			if cmd.Flags().Changed("superpowers") {
+				choice = &superpowers
+			}
+			return runSkillInstall(cmd, dir, providers, choice)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	cmd.Flags().StringSliceVar(&providers, "provider", nil, "agents to install for (claude|cursor|codex|gemini|copilot); default: claude plus any auto-detected by config dir. Without claude, nothing is written under .claude/ (F-0527)")
+	cmd.Flags().BoolVar(&superpowers, "superpowers", false, "also install cerne-brainstorming and cerne-writing-plans (adapted from obra/superpowers, MIT) and record the choice in .cernerc, so every renewal keeps them; --superpowers=false deletes both and the choice (F-0542)")
 	return cmd
 }
 
@@ -80,13 +87,28 @@ var skillStatusLabel = map[skills.Status]string{
 	skills.StatusUnchanged: "up to date",
 }
 
-func runSkillInstall(cmd *cobra.Command, dir string, providerNames []string) error {
+func runSkillInstall(cmd *cobra.Command, dir string, providerNames []string, superpowers *bool) error {
 	if dir == "" {
 		wd, err := os.Getwd()
 		if err != nil {
 			return err
 		}
 		dir = wd
+	}
+	// F-0542: the choice is written before the install reads it. Opting out
+	// deletes the folders first and drops the choice only once all are gone,
+	// so a folder left behind is still renewed, never orphaned.
+	if superpowers != nil {
+		if !*superpowers {
+			removed, err := skills.RemoveOptional(dir)
+			printSkillResults(cmd.OutOrStdout(), removed)
+			if err != nil {
+				return err
+			}
+		}
+		if err := project.SetSuperpowersSkills(dir, *superpowers); err != nil {
+			return err
+		}
 	}
 	det := hooks.DetectProviders(dir)
 	install := skills.Install

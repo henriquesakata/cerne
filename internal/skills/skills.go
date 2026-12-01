@@ -7,14 +7,17 @@ import (
 	"bytes"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
-//go:embed cerne-authoring/SKILL.md cerne-authoring/reference/*.md cerne-self-learning/SKILL.md
+//go:embed cerne-authoring/SKILL.md cerne-authoring/reference/*.md cerne-self-learning/SKILL.md superpowers
 var files embed.FS
 
 // Skill is one embedded skill: Name is its directory, RelPath its location
@@ -34,12 +37,50 @@ type Reference struct {
 	Content string
 }
 
+// ErrOptionalLeft: an opt-out could not delete every optional skill folder;
+// the choice stays recorded so nothing is left unrenewed (F-0542).
+var ErrOptionalLeft = errors.New("optional skill folder left in place")
+
+// optionalNames are the skills a project installs only by choice (F-0542).
+var optionalNames = []string{"cerne-brainstorming", "cerne-writing-plans"}
+
 // All returns every canonical skill cerne ships.
 func All() []Skill {
 	return []Skill{
 		{Name: "cerne-authoring", RelPath: "cerne-authoring/SKILL.md", Content: mustRead("cerne-authoring/SKILL.md"), References: embeddedReferences("cerne-authoring")},
 		{Name: "cerne-self-learning", RelPath: "cerne-self-learning/SKILL.md", Content: mustRead("cerne-self-learning/SKILL.md")},
 	}
+}
+
+// Optional returns the skills a project installs only by choice (F-0542):
+// adapted from obra/superpowers, kept out of All() so the guide, the harness
+// and the refresh see only the canonical ones.
+func Optional() []Skill {
+	out := make([]Skill, 0, len(optionalNames))
+	for _, name := range optionalNames {
+		dir := "superpowers/" + name
+		entries, err := files.ReadDir(dir)
+		if err != nil {
+			panic("skills: embedded skill missing: " + dir)
+		}
+		s := Skill{Name: name, RelPath: name + "/SKILL.md", Content: mustRead(dir + "/SKILL.md")}
+		for _, e := range entries { // LICENSE and prompts beside SKILL.md
+			if e.Name() != "SKILL.md" {
+				s.References = append(s.References, Reference{RelPath: e.Name(), Content: mustRead(dir + "/" + e.Name())})
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// installed is what a project holds: the canonical skills, plus the optional
+// ones when <projDir>/.cernerc chose them.
+func installed(projDir string) []Skill {
+	if !project.SuperpowersSkills(projDir) {
+		return All()
+	}
+	return append(All(), Optional()...)
 }
 
 // Read returns one embedded skill file by its path under skills/ (e.g.
@@ -103,7 +144,7 @@ type Result struct {
 // per R-0064/R-0065/R-0066), and Codex/Gemini get a one-line managed pointer in
 // AGENTS.md/GEMINI.md. A failure there degrades to a skipped result (F-0362).
 func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
-	all := All()
+	all := installed(projDir)
 	results := make([]Result, 0, len(all))
 	for _, s := range all {
 		status, err := writeSkillFiles(filepath.Join(projDir, ".claude", "skills", filepath.FromSlash(s.RelPath)), s)
@@ -114,8 +155,47 @@ func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
 	}
 	for _, p := range providers {
 		results = append(results, installProvider(projDir, p)...)
+		results = append(results, installOptional(projDir, p)...)
 	}
 	return results, nil
+}
+
+// RemoveOptional deletes the optional skills' folders from .claude/skills
+// and from every agent's skills folder (F-0542), one result per folder
+// removed. A folder reached through a symlink is left alone, as skipped.
+func RemoveOptional(projDir string) ([]Result, error) {
+	var dirs []string
+	for _, t := range targets {
+		if t.skillsDir != "" { // "" would be the project root
+			dirs = append(dirs, t.skillsDir)
+		}
+	}
+	slices.Sort(dirs)
+	roots := append([]string{".claude/skills"}, dirs...)
+	var out []Result
+	for _, root := range roots {
+		for _, name := range optionalNames {
+			rel := root + "/" + name
+			if _, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil {
+				continue
+			}
+			if link := symlinkOnPath(projDir, rel); link != "" {
+				out = append(out, Result{Skill: name, Path: rel, Status: StatusSkipped, Note: link + " is a symlink — not removed through; delete " + rel + " by hand"})
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil {
+				out = append(out, Result{Skill: name, Path: rel, Status: StatusSkipped, Note: "could not delete (" + err.Error() + ") — delete " + rel + " by hand"})
+				continue
+			}
+			out = append(out, Result{Skill: name, Path: rel, Status: StatusRemoved})
+		}
+	}
+	for _, r := range out {
+		if r.Status == StatusSkipped {
+			return out, fmt.Errorf("%w: the choice stays in .cernerc; delete the folders listed above and run `cerne skill install --superpowers=false` again", ErrOptionalLeft)
+		}
+	}
+	return out, nil
 }
 
 // InstallProviders delivers the authoring guide to the given non-Claude
@@ -125,6 +205,7 @@ func InstallProviders(projDir string, providers ...hooks.Provider) ([]Result, er
 	var results []Result
 	for _, p := range providers {
 		results = append(results, installProvider(projDir, p)...)
+		results = append(results, installOptional(projDir, p)...)
 	}
 	return results, nil
 }
@@ -207,7 +288,7 @@ func writeSkill(dst, content string) (Status, error) {
 func Stale(projDir string) []string {
 	var out []string
 	root := ProjectSkillsDir(projDir) // .cursor/skills in a Cursor-only project (F-0527)
-	for _, s := range All() {
+	for _, s := range installed(projDir) {
 		dir := filepath.Join(root, s.Name)
 		if !sameFile(filepath.Join(root, filepath.FromSlash(s.RelPath)), s.Content) {
 			out = append(out, s.Name)

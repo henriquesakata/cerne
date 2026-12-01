@@ -42,6 +42,19 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+- `cerne skill install --superpowers` installs two optional skills,
+  `cerne-brainstorming` and `cerne-writing-plans`. They are adapted from
+  obra/superpowers v7.0.2 (MIT, with the `LICENSE` in each folder). In a cerne
+  project they stand in for `superpowers:brainstorming` and
+  `superpowers:writing-plans`:
+  - The design ends as a feature spec, an idea or nothing.
+  - The human's `cerne feature approve` is the gate.
+  - The plan goes into the feature's `plan.md`.
+
+  The choice is saved in `.cernerc` (`[skills] superpowers`), so renewals keep
+  both skills only in that project. `--superpowers=false` deletes both
+  skills and the choice.
+  ([#271](https://github.com/henriquesakata/cerne/pull/271))
 
 ## [0.17.0] - 2026-11-30
 

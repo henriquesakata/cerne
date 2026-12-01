@@ -85,6 +85,8 @@ func cernercKeyItems(cfg project.Config) []Item {
 	keys = append(keys, key{"pin_branch", orDefault(cfg.PinBranch, "(unpinned)"), cfg.PinBranch != ""})
 	v, set = boolVal(cfg.SyncSkills, cfg.SyncSkills)
 	keys = append(keys, key{"sync_skills", v, set})
+	v, set = boolVal(cfg.Skills.Superpowers, cfg.Skills.Superpowers)
+	keys = append(keys, key{"skills.superpowers", v, set}) // F-0542
 	v, set = boolVal(cfg.OKF, cfg.OKF)
 	keys = append(keys, key{"okf", v, set})
 
