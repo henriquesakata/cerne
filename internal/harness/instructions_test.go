@@ -1,0 +1,126 @@
+package harness
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/lint"
+)
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	full := append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)
+	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func writeAt(t *testing.T, dir, rel, text string) {
+	t.Helper()
+	full := filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func instrPaths(files []lint.InstructionFile) []string {
+	var p []string
+	for _, f := range files {
+		p = append(p, f.Path)
+	}
+	slices.Sort(p)
+	return p
+}
+
+// F-0539 crit. 1 and 4
+func TestProjectInstructionFilesInGit(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	for _, rel := range []string{"AGENTS.md", "docs/x/CLAUDE.md", "testdata/AGENTS.md", "vendor/a/CLAUDE.md", "node_modules/p/GEMINI.md", "fixtures/CLAUDE.md", ".github/copilot-instructions.md", "README.md"} {
+		writeAt(t, dir, rel, "text of "+rel+"\n")
+	}
+	writeAt(t, dir, "GEMINI.md", "untracked\n")
+	gitIn(t, dir, "add", "AGENTS.md", "docs", "testdata", "vendor", "node_modules", "fixtures", ".github", "README.md")
+	gitIn(t, dir, "commit", "-q", "-m", "first")
+	for i := 0; i < 6; i++ {
+		gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "later")
+	}
+
+	files, err := ProjectInstructionFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".github/copilot-instructions.md", "AGENTS.md", "docs/x/CLAUDE.md"}
+	if got := instrPaths(files); !slices.Equal(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
+	}
+	for _, f := range files {
+		if f.Path == "AGENTS.md" && (!f.HasHistory || f.CommitsSince != 6 || f.LastEdit.IsZero() || f.Text != "text of AGENTS.md\n") {
+			t.Errorf("AGENTS.md = %+v", f)
+		}
+	}
+}
+
+// F-0539 crit. 1: a symlink is listed as such and not read.
+func TestProjectInstructionFilesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	writeAt(t, dir, "AGENTS.md", "x\n")
+	if err := os.Symlink("AGENTS.md", filepath.Join(dir, "CLAUDE.md")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "commit", "-q", "-m", "first")
+	files, err := ProjectInstructionFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if f.Path == "CLAUDE.md" && (!f.Symlink || f.Text != "") {
+			t.Errorf("CLAUDE.md = %+v", f)
+		}
+	}
+}
+
+// F-0539 crit. 5
+func TestProjectInstructionFilesWithoutGit(t *testing.T) {
+	dir := t.TempDir()
+	for _, rel := range []string{"AGENTS.md", "sub/CLAUDE.md", "testdata/AGENTS.md", "vendor/CLAUDE.md", ".git/GEMINI.md", "README.md"} {
+		writeAt(t, dir, rel, "x\n")
+	}
+	files, err := ProjectInstructionFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := instrPaths(files), []string{"AGENTS.md", "sub/CLAUDE.md"}; !slices.Equal(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
+	}
+	for _, f := range files {
+		if f.HasHistory {
+			t.Errorf("%s must have no history outside git", f.Path)
+		}
+	}
+}
+
+// F-0539 crit. 3: a path ignored by git counts as present.
+func TestProjectPathExists(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	writeAt(t, dir, ".gitignore", ".docs/\nCLAUDE.local.md\n")
+	writeAt(t, dir, "real.md", "x\n")
+	exists := ProjectPathExists(dir)
+	for rel, want := range map[string]bool{"real.md": true, ".docs/CONTEXT.md": true, "CLAUDE.local.md": true, "gone.md": false} {
+		if got := exists(rel); got != want {
+			t.Errorf("exists(%q) = %v, want %v", rel, got, want)
+		}
+	}
+	if ProjectPathExists(t.TempDir())("gone.md") {
+		t.Error("a missing path outside git must not exist")
+	}
+}
