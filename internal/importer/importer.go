@@ -88,11 +88,16 @@ func Scan(rootDir string, modules []string) ([]Candidate, error) {
 		return nil, err
 	}
 	cands = append(cands, references...)
-	runbooks, err := scanRunbooks(root)
+	runbooks, err := scanRunbooks(root, "docs/runbooks")
 	if err != nil {
 		return nil, err
 	}
 	cands = append(cands, runbooks...)
+	spRunbooks, err := scanRunbooks(root, superpowersDir+"/runbooks")
+	if err != nil {
+		return nil, err
+	}
+	cands = append(cands, spRunbooks...)
 	return appendSuperpowers(cands, root)
 }
 
@@ -294,11 +299,10 @@ func scanReferences(root string) ([]Candidate, error) {
 	return cands, nil
 }
 
-// scanRunbooks maps docs/runbooks/*.md files to runbook candidates, alphabetical
+// scanRunbooks maps <relDir>/*.md files (docs/runbooks, docs/superpowers/runbooks) to runbook candidates, alphabetical
 // by filename. Runbooks are operational procedures; they are born active. (They
 // were previously imported as references — see referenceDirs.)
-func scanRunbooks(root string) ([]Candidate, error) {
-	relDir := "docs/runbooks"
+func scanRunbooks(root, relDir string) ([]Candidate, error) {
 	names, err := readDirNames(filepath.Join(root, filepath.FromSlash(relDir)), false)
 	if err != nil {
 		return nil, err

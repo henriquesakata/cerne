@@ -116,3 +116,44 @@ func TestScanSuperpowersTitle(t *testing.T) {
 	spByTitle(t, cands, "Plan title")
 	spByTitle(t, cands, "Gamma the thing")
 }
+
+func TestScanSuperpowersStateFromCheckboxes(t *testing.T) {
+	// F-0541 crit. 3
+	root := spTree(t, map[string]string{
+		sp + "specs/2026-01-01-only-design.md": "# Only spec\n",
+		sp + "plans/2026-01-01-all.md":         "# All\n- [x] a\n- [X] b\n",
+		sp + "plans/2026-01-01-some.md":        "# Some\n- [x] a\n- [ ] b\n",
+		sp + "plans/2026-01-01-none.md":        "# None\n- [ ] a\n- [ ] b\n",
+		sp + "plans/2026-01-01-nobox.md":       "# No box\nprose\n",
+		sp + "plans/2026-01-01-fenced.md":      "# Fenced\n```md\n- [x] example\n```\n- [ ] real\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"Only spec": "candidate", "All": "implemented", "Some": "in_development",
+		"None": "approved", "No box": "approved", "Fenced": "approved",
+	}
+	for title, state := range want {
+		if got := spByTitle(t, cands, title).State; got != state {
+			t.Errorf("%s: state = %q, want %q", title, got, state)
+		}
+	}
+}
+
+func TestScanSuperpowersRunbooks(t *testing.T) {
+	// F-0541 crit. 5
+	root := spTree(t, map[string]string{
+		sp + "runbooks/deploy.md": "# Deploy steps\n",
+		sp + "runbooks/notes.txt": "ignored\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].Kind != "runbook" || cands[0].Title != "Deploy steps" ||
+		cands[0].State != "active" || cands[0].Source != sp+"runbooks/deploy.md" {
+		t.Fatalf("want one runbook, got %+v", cands)
+	}
+}

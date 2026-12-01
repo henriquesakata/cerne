@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/henriquesakata/cerne/internal/mdlink"
 )
 
 const superpowersDir = "docs/superpowers"
@@ -134,7 +136,7 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 			if source == "" {
 				source = t.plans[0].rel
 			}
-			state = "approved"
+			state = planState(planBody)
 		}
 		title := firstHeading(specBody)
 		if title == "" {
@@ -147,6 +149,40 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 	}
 	sort.Strings(older)
 	return cands, older, nil
+}
+
+var reCheckbox = regexp.MustCompile(`^\s*[-*+]\s+\[([ xX])\]`)
+
+// planState maps a plan's checkboxes (outside fenced blocks) to a feature
+// state: all checked -> implemented, some -> in_development, none or no
+// boxes -> approved (Superpowers writes the plan only after the design is
+// approved, but an open box does not prove the work is pending).
+func planState(plan []byte) string {
+	checked, open := 0, 0
+	fenced := false
+	for _, line := range strings.Split(string(plan), "\n") {
+		if mdlink.IsFenceDelim(line) {
+			fenced = !fenced
+			continue
+		}
+		if fenced {
+			continue
+		}
+		if m := reCheckbox.FindStringSubmatch(line); m != nil {
+			if m[1] == " " {
+				open++
+			} else {
+				checked++
+			}
+		}
+	}
+	switch {
+	case checked > 0 && open == 0:
+		return "implemented"
+	case checked > 0:
+		return "in_development"
+	}
+	return "approved"
 }
 
 // scanSuperpowers maps docs/superpowers/ to feature candidates (one per topic:
