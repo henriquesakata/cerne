@@ -1,0 +1,54 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSuperpowersRedirect(t *testing.T) {
+	proj := t.TempDir()
+	existing := filepath.Join(proj, "docs", "superpowers", "plans", "old.md")
+	if err := os.MkdirAll(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sp := func(rel string) string { return filepath.Join(proj, filepath.FromSlash(rel)) }
+	cases := []struct {
+		name  string
+		paths []string
+		want  []string // substrings of the reason; nil means allow
+	}{
+		// F-0540 crit. 2
+		{"new spec", []string{sp("docs/superpowers/specs/2026-12-01-x-design.md")}, []string{"specs/2026-12-01-x-design.md", "cerne feature new", "cerne idea new"}},
+		// F-0540 crit. 2
+		{"new plan", []string{sp("docs/superpowers/plans/p.md")}, []string{"plans/p.md", "plan.md", "cerne push"}},
+		// F-0540 crit. 2
+		{"plan in subfolder", []string{sp("docs/superpowers/plans/a/b.md")}, []string{"cerne push"}},
+		// F-0540 crit. 2
+		{"patch with one new spec", []string{sp("main.go"), sp("docs/superpowers/specs/n.md")}, []string{"cerne feature new"}},
+		// F-0540 crit. 3
+		{"existing file", []string{existing}, nil},
+		// F-0540 crit. 3
+		{"other superpowers folder", []string{sp("docs/superpowers/reports/x.md")}, nil},
+		// F-0540 crit. 3
+		{"outside the project", []string{filepath.Join(t.TempDir(), "docs", "superpowers", "specs", "x.md")}, nil},
+	}
+	for _, c := range cases {
+		got := superpowersRedirect(proj, c.paths)
+		if c.want == nil {
+			if got != "" {
+				t.Errorf("%s: want allow, got %q", c.name, got)
+			}
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: reason %q lacks %q", c.name, got, w)
+			}
+		}
+	}
+}
