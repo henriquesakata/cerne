@@ -663,6 +663,16 @@ func SuperpowersSkills(projDir string) bool {
 	return err == nil && c.Skills.Superpowers
 }
 
+// SuperpowersOff reports whether <projDir>/.cernerc itself reads cleanly and
+// leaves the Superpowers-based skills off: the one case where an optional
+// skill folder is a leftover to delete (F-0544). A missing or unreadable file
+// (a merge conflict mid-pull) is neither on nor off.
+func SuperpowersOff(projDir string) bool {
+	var c Config
+	_, err := toml.DecodeFile(filepath.Join(projDir, configFilename), &c)
+	return err == nil && !c.Skills.Superpowers
+}
+
 // SetSuperpowersSkills records the choice in <projDir>/.cernerc, or removes
 // it when on is false, editing that one line. A directory without .cernerc is
 // ErrNoProject: the choice never creates a project file.

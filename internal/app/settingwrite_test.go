@@ -54,23 +54,27 @@ func optionalOnDisk(dir string) int {
 func TestSuperpowersSettingMovesTheFolders(t *testing.T) { // F-0544 crit. 2, 3
 	dir := superpowersSettingProject(t)
 	turnOn := []func() ([]skills.Result, error){
-		func() ([]skills.Result, error) { return SetSettingValue(dir, superpowersKey, project.ScopeProject, true) },
+		func() ([]skills.Result, error) {
+			return SetSettingValue(dir, superpowersKey, project.ScopeProject, true)
+		},
 		// The CLI literal, from a folder below the project root.
 		func() ([]skills.Result, error) {
 			return SetSetting(filepath.Join(dir, "sub"), superpowersKey, project.ScopeProject, "true")
 		},
 	}
-	turnOff := map[string]func() ([]skills.Result, error){
-		"false": func() ([]skills.Result, error) { return SetSettingValue(dir, superpowersKey, project.ScopeProject, false) },
-		"cli false": func() ([]skills.Result, error) {
-			return SetSetting(dir, superpowersKey, project.ScopeProject, "false")
-		},
-		"unset": func() ([]skills.Result, error) { return UnsetSetting(dir, superpowersKey, project.ScopeProject) },
+	// Every off follows each on, in a fixed order.
+	turnOff := []struct {
+		name string
+		off  func() ([]skills.Result, error)
+	}{
+		{"false", func() ([]skills.Result, error) {
+			return SetSettingValue(dir, superpowersKey, project.ScopeProject, false)
+		}},
+		{"cli false", func() ([]skills.Result, error) { return SetSetting(dir, superpowersKey, project.ScopeProject, "false") }},
+		{"unset", func() ([]skills.Result, error) { return UnsetSetting(dir, superpowersKey, project.ScopeProject) }},
 	}
-	i := 0
-	for name, off := range turnOff {
-		on := turnOn[i%len(turnOn)]
-		i++
+	for i, tc := range append(turnOff, turnOff...) {
+		name, off, on := tc.name, tc.off, turnOn[i/len(turnOff)]
 		res, err := on()
 		if err != nil {
 			t.Fatalf("%s: turning on: %v", name, err)

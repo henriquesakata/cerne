@@ -67,7 +67,9 @@ func TestInstallOptionalOnlyWithChoice(t *testing.T) { // F-0542 crit. 1, 2
 					t.Errorf("%s/%s/%s: not the embedded file (%v)", root, s.Name, rel, err)
 				}
 			}
-			if !slices.ContainsFunc(res, func(r Result) bool { return r.Skill == s.Name && r.Path == root+"/"+s.Name && r.Status == StatusCreated }) {
+			if !slices.ContainsFunc(res, func(r Result) bool {
+				return r.Skill == s.Name && r.Path == root+"/"+s.Name && r.Status == StatusCreated
+			}) {
 				t.Errorf("no created result for %s/%s", root, s.Name)
 			}
 		}
@@ -229,5 +231,38 @@ func TestSetSuperpowers(t *testing.T) { // F-0544 crit. 3, 4
 	}
 	if !project.SuperpowersSkills(stuck) {
 		t.Error("the choice was removed although a folder is still there")
+	}
+}
+
+// TestLeftoverNeedsAReadableChoice: only a .cernerc that reads cleanly with
+// the choice off makes an optional folder a leftover. A file with a merge
+// conflict, or no .cernerc at all, deletes nothing (F-0544, critic).
+func TestLeftoverNeedsAReadableChoice(t *testing.T) { // F-0544 crit. 6
+	for name, body := range map[string]string{
+		"conflict":   "<<<<<<< HEAD\n[skills]\nsuperpowers = true\n=======\n>>>>>>> other\n",
+		"no cernerc": "",
+	} {
+		dir := t.TempDir()
+		if body != "" {
+			if err := os.WriteFile(filepath.Join(dir, ".cernerc"), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dst := filepath.Join(dir, ".claude", "skills", "cerne-brainstorming", "SKILL.md")
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, []byte("mine"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(Stale(dir), func(n string) bool { return strings.HasPrefix(n, "cerne-brainstorming") }) {
+			t.Errorf("%s: Stale names cerne-brainstorming as a leftover", name)
+		}
+		if _, err := Install(dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(dst); err != nil {
+			t.Errorf("%s: install deleted cerne-brainstorming: %v", name, err)
+		}
 	}
 }
