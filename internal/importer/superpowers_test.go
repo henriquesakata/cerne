@@ -312,6 +312,41 @@ func TestScanSuperpowersNameBeatsLooseMention(t *testing.T) {
 	}
 }
 
+func TestScanSuperpowersPairsPlanByReferenceLink(t *testing.T) {
+	// B-0098
+	// A plan may cite its spec with a markdown reference link whose
+	// definition sits at the end, past the first lines, under ../specs/.
+	filler := strings.Repeat("- [ ] step\n", 40)
+	root := spTree(t, map[string]string{
+		sp + "specs/2026-01-01-lab-design.md":   "# Lab spec\n",
+		sp + "plans/2026-01-02-lab-wiring.md":   "# Wiring\n\n**Spec:** [Lab design](../specs/2026-01-01-lab-design.md)\n" + filler,
+		sp + "plans/2026-01-03-lab-boundary.md": "# Boundary\n\n**Spec:** [Supervised lab design][spec], row B03\n" + filler + "\n[spec]: ../specs/2026-01-01-lab-design.md\n",
+		sp + "plans/2026-01-04-lab-short.md":    "# Short\n\n**Spec:** [Lab  Design]\n" + filler + "\n[lab design]: <../specs/2026-01-01-lab-design.md> \"Lab\"\n",
+		sp + "plans/2026-01-05-lab-orphan.md":   "# Orphan\n\n**Spec:** [Lab design][nope]\n" + filler,
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 2 {
+		var titles []string
+		for _, c := range cands {
+			titles = append(titles, c.Title)
+		}
+		t.Fatalf("want the lab feature and the orphan plan, got %q", titles)
+	}
+	var got []string
+	for _, p := range spByTitle(t, cands, "Lab spec").Parts["plan.md"] {
+		got = append(got, p.Label)
+	}
+	if strings.Join(got, ",") != "2026-01-02-lab-wiring.md,2026-01-03-lab-boundary.md,2026-01-04-lab-short.md" {
+		t.Fatalf("direct, full-reference and shortcut-reference plans pair with the spec: %v", got)
+	}
+	if c := spByTitle(t, cands, "Orphan"); filepath.Base(c.Files["plan.md"]) != "2026-01-05-lab-orphan.md" {
+		t.Fatalf("a label with no definition keeps the plan on its own: %+v", c.Files)
+	}
+}
+
 func TestScanSuperpowersFencedTickDoesNotCount(t *testing.T) {
 	// F-0541 crit. 3
 	// The only ticked box of a real plan sits in a ```md example block.

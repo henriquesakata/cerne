@@ -111,16 +111,47 @@ var (
 	reMdToken = regexp.MustCompile("[^\\s()\\[\\]`'\"<>]+\\.[mM][dD]")
 	// reSpecsPath is a docs/superpowers/specs/<file>.md path anywhere.
 	reSpecsPath = regexp.MustCompile("(?i)docs/superpowers/specs/([^\\s()\\[\\]`'\"<>/]+\\.md)")
+	// reRefLink is a reference link: [text][label], [label][] or [label].
+	reRefLink = regexp.MustCompile(`\[([^\]]*)\](?:\[([^\]]*)\])?`)
+	// reRefDef is a link reference definition: [label]: <dest>.
+	reRefDef = regexp.MustCompile(`(?m)^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)`)
 )
 
+// refLabel normalizes a reference label: case-folded, inner spaces collapsed.
+func refLabel(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+
+// refTargets appends to line the destinations its reference links resolve to
+// through the definitions anywhere in the plan, so a [text][spec] citation
+// reads like the direct path it stands for.
+func refTargets(plan []byte, line string) string {
+	defs := map[string]string{}
+	for _, d := range reRefDef.FindAllStringSubmatch(string(plan), -1) {
+		if l := refLabel(d[1]); defs[l] == "" { // the first definition wins
+			defs[l] = d[2]
+		}
+	}
+	for _, r := range reRefLink.FindAllStringSubmatch(line, -1) {
+		label := r[2]
+		if label == "" {
+			label = r[1]
+		}
+		if dest, ok := defs[refLabel(label)]; ok {
+			line += " " + dest
+		}
+	}
+	return line
+}
+
 // citedSpec returns the topic key of the existing spec a plan cites: its
-// **Spec:** header line first, then any docs/superpowers/specs/<file>.md path
-// in its first lines, but only when the plan's own name matches no spec
-// (nameMatches). byName maps a lower-case spec file name to its key.
+// **Spec:** header line first (direct paths, then reference links resolved by
+// their definitions anywhere in the plan), then any
+// docs/superpowers/specs/<file>.md path in its first lines, but only when the
+// plan's own name matches no spec (nameMatches). byName maps a lower-case spec
+// file name to its key.
 func citedSpec(plan []byte, byName map[string]string, nameMatches bool) (string, bool) {
 	head := headLines(plan, spCitationLines)
 	for _, m := range reSpecHeader.FindAllStringSubmatch(head, -1) {
-		for _, tok := range reMdToken.FindAllString(m[1], -1) {
+		for _, tok := range reMdToken.FindAllString(refTargets(plan, m[1]), -1) {
 			if k, ok := byName[strings.ToLower(filepath.Base(tok))]; ok {
 				return k, true
 			}
