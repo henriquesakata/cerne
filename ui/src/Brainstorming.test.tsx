@@ -13,9 +13,12 @@ function tr(lang: Lang) {
 afterEach(() => localStorage.clear())
 
 describe('aba Brainstorming (F-0543)', () => {
+  // F-0543 crit. 1
   it.each(['pt-BR', 'en'] as const)('F-0543 crit. 1: o rótulo da aba é Brainstorming (%s)', (lang) => {
     expect(tr(lang).nav.backlog).toBe('Brainstorming')
   })
+
+  // F-0543 crit. 2
 
   it.each(['pt-BR', 'en'] as const)('F-0543 crit. 2: os textos que apontam para a aba usam o nome novo (%s)', (lang) => {
     const t = tr(lang)
@@ -32,13 +35,19 @@ describe('aba Brainstorming (F-0543)', () => {
     }
   })
 
+  // F-0543 crit. 3
+
   it.each(['pt-BR', 'en'] as const)('F-0543 crit. 3: a coluna do kanban continua Backlog (%s)', (lang) => {
     expect(tr(lang).kanban.backlogColumn).toBe('Backlog')
   })
 
+  // F-0543 crit. 2
+
   it('F-0543 crit. 2: a aba nomeada em inglês não leva artigo', () => {
     expect(tr('en').ideas.openBacklog).toBe('Open Brainstorming')
   })
+
+  // F-0543 crit. 4
 
   it('F-0543 crit. 4: a rota #/backlog continua abrindo a aba', () => {
     expect(readFileSync("src/App.tsx", 'utf8')).toContain('#/backlog')
