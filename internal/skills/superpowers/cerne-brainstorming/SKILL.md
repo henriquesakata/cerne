@@ -248,23 +248,30 @@ or two each and goes straight to your human partner, without the
 builder check.
 
 **Where it goes:** in a cerne project the design doc is the spec of a
-cerne feature, never a file under `docs/superpowers/`. Write the draft
-outside the repository (your scratch folder or the system temp folder),
-in the project's spec sections and documentation language. The
-session-start context carries a DOCS LANGUAGE line with the section
-names and the forms; without it, run `cerne guide "spec structure"`.
-The points above land in those sections: intent and the why in Problem;
-goals in Goal and acceptance criteria, as numbered criteria a test can
-check; non-goals and anti-goals in Out of scope; approaches in Design
-decisions; constraints, the parts of the how they decided and what's
-left to the builder in Design. When the project runs the Gauntlet,
-Verification carries the bar line (`Bar:`, `Barra:` in a pt-BR project)
-with its method, exit and question for the judge: the bar is your
-proposal, and their approve is its acceptance. Check the draft with
-`cerne spec check --file <draft.md>` and fix what it lists.
+cerne feature, never a file under `docs/superpowers/`, and you write it
+on the stub cerne makes, never from a list of section names. Register
+the feature first (see Where It Ends), then `cerne pull`: cerne writes
+`.docs/current/features/<id>-<slug>/spec.md` from the project's
+template. Fill that file and keep its headings:
+the stub's headings set the language of everything you write in it, and
+of the plan after it.
+The session-start DOCS LANGUAGE line, when there is one, names the same
+language; without it, the stub's headings are the authority.
+`cerne guide` does not know the project's language: it answers in
+English whatever the project writes in, so never take the language from
+one of its answers. The points above land in the stub's sections, under
+the headings it gives them: intent and the why in the problem; goals as
+numbered criteria a test can check; non-goals and anti-goals in out of
+scope; approaches in the design decisions; constraints, the parts of the
+how they decided and what's left to the builder in the design. When the
+project runs the Gauntlet, the bar line takes the stub's form
+(`Barra:` in a pt-BR stub, `Bar:` in an English one), with its method, exit and
+question for the judge: the bar is your proposal, and their approve is
+its acceptance. Notes from the conversation may live outside the
+repository, in your scratch folder; the spec lives only in the stub.
 
 **Builder check** (for a project): dispatch a fresh subagent with
-`builder-check-prompt.md` in this directory, on the draft. When you tell your human
+`builder-check-prompt.md` in this directory, on the filled `spec.md`. When you tell your human
 partner you're writing it up, say a reviewer will read it first and you
 may come back once with a few questions. Don't hand over the document
 until the check is back. Sort what the builder asks into three piles:
@@ -287,18 +294,23 @@ document as that builder yourself.
 The conversation ends in one of three ways. Which one is your human
 partner's call; ask when they haven't said.
 
-- **A candidate feature:** they want it built, now or later. Register the
-  draft: `cerne feature new "<title>" --file <draft.md>`. Say where the
-  work came from: `--on-behalf "<the human's literal words>"` when the
-  human in this session asked for it, quoting what they wrote, or
-  `--origin agent` when the idea is yours. Never invent a quote: without
-  their words to copy, it is `--origin agent`. Tags and a capability go
-  in only if the project uses them: `--facet` and `--component` after
-  `cerne tags`, `--capability` after `cerne capability list`. Then run
-  `cerne feature approve <id> --check`; to fix what it lists, `cerne pull`,
-  edit the spec under `.docs/current/features/<id>-…/`, `cerne push`, and
-  check again. Open clarifications are the one thing you leave: bring them
-  with the approve request. Then hand it over (see the HARD-GATE).
+- **A candidate feature:** they want it built, now or later. Register it:
+  `cerne feature new "<title>" --context "<1-3 sentences on why>"`. Say
+  where the work came from: `--on-behalf "<the human's literal words>"`
+  when the human in this session asked for it, quoting what they wrote,
+  or `--origin agent` when the idea is yours. Never invent a quote:
+  without their words to copy, it is `--origin agent`. Tags and a
+  capability go in only if the project uses them: `--facet` and
+  `--component` after `cerne tags`, `--capability` after
+  `cerne capability list`. Then `cerne pull`, fill
+  `.docs/current/features/<id>-<slug>/spec.md` under its own headings
+  (see Where it goes; the builder check comes here, for a project),
+  `cerne push`, and run `cerne feature approve <id> --check`. The check
+  reads what you pushed: fix what it lists, push, and check again. Open
+  clarifications are the one thing you leave: bring them with the
+  approve request. Then hand it over (see the HARD-GATE). Only a draft
+  already written under the stub's headings may go in at once, with
+  `cerne feature new "<title>" --file <draft.md>` in place of `--context`.
 - **An idea:** worth keeping, not something to build yet. Record it with
   `cerne idea new "<one line>"`, the rest of what you learned as its body
   (`--file <body.md>`). Nothing gets built from it; the skill is done.

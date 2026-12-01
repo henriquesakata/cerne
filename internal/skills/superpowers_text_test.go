@@ -122,11 +122,36 @@ func TestSuperpowersSkillsWriteThroughCerne(t *testing.T) {
 		"--origin agent",
 		"Never invent a quote",
 		"`cerne idea new",
+		"`cerne feature new \"<title>\" --context",
 		"`cerne feature approve <id> --check`",
 		"never run `cerne feature approve <id>`",
 	} {
 		if !strings.Contains(brainstorming, want) {
 			t.Errorf("cerne-brainstorming lacks %q", want)
+		}
+	}
+}
+
+// TestSuperpowersSkillsTakeTheLanguageFromTheStub pins the Gauntlet finding
+// of F-0542: in a pt-BR project with no DOCS LANGUAGE line, an agent sent to
+// `cerne guide` for the section names read the guide's English and wrote an
+// English spec and plan. Both skills now write on the stub cerne
+// materializes, whose headings set the language, bar line included, and
+// none sends the agent to the project-agnostic guide for it.
+func TestSuperpowersSkillsTakeTheLanguageFromTheStub(t *testing.T) {
+	for _, s := range Optional() {
+		for _, want := range []string{
+			"the stub's headings set the language",
+			"`cerne guide` does not know the project's language",
+			"`Barra:` in a pt-BR stub",
+			"`Bar:` in an English one",
+		} {
+			if !strings.Contains(s.Content, want) {
+				t.Errorf("%s lacks %q", s.Name, want)
+			}
+		}
+		if strings.Contains(s.Content, "`cerne guide \"") {
+			t.Errorf("%s still sends the agent to a `cerne guide \"…\"` answer for the project's forms", s.Name)
 		}
 	}
 }

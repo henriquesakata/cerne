@@ -26,14 +26,19 @@ writing it:
    the description in the project's documentation language. It closes by
    itself at `cerne feature start`.
 3. `cerne pull`. The approve created `.docs/current/features/<id>-<slug>/plan.md`
-   from the project's template; write the plan there, in the project's plan
-   sections and documentation language (the session-start DOCS LANGUAGE line
-   lists them; without it, `cerne guide "plan structure"`). Keep the stub's
-   metadata lines (Spec, Branch and the Gauntlet exit) filled, and replace
-   its guide comments with the content.
+   from the project's template; write the plan there and keep its headings:
+   the stub's headings set the language, so the whole plan is written in
+   it, never in the language of a guide answer, of an earlier conclusion or
+   of this skill. `cerne guide` does not know the project's language. Keep
+   the stub's metadata lines (Spec, Branch and the Gauntlet exit) filled;
+   the Gauntlet exit and any bar line take the stub's form
+   (`Saída (Gauntlet):` and `Barra:` in a pt-BR stub, `Exit (Gauntlet):`
+   and `Bar:` in an English one). Replace its guide comments with the
+   content.
 4. `cerne push` once the plan is written, and again after each fix.
 
-The parts of the plan below land in those sections: the Goal, Architecture
+The parts of the plan below land in the stub's sections, under the headings
+it gives them (the English names here only say which is which): the Goal, Architecture
 and Tech Stack in Strategy; Global Constraints in Constraints for the agent;
 Review Focus in Risks and rollback; the tasks in Task sequence, each citing
 the spec criterion its test proves (`criterion N`, `critério N` in a pt-BR
@@ -76,7 +81,7 @@ independently testable deliverable.
 ## Plan Document Header
 
 **Every plan MUST start with this header** (the stub's title and metadata
-lines, then its first section; section names in the project's language):
+lines, then its first section; every heading as the stub writes it):
 
 ```markdown
 # [Feature Name] (the stub's title)
