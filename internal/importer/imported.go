@@ -105,3 +105,55 @@ func anyImported(srcs []string, imported map[string]bool) bool {
 	}
 	return false
 }
+
+// importedFiles maps an imported_from topic to the source files its documents
+// recorded in imported_files (a Superpowers topic imported from several files).
+func importedFiles(repoDir string) (map[string][]string, error) {
+	out := map[string][]string{}
+	err := walkImported(repoDir, func(doc []byte) {
+		src := doccheck.FrontmatterValue(doc, "imported_from")
+		list := doccheck.FrontmatterValue(doc, "imported_files")
+		if src != "" && list != "" {
+			out[src] = strings.Split(list, ",")
+		}
+	})
+	return out, err
+}
+
+// NewFiles is an already imported Superpowers topic with files that appeared
+// after the import and are therefore not in the backend.
+type NewFiles struct {
+	Title string
+	Files []string
+}
+
+// NewFilesOfImported lists, for every candidate whose topic is already imported
+// and whose import recorded its files, the files it has now that the import did
+// not read. The import does not update a topic: this only tells the human.
+func NewFilesOfImported(repoDir string, cands []Candidate, imported map[string]bool) ([]NewFiles, error) {
+	recorded, err := importedFiles(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	var out []NewFiles
+	for _, c := range cands {
+		files, ok := recorded[c.Source]
+		if !ok || !imported[c.Source] {
+			continue // new topic, or imported before files were recorded
+		}
+		had := map[string]bool{}
+		for _, f := range files {
+			had[f] = true
+		}
+		var fresh []string
+		for _, f := range c.Alt {
+			if !had[f] {
+				fresh = append(fresh, f)
+			}
+		}
+		if len(fresh) > 0 {
+			out = append(out, NewFiles{Title: c.Title, Files: fresh})
+		}
+	}
+	return out, nil
+}

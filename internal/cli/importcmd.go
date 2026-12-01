@@ -96,6 +96,10 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 	if err != nil {
 		return err
 	}
+	spNew, err := importer.NewFilesOfImported(ctx.repoDir, cands, imported)
+	if err != nil {
+		return err
+	}
 	cands, skipped := importer.Unimported(cands, imported)
 	// Second guard: drop feature candidates whose title already exists as a
 	// backend feature. Catches cases registered natively (cerne feature new) —
@@ -127,7 +131,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		} else {
 			printImportPlan(out, cands, seeds, skipped)
 		}
-		printSuperpowersReport(out, cands, spLeft)
+		printSuperpowersReport(out, cands, spLeft, spNew)
 		assigned, residual, err := app.ClassifyBackfill(ctx.repoDir, "", false)
 		if err != nil {
 			return err
@@ -140,6 +144,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 	var closing *importClosing
 	if nothingNew {
 		reportNothingNew(out, skipped)
+		printSuperpowersReport(out, cands, spLeft, spNew)
 	} else {
 		// Pre-validate the whole seed so a malformed entry aborts before any
 		// write — the historicals apply atomically alongside the scanned docs.
@@ -182,7 +187,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		}
 		fmt.Fprintf(out, "Imported: %d features, %d decisions, %d runbooks, %d references, %d historicals (snapshot %s).\n",
 			sum.Features, sum.Decisions, sum.Runbooks, sum.References, len(seeds), shortSHA(sha))
-		printSuperpowersReport(out, cands, spLeft)
+		printSuperpowersReport(out, cands, spLeft, spNew)
 	}
 
 	// Self-heal module assignment: classify every module-less feature the

@@ -19,7 +19,7 @@ func isSuperpowersFeature(c importer.Candidate) bool {
 // origin files, what the import leaves out, and how to move the features it
 // could only mark approved. It prints nothing for a tree without
 // docs/superpowers/.
-func printSuperpowersReport(w io.Writer, cands []importer.Candidate, left importer.LeftOut) {
+func printSuperpowersReport(w io.Writer, cands []importer.Candidate, left importer.LeftOut, fresh []importer.NewFiles) {
 	var topics, approved []string
 	for _, c := range cands {
 		if !isSuperpowersFeature(c) {
@@ -42,8 +42,11 @@ func printSuperpowersReport(w io.Writer, cands []importer.Candidate, left import
 			fmt.Fprintf(w, "  not imported: %s\n", p)
 		}
 	}
+	for _, n := range fresh {
+		fmt.Fprintf(w, "Superpowers: topic %s already imported; new file(s) not imported: %s (the import does not update a topic).\n", n.Title, strings.Join(n.Files, ", "))
+	}
 	if len(approved) > 0 {
-		fmt.Fprintf(w, "Imported as approved (%d): %s.\n", len(approved), strings.Join(approved, "; "))
+		fmt.Fprintf(w, "Imported as approved (%d): %s. The state was inferred from the documents, not given by a human.\n", len(approved), strings.Join(approved, "; "))
 		fmt.Fprintln(w, "  A plan with no checked step does not prove the work is pending or done. Per feature: cerne feature start <id> if it is in progress, or cerne feature start <id> then cerne feature complete with a result if it shipped.")
 	}
 }

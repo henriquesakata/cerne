@@ -39,6 +39,7 @@ func TestImportSuperpowersDryRun(t *testing.T) {
 		"2 other file(s)",
 		"Login",
 		"cerne feature start",
+		"inferred from the documents, not given by a human",
 		"state from the spec's status line, else from the plans' checkboxes",
 	} {
 		if !strings.Contains(out, want) {
@@ -93,8 +94,75 @@ func TestImportSuperpowersJoinsPhasesIntoOnePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := string(plan)
-	if i, j := strings.Index(p, "## 2026-01-02-big-p1.md"), strings.Index(p, "## 2026-01-03-big-p2.md"); i < 0 || j < i {
+	if i, j := strings.Index(p, "**2026-01-02-big-p1.md**"), strings.Index(p, "**2026-01-03-big-p2.md**"); i < 0 || j < i {
 		t.Fatalf("joined plan.md written in date order:\n%s", p)
+	}
+}
+
+func TestImportSuperpowersRewritesLinksAgainstEachFile(t *testing.T) {
+	// F-0541 crit. 1, 2
+	projDir, _, repoDir := setupProject(t)
+	treeDir := t.TempDir()
+	writeTree(t, treeDir, map[string]string{
+		"docs/superpowers/specs/2026-01-01-big-design.md": "# Big\n\nPlan: [the plan](../plans/2026-01-03-big-p2.md) and [ext](https://example.com/x.md).\n",
+		"docs/superpowers/plans/2026-01-02-big-p1.md":     "# P1\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\nSee [spec](../specs/2026-01-01-big-design.md).\n- [x] a\n",
+		"docs/superpowers/plans/2026-01-03-big-p2.md":     "# P2\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\nSee [p1](2026-01-02-big-p1.md) and [gone](../specs/nothing.md).\n- [x] b\n",
+	})
+	if out, err := execCerne(t, "import", "--root", treeDir, "--yes", "--dir", projDir); err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil || len(features) != 1 {
+		t.Fatalf("one feature expected: %v %+v", err, features)
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(repoDir, "content", "features", features[0].ID, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if spec := read("spec.md"); !strings.Contains(spec, "[the plan](plan.md)") || !strings.Contains(spec, "(https://example.com/x.md)") {
+		t.Fatalf("spec links:\n%s", spec)
+	}
+	plan := read("plan.md")
+	for _, want := range []string{"[spec](spec.md)", "[p1](plan.md)", "[gone](../specs/nothing.md)"} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("plan missing %q:\n%s", want, plan)
+		}
+	}
+}
+
+func TestImportSuperpowersReportsNewFilesOfImportedTopic(t *testing.T) {
+	// F-0541 crit. 7
+	projDir, _, repoDir := setupProject(t)
+	treeDir := t.TempDir()
+	writeTree(t, treeDir, map[string]string{
+		"docs/superpowers/specs/2026-01-01-big-design.md": "# Big\n",
+		"docs/superpowers/plans/2026-01-02-big-p1.md":     "# P1\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\n- [ ] a\n",
+	})
+	if out, err := execCerne(t, "import", "--root", treeDir, "--yes", "--dir", projDir); err != nil {
+		t.Fatalf("first import: %v\n%s", err, out)
+	}
+	writeTree(t, treeDir, map[string]string{
+		"docs/superpowers/plans/2026-02-01-big-p2.md": "# P2\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\n- [ ] b\n",
+	})
+	for _, args := range [][]string{{"import", "--root", treeDir, "--dir", projDir}, {"import", "--root", treeDir, "--yes", "--dir", projDir}} {
+		out, err := execCerne(t, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if !strings.Contains(out, "topic Big already imported; new file(s) not imported: docs/superpowers/plans/2026-02-01-big-p2.md") {
+			t.Errorf("%v must report the new phase:\n%s", args, out)
+		}
+	}
+	// The unchanged second run stays quiet about files already imported.
+	out, err := execCerne(t, "import", "--root", treeDir, "--dir", projDir)
+	if err != nil || strings.Contains(out, "big-p1.md") {
+		t.Fatalf("files already imported are not reported: %v\n%s", err, out)
+	}
+	if features, _ := store.LoadAllFeatures(repoDir); len(features) != 1 {
+		t.Fatalf("features = %d, want 1", len(features))
 	}
 }
 

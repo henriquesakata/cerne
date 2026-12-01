@@ -471,6 +471,7 @@ func Apply(repoDir string, cands []Candidate, actor string, opts ApplyOptions) (
 type docTarget struct {
 	src, dst, contentRel string
 	parts                []DocPart // when set, the body is built from these instead of reading src
+	files                string    // comma-joined source files, recorded as imported_files
 }
 
 // assignEntity allocates the next id for c's kind, persists the entity JSON and
@@ -502,6 +503,7 @@ func assignEntity(repoDir string, c Candidate, now time.Time) (string, []docTarg
 				contentRel: "content/features/" + id + "/" + name,
 			}
 			dt.parts = c.Parts[name]
+			dt.files = strings.Join(c.Alt, ",")
 			docs = append(docs, dt)
 		}
 		return id, docs, nil
@@ -567,14 +569,17 @@ func copyDoc(d docTarget, id, source string, idx *LinkIndex, pb PermalinkBase) e
 	if err := os.MkdirAll(filepath.Dir(d.dst), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(d.dst, injectFrontmatter(body, id, source, ""), 0o644)
+	return os.WriteFile(d.dst, injectFrontmatter(body, id, source, "", d.files), 0o644)
 }
 
 // injectFrontmatter returns body with cerne_id and imported_from as the
 // first keys of the leading frontmatter block, prepending a fresh block when
 // body does not already start with a closed "---" block.
-func injectFrontmatter(body []byte, id, source, anchor string) []byte {
+func injectFrontmatter(body []byte, id, source, anchor, files string) []byte {
 	keys := "cerne_id: " + id + "\nimported_from: " + source + "\n"
+	if files != "" {
+		keys += "imported_files: " + files + "\n"
+	}
 	if anchor != "" {
 		keys += "imported_anchor: " + anchor + "\n"
 	}
