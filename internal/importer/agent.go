@@ -294,7 +294,7 @@ func ApplyPlan(repoDir string, items []AnchoredItem, actor string) (Summary, err
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return Summary{}, err
 		}
-		stamped := injectFrontmatter([]byte(it.Body), id, it.Source, anchor)
+		stamped := injectFrontmatter([]byte(it.Body), id, it.Source, anchor, "")
 		if err := os.WriteFile(dst, stamped, 0o644); err != nil {
 			return Summary{}, err
 		}

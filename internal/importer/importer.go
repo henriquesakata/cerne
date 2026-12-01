@@ -30,12 +30,42 @@ var featureDocNames = []string{"spec.md", "plan.md", "result.md"}
 
 // Candidate is one document (set) Scan mapped to a cerne entity.
 type Candidate struct {
-	Kind   string            // "feature" | "decision" | "reference"
-	Title  string            // first "# " heading, fallback humanized folder/file name
-	Module string            // <app> for apps/<app>/... cases, "" otherwise
-	State  string            // mapped state (see mapping.go heuristics)
-	Files  map[string]string // dest filename -> source abs path; decisions/references use {"doc.md": src}
-	Source string            // rel slash path of the case dir (trailing "/") or file
+	Kind   string               // "feature" | "decision" | "reference"
+	Title  string               // first "# " heading, fallback humanized folder/file name
+	Module string               // <app> for apps/<app>/... cases, "" otherwise
+	State  string               // mapped state (see mapping.go heuristics)
+	Files  map[string]string    // dest filename -> source abs path; decisions/references use {"doc.md": src}
+	Source string               // rel slash path of the case dir (trailing "/") or file; for a Superpowers topic, docs/superpowers/<topic>
+	Parts  map[string][]DocPart // dest filename -> its source files, each rewritten against its own path (Superpowers); several are joined
+	Alt    []string             // other rel paths that count as this candidate's source (what an older build recorded for a Superpowers topic)
+}
+
+// DocPart is one source file of a candidate document: its rel slash path (the
+// base its relative links resolve against), the label the joined document
+// shows for it, and its body.
+type DocPart struct {
+	Source string
+	Label  string
+	Body   []byte
+}
+
+// joinParts renders a document from its parts: one part as is, several in
+// order, each later one after a --- line and a bold label. rewrite returns a
+// part's body, links already resolved against its own path.
+func joinParts(parts []DocPart, rewrite func(DocPart) []byte) []byte {
+	if len(parts) == 1 {
+		return rewrite(parts[0])
+	}
+	var b bytes.Buffer
+	for i, p := range parts {
+		if i > 0 {
+			b.WriteString("\n---\n\n")
+		}
+		b.WriteString("**" + p.Label + "**\n\n")
+		b.Write(bytes.TrimSpace(rewrite(p)))
+		b.WriteString("\n")
+	}
+	return b.Bytes()
 }
 
 // Summary aggregates one Apply run. ByState counts candidates by mapped
@@ -59,40 +89,71 @@ type Summary struct {
 // module inferred from their folder name and spec tags when exactly one matches
 // (classify.InferModule); apps/<app> cases keep their path module regardless.
 func Scan(rootDir string, modules []string) ([]Candidate, error) {
+	cands, _, err := scanAll(rootDir, modules)
+	return cands, err
+}
+
+// ScanWithLeftOut is Scan that also reports what the Superpowers import left
+// out, from the same collection (the files are read once).
+func ScanWithLeftOut(rootDir string, modules []string) ([]Candidate, LeftOut, error) {
+	cands, older, err := scanAll(rootDir, modules)
+	if err != nil {
+		return nil, LeftOut{}, err
+	}
 	root, err := filepath.Abs(rootDir)
 	if err != nil {
-		return nil, err
+		return nil, LeftOut{}, err
+	}
+	left, err := countOtherSuperpowers(root)
+	left.Older = older
+	return cands, left, err
+}
+
+func scanAll(rootDir string, modules []string) ([]Candidate, []string, error) {
+	root, err := filepath.Abs(rootDir)
+	if err != nil {
+		return nil, nil, err
 	}
 	cands, err := scanCases(root, "docs/process/cases", "", modules)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	apps, err := readDirNames(filepath.Join(root, "apps"), true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, app := range apps {
 		appCands, err := scanCases(root, "apps/"+app+"/docs/process/cases", app, modules)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		cands = append(cands, appCands...)
 	}
 	decisions, err := scanDecisions(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cands = append(cands, decisions...)
 	references, err := scanReferences(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cands = append(cands, references...)
-	runbooks, err := scanRunbooks(root)
+	runbooks, err := scanRunbooks(root, "docs/runbooks")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return append(cands, runbooks...), nil
+	cands = append(cands, runbooks...)
+	spRunbooks, err := scanRunbooks(root, superpowersDir+"/runbooks")
+	if err != nil {
+		return nil, nil, err
+	}
+	cands = append(cands, spRunbooks...)
+	sp, older, err := scanSuperpowers(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(cands, sp...), older, nil
 }
 
 // scanCases maps every NNNN_name folder under <root>/<relCases> that has a
@@ -284,11 +345,10 @@ func scanReferences(root string) ([]Candidate, error) {
 	return cands, nil
 }
 
-// scanRunbooks maps docs/runbooks/*.md files to runbook candidates, alphabetical
+// scanRunbooks maps <relDir>/*.md files (docs/runbooks, docs/superpowers/runbooks) to runbook candidates, alphabetical
 // by filename. Runbooks are operational procedures; they are born active. (They
 // were previously imported as references — see referenceDirs.)
-func scanRunbooks(root string) ([]Candidate, error) {
-	relDir := "docs/runbooks"
+func scanRunbooks(root, relDir string) ([]Candidate, error) {
 	names, err := readDirNames(filepath.Join(root, filepath.FromSlash(relDir)), false)
 	if err != nil {
 		return nil, err
@@ -398,7 +458,7 @@ func Apply(repoDir string, cands []Candidate, actor string, opts ApplyOptions) (
 	pb := PermalinkBase{BlobBase: opts.BlobBase, SrcRoot: opts.SrcRoot}
 	for _, p := range places {
 		for _, d := range p.docs {
-			if err := copyDoc(d.src, d.dst, p.id, p.cand.Source, d.contentRel, idx, pb); err != nil {
+			if err := copyDoc(d, p.id, p.cand.Source, idx, pb); err != nil {
 				return Summary{}, err
 			}
 		}
@@ -410,6 +470,8 @@ func Apply(repoDir string, cands []Candidate, actor string, opts ApplyOptions) (
 // paths, plus the backend-relative slash path that anchors its relative links.
 type docTarget struct {
 	src, dst, contentRel string
+	parts                []DocPart // when set, the body is built from these instead of reading src
+	files                string    // comma-joined source files, recorded as imported_files
 }
 
 // assignEntity allocates the next id for c's kind, persists the entity JSON and
@@ -435,11 +497,14 @@ func assignEntity(repoDir string, c Candidate, now time.Time) (string, []docTarg
 			if !ok {
 				continue
 			}
-			docs = append(docs, docTarget{
+			dt := docTarget{
 				src:        src,
 				dst:        filepath.Join(repoDir, "content", "features", id, name),
 				contentRel: "content/features/" + id + "/" + name,
-			})
+			}
+			dt.parts = c.Parts[name]
+			dt.files = strings.Join(c.Alt, ",")
+			docs = append(docs, dt)
 		}
 		return id, docs, nil
 	case "decision":
@@ -490,23 +555,31 @@ func assignEntity(repoDir string, c Candidate, now time.Time) (string, []docTarg
 
 // copyDoc reads src, rewrites its cross-references for the backend, and writes
 // it to dst with cerne_id/imported_from frontmatter injected.
-func copyDoc(src, dst, id, source, contentRel string, idx *LinkIndex, pb PermalinkBase) error {
-	body, err := os.ReadFile(src)
-	if err != nil {
+func copyDoc(d docTarget, id, source string, idx *LinkIndex, pb PermalinkBase) error {
+	var body []byte
+	if len(d.parts) > 0 {
+		body = joinParts(d.parts, func(p DocPart) []byte { return rewriteLinks(p.Body, p.Source, d.contentRel, idx, pb) })
+	} else {
+		raw, err := os.ReadFile(d.src)
+		if err != nil {
+			return err
+		}
+		body = rewriteLinks(raw, source, d.contentRel, idx, pb)
+	}
+	if err := os.MkdirAll(filepath.Dir(d.dst), 0o755); err != nil {
 		return err
 	}
-	body = rewriteLinks(body, source, contentRel, idx, pb)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(dst, injectFrontmatter(body, id, source, ""), 0o644)
+	return os.WriteFile(d.dst, injectFrontmatter(body, id, source, "", d.files), 0o644)
 }
 
 // injectFrontmatter returns body with cerne_id and imported_from as the
 // first keys of the leading frontmatter block, prepending a fresh block when
 // body does not already start with a closed "---" block.
-func injectFrontmatter(body []byte, id, source, anchor string) []byte {
+func injectFrontmatter(body []byte, id, source, anchor, files string) []byte {
 	keys := "cerne_id: " + id + "\nimported_from: " + source + "\n"
+	if files != "" {
+		keys += "imported_files: " + files + "\n"
+	}
 	if anchor != "" {
 		keys += "imported_anchor: " + anchor + "\n"
 	}

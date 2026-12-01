@@ -20,7 +20,7 @@ import (
 // Dry-run plan breakdown orders; only the states the import heuristics can
 // produce are listed.
 var (
-	planFeatureStates  = []string{"candidate", "in_development", "implemented", "done", "superseded"}
+	planFeatureStates  = []string{"candidate", "approved", "in_development", "implemented", "done", "superseded"}
 	planDecisionStates = []string{"active", "superseded"}
 )
 
@@ -81,7 +81,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 	if err != nil {
 		return err
 	}
-	cands, err := importer.Scan(root, proj.Modules)
+	cands, spLeft, err := importer.ScanWithLeftOut(root, proj.Modules)
 	if err != nil {
 		return err
 	}
@@ -93,6 +93,10 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 	// and historical seeds already declared (matched by name), so re-running
 	// import brings in only what was added since the last run.
 	imported, err := importer.ImportedSources(ctx.repoDir)
+	if err != nil {
+		return err
+	}
+	spNew, err := importer.NewFilesOfImported(ctx.repoDir, cands, imported)
 	if err != nil {
 		return err
 	}
@@ -127,6 +131,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		} else {
 			printImportPlan(out, cands, seeds, skipped)
 		}
+		printSuperpowersReport(out, cands, spLeft, spNew)
 		assigned, residual, err := app.ClassifyBackfill(ctx.repoDir, "", false)
 		if err != nil {
 			return err
@@ -139,6 +144,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 	var closing *importClosing
 	if nothingNew {
 		reportNothingNew(out, skipped)
+		printSuperpowersReport(out, cands, spLeft, spNew)
 	} else {
 		// Pre-validate the whole seed so a malformed entry aborts before any
 		// write — the historicals apply atomically alongside the scanned docs.
@@ -181,6 +187,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		}
 		fmt.Fprintf(out, "Imported: %d features, %d decisions, %d runbooks, %d references, %d historicals (snapshot %s).\n",
 			sum.Features, sum.Decisions, sum.Runbooks, sum.References, len(seeds), shortSHA(sha))
+		printSuperpowersReport(out, cands, spLeft, spNew)
 	}
 
 	// Self-heal module assignment: classify every module-less feature the

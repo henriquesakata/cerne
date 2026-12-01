@@ -17,13 +17,21 @@ var (
 	reCaseDir = regexp.MustCompile(`^(\d+)_(.+)$`)
 	// reADRFile matches an ADR filename: adr-NNN-kebab-title.md.
 	reADRFile = regexp.MustCompile(`^adr-(\d+)-(.+)\.md$`)
-	// reFeatureSuperseded marks a spec whose status line says the case was
-	// superseded, discontinued, absorbed or cancelled. Anchored to the real
-	// `**Status:**` metadata line (line start, optional bold, colon) so a
-	// stray keyword in a table cell or prose never flips the state.
-	reFeatureSuperseded = regexp.MustCompile(`(?im)^\s*\**\s*status\**\s*:.*(supersed|descontinuad|absorvid|cancelad)`)
-	// reFeatureImplemented marks a spec whose status line says the case shipped.
-	reFeatureImplemented = regexp.MustCompile(`(?im)^\s*\**\s*status\**\s*:.*(done|conclu[íi]d|completo|merged|implementad)`)
+	// reStatusLine matches a spec's real `Status:` metadata line (line start,
+	// optional bold, colon); group 1 is what follows the colon. A keyword in a
+	// table cell or prose never counts.
+	reStatusLine = regexp.MustCompile(`(?im)^\s*\**\s*status\**\s*:(.*)$`)
+	// reStatusSuperseded: the case was superseded, discontinued, absorbed,
+	// cancelled, abandoned, rejected or dropped. Word-bounded, so "abandoned"
+	// is not "done".
+	reStatusSuperseded = regexp.MustCompile(`(?i)\b(supersed\w*|descontinuad\w*|absorvid\w*|cancelad\w*|cancel{1,2}ed|abandoned|rejected|dropped)`)
+	// reStatusDelivered: the case shipped. Word-bounded on the left, so
+	// "incomplete" and "unimplemented" do not match.
+	reStatusDelivered = regexp.MustCompile(`(?i)\b(done|conclu[íi]d\w*|complet(e|ed|o|a)|merged|implement(ed|ad\w*)|shipped|released)\b`)
+	// reStatusNegation blocks a delivered match on the same line.
+	reStatusNegation = regexp.MustCompile(`(?i)\b(not|never|n[ãa]o)\b`)
+	// reStatusApproved: the spec was approved (not yet delivered).
+	reStatusApproved = regexp.MustCompile(`(?i)\b(approved|aprovad\w*)`)
 	// reDecisionSuperseded marks an ADR superseded by a newer one: either a
 	// status line carrying the keyword, or a directed "Superseded by /
 	// Substituído por" callout (e.g. the Nygard `> Superseded by adr-NNN`
@@ -34,17 +42,42 @@ var (
 // featureState maps a case to a feature state from its spec body (first 40
 // lines, frontmatter included) and the presence of plan.md / result.md.
 func featureState(specBody []byte, hasPlan, hasResult bool) string {
-	head := headLines(specBody, featureStateScanLines)
+	status := specStatus(headLines(specBody, featureStateScanLines))
 	switch {
-	case reFeatureSuperseded.MatchString(head):
+	case status == "superseded":
 		return "superseded"
-	case reFeatureImplemented.MatchString(head) || hasResult:
+	case status == "implemented" || hasResult:
 		return "implemented"
 	case hasPlan:
 		return "in_development"
 	default:
 		return "candidate"
 	}
+}
+
+// specStatus reads the state a spec's own Status: line gives within head:
+// "superseded", "implemented", "approved" or "" (no line, or none of those). A
+// negation ("not", "não") on the line blocks the delivered and approved reads.
+func specStatus(head string) string {
+	var delivered, approved bool
+	for _, m := range reStatusLine.FindAllStringSubmatch(head, -1) {
+		line := m[1]
+		if reStatusSuperseded.MatchString(line) {
+			return "superseded"
+		}
+		if reStatusNegation.MatchString(line) {
+			continue
+		}
+		delivered = delivered || reStatusDelivered.MatchString(line)
+		approved = approved || reStatusApproved.MatchString(line)
+	}
+	switch {
+	case delivered:
+		return "implemented"
+	case approved:
+		return "approved"
+	}
+	return ""
 }
 
 // decisionState maps an ADR body (first 10 lines) to active or superseded.
