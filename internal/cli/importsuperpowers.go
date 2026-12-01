@@ -43,7 +43,7 @@ func printSuperpowersReport(w io.Writer, cands []importer.Candidate, left import
 		}
 	}
 	if len(topics) > 0 {
-		fmt.Fprintln(w, "Superpowers topics:")
+		fmt.Fprintln(w, "Superpowers topics (state from each topic's newest plan):")
 		for _, l := range topics {
 			fmt.Fprintln(w, l)
 		}

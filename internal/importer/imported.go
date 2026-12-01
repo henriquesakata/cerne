@@ -88,11 +88,20 @@ func walkImported(repoDir string, fn func(doc []byte)) error {
 // re-run of import bring in only the documents added since the last run.
 func Unimported(cands []Candidate, imported map[string]bool) (kept []Candidate, skipped int) {
 	for _, c := range cands {
-		if imported[c.Source] {
+		if imported[c.Source] || anyImported(c.Alt, imported) {
 			skipped++
 			continue
 		}
 		kept = append(kept, c)
 	}
 	return kept, skipped
+}
+
+func anyImported(srcs []string, imported map[string]bool) bool {
+	for _, s := range srcs {
+		if imported[s] {
+			return true
+		}
+	}
+	return false
 }

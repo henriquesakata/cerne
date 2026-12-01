@@ -55,7 +55,7 @@ func TestScanSuperpowersPairsByTopic(t *testing.T) {
 	if pair.Kind != "feature" || pair.Files["spec.md"] == "" || pair.Files["plan.md"] == "" {
 		t.Fatalf("pair must carry spec.md and plan.md: %+v", pair)
 	}
-	if pair.Source != sp+"specs/2026-01-02-export-design.md" {
+	if pair.Source != sp+"export" {
 		t.Fatalf("source = %q", pair.Source)
 	}
 	solo := spByTitle(t, cands, "Solo")
@@ -63,7 +63,7 @@ func TestScanSuperpowersPairsByTopic(t *testing.T) {
 		t.Fatalf("spec-only: %+v", solo)
 	}
 	orphan := spByTitle(t, cands, "Orphan")
-	if _, ok := orphan.Files["spec.md"]; ok || orphan.Source != sp+"plans/2026-01-05-orphan-plan.md" {
+	if _, ok := orphan.Files["spec.md"]; ok || orphan.Source != sp+"orphan" {
 		t.Fatalf("plan-only: %+v", orphan)
 	}
 	if spByTitle(t, cands, "Impl").Files["plan.md"] == "" {
@@ -90,7 +90,7 @@ func TestScanSuperpowersNewestPerTopic(t *testing.T) {
 	if filepath.Base(c.Files["plan.md"]) != "2026-03-01-cache.md" || filepath.Base(c.Files["spec.md"]) != "2026-02-01-cache-design.md" {
 		t.Fatalf("newest by date expected: %+v", c.Files)
 	}
-	left, err := SuperpowersLeftOut(root)
+	_, left, err := ScanWithLeftOut(root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestSuperpowersLeftOutCountsOtherFiles(t *testing.T) {
 		sp + "reports/sub/two.md":           "x\n",
 		sp + "README.md":                    "x\n",
 	})
-	left, err := SuperpowersLeftOut(root)
+	_, left, err := ScanWithLeftOut(root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,5 +173,96 @@ func TestScanSuperpowersRunbooks(t *testing.T) {
 	if len(cands) != 1 || cands[0].Kind != "runbook" || cands[0].Title != "Deploy steps" ||
 		cands[0].State != "active" || cands[0].Source != sp+"runbooks/deploy.md" {
 		t.Fatalf("want one runbook, got %+v", cands)
+	}
+}
+
+func spTreeAdd(t *testing.T, root, rel, body string) {
+	t.Helper()
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScanSuperpowersSourceIsStablePerTopic(t *testing.T) {
+	// F-0541 crit. 7
+	root := spTree(t, map[string]string{sp + "plans/2026-01-03-export.md": "# Export\n- [ ] a\n"})
+	before, err := Scan(root, nil)
+	if err != nil || len(before) != 1 {
+		t.Fatalf("scan: %v %+v", err, before)
+	}
+	imported := map[string]bool{before[0].Source: true}
+	spTreeAdd(t, root, sp+"specs/2026-01-02-export-design.md", "# Export, a new title\n")
+	after, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, skipped := Unimported(after, imported)
+	if len(kept) != 0 || skipped != 1 {
+		t.Fatalf("spec arriving later must not re-import the topic: kept=%+v skipped=%d", kept, skipped)
+	}
+	// A backend imported by an older build recorded the plan path.
+	old := map[string]bool{sp + "plans/2026-01-03-export.md": true}
+	if kept, _ := Unimported(after, old); len(kept) != 0 {
+		t.Fatalf("an already imported source file must skip the topic: %+v", kept)
+	}
+}
+
+func TestScanSuperpowersSkipsSymlinks(t *testing.T) {
+	root := spTree(t, map[string]string{
+		sp + "plans/2026-01-01-real.md": "# Real\n",
+		"outside.md":                    "# Outside\n",
+	})
+	if err := os.Symlink(filepath.Join(root, "outside.md"), filepath.Join(root, sp+"plans/2026-01-02-link.md")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].Title != "Real" {
+		t.Fatalf("only the regular file is read: %+v", cands)
+	}
+}
+
+func TestScanSuperpowersCaseInsensitive(t *testing.T) {
+	root := spTree(t, map[string]string{
+		sp + "specs/Foo-Design.MD": "no heading\n",
+		sp + "plans/foo-plan.md":   "no heading\n- [x] a\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].Title != "Foo" || cands[0].Files["plan.md"] == "" || cands[0].Files["spec.md"] == "" {
+		t.Fatalf("Foo-Design.MD and foo-plan.md are one topic titled Foo: %+v", cands)
+	}
+}
+
+func TestScanSuperpowersStripsOneSuffix(t *testing.T) {
+	root := spTree(t, map[string]string{
+		sp + "plans/2026-01-01-foo-plan-design.md": "no heading\n",
+		sp + "specs/bar-design-design.md":          "no heading\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spByTitle(t, cands, "Foo plan")
+	spByTitle(t, cands, "Bar design")
+}
+
+func TestPlanStateFencesAndNumberedBoxes(t *testing.T) {
+	for name, tc := range map[string]struct{ plan, want string }{
+		"tilde fence not closed by backticks": {"~~~\n```\n- [x] inside\n~~~\n- [ ] real\n", "approved"},
+		"numbered boxes":                      {"1. [x] a\n2. [ ] b\n", "in_development"},
+		"numbered all checked":                {"1. [x] a\n2) [X] b\n", "implemented"},
+	} {
+		if got := planState([]byte(tc.plan)); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
 	}
 }

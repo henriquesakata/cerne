@@ -35,7 +35,8 @@ type Candidate struct {
 	Module string            // <app> for apps/<app>/... cases, "" otherwise
 	State  string            // mapped state (see mapping.go heuristics)
 	Files  map[string]string // dest filename -> source abs path; decisions/references use {"doc.md": src}
-	Source string            // rel slash path of the case dir (trailing "/") or file
+	Source string            // rel slash path of the case dir (trailing "/") or file; for a Superpowers topic, docs/superpowers/<topic>
+	Alt    []string          // other rel paths that count as this candidate's source (what an older build recorded for a Superpowers topic)
 }
 
 // Summary aggregates one Apply run. ByState counts candidates by mapped
@@ -59,55 +60,71 @@ type Summary struct {
 // module inferred from their folder name and spec tags when exactly one matches
 // (classify.InferModule); apps/<app> cases keep their path module regardless.
 func Scan(rootDir string, modules []string) ([]Candidate, error) {
+	cands, _, err := scanAll(rootDir, modules)
+	return cands, err
+}
+
+// ScanWithLeftOut is Scan that also reports what the Superpowers import left
+// out, from the same collection (the files are read once).
+func ScanWithLeftOut(rootDir string, modules []string) ([]Candidate, LeftOut, error) {
+	cands, older, err := scanAll(rootDir, modules)
+	if err != nil {
+		return nil, LeftOut{}, err
+	}
 	root, err := filepath.Abs(rootDir)
 	if err != nil {
-		return nil, err
+		return nil, LeftOut{}, err
+	}
+	left, err := countOtherSuperpowers(root)
+	left.Older = older
+	return cands, left, err
+}
+
+func scanAll(rootDir string, modules []string) ([]Candidate, []string, error) {
+	root, err := filepath.Abs(rootDir)
+	if err != nil {
+		return nil, nil, err
 	}
 	cands, err := scanCases(root, "docs/process/cases", "", modules)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	apps, err := readDirNames(filepath.Join(root, "apps"), true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, app := range apps {
 		appCands, err := scanCases(root, "apps/"+app+"/docs/process/cases", app, modules)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		cands = append(cands, appCands...)
 	}
 	decisions, err := scanDecisions(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cands = append(cands, decisions...)
 	references, err := scanReferences(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cands = append(cands, references...)
 	runbooks, err := scanRunbooks(root, "docs/runbooks")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cands = append(cands, runbooks...)
 	spRunbooks, err := scanRunbooks(root, superpowersDir+"/runbooks")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cands = append(cands, spRunbooks...)
-	return appendSuperpowers(cands, root)
-}
-
-// appendSuperpowers adds the docs/superpowers/ candidates to cands.
-func appendSuperpowers(cands []Candidate, root string) ([]Candidate, error) {
-	sp, err := scanSuperpowers(root)
+	sp, older, err := scanSuperpowers(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return append(cands, sp...), nil
+	return append(cands, sp...), older, nil
 }
 
 // scanCases maps every NNNN_name folder under <root>/<relCases> that has a

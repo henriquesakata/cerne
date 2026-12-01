@@ -14,9 +14,31 @@ import (
 
 const superpowersDir = "docs/superpowers"
 
-// reSuperpowersName splits a Superpowers file name into date, topic and the
-// optional kind suffix: 2026-01-02-export-design.md.
-var reSuperpowersName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-(.+?)(-design|-plan|-implementation)?\.md$`)
+// reSuperpowersDate splits the leading YYYY-MM-DD- off a file name stem.
+var reSuperpowersDate = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-(.+)$`)
+
+// spSuffixes are the kind suffixes stripped from a topic, one at most.
+var spSuffixes = []string{"-design", "-plan", "-implementation"}
+
+// parseSuperpowersName splits a file name into date and topic: the .md
+// extension and the suffix are matched case-insensitively and exactly one
+// trailing suffix is stripped. ok is false for a non-.md name.
+func parseSuperpowersName(name string) (date, topic string, ok bool) {
+	if len(name) < 3 || !strings.EqualFold(name[len(name)-3:], ".md") {
+		return "", "", false
+	}
+	topic = name[:len(name)-3]
+	if m := reSuperpowersDate.FindStringSubmatch(topic); m != nil {
+		date, topic = m[1], m[2]
+	}
+	for _, suf := range spSuffixes {
+		if len(topic) > len(suf) && strings.EqualFold(topic[len(topic)-len(suf):], suf) {
+			topic = topic[:len(topic)-len(suf)]
+			break
+		}
+	}
+	return date, topic, true
+}
 
 // LeftOut is what the Superpowers import does not bring in.
 type LeftOut struct {
@@ -26,10 +48,11 @@ type LeftOut struct {
 
 // spDoc is one spec or plan file of a topic.
 type spDoc struct {
-	date string // "" when the name has no date: loses to any dated file
-	name string
-	abs  string
-	rel  string
+	date  string // "" when the name has no date: loses to any dated file
+	name  string
+	abs   string
+	rel   string
+	topic string // original-case topic, for the title fallback
 }
 
 // newer reports whether a beats b: later date, then greater name.
@@ -48,29 +71,32 @@ type spTopic struct {
 // readSuperpowersDir lists the .md files of docs/superpowers/<sub>, grouped by
 // topic into into[topic]; kind is "specs" or "plans".
 func readSuperpowersDir(root, sub string, into map[string]*spTopic) error {
-	names, err := readDirNames(filepath.Join(root, filepath.FromSlash(superpowersDir), sub), false)
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(superpowersDir), sub))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
-		if !strings.HasSuffix(name, ".md") {
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() { // directories, symlinks, devices
+			continue
+		}
+		date, topic, ok := parseSuperpowersName(name)
+		if !ok {
 			continue
 		}
 		d := spDoc{
-			name: name,
-			abs:  filepath.Join(root, filepath.FromSlash(superpowersDir), sub, name),
-			rel:  superpowersDir + "/" + sub + "/" + name,
+			date: date, name: name, topic: topic,
+			abs: filepath.Join(root, filepath.FromSlash(superpowersDir), sub, name),
+			rel: superpowersDir + "/" + sub + "/" + name,
 		}
-		topic := strings.TrimSuffix(name, ".md")
-		if m := reSuperpowersName.FindStringSubmatch(name); m != nil {
-			d.date, topic = m[1], m[2]
-		} else {
-			topic = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(topic, "-design"), "-plan"), "-implementation")
-		}
-		t := into[topic]
+		key := strings.ToLower(topic)
+		t := into[key]
 		if t == nil {
 			t = &spTopic{}
-			into[topic] = t
+			into[key] = t
 		}
 		if sub == "specs" {
 			t.specs = append(t.specs, d)
@@ -117,7 +143,8 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 		}
 		files := map[string]string{}
 		var specBody, planBody []byte
-		source := ""
+		var alt []string
+		orig := ""
 		state := "candidate"
 		if len(t.specs) > 0 {
 			b, err := os.ReadFile(t.specs[0].abs)
@@ -126,7 +153,8 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 			}
 			specBody = b
 			files["spec.md"] = t.specs[0].abs
-			source = t.specs[0].rel
+			alt = append(alt, t.specs[0].rel)
+			orig = t.specs[0].topic
 		}
 		if len(t.plans) > 0 {
 			b, err := os.ReadFile(t.plans[0].abs)
@@ -135,8 +163,9 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 			}
 			planBody = b
 			files["plan.md"] = t.plans[0].abs
-			if source == "" {
-				source = t.plans[0].rel
+			alt = append(alt, t.plans[0].rel)
+			if orig == "" {
+				orig = t.plans[0].topic
 			}
 			state = planState(planBody)
 		}
@@ -145,15 +174,15 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 			title = firstHeading(planBody)
 		}
 		if title == "" {
-			title = humanize(n)
+			title = humanize(orig)
 		}
-		cands = append(cands, Candidate{Kind: "feature", Title: title, State: state, Files: files, Source: source})
+		cands = append(cands, Candidate{Kind: "feature", Title: title, State: state, Files: files, Source: superpowersDir + "/" + n, Alt: alt})
 	}
 	sort.Strings(older)
 	return cands, older, nil
 }
 
-var reCheckbox = regexp.MustCompile(`^\s*[-*+]\s+\[([ xX])\]`)
+var reCheckbox = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]`)
 
 // planState maps a plan's checkboxes (outside fenced blocks) to a feature
 // state: all checked -> implemented, some -> in_development, none or no
@@ -161,13 +190,18 @@ var reCheckbox = regexp.MustCompile(`^\s*[-*+]\s+\[([ xX])\]`)
 // approved, but an open box does not prove the work is pending).
 func planState(plan []byte) string {
 	checked, open := 0, 0
-	fenced := false
+	var fence byte // opening character of the open fenced block, 0 outside one
 	for _, line := range strings.Split(string(plan), "\n") {
 		if mdlink.IsFenceDelim(line) {
-			fenced = !fenced
+			c := strings.TrimLeft(line, " \t")[0]
+			if fence == 0 {
+				fence = c
+			} else if c == fence {
+				fence = 0
+			}
 			continue
 		}
-		if fenced {
+		if fence != 0 {
 			continue
 		}
 		if m := reCheckbox.FindStringSubmatch(line); m != nil {
@@ -188,22 +222,18 @@ func planState(plan []byte) string {
 }
 
 // scanSuperpowers maps docs/superpowers/ to feature candidates (one per topic:
-// spec and plan of the same topic share a feature) and, through
-// scanRunbooks, runbook candidates. Deterministic, no model.
-func scanSuperpowers(root string) ([]Candidate, error) {
-	cands, _, err := collectSuperpowers(root)
-	return cands, err
+// spec and plan of the same topic share a feature) and returns the older
+// versions it skipped. Deterministic, no model.
+func scanSuperpowers(root string) ([]Candidate, []string, error) {
+	return collectSuperpowers(root)
 }
 
-// SuperpowersLeftOut reports what scanSuperpowers skipped.
-func SuperpowersLeftOut(root string) (LeftOut, error) {
-	_, older, err := collectSuperpowers(root)
-	if err != nil {
-		return LeftOut{}, err
-	}
-	left := LeftOut{Older: older}
+// countOtherSuperpowers counts the files under docs/superpowers/ outside the
+// .md files of specs/, plans/ and runbooks/.
+func countOtherSuperpowers(root string) (LeftOut, error) {
+	var left LeftOut
 	base := filepath.Join(root, filepath.FromSlash(superpowersDir))
-	err = filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil

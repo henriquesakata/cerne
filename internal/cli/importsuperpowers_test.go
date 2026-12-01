@@ -37,6 +37,7 @@ func TestImportSuperpowersDryRun(t *testing.T) {
 		"2 other file(s)",
 		"Login",
 		"cerne feature start",
+		"state from each topic's newest plan",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("dry-run output missing %q:\n%s", want, out)
@@ -44,6 +45,27 @@ func TestImportSuperpowersDryRun(t *testing.T) {
 	}
 	if !strings.Contains(out, "approved 1") {
 		t.Errorf("feature breakdown should count the approved state:\n%s", out)
+	}
+}
+
+func TestImportSuperpowersSpecArrivingLaterDoesNotDuplicate(t *testing.T) {
+	// F-0541 crit. 7
+	projDir, _, repoDir := setupProject(t)
+	treeDir := t.TempDir()
+	writeTree(t, treeDir, map[string]string{"docs/superpowers/plans/2026-01-03-export.md": "# Export plan\n- [ ] a\n"})
+	if out, err := execCerne(t, "import", "--root", treeDir, "--yes", "--dir", projDir); err != nil {
+		t.Fatalf("first import: %v\n%s", err, out)
+	}
+	writeTree(t, treeDir, map[string]string{"docs/superpowers/specs/2026-01-02-export-design.md": "# Export, a new title\n"})
+	if out, err := execCerne(t, "import", "--root", treeDir, "--yes", "--dir", projDir); err != nil {
+		t.Fatalf("second import: %v\n%s", err, out)
+	}
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(features) != 1 {
+		t.Fatalf("features = %d, want 1", len(features))
 	}
 }
 

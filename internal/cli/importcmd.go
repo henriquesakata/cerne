@@ -81,7 +81,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 	if err != nil {
 		return err
 	}
-	cands, err := importer.Scan(root, proj.Modules)
+	cands, spLeft, err := importer.ScanWithLeftOut(root, proj.Modules)
 	if err != nil {
 		return err
 	}
@@ -113,11 +113,6 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		return err
 	}
 	skipped += seedSkipped
-
-	spLeft, err := importer.SuperpowersLeftOut(root)
-	if err != nil {
-		return err
-	}
 
 	deliveredState = askDeliveredState(cmd, delivered, yes, countDelivered(cands), deliveredState)
 	importer.SetDelivered(cands, deliveredState)
