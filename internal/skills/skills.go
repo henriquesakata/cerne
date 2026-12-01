@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -157,6 +158,13 @@ func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
 		results = append(results, installProvider(projDir, p)...)
 		results = append(results, installOptional(projDir, p)...)
 	}
+	if project.SuperpowersOff(projDir) {
+		// F-0544: with the choice off, an optional folder is a leftover of a
+		// choice turned off on another clone. The error only repeats the
+		// skipped results: a renewal never fails on a folder it must leave.
+		removed, _ := RemoveOptional(projDir)
+		results = append(results, removed...)
+	}
 	return results, nil
 }
 
@@ -190,12 +198,66 @@ func RemoveOptional(projDir string) ([]Result, error) {
 			out = append(out, Result{Skill: name, Path: rel, Status: StatusRemoved})
 		}
 	}
+	// The refusal names each folder itself: the settings screen shows only
+	// this text, not the result lines the CLI prints above it (F-0544).
+	var left []string
 	for _, r := range out {
 		if r.Status == StatusSkipped {
-			return out, fmt.Errorf("%w: the choice stays in .cernerc; delete the folders listed above and run `cerne skill install --superpowers=false` again", ErrOptionalLeft)
+			left = append(left, r.Path+": "+r.Note)
 		}
 	}
+	if len(left) > 0 {
+		return out, fmt.Errorf("%w: %s; the choice stays in .cernerc until every folder is gone, then turn skills.superpowers off again (or run `cerne skill install --superpowers=false`)", ErrOptionalLeft, strings.Join(left, "; "))
+	}
 	return out, nil
+}
+
+// SyncOptional makes the optional skills alone match the project's choice
+// (F-0544), the session start's part when the choice arrives through git:
+// written into .claude/skills and the given agents' folders when chosen,
+// deleted as leftovers when the .cernerc reads off. The canonical skills are
+// not touched, so an edited guide stays edited.
+func SyncOptional(projDir string, providers ...hooks.Provider) []Result {
+	if project.SuperpowersOff(projDir) {
+		removed, _ := RemoveOptional(projDir) // a folder it must leave is a skipped result
+		return removed
+	}
+	if !project.SuperpowersSkills(projDir) {
+		return nil // no readable choice: nothing to follow
+	}
+	var out []Result
+	for _, s := range Optional() {
+		res := Result{Skill: s.Name, Path: ".claude/skills/" + s.Name}
+		st, err := writeSkillFiles(filepath.Join(projDir, ".claude", "skills", filepath.FromSlash(s.RelPath)), s)
+		if err != nil {
+			res.Status, res.Note = StatusSkipped, "could not write "+res.Path+" ("+err.Error()+")"
+		} else {
+			res.Status = st
+		}
+		out = append(out, res)
+	}
+	for _, p := range providers {
+		out = append(out, installOptional(projDir, p)...)
+	}
+	return out
+}
+
+// SetSuperpowers records the project's choice of the optional skills, the
+// one step every writer of skills.superpowers takes before its install
+// (F-0544): `cerne skill install --superpowers[=false]`, `cerne settings` and
+// the settings screen. Off deletes the folders first and drops the choice
+// only once all are gone, so a folder left behind is still renewed, never
+// orphaned (F-0542); on only records it, and the install that follows writes
+// the two skills.
+func SetSuperpowers(projDir string, on bool) ([]Result, error) {
+	if on {
+		return nil, project.SetSuperpowersSkills(projDir, true)
+	}
+	removed, err := RemoveOptional(projDir)
+	if err != nil {
+		return removed, err
+	}
+	return removed, project.SetSuperpowersSkills(projDir, false)
 }
 
 // InstallProviders delivers the authoring guide to the given non-Claude
@@ -298,6 +360,13 @@ func Stale(projDir string) []string {
 			if !sameFile(filepath.Join(dir, filepath.FromSlash(r.RelPath)), r.Content) {
 				out = append(out, s.Name)
 				break
+			}
+		}
+	}
+	if project.SuperpowersOff(projDir) { // a leftover the next install deletes (F-0544)
+		for _, name := range optionalNames {
+			if _, err := os.Lstat(filepath.Join(root, name)); err == nil {
+				out = append(out, name+" (left over: skills.superpowers is off)")
 			}
 		}
 	}

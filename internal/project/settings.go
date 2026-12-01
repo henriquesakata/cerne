@@ -296,6 +296,13 @@ var settingsRegistry = []Setting{
 		Description: "On, cerne reference new and cerne reference archive send the URL of an external reference, and nothing else, to the Wayback Machine of the Internet Archive and keep the link of the dated copy. Only a page that answers 200 to an anonymous request is sent: never an internal host, an ignored source, a share-link host, a URL with a secret or credentials, or a page an anonymous request cannot read; a reference registered with --no-archive is never sent. A private page that answers 200 to anyone holding its link still passes, so review cerne reference archive --dry-run before the first real run. Off sends nothing, and a project that stores off (or a value that is not true) stays off whatever the machine scope says. An agent cannot change this key through cerne settings: it is the project owner's decision.",
 	},
 	{
+		// F-0544: written only through app's setting writes, which move the
+		// skill folders with the value; the [skills] line is F-0542's.
+		ID: "skills.superpowers", Group: "integrations", Title: "Superpowers skills", Type: "bool", Default: false,
+		Scopes:      []string{ScopeProject},
+		Description: "On installs cerne-brainstorming and cerne-writing-plans, the versions of the Superpowers brainstorming and writing-plans skills that write through cerne, in .claude/skills and in every connected agent's skills folder, and renews them with the other skills (the installed cerne-authoring is renewed too). Off deletes the folders of those two skills only, and the next renewal on another clone deletes them there too; no other skill is touched. Changing it here does the install or the deletion right away.",
+	},
+	{
 		ID: "ui.update_check", Group: "interface", Title: "Check for a new release", Type: "bool", Default: true,
 		Scopes:      []string{ScopeHost},
 		Description: "On, the cerne ui panel asks GitHub for the latest release when it starts and every 24 hours while it is open, and shows an Update button when a newer one exists. Off, the panel never asks; cerne update still checks when you run it. It applies to every project on this machine.",

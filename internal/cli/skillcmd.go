@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
-	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 )
 
@@ -95,18 +94,12 @@ func runSkillInstall(cmd *cobra.Command, dir string, providerNames []string, sup
 		}
 		dir = wd
 	}
-	// F-0542: the choice is written before the install reads it. Opting out
-	// deletes the folders first and drops the choice only once all are gone,
-	// so a folder left behind is still renewed, never orphaned.
+	// F-0542: the choice is written before the install reads it, through the
+	// one path cerne settings and the settings screen take too (F-0544).
 	if superpowers != nil {
-		if !*superpowers {
-			removed, err := skills.RemoveOptional(dir)
-			printSkillResults(cmd.OutOrStdout(), removed)
-			if err != nil {
-				return err
-			}
-		}
-		if err := project.SetSuperpowersSkills(dir, *superpowers); err != nil {
+		removed, err := skills.SetSuperpowers(dir, *superpowers)
+		printSkillResults(cmd.OutOrStdout(), removed)
+		if err != nil {
 			return err
 		}
 	}

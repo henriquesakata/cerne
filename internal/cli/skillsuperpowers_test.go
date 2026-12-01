@@ -33,9 +33,11 @@ func superpowersProject(t *testing.T) (dir string, cernerc []byte) {
 }
 
 // TestPullRenewsSuperpowersSkillsOnlyWhenChosen: the pull's skill renewal
-// leaves a copy of an optional skill alone in a project that did not choose
-// it, and rewrites it in one that did.
+// deletes a copy of an optional skill in a project that did not choose it (a
+// leftover of a choice turned off elsewhere, F-0544), and rewrites it in one
+// that did.
 func TestPullRenewsSuperpowersSkillsOnlyWhenChosen(t *testing.T) { // F-0542 crit. 2
+	// F-0544 crit. 6: the leftover half.
 	projDir, _, _ := setupProject(t)
 	dst := filepath.Join(projDir, ".claude", "skills", "cerne-brainstorming", "SKILL.md")
 	plant := func() {
@@ -48,11 +50,15 @@ func TestPullRenewsSuperpowersSkillsOnlyWhenChosen(t *testing.T) { // F-0542 cri
 		}
 	}
 	plant()
-	if out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills"); err != nil {
+	out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills")
+	if err != nil {
 		t.Fatalf("pull: %v\n%s", err, out)
 	}
-	if disk, _ := os.ReadFile(dst); string(disk) != "edited" {
-		t.Fatalf("pull rewrote cerne-brainstorming in a project that did not choose it")
+	if _, err := os.Stat(filepath.Dir(dst)); !os.IsNotExist(err) {
+		t.Fatalf("pull left cerne-brainstorming in a project that did not choose it (stat %v)", err)
+	}
+	if !strings.Contains(out, "cerne-brainstorming: removed in .claude/skills/cerne-brainstorming") {
+		t.Errorf("pull output does not report the removal:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills", "cerne-writing-plans")); !os.IsNotExist(err) {
 		t.Fatalf("pull created cerne-writing-plans without the choice (stat %v)", err)
@@ -62,7 +68,7 @@ func TestPullRenewsSuperpowersSkillsOnlyWhenChosen(t *testing.T) { // F-0542 cri
 		t.Fatalf("skill install --superpowers: %v\n%s", err, out)
 	}
 	plant()
-	out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills")
+	out, err = execCerne(t, "pull", "--dir", projDir, "--sync-skills")
 	if err != nil {
 		t.Fatalf("pull: %v\n%s", err, out)
 	}
@@ -95,9 +101,82 @@ func TestSessionStartRenewsSuperpowersSkill(t *testing.T) { // F-0542 crit. 2
 	}
 }
 
+// TestSessionStartRemovesLeftoverSuperpowersSkill: with sync_skills on and
+// the choice off, the session start deletes an optional skill folder a
+// clone kept after the choice was turned off elsewhere, and says so.
+func TestSessionStartRemovesLeftoverSuperpowersSkill(t *testing.T) { // F-0544 crit. 6
+	dir, _ := superpowersProject(t)
+	if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
+		t.Fatalf("skill install: %v\n%s", err, out)
+	}
+	dst := filepath.Join(dir, ".claude", "skills", "cerne-writing-plans", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, []byte("left over"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	notice := staleManagedNotice(dir, true)
+	if _, err := os.Stat(filepath.Dir(dst)); !os.IsNotExist(err) {
+		t.Fatalf("session start left cerne-writing-plans (stat %v); notice:\n%s", err, notice)
+	}
+	if !strings.Contains(notice, "cerne-writing-plans") {
+		t.Errorf("notice does not name the deleted skill:\n%s", notice)
+	}
+}
+
+// TestSessionStartSyncsSuperpowersWithoutSyncSkills: with the automatic
+// refresh on (the default) and sync_skills off, the session start installs
+// the two skills a pulled .cernerc chose and deletes them once it reads off,
+// and leaves an edited canonical guide alone (F-0544).
+func TestSessionStartSyncsSuperpowersWithoutSyncSkills(t *testing.T) { // F-0544 crit. 6
+	dir, _ := superpowersProject(t)
+	if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
+		t.Fatalf("skill install: %v\n%s", err, out)
+	}
+	guide := filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md")
+	if err := os.WriteFile(guide, []byte("edited"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	optional := []string{
+		filepath.Join(dir, ".claude", "skills", "cerne-brainstorming", "SKILL.md"),
+		filepath.Join(dir, ".cursor", "skills", "cerne-writing-plans", "SKILL.md"),
+	}
+	// What a git pull of a teammate's .cernerc brings.
+	if err := project.SetSuperpowersSkills(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	notice := staleManagedNotice(dir, false)
+	for _, p := range optional {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("choice on: %s not installed by the session start: %v\n%s", p, err, notice)
+		}
+	}
+	if !strings.Contains(notice, "cerne-brainstorming") {
+		t.Errorf("notice does not name the installed skill:\n%s", notice)
+	}
+	if disk, _ := os.ReadFile(guide); string(disk) != "edited" {
+		t.Errorf("the session start rewrote the edited canonical guide")
+	}
+
+	if err := project.SetSuperpowersSkills(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	notice = staleManagedNotice(dir, false)
+	for _, p := range optional {
+		if _, err := os.Stat(filepath.Dir(p)); !os.IsNotExist(err) {
+			t.Errorf("choice off: %s left by the session start (stat %v)\n%s", filepath.Dir(p), err, notice)
+		}
+	}
+	if !strings.Contains(notice, "cerne-brainstorming") {
+		t.Errorf("notice does not name the deleted skill:\n%s", notice)
+	}
+}
+
 // TestSkillInstallSuperpowersInstallsBoth: the flag installs both skills in
 // .claude/skills and in the detected agent's folder, and says so.
 func TestSkillInstallSuperpowersInstallsBoth(t *testing.T) { // F-0542 crit. 1
+	// F-0544 crit. 5: the same effect, now through skills.SetSuperpowers.
 	dir, _ := superpowersProject(t)
 	out, err := execCerne(t, "skill", "install", "--dir", dir, "--superpowers")
 	if err != nil {
@@ -122,6 +201,7 @@ func TestSkillInstallSuperpowersInstallsBoth(t *testing.T) { // F-0542 crit. 1
 // that cannot be deleted leaves the choice on (and renewed) instead of an
 // orphan nothing renews.
 func TestSkillInstallSuperpowersOffKeepsChoiceWhenADeleteFails(t *testing.T) { // F-0542 crit. 3
+	// F-0544 crit. 5: the same effect, now through skills.SetSuperpowers.
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a folder this user cannot delete from")
 	}
@@ -148,6 +228,7 @@ func TestSkillInstallSuperpowersOffKeepsChoiceWhenADeleteFails(t *testing.T) { /
 // delivers skills and takes the choice back out; without the flag the
 // .cernerc is left as it was.
 func TestSkillInstallSuperpowersChoice(t *testing.T) { // F-0542 crit. 1, 3
+	// F-0544 crit. 5: the same effect, now through skills.SetSuperpowers.
 	dir, before := superpowersProject(t)
 	if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
 		t.Fatalf("skill install: %v\n%s", err, out)
@@ -195,5 +276,43 @@ func TestSkillInstallSuperpowersChoice(t *testing.T) { // F-0542 crit. 1, 3
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md")); err != nil {
 		t.Errorf("the canonical guide went with the removal: %v", err)
+	}
+}
+
+// TestSettingsSetSuperpowersMovesTheFolders: cerne settings set turns the
+// skills on and installs them, saying so; unset deletes them and gives the
+// .cernerc back as it was (F-0544).
+func TestSettingsSetSuperpowersMovesTheFolders(t *testing.T) { // F-0544 crit. 2, 3
+	dir, before := superpowersProject(t)
+	out, err := execCerne(t, "settings", "set", "skills.superpowers", "true", "--scope", "project", "--dir", dir)
+	if err != nil {
+		t.Fatalf("settings set: %v\n%s", err, out)
+	}
+	for _, root := range []string{".claude/skills", ".cursor/skills"} {
+		for _, name := range superpowersSkillNames {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(root), name, "SKILL.md")); err != nil {
+				t.Errorf("%s/%s not installed: %v", root, name, err)
+			}
+		}
+	}
+	if !strings.Contains(out, "cerne-brainstorming: created in .claude/skills/cerne-brainstorming") {
+		t.Errorf("settings set does not say what it installed:\n%s", out)
+	}
+	out, err = execCerne(t, "settings", "unset", "skills.superpowers", "--scope", "project", "--dir", dir)
+	if err != nil {
+		t.Fatalf("settings unset: %v\n%s", err, out)
+	}
+	for _, root := range []string{".claude/skills", ".cursor/skills"} {
+		for _, name := range superpowersSkillNames {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(root), name)); !os.IsNotExist(err) {
+				t.Errorf("%s/%s still on disk (stat %v)", root, name, err)
+			}
+		}
+	}
+	if !strings.Contains(out, "cerne-brainstorming: removed in .claude/skills/cerne-brainstorming") {
+		t.Errorf("settings unset does not say what it removed:\n%s", out)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, ".cernerc")); string(raw) != string(before) {
+		t.Errorf("unset left .cernerc as:\n%s\nwant:\n%s", raw, before)
 	}
 }
