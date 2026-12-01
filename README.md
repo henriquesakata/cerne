@@ -8,9 +8,9 @@
 <h1 align="center">cerne</h1>
 
 <p align="center">
-  <strong>An engineering workflow for software built with AI agents.</strong><br>
-  Features, decisions and project knowledge live as versioned, structured data in a git repository you choose.<br>
-  Agents read only what is current, the full history stays searchable, and approvals stay with a human.
+  <strong>A knowledge base for AI agents.</strong><br>
+  Agents record and read features, decisions and what they learned, as versioned data in a git repository you choose.<br>
+  They read only what is current. You approve the spec and accept the result.
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@
 
 *cerne's own dashboard, captured in November 2026 when the project had 403 features. cerne is developed with cerne, and the open lint debts on screen are real. The figures elsewhere in this README were measured later, on 2026-11-16.*
 
-cerne is not a wiki, an agent memory or a documentation generator. It gives the work itself a lifecycle: a feature moves from `candidate` to `done` only through gated commands, a decision is superseded instead of rewritten, and every transition is an event in git. Because state is data rather than prose, cerne can hand the agent a projection of what is true today, check the documentation for staleness without an LLM, and refuse an agent session that tries to approve its own spec.
+What sets cerne apart from a wiki, an agent memory or a documentation generator is that the work itself has a lifecycle: a feature moves from `candidate` to `done` only through gated commands, a decision is superseded instead of rewritten, and every transition is an event in git. Because state is data rather than prose, cerne can hand the agent a projection of what is true today, check the documentation for staleness without an LLM, and refuse an agent session that tries to approve its own spec.
 
 ## The problem
 
