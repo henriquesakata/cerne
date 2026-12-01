@@ -132,6 +132,35 @@ func TestSuperpowersSkillsWriteThroughCerne(t *testing.T) {
 	}
 }
 
+// TestSuperpowersSkillsHandOffAndCloseWork pins the critic's findings of the
+// F-0542 Gauntlet: brainstorming opens no work item, the candidate being the
+// record; writing-plans opens one with --ref only and closes it when the
+// session stops before the start, starts once the method is chosen and only
+// then, and turns every test the plan names into a step.
+func TestSuperpowersSkillsHandOffAndCloseWork(t *testing.T) {
+	text := map[string]string{}
+	for _, s := range Optional() {
+		text[s.Name] = s.Content
+	}
+	if strings.Contains(text["cerne-brainstorming"], "cerne work start") {
+		t.Error("cerne-brainstorming opens a work item; the candidate is the record")
+	}
+	if !strings.Contains(text["cerne-brainstorming"], "the candidate itself is the record") {
+		t.Error("cerne-brainstorming does not say the candidate is the record")
+	}
+	for _, want := range []string{
+		"`cerne work start \"<id>: <what> — planning\" --ref <id>`",
+		"`cerne work done W-… --note \"<where it stopped>\"`",
+		"Once the human has chosen the execution method, run `cerne feature start <id>`",
+		"If the human says to stop before execution, do not start",
+		"must appear as a step in the task that owns it, or be removed from the text",
+	} {
+		if !strings.Contains(text["cerne-writing-plans"], want) {
+			t.Errorf("cerne-writing-plans lacks %q", want)
+		}
+	}
+}
+
 // TestSuperpowersSkillsTakeTheLanguageFromTheStub pins the Gauntlet finding
 // of F-0542: in a pt-BR project with no DOCS LANGUAGE line, an agent sent to
 // `cerne guide` for the section names read the guide's English and wrote an

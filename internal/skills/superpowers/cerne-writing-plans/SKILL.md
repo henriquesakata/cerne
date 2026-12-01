@@ -23,8 +23,10 @@ writing it:
    yours to plan: the approve is your human partner's (`cerne feature approve <id>`,
    run by them), and you never run it.
 2. Register the pickup: `cerne work start "<id>: <what> — planning" --ref <id>`,
-   the description in the project's documentation language. It closes by
-   itself at `cerne feature start`.
+   the description in the project's documentation language, with no other
+   flag. It closes by itself at `cerne feature start`. If the session stops
+   before `cerne feature start`, close it yourself:
+   `cerne work done W-… --note "<where it stopped>"`.
 3. `cerne pull`. The approve created `.docs/current/features/<id>-<slug>/plan.md`
    from the project's template; write the plan there and keep its headings:
    the stub's headings set the language, so the whole plan is written in
@@ -214,6 +216,8 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **5. Proportion:** Compare the plan's length to the spec's. A plan several times longer than the spec it implements is a transcript of the program, not a plan. If code blocks are most of the document, replace bodies with signatures, test names and assertions, and check that each step is still unambiguous.
 
+**6. Named tests:** Any test named anywhere in the plan (Review Focus, Global Constraints, Definition of done) must appear as a step in the task that owns it, or be removed from the text.
+
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
 ## Execution Handoff
@@ -237,10 +241,13 @@ them to review the plan and choose an execution method before implementation.
 
 **"Plan complete and saved to `.docs/current/features/<id>-<slug>/plan.md` (pushed to cerne). Please review the plan. Does it capture what you want?"**
 
-Once the method is chosen (or the preserved one confirmed) and they have
-reviewed the plan, run `cerne feature start <id>` before the sub-skill,
-never earlier. If it refuses, fix what it lists in the plan, `cerne push`,
-and run it again.
+Once the human has chosen the execution method, run `cerne feature start <id>`,
+then the sub-skill below; with a method supplied earlier, their
+confirmation of the plan is that choice. Never start before it. If it
+refuses, fix what it lists in the plan, `cerne push`, and run it again.
+If the human says to stop before execution, do not start, and say so:
+the feature stays approved with its plan, and you close your work with
+`cerne work done W-… --note "<where it stopped>"`.
 
 **If Subagent-driven chosen:**
 - **REQUIRED SUB-SKILL:** Use superpowers:subagent-driven-development

@@ -292,7 +292,8 @@ document as that builder yourself.
 ## Where It Ends
 
 The conversation ends in one of three ways. Which one is your human
-partner's call; ask when they haven't said.
+partner's call; ask when they haven't said. Do not open a work item for
+it: the candidate itself is the record.
 
 - **A candidate feature:** they want it built, now or later. Register it:
   `cerne feature new "<title>" --context "<1-3 sentences on why>"`. Say

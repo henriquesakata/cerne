@@ -9,10 +9,14 @@ import (
 )
 
 // TestSuperpowersSkillsCiteOnlyExistingCommands: every `cerne …` span the
-// optional skills teach names a real command and real flags, checked with
-// the FAQ's detector.
+// optional skills teach names a real command, and every --flag in it is one
+// that command has, checked with the FAQ's detector.
 func TestSuperpowersSkillsCiteOnlyExistingCommands(t *testing.T) {
 	root := cli.Root()
+	// The detector reads each --flag of a span, past quoted arguments too.
+	if got := faqProblems(root, "`cerne feature new \"<title>\" --context \"<why>\" --on-behalff \"<words>\"`"); len(got) != 1 || !strings.Contains(got[0], "--on-behalff") {
+		t.Fatalf("detector on a span with a bad flag = %q, want the one flag", got)
+	}
 	n := 0
 	for _, s := range skills.Optional() {
 		texts := []string{s.Content}
