@@ -11,6 +11,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- `cerne import` brings in a project's `docs/superpowers/`: the spec and plan
+  of the same topic become one feature, with its state read from the plan's
+  checkboxes (no plan: `candidate`; all checked: `implemented`; some:
+  `in_development`; none: `approved`). `runbooks/*.md` become runbooks; older
+  versions of a topic and other files are counted in the summary and left
+  out. No model involved.
+  ([#PR](https://github.com/henriquesakata/cerne/pull/PR))
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
