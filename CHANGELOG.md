@@ -25,6 +25,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   versions of a topic and other files are counted in the summary and left
   out. No model involved.
   ([#270](https://github.com/henriquesakata/cerne/pull/270))
+- `cerne lint` and `cerne next` now read the project's instruction files
+  (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`):
+  `instruction-broken-path` names a cited local path that does not exist, and
+  `instruction-file-lagging` names a secondary instruction file with its own
+  content that fell 200 commits or more behind another one. Both are advisory.
+  ([#268](https://github.com/henriquesakata/cerne/pull/268))
 - A project that uses the Superpowers plugin: the work-gate hook denies a
   new spec or plan file under `docs/superpowers/specs/` or
   `docs/superpowers/plans/` and points the agent to `cerne feature new`,
