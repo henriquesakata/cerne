@@ -34,6 +34,9 @@ type Reference struct {
 	Content string
 }
 
+// optionalNames are the skills a project installs only by choice (F-0542).
+var optionalNames = []string{"cerne-brainstorming", "cerne-writing-plans"}
+
 // All returns every canonical skill cerne ships.
 func All() []Skill {
 	return []Skill{
@@ -116,6 +119,34 @@ func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
 		results = append(results, installProvider(projDir, p)...)
 	}
 	return results, nil
+}
+
+// RemoveOptional deletes the optional skills' folders from .claude/skills
+// and from every agent's skills folder (F-0542), one result per folder
+// removed. A folder reached through a symlink is left alone, as skipped.
+func RemoveOptional(projDir string) ([]Result, error) {
+	roots := []string{".claude/skills"}
+	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot} {
+		roots = append(roots, targets[p].skillsDir)
+	}
+	var out []Result
+	for _, root := range roots {
+		for _, name := range optionalNames {
+			rel := root + "/" + name
+			if _, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil {
+				continue
+			}
+			if link := symlinkOnPath(projDir, rel); link != "" {
+				out = append(out, Result{Skill: name, Path: rel, Status: StatusSkipped, Note: link + " is a symlink — not removed through; delete " + rel + " by hand"})
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil {
+				return out, err
+			}
+			out = append(out, Result{Skill: name, Path: rel, Status: StatusRemoved})
+		}
+	}
+	return out, nil
 }
 
 // InstallProviders delivers the authoring guide to the given non-Claude

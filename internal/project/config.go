@@ -86,6 +86,16 @@ type Config struct {
 	Webhook        WebhookConfig   `toml:"webhook"`   // F-0206: HTTP POST on every entity state transition
 	Agent          AgentConfig     `toml:"agent"`     // F-0210: domain persona for the Backlog chat
 	Guard          GuardConfig     `toml:"guard"`     // F-0225: commit-msg guard severity
+	Skills         SkillsConfig    `toml:"skills"`    // F-0542: optional skill sets the project chose
+}
+
+// SkillsConfig is the optional [skills] block of .cernerc (F-0542). Its only
+// writer is `cerne skill install --superpowers[=false]`, which also installs
+// or deletes the skill folders, so the choice and the disk never disagree.
+type SkillsConfig struct {
+	// Superpowers: cerne-brainstorming and cerne-writing-plans, adapted from
+	// obra/superpowers, are installed and renewed in this project.
+	Superpowers bool `toml:"superpowers,omitempty"`
 }
 
 // AgentConfig is the optional [agent] block of .cernerc (F-0210): the domain
@@ -592,6 +602,7 @@ func SaveConfig(dir string, c Config) error {
 		Webhook                  *WebhookConfig      `toml:"webhook,omitempty"`
 		Agent                    *AgentConfig        `toml:"agent,omitempty"`
 		Guard                    *GuardConfig        `toml:"guard,omitempty"`
+		Skills                   *SkillsConfig       `toml:"skills,omitempty"`
 	}
 	w := wire{ProjectID: c.ProjectID, Backend: c.Backend, DefaultScope: c.DefaultScope, OKF: c.OKF, SyncSkills: c.SyncSkills, AutocommitLock: c.AutocommitLock, PinBranch: c.PinBranch, PushPin: c.PushPin, PinWriter: c.PinWriter, CompileOnPush: c.CompileOnPush, UnregisteredSourceIgnore: c.UnregisteredSourceIgnore, ModulePaths: c.ModulePaths, ComponentPaths: c.ComponentPaths, TestRoots: c.TestRoots, TestPatterns: c.TestPatterns, StaleReadyDays: c.StaleReadyDays, StaleWorkHours: c.StaleWorkHours, StaleDecisionDays: c.StaleDecisionDays, RecentWorkDays: c.RecentWorkDays}
 	if !c.Gates.isZero() {
@@ -626,6 +637,10 @@ func SaveConfig(dir string, c Config) error {
 		guard := c.Guard
 		w.Guard = &guard
 	}
+	if c.Skills != (SkillsConfig{}) {
+		sk := c.Skills
+		w.Skills = &sk
+	}
 	data, err := toml.Marshal(w)
 	if err != nil {
 		return err
@@ -637,6 +652,30 @@ func SaveConfig(dir string, c Config) error {
 // comments and tables Config does not model survive (F-0314).
 func SetLLMMode(dir, mode string) error {
 	_, err := editTOMLFile(filepath.Join(dir, configFilename), "llm", "mode", mode)
+	return err
+}
+
+// SuperpowersSkills reports whether <projDir>/.cernerc itself (no walk up)
+// opted into the Superpowers-based skills (F-0542). An unreadable file is no.
+func SuperpowersSkills(projDir string) bool {
+	var c Config
+	_, err := toml.DecodeFile(filepath.Join(projDir, configFilename), &c)
+	return err == nil && c.Skills.Superpowers
+}
+
+// SetSuperpowersSkills records the choice in <projDir>/.cernerc, or removes
+// it when on is false, editing that one line. A directory without .cernerc is
+// ErrNoProject: the choice never creates a project file.
+func SetSuperpowersSkills(projDir string, on bool) error {
+	path := filepath.Join(projDir, configFilename)
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("%w: %s (run cerne init first)", ErrNoProject, path)
+	}
+	var v any // nil removes the line
+	if on {
+		v = true
+	}
+	_, err := editTOMLFile(path, "skills", "superpowers", v)
 	return err
 }
 

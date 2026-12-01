@@ -31,6 +31,16 @@ func TestCerneClassConfigDefaultsAndValues(t *testing.T) {
 	}
 }
 
+// TestCerneClassShowsSuperpowersChoice: the harness lists the .cernerc choice
+// that decides whether the Superpowers-based skills are installed and renewed.
+func TestCerneClassShowsSuperpowersChoice(t *testing.T) { // F-0542 crit. 1
+	proj := t.TempDir()
+	writeFile(t, filepath.Join(proj, ".cernerc"), "project_id = \"teste\"\nbackend = \"x\"\n\n[skills]\nsuperpowers = true\n")
+	if it, ok := findItem(Inspect(Options{ProjDir: proj}), "cerne", "skills.superpowers"); !ok || it.Detail != "true" {
+		t.Errorf("skills.superpowers = %+v (found %v), want detail true", it, ok)
+	}
+}
+
 func TestCerneClassWithoutCernerc(t *testing.T) {
 	proj := t.TempDir()
 	inv := Inspect(Options{ProjDir: proj})
