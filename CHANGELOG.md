@@ -27,6 +27,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   and append below a marker to a hook already in the slot. Under
   `core.hooksPath` cerne writes nothing and prints the line to add,
   `cerne skill sync-optional`.
+  ([#276](https://github.com/henriquesakata/cerne/pull/276))
 - The `skills.superpowers` setting turns the optional `cerne-brainstorming`
   and `cerne-writing-plans` skills on and off from the Settings screen of
   `cerne ui` (Integrations) or `cerne settings`, off by default. Turning it on
