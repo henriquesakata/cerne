@@ -102,6 +102,35 @@ func TestInstallRenewsOptionalAndStaleNamesIt(t *testing.T) { // F-0542 crit. 2
 	}
 }
 
+// TestOptionalSkipsAgentWithoutSkillsDir: an agent entry with no skills
+// folder never resolves to the project root, so a user folder there named
+// like an optional skill is neither written into nor deleted.
+func TestOptionalSkipsAgentWithoutSkillsDir(t *testing.T) { // F-0542 crit. 1, 3
+	const fake hooks.Provider = "no-skills-dir"
+	targets[fake] = target{}
+	t.Cleanup(func() { delete(targets, fake) })
+	dir := optInProject(t, true)
+	mine := filepath.Join(dir, "cerne-brainstorming", "notes.md")
+	if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mine, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := installOptional(dir, fake); len(res) != 0 {
+		t.Errorf("installOptional for an agent without a skills folder = %+v, want nothing", res)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cerne-brainstorming", "SKILL.md")); !os.IsNotExist(err) {
+		t.Errorf("a skill was written into the root folder cerne-brainstorming (stat %v)", err)
+	}
+	if _, err := RemoveOptional(dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(mine); err != nil || string(b) != "mine" {
+		t.Fatalf("the user's root folder cerne-brainstorming was removed (%v)", err)
+	}
+}
+
 // TestPluginSkipsOptionalSkills: the Claude Code plugin loads every
 // <dir>/SKILL.md one level under internal/skills, so the optional skills sit
 // one level deeper, where it does not look: a plugin user without the choice

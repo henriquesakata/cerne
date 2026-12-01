@@ -95,18 +95,19 @@ func runSkillInstall(cmd *cobra.Command, dir string, providerNames []string, sup
 		}
 		dir = wd
 	}
-	// F-0542: the choice is written before the install reads it; opting out
-	// also deletes the folders, so no renewal is left to forget them.
+	// F-0542: the choice is written before the install reads it. Opting out
+	// deletes the folders first and drops the choice only once all are gone,
+	// so a folder left behind is still renewed, never orphaned.
 	if superpowers != nil {
-		if err := project.SetSuperpowersSkills(dir, *superpowers); err != nil {
-			return err
-		}
 		if !*superpowers {
 			removed, err := skills.RemoveOptional(dir)
+			printSkillResults(cmd.OutOrStdout(), removed)
 			if err != nil {
 				return err
 			}
-			printSkillResults(cmd.OutOrStdout(), removed)
+		}
+		if err := project.SetSuperpowersSkills(dir, *superpowers); err != nil {
+			return err
 		}
 	}
 	det := hooks.DetectProviders(dir)

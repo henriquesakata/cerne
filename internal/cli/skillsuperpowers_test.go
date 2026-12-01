@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/skills"
 )
 
 var superpowersSkillNames = []string{"cerne-brainstorming", "cerne-writing-plans"}
@@ -111,6 +114,32 @@ func TestSkillInstallSuperpowersInstallsBoth(t *testing.T) { // F-0542 crit. 1
 				t.Errorf("output missing %q:\n%s", want, out)
 			}
 		}
+	}
+}
+
+// TestSkillInstallSuperpowersOffKeepsChoiceWhenADeleteFails: the folders go
+// first and the choice only after every one of them is gone, so a folder
+// that cannot be deleted leaves the choice on (and renewed) instead of an
+// orphan nothing renews.
+func TestSkillInstallSuperpowersOffKeepsChoiceWhenADeleteFails(t *testing.T) { // F-0542 crit. 3
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder this user cannot delete from")
+	}
+	dir, _ := superpowersProject(t)
+	if out, err := execCerne(t, "skill", "install", "--dir", dir, "--superpowers"); err != nil {
+		t.Fatalf("skill install --superpowers: %v\n%s", err, out)
+	}
+	locked := filepath.Join(dir, ".cursor", "skills")
+	if err := os.Chmod(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	out, err := execCerne(t, "skill", "install", "--dir", dir, "--superpowers=false")
+	if !errors.Is(err, skills.ErrOptionalLeft) {
+		t.Fatalf("--superpowers=false with an undeletable folder: err = %v, want ErrOptionalLeft\n%s", err, out)
+	}
+	if !project.SuperpowersSkills(dir) {
+		t.Fatalf("the choice was removed although a folder is still there:\n%s", out)
 	}
 }
 

@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -34,6 +36,10 @@ type Reference struct {
 	RelPath string
 	Content string
 }
+
+// ErrOptionalLeft: an opt-out could not delete every optional skill folder;
+// the choice stays recorded so nothing is left unrenewed (F-0542).
+var ErrOptionalLeft = errors.New("optional skill folder left in place")
 
 // optionalNames are the skills a project installs only by choice (F-0542).
 var optionalNames = []string{"cerne-brainstorming", "cerne-writing-plans"}
@@ -158,10 +164,14 @@ func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
 // and from every agent's skills folder (F-0542), one result per folder
 // removed. A folder reached through a symlink is left alone, as skipped.
 func RemoveOptional(projDir string) ([]Result, error) {
-	roots := []string{".claude/skills"}
-	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot} {
-		roots = append(roots, targets[p].skillsDir)
+	var dirs []string
+	for _, t := range targets {
+		if t.skillsDir != "" { // "" would be the project root
+			dirs = append(dirs, t.skillsDir)
+		}
 	}
+	slices.Sort(dirs)
+	roots := append([]string{".claude/skills"}, dirs...)
 	var out []Result
 	for _, root := range roots {
 		for _, name := range optionalNames {
@@ -174,9 +184,15 @@ func RemoveOptional(projDir string) ([]Result, error) {
 				continue
 			}
 			if err := os.RemoveAll(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil {
-				return out, err
+				out = append(out, Result{Skill: name, Path: rel, Status: StatusSkipped, Note: "could not delete (" + err.Error() + ") — delete " + rel + " by hand"})
+				continue
 			}
 			out = append(out, Result{Skill: name, Path: rel, Status: StatusRemoved})
+		}
+	}
+	for _, r := range out {
+		if r.Status == StatusSkipped {
+			return out, fmt.Errorf("%w: the choice stays in .cernerc; delete the folders listed above and run `cerne skill install --superpowers=false` again", ErrOptionalLeft)
 		}
 	}
 	return out, nil

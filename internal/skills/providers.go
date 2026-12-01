@@ -101,7 +101,7 @@ func installCursorSkills(projDir string, t target) []Result {
 // when the project chose them (F-0542); a write it cannot make is skipped.
 func installOptional(projDir string, p hooks.Provider) []Result {
 	t, ok := targets[p]
-	if !ok || !project.SuperpowersSkills(projDir) {
+	if !ok || t.skillsDir == "" || !project.SuperpowersSkills(projDir) { // "" would be the project root
 		return nil
 	}
 	var out []Result
