@@ -56,6 +56,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   skills and the choice.
   ([#271](https://github.com/henriquesakata/cerne/pull/271))
 
+### Fixed
+
+- `cerne import` of `docs/superpowers/` pairs a plan whose `**Spec:**` line
+  cites the spec with a markdown reference link (`[text][spec]`, with the
+  `[spec]: ../specs/….md` definition anywhere in the file) with that spec,
+  instead of making the plan a feature of its own.
+
 ## [0.17.0] - 2026-11-30
 
 ### Highlights
