@@ -1,7 +1,9 @@
 ---
-name: brainstorming
-description: "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation)."
+name: cerne-brainstorming
+description: "In a cerne project, use this instead of superpowers:brainstorming. You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation). The design becomes a cerne feature's spec, an idea, or nothing."
 ---
+
+Adapted from obra/superpowers v7.0.2 (commit 22f0b463e7a5), MIT License — see LICENSE.
 
 # Brainstorming
 
@@ -27,13 +29,15 @@ Before you start implementing, you must, in order:
 
 1. Lay out the approaches in a message of their own, and have your
    human partner pick one (see Lay out the approaches).
-2. Write the design doc, short or full (see Size the Work).
-3. Get their approval of that doc.
-4. Invoke the superpowers:writing-plans skill.
+2. Write the design doc, short or full (see Size the Work), as the spec
+   of a cerne feature (see Where it goes and Where It Ends).
+3. Get their approval of that doc: they run `cerne feature approve <id>`
+   (see the HARD-GATE).
+4. Invoke the cerne-writing-plans skill.
 
 If nothing is open when you write your first message and there's one
-sensible way, steps 1 to 3 happen in that message (see Your First
-Message).
+sensible way, steps 1 and 2 happen in that message and step 3 is their
+approve of the spec you register (see Your First Message).
 
 Two things aren't implementing: a spike they said yes to (see Spike to
 feel things out), and doing what they asked once they've opted out of
@@ -73,7 +77,8 @@ Move the work forward, with one of these:
   sensible way: end with the short design itself (the approach, a line on
   why the others don't fit, and the design in a few lines) and ask them
   to approve it. Their approval covers the approach and the design: write
-  the short design doc as approved and go on to the plan.
+  the short design doc as the spec they approved, register it (see Where
+  It Ends), ask them to run the approve, then go on to the plan.
   Specs are often incomplete, so confirm before you build on one.
 - **They haven't:** one open question, in their own terms, about the
   biggest thing their request leaves unsettled. Say why you're asking:
@@ -242,13 +247,24 @@ For a small change, the short design covers the same points in a line
 or two each and goes straight to your human partner, without the
 builder check.
 
-**Where it goes:** in a software repo,
-`docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, committed.
-Otherwise, pick a sensible place and say where. Your human partner's
-preferences override both.
+**Where it goes:** in a cerne project the design doc is the spec of a
+cerne feature, never a file under `docs/superpowers/`. Write the draft
+outside the repository (your scratch folder or the system temp folder),
+in the project's spec sections and documentation language. The
+session-start context carries a DOCS LANGUAGE line with the section
+names and the forms; without it, run `cerne guide "spec structure"`.
+The points above land in those sections: intent and the why in Problem;
+goals in Goal and acceptance criteria, as numbered criteria a test can
+check; non-goals and anti-goals in Out of scope; approaches in Design
+decisions; constraints, the parts of the how they decided and what's
+left to the builder in Design. When the project runs the Gauntlet,
+Verification carries the bar line (`Bar:`, `Barra:` in a pt-BR project)
+with its method, exit and question for the judge: the bar is your
+proposal, and their approve is its acceptance. Check the draft with
+`cerne spec check --file <draft.md>` and fix what it lists.
 
 **Builder check** (for a project): dispatch a fresh subagent with
-`builder-check-prompt.md` in this directory. When you tell your human
+`builder-check-prompt.md` in this directory, on the draft. When you tell your human
 partner you're writing it up, say a reviewer will read it first and you
 may come back once with a few questions. Don't hand over the document
 until the check is back. Sort what the builder asks into three piles:
@@ -266,6 +282,29 @@ calls you made so they can check those while reading. That's the only
 round of questions the check produces. Without a subagent tool, read the
 document as that builder yourself.
 
+## Where It Ends
+
+The conversation ends in one of three ways. Which one is your human
+partner's call; ask when they haven't said.
+
+- **A candidate feature:** they want it built, now or later. Register the
+  draft: `cerne feature new "<title>" --file <draft.md>`. Say where the
+  work came from: `--on-behalf "<the human's literal words>"` when the
+  human in this session asked for it, quoting what they wrote, or
+  `--origin agent` when the idea is yours. Never invent a quote: without
+  their words to copy, it is `--origin agent`. Tags and a capability go
+  in only if the project uses them: `--facet` and `--component` after
+  `cerne tags`, `--capability` after `cerne capability list`. Then run
+  `cerne feature approve <id> --check`; to fix what it lists, `cerne pull`,
+  edit the spec under `.docs/current/features/<id>-…/`, `cerne push`, and
+  check again. Open clarifications are the one thing you leave: bring them
+  with the approve request. Then hand it over (see the HARD-GATE).
+- **An idea:** worth keeping, not something to build yet. Record it with
+  `cerne idea new "<one line>"`, the rest of what you learned as its body
+  (`--file <body.md>`). Nothing gets built from it; the skill is done.
+- **Nothing:** they decided against it. Write nothing and say so in one
+  line; the skill is done.
+
 <HARD-GATE>
 Nothing gets built until your human partner approves the design doc:
 the short one for a small change, the full one for a project.
@@ -273,13 +312,19 @@ Building includes writing product code, scaffolding, installing
 dependencies, creating projects, and invoking an implementation skill.
 Reading and exploring are fine.
 
+In a cerne project the approval is `cerne feature approve <id>`, run by
+your human partner. You never run `cerne feature approve <id>`, not even
+when they say "approved" in the chat: ask them to run it, then confirm
+the feature reads approved (`cerne show <id>`) before you go on. The
+approve also creates the feature's `plan.md`, where the plan goes.
+
 Two exceptions. If they opted out of the questions, the skill is done
 and the gate goes with it. A spike they said yes to may be built; it
 stays labeled throwaway, and keeping what it produced is a new request
 that comes back through this gate.
 
 After the design doc is approved, the next step is the plan: invoke
-superpowers:writing-plans and no other skill.
+cerne-writing-plans and no other skill.
 </HARD-GATE>
 
 ## Red Flags
@@ -292,6 +337,8 @@ superpowers:writing-plans and no other skill.
 | "I should explain the process first" | Ask your question. The process shows itself. |
 | "They said 'sounds good' to the idea" | Approval covers what you showed them. A design doc you haven't written isn't approved. |
 | "The spike works, I'll keep building on it" | Keeping it is a new request. Back through the gate. |
+| "They said 'approved', so I'll run the approve" | The approve is theirs. Ask them to run it. |
+| "I'll put what they meant in --on-behalf" | Only words they wrote. Otherwise `--origin agent`. |
 
 ## Visual Companion
 
@@ -312,5 +359,6 @@ Mockups, layouts, diagrams, and side-by-side designs go in the browser.
 Requirements, scope, tradeoffs, and conceptual choices stay in text. A
 question about a UI topic isn't automatically a visual question.
 
-If they accept, read `visual-companion.md` in this directory before
-starting the server.
+If they accept, read `visual-companion.md` in the folder of the
+Superpowers plugin's brainstorming skill before starting the server.
+This adaptation does not ship it: without the plugin, stay in text.

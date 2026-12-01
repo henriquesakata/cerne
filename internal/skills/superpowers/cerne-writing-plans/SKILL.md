@@ -1,7 +1,9 @@
 ---
-name: writing-plans
-description: Use when you have a spec or requirements for a multi-step task, before touching code
+name: cerne-writing-plans
+description: In a cerne project, use this instead of superpowers:writing-plans. Use when you have a spec or requirements for a multi-step task, before touching code - in cerne, an approved feature whose plan.md is still to be written
 ---
+
+Adapted from obra/superpowers v7.0.2 (commit 22f0b463e7a5), MIT License — see LICENSE.
 
 # Writing Plans
 
@@ -13,8 +15,30 @@ Write implementation plans for an engineer who has not seen this codebase or thi
 
 **Context:** If working in an isolated worktree, it should have been created via the `superpowers:using-git-worktrees` skill at execution time.
 
-**Save plans to:** `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md`
-- (User preferences for plan location override this default)
+**Where the plan goes:** in a cerne project the plan is the `plan.md` of
+the approved feature, never a file under `docs/superpowers/`. Before
+writing it:
+
+1. Confirm the feature is approved: `cerne show <id>`. A candidate is not
+   yours to plan: the approve is your human partner's (`cerne feature approve <id>`,
+   run by them), and you never run it.
+2. Register the pickup: `cerne work start "<id>: <what> — planning" --ref <id>`,
+   the description in the project's documentation language. It closes by
+   itself at `cerne feature start`.
+3. `cerne pull`. The approve created `.docs/current/features/<id>-<slug>/plan.md`
+   from the project's template; write the plan there, in the project's plan
+   sections and documentation language (the session-start DOCS LANGUAGE line
+   lists them; without it, `cerne guide "plan structure"`). Keep the stub's
+   metadata lines (Spec, Branch and the Gauntlet exit) filled, and replace
+   its guide comments with the content.
+4. `cerne push` once the plan is written, and again after each fix.
+
+The parts of the plan below land in those sections: the Goal, Architecture
+and Tech Stack in Strategy; Global Constraints in Constraints for the agent;
+Review Focus in Risks and rollback; the tasks in Task sequence, each citing
+the spec criterion its test proves (`criterion N`, `critério N` in a pt-BR
+project); what unblocks what in Dependencies and order; every criterion and
+the test that proves it in Definition of done.
 
 ## Scope Check
 
@@ -51,30 +75,34 @@ independently testable deliverable.
 
 ## Plan Document Header
 
-**Every plan MUST start with this header:**
+**Every plan MUST start with this header** (the stub's title and metadata
+lines, then its first section; section names in the project's language):
 
 ```markdown
-# [Feature Name] Implementation Plan
+# [Feature Name] (the stub's title)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Spec:** [the stub's line: the feature's spec.md — the plan
+argues from the spec, so the spec travels with it; executors read both]
+
+[The stub's other metadata lines, filled: Branch, and the Gauntlet exit.]
+
+## Strategy
 
 **Goal:** [One sentence describing what this builds]
 
 **Architecture:** [2-3 sentences about approach]
 
 **Tech Stack:** [Key technologies/libraries]
+```
 
-**Spec:** [path to the spec/design doc this plan implements — the plan
-argues from the spec, so the spec travels with it; executors read both]
+**Two later sections of the stub carry the rest of the header:**
 
-## Global Constraints
+```markdown
+## Risks and rollback
 
-[The spec's project-wide requirements — version floors, dependency limits,
-naming and copy rules, platform requirements — one line each, with exact
-values copied verbatim from the spec. Every task's requirements implicitly
-include this section.]
-
-## Review Focus
+### Review Focus
 
 [The five input classes or failure modes the spec implies but no task's
 tests exercise that are most likely to bite a person using this software
@@ -86,7 +114,14 @@ break the program. Write the list here, once, with the spec in front of
 you. Then, for each line, add the test that pins it to the task that
 owns the code, in that task's own step style.]
 
----
+## Constraints for the agent
+
+### Global Constraints
+
+[The spec's project-wide requirements — version floors, dependency limits,
+naming and copy rules, platform requirements — one line each, with exact
+values copied verbatim from the spec. Every task's requirements implicitly
+include this section.]
 ```
 
 ## Task Structure
@@ -178,7 +213,7 @@ If you find issues, fix them inline. No need to re-review — just fix and move 
 
 ## Execution Handoff
 
-After saving and self-reviewing the plan, link it for your human partner
+After saving (`cerne push`) and self-reviewing the plan, link it for your human partner
 to read. If they have already explicitly supplied an execution method, ask
 them to review the plan and confirm it captures what they want; wait for that
 review before implementation, then use the preserved method. Otherwise, ask
@@ -186,7 +221,7 @@ them to review the plan and choose an execution method before implementation.
 
 **When no execution method has already been supplied:**
 
-**"Plan complete and saved to `docs/superpowers/plans/<filename>.md`. Please review the plan. Which execution approach would you prefer?**
+**"Plan complete and saved to `.docs/current/features/<id>-<slug>/plan.md` (pushed to cerne). Please review the plan. Which execution approach would you prefer?**
 
 - **Subagent-driven** - A fresh subagent implements each task and a fresh reviewer checks it before the next one starts, then a whole-branch review at the end. Most thorough; costs a fresh context per task and per review.
 - **Native** - I implement every task myself in this session, the way this harness runs work, then one fresh reviewer on the most capable model checks the whole branch. Cheapest and fastest; no independent review until the end. Runs well with a mid-tier session model, since the plan carries the design.
@@ -195,7 +230,12 @@ them to review the plan and choose an execution method before implementation.
 
 **When an execution method has already been supplied:**
 
-**"Plan complete and saved to `docs/superpowers/plans/<filename>.md`. Please review the plan. Does it capture what you want?"**
+**"Plan complete and saved to `.docs/current/features/<id>-<slug>/plan.md` (pushed to cerne). Please review the plan. Does it capture what you want?"**
+
+Once the method is chosen (or the preserved one confirmed) and they have
+reviewed the plan, run `cerne feature start <id>` before the sub-skill,
+never earlier. If it refuses, fix what it lists in the plan, `cerne push`,
+and run it again.
 
 **If Subagent-driven chosen:**
 - **REQUIRED SUB-SKILL:** Use superpowers:subagent-driven-development
