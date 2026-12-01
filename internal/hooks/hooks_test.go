@@ -33,7 +33,7 @@ func TestInstall_CreatesWhenAbsent(t *testing.T) {
 		t.Fatalf("settings.json is not valid JSON:\n%s", b)
 	}
 	for _, r := range results {
-		if r.Asset == trailerHookName || r.Asset == guardHookName {
+		if gitHookAsset(r.Asset) {
 			continue // skipped outside a real git repo (F-0173) — has its own test
 		}
 		if r.Status != StatusCreated {
@@ -101,7 +101,7 @@ func TestInstall_Idempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range results {
-		if r.Asset == trailerHookName || r.Asset == guardHookName {
+		if gitHookAsset(r.Asset) {
 			continue // skipped outside a real git repo (F-0173) — has its own test
 		}
 		if r.Status != StatusUnchanged {
@@ -657,7 +657,7 @@ func TestInstall_IdempotentAfterRichMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range results {
-		if r.Asset == trailerHookName || r.Asset == guardHookName {
+		if gitHookAsset(r.Asset) {
 			continue // skipped outside a real git repo (F-0173) — has its own test
 		}
 		if r.Asset == "settings.json" && r.Status != StatusUnchanged {
@@ -753,7 +753,7 @@ func TestInstall_ActorEnvIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range results {
-		if r.Asset == trailerHookName || r.Asset == guardHookName {
+		if gitHookAsset(r.Asset) {
 			continue // skipped outside a real git repo (F-0173) — has its own test
 		}
 		if r.Asset == "settings.json" && r.Status != StatusUnchanged {
@@ -808,7 +808,7 @@ func TestInstall_NoLifecycleReminder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range results {
-		if r.Asset == trailerHookName || r.Asset == guardHookName {
+		if gitHookAsset(r.Asset) {
 			continue // skipped outside a real git repo (F-0173) — has its own test
 		}
 		if r.Status != StatusUnchanged {
@@ -839,7 +839,7 @@ func TestInstall_WiresStopCloseout(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range results {
-		if r.Asset == trailerHookName || r.Asset == guardHookName {
+		if gitHookAsset(r.Asset) {
 			continue // skipped outside a real git repo (F-0173) — has its own test
 		}
 		if r.Status != StatusUnchanged {
