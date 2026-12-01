@@ -256,14 +256,13 @@ func phases0(phases []spDoc) []byte {
 // same bounded prefix); without one the plan's checkboxes decide, and a spec
 // with no plan is a candidate.
 func superpowersState(spec, plan []byte, hasPlan bool) string {
-	head := headLines(spec, featureStateScanLines)
-	switch {
-	case reFeatureSuperseded.MatchString(head):
-		return "superseded"
-	case reFeatureImplemented.MatchString(head):
-		return "implemented"
+	switch status := specStatus(headLines(spec, featureStateScanLines)); {
+	case status == "superseded" || status == "implemented":
+		return status
 	case hasPlan:
 		return planState(plan)
+	case status == "approved":
+		return "approved"
 	}
 	return "candidate"
 }
