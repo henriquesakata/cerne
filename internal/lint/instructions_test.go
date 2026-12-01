@@ -3,6 +3,7 @@ package lint
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func instrFindings(path, text string, exists func(string) bool) []Finding {
@@ -69,6 +70,47 @@ func TestInstructionBrokenPathExclusions(t *testing.T) {
 	got := instrFindings("CLAUDE.md", text, exists)
 	if len(got) != 1 || got[0].Line != 18 || !strings.Contains(got[0].Detail, "docs/real.md") {
 		t.Errorf("findings = %+v", got)
+	}
+}
+
+func lagFile(path, text string, commits int, edit time.Time) InstructionFile {
+	return InstructionFile{Path: path, Text: text, CommitsSince: commits, LastEdit: edit, HasHistory: true}
+}
+
+// F-0539 crit. 4
+func TestInstructionFileLagging(t *testing.T) {
+	day := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	own := strings.Repeat("a rule\n", 10)
+	managed := "<!-- cerne:authoring-guide:begin (x) -->\nguide\n<!-- cerne:authoring-guide:end -->\n"
+	cases := []struct {
+		name  string
+		files []InstructionFile
+		want  string // path flagged, "" for none
+	}{
+		{"stale own content with a newer sibling", []InstructionFile{lagFile("CLAUDE.md", own, 250, day), lagFile("AGENTS.md", own, 0, day.Add(48*time.Hour))}, "CLAUDE.md"},
+		{"stale but no newer sibling", []InstructionFile{lagFile("CLAUDE.md", own, 250, day.Add(48*time.Hour)), lagFile("AGENTS.md", own, 0, day)}, ""},
+		{"199 commits", []InstructionFile{lagFile("CLAUDE.md", own, 199, day), lagFile("AGENTS.md", own, 0, day.Add(time.Hour))}, ""},
+		{"exactly 200", []InstructionFile{lagFile("CLAUDE.md", own, 200, day), lagFile("AGENTS.md", own, 0, day.Add(time.Hour))}, "CLAUDE.md"},
+		{"pointer is not own content", []InstructionFile{lagFile("CLAUDE.md", "@AGENTS.md\n", 900, day), lagFile("AGENTS.md", own, 0, day.Add(time.Hour))}, ""},
+		{"symlink is not own content", []InstructionFile{{Path: "CLAUDE.md", Symlink: true, HasHistory: true, CommitsSince: 900, LastEdit: day}, lagFile("AGENTS.md", own, 0, day.Add(time.Hour))}, ""},
+		{"managed block only", []InstructionFile{lagFile("GEMINI.md", managed, 900, day), lagFile("AGENTS.md", own, 0, day.Add(time.Hour))}, ""},
+		{"newer sibling is only a pointer", []InstructionFile{lagFile("CLAUDE.md", own, 900, day), lagFile("AGENTS.md", "see CLAUDE.md\n", 0, day.Add(time.Hour))}, ""},
+		{"nested is ignored", []InstructionFile{lagFile("sub/CLAUDE.md", own, 900, day), lagFile("AGENTS.md", own, 0, day.Add(time.Hour))}, ""},
+		{"no history", []InstructionFile{{Path: "CLAUDE.md", Text: own}, lagFile("AGENTS.md", own, 0, day)}, ""},
+	}
+	for _, c := range cases {
+		var got []string
+		for _, f := range InstructionFindings(c.files, func(string) bool { return true }) {
+			if f.Rule == RuleInstructionFileLagging {
+				got = append(got, f.File)
+				if c.want != "" && c.name == "stale own content with a newer sibling" && !strings.Contains(f.Detail, "250") {
+					t.Errorf("detail lacks the commit count: %q", f.Detail)
+				}
+			}
+		}
+		if c.want == "" && len(got) != 0 || c.want != "" && (len(got) != 1 || got[0] != c.want) {
+			t.Errorf("%s: flagged %v, want %q", c.name, got, c.want)
+		}
 	}
 }
 

@@ -121,5 +121,71 @@ func InstructionFindings(files []InstructionFile, exists func(rel string) bool) 
 				Detail: fmt.Sprintf("%s cites %s, which does not exist: fix the path or remove the line", f.Path, c.Path)})
 		}
 	}
+	return append(out, laggingInstructions(files)...)
+}
+
+// InstructionLagCommits is how many commits behind HEAD an instruction file
+// may fall before instruction-file-lagging flags it (F-0539): the median of the
+// field research was 246. A named constant on purpose, no settings key.
+const InstructionLagCommits = 200
+
+var instrNames = []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md", "copilot-instructions.md"}
+
+// instrOwnContent reports whether a file has content of its own: not a
+// symlink, and, without cerne's managed block, more than 5 non-empty lines or
+// no mention of another instruction file (a pointer such as "@AGENTS.md").
+func instrOwnContent(f InstructionFile) bool {
+	if f.Symlink {
+		return false
+	}
+	lines, managed, pointer := 0, false, false
+	for _, line := range strings.Split(f.Text, "\n") {
+		switch {
+		case strings.Contains(line, managedBegin):
+			managed = true
+			continue
+		case strings.Contains(line, managedEnd):
+			managed = false
+			continue
+		}
+		if managed || strings.TrimSpace(line) == "" {
+			continue
+		}
+		lines++
+		for _, n := range instrNames {
+			pointer = pointer || strings.Contains(line, n)
+		}
+	}
+	return lines > 5 || lines > 0 && !pointer
+}
+
+func instrIsRoot(p string) bool {
+	return !strings.Contains(p, "/") || p == ".github/copilot-instructions.md"
+}
+
+// laggingInstructions flags each root instruction file with its own content
+// that is InstructionLagCommits or more behind HEAD while another one with its
+// own content was edited after it.
+func laggingInstructions(files []InstructionFile) []Finding {
+	var own []InstructionFile
+	for _, f := range files {
+		if f.HasHistory && instrIsRoot(f.Path) && instrOwnContent(f) {
+			own = append(own, f)
+		}
+	}
+	var out []Finding
+	for _, f := range own {
+		if f.CommitsSince < InstructionLagCommits {
+			continue
+		}
+		for _, o := range own {
+			if o.LastEdit.After(f.LastEdit) {
+				out = append(out, Finding{Rule: RuleInstructionFileLagging, File: f.Path,
+					Detail: fmt.Sprintf("%s has not changed in %d commits (last edit %s) while %s changed on %s: turn it into a pointer (@%s) or review it",
+						f.Path, f.CommitsSince, f.LastEdit.Format("2006-01-02"), o.Path, o.LastEdit.Format("2006-01-02"), o.Path)})
+				break
+			}
+		}
+	}
 	return out
 }
