@@ -557,6 +557,14 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 			paths[i] = filepath.Join(base, p) // never left relative
 		}
 	}
+	// F-0540: before the work-gate toggle, a new Superpowers spec/plan file is
+	// sent to cerne whether or not the gate is on.
+	if reason := superpowersRedirect(projDir, paths); reason != "" {
+		if err := encodeDeny(cmd.OutOrStdout(), format, reason); err != nil {
+			fmt.Fprintln(cmd.ErrOrStderr(), err)
+		}
+		return
+	}
 	first := ""
 	if len(paths) > 0 {
 		first = paths[0]
