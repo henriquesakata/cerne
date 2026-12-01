@@ -9,8 +9,20 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- The Backlog tab of `cerne ui` is now called Brainstorming, in both
+  languages, along with the texts that point to it. The kanban column of
+  candidates keeps the name Backlog, and the `#/backlog` route is unchanged.
+  ([#272](https://github.com/henriquesakata/cerne/pull/272))
+
 ### Added
 
+- A project that uses the Superpowers plugin: the work-gate hook denies a
+  new spec or plan file under `docs/superpowers/specs/` or
+  `docs/superpowers/plans/` and points the agent to `cerne feature new`,
+  `cerne idea new` or the feature's `plan.md`. Existing files stay editable.
+  ([#267](https://github.com/henriquesakata/cerne/pull/267))
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints

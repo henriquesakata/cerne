@@ -24,6 +24,7 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
 		{"third-party SubagentStart wiring is claude-only", Item{Class: "hooks", Name: "rtk", Path: "SubagentStart", Origin: OriginUser}, []string{"claude"}},
 		{"cursor project hook entry is cursor-only", Item{Class: "hooks", Name: "cerne", Origin: OriginCursorProject}, []string{"cursor"}},
 		{"cursor user hook entry is cursor-only", Item{Class: "hooks", Name: "cerne", Origin: OriginCursorUser}, []string{"cursor"}},
+		// F-0540 crit. 6: the harness still lists the work-gate item, which now carries the Superpowers redirect.
 		{"project hook reads claude and cursor", Item{Class: "hooks", Name: "cerne-work-gate.sh", Origin: OriginProject}, []string{"claude", "cursor"}},
 		// --- skills ---
 		{"claude project skill reads claude and cursor", Item{Class: "skills", Name: "cerne-authoring", Path: ".claude/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"claude", "cursor"}},

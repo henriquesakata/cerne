@@ -123,25 +123,27 @@ export default function Backlog() {
   return (
     <main className={listOpen ? 'kanban backlog-layout' : 'kanban backlog-layout backlog-layout-collapsed'}>
       <header className="backlog-head">
-        {/* B-0048: o título é o controle, como o <summary> da coluna Backlog
-            do kanban; botão dentro do h1 (o inverso seria inválido). */}
-        <h1>
-          <button
-            type="button"
-            className="backlog-toggle"
-            aria-expanded={listOpen}
-            aria-controls={listOpen ? 'backlog-list' : undefined}
-            title={listOpen ? t.backlog.collapseList : t.backlog.expandList}
-            onClick={toggleList}
-          >
-            {t.nav.backlog}
-          </button>
-        </h1>
-        {features && (
-          <p className="backlog-count" title={t.backlog.count(features.length)}>
-            {listOpen ? t.backlog.count(features.length) : features.length}
-          </p>
-        )}
+        <h1>{t.nav.backlog}</h1>
+        {/* B-0048: the list's own control, named like the kanban's Backlog
+            column (F-0342); it is not the page title (F-0543). */}
+        <button
+          type="button"
+          className="backlog-toggle"
+          aria-expanded={listOpen}
+          aria-controls={listOpen ? 'backlog-list' : undefined}
+          title={listOpen ? t.backlog.collapseList : t.backlog.expandList}
+          onClick={toggleList}
+        >
+          {t.kanban.backlogColumn}
+          {features && (
+            <>
+              {' · '}
+              <span className="backlog-count" title={t.backlog.count(features.length)}>
+                {listOpen ? t.backlog.count(features.length) : features.length}
+              </span>
+            </>
+          )}
+        </button>
       </header>
       {/* DOM: o painel do chat vem antes das candidatas (ordem de Tab e de
           leitura iguais à visual abaixo de 60rem); acima, o grid posiciona. A

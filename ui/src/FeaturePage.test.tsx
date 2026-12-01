@@ -105,7 +105,7 @@ beforeEach(() => {
 // estados vivem no Kanban.
 describe('FeaturePage back link (F-0221)', () => {
   it.each<[FeatureState, string, string]>([
-    ['candidate', '#/backlog', '← Backlog'],
+    ['candidate', '#/backlog', '← Brainstorming'],
     ['approved', '#/kanban', '← Kanban'],
     ['in_development', '#/kanban', '← Kanban'],
     ['implemented', '#/kanban', '← Kanban'],

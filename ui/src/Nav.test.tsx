@@ -82,7 +82,7 @@ describe('Nav agrupada (F-0332)', () => {
   })
 
   it.each([
-    ['Trabalho', ['Kanban', 'Backlog', 'Pendências', 'Ideias', 'Espelho', 'Gestão', 'War Room', 'Atividade', 'Passagens']],
+    ['Trabalho', ['Kanban', 'Brainstorming', 'Pendências', 'Ideias', 'Espelho', 'Gestão', 'War Room', 'Atividade', 'Passagens']],
     ['Conhecimento', ['Cofre', 'Decisões', 'Referências', 'Runbooks', 'Notas', 'Convenções']],
     ['Explorar', ['Wiki', 'Perguntar', 'Busca', 'Grafo', 'Mapa mental']],
     ['Saúde', ['Lint', 'Harness', 'Histórico', 'Acervo', 'Custos']],
@@ -156,7 +156,7 @@ describe('Nav agrupada (F-0332)', () => {
   it('critério 5: clique dentro do menu aberto não o fecha', () => {
     render(<Nav hash="#/" />)
     const menu = openGroup('Trabalho')
-    fireEvent.mouseDown(within(menu).getByText('Backlog'))
+    fireEvent.mouseDown(within(menu).getByText('Brainstorming'))
     expect(screen.getByRole('menu')).toBeInTheDocument()
   })
 
@@ -185,7 +185,7 @@ describe('Nav agrupada (F-0332)', () => {
   it.each([
     ['#/kanban', 'Trabalho', 'Kanban'],
     ['#/f/F-0001', 'Trabalho', 'Kanban'],
-    ['#/backlog', 'Trabalho', 'Backlog'],
+    ['#/backlog', 'Trabalho', 'Brainstorming'],
     ['#/pendings', 'Trabalho', 'Pendências'],
     ['#/pendings?from=F-0331', 'Trabalho', 'Pendências'],
     ['#/ideas', 'Trabalho', 'Ideias'],
