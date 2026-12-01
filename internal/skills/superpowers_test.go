@@ -1,12 +1,15 @@
 package skills
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // optInProject is a folder with a .cernerc, opted into the Superpowers-based
@@ -154,5 +157,61 @@ func TestPluginSkipsOptionalSkills(t *testing.T) { // F-0542 crit. 1
 	slices.Sort(canonical)
 	if !slices.Equal(loaded, canonical) {
 		t.Fatalf("skills the plugin loads = %v, want only the canonical %v", loaded, canonical)
+	}
+}
+
+// TestSetSuperpowers: on records the choice; off deletes every optional
+// folder, then the choice, and leaves the canonical guide; a folder it
+// cannot delete keeps the choice and is named in the refusal, which is all
+// the settings screen shows (F-0544).
+func TestSetSuperpowers(t *testing.T) { // F-0544 crit. 3, 4
+	dir := optInProject(t, false)
+	if _, err := SetSuperpowers(dir, true); err != nil {
+		t.Fatalf("SetSuperpowers(on): %v", err)
+	}
+	if !project.SuperpowersSkills(dir) {
+		t.Fatal("on did not record the choice")
+	}
+	if _, err := Install(dir, hooks.ProviderCursor); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SetSuperpowers(dir, false)
+	if err != nil {
+		t.Fatalf("SetSuperpowers(off): %v", err)
+	}
+	if project.SuperpowersSkills(dir) {
+		t.Fatal("off left the choice in .cernerc")
+	}
+	for _, root := range []string{".claude/skills", ".cursor/skills"} {
+		for _, name := range optionalNames {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(root), name)); !os.IsNotExist(err) {
+				t.Errorf("%s/%s still on disk (stat %v)", root, name, err)
+			}
+			if !slices.ContainsFunc(res, func(r Result) bool { return r.Path == root+"/"+name && r.Status == StatusRemoved }) {
+				t.Errorf("no removed result for %s/%s", root, name)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md")); err != nil {
+		t.Errorf("the canonical guide went with the removal: %v", err)
+	}
+
+	stuck := optInProject(t, true)
+	target := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(target, "cerne-brainstorming"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(stuck, ".cursor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(stuck, ".cursor", "skills")); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	_, err = SetSuperpowers(stuck, false)
+	if !errors.Is(err, ErrOptionalLeft) || !strings.Contains(err.Error(), ".cursor/skills/cerne-brainstorming") {
+		t.Fatalf("off with a folder behind a symlink = %v, want ErrOptionalLeft naming .cursor/skills/cerne-brainstorming", err)
+	}
+	if !project.SuperpowersSkills(stuck) {
+		t.Error("the choice was removed although a folder is still there")
 	}
 }

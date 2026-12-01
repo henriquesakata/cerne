@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -190,12 +191,36 @@ func RemoveOptional(projDir string) ([]Result, error) {
 			out = append(out, Result{Skill: name, Path: rel, Status: StatusRemoved})
 		}
 	}
+	// The refusal names each folder itself: the settings screen shows only
+	// this text, not the result lines the CLI prints above it (F-0544).
+	var left []string
 	for _, r := range out {
 		if r.Status == StatusSkipped {
-			return out, fmt.Errorf("%w: the choice stays in .cernerc; delete the folders listed above and run `cerne skill install --superpowers=false` again", ErrOptionalLeft)
+			left = append(left, r.Path+": "+r.Note)
 		}
 	}
+	if len(left) > 0 {
+		return out, fmt.Errorf("%w: %s; the choice stays in .cernerc until every folder is gone, then turn skills.superpowers off again (or run `cerne skill install --superpowers=false`)", ErrOptionalLeft, strings.Join(left, "; "))
+	}
 	return out, nil
+}
+
+// SetSuperpowers records the project's choice of the optional skills, the
+// one step every writer of skills.superpowers takes before its install
+// (F-0544): `cerne skill install --superpowers[=false]`, `cerne settings` and
+// the settings screen. Off deletes the folders first and drops the choice
+// only once all are gone, so a folder left behind is still renewed, never
+// orphaned (F-0542); on only records it, and the install that follows writes
+// the two skills.
+func SetSuperpowers(projDir string, on bool) ([]Result, error) {
+	if on {
+		return nil, project.SetSuperpowersSkills(projDir, true)
+	}
+	removed, err := RemoveOptional(projDir)
+	if err != nil {
+		return removed, err
+	}
+	return removed, project.SetSuperpowersSkills(projDir, false)
 }
 
 // InstallProviders delivers the authoring guide to the given non-Claude

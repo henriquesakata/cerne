@@ -98,6 +98,7 @@ func TestSessionStartRenewsSuperpowersSkill(t *testing.T) { // F-0542 crit. 2
 // TestSkillInstallSuperpowersInstallsBoth: the flag installs both skills in
 // .claude/skills and in the detected agent's folder, and says so.
 func TestSkillInstallSuperpowersInstallsBoth(t *testing.T) { // F-0542 crit. 1
+	// F-0544 crit. 5: the same effect, now through skills.SetSuperpowers.
 	dir, _ := superpowersProject(t)
 	out, err := execCerne(t, "skill", "install", "--dir", dir, "--superpowers")
 	if err != nil {
@@ -122,6 +123,7 @@ func TestSkillInstallSuperpowersInstallsBoth(t *testing.T) { // F-0542 crit. 1
 // that cannot be deleted leaves the choice on (and renewed) instead of an
 // orphan nothing renews.
 func TestSkillInstallSuperpowersOffKeepsChoiceWhenADeleteFails(t *testing.T) { // F-0542 crit. 3
+	// F-0544 crit. 5: the same effect, now through skills.SetSuperpowers.
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs a folder this user cannot delete from")
 	}
@@ -148,6 +150,7 @@ func TestSkillInstallSuperpowersOffKeepsChoiceWhenADeleteFails(t *testing.T) { /
 // delivers skills and takes the choice back out; without the flag the
 // .cernerc is left as it was.
 func TestSkillInstallSuperpowersChoice(t *testing.T) { // F-0542 crit. 1, 3
+	// F-0544 crit. 5: the same effect, now through skills.SetSuperpowers.
 	dir, before := superpowersProject(t)
 	if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
 		t.Fatalf("skill install: %v\n%s", err, out)
