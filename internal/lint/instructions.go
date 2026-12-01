@@ -143,7 +143,12 @@ func InstructionFindings(files []InstructionFile, onDisk func(rel string) bool, 
 			continue
 		}
 		dir := path.Dir(f.Path)
+		reported := map[string]bool{} // one finding per cited path, at its first line
 		for _, c := range instrCitations(f.Text) {
+			if reported[c.Path] {
+				continue
+			}
+			reported[c.Path] = true
 			a, b := path.Join(dir, c.Path), path.Clean(c.Path)
 			ina, inb := inProject(a), inProject(b)
 			if !ina && !inb {

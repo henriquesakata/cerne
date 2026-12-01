@@ -152,6 +152,31 @@ func TestProjectPathsIgnoredSurvivesAnUncheckablePath(t *testing.T) {
 	}
 }
 
+// F-0539 crit. 3: the per-path fallback has one overall budget; once spent, the
+// remaining paths count as ignored without another git call.
+func TestProjectPathsIgnoredFallbackStopsWhenTheBudgetIsSpent(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	writeAt(t, dir, "real/x.md", "x\n")
+	if err := os.Symlink("real", filepath.Join(dir, "link")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	origRun, origBudget := instrGitRun, instrFallbackBudget
+	defer func() { instrGitRun, instrFallbackBudget = origRun, origBudget }()
+	instrFallbackBudget = 0
+	perPath := 0
+	instrGitRun = func(d, stdin string, args ...string) ([]byte, error) {
+		if len(args) > 1 && args[1] == "-q" {
+			perPath++
+		}
+		return origRun(d, stdin, args...)
+	}
+	ign := ProjectPathsIgnored(dir)([]string{"link/x.md", "a.md", "b.md"})
+	if perPath != 0 || !ign["a.md"] || !ign["b.md"] || !ign["link/x.md"] {
+		t.Errorf("per-path calls = %d, ignored = %v", perPath, ign)
+	}
+}
+
 // F-0539 crit. 4: the history calls run only with two root files that have
 // content of their own (no wall-clock assertion: the calls are counted).
 func TestProjectInstructionFilesHistoryOnlyWithTwoRootFiles(t *testing.T) {

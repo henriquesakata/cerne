@@ -44,6 +44,19 @@ func TestInstructionLinkInsideInlineCodeIsIgnored(t *testing.T) {
 	}
 }
 
+// F-0539 crit. 2: a missing path cited several times in a file is one finding, at its first line.
+func TestInstructionBrokenPathReportedOncePerFile(t *testing.T) {
+	text := "intro\n[a](docs/gone.md)\ntext\n[b](docs/gone.md)\n`docs/gone.md`\n[c](docs/other.md)"
+	got := instrFindings("AGENTS.md", text, never)
+	if len(got) != 2 || got[0].Line != 2 || got[1].Line != 6 {
+		t.Errorf("findings = %+v", got)
+	}
+	two := InstructionFindings([]InstructionFile{{Path: "AGENTS.md", Text: "[a](docs/gone.md)"}, {Path: "CLAUDE.md", Text: "[a](docs/gone.md)"}}, never, nil)
+	if len(two) != 2 {
+		t.Errorf("each file reports its own: %+v", two)
+	}
+}
+
 // F-0539 crit. 2: a target with a space is skipped.
 func TestInstructionTargetWithSpaceIsSkipped(t *testing.T) {
 	if got := instrFindings("AGENTS.md", "[x](<my file.md>) [y](<other.md>)", never); len(got) != 1 || !strings.Contains(got[0].Detail, "other.md") {

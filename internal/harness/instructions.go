@@ -19,6 +19,9 @@ import (
 // so tests with a slow git can shorten it. A timeout answers like a failure.
 var instrGitBudget = 2 * time.Second
 
+// instrFallbackBudget is the overall time of the per-path check-ignore fallback.
+var instrFallbackBudget = 2 * time.Second
+
 // instrSkipDirs hold files that are not the project's own instructions.
 var instrSkipDirs = map[string]bool{"testdata": true, "fixtures": true, "vendor": true, "node_modules": true}
 
@@ -189,7 +192,12 @@ func ProjectPathsIgnored(projDir string) func(rels []string) map[string]bool {
 		if _, err := instrGit(projDir, "rev-parse", "--git-dir"); err != nil {
 			return ign // not a repository (or no git): nothing is ignored
 		}
+		deadline := time.Now().Add(instrFallbackBudget)
 		for _, p := range paths {
+			if !time.Now().Before(deadline) {
+				ign[p] = true // budget spent: fail-open
+				continue
+			}
 			_, err := instrGit(projDir, "check-ignore", "-q", "--", p)
 			if !errors.As(err, &ee) || ee.ExitCode() != 1 {
 				ign[p] = true
