@@ -29,6 +29,91 @@ func superpowersProject(t *testing.T) (dir string, cernerc []byte) {
 	return dir, raw
 }
 
+// TestPullRenewsSuperpowersSkillsOnlyWhenChosen: the pull's skill renewal
+// leaves a copy of an optional skill alone in a project that did not choose
+// it, and rewrites it in one that did.
+func TestPullRenewsSuperpowersSkillsOnlyWhenChosen(t *testing.T) { // F-0542 crit. 2
+	projDir, _, _ := setupProject(t)
+	dst := filepath.Join(projDir, ".claude", "skills", "cerne-brainstorming", "SKILL.md")
+	plant := func() {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, []byte("edited"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plant()
+	if out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills"); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	if disk, _ := os.ReadFile(dst); string(disk) != "edited" {
+		t.Fatalf("pull rewrote cerne-brainstorming in a project that did not choose it")
+	}
+	if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills", "cerne-writing-plans")); !os.IsNotExist(err) {
+		t.Fatalf("pull created cerne-writing-plans without the choice (stat %v)", err)
+	}
+
+	if out, err := execCerne(t, "skill", "install", "--dir", projDir, "--superpowers"); err != nil {
+		t.Fatalf("skill install --superpowers: %v\n%s", err, out)
+	}
+	plant()
+	out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills")
+	if err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	if disk, _ := os.ReadFile(dst); string(disk) == "edited" {
+		t.Fatalf("pull did not renew cerne-brainstorming in the project that chose it:\n%s", out)
+	}
+	if !strings.Contains(out, "cerne-brainstorming: updated in .claude/skills/cerne-brainstorming") {
+		t.Errorf("pull output does not report the renewal:\n%s", out)
+	}
+}
+
+// TestSessionStartRenewsSuperpowersSkill: with sync_skills on, the session
+// start rewrites an optional skill that alone went stale, the canonical
+// ones being current.
+func TestSessionStartRenewsSuperpowersSkill(t *testing.T) { // F-0542 crit. 2
+	dir, _ := superpowersProject(t)
+	if out, err := execCerne(t, "skill", "install", "--dir", dir, "--superpowers"); err != nil {
+		t.Fatalf("skill install --superpowers: %v\n%s", err, out)
+	}
+	dst := filepath.Join(dir, ".claude", "skills", "cerne-writing-plans", "SKILL.md")
+	if err := os.WriteFile(dst, []byte("edited"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	notice := staleManagedNotice(dir, true)
+	if disk, _ := os.ReadFile(dst); string(disk) == "edited" {
+		t.Fatalf("session start left the stale cerne-writing-plans; notice:\n%s", notice)
+	}
+	if !strings.Contains(notice, "cerne-writing-plans") {
+		t.Errorf("notice does not name the renewed skill:\n%s", notice)
+	}
+}
+
+// TestSkillInstallSuperpowersInstallsBoth: the flag installs both skills in
+// .claude/skills and in the detected agent's folder, and says so.
+func TestSkillInstallSuperpowersInstallsBoth(t *testing.T) { // F-0542 crit. 1
+	dir, _ := superpowersProject(t)
+	out, err := execCerne(t, "skill", "install", "--dir", dir, "--superpowers")
+	if err != nil {
+		t.Fatalf("skill install --superpowers: %v\n%s", err, out)
+	}
+	for _, root := range []string{".claude/skills", ".cursor/skills"} {
+		for _, name := range superpowersSkillNames {
+			for _, f := range []string{"SKILL.md", "LICENSE"} {
+				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(root), name, f)); err != nil {
+					t.Errorf("%s/%s/%s not installed: %v", root, name, f, err)
+				}
+			}
+			if want := name + ": created in " + root + "/" + name; !strings.Contains(out, want) {
+				t.Errorf("output missing %q:\n%s", want, out)
+			}
+		}
+	}
+}
+
 // TestSkillInstallSuperpowersChoice: --superpowers records the choice in
 // .cernerc, --superpowers=false deletes both skill folders wherever cerne
 // delivers skills and takes the choice back out; without the flag the

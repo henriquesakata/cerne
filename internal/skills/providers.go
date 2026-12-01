@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // target describes where one agent reads skills and which project doc, if any,
@@ -88,6 +89,29 @@ func installCursorSkills(projDir string, t target) []Result {
 		st, err := writeSkillFiles(dst, s)
 		if err != nil {
 			res.Status, res.Note = StatusSkipped, "could not write "+rel+"/SKILL.md ("+err.Error()+") — fix the folder and run `cerne skill install --provider cursor` again"
+		} else {
+			res.Status = st
+		}
+		out = append(out, res)
+	}
+	return out
+}
+
+// installOptional delivers the optional skills to agent p's skills folder
+// when the project chose them (F-0542); a write it cannot make is skipped.
+func installOptional(projDir string, p hooks.Provider) []Result {
+	t, ok := targets[p]
+	if !ok || !project.SuperpowersSkills(projDir) {
+		return nil
+	}
+	var out []Result
+	for _, s := range Optional() {
+		rel := t.skillsDir + "/" + s.Name
+		res := Result{Skill: s.Name, Path: rel, Agent: p}
+		if link := symlinkOnPath(projDir, rel+"/SKILL.md"); link != "" {
+			res.Status, res.Note = StatusSkipped, link+" is a symlink — not written through; replace it with a folder and run `cerne skill install` again"
+		} else if st, err := writeSkillFiles(filepath.Join(projDir, filepath.FromSlash(rel), "SKILL.md"), s); err != nil {
+			res.Status, res.Note = StatusSkipped, "could not write "+rel+" ("+err.Error()+") — fix the folder and run `cerne skill install` again"
 		} else {
 			res.Status = st
 		}
