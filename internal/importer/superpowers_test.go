@@ -161,6 +161,14 @@ func TestSuperpowersLeftOutCountsOtherFiles(t *testing.T) {
 	}
 }
 
+func TestSuperpowersLeftOutUpperCaseExtension(t *testing.T) {
+	root := spTree(t, map[string]string{sp + "specs/2026-01-01-A-design.MD": "# A\n"})
+	_, left, err := ScanWithLeftOut(root, nil)
+	if err != nil || left.Other != 0 {
+		t.Fatalf("a .MD spec is markdown, not an other file: %+v %v", left, err)
+	}
+}
+
 func TestScanSuperpowersRunbooks(t *testing.T) {
 	// F-0541 crit. 5
 	root := spTree(t, map[string]string{
@@ -284,6 +292,40 @@ func TestScanSuperpowersPairsPlanByCitation(t *testing.T) {
 	}
 }
 
+func TestScanSuperpowersNameBeatsLooseMention(t *testing.T) {
+	// F-0541 crit. 1
+	root := spTree(t, map[string]string{
+		sp + "specs/2026-01-01-web-i18n-design.md":        "# I18n\n",
+		sp + "specs/2026-01-02-web-admin-shell-design.md": "# Shell\n",
+		sp + "plans/2026-01-03-web-i18n.md":               "# I18n plan\n\nCompare with docs/superpowers/specs/2026-01-02-web-admin-shell-design.md.\n- [ ] a\n",
+		sp + "plans/2026-01-04-web-shell.md":              "# Shell plan\n\n**Spec:** docs/superpowers/specs/2026-01-02-web-admin-shell-design.md\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := filepath.Base(spByTitle(t, cands, "I18n").Files["plan.md"]); got != "2026-01-03-web-i18n.md" {
+		t.Fatalf("an exact name match must beat a loose mention, i18n plan = %q", got)
+	}
+	if got := filepath.Base(spByTitle(t, cands, "Shell").Files["plan.md"]); got != "2026-01-04-web-shell.md" {
+		t.Fatalf("a Spec: header still pairs: %q", got)
+	}
+}
+
+func TestScanSuperpowersFencedTickDoesNotCount(t *testing.T) {
+	// F-0541 crit. 3
+	// The only ticked box of a real plan sits in a ```md example block.
+	plan := "# Topology\n\n- [ ] **Step 1: a**\n\nModify the doc:\n\n```md\n- [x] example status line\n```\n\n- [ ] **Step 2: b**\n"
+	root := spTree(t, map[string]string{sp + "plans/2026-01-01-topology.md": plan})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cands[0].State != "approved" {
+		t.Fatalf("a tick inside a fenced example is not progress: %q", cands[0].State)
+	}
+}
+
 func TestScanSuperpowersJoinsPhasePlans(t *testing.T) {
 	// F-0541 crit. 2
 	root := spTree(t, map[string]string{
@@ -302,8 +344,14 @@ func TestScanSuperpowersJoinsPhasePlans(t *testing.T) {
 		t.Fatalf("want one feature, got %+v", cands)
 	}
 	c := cands[0]
-	body := c.Inline["plan.md"]
-	i1, i2, i3 := strings.Index(body, "## 2026-01-03-big.md"), strings.Index(body, "## 2026-01-05-big-phase-1.md"), strings.Index(body, "## 2026-02-01-big-phase-2.md")
+	body := string(joinParts(c.Parts["plan.md"], func(p DocPart) []byte { return p.Body }))
+	if strings.Contains(body, "\n## ") || strings.HasPrefix(body, "---") {
+		t.Fatalf("parts are labelled with a bold line, not a heading, and do not open with a rule:\n%s", body)
+	}
+	if n := strings.Count(body, "\n---\n\n**"); n != 2 {
+		t.Fatalf("each later part is preceded by --- and a bold label, got %d:\n%s", n, body)
+	}
+	i1, i2, i3 := strings.Index(body, "**2026-01-03-big.md**"), strings.Index(body, "**2026-01-05-big-phase-1.md**"), strings.Index(body, "**2026-02-01-big-phase-2.md**")
 	if i1 < 0 || i2 < i1 || i3 < i2 {
 		t.Fatalf("plans joined in date order under their file names:\n%s", body)
 	}

@@ -115,8 +115,9 @@ var (
 
 // citedSpec returns the topic key of the existing spec a plan cites: its
 // **Spec:** header line first, then any docs/superpowers/specs/<file>.md path
-// in its first lines. byName maps a lower-case spec file name to its key.
-func citedSpec(plan []byte, byName map[string]string) (string, bool) {
+// in its first lines, but only when the plan's own name matches no spec
+// (nameMatches). byName maps a lower-case spec file name to its key.
+func citedSpec(plan []byte, byName map[string]string, nameMatches bool) (string, bool) {
 	head := headLines(plan, spCitationLines)
 	for _, m := range reSpecHeader.FindAllStringSubmatch(head, -1) {
 		for _, tok := range reMdToken.FindAllString(m[1], -1) {
@@ -124,6 +125,9 @@ func citedSpec(plan []byte, byName map[string]string) (string, bool) {
 				return k, true
 			}
 		}
+	}
+	if nameMatches { // a loose mention never beats an exact name match
+		return "", false
 	}
 	for _, m := range reSpecsPath.FindAllStringSubmatch(head, -1) {
 		if k, ok := byName[strings.ToLower(m[1])]; ok {
@@ -160,12 +164,14 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 		return topics[k]
 	}
 	byName := map[string]string{}
+	hasSpec := map[string]bool{}
 	for _, d := range specs {
 		get(d.key()).specs = append(get(d.key()).specs, d)
 		byName[strings.ToLower(d.name)] = d.key()
+		hasSpec[d.key()] = true
 	}
 	for _, d := range plans {
-		k, ok := citedSpec(d.body, byName)
+		k, ok := citedSpec(d.body, byName, hasSpec[d.key()])
 		if !ok {
 			k = d.key()
 		}
@@ -209,7 +215,10 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 		}
 		sort.Slice(phases, func(i, j int) bool { return phases[j].newer(phases[i]) })
 		var planBody []byte
-		inline := map[string]string(nil)
+		parts := map[string][]DocPart{}
+		if len(t.specs) > 0 {
+			parts["spec.md"] = []DocPart{{Source: t.specs[0].rel, Label: t.specs[0].name, Body: t.specs[0].body}}
+		}
 		if len(phases) > 0 {
 			files["plan.md"] = phases[0].abs
 			if orig == "" {
@@ -217,13 +226,9 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 			}
 			planBody = phases[0].body
 			if len(phases) > 1 {
-				var sb strings.Builder
-				for _, d := range phases {
-					sb.WriteString("## " + d.name + "\n\n" + strings.TrimSpace(string(d.body)) + "\n\n")
-				}
-				planBody = []byte(sb.String())
-				inline = map[string]string{"plan.md": sb.String()}
+				planBody = joinParts(planParts(phases), func(p DocPart) []byte { return p.Body })
 			}
+			parts["plan.md"] = planParts(phases)
 			for _, d := range phases {
 				alt = append(alt, d.rel)
 			}
@@ -237,11 +242,19 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 		}
 		cands = append(cands, Candidate{
 			Kind: "feature", Title: title, State: superpowersState(specBody, planBody, len(phases) > 0),
-			Files: files, Inline: inline, Source: superpowersDir + "/" + n, Alt: alt,
+			Files: files, Parts: parts, Source: superpowersDir + "/" + n, Alt: alt,
 		})
 	}
 	sort.Strings(older)
 	return cands, older, nil
+}
+
+func planParts(phases []spDoc) []DocPart {
+	parts := make([]DocPart, 0, len(phases))
+	for _, d := range phases {
+		parts = append(parts, DocPart{Source: d.rel, Label: d.name, Body: d.body})
+	}
+	return parts
 }
 
 // phases0 is the body of the first phase, or nil.
@@ -330,7 +343,7 @@ func countOtherSuperpowers(root string) (LeftOut, error) {
 		}
 		rel, _ := filepath.Rel(base, p)
 		dir := filepath.ToSlash(filepath.Dir(rel))
-		if (dir == "specs" || dir == "plans" || dir == "runbooks") && strings.HasSuffix(rel, ".md") {
+		if (dir == "specs" || dir == "plans" || dir == "runbooks") && strings.HasSuffix(strings.ToLower(rel), ".md") {
 			return nil
 		}
 		left.Other++

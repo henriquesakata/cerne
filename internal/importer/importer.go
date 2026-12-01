@@ -30,14 +30,42 @@ var featureDocNames = []string{"spec.md", "plan.md", "result.md"}
 
 // Candidate is one document (set) Scan mapped to a cerne entity.
 type Candidate struct {
-	Kind   string            // "feature" | "decision" | "reference"
-	Title  string            // first "# " heading, fallback humanized folder/file name
-	Module string            // <app> for apps/<app>/... cases, "" otherwise
-	State  string            // mapped state (see mapping.go heuristics)
-	Files  map[string]string // dest filename -> source abs path; decisions/references use {"doc.md": src}
-	Source string            // rel slash path of the case dir (trailing "/") or file; for a Superpowers topic, docs/superpowers/<topic>
-	Inline map[string]string // dest filename -> body written instead of reading Files (a joined Superpowers plan)
-	Alt    []string          // other rel paths that count as this candidate's source (what an older build recorded for a Superpowers topic)
+	Kind   string               // "feature" | "decision" | "reference"
+	Title  string               // first "# " heading, fallback humanized folder/file name
+	Module string               // <app> for apps/<app>/... cases, "" otherwise
+	State  string               // mapped state (see mapping.go heuristics)
+	Files  map[string]string    // dest filename -> source abs path; decisions/references use {"doc.md": src}
+	Source string               // rel slash path of the case dir (trailing "/") or file; for a Superpowers topic, docs/superpowers/<topic>
+	Parts  map[string][]DocPart // dest filename -> its source files, each rewritten against its own path (Superpowers); several are joined
+	Alt    []string             // other rel paths that count as this candidate's source (what an older build recorded for a Superpowers topic)
+}
+
+// DocPart is one source file of a candidate document: its rel slash path (the
+// base its relative links resolve against), the label the joined document
+// shows for it, and its body.
+type DocPart struct {
+	Source string
+	Label  string
+	Body   []byte
+}
+
+// joinParts renders a document from its parts: one part as is, several in
+// order, each later one after a --- line and a bold label. rewrite returns a
+// part's body, links already resolved against its own path.
+func joinParts(parts []DocPart, rewrite func(DocPart) []byte) []byte {
+	if len(parts) == 1 {
+		return rewrite(parts[0])
+	}
+	var b bytes.Buffer
+	for i, p := range parts {
+		if i > 0 {
+			b.WriteString("\n---\n\n")
+		}
+		b.WriteString("**" + p.Label + "**\n\n")
+		b.Write(bytes.TrimSpace(rewrite(p)))
+		b.WriteString("\n")
+	}
+	return b.Bytes()
 }
 
 // Summary aggregates one Apply run. ByState counts candidates by mapped
@@ -430,7 +458,7 @@ func Apply(repoDir string, cands []Candidate, actor string, opts ApplyOptions) (
 	pb := PermalinkBase{BlobBase: opts.BlobBase, SrcRoot: opts.SrcRoot}
 	for _, p := range places {
 		for _, d := range p.docs {
-			if err := copyDoc(d.src, d.body, d.dst, p.id, p.cand.Source, d.contentRel, idx, pb); err != nil {
+			if err := copyDoc(d, p.id, p.cand.Source, idx, pb); err != nil {
 				return Summary{}, err
 			}
 		}
@@ -442,7 +470,7 @@ func Apply(repoDir string, cands []Candidate, actor string, opts ApplyOptions) (
 // paths, plus the backend-relative slash path that anchors its relative links.
 type docTarget struct {
 	src, dst, contentRel string
-	body                 []byte // written instead of reading src when non-nil
+	parts                []DocPart // when set, the body is built from these instead of reading src
 }
 
 // assignEntity allocates the next id for c's kind, persists the entity JSON and
@@ -473,9 +501,7 @@ func assignEntity(repoDir string, c Candidate, now time.Time) (string, []docTarg
 				dst:        filepath.Join(repoDir, "content", "features", id, name),
 				contentRel: "content/features/" + id + "/" + name,
 			}
-			if inline, ok := c.Inline[name]; ok {
-				dt.body = []byte(inline)
-			}
+			dt.parts = c.Parts[name]
 			docs = append(docs, dt)
 		}
 		return id, docs, nil
@@ -527,18 +553,21 @@ func assignEntity(repoDir string, c Candidate, now time.Time) (string, []docTarg
 
 // copyDoc reads src, rewrites its cross-references for the backend, and writes
 // it to dst with cerne_id/imported_from frontmatter injected.
-func copyDoc(src string, body []byte, dst, id, source, contentRel string, idx *LinkIndex, pb PermalinkBase) error {
-	if body == nil {
-		var err error
-		if body, err = os.ReadFile(src); err != nil {
+func copyDoc(d docTarget, id, source string, idx *LinkIndex, pb PermalinkBase) error {
+	var body []byte
+	if len(d.parts) > 0 {
+		body = joinParts(d.parts, func(p DocPart) []byte { return rewriteLinks(p.Body, p.Source, d.contentRel, idx, pb) })
+	} else {
+		raw, err := os.ReadFile(d.src)
+		if err != nil {
 			return err
 		}
+		body = rewriteLinks(raw, source, d.contentRel, idx, pb)
 	}
-	body = rewriteLinks(body, source, contentRel, idx, pb)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(d.dst), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(dst, injectFrontmatter(body, id, source, ""), 0o644)
+	return os.WriteFile(d.dst, injectFrontmatter(body, id, source, ""), 0o644)
 }
 
 // injectFrontmatter returns body with cerne_id and imported_from as the

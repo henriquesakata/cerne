@@ -58,6 +58,14 @@ func (x *LinkIndex) Add(c Candidate, id string) {
 				continue
 			}
 			rel := "content/features/" + id + "/" + name
+			if parts := c.Parts[name]; len(parts) > 0 {
+				for _, p := range parts {
+					orig := strings.TrimSuffix(p.Source, ".md")
+					x.put(orig, rel, c.Title)
+					x.put(lastN(orig, 2), rel, c.Title)
+				}
+				continue
+			}
 			stem := strings.TrimSuffix(name, ".md")
 			orig := strings.TrimSuffix(c.Source, "/") + "/" + stem // docs/process/cases/0001_x/spec
 			x.put(orig, rel, c.Title)
