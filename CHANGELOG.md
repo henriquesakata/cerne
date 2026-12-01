@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- `cerne lint` and `cerne next` now read the project's instruction files
+  (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`):
+  `instruction-broken-path` names a cited local path that does not exist, and
+  `instruction-file-lagging` names a secondary instruction file with its own
+  content that fell 200 commits or more behind another one. Both are advisory.
+  (PR_LINK)
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
