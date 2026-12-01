@@ -143,12 +143,14 @@ func newSettingsSetCmd(dir *string) *cobra.Command {
 			if err := app.CheckHumanSetting(args[0]); err != nil {
 				return err
 			}
-			if err := project.SetSetting(*dir, args[0], scope, args[1]); err != nil {
+			res, err := app.SetSetting(*dir, args[0], scope, args[1])
+			out := cmd.OutOrStdout()
+			printSkillResults(out, res) // skills.superpowers moves skill folders (F-0544)
+			if err != nil {
 				return err
 			}
 			s, file, warn := writtenSetting(cmd, *dir, args[0], scope)
 			defer warn()
-			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "set %s = %s in %s scope (%s)\n", args[0], args[1], scope, file)
 			if s.Origin != scope {
 				// Only the project scope outranks another: say why the value did not take.
@@ -172,7 +174,9 @@ func newSettingsUnsetCmd(dir *string) *cobra.Command {
 			if err := app.CheckHumanSetting(args[0]); err != nil {
 				return err
 			}
-			if err := project.UnsetSetting(*dir, args[0], scope); err != nil {
+			res, err := app.UnsetSetting(*dir, args[0], scope)
+			printSkillResults(cmd.OutOrStdout(), res)
+			if err != nil {
 				return err
 			}
 			s, file, warn := writtenSetting(cmd, *dir, args[0], scope)

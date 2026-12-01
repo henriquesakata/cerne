@@ -200,3 +200,41 @@ func TestSkillInstallSuperpowersChoice(t *testing.T) { // F-0542 crit. 1, 3
 		t.Errorf("the canonical guide went with the removal: %v", err)
 	}
 }
+
+// TestSettingsSetSuperpowersMovesTheFolders: cerne settings set turns the
+// skills on and installs them, saying so; unset deletes them and gives the
+// .cernerc back as it was (F-0544).
+func TestSettingsSetSuperpowersMovesTheFolders(t *testing.T) { // F-0544 crit. 2, 3
+	dir, before := superpowersProject(t)
+	out, err := execCerne(t, "settings", "set", "skills.superpowers", "true", "--scope", "project", "--dir", dir)
+	if err != nil {
+		t.Fatalf("settings set: %v\n%s", err, out)
+	}
+	for _, root := range []string{".claude/skills", ".cursor/skills"} {
+		for _, name := range superpowersSkillNames {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(root), name, "SKILL.md")); err != nil {
+				t.Errorf("%s/%s not installed: %v", root, name, err)
+			}
+		}
+	}
+	if !strings.Contains(out, "cerne-brainstorming: created in .claude/skills/cerne-brainstorming") {
+		t.Errorf("settings set does not say what it installed:\n%s", out)
+	}
+	out, err = execCerne(t, "settings", "unset", "skills.superpowers", "--scope", "project", "--dir", dir)
+	if err != nil {
+		t.Fatalf("settings unset: %v\n%s", err, out)
+	}
+	for _, root := range []string{".claude/skills", ".cursor/skills"} {
+		for _, name := range superpowersSkillNames {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(root), name)); !os.IsNotExist(err) {
+				t.Errorf("%s/%s still on disk (stat %v)", root, name, err)
+			}
+		}
+	}
+	if !strings.Contains(out, "cerne-brainstorming: removed in .claude/skills/cerne-brainstorming") {
+		t.Errorf("settings unset does not say what it removed:\n%s", out)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, ".cernerc")); string(raw) != string(before) {
+		t.Errorf("unset left .cernerc as:\n%s\nwant:\n%s", raw, before)
+	}
+}

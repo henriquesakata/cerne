@@ -12,6 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/skills"
 )
 
 // settingsBroadcast announces a landed settings write (F-0315) or project
@@ -91,7 +92,7 @@ func handleSettingsPut(w http.ResponseWriter, r *http.Request, projDir, id strin
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid body: "+err.Error()))
 		return
 	}
-	if err := project.SetSettingValue(projDir, id, req.Scope, req.Value); err != nil {
+	if _, err := app.SetSettingValue(projDir, id, req.Scope, req.Value); err != nil {
 		writeConfigError(w, err)
 		return
 	}
@@ -107,7 +108,7 @@ func handleSettingsDelete(w http.ResponseWriter, r *http.Request, projDir, id st
 	}
 	// A key the scope does not hold is a no-op here (the CLI says so and
 	// exits 1): the UI's unset is idempotent.
-	if err := project.UnsetSetting(projDir, id, r.URL.Query().Get("scope")); err != nil && !errors.Is(err, project.ErrSettingNotSet) {
+	if _, err := app.UnsetSetting(projDir, id, r.URL.Query().Get("scope")); err != nil && !errors.Is(err, project.ErrSettingNotSet) {
 		writeConfigError(w, err)
 		return
 	}
@@ -244,7 +245,7 @@ func writeConfigError(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, project.ErrConfigLayout), errors.Is(err, project.ErrConfigParse):
 		status = http.StatusUnprocessableEntity
-	case errors.Is(err, project.ErrConfigBusy), errors.Is(err, project.ErrNoProject):
+	case errors.Is(err, project.ErrConfigBusy), errors.Is(err, project.ErrNoProject), errors.Is(err, skills.ErrOptionalLeft):
 		status = http.StatusConflict
 	}
 	writeJSON(w, status, errorBody(err.Error()))
