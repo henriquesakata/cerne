@@ -157,6 +157,8 @@ Documentation does not always belong to one version of the code, and it does not
 
 ## See it running
 
+Watch it on video: [How an AI agent with no memory got the project's knowledge when it needed it](https://youtu.be/rcdyl7iiaMU), on the [cerne YouTube channel](https://www.youtube.com/@usecerne).
+
 ![The cerne web UI: a dashboard of what is waiting on you, the kanban board, and a feature page with its spec and the Accept button](docs/assets/ui-tour.gif)
 
 ![The kanban board: every feature in its state, epics and tags](docs/assets/ui-kanban.png)
