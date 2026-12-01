@@ -58,6 +58,16 @@ var concurrentPasses = true
 // projectLint is a variable so a test can prove the no-edits path never lints (F-0393).
 var projectLint = app.ProjectLint
 
+// instructionFindings runs the instruction-file rules (F-0539) over the
+// project's AGENTS.md, CLAUDE.md, GEMINI.md and copilot-instructions.md.
+func instructionFindings(projDir string) ([]lint.Finding, error) {
+	files, err := harness.ProjectInstructionFiles(projDir)
+	if err != nil {
+		return nil, err
+	}
+	return lint.InstructionFindings(files, harness.ProjectPathExists(projDir)), nil
+}
+
 type basePass struct {
 	findings []lint.Finding
 	err      error
@@ -129,6 +139,12 @@ func runLint(cmd *cobra.Command, dir string, fixTasks, staged, all, scoped bool,
 			return err
 		}
 		findings = append(findings, cites...)
+		// Instruction files (F-0539): project files too, default mode only.
+		instr, err := instructionFindings(driftCtx.projDir)
+		if err != nil {
+			return err
+		}
+		findings = append(findings, instr...)
 		// Criterion tests (F-0473) read the project's test files: default mode only.
 		if project.CriterionTestsEnabled(driftCtx.projDir) {
 			features, err := store.LoadAllFeatures(repoDir)
