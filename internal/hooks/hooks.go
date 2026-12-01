@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 )
 
@@ -260,6 +261,7 @@ func installClaude(projDir string) ([]Result, error) {
 
 	results = append(results, installCommitTrailerGitHook(projDir))
 	results = append(results, installGuardCommitMsgGitHook(projDir))
+	results = append(results, InstallSyncGitHooks(projDir)...)
 
 	return results, nil
 }
@@ -299,40 +301,129 @@ const guardHookContent = "#!/usr/bin/env sh\n" +
 // husky/lefthook commit-msg hook run first is exactly what everyone wants,
 // and the guard command itself is fail-open on any real infra problem.
 func installGuardCommitMsgGitHook(projDir string) Result {
+	return installMarkedGitHook(projDir, guardHookName, guardSnippet, guardMarker, guardHookContent, guardHookBody)
+}
+
+// installMarkedGitHook is the F-0225 slot rule for one git hook: fresh is the
+// whole file for a free slot; a foreign hook keeps its content and gains
+// marker + body at the end; a slot already carrying the marker is left as it
+// is. Not a repo or a custom core.hooksPath is skipped with the snippet.
+func installMarkedGitHook(projDir, name, snippet, marker, fresh, body string) Result {
 	skipped := func(note string) Result {
-		return Result{Asset: guardHookName, Status: StatusSkipped, Note: note}
+		return Result{Asset: name, Status: StatusSkipped, Note: note}
 	}
 	hooksDir, isRepo := GitHooksDir(projDir)
 	if !isRepo {
-		return skipped("not a git repository — integrate manually: " + guardSnippet)
+		return skipped("not a git repository — integrate manually: " + snippet)
 	}
 	if _, set := GitHooksPath(projDir); set {
-		return skipped("custom core.hooksPath — add to your hook manager: " + guardSnippet)
+		return skipped("custom core.hooksPath — add to your hook manager: " + snippet)
 	}
-	dst := filepath.Join(hooksDir, guardHookName)
+	dst := filepath.Join(hooksDir, name)
 	existing, err := os.ReadFile(dst)
 	switch {
 	case err != nil:
 		if mkErr := os.MkdirAll(filepath.Dir(dst), 0o755); mkErr != nil {
 			return skipped("cannot create .git/hooks: " + mkErr.Error())
 		}
-		if wErr := writeFileAtomic(dst, []byte(guardHookContent), 0o755); wErr != nil {
+		if wErr := writeFileAtomic(dst, []byte(fresh), 0o755); wErr != nil {
 			return skipped("cannot write hook: " + wErr.Error())
 		}
-		return Result{Asset: guardHookName, Status: StatusCreated}
-	case strings.Contains(string(existing), guardMarker):
-		return Result{Asset: guardHookName, Status: StatusUnchanged}
+		return Result{Asset: name, Status: StatusCreated}
+	case strings.Contains(string(existing), marker):
+		return Result{Asset: name, Status: StatusUnchanged}
 	default:
+		if why := appendRefusal(dst, string(existing)); why != "" {
+			return skipped(why + " — add to it by hand: " + snippet)
+		}
 		content := string(existing)
 		if !strings.HasSuffix(content, "\n") {
 			content += "\n"
 		}
-		content += guardMarker + "\n" + guardHookBody
+		content += marker + "\n" + body
 		if wErr := writeFileAtomic(dst, []byte(content), 0o755); wErr != nil {
 			return skipped("cannot write hook: " + wErr.Error())
 		}
-		return Result{Asset: guardHookName, Status: StatusUpdated}
+		return Result{Asset: name, Status: StatusUpdated}
 	}
+}
+
+// appendRefusal says why a block of sh must not go at the end of the foreign
+// hook at dst ("" when it may, F-0545 critic): a symlink would be replaced by
+// a copy, a hook git does not run (not executable) would start running, and
+// another interpreter's script (Overcommit's Ruby, Python) would break.
+func appendRefusal(dst, content string) string {
+	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return "existing hook is a symlink"
+	}
+	if fi, err := os.Stat(dst); err == nil && runtime.GOOS != "windows" && fi.Mode()&0o111 == 0 {
+		return "existing hook is not executable"
+	}
+	first, _, _ := strings.Cut(content, "\n")
+	f := strings.Fields(strings.TrimPrefix(first, "#!"))
+	if !strings.HasPrefix(first, "#!") || len(f) == 0 {
+		return "" // no interpreter named: git runs it with sh
+	}
+	prog := filepath.Base(f[0])
+	if prog == "env" {
+		prog = ""
+		for _, a := range f[1:] {
+			if !strings.HasPrefix(a, "-") {
+				prog = filepath.Base(a)
+				break
+			}
+		}
+	}
+	switch prog {
+	case "sh", "bash", "dash", "ksh", "zsh", "ash":
+		return ""
+	}
+	return "existing hook is not a shell script (" + prog + ")"
+}
+
+// syncHookNames are the git hook slots that sync the optional skills with
+// the committed skills.superpowers (F-0545): post-merge for a pull that merges
+// or fast-forwards, post-checkout for a checkout, a switch, a worktree add and
+// the start of a rebase, post-rewrite for the end of a pull --rebase.
+var syncHookNames = []string{"post-merge", "post-checkout", "post-rewrite"}
+
+// syncSnippet is the line a project with its own hook manager adds to each
+// of those slots.
+const syncSnippet = "cerne skill sync-optional"
+
+// syncMarker delimits the sync block inside a shared hook (F-0545).
+const syncMarker = "# --- cerne skill sync (F-0545) — managed by `cerne hook install`, do not edit below ---"
+
+// syncHookBody keeps the exit status of whatever ran above it (git takes a
+// post-checkout's as the checkout's own) and is fail-open: without cerne on
+// PATH, or with the sync failing, git ends as it would (N-0021).
+const syncHookBody = `
+cerne_status=$?
+if command -v cerne >/dev/null 2>&1; then
+	cerne skill sync-optional || true
+else
+	echo "cerne: not on PATH — the Superpowers skills were not synced with skills.superpowers" >&2
+fi
+exit $cerne_status
+`
+
+// syncHookContent is the full file written into a FREE .git/hooks slot.
+const syncHookContent = "#!/usr/bin/env sh\n" +
+	"# Installed by 'cerne hook install' (F-0545): makes the Superpowers-based\n" +
+	"# skills match the committed skills.superpowers right at git pull/checkout,\n" +
+	"# before the next agent session lists its skills. Tool-managed — do not\n" +
+	"# edit; fix it upstream in internal/hooks/ and re-run 'cerne hook install'.\n" +
+	syncMarker + "\n" + syncHookBody
+
+// InstallSyncGitHooks writes the three sync hooks into the repository at
+// projDir by the F-0225 slot rule, one result per slot (F-0545). Every
+// failure is a skipped result: the session start still syncs the skills.
+func InstallSyncGitHooks(projDir string) []Result {
+	out := make([]Result, 0, len(syncHookNames))
+	for _, name := range syncHookNames {
+		out = append(out, installMarkedGitHook(projDir, name, syncSnippet, syncMarker, syncHookContent, syncHookBody))
+	}
+	return out
 }
 
 // trailerHookName is the git hook slot the commit trailer uses (F-0173).

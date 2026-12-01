@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 )
 
@@ -18,7 +20,49 @@ func newSkillCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newSkillInstallCmd())
 	cmd.AddCommand(newSkillSyncCmd())
+	cmd.AddCommand(newSkillSyncOptionalCmd())
 	return cmd
+}
+
+func newSkillSyncOptionalCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "sync-optional",
+		Short:  "git-hook plumbing: make the Superpowers-based skills match skills.superpowers (F-0545)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			runSkillSyncOptional(cmd.OutOrStdout(), cmd.ErrOrStderr())
+			return nil
+		},
+	}
+}
+
+// runSkillSyncOptional is what the post-merge, post-checkout and post-rewrite
+// hooks run at the root of the tree git just updated (F-0545): the optional
+// skills alone follow the .cernerc there, under the same hooks.auto_refresh
+// rule as the session start. One line says what changed, one line on stderr
+// what could not be done; nothing is printed when everything already matches,
+// and it never fails the git command.
+func runSkillSyncOptional(out, errOut io.Writer) {
+	if !project.AutoRefresh(".") {
+		return
+	}
+	var changed, failed []string
+	for _, r := range skills.SyncOptional(".", hooks.DetectProviders(".")...) {
+		switch r.Status {
+		case skills.StatusUnchanged:
+		case skills.StatusSkipped:
+			failed = append(failed, r.Path+": "+r.Note)
+		default:
+			changed = append(changed, r.Skill+" "+string(r.Status)+" in "+r.Path)
+		}
+	}
+	if len(changed) > 0 {
+		fmt.Fprintf(out, "cerne: Superpowers skills synced with skills.superpowers: %s\n", strings.Join(changed, ", "))
+	}
+	if len(failed) > 0 {
+		fmt.Fprintf(errOut, "cerne: Superpowers skills not synced with skills.superpowers: %s\n", strings.Join(failed, "; "))
+	}
 }
 
 func newSkillInstallCmd() *cobra.Command {

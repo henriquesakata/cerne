@@ -18,6 +18,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- `cerne hook install` and `cerne pull` write three git hooks, `post-merge`,
+  `post-checkout` and `post-rewrite`, that sync `cerne-brainstorming` and
+  `cerne-writing-plans` with the committed `skills.superpowers` while
+  `git pull`, `git pull --rebase` or `git checkout` runs, so on another clone
+  the first agent session after the pull already lists the right skills. They
+  touch only those two folders, follow `hooks.auto_refresh`, never fail git,
+  and append below a marker to a hook already in the slot. Under
+  `core.hooksPath` cerne writes nothing and prints the line to add,
+  `cerne skill sync-optional`.
+  ([#276](https://github.com/henriquesakata/cerne/pull/276))
 - The `skills.superpowers` setting turns the optional `cerne-brainstorming`
   and `cerne-writing-plans` skills on and off from the Settings screen of
   `cerne ui` (Integrations) or `cerne settings`, off by default. Turning it on

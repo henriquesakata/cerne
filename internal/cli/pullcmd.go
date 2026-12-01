@@ -16,6 +16,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/materialize"
@@ -166,6 +167,21 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 	// routine sync point re-registers it. Non-fatal.
 	if err := ensureLockMergeDriver(ctx.projDir); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not register the docs.lock merge driver: %v\n", err)
+	}
+	// F-0545: nor does .git/hooks, so the pull heals the hooks that sync the
+	// Superpowers skills at git pull/checkout. A skip (core.hooksPath, not a
+	// repo, a protected .git) stays silent: it would repeat on every pull.
+	// With hooks.auto_refresh off the hooks would change nothing: not written.
+	var installed []string
+	if project.AutoRefresh(ctx.projDir) {
+		for _, r := range hooks.InstallSyncGitHooks(ctx.projDir) {
+			if r.Status == hooks.StatusCreated || r.Status == hooks.StatusUpdated {
+				installed = append(installed, r.Asset)
+			}
+		}
+	}
+	if len(installed) > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed the git hooks %s: git pull and checkout now sync the Superpowers skills with skills.superpowers\n", strings.Join(installed, ", "))
 	}
 	// pull is the sync point: refresh the local search index alongside .docs/.
 	dbPath, err := project.IndexPath(ctx.cfg.ProjectID)
