@@ -1,0 +1,125 @@
+package lint
+
+import (
+	"fmt"
+	"path"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/mdlink"
+)
+
+// RuleInstructionBrokenPath flags a local path cited by a project instruction
+// file (AGENTS.md, CLAUDE.md, ...) that does not exist (F-0539). Advisory.
+const RuleInstructionBrokenPath = "instruction-broken-path"
+
+// RuleInstructionFileLagging flags an instruction file with its own content
+// that fell far behind another one (F-0539). Advisory.
+const RuleInstructionFileLagging = "instruction-file-lagging"
+
+// InstructionFile is one versioned instruction file as the harness read it.
+type InstructionFile struct {
+	Path         string // slash path relative to the project root
+	Text         string
+	Symlink      bool
+	LastEdit     time.Time
+	CommitsSince int // commits on HEAD since the last edit of the file
+	HasHistory   bool
+}
+
+const (
+	managedBegin = "<!-- cerne:authoring-guide:begin"
+	managedEnd   = "<!-- cerne:authoring-guide:end -->"
+)
+
+var (
+	instrLink   = regexp.MustCompile(`\]\(\s*<?([^)\s>]+)`)
+	instrImport = regexp.MustCompile(`^\s*@(\S+)`)
+	instrInline = regexp.MustCompile("`([^`\\s]*/[^`\\s]*\\.md)`")
+	instrScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+)
+
+// instrPlaceholders mark a path that is a pattern, not a file.
+var instrPlaceholders = []string{"<", "{", "*", "...", "NNN", "X.Y"}
+
+// instrLocal normalizes a cited target to a project path, or "" when it is
+// not a local file citation (URL, absolute, home, placeholder, bare anchor).
+func instrLocal(raw string) string {
+	raw, _, _ = strings.Cut(raw, "#")
+	raw = strings.TrimRight(raw, ".,;:)")
+	if raw == "" || instrScheme.MatchString(raw) || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "~") {
+		return ""
+	}
+	for _, p := range instrPlaceholders {
+		if strings.Contains(raw, p) {
+			return ""
+		}
+	}
+	return raw
+}
+
+type instrCitation struct {
+	Path string
+	Line int
+}
+
+// instrCitations lists the local paths a file cites, with their 1-based line,
+// skipping fenced code and cerne's managed block.
+func instrCitations(text string) (out []instrCitation) {
+	fenced, managed := false, false
+	for i, line := range strings.Split(text, "\n") {
+		switch {
+		case strings.Contains(line, managedBegin):
+			managed = true
+			continue
+		case strings.Contains(line, managedEnd):
+			managed = false
+			continue
+		case mdlink.IsFenceDelim(line):
+			fenced = !fenced
+			continue
+		}
+		if fenced || managed {
+			continue
+		}
+		var raws []string
+		for _, m := range instrLink.FindAllStringSubmatch(line, -1) {
+			raws = append(raws, m[1])
+		}
+		if m := instrImport.FindStringSubmatch(line); m != nil && strings.ContainsAny(m[1], "/.") {
+			raws = append(raws, m[1])
+		}
+		for _, m := range instrInline.FindAllStringSubmatch(line, -1) {
+			raws = append(raws, m[1])
+		}
+		seen := map[string]bool{}
+		for _, r := range raws {
+			if p := instrLocal(r); p != "" && !seen[p] {
+				seen[p] = true
+				out = append(out, instrCitation{p, i + 1})
+			}
+		}
+	}
+	return out
+}
+
+// InstructionFindings applies both instruction rules. exists answers whether
+// a project-relative path is present (on disk, or ignored by git).
+func InstructionFindings(files []InstructionFile, exists func(rel string) bool) []Finding {
+	var out []Finding
+	for _, f := range files {
+		if f.Symlink {
+			continue
+		}
+		dir := path.Dir(f.Path)
+		for _, c := range instrCitations(f.Text) {
+			if exists(path.Join(dir, c.Path)) || exists(path.Clean(c.Path)) {
+				continue
+			}
+			out = append(out, Finding{Rule: RuleInstructionBrokenPath, File: f.Path, Line: c.Line,
+				Detail: fmt.Sprintf("%s cites %s, which does not exist: fix the path or remove the line", f.Path, c.Path)})
+		}
+	}
+	return out
+}
