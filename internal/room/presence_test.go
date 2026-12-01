@@ -38,6 +38,29 @@ func waitListening(t *testing.T, m *Manager, id, nick string, want bool) {
 	}
 }
 
+// waitWatchers polls until n follow reads of nick are registered. Listening
+// flips at the first one, so a test that needs every read in flight waits here.
+func waitWatchers(t *testing.T, m *Manager, id, nick string, n int) {
+	t.Helper()
+	rs, err := m.getRoom(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		rs.mu.Lock()
+		got := rs.watchers[nick]
+		rs.mu.Unlock()
+		if got == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s has %d follow reads registered, want %d", nick, got, n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // follow starts a follow read for sessionID that only ends when the returned
 // cancel is called: since is far past the log, so no event wakes it.
 func follow(t *testing.T, m *Manager, id, sessionID string) (cancel func()) {
@@ -99,6 +122,8 @@ func TestPresenceLastSeenStampedWhenFollowReadEnds(t *testing.T) {
 
 // T-0021 crit. 1
 // E-0006 crit. 7
+// B-0097: both reads must be registered before the first is canceled, or the
+// count drops to 0 and the test races the second goroutine.
 func TestPresenceTwoFollowReadsOfOneSession(t *testing.T) {
 	m := newManager(t)
 	r, _, _ := m.Open("topico")
@@ -106,7 +131,7 @@ func TestPresenceTwoFollowReadsOfOneSession(t *testing.T) {
 
 	first := follow(t, m, r.ID, alice.SessionID)
 	second := follow(t, m, r.ID, alice.SessionID)
-	waitListening(t, m, r.ID, "alice", true)
+	waitWatchers(t, m, r.ID, "alice", 2)
 	first()
 	if !activeOf(t, m, r.ID, "alice").Listening {
 		t.Fatal("alice stopped listening while her second follow read is in flight")
