@@ -36,9 +36,9 @@ func TestSuperpowersRedirect(t *testing.T) {
 		want  []string // substrings of the reason; nil means allow
 	}{
 		// F-0540 crit. 2
-		{"new spec", []string{sp("docs/superpowers/specs/2026-12-01-x-design.md")}, []string{"specs/2026-12-01-x-design.md", "cerne feature new", "cerne idea new", "--origin agent", "literal", "never invent"}},
+		{"new spec", []string{sp("docs/superpowers/specs/2026-12-01-x-design.md")}, []string{"specs/2026-12-01-x-design.md", "cerne feature new", "cerne idea new", "--origin agent", "literal", "never invent", "stdin", "outside docs/superpowers", "in this session"}},
 		// F-0540 crit. 2
-		{"new plan", []string{sp("docs/superpowers/plans/p.md")}, []string{"plans/p.md", "plan.md", "cerne push", "cerne feature new", "--origin agent", "literal"}},
+		{"new plan", []string{sp("docs/superpowers/plans/p.md")}, []string{"plans/p.md", "plan.md", "cerne push", "cerne feature new", "--origin agent", "literal", "cerne feature approve", "stdin", "outside docs/superpowers"}},
 		// F-0540 crit. 2
 		{"plan in subfolder", []string{sp("docs/superpowers/plans/a/b.md")}, []string{"cerne push"}},
 		// F-0540 crit. 2
@@ -49,8 +49,6 @@ func TestSuperpowersRedirect(t *testing.T) {
 		{"other superpowers folder", []string{sp("docs/superpowers/reports/x.md")}, nil},
 		// F-0540 crit. 3
 		{"outside the project", []string{filepath.Join(t.TempDir(), "docs", "superpowers", "specs", "x.md")}, nil},
-		// F-0540 crit. 2: case-insensitive disks
-		{"mixed-case spec", []string{sp("Docs/Superpowers/Specs/x.md")}, []string{"cerne feature new"}},
 	}
 	if lockedOK { // any stat error but "not exist" fails open (N-0021)
 		cases = append(cases, struct {
@@ -72,5 +70,20 @@ func TestSuperpowersRedirect(t *testing.T) {
 				t.Errorf("%s: reason %q lacks %q", c.name, got, w)
 			}
 		}
+	}
+}
+
+// F-0540 crit. 2: the prefix folds case only where the disk does.
+func TestSuperpowersRedirectCaseFold(t *testing.T) {
+	proj := t.TempDir()
+	mixed := filepath.Join(proj, "Docs", "Superpowers", "Specs", "x.md")
+	defer func(old bool) { caseFoldFS = old }(caseFoldFS)
+	caseFoldFS = true
+	if superpowersRedirect(proj, []string{mixed}) == "" {
+		t.Error("case-insensitive disk: mixed-case spec must be denied")
+	}
+	caseFoldFS = false
+	if got := superpowersRedirect(proj, []string{mixed}); got != "" {
+		t.Errorf("case-sensitive disk: mixed-case path is another folder, got %q", got)
 	}
 }
