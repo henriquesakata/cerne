@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -63,5 +64,36 @@ func TestSaveConfigKeepsSkillsChoice(t *testing.T) { // F-0542 crit. 2
 	if !SuperpowersSkills(dir) {
 		raw, _ := os.ReadFile(filepath.Join(dir, configFilename))
 		t.Fatalf("SaveConfig dropped [skills] superpowers:\n%s", raw)
+	}
+}
+
+// TestSuperpowersSetting: skills.superpowers is a registry key, a bool off by
+// default, project scope only, in the integrations group, read from the same
+// [skills] line the renewals read.
+func TestSuperpowersSetting(t *testing.T) { // F-0544 crit. 1
+	i := slices.IndexFunc(settingsRegistry, func(s Setting) bool { return s.ID == "skills.superpowers" })
+	if i < 0 {
+		t.Fatal("skills.superpowers is not in the settings registry")
+	}
+	s := settingsRegistry[i]
+	if s.Type != "bool" || s.Default != false || s.Group != "integrations" || s.HumanOnly ||
+		s.Title == "" || s.Description == "" || !slices.Equal(s.Scopes, []string{ScopeProject}) {
+		t.Fatalf("skills.superpowers = %+v, want bool, default false, scopes [project], group integrations, not human-only", s)
+	}
+
+	off, _ := settingsFixture(t, "", "", false)
+	if got := findSetting(t, ResolveSettings(off), "skills.superpowers"); got.Value != false || got.Origin != OriginDefault {
+		t.Errorf("no choice: value %v from %s, want false from default", got.Value, got.Origin)
+	}
+	if err := SetSetting(off, "skills.superpowers", ScopeHost, "true"); !errors.Is(err, ErrSettingScope) {
+		t.Errorf("host scope write = %v, want ErrSettingScope", err)
+	}
+
+	on, _ := settingsFixture(t, "\n[skills]\nsuperpowers = true\n", "", false)
+	if got := findSetting(t, ResolveSettings(on), "skills.superpowers"); got.Value != true || got.Origin != ScopeProject {
+		t.Errorf("chosen: value %v from %s, want true from project", got.Value, got.Origin)
+	}
+	if !SuperpowersSkills(on) {
+		t.Error("the registry and SuperpowersSkills disagree on the same .cernerc")
 	}
 }
