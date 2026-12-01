@@ -23,7 +23,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `cerne ui` (Integrations) or `cerne settings`, off by default. Turning it on
   installs both skills; turning it off deletes their folders only, and the
   next skill renewal on another clone deletes them there too. A folder that
-  cannot be deleted keeps the choice on and is named in the refusal.
+  cannot be deleted keeps the choice on and is named in the refusal. With
+  the automatic refresh on, the session start syncs both skills with the
+  committed choice.
+  ([#275](https://github.com/henriquesakata/cerne/pull/275))
 - `cerne import` brings in a project's `docs/superpowers/`: the spec and plan
   of the same topic become one feature, with its state read from the plan's
   checkboxes (no plan: `candidate`; all checked: `implemented`; some:
