@@ -70,6 +70,7 @@ func TestHookWorkGateSuperpowersPasses(t *testing.T) {
 	bare := t.TempDir()
 	cases := map[string]string{
 		"existing file (crit. 3)": hookJSON(t, "s", projDir, "Edit", map[string]any{"file_path": old}, nil),
+		// F-0540 crit. 4
 		"path only in content (crit. 4)": hookJSON(t, "s", projDir, "Write",
 			map[string]any{"file_path": filepath.Join(projDir, "notes.md"), "content": "see " + newSpec}, nil),
 		"broken payload (crit. 5)": "garbage{",
