@@ -103,7 +103,7 @@ func TestSuperpowersSkillsReplaceOnlyTheTwoWriters(t *testing.T) { // F-0542 cri
 // which the Gauntlet proves: none of the upstream places a document went is
 // left, and the brainstorming skill teaches the provenance rule of N-0164
 // with both outlets and without inventing a quote.
-func TestSuperpowersSkillsWriteThroughCerne(t *testing.T) {
+func TestSuperpowersSkillsWriteThroughCerne(t *testing.T) { // F-0542 crit. 5, 6
 	for _, s := range Optional() {
 		for _, banned := range []string{"docs/superpowers/specs/YYYY", "docs/superpowers/plans/YYYY", "docs/superpowers/plans/<filename>"} {
 			if strings.Contains(s.Content, banned) {
@@ -137,7 +137,7 @@ func TestSuperpowersSkillsWriteThroughCerne(t *testing.T) {
 // record; writing-plans opens one with --ref only and closes it when the
 // session stops before the start, starts once the method is chosen and only
 // then, and turns every test the plan names into a step.
-func TestSuperpowersSkillsHandOffAndCloseWork(t *testing.T) {
+func TestSuperpowersSkillsHandOffAndCloseWork(t *testing.T) { // F-0542 crit. 6
 	text := map[string]string{}
 	for _, s := range Optional() {
 		text[s.Name] = s.Content
@@ -167,7 +167,7 @@ func TestSuperpowersSkillsHandOffAndCloseWork(t *testing.T) {
 // English spec and plan. Both skills now write on the stub cerne
 // materializes, whose headings set the language, bar line included, and
 // none sends the agent to the project-agnostic guide for it.
-func TestSuperpowersSkillsTakeTheLanguageFromTheStub(t *testing.T) {
+func TestSuperpowersSkillsTakeTheLanguageFromTheStub(t *testing.T) { // F-0542 crit. 5, 6
 	for _, s := range Optional() {
 		for _, want := range []string{
 			"the stub's headings set the language",
