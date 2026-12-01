@@ -222,6 +222,20 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 			fmt.Fprintf(&b, "cerne: updated canonical skill(s) from this cerne build: %s — the new version applies from the next session (or after reloading skills).\n", strings.Join(staleSkills, ", "))
 		}
 	}
+	// F-0544: the optional skills follow the committed skills.superpowers by
+	// themselves under the automatic refresh, sync_skills or not, so a clone
+	// that pulls the choice gets the folders without a command.
+	if project.AutoRefresh(projDir) {
+		var changed []string
+		for _, r := range skills.SyncOptional(projDir, hooks.DetectProviders(projDir)...) {
+			if r.Status != skills.StatusUnchanged {
+				changed = append(changed, r.Skill+" "+string(r.Status)+" in "+r.Path)
+			}
+		}
+		if len(changed) > 0 {
+			fmt.Fprintf(&b, "cerne: Superpowers skills synced with skills.superpowers: %s — they apply from the next session (or after reloading skills).\n", strings.Join(changed, ", "))
+		}
+	}
 	line, leftover := autoRefresh(projDir)
 	if line != "" {
 		fmt.Fprintln(&b, line)

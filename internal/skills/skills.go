@@ -212,6 +212,36 @@ func RemoveOptional(projDir string) ([]Result, error) {
 	return out, nil
 }
 
+// SyncOptional makes the optional skills alone match the project's choice
+// (F-0544), the session start's part when the choice arrives through git:
+// written into .claude/skills and the given agents' folders when chosen,
+// deleted as leftovers when the .cernerc reads off. The canonical skills are
+// not touched, so an edited guide stays edited.
+func SyncOptional(projDir string, providers ...hooks.Provider) []Result {
+	if project.SuperpowersOff(projDir) {
+		removed, _ := RemoveOptional(projDir) // a folder it must leave is a skipped result
+		return removed
+	}
+	if !project.SuperpowersSkills(projDir) {
+		return nil // no readable choice: nothing to follow
+	}
+	var out []Result
+	for _, s := range Optional() {
+		res := Result{Skill: s.Name, Path: ".claude/skills/" + s.Name}
+		st, err := writeSkillFiles(filepath.Join(projDir, ".claude", "skills", filepath.FromSlash(s.RelPath)), s)
+		if err != nil {
+			res.Status, res.Note = StatusSkipped, "could not write "+res.Path+" ("+err.Error()+")"
+		} else {
+			res.Status = st
+		}
+		out = append(out, res)
+	}
+	for _, p := range providers {
+		out = append(out, installOptional(projDir, p)...)
+	}
+	return out
+}
+
 // SetSuperpowers records the project's choice of the optional skills, the
 // one step every writer of skills.superpowers takes before its install
 // (F-0544): `cerne skill install --superpowers[=false]`, `cerne settings` and

@@ -125,6 +125,54 @@ func TestSessionStartRemovesLeftoverSuperpowersSkill(t *testing.T) { // F-0544 c
 	}
 }
 
+// TestSessionStartSyncsSuperpowersWithoutSyncSkills: with the automatic
+// refresh on (the default) and sync_skills off, the session start installs
+// the two skills a pulled .cernerc chose and deletes them once it reads off,
+// and leaves an edited canonical guide alone (F-0544).
+func TestSessionStartSyncsSuperpowersWithoutSyncSkills(t *testing.T) { // F-0544 crit. 6
+	dir, _ := superpowersProject(t)
+	if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
+		t.Fatalf("skill install: %v\n%s", err, out)
+	}
+	guide := filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md")
+	if err := os.WriteFile(guide, []byte("edited"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	optional := []string{
+		filepath.Join(dir, ".claude", "skills", "cerne-brainstorming", "SKILL.md"),
+		filepath.Join(dir, ".cursor", "skills", "cerne-writing-plans", "SKILL.md"),
+	}
+	// What a git pull of a teammate's .cernerc brings.
+	if err := project.SetSuperpowersSkills(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	notice := staleManagedNotice(dir, false)
+	for _, p := range optional {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("choice on: %s not installed by the session start: %v\n%s", p, err, notice)
+		}
+	}
+	if !strings.Contains(notice, "cerne-brainstorming") {
+		t.Errorf("notice does not name the installed skill:\n%s", notice)
+	}
+	if disk, _ := os.ReadFile(guide); string(disk) != "edited" {
+		t.Errorf("the session start rewrote the edited canonical guide")
+	}
+
+	if err := project.SetSuperpowersSkills(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	notice = staleManagedNotice(dir, false)
+	for _, p := range optional {
+		if _, err := os.Stat(filepath.Dir(p)); !os.IsNotExist(err) {
+			t.Errorf("choice off: %s left by the session start (stat %v)\n%s", filepath.Dir(p), err, notice)
+		}
+	}
+	if !strings.Contains(notice, "cerne-brainstorming") {
+		t.Errorf("notice does not name the deleted skill:\n%s", notice)
+	}
+}
+
 // TestSkillInstallSuperpowersInstallsBoth: the flag installs both skills in
 // .claude/skills and in the detected agent's folder, and says so.
 func TestSkillInstallSuperpowersInstallsBoth(t *testing.T) { // F-0542 crit. 1
