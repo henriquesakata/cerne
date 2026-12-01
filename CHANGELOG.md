@@ -9,6 +9,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- The Backlog tab of `cerne ui` is now called Brainstorming, in both
+  languages, along with the texts that point to it. The kanban column of
+  candidates keeps the name Backlog, and the `#/backlog` route is unchanged.
+  ([#272](https://github.com/henriquesakata/cerne/pull/272))
+
 ### Added
 
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
