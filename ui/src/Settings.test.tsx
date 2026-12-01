@@ -2061,3 +2061,32 @@ describe('Settings — o que o gate de risco aprendeu (F-0518)', () => {
     await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.risk_calibration', 'project', 0))
   })
 })
+
+describe('Settings — skills.superpowers (F-0544)', () => {
+  // F-0544 crit. 4
+  it('a pasta que não sai mostra a recusa do servidor, com o caminho, e oferece tentar de novo', async () => {
+    const superpowers = key({
+      id: 'skills.superpowers',
+      title: 'Superpowers skills',
+      group: 'integrations',
+      default: false,
+      scopes: ['project'],
+      value: true,
+      origin: 'project',
+      stored: { project: true },
+    })
+    fetchSettings.mockResolvedValue(fixture({ settings: [...fixture().settings, superpowers] }))
+    putSetting.mockRejectedValueOnce(
+      new HTTPError(
+        'optional skill folder left in place: .claude/skills/cerne-brainstorming: .claude/skills is a symlink — not removed through; delete .claude/skills/cerne-brainstorming by hand; the choice stays in .cernerc until every folder is gone, then turn skills.superpowers off again (or run `cerne skill install --superpowers=false`)',
+        409,
+      ),
+    )
+    render(<Settings group="integrations" />)
+    fireEvent.click(within(await screen.findByRole('listitem', { name: 'Skills do Superpowers' })).getByRole('checkbox'))
+    expect(putSetting).toHaveBeenCalledWith('skills.superpowers', 'project', false)
+    const status = await within(row('Skills do Superpowers')).findByRole('status')
+    expect(status).toHaveTextContent('delete .claude/skills/cerne-brainstorming by hand')
+    expect(within(status).getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+  })
+})
