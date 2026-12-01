@@ -36,6 +36,10 @@ describe('aba Brainstorming (F-0543)', () => {
     expect(tr(lang).kanban.backlogColumn).toBe('Backlog')
   })
 
+  it('F-0543 crit. 2: a aba nomeada em inglês não leva artigo', () => {
+    expect(tr('en').ideas.openBacklog).toBe('Open Brainstorming')
+  })
+
   it('F-0543 crit. 4: a rota #/backlog continua abrindo a aba', () => {
     expect(readFileSync("src/App.tsx", 'utf8')).toContain('#/backlog')
     expect(readFileSync("src/Nav.tsx", 'utf8')).toContain('#/backlog')

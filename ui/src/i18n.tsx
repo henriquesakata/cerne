@@ -631,7 +631,7 @@ const ptBR = {
   backlog: {
     loadError: (e: string) => `Erro ao carregar o estado: ${e}`,
     count: (n: number) => `${n} candidata(s)`,
-    empty: 'Nenhuma candidata no momento — comece uma com "cerne feature new".',
+    empty: 'Nenhuma candidata. Converse com o agente ao lado; nem toda conversa precisa virar uma.',
     refineInChat: 'Refinar no chat',
     collapseList: 'Recolher candidatas',
     expandList: 'Expandir candidatas',
@@ -2440,7 +2440,7 @@ const en: Messages = {
   ideas: {
     title: 'Ideas',
     promotedNotice: 'Idea promoted — the candidate is in Brainstorming.',
-    openBacklog: 'Open the Brainstorming',
+    openBacklog: 'Open Brainstorming',
     undoPromotion: 'Undo',
     undoPromotionOf: (id: string) => `Undo the promotion of ${id}`,
     promotionUndone: 'Promotion undone — the idea is back in Ideas.',
@@ -2490,7 +2490,7 @@ const en: Messages = {
   backlog: {
     loadError: (e: string) => `Failed to load state: ${e}`,
     count: (n: number) => `${n} candidate(s)`,
-    empty: 'No candidates right now — start one with "cerne feature new".',
+    empty: 'No candidates. Talk to the agent next to this; not every conversation has to become one.',
     refineInChat: 'Refine in chat',
     collapseList: 'Collapse candidates',
     expandList: 'Expand candidates',
