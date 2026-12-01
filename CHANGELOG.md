@@ -17,7 +17,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `in_development`; none: `approved`). `runbooks/*.md` become runbooks; older
   versions of a topic and other files are counted in the summary and left
   out. No model involved.
-  ([#PR](https://github.com/henriquesakata/cerne/pull/PR))
+  ([#270](https://github.com/henriquesakata/cerne/pull/270))
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
