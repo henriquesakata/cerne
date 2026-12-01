@@ -294,8 +294,8 @@ describe('App — #/ideas anuncia a promoção (F-0334, crítica C5)', () => {
     const status = await screen.findByRole('status')
     expect(status).toBeEmptyDOMElement()
     fireEvent.click(await screen.findByRole('button', { name: 'Promover I-0001' }))
-    await waitFor(() => expect(status).toHaveTextContent('Ideia promovida — a candidata está no Backlog.'))
-    expect(within(status).getByRole('link', { name: 'Abrir o Backlog' })).toHaveAttribute('href', '#/backlog')
+    await waitFor(() => expect(status).toHaveTextContent('Ideia promovida — a candidata está no Brainstorming.'))
+    expect(within(status).getByRole('link', { name: 'Abrir o Brainstorming' })).toHaveAttribute('href', '#/backlog')
   })
 
   // B-0076 crit. 6: o aviso desfaz a promoção que acabou de acontecer.

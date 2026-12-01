@@ -109,7 +109,8 @@ Nothing in the current design should assume one.
 - **Vocabulary is domain-specific and must be kept:** feature, decision, note,
   runbook, reference, épico, gate, lint, backlog. Terms map 1:1 to CLI commands
   and data — renaming a UI label silently breaks the shared vocabulary between
-  the human and the agent.
+  the human and the agent. "Brainstorming" is the tab and its conversation;
+  "backlog" is the set of candidates and the kanban column (F-0543).
 
 No logo, wordmark, or brand asset set exists yet. Do not fabricate one.
 

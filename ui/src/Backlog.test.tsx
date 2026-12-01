@@ -109,10 +109,10 @@ describe('Backlog (F-0202)', () => {
     expect(link).toHaveAttribute('href', '#/f/F-0001')
   })
 
-  it('mostra estado vazio orientando cerne feature new', async () => {
+  it('mostra estado vazio orientando a conversar com o agente', async () => {
     render(<Backlog />)
     await waitFor(() =>
-      expect(screen.getByText(/cerne feature new/)).toBeInTheDocument(),
+      expect(screen.getByText(/nem toda conversa precisa virar uma/)).toBeInTheDocument(),
     )
   })
 
@@ -643,7 +643,7 @@ describe('Backlog — coluna de histórico no painel do chat (F-0431)', () => {
 // B-0048: the candidates column collapses into a narrow strip, like the
 // kanban's Backlog column (F-0342), so the chat takes the width.
 describe('Backlog — coluna de candidatas recolhível (B-0048)', () => {
-  const toggle = () => screen.getByRole('button', { name: /^backlog$/i })
+  const toggle = () => screen.getByRole('button', { name: /^backlog/i })
 
   it('recolhe e expande a coluna; recolhida, as candidatas saem do DOM e a página marca o layout', async () => {
     payload = state([feature('F-0001'), feature('F-0002')])
@@ -664,6 +664,21 @@ describe('Backlog — coluna de candidatas recolhível (B-0048)', () => {
     fireEvent.click(toggle())
     expect(toggle()).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('F-0001')).toBeInTheDocument()
+  })
+
+  // F-0543 crit. 1, 2: the page title is a plain h1; the toggle belongs to the
+  // candidate list and carries the list's own name (the kanban column's).
+  it('F-0543 crit. 1, 2: o título é um h1 sem botão; o botão da lista se chama Backlog', async () => {
+    payload = state([feature('F-0001')])
+    render(<Backlog />)
+    await screen.findByText('F-0001')
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Brainstorming' })
+    expect(within(h1).queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^brainstorming/i })).toBeNull()
+    expect(toggle()).toHaveAccessibleName(/^Backlog\b.*1/)
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('heading', { level: 1, name: 'Brainstorming' })).toBeInTheDocument()
   })
 
   it('a escolha fica lembrada por navegador', async () => {

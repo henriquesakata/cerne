@@ -433,12 +433,19 @@ h2 {
   border-radius: 8px;
 }
 
-.backlog-layout-collapsed .backlog-head h1 { font-size: 1rem; }
+.backlog-layout-collapsed .backlog-head h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .backlog-layout-collapsed .backlog-toggle { writing-mode: vertical-rl; }
 .backlog-layout-collapsed .backlog-toggle::before { margin: 0 0 0.4rem; vertical-align: baseline; }
 
 .backlog-count {
-  margin: 0;
+  margin: 0 0 0 0.25rem;
   flex-shrink: 0;
   font-size: 0.78rem;
   font-weight: 600;
@@ -1340,7 +1347,7 @@ h2 {
     padding: 0;
     border: 0;
   }
-  .backlog-layout-collapsed .backlog-head h1 { font-size: 1.5rem; }
+  .backlog-layout-collapsed .backlog-head h1 { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .backlog-layout-collapsed .backlog-toggle { writing-mode: horizontal-tb; }
   .backlog-layout-collapsed .backlog-toggle::before { margin: 0 0.4rem 0 0; vertical-align: 0.3em; }
 
