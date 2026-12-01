@@ -24,11 +24,13 @@ func superpowersRedirect(projDir string, paths []string) string {
 		switch {
 		case hasPrefixFold(rel, "docs/superpowers/specs/"):
 			return "cerne holds this project's specs: " + rel + " would be a stray file. " +
-				"Register it instead: cerne feature new \"<title>\" --file <spec.md> --facet <facet> --component <component> --capability <capability> --on-behalf \"<the human's words>\", " +
-				"or cerne idea new \"<title>\" when it is not a feature yet."
+				"Register it with cerne feature new \"<title>\" --file <spec.md>, plus " + provenanceHint + ". " +
+				"Add tags and a capability only if the project uses them (cerne tags, cerne capability list). " +
+				"Or use cerne idea new \"<title>\" when it is not a feature yet."
 		case hasPrefixFold(rel, "docs/superpowers/plans/"):
 			return "cerne holds this project's plans: " + rel + " would be a stray file. " +
-				"Write the plan as plan.md under .docs/current/features/<id>-<slug>/ (cerne pull first), then cerne push."
+				"Plans live in the feature. Register the feature first if it has no id (cerne feature new \"<title>\" --file <spec.md>, plus " + provenanceHint + "). " +
+				"Then cerne pull, write .docs/current/features/<id>-<slug>/plan.md, and cerne push."
 		}
 	}
 	return ""
@@ -39,3 +41,6 @@ func superpowersRedirect(projDir string, paths []string) string {
 func hasPrefixFold(s, prefix string) bool {
 	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
+
+// provenanceHint keeps an agent from inventing a human quote.
+const provenanceHint = `--on-behalf "<the human's literal words>" when a person asked for it, or --origin agent when the idea is yours (never invent a quote)`

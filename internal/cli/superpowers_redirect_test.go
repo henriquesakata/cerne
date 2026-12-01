@@ -36,9 +36,9 @@ func TestSuperpowersRedirect(t *testing.T) {
 		want  []string // substrings of the reason; nil means allow
 	}{
 		// F-0540 crit. 2
-		{"new spec", []string{sp("docs/superpowers/specs/2026-12-01-x-design.md")}, []string{"specs/2026-12-01-x-design.md", "cerne feature new", "cerne idea new"}},
+		{"new spec", []string{sp("docs/superpowers/specs/2026-12-01-x-design.md")}, []string{"specs/2026-12-01-x-design.md", "cerne feature new", "cerne idea new", "--origin agent", "literal", "never invent"}},
 		// F-0540 crit. 2
-		{"new plan", []string{sp("docs/superpowers/plans/p.md")}, []string{"plans/p.md", "plan.md", "cerne push"}},
+		{"new plan", []string{sp("docs/superpowers/plans/p.md")}, []string{"plans/p.md", "plan.md", "cerne push", "cerne feature new", "--origin agent", "literal"}},
 		// F-0540 crit. 2
 		{"plan in subfolder", []string{sp("docs/superpowers/plans/a/b.md")}, []string{"cerne push"}},
 		// F-0540 crit. 2
