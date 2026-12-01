@@ -62,6 +62,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   cites the spec with a markdown reference link (`[text][spec]`, with the
   `[spec]: ../specs/….md` definition anywhere in the file) with that spec,
   instead of making the plan a feature of its own.
+  ([#274](https://github.com/henriquesakata/cerne/pull/274))
 
 ## [0.17.0] - 2026-11-30
 
