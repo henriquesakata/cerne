@@ -169,6 +169,12 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	if err != nil {
 		return err
 	}
+	instr, err := instructionFindings(ctx.projDir)
+	if err != nil {
+		return err
+	}
+	findings = append(findings, instr...)
+	lint.Sort(findings)
 	lint.DowngradeWikiDebt(findings, wikiEnabled(cmd, ctx.projDir))
 
 	missing, err := implementedMissing(ctx.repoDir, ctx.projDir, features)
