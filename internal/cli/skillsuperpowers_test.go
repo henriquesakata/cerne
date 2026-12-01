@@ -33,9 +33,11 @@ func superpowersProject(t *testing.T) (dir string, cernerc []byte) {
 }
 
 // TestPullRenewsSuperpowersSkillsOnlyWhenChosen: the pull's skill renewal
-// leaves a copy of an optional skill alone in a project that did not choose
-// it, and rewrites it in one that did.
+// deletes a copy of an optional skill in a project that did not choose it (a
+// leftover of a choice turned off elsewhere, F-0544), and rewrites it in one
+// that did.
 func TestPullRenewsSuperpowersSkillsOnlyWhenChosen(t *testing.T) { // F-0542 crit. 2
+	// F-0544 crit. 6: the leftover half.
 	projDir, _, _ := setupProject(t)
 	dst := filepath.Join(projDir, ".claude", "skills", "cerne-brainstorming", "SKILL.md")
 	plant := func() {
@@ -48,11 +50,15 @@ func TestPullRenewsSuperpowersSkillsOnlyWhenChosen(t *testing.T) { // F-0542 cri
 		}
 	}
 	plant()
-	if out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills"); err != nil {
+	out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills")
+	if err != nil {
 		t.Fatalf("pull: %v\n%s", err, out)
 	}
-	if disk, _ := os.ReadFile(dst); string(disk) != "edited" {
-		t.Fatalf("pull rewrote cerne-brainstorming in a project that did not choose it")
+	if _, err := os.Stat(filepath.Dir(dst)); !os.IsNotExist(err) {
+		t.Fatalf("pull left cerne-brainstorming in a project that did not choose it (stat %v)", err)
+	}
+	if !strings.Contains(out, "cerne-brainstorming: removed in .claude/skills/cerne-brainstorming") {
+		t.Errorf("pull output does not report the removal:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills", "cerne-writing-plans")); !os.IsNotExist(err) {
 		t.Fatalf("pull created cerne-writing-plans without the choice (stat %v)", err)
@@ -62,7 +68,7 @@ func TestPullRenewsSuperpowersSkillsOnlyWhenChosen(t *testing.T) { // F-0542 cri
 		t.Fatalf("skill install --superpowers: %v\n%s", err, out)
 	}
 	plant()
-	out, err := execCerne(t, "pull", "--dir", projDir, "--sync-skills")
+	out, err = execCerne(t, "pull", "--dir", projDir, "--sync-skills")
 	if err != nil {
 		t.Fatalf("pull: %v\n%s", err, out)
 	}
@@ -92,6 +98,30 @@ func TestSessionStartRenewsSuperpowersSkill(t *testing.T) { // F-0542 crit. 2
 	}
 	if !strings.Contains(notice, "cerne-writing-plans") {
 		t.Errorf("notice does not name the renewed skill:\n%s", notice)
+	}
+}
+
+// TestSessionStartRemovesLeftoverSuperpowersSkill: with sync_skills on and
+// the choice off, the session start deletes an optional skill folder a
+// clone kept after the choice was turned off elsewhere, and says so.
+func TestSessionStartRemovesLeftoverSuperpowersSkill(t *testing.T) { // F-0544 crit. 6
+	dir, _ := superpowersProject(t)
+	if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
+		t.Fatalf("skill install: %v\n%s", err, out)
+	}
+	dst := filepath.Join(dir, ".claude", "skills", "cerne-writing-plans", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, []byte("left over"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	notice := staleManagedNotice(dir, true)
+	if _, err := os.Stat(filepath.Dir(dst)); !os.IsNotExist(err) {
+		t.Fatalf("session start left cerne-writing-plans (stat %v); notice:\n%s", err, notice)
+	}
+	if !strings.Contains(notice, "cerne-writing-plans") {
+		t.Errorf("notice does not name the deleted skill:\n%s", notice)
 	}
 }
 

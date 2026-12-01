@@ -31,6 +31,7 @@ func optInProject(t *testing.T, chosen bool) string {
 // every file of each, in .claude/skills and in each agent's skills folder;
 // the one that did not gets none.
 func TestInstallOptionalOnlyWithChoice(t *testing.T) { // F-0542 crit. 1, 2
+	// F-0544 crit. 7: a project without the choice gets neither skill.
 	if got := len(Optional()); got != 2 {
 		t.Fatalf("Optional() = %d skills, want 2", got)
 	}
@@ -74,33 +75,48 @@ func TestInstallOptionalOnlyWithChoice(t *testing.T) { // F-0542 crit. 1, 2
 }
 
 // TestInstallRenewsOptionalAndStaleNamesIt: an edited copy is flagged stale
-// and rewritten by the next install, only in the project that chose.
+// and rewritten by the next install in the project that chose; in one that
+// did not, the copy is a leftover (the choice was turned off on another
+// clone): Stale names it and the next install deletes it (F-0544).
 func TestInstallRenewsOptionalAndStaleNamesIt(t *testing.T) { // F-0542 crit. 2
+	// F-0544 crit. 6: the chosen=false branch.
 	for _, chosen := range []bool{true, false} {
 		dir := optInProject(t, chosen)
 		dst := filepath.Join(dir, ".claude", "skills", "cerne-writing-plans", "SKILL.md")
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			t.Fatal(err)
+		plant := func() {
+			t.Helper()
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(dst, []byte("edited"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if err := os.WriteFile(dst, []byte("edited"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		plant()
 		if _, err := Install(dir); err != nil {
 			t.Fatal(err)
 		}
 		// Install made the canonical skills current: what Stale names now is the optional one only.
-		if err := os.WriteFile(dst, []byte("edited"), 0o644); err != nil {
+		plant()
+		stale := Stale(dir)
+		if !slices.ContainsFunc(stale, func(n string) bool { return strings.HasPrefix(n, "cerne-writing-plans") }) {
+			t.Errorf("chosen=%v: Stale = %v, want cerne-writing-plans named", chosen, stale)
+		}
+		res, err := Install(dir)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if got := slices.Contains(Stale(dir), "cerne-writing-plans"); got != chosen {
-			t.Errorf("chosen=%v: Stale names cerne-writing-plans = %v", chosen, got)
+		disk, err := os.ReadFile(dst)
+		switch {
+		case chosen && (err != nil || string(disk) == "edited"):
+			t.Errorf("chosen: install did not renew the edited copy (%v)", err)
+		case !chosen && !os.IsNotExist(err):
+			t.Errorf("not chosen: install left the copy (read %v)", err)
+		case !chosen && !slices.ContainsFunc(res, func(r Result) bool { return r.Skill == "cerne-writing-plans" && r.Status == StatusRemoved }):
+			t.Errorf("not chosen: no removed result for the leftover: %+v", res)
 		}
-		if _, err := Install(dir); err != nil {
-			t.Fatal(err)
-		}
-		disk, _ := os.ReadFile(dst)
-		if renewed := string(disk) != "edited"; renewed != chosen {
-			t.Errorf("chosen=%v: install renewed the edited copy = %v", chosen, renewed)
+		if got := Stale(dir); len(got) != 0 {
+			t.Errorf("chosen=%v: Stale after the install = %v, want none", chosen, got)
 		}
 	}
 }

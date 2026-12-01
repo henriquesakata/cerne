@@ -158,6 +158,13 @@ func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
 		results = append(results, installProvider(projDir, p)...)
 		results = append(results, installOptional(projDir, p)...)
 	}
+	if !project.SuperpowersSkills(projDir) {
+		// F-0544: with the choice off, an optional folder is a leftover of a
+		// choice turned off on another clone. The error only repeats the
+		// skipped results: a renewal never fails on a folder it must leave.
+		removed, _ := RemoveOptional(projDir)
+		results = append(results, removed...)
+	}
 	return results, nil
 }
 
@@ -323,6 +330,13 @@ func Stale(projDir string) []string {
 			if !sameFile(filepath.Join(dir, filepath.FromSlash(r.RelPath)), r.Content) {
 				out = append(out, s.Name)
 				break
+			}
+		}
+	}
+	if !project.SuperpowersSkills(projDir) { // a leftover the next install deletes (F-0544)
+		for _, name := range optionalNames {
+			if _, err := os.Lstat(filepath.Join(root, name)); err == nil {
+				out = append(out, name+" (left over: skills.superpowers is off)")
 			}
 		}
 	}
