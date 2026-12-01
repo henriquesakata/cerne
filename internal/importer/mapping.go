@@ -23,7 +23,7 @@ var (
 	// stray keyword in a table cell or prose never flips the state.
 	reFeatureSuperseded = regexp.MustCompile(`(?im)^\s*\**\s*status\**\s*:.*(supersed|descontinuad|absorvid|cancelad)`)
 	// reFeatureImplemented marks a spec whose status line says the case shipped.
-	reFeatureImplemented = regexp.MustCompile(`(?im)^\s*\**\s*status\**\s*:.*(done|conclu[íi]d|completo|merged|implementad)`)
+	reFeatureImplemented = regexp.MustCompile(`(?im)^\s*\**\s*status\**\s*:.*(done|conclu[íi]d|complet[oe]|merged|implement(ad|ed))`)
 	// reDecisionSuperseded marks an ADR superseded by a newer one: either a
 	// status line carrying the keyword, or a directed "Superseded by /
 	// Substituído por" callout (e.g. the Nygard `> Superseded by adr-NNN`

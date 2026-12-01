@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,7 +39,7 @@ func TestImportSuperpowersDryRun(t *testing.T) {
 		"2 other file(s)",
 		"Login",
 		"cerne feature start",
-		"state from each topic's newest plan",
+		"state from the spec's status line, else from the plans' checkboxes",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("dry-run output missing %q:\n%s", want, out)
@@ -66,6 +68,33 @@ func TestImportSuperpowersSpecArrivingLaterDoesNotDuplicate(t *testing.T) {
 	}
 	if len(features) != 1 {
 		t.Fatalf("features = %d, want 1", len(features))
+	}
+}
+
+func TestImportSuperpowersJoinsPhasesIntoOnePlan(t *testing.T) {
+	// F-0541 crit. 2
+	projDir, _, repoDir := setupProject(t)
+	treeDir := t.TempDir()
+	writeTree(t, treeDir, map[string]string{
+		"docs/superpowers/specs/2026-01-01-big-design.md": "# Big\n\n**Status:** superseded\n",
+		"docs/superpowers/plans/2026-01-02-big-p1.md":     "# P1\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\n- [x] a\n",
+		"docs/superpowers/plans/2026-01-03-big-p2.md":     "# P2\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\n- [x] b\n",
+	})
+	out, err := execCerne(t, "import", "--root", treeDir, "--yes", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil || len(features) != 1 || string(features[0].State) != "superseded" {
+		t.Fatalf("one superseded feature expected: %v %+v", err, features)
+	}
+	plan, err := os.ReadFile(filepath.Join(repoDir, "content", "features", features[0].ID, "plan.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := string(plan)
+	if i, j := strings.Index(p, "## 2026-01-02-big-p1.md"), strings.Index(p, "## 2026-01-03-big-p2.md"); i < 0 || j < i {
+		t.Fatalf("joined plan.md written in date order:\n%s", p)
 	}
 }
 

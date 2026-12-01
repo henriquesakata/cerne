@@ -3,6 +3,7 @@ package importer
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -253,6 +254,94 @@ func TestScanSuperpowersStripsOneSuffix(t *testing.T) {
 	}
 	spByTitle(t, cands, "Foo plan")
 	spByTitle(t, cands, "Bar design")
+}
+
+func TestScanSuperpowersPairsPlanByCitation(t *testing.T) {
+	// F-0541 crit. 1
+	root := spTree(t, map[string]string{
+		sp + "specs/2026-01-01-x-design.md": "# X spec\n",
+		sp + "plans/2026-01-02-x-limit.md":  "# Limit plan\n\n**Spec:** `docs/superpowers/specs/2026-01-01-x-design.md`\n- [ ] a\n",
+		sp + "plans/2026-01-03-y.md":        "# Y plan\n\nsee docs/superpowers/specs/2026-01-04-z-design.md for context\n",
+		sp + "specs/2026-01-04-z-design.md": "# Z spec\n",
+		sp + "plans/2026-01-05-w.md":        "# W plan\n\n**Spec:** docs/superpowers/specs/missing-design.md\n",
+		sp + "specs/2026-01-05-w-design.md": "# W spec\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 3 {
+		t.Fatalf("want 3 features (x, z with y's plan, w by name), got %+v", cands)
+	}
+	if c := spByTitle(t, cands, "X spec"); filepath.Base(c.Files["plan.md"]) != "2026-01-02-x-limit.md" {
+		t.Fatalf("plan with another name must pair by citation: %+v", c.Files)
+	}
+	if c := spByTitle(t, cands, "Z spec"); filepath.Base(c.Files["plan.md"]) != "2026-01-03-y.md" {
+		t.Fatalf("a specs path in the first lines pairs the plan: %+v", c.Files)
+	}
+	if c := spByTitle(t, cands, "W spec"); filepath.Base(c.Files["plan.md"]) != "2026-01-05-w.md" {
+		t.Fatalf("a citation to a missing spec falls back to the name: %+v", c.Files)
+	}
+}
+
+func TestScanSuperpowersJoinsPhasePlans(t *testing.T) {
+	// F-0541 crit. 2
+	root := spTree(t, map[string]string{
+		sp + "specs/2026-01-01-big-design.md":  "# Big\n",
+		sp + "plans/2026-02-01-big-phase-2.md": "# Phase two\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\n- [ ] b\n",
+		sp + "plans/2026-01-05-big-phase-1.md": "# Phase one\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\n- [x] a\n",
+		sp + "plans/2026-01-04-big-phase-1.md": "# Phase one, older\n**Spec:** docs/superpowers/specs/2026-01-01-big-design.md\n",
+		sp + "plans/2026-01-02-big.md":         "# Base\n- [x] z\n",
+		sp + "plans/2026-01-03-big.md":         "# Base newer\n- [x] z\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 {
+		t.Fatalf("want one feature, got %+v", cands)
+	}
+	c := cands[0]
+	body := c.Inline["plan.md"]
+	i1, i2, i3 := strings.Index(body, "## 2026-01-03-big.md"), strings.Index(body, "## 2026-01-05-big-phase-1.md"), strings.Index(body, "## 2026-02-01-big-phase-2.md")
+	if i1 < 0 || i2 < i1 || i3 < i2 {
+		t.Fatalf("plans joined in date order under their file names:\n%s", body)
+	}
+	if strings.Contains(body, "older") || strings.Contains(body, "Base\n") {
+		t.Fatalf("same-name older versions must not be joined:\n%s", body)
+	}
+	if c.State != "in_development" {
+		t.Fatalf("state from the joined plan: %q", c.State)
+	}
+	if len(c.Alt) != 4 || c.Alt[0] != sp+"specs/2026-01-01-big-design.md" {
+		t.Fatalf("Alt covers the spec and every joined plan: %v", c.Alt)
+	}
+	_, left, err := ScanWithLeftOut(root, nil)
+	if err != nil || len(left.Older) != 2 {
+		t.Fatalf("older versions listed: %v %v", left.Older, err)
+	}
+}
+
+func TestScanSuperpowersSpecStatusWinsState(t *testing.T) {
+	// F-0541 crit. 3
+	root := spTree(t, map[string]string{
+		sp + "specs/2026-01-01-shipped-design.md": "# Shipped\n\n**Status:** implemented\n",
+		sp + "plans/2026-01-02-shipped.md":        "# Shipped plan\n- [ ] a\n",
+		sp + "specs/2026-01-01-gone-design.md":    "# Gone\n\nStatus: superseded by another\n",
+		sp + "plans/2026-01-02-gone.md":           "# Gone plan\n- [x] a\n",
+		sp + "specs/2026-01-01-plain-design.md":   "# Plain\n\nThe status: implemented is only prose? no, this is a sentence about work.\n",
+		sp + "plans/2026-01-02-plain.md":          "# Plain plan\n- [ ] a\n",
+		sp + "specs/2026-01-01-lone-design.md":    "# Lone\n\n**Status:** done\n",
+	})
+	cands, err := Scan(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for title, want := range map[string]string{"Shipped": "implemented", "Gone": "superseded", "Plain": "approved", "Lone": "implemented"} {
+		if got := spByTitle(t, cands, title).State; got != want {
+			t.Errorf("%s: state %q, want %q", title, got, want)
+		}
+	}
 }
 
 func TestPlanStateFencesAndNumberedBoxes(t *testing.T) {

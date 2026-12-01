@@ -36,6 +36,7 @@ type Candidate struct {
 	State  string            // mapped state (see mapping.go heuristics)
 	Files  map[string]string // dest filename -> source abs path; decisions/references use {"doc.md": src}
 	Source string            // rel slash path of the case dir (trailing "/") or file; for a Superpowers topic, docs/superpowers/<topic>
+	Inline map[string]string // dest filename -> body written instead of reading Files (a joined Superpowers plan)
 	Alt    []string          // other rel paths that count as this candidate's source (what an older build recorded for a Superpowers topic)
 }
 
@@ -429,7 +430,7 @@ func Apply(repoDir string, cands []Candidate, actor string, opts ApplyOptions) (
 	pb := PermalinkBase{BlobBase: opts.BlobBase, SrcRoot: opts.SrcRoot}
 	for _, p := range places {
 		for _, d := range p.docs {
-			if err := copyDoc(d.src, d.dst, p.id, p.cand.Source, d.contentRel, idx, pb); err != nil {
+			if err := copyDoc(d.src, d.body, d.dst, p.id, p.cand.Source, d.contentRel, idx, pb); err != nil {
 				return Summary{}, err
 			}
 		}
@@ -441,6 +442,7 @@ func Apply(repoDir string, cands []Candidate, actor string, opts ApplyOptions) (
 // paths, plus the backend-relative slash path that anchors its relative links.
 type docTarget struct {
 	src, dst, contentRel string
+	body                 []byte // written instead of reading src when non-nil
 }
 
 // assignEntity allocates the next id for c's kind, persists the entity JSON and
@@ -466,11 +468,15 @@ func assignEntity(repoDir string, c Candidate, now time.Time) (string, []docTarg
 			if !ok {
 				continue
 			}
-			docs = append(docs, docTarget{
+			dt := docTarget{
 				src:        src,
 				dst:        filepath.Join(repoDir, "content", "features", id, name),
 				contentRel: "content/features/" + id + "/" + name,
-			})
+			}
+			if inline, ok := c.Inline[name]; ok {
+				dt.body = []byte(inline)
+			}
+			docs = append(docs, dt)
 		}
 		return id, docs, nil
 	case "decision":
@@ -521,10 +527,12 @@ func assignEntity(repoDir string, c Candidate, now time.Time) (string, []docTarg
 
 // copyDoc reads src, rewrites its cross-references for the backend, and writes
 // it to dst with cerne_id/imported_from frontmatter injected.
-func copyDoc(src, dst, id, source, contentRel string, idx *LinkIndex, pb PermalinkBase) error {
-	body, err := os.ReadFile(src)
-	if err != nil {
-		return err
+func copyDoc(src string, body []byte, dst, id, source, contentRel string, idx *LinkIndex, pb PermalinkBase) error {
+	if body == nil {
+		var err error
+		if body, err = os.ReadFile(src); err != nil {
+			return err
+		}
 	}
 	body = rewriteLinks(body, source, contentRel, idx, pb)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {

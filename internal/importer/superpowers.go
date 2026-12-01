@@ -46,14 +46,18 @@ type LeftOut struct {
 	Other int      // files under docs/superpowers/ outside specs/, plans/ and runbooks/
 }
 
-// spDoc is one spec or plan file of a topic.
+// spDoc is one spec or plan file.
 type spDoc struct {
 	date  string // "" when the name has no date: loses to any dated file
 	name  string
 	abs   string
 	rel   string
 	topic string // original-case topic, for the title fallback
+	body  []byte
 }
+
+// key is the case-insensitive topic the file name alone points to.
+func (a spDoc) key() string { return strings.ToLower(a.topic) }
 
 // newer reports whether a beats b: later date, then greater name.
 func (a spDoc) newer(b spDoc) bool {
@@ -63,21 +67,17 @@ func (a spDoc) newer(b spDoc) bool {
 	return a.name > b.name
 }
 
-// spTopic groups the files of one topic, newest first within each kind.
-type spTopic struct {
-	specs, plans []spDoc
-}
-
-// readSuperpowersDir lists the .md files of docs/superpowers/<sub>, grouped by
-// topic into into[topic]; kind is "specs" or "plans".
-func readSuperpowersDir(root, sub string, into map[string]*spTopic) error {
+// readSuperpowersDir lists the regular .md files of docs/superpowers/<sub>
+// with their bodies.
+func readSuperpowersDir(root, sub string) ([]spDoc, error) {
 	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(superpowersDir), sub))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var docs []spDoc
 	for _, e := range entries {
 		name := e.Name()
 		if !e.Type().IsRegular() { // directories, symlinks, devices
@@ -87,24 +87,14 @@ func readSuperpowersDir(root, sub string, into map[string]*spTopic) error {
 		if !ok {
 			continue
 		}
-		d := spDoc{
-			date: date, name: name, topic: topic,
-			abs: filepath.Join(root, filepath.FromSlash(superpowersDir), sub, name),
-			rel: superpowersDir + "/" + sub + "/" + name,
+		abs := filepath.Join(root, filepath.FromSlash(superpowersDir), sub, name)
+		body, err := os.ReadFile(abs)
+		if err != nil {
+			return nil, err
 		}
-		key := strings.ToLower(topic)
-		t := into[key]
-		if t == nil {
-			t = &spTopic{}
-			into[key] = t
-		}
-		if sub == "specs" {
-			t.specs = append(t.specs, d)
-		} else {
-			t.plans = append(t.plans, d)
-		}
+		docs = append(docs, spDoc{date: date, name: name, topic: topic, abs: abs, rel: superpowersDir + "/" + sub + "/" + name, body: body})
 	}
-	return nil
+	return docs, nil
 }
 
 // newestFirst sorts docs newest first.
@@ -112,16 +102,74 @@ func newestFirst(docs []spDoc) {
 	sort.Slice(docs, func(i, j int) bool { return docs[i].newer(docs[j]) })
 }
 
+const spCitationLines = 30
+
+var (
+	// reSpecHeader is the Superpowers v7 plan header line: **Spec:** <path>.
+	reSpecHeader = regexp.MustCompile(`(?im)^\s*\**\s*spec\**\s*:(.*)$`)
+	// reMdToken is a path-like token ending in .md.
+	reMdToken = regexp.MustCompile("[^\\s()\\[\\]`'\"<>]+\\.[mM][dD]")
+	// reSpecsPath is a docs/superpowers/specs/<file>.md path anywhere.
+	reSpecsPath = regexp.MustCompile("(?i)docs/superpowers/specs/([^\\s()\\[\\]`'\"<>/]+\\.md)")
+)
+
+// citedSpec returns the topic key of the existing spec a plan cites: its
+// **Spec:** header line first, then any docs/superpowers/specs/<file>.md path
+// in its first lines. byName maps a lower-case spec file name to its key.
+func citedSpec(plan []byte, byName map[string]string) (string, bool) {
+	head := headLines(plan, spCitationLines)
+	for _, m := range reSpecHeader.FindAllStringSubmatch(head, -1) {
+		for _, tok := range reMdToken.FindAllString(m[1], -1) {
+			if k, ok := byName[strings.ToLower(filepath.Base(tok))]; ok {
+				return k, true
+			}
+		}
+	}
+	for _, m := range reSpecsPath.FindAllStringSubmatch(head, -1) {
+		if k, ok := byName[strings.ToLower(m[1])]; ok {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// spTopic groups the files of one topic.
+type spTopic struct {
+	specs, plans []spDoc
+}
+
 // collectSuperpowers groups specs and plans by topic and returns the feature
 // candidates (topics alphabetical) plus the rel paths of the older versions
-// that lost to a newer file of the same topic and kind.
+// that lost to a newer file of the same topic, kind and base name. A plan
+// belongs to the spec it cites, else to the topic its own name gives; plans of
+// different base names on one topic are phases, joined in date order.
 func collectSuperpowers(root string) ([]Candidate, []string, error) {
-	topics := map[string]*spTopic{}
-	if err := readSuperpowersDir(root, "specs", topics); err != nil {
+	specs, err := readSuperpowersDir(root, "specs")
+	if err != nil {
 		return nil, nil, err
 	}
-	if err := readSuperpowersDir(root, "plans", topics); err != nil {
+	plans, err := readSuperpowersDir(root, "plans")
+	if err != nil {
 		return nil, nil, err
+	}
+	topics := map[string]*spTopic{}
+	get := func(k string) *spTopic {
+		if topics[k] == nil {
+			topics[k] = &spTopic{}
+		}
+		return topics[k]
+	}
+	byName := map[string]string{}
+	for _, d := range specs {
+		get(d.key()).specs = append(get(d.key()).specs, d)
+		byName[strings.ToLower(d.name)] = d.key()
+	}
+	for _, d := range plans {
+		k, ok := citedSpec(d.body, byName)
+		if !ok {
+			k = d.key()
+		}
+		get(k).plans = append(get(k).plans, d)
 	}
 	names := make([]string, 0, len(topics))
 	for n := range topics {
@@ -134,52 +182,90 @@ func collectSuperpowers(root string) ([]Candidate, []string, error) {
 	for _, n := range names {
 		t := topics[n]
 		newestFirst(t.specs)
-		newestFirst(t.plans)
-		for _, d := range t.specs[min(1, len(t.specs)):] {
-			older = append(older, d.rel)
-		}
-		for _, d := range t.plans[min(1, len(t.plans)):] {
-			older = append(older, d.rel)
-		}
-		files := map[string]string{}
-		var specBody, planBody []byte
 		var alt []string
+		var specBody []byte
 		orig := ""
-		state := "candidate"
+		files := map[string]string{}
 		if len(t.specs) > 0 {
-			b, err := os.ReadFile(t.specs[0].abs)
-			if err != nil {
-				return nil, nil, err
+			for _, d := range t.specs[1:] {
+				older = append(older, d.rel)
 			}
-			specBody = b
+			specBody = t.specs[0].body
 			files["spec.md"] = t.specs[0].abs
 			alt = append(alt, t.specs[0].rel)
 			orig = t.specs[0].topic
 		}
-		if len(t.plans) > 0 {
-			b, err := os.ReadFile(t.plans[0].abs)
-			if err != nil {
-				return nil, nil, err
+		// Per base name the newest plan wins; the winners are the phases.
+		newestFirst(t.plans)
+		seen := map[string]bool{}
+		var phases []spDoc
+		for _, d := range t.plans {
+			if seen[d.key()] {
+				older = append(older, d.rel)
+				continue
 			}
-			planBody = b
-			files["plan.md"] = t.plans[0].abs
-			alt = append(alt, t.plans[0].rel)
+			seen[d.key()] = true
+			phases = append(phases, d)
+		}
+		sort.Slice(phases, func(i, j int) bool { return phases[j].newer(phases[i]) })
+		var planBody []byte
+		inline := map[string]string(nil)
+		if len(phases) > 0 {
+			files["plan.md"] = phases[0].abs
 			if orig == "" {
-				orig = t.plans[0].topic
+				orig = phases[0].topic
 			}
-			state = planState(planBody)
+			planBody = phases[0].body
+			if len(phases) > 1 {
+				var sb strings.Builder
+				for _, d := range phases {
+					sb.WriteString("## " + d.name + "\n\n" + strings.TrimSpace(string(d.body)) + "\n\n")
+				}
+				planBody = []byte(sb.String())
+				inline = map[string]string{"plan.md": sb.String()}
+			}
+			for _, d := range phases {
+				alt = append(alt, d.rel)
+			}
 		}
 		title := firstHeading(specBody)
 		if title == "" {
-			title = firstHeading(planBody)
+			title = firstHeading(phases0(phases))
 		}
 		if title == "" {
 			title = humanize(orig)
 		}
-		cands = append(cands, Candidate{Kind: "feature", Title: title, State: state, Files: files, Source: superpowersDir + "/" + n, Alt: alt})
+		cands = append(cands, Candidate{
+			Kind: "feature", Title: title, State: superpowersState(specBody, planBody, len(phases) > 0),
+			Files: files, Inline: inline, Source: superpowersDir + "/" + n, Alt: alt,
+		})
 	}
 	sort.Strings(older)
 	return cands, older, nil
+}
+
+// phases0 is the body of the first phase, or nil.
+func phases0(phases []spDoc) []byte {
+	if len(phases) == 0 {
+		return nil
+	}
+	return phases[0].body
+}
+
+// superpowersState: the spec's status line wins (the case importer's rules,
+// same bounded prefix); without one the plan's checkboxes decide, and a spec
+// with no plan is a candidate.
+func superpowersState(spec, plan []byte, hasPlan bool) string {
+	head := headLines(spec, featureStateScanLines)
+	switch {
+	case reFeatureSuperseded.MatchString(head):
+		return "superseded"
+	case reFeatureImplemented.MatchString(head):
+		return "implemented"
+	case hasPlan:
+		return planState(plan)
+	}
+	return "candidate"
 }
 
 var reCheckbox = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]`)

@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"path/filepath"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/importer"
@@ -16,17 +15,6 @@ func isSuperpowersFeature(c importer.Candidate) bool {
 	return c.Kind == "feature" && strings.HasPrefix(c.Source, superpowersPrefix)
 }
 
-// superpowersSources lists a candidate's origin files as rel paths, spec first.
-func superpowersSources(c importer.Candidate) []string {
-	var out []string
-	for _, name := range []string{"spec.md", "plan.md"} {
-		if abs, ok := c.Files[name]; ok {
-			out = append(out, superpowersPrefix+filepath.Base(filepath.Dir(abs))+"/"+filepath.Base(abs))
-		}
-	}
-	return out
-}
-
 // printSuperpowersReport lists every Superpowers topic with its state and
 // origin files, what the import leaves out, and how to move the features it
 // could only mark approved. It prints nothing for a tree without
@@ -37,13 +25,13 @@ func printSuperpowersReport(w io.Writer, cands []importer.Candidate, left import
 		if !isSuperpowersFeature(c) {
 			continue
 		}
-		topics = append(topics, fmt.Sprintf("  F? %s [%s] %s", c.Title, c.State, strings.Join(superpowersSources(c), " + ")))
+		topics = append(topics, fmt.Sprintf("  F? %s [%s] %s", c.Title, c.State, strings.Join(c.Alt, " + ")))
 		if c.State == "approved" {
 			approved = append(approved, c.Title)
 		}
 	}
 	if len(topics) > 0 {
-		fmt.Fprintln(w, "Superpowers topics (state from each topic's newest plan):")
+		fmt.Fprintln(w, "Superpowers topics (state from the spec's status line, else from the plans' checkboxes):")
 		for _, l := range topics {
 			fmt.Fprintln(w, l)
 		}
