@@ -20,7 +20,7 @@ import (
 // Dry-run plan breakdown orders; only the states the import heuristics can
 // produce are listed.
 var (
-	planFeatureStates  = []string{"candidate", "in_development", "implemented", "done", "superseded"}
+	planFeatureStates  = []string{"candidate", "approved", "in_development", "implemented", "done", "superseded"}
 	planDecisionStates = []string{"active", "superseded"}
 )
 
@@ -114,6 +114,11 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 	}
 	skipped += seedSkipped
 
+	spLeft, err := importer.SuperpowersLeftOut(root)
+	if err != nil {
+		return err
+	}
+
 	deliveredState = askDeliveredState(cmd, delivered, yes, countDelivered(cands), deliveredState)
 	importer.SetDelivered(cands, deliveredState)
 	out := cmd.OutOrStdout()
@@ -127,6 +132,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		} else {
 			printImportPlan(out, cands, seeds, skipped)
 		}
+		printSuperpowersReport(out, cands, spLeft)
 		assigned, residual, err := app.ClassifyBackfill(ctx.repoDir, "", false)
 		if err != nil {
 			return err
@@ -181,6 +187,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		}
 		fmt.Fprintf(out, "Imported: %d features, %d decisions, %d runbooks, %d references, %d historicals (snapshot %s).\n",
 			sum.Features, sum.Decisions, sum.Runbooks, sum.References, len(seeds), shortSHA(sha))
+		printSuperpowersReport(out, cands, spLeft)
 	}
 
 	// Self-heal module assignment: classify every module-less feature the

@@ -1,6 +1,8 @@
 package importer
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -196,5 +198,28 @@ func scanSuperpowers(root string) ([]Candidate, error) {
 // SuperpowersLeftOut reports what scanSuperpowers skipped.
 func SuperpowersLeftOut(root string) (LeftOut, error) {
 	_, older, err := collectSuperpowers(root)
-	return LeftOut{Older: older}, err
+	if err != nil {
+		return LeftOut{}, err
+	}
+	left := LeftOut{Older: older}
+	base := filepath.Join(root, filepath.FromSlash(superpowersDir))
+	err = filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(base, p)
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		if (dir == "specs" || dir == "plans" || dir == "runbooks") && strings.HasSuffix(rel, ".md") {
+			return nil
+		}
+		left.Other++
+		return nil
+	})
+	return left, err
 }

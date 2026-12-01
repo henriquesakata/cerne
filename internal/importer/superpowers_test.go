@@ -142,6 +142,24 @@ func TestScanSuperpowersStateFromCheckboxes(t *testing.T) {
 	}
 }
 
+func TestSuperpowersLeftOutCountsOtherFiles(t *testing.T) {
+	// F-0541 crit. 6
+	root := spTree(t, map[string]string{
+		sp + "specs/2026-01-01-a-design.md": "# A\n",
+		sp + "runbooks/r.md":                "# R\n",
+		sp + "reports/one.md":               "x\n",
+		sp + "reports/sub/two.md":           "x\n",
+		sp + "README.md":                    "x\n",
+	})
+	left, err := SuperpowersLeftOut(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left.Other != 3 {
+		t.Fatalf("Other = %d, want 3", left.Other)
+	}
+}
+
 func TestScanSuperpowersRunbooks(t *testing.T) {
 	// F-0541 crit. 5
 	root := spTree(t, map[string]string{
