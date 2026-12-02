@@ -164,3 +164,15 @@ func TestRegisterRulesHandoff(t *testing.T) {
 		}
 	}
 }
+
+// B-0100: the agent read "every card creation" as every registration and
+// passed --on-behalf to `work start`; "neither is refused" read backwards.
+func TestRegisterRulesOnBehalfScope(t *testing.T) {
+	if strings.Contains(RegisterRules, "yours; neither is refused") {
+		t.Fatalf("RegisterRules still says \"yours; neither is refused\"")
+	}
+	want := "take neither; a creation with neither is refused"
+	if !strings.Contains(RegisterRules, want) {
+		t.Fatalf("RegisterRules missing %q", want)
+	}
+}
