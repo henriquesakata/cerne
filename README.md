@@ -36,6 +36,10 @@
   <a href="INSTALL.md">Install guide</a>
 </p>
 
+<p align="center">
+  New to cerne? Watch <a href="https://youtu.be/aQbZYMN4B64">Stop re-explaining your project to your AI agent</a> (4 min).
+</p>
+
 ![cerne's own dashboard: features by state, a calendar of project activity, open lint debts and the corpus reduction: the share of the documentation the agent does not have to search](docs/assets/ui-dashboard.png)
 
 *cerne's own dashboard, captured in November 2026 when the project had 403 features. cerne is developed with cerne, and the open lint debts on screen are real. The figures elsewhere in this README were measured later, on 2026-11-16.*
@@ -54,8 +58,6 @@ When agents work on the same codebase for months, often several at once, the sam
 - **Knowledge stays in one session.** What an agent learned lives in its transcript, on one machine, inside one tool, and the next session repeats the mistake.
 
 cerne treats project knowledge as data with a lifecycle, so each of these has a mechanical answer instead of a habit to remember.
-
-Watch it on video: [Stop re-explaining your project to your AI agent](https://youtu.be/aQbZYMN4B64).
 
 ![Three slides: documentation that only grows makes an agent build on dead decisions; the agent reads a projection of the current state from your git repo; the agent does the volume and you keep the two decisions](docs/assets/slides.gif)
 
