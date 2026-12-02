@@ -2,6 +2,8 @@ package gitback
 
 import (
 	"errors"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	git "github.com/go-git/go-git/v5"
@@ -163,4 +165,32 @@ func TestDefaultBranch(t *testing.T) {
 			t.Fatalf("err = %v, want ErrNotRepo", err)
 		}
 	})
+}
+
+// F-0546 crit. 1: in a linked worktree on feature/x the shared origin/HEAD
+// (main) still wins; and a slashed origin/HEAD target keeps its slash.
+// Both pin existing behavior (passed on the first run).
+func TestDefaultBranchLinkedWorktreeAndSlash(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	run("commit", "-q", "--allow-empty", "-m", "init")
+	run("update-ref", "refs/remotes/origin/main", "main")
+	run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	wt := filepath.Join(t.TempDir(), "wt")
+	run("worktree", "add", "-q", wt, "-b", "feature/x")
+	if got, err := DefaultBranch(wt); err != nil || got != "main" {
+		t.Fatalf("linked worktree: DefaultBranch = %q, %v; want main", got, err)
+	}
+	run("update-ref", "refs/remotes/origin/feature/x", "main")
+	run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/feature/x")
+	if got, err := DefaultBranch(dir); err != nil || got != "feature/x" {
+		t.Fatalf("slash: DefaultBranch = %q, %v; want feature/x", got, err)
+	}
 }
