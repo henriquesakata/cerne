@@ -20,7 +20,10 @@ const RegisterRules = registerHead + "\n" + GauntletRule + " " + gauntletSkip + 
 // l is the project's documentation language (F-0475): the planning example
 // speaks it and a DOCS LANGUAGE line lists its forms. An empty l — the
 // language could not be resolved — keeps the neutral text and adds no line.
-func SessionRules(gauntletOn bool, l doclang.Lang) string {
+func SessionRules(gauntletOn bool, l doclang.Lang, knowledge bool) string {
+	if knowledge {
+		return knowledgeRules(l)
+	}
 	head := registerHead
 	if l != "" {
 		head = langHead(l)
@@ -30,6 +33,21 @@ func SessionRules(gauntletOn bool, l doclang.Lang) string {
 	}
 	return head + "\n" + GauntletRule + "\n" + registerTail
 }
+
+// knowledgeRules is the session text of a project with project.knowledge on
+// (F-0547): no feature script, no human gates, no Gauntlet — the project
+// writes notes and references, not features. The language line names the
+// language only.
+func knowledgeRules(l doclang.Lang) string {
+	lines := strings.Split(registerHead, "\n") // title, START, FEATURE, ALREADY-APPROVED, NON-feature, HANDOFF, HUMAN GATES
+	out := []string{lines[0], lines[1], knowledgeItem, lines[4], lines[5]}
+	if l != "" {
+		out = append(out, "- DOCS LANGUAGE: "+string(l)+" — write every document in it.")
+	}
+	return strings.Join(append(out, registerTail), "\n")
+}
+
+const knowledgeItem = "- KNOWLEDGE: learned something another person on another machine would need? `cerne note new \"<title>\"` (reuse a component `cerne tags` lists). An external article, doc or spec informed the work? `cerne reference new \"<title>\" --url <url> --informs <id>` — never a bare link in prose. `cerne-authoring` has the routing."
 
 // planningNeutral is what the static texts (RegisterRules, the installed
 // script) put where the planning word of the project's language goes.
