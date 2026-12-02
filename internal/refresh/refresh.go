@@ -37,9 +37,9 @@ func Connected(projDir string) []hooks.Provider {
 	return append([]hooks.Provider{hooks.ProviderClaude}, hooks.DetectProviders(projDir)...)
 }
 
-// isGuide says whether a slot is part of the authoring guide: the skill
+// IsGuide says whether a slot is part of the authoring guide: the skill
 // copies, Copilot's instructions and the pointer blocks of AGENTS.md/GEMINI.md.
-func isGuide(slot string) bool {
+func IsGuide(slot string) bool {
 	path := pathOf(slot)
 	return strings.Contains(path, "/skills/") || strings.HasPrefix(path, ".github/instructions/") || path == "AGENTS.md" || path == "GEMINI.md"
 }
@@ -60,7 +60,7 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 	renew := false
 	var differs []string
 	for slot, sha := range disk {
-		if agentOf(slot) != p || (!withGuide && isGuide(slot)) {
+		if agentOf(slot) != p || (!withGuide && IsGuide(slot)) {
 			continue
 		}
 		cur, expected := want[slot]
@@ -85,7 +85,7 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 		return Verdict{}
 	}
 	for slot := range want {
-		if _, ok := disk[slot]; !ok && agentOf(slot) == p && (withGuide || !isGuide(slot)) {
+		if _, ok := disk[slot]; !ok && agentOf(slot) == p && (withGuide || !IsGuide(slot)) {
 			renew = true
 		}
 	}

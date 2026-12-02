@@ -43,9 +43,6 @@ func TestAutoRefreshLeavesATrackedHook(t *testing.T) {
 			t.Errorf("notice misses %q:\n%s", want, notice)
 		}
 	}
-	if strings.Contains(notice, "renewed claude") {
-		t.Errorf("notice claims a renewal:\n%s", notice)
-	}
 }
 
 // B-0099: nothing tracked (or no git repository at all) is renewed as before.

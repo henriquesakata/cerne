@@ -228,8 +228,18 @@ func defaultHookProviders(dir string) []hooks.Provider {
 // them. A part is "updated" with the files that changed, "up to date" when
 // none did, or "not done" when the install itself failed.
 func renewAgents(projDir string, providers []hooks.Provider) (hookPart, guidePart part) {
+	return renewParts(projDir, providers, true, true)
+}
+
+// renewParts is renewAgents for the parts asked: a part left out stays
+// "up to date" and untouched (B-0099).
+func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide bool) (hookPart, guidePart part) {
 	hookPart, guidePart = part{name: "hooks", state: stCurrent}, part{name: "guide", state: stCurrent}
-	results, err := hooks.Install(projDir, providers...)
+	var err error
+	var results []hooks.Result
+	if doHooks {
+		results, err = hooks.Install(projDir, providers...)
+	}
 	if err != nil {
 		hookPart = part{name: "hooks", state: stNotDone, detail: err.Error(), fix: "cerne hook install"}
 	} else {
@@ -244,6 +254,9 @@ func renewAgents(projDir string, providers []hooks.Provider) (hookPart, guidePar
 		}
 	}
 
+	if !doGuide {
+		return hookPart, guidePart
+	}
 	var others []hooks.Provider
 	claude := false
 	for _, p := range providers {
