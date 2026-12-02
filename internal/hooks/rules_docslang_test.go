@@ -42,7 +42,7 @@ func TestSessionRules_PlanningExampleFollowsTheDocsLanguage(t *testing.T) {
 		lang    doclang.Lang
 		planned string
 	}{{doclang.EN, "— planning\""}, {doclang.PT, "— planejamento\""}} {
-		s := SessionRules(true, tt.lang)
+		s := SessionRules(true, tt.lang, false)
 		if !strings.Contains(line(s, "ALREADY-APPROVED"), tt.planned) {
 			t.Errorf("%s: planning example lacks %q:\n%s", tt.lang, tt.planned, line(s, "ALREADY-APPROVED"))
 		}
@@ -57,7 +57,7 @@ func TestSessionRules_PlanningExampleFollowsTheDocsLanguage(t *testing.T) {
 			}
 		}
 	}
-	en := SessionRules(true, doclang.EN)
+	en := SessionRules(true, doclang.EN, false)
 	for _, w := range ptOnly() {
 		for _, l := range []string{line(en, "ALREADY-APPROVED"), line(en, "DOCS LANGUAGE")} {
 			if strings.Contains(l, w) {
@@ -70,7 +70,7 @@ func TestSessionRules_PlanningExampleFollowsTheDocsLanguage(t *testing.T) {
 // TestSessionRules_NoLanguageKeepsTheNeutralText: an unresolved project gets
 // the neutral planning example and no DOCS LANGUAGE line (fail-open).
 func TestSessionRules_NoLanguageKeepsTheNeutralText(t *testing.T) {
-	s := SessionRules(true, "")
+	s := SessionRules(true, "", false)
 	if strings.Contains(s, "DOCS LANGUAGE") || strings.Contains(line(s, "ALREADY-APPROVED"), doclang.Examples(doclang.PT).Planning) {
 		t.Errorf("unresolved language: want the neutral text:\n%s", s)
 	}

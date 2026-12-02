@@ -1,0 +1,52 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/hooks"
+)
+
+// TestHookSessionRules: F-0547 crit. 4 — the subcommand prints the knowledge
+// block only when project.knowledge is on, and nothing otherwise.
+func TestHookSessionRules(t *testing.T) {
+	projDir, _, _ := setupProjectIn(t, "en")
+	t.Setenv("CLAUDE_PROJECT_DIR", projDir)
+	out, err := execCerne(t, "hook", "session-rules")
+	if err != nil || out != "" {
+		t.Fatalf("code project: err = %v, out = %q, want nothing", err, out)
+	}
+	markKnowledge(t, projDir)
+	out, err = execCerne(t, "hook", "session-rules")
+	want := hooks.SessionRules(true, doclang.EN, true) + "\n"
+	if err != nil || out != want {
+		t.Fatalf("knowledge project: err = %v\n got: %q\nwant: %q", err, out, want)
+	}
+	t.Setenv("CLAUDE_PROJECT_DIR", t.TempDir())
+	if out, err := execCerne(t, "hook", "session-rules"); err != nil || out != "" {
+		t.Fatalf("outside a project: err = %v, out = %q", err, out)
+	}
+}
+
+// TestHookSessionContext_KnowledgeRules: F-0547 crit. 7 — session-context
+// (Cursor and the other providers) carries the same Go text.
+func TestHookSessionContext_KnowledgeRules(t *testing.T) {
+	projDir, _, _ := setupProjectIn(t, "en")
+	markKnowledge(t, projDir)
+	payload := hookJSON(t, "s", projDir, "", nil, nil)
+	out, err := execCerneStdin(t, payload, "hook", "session-context", "--format", "cursor")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, gone := range []string{"HUMAN GATES", "GAUNTLET", "Picking up a FEATURE"} {
+		if strings.Contains(out, gone) {
+			t.Errorf("knowledge session context carries %q", gone)
+		}
+	}
+	for _, want := range []string{"KNOWLEDGE", "cerne note new", "NON-feature", "DUPLICATE GUARD"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("knowledge session context lacks %q\n%s", want, out)
+		}
+	}
+}

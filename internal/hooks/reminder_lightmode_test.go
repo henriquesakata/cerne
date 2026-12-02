@@ -91,7 +91,7 @@ func runReminderUnderCursor(t *testing.T, binDir, projDir, stdin string) string 
 // project's .cursor/hooks.json already wires the native sessionStart.
 func TestReminder_Cursor(t *testing.T) {
 	bin := t.TempDir()
-	stub := "#!/bin/sh\nprintf 'ARGS:%s STDIN:' \"$*\"; cat\n"
+	stub := "#!/bin/sh\n[ \"$2\" = session-rules ] && exit 0\nprintf 'ARGS:%s STDIN:' \"$*\"; cat\n"
 	if err := os.WriteFile(filepath.Join(bin, "cerne"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}

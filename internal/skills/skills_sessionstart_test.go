@@ -35,7 +35,7 @@ func TestGuideStartsFromNextAndPicksAnExistingComponent(t *testing.T) {
 	}
 	for name, rules := range map[string]string{
 		"static":  hooks.RegisterRules,
-		"session": hooks.SessionRules(true, doclang.PT),
+		"session": hooks.SessionRules(true, doclang.PT, false),
 	} {
 		if !strings.Contains(rules, "START a session with `cerne next`") || !strings.Contains(rules, "`cerne tags`") ||
 			!strings.Contains(rules, "then a task with its package, `cerne context <id>`") {
