@@ -145,9 +145,18 @@ type Result struct {
 // per R-0064/R-0065/R-0066), and Codex/Gemini get a one-line managed pointer in
 // AGENTS.md/GEMINI.md. A failure there degrades to a skipped result (F-0362).
 func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
+	return InstallExcept(projDir, nil, providers...)
+}
+
+// InstallExcept is Install leaving out the .claude/skills folders of the
+// named skills (B-0099: the ones the project's git tracks).
+func InstallExcept(projDir string, skip []string, providers ...hooks.Provider) ([]Result, error) {
 	all := installed(projDir)
 	results := make([]Result, 0, len(all))
 	for _, s := range all {
+		if slices.Contains(skip, s.Name) {
+			continue
+		}
 		status, err := writeSkillFiles(filepath.Join(projDir, ".claude", "skills", filepath.FromSlash(s.RelPath)), s)
 		if err != nil {
 			return nil, err

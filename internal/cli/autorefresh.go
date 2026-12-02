@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/refresh"
@@ -28,7 +29,7 @@ func autoRefresh(projDir string) (line string, leftover []string) {
 	}
 	// With sync_skills on the guide is sync_skills' own (decision 3).
 	withGuide := !cfg.SyncSkills
-	classify := func() ([]hooks.Provider, []string) { return classifyAgents(projDir, withGuide) }
+	classify := func() ([]agentPlan, []string) { return classifyAgents(projDir, withGuide) }
 	renewable, leftover := classify()
 	if len(renewable) == 0 {
 		return "", leftover
@@ -42,8 +43,9 @@ func autoRefresh(projDir string) (line string, leftover []string) {
 	renewable, leftover = classify() // what the other holder did is already on disk
 	var renewed []string
 	codexReview := false
-	for _, p := range renewable {
-		hookPart, guidePart := renewAgents(projDir, []hooks.Provider{p})
+	for _, pl := range renewable {
+		p := pl.p
+		hookPart, guidePart := renewParts(projDir, []hooks.Provider{p}, pl.hooks, pl.guide)
 		if hookPart.state == stNotDone || guidePart.state == stNotDone {
 			continue
 		}
@@ -64,9 +66,16 @@ func autoRefresh(projDir string) (line string, leftover []string) {
 	return line, leftover
 }
 
+// agentPlan is what the automatic refresh renews of one agent: its hooks, its
+// guide, or both (B-0099: a part with a tracked file is left).
+type agentPlan struct {
+	p            hooks.Provider
+	hooks, guide bool
+}
+
 // classifyAgents is the rule over every connected agent: the ones to renew and
 // the paths of the ones it must leave (sorted, once each).
-func classifyAgents(projDir string, withGuide bool) (renewable []hooks.Provider, leftover []string) {
+func classifyAgents(projDir string, withGuide bool) (renewable []agentPlan, leftover []string) {
 	for _, p := range refresh.Connected(projDir) {
 		// The plugin delivers Claude Code's hooks and guide: absent copies are
 		// not stale there, and creating them would run every hook twice.
@@ -75,13 +84,43 @@ func classifyAgents(projDir string, withGuide bool) (renewable []hooks.Provider,
 		}
 		switch v := refresh.Classify(projDir, p, withGuide); v.State {
 		case refresh.Renewable:
-			renewable = append(renewable, p)
+			// B-0099: a file the project's git tracks is the project's to
+			// commit; renewing it here would only dirty every worktree. Each
+			// part (hooks, guide) is renewed or left on its own.
+			var hookDiff, guideDiff []string
+			for _, d := range v.Differs {
+				if refresh.IsGuide(d) {
+					guideDiff = append(guideDiff, d)
+				} else {
+					hookDiff = append(hookDiff, d)
+				}
+			}
+			hookTracked, guideTracked := trackedPaths(projDir, hookDiff), trackedPaths(projDir, guideDiff)
+			leftover = append(leftover, hookTracked...)
+			leftover = append(leftover, guideTracked...)
+			if pl := (agentPlan{p, len(hookTracked) == 0, len(guideTracked) == 0}); pl.hooks || pl.guide {
+				renewable = append(renewable, pl)
+			}
 		case refresh.Unrecognized:
 			leftover = append(leftover, v.Unknown...)
 		}
 	}
 	slices.Sort(leftover)
 	return renewable, slices.Compact(leftover)
+}
+
+// trackedPaths is the subset of paths (files or folders) the git index of
+// projDir tracks. Fail-open (N-0021): not a repository, an unreadable index or
+// any other error says nothing is tracked, so the renewal goes on as before.
+func trackedPaths(projDir string, paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	tracked, err := gitback.Tracked(projDir, paths)
+	if err != nil {
+		return nil
+	}
+	return tracked
 }
 
 // refreshLockStale is how long a lock file is believed: a renewal takes well
@@ -114,5 +153,6 @@ func lockRefresh(projectID string) (unlock func(), ok bool) {
 
 // leftoverNote says why the leftover paths were not renewed.
 func leftoverNote(leftover []string) string {
-	return "left as they are, edited in the project or written by a newer cerne: " + strings.Join(leftover, ", ")
+	return "left as they are, edited in the project, versioned in git or written by a newer cerne: " + strings.Join(leftover, ", ") +
+		"; to renew the versioned ones run `cerne hook install` / `cerne skill install` on the default branch and commit"
 }

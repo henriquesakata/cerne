@@ -125,7 +125,7 @@ func TestAutoRefreshEditedHookLeavesTheAgentUntouched(t *testing.T) {
 			t.Errorf("%s was rewritten although the agent has an edit", slot)
 		}
 	}
-	for _, want := range []string{".claude/hooks/cerne-work-gate.sh", "edited in the project or written by a newer cerne", "cerne update"} {
+	for _, want := range []string{".claude/hooks/cerne-work-gate.sh", "edited in the project, versioned in git or written by a newer cerne", "cerne update"} {
 		if !strings.Contains(notice, want) {
 			t.Errorf("notice misses %q:\n%s", want, notice)
 		}
@@ -510,7 +510,7 @@ func TestUpdateCheckNamesTheLeftover(t *testing.T) {
 	if err == nil {
 		t.Fatal("--check passes with files out of date")
 	}
-	if !strings.Contains(out, "edited in the project or written by a newer cerne") || !strings.Contains(out, ".claude/hooks/cerne-work-gate.sh") {
+	if !strings.Contains(out, "edited in the project, versioned in git or written by a newer cerne") || !strings.Contains(out, ".claude/hooks/cerne-work-gate.sh") {
 		t.Fatalf("--check misses the leftover note:\n%s", out)
 	}
 }
