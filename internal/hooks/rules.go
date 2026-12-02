@@ -39,8 +39,15 @@ func SessionRules(gauntletOn bool, l doclang.Lang, knowledge bool) string {
 // writes notes and references, not features. The language line names the
 // language only.
 func knowledgeRules(l doclang.Lang) string {
-	lines := strings.Split(registerHead, "\n") // title, START, FEATURE, ALREADY-APPROVED, NON-feature, HANDOFF, HUMAN GATES
-	out := []string{lines[0], lines[1], knowledgeItem, lines[4], lines[5]}
+	pick := func(prefix string) string {
+		for _, ln := range strings.Split(registerHead, "\n") {
+			if strings.HasPrefix(ln, prefix) {
+				return ln
+			}
+		}
+		return ""
+	}
+	out := []string{pick("cerne project rules"), pick("- START"), knowledgeItem, pick("- Picking up a NON-feature"), pick("- HANDOFF")}
 	if l != "" {
 		out = append(out, "- DOCS LANGUAGE: "+string(l)+" — write every document in it.")
 	}

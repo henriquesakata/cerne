@@ -1,6 +1,8 @@
 package hooks
 
 import (
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -45,17 +47,40 @@ func TestSessionRulesKnowledge(t *testing.T) {
 	}
 }
 
-// F-0547 crit. 5: without the mark the output is what it was.
+// F-0547 crit. 5: without the mark the output is what it was, byte for byte.
+// The goldens were generated from SessionRules as it stood before F-0547.
 func TestSessionRulesCodeUnchanged(t *testing.T) {
-	for _, l := range []doclang.Lang{"", doclang.EN, doclang.PT} {
-		on, off := SessionRules(true, l, false), SessionRules(false, l, false)
-		for _, want := range []string{"Picking up a FEATURE", "ALREADY-APPROVED", "HUMAN GATES"} {
-			if !strings.Contains(on, want) || !strings.Contains(off, want) {
-				t.Errorf("l=%q: code rules lost %q", l, want)
+	names := map[doclang.Lang]string{"": "none", doclang.EN: "en", doclang.PT: "pt-BR"}
+	for _, g := range []bool{true, false} {
+		for l, n := range names {
+			file := "testdata/session-rules-code-gauntlet-" + strconv.FormatBool(g) + "-lang-" + n + ".golden"
+			want, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := SessionRules(g, l, false); got != string(want) {
+				t.Errorf("gauntlet=%v lang=%q: code-project rules differ from %s\n got: %q", g, l, file, got)
 			}
 		}
-		if !strings.Contains(on, "GAUNTLET (F-0270)") || strings.Contains(off, "GAUNTLET") || strings.Contains(on, "KNOWLEDGE") {
-			t.Errorf("l=%q: gauntlet gating changed", l)
+	}
+}
+
+// F-0547 crit. 1-4: the knowledge block is exactly these items, in this order.
+func TestSessionRulesKnowledgeOrder(t *testing.T) {
+	prefixes := []string{"cerne project rules", "- START", "- KNOWLEDGE", "- Picking up a NON-feature", "- HANDOFF", "- DOCS LANGUAGE", "- DUPLICATE GUARD"}
+	for _, l := range []doclang.Lang{"", doclang.EN, doclang.PT} {
+		want := prefixes
+		if l == "" {
+			want = append(append([]string{}, prefixes[:5]...), prefixes[6])
+		}
+		lines := strings.Split(SessionRules(true, l, true), "\n")
+		if len(lines) != len(want) {
+			t.Fatalf("l=%q: %d lines, want %d:\n%s", l, len(lines), len(want), strings.Join(lines, "\n"))
+		}
+		for i, p := range want {
+			if !strings.HasPrefix(lines[i], p) {
+				t.Errorf("l=%q line %d = %.40q, want prefix %q", l, i, lines[i], p)
+			}
 		}
 	}
 }
