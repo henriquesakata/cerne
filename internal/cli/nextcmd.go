@@ -14,6 +14,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -299,6 +300,13 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			warn += " (" + leftoverNote(leftover) + ")"
 		}
 		fmt.Fprintln(out, warn)
+	}
+	// F-0546: worktrees sharing an unpinned docs.lock each leave "M docs.lock".
+	if ctx.cfg.PinBranch == "" && gitback.WorktreeCount(ctx.projDir) > 1 {
+		if b, err := gitback.DefaultBranch(ctx.projDir); err == nil && b != "" {
+			spoke = true
+			fmt.Fprintf(out, "docs.lock is written on every branch here: add pin_branch = %q and autocommit_lock = true above the first [table] of .cernerc (F-0102).\n", b)
+		}
 	}
 	if spoke {
 		fmt.Fprintln(out)
