@@ -55,6 +55,8 @@ When agents work on the same codebase for months, often several at once, the sam
 
 cerne treats project knowledge as data with a lifecycle, so each of these has a mechanical answer instead of a habit to remember.
 
+Watch it on video: [Stop re-explaining your project to your AI agent](https://youtu.be/aQbZYMN4B64).
+
 ![Three slides: documentation that only grows makes an agent build on dead decisions; the agent reads a projection of the current state from your git repo; the agent does the volume and you keep the two decisions](docs/assets/slides.gif)
 
 ## How it works
@@ -173,6 +175,8 @@ cd cerne-demo/taskflow && cerne ui
 What is in it and what to try: [examples/demo](examples/demo/README.md). On a cerne older than v0.13.0, which added `cerne demo`, the clone still works: `git clone https://github.com/henriquesakata/cerne && sh cerne/examples/demo/seed.sh`.
 
 ## Quickstart
+
+Watch it on video: [How to start using cerne with your AI agent](https://youtu.be/ItOu9dL_bYQ).
 
 Install with Homebrew (macOS or Linux):
 
