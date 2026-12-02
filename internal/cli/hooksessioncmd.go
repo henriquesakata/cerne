@@ -119,6 +119,31 @@ func newHookLangRulesCmd() *cobra.Command {
 	}
 }
 
+// newHookSessionRulesCmd prints the knowledge ruleset for Claude Code's
+// SessionStart script (F-0547): the whole block when project.knowledge is on,
+// nothing otherwise (outside a project, on an unreadable .cernerc), so the
+// script keeps its static text. It never reads stdin, like gauntlet-rule.
+func newHookSessionRulesCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "session-rules",
+		Short:  "SessionStart plumbing: the knowledge-project rules, or nothing (F-0547)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir := os.Getenv("CLAUDE_PROJECT_DIR")
+			if dir == "" {
+				dir, _ = os.Getwd()
+			}
+			cfg, projDir, err := project.LoadConfig(dir)
+			if err != nil || !project.KnowledgeProject(projDir) {
+				return nil
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true))
+			return nil
+		},
+	}
+}
+
 func newHookSessionContextCmd() *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
@@ -313,7 +338,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		work = activeWorkLines(cfg.ProjectID)
 	}
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), false) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeProject(projDir)) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
 	if stale != "" {
 		text += "\n\n" + stale
 	}
