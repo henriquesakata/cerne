@@ -28,6 +28,16 @@ case $payload in
   exit 0
   ;;
 esac
+# A project marked project.knowledge gets its own rules from cerne (F-0547):
+# only that block is printed. With no output, no cerne or a cerne that fails,
+# the static rules below are printed as written.
+knowledge_rules=""
+if command -v cerne >/dev/null 2>&1; then
+  knowledge_rules=$(cerne hook session-rules </dev/null 2>/dev/null) || knowledge_rules=""
+fi
+if [ -n "$knowledge_rules" ]; then
+  printf '%s\n' "$knowledge_rules"
+else
 cat <<'RULES'
 cerne project rules — make in-flight work visible from minute one:
 - START a session with `cerne next` (what to do now, and the lint debts), then a task with its package, `cerne context <id>` (the stage document, the epic and the notes that inform it, within a token budget), not by reading `.docs/CONTEXT.md`: that file is the map of what is live and of the note components — read it when you need the map. Tagging? Reuse a component `cerne tags` lists; a new name near an existing one is refused without --force.
@@ -64,6 +74,7 @@ fi
 cat <<'RULES'
 - DUPLICATE GUARD (F-0147): `feature new`/`work start` refuse a title similar to a live feature or active work, listing the matches — someone already registered it; join that work instead. `--force` only when it is genuinely a distinct problem.
 RULES
+fi
 
 command -v cerne >/dev/null 2>&1 || exit 0
 printf '%s' "$payload" | cerne hook channel --point session-start 2>/dev/null || true
