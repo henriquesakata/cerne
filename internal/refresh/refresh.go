@@ -23,10 +23,12 @@ const (
 )
 
 // Verdict is the rule's answer for one agent; Unknown names the items (paths)
-// that made it Unrecognized.
+// that made it Unrecognized, Differs the on-disk files a renewal would
+// rewrite (B-0099: the caller leaves the ones the project's git tracks).
 type Verdict struct {
 	State   State
 	Unknown []string
+	Differs []string
 }
 
 // Connected is the agents of a project: Claude Code always, plus every
@@ -56,6 +58,7 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 	present := false
 	var unknown []string
 	renew := false
+	var differs []string
 	for slot, sha := range disk {
 		if agentOf(slot) != p || (!withGuide && isGuide(slot)) {
 			continue
@@ -71,6 +74,9 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 		case expected && cur == sha:
 		case Known(slot, sha):
 			renew = renew || expected
+			if expected {
+				differs = append(differs, pathOf(slot))
+			}
 		default:
 			unknown = append(unknown, pathOf(slot))
 		}
@@ -89,7 +95,8 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 	case len(unknown) > 0:
 		return Verdict{State: Unrecognized, Unknown: unknown}
 	case renew:
-		return Verdict{State: Renewable}
+		sort.Strings(differs)
+		return Verdict{State: Renewable, Differs: slices.Compact(differs)}
 	}
 	return Verdict{}
 }

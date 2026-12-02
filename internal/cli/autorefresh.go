@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/refresh"
@@ -75,6 +76,12 @@ func classifyAgents(projDir string, withGuide bool) (renewable []hooks.Provider,
 		}
 		switch v := refresh.Classify(projDir, p, withGuide); v.State {
 		case refresh.Renewable:
+			// B-0099: a file the project's git tracks is the project's to
+			// commit; renewing it here would only dirty every worktree.
+			if tracked := trackedPaths(projDir, v.Differs); len(tracked) > 0 {
+				leftover = append(leftover, tracked...)
+				continue
+			}
 			renewable = append(renewable, p)
 		case refresh.Unrecognized:
 			leftover = append(leftover, v.Unknown...)
@@ -82,6 +89,20 @@ func classifyAgents(projDir string, withGuide bool) (renewable []hooks.Provider,
 	}
 	slices.Sort(leftover)
 	return renewable, slices.Compact(leftover)
+}
+
+// trackedPaths is the subset of paths (files or folders) the git index of
+// projDir tracks. Fail-open (N-0021): not a repository, an unreadable index or
+// any other error says nothing is tracked, so the renewal goes on as before.
+func trackedPaths(projDir string, paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	tracked, err := gitback.Tracked(projDir, paths)
+	if err != nil {
+		return nil
+	}
+	return tracked
 }
 
 // refreshLockStale is how long a lock file is believed: a renewal takes well
@@ -114,5 +135,6 @@ func lockRefresh(projectID string) (unlock func(), ok bool) {
 
 // leftoverNote says why the leftover paths were not renewed.
 func leftoverNote(leftover []string) string {
-	return "left as they are, edited in the project or written by a newer cerne: " + strings.Join(leftover, ", ")
+	return "left as they are, edited in the project, versioned in git or written by a newer cerne: " + strings.Join(leftover, ", ") +
+		"; to renew the versioned ones run `cerne hook install` / `cerne skill install` on the default branch and commit"
 }

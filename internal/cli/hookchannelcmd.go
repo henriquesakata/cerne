@@ -217,7 +217,13 @@ func sessionTask(projectID, sess, agent string) string {
 func staleManagedNotice(projDir string, syncSkills bool) string {
 	var b strings.Builder
 	// sync_skills keeps its own path for the guide, ahead of the refresh (F-0477).
-	if _, staleSkills := staleManaged(projDir); syncSkills && len(staleSkills) > 0 {
+	// B-0099: a skill folder the project's git tracks is not rewritten: it falls
+	// to the out-of-date warning below, with the command that renews it.
+	var trackedSkills []string
+	if _, staleSkills := staleManaged(projDir); syncSkills && len(staleSkills) > 0 && len(trackedPaths(projDir, skillFolders(projDir, staleSkills))) > 0 {
+		trackedSkills = trackedPaths(projDir, skillFolders(projDir, staleSkills))
+		syncSkills = false
+	} else if syncSkills && len(staleSkills) > 0 {
 		if _, err := skills.Install(projDir, staleProviders(projDir, staleSkills)...); err == nil {
 			fmt.Fprintf(&b, "cerne: updated canonical skill(s) from this cerne build: %s — the new version applies from the next session (or after reloading skills).\n", strings.Join(staleSkills, ", "))
 		}
@@ -225,7 +231,11 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 	// F-0544: the optional skills follow the committed skills.superpowers by
 	// themselves under the automatic refresh, sync_skills or not, so a clone
 	// that pulls the choice gets the folders without a command.
-	if project.AutoRefresh(projDir) {
+	var optional []string
+	for _, o := range skills.Optional() {
+		optional = append(optional, o.Name)
+	}
+	if project.AutoRefresh(projDir) && len(trackedPaths(projDir, skillFolders(projDir, optional))) == 0 { // B-0099
 		var changed []string
 		for _, r := range skills.SyncOptional(projDir, hooks.DetectProviders(projDir)...) {
 			if r.Status != skills.StatusUnchanged {
@@ -240,6 +250,7 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 	if line != "" {
 		fmt.Fprintln(&b, line)
 	}
+	leftover = append(leftover, trackedSkills...)
 	staleHooks, staleSkills := staleManaged(projDir)
 	var warns []string
 	if len(staleSkills) > 0 && !syncSkills {
@@ -255,6 +266,23 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 		fmt.Fprintln(&b, w)
 	}
 	return b.String()
+}
+
+// skillFolders is the project-relative folder of each named skill under the
+// project's skills root; a name with a note after it ("x (left over...)") is
+// not a folder and is skipped.
+func skillFolders(projDir string, names []string) []string {
+	root, err := filepath.Rel(projDir, skills.ProjectSkillsDir(projDir))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, n := range names {
+		if !strings.ContainsAny(n, " ") {
+			out = append(out, filepath.ToSlash(filepath.Join(root, n)))
+		}
+	}
+	return out
 }
 
 // fromPlugin reports whether this process runs from the Claude Code plugin,
