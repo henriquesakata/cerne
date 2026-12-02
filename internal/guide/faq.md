@@ -7,6 +7,9 @@ Two projects on this machine share one `project_id`, and the local cache is keye
 ## Q: A command fails with "the folder does not accept writes" (permission denied on the cache, or search fails). What now?
 The cache folder, or the local backend folder, is read-only for this process, typically an agent sandbox (Codex, for one) that only lets the project folder and /tmp be written. Nothing is corrupt and nothing needs deleting. Make the folders named in the message writable (the cache, `CERNE_CACHE_DIR` when set; for a local backend, its data folder, `CERNE_DATA_DIR` when set), or point `CERNE_CACHE_DIR` at a writable path, then re-run.
 
+## Q: Why does docs.lock show as modified on every branch or worktree? What is pin_branch?
+Every cerne write to the backend moves the snapshot pin in `docs.lock`, so each branch and worktree ends up with `M docs.lock`. `pin_branch = "<default branch>"` in `.cernerc`, above the first `[table]`, writes the pin only on that branch (the others keep the snapshot in the gitignored `.docs/.snapshot`), and `autocommit_lock = true` commits it there. `cerne init` writes both in a git repository, using the branch `origin/HEAD` names, else the current one. A project made before that has neither: when it has more than one worktree, `cerne next` prints the line to add.
+
 ## Q: Which command do I run first? I just installed cerne.
 Read the top-level help (run cerne with no arguments): the first section, "Start here", holds the on-ramp. `cerne init` sets up a project (or `cerne demo` creates a sample one to explore), `cerne ui` opens the dashboard, `cerne import` brings in an existing documentation tree, and `cerne guide "<what you want to do>"` answers any later question. The other sections group the rest by journey: read the state, author and move the work, sync with the backend, agents and coordination, administration.
 

@@ -21,8 +21,9 @@ func TestInitClosingFitsTwelveLinesWithThreeSteps(t *testing.T) {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if len(lines) > 12 {
-		t.Fatalf("%d lines, want <= 12:\n%s", len(lines), out)
+	// 12 plus the docs.lock pin line a repository with a branch gets (F-0546).
+	if len(lines) > 13 {
+		t.Fatalf("%d lines, want <= 13:\n%s", len(lines), out)
 	}
 	for _, want := range []string{
 		"1. Open the dashboard: cerne ui  (http://localhost:7717)",

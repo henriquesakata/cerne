@@ -2,6 +2,8 @@ package gitback
 
 import (
 	"errors"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	git "github.com/go-git/go-git/v5"
@@ -107,5 +109,88 @@ func TestCurrentBranchLinkedWorktree(t *testing.T) {
 	}
 	if got != "main" {
 		t.Fatalf("CurrentBranch(main) = %q, want %q", got, "main")
+	}
+}
+
+func TestDefaultBranch(t *testing.T) {
+	const originHead = plumbing.ReferenceName("refs/remotes/origin/HEAD")
+	newRepo := func(t *testing.T) (string, *git.Repository) {
+		dir := t.TempDir()
+		repo, err := git.PlainInit(dir, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, dir, "a.txt", "hi")
+		if _, err := CommitAll(dir, "init"); err != nil {
+			t.Fatal(err)
+		}
+		wt, _ := repo.Worktree()
+		if err := wt.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("feat/x"), Create: true}); err != nil {
+			t.Fatal(err)
+		}
+		return dir, repo
+	}
+
+	// F-0546 crit. 1: origin/HEAD wins over the current branch.
+	t.Run("origin HEAD", func(t *testing.T) {
+		dir, repo := newRepo(t)
+		if err := repo.Storer.SetReference(plumbing.NewSymbolicReference(originHead, "refs/remotes/origin/trunk")); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := DefaultBranch(dir); err != nil || got != "trunk" {
+			t.Fatalf("DefaultBranch = %q, %v; want trunk", got, err)
+		}
+	})
+	// F-0546 crit. 1: no remote falls back to the current branch.
+	t.Run("no remote", func(t *testing.T) {
+		dir, _ := newRepo(t)
+		if got, err := DefaultBranch(dir); err != nil || got != "feat/x" {
+			t.Fatalf("DefaultBranch = %q, %v; want feat/x", got, err)
+		}
+	})
+	// F-0546 crit. 2: detached HEAD yields "".
+	t.Run("detached", func(t *testing.T) {
+		dir, repo := newRepo(t)
+		h, _ := repo.Head()
+		if err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.HEAD, h.Hash())); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := DefaultBranch(dir); err != nil || got != "" {
+			t.Fatalf("DefaultBranch = %q, %v; want empty", got, err)
+		}
+	})
+	// F-0546 crit. 2: outside git is ErrNotRepo.
+	t.Run("not a repo", func(t *testing.T) {
+		if _, err := DefaultBranch(t.TempDir()); !errors.Is(err, ErrNotRepo) {
+			t.Fatalf("err = %v, want ErrNotRepo", err)
+		}
+	})
+}
+
+// F-0546 crit. 1: in a linked worktree on feature/x the shared origin/HEAD
+// (main) still wins; and a slashed origin/HEAD target keeps its slash.
+// Both pin existing behavior (passed on the first run).
+func TestDefaultBranchLinkedWorktreeAndSlash(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	run("commit", "-q", "--allow-empty", "-m", "init")
+	run("update-ref", "refs/remotes/origin/main", "main")
+	run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	wt := filepath.Join(t.TempDir(), "wt")
+	run("worktree", "add", "-q", wt, "-b", "feature/x")
+	if got, err := DefaultBranch(wt); err != nil || got != "main" {
+		t.Fatalf("linked worktree: DefaultBranch = %q, %v; want main", got, err)
+	}
+	run("update-ref", "refs/remotes/origin/feature/x", "main")
+	run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/feature/x")
+	if got, err := DefaultBranch(dir); err != nil || got != "feature/x" {
+		t.Fatalf("slash: DefaultBranch = %q, %v; want feature/x", got, err)
 	}
 }

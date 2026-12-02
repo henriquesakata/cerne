@@ -191,6 +191,12 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	if !joined {
 		cfg.Gates.Gauntlet = "off"
 	}
+	// F-0546: pin docs.lock to the default branch and commit it there, so
+	// branches and worktrees of a new project stop leaving "M docs.lock".
+	// Outside a repository, or detached, neither key is written.
+	if b, err := gitback.DefaultBranch(targetDir); err == nil && b != "" {
+		cfg.PinBranch, cfg.AutocommitLock = b, true
+	}
 	if err := project.SaveConfig(targetDir, cfg); err != nil {
 		return err
 	}
@@ -270,6 +276,11 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	// on the snapshot pin. Non-fatal: the project is already provisioned.
 	if err := ensureLockMergeDriver(targetDir); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not register the docs.lock merge driver: %v\n", err)
+	}
+
+	// Before the .gitignore line: the first-week guide quotes the output from there on.
+	if cfg.PinBranch != "" {
+		fmt.Fprintf(out, "docs.lock is pinned to %s: other branches and worktrees keep the snapshot in .docs/.snapshot (pin_branch in .cernerc).\n", cfg.PinBranch)
 	}
 
 	// Keep the generated projection out of version control (F-0370). Same
