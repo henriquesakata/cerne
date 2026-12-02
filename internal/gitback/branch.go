@@ -3,6 +3,7 @@ package gitback
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	git "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -30,4 +31,23 @@ func CurrentBranch(workdir string) (string, error) {
 		return "", nil // detached HEAD
 	}
 	return ref.Target().Short(), nil
+}
+
+// DefaultBranch returns the repository's default branch: the target of
+// refs/remotes/origin/HEAD when it is a symbolic ref, else the current branch
+// (F-0546). "" when HEAD is detached and no origin/HEAD exists; ErrNotRepo
+// when workdir is not a git repository.
+func DefaultBranch(workdir string) (string, error) {
+	repo, err := openRepo(workdir)
+	if errors.Is(err, git.ErrRepositoryNotExists) {
+		return "", fmt.Errorf("%w: %s", ErrNotRepo, workdir)
+	}
+	if err != nil {
+		return "", err
+	}
+	ref, err := repo.Reference("refs/remotes/origin/HEAD", false)
+	if err == nil && ref.Type() == plumbing.SymbolicReference {
+		return strings.TrimPrefix(ref.Target().String(), "refs/remotes/origin/"), nil
+	}
+	return CurrentBranch(workdir)
 }

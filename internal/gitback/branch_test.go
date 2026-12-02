@@ -109,3 +109,58 @@ func TestCurrentBranchLinkedWorktree(t *testing.T) {
 		t.Fatalf("CurrentBranch(main) = %q, want %q", got, "main")
 	}
 }
+
+func TestDefaultBranch(t *testing.T) {
+	const originHead = plumbing.ReferenceName("refs/remotes/origin/HEAD")
+	newRepo := func(t *testing.T) (string, *git.Repository) {
+		dir := t.TempDir()
+		repo, err := git.PlainInit(dir, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, dir, "a.txt", "hi")
+		if _, err := CommitAll(dir, "init"); err != nil {
+			t.Fatal(err)
+		}
+		wt, _ := repo.Worktree()
+		if err := wt.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("feat/x"), Create: true}); err != nil {
+			t.Fatal(err)
+		}
+		return dir, repo
+	}
+
+	// F-0546 crit. 1: origin/HEAD wins over the current branch.
+	t.Run("origin HEAD", func(t *testing.T) {
+		dir, repo := newRepo(t)
+		if err := repo.Storer.SetReference(plumbing.NewSymbolicReference(originHead, "refs/remotes/origin/trunk")); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := DefaultBranch(dir); err != nil || got != "trunk" {
+			t.Fatalf("DefaultBranch = %q, %v; want trunk", got, err)
+		}
+	})
+	// F-0546 crit. 1: no remote falls back to the current branch.
+	t.Run("no remote", func(t *testing.T) {
+		dir, _ := newRepo(t)
+		if got, err := DefaultBranch(dir); err != nil || got != "feat/x" {
+			t.Fatalf("DefaultBranch = %q, %v; want feat/x", got, err)
+		}
+	})
+	// F-0546 crit. 2: detached HEAD yields "".
+	t.Run("detached", func(t *testing.T) {
+		dir, repo := newRepo(t)
+		h, _ := repo.Head()
+		if err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.HEAD, h.Hash())); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := DefaultBranch(dir); err != nil || got != "" {
+			t.Fatalf("DefaultBranch = %q, %v; want empty", got, err)
+		}
+	})
+	// F-0546 crit. 2: outside git is ErrNotRepo.
+	t.Run("not a repo", func(t *testing.T) {
+		if _, err := DefaultBranch(t.TempDir()); !errors.Is(err, ErrNotRepo) {
+			t.Fatalf("err = %v, want ErrNotRepo", err)
+		}
+	})
+}
