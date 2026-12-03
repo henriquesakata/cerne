@@ -185,7 +185,8 @@ func TestMCP_ResearchNewRecords(t *testing.T) {
 	projDir, origin, repoDir := mcpFixture(t)
 	cs, _, stop := startMCP(t, projDir)
 	callTool(t, cs, "reference_new", map[string]any{"title": "Fonte", "url": "https://example.com/a", "body": "resumo"})
-	body := "## Method\n\nFive searches.\n\n## Findings\n\nDrift hurts.\n\n## Gaps\n\nNone.\n"
+	// The fixture backend documents in pt-BR: only its headings count (F-0548 crit. 2).
+	body := "## Método\n\nCinco buscas.\n\n## Achados\n\nA deriva dói.\n\n## Lacunas\n\nNenhuma.\n"
 	if text := callTool(t, cs, "research_new", map[string]any{"question": "What hurts in SDD?", "body": body, "sources": []any{"R-0001"}, "components": []any{"sdd"}}); !strings.Contains(text, "Q-0001 recorded") {
 		t.Fatalf("research_new = %q, want the created id", text)
 	}
