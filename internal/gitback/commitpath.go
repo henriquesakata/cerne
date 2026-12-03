@@ -27,7 +27,11 @@ import (
 // path (modification or deletion) — the user's staged work is never swept;
 // ErrNothingToCommit when the target is byte-identical to HEAD; untracked or
 // unstaged changes elsewhere never block and never ride along. No push.
-func CommitPath(workdir, path, msg string) (string, error) {
+//
+// as picks the identity (F-0557): the project repository is the user's, so
+// cerne never stores the choice in its git config — the caller passes it.
+// AsUser commits through the git binary, which signs per the user's config.
+func CommitPath(workdir, path, msg string, as CommitAs) (string, error) {
 	repo, err := openRepo(workdir)
 	if errors.Is(err, git.ErrRepositoryNotExists) {
 		return "", fmt.Errorf("%w: %s", ErrNotRepo, workdir)
@@ -94,6 +98,13 @@ func CommitPath(workdir, path, msg string) (string, error) {
 		return "", fmt.Errorf("%w: %s", ErrNothingToCommit, path)
 	}
 
+	if as == AsUser {
+		// Refused before staging: no binary or no user.email leaves the index
+		// as it was, never a pin committed under the cerne identity.
+		if err := requireUserIdentity(workdir); err != nil {
+			return "", err
+		}
+	}
 	wt, err := repo.Worktree()
 	if err != nil {
 		return "", err
@@ -101,6 +112,11 @@ func CommitPath(workdir, path, msg string) (string, error) {
 	// SkipStatus: stage the one file without go-git hashing the whole tree.
 	if err := wt.AddWithOptions(&git.AddOptions{Path: path, SkipStatus: true}); err != nil {
 		return "", err
+	}
+	if as == AsUser {
+		// The index now holds HEAD plus the target (the staged-elsewhere check
+		// above refused anything else), so committing the index commits the pin.
+		return execCommitIndex(workdir, msg, AsUser)
 	}
 	sig := &object.Signature{Name: "cerne", Email: "cerne@local", When: time.Now()}
 	hash, err := wt.Commit(msg, &git.CommitOptions{Author: sig, Committer: sig})

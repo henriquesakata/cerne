@@ -237,7 +237,7 @@ func TestPushPinSelfHealsOnNothingToCommit(t *testing.T) {
 	if err := project.SaveLock(projDir, project.Lock{Version: 1, Backend: "x", Snapshot: "deadbeef"}); err != nil {
 		t.Fatalf("SaveLock: %v", err)
 	}
-	if _, err := gitback.CommitPath(projDir, "docs.lock", "chore(docs): pin docs.lock"); err != nil {
+	if _, err := gitback.CommitPath(projDir, "docs.lock", "chore(docs): pin docs.lock", gitback.AsCerne); err != nil {
 		t.Fatalf("CommitPath pin: %v", err)
 	}
 	enqueueAutocommit(projDir)

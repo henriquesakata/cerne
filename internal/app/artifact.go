@@ -274,7 +274,7 @@ func autocommitLock(projDir string) error {
 	if err != nil || !cfg.AutocommitLock {
 		return nil
 	}
-	_, err = gitback.CommitPath(projDir, "docs.lock", "chore(docs): pin docs.lock")
+	_, err = gitback.CommitPath(projDir, "docs.lock", "chore(docs): pin docs.lock", gitback.AsCerne)
 	if errors.Is(err, gitback.ErrNothingToCommit) ||
 		errors.Is(err, gitback.ErrNotRepo) ||
 		errors.Is(err, gitback.ErrOtherStaged) {

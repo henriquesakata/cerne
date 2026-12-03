@@ -91,7 +91,7 @@ func TestGitbackOpsTolerateWorktreeConfigExtension(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "docs.lock"), []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CommitPath(dir, "docs.lock", "pin docs.lock"); err != nil {
+	if _, err := CommitPath(dir, "docs.lock", "pin docs.lock", AsCerne); err != nil {
 		t.Fatalf("CommitPath under worktreeConfig: %v", err)
 	}
 }

@@ -1,5 +1,6 @@
 // Package gitback syncs a store backend directory with a git remote.
-// The branch is always main, regardless of any global git configuration.
+// Global git configuration never picks the branch: a clone follows the branch
+// it was cloned on (main unless CloneBranch named another; F-0557).
 package gitback
 
 import (
@@ -106,11 +107,19 @@ func Clone(url, workdir string) error {
 }
 
 // CommitAll stages all changes (adds, modifications, deletions) and commits
-// with msg as "cerne" <cerne@local>, WITHOUT pushing. Returns the commit SHA
-// hex; ErrNothingToCommit when the worktree is clean. Pushing is split out
-// (Push) so the reconcile loop can commit locally, then fetch/rebase/push with
-// retry on a concurrent advance.
+// with msg as "cerne" <cerne@local> — or as the git user when the clone opted
+// in (SetCommitAs, F-0557) — WITHOUT pushing. Returns the commit SHA hex;
+// ErrNothingToCommit when the worktree is clean. Pushing is split out (Push)
+// so the reconcile loop can commit locally, then fetch/rebase/push with retry
+// on a concurrent advance.
 func CommitAll(workdir, msg string) (string, error) {
+	as, err := commitAsOf(workdir)
+	if err != nil {
+		return "", err
+	}
+	if as == AsUser {
+		return execCommitAll(workdir, msg)
+	}
 	repo, err := openRepo(workdir)
 	if err != nil {
 		return "", err
@@ -152,8 +161,15 @@ var commitPathsHookAfterAdd func()
 // sentinel, so the generic "cannot create empty commit" never escapes to a
 // caller after the guard.
 func CommitPaths(workdir string, paths []string, msg string) (string, error) {
+	as, err := commitAsOf(workdir)
+	if err != nil {
+		return "", err
+	}
 	if gitBin() != "" {
-		return execCommitPaths(workdir, paths, msg)
+		return execCommitPaths(workdir, paths, msg, as)
+	}
+	if as == AsUser {
+		return "", requireUserIdentity(workdir) // no binary: refused, never the cerne identity
 	}
 	repo, err := openRepo(workdir)
 	if err != nil {

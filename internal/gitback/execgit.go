@@ -427,8 +427,8 @@ func execWorktreeChanges(workdir string) ([]Change, error) {
 }
 
 // execCommitPaths is CommitPaths via the git binary: stage exactly paths, then
-// commit them. ErrNothingToCommit when staging produced no change.
-func execCommitPaths(workdir string, paths []string, msg string) (string, error) {
+// commit them as as. ErrNothingToCommit when staging produced no change.
+func execCommitPaths(workdir string, paths []string, msg string, as CommitAs) (string, error) {
 	// Without a pathspec `git add --all --` stages the WHOLE tree and the
 	// commit below then fails, leaving a dirty index behind — where go-git
 	// would have touched nothing. Nothing to commit is the honest answer.
@@ -464,6 +464,29 @@ func execCommitPaths(workdir string, paths []string, msg string) (string, error)
 		// one step down instead of reporting it.
 		return "", err
 	}
+	return execCommitIndex(workdir, msg, as)
+}
+
+// execCommitAll is CommitAll as the git user (F-0557): stage the whole
+// worktree, as go-git's AddWithOptions{All: true} does, then commit it.
+func execCommitAll(workdir, msg string) (string, error) {
+	if err := requireUserIdentity(workdir); err != nil {
+		return "", err
+	}
+	if _, err := gitRun(workdir, "add", "--all"); err != nil {
+		return "", err
+	}
+	if _, err := gitRun(workdir, "diff", "--cached", "--quiet"); err == nil {
+		return "", fmt.Errorf("%w: %s", ErrNothingToCommit, workdir)
+	} else if !exitedWith(err, 1) {
+		return "", err
+	}
+	return execCommitIndex(workdir, msg, AsUser)
+}
+
+// execCommitIndex commits the index of workdir as as and returns the new sha;
+// the caller has already staged and checked that there is something to commit.
+func execCommitIndex(workdir, msg string, as CommitAs) (string, error) {
 	// Commit the INDEX, not the worktree: `commit --only <paths>` would re-read
 	// the files from disk and discard what `add` just staged, so anything
 	// written in between would ride along — where the go-git path commits
@@ -474,11 +497,12 @@ func execCommitPaths(workdir string, paths []string, msg string) (string, error)
 	// committed the whole index, and the reconcile loop's ResetHard is what
 	// makes the staged set precisely `paths`. Keeping the same exposure is the
 	// point — diverging here would be worse than the exposure itself.
-	args = []string{
-		"-c", "user.name=cerne", "-c", "user.email=cerne@local",
-		"commit", "--no-verify", "--no-gpg-sign", "-m", msg,
+	if as == AsUser {
+		if err := requireUserIdentity(workdir); err != nil {
+			return "", err
+		}
 	}
-	if _, err := gitRun(workdir, args...); err != nil {
+	if _, err := gitRun(workdir, commitArgs(as, msg)...); err != nil {
 		if strings.Contains(err.Error(), "nothing to commit") || strings.Contains(err.Error(), "no changes added") {
 			return "", fmt.Errorf("%w: %s", ErrNothingToCommit, workdir)
 		}
