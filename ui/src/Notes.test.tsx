@@ -121,8 +121,34 @@ describe('NoteDetail — palavras proibidas do glossário (F-0550)', () => {
     vi.mocked(saveNoteForbid).mockResolvedValueOnce({ ok: false, error: 'forbidden word too short: "pix"' })
     render(<NoteDetail id="N-0001" />)
     await screen.findByText('boleto')
+    fireEvent.click(screen.getByRole('button', { name: 'Remover boleto' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar palavras' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('forbidden word too short: "pix"')
+  })
+
+  it('F-0550 crit. 14: Incluir fica desabilitado sem texto ou com palavra repetida; Salvar, sem mudança', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: glossary })
+    render(<NoteDetail id="N-0001" />)
+    await screen.findByText('boleto')
+    const add = screen.getByRole('button', { name: 'Incluir' })
+    const save = screen.getByRole('button', { name: 'Salvar palavras' })
+    const input = screen.getByRole('textbox', { name: 'Nova palavra proibida' })
+    expect(add).toBeDisabled()
+    expect(save).toBeDisabled()
+    fireEvent.change(input, { target: { value: 'BOLETO' } })
+    expect(add).toBeDisabled()
+    fireEvent.change(input, { target: { value: 'duplicata' } })
+    expect(add).toBeEnabled()
+    expect(save).toBeEnabled()
+  })
+
+  it('F-0550 crit. 14: Salvar inclui a palavra digitada e ainda não incluída', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: glossary })
+    render(<NoteDetail id="N-0001" />)
+    await screen.findByText('boleto')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nova palavra proibida' }), { target: { value: ' duplicata ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar palavras' }))
+    await waitFor(() => expect(saveNoteForbid).toHaveBeenCalledWith('N-0001', ['boleto', 'fatura', 'duplicata']))
   })
 
   it('F-0550 crit. 14: nota sem glossary não mostra o bloco', async () => {

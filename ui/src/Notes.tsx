@@ -186,20 +186,27 @@ export default function Notes() {
 // list; the server's refusal shows as an alert.
 function ForbidEditor({ note, onSaved }: { note: Note; onSaved: () => void }) {
   const { t } = useT()
-  const [words, setWords] = useState<string[]>(note.forbid ?? [])
+  const saved = note.forbid ?? []
+  const [words, setWords] = useState<string[]>(saved)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
+  const word = draft.trim()
+  const isDup = (w: string) => words.some((x) => x.toLowerCase() === w.toLowerCase())
+  const canAdd = word !== '' && !isDup(word)
+  const changed = words.length !== saved.length || words.some((w, i) => w !== saved[i])
+
   const add = () => {
-    const w = draft.trim()
-    if (w && !words.some((x) => x.toLowerCase() === w.toLowerCase())) setWords([...words, w])
+    if (!canAdd) return
+    setWords([...words, word])
     setDraft('')
   }
   const save = async () => {
+    const list = canAdd ? [...words, word] : words // the typed word counts
     setSaving(true)
     setError('')
-    const out = await saveNoteForbid(note.id, words)
+    const out = await saveNoteForbid(note.id, list)
     setSaving(false)
     if (out.ok) onSaved()
     else setError(out.error)
@@ -209,33 +216,38 @@ function ForbidEditor({ note, onSaved }: { note: Note; onSaved: () => void }) {
       <h2>{t.notes.forbidTitle}</h2>
       <p className="muted">{t.notes.forbidHint}</p>
       {words.length === 0 && <p className="muted">{t.notes.forbidNone}</p>}
-      <ul>
-        {words.map((w) => (
-          <li key={w}>
-            <span>{w}</span>{' '}
-            <button type="button" aria-label={t.notes.forbidRemove(w)} onClick={() => setWords(words.filter((x) => x !== w))}>
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-      <input
-        type="text"
-        aria-label={t.notes.forbidInput}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            add()
-          }
-        }}
-      />{' '}
-      <button type="button" onClick={add}>{t.notes.forbidAdd}</button>{' '}
-      <button type="button" disabled={saving} onClick={() => void save()}>
-        {saving ? t.notes.forbidSaving : t.notes.forbidSave}
-      </button>
-      {error && <p role="alert" className="error">{error}</p>}
+      {words.length > 0 && (
+        <ul className="forbid-chips">
+          {words.map((w) => (
+            <li key={w} className="tag forbid-chip">
+              <span>{w}</span>
+              <button type="button" aria-label={t.notes.forbidRemove(w)} onClick={() => setWords(words.filter((x) => x !== w))}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="forbid-actions">
+        <input
+          type="text"
+          aria-label={t.notes.forbidInput}
+          placeholder={t.notes.forbidPlaceholder}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+        />
+        <button type="button" disabled={!canAdd} onClick={add}>{t.notes.forbidAdd}</button>
+        <button type="button" className="forbid-primary" disabled={saving || (!changed && !canAdd)} onClick={() => void save()}>
+          {saving ? t.notes.forbidSaving : t.notes.forbidSave}
+        </button>
+      </div>
+      {error && <p role="alert" className="form-error">{error}</p>}
     </section>
   )
 }
