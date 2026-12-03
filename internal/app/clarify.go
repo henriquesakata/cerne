@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -401,7 +402,14 @@ func mutateClarificationAt(repoDir, projDir, id, doc string, offset int, raw, an
 			var also func(store.Feature) (map[string]string, error)
 			if name == "spec" {
 				also = func(f store.Feature) (map[string]string, error) {
-					return keepListedAnswer(repoDir, f, *target, target.Options, marker, next, answer)
+					options := target.Options
+					if correcting { // a resolved marker lists none: the ones its answer was chosen from
+						var err error
+						if options, err = recordedOptions(repoDir, id, target.Raw); err != nil {
+							return nil, err
+						}
+					}
+					return keepListedAnswer(repoDir, f, *target, options, marker, next, answer)
 				}
 			}
 			if err := saveFeatureDoc(repoDir, projDir, id, name, next, "", by, also); err != nil {
@@ -434,7 +442,9 @@ func mutateClarificationAt(repoDir, projDir, id, doc string, offset int, raw, an
 // copy alone and the approval goes stale, as before: an approval already
 // stale is never renewed (the check reads the spec before this write), and a
 // marker not found exactly once in the copy, or a copy that would not match
-// next, is not guessed at.
+// next, is not guessed at. When the copy is rewritten, the returned payload
+// records on the spec's edit event the marker written and the options it was
+// chosen from — what a later correction of it reads (recordedOptions).
 func keepListedAnswer(repoDir string, f store.Feature, target clarify.Clarification, options []string, marker, next, answer string) (map[string]string, error) {
 	if f.State != domain.StateApproved || !clarify.Listed(options, answer) {
 		return nil, nil
@@ -464,7 +474,40 @@ func keepListedAnswer(repoDir string, f store.Feature, target clarify.Clarificat
 	if !bytes.Equal(lint.SpecContent([]byte(approved)), lint.SpecContent([]byte(next))) {
 		return nil, nil
 	}
-	return nil, os.WriteFile(path, []byte(approved), 0o644)
+	opts, err := json.Marshal(options)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"clarify_marker": marker, "clarify_options": string(opts)}, os.WriteFile(path, []byte(approved), 0o644)
+}
+
+// recordedOptions are the options feature id's approver saw for the resolved
+// marker raw: the ones the edit event recorded when a listed answer wrote raw
+// and kept the approval (keepListedAnswer), since the feature's last approve.
+// nil when there is no such record — a question answered before that approve,
+// or answered with free text — and a correction of raw then stales the
+// approval, the conservative way.
+func recordedOptions(repoDir, id, raw string) ([]string, error) {
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	var opts []string
+	for _, ev := range evs {
+		if ev.EntityID != id {
+			continue
+		}
+		switch {
+		case ev.Type == "feature.approved":
+			opts = nil
+		case ev.Type == "feature.doc_edited" && ev.Payload["clarify_marker"] == raw:
+			opts = nil
+			if err := json.Unmarshal([]byte(ev.Payload["clarify_options"]), &opts); err != nil {
+				opts = nil
+			}
+		}
+	}
+	return opts, nil
 }
 
 // approvalOutcome is where an answer left the approval of feature id

@@ -288,3 +288,103 @@ func TestClarifyApprovalOutcomeOnlyForApprovedSpec(t *testing.T) { // F-0556 cri
 		t.Error("candidate: an answer wrote an approved copy")
 	}
 }
+
+// TestClarifyCorrectFollowsListedRule: a correction of an answer is held to
+// the same rule. The resolved marker no longer lists the options, so the
+// listed answer's edit event records them; a correction to another of them
+// keeps the approval, free text stales it.
+func TestClarifyCorrectFollowsListedRule(t *testing.T) { // F-0556 crit. 6
+	t.Run("listed answer records the marker and its options", func(t *testing.T) {
+		repoDir, projDir := approvedWithQuestions(t, questionsSpec)
+		if _, err := AnswerClarification(repoDir, projDir, "F-0001", 1, "", "sincrona"); err != nil {
+			t.Fatal(err)
+		}
+		evs, _ := store.ReadEvents(repoDir)
+		last := evs[len(evs)-1]
+		if last.Type != "feature.doc_edited" || last.Payload["doc"] != "spec" ||
+			last.Payload["clarify_marker"] != "[ESCLARECIDO: sincrona ou assincrona? → sincrona]" ||
+			last.Payload["clarify_options"] != `["assincrona","sincrona"]` {
+			t.Fatalf("last event = %s %v, want the spec edit recording the marker and its options", last.Type, last.Payload)
+		}
+	})
+	t.Run("to another listed option, twice", func(t *testing.T) {
+		repoDir, projDir := approvedWithQuestions(t, questionsSpec)
+		if _, err := AnswerClarification(repoDir, projDir, "F-0001", 1, "", "sincrona"); err != nil {
+			t.Fatal(err)
+		}
+		ans, err := CorrectClarification(repoDir, projDir, "F-0001", 1, "assincrona")
+		if err != nil {
+			t.Fatalf("correct: %v", err)
+		}
+		if ans.Approval != ApprovalKept || approvalStale(t, repoDir) {
+			t.Fatalf("Approval = %q, stale = %v; want kept", ans.Approval, approvalStale(t, repoDir))
+		}
+		c := openResolved(t, repoDir, 1)
+		ans, err = CorrectClarificationAt(repoDir, projDir, "F-0001", c.Doc, c.Offset, c.Raw, "sincrona (recomendada)")
+		if err != nil {
+			t.Fatalf("second correct: %v", err)
+		}
+		if ans.Approval != ApprovalKept || approvalStale(t, repoDir) {
+			t.Fatalf("second correction: Approval = %q, stale = %v; want kept", ans.Approval, approvalStale(t, repoDir))
+		}
+		if !strings.Contains(approvedCopy(t, repoDir), "→ sincrona → assincrona → sincrona (recomendada)]") {
+			t.Errorf("approved copy does not carry the trail:\n%s", approvedCopy(t, repoDir))
+		}
+	})
+	t.Run("to free text", func(t *testing.T) {
+		repoDir, projDir := approvedWithQuestions(t, questionsSpec)
+		if _, err := AnswerClarification(repoDir, projDir, "F-0001", 1, "", "sincrona"); err != nil {
+			t.Fatal(err)
+		}
+		before := approvedCopy(t, repoDir)
+		ans, err := CorrectClarification(repoDir, projDir, "F-0001", 1, "sincrona com fila")
+		if err != nil {
+			t.Fatalf("correct: %v", err)
+		}
+		assertStaleUntouched(t, repoDir, ans, before)
+	})
+	t.Run("answered before the approve: no record", func(t *testing.T) {
+		resolved := strings.Replace(questionsSpec, "[ESCLARECER: sincrona ou assincrona? | assincrona | sincrona (recomendada)]",
+			"[ESCLARECIDO: sincrona ou assincrona? → sincrona]", 1)
+		repoDir, projDir := approvedWithQuestions(t, resolved)
+		before := approvedCopy(t, repoDir)
+		ans, err := CorrectClarification(repoDir, projDir, "F-0001", 1, "assincrona")
+		if err != nil {
+			t.Fatalf("correct: %v", err)
+		}
+		assertStaleUntouched(t, repoDir, ans, before)
+	})
+	t.Run("a record from before a re-approve does not count", func(t *testing.T) {
+		repoDir, projDir := approvedWithQuestions(t, questionsSpec)
+		if _, err := AnswerClarification(repoDir, projDir, "F-0001", 1, "", "sincrona"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AnswerClarification(repoDir, projDir, "F-0001", 1, "", "json"); err != nil { // #2 is now #1
+			t.Fatal(err)
+		}
+		if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionApprove, "", "", nil); err != nil {
+			t.Fatalf("re-approve: %v", err)
+		}
+		before := approvedCopy(t, repoDir)
+		ans, err := CorrectClarification(repoDir, projDir, "F-0001", 1, "assincrona")
+		if err != nil {
+			t.Fatalf("correct: %v", err)
+		}
+		assertStaleUntouched(t, repoDir, ans, before)
+	})
+}
+
+func openResolved(t *testing.T, repoDir string, n int) OpenClarification {
+	t.Helper()
+	items, err := ListResolvedClarifications(repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range items {
+		if c.Index == n {
+			return c
+		}
+	}
+	t.Fatalf("no resolved clarification #%d in %+v", n, items)
+	return OpenClarification{}
+}
