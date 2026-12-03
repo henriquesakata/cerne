@@ -201,30 +201,36 @@ function DocAuthors({ writes }: { writes: DocWrite[] }) {
 type OpenDiagram = { name: string }
 
 // DeliveryLinks (F-0179): clickable commit/MR links of the delivery, shown in
-// the feature header; hidden when the feature carries none. A card accepted on
-// the merge of its PR says so (F-0488). Exported for the component test.
+// the feature header; hidden when the feature carries none. Every commit and
+// PR recorded is a link (F-0554); a card recorded before the lists carries only
+// the single fields. A card accepted on the merge of its PRs says so (F-0488).
+// Exported for the component test.
 export function DeliveryLinks({ feature }: { feature: Feature }) {
   const { t } = useT()
-  if (!feature.delivery_commit_url && !feature.delivery_mr_url) return null
+  const list = (many?: string[], one?: string) => (many?.length ? many : one ? [one] : [])
+  const commits = list(feature.delivery_commit_urls, feature.delivery_commit_url)
+  const mrs = list(feature.delivery_mr_urls, feature.delivery_mr_url)
+  const links = [
+    ...commits.map((u) => ({ u, label: commits.length > 1 ? `commit ${u.split('/').pop()?.slice(0, 7)}` : 'commit' })),
+    ...mrs.map((u) => ({ u, label: mrs.length > 1 ? `MR #${prNumber(u)}` : 'MR' })),
+  ]
+  if (links.length === 0) return null
   return (
     <p className="feature-note feature-delivery">
       {t.feature.deliveryLabel}{' '}
-      {feature.delivery_commit_url && (
-        <a href={feature.delivery_commit_url} target="_blank" rel="noreferrer">
-          commit
-        </a>
-      )}
-      {feature.delivery_commit_url && feature.delivery_mr_url && ' · '}
-      {feature.delivery_mr_url && (
-        <a href={feature.delivery_mr_url} target="_blank" rel="noreferrer">
-          MR
-        </a>
-      )}
-      {feature.accepted_via === 'merge' && feature.delivery_mr_url && (
+      {links.map(({ u, label }, i) => (
+        <span key={u}>
+          {i > 0 && ' · '}
+          <a href={u} target="_blank" rel="noreferrer">
+            {label}
+          </a>
+        </span>
+      ))}
+      {feature.accepted_via === 'merge' && mrs.length > 0 && (
         <>
           {' · '}
           <span className="feature-accepted-merge">
-            {t.feature.acceptedOnMerge(prNumber(feature.delivery_mr_url))}
+            {t.feature.acceptedOnMerge(mrs.map(prNumber).join(', #'))}
           </span>
         </>
       )}

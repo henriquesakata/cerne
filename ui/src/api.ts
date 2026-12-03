@@ -31,6 +31,8 @@ export type Feature = {
   components?: string[] // open, slugified subsystem/tool axis (D-0002)
   delivery_commit_url?: string // F-0179: resolved URL of the delivering commit
   delivery_mr_url?: string // F-0179: URL of the delivering MR/PR
+  delivery_commit_urls?: string[] // F-0554: every delivering commit, in recording order; absent on a card recorded before the lists
+  delivery_mr_urls?: string[] // F-0554: every delivering MR/PR, in recording order; idem
   accepted_via?: string // F-0488: "merge" when the human's merge of the PR was the acceptance; F-0515: "auto" when complete reached done by [gates] accept = "auto"; F-0516: "risk" when the risk gate accepted a low-risk delivery
   held_risk?: string[] // F-0521: the lines of what held the card at complete, as the CLI prints them
   accepted_risk?: string // F-0516: on accepted_via "risk", the three measurements in one line
