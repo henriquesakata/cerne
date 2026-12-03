@@ -17,17 +17,32 @@ const (
 	resignEntry = "re-sign the unsigned history"
 )
 
-// What each entry must carry: the refusal phrases of its class, as the three
-// hosts write them (the push-rule markers of F-0558), and its fix.
+// The refusal phrases of each class, as the three hosts write them (the
+// push-rule markers of F-0558); an entry carries its own class and never the
+// other's.
+var (
+	signedPhrases = []string{"`Commits must have verified signatures`", "`Commit must be signed`", "`Committer email`", "`protected from unverified commit`"}
+	branchPhrases = []string{"`Cannot create ref due to creations being restricted`", "`Changes must be made through a pull request`",
+		"`not allowed to push code to protected branches`", "`not allowed to create protected branches`", "`Not allowed to push to protected branch`"}
+)
+
+// What each entry must carry besides its phrases: its fix, the step after it,
+// and its last sentence (the guide cuts from the end).
 var entryWants = map[string][]string{
-	signedEntry: {"GitHub", "GitLab", "Gitea",
-		"`Commits must have verified signatures`", "`Commit must be signed`", "`Committer email`", "`protected from unverified commit`",
-		"`cerne settings set git.commit_as user --scope project`", "`includeIf`"},
-	branchEntry: {"GitHub", "GitLab", "Gitea",
-		"`Cannot create ref due to creations being restricted`", "`Changes must be made through a pull request`",
-		"`not allowed to push code to protected branches`", "`not allowed to create protected branches`", "`Not allowed to push to protected branch`",
-		"`git.backend_branch`", "`cerne init --commit-as user --backend-branch feature/cerne`", "names the cache clone"},
+	signedEntry: append([]string{"GitHub", "GitLab", "Gitea",
+		"`cerne settings set git.commit_as user --scope project`", "`cerne init --commit-as user`",
+		"a refused push leaves nothing behind", "`includeIf`", "is in the entry on moving cerne to another backend branch."}, signedPhrases...),
+	branchEntry: append([]string{"GitHub", "GitLab", "Gitea",
+		"`cerne settings set git.backend_branch feature/cerne --scope project`", "names the cache clone",
+		"`cerne init --backend-branch feature/cerne`", "as the entry on a host that requires signed commits says."}, branchPhrases...),
 	resignEntry: {"git rebase --root", "`cerne lock pin`", "for every clone of it"},
+}
+
+// otherClass is what an entry must never carry: the other class's phrases and,
+// for the signature entry, the branch setting.
+var otherClass = map[string][]string{
+	signedEntry: append([]string{"git.backend_branch", "--backend-branch"}, branchPhrases...),
+	branchEntry: signedPhrases,
 }
 
 // A refused push lands first on the entry of its class, whole: the text of
@@ -68,8 +83,10 @@ func TestGuideAnswersSignedBackends(t *testing.T) {
 				t.Errorf("%q: entry %q lacks %s", q, first.Title, w)
 			}
 		}
-		if want == signedEntry && strings.Contains(first.Text, "git.backend_branch") {
-			t.Errorf("%q: the signature entry sends the reader to git.backend_branch", q)
+		for _, w := range otherClass[want] {
+			if strings.Contains(first.Text, w) {
+				t.Errorf("%q: entry %q carries %s, of the other kind of refusal", q, first.Title, w)
+			}
 		}
 		if strings.HasSuffix(first.Text, "…") {
 			t.Errorf("%q: entry %q is cut by the guide", q, first.Title)
