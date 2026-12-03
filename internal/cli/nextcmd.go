@@ -301,11 +301,14 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		fmt.Fprintln(out, warn)
 	}
-	// F-0546: worktrees sharing an unpinned docs.lock each leave "M docs.lock".
-	if ctx.cfg.PinBranch == "" && gitback.WorktreeCount(ctx.projDir) > 1 {
-		if b, err := gitback.DefaultBranch(ctx.projDir); err == nil && b != "" {
-			spoke = true
-			fmt.Fprintf(out, "docs.lock is written on every branch here: add pin_branch = %q and autocommit_lock = true above the first [table] of .cernerc (F-0102).\n", b)
+	// F-0546/F-0551: an unpinned docs.lock is rewritten on every branch (and
+	// worktree) of a project with a remote.
+	if ctx.cfg.PinBranch == "" {
+		if _, err := gitback.RemoteURL(ctx.projDir); err == nil {
+			if b, err := gitback.DefaultBranch(ctx.projDir); err == nil && b != "" {
+				spoke = true
+				fmt.Fprintf(out, "docs.lock is written on every branch here: run 'cerne settings set pin_branch %s --scope project' to write it only on %s (F-0102).\n", b, b)
+			}
 		}
 	}
 	if spoke {
