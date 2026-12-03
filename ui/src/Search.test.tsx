@@ -16,9 +16,16 @@ const hits: SearchHit[] = [
   },
 ]
 
+const routeHits: SearchHit[] = [
+  { entity_id: 'N-0001', kind: 'note', state: 'active', doc: '', title: 'Uma nota', snippet: '' },
+  { entity_id: 'RB-0001', kind: 'runbook', state: 'current', doc: '', title: 'Um runbook', snippet: '' },
+  { entity_id: 'Q-0001', kind: 'research', state: '', doc: '', title: 'Uma pesquisa', snippet: '' },
+  { entity_id: 'W-0001', kind: 'work', state: '', doc: '', title: 'Sem rota', snippet: '' },
+]
+
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
-  search: vi.fn(async () => hits),
+  search: vi.fn(async (q: string) => (q === 'rotas' ? routeHits : hits)),
 }))
 
 beforeEach(() => vi.mocked(search).mockClear())
@@ -38,5 +45,17 @@ describe('Search — termo vindo da rota (F-0196 C9)', () => {
     render(<Search />)
     await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument())
     expect(search).not.toHaveBeenCalled()
+  })
+})
+
+// F-0549 crit. 6
+describe('Search — uma tabela de rotas', () => {
+  it('leva nota, runbook e pesquisa a página certa; id sem página vira texto', async () => {
+    render(<Search initialQuery="rotas" />)
+    expect((await screen.findByText('N-0001')).closest('a')).toHaveAttribute('href', '#/n/N-0001')
+    expect(screen.getByText('RB-0001').closest('a')).toHaveAttribute('href', '#/rb/RB-0001')
+    expect(screen.getByText('Q-0001').closest('a')).toHaveAttribute('href', '#/q/Q-0001')
+    expect(screen.getByText('pesquisa')).toBeInTheDocument()
+    expect(screen.getByText('W-0001').closest('a')).toBeNull()
   })
 })

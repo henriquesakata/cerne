@@ -14,6 +14,8 @@ describe('entityHref', () => {
     ['RB-0006', '#/rb/RB-0006'],
     ['N-0007', '#/n/N-0007'],
     ['HO-0008', '#/handoffs/HO-0008'],
+    // F-0549 crit. 6
+    ['Q-0001', '#/q/Q-0001'],
   ])('%s links to %s', (id, href) => {
     expect(entityHref(id)).toBe(href)
   })

@@ -1497,6 +1497,7 @@ const ptBR = {
       feature: 'feature',
       decision: 'decisão',
       reference: 'referência',
+      research: 'pesquisa',
     },
     title: 'Busca',
     intro:
@@ -3356,6 +3357,7 @@ const en: Messages = {
       feature: 'feature',
       decision: 'decision',
       reference: 'reference',
+      research: 'research',
     },
     title: 'Search',
     intro: 'Full-text search over the whole history (includes superseded and rejected).',

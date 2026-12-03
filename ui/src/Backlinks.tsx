@@ -5,6 +5,7 @@ import {
   type GraphKind,
   type GraphNode,
 } from './api'
+import { entityHref as sharedEntityHref } from './entityRoute'
 import { useLiveVersion } from './live'
 import { useT } from './i18n'
 
@@ -14,21 +15,10 @@ import { useT } from './i18n'
 // novo, filtro client-side); sem arestas de entrada o painel não existe.
 type Backlink = { from: GraphNode; type: GraphEdgeType }
 
-// entityHref: rota de leitura de cada kind; histórico não tem página própria.
-function entityHref(kind: GraphKind, id: string): string {
-  const seg =
-    kind === 'feature'
-      ? 'f'
-      : kind === 'decision'
-        ? 'd'
-        : kind === 'reference'
-          ? 'r'
-          : kind === 'runbook'
-            ? 'rb'
-            : kind === 'note'
-              ? 'n'
-              : ''
-  return seg ? `#/${seg}/${encodeURIComponent(id)}` : ''
+// entityHref: the entity's page by its id prefix (the shared table); a kind
+// with no page of its own (a historical) has no link.
+function entityHref(_kind: GraphKind, id: string): string {
+  return sharedEntityHref(id) ?? ''
 }
 
 // href overrides where a backlink points (the vault keeps readers inside it);

@@ -13,6 +13,7 @@ const ROUTES: Record<string, string> = {
   RB: 'rb',
   N: 'n',
   HO: 'handoffs',
+  Q: 'q',
 }
 
 const FEATURE_FAMILY = new Set(['F', 'E', 'T', 'B'])
