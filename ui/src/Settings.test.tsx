@@ -1723,6 +1723,40 @@ describe('Settings — hooks.auto_refresh (F-0477)', () => {
   })
 })
 
+// F-0548 crit. 15: the registry's hooks.research_reminder shows in the
+// integrations group with its title in both languages, and the switch writes it.
+describe('Settings — hooks.research_reminder (F-0548)', () => {
+  const reminder = key({
+    id: 'hooks.research_reminder',
+    title: 'Research reminder',
+    group: 'integrations',
+    description:
+      'On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. Off drops only that reminder; the rest of the stop check stays.',
+  })
+  const view = (k = reminder): SettingsView => ({ files: { project: '/repo/.cernerc', host: '/h/settings.toml' }, settings: [k] })
+
+  it('appears in the integrations group in pt-BR and in English', async () => {
+    fetchSettings.mockResolvedValue(view())
+    render(<Settings group="integrations" />)
+    expect(await screen.findByRole('listitem', { name: 'Lembrete de pesquisa' })).toBeInTheDocument()
+    cleanup()
+    render(
+      <I18nProvider>
+        <Settings group="integrations" />
+      </I18nProvider>,
+    )
+    expect(await screen.findByRole('listitem', { name: 'Research reminder' })).toBeInTheDocument()
+  })
+
+  it('toggling it off writes the key to the selected scope', async () => {
+    fetchSettings.mockResolvedValue(view())
+    putSetting.mockResolvedValue(view({ ...reminder, value: false, origin: 'project', stored: { project: false } }))
+    render(<Settings group="integrations" />)
+    fireEvent.click(within(await screen.findByRole('listitem', { name: 'Lembrete de pesquisa' })).getByRole('checkbox'))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('hooks.research_reminder', 'project', false))
+  })
+})
+
 // F-0515 crit. 5: os gates de aprovação e de aceite, com rótulo de chave e de
 // valor nos dois idiomas, o selo só-humano e a pergunta ao sair do padrão.
 describe('Settings — gates de aprovação e de aceite (F-0515)', () => {

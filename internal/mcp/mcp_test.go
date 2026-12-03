@@ -96,7 +96,7 @@ func TestMCP_ListsTools(t *testing.T) {
 		}
 	}
 	// note_supersede retires a live note: destructive; the other three only add.
-	for want, destructive := range map[string]bool{"note_new": false, "note_supersede": true, "reference_new": false, "runbook_new": false} {
+	for want, destructive := range map[string]bool{"note_new": false, "note_supersede": true, "reference_new": false, "runbook_new": false, "research_new": false} {
 		a, ok := got[want]
 		if !ok || a == nil || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint != destructive {
 			t.Errorf("write tool %s is missing or not annotated as a write with destructive=%v: %+v", want, destructive, a)
@@ -119,6 +119,12 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 			[]string{"note", "new", "SSH gotcha"}, "go-git ignores ~/.ssh/config"},
 		{"note_new", map[string]any{"title": "t", "body": "b", "components": []any{"gitea", "kpack"}, "facets": []any{"infra"}, "informs": []any{"F-0001", "D-0002"}, "gist": "-pin the host key"},
 			[]string{"note", "new", "t", "--component=gitea,kpack", "--facet=infra", "--informs=F-0001,D-0002", "--gist=-pin the host key"}, "b"},
+		// F-0548 crit. 11
+		{"research_new", map[string]any{"question": " Which SDD pains? ", "body": "## Method\nx"},
+			[]string{"research", "new", "Which SDD pains?"}, "## Method\nx"},
+		{"research_new", map[string]any{"question": "q", "body": "b", "sources": []any{"R-0001", "R-0002"}, "follows": []any{"Q-0001:contradicts", "Q-0002:confirms"},
+			"components": []any{"sdd"}, "facets": []any{"process"}, "informs": []any{"I-0016"}},
+			[]string{"research", "new", "q", "--sources=R-0001,R-0002", "--follows=Q-0001:contradicts", "--follows=Q-0002:confirms", "--component=sdd", "--facet=process", "--informs=I-0016"}, "b"},
 		{"reference_new", map[string]any{"title": "MCP spec", "url": "https://modelcontextprotocol.io/spec", "body": "summary"},
 			[]string{"reference", "new", "MCP spec", "--url=https://modelcontextprotocol.io/spec"}, "summary"},
 		{"reference_new", map[string]any{"title": "t", "url": "u", "body": "b", "components": []any{"mcp"}, "facets": []any{"code"}, "informs": []any{"F-0530"}},
@@ -266,6 +272,12 @@ func TestMCP_WriteToolsRefuseBadArgs(t *testing.T) {
 		{"reference_new", map[string]any{"title": "t", "url": " ", "body": "b"}},
 		{"reference_new", map[string]any{"title": "-t", "url": "u", "body": "b"}},
 		{"reference_new", map[string]any{"title": "t", "url": "u", "body": "b", "no_archive": true}},
+		{"research_new", map[string]any{"question": "-q", "body": "b"}},
+		{"research_new", map[string]any{"question": "q"}},
+		{"research_new", map[string]any{"body": "b"}},
+		{"research_new", map[string]any{"question": "q", "body": "b", "sources": []any{"R-1,R-2"}}},
+		{"research_new", map[string]any{"question": "q", "body": "b", "follows": []any{"-Q-1:confirms"}}},
+		{"research_new", map[string]any{"question": "q", "body": "b", "force": true}},
 		{"runbook_new", map[string]any{"title": "t"}},
 		{"runbook_new", map[string]any{"title": "-t", "body": "b"}},
 		{"note_supersede", map[string]any{"id": "--help", "reason": "r"}},
@@ -302,6 +314,7 @@ func TestMCP_WriteToolsRefuseBadArgs(t *testing.T) {
 		"note_new":       {"title": "t", "body": "b"},
 		"reference_new":  {"title": "t", "url": "u", "body": "b"},
 		"runbook_new":    {"body": "b"},
+		"research_new":   {"question": "q", "body": "b"},
 		"note_supersede": {"id": "N-0001", "reason": "r"},
 	} {
 		if res, err := connect(t, (&fakeExec{}).run).CallTool(context.Background(), &sdk.CallToolParams{Name: tool, Arguments: args}); err != nil || res.IsError {
@@ -543,7 +556,7 @@ func TestToolNamesMatchServer(t *testing.T) {
 			t.Fatalf("write=%v: want %v, served %v", c.write, c.want, served)
 		}
 	}
-	if !reflect.DeepEqual(WriteToolNames, []string{"note_new", "note_supersede", "reference_new", "runbook_new"}) {
+	if !reflect.DeepEqual(WriteToolNames, []string{"note_new", "note_supersede", "reference_new", "runbook_new", "research_new"}) {
 		t.Fatalf("WriteToolNames = %v: a new write tool needs its own spec (F-0530 crit. 7)", WriteToolNames)
 	}
 }

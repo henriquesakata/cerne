@@ -33,6 +33,7 @@ var layoutSubdirsInit = []string{
 	referencesSubdir,
 	runbooksSubdir,
 	notesSubdir,
+	researchSubdir,
 	historicalsSubdir,
 	worksSubdir,
 	pendingsSubdir,
@@ -44,6 +45,7 @@ var layoutSubdirsInit = []string{
 	"content/references",
 	"content/runbooks",
 	"content/notes",
+	"content/research",
 	"content/artifacts",
 	"content/wiki",
 	"content/handoffs",
@@ -67,6 +69,7 @@ var idSubdirs = map[string]string{
 	"P":  pendingsSubdir,
 	"I":  ideasSubdir,
 	"HO": handoffsSubdir,
+	"Q":  researchSubdir, // research record (F-0548)
 }
 
 // Project is the persisted form of project.json.

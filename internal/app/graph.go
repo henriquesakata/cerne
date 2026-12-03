@@ -21,6 +21,7 @@ const (
 	KindHistorical = "historical"
 	KindNote       = "note"
 	KindRunbook    = "runbook"
+	KindResearch   = "research"
 
 	// EdgeSupersededBy points from a terminal entity to the one that replaced
 	// it; its Reason is the mandatory supersession motive (the explanatory
@@ -92,6 +93,11 @@ func BuildGraph(repoDir string) (Graph, error) {
 		return Graph{}, err
 	}
 
+	researches, err := store.LoadAllResearch(repoDir)
+	if err != nil {
+		return Graph{}, err
+	}
+
 	nodes := []Node{}
 	nodeSet := map[string]bool{}
 	add := func(id, kind, title, state string) {
@@ -117,6 +123,11 @@ func BuildGraph(repoDir string) (Graph, error) {
 	}
 	for _, rb := range runbooks {
 		add(rb.ID, KindRunbook, rb.Title, string(rb.State))
+	}
+	// F-0548: a research has no lifecycle; it is a node so [[Q-...]] and a
+	// source's informs have something to point at.
+	for _, q := range researches {
+		add(q.ID, KindResearch, q.Title, "recorded")
 	}
 
 	edges := []Edge{}
@@ -161,7 +172,7 @@ func BuildGraph(repoDir string) (Graph, error) {
 	// links — markdown citations between content docs that resolve to a known
 	// entity. Reuses the lint content-link primitive with a path→entity-ID
 	// resolver; unresolved targets are the broken-link rule's concern, not edges.
-	docs, err := contentDocs(repoDir, features, decisions, references, notes, runbooks)
+	docs, err := contentDocs(repoDir, features, decisions, references, notes, runbooks, researches)
 	if err != nil {
 		return Graph{}, err
 	}
@@ -227,7 +238,7 @@ type contentDoc struct{ id, rel string }
 // *.md under content/features/<ID>/, plus content/decisions/<ID>.md,
 // content/references/<ID>.md, content/notes/<ID>.md and
 // content/runbooks/<ID>.md when present.
-func contentDocs(repoDir string, features []store.Feature, decisions []store.Decision, references []store.Reference, notes []store.Note, runbooks []store.Runbook) ([]contentDoc, error) {
+func contentDocs(repoDir string, features []store.Feature, decisions []store.Decision, references []store.Reference, notes []store.Note, runbooks []store.Runbook, researches []store.Research) ([]contentDoc, error) {
 	var docs []contentDoc
 	for _, f := range features {
 		entries, err := os.ReadDir(filepath.Join(repoDir, "content", "features", f.ID))
@@ -272,6 +283,11 @@ func contentDocs(repoDir string, features []store.Feature, decisions []store.Dec
 	}
 	for _, rb := range runbooks {
 		if err := addFile(rb.ID, "content/runbooks/"+rb.ID+".md"); err != nil {
+			return nil, err
+		}
+	}
+	for _, q := range researches {
+		if err := addFile(q.ID, "content/research/"+q.ID+".md"); err != nil {
 			return nil, err
 		}
 	}

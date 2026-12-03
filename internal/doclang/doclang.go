@@ -104,6 +104,7 @@ const (
 	Decision
 	Runbook
 	Bug // the three-field correction report (T-0006)
+	Research // a research record: how it was searched, what it found, what it did not (F-0548)
 )
 
 // Positions, in their templates, of the sections a reader looks for by role.
@@ -183,6 +184,10 @@ var sections = map[Kind]map[Lang][]string{
 	Bug: {
 		PT: {"Contexto", "Como reproduzir", "Esperado × obtido"},
 		EN: {"Context", "Steps to reproduce", "Expected × actual"},
+	},
+	Research: {
+		PT: {"Método", "Achados", "Lacunas"},
+		EN: {"Method", "Findings", "Gaps"},
 	},
 	Runbook: {
 		PT: {"Quando usar", "Pré-requisitos", "Procedimento", "Verificação", "Rollback e troubleshooting"},

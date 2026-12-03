@@ -33,7 +33,7 @@ func (e *NearComponentError) Error() string {
 
 // ComponentUsage counts, for each component in the backend at repoDir, the
 // entities carrying it by kind (feature, note, decision, reference, runbook,
-// pending, idea), over every state: the vocabulary a writer is checked
+// pending, idea, research), over every state: the vocabulary a writer is checked
 // against. A feature counts its E-/T-/B- siblings too.
 func ComponentUsage(repoDir string) (map[string]map[string]int, error) {
 	use := map[string]map[string]int{}
@@ -93,6 +93,13 @@ func ComponentUsage(repoDir string) (map[string]map[string]int, error) {
 	}
 	for _, x := range ideas {
 		add("idea", x.Components)
+	}
+	qs, err := store.LoadAllResearch(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range qs {
+		add("research", x.Components)
 	}
 	return use, nil
 }

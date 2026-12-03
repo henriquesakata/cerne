@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,5 +230,33 @@ func TestPromoteIdeaAtomicWithCorruptReference(t *testing.T) {
 	}
 	if ref, _ := store.LoadReference(repoDir, r.ID); !slices.Equal(ref.Informs, []string{i.ID}) {
 		t.Fatalf("reference changed: %v", ref.Informs)
+	}
+}
+
+// F-0548 crit. 3: a reference may inform a research, existing only.
+func TestReferenceInformsResearch(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	q, _, err := CreateResearch(repoDir, projDir, researchIn("Q?", researchBodyPT))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := CreateExternalReference(repoDir, projDir, "Fonte", "http://a", "c", []string{q.ID}, nil, nil, false, false)
+	if err != nil || !slices.Equal(r.Informs, []string{q.ID}) {
+		t.Fatalf("create informs Q-: %+v, %v", r, err)
+	}
+	if _, err := CreateExternalReference(repoDir, projDir, "Outra", "http://b", "c", []string{"Q-9999"}, nil, nil, false, false); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("create informs missing Q-: %v", err)
+	}
+	r2 := mkRef(t, repoDir, projDir, "http://c")
+	got, _, err := LinkReference(repoDir, projDir, r2.ID, []string{q.ID}, nil)
+	if err != nil || !slices.Equal(got.Informs, []string{q.ID}) {
+		t.Fatalf("link Q-: %+v, %v", got, err)
+	}
+	if _, _, err := LinkReference(repoDir, projDir, r2.ID, []string{"Q-9999"}, nil); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("link missing Q-: %v", err)
+	}
+	// A note still cannot point at a research: only the reference does.
+	if _, err := CreateNote(repoDir, projDir, "Regra", "", []string{q.ID}, nil, nil, nil, "", false, false); err == nil {
+		t.Fatal("a note informing a research was accepted")
 	}
 }

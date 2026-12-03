@@ -412,6 +412,10 @@ func collectRows(repoDir string) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}
+	researches, err := store.LoadAllResearch(repoDir)
+	if err != nil {
+		return nil, err
+	}
 
 	var rows []row
 	for _, f := range features {
@@ -452,6 +456,13 @@ func collectRows(repoDir string) ([]row, error) {
 	for _, h := range historicals {
 		rows = append(rows, historicalRow(h))
 	}
+	for _, q := range researches {
+		r, err := researchRow(repoDir, q)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r)
+	}
 	return rows, nil
 }
 
@@ -463,7 +474,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	sorted := slices.Sorted(slices.Values(ids))
 	var rows []row
 	// Same kind order as collectRows.
-	for _, prefix := range []string{"F", "D", "R", "RB", "N", "H"} {
+	for _, prefix := range []string{"F", "D", "R", "RB", "N", "H", "Q"} {
 		for _, id := range sorted {
 			p, _, _ := strings.Cut(id, "-")
 			// E-, T- and B- share the feature store and documents (F-0203).
@@ -513,6 +524,13 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 				var h store.Historical
 				if h, err = store.LoadHistorical(repoDir, id); err == nil {
 					r = []row{historicalRow(h)}
+				}
+			case "Q":
+				var q store.Research
+				if q, err = store.LoadResearch(repoDir, id); err == nil {
+					var x row
+					x, err = researchRow(repoDir, q)
+					r = []row{x}
 				}
 			}
 			if errors.Is(err, store.ErrNotFound) {
@@ -625,6 +643,23 @@ func noteRow(repoDir string, n store.Note) (row, error) {
 		r.doc, r.body = "doc", body
 	}
 	if tags := strings.Join(append(append([]string{}, n.Facets...), n.Components...), " "); tags != "" {
+		r.body = strings.TrimSpace(r.body + " " + tags)
+	}
+	return r, nil
+}
+
+// researchRow: a research has no state; its question is the title and its body
+// the document plus the tags, as a note's (F-0548).
+func researchRow(repoDir string, q store.Research) (row, error) {
+	r := row{entityID: q.ID, kind: "research", title: q.Title}
+	body, exists, err := readDoc(filepath.Join(repoDir, "content", "research", q.ID+".md"))
+	if err != nil {
+		return r, err
+	}
+	if exists {
+		r.doc, r.body = "doc", body
+	}
+	if tags := strings.Join(append(append([]string{}, q.Facets...), q.Components...), " "); tags != "" {
 		r.body = strings.TrimSpace(r.body + " " + tags)
 	}
 	return r, nil

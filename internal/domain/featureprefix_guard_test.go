@@ -27,7 +27,7 @@ var handWritten = []*regexp.Regexp{
 // being re-listed. Per line, so a new hand-written list in the same file fails.
 var handWrittenAllowed = []struct{ file, contains, reason string }{
 	{"internal/domain/gates.go", "", "the single source of truth for the feature-family prefixes"},
-	{"internal/index/index.go", `[]string{"F", "D", "R", "RB", "N", "H"}`, "the entity-kind order of the incremental rebuild, not a feature prefix list; E-/T-/B- ride the F case via IsFeatureID"},
+	{"internal/index/index.go", `[]string{"F", "D", "R", "RB", "N", "H", "Q"}`, "the entity-kind order of the incremental rebuild, not a feature prefix list; E-/T-/B- ride the F case via IsFeatureID"},
 	{"internal/app/work.go", `strings.HasPrefix(id, "W-"), strings.HasPrefix(id, "N-")`, "W-/N-/RB- are three non-feature kinds checked by existence (B-0019)"},
 	{"internal/app/approvereadiness.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug or a task), not the family"},
 	{"internal/app/bargate.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug or a task), not the family"},
