@@ -1,0 +1,97 @@
+package project
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// TestGitSettingsDeclared: the two keys of the [git] block are project-scope
+// integrations strings; only commit_as is human-only, with values cerne/user.
+// F-0557 crit. 10, 11
+func TestGitSettingsDeclared(t *testing.T) {
+	get := func(id string) Setting {
+		i := slices.IndexFunc(settingsRegistry, func(s Setting) bool { return s.ID == id })
+		if i < 0 {
+			t.Fatalf("registry lacks %s", id)
+		}
+		return settingsRegistry[i]
+	}
+	b := get("git.backend_branch")
+	if b.Group != "integrations" || b.Type != "string" || b.Default != "main" || b.HumanOnly ||
+		!slices.Equal(b.Scopes, []string{ScopeProject}) || b.Title == "" || b.Description == "" {
+		t.Errorf("git.backend_branch = %+v", b)
+	}
+	c := get("git.commit_as")
+	if c.Group != "integrations" || c.Type != "string" || c.Default != "cerne" || !c.HumanOnly ||
+		!slices.Equal(c.Enum, []string{"cerne", "user"}) || !slices.Equal(c.Scopes, []string{ScopeProject}) ||
+		c.Title == "" || c.Description == "" {
+		t.Errorf("git.commit_as = %+v", c)
+	}
+}
+
+// TestGitSettingsWriteTheGitTable: set writes both keys under [git] of
+// .cernerc, LoadConfig reads them back, and a SaveConfig round trip keeps them.
+// F-0557 crit. 10
+func TestGitSettingsWriteTheGitTable(t *testing.T) {
+	projDir, _ := settingsFixture(t, "", "", false)
+	if err := SetSetting(projDir, "git.commit_as", ScopeProject, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSetting(projDir, "git.backend_branch", ScopeProject, "feature/cerne"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gauntletCernerc(t, projDir); !strings.Contains(got, "[git]") || !strings.Contains(got, `commit_as = "user"`) ||
+		!strings.Contains(got, `backend_branch = "feature/cerne"`) {
+		t.Fatalf(".cernerc after set:\n%s", got)
+	}
+	cfg, _, err := LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Git.AsUser() || cfg.Git.Branch() != "feature/cerne" {
+		t.Fatalf("cfg.Git = %+v", cfg.Git)
+	}
+	if err := SaveConfig(projDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Git != cfg.Git {
+		t.Errorf("after SaveConfig: %+v, want %+v", again.Git, cfg.Git)
+	}
+	if err := SetSetting(projDir, "git.commit_as", ScopeProject, "root"); err == nil {
+		t.Error("git.commit_as accepted a value outside cerne/user")
+	}
+}
+
+// TestGitConfigDefaults: an absent [git] block is main and the cerne identity;
+// only the literal "user" switches the identity.
+// F-0557 crit. 5, 8
+func TestGitConfigDefaults(t *testing.T) {
+	var g GitConfig
+	if g.AsUser() || g.Branch() != "main" {
+		t.Errorf("zero GitConfig = AsUser %v, Branch %q; want false, main", g.AsUser(), g.Branch())
+	}
+	for _, v := range []string{"cerne", "User", "yes"} {
+		if (GitConfig{CommitAs: v}).AsUser() {
+			t.Errorf("CommitAs %q counts as user", v)
+		}
+	}
+	projDir, _ := settingsFixture(t, "", "", false)
+	cfg, _, err := LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Git.AsUser() || cfg.Git.Branch() != "main" {
+		t.Errorf("no [git]: %+v", cfg.Git)
+	}
+	if err := SaveConfig(projDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := gauntletCernerc(t, projDir); strings.Contains(got, "[git]") {
+		t.Errorf("SaveConfig wrote an empty [git]:\n%s", got)
+	}
+}
