@@ -34,7 +34,7 @@ func glossaryTerms(notes []store.Note) []glossaryTerm {
 		}
 		g := glossaryTerm{id: n.ID, term: n.Title}
 		for _, w := range n.Forbid {
-			g.words = append(g.words, forbidWord{text: w, rx: newUnicodeWord(w)})
+			g.words = append(g.words, forbidWord{text: w, rx: newWord(w)})
 		}
 		out = append(out, g)
 	}
@@ -44,7 +44,7 @@ func glossaryTerms(notes []store.Note) []glossaryTerm {
 // WholeWord returns a matcher for s as a whole word, case-insensitive: the one
 // the lint uses, for the task package's glossary ring (F-0550).
 func WholeWord(s string) func(text string) bool {
-	w := newUnicodeWord(s)
+	w := newWord(s)
 	return func(text string) bool { return w.match(text, foldKey(text)) }
 }
 

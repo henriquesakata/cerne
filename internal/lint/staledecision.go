@@ -24,9 +24,9 @@ const RuleStaleDecision = "stale-decision"
 // caller passes none.
 const defaultStaleDecisionDays = 180
 
-// decisionMentionRx finds decision ids in a doc: the same word-boundary id
-// match ref-to-superseded uses (wordRx), for every decision in one pass.
-var decisionMentionRx = regexp.MustCompile(`(?i)\bD-\d+\b`)
+// decisionMentionRx finds decision ids in a doc: the same whole-word id match
+// ref-to-superseded uses (wordMatcher, B-0101), for every decision in one pass.
+var decisionMentionRx = &wordMatcher{rx: regexp.MustCompile(`(?i)D-\d+`), needStart: true, needEnd: true}
 
 // staleDecisionFindings flags an active decision on one of two signals of the
 // entity graph, never on age alone (a founding decision is the most durable):
@@ -72,8 +72,9 @@ func staleDecisionFindings(repoDir string, features []store.Feature, decisions [
 			if err != nil {
 				return nil, err
 			}
-			for _, m := range decisionMentionRx.FindAllString(string(data), -1) {
-				id := strings.ToUpper(m)
+			text := string(data)
+			for _, loc := range decisionMentionRx.FindAllStringIndex(text, -1) {
+				id := strings.ToUpper(text[loc[0]:loc[1]])
 				if active[id] && id != self && !slices.Contains(ids, id) {
 					ids = append(ids, id)
 				}

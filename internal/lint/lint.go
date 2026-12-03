@@ -864,8 +864,8 @@ func buildNeedles(repoDir string, features []store.Feature, decisions []store.De
 		// A superseded glossary term with a successor (F-0550): same title means
 		// only the definition changed, so the term is not stale and gets no title
 		// needle; a different title is a swap, declared on purpose, so any length
-		// counts, per line, with Unicode boundaries and the successor's term. A
-		// retired term (no successor) takes the generic needle below.
+		// counts, per line, with the successor's term. A retired term (no
+		// successor) takes the generic needle below.
 		glossarySwap, sameTitle := false, false
 		if hasComponent(nt.Components, domain.GlossaryComponent) && nt.SupersededBy != "" {
 			for _, s := range notes {
@@ -879,7 +879,7 @@ func buildNeedles(repoDir string, features []store.Feature, decisions []store.De
 		switch {
 		case glossarySwap:
 			n.perLine = true
-			n.rxTitle = newUnicodeWord(nt.Title)
+			n.rxTitle = newWord(nt.Title)
 		case sameTitle:
 		case utf8.RuneCountInString(nt.Title) >= minTitleNeedleLen:
 			n.rxTitle = newWord(nt.Title)
@@ -964,33 +964,18 @@ func deriveImportedNeedles(source string) []string {
 	return []string{name}
 }
 
-// word is a word-boundary matcher plus the case-folded literal it needs: the
-// literal being absent from the folded text rules the regex out (F-0404).
+// word is a whole-word matcher plus the case-folded literal it needs: the
+// literal being absent from the folded text rules the matcher out (F-0404).
 type word struct {
-	rx  wordFinder
+	rx  *wordMatcher
 	lit string
 }
 
-// wordFinder is what a word matches with: a *regexp.Regexp (ASCII boundaries,
-// the ref-to-superseded needles) or a *wordMatcher (Unicode boundaries, F-0550).
-type wordFinder interface {
-	MatchString(s string) bool
-	FindStringIndex(s string) []int
-	FindAllStringIndex(s string, n int) [][]int
-}
+// newWord matches s as a whole word with Unicode boundaries: every
+// ref-to-superseded needle (B-0101) and the glossary rules (F-0550).
+func newWord(s string) word { return word{rx: unicodeWordRx(s), lit: foldKey(s)} }
 
-func newWord(s string) word { return word{rx: wordRx(s), lit: foldKey(s)} }
-
-// newUnicodeWord is newWord with Unicode word boundaries: the glossary rules
-// (forbidden-term, the context ring, a superseded glossary term).
-func newUnicodeWord(s string) word { return word{rx: unicodeWordRx(s), lit: foldKey(s)} }
-
-// wordRx compiles a case-insensitive ASCII word-boundary matcher for the literal s.
-func wordRx(s string) *regexp.Regexp {
-	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(s) + `\b`)
-}
-
-// match runs the regex only when the folded literal can be in the text. The
+// match runs the matcher only when the folded literal can be in the text. The
 // folded-contains test is a necessary condition (foldKey is the (?i)
 // equivalence), so it never hides a match.
 func (w word) match(text, folded string) bool {
@@ -1017,7 +1002,8 @@ func foldKey(s string) string {
 // or '_' (Unicode: RE2's \b is ASCII-only, so "área" never matched). RE2 has
 // no lookaround, so the literal is found bare and the runes around it are
 // checked; a failed check retries one rune later. A side whose literal edge is
-// not a word rune needs no boundary, as with \b.
+// not a word rune needs no boundary ("C++" before a space: \b wanted a word
+// rune there, B-0101).
 type wordMatcher struct {
 	rx        *regexp.Regexp
 	needStart bool
@@ -1403,7 +1389,7 @@ func markedOnLine(line string, rx *regexp.Regexp, id string) bool {
 // debt (F-0089, crit. 4-5). Returns false when n is absent.
 func allMentionsAcknowledged(text string, n needle) bool {
 	seen := false
-	allMarked := func(rx wordFinder) bool {
+	allMarked := func(rx *wordMatcher) bool {
 		for _, loc := range rx.FindAllStringIndex(text, -1) {
 			seen = true
 			if !acknowledgedOnLine(lineAround(text, loc), n.id) {
