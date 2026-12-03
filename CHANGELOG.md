@@ -18,6 +18,124 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.17.2] - 2026-12-03
+
+### Added
+
+- Research as its own record (`Q-`). `cerne research new "<question>"`
+  records what an agent looked up, in one commit: the body needs the Method,
+  Findings and Gaps sections and is refused without them, showing the model.
+  `--sources R-…` links the references that moved the conclusion (each gains
+  the research in its `informs`), and `--follows Q-…:complements|confirms|contradicts`
+  ties it to an earlier research, which stays untouched. A similar earlier
+  question is only a warning. `cerne research list` and `cerne show Q-…` read
+  them; search, `ask`, `brief`, the graph and `[[Q-…]]` links know them; MCP
+  clients get a `research_new` tool; and the stop-check reminds an agent that
+  searched the web to record what it found.
+  ([#285](https://github.com/henriquesakata/cerne/pull/285))
+- A Research screen in `cerne ui`, under Knowledge: the list, each research
+  with its sources, and the chain between research.
+  ([#287](https://github.com/henriquesakata/cerne/pull/287))
+- Glossary terms. A note with the `glossary` component is a term of the
+  project's language: `--gist` is its definition and `--forbid` the words the
+  project does not use for it (`cerne note new … --forbid`,
+  `cerne note forbid N-… [--clear]`, or the editor on the note page of
+  `cerne ui`). The advisory `forbidden-term` lint rule names a live document
+  that uses a forbidden word outside code, with the right term and its note;
+  `cerne context` brings the glossary terms of a task.
+  ([#286](https://github.com/henriquesakata/cerne/pull/286))
+- A backend on a host that requires signed commits or forbids pushing to
+  `main` (GitHub rulesets, GH013). `git.commit_as = "user"` makes cerne commit
+  as your git `user.name`/`user.email` and sign the way your git config says;
+  `git.backend_branch` picks the branch cerne clones and pushes. Both are in
+  `cerne settings` and the Settings screen, and `cerne init --commit-as user
+  --backend-branch <branch>` sets them on a new project. The default is
+  unchanged. `cerne guide "signed commits"` explains the setup and how to
+  re-sign an existing backend.
+  ([#294](https://github.com/henriquesakata/cerne/pull/294))
+- A backend push refused by a repository rule of the host (GitHub, GitLab,
+  Gitea/Forgejo) now ends with a hint naming `cerne guide "signed commits"` and
+  the `git.commit_as` / `git.backend_branch` settings. The guide has one entry
+  per kind of refusal: a signature or committer-email refusal needs only
+  `git.commit_as`; a refusal to push or create the branch also needs
+  `git.backend_branch`.
+  ([#296](https://github.com/henriquesakata/cerne/pull/296),
+  [#297](https://github.com/henriquesakata/cerne/pull/297))
+- The result of an implemented feature can be fixed in place: `cerne pull`
+  writes its `result.md` into `.docs/` (spec and plan stay out), and
+  `cerne push --reason "<why>"` records the edit as an amend.
+  ([#291](https://github.com/henriquesakata/cerne/pull/291))
+
+### Changed
+
+- A delivery in more than one PR keeps every PR. `cerne feature deliver`
+  (and `complete --commit/--mr`) adds the link instead of replacing it;
+  `--replace` swaps it. `show`, the result's delivery block, `CONTEXT.md` and
+  the feature page list all of them, and accept on merge waits until every
+  recorded PR is merged.
+  ([#295](https://github.com/henriquesakata/cerne/pull/295))
+- `cerne init` in a git repository pins `docs.lock` to the default branch
+  (`pin_branch` plus `autocommit_lock = true`), so parallel worktrees no longer
+  conflict on it. `pin_branch` is a setting now
+  (`cerne settings set pin_branch <branch> --scope project`, or the Settings
+  screen), and `cerne next` suggests it to every unpinned project with a
+  remote.
+  ([#281](https://github.com/henriquesakata/cerne/pull/281),
+  [#292](https://github.com/henriquesakata/cerne/pull/292))
+- Answering an open clarification of an approved spec with one of the options
+  the marker listed keeps the approval. Any other answer or edit still makes it
+  stale. The feature page of `cerne ui` answers through the same path and shows
+  whether the approval was kept.
+  ([#293](https://github.com/henriquesakata/cerne/pull/293))
+- A line of the result's Acceptance that cites one criterion and carries
+  `(manual verification)` (`(verificação manual)` in pt-BR) dispenses that
+  criterion from `criterion-without-test`, like the same mark in the spec.
+  ([#289](https://github.com/henriquesakata/cerne/pull/289))
+- In a knowledge project, the session-start rules leave out the feature,
+  approval and Gauntlet items and point to notes and references instead.
+  ([#280](https://github.com/henriquesakata/cerne/pull/280),
+  [#282](https://github.com/henriquesakata/cerne/pull/282))
+
+### Fixed
+
+- The session-start renewal no longer rewrites a managed hook or skill that
+  the project's git tracks: the notice names it, with `cerne hook install` or
+  `cerne skill install` to renew it on purpose.
+  ([#279](https://github.com/henriquesakata/cerne/pull/279))
+- `ref-to-superseded` and `stale-decision` match names on Unicode word
+  boundaries: a superseded title that starts or ends in an accented letter
+  ("Área") is found, "você" no longer matches inside "vocês", and a title
+  ending in a symbol ("C++") is found before a space or a period.
+  ([#288](https://github.com/henriquesakata/cerne/pull/288))
+- A note that records a learning of a concluded feature (written after it
+  closed, or cited in its result's learnings) is no longer a `stale-note`, and
+  `cerne feature learnings` counts a cited note as triaged.
+  ([#290](https://github.com/henriquesakata/cerne/pull/290))
+- The session-start rule says `--on-behalf` / `--origin agent` apply only to
+  card creations (`feature`, `bug`, `epic`, `task new`); `work start` and
+  `work handoff` take neither.
+  ([#278](https://github.com/henriquesakata/cerne/pull/278))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.17.2` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.17.2`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Update every clone that delivers features.** A cerne older than 0.17.2
+  shows only the last PR of a delivery in more than one PR.
+- **The authoring guide and the session-start rules changed.** They renew on
+  their own at the next agent session start, unless your git tracks them or
+  you edited them: then run `cerne skill install` and `cerne hook install`.
+- **Pin `docs.lock` on existing projects.** `cerne next` suggests
+  `cerne settings set pin_branch <branch> --scope project`; new projects
+  get it from `cerne init`.
+
+**Full changelog:** [v0.17.1...v0.17.2](https://github.com/henriquesakata/cerne/compare/v0.17.1...v0.17.2)
+
 ## [0.17.1] - 2026-12-01
 
 ### Added
@@ -1604,7 +1722,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.2...HEAD
+[0.17.2]: https://github.com/henriquesakata/cerne/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/henriquesakata/cerne/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/henriquesakata/cerne/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/henriquesakata/cerne/compare/v0.15.2...v0.16.0
