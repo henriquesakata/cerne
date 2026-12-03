@@ -260,6 +260,10 @@ type needle struct {
 	id, title, state, use string
 	rxID, rxTitle         word
 	imported              []importedNeedle
+	// A superseded glossary note reports every line it occurs on and names its
+	// successor's title (F-0550); every other needle is one finding per document.
+	perLine  bool
+	useTitle string
 }
 
 // importedNeedle is one original identifier (pre-import) of a terminal
@@ -839,6 +843,14 @@ func buildNeedles(repoDir string, features []store.Feature, decisions []store.De
 			continue
 		}
 		n := needle{id: nt.ID, title: nt.Title, state: string(nt.State), use: nt.SupersededBy, rxID: newWord(nt.ID)}
+		if hasComponent(nt.Components, domain.GlossaryComponent) {
+			n.perLine = true
+			for _, s := range notes {
+				if s.ID == nt.SupersededBy {
+					n.useTitle = s.Title
+				}
+			}
+		}
 		// A glossary term was declared on purpose, so any length counts (F-0550).
 		if utf8.RuneCountInString(nt.Title) >= minTitleNeedleLen || hasComponent(nt.Components, domain.GlossaryComponent) {
 			n.rxTitle = newWord(nt.Title)
@@ -1216,6 +1228,10 @@ func refFindings(d scannedDoc, text string, needles []needle) []Finding {
 		// own line — an unmarked mention elsewhere is still a debt, and the
 		// marker's own line self-suppresses the id it names. In an errata the
 		// entries before the last one marking n are acknowledged wholesale.
+		if n.perLine && !isErrata {
+			findings = append(findings, perLineFindings(d, text, n)...)
+			continue
+		}
 		ack := text
 		if isErrata {
 			ack = text[errataAckFrom(text, n.id):]
@@ -1234,6 +1250,39 @@ func refFindings(d scannedDoc, text string, needles []needle) []Finding {
 		findings = append(findings, Finding{Rule: RuleRefToSuperseded, Entity: d.entity, File: d.rel, Detail: detail, Fix: fix})
 	}
 	return findings
+}
+
+// perLineFindings is refFindings for a superseded glossary term (F-0550): one
+// finding per line where its id or title occurs, unless that line carries the
+// lint:ok-superseded marker, naming the successor's term in the detail.
+func perLineFindings(d scannedDoc, text string, n needle) []Finding {
+	detail := fmt.Sprintf("mentions %s (\"%s\"), which is %s", n.id, n.title, stateLabel(n.state))
+	if n.use != "" {
+		detail += " — use " + n.use
+		if n.useTitle != "" {
+			detail += fmt.Sprintf(" (\"%s\")", n.useTitle)
+		}
+	}
+	var locs [][]int
+	locs = append(locs, n.rxID.rx.FindAllStringIndex(text, -1)...)
+	if n.rxTitle.rx != nil {
+		locs = append(locs, n.rxTitle.rx.FindAllStringIndex(text, -1)...)
+	}
+	for _, in := range n.imported {
+		locs = append(locs, in.rx.rx.FindAllStringIndex(text, -1)...)
+	}
+	var out []Finding
+	seen := map[int]bool{}
+	for _, loc := range locs {
+		line := 1 + strings.Count(text[:loc[0]], "\n")
+		if seen[line] || acknowledgedOnLine(lineAround(text, loc), n.id) {
+			continue
+		}
+		seen[line] = true
+		out = append(out, Finding{Rule: RuleRefToSuperseded, Entity: d.entity, File: d.rel, Detail: detail, Line: line})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Line < out[j].Line })
+	return out
 }
 
 // matchNeedle returns the ref-to-superseded detail for the first matching

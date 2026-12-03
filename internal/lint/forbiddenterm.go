@@ -76,14 +76,21 @@ func forbidFindings(d scannedDoc, text string, terms []glossaryTerm) []Finding {
 			if !w.rx.match(masked, folded) {
 				continue
 			}
-			loc := w.rx.rx.FindStringIndex(masked)
-			out = append(out, Finding{
-				Rule:   RuleForbiddenTerm,
-				Entity: d.entity,
-				File:   d.rel,
-				Line:   1 + strings.Count(masked[:loc[0]], "\n"),
-				Detail: fmt.Sprintf("uses %q — the project's term is %q (%s); replace it, or quote it as code", w.text, g.term, g.id),
-			})
+			seen := map[int]bool{}
+			for _, loc := range w.rx.rx.FindAllStringIndex(masked, -1) {
+				line := 1 + strings.Count(masked[:loc[0]], "\n")
+				if seen[line] { // the same word twice on a line is one finding
+					continue
+				}
+				seen[line] = true
+				out = append(out, Finding{
+					Rule:   RuleForbiddenTerm,
+					Entity: d.entity,
+					File:   d.rel,
+					Line:   line,
+					Detail: fmt.Sprintf("uses %q — the project's term is %q (%s); replace it, or quote it as code", w.text, g.term, g.id),
+				})
+			}
 		}
 	}
 	return out
