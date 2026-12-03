@@ -16,12 +16,15 @@ import (
 // the complete — this records it without touching state or documents.
 func newFeatureDeliverCmd(dir *string) *cobra.Command {
 	var commit, mr string
+	var replace bool
 	cmd := &cobra.Command{
 		Use:   "deliver <id>",
 		Short: "Record the delivery commit/MR links on a feature (post-hoc)",
 		Example: "  # after the MR merges, link the definitive commit to the feature\n" +
 			"  cerne feature deliver F-0042 --commit 1a2b3c4 --mr https://gitlab.com/org/repo/-/merge_requests/7\n" +
-			"  # bare SHA needs [delivery] commit_url = \"https://…/{sha}\" in .cernerc; a full URL always works",
+			"  # bare SHA needs [delivery] commit_url = \"https://…/{sha}\" in .cernerc; a full URL always works\n" +
+			"  # a second PR of the same delivery is added to the first; a PR recorded by mistake is corrected with --replace\n" +
+			"  cerne feature deliver F-0042 --mr https://github.com/org/repo/pull/8 --replace",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if commit == "" && mr == "" {
@@ -35,10 +38,14 @@ func newFeatureDeliverCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if line := app.DiscoverPR(ctx.cfg, ctx.projDir, args[0], &d); line != "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), line)
+			// --replace records exactly what the command carries: no PR is
+			// looked up for the commit.
+			if !replace {
+				if line := app.DiscoverPR(ctx.cfg, ctx.projDir, args[0], &d); line != "" {
+					fmt.Fprintln(cmd.ErrOrStderr(), line)
+				}
 			}
-			if err := app.SetFeatureDelivery(ctx.repoDir, ctx.projDir, args[0], d); err != nil {
+			if err := app.SetFeatureDelivery(ctx.repoDir, ctx.projDir, args[0], d, replace); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s delivery recorded", args[0])
@@ -60,5 +67,6 @@ func newFeatureDeliverCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&commit, "commit", "", "delivery commit: full URL, or bare SHA resolved via [delivery] commit_url")
 	cmd.Flags().StringVar(&mr, "mr", "", "delivery MR/PR: full URL, or #<n>/!<n> resolved via [delivery] pr_url")
+	cmd.Flags().BoolVar(&replace, "replace", false, "replace the recorded commits (with --commit) or PRs (with --mr) instead of adding to them; a kind not given stays as it is")
 	return verbs.MarkLifecycle(cmd)
 }

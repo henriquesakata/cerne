@@ -108,14 +108,15 @@ func DeliveryLine(f store.Feature, stamped bool) string {
 }
 
 // deliveryBlock renders the "## Entrega" section — document content, pt-BR like
-// the "## Custo" block. "" when there is nothing to show.
-func deliveryBlock(commitURL, prURL string) string {
+// the "## Custo" block — with every commit, then every PR (F-0554). "" when
+// there is nothing to show.
+func deliveryBlock(commits, prs []string) string {
 	var b strings.Builder
-	if commitURL != "" {
-		fmt.Fprintf(&b, "- Commit: [`%s`](%s)\n", commitLabel(commitURL), commitURL)
+	for _, u := range commits {
+		fmt.Fprintf(&b, "- Commit: [`%s`](%s)\n", commitLabel(u), u)
 	}
-	if prURL != "" {
-		fmt.Fprintf(&b, "- PR: [%s](%s)\n", prLabel(prURL), prURL)
+	for _, u := range prs {
+		fmt.Fprintf(&b, "- PR: [%s](%s)\n", prLabel(u), u)
 	}
 	if b.Len() == 0 {
 		return ""
@@ -126,8 +127,8 @@ func deliveryBlock(commitURL, prURL string) string {
 // StampDelivery writes the "## Entrega" block into result: replacing the real
 // existing block in place, else inserted before "## Custo" when there is one,
 // else appended at the end. With no link it returns result unchanged.
-func StampDelivery(result, commitURL, prURL string) string {
-	blk := deliveryBlock(commitURL, prURL)
+func StampDelivery(result string, commits, prs []string) string {
+	blk := deliveryBlock(commits, prs)
 	if blk == "" {
 		return result
 	}

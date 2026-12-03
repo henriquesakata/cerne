@@ -56,8 +56,9 @@ func TestCompleteWithoutDeliveryLeavesResult(t *testing.T) {
 	}
 }
 
-// F-0355 crit. 5: deliver on an implemented feature rewrites the block (one
-// block, the new link).
+// F-0355 crit. 5: deliver on an implemented feature rewrites the block in
+// place. F-0554 crit. 3: the block lists every PR and commit recorded, and a
+// --replace leaves only the one it carries.
 func TestDeliverRewritesEntregaOnImplemented(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment, "spec.md", "plan.md", "result.md")
@@ -65,12 +66,26 @@ func TestDeliverRewritesEntregaOnImplemented(t *testing.T) {
 	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", first); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
-	if err := SetFeatureDelivery(repoDir, projDir, "F-0001", Delivery{CommitURL: "https://github.com/o/r/commit/bbbbbbb", MRURL: "https://github.com/o/r/pull/8"}); err != nil {
+	if err := SetFeatureDelivery(repoDir, projDir, "F-0001", Delivery{CommitURL: "https://github.com/o/r/commit/bbbbbbb", MRURL: "https://github.com/o/r/pull/8"}, false); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	res := readResult(t, repoDir, "F-0001")
-	if strings.Count(res, "## Entrega") != 1 || !strings.Contains(res, "bbbbbbb") || !strings.Contains(res, "o/r#8") || strings.Contains(res, "aaaaaaa") || strings.Contains(res, "o/r#7") {
-		t.Fatalf("block not rewritten in place:\n%s", res)
+	want := "## Entrega\n\n" +
+		"- Commit: [`aaaaaaa`](https://github.com/o/r/commit/aaaaaaa)\n" +
+		"- Commit: [`bbbbbbb`](https://github.com/o/r/commit/bbbbbbb)\n" +
+		"- PR: [o/r#7](https://github.com/o/r/pull/7)\n" +
+		"- PR: [o/r#8](https://github.com/o/r/pull/8)\n"
+	if strings.Count(res, "## Entrega") != 1 || !strings.Contains(res, want) {
+		t.Fatalf("block lacks every delivery, in order:\n%s", res)
+	}
+
+	if err := SetFeatureDelivery(repoDir, projDir, "F-0001", Delivery{MRURL: "https://github.com/o/r/pull/9"}, true); err != nil {
+		t.Fatalf("deliver --replace: %v", err)
+	}
+	res = readResult(t, repoDir, "F-0001")
+	if strings.Count(res, "## Entrega") != 1 || strings.Contains(res, "o/r#7") || strings.Contains(res, "o/r#8") ||
+		!strings.Contains(res, "o/r#9") || !strings.Contains(res, "aaaaaaa") || !strings.Contains(res, "bbbbbbb") {
+		t.Fatalf("--replace --mr must leave only that PR and keep the commits:\n%s", res)
 	}
 }
 
@@ -81,7 +96,7 @@ func TestDeliverOnDoneWritesDataOnly(t *testing.T) {
 	seedFeatureInState(t, repoDir, "F-0001", domain.StateDone, "spec.md", "plan.md", "result.md")
 	before := readResult(t, repoDir, "F-0001")
 	d := Delivery{CommitURL: "https://github.com/o/r/commit/abc1234", MRURL: "https://github.com/o/r/pull/7"}
-	if err := SetFeatureDelivery(repoDir, projDir, "F-0001", d); err != nil {
+	if err := SetFeatureDelivery(repoDir, projDir, "F-0001", d, false); err != nil {
 		t.Fatalf("deliver on done: %v", err)
 	}
 	if after := readResult(t, repoDir, "F-0001"); after != before {

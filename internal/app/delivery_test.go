@@ -83,7 +83,7 @@ func TestSetFeatureDeliveryOnImplemented(t *testing.T) {
 		CommitURL: "https://gitlab.example/repo/-/commit/def5678",
 		MRURL:     "https://gitlab.example/repo/-/merge_requests/9",
 	}
-	if err := SetFeatureDelivery(repoDir, projDir, "F-0001", d); err != nil {
+	if err := SetFeatureDelivery(repoDir, projDir, "F-0001", d, false); err != nil {
 		t.Fatalf("SetFeatureDelivery: %v", err)
 	}
 	got, err := store.LoadFeature(repoDir, "F-0001")
@@ -116,12 +116,12 @@ func TestSetFeatureDeliveryOnTerminalFails(t *testing.T) {
 
 	d := Delivery{MRURL: "https://gitlab.example/repo/-/merge_requests/9"}
 	for _, id := range []string{"F-0001", "F-0002"} {
-		if err := SetFeatureDelivery(repoDir, projDir, id, d); !errors.Is(err, ErrDeliveryState) {
+		if err := SetFeatureDelivery(repoDir, projDir, id, d, false); !errors.Is(err, ErrDeliveryState) {
 			t.Fatalf("%s: want ErrDeliveryState, got %v", id, err)
 		}
 	}
 	seedFeatureInState(t, repoDir, "F-0003", domain.StateImplemented)
-	if err := SetFeatureDelivery(repoDir, projDir, "F-0003", Delivery{}); !errors.Is(err, ErrDeliveryInvalid) {
+	if err := SetFeatureDelivery(repoDir, projDir, "F-0003", Delivery{}, false); !errors.Is(err, ErrDeliveryInvalid) {
 		t.Fatalf("empty delivery: want ErrDeliveryInvalid, got %v", err)
 	}
 }

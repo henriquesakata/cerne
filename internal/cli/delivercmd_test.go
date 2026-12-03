@@ -126,6 +126,42 @@ func TestFeatureDeliverPostHoc(t *testing.T) {
 	}
 }
 
+// F-0554 crit. 1, 2, 7: a second deliver adds its PR to the first, a PR
+// recorded already is not repeated, and --replace swaps the PRs for the one it
+// carries, keeping the commits.
+func TestDeliverAccumulatesAndReplaceCorrects(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedDeliveryFeature(t, repoDir, "F-0001", domain.StateImplemented)
+	const pr = "https://github.com/o/r/pull/"
+	for _, args := range [][]string{
+		{"--mr", pr + "11", "--commit", "https://github.com/o/r/commit/aaaaaaa"},
+		{"--mr", pr + "13"},
+		{"--mr", pr + "11"},
+	} {
+		if out, err := execCerne(t, append([]string{"feature", "deliver", "F-0001", "--dir", projDir}, args...)...); err != nil {
+			t.Fatalf("deliver %v: %v\n%s", args, err, out)
+		}
+	}
+	f, err := store.LoadFeature(repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(f.DeliveryMRs(), " "); got != pr+"11 "+pr+"13" {
+		t.Fatalf("PRs = %s, want #11 then #13, no repeat", got)
+	}
+
+	if out, err := execCerne(t, "feature", "deliver", "F-0001", "--replace", "--mr", pr+"14", "--dir", projDir); err != nil {
+		t.Fatalf("deliver --replace: %v\n%s", err, out)
+	}
+	f, _ = store.LoadFeature(repoDir, "F-0001")
+	if got := strings.Join(f.DeliveryMRs(), " "); got != pr+"14" {
+		t.Fatalf("PRs after --replace = %s, want only #14", got)
+	}
+	if got := strings.Join(f.DeliveryCommits(), " "); got != "https://github.com/o/r/commit/aaaaaaa" {
+		t.Fatalf("commits after --replace --mr = %s, want them untouched", got)
+	}
+}
+
 // TestFeatureDeliverTerminalFails (crit. 8).
 func TestFeatureDeliverTerminalFails(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
