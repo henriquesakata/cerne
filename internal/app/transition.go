@@ -368,14 +368,10 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			}
 		}
 		// Delivery links (F-0179): captured in the same write as the complete,
-		// so entity, event and state land in one backend commit.
+		// so entity, event and state land in one backend commit; added to any
+		// recorded before (F-0554).
 		if d != nil {
-			if d.CommitURL != "" {
-				f.DeliveryCommitURL = d.CommitURL
-			}
-			if d.MRURL != "" {
-				f.DeliveryMRURL = d.MRURL
-			}
+			addDelivery(&f, *d, false)
 		}
 		// The delivery shows in the result too (F-0355), in the same commit.
 		if action == domain.ActionComplete {

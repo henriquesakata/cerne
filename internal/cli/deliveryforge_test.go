@@ -169,7 +169,8 @@ func TestCompleteNoForgeNoCalls(t *testing.T) {
 	}
 }
 
-// F-0355 crit. 5 (CLI): deliver --commit asks the forge too, and rewrites the block.
+// F-0355 crit. 5 (CLI): deliver --commit asks the forge too, and rewrites the
+// block. F-0554: the PR it finds is added to the one recorded, never over it.
 func TestDeliverFindsPR(t *testing.T) {
 	f := &cliFakeForge{url: "https://github.com/o/r/pull/12"}
 	projDir, repoDir := forgeProject(t, "github", f)
@@ -181,8 +182,9 @@ func TestDeliverFindsPR(t *testing.T) {
 		t.Fatalf("deliver: %v\n%s", err, out)
 	}
 	res := readBackendResult(t, repoDir, "F-0001")
-	if strings.Count(res, "## Entrega") != 1 || !strings.Contains(res, "def5678") || !strings.Contains(res, "o/r#12") || strings.Contains(res, "abc1234") {
-		t.Fatalf("block not rewritten:\n%s", res)
+	if strings.Count(res, "## Entrega") != 1 || !strings.Contains(res, "def5678") || !strings.Contains(res, "o/r#12") ||
+		!strings.Contains(res, "abc1234") || !strings.Contains(res, "o/r#1]") {
+		t.Fatalf("block not rewritten with every delivery:\n%s", res)
 	}
 }
 

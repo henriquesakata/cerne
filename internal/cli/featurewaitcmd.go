@@ -320,7 +320,7 @@ func mergeAwareLoad(ctx projCtx, id string, load func() (store.Feature, error), 
 	last := ""
 	return func() (store.Feature, error) {
 		f, err := load()
-		if err != nil || f.State != domain.StateImplemented || f.DeliveryMRURL == "" {
+		if err != nil || f.State != domain.StateImplemented || len(f.DeliveryMRs()) == 0 {
 			return f, err
 		}
 		checks, err := app.AcceptMerged(ctx.repoDir, ctx.projDir, ctx.cfg, []string{id})

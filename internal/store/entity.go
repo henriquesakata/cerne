@@ -47,8 +47,15 @@ type Feature struct {
 	// Delivery links (F-0179): the resolved URLs of the commit/MR that delivered
 	// this feature — output traceability, distinct from Reference's input
 	// provenance. Always stored as full URLs (a bare SHA is resolved at capture).
-	DeliveryCommitURL string `json:"delivery_commit_url,omitempty"`
-	DeliveryMRURL     string `json:"delivery_mr_url,omitempty"`
+	// A delivery in more than one PR keeps every link, in recording order
+	// (F-0554): the lists. The single fields carry the last item of each list,
+	// written by SaveFeature, so a binary that knows only them (the release on
+	// PATH, which hooks run) sees the latest delivery. Read through
+	// DeliveryCommits and DeliveryMRs, never the fields.
+	DeliveryCommitURL  string   `json:"delivery_commit_url,omitempty"`
+	DeliveryMRURL      string   `json:"delivery_mr_url,omitempty"`
+	DeliveryCommitURLs []string `json:"delivery_commit_urls,omitempty"`
+	DeliveryMRURLs     []string `json:"delivery_mr_urls,omitempty"`
 	// AcceptedVia (F-0488) is "merge" when the human's merge of the delivery PR
 	// was the acceptance, "auto" when complete reached done by [gates] accept =
 	// "auto" (F-0515); empty for an accept typed or dragged by hand.
@@ -80,6 +87,23 @@ type Feature struct {
 	Mirror    *MirrorRef `json:"mirror,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// DeliveryCommits is every delivery commit URL of f, in recording order; a
+// feature written before the lists reads its single field as one item.
+func (f Feature) DeliveryCommits() []string {
+	return deliveryList(f.DeliveryCommitURLs, f.DeliveryCommitURL)
+}
+
+// DeliveryMRs is every delivery PR/MR URL of f, in recording order; a feature
+// written before the lists reads its single field as one item.
+func (f Feature) DeliveryMRs() []string { return deliveryList(f.DeliveryMRURLs, f.DeliveryMRURL) }
+
+func deliveryList(list []string, single string) []string {
+	if len(list) == 0 && single != "" {
+		return []string{single}
+	}
+	return list
 }
 
 // MirrorRef links a card or an idea to one issue on a configured tracker
@@ -239,6 +263,14 @@ const (
 
 // SaveFeature writes the feature to entities/features/<ID>.json.
 func SaveFeature(backendDir string, f Feature) error {
+	// F-0554: the single fields carry the last delivery, for a binary that
+	// knows nothing else.
+	if n := len(f.DeliveryCommitURLs); n > 0 {
+		f.DeliveryCommitURL = f.DeliveryCommitURLs[n-1]
+	}
+	if n := len(f.DeliveryMRURLs); n > 0 {
+		f.DeliveryMRURL = f.DeliveryMRURLs[n-1]
+	}
 	return saveEntity(backendDir, featuresSubdir, f.ID, f)
 }
 

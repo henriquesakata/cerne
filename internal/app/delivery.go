@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -99,12 +100,13 @@ func isHTTPURL(s string) bool {
 }
 
 // SetFeatureDelivery is the post-hoc capture (F-0179): the definitive commit
-// SHA often only exists after the squash-merge, past the complete. It updates
-// the delivery fields on an in_development or implemented feature, appends a
+// SHA often only exists after the squash-merge, past the complete. It adds the
+// links to an in_development, implemented or done feature (replace swaps them,
+// addDelivery), appends a
 // feature.delivered event and commits through the normal snapshot path —
 // state and lifecycle documents untouched. Precedent for mutating implemented
 // metadata: feature retag.
-func SetFeatureDelivery(repoDir, projDir, id string, d Delivery) error {
+func SetFeatureDelivery(repoDir, projDir, id string, d Delivery, replace bool) error {
 	if d == (Delivery{}) {
 		return fmt.Errorf("%w: nothing to record — pass --commit and/or --mr", ErrDeliveryInvalid)
 	}
@@ -119,12 +121,7 @@ func SetFeatureDelivery(repoDir, projDir, id string, d Delivery) error {
 		if f.State != domain.StateInDevelopment && f.State != domain.StateImplemented && f.State != domain.StateDone {
 			return "", fmt.Errorf("%w: %s is %s", ErrDeliveryState, id, f.State)
 		}
-		if d.CommitURL != "" {
-			f.DeliveryCommitURL = d.CommitURL
-		}
-		if d.MRURL != "" {
-			f.DeliveryMRURL = d.MRURL
-		}
+		addDelivery(&f, d, replace)
 		f.UpdatedAt = time.Now().UTC()
 		// Only an implemented feature's result carries the block: a draft gets it
 		// at complete, and a done result is history, left untouched (F-0355).
@@ -143,6 +140,9 @@ func SetFeatureDelivery(repoDir, projDir, id string, d Delivery) error {
 		if d.MRURL != "" {
 			payload["mr_url"] = d.MRURL
 		}
+		if replace {
+			payload["replace"] = "true" // the earlier links of that kind were dropped (F-0554)
+		}
 		if err := store.AppendEvent(repoDir, domain.NewEvent(id, "feature.delivered", payload, EventActor())); err != nil {
 			return "", err
 		}
@@ -150,11 +150,45 @@ func SetFeatureDelivery(repoDir, projDir, id string, d Delivery) error {
 	})
 }
 
+// addDelivery records d on f (F-0554): a link f does not have yet goes after
+// the recorded ones, in recording order, and one it has is not repeated. With
+// replace, the list of each kind d carries becomes that link alone (the fix
+// for a link recorded by mistake); a kind d does not carry stays.
+func addDelivery(f *store.Feature, d Delivery, replace bool) {
+	f.DeliveryCommitURLs = withLink(f.DeliveryCommits(), d.CommitURL, replace)
+	f.DeliveryMRURLs = withLink(f.DeliveryMRs(), d.MRURL, replace)
+}
+
+func withLink(list []string, url string, replace bool) []string {
+	switch {
+	case url == "":
+		return list
+	case replace:
+		return []string{url}
+	case slices.Contains(list, url):
+		return list
+	}
+	return append(list, url)
+}
+
+// lastDelivery is the last PR and the last commit recorded on f, "" when none:
+// what a one-line reader (mirror, next, the branch warning) speaks of (F-0554).
+func lastDelivery(f store.Feature) (mr, commit string) {
+	if l := f.DeliveryMRs(); len(l) > 0 {
+		mr = l[len(l)-1]
+	}
+	if l := f.DeliveryCommits(); len(l) > 0 {
+		commit = l[len(l)-1]
+	}
+	return mr, commit
+}
+
 // stampDeliveryInResult writes f's "## Entrega" block into its result.md in the
 // backend clone (F-0355). A feature with no delivery link leaves the result
 // alone; the write joins the caller's critical section.
 func stampDeliveryInResult(repoDir string, f store.Feature) error {
-	if f.DeliveryCommitURL == "" && f.DeliveryMRURL == "" {
+	commits, prs := f.DeliveryCommits(), f.DeliveryMRs()
+	if len(commits) == 0 && len(prs) == 0 {
 		return nil
 	}
 	path := FeatureDocPath(repoDir, f.ID, "result.md")
@@ -165,7 +199,7 @@ func stampDeliveryInResult(repoDir string, f store.Feature) error {
 	if err != nil {
 		return err
 	}
-	body := StampDelivery(string(raw), f.DeliveryCommitURL, f.DeliveryMRURL)
+	body := StampDelivery(string(raw), commits, prs)
 	if body == string(raw) {
 		return nil
 	}

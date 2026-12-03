@@ -1684,3 +1684,37 @@ describe('FeaturePage — o motivo da retenção pelo risco (F-0521)', () => {
     expect(screen.getByText(reasons[0])).toBeInTheDocument()
   })
 })
+
+// F-0554 crit. 6: uma entrega em mais de um PR liga todos os PRs e commits na
+// página da feature; um card gravado antes das listas liga os campos únicos.
+describe('FeaturePage — entrega em mais de um PR (F-0554)', () => {
+  const c1 = 'https://github.com/o/r/commit/aaaaaaa'
+  const c2 = 'https://github.com/o/r/commit/bbbbbbb'
+  const p1 = 'https://github.com/o/r/pull/11'
+  const p2 = 'https://github.com/o/r/pull/13'
+  const delivered = (over: Partial<Feature>): FeatureDetail => {
+    const d = detail('implemented')
+    return { ...d, feature: { ...d.feature, ...over } }
+  }
+  const hrefs = () =>
+    Array.from(document.querySelectorAll('.feature-delivery a')).map((a) => a.getAttribute('href'))
+
+  it('dois PRs e dois commits viram quatro links', async () => {
+    payload = delivered({
+      delivery_commit_urls: [c1, c2],
+      delivery_mr_urls: [p1, p2],
+      delivery_commit_url: c2,
+      delivery_mr_url: p2,
+    })
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByText('Feature de teste')
+    expect(hrefs()).toEqual([c1, c2, p1, p2])
+  })
+
+  it('feature antiga, só com os campos únicos, vira dois links', async () => {
+    payload = delivered({ delivery_commit_url: c1, delivery_mr_url: p1 })
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByText('Feature de teste')
+    expect(hrefs()).toEqual([c1, p1])
+  })
+})

@@ -70,7 +70,7 @@ func ImplementedOwes(repoDir string, f store.Feature) (cmds []string, problem er
 // a commit or MR is already on the card. The complete's Next step and
 // ImplementedOwes share it (B-0070), so the two never ask different things.
 func DeliveryOwed(f store.Feature) string {
-	if f.DeliveryCommitURL != "" || f.DeliveryMRURL != "" {
+	if len(f.DeliveryMRs())+len(f.DeliveryCommits()) > 0 {
 		return ""
 	}
 	return "cerne feature deliver " + f.ID + " --mr <url>"
@@ -216,6 +216,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		}
 	case domain.StateImplemented:
 		cmds, problem := ImplementedOwes(repoDir, f)
+		mr, _ := lastDelivery(f)
 		switch {
 		case problem != nil:
 			s.Step = problem.Error()
@@ -224,11 +225,11 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		// Under the merge gate (F-0488) the human acts on the forge; recording
 		// the merge is the agent's. NextStep stays offline: --merged asks. A
 		// card the risk gate held (F-0516) waits the same way.
-		case gates.AcceptsOnMerge() && f.DeliveryMRURL == "":
+		case gates.AcceptsOnMerge() && mr == "":
 			s.Step = "link the delivery PR: under the " + gates.AcceptGate() + " gate its merge is the acceptance; for a delivery with no PR, a human runs 'cerne feature accept " + id + "'"
 			s.Command = "cerne feature deliver " + id + " --mr <url>"
 		case gates.AcceptsOnMerge():
-			s.Step = "the human's merge of " + f.DeliveryMRURL + " into the default branch is the acceptance; after it, record it"
+			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance; after it, record it"
 			s.Command = "cerne feature accept " + id + " --merged"
 		default:
 			return humanAct(gates.AcceptGate(), "accept", "cost and delivery are in")

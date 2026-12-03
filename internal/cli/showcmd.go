@@ -672,18 +672,18 @@ func (r showResult) renderText(w io.Writer) {
 		if r.approvalStale != nil && *r.approvalStale {
 			fmt.Fprintln(w, approvalStaleLine(e.ID))
 		}
-		if e.DeliveryCommitURL != "" {
-			fmt.Fprintf(w, "delivery commit: %s\n", e.DeliveryCommitURL)
+		for _, u := range e.DeliveryCommits() { // every one recorded (F-0554)
+			fmt.Fprintf(w, "delivery commit: %s\n", u)
 		}
-		if e.DeliveryMRURL != "" {
-			fmt.Fprintf(w, "delivery mr: %s\n", e.DeliveryMRURL)
+		for _, u := range e.DeliveryMRs() {
+			fmt.Fprintf(w, "delivery mr: %s\n", u)
 		}
 		if e.ApprovedVia == project.GateAuto { // F-0515: an agent under [gates] approve = "auto"
 			fmt.Fprintln(w, "approved: automatically (no human act)")
 		}
 		switch e.AcceptedVia {
 		case project.GateMerge: // F-0488: the human's merge was the acceptance
-			fmt.Fprintf(w, "accepted: on merge of %s\n", e.DeliveryMRURL)
+			fmt.Fprintf(w, "accepted: on merge of %s\n", strings.Join(e.DeliveryMRs(), ", "))
 		case project.GateAuto: // F-0515: complete under [gates] accept = "auto"
 			fmt.Fprintln(w, "accepted: automatically (no human act)")
 		case project.GateRisk: // F-0516: complete under [gates] accept = "risk"

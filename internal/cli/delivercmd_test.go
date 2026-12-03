@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,6 +127,42 @@ func TestFeatureDeliverPostHoc(t *testing.T) {
 	}
 }
 
+// F-0554 crit. 1, 2, 7: a second deliver adds its PR to the first, a PR
+// recorded already is not repeated, and --replace swaps the PRs for the one it
+// carries, keeping the commits.
+func TestDeliverAccumulatesAndReplaceCorrects(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedDeliveryFeature(t, repoDir, "F-0001", domain.StateImplemented)
+	const pr = "https://github.com/o/r/pull/"
+	for _, args := range [][]string{
+		{"--mr", pr + "11", "--commit", "https://github.com/o/r/commit/aaaaaaa"},
+		{"--mr", pr + "13"},
+		{"--mr", pr + "11"},
+	} {
+		if out, err := execCerne(t, append([]string{"feature", "deliver", "F-0001", "--dir", projDir}, args...)...); err != nil {
+			t.Fatalf("deliver %v: %v\n%s", args, err, out)
+		}
+	}
+	f, err := store.LoadFeature(repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(f.DeliveryMRs(), " "); got != pr+"11 "+pr+"13" {
+		t.Fatalf("PRs = %s, want #11 then #13, no repeat", got)
+	}
+
+	if out, err := execCerne(t, "feature", "deliver", "F-0001", "--replace", "--mr", pr+"14", "--dir", projDir); err != nil {
+		t.Fatalf("deliver --replace: %v\n%s", err, out)
+	}
+	f, _ = store.LoadFeature(repoDir, "F-0001")
+	if got := strings.Join(f.DeliveryMRs(), " "); got != pr+"14" {
+		t.Fatalf("PRs after --replace = %s, want only #14", got)
+	}
+	if got := strings.Join(f.DeliveryCommits(), " "); got != "https://github.com/o/r/commit/aaaaaaa" {
+		t.Fatalf("commits after --replace --mr = %s, want them untouched", got)
+	}
+}
+
 // TestFeatureDeliverTerminalFails (crit. 8).
 func TestFeatureDeliverTerminalFails(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
@@ -160,5 +197,54 @@ func TestShowRendersDelivery(t *testing.T) {
 	if !strings.Contains(out, "https://gitlab.example/repo/-/commit/abc1234") ||
 		!strings.Contains(out, "https://gitlab.example/repo/-/merge_requests/7") {
 		t.Fatalf("show output missing delivery links:\n%s", out)
+	}
+}
+
+// F-0554 crit. 5: show prints every delivery PR and commit, one line each, and
+// --json carries the lists with the single fields holding the last of each.
+func TestShowListsEveryDelivery(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	now := time.Now().UTC()
+	f := store.Feature{ID: "F-0001", Title: "Em dois PRs", State: domain.StateDone, AcceptedVia: "merge",
+		DeliveryCommitURLs: []string{"https://github.com/o/r/commit/aaaaaaa", "https://github.com/o/r/commit/bbbbbbb"},
+		DeliveryMRURLs:     []string{"https://github.com/o/r/pull/11", "https://github.com/o/r/pull/13"},
+		CreatedAt:          now, UpdatedAt: now}
+	if err := store.SaveFeature(repoDir, f); err != nil {
+		t.Fatalf("SaveFeature: %v", err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "seed"); err != nil {
+		t.Fatalf("CommitAndPush: %v", err)
+	}
+
+	out, err := execCerne(t, "show", "F-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("show: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"delivery commit: https://github.com/o/r/commit/aaaaaaa\ndelivery commit: https://github.com/o/r/commit/bbbbbbb\n",
+		"delivery mr: https://github.com/o/r/pull/11\ndelivery mr: https://github.com/o/r/pull/13\n",
+		"accepted: on merge of https://github.com/o/r/pull/11, https://github.com/o/r/pull/13\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("show lacks %q:\n%s", want, out)
+		}
+	}
+
+	out, err = execCerne(t, "show", "F-0001", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("show --json: %v\n%s", err, out)
+	}
+	var got struct {
+		Entity struct {
+			MR   string   `json:"delivery_mr_url"`
+			MRs  []string `json:"delivery_mr_urls"`
+			Cmts []string `json:"delivery_commit_urls"`
+		} `json:"entity"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	if len(got.Entity.MRs) != 2 || len(got.Entity.Cmts) != 2 || got.Entity.MR != "https://github.com/o/r/pull/13" {
+		t.Fatalf("--json entity = %+v, want both lists and the last PR in the single field", got.Entity)
 	}
 }

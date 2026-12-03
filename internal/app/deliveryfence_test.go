@@ -10,7 +10,7 @@ import (
 // the prose after the real heading is not eaten.
 func TestStampDeliveryCommonMarkFences(t *testing.T) {
 	res := "# R\n\n````md\n```\n## Entrega\n\n- Commit: [`x`](y)\n```\n## Custo\n````\n\ntexto depois\n\n## Entrega\n\n- Commit: [`old`](o)\n\n## Notas\n\nprosa final\n"
-	got := StampDelivery(res, stampCommit, stampPR)
+	got := StampDelivery(res, []string{stampCommit}, []string{stampPR})
 	if !strings.HasPrefix(got, "# R\n\n````md\n```\n## Entrega\n\n- Commit: [`x`](y)\n```\n## Custo\n````\n\ntexto depois\n\n") {
 		t.Fatalf("the fenced example was touched:\n%s", got)
 	}
@@ -19,7 +19,7 @@ func TestStampDeliveryCommonMarkFences(t *testing.T) {
 	}
 	// A tilde fence is not closed by backticks, and a closer cannot carry an info string.
 	res = "# R\n\n~~~\n```\n## Entrega\n~~~ not a closer\n## Entrega\n~~~\n\nfim\n"
-	if got := StampDelivery(res, stampCommit, ""); !strings.HasPrefix(got, res[:len(res)-len("\nfim\n")]) || !strings.Contains(got, "fim") {
+	if got := StampDelivery(res, []string{stampCommit}, nil); !strings.HasPrefix(got, res[:len(res)-len("\nfim\n")]) || !strings.Contains(got, "fim") {
 		t.Fatalf("tilde fence mishandled:\n%s", got)
 	}
 }

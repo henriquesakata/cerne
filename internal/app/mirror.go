@@ -151,7 +151,7 @@ func mirrorItem(repoDir string, f store.Feature, link store.MirrorRef, cfg proje
 // no answer within ctx) it holds: closing before the merge is the defect it
 // guards. Only a done card with a delivery costs a forge call.
 func holdOpen(ctx context.Context, projDir string, f store.Feature, cfg project.MirrorConfig) bool {
-	if cfg.CloseOn != "merge" || f.State != domain.StateDone || f.DeliveryMRURL == "" && f.DeliveryCommitURL == "" {
+	if cfg.CloseOn != "merge" || f.State != domain.StateDone || len(f.DeliveryMRs())+len(f.DeliveryCommits()) == 0 {
 		return false
 	}
 	pc, _, err := project.LoadConfig(projDir)
