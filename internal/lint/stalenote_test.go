@@ -1,6 +1,8 @@
 package lint
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +56,7 @@ func TestStaleNoteFindings(t *testing.T) {
 		}
 	}
 
-	got := staleNoteFindings(features, decisions, notes)
+	got := staleNoteFindings(dir, features, decisions, notes, nil)
 
 	// Exactly N-0001 (feature implemented) and N-0005 (decision superseded).
 	want := map[string]bool{"N-0001": true, "N-0005": true}
@@ -82,5 +84,50 @@ func TestStaleNoteFindings(t *testing.T) {
 		if f.Entity == "N-0005" && !strings.Contains(f.Detail, "D-0002 superseded") {
 			t.Errorf("N-0005 detail should name 'D-0002 superseded': %q", f.Detail)
 		}
+	}
+}
+
+// TestStaleNoteSparesLearningNotes pins F-0552: a note recording a learning of a
+// concluded feature is not stale; everything else keeps its finding.
+func TestStaleNoteSparesLearningNotes(t *testing.T) {
+	dir := t.TempDir()
+	done := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+	before, after := done.Add(-time.Hour), done.Add(time.Hour)
+	features := []store.Feature{
+		{ID: "F-0001", Title: "Concluída", State: domain.StateImplemented},
+		{ID: "F-0002", Title: "Rejeitada", State: domain.StateRejected},
+	}
+	var events []domain.Event
+	for _, f := range features {
+		ev := domain.NewEvent(f.ID, "feature.completed", nil, "t")
+		ev.At = done
+		events = append(events, ev)
+	}
+	result := "## Resultado\n\nx\n\n## Aprendizados e desvios\n\n- N-0002 explica\n"
+	p := filepath.Join(dir, "content", "features", "F-0001", "result.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(result), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mk := func(id string, created time.Time, informs ...string) store.Note {
+		return store.Note{ID: id, State: domain.NoteActive, Informs: informs, CreatedAt: created}
+	}
+	notes := []store.Note{
+		mk("N-0001", after, "F-0001"),           // F-0552 crit. 1: created after the completion
+		mk("N-0002", before, "F-0001"),          // F-0552 crit. 2: cited in the learnings
+		mk("N-0003", before, "F-0001"),          // F-0552 crit. 4: old and not cited
+		mk("N-0004", after, "F-0001", "F-0002"), // F-0552 crit. 5: one target is rejected
+	}
+	got := map[string]bool{}
+	for _, f := range staleNoteFindings(dir, features, nil, notes, events) {
+		got[f.Entity] = true
+	}
+	if got["N-0001"] || got["N-0002"] {
+		t.Errorf("learning notes flagged: %v", got)
+	}
+	if !got["N-0003"] || !got["N-0004"] {
+		t.Errorf("stale notes spared: %v", got)
 	}
 }

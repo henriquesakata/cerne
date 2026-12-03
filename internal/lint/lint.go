@@ -447,8 +447,6 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 	}
 	findings = append(findings, stale...)
 
-	findings = append(findings, staleNoteFindings(features, decisions, notes)...)
-
 	staleDecisions, err := staleDecisionFindings(repoDir, features, decisions, notes, runbooks, staleDecisionDays, time.Now())
 	if err != nil {
 		return nil, err
@@ -493,6 +491,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 	if err != nil {
 		return nil, err
 	}
+	findings = append(findings, staleNoteFindings(repoDir, features, decisions, notes, events)...)
 	findings = append(findings, specChangedFindings(repoDir, features)...)
 	findings = append(findings, planOlderThanSpecFindings(repoDir, features, events)...)
 	findings = append(findings, resultEvidenceFindings(repoDir, features, events)...)
@@ -1927,7 +1926,7 @@ func stalePendingFindings(pendings []store.Pending, now time.Time) []Finding {
 // A note with any live target, or no --informs at all (freeform knowledge with no
 // binding), is presumed durable and left alone; a superseded note is history; a
 // note reviewed as durable (`cerne note keep`, the Durable flag) is silenced.
-func staleNoteFindings(features []store.Feature, decisions []store.Decision, notes []store.Note) []Finding {
+func staleNoteFindings(repoDir string, features []store.Feature, decisions []store.Decision, notes []store.Note, events []domain.Event) []Finding {
 	featureState := make(map[string]domain.FeatureState, len(features))
 	for _, f := range features {
 		featureState[f.ID] = f.State
@@ -1948,6 +1947,23 @@ func staleNoteFindings(features []store.Feature, decisions []store.Decision, not
 		return false, "", false
 	}
 
+	completedAt := map[string]time.Time{} // latest feature.completed per feature
+	for _, ev := range events {
+		if ev.Type == "feature.completed" && ev.At.After(completedAt[ev.EntityID]) {
+			completedAt[ev.EntityID] = ev.At
+		}
+	}
+	results := map[string]string{}
+	resultOf := func(id string) string {
+		r, ok := results[id]
+		if !ok {
+			b, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
+			r = string(b)
+			results[id] = r
+		}
+		return r
+	}
+
 	var findings []Finding
 	for _, nt := range notes {
 		if nt.State != domain.NoteActive || nt.Durable || len(nt.Informs) == 0 {
@@ -1963,7 +1979,7 @@ func staleNoteFindings(features []store.Feature, decisions []store.Decision, not
 			}
 			terminals = append(terminals, target+" "+state)
 		}
-		if !allTerminal {
+		if !allTerminal || learningOfConcluded(nt, featureState, completedAt, resultOf) {
 			continue
 		}
 		findings = append(findings, Finding{
