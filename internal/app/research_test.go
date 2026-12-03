@@ -1,0 +1,318 @@
+package app
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+const researchBodyPT = "## Método\n\nBusquei \"spec-driven development\" em cinco fontes.\n\n## Achados\n\nA deriva da spec é a dor principal.\n\n## Lacunas\n\nNenhuma.\n"
+const researchBodyEN = "## Method\n\nSearched five sources.\n\n## Findings\n\nSpec drift hurts most.\n\n## Gaps\n\nNone.\n"
+
+func researchIn(title, body string) ResearchInput {
+	return ResearchInput{Title: title, Body: body}
+}
+
+// F-0548 crit. 1: one commit holds the entity, the document and the event.
+func TestCreateResearchWritesEntityDocAndEvent(t *testing.T) {
+	repoDir, projDir, origin := newFeatureBackend(t)
+	before := originCommits(t, origin)
+	r, _, err := CreateResearch(repoDir, projDir, researchIn("  O que dói no SDD?  ", researchBodyPT))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ID != "Q-0001" || r.Title != "O que dói no SDD?" || r.CreatedAt.IsZero() || r.CreatedBy == "" {
+		t.Fatalf("research = %+v", r)
+	}
+	got, err := store.LoadResearch(repoDir, r.ID)
+	if err != nil || got.Title != r.Title {
+		t.Fatalf("LoadResearch = %+v, %v", got, err)
+	}
+	doc, err := os.ReadFile(filepath.Join(repoDir, "content", "research", "Q-0001.md"))
+	if err != nil || !strings.Contains(string(doc), "cerne_id: Q-0001") || !strings.Contains(string(doc), "## Lacunas") {
+		t.Fatalf("doc = %q, %v", doc, err)
+	}
+	if p := createdPayload(t, repoDir, r.ID, "research.created"); p["title"] != r.Title {
+		t.Fatalf("research.created payload = %v", p)
+	}
+	if n := originCommits(t, origin) - before; n != 1 {
+		t.Fatalf("commits pushed = %d, want 1", n)
+	}
+}
+
+// F-0548 crit. 2: an empty, template-only or incomplete body is refused with
+// nothing written and no id spent; the error shows the three sections.
+func TestCreateResearchRefusesBadBody(t *testing.T) {
+	for name, tc := range map[string]struct {
+		lang, body string
+		want       []string
+	}{
+		"empty-pt":      {"", "", []string{"## Método", "## Achados", "## Lacunas"}},
+		"template-pt":   {"", "## Método\n\n## Achados\n\n## Lacunas\n", []string{"## Método"}},
+		"missing-pt":    {"", "## Método\n\nx\n\n## Achados\n\ny\n", []string{"## Lacunas"}},
+		"empty-en":      {"en", "  \n", []string{"## Method", "## Findings", "## Gaps"}},
+		"missing-en":    {"en", "## Method\n\nx\n\n## Gaps\n\ny\n", []string{"## Findings"}},
+		"template-en":   {"en", "<!-- fill -->\n## Method\n## Findings\n## Gaps\n", []string{"## Gaps"}},
+		// Only the headings of the backend's language count, and each section
+		// needs a line of text under it.
+		"wrong-lang-en": {"en", researchBodyPT, []string{"## Method", "## Findings", "## Gaps"}},
+		"wrong-lang-pt": {"", researchBodyEN, []string{"## Método", "## Achados", "## Lacunas"}},
+		"empty-gaps-pt": {"", "## Método\n\nx\n\n## Achados\n\ny\n\n## Lacunas\n\n", []string{"## Lacunas"}},
+		"comment-only":  {"en", "## Method\n\nx\n\n## Findings\n\n<!-- fill -->\n\n## Gaps\n\nnone\n", []string{"## Findings"}},
+		"none-is-text":  {"en", "## Method\nx\n## Findings\ny\n## Gaps\nnone\n", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repoDir, projDir, origin := newFeatureBackend(t)
+			if tc.lang != "" {
+				if err := store.SaveProject(repoDir, store.Project{Name: "Demo", DocsLanguage: tc.lang}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := originCommits(t, origin)
+			_, _, err := CreateResearch(repoDir, projDir, researchIn("Why?", tc.body))
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrResearchBody) {
+				t.Fatalf("err = %v, want ErrResearchBody", err)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("error lacks %q: %v", w, err)
+				}
+			}
+			if originCommits(t, origin) != before {
+				t.Error("a refused research committed")
+			}
+			if id, _ := store.NextID(repoDir, "Q"); id != "Q-0001" {
+				t.Errorf("NextID = %s, a refusal spent an id", id)
+			}
+		})
+	}
+}
+
+func TestCreateResearchRefusesEmptyTitle(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	if _, _, err := CreateResearch(repoDir, projDir, researchIn("  ", researchBodyPT)); err == nil {
+		t.Fatal("empty question accepted")
+	}
+}
+
+func mkRef(t *testing.T, repoDir, projDir, url string) store.Reference {
+	t.Helper()
+	r, err := CreateExternalReference(repoDir, projDir, "Fonte "+url, url, "c", nil, nil, nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// F-0548 crit. 3: sources are linked in the same commit; a missing or retired
+// source refuses the whole creation.
+func TestCreateResearchSources(t *testing.T) {
+	repoDir, projDir, origin := newFeatureBackend(t)
+	a, b := mkRef(t, repoDir, projDir, "http://a"), mkRef(t, repoDir, projDir, "http://b")
+	before := originCommits(t, origin)
+	in := researchIn("Q?", researchBodyPT)
+	in.Sources = []string{a.ID, b.ID, strings.ToLower(a.ID)}
+	r, _, err := CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := originCommits(t, origin) - before; n != 1 {
+		t.Fatalf("commits = %d, want 1", n)
+	}
+	for _, id := range []string{a.ID, b.ID} {
+		got, _ := store.LoadReference(repoDir, id)
+		if !slices.Equal(got.Informs, []string{r.ID}) {
+			t.Errorf("%s informs = %v", id, got.Informs)
+		}
+		if p := createdPayload(t, repoDir, id, "reference.linked"); p["informs"] != r.ID {
+			t.Errorf("%s reference.linked payload = %v", id, p)
+		}
+	}
+	if srcs, _ := ReferencesInforming(repoDir, r.ID); len(srcs) != 2 {
+		t.Errorf("ReferencesInforming = %d, want 2", len(srcs))
+	}
+
+	if _, err := RetireReference(repoDir, projDir, b.ID, "old"); err != nil {
+		t.Fatal(err)
+	}
+	for name, srcs := range map[string][]string{"missing": {a.ID, "R-9999"}, "retired": {a.ID, b.ID}, "not-a-ref": {"F-0001"}} {
+		before := originCommits(t, origin)
+		in := researchIn("Another?", researchBodyPT)
+		in.Sources = srcs
+		if _, _, err := CreateResearch(repoDir, projDir, in); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if originCommits(t, origin) != before {
+			t.Errorf("%s: committed", name)
+		}
+		if id, _ := store.NextID(repoDir, "Q"); id != "Q-0002" {
+			t.Errorf("%s: NextID = %s, an id was spent", name, id)
+		}
+	}
+}
+
+// F-0548 crit. 4: --follows records the link on the new research and leaves
+// the earlier one byte for byte; a missing target or a bad relation refuses.
+func TestCreateResearchFollows(t *testing.T) {
+	repoDir, projDir, origin := newFeatureBackend(t)
+	first, _, err := CreateResearch(repoDir, projDir, researchIn("Primeira?", researchBodyPT))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entity := filepath.Join(repoDir, "entities", "research", first.ID+".json")
+	doc := ResearchDocPath(repoDir, first.ID)
+	e0, _ := os.ReadFile(entity)
+	d0, _ := os.ReadFile(doc)
+
+	follows, err := ParseResearchFollows([]string{"q-0001:contradicts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := researchIn("Segunda?", researchBodyPT)
+	in.Follows = follows
+	second, _, err := CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.LoadResearch(repoDir, second.ID)
+	if len(got.Follows) != 1 || got.Follows[0] != (store.ResearchLink{ID: "Q-0001", Relation: "contradicts"}) {
+		t.Fatalf("follows = %+v", got.Follows)
+	}
+	e1, _ := os.ReadFile(entity)
+	d1, _ := os.ReadFile(doc)
+	if string(e0) != string(e1) || string(d0) != string(d1) {
+		t.Error("the earlier research changed")
+	}
+
+	for _, bad := range []string{"Q-0001", "Q-0001:agrees", ":confirms", "F-0001:confirms", "Q-0001:confirms:x"} {
+		if _, err := ParseResearchFollows([]string{bad}); !errors.Is(err, ErrResearchFollow) {
+			t.Errorf("ParseResearchFollows(%q) = %v, want ErrResearchFollow", bad, err)
+		}
+	}
+	before := originCommits(t, origin)
+	in = researchIn("Terceira?", researchBodyPT)
+	in.Follows = []store.ResearchLink{{ID: "Q-0099", Relation: "confirms"}}
+	if _, _, err := CreateResearch(repoDir, projDir, in); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing target err = %v, want ErrNotFound", err)
+	}
+	if originCommits(t, origin) != before {
+		t.Error("a refused follow committed")
+	}
+	if id, _ := store.NextID(repoDir, "Q"); id != "Q-0003" {
+		t.Errorf("NextID = %s, an id was spent", id)
+	}
+}
+
+// F-0548 crit. 5: informs takes the note's targets (not Q-), tags follow the
+// note's rules.
+func TestCreateResearchInformsAndTags(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	f, _ := CreateFeature(repoDir, projDir, "Uma feature", "", "", nil, nil)
+	in := researchIn("Q?", researchBodyPT)
+	in.Informs = []string{f.ID, "f-0001"}
+	in.Facets = []string{"process"}
+	in.Components = []string{"Research"}
+	r, _, err := CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.Informs, []string{f.ID}) || !slices.Equal(r.Facets, []string{"process"}) || !slices.Equal(r.Components, []string{"research"}) {
+		t.Fatalf("research = %+v", r)
+	}
+	for _, tc := range []struct {
+		name string
+		mod  func(*ResearchInput)
+	}{
+		{"missing feature", func(i *ResearchInput) { i.Informs = []string{"F-0999"} }},
+		{"research target", func(i *ResearchInput) { i.Informs = []string{r.ID} }},
+		{"unknown prefix", func(i *ResearchInput) { i.Informs = []string{"ZZ-0001"} }},
+		{"unknown facet", func(i *ResearchInput) { i.Facets = []string{"nope"} }},
+	} {
+		in := researchIn("Outra?", researchBodyPT)
+		tc.mod(&in)
+		if _, _, err := CreateResearch(repoDir, projDir, in); err == nil {
+			t.Errorf("%s: accepted", tc.name)
+		}
+		if id, _ := store.NextID(repoDir, "Q"); id != "Q-0002" {
+			t.Errorf("%s: NextID = %s, an id was spent", tc.name, id)
+		}
+	}
+}
+
+// F-0548 crit. 3, 4: a malformed id never reaches a store path, whichever door
+// it comes through (--follows, --sources, a reference's informs).
+func TestResearchRefusesMalformedIDs(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	for _, bad := range []string{"Q-../x:confirms", "Q-0001/../../x:confirms", "Q-:confirms"} {
+		if _, err := ParseResearchFollows([]string{bad}); !errors.Is(err, ErrResearchFollow) {
+			t.Errorf("ParseResearchFollows(%q) = %v", bad, err)
+		}
+	}
+	in := researchIn("Q?", researchBodyPT)
+	in.Sources = []string{"R-../x"}
+	if _, _, err := CreateResearch(repoDir, projDir, in); err == nil || errors.Is(err, store.ErrNotFound) {
+		t.Errorf("--sources R-../x: %v, want a malformed-id refusal", err)
+	}
+	if _, err := CreateExternalReference(repoDir, projDir, "F", "http://a", "c", []string{"Q-../x"}, nil, nil, false, false); err == nil || errors.Is(err, store.ErrNotFound) {
+		t.Errorf("informs Q-../x: %v, want a malformed-id refusal", err)
+	}
+	if id, _ := store.NextID(repoDir, "Q"); id != "Q-0001" {
+		t.Errorf("NextID = %s", id)
+	}
+}
+
+// A component first used by a research is part of the vocabulary (F-0548).
+func TestComponentUsageCountsResearch(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	in := researchIn("Q?", researchBodyPT)
+	in.Components = []string{"sdd"}
+	if _, _, err := CreateResearch(repoDir, projDir, in); err != nil {
+		t.Fatal(err)
+	}
+	use, err := ComponentUsage(repoDir)
+	if err != nil || use["sdd"]["research"] != 1 {
+		t.Fatalf("usage = %v, %v", use, err)
+	}
+}
+
+// F-0548 crit. 8: a similar earlier question is reported, never refused; a
+// research that follows it is not warned about it.
+func TestCreateResearchWarnsOnSimilarQuestion(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	first, _, err := CreateResearch(repoDir, projDir, researchIn("Quais as dores de quem usa spec-driven development?", researchBodyPT))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := CreateResearch(repoDir, projDir, researchIn("Redis cluster failover timing", researchBodyPT)); err != nil {
+		t.Fatal(err)
+	}
+	second, similar, err := CreateResearch(repoDir, projDir, researchIn("Quais são as dores de quem usa spec-driven development", researchBodyPT))
+	if err != nil || second.ID != "Q-0003" {
+		t.Fatalf("a similar question must still record: %+v, %v", second, err)
+	}
+	if len(similar) != 1 || similar[0].ID != first.ID || similar[0].Title != first.Title {
+		t.Fatalf("similar = %+v, want only %s", similar, first.ID)
+	}
+	in := researchIn("Quais as dores de quem usa spec-driven development hoje?", researchBodyPT)
+	in.Follows = []store.ResearchLink{{ID: first.ID, Relation: "complements"}}
+	_, similar, err = CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range similar {
+		if m.ID == first.ID {
+			t.Errorf("warned about %s, which the new research follows", first.ID)
+		}
+	}
+}

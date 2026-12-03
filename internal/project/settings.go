@@ -333,6 +333,11 @@ var settingsRegistry = []Setting{
 		Description: "On shows the agent up to 3 active notes or runbooks whose titles match the words of the user's prompt, once per session, through the prompt hook. Off stops showing them.",
 	},
 	{
+		ID: "hooks.research_reminder", Group: "integrations", Title: "Research reminder", Type: "bool", Default: true,
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. Off drops only that reminder; the rest of the stop check stays.",
+	},
+	{
 		ID: "hooks.auto_refresh", Group: "integrations", Title: "Refresh hooks and guide", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "On renews an agent's hooks and authoring guide by themselves, at the session start and in cerne next, when every managed file is one a past cerne release wrote and none was edited; the change applies from the next session. Off leaves them alone and only warns that they are out of date (cerne update renews them).",
@@ -464,6 +469,17 @@ func UpdateCheck(projDir string) bool {
 func NotesOnEdit(projDir string) bool {
 	for _, s := range ResolveSettings(projDir).Settings {
 		if s.ID == "hooks.notes_on_edit" {
+			return s.Value != false
+		}
+	}
+	return true
+}
+
+// ResearchReminder is hooks.research_reminder for the project at (or above)
+// projDir (F-0548): false only when it resolves to false.
+func ResearchReminder(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "hooks.research_reminder" {
 			return s.Value != false
 		}
 	}

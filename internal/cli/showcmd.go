@@ -54,6 +54,15 @@ type ideaShow struct {
 	InformedBy []store.Reference `json:"-"`
 }
 
+// researchShow is how show presents a research (F-0548): the stored entity
+// plus what is computed from the rest of the backend — its sources (the
+// references that inform it) and the later research that follows it.
+type researchShow struct {
+	store.Research
+	Sources    []store.Reference    `json:"sources,omitempty"`
+	FollowedBy []store.ResearchLink `json:"followed_by,omitempty"`
+}
+
 type showResult struct {
 	kind    string
 	entity  any
@@ -114,8 +123,8 @@ func newShowCmd() *cobra.Command {
 	var rev int
 	cmd := &cobra.Command{
 		Use:   "show <cerne_id>",
-		Short: "Show any entity (feature, decision, reference, note, runbook, historical, pending, idea, work, handoff) by id",
-		Long: "Resolves a cerne_id by its prefix (F-/E-/T-/B-/D-/R-/N-/RB-/H-/C-/P-/I-/W-/HO-) and prints the metadata plus the entity's " +
+		Short: "Show any entity (feature, decision, reference, note, runbook, historical, pending, idea, research, work, handoff) by id",
+		Long: "Resolves a cerne_id by its prefix (F-/E-/T-/B-/D-/R-/N-/RB-/H-/C-/P-/I-/Q-/W-/HO-) and prints the metadata plus the entity's " +
 			"markdown body, read straight from the backend (store) — works for any entity, including " +
 			"already-implemented features that are not materialized in '.docs/'. A feature prints the document " +
 			"of its stage (spec; plan in development; result once implemented) and names the others: --doc " +
@@ -485,6 +494,8 @@ func kindForID(id string) (string, bool) {
 		return "pending", true
 	case "I":
 		return "idea", true
+	case "Q":
+		return "research", true
 	case "W":
 		return "work", true
 	case "HO":
@@ -574,6 +585,28 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 			content = []showDoc{{"", strings.TrimRight(body, "\n")}}
 		}
 		return showResult{kind, h, content, nil, nil, nil}, nil
+	case "research":
+		q, err := store.LoadResearch(repoDir, id)
+		if err != nil {
+			return showResult{}, fmt.Errorf("research %s: %w", id, err)
+		}
+		sources, err := app.ReferencesInforming(repoDir, id)
+		if err != nil {
+			return showResult{}, err
+		}
+		all, err := store.LoadAllResearch(repoDir)
+		if err != nil {
+			return showResult{}, err
+		}
+		qs := researchShow{Research: q, Sources: sources}
+		for _, o := range all {
+			for _, l := range o.Follows {
+				if l.ID == id {
+					qs.FollowedBy = append(qs.FollowedBy, store.ResearchLink{ID: o.ID, Relation: l.Relation})
+				}
+			}
+		}
+		return showResult{kind, qs, singleContent(repoDir, "research", id), nil, nil, nil}, nil
 	case "idea":
 		if _, err := app.CanonicalIdeaID(id); err != nil {
 			return showResult{}, err
@@ -770,6 +803,38 @@ func (r showResult) renderText(w io.Writer) {
 		if e.State == domain.HandoffPending {
 			fmt.Fprintf(w, "take it: cerne handoff take %s\n", e.ID)
 		}
+	case researchShow:
+		fmt.Fprintf(w, "%s  %s  %s  %s\n", e.ID, r.kind, e.CreatedAt.Format(time.DateOnly), e.Title)
+		fmt.Fprintf(w, "by: %s\n", e.CreatedBy)
+		if len(e.Facets) > 0 {
+			fmt.Fprintf(w, "facets: %s\n", strings.Join(e.Facets, ", "))
+		}
+		if len(e.Components) > 0 {
+			fmt.Fprintf(w, "components: %s\n", strings.Join(e.Components, ", "))
+		}
+		if len(e.Informs) > 0 {
+			fmt.Fprintf(w, "informs: %s\n", strings.Join(e.Informs, ", "))
+		}
+		for _, l := range e.Follows {
+			fmt.Fprintf(w, "follows: %s (%s)\n", l.ID, l.Relation)
+		}
+		for _, l := range e.FollowedBy {
+			fmt.Fprintf(w, "followed by: %s (%s)\n", l.ID, l.Relation)
+		}
+		for _, d := range r.content {
+			fmt.Fprintf(w, "\n%s\n", d.body)
+		}
+		if len(e.Sources) > 0 {
+			fmt.Fprint(w, "\n## sources\n")
+			for _, src := range e.Sources {
+				line := strings.TrimSpace(fmt.Sprintf("%s  %s  %s", src.ID, src.Title, src.URL))
+				if src.State != domain.ReferenceCurrent {
+					line += " (retired)"
+				}
+				fmt.Fprintln(w, line)
+			}
+		}
+		return
 	case ideaShow:
 		r.entity = e.Idea
 		r.renderText(w)

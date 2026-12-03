@@ -49,7 +49,7 @@ func CreateExternalReference(repoDir, projDir, title, url, content string, infor
 	// (F-0122): concurrent creations serialize instead of minting the same id.
 	var r store.Reference
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		cleaned, err := validateInforms(repoDir, informs)
+		cleaned, err := validateReferenceInforms(repoDir, informs)
 		if err != nil {
 			return "", err
 		}
@@ -219,6 +219,40 @@ func validateInforms(repoDir string, informs []string) ([]string, error) {
 	return out, nil
 }
 
+// validateReferenceInforms is validateInforms for a reference, which may also
+// point at an existing research (Q-): only a source informs a research, so no
+// other kind accepts one (F-0548).
+func validateReferenceInforms(repoDir string, informs []string) ([]string, error) {
+	var out []string
+	for _, raw := range informs {
+		id := domain.CanonicalID(raw)
+		if strings.HasPrefix(id, "Q-") {
+			if !entityIDRe.MatchString(id) {
+				return nil, fmt.Errorf("--informs: %q is not a research id (Q-NNNN)", id)
+			}
+			if _, err := store.LoadResearch(repoDir, id); errors.Is(err, store.ErrNotFound) {
+				return nil, fmt.Errorf("--informs: research %s not found in backend: %w", id, store.ErrNotFound)
+			} else if err != nil {
+				return nil, err
+			}
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+			continue
+		}
+		one, err := validateInforms(repoDir, []string{raw})
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range one {
+			if !slices.Contains(out, o) {
+				out = append(out, o)
+			}
+		}
+	}
+	return out, nil
+}
+
 // writeReferenceDoc writes content/references/<id>.md with the pasted source
 // text (cerne_id stamped). Empty content yields a minimal title stub.
 func writeReferenceDoc(repoDir, id, title, content string) error {
@@ -320,7 +354,7 @@ func LinkReference(repoDir, projDir, id string, add, remove []string) (store.Ref
 		if r.State != domain.ReferenceCurrent {
 			return "", fmt.Errorf("reference %s is not current (it is %s) — link only applies to a current reference", id, r.State)
 		}
-		cleaned, err := validateInforms(repoDir, add)
+		cleaned, err := validateReferenceInforms(repoDir, add)
 		if err != nil {
 			return "", err
 		}

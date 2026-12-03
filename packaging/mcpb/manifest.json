@@ -45,7 +45,8 @@
     { "name": "note_new", "description": "Record durable project knowledge as an active note; returns its id. A similar live note is refused." },
     { "name": "note_supersede", "description": "Correct a note with new content and its one-line gist, replace it with another note, or retire it; the old one stays as history." },
     { "name": "reference_new", "description": "Register an external source with its URL and what it says that matters here, or with fetch let cerne download the page or README; returns its id." },
-    { "name": "runbook_new", "description": "Create an active runbook (an operational procedure) from its body; returns its id." }
+    { "name": "runbook_new", "description": "Create an active runbook (an operational procedure) from its body; returns its id." },
+    { "name": "research_new", "description": "Record a research: the question, method, findings and gaps, with the references that are its sources and the earlier research it follows; returns its id." }
   ],
   "user_config": {
     "project_dir": {

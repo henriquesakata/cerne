@@ -12,8 +12,10 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // End-of-turn closeout plumbing (F-0171). Stop hook: when the session still
@@ -105,6 +107,9 @@ func runHookStopCheck(cmd *cobra.Command) {
 	if msg, mark := app.ChannelStopReminder(cacheDir, repoDir, in.SessionID, time.Now().UTC()); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0325
 	}
+	if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
+		parts, marks = append(parts, msg), append(marks, mark) // F-0548
+	}
 	if len(parts) == 0 {
 		return
 	}
@@ -126,6 +131,44 @@ func runHookStopCheck(cmd *cobra.Command) {
 	// Marked only once delivered: an undelivered reminder must not count.
 	for _, mark := range marks {
 		mark()
+	}
+}
+
+// stopResearchSubdir holds one marker per session that was reminded to record
+// a research; apart from stopRemindedSubdir, which holds the closeout's key.
+const stopResearchSubdir = "stop-research"
+
+// minWebCalls is how many WebSearch/WebFetch calls make a turn a research:
+// one search, or one documentation page, is a lookup.
+const minWebCalls = 3
+
+// stopResearch is the F-0548 reminder to record a research: the turn that
+// ends had at least minWebCalls web calls (its subagents' included) and no
+// `cerne research new` or research_new. Claude Code only (Cursor, Codex and
+// Gemini name their search tools otherwise), at most once per session, local
+// (it reads the transcript, never the network). Any failure is silence
+// (N-0021); mark records the reminder once it is delivered.
+func stopResearch(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
+	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.ResearchReminder(projDir) || in.SessionID == "" || strings.ContainsAny(in.SessionID, `/\.`) {
+		return "", nil
+	}
+	marker := filepath.Join(cacheDir, stopResearchSubdir, in.SessionID)
+	if _, err := os.Stat(marker); err == nil {
+		return "", nil
+	}
+	calls, registered, err := cost.TurnWebResearch(in.TranscriptPath)
+	if err != nil || registered || calls < minWebCalls {
+		return "", nil
+	}
+	s := doclang.Sections(doclang.Research, store.DocsLanguage(repoDir))
+	msg := fmt.Sprintf("cerne: this turn ran %d web searches/fetches and recorded no research. Record it so the next session can compare: "+
+		"`cerne research new \"<question>\" --file <body with ## %s, ## %s, ## %s> --sources R-… [--follows Q-…:complements|confirms|contradicts]`. "+
+		"Look for an earlier one first (`cerne research list`, `cerne search \"<topic>\"`) and say in --follows whether this one complements, confirms or contradicts it. Skip it if the turn was only a lookup.",
+		calls, s[0], s[1], s[2])
+	return msg, func() {
+		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
+			_ = os.WriteFile(marker, []byte("1\n"), 0o644)
+		}
 	}
 }
 
