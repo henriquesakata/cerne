@@ -30,6 +30,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newNoteShowCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteRetagCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteWhenCmd(&dir)))
+	cmd.AddCommand(verbs.MarkChat(newNoteForbidCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteLinkCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteGistCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteKeepCmd(&dir)))
@@ -140,7 +141,8 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON bool, facet, compon
 
 	for _, n := range shown {
 		line := fmt.Sprintf("%s  [%s]  %s", n.ID, n.State, n.Title)
-		if matched != nil && n.Gist != "" {
+		// A glossary list reads as the glossary: term — definition (F-0550).
+		if n.Gist != "" && (matched != nil || slices.Contains(n.Components, domain.GlossaryComponent)) {
 			line += " — " + n.Gist
 		}
 		var tags []string
@@ -281,6 +283,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string) error {
 	if len(n.When) > 0 {
 		fmt.Fprintf(w, "when: %s\n", strings.Join(n.When, ", "))
 	}
+	if len(n.Forbid) > 0 {
+		fmt.Fprintf(w, "forbid: %s\n", strings.Join(n.Forbid, ", "))
+	}
 	if n.Gist != "" {
 		fmt.Fprintf(w, "gist: %s\n", n.Gist)
 	}
@@ -307,7 +312,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string) error {
 }
 
 func newNoteNewCmd(dir *string) *cobra.Command {
-	var informs, file, facet, component, gist string
+	var informs, file, facet, component, gist, forbid string
 	var when []string
 	var force bool
 	cmd := &cobra.Command{
@@ -321,11 +326,12 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 			"Use --when (repeatable) to declare when the note shows up to an agent: edit:<path> (an exact repo-relative path or <dir>/**) " +
 			"when it edits a matching file, bash:<words> (e.g. bash:git tag) when it runs a matching shell command (F-0457). " +
 			"Use --gist for the one line (at most 160 runes) the agent needs when the note shows up: what to do or avoid, not the subject — the hook blocks print it under the note's line (F-0459). " +
+			"A glossary term (--component glossary) takes its definition in --gist and the words the project does not use for it in --forbid (comma-separated, at least 4 characters each; F-0550). " +
 			"A live note with a similar title refuses the creation (F-0324); --force overrides it. " +
 			"Personal/machine knowledge (paths, preferences) does NOT go here — it stays in local memory. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, when, force)
+			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, when, force)
 		},
 	}
 	cmd.Flags().StringVar(&informs, "informs", "", "comma-separated F-/E-/T-/B-/D-/RB-/N-/I- ids this note informs")
@@ -334,11 +340,12 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&component, "component", "", "components (comma-separated subsystem/tool tags, e.g. gitea,kpack)")
 	cmd.Flags().StringArrayVar(&when, "when", nil, "trigger that shows the note to an agent (repeatable): edit:<path>|edit:<dir>/** or bash:<words>")
 	cmd.Flags().StringVar(&gist, "gist", "", "the one line (at most 160 runes) an agent needs when the note shows up: what to do or avoid")
+	cmd.Flags().StringVar(&forbid, "forbid", "", "glossary term only: words the project does not use for it (comma-separated, at least 4 characters each)")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0324) for a consciously distinct note, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	return verbs.MarkChatTool(cmd)
 }
 
-func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist string, when []string, force bool) error {
+func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid string, when []string, force bool) error {
 	// An explicit --gist is validated even when blank (CreateNote reads "" as
 	// none), before the body is read or anything is written.
 	if cmd.Flags().Changed("gist") {
@@ -362,7 +369,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	untagged := untaggedNotice(cmd, facet, component)
-	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, nil, false, force)
+	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), false, force)
 	if err != nil {
 		return err
 	}
@@ -569,6 +576,47 @@ func runNoteWhen(cmd *cobra.Command, dir, id string, triggers []string, clear bo
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s when: %s\n", n.ID, strings.Join(n.When, ", "))
+	return nil
+}
+
+func newNoteForbidCmd(dir *string) *cobra.Command {
+	var clear bool
+	cmd := &cobra.Command{
+		Use:   "forbid <id> [word...]",
+		Short: "Set the words a glossary term replaces (--clear removes them)",
+		Long: "Replaces the whole forbidden-word list of an active glossary note (F-0550): the words the project does " +
+			"not use for the term in the note's title. Each word has at least 4 characters and is neither the term nor " +
+			"another glossary term. 'cerne lint' warns (forbidden-term) about a document that uses one as a whole word " +
+			"outside code. --clear empties the list. A superseded note is history and is refused.",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runNoteForbid(cmd, *dir, args[0], args[1:], clear)
+		},
+	}
+	cmd.Flags().BoolVar(&clear, "clear", false, "remove every forbidden word")
+	return cmd
+}
+
+func runNoteForbid(cmd *cobra.Command, dir, id string, words []string, clear bool) error {
+	switch {
+	case clear && len(words) > 0:
+		return fmt.Errorf("pass words or --clear, not both")
+	case !clear && len(words) == 0:
+		return fmt.Errorf("provide at least one word, or --clear")
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	n, err := app.SetNoteForbid(ctx.repoDir, ctx.projDir, id, words)
+	if err != nil {
+		return err
+	}
+	if len(n.Forbid) == 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s has no forbidden words.\n", n.ID)
+		return nil
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "%s forbid: %s\n", n.ID, strings.Join(n.Forbid, ", "))
 	return nil
 }
 
