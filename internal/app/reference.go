@@ -227,6 +227,9 @@ func validateReferenceInforms(repoDir string, informs []string) ([]string, error
 	for _, raw := range informs {
 		id := domain.CanonicalID(raw)
 		if strings.HasPrefix(id, "Q-") {
+			if !entityIDRe.MatchString(id) {
+				return nil, fmt.Errorf("--informs: %q is not a research id (Q-NNNN)", id)
+			}
 			if _, err := store.LoadResearch(repoDir, id); errors.Is(err, store.ErrNotFound) {
 				return nil, fmt.Errorf("--informs: research %s not found in backend: %w", id, store.ErrNotFound)
 			} else if err != nil {

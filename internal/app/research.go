@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,10 @@ type ResearchInput struct {
 // ErrResearchFollow is the sentinel for a malformed --follows value.
 var ErrResearchFollow = errors.New("invalid --follows")
 
+// entityIDRe is the shape of a research or reference id; anything else never
+// reaches a store path.
+var entityIDRe = regexp.MustCompile(`^[A-Z]+-\d{4,}$`)
+
 var researchRelations = []string{"complements", "confirms", "contradicts"}
 
 // ParseResearchFollows parses "Q-NNNN:<relation>" values (relation one of
@@ -44,7 +49,7 @@ func ParseResearchFollows(specs []string) ([]store.ResearchLink, error) {
 	for _, spec := range specs {
 		id, rel, ok := strings.Cut(spec, ":")
 		id, rel = domain.CanonicalID(id), strings.ToLower(strings.TrimSpace(rel))
-		if !ok || !strings.HasPrefix(id, "Q-") || !slices.Contains(researchRelations, rel) {
+		if !ok || !strings.HasPrefix(id, "Q-") || !entityIDRe.MatchString(id) || !slices.Contains(researchRelations, rel) {
 			return nil, fmt.Errorf("%w: %q must be Q-NNNN:<%s>", ErrResearchFollow, spec, strings.Join(researchRelations, "|"))
 		}
 		if slices.ContainsFunc(out, func(l store.ResearchLink) bool { return l.ID == id }) {
@@ -66,8 +71,8 @@ func researchSources(repoDir string, ids []string) ([]store.Reference, error) {
 			continue
 		}
 		seen[id] = true
-		if !strings.HasPrefix(id, "R-") {
-			return nil, fmt.Errorf("--sources: %q is not a reference (R-)", id)
+		if !strings.HasPrefix(id, "R-") || !entityIDRe.MatchString(id) {
+			return nil, fmt.Errorf("--sources: %q is not a reference id (R-NNNN)", id)
 		}
 		r, err := store.LoadReference(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {

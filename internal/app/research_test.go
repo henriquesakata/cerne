@@ -250,6 +250,28 @@ func TestCreateResearchInformsAndTags(t *testing.T) {
 	}
 }
 
+// F-0548 crit. 3, 4: a malformed id never reaches a store path, whichever door
+// it comes through (--follows, --sources, a reference's informs).
+func TestResearchRefusesMalformedIDs(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	for _, bad := range []string{"Q-../x:confirms", "Q-0001/../../x:confirms", "Q-:confirms"} {
+		if _, err := ParseResearchFollows([]string{bad}); !errors.Is(err, ErrResearchFollow) {
+			t.Errorf("ParseResearchFollows(%q) = %v", bad, err)
+		}
+	}
+	in := researchIn("Q?", researchBodyPT)
+	in.Sources = []string{"R-../x"}
+	if _, _, err := CreateResearch(repoDir, projDir, in); err == nil || errors.Is(err, store.ErrNotFound) {
+		t.Errorf("--sources R-../x: %v, want a malformed-id refusal", err)
+	}
+	if _, err := CreateExternalReference(repoDir, projDir, "F", "http://a", "c", []string{"Q-../x"}, nil, nil, false, false); err == nil || errors.Is(err, store.ErrNotFound) {
+		t.Errorf("informs Q-../x: %v, want a malformed-id refusal", err)
+	}
+	if id, _ := store.NextID(repoDir, "Q"); id != "Q-0001" {
+		t.Errorf("NextID = %s", id)
+	}
+}
+
 // A component first used by a research is part of the vocabulary (F-0548).
 func TestComponentUsageCountsResearch(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
