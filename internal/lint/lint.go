@@ -926,7 +926,7 @@ func deriveImportedNeedles(source string) []string {
 // word is a word-boundary matcher plus the case-folded literal it needs: the
 // literal being absent from the folded text rules the regex out (F-0404).
 type word struct {
-	rx  *regexp.Regexp
+	rx  *wordMatcher
 	lit string
 }
 
@@ -954,10 +954,64 @@ func foldKey(s string) string {
 	}, s)
 }
 
-// wordRx compiles a case-insensitive word-boundary matcher for the literal s.
-func wordRx(s string) *regexp.Regexp {
-	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(s) + `\b`)
+// wordMatcher finds a literal as a whole word, case-insensitively. A word
+// boundary is the start or end of the text or a rune that is no letter, digit
+// or '_' (Unicode: RE2's \b is ASCII-only, so "área" never matched). RE2 has
+// no lookaround, so the literal is found bare and the runes around it are
+// checked; a failed check retries one rune later. A side whose literal edge is
+// not a word rune needs no boundary, as with \b.
+type wordMatcher struct {
+	rx        *regexp.Regexp
+	needStart bool
+	needEnd   bool
 }
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
+
+// wordRx compiles a case-insensitive whole-word matcher for the literal s.
+func wordRx(s string) *wordMatcher {
+	m := &wordMatcher{rx: regexp.MustCompile(`(?i)` + regexp.QuoteMeta(s))}
+	if s != "" {
+		first, _ := utf8.DecodeRuneInString(s)
+		last, _ := utf8.DecodeLastRuneInString(s)
+		m.needStart, m.needEnd = isWordRune(first), isWordRune(last)
+	}
+	return m
+}
+
+// FindAllStringIndex lists the non-overlapping whole-word matches in text
+// (n < 0: all).
+func (m *wordMatcher) FindAllStringIndex(text string, n int) [][]int {
+	var out [][]int
+	for pos := 0; pos <= len(text) && (n < 0 || len(out) < n); {
+		loc := m.rx.FindStringIndex(text[pos:])
+		if loc == nil {
+			break
+		}
+		start, end := pos+loc[0], pos+loc[1]
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		if (m.needStart && start > 0 && isWordRune(before)) || (m.needEnd && end < len(text) && isWordRune(after)) {
+			_, w := utf8.DecodeRuneInString(text[start:])
+			pos = start + max(w, 1)
+			continue
+		}
+		out = append(out, []int{start, end})
+		pos = max(end, start+1)
+	}
+	return out
+}
+
+// FindStringIndex is the first whole-word match, nil when none.
+func (m *wordMatcher) FindStringIndex(text string) []int {
+	if all := m.FindAllStringIndex(text, 1); len(all) > 0 {
+		return all[0]
+	}
+	return nil
+}
+
+// MatchString reports whether text holds the literal as a whole word.
+func (m *wordMatcher) MatchString(text string) bool { return m.FindStringIndex(text) != nil }
 
 // wikiPagePaths returns the rel slash paths of every compiled wiki page under
 // content/wiki/; empty when the directory is absent.
@@ -1252,7 +1306,7 @@ func markedOnLine(line string, rx *regexp.Regexp, id string) bool {
 // debt (F-0089, crit. 4-5). Returns false when n is absent.
 func allMentionsAcknowledged(text string, n needle) bool {
 	seen := false
-	allMarked := func(rx *regexp.Regexp) bool {
+	allMarked := func(rx *wordMatcher) bool {
 		for _, loc := range rx.FindAllStringIndex(text, -1) {
 			seen = true
 			if !acknowledgedOnLine(lineAround(text, loc), n.id) {

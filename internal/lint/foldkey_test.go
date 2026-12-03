@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -18,7 +17,7 @@ func TestWordFilterNeverHidesARegexMatch(t *testing.T) {
 	for _, l := range lits {
 		w := newWord(l)
 		for _, tx := range texts {
-			rxHit := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(l) + `\b`).MatchString(tx)
+			rxHit := w.rx.MatchString(tx) // the matcher itself; Unicode boundaries since F-0550
 			if got := w.match(tx, foldKey(tx)); got != rxHit {
 				t.Errorf("lit %q text %q: match=%v, regexp=%v", l, tx, got, rxHit)
 			}

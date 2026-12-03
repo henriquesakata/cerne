@@ -126,6 +126,43 @@ func TestTaskContextGlossaryRingBudget(t *testing.T) {
 	}
 }
 
+// F-0550 crit. 12: a term that starts with an accented letter is found as a
+// whole word; a longer word that contains it is not.
+func TestTaskContextGlossaryRingAccented(t *testing.T) {
+	repo := glossaryContext(t)
+	now := time.Now().UTC()
+	for _, n := range []store.Note{
+		{ID: "N-0103", Title: "Área", Gist: "a region", State: domain.NoteActive, Components: []string{"glossary"}},
+		{ID: "N-0104", Title: "Ícone", Gist: "a symbol", State: domain.NoteActive, Components: []string{"glossary"}},
+	} {
+		n.CreatedAt, n.UpdatedAt = now, now
+		if err := store.SaveNote(repo, n); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, "content", "notes", n.ID+".md"), []byte("# "+n.Title+"\n\nbody\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := filepath.Join(repo, "content", "features", "T-0002", "plan.md")
+	old, _ := os.ReadFile(plan)
+	if err := os.WriteFile(plan, append(old, []byte("\nA área nova, sem ícones.\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e []string
+	for _, it := range p.Items {
+		if it.Ring == "e" {
+			e = append(e, it.ID)
+		}
+	}
+	if !slices.Contains(e, "N-0103") || slices.Contains(e, "N-0104") {
+		t.Fatalf("ring (e) = %v, want Área and not Ícone (only 'ícones' is written)", e)
+	}
+}
+
 // F-0550 crit. 12: the index the binding points print holds rings (a) to (c) only.
 func TestTaskIndexHasNoGlossaryRing(t *testing.T) {
 	repo := glossaryContext(t)
