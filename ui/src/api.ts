@@ -949,7 +949,11 @@ export async function fetchNote(id: string): Promise<NoteDetail> {
   return (await r.json()) as NoteDetail
 }
 
-export type AnswerOutcome = { ok: true } | { ok: false; error: string }
+// ApprovalOutcome (F-0556): where an answer left the approval of an approved
+// feature's spec — absent for any other answer.
+export type ApprovalOutcome = 'kept' | 'stale'
+
+export type AnswerOutcome = { ok: true; approval?: ApprovalOutcome } | { ok: false; error: string }
 
 // answerClarification resolve UM marcador aberto pelo endpoint genérico
 // (F-0193) — o mesmo core do `cerne clarify answer`. O offset dos spans no
@@ -973,7 +977,7 @@ export async function correctClarification(
     body: JSON.stringify({ doc: docPath, offset: byteOffset, raw, answer }),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
-  return { ok: true }
+  return answered(r)
 }
 
 export async function answerClarification(
@@ -991,7 +995,14 @@ export async function answerClarification(
     body: JSON.stringify({ doc: docPath, offset: byteOffset, raw, answer }),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
-  return { ok: true }
+  return answered(r)
+}
+
+// answered reads the approval outcome off a 200 answer; a body that is not
+// JSON (an old server) is an answer with no outcome.
+async function answered(r: Response): Promise<AnswerOutcome> {
+  const body = (await r.json().catch(() => ({}))) as { approval?: ApprovalOutcome }
+  return body.approval ? { ok: true, approval: body.approval } : { ok: true }
 }
 
 // SearchHit espelha o DTO snake_case de internal/server (projeção de index.Result).

@@ -1586,6 +1586,9 @@ const ptBR = {
     correctTitle: 'Clique para corrigir ou complementar a resposta',
     correctPlaceholder: 'Escreva a resposta corrigida…',
     currentAnswer: (a: string) => `Resposta atual: ${a}`,
+    // F-0556: where the answer left the approval of an approved spec.
+    approvalKept: 'Aprovação segue válida',
+    approvalStale: 'Aprovação vencida: a spec mudou desde a aprovação; um humano aprova de novo (o start fica bloqueado até lá)',
   },
   live: {
     loading: 'Carregando…',
@@ -3472,6 +3475,8 @@ const en: Messages = {
     correctTitle: 'Click to correct or complete the answer',
     correctPlaceholder: 'Write the corrected answer…',
     currentAnswer: (a: string) => `Current answer: ${a}`,
+    approvalKept: 'Approval still valid',
+    approvalStale: 'Approval is now stale: the spec changed since approval; a human re-approves (start is blocked until then)',
   },
   live: {
     loading: 'Loading…',
