@@ -274,8 +274,14 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 			return "", err
 		}
 		now := time.Now().UTC()
+		var forbid []string // F-0550: the words carry over, minus the one that is now the term
+		for _, w := range old.Forbid {
+			if !strings.EqualFold(w, t) {
+				forbid = append(forbid, w)
+			}
+		}
 		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: old.Informs, Facets: old.Facets,
-			Components: old.Components, When: old.When, Gist: gist, CreatedAt: now, UpdatedAt: now}
+			Components: old.Components, When: old.When, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
 		if err := store.SaveNote(repoDir, succ); err != nil {
 			return "", err
 		}
@@ -375,6 +381,15 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 			if err := checkComponents(repoDir, n.Components, force); err != nil {
 				return "", err
 			}
+			// F-0550: glossary and its forbid list move together.
+			if !slices.Contains(n.Components, domain.GlossaryComponent) && len(n.Forbid) > 0 {
+				return "", fmt.Errorf("%w: %s has forbidden words — empty the list first (cerne note forbid %s --clear)", domain.ErrForbidNotGlossary, id, id)
+			}
+			if slices.Contains(n.Components, domain.GlossaryComponent) && n.State == domain.NoteActive {
+				if err := checkGlossaryCollision(repoDir, id, n.Title, n.Forbid); err != nil {
+					return "", err
+				}
+			}
 		}
 		n.UpdatedAt = time.Now().UTC()
 		if err := store.SaveNote(repoDir, n); err != nil {
@@ -389,6 +404,52 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 		}
 		return fmt.Sprintf("cerne: retag %s", id), nil
 	})
+	if err != nil {
+		return store.Note{}, err
+	}
+	return n, nil
+}
+
+// SetNoteForbid replaces the forbid list of an active glossary note in the
+// backend clone at repoDir (F-0550); an empty list clears it. The words are
+// validated like CreateNote's before any write; an unchanged list is a
+// successful no-op with no commit. Appends note.forbid and syncs the backend +
+// docs.lock in projDir.
+func SetNoteForbid(repoDir, projDir, id string, words []string) (store.Note, error) {
+	var n store.Note
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		var err error
+		n, err = store.LoadNote(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", fmt.Errorf("note %s not found in backend", id)
+		}
+		if err != nil {
+			return "", err
+		}
+		if n.State != domain.NoteActive {
+			return "", fmt.Errorf("note %s is not active (it is %s) — forbid only applies to an active note", id, n.State)
+		}
+		norm, err := resolveForbid(repoDir, id, n.Title, n.Components, words)
+		if err != nil {
+			return "", err
+		}
+		if slices.Equal(n.Forbid, norm) {
+			return "", nil // unchanged: writes nothing, surfaces as ErrNothingToCommit
+		}
+		n.Forbid = norm
+		n.UpdatedAt = time.Now().UTC()
+		if err := store.SaveNote(repoDir, n); err != nil {
+			return "", err
+		}
+		ev := domain.NewEvent(id, "note.forbid", map[string]string{"forbid": strings.Join(norm, ",")}, EventActor())
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("cerne: forbid %s", id), nil
+	})
+	if errors.Is(err, gitback.ErrNothingToCommit) {
+		return n, nil
+	}
 	if err != nil {
 		return store.Note{}, err
 	}
