@@ -15,6 +15,9 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
+// ErrNoteNotActive: a write that only applies to an active note met a superseded one.
+var ErrNoteNotActive = errors.New("note is not active")
+
 // NoteOutcome reports a note transition that was applied and synced.
 type NoteOutcome struct {
 	ID   string
@@ -421,13 +424,13 @@ func SetNoteForbid(repoDir, projDir, id string, words []string) (store.Note, err
 		var err error
 		n, err = store.LoadNote(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Errorf("note %s not found in backend", id)
+			return "", fmt.Errorf("note %s not found in backend: %w", id, store.ErrNotFound)
 		}
 		if err != nil {
 			return "", err
 		}
 		if n.State != domain.NoteActive {
-			return "", fmt.Errorf("note %s is not active (it is %s) — forbid only applies to an active note", id, n.State)
+			return "", fmt.Errorf("%w: note %s is %s — forbid only applies to an active note", ErrNoteNotActive, id, n.State)
 		}
 		norm, err := resolveForbid(repoDir, id, n.Title, n.Components, words)
 		if err != nil {

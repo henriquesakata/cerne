@@ -107,6 +107,9 @@ func dataRoutes() []dataRoute {
 		{"PUT", "/runbooks/{id}/content", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleEntityContentPut(w, r, repoDir, projDir, "runbook", r.PathValue("id"))
 		}},
+		{"PUT", "/notes/{id}/forbid", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleNoteForbid(w, r, repoDir, projDir, r.PathValue("id"))
+		}},
 		{"POST", "/clarify/{id}/answer", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleClarifyAnswer(w, r, repoDir, projDir, r.PathValue("id"))
 		}},
