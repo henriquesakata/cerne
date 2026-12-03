@@ -139,6 +139,34 @@ func TestInitCommitAsUser(t *testing.T) {
 	}
 }
 
+// TestImportCommitsAsUser: a project made with the default identity and
+// switched to commit_as = "user" afterwards gets its import commit signed as
+// the git user: the import syncs the choice into the clone before it writes.
+// F-0557 crit. 6
+func TestImportCommitsAsUser(t *testing.T) {
+	email := cliSigningHome(t)
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	t.Setenv("CERNE_ACTOR", "human")
+	origin, projDir := newOrigin(t), t.TempDir()
+	if out, err := execInit(t, "--name", "Imported", "--backend", origin, "--dir", projDir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	if got := gitHeadSig(t, origin, "main"); got != "N|cerne@local|cerne@local" {
+		t.Fatalf("layout commit = %q, want the unsigned cerne identity", got)
+	}
+	if out, err := execCerne(t, "settings", "set", "git.commit_as", "user", "--scope", "project", "--dir", projDir); err != nil {
+		t.Fatalf("settings set: %v\n%s", err, out)
+	}
+	treeDir := t.TempDir()
+	writeTree(t, treeDir, importFixtureFiles())
+	if out, err := execCerne(t, "import", "--root", treeDir, "--yes", "--dir", projDir); err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if got, want := gitHeadSig(t, origin, "main"), "G|"+email+"|"+email; got != want {
+		t.Errorf("import commit on the backend = %q, want %q", got, want)
+	}
+}
+
 // originBranch is the sha refs/heads/<branch> points at in the bare origin, ""
 // when the branch does not exist there.
 func originBranch(t *testing.T, origin, branch string) string {
