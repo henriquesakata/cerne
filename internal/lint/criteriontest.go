@@ -175,6 +175,44 @@ const manualVerificationPT = "verificação manual"
 
 var manualVerificationRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)\)\s*\.?\s*$`)
 
+// manualMarkInLineRe is the same mark anywhere in a line: in the result's
+// Acceptance the author writes it after the evidence, not at the criterion's end.
+var manualMarkInLineRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)\)`)
+
+// resultDispensed returns the criteria whose line in the result's Acceptance
+// cites that one criterion alone and carries the manual-verification mark (F-0553).
+func resultDispensed(result []byte) map[int]bool {
+	out := map[int]bool{}
+	in := false
+	for _, l := range strings.Split(string(result), "\n") {
+		if t := strings.TrimLeft(l, " "); strings.HasPrefix(t, "#") {
+			in = doclang.IsSection(doclang.Result, 1, strings.TrimLeft(t, "# "))
+			continue
+		}
+		if !in || !manualMarkInLineRe.MatchString(l) {
+			continue
+		}
+		if cs := doclang.Citations(l); len(cs) == 1 && !cs[0].Plural && len(cs[0].Numbers) == 1 && len(cs[0].Ranges) == 0 {
+			out[cs[0].Numbers[0]] = true
+		}
+	}
+	return out
+}
+
+// dispensedOf is the criteria of feature id dispensed from a test: the spec's
+// mark plus the result's (F-0553).
+func dispensedOf(repoDir, id string, specDispensed map[int]bool) map[int]bool {
+	result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
+	out := map[int]bool{}
+	for n, v := range specDispensed {
+		out[n] = v
+	}
+	for n := range resultDispensed(result) {
+		out[n] = true
+	}
+	return out
+}
+
 // underCriterionRule reports whether an entity is charged: in development or
 // closed, with its latest start after the release cutoff (F-0473 criterion 7).
 // Rejected, superseded, never-started and earlier-started entities are exempt.
@@ -264,6 +302,7 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 			continue
 		}
 		nums, text, dispensed := specCriterionTexts(spec)
+		dispensed = dispensedOf(repoDir, f.ID, dispensed)
 		if len(nums) == 0 {
 			continue // no numbered criteria = no contract to cross-check (as F-0272)
 		}
@@ -294,7 +333,7 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 				}
 			}
 			out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
-				Detail: fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d" (%s) — comment the test that proves it, or end the criterion with "(manual verification)" / "(%s)" if it is not tested%s`, cite, n, f.ID, f.ID, n, text[n], manualVerificationPT, why)})
+				Detail: fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d" (%s) — comment the test that proves it, or, if it is not tested, end the criterion in the spec with "(manual verification)" / "(%s)", or put that mark on the criterion's own Acceptance line of the result%s`, cite, n, f.ID, f.ID, n, text[n], manualVerificationPT, why)})
 		}
 	}
 	return out
@@ -306,6 +345,7 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 // every entity, whenever it started.
 func CriterionCoverage(repoDir, id string, idx TestIndex) (criteria, tested, manual []int) {
 	criteria, _, dispensed := specCriterionTexts(specOf(repoDir, id))
+	dispensed = dispensedOf(repoDir, id, dispensed)
 	marked := map[int]bool{}
 	for _, m := range idx.Marks {
 		if m.ID == id {

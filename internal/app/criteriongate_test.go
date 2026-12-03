@@ -64,6 +64,21 @@ func TestCheckCriterionTests_NoTestFilesNeverRefuses(t *testing.T) {
 	}
 }
 
+// F-0553 crit. 3
+func TestCheckCriterionTests_ResultMarkDispenses(t *testing.T) {
+	repoDir, projDir, f := gateFixture(t, "package x\n// F-9001 crit. 1\n")
+	if err := CheckCriterionTests(repoDir, projDir, f); !errors.Is(err, ErrCriterionTestMissing) {
+		t.Fatalf("err = %v, want refusal before the result carries the mark", err)
+	}
+	result := "## Aceitação\n\n- critério 2 → decisão (verificação manual)\n"
+	if err := os.WriteFile(filepath.Join(repoDir, "content", "features", "F-9001", "result.md"), []byte(result), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckCriterionTests(repoDir, projDir, f); err != nil {
+		t.Errorf("criterion dispensed by the result still refused: %v", err)
+	}
+}
+
 // F-0473 crit. 10
 func TestCheckCriterionTests_SettingOffDisablesGate(t *testing.T) {
 	repoDir, projDir, f := gateFixture(t, "package x\n// F-9001 crit. 1\n")
