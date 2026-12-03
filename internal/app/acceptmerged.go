@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/forge"
@@ -106,30 +107,78 @@ func AcceptMerged(repoDir, projDir string, cfg project.Config, ids []string) ([]
 	return checks, nil
 }
 
-// mergeOf asks the forge about f's delivery PR: the merge to record, or why
-// there is none (and what to do), and whether the PR is simply still open.
-// In doubt, never a merge.
+// mergeOf asks the forge about f's delivery PRs: the merge to record, or why
+// there is none (and what to do), and whether a PR is simply still open.
+// Every PR must have merged into the default branch (F-0554); the merge
+// recorded is the one that closed the list, the last to merge. Any other
+// answer about any PR refuses before an open one waits. In doubt, never a
+// merge.
 func mergeOf(cfg project.Config, repoDir, projDir string, f store.Feature) (m *mergeAccept, why string, open bool) {
 	if f.State != domain.StateImplemented {
 		return nil, fmt.Sprintf("is %s, not implemented: nothing to accept", f.State), false
 	}
-	url := f.DeliveryMRURL
-	if url == "" {
+	urls := f.DeliveryMRs()
+	if len(urls) == 0 {
 		return nil, fmt.Sprintf("no delivery PR to ask about: link it with 'cerne feature deliver %s --mr <url>'", f.ID), false
 	}
 	// A merge is transcribed once (F-0499): back on implemented after that
 	// accept, the card was reverted by a human, and the same merge does not
-	// undo the revert.
-	recorded, err := mergeRecorded(repoDir, f.ID, url)
+	// undo the revert. With every PR's merge recorded, none can close the list.
+	var unrecorded bool
+	for _, url := range urls {
+		recorded, err := mergeRecorded(repoDir, f.ID, url)
+		if err != nil {
+			return nil, fmt.Sprintf("the event log could not be read (%v); nothing accepted", err), false
+		}
+		unrecorded = unrecorded || !recorded
+	}
+	if !unrecorded {
+		return nil, revertedWhy(urls[len(urls)-1], f.ID), false
+	}
+	var waits string
+	var last time.Time
+	for _, url := range urls {
+		pm, why, isOpen := prMerge(cfg, projDir, f.ID, url)
+		switch {
+		case isOpen:
+			if waits == "" {
+				waits = why
+			}
+		case pm == nil:
+			return nil, why, false
+		default:
+			// The last to merge closes the list; a tie goes to the later in
+			// recording order, and a time that does not parse counts as the
+			// earliest.
+			at, _ := time.Parse(time.RFC3339, pm.MergedAt)
+			if m == nil || !at.Before(last) {
+				m, last = pm, at
+			}
+		}
+	}
+	if waits != "" {
+		return nil, waits, true
+	}
+	recorded, err := mergeRecorded(repoDir, f.ID, m.PRURL)
 	if err != nil {
 		return nil, fmt.Sprintf("the event log could not be read (%v); nothing accepted", err), false
 	}
 	if recorded {
-		return nil, fmt.Sprintf("the merge of %s was already recorded as the acceptance and then reverted: link a new delivery with 'cerne feature deliver %s --mr <url>', or a human accepts with 'cerne feature accept %s'", url, f.ID, f.ID), false
+		return nil, revertedWhy(m.PRURL, f.ID), false
 	}
+	return m, "", false
+}
+
+func revertedWhy(url, id string) string {
+	return fmt.Sprintf("the merge of %s was already recorded as the acceptance and then reverted: link a new delivery with 'cerne feature deliver %s --mr <url>', or a human accepts with 'cerne feature accept %s'", url, id, id)
+}
+
+// prMerge asks the forge about one delivery PR of the card id: its merge into
+// the default branch, or why there is none, and whether it is simply open.
+func prMerge(cfg project.Config, projDir, id, url string) (m *mergeAccept, why string, open bool) {
 	repo, n, ok := forge.ParsePRURL(url)
 	if !ok {
-		return nil, fmt.Sprintf("%s is not a PR URL: link the PR with 'cerne feature deliver %s --mr <url>'", url, f.ID), false
+		return nil, fmt.Sprintf("%s is not a PR URL: link the PR with 'cerne feature deliver %s --mr <url>'", url, id), false
 	}
 	fg, reason := forgeOnOrigin(cfg, projDir, repo, "the PR")
 	if fg == nil {
@@ -143,9 +192,9 @@ func mergeOf(cfg project.Config, repoDir, projDir string, f store.Feature) (m *m
 	case !pr.Closed:
 		return nil, fmt.Sprintf("%s is still open: the human's merge into %s is the acceptance", url, pr.DefaultBranch), true
 	case !pr.Merged:
-		return nil, fmt.Sprintf("%s was closed without merge: a human accepts with 'cerne feature accept %s', or reopens and merges the PR", url, f.ID), false
+		return nil, fmt.Sprintf("%s was closed without merge: a human accepts with 'cerne feature accept %s', or reopens and merges the PR", url, id), false
 	case pr.DefaultBranch == "" || pr.Base != pr.DefaultBranch:
-		return nil, fmt.Sprintf("%s merged into %s, not into %s: a human accepts with 'cerne feature accept %s' once the work reaches %s", url, pr.Base, pr.DefaultBranch, f.ID, pr.DefaultBranch), false
+		return nil, fmt.Sprintf("%s merged into %s, not into %s: a human accepts with 'cerne feature accept %s' once the work reaches %s", url, pr.Base, pr.DefaultBranch, id, pr.DefaultBranch), false
 	}
 	return &mergeAccept{PRURL: url, MergedAt: pr.MergedAt, RecordedBy: EventActor()}, "", false
 }
