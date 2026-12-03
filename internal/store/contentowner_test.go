@@ -73,6 +73,7 @@ func TestEntityIDFromContentPathEveryKind(t *testing.T) {
 		"R":  "content/references/R-0001.md",
 		"RB": "content/runbooks/RB-0001.md",
 		"N":  "content/notes/N-0001.md",
+		"Q":  "content/research/Q-0001.md",
 		"HO": "content/handoffs/HO-0001.md",
 		"W":  "content/works/W-0001/handoff.md",
 	}
