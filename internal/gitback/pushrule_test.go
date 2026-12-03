@@ -2,6 +2,9 @@ package gitback
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -104,5 +107,57 @@ func TestRemoteTextIgnoresCase(t *testing.T) {
 	}
 	if got := remoteText("git push x refs/heads/gh013: plain stderr\nno prefix here"); got != "" {
 		t.Errorf("remoteText of lines without remote: = %q, want empty", got)
+	}
+}
+
+// refusingOrigin is a fixture whose origin's pre-receive hook prints refusal
+// on stderr and declines every push, as a host enforcing a rule does.
+func refusingOrigin(t *testing.T, refusal string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("no /bin/sh for the hook")
+	}
+	origin, clone, _ := fixture(t)
+	hook := "#!/bin/sh\ncat >/dev/null\ncat >&2 <<'EOF'\n" + refusal + "\nEOF\nexit 1\n"
+	if err := os.MkdirAll(filepath.Join(origin, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(origin, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, clone, "next.txt", "n")
+	if _, err := CommitAll(clone, "next"); err != nil {
+		t.Fatalf("CommitAll: %v", err)
+	}
+	return clone
+}
+
+// TestPushRuleHintFromHost: a host's refusal reaches Push's error with the
+// hint on both push paths; on go-git the hook's lines come from the progress
+// channel. A hook that declines with no rule marker gets no hint.
+// F-0558 crit. 4, 5
+func TestPushRuleHintFromHost(t *testing.T) {
+	paths := map[string]func(*testing.T){
+		"git binary": requireGitBin,
+		"go-git":     withoutGitBin,
+	}
+	for name, setPath := range paths {
+		t.Run(name, func(t *testing.T) {
+			setPath(t)
+			clone := refusingOrigin(t, "error: GH013: Repository rule violations found for refs/heads/main.\n- Commits must have verified signatures.")
+			err := Push(clone)
+			if !errors.Is(err, ErrPushRuleViolation) {
+				t.Fatalf("Push err = %v, want ErrPushRuleViolation", err)
+			}
+			if !strings.Contains(err.Error(), "Commits must have verified signatures") || !strings.Contains(err.Error(), pushRuleHint) {
+				t.Errorf("Push err lacks the host's text or the hint:\n%v", err)
+			}
+
+			plain := refusingOrigin(t, "custom policy says no")
+			err = Push(plain)
+			if err == nil || errors.Is(err, ErrPushRuleViolation) || strings.Contains(err.Error(), "hint:") {
+				t.Errorf("hook decline without a marker: err = %v, want a refusal with no hint", err)
+			}
+		})
 	}
 }

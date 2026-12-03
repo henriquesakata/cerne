@@ -125,6 +125,7 @@ func TestCommitAllDoesNotPush(t *testing.T) {
 
 // Both backends must classify a rejected push identically: the reconcile loop
 // reads IsNonFastForward to decide between "retry on the new head" and "fail".
+// F-0558 crit. 5
 func TestPushNonFastForwardClassified(t *testing.T) {
 	t.Run("git-binary", func(t *testing.T) {
 		requireGitBin(t)
@@ -155,6 +156,9 @@ func pushNonFastForward(t *testing.T) {
 	err := Push(clone1)
 	if !IsNonFastForward(err) {
 		t.Fatalf("Push err = %v, want classified non-fast-forward", err)
+	}
+	if errors.Is(err, ErrPushRuleViolation) {
+		t.Errorf("a stale base gained the repository-rule hint: %v", err)
 	}
 	_ = origin
 }

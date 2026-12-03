@@ -52,6 +52,17 @@ func remoteText(out string) string {
 	return b.String()
 }
 
+// asRemoteLines writes what the host said on go-git's progress channel the
+// way the git binary prints it, one "remote: " line each, so a refusal reads
+// the same on both push paths. A progress update ends in '\r'; each counts.
+func asRemoteLines(side string) string {
+	lines := strings.FieldsFunc(side, func(r rune) bool { return r == '\n' || r == '\r' })
+	for i, l := range lines {
+		lines[i] = "remote: " + l
+	}
+	return strings.Join(lines, "\n")
+}
+
 // withPushRuleHint wraps err with ErrPushRuleViolation and the hint when the
 // host's text carries a repository-rule marker; any other error comes back as
 // it was. errors.Is still finds the original error.
