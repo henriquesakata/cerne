@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -242,5 +243,33 @@ func TestBackendBranchMismatchRefusesWrite(t *testing.T) {
 	}
 	if got := originBranch(t, origin, "feature/cerne"); got != "" {
 		t.Errorf("origin feature/cerne = %s, want nothing published", got)
+	}
+}
+
+// TestPushRuleRefusalPointsToGuide: a backend host that refuses a write by a
+// repository rule makes the command fail with the host's text and the hint
+// naming the guide and both [git] settings, which the reconcile path passes
+// through untouched.
+// F-0558 crit. 4
+func TestPushRuleRefusalPointsToGuide(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no /bin/sh for the hook")
+	}
+	projDir, origin, _ := setupProject(t)
+	hook := "#!/bin/sh\ncat >/dev/null\necho 'GitLab: You are not allowed to push code to protected branches on this project.' >&2\nexit 1\n"
+	if err := os.MkdirAll(filepath.Join(origin, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(origin, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "feature", "new", "Refused by the host", "--context", "ctx", "--dir", projDir)
+	if !errors.Is(err, gitback.ErrPushRuleViolation) {
+		t.Fatalf("feature new err = %v, want ErrPushRuleViolation\noutput: %s", err, out)
+	}
+	for _, want := range []string{"protected branches", `cerne guide "signed commits"`, "git.commit_as", "git.backend_branch"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q:\n%v", want, err)
+		}
 	}
 }

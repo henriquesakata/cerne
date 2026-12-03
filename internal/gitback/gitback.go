@@ -260,7 +260,9 @@ func Pushes() int64 { return pushes.Load() }
 // Push pushes the clone's branch (main unless CloneBranch named another) to
 // the same branch of origin, and no other. NoErrAlreadyUpToDate is not an
 // error. A non-fast-forward rejection (the remote advanced) is returned as-is
-// so callers can classify it with IsNonFastForward and retry.
+// so callers can classify it with IsNonFastForward and retry. A refusal by a
+// repository rule of the host gains ErrPushRuleViolation and the hint
+// (F-0558).
 func Push(workdir string) error {
 	repo, err := openRepo(workdir)
 	if err != nil {
@@ -272,7 +274,11 @@ func Push(workdir string) error {
 	}
 	spec := fmt.Sprintf("refs/heads/%s:refs/heads/%s", branch, branch)
 	if netFastPath() {
-		return execPushRefspec(workdir, spec)
+		err := execPushRefspec(workdir, spec)
+		if err != nil {
+			err = withPushRuleHint(err, remoteText(err.Error()))
+		}
+		return err
 	}
 	url, err := originURL(repo)
 	if err != nil {
@@ -283,11 +289,20 @@ func Push(workdir string) error {
 		return err
 	}
 	err = runWithNetTimeout("push", func(ctx context.Context) error {
-		return repo.PushContext(ctx, &git.PushOptions{
+		// Without Progress go-git asks the host for no progress at all, and the
+		// hook's own lines — the only place a rule refusal is named — are lost.
+		var side strings.Builder
+		err := repo.PushContext(ctx, &git.PushOptions{
 			RemoteName: remoteName,
 			RefSpecs:   []config.RefSpec{config.RefSpec(spec)},
 			Auth:       auth,
+			Progress:   &side,
 		})
+		if err == nil || side.Len() == 0 {
+			return err
+		}
+		err = fmt.Errorf("%w\n%s", err, asRemoteLines(side.String()))
+		return withPushRuleHint(err, remoteText(err.Error()))
 	})
 	upToDate := errors.Is(err, git.NoErrAlreadyUpToDate)
 	if upToDate {
