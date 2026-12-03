@@ -674,7 +674,7 @@ func newNoteSupersedeCmd(dir *string) *cobra.Command {
 		Long: "Moves a note from active to superseded. With --by, the successor note supersedes it (the corrected " +
 			"knowledge materializes in its place); with a body (--file or piped stdin), the successor is created from it " +
 			"in the same commit, titled by --title, else the body's '# ' heading, else the old title, with the old note's " +
-			"facets, components, informs and triggers; its gist is --gist's, never the old one; with neither, the note is simply retired. The old note becomes " +
+			"facets, components, informs, triggers and (a glossary term) forbidden words; its gist is --gist's, never the old one; with neither, the note is simply retired. The old note becomes " +
 			"searchable history ('cerne search'/'ask').",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -29,6 +29,12 @@ Why: the agent receives the guidance, which is short, and opens the source only 
 - Mistake: source pasted into a note. The note weighs on every task it shows up in. State the guidance in a few lines and point to the reference.
 - Mistake: guidance written in a reference. The reference summary says what the source claims, not what the project should do; guidance hidden there never reaches the agent. Put it in a note.
 
+### Glossary (ubiquitous language, F-0550)
+
+A note whose components include the reserved slug **`glossary`** is a **domain term**: the project's one word for a concept. Register it with `cerne note new "<term>" --component glossary --gist "<definition, one line>" --forbid "<word1>,<word2>"`: the **title is the term**, **`--gist` is its short definition** (the long one, with examples, is the body), and **`--forbid`** lists the words the project does not use for it (4 characters or more; never another term, never the term itself). `cerne note forbid N-NNNN <word>...` replaces the list (`--clear` empties it); `cerne note list --component glossary` prints the whole glossary, one definition per line.
+
+The guardian uses it two ways. `cerne lint` warns (`forbidden-term`) about a live document — feature docs, decision, note, runbook — that uses a forbidden word as a whole word outside code, naming the term to use; to cite a forbidden word on purpose, put it between backticks or in a code block. And `cerne context <id>` adds the terms the task's title, spec or plan use as ring (e), one line each. To swap a term, supersede its note (`cerne note supersede N-old --by N-new --reason "…"`, or give the successor's body and it inherits the forbidden words): the lint then flags documents still using the old term, whatever its length.
+
 ### Conventions: prescriptive notes an agent pulls before building (F-0165)
 
 A note whose components include the reserved slug **`convention`** is a **convention**: prescriptive guidance (*how to build here* — form validation rules, money/date fields, menu assembly, layout standards), as opposed to a descriptive note (*what was discovered*). `cerne note list` marks it `convention`. Author one like any note, pairing `convention` with the topic component: `cerne note new "Formulários: validação e campos" --component convention,forms --file <body>`. When an agent gets something wrong, don't fix it only in chat — **supersede the convention with a better one** (`cerne note supersede N-NNNN --by N-MMMM --reason "…"`): the correction becomes the standard the next agent reads.
