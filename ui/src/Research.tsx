@@ -12,14 +12,15 @@ import { useInstant, useT } from './i18n'
 
 // Relation renders one link of the chain: the relation chip (contradicts has
 // its own alert colour, so a later contradiction stands out) and the other
-// research as a link.
-function Relation({ link }: { link: ResearchLink }) {
+// research as a link, followed by its question when the caller knows it.
+function Relation({ link, title }: { link: ResearchLink; title?: string }) {
   const { t } = useT()
   const label = (t.research.relations as Record<string, string>)[link.relation] ?? link.relation
   return (
     <span className="research-relation">
       <span className={`chip chip-relation-${link.relation}`}>{label}</span>{' '}
       <a href={entityHref(link.id) ?? undefined}>{link.id}</a>
+      {title && <span className="research-relation-title">{title}</span>}
     </span>
   )
 }
@@ -93,6 +94,7 @@ export default function Research() {
       {all.length > 0 && (
         <div className="note-filter">
           <input
+            className="research-filter-text"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={t.research.filterText}
@@ -151,6 +153,9 @@ export default function Research() {
 
 export function ResearchDetail({ id }: { id: string }) {
   const load = useLiveLoad(() => fetchResearch(id), [id])
+  // Best effort: the list gives each linked research its question, so the
+  // chain reads without a click. Without it the links still show their ids.
+  const list = useLiveLoad(fetchResearchList)
   const { t } = useT()
   const instant = useInstant()
   const data = load.data
@@ -159,14 +164,21 @@ export function ResearchDetail({ id }: { id: string }) {
 
   const r = data.research
   const follows = r.follows ?? []
-  const section = (title: string, links: ResearchLink[]) =>
+  const titles = new Map((list.data ?? []).map((x) => [x.id, x.title]))
+  // A later research that contradicts this one is the one thing a reader must
+  // not miss: its block takes the warning edge.
+  const section = (title: string, links: ResearchLink[], warnContradiction = false) =>
     links.length > 0 && (
-      <section className="research-chain-section">
+      <section
+        className={`research-chain-section${
+          warnContradiction && links.some((l) => l.relation === 'contradicts') ? ' research-chain-alert' : ''
+        }`}
+      >
         <h2>{title}</h2>
         <ul className="research-chain-list">
           {links.map((l) => (
             <li key={`${l.id}-${l.relation}`}>
-              <Relation link={l} />
+              <Relation link={l} title={titles.get(l.id)} />
             </li>
           ))}
         </ul>
@@ -195,7 +207,7 @@ export function ResearchDetail({ id }: { id: string }) {
           {r.components?.map((c) => <Tag key={`c-${c}`} axis="component" value={c} />)}
         </p>
         {section(t.research.follows, follows)}
-        {section(t.research.followedBy, data.followed_by)}
+        {section(t.research.followedBy, data.followed_by, true)}
       </header>
       <article className="doc">
         {data.doc ? <Markdown>{data.doc}</Markdown> : <p className="muted">{t.common.noDoc}</p>}

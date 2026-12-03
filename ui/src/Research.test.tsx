@@ -159,6 +159,22 @@ describe('ResearchDetail', () => {
     )
   })
 
+  // F-0549 crit. 4
+  it('uma pesquisa posterior que contradiz leva a borda de alerta e a pergunta dela; seguir uma não alerta', async () => {
+    render(<ResearchDetail id="Q-0001" />)
+    expect(await screen.findByText('Contraprova do cache')).toBeInTheDocument()
+    expect(screen.getByText('Seguida por').closest('section')).toHaveClass('research-chain-alert')
+    cleanup()
+    vi.mocked(fetchResearch).mockResolvedValueOnce({
+      ...detail,
+      research: { ...detail.research, id: 'Q-0002', follows: [{ id: 'Q-0001', relation: 'contradicts' }] },
+      followed_by: [],
+    })
+    render(<ResearchDetail id="Q-0002" />)
+    expect(await screen.findByText('Como funciona o cache?', { selector: '.research-relation-title' })).toBeInTheDocument()
+    expect(screen.getByText('Segue').closest('section')).not.toHaveClass('research-chain-alert')
+  })
+
   // F-0549 crit. 5
   it('id inexistente mostra não encontrada, sem quebrar', async () => {
     vi.mocked(fetchResearch).mockRejectedValueOnce(new Error('research not found'))
