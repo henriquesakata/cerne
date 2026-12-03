@@ -5,6 +5,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/restmpl"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -23,6 +24,21 @@ func IsLearningNote(n store.Note, completedAt time.Time, result string) bool {
 		}
 	}
 	return false
+}
+
+// learningOfConcluded reports a note whose every target is an implemented or
+// done feature and which is a learning note of each one (F-0552): the note is
+// the triage of that work, not a leftover of it.
+func learningOfConcluded(n store.Note, state map[string]domain.FeatureState, completedAt map[string]time.Time, resultOf func(string) string) bool {
+	for _, id := range n.Informs {
+		if s := state[id]; s != domain.StateImplemented && s != domain.StateDone {
+			return false
+		}
+		if !IsLearningNote(n, completedAt[id], resultOf(id)) {
+			return false
+		}
+	}
+	return true
 }
 
 // containsWord finds id in s with no letter, digit or underscore on either side
