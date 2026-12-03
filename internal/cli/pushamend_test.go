@@ -6,10 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // implementedResultProject seeds one implemented feature whose spec has two
@@ -145,5 +148,85 @@ func TestPushImplementedSpecStaysFrozenAndDryRunListsAmend(t *testing.T) {
 	}
 	if _, err := execCerne(t, "push", "--reason", "x", "--dir", projDir); !errors.Is(err, app.ErrFeatureFrozen) {
 		t.Fatalf("spec edit: err = %v, want ErrFeatureFrozen", err)
+	}
+}
+
+// F-0555 crit. 3: a result amended elsewhere after this .docs/ was pulled is not
+// silently replaced: push refuses as a conflict and the remote amend stays.
+func TestPushAmendRefusesWhenRemoteMovedPastCopy(t *testing.T) {
+	projDir, origin, repoDir, id, resultPath := implementedResultProject(t)
+	// Another session amends the result; this .docs/ still holds the old copy.
+	other := filepath.Join(t.TempDir(), "other.md")
+	if err := os.WriteFile(other, []byte(implementedResultBody(id, "critério 2 provado por outra sessão.")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "feature", "amend", id, "--file", other, "--reason", "outra sessão", "--dir", projDir); err != nil {
+		t.Fatalf("amend: %v\n%s", err, out)
+	}
+	theirs := backendResult(t, repoDir, id)
+	head0, _ := gitback.HeadSHA(origin)
+	if err := os.WriteFile(resultPath, []byte(implementedResultBody(id, "critério 2 provado pela cópia velha.")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := execCerne(t, "push", "--reason", "cópia velha", "--dir", projDir)
+	if !errors.Is(err, app.ErrAmendBaseMoved) || !strings.Contains(err.Error(), "'cerne pull'") {
+		t.Fatalf("err = %v, want ErrAmendBaseMoved telling to run 'cerne pull'", err)
+	}
+	if backendResult(t, repoDir, id) != theirs {
+		t.Fatal("the remote amend was replaced")
+	}
+	if h, _ := gitback.HeadSHA(origin); h != head0 {
+		t.Fatalf("origin moved: %s -> %s", head0, h)
+	}
+}
+
+// F-0555 crit. 3: an amend already recorded stays recorded in the manifest when
+// the ordinary documents of the same push then conflict, so the next push does
+// not ask for the reason again.
+func TestPushMixedConflictKeepsAmendInManifest(t *testing.T) {
+	projDir, origin, repoDir, id, resultPath := implementedResultProject(t)
+	now := time.Now().UTC()
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0002", Title: "Feature F-0002", State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	writeDoc(t, repoDir, "F-0002", "spec.md", realDoc("F-0002", "Spec original."))
+	commitBackend(t, repoDir)
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	specPath := filepath.Join(projDir, ".docs", "current", "features", "F-0002-feature-f-0002", "spec.md")
+
+	clone2 := filepath.Join(t.TempDir(), "clone2")
+	if err := gitback.Clone(origin, clone2); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(clone2, "content", "features", "F-0002", "spec.md"), completeSpec(realDoc("F-0002", "Spec do outro agente.")))
+	if _, err := gitback.CommitAndPush(clone2, "their spec edit"); err != nil {
+		t.Fatal(err)
+	}
+
+	body := implementedResultBody(id, "critério 2 provado e reforçado.")
+	if err := os.WriteFile(resultPath, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, specPath, realDoc("F-0002", "Minha spec divergente."))
+	out, pushErr := execCerne(t, "push", "--reason", "reforçar", "--dir", projDir)
+	if pushErr == nil {
+		t.Fatalf("push should conflict on the ordinary document: %s", out)
+	}
+	verify := filepath.Join(t.TempDir(), "verify")
+	if err := gitback.Clone(origin, verify); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(verify, "content", "features", id, "result.md")); !strings.Contains(string(got), "reforçado") {
+		t.Fatalf("the amend was not recorded (push err: %v)", pushErr)
+	}
+	manifest, err := project.LoadManifest(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, _ := filepath.Rel(filepath.Join(projDir, ".docs"), resultPath)
+	if got, want := manifest[filepath.ToSlash(rel)], app.ContentHash([]byte(body)); got != want {
+		t.Fatalf("manifest hash of the amended result = %s, want %s", got, want)
 	}
 }

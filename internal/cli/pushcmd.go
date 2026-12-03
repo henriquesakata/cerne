@@ -117,17 +117,23 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string) 
 	if len(amends) > 0 && strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("%w: pass --reason \"<why>\" (nothing sent)", errPushNeedsReason)
 	}
-	for _, a := range amends {
+	_, okfProject := manifest["index.md"]
+	for i, a := range amends {
 		id := parseCerneID(a.body)
-		if _, _, err := app.AmendFeatureResult(ctx.repoDir, ctx.projDir, id, string(a.body), reason); err != nil {
-			return fmt.Errorf("%s: amend refused, nothing sent: %w", a.rel, err)
+		base := manifest[a.rel] // the copy .docs/ received; skipped under OKF, whose form never hashes like the backend file
+		if okfProject {
+			base = ""
 		}
+		if _, _, err := app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, base); err != nil {
+			return fmt.Errorf("%s: amend refused; %d earlier amend(s) in this push were recorded, nothing else sent: %w", a.rel, i, err)
+		}
+		// Recorded: realign now, so a later failure never asks for the reason again.
 		manifest[a.rel] = a.sum
-	}
-	if len(docs) == 0 {
 		if err := project.SaveManifest(ctx.projDir, manifest); err != nil {
 			return err
 		}
+	}
+	if len(docs) == 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "Sent: %d result amend(s).\n", len(amends))
 		return nil
 	}
