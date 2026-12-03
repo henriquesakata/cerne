@@ -171,6 +171,18 @@ func withLink(list []string, url string, replace bool) []string {
 	return append(list, url)
 }
 
+// lastDelivery is the last PR and the last commit recorded on f, "" when none:
+// what a one-line reader (mirror, next, the branch warning) speaks of (F-0554).
+func lastDelivery(f store.Feature) (mr, commit string) {
+	if l := f.DeliveryMRs(); len(l) > 0 {
+		mr = l[len(l)-1]
+	}
+	if l := f.DeliveryCommits(); len(l) > 0 {
+		commit = l[len(l)-1]
+	}
+	return mr, commit
+}
+
 // stampDeliveryInResult writes f's "## Entrega" block into its result.md in the
 // backend clone (F-0355). A feature with no delivery link leaves the result
 // alone; the write joins the caller's critical section.

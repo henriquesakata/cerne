@@ -39,3 +39,25 @@ func TestContextRosterRendersDeliveryLinks(t *testing.T) {
 		t.Fatalf("roster row missing delivery links: %q", row)
 	}
 }
+
+// F-0554 crit. 3: CONTEXT.md links every delivery commit and PR of the row,
+// in recording order.
+func TestContextRosterRendersEveryDelivery(t *testing.T) {
+	backend := seedBackend(t)
+	f := store.Feature{ID: "F-0001", Title: "Em dois PRs", State: domain.StateImplemented,
+		DeliveryCommitURLs: []string{"https://github.com/o/r/commit/aaaaaaa", "https://github.com/o/r/commit/bbbbbbb"},
+		DeliveryMRURLs:     []string{"https://github.com/o/r/pull/11", "https://github.com/o/r/pull/13"},
+		CreatedAt:          seedTime, UpdatedAt: seedTime}
+	if err := store.SaveFeature(backend, f); err != nil {
+		t.Fatalf("SaveFeature: %v", err)
+	}
+	docsDir := t.TempDir()
+	if _, err := Materialize(backend, docsDir, "", false); err != nil {
+		t.Fatalf("Materialize: %v", err)
+	}
+	want := "[commit](https://github.com/o/r/commit/aaaaaaa) · [commit](https://github.com/o/r/commit/bbbbbbb) · " +
+		"[MR](https://github.com/o/r/pull/11) · [MR](https://github.com/o/r/pull/13)"
+	if ctx := readContext(t, docsDir); !strings.Contains(ctx, want) {
+		t.Fatalf("CONTEXT.md lacks %q:\n%s", want, ctx)
+	}
+}

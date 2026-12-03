@@ -137,19 +137,20 @@ func reasonOf(err error) string {
 // issue waits for the merge; closed unmerged; or merged into another branch.
 // With only a commit it says the commit is not on the default branch.
 func DeliveryBranchWarning(cfg project.Config, projDir string, f store.Feature) string {
-	if pr, ok := deliveryPR(context.Background(), cfg, projDir, f.DeliveryMRURL); ok && pr.DefaultBranch != "" {
+	mr, commit := lastDelivery(f)
+	if pr, ok := deliveryPR(context.Background(), cfg, projDir, mr); ok && pr.DefaultBranch != "" {
 		// The issue waits only on a tracker a merge closes (B-0079).
 		ms := project.MirrorSettings(projDir)
 		waits := ms.Enabled && ms.CloseOn == "merge" && mirrorClosesOnMerge(ms, f.Mirror)
 		switch {
 		case !pr.Closed:
-			line := fmt.Sprintf("cerne: %s is still open", f.DeliveryMRURL)
+			line := fmt.Sprintf("cerne: %s is still open", mr)
 			if waits {
 				line += fmt.Sprintf("; the mirrored issue %s stays open until it merges", f.Mirror.URL)
 			}
 			return line
 		case !pr.Merged:
-			line := fmt.Sprintf("cerne: %s was closed without merge", f.DeliveryMRURL)
+			line := fmt.Sprintf("cerne: %s was closed without merge", mr)
 			if waits {
 				line += fmt.Sprintf("; the mirrored issue %s stays open until a delivery merges", f.Mirror.URL)
 			}
@@ -157,13 +158,13 @@ func DeliveryBranchWarning(cfg project.Config, projDir string, f store.Feature) 
 		case pr.Base == pr.DefaultBranch:
 			return ""
 		}
-		what := f.DeliveryMRURL
-		if _, sha, ok := forge.ParseCommitURL(f.DeliveryCommitURL); ok {
+		what := mr
+		if _, sha, ok := forge.ParseCommitURL(commit); ok {
 			what = "commit " + sha
 		}
 		return fmt.Sprintf("cerne: delivery %s is not on %s; the PR may have merged into another branch", what, pr.DefaultBranch)
 	}
-	fg, sha, _ := deliveryForge(cfg, projDir, f.DeliveryCommitURL)
+	fg, sha, _ := deliveryForge(cfg, projDir, commit)
 	if fg == nil {
 		return ""
 	}
@@ -199,10 +200,11 @@ func deliveryPR(ctx context.Context, cfg project.Config, projDir, url string) (f
 // there), else its commit reachable from it. No forge, a link it must not ask
 // about, or no answer within ctx: false.
 func deliveryMerged(ctx context.Context, cfg project.Config, projDir string, f store.Feature) bool {
-	if pr, ok := deliveryPR(ctx, cfg, projDir, f.DeliveryMRURL); ok && pr.DefaultBranch != "" {
+	mr, commit := lastDelivery(f)
+	if pr, ok := deliveryPR(ctx, cfg, projDir, mr); ok && pr.DefaultBranch != "" {
 		return pr.Merged && pr.Base == pr.DefaultBranch
 	}
-	fg, sha, _ := deliveryForge(cfg, projDir, f.DeliveryCommitURL)
+	fg, sha, _ := deliveryForge(cfg, projDir, commit)
 	if fg == nil {
 		return false
 	}

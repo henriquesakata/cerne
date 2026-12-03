@@ -216,7 +216,7 @@ func CheckMirror(repoDir, projDir string) ([]MirrorCheck, error) {
 		mergeCanClose := f.State == domain.StateInDevelopment || f.State == domain.StateImplemented
 		// A delivered done card's issue waits for that merge, on a tracker a
 		// merge closes (B-0079).
-		awaitingMerge := cfg.CloseOn == "merge" && f.State == domain.StateDone && (f.DeliveryMRURL != "" || f.DeliveryCommitURL != "") && mirrorClosesOnMerge(cfg, f.Mirror)
+		awaitingMerge := cfg.CloseOn == "merge" && f.State == domain.StateDone && len(f.DeliveryMRs())+len(f.DeliveryCommits()) > 0 && mirrorClosesOnMerge(cfg, f.Mirror)
 		switch {
 		case !known:
 			c.Status, c.Reason = MirrorUnchecked, ReasonTrackerUnknown

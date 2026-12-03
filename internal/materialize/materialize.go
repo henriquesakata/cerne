@@ -207,14 +207,15 @@ func ownerPrioritySuffix(f store.Feature) string {
 }
 
 // deliveryLinks renders a feature's delivery URLs (F-0179) as clickable
-// markdown, " · "-joined; empty when the feature carries none.
+// markdown, every one recorded (F-0554), " · "-joined; empty when the feature
+// carries none.
 func deliveryLinks(f store.Feature) string {
 	var parts []string
-	if f.DeliveryCommitURL != "" {
-		parts = append(parts, fmt.Sprintf("[commit](%s)", f.DeliveryCommitURL))
+	for _, u := range f.DeliveryCommits() {
+		parts = append(parts, fmt.Sprintf("[commit](%s)", u))
 	}
-	if f.DeliveryMRURL != "" {
-		parts = append(parts, fmt.Sprintf("[MR](%s)", f.DeliveryMRURL))
+	for _, u := range f.DeliveryMRs() {
+		parts = append(parts, fmt.Sprintf("[MR](%s)", u))
 	}
 	return strings.Join(parts, " · ")
 }

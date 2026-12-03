@@ -343,8 +343,8 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
 			}
-			if g.Queue == awaitingMerge.queue && f.DeliveryMRURL != "" {
-				fmt.Fprintln(out, "    "+f.DeliveryMRURL)
+			if mrs := f.DeliveryMRs(); g.Queue == awaitingMerge.queue && len(mrs) > 0 {
+				fmt.Fprintln(out, "    "+mrs[len(mrs)-1]) // the latest PR (F-0554)
 			}
 			for _, c := range f.Commands {
 				fmt.Fprintln(out, "    "+c)
