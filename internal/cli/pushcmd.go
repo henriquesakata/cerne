@@ -28,20 +28,26 @@ import (
 func newPushCmd() *cobra.Command {
 	var dir string
 	var dryRun, force bool
+	var reason string
 	cmd := &cobra.Command{
 		Use:   "push",
 		Short: "Send locally edited .docs/ documents back to the backend",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPush(cmd, dir, dryRun, force)
+			return runPush(cmd, dir, dryRun, force, reason)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "validate and show what would go to the backend, without committing or sending")
 	cmd.Flags().BoolVar(&force, "force", false, "send documents whose remote version a pull stashed in .docs/.conflicts/, overwriting that remote edit")
+	cmd.Flags().StringVar(&reason, "reason", "", "why the result of an implemented feature changed: required when .docs/ holds an edited result of one (it is recorded as an amend)")
 	return withFinalLine(cmd)
 }
+
+// errPushNeedsReason refuses a push carrying an amend of an implemented
+// result with no --reason (F-0555).
+var errPushNeedsReason = errors.New("a push that amends the result of an implemented feature needs a reason")
 
 // errUnreconciledConflict refuses a push of a document whose remote version a
 // pull stashed under .docs/.conflicts/ and nobody has reconciled yet (B-0041).
@@ -54,9 +60,10 @@ type pushedDoc struct {
 	backendRel string // destination inside the backend clone, slash-separated
 	body       []byte
 	sum        string // sha256 hex of body
+	amend      bool   // result.md of an implemented feature: sent by app.AmendFeatureResult (F-0555)
 }
 
-func runPush(cmd *cobra.Command, dir string, dryRun, force bool) error {
+func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string) error {
 	ctx, err := resolvePaths(dir)
 	if err != nil {
 		return err
@@ -78,23 +85,72 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool) error {
 		return err
 	}
 	endRead := startPhase(cmd.ErrOrStderr(), "reading changed documents")
-	docs, err := collectChangedDocs(ctx.repoDir, docsDir, manifest)
+	changed, err := collectChangedDocs(ctx.repoDir, docsDir, manifest)
 	endRead(err == nil)
 	if err != nil {
 		return err
 	}
-	if len(docs) == 0 {
+	if len(changed) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "Nothing to send.")
 		return nil
 	}
 	if !force {
-		if err := checkReconciled(docsDir, docs); err != nil {
+		if err := checkReconciled(docsDir, changed); err != nil {
 			return err
 		}
 	}
 
 	if dryRun {
-		return reportDryRun(cmd, ctx, docs)
+		return reportDryRun(cmd, ctx, changed)
+	}
+
+	// F-0555: an edited result of an implemented feature goes by the amend path,
+	// ahead of the ordinary documents; any refusal aborts the whole push.
+	var docs, amends []pushedDoc
+	for _, d := range changed {
+		if d.amend {
+			amends = append(amends, d)
+		} else {
+			docs = append(docs, d)
+		}
+	}
+	if len(amends) > 0 && strings.TrimSpace(reason) == "" {
+		return fmt.Errorf("%w: pass --reason \"<why>\" (nothing sent)", errPushNeedsReason)
+	}
+	_, okfProject := manifest["index.md"]
+	for i, a := range amends {
+		id := parseCerneID(a.body)
+		// The base is the copy .docs/ received ("" when it never did); skipped under
+		// OKF, whose form never hashes like the backend file.
+		amend := func() (err error) {
+			if okfProject {
+				_, _, err = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, id, string(a.body), reason)
+			} else {
+				_, _, err = app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, manifest[a.rel])
+			}
+			return err
+		}
+		if err := amend(); err != nil {
+			return fmt.Errorf("%s: amend refused; %d earlier amend(s) in this push were recorded, nothing else sent: %w", a.rel, i, err)
+		}
+		// Recorded: write the stored form back to .docs/ (the backend normalizes the
+		// body) and realign the manifest to it, as a pull would, so a later failure
+		// never asks for the reason again and the next base check sees the backend's form.
+		a.sum = sha256Hex(a.body)
+		if stored, err := os.ReadFile(filepath.Join(ctx.repoDir, "content", "features", id, "result.md")); err == nil && !okfProject {
+			if err := os.WriteFile(filepath.Join(docsDir, filepath.FromSlash(a.rel)), stored, 0o644); err != nil {
+				return err
+			}
+			a.sum = sha256Hex(stored)
+		}
+		manifest[a.rel] = a.sum
+		if err := project.SaveManifest(ctx.projDir, manifest); err != nil {
+			return err
+		}
+	}
+	if len(docs) == 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "Sent: %d result amend(s).\n", len(amends))
+		return nil
 	}
 
 	// Reconcile per document against the latest backend, starting from the
@@ -158,6 +214,9 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool) error {
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Sent: %d document(s) (snapshot %s).\n", len(docs), shortSHA(head))
+	if len(amends) > 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "Sent: %d result amend(s).\n", len(amends))
+	}
 	// A push that leaves an approved feature stale says so (F-0318): the
 	// comparison is the one every surface reads, so a format-only push or a
 	// revert to the approved text prints nothing.
@@ -247,6 +306,10 @@ func reportDryRun(cmd *cobra.Command, ctx projCtx, docs []pushedDoc) error {
 	out := cmd.OutOrStdout()
 	fmt.Fprintf(out, "Dry-run: %d document(s) would go to the backend (nothing committed/sent):\n", len(docs))
 	for _, d := range docs {
+		if d.amend {
+			fmt.Fprintf(out, "  %s (amend: needs --reason)\n", d.backendRel)
+			continue
+		}
 		fmt.Fprintf(out, "  %s\n", d.backendRel)
 	}
 	root, _, cleanup, err := stagedLintRoot(ctx.repoDir, ctx.projDir, false)
@@ -401,6 +464,10 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 			f, err := store.LoadFeature(repoDir, id)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				return err
+			}
+			if err == nil && f.State == domain.StateImplemented && path.Base(rel) == "result.md" {
+				docs = append(docs, pushedDoc{rel: rel, backendRel: backendRel, body: stripped, sum: sum, amend: true})
+				return nil
 			}
 			if err == nil && !domain.TitleEditable(f.State) {
 				frozen = append(frozen, frozenBlock(rel, id, f.State))

@@ -75,15 +75,18 @@ func ComputeStats(repoDir string) (Stats, error) {
 	}
 
 	for _, f := range features {
-		size := 0
+		size, current := 0, 0
 		for _, filename := range featureDocFilenames {
 			n, err := docSize(filepath.Join(repoDir, "content", "features", f.ID, filename))
 			if err != nil {
 				return Stats{}, err
 			}
 			size += n
+			if featureDocIsCurrent(f, filename) {
+				current += n
+			}
 		}
-		if err := tally(kinds, "feature", repoDir, f.ID, size, featureIsCurrent(f)); err != nil {
+		if err := tally(kinds, "feature", repoDir, f.ID, size, current, featureDocIsCurrent(f, "result.md"), materializedStates[f.State]); err != nil {
 			return Stats{}, err
 		}
 	}
@@ -131,24 +134,32 @@ func tallyEntry(kinds map[string]KindStats, kind, repoDir, subdir, id string, cu
 	if err != nil {
 		return err
 	}
-	return tally(kinds, kind, repoDir, id, size, current)
+	if !current {
+		return tally(kinds, kind, repoDir, id, size, 0, false, false)
+	}
+	return tally(kinds, kind, repoDir, id, size, size, true, true)
 }
 
 // tally adds one entity to its kind bucket: size plus the entity's errata
 // (content/errata/<id>.md, counted with the entity's kind), on the corpus side
-// always and on the current side when the materializer would project it.
-func tally(kinds map[string]KindStats, kind, repoDir, id string, size int, current bool) error {
+// always and on the current side when the materializer would project it
+// (errata are not projected for an implemented feature, so only errataCurrent
+// adds them to currentSize).
+func tally(kinds map[string]KindStats, kind, repoDir, id string, size, currentSize int, current, errataCurrent bool) error {
 	errataBytes, err := docSize(filepath.Join(repoDir, "content", "errata", id+".md"))
 	if err != nil {
 		return err
 	}
 	size += errataBytes
+	if errataCurrent {
+		currentSize += errataBytes
+	}
 	ks := kinds[kind]
 	ks.Count++
 	ks.Bytes += size
 	if current {
 		ks.CurrentCount++
-		ks.CurrentBytes += size
+		ks.CurrentBytes += currentSize
 	}
 	kinds[kind] = ks
 	return nil

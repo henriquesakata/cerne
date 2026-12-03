@@ -65,7 +65,16 @@ var materializedStates = map[domain.FeatureState]bool{
 // (F-0127) both use them, so the context-savings metric can never diverge from
 // the entity documents the projection delivers (CONTEXT.md is not counted).
 
-func featureIsCurrent(f store.Feature) bool     { return materializedStates[f.State] }
+// featureDocIsCurrent decides per document (F-0555): the open states project
+// every doc; an implemented feature projects only its result, which stays
+// editable through "cerne push --reason" (the amend path).
+func featureDocIsCurrent(f store.Feature, filename string) bool {
+	if f.State == domain.StateImplemented {
+		return filename == "result.md"
+	}
+	return materializedStates[f.State]
+}
+
 func decisionIsCurrent(d store.Decision) bool   { return d.State == domain.DecisionActive }
 func runbookIsCurrent(rb store.Runbook) bool    { return rb.State == domain.RunbookActive }
 func noteIsCurrent(n store.Note) bool           { return n.State == domain.NoteActive }
@@ -315,7 +324,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 				continue
 			}
 			row := featureRow{ID: f.ID, State: string(f.State), Parent: f.Parent, Module: f.Module, Title: ownerPrioritySuffix(f)}
-			if featureIsCurrent(f) {
+			if featureDocIsCurrent(f, "result.md") {
 				docs, err := copyFeatureDocs(repoDir, docsDir, f, okf, manifest, blocks, descs)
 				if err != nil {
 					return nil, err
@@ -715,6 +724,9 @@ func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifes
 	var links, written []string
 	var description string
 	for _, filename := range featureDocFilenames {
+		if !featureDocIsCurrent(f, filename) {
+			continue
+		}
 		src := filepath.Join(repoDir, "content", "features", f.ID, filename)
 		body, err := os.ReadFile(src)
 		if errors.Is(err, os.ErrNotExist) {

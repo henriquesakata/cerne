@@ -823,6 +823,10 @@ func UpdateCandidateSpecBy(repoDir, projDir, id, specBody string, by DocAuthor) 
 // not implemented; the message names the path of its state (DocFixPhrase).
 var ErrAmendNotImplemented = errors.New("only the result of an implemented feature can be amended")
 
+// ErrAmendBaseMoved refuses an amend whose result changed in the backend after
+// the copy the caller edited (F-0555): replacing it would lose that update.
+var ErrAmendBaseMoved = errors.New("the result changed in the backend after your copy")
+
 // AmendFeatureResult replaces the result.md of an IMPLEMENTED feature, with the
 // reason on the event (F-0305): the correction window between `complete` and
 // the human `accept`, which then reads the amended result. ErrAmendNotImplemented
@@ -835,7 +839,16 @@ var ErrAmendNotImplemented = errors.New("only the result of an implemented featu
 // (mutateAndSnapshotLatest). Returns the feature as stored
 // (state unchanged).
 func AmendFeatureResult(repoDir, projDir, id, body, reason string) (f store.Feature, changed bool, err error) {
-	return amendResult(repoDir, projDir, id, body, reason, false)
+	return amendResult(repoDir, projDir, id, body, reason, false, false, "")
+}
+
+// AmendFeatureResultOnBase is AmendFeatureResult for a body edited from a copy
+// whose hash is baseSum, "" when .docs/ never received one (F-0555, push):
+// inside the same locked read that fast-forwards to origin, a stored result
+// that is neither that copy nor already the body is ErrAmendBaseMoved, and
+// nothing is written.
+func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string) (store.Feature, bool, error) {
+	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum)
 }
 
 // AmendCompletedResult is AmendFeatureResult for the card a complete has just
@@ -843,10 +856,10 @@ func AmendFeatureResult(repoDir, projDir, id, body, reason string) (f store.Feat
 // the complete runs after the transition, writes through it. The caller is the
 // complete path alone; a done card a human accepted stays closed to amends.
 func AmendCompletedResult(repoDir, projDir, id, body, reason string) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, true)
+	return amendResult(repoDir, projDir, id, body, reason, true, false, "")
 }
 
-func amendResult(repoDir, projDir, id, body, reason string, allowDone bool) (f store.Feature, changed bool, err error) {
+func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase bool, baseSum string) (f store.Feature, changed bool, err error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return store.Feature{}, false, errors.New("an amend needs a reason: pass --reason \"<why>\"")
@@ -868,6 +881,9 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone bool) (f s
 			return "", fmt.Errorf("%w: %s is %s — %s", ErrAmendNotImplemented, id, f.State, DocFixPhrase(id, "result", f.State))
 		}
 		path := FeatureDocPath(repoDir, id, "result.md")
+		if cur, err := os.ReadFile(path); err == nil && checkBase && (baseSum == "" || ContentHash(cur) != baseSum) && string(cur) != content {
+			return "", fmt.Errorf("%w: %s/result.md was amended elsewhere — run 'cerne pull' (it merges, or stashes the remote copy under .docs/.conflicts/), then push again", ErrAmendBaseMoved, id)
+		}
 		// Detected here, not by captureChanges: the event below is itself a change.
 		if cur, err := os.ReadFile(path); err == nil && string(cur) == content {
 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
