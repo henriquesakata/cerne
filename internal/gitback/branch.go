@@ -3,8 +3,6 @@ package gitback
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	git "github.com/go-git/go-git/v5"
@@ -52,44 +50,4 @@ func DefaultBranch(workdir string) (string, error) {
 		return strings.TrimPrefix(ref.Target().String(), "refs/remotes/origin/"), nil
 	}
 	return CurrentBranch(workdir)
-}
-
-// WorktreeCount returns how many worktrees share workdir's repository: the
-// main one plus the entries of <commondir>/worktrees (F-0546). 0 when workdir
-// is not inside a git repository.
-func WorktreeCount(workdir string) int {
-	dir, err := filepath.Abs(workdir)
-	if err != nil {
-		return 0
-	}
-	for {
-		fi, err := os.Stat(filepath.Join(dir, gitDirName))
-		if err == nil {
-			common := filepath.Join(dir, gitDirName)
-			if !fi.IsDir() { // linked worktree: "gitdir: <common>/worktrees/<name>"
-				raw, err := os.ReadFile(common)
-				if err != nil {
-					return 0
-				}
-				p := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(raw)), "gitdir:"))
-				if !filepath.IsAbs(p) {
-					p = filepath.Join(dir, p)
-				}
-				common = filepath.Dir(filepath.Dir(p))
-			}
-			entries, _ := os.ReadDir(filepath.Join(common, "worktrees"))
-			n := 1
-			for _, e := range entries {
-				if e.IsDir() {
-					n++
-				}
-			}
-			return n
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return 0
-		}
-		dir = parent
-	}
 }
