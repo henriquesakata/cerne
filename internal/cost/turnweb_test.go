@@ -96,6 +96,37 @@ func TestTurnWebResearch(t *testing.T) {
 			sub:   []string{twUse(5, "s1", "WebSearch", search), twUse(25, "s2", "WebSearch", search)},
 			calls: 2,
 		},
+		// Claude Code writes user lines nobody typed: a skill's expansion
+		// (isMeta, sourceToolUseID), a task notification (origin), a compaction
+		// summary and a sidechain prompt. None starts a turn.
+		"user lines nobody typed do not reset the turn": {
+			main: []string{twUser(0, "pesquise"), twUse(1, "t1", "WebSearch", search),
+				twLine(2, "user", []any{map[string]any{"type": "text", "text": "Base directory for this skill: /x"}}, `,"isMeta":true,"sourceToolUseID":"t1"`),
+				twUse(3, "t2", "WebSearch", search),
+				twLine(4, "user", "<task-notification>done</task-notification>", `,"origin":{"kind":"task-notification"}`),
+				twUse(5, "t3", "WebFetch", map[string]any{"url": "u"}),
+				twLine(6, "user", "summary of the conversation", `,"isCompactSummary":true`),
+				twLine(7, "user", "side prompt", `,"isSidechain":true`)},
+			calls: 3,
+		},
+		"cerne with flags before research new is a record": {
+			main:  []string{twUser(0, "a"), twUse(1, "t1", "Bash", map[string]any{"command": "./bin/cerne --dir /p research new \"q\" --file b.md"})},
+			calls: 0, registered: true,
+		},
+		"research list is not a record": {
+			main:  []string{twUser(0, "a"), twUse(1, "t1", "Bash", map[string]any{"command": "cerne research list"})},
+			calls: 0,
+		},
+		"a research new whose result is an error is not a record": {
+			main: []string{twUser(0, "a"), twUse(1, "t1", "Bash", map[string]any{"command": "cerne research new q"}),
+				twLine(2, "user", []any{map[string]any{"type": "tool_result", "tool_use_id": "t1", "is_error": true, "content": "refused"}}, "")},
+			calls: 0,
+		},
+		"no user line: subagent calls are not counted, the main ones are": {
+			main:  []string{twUse(1, "t1", "WebSearch", search)},
+			sub:   []string{twUse(2, "s1", "WebSearch", search)},
+			calls: 1,
+		},
 		"a repeated line counts once": {
 			main:  []string{twUser(0, "a"), twUse(1, "t1", "WebSearch", search), twUse(1, "t1", "WebSearch", search)},
 			calls: 1,
