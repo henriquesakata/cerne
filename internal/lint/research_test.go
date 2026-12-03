@@ -9,7 +9,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// F-0548 crit. 10 and 14: [[Q-NNNN]] resolves when the research exists and is
+// F-0548 crit. 10, 14: [[Q-NNNN]] resolves when the research exists and is
 // broken when it does not; and a research, however old, citing a URL and
 // informing a closed feature, never becomes the subject of a finding.
 func TestResearchLinksResolveAndFeedNoRule(t *testing.T) {
