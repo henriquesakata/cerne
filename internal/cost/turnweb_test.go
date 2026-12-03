@@ -1,0 +1,138 @@
+package cost
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+var twBase = time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+// tline is one transcript line at twBase + sec seconds.
+func twLine(sec int, typ string, content any, extra string) string {
+	b, _ := json.Marshal(map[string]any{
+		"type": typ, "timestamp": twBase.Add(time.Duration(sec) * time.Second).Format("2006-01-02T15:04:05.000Z"),
+		"message": map[string]any{"role": typ, "content": content},
+	})
+	return strings.TrimSuffix(string(b), "}") + extra + "}"
+}
+
+func twUser(sec int, text string) string { return twLine(sec, "user", text, "") }
+
+func twResult(sec int, id string) string {
+	return twLine(sec, "user", []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": "ok"}}, "")
+}
+
+func twUse(sec int, id, name string, input map[string]any) string {
+	return twLine(sec, "assistant", []any{map[string]any{"type": "tool_use", "id": id, "name": name, "input": input}}, "")
+}
+
+// turnSession writes a main transcript and, when sub is not nil, one subagent
+// transcript, in Claude Code's layout: <dir>/<sess>.jsonl and
+// <dir>/<sess>/subagents/agent-x.jsonl.
+func twSession(t *testing.T, main, sub []string) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sess-1.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(main, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if sub != nil {
+		subDir := filepath.Join(dir, "sess-1", "subagents")
+		if err := os.MkdirAll(subDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(subDir, "agent-x.jsonl"), []byte(strings.Join(sub, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return path
+}
+
+// F-0548 crit. 12: the web calls of the turn, the subagents' included, and
+// whether a research was recorded in it.
+func TestTurnWebResearch(t *testing.T) {
+	search := map[string]any{"query": "sdd pains"}
+	for name, tc := range map[string]struct {
+		main, sub  []string
+		calls      int
+		registered bool
+	}{
+		"three calls, one in a subagent": {
+			main:  []string{twUser(0, "pesquise"), twUse(1, "t1", "WebSearch", search), twResult(2, "t1"), twUse(3, "t2", "WebFetch", map[string]any{"url": "https://a"}), twResult(4, "t2"), twUse(5, "t3", "Agent", map[string]any{"prompt": "x"})},
+			sub:   []string{twUser(5, "prompt"), twUse(6, "s1", "WebSearch", search)},
+			calls: 3,
+		},
+		"two calls": {
+			main:  []string{twUser(0, "pesquise"), twUse(1, "t1", "WebSearch", search), twResult(2, "t1"), twUse(3, "t2", "WebFetch", map[string]any{"url": "https://a"})},
+			calls: 2,
+		},
+		"three calls and research new in the turn": {
+			main: []string{twUser(0, "pesquise"), twUse(1, "t1", "WebSearch", search), twUse(2, "t2", "WebSearch", search), twUse(3, "t3", "WebFetch", map[string]any{"url": "u"}),
+				twUse(4, "t4", "Bash", map[string]any{"command": "cerne research new \"q\" --file b.md"})},
+			calls: 3, registered: true,
+		},
+		"three calls and the MCP tool in the turn": {
+			main: []string{twUser(0, "pesquise"), twUse(1, "t1", "WebSearch", search), twUse(2, "t2", "WebSearch", search), twUse(3, "t3", "WebFetch", map[string]any{"url": "u"}),
+				twUse(4, "t4", "mcp__cerne__research_new", map[string]any{"question": "q"})},
+			calls: 3, registered: true,
+		},
+		"three calls in an earlier turn, none in this one": {
+			main: []string{twUser(0, "pesquise"), twUse(1, "t1", "WebSearch", search), twUse(2, "t2", "WebSearch", search), twUse(3, "t3", "WebFetch", map[string]any{"url": "u"}),
+				twUser(10, "obrigado"), twUse(11, "t4", "Read", map[string]any{"file_path": "x"})},
+			calls: 0,
+		},
+		"research new in an earlier turn only": {
+			main: []string{twUser(0, "registre"), twUse(1, "t1", "Bash", map[string]any{"command": "cerne research new q"}),
+				twUser(10, "pesquise"), twUse(11, "t2", "WebSearch", search), twUse(12, "t3", "WebSearch", search), twUse(13, "t4", "WebSearch", search)},
+			calls: 3,
+		},
+		"a subagent call from before the turn is not counted": {
+			main:  []string{twUser(0, "a"), twUser(20, "b"), twUse(21, "t1", "WebSearch", search)},
+			sub:   []string{twUse(5, "s1", "WebSearch", search), twUse(25, "s2", "WebSearch", search)},
+			calls: 2,
+		},
+		"a repeated line counts once": {
+			main:  []string{twUser(0, "a"), twUse(1, "t1", "WebSearch", search), twUse(1, "t1", "WebSearch", search)},
+			calls: 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := twSession(t, tc.main, tc.sub)
+			calls, registered, err := TurnWebResearch(path)
+			if err != nil || calls != tc.calls || registered != tc.registered {
+				t.Fatalf("TurnWebResearch = %d, %v, %v; want %d, %v", calls, registered, err, tc.calls, tc.registered)
+			}
+		})
+	}
+	if _, _, err := TurnWebResearch(filepath.Join(t.TempDir(), "missing.jsonl")); err == nil {
+		t.Error("a missing transcript must be an error, the caller stays silent")
+	}
+}
+
+// ponytail check: the pass over a large transcript stays cheap (the Stop hook
+// runs it each turn). 30 MB of non-matching lines must read in well under a
+// second.
+func TestTurnWebResearchLargeTranscript(t *testing.T) {
+	filler := twUser(1, "x") // a real user line first, then a lot of assistant text
+	big := strings.Repeat("y", 4000)
+	lines := []string{filler}
+	for i := 0; i < 7500; i++ {
+		lines = append(lines, twLine(2+i%50, "assistant", []any{map[string]any{"type": "text", "text": big}}, ""))
+	}
+	lines = append(lines, twUse(60, "w1", "WebSearch", map[string]any{"query": "q"}))
+	path := twSession(t, lines, nil)
+	start := time.Now()
+	calls, _, err := TurnWebResearch(path)
+	if err != nil || calls != 1 {
+		t.Fatalf("calls = %d, %v", calls, err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("a %d MB transcript took %v", 7500*4000/1000000, d)
+	}
+	t.Log(fmt.Sprintf("30 MB transcript read in %v", time.Since(start)))
+}
