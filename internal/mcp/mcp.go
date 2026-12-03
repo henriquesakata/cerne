@@ -171,6 +171,16 @@ type referenceNewArgs struct {
 	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the source motivated, e.g. F-0363, D-0001"`
 }
 
+type researchNewArgs struct {
+	Question   string   `json:"question" jsonschema:"the research question; it is the title"`
+	Body       string   `json:"body" jsonschema:"markdown with real content under three sections: Method, Findings and Gaps (pt-BR projects: Método, Achados, Lacunas); the gaps are what was searched for and not found"`
+	Sources    []string `json:"sources,omitempty" jsonschema:"R- ids of the references that moved the conclusion, e.g. R-0068; each gains this research in its informs"`
+	Follows    []string `json:"follows,omitempty" jsonschema:"earlier research this one follows, each as Q-NNNN:complements, Q-NNNN:confirms or Q-NNNN:contradicts"`
+	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
+	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
+	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the research informs, e.g. F-0363, I-0016"`
+}
+
 type runbookNewArgs struct {
 	Body  string `json:"body" jsonschema:"the procedure in markdown, step by step"`
 	Title string `json:"title,omitempty" jsonschema:"the runbook's title (default: the body's # heading)"`
@@ -183,7 +193,7 @@ var ToolNames = []string{"status", "brief", "next", "search", "show", "context",
 
 // WriteToolNames lists the tools NewServer serves after ToolNames when writes
 // are on (F-0530), in order.
-var WriteToolNames = []string{"note_new", "note_supersede", "reference_new", "runbook_new"}
+var WriteToolNames = []string{"note_new", "note_supersede", "reference_new", "runbook_new", "research_new"}
 
 // NewServer registers the tools on an MCP server named cerne: the reading
 // tools, then, with write, the ones that record knowledge.
@@ -388,6 +398,34 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			return args, in.Body, nil
 		})
+	addWrite(s, g, exec, "research_new", false, "Record a research (F-0548) like `cerne research new`, the body on stdin: the question, how it was searched, what it found and what it looked for and did not find. Look for earlier ones first with search or `cerne research list`; link the sources with sources (references) and an earlier research with follows. The body is refused without real content under the three sections. A similar question is only a warning. Returns the line with the created id. Read the tags tool before creating a component.",
+		func(in researchNewArgs) ([]string, string, error) {
+			in.Question = strings.TrimSpace(in.Question) // checked as forwarded
+			if err := plainText("question", in.Question); err != nil {
+				return nil, "", err
+			}
+			if err := oneLine("question", in.Question); err != nil {
+				return nil, "", err
+			}
+			if err := required("body", in.Body); err != nil {
+				return nil, "", err
+			}
+			if hasGoldenPath(in.Components) {
+				return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
+			}
+			args, err := csvFlag([]string{"research", "new", in.Question}, "sources", in.Sources)
+			if err != nil {
+				return nil, "", err
+			}
+			for _, f := range in.Follows { // repeatable: one --follows= each
+				if strings.TrimSpace(f) == "" || strings.Contains(f, ",") || strings.HasPrefix(strings.TrimSpace(f), "-") {
+					return nil, "", fmt.Errorf("follows item %q must be Q-NNNN:<relation>, without a comma and not start with \"-\": %w", f, ErrBadArgument)
+				}
+				args = append(args, "--follows="+strings.TrimSpace(f))
+			}
+			args, err = tagFlags(args, in.Components, in.Facets, in.Informs)
+			return args, in.Body, err
+		})
 }
 
 // notGoldenPath wraps note_supersede's Exec (F-0530): it reads the note with
@@ -430,17 +468,26 @@ func tagFlags(args []string, components, facets, informs []string) ([]string, er
 		flag  string
 		items []string
 	}{{"component", components}, {"facet", facets}, {"informs", informs}} {
-		if len(l.items) == 0 {
-			continue
+		var err error
+		if args, err = csvFlag(args, l.flag, l.items); err != nil {
+			return nil, err
 		}
-		for _, it := range l.items {
-			if strings.TrimSpace(it) == "" || strings.Contains(it, ",") || strings.HasPrefix(strings.TrimSpace(it), "-") {
-				return nil, fmt.Errorf("%s item %q must be non-blank, without a comma and not start with \"-\": %w", l.flag, it, ErrBadArgument)
-			}
-		}
-		args = append(args, "--"+l.flag+"="+strings.Join(trimmed(l.items), ","))
 	}
 	return args, nil
+}
+
+// csvFlag appends --flag=a,b for a non-empty list; each item must be
+// non-blank, comma-free and not start with "-".
+func csvFlag(args []string, flag string, items []string) ([]string, error) {
+	if len(items) == 0 {
+		return args, nil
+	}
+	for _, it := range items {
+		if strings.TrimSpace(it) == "" || strings.Contains(it, ",") || strings.HasPrefix(strings.TrimSpace(it), "-") {
+			return nil, fmt.Errorf("%s item %q must be non-blank, without a comma and not start with \"-\": %w", flag, it, ErrBadArgument)
+		}
+	}
+	return append(args, "--"+flag+"="+strings.Join(trimmed(items), ",")), nil
 }
 
 // trimmed is a list as the command reads it: each item trimmed (splitInforms).

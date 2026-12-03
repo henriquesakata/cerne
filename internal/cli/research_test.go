@@ -1,11 +1,17 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 const researchBody = "## Método\n\nBusquei cinco fontes.\n\n## Achados\n\nA deriva da spec dói mais.\n\n## Lacunas\n\nNenhuma.\n"
@@ -170,6 +176,44 @@ func TestReferenceInformsResearchCLI(t *testing.T) {
 		t.Errorf("show lacks the sources:\n%s", out)
 	}
 	_ = repoDir
+}
+
+// F-0548 crit. 11: the research_new tool, through the real command path,
+// records what `cerne research new` records: the body as the document, the
+// sources linked, the follows saved, a bad body refused with nothing written.
+func TestMCP_ResearchNewRecords(t *testing.T) {
+	projDir, origin, repoDir := mcpFixture(t)
+	cs, _, stop := startMCP(t, projDir)
+	callTool(t, cs, "reference_new", map[string]any{"title": "Fonte", "url": "https://example.com/a", "body": "resumo"})
+	body := "## Method\n\nFive searches.\n\n## Findings\n\nDrift hurts.\n\n## Gaps\n\nNone.\n"
+	if text := callTool(t, cs, "research_new", map[string]any{"question": "What hurts in SDD?", "body": body, "sources": []any{"R-0001"}, "components": []any{"sdd"}}); !strings.Contains(text, "Q-0001 recorded") {
+		t.Fatalf("research_new = %q, want the created id", text)
+	}
+	if text := callTool(t, cs, "research_new", map[string]any{"question": "Counter-check on SDD", "body": body, "follows": []any{"Q-0001:contradicts"}}); !strings.Contains(text, "Q-0002 recorded") {
+		t.Fatalf("research_new follows = %q", text)
+	}
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "research_new", Arguments: map[string]any{"question": "No sections", "body": "just text"}})
+	if err != nil || !res.IsError {
+		t.Fatalf("a bad body must be a tool error: %v %+v", err, res)
+	}
+	before := gitHead(t, origin)
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if gitHead(t, origin) != before || gitHead(t, repoDir) != before {
+		t.Error("the refused research moved the backend")
+	}
+	q1, err := store.LoadResearch(repoDir, "Q-0001")
+	if err != nil || q1.Title != "What hurts in SDD?" || !slices.Equal(q1.Components, []string{"sdd"}) {
+		t.Fatalf("Q-0001 = %+v (%v)", q1, err)
+	}
+	wantDoc(t, repoDir, "content/research/Q-0001.md", "Q-0001", body)
+	if ref, _ := store.LoadReference(repoDir, "R-0001"); !slices.Equal(ref.Informs, []string{"Q-0001"}) {
+		t.Errorf("R-0001 informs = %v, want Q-0001", ref.Informs)
+	}
+	if q2, _ := store.LoadResearch(repoDir, "Q-0002"); len(q2.Follows) != 1 || q2.Follows[0].Relation != "contradicts" {
+		t.Errorf("Q-0002 follows = %+v", q2.Follows)
+	}
 }
 
 // F-0548 crit. 9: brief lists the research, in text and in --json.

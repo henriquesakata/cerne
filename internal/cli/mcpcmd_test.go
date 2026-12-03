@@ -476,8 +476,8 @@ func TestMCP_WriteToolsServed(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "ask,brief,context,guide,next,note_new,note_supersede,reference_new,runbook_new,search,show,status,tags" {
-		t.Fatalf("tools = %v, want the nine reading tools and the four write tools", names)
+	if strings.Join(names, ",") != "ask,brief,context,guide,next,note_new,note_supersede,reference_new,research_new,runbook_new,search,show,status,tags" {
+		t.Fatalf("tools = %v, want the nine reading tools and the five write tools", names)
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("cerne mcp: %v", err)
