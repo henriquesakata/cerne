@@ -178,7 +178,7 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 			}
 		}
 		total := sum.Features + sum.Decisions + sum.References + sum.Runbooks + len(seeds)
-		sha, err := gitback.CommitAndPush(ctx.repoDir, fmt.Sprintf("cerne: import %d document(s)", total))
+		sha, err := app.SyncCommitAndPush(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: import %d document(s)", total))
 		if err != nil {
 			return err
 		}
@@ -448,7 +448,7 @@ func runImportAgentIngest(cmd *cobra.Command, ctx projCtx, root, delivered, deli
 		return err
 	}
 	total := sum.Features + sum.Decisions + sum.References + sum.Runbooks + sum.Notes
-	sha, err := gitback.CommitAndPush(ctx.repoDir, fmt.Sprintf("cerne: import (agent) %d document(s)", total))
+	sha, err := app.SyncCommitAndPush(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: import (agent) %d document(s)", total))
 	if err != nil {
 		return err
 	}

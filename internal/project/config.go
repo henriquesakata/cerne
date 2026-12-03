@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+	"github.com/go-git/go-git/v5/plumbing"
 
 	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/tracker"
@@ -87,6 +88,44 @@ type Config struct {
 	Agent          AgentConfig     `toml:"agent"`     // F-0210: domain persona for the Backlog chat
 	Guard          GuardConfig     `toml:"guard"`     // F-0225: commit-msg guard severity
 	Skills         SkillsConfig    `toml:"skills"`    // F-0542: optional skill sets the project chose
+	Git            GitConfig       `toml:"git"`       // F-0557: whose commits cerne writes, and on which backend branch
+}
+
+// GitConfig is the optional [git] block of .cernerc (F-0557): what a backend
+// whose host requires signed commits and forbids pushing to main needs.
+type GitConfig struct {
+	// CommitAs "user" makes every commit cerne writes carry the user.name and
+	// user.email of the git config and lets git sign it per commit.gpgsign;
+	// anything else keeps the fixed, unsigned "cerne" <cerne@local>.
+	CommitAs string `toml:"commit_as,omitempty"`
+	// BackendBranch is the backend branch cerne clones, fetches and pushes;
+	// empty is main. It is not pin_branch, which belongs to the project repo.
+	BackendBranch string `toml:"backend_branch,omitempty"`
+}
+
+// AsUser reports whether commits carry the git user's identity and signature.
+func (g GitConfig) AsUser() bool { return g.CommitAs == "user" }
+
+// Branch is the backend branch, main when unset.
+func (g GitConfig) Branch() string {
+	if g.BackendBranch == "" {
+		return "main"
+	}
+	return g.BackendBranch
+}
+
+// CheckBackendBranch refuses a git.backend_branch that is not a git branch
+// name (the rules of git check-ref-format): the value becomes a push refspec
+// and a clone argument, so "x:refs/heads/main" or "-x" must never reach git.
+// Empty is the default, main.
+func CheckBackendBranch(b string) error {
+	if b == "" {
+		return nil
+	}
+	if err := plumbing.NewBranchReferenceName(b).Validate(); err != nil {
+		return fmt.Errorf("git.backend_branch: %w %q: want a git branch name such as feature/cerne", ErrInvalidSettingValue, b)
+	}
+	return nil
 }
 
 // SkillsConfig is the optional [skills] block of .cernerc (F-0542). Its only
@@ -603,6 +642,7 @@ func SaveConfig(dir string, c Config) error {
 		Agent                    *AgentConfig        `toml:"agent,omitempty"`
 		Guard                    *GuardConfig        `toml:"guard,omitempty"`
 		Skills                   *SkillsConfig       `toml:"skills,omitempty"`
+		Git                      *GitConfig          `toml:"git,omitempty"`
 	}
 	w := wire{ProjectID: c.ProjectID, Backend: c.Backend, DefaultScope: c.DefaultScope, OKF: c.OKF, SyncSkills: c.SyncSkills, AutocommitLock: c.AutocommitLock, PinBranch: c.PinBranch, PushPin: c.PushPin, PinWriter: c.PinWriter, CompileOnPush: c.CompileOnPush, UnregisteredSourceIgnore: c.UnregisteredSourceIgnore, ModulePaths: c.ModulePaths, ComponentPaths: c.ComponentPaths, TestRoots: c.TestRoots, TestPatterns: c.TestPatterns, StaleReadyDays: c.StaleReadyDays, StaleWorkHours: c.StaleWorkHours, StaleDecisionDays: c.StaleDecisionDays, RecentWorkDays: c.RecentWorkDays}
 	if !c.Gates.isZero() {
@@ -636,6 +676,10 @@ func SaveConfig(dir string, c Config) error {
 	if c.Guard != (GuardConfig{}) {
 		guard := c.Guard
 		w.Guard = &guard
+	}
+	if c.Git != (GitConfig{}) {
+		git := c.Git
+		w.Git = &git
 	}
 	if c.Skills != (SkillsConfig{}) {
 		sk := c.Skills

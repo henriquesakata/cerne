@@ -205,6 +205,18 @@ var settingsRegistry = []Setting{
 		Description: "Under the risk accept gate, when this many cards held by the same path pattern or facet get your answer that they did not need you, with no answer that one should have asked, no fix and no revert of a card that touched it since, the gate proposes to drop the pattern or facet from its list. The proposal waits for you in the Settings screen and in cerne next; nothing loosens on its own. An agent cannot change this key through cerne settings: it is the project owner's decision.",
 	},
 	{
+		// F-0557. Read through Config.Git, not the resolved view: gitback needs it
+		// on every write, in the app layer, where the project's Config is loaded.
+		ID: "git.backend_branch", Group: "integrations", Title: "Backend branch", Type: "string", Default: "main", MaxLen: 256,
+		Scopes:      []string{ScopeProject},
+		Description: "The branch of the backend repository cerne clones, fetches and pushes. Set it when the host forbids pushing to main, for example to feature/cerne on a repository that only lets you create feature/* branches. It is not the pin branch, which belongs to the project repository. A cache clone on another branch refuses writes until you remove it, and the next command clones the new branch.",
+	},
+	{
+		ID: "git.commit_as", Group: "integrations", Title: "Backend commit identity", Type: "string", Default: "cerne", Enum: []string{"cerne", "user"},
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "Whose commits cerne writes. cerne: every commit is cerne <cerne@local>, unsigned, and no personal email reaches the backend. user: every commit carries the user.name and user.email of your git config, and git signs it when commit.gpgsign is on, with gpg.format and user.signingkey; use it when the host requires verified signatures. It needs the git binary, and a signature that fails stops the write. An agent cannot change this key through cerne settings: it puts the email of a person in the backend history.",
+	},
+	{
 		ID: "graph.enabled", Group: "interface", Title: "Graph", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "Shows the Graph tab in the UI. Off hides it.",
@@ -752,6 +764,11 @@ func SetSettingValue(projDir, id, scope string, v any) error {
 	}
 	if str, ok := v.(string); ok && (strings.TrimSpace(str) == "" || strings.ContainsAny(str, "\r\n") || utf8.RuneCountInString(str) > maxLen(s)) {
 		return fmt.Errorf("%s: %w %q: want one non-blank line of at most %d characters", id, ErrInvalidSettingValue, str, maxLen(s))
+	}
+	if id == "git.backend_branch" {
+		if err := CheckBackendBranch(v.(string)); err != nil {
+			return err
+		}
 	}
 	path, err := settingsFile(projDir, scope)
 	if err != nil {

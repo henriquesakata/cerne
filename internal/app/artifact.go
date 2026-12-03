@@ -127,6 +127,9 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 	stopLockWait := op.Phase("lock_wait")
 	lockErr := gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		stopLockWait()
+		if err := SyncBackend(repoDir, projDir); err != nil {
+			return err
+		}
 		base, err := gitback.HeadSHA(repoDir)
 		if errors.Is(err, gitback.ErrNoCommits) {
 			base = ""
@@ -274,7 +277,7 @@ func autocommitLock(projDir string) error {
 	if err != nil || !cfg.AutocommitLock {
 		return nil
 	}
-	_, err = gitback.CommitPath(projDir, "docs.lock", "chore(docs): pin docs.lock")
+	_, err = gitback.CommitPath(projDir, "docs.lock", "chore(docs): pin docs.lock", CommitAs(cfg))
 	if errors.Is(err, gitback.ErrNothingToCommit) ||
 		errors.Is(err, gitback.ErrNotRepo) ||
 		errors.Is(err, gitback.ErrOtherStaged) {

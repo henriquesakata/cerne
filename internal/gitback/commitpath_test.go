@@ -52,7 +52,7 @@ func TestCommitPathCommitsSingleFile(t *testing.T) {
 	before := headOf(t, dir)
 	writeFile(t, dir, "docs.lock", "v2")
 
-	sha, err := CommitPath(dir, "docs.lock", "chore(docs): pin docs.lock")
+	sha, err := CommitPath(dir, "docs.lock", "chore(docs): pin docs.lock", AsCerne)
 	if err != nil {
 		t.Fatalf("CommitPath: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestCommitPathCommitsSingleFile(t *testing.T) {
 
 func TestCommitPathNothingToCommit(t *testing.T) {
 	dir := initRepoWith(t, map[string]string{"docs.lock": "v1"})
-	_, err := CommitPath(dir, "docs.lock", "msg")
+	_, err := CommitPath(dir, "docs.lock", "msg", AsCerne)
 	if !errors.Is(err, ErrNothingToCommit) {
 		t.Fatalf("err = %v, want ErrNothingToCommit", err)
 	}
@@ -93,7 +93,7 @@ func TestCommitPathLeavesUnstagedUntouched(t *testing.T) {
 	writeFile(t, dir, "docs.lock", "v2")
 	writeFile(t, dir, "other.txt", "b") // unstaged change to an unrelated file
 
-	if _, err := CommitPath(dir, "docs.lock", "pin"); err != nil {
+	if _, err := CommitPath(dir, "docs.lock", "pin", AsCerne); err != nil {
 		t.Fatalf("CommitPath: %v", err)
 	}
 	repo, _ := git.PlainOpen(dir)
@@ -118,7 +118,7 @@ func TestCommitPathNonRepoSkips(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "docs.lock"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := CommitPath(dir, "docs.lock", "msg")
+	_, err := CommitPath(dir, "docs.lock", "msg", AsCerne)
 	if !errors.Is(err, ErrNotRepo) {
 		t.Fatalf("err = %v, want ErrNotRepo", err)
 	}
@@ -129,7 +129,7 @@ func TestCommitPathNoPush(t *testing.T) {
 	// attempting a push (a push would error on the missing remote).
 	dir := initRepoWith(t, map[string]string{"docs.lock": "v1"})
 	writeFile(t, dir, "docs.lock", "v2")
-	sha, err := CommitPath(dir, "docs.lock", "pin")
+	sha, err := CommitPath(dir, "docs.lock", "pin", AsCerne)
 	if err != nil {
 		t.Fatalf("CommitPath on remote-less repo: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestCommitPathOtherStagedSkips(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := CommitPath(dir, "docs.lock", "pin")
+	_, err := CommitPath(dir, "docs.lock", "pin", AsCerne)
 	if !errors.Is(err, ErrOtherStaged) {
 		t.Fatalf("err = %v, want ErrOtherStaged", err)
 	}
@@ -194,7 +194,7 @@ func TestCommitPathStagedDeletionSkips(t *testing.T) {
 	if _, err := wt.Remove("other.txt"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := CommitPath(dir, "docs.lock", "pin")
+	_, err := CommitPath(dir, "docs.lock", "pin", AsCerne)
 	if !errors.Is(err, ErrOtherStaged) {
 		t.Fatalf("err = %v, want ErrOtherStaged for a staged deletion", err)
 	}

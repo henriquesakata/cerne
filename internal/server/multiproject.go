@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -195,7 +196,11 @@ func ensureProjectClone(repoDir, projDir, backend, name string, modules []string
 		if err := os.MkdirAll(filepath.Dir(repoDir), 0o755); err != nil {
 			return err
 		}
-		if err := gitback.Clone(backend, repoDir); err != nil {
+		g, err := app.ProjectGit(projDir)
+		if err != nil {
+			return err
+		}
+		if err := gitback.CloneBranch(backend, repoDir, g.Branch()); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -209,7 +214,7 @@ func ensureProjectClone(repoDir, projDir, backend, name string, modules []string
 		if err := store.InitLayout(repoDir, store.Project{Name: name, Modules: modules}); err != nil {
 			return err
 		}
-		if _, err := gitback.CommitAndPush(repoDir, "cerne: initialize backend layout"); err != nil {
+		if _, err := app.SyncCommitAndPush(repoDir, projDir, "cerne: initialize backend layout"); err != nil {
 			return err
 		}
 	} else if err != nil {
