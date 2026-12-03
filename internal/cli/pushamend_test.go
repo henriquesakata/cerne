@@ -178,6 +178,18 @@ func TestPushAmendRefusesWhenRemoteMovedPastCopy(t *testing.T) {
 	if h, _ := gitback.HeadSHA(origin); h != head0 {
 		t.Fatalf("origin moved: %s -> %s", head0, h)
 	}
+	// The remedy the refusal prescribes works: the pull stashes the remote copy
+	// (a same-document conflict), and once it is reconciled the push goes through.
+	if _, err := execCerne(t, "pull", "--dir", projDir); err == nil {
+		t.Fatal("pull of a same-document change should report the conflict")
+	}
+	rel, _ := filepath.Rel(filepath.Join(projDir, ".docs"), resultPath)
+	if err := os.Remove(filepath.Join(projDir, ".docs", ".conflicts", rel)); err != nil {
+		t.Fatalf("the pull did not stash the remote copy: %v", err)
+	}
+	if out, err := execCerne(t, "push", "--reason", "cópia velha", "--dir", projDir); err != nil {
+		t.Fatalf("push after pull: %v\n%s", err, out)
+	}
 }
 
 // F-0555 crit. 3: an amend already recorded stays recorded in the manifest when
@@ -228,5 +240,61 @@ func TestPushMixedConflictKeepsAmendInManifest(t *testing.T) {
 	rel, _ := filepath.Rel(filepath.Join(projDir, ".docs"), resultPath)
 	if got, want := manifest[filepath.ToSlash(rel)], app.ContentHash([]byte(body)); got != want {
 		t.Fatalf("manifest hash of the amended result = %s, want %s", got, want)
+	}
+}
+
+// F-0555 crit. 3: an untracked result.md (a sibling of the folder is tracked) has
+// no base to compare, yet it must not overwrite a result the backend already holds.
+func TestPushAmendOfUntrackedResultDoesNotOverwriteRemote(t *testing.T) {
+	projDir, origin, repoDir, _, _ := implementedResultProject(t)
+	now := time.Now().UTC()
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0002", Title: "Feature F-0002", State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	writeDoc(t, repoDir, "F-0002", "spec.md", realDoc("F-0002", "Spec."))
+	commitBackend(t, repoDir)
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	dir := filepath.Join(projDir, ".docs", "current", "features", "F-0002-feature-f-0002")
+	mustWrite(t, filepath.Join(dir, "result.md"), implementedResultBody("F-0002", "critério 2 da cópia à mão."))
+	// Another session completes the feature and amends its result.
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0002", Title: "Feature F-0002", State: domain.StateImplemented, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	writeDocRaw(t, repoDir, "F-0002", "result.md", implementedResultBody("F-0002", "critério 2 do outro."))
+	commitBackend(t, repoDir)
+	theirs := backendResult(t, repoDir, "F-0002")
+	head0, _ := gitback.HeadSHA(origin)
+	_, err := execCerne(t, "push", "--reason", "à mão", "--dir", projDir)
+	if !errors.Is(err, app.ErrAmendBaseMoved) {
+		t.Fatalf("err = %v, want ErrAmendBaseMoved", err)
+	}
+	if backendResult(t, repoDir, "F-0002") != theirs {
+		t.Fatal("the remote result was overwritten")
+	}
+	if h, _ := gitback.HeadSHA(origin); h != head0 {
+		t.Fatalf("origin moved: %s -> %s", head0, h)
+	}
+}
+
+// F-0555 crit. 3: two amends in a row, no pull between, with a body the backend
+// normalizes (CRLF): the second one is not a false "moved elsewhere" refusal.
+func TestPushAmendTwiceWithoutPull(t *testing.T) {
+	projDir, _, repoDir, id, resultPath := implementedResultProject(t)
+	for i, extra := range []string{"primeira edição.", "segunda edição."} {
+		body := strings.ReplaceAll(implementedResultBody(id, "critério 2 provado; "+extra), "\n", "\r\n")
+		if err := os.WriteFile(resultPath, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := execCerne(t, "push", "--reason", "rodada", "--dir", projDir); err != nil {
+			t.Fatalf("amend %d: %v\n%s", i+1, err, out)
+		}
+		if !strings.Contains(backendResult(t, repoDir, id), extra) {
+			t.Fatalf("amend %d not recorded", i+1)
+		}
+	}
+	if out, err := execCerne(t, "push", "--dir", projDir); err != nil || !strings.Contains(out, "Nothing to send") {
+		t.Fatalf("push after the amends: %v\n%s", err, out)
 	}
 }

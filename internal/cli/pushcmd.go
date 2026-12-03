@@ -120,14 +120,29 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string) 
 	_, okfProject := manifest["index.md"]
 	for i, a := range amends {
 		id := parseCerneID(a.body)
-		base := manifest[a.rel] // the copy .docs/ received; skipped under OKF, whose form never hashes like the backend file
-		if okfProject {
-			base = ""
+		// The base is the copy .docs/ received ("" when it never did); skipped under
+		// OKF, whose form never hashes like the backend file.
+		amend := func() (err error) {
+			if okfProject {
+				_, _, err = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, id, string(a.body), reason)
+			} else {
+				_, _, err = app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, manifest[a.rel])
+			}
+			return err
 		}
-		if _, _, err := app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, base); err != nil {
+		if err := amend(); err != nil {
 			return fmt.Errorf("%s: amend refused; %d earlier amend(s) in this push were recorded, nothing else sent: %w", a.rel, i, err)
 		}
-		// Recorded: realign now, so a later failure never asks for the reason again.
+		// Recorded: write the stored form back to .docs/ (the backend normalizes the
+		// body) and realign the manifest to it, as a pull would, so a later failure
+		// never asks for the reason again and the next base check sees the backend's form.
+		a.sum = sha256Hex(a.body)
+		if stored, err := os.ReadFile(filepath.Join(ctx.repoDir, "content", "features", id, "result.md")); err == nil && !okfProject {
+			if err := os.WriteFile(filepath.Join(docsDir, filepath.FromSlash(a.rel)), stored, 0o644); err != nil {
+				return err
+			}
+			a.sum = sha256Hex(stored)
+		}
 		manifest[a.rel] = a.sum
 		if err := project.SaveManifest(ctx.projDir, manifest); err != nil {
 			return err
