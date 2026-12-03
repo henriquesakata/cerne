@@ -73,3 +73,31 @@ func TestParseManyRecommended(t *testing.T) {
 		t.Errorf("options = %q, want every suffix stripped", got[0].Options)
 	}
 }
+
+// TestListed: an answer is a listed option when it is one of the options as
+// Parse returns them, or that text with the recommended suffix in either
+// language; anything else is free text — case and wording count.
+func TestListed(t *testing.T) { // F-0556 crit. 1, 2, 3
+	opts := Parse("[ESCLARECER: modo? | assincrona | sincrona (recomendada)]")[0].Options
+	for _, tc := range []struct {
+		answer string
+		want   bool
+	}{
+		{"sincrona", true},
+		{"assincrona", true},
+		{"sincrona (recomendada)", true},
+		{"sincrona (recommended)", true},
+		{"  assincrona ", true},
+		{"Sincrona", false},
+		{"sincrona com fila", false},
+		{"(recomendada)", false},
+		{"", false},
+	} {
+		if got := Listed(opts, tc.answer); got != tc.want {
+			t.Errorf("Listed(%v, %q) = %v, want %v", opts, tc.answer, got, tc.want)
+		}
+	}
+	if Listed(nil, "sincrona") {
+		t.Error("a marker without options lists nothing")
+	}
+}
