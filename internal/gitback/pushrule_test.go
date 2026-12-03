@@ -82,6 +82,9 @@ func TestPushRuleHintOnlyForRules(t *testing.T) {
 			"remote: custom policy says no", "!\trefs/heads/main:refs/heads/main\t[remote rejected] (pre-receive hook declined)\nDone"),
 		"marker in the branch name": gitPushErr("refs/heads/gh013-commit-must-be-signed:refs/heads/gh013-commit-must-be-signed",
 			"fatal: unable to access the remote", ""),
+		// A branch ending in "remote" puts "remote:" inside the refspec itself.
+		"branch named like a remote line": gitPushErr("refs/heads/gh013-remote:refs/heads/gh013-remote",
+			"fatal: unable to access the remote", ""),
 		"unrelated": errors.New("dial tcp: connection refused"),
 	}
 	for name, orig := range cases {

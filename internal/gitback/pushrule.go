@@ -38,14 +38,20 @@ var pushRuleMarkers = []string{
 	"is protected from unverified commit",
 }
 
-// remoteText is what the host itself said in out: on each line, the text after
-// the first "remote:". The command's own arguments come before it, and a ref
-// cannot contain ':', so a branch named like a marker never counts.
+// remoteText is what the host itself said in out: the lines git prints as
+// "remote: …". Such a line starts the output line, or follows ": " on the
+// first one, where the error glues git's stderr to the command. A refspec
+// holds no space, so a branch named like a marker, or ending in "remote",
+// never counts.
 func remoteText(out string) string {
 	var b strings.Builder
 	for _, line := range strings.Split(out, "\n") {
-		if i := strings.Index(line, "remote:"); i >= 0 {
-			b.WriteString(line[i+len("remote:"):])
+		rest, ok := strings.CutPrefix(line, "remote:")
+		if !ok {
+			_, rest, ok = strings.Cut(line, ": remote:")
+		}
+		if ok {
+			b.WriteString(rest)
 			b.WriteByte('\n')
 		}
 	}
