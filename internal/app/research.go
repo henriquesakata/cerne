@@ -97,12 +97,44 @@ func researchModel(l doclang.Lang) string {
 		"## " + s[2] + "\n<what was searched and not found; \"none\" is valid>"
 }
 
+// hasSectionsWithText reports whether every one of names is a level-2 heading
+// of body (in the backend's language only, case and edge spaces aside) with at
+// least one line of text under it: a comment or a code fence marker is not
+// text, a "none" line is.
+func hasSectionsWithText(body string, names []string) bool {
+	text := map[string]bool{}
+	cur := ""
+	fenced := false
+	for _, line := range strings.Split(string(doccheck.StripHTMLComments([]byte(body))), "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			fenced = !fenced
+			if cur != "" {
+				text[cur] = true
+			}
+			continue
+		}
+		if h, ok := strings.CutPrefix(t, "## "); ok && !fenced {
+			cur = strings.ToLower(strings.TrimSpace(h))
+			continue
+		}
+		if cur != "" && t != "" {
+			text[cur] = true
+		}
+	}
+	for _, n := range names {
+		if !text[strings.ToLower(n)] {
+			return false
+		}
+	}
+	return true
+}
+
 // checkResearchBody refuses a body that is empty, only the template, or
 // without one of the three sections. It runs before any write.
 func checkResearchBody(repoDir, body string) error {
 	l := store.DocsLanguage(repoDir)
-	missing := doccheck.MissingSections([]byte(body), doclang.Research, l)
-	if strings.TrimSpace(body) == "" || !doccheck.HasRealContent([]byte(body)) || len(missing) > 0 {
+	if !hasSectionsWithText(body, doclang.Sections(doclang.Research, l)) {
 		return fmt.Errorf("%w: a research needs real content under its three sections; use:\n\n%s", ErrResearchBody, researchModel(l))
 	}
 	return nil

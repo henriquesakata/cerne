@@ -58,7 +58,13 @@ func TestCreateResearchRefusesBadBody(t *testing.T) {
 		"empty-en":      {"en", "  \n", []string{"## Method", "## Findings", "## Gaps"}},
 		"missing-en":    {"en", "## Method\n\nx\n\n## Gaps\n\ny\n", []string{"## Findings"}},
 		"template-en":   {"en", "<!-- fill -->\n## Method\n## Findings\n## Gaps\n", []string{"## Gaps"}},
-		"wrong-lang-ok": {"en", researchBodyPT, nil}, // any language's heading counts
+		// Only the headings of the backend's language count, and each section
+		// needs a line of text under it.
+		"wrong-lang-en": {"en", researchBodyPT, []string{"## Method", "## Findings", "## Gaps"}},
+		"wrong-lang-pt": {"", researchBodyEN, []string{"## Método", "## Achados", "## Lacunas"}},
+		"empty-gaps-pt": {"", "## Método\n\nx\n\n## Achados\n\ny\n\n## Lacunas\n\n", []string{"## Lacunas"}},
+		"comment-only":  {"en", "## Method\n\nx\n\n## Findings\n\n<!-- fill -->\n\n## Gaps\n\nnone\n", []string{"## Findings"}},
+		"none-is-text":  {"en", "## Method\nx\n## Findings\ny\n## Gaps\nnone\n", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repoDir, projDir, origin := newFeatureBackend(t)
