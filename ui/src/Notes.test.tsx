@@ -151,6 +151,16 @@ describe('NoteDetail — palavras proibidas do glossário (F-0550)', () => {
     await waitFor(() => expect(saveNoteForbid).toHaveBeenCalledWith('N-0001', ['boleto', 'fatura', 'duplicata']))
   })
 
+  it('F-0550 crit. 14: nota glossary substituída mostra as palavras só para leitura', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: { ...glossary, state: 'superseded' } })
+    render(<NoteDetail id="N-0001" />)
+    expect(await screen.findByText('boleto')).toBeInTheDocument()
+    expect(screen.getByText('Palavras proibidas')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remover boleto' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Nova palavra proibida' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Salvar palavras' })).toBeNull()
+  })
+
   it('F-0550 crit. 14: nota sem glossary não mostra o bloco', async () => {
     vi.mocked(fetchNote).mockResolvedValue(detail)
     render(<NoteDetail id="N-0001" />)

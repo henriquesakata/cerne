@@ -281,9 +281,21 @@ export function NoteDetail({ id }: { id: string }) {
         {n.superseded_by && <p className="feature-note">{t.notes.supersededBy(n.superseded_by)}</p>}
         {n.reason && <p className="feature-note">{t.common.reasonLabel} {n.reason}</p>}
       </header>
-      {n.state === 'active' && n.components?.includes('glossary') && (
-        <ForbidEditor key={(n.forbid ?? []).join('\n')} note={n} onSaved={() => void load.reload()} />
-      )}
+      {n.components?.includes('glossary') &&
+        (n.state === 'active' ? (
+          <ForbidEditor key={(n.forbid ?? []).join('\n')} note={n} onSaved={() => void load.reload()} />
+        ) : (
+          (n.forbid?.length ?? 0) > 0 && (
+            <section className="forbid-editor">
+              <h2>{t.notes.forbidTitle}</h2>
+              <ul className="forbid-chips">
+                {n.forbid?.map((w) => (
+                  <li key={w} className="tag forbid-chip">{w}</li>
+                ))}
+              </ul>
+            </section>
+          )
+        ))}
       <ErrataSection content={data.errata} />
       <Backlinks id={id} />
       <article className="doc">
