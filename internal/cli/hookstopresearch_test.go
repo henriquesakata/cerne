@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/app"
 )
 
 // stopLine is one transcript line for the stop-check research tests.
@@ -71,6 +73,33 @@ func TestHookStopCheckRemindsToRecordResearch(t *testing.T) {
 	out, err = execCerneStdin(t, stopWithTranscript(t, "sess-web", projDir, tr), "hook", "stop-check")
 	if err != nil || strings.TrimSpace(out) != "" {
 		t.Fatalf("second stop of the session = %q, %v; want silence", out, err)
+	}
+}
+
+// F-0548 crit. 15: with hooks.research_reminder off in the project the same
+// transcript gets no reminder, and the closeout that is due still goes out.
+func TestHookStopCheckResearchReminderOff(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cfg, err := os.ReadFile(filepath.Join(projDir, ".cernerc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), append(cfg, []byte("\n[hooks]\nresearch_reminder = false\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "work", "start", "Investigar", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	if err := app.BindSession(filepath.Dir(repoDir), "sess-off", "W-0001"); err != nil {
+		t.Fatal(err)
+	}
+	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebSearch"), webCall("c", "WebFetch")}, nil)
+	out, err := execCerneStdin(t, stopWithTranscript(t, "sess-off", projDir, tr), "hook", "stop-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "W-0001") || strings.Contains(out, "research new") {
+		t.Fatalf("want the closeout and no research reminder:\n%s", out)
 	}
 }
 

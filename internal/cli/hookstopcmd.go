@@ -107,7 +107,7 @@ func runHookStopCheck(cmd *cobra.Command) {
 	if msg, mark := app.ChannelStopReminder(cacheDir, repoDir, in.SessionID, time.Now().UTC()); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0325
 	}
-	if msg, mark := stopResearch(cacheDir, repoDir, in); msg != "" {
+	if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0548
 	}
 	if len(parts) == 0 {
@@ -148,8 +148,8 @@ const minWebCalls = 3
 // Gemini name their search tools otherwise), at most once per session, local
 // (it reads the transcript, never the network). Any failure is silence
 // (N-0021); mark records the reminder once it is delivered.
-func stopResearch(cacheDir, repoDir string, in hookInput) (string, func()) {
-	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || strings.ContainsAny(in.SessionID, `/\.`) {
+func stopResearch(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
+	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.ResearchReminder(projDir) || strings.ContainsAny(in.SessionID, `/\.`) {
 		return "", nil
 	}
 	marker := filepath.Join(cacheDir, stopResearchSubdir, in.SessionID)
