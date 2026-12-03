@@ -65,6 +65,45 @@ func TestSupersedeGlossaryInheritsForbid(t *testing.T) {
 	}
 }
 
+// F-0550 crit. 4: forbid on a note without glossary is refused in every case,
+// an empty list (--clear) included.
+func TestSetNoteForbidNonGlossaryEmpty(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	plain := mkTaggedNote(t, repoDir, projDir, nil, []string{"billing"})
+	for _, words := range [][]string{nil, {}, {"boleto"}} {
+		if _, err := SetNoteForbid(repoDir, projDir, plain.ID, words); !errors.Is(err, domain.ErrForbidNotGlossary) {
+			t.Fatalf("words %v: err = %v", words, err)
+		}
+	}
+}
+
+// F-0550 crit. 3: a glossary successor is checked like a new term: its title
+// against the words other terms forbid, and its inherited words against the
+// other terms.
+func TestSupersedeGlossaryCollisions(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	glossaryNote(t, repoDir, projDir, "Fatura", "recibo")
+	old := glossaryNote(t, repoDir, projDir, "Cobrança", "boleto")
+	_, _, err := SupersedeNoteWithContent(repoDir, projDir, old.ID, "Recibo", "Corpo.\n", "", "troca")
+	if !errors.Is(err, domain.ErrForbidOtherTerm) || !strings.Contains(err.Error(), "Recibo") {
+		t.Fatalf("title forbidden by another term: %v", err)
+	}
+	if got, _ := store.LoadNote(repoDir, old.ID); got.State != domain.NoteActive {
+		t.Fatalf("refused supersede changed the note: %+v", got)
+	}
+
+	// An inherited word that is now another term (legacy data, written directly).
+	legacy := store.Note{ID: "N-0050", Title: "Antigo", State: domain.NoteActive, Components: []string{"glossary"}, Forbid: []string{"Fatura"}}
+	if err := store.SaveNote(repoDir, legacy); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	_, _, err = SupersedeNoteWithContent(repoDir, projDir, legacy.ID, "Novo", "Corpo.\n", "", "troca")
+	if !errors.Is(err, domain.ErrForbidOtherTerm) || !strings.Contains(err.Error(), "Fatura") {
+		t.Fatalf("inherited word that is a term: %v", err)
+	}
+}
+
 // F-0550 crit. 17: retag refuses to drop glossary from a note with forbid, and
 // refuses to add glossary to a note whose title another glossary note forbids.
 func TestRetagGlossaryGuards(t *testing.T) {

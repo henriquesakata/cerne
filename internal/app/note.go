@@ -283,6 +283,11 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 				forbid = append(forbid, w)
 			}
 		}
+		if slices.Contains(old.Components, domain.GlossaryComponent) { // the successor is a term like a new one
+			if err := checkGlossaryCollision(repoDir, old.ID, t, forbid); err != nil {
+				return "", err
+			}
+		}
 		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: old.Informs, Facets: old.Facets,
 			Components: old.Components, When: old.When, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
 		if err := store.SaveNote(repoDir, succ); err != nil {
@@ -431,6 +436,9 @@ func SetNoteForbid(repoDir, projDir, id string, words []string) (store.Note, err
 		}
 		if n.State != domain.NoteActive {
 			return "", fmt.Errorf("%w: note %s is %s — forbid only applies to an active note", ErrNoteNotActive, id, n.State)
+		}
+		if !slices.Contains(n.Components, domain.GlossaryComponent) { // even --clear: there is no list to set
+			return "", fmt.Errorf("%w: %s has no %s component", domain.ErrForbidNotGlossary, id, domain.GlossaryComponent)
 		}
 		norm, err := resolveForbid(repoDir, id, n.Title, n.Components, words)
 		if err != nil {
