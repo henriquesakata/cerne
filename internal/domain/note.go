@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/slug"
 )
@@ -111,4 +112,51 @@ func NormalizeComponents(in []string) []string {
 		out = append(out, c)
 	}
 	return out
+}
+
+// GlossaryComponent is the reserved component slug that marks a note as a
+// domain-vocabulary term: title = the project's word, gist = its definition,
+// Forbid = the words the project decided not to use for it (F-0550).
+const GlossaryComponent = "glossary"
+
+// MinForbidLen is the shortest word a glossary note may forbid (F-0550).
+const MinForbidLen = 4
+
+var (
+	// ErrForbidNotGlossary: a forbid list on a note without the glossary component.
+	ErrForbidNotGlossary = errors.New("forbid needs the glossary component")
+	// ErrForbidTooShort: a forbidden word under MinForbidLen characters.
+	ErrForbidTooShort = errors.New("forbidden word too short")
+	// ErrForbidIsTerm: a forbidden word equal to the note's own term.
+	ErrForbidIsTerm = errors.New("forbidden word is the term itself")
+	// ErrForbidOtherTerm: a forbidden word equal to another glossary term, or a
+	// term that another glossary note forbids.
+	ErrForbidOtherTerm = errors.New("forbidden word collides with another glossary term")
+)
+
+// NormalizeForbid trims each word, drops blanks and case-insensitive repeats
+// (order-preserving), and refuses a word shorter than MinForbidLen or equal to
+// term (F-0550).
+func NormalizeForbid(words []string, term string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range words {
+		w := strings.TrimSpace(raw)
+		if w == "" {
+			continue
+		}
+		if utf8.RuneCountInString(w) < MinForbidLen {
+			return nil, fmt.Errorf("%w: %q (at least %d characters)", ErrForbidTooShort, w, MinForbidLen)
+		}
+		if strings.EqualFold(w, strings.TrimSpace(term)) {
+			return nil, fmt.Errorf("%w: %q", ErrForbidIsTerm, w)
+		}
+		k := strings.ToLower(w)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, w)
+	}
+	return out, nil
 }
