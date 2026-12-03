@@ -32,6 +32,7 @@ package clarify
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -359,6 +360,15 @@ func Correct(c Clarification, answer string) (string, bool) {
 	// question" — and [CLARIFIED: a] (no arrow at all) keeps parsing as the
 	// one-answer legacy form.
 	return "[" + word + ": → " + trail + "]", true
+}
+
+// Listed reports whether answer is one of options — the Options Parse
+// returns, suffix stripped — typed as is or with its (recomendada)/(recommended)
+// suffix: a choice the marker offered, not free text (F-0556). Blanks around
+// the answer do not count, as Parse trims them on read; case and wording do.
+func Listed(options []string, answer string) bool {
+	a, _ := stripRecommended(strings.TrimSpace(answer))
+	return slices.Contains(options, a)
 }
 
 // Open returns only the unresolved markers in content.

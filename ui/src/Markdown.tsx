@@ -372,10 +372,14 @@ export default function Markdown({
   onCorrect,
   wikiHref = entityHref,
   knownIds,
+  chipNote,
 }: {
   children: string
   onAnswer?: AnswerHandler
   onCorrect?: AnswerHandler
+  // F-0556: a line shown right after the chip at offset — what an answer did
+  // to the approval, next to the question it answered.
+  chipNote?: { offset: number; text: string }
   // [[ID]] target (F-0463); the vault points it at its own route. Without
   // knownIds no link is marked broken.
   wikiHref?: (id: string) => string | null
@@ -398,13 +402,16 @@ export default function Markdown({
         a: ({ href, children: label, ...rest }) => {
           if (href?.startsWith('#clarify:')) {
             const raw = Array.isArray(label) ? label.join('') : String(label ?? '')
+            const offset = Number(href.slice('#clarify:'.length))
             return (
-              <ClarifyChip
-                raw={raw}
-                offset={Number(href.slice('#clarify:'.length))}
-                onAnswer={onAnswer}
-                onCorrect={onCorrect}
-              />
+              <>
+                <ClarifyChip raw={raw} offset={offset} onAnswer={onAnswer} onCorrect={onCorrect} />
+                {chipNote?.offset === offset && (
+                  <span className="clarify-note" role="status">
+                    {chipNote.text}
+                  </span>
+                )}
+              </>
             )
           }
           return (

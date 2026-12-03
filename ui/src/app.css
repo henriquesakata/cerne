@@ -3881,6 +3881,8 @@ button.clarify-open:hover { filter: brightness(0.96); }
 /* O chip resolvido acionável ainda é um chip: o botão não deve trazer a caixa
    padrão de <button>. */
 button.clarify-chip { cursor: pointer; font: inherit; }
+/* F-0556: where an answer left the approval, right after its chip. */
+.clarify-note { margin-left: 0.4rem; font-size: 0.78rem; color: var(--muted); }
 
 /* ---- harness (F-0251) ---- */
 

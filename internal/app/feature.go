@@ -717,6 +717,14 @@ func SaveFeatureDoc(repoDir, projDir, id, doc, content string) error {
 // (F-0464): the clone is first brought to origin and a document that hashes
 // otherwise refuses the write with *ContentConflictError (ErrContentConflict).
 func SaveFeatureDocBy(repoDir, projDir, id, doc, content, base string, by DocAuthor) error {
+	return saveFeatureDoc(repoDir, projDir, id, doc, content, base, by, nil)
+}
+
+// saveFeatureDoc is SaveFeatureDocBy with also, when not nil, run inside the
+// same critical section — after the state check, before the document is
+// written — so what it writes lands in the same commit (F-0556); the payload
+// it returns rides on the write's feature.doc_edited event.
+func saveFeatureDoc(repoDir, projDir, id, doc, content, base string, by DocAuthor, also func(store.Feature) (map[string]string, error)) error {
 	filename, ok := featureDocFilenames[doc]
 	if !ok {
 		return fmt.Errorf("%w: %q", ErrUnknownDoc, doc)
@@ -742,6 +750,18 @@ func SaveFeatureDocBy(repoDir, projDir, id, doc, content, base string, by DocAut
 		if err == nil && string(cur) == content {
 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
 		}
+		extra := planSpecDigest(repoDir, id, doc, []byte(content), nil)
+		if also != nil {
+			more, err := also(f)
+			if err != nil {
+				return "", err
+			}
+			if extra == nil {
+				extra = more
+			} else {
+				maps.Copy(extra, more)
+			}
+		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return "", err
 		}
@@ -752,7 +772,7 @@ func SaveFeatureDocBy(repoDir, projDir, id, doc, content, base string, by DocAut
 		// queryable by lint or stats. state is the state at write time. Whether an
 		// approval went stale is decided by content since F-0318, not by this
 		// event (lint.SpecChangedAfterApproval). F-0375: and who wrote it.
-		if err := by.recordDocEdited(repoDir, id, doc, f.State, planSpecDigest(repoDir, id, doc, []byte(content), nil)); err != nil {
+		if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: update %s/%s", id, filename), nil

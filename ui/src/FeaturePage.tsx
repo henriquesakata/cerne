@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import Markdown from './Markdown'
 import { lineDiff } from './lineDiff'
-import { correctMarker, countOpen, resolveMarker } from './clarify'
+import { countOpen } from './clarify'
 import { appendAssistantToFeatureChat } from './useBacklogChats'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
@@ -11,6 +11,8 @@ import Tag from './Tag'
 import GateBadges from './GateBadges'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
+  answerClarification,
+  correctClarification,
   fetchArtifactText,
   fetchFeature,
   fetchLLMMode,
@@ -25,6 +27,7 @@ import {
   saveFeatureDoc,
   setFeatureParent,
   unpromoteIdea,
+  type ApprovalOutcome,
   type ApproveAdvice,
   type ApproveImpediment,
   type DocWrite,
@@ -578,9 +581,12 @@ function DocEditor({
   const instant = useInstant()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // F-0556: what the last answer did to the approval, shown by its chip.
+  const [outcome, setOutcome] = useState<{ offset: number; approval: ApprovalOutcome } | null>(null)
 
   useEffect(() => {
     setError(null)
+    setOutcome(null)
   }, [doc])
 
   if (draft) {
@@ -631,48 +637,30 @@ function DocEditor({
     )
   }
 
-  // Resposta de um chip [ESCLARECER]: reescreve só o marcador ancorado no
-  // offset e salva o doc inteiro pelo caminho existente. resolveMarker
-  // devolve null quando o conteúdo mudou sob os pés — recarrega em vez de
-  // salvar por cima.
+  // Resposta de um chip [ESCLARECER] (F-0556): vai pelo endpoint de
+  // esclarecimento, o mesmo núcleo do `cerne clarify answer` — o que mantém a
+  // aprovação quando a resposta é uma opção listada e diz onde ela ficou. O
+  // offset é o do chip no texto mostrado; o do doc guardado soma o título
+  // cortado. Corrigir (F-0197) é o mesmo fluxo pela rota irmã.
   const shown = stripRepeatedTitle(content, title)
-  const answerClarification = (raw: string, offset: number, answer: string) => {
-    const next = resolveMarker(content, raw, offset, answer)
-    if (next === null) {
-      onSaved()
-      return
+  const send =
+    (call: typeof answerClarification) =>
+    (raw: string, off: number, answer: string) => {
+      setSaving(true)
+      setError(null)
+      setOutcome(null)
+      void call(featureId, `content/features/${featureId}/${doc}.md`, content, raw, off + shown.cut, answer).then(
+        (res) => {
+          setSaving(false)
+          if (!res.ok) {
+            setError(res.error)
+            return
+          }
+          if (res.approval) setOutcome({ offset: off, approval: res.approval })
+          onSaved()
+        },
+      )
     }
-    setSaving(true)
-    setError(null)
-    void saveFeatureDoc(featureId, doc, next).then((res) => {
-      setSaving(false)
-      if (res.ok) {
-        onSaved()
-      } else {
-        setError(res.error)
-      }
-    })
-  }
-
-  // Correção de um chip resolvido (F-0197): mesma mecânica ancorada, mas
-  // anexando à trilha em vez de resolver.
-  const correctClarification = (raw: string, offset: number, answer: string) => {
-    const next = correctMarker(content, raw, offset, answer)
-    if (next === null) {
-      onSaved()
-      return
-    }
-    setSaving(true)
-    setError(null)
-    void saveFeatureDoc(featureId, doc, next).then((res) => {
-      setSaving(false)
-      if (res.ok) {
-        onSaved()
-      } else {
-        setError(res.error)
-      }
-    })
-  }
 
   return (
     <div className="doc-view">
@@ -688,8 +676,16 @@ function DocEditor({
       {hasRealContent ? (
         <article className="doc">
           <Markdown
-            onAnswer={saving ? undefined : (raw, off, a) => answerClarification(raw, off + shown.cut, a)}
-            onCorrect={saving ? undefined : (raw, off, a) => correctClarification(raw, off + shown.cut, a)}
+            onAnswer={saving ? undefined : send(answerClarification)}
+            onCorrect={saving ? undefined : send(correctClarification)}
+            chipNote={
+              outcome
+                ? {
+                    offset: outcome.offset,
+                    text: outcome.approval === 'kept' ? t.clarify.approvalKept : t.clarify.approvalStale,
+                  }
+                : undefined
+            }
           >
             {shown.body}
           </Markdown>

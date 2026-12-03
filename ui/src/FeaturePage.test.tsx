@@ -6,6 +6,8 @@ import FeaturePage from './FeaturePage'
 import { I18nProvider } from './i18n'
 import type { Feature, FeatureDetail, FeatureState, LLMMode, Pending } from './api'
 import {
+  answerClarification,
+  correctClarification,
   fetchArtifactText,
   fetchFeature,
   fetchPendings,
@@ -52,6 +54,8 @@ vi.mock('./api', async (importOriginal) => ({
   fetchPendings: vi.fn(async () => pendings),
   fetchFeatureAgents: vi.fn(async () => ({ sessions: [] })),
   saveFeatureDoc: vi.fn(async () => ({ ok: true as const })),
+  answerClarification: vi.fn(async () => ({ ok: true as const })),
+  correctClarification: vi.fn(async () => ({ ok: true as const })),
   generateDiagram: vi.fn(async () => ({ ok: false as const, error: 'boom' })),
   postTransition: vi.fn(async () => ({
     ok: true as const,
@@ -1145,14 +1149,75 @@ describe('FeaturePage answer after the cut title (F-0497)', () => {
   ])('%s: a resposta resolve o marcador no documento guardado', async (_, nl) => {
     const spec = ['---', 'cerne_id: F-0221', '---', '', '# Feature de teste', '', 'Texto [ESCLARECER: qual formato?] fim.', ''].join(nl)
     payload = { ...detail('approved'), docs: { spec, plan: '', result: '' }, docs_real: { spec: true, plan: false, result: false } }
-    vi.mocked(saveFeatureDoc).mockClear()
+    vi.mocked(answerClarification).mockClear()
     render(<FeaturePage id="F-0221" />)
     fireEvent.click(await screen.findByRole('button', { name: /qual formato\?/ }))
     fireEvent.change(screen.getByPlaceholderText('Escreva a resposta…'), { target: { value: 'tabela' } })
     fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
-    await waitFor(() => expect(saveFeatureDoc).toHaveBeenCalled())
-    const saved = vi.mocked(saveFeatureDoc).mock.calls[0][2]
-    expect(saved).toBe(spec.replace('[ESCLARECER: qual formato?]', '[ESCLARECIDO: qual formato? → tabela]'))
+    await waitFor(() => expect(answerClarification).toHaveBeenCalled())
+    // F-0556: the anchor goes to the clarify endpoint, which rewrites the
+    // stored marker; it must point at the marker in the STORED document.
+    const [id, docPath, content, raw, offset, answer] = vi.mocked(answerClarification).mock.calls[0]
+    expect([id, docPath, content, raw, answer]).toEqual(['F-0221', 'content/features/F-0221/spec.md', spec, '[ESCLARECER: qual formato?]', 'tabela'])
+    expect(spec.slice(offset).startsWith(raw)).toBe(true)
+  })
+})
+
+// F-0556 crit. 1, 7: a chip answer goes through the clarify endpoint — the core
+// that keeps an approval over a listed option — and where it left the approval
+// shows next to the answered question.
+describe('FeaturePage answer and the approval (F-0556)', () => {
+  const open = '[ESCLARECER: sincrona ou assincrona? | sincrona | assincrona]'
+  const done = '[ESCLARECIDO: sincrona ou assincrona? → sincrona]'
+  const spec = (marker: string) => ['---', 'cerne_id: F-0221', '---', '', 'Modo: ' + marker + ' fim.', ''].join('\n')
+  const withSpec = (marker: string): FeatureDetail => ({
+    ...detail('approved'),
+    docs: { spec: spec(marker), plan: '', result: '' },
+    docs_real: { spec: true, plan: false, result: false },
+  })
+
+  it.each([
+    ['kept', /^Aprovação segue válida$/],
+    ['stale', /^Aprovação vencida: a spec mudou desde a aprovação/],
+  ] as const)('%s: a linha aparece ao lado da pergunta respondida', async (approval, line) => { // F-0556 crit. 7
+    payload = withSpec(open)
+    vi.mocked(saveFeatureDoc).mockClear()
+    vi.mocked(answerClarification).mockClear()
+    vi.mocked(answerClarification).mockImplementationOnce(async () => {
+      payload = withSpec(done)
+      return { ok: true as const, approval }
+    })
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: /sincrona ou assincrona\?/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'sincrona' }))
+    const note = await screen.findByText(line)
+    expect(note.previousElementSibling).toHaveTextContent('✓ sincrona ou assincrona? → sincrona')
+    expect(vi.mocked(answerClarification).mock.calls[0].slice(0, 2)).toEqual(['F-0221', 'content/features/F-0221/spec.md'])
+    expect(saveFeatureDoc).not.toHaveBeenCalled()
+  })
+
+  it('a correção vai pela rota irmã e mostra a mesma linha', async () => { // F-0556 crit. 7
+    payload = withSpec(done)
+    vi.mocked(correctClarification).mockClear()
+    vi.mocked(correctClarification).mockImplementationOnce(async () => ({ ok: true as const, approval: 'kept' as const }))
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: /sincrona ou assincrona\? → sincrona/ }))
+    fireEvent.change(screen.getByPlaceholderText('Escreva a resposta corrigida…'), { target: { value: 'assincrona' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
+    expect(await screen.findByText('Aprovação segue válida')).toBeInTheDocument()
+    const [id, docPath, content, raw, offset, answer] = vi.mocked(correctClarification).mock.calls[0]
+    expect([id, docPath, raw, answer]).toEqual(['F-0221', 'content/features/F-0221/spec.md', done, 'assincrona'])
+    expect(content.slice(offset).startsWith(done)).toBe(true)
+  })
+
+  it('sem desfecho (feature não aprovada), nenhuma linha', async () => { // F-0556 crit. 7
+    payload = withSpec(open)
+    vi.mocked(answerClarification).mockClear()
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: /sincrona ou assincrona\?/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'sincrona' }))
+    await waitFor(() => expect(answerClarification).toHaveBeenCalled())
+    expect(screen.queryByText(/Aprovação (segue|vencida)/)).toBeNull()
   })
 })
 

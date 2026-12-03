@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/clarify"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -58,7 +61,17 @@ type Answered struct {
 	Doc      string `json:"doc"`
 	Question string `json:"question"`
 	Answer   string `json:"answer"`
+	// Approval is where the answer left the approval of an approved feature
+	// whose spec it changed (F-0556): ApprovalKept or ApprovalStale. Empty for
+	// any other entity, state or document.
+	Approval string `json:"approval,omitempty"`
 }
+
+// The approval outcomes Answered reports (F-0556).
+const (
+	ApprovalKept  = "kept"
+	ApprovalStale = "stale"
+)
 
 // entityDoc is one live-entity document eligible for clarification listing —
 // the same population the lint text rules scan (scannedDocs), rebuilt here
@@ -386,10 +399,27 @@ func mutateClarificationAt(repoDir, projDir, id, doc string, offset int, raw, an
 	if domain.IsFeatureID(id) {
 		name := strings.TrimSuffix(filepath.Base(doc), ".md")
 		if _, ok := featureDocFilenames[name]; ok {
-			if err := SaveFeatureDocBy(repoDir, projDir, id, name, next, "", by); err != nil {
+			var also func(store.Feature) (map[string]string, error)
+			if name == "spec" {
+				also = func(f store.Feature) (map[string]string, error) {
+					options := target.Options
+					if correcting { // a resolved marker lists none: the ones its answer was chosen from
+						var err error
+						if options, err = recordedOptions(repoDir, id, target.Raw); err != nil {
+							return nil, err
+						}
+					}
+					return keepListedAnswer(repoDir, f, *target, options, marker, next, answer)
+				}
+			}
+			if err := saveFeatureDoc(repoDir, projDir, id, name, next, "", by, also); err != nil {
 				return Answered{}, err
 			}
-			return Answered{Entity: id, Doc: doc, Question: target.Question, Answer: answer}, nil
+			ans := Answered{Entity: id, Doc: doc, Question: target.Question, Answer: answer}
+			if name == "spec" {
+				ans.Approval = approvalOutcome(repoDir, id)
+			}
+			return ans, nil
 		}
 	}
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
@@ -402,6 +432,97 @@ func mutateClarificationAt(repoDir, projDir, id, doc string, offset int, raw, an
 		return Answered{}, err
 	}
 	return Answered{Entity: id, Doc: doc, Question: target.Question, Answer: answer}, nil
+}
+
+// keepListedAnswer is the F-0556 rule, run inside the answer's critical
+// section before the spec is written: when f is approved, its approval still
+// holds and answer is one of options — a choice the approver saw in the
+// marker — the rewrite of target to marker is applied to the approved copy
+// too, which then keeps matching the spec (next). Anything else leaves the
+// copy alone and the approval goes stale, as before: an approval already
+// stale is never renewed (the check reads the spec before this write), and a
+// marker not found exactly once in the copy, or a copy that would not match
+// next, is not guessed at. When the copy is rewritten, the returned payload
+// records on the spec's edit event the marker written and the options it was
+// chosen from — what a later correction of it reads (recordedOptions).
+func keepListedAnswer(repoDir string, f store.Feature, target clarify.Clarification, options []string, marker, next, answer string) (map[string]string, error) {
+	if f.State != domain.StateApproved || !clarify.Listed(options, answer) {
+		return nil, nil
+	}
+	if changed, _, _ := lint.SpecChangedAfterApproval(repoDir, f); changed {
+		return nil, nil
+	}
+	path := store.ApprovedSpecPath(repoDir, f.ID)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil // no copy (approved before F-0318): never stale, nothing to keep
+	}
+	approved, at := string(data), -1
+	for _, c := range clarify.Parse(approved) {
+		if c.Resolved != target.Resolved || c.Raw != target.Raw {
+			continue
+		}
+		if at >= 0 {
+			return nil, nil
+		}
+		at = c.Offset
+	}
+	if at < 0 {
+		return nil, nil
+	}
+	approved = approved[:at] + marker + approved[at+len(target.Raw):]
+	if !bytes.Equal(lint.SpecContent([]byte(approved)), lint.SpecContent([]byte(next))) {
+		return nil, nil
+	}
+	opts, err := json.Marshal(options)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"clarify_marker": marker, "clarify_options": string(opts)}, os.WriteFile(path, []byte(approved), 0o644)
+}
+
+// recordedOptions are the options feature id's approver saw for the resolved
+// marker raw: the ones the edit event recorded when a listed answer wrote raw
+// and kept the approval (keepListedAnswer), since the feature's last approve.
+// nil when there is no such record — a question answered before that approve,
+// or answered with free text — and a correction of raw then stales the
+// approval, the conservative way.
+func recordedOptions(repoDir, id, raw string) ([]string, error) {
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	var opts []string
+	for _, ev := range evs {
+		if ev.EntityID != id {
+			continue
+		}
+		switch {
+		case ev.Type == "feature.approved":
+			opts = nil
+		case ev.Type == "feature.doc_edited" && ev.Payload["clarify_marker"] == raw:
+			opts = nil
+			if err := json.Unmarshal([]byte(ev.Payload["clarify_options"]), &opts); err != nil {
+				opts = nil
+			}
+		}
+	}
+	return opts, nil
+}
+
+// approvalOutcome is where an answer left the approval of feature id
+// (F-0556): ApprovalStale or ApprovalKept for an approved feature with an
+// approved copy, "" otherwise — a feature with no copy is never stale and is
+// told nothing.
+func approvalOutcome(repoDir, id string) string {
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil || f.State != domain.StateApproved || ApprovalBaselineMissing(repoDir, f) {
+		return ""
+	}
+	if changed, _, _ := lint.SpecChangedAfterApproval(repoDir, f); changed {
+		return ApprovalStale
+	}
+	return ApprovalKept
 }
 
 // markerKey is a short, stable fingerprint of one marker's text — what an
