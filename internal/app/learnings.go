@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/restmpl"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -54,7 +55,7 @@ const eventLearningsTriaged = "feature.learnings_triaged"
 
 // Learnings lists the concluded features (implemented or done, epics left out)
 // whose learnings are not yet triaged, newest first (F-0401). A feature is
-// triaged by an active note informing it that is newer than its conclusion, or
+// triaged by an active note informing it that is newer than its conclusion or cited by its learnings section, or
 // by a feature.learnings_triaged event. It only reads the backend clone.
 func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 	feats, err := store.LoadAllFeatures(repoDir)
@@ -81,11 +82,11 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 		if !ok {
 			at = f.CreatedAt // no completed event (imported history): the creation date, which never moves, stands in
 		}
-		if noteAfter(notes, f.ID, at) {
-			continue
-		}
 		raw, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "result.md"))
 		if err != nil {
+			continue
+		}
+		if learningNoted(notes, f.ID, at, string(raw)) {
 			continue
 		}
 		texts := restmpl.LearningItems(string(raw))
@@ -138,14 +139,14 @@ func skippedSince(skipped, done map[string]time.Time, id string) bool {
 	return ok && at.After(done[id])
 }
 
-// noteAfter reports an active note informing id that was created after at.
-func noteAfter(notes []store.Note, id string, at time.Time) bool {
-	for _, n := range notes {
-		if n.State == domain.NoteActive && n.CreatedAt.After(at) && slices.ContainsFunc(n.Informs, func(i string) bool { return domain.CanonicalID(i) == id }) {
-			return true
-		}
-	}
-	return false
+// learningNoted reports an active note informing id that is a learning note of
+// it (F-0552): created after at, or cited in the result's learnings. For an
+// imported feature at is its creation date, which never moves.
+func learningNoted(notes []store.Note, id string, at time.Time, result string) bool {
+	return slices.ContainsFunc(notes, func(n store.Note) bool {
+		return n.State == domain.NoteActive && slices.ContainsFunc(n.Informs, func(i string) bool { return domain.CanonicalID(i) == id }) &&
+			lint.IsLearningNote(n, at, result)
+	})
 }
 
 var featureIDRe = regexp.MustCompile(`^` + domain.FeatureIDPrefix() + `-\d+$`) // feature-shaped ids (F-0203, T-0006)

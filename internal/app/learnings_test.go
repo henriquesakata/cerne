@@ -208,6 +208,24 @@ func TestLearningsImportedFeatureKeepsItsTriageAfterAnEdit(t *testing.T) {
 	}
 }
 
+// F-0552 crit. 3: a note the learnings section cites triages the feature even
+// when it was created before the completion; an uncited old note does not.
+func TestLearningsCountsANoteTheResultCites(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	cited := "## Resultado\nok\n\n## Aprendizados e desvios\n- recorded in N-0001\n"
+	seedLearnFeature(t, repoDir, "F-0001", domain.StateImplemented, cited, t0.Add(time.Hour), "")
+	seedLearnFeature(t, repoDir, "F-0002", domain.StateImplemented, withLearnings, t0.Add(time.Hour), "")
+	seedInformingNote(t, repoDir, "N-0001", []string{"F-0001"}, domain.NoteActive, t0)
+	seedInformingNote(t, repoDir, "N-0002", []string{"F-0002"}, domain.NoteActive, t0)
+	r, err := Learnings(repoDir, LearningsOpts{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := listedIDs(r); len(got) != 1 || got[0] != "F-0002" {
+		t.Errorf("listed = %v, want only F-0002", got)
+	}
+}
+
 func TestLearningsRecompletionReopensTriage(t *testing.T) {
 	repoDir, _, _ := newFeatureBackend(t)
 	seedLearnFeature(t, repoDir, "F-0001", domain.StateImplemented, withLearnings, t0, "")
