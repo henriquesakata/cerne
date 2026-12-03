@@ -1481,6 +1481,34 @@ func handleEntityContentPut(w http.ResponseWriter, r *http.Request, repoDir, pro
 	}
 }
 
+// handleNoteForbid is PUT /api/notes/{id}/forbid, body {"forbid": [...]}: the
+// whole list of a glossary note (F-0550), the same validation as the CLI's
+// note forbid; a refusal is a 400 with its message.
+func handleNoteForbid(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
+	var req struct {
+		Forbid []string `json:"forbid"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
+		return
+	}
+	n, err := app.SetNoteForbid(repoDir, projDir, id, req.Forbid)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, errorBody("note not found"))
+	case errors.Is(err, app.ErrNoteNotActive),
+		errors.Is(err, domain.ErrForbidNotGlossary),
+		errors.Is(err, domain.ErrForbidTooShort),
+		errors.Is(err, domain.ErrForbidIsTerm),
+		errors.Is(err, domain.ErrForbidOtherTerm):
+		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+	default:
+		writeJSON(w, http.StatusOK, map[string]store.Note{"note": n})
+	}
+}
+
 // maxContentBody caps the markdown body of a content write (audit A7): far
 // above any document, short of letting a request hold the server's memory.
 const maxContentBody = 4 << 20

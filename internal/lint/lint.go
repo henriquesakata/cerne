@@ -118,7 +118,7 @@ const StalePendingAfter = 30 * 24 * time.Hour
 
 // advisoryRules are the warning-severity rules: printed like any other, but
 // they never fail 'cerne lint' on their own.
-var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleCriterionTestsConfig: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true}
+var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleCriterionTestsConfig: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true, RuleForbiddenTerm: true}
 
 // Advisory reports whether rule is a warning that does not fail the lint.
 func Advisory(rule string) bool { return advisoryRules[rule] }
@@ -165,7 +165,7 @@ func DropGauntletRules(findings []Finding, gauntletOn bool) []Finding {
 func Blocking(f Finding) bool { return !Advisory(f.Rule) && !f.Downgraded }
 
 // RuleOrder is the deterministic report order of the lint rules.
-var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging}
+var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging, RuleForbiddenTerm}
 
 var ruleRank = map[string]int{
 	RuleRefToSuperseded:          0,
@@ -216,6 +216,7 @@ var ruleRank = map[string]int{
 	RuleReferenceGone:            45,
 	RuleInstructionBrokenPath:    46,
 	RuleInstructionFileLagging:   47,
+	RuleForbiddenTerm:            48,
 }
 
 // Finding is one lint problem detected in the backend.
@@ -259,6 +260,10 @@ type needle struct {
 	id, title, state, use string
 	rxID, rxTitle         word
 	imported              []importedNeedle
+	// A superseded glossary note reports every line it occurs on and names its
+	// successor's title (F-0550); every other needle is one finding per document.
+	perLine  bool
+	useTitle string
 }
 
 // importedNeedle is one original identifier (pre-import) of a terminal
@@ -365,6 +370,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		}
 		return fileNames
 	}
+	glossary := glossaryTerms(notes)
 	for _, d := range docs {
 		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(d.rel)))
 		if err != nil {
@@ -372,6 +378,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		}
 		text := string(data)
 		findings = append(findings, refFindings(d, text, needles)...)
+		findings = append(findings, forbidFindings(d, text, glossary)...)
 		findings = append(findings, linkFindings(repoDir, d, text, names)...)
 		findings = append(findings, wikiLinkFindings(d, text, ids)...)
 		findings = append(findings, clarificationFindings(d, text)...)
@@ -854,7 +861,27 @@ func buildNeedles(repoDir string, features []store.Feature, decisions []store.De
 			continue
 		}
 		n := needle{id: nt.ID, title: nt.Title, state: string(nt.State), use: nt.SupersededBy, rxID: newWord(nt.ID)}
-		if utf8.RuneCountInString(nt.Title) >= minTitleNeedleLen {
+		// A superseded glossary term with a successor (F-0550): same title means
+		// only the definition changed, so the term is not stale and gets no title
+		// needle; a different title is a swap, declared on purpose, so any length
+		// counts, per line, with Unicode boundaries and the successor's term. A
+		// retired term (no successor) takes the generic needle below.
+		glossarySwap, sameTitle := false, false
+		if hasComponent(nt.Components, domain.GlossaryComponent) && nt.SupersededBy != "" {
+			for _, s := range notes {
+				if s.ID == nt.SupersededBy {
+					glossarySwap = !strings.EqualFold(strings.TrimSpace(s.Title), strings.TrimSpace(nt.Title))
+					n.useTitle = s.Title
+					sameTitle = !glossarySwap
+				}
+			}
+		}
+		switch {
+		case glossarySwap:
+			n.perLine = true
+			n.rxTitle = newUnicodeWord(nt.Title)
+		case sameTitle:
+		case utf8.RuneCountInString(nt.Title) >= minTitleNeedleLen:
 			n.rxTitle = newWord(nt.Title)
 		}
 		var err error
@@ -940,11 +967,28 @@ func deriveImportedNeedles(source string) []string {
 // word is a word-boundary matcher plus the case-folded literal it needs: the
 // literal being absent from the folded text rules the regex out (F-0404).
 type word struct {
-	rx  *regexp.Regexp
+	rx  wordFinder
 	lit string
 }
 
+// wordFinder is what a word matches with: a *regexp.Regexp (ASCII boundaries,
+// the ref-to-superseded needles) or a *wordMatcher (Unicode boundaries, F-0550).
+type wordFinder interface {
+	MatchString(s string) bool
+	FindStringIndex(s string) []int
+	FindAllStringIndex(s string, n int) [][]int
+}
+
 func newWord(s string) word { return word{rx: wordRx(s), lit: foldKey(s)} }
+
+// newUnicodeWord is newWord with Unicode word boundaries: the glossary rules
+// (forbidden-term, the context ring, a superseded glossary term).
+func newUnicodeWord(s string) word { return word{rx: unicodeWordRx(s), lit: foldKey(s)} }
+
+// wordRx compiles a case-insensitive ASCII word-boundary matcher for the literal s.
+func wordRx(s string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(s) + `\b`)
+}
 
 // match runs the regex only when the folded literal can be in the text. The
 // folded-contains test is a necessary condition (foldKey is the (?i)
@@ -968,10 +1012,66 @@ func foldKey(s string) string {
 	}, s)
 }
 
-// wordRx compiles a case-insensitive word-boundary matcher for the literal s.
-func wordRx(s string) *regexp.Regexp {
-	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(s) + `\b`)
+// wordMatcher finds a literal as a whole word, case-insensitively. A word
+// boundary is the start or end of the text or a rune that is no letter, digit
+// or '_' (Unicode: RE2's \b is ASCII-only, so "área" never matched). RE2 has
+// no lookaround, so the literal is found bare and the runes around it are
+// checked; a failed check retries one rune later. A side whose literal edge is
+// not a word rune needs no boundary, as with \b.
+type wordMatcher struct {
+	rx        *regexp.Regexp
+	needStart bool
+	needEnd   bool
 }
+
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r)
+}
+
+// unicodeWordRx compiles a case-insensitive whole-word matcher for the literal s.
+func unicodeWordRx(s string) *wordMatcher {
+	m := &wordMatcher{rx: regexp.MustCompile(`(?i)` + regexp.QuoteMeta(s))}
+	if s != "" {
+		first, _ := utf8.DecodeRuneInString(s)
+		last, _ := utf8.DecodeLastRuneInString(s)
+		m.needStart, m.needEnd = isWordRune(first), isWordRune(last)
+	}
+	return m
+}
+
+// FindAllStringIndex lists the non-overlapping whole-word matches in text
+// (n < 0: all).
+func (m *wordMatcher) FindAllStringIndex(text string, n int) [][]int {
+	var out [][]int
+	for pos := 0; pos <= len(text) && (n < 0 || len(out) < n); {
+		loc := m.rx.FindStringIndex(text[pos:])
+		if loc == nil {
+			break
+		}
+		start, end := pos+loc[0], pos+loc[1]
+		before, _ := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		if (m.needStart && start > 0 && isWordRune(before)) || (m.needEnd && end < len(text) && isWordRune(after)) {
+			_, w := utf8.DecodeRuneInString(text[start:])
+			pos = start + max(w, 1)
+			continue
+		}
+		out = append(out, []int{start, end})
+		pos = max(end, start+1)
+	}
+	return out
+}
+
+// FindStringIndex is the first whole-word match, nil when none.
+func (m *wordMatcher) FindStringIndex(text string) []int {
+	if all := m.FindAllStringIndex(text, 1); len(all) > 0 {
+		return all[0]
+	}
+	return nil
+}
+
+// MatchString reports whether text holds the literal as a whole word.
+func (m *wordMatcher) MatchString(text string) bool { return m.FindStringIndex(text) != nil }
 
 // wikiPagePaths returns the rel slash paths of every compiled wiki page under
 // content/wiki/; empty when the directory is absent.
@@ -1176,6 +1276,10 @@ func refFindings(d scannedDoc, text string, needles []needle) []Finding {
 		// own line — an unmarked mention elsewhere is still a debt, and the
 		// marker's own line self-suppresses the id it names. In an errata the
 		// entries before the last one marking n are acknowledged wholesale.
+		if n.perLine && !isErrata {
+			findings = append(findings, perLineFindings(d, text, n)...)
+			continue
+		}
 		ack := text
 		if isErrata {
 			ack = text[errataAckFrom(text, n.id):]
@@ -1194,6 +1298,39 @@ func refFindings(d scannedDoc, text string, needles []needle) []Finding {
 		findings = append(findings, Finding{Rule: RuleRefToSuperseded, Entity: d.entity, File: d.rel, Detail: detail, Fix: fix})
 	}
 	return findings
+}
+
+// perLineFindings is refFindings for a superseded glossary term (F-0550): one
+// finding per line where its id or title occurs, unless that line carries the
+// lint:ok-superseded marker, naming the successor's term in the detail.
+func perLineFindings(d scannedDoc, text string, n needle) []Finding {
+	detail := fmt.Sprintf("mentions %s (\"%s\"), which is %s", n.id, n.title, stateLabel(n.state))
+	if n.use != "" {
+		detail += " — use " + n.use
+		if n.useTitle != "" {
+			detail += fmt.Sprintf(" (\"%s\")", n.useTitle)
+		}
+	}
+	var locs [][]int
+	locs = append(locs, n.rxID.rx.FindAllStringIndex(text, -1)...)
+	if n.rxTitle.rx != nil {
+		locs = append(locs, n.rxTitle.rx.FindAllStringIndex(text, -1)...)
+	}
+	for _, in := range n.imported {
+		locs = append(locs, in.rx.rx.FindAllStringIndex(text, -1)...)
+	}
+	var out []Finding
+	seen := map[int]bool{}
+	for _, loc := range locs {
+		line := 1 + strings.Count(text[:loc[0]], "\n")
+		if seen[line] || acknowledgedOnLine(lineAround(text, loc), n.id) {
+			continue
+		}
+		seen[line] = true
+		out = append(out, Finding{Rule: RuleRefToSuperseded, Entity: d.entity, File: d.rel, Detail: detail, Line: line})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Line < out[j].Line })
+	return out
 }
 
 // matchNeedle returns the ref-to-superseded detail for the first matching
@@ -1266,7 +1403,7 @@ func markedOnLine(line string, rx *regexp.Regexp, id string) bool {
 // debt (F-0089, crit. 4-5). Returns false when n is absent.
 func allMentionsAcknowledged(text string, n needle) bool {
 	seen := false
-	allMarked := func(rx *regexp.Regexp) bool {
+	allMarked := func(rx wordFinder) bool {
 		for _, loc := range rx.FindAllStringIndex(text, -1) {
 			seen = true
 			if !acknowledgedOnLine(lineAround(text, loc), n.id) {

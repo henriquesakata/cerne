@@ -15,13 +15,15 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/mdlink"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // The task package (E-0005): what a feature, epic, task or bug needs to start,
 // within a budget — its stage document whole, its epic, and its neighbourhood
-// in four rings, each item an id, a title and a one-line gist:
+// in five rings, each item an id, a title and a one-line gist (the list order
+// is a, e, b, c, d; the budget cuts from its end):
 //
 //	(a) what its documents and its epic's cite by [[id]], or what informs them
 //	    (a note, a decision or a reference) — the notes and decisions in force
@@ -30,7 +32,9 @@ import (
 //	    its spec or plan cites;
 //	(c) active notes sharing a component with it, the least used one first;
 //	(d) up to five active notes the search index ranks for its title and the
-//	    first paragraph of its problem.
+//	    first paragraph of its problem;
+//	(e) the active glossary notes whose term or forbidden word its title, spec
+//	    or plan uses as a whole word (F-0550) — no body; not in TaskIndex.
 //
 // It reads the bodies of the task, its epic and those ring (a) notes and
 // decisions only: the rest is entity metadata and the search index, opened
@@ -359,6 +363,18 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		for _, from := range slices.Sorted(maps.Keys(confirmed)) {
 			if slices.Contains(confirmed[from], o.id) && isNoteDecisionOrRef(from) {
 				add(from, "a", "")
+			}
+		}
+	}
+
+	// (e) the glossary terms the task uses (F-0550), right after (a): the budget
+	// cuts from the end of the list, so they leave after (d), (c) and (b).
+	if full {
+		text := t.f.Title + "\n" + t.docs["spec"] + "\n" + t.docs["plan"]
+		for _, n := range notes {
+			if n.State == domain.NoteActive && slices.Contains(n.Components, domain.GlossaryComponent) &&
+				slices.ContainsFunc(append([]string{n.Title}, n.Forbid...), func(w string) bool { return lint.WholeWord(w)(text) }) {
+				add(n.ID, "e", "")
 			}
 		}
 	}
@@ -707,7 +723,7 @@ func (p *TaskPack) fit(budget int) {
 
 // ringCounts counts items by ring, every ring present.
 func ringCounts(items []ContextItem) map[string]int {
-	out := map[string]int{"a": 0, "b": 0, "c": 0, "d": 0}
+	out := map[string]int{"a": 0, "b": 0, "c": 0, "d": 0, "e": 0}
 	for _, it := range items {
 		out[it.Ring]++
 	}
@@ -781,7 +797,7 @@ func (p TaskPack) Text() string {
 	if p.Doc.Name != "" {
 		fmt.Fprintf(&b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
 	}
-	b.WriteString("\n## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index; read one: cerne show <id>)\n")
+	b.WriteString("\n## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)\n")
 	for _, it := range p.Items {
 		b.WriteString(it.line(p.Compact))
 	}
@@ -812,8 +828,8 @@ func (p TaskPack) Text() string {
 		case p.Compact:
 			what = "cut the list to id and title and left out"
 		}
-		fmt.Fprintf(&b, "the budget of %d tokens %s: a %d · b %d · c %d · d %d, and %d ring (a) bodies — raise --budget, or read one: cerne show <id>\n",
-			p.Budget, what, o["a"], o["b"], o["c"], o["d"], p.OmittedBodies)
+		fmt.Fprintf(&b, "the budget of %d tokens %s: a %d · b %d · c %d · d %d · e %d, and %d ring (a) bodies — raise --budget, or read one: cerne show <id>\n",
+			p.Budget, what, o["a"], o["b"], o["c"], o["d"], o["e"], p.OmittedBodies)
 	}
 	return b.String()
 }

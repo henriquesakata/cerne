@@ -15,6 +15,9 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
+// ErrNoteNotActive: a write that only applies to an active note met a superseded one.
+var ErrNoteNotActive = errors.New("note is not active")
+
 // NoteOutcome reports a note transition that was applied and synced.
 type NoteOutcome struct {
 	ID   string
@@ -40,7 +43,7 @@ type NoteOutcome struct {
 // when (F-0457) are the note's declared triggers and gist (F-0459) its
 // one-line gist ("" for none), validated with the tags: an invalid one aborts
 // before any side effect.
-func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, durable, force bool) (store.Note, error) {
+func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, durable, force bool) (store.Note, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return store.Note{}, fmt.Errorf("the note title cannot be empty")
@@ -79,6 +82,10 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 		if err := checkComponents(repoDir, normComponents, force); err != nil {
 			return "", err
 		}
+		normForbid, err := resolveForbid(repoDir, "", title, normComponents, forbid)
+		if err != nil {
+			return "", err
+		}
 		id, err := store.NextID(repoDir, "N")
 		if err != nil {
 			return "", err
@@ -87,6 +94,7 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 		n = store.Note{
 			ID:         id,
 			Title:      title,
+			Forbid:     normForbid,
 			State:      domain.NoteActive,
 			Informs:    cleaned,
 			Facets:     normFacets,
@@ -117,6 +125,51 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 		return store.Note{}, err
 	}
 	return n, nil
+}
+
+// resolveForbid validates a glossary note's forbid list (F-0550): it needs the
+// glossary component, each word passes domain.NormalizeForbid, and no word may
+// be the term of another active glossary note, nor the term itself be a word
+// another one forbids. selfID is the note being written ("" for a new one), so
+// it is not compared with itself. A note that is not glossary and has no list
+// passes untouched.
+func resolveForbid(repoDir, selfID, term string, components, forbid []string) ([]string, error) {
+	if !slices.Contains(components, domain.GlossaryComponent) {
+		if len(forbid) > 0 {
+			return nil, fmt.Errorf("%w: add --component %s", domain.ErrForbidNotGlossary, domain.GlossaryComponent)
+		}
+		return nil, nil
+	}
+	norm, err := domain.NormalizeForbid(forbid, term)
+	if err != nil {
+		return nil, err
+	}
+	return norm, checkGlossaryCollision(repoDir, selfID, term, norm)
+}
+
+// checkGlossaryCollision refuses the term and words against the other active
+// glossary notes (F-0550).
+func checkGlossaryCollision(repoDir, selfID, term string, words []string) error {
+	all, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return err
+	}
+	for _, o := range all {
+		if o.ID == selfID || o.State != domain.NoteActive || !slices.Contains(o.Components, domain.GlossaryComponent) {
+			continue
+		}
+		for _, w := range words {
+			if strings.EqualFold(w, o.Title) {
+				return fmt.Errorf("%w: %q is the term of %s", domain.ErrForbidOtherTerm, w, o.ID)
+			}
+		}
+		for _, w := range o.Forbid {
+			if strings.EqualFold(w, term) {
+				return fmt.Errorf("%w: %q is a word %s forbids", domain.ErrForbidOtherTerm, term, o.ID)
+			}
+		}
+	}
+	return nil
 }
 
 // TransitionNote supersedes note id by note `by` in the backend clone at
@@ -224,8 +277,19 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 			return "", err
 		}
 		now := time.Now().UTC()
+		var forbid []string // F-0550: the words carry over, minus the one that is now the term
+		for _, w := range old.Forbid {
+			if !strings.EqualFold(w, t) {
+				forbid = append(forbid, w)
+			}
+		}
+		if slices.Contains(old.Components, domain.GlossaryComponent) { // the successor is a term like a new one
+			if err := checkGlossaryCollision(repoDir, old.ID, t, forbid); err != nil {
+				return "", err
+			}
+		}
 		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: old.Informs, Facets: old.Facets,
-			Components: old.Components, When: old.When, Gist: gist, CreatedAt: now, UpdatedAt: now}
+			Components: old.Components, When: old.When, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
 		if err := store.SaveNote(repoDir, succ); err != nil {
 			return "", err
 		}
@@ -325,6 +389,15 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 			if err := checkComponents(repoDir, n.Components, force); err != nil {
 				return "", err
 			}
+			// F-0550: glossary and its forbid list move together.
+			if !slices.Contains(n.Components, domain.GlossaryComponent) && len(n.Forbid) > 0 {
+				return "", fmt.Errorf("%w: %s has forbidden words — empty the list first (cerne note forbid %s --clear)", domain.ErrForbidNotGlossary, id, id)
+			}
+			if slices.Contains(n.Components, domain.GlossaryComponent) && n.State == domain.NoteActive {
+				if err := checkGlossaryCollision(repoDir, id, n.Title, n.Forbid); err != nil {
+					return "", err
+				}
+			}
 		}
 		n.UpdatedAt = time.Now().UTC()
 		if err := store.SaveNote(repoDir, n); err != nil {
@@ -339,6 +412,55 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 		}
 		return fmt.Sprintf("cerne: retag %s", id), nil
 	})
+	if err != nil {
+		return store.Note{}, err
+	}
+	return n, nil
+}
+
+// SetNoteForbid replaces the forbid list of an active glossary note in the
+// backend clone at repoDir (F-0550); an empty list clears it. The words are
+// validated like CreateNote's before any write; an unchanged list is a
+// successful no-op with no commit. Appends note.forbid and syncs the backend +
+// docs.lock in projDir.
+func SetNoteForbid(repoDir, projDir, id string, words []string) (store.Note, error) {
+	var n store.Note
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		var err error
+		n, err = store.LoadNote(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", fmt.Errorf("note %s not found in backend: %w", id, store.ErrNotFound)
+		}
+		if err != nil {
+			return "", err
+		}
+		if n.State != domain.NoteActive {
+			return "", fmt.Errorf("%w: note %s is %s — forbid only applies to an active note", ErrNoteNotActive, id, n.State)
+		}
+		if !slices.Contains(n.Components, domain.GlossaryComponent) { // even --clear: there is no list to set
+			return "", fmt.Errorf("%w: %s has no %s component", domain.ErrForbidNotGlossary, id, domain.GlossaryComponent)
+		}
+		norm, err := resolveForbid(repoDir, id, n.Title, n.Components, words)
+		if err != nil {
+			return "", err
+		}
+		if slices.Equal(n.Forbid, norm) {
+			return "", nil // unchanged: writes nothing, surfaces as ErrNothingToCommit
+		}
+		n.Forbid = norm
+		n.UpdatedAt = time.Now().UTC()
+		if err := store.SaveNote(repoDir, n); err != nil {
+			return "", err
+		}
+		ev := domain.NewEvent(id, "note.forbid", map[string]string{"forbid": strings.Join(norm, ",")}, EventActor())
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("cerne: forbid %s", id), nil
+	})
+	if errors.Is(err, gitback.ErrNothingToCommit) {
+		return n, nil
+	}
 	if err != nil {
 		return store.Note{}, err
 	}

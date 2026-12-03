@@ -4673,3 +4673,23 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 @media (max-width: 720px) {
   .page.vault.vault-editing .vault-doc { grid-column: auto; }
 }
+
+/* F-0550: forbidden words of a glossary note — neutral chips, then the input
+   and the buttons on the system's own recipes (.action-form input,
+   .vault-editor-actions button, .room-inline-form). */
+.forbid-editor { margin: 0.75rem 0; }
+.forbid-editor h2 { margin: 0 0 0.25rem; font-size: 1rem; }
+.forbid-editor .muted { margin: 0 0 0.5rem; }
+.forbid-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.6rem; padding: 0; list-style: none; }
+.forbid-chip { display: inline-flex; align-items: center; gap: 0.25rem; background: var(--surface-3); color: var(--fg); border-color: var(--border-strong); }
+.forbid-chip button { font: inherit; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; line-height: 1; }
+.forbid-chip button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; border-radius: 4px; }
+.forbid-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.forbid-actions input { flex: 1 1 10rem; font: inherit; font-size: 0.85rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border-field); border-radius: 6px; background: var(--surface); color: var(--fg); }
+.forbid-actions input:focus-visible,
+.forbid-actions button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.forbid-actions button { font: inherit; font-size: 0.88rem; min-height: 2rem; padding: 0.35rem 0.9rem; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--fg); cursor: pointer; }
+.forbid-actions button:hover:not(:disabled) { background: var(--surface-3); }
+.forbid-actions .forbid-primary,
+.forbid-actions .forbid-primary:hover:not(:disabled) { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.forbid-actions button:disabled { opacity: 0.6; cursor: default; }

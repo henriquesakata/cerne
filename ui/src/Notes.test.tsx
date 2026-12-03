@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import '@testing-library/jest-dom/vitest'
 import Notes, { NoteDetail } from './Notes'
 import type { Note, NoteDetail as NoteDetailData, StateResponse } from './api'
-import { fetchNote, fetchState } from './api'
+import { fetchNote, fetchState, saveNoteForbid } from './api'
 
 const note: Note = {
   id: 'N-0001',
@@ -29,6 +29,7 @@ vi.mock('./api', async (importOriginal) => ({
   fetchState: vi.fn(async () => state),
   fetchNote: vi.fn(async () => detail),
   fetchGraph: vi.fn(async () => ({ nodes: [], edges: [] })),
+  saveNoteForbid: vi.fn(async () => ({ ok: true })),
 }))
 
 // Versão ao vivo controlável (F-0300): a tela re-busca quando ela muda.
@@ -91,5 +92,79 @@ describe('NoteDetail — falha de carga (F-0300)', () => {
     expect(await screen.findByText('Erro ao carregar a nota: offline')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByText('Corpo da nota.')).toBeInTheDocument()
+  })
+})
+
+// F-0550 crit. 14: a glossary note shows its forbidden words and edits them
+// through PUT /notes/{id}/forbid; the server's refusal stays on screen.
+describe('NoteDetail — palavras proibidas do glossário (F-0550)', () => {
+  const glossary: Note = { ...note, title: 'Cobrança', components: ['glossary'], forbid: ['boleto', 'fatura'] }
+
+  it('F-0550 crit. 14: mostra as palavras e salva a lista editada', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: glossary })
+    render(<NoteDetail id="N-0001" />)
+    expect(await screen.findByText('boleto')).toBeInTheDocument()
+    expect(screen.getByText('fatura')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remover boleto' }))
+    expect(screen.queryByText('boleto')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nova palavra proibida' }), { target: { value: 'duplicata' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Incluir' }))
+    expect(screen.getByText('duplicata')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar palavras' }))
+    await waitFor(() => expect(saveNoteForbid).toHaveBeenCalledWith('N-0001', ['fatura', 'duplicata']))
+  })
+
+  it('F-0550 crit. 14: o erro do servidor aparece na tela', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: glossary })
+    vi.mocked(saveNoteForbid).mockResolvedValueOnce({ ok: false, error: 'forbidden word too short: "pix"' })
+    render(<NoteDetail id="N-0001" />)
+    await screen.findByText('boleto')
+    fireEvent.click(screen.getByRole('button', { name: 'Remover boleto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar palavras' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('forbidden word too short: "pix"')
+  })
+
+  it('F-0550 crit. 14: Incluir fica desabilitado sem texto ou com palavra repetida; Salvar, sem mudança', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: glossary })
+    render(<NoteDetail id="N-0001" />)
+    await screen.findByText('boleto')
+    const add = screen.getByRole('button', { name: 'Incluir' })
+    const save = screen.getByRole('button', { name: 'Salvar palavras' })
+    const input = screen.getByRole('textbox', { name: 'Nova palavra proibida' })
+    expect(add).toBeDisabled()
+    expect(save).toBeDisabled()
+    fireEvent.change(input, { target: { value: 'BOLETO' } })
+    expect(add).toBeDisabled()
+    fireEvent.change(input, { target: { value: 'duplicata' } })
+    expect(add).toBeEnabled()
+    expect(save).toBeEnabled()
+  })
+
+  it('F-0550 crit. 14: Salvar inclui a palavra digitada e ainda não incluída', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: glossary })
+    render(<NoteDetail id="N-0001" />)
+    await screen.findByText('boleto')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nova palavra proibida' }), { target: { value: ' duplicata ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar palavras' }))
+    await waitFor(() => expect(saveNoteForbid).toHaveBeenCalledWith('N-0001', ['boleto', 'fatura', 'duplicata']))
+  })
+
+  it('F-0550 crit. 14: nota glossary substituída mostra as palavras só para leitura', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: { ...glossary, state: 'superseded' } })
+    render(<NoteDetail id="N-0001" />)
+    expect(await screen.findByText('boleto')).toBeInTheDocument()
+    expect(screen.getByText('Palavras proibidas')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remover boleto' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Nova palavra proibida' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Salvar palavras' })).toBeNull()
+  })
+
+  it('F-0550 crit. 14: nota sem glossary não mostra o bloco', async () => {
+    vi.mocked(fetchNote).mockResolvedValue(detail)
+    render(<NoteDetail id="N-0001" />)
+    expect(await screen.findByText('Corpo da nota.')).toBeInTheDocument()
+    expect(screen.queryByText('Palavras proibidas')).toBeNull()
   })
 })

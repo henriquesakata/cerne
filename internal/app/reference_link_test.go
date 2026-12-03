@@ -256,7 +256,7 @@ func TestReferenceInformsResearch(t *testing.T) {
 		t.Fatalf("link missing Q-: %v", err)
 	}
 	// A note still cannot point at a research: only the reference does.
-	if _, err := CreateNote(repoDir, projDir, "Regra", "", []string{q.ID}, nil, nil, nil, "", false, false); err == nil {
+	if _, err := CreateNote(repoDir, projDir, "Regra", "", []string{q.ID}, nil, nil, nil, "", nil, false, false); err == nil {
 		t.Fatal("a note informing a research was accepted")
 	}
 }
