@@ -171,3 +171,18 @@ func TestReferenceInformsResearchCLI(t *testing.T) {
 	}
 	_ = repoDir
 }
+
+// F-0548 crit. 9: brief lists the research, in text and in --json.
+func TestBriefListsResearch(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	recordResearch(t, projDir, "Quais as dores do SDD?")
+	out, err := execCerne(t, "brief", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "RESEARCH (1)") || !strings.Contains(out, "Q-0001") || !strings.Contains(out, "Quais as dores do SDD?") {
+		t.Fatalf("brief: %v\n%s", err, out)
+	}
+	out, err = execCerne(t, "brief", "--json", "--dir", projDir)
+	var d struct{ Research []struct{ ID, State, Title string } }
+	if err != nil || json.Unmarshal([]byte(out), &d) != nil || len(d.Research) != 1 || d.Research[0].ID != "Q-0001" {
+		t.Fatalf("brief --json: %v\n%s", err, out)
+	}
+}

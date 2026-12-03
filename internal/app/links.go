@@ -154,5 +154,5 @@ func allContentDocs(repoDir string) ([]contentDoc, error) {
 	if err != nil {
 		return nil, err
 	}
-	return contentDocs(repoDir, features, decisions, references, notes, runbooks)
+	return contentDocs(repoDir, features, decisions, references, notes, runbooks, nil)
 }
