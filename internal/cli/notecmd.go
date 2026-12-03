@@ -362,7 +362,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	untagged := untaggedNotice(cmd, facet, component)
-	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, false, force)
+	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, nil, false, force)
 	if err != nil {
 		return err
 	}

@@ -15,7 +15,7 @@ import (
 func TestLinkNote(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	f, _ := CreateFeature(repoDir, projDir, "Uma feature", "", "", nil, nil)
-	n, err := CreateNote(repoDir, projDir, "Uma regra", "", nil, nil, nil, nil, "", false, false)
+	n, err := CreateNote(repoDir, projDir, "Uma regra", "", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestLinkNote(t *testing.T) {
 func TestLinkNoteCanonicalID(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	f, _ := CreateFeature(repoDir, projDir, "Uma feature", "", "", nil, nil)
-	n, err := CreateNote(repoDir, projDir, "Uma regra", "", nil, nil, nil, nil, "", false, false)
+	n, err := CreateNote(repoDir, projDir, "Uma regra", "", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}

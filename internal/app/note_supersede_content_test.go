@@ -17,12 +17,12 @@ import (
 // when but not the gist; the dup guard ignores the note being superseded.
 func TestSupersedeNoteWithContent(t *testing.T) {
 	repoDir, projDir, origin := newFeatureBackend(t)
-	target, err := CreateNote(repoDir, projDir, "Alvo informado pela nota", "corpo", nil, nil, nil, nil, "", false, false)
+	target, err := CreateNote(repoDir, projDir, "Alvo informado pela nota", "corpo", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	old, err := CreateNote(repoDir, projDir, "Gate remoto exige procuração", "corpo antigo", []string{target.ID},
-		[]string{"process"}, []string{"gates"}, []string{"edit:internal/app/**"}, "o gist antigo", false, false)
+		[]string{"process"}, []string{"gates"}, []string{"edit:internal/app/**"}, "o gist antigo", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,11 +71,11 @@ func TestSupersedeNoteWithContent(t *testing.T) {
 // "# " heading.
 func TestSupersedeNoteWithContentTitle(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	a, err := CreateNote(repoDir, projDir, "Primeira forma do aprendizado", "c", nil, nil, nil, nil, "", false, false)
+	a, err := CreateNote(repoDir, projDir, "Primeira forma do aprendizado", "c", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := CreateNote(repoDir, projDir, "Segunda versão de outro tema", "c", nil, nil, nil, nil, "", false, false)
+	b, err := CreateNote(repoDir, projDir, "Segunda versão de outro tema", "c", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestSupersedeNoteWithContentTitle(t *testing.T) {
 // normalizes it; the old note's gist is never carried over.
 func TestSupersedeNoteWithContentGist(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	old, err := CreateNote(repoDir, projDir, "Gate remoto exige procuração", "c", nil, nil, nil, nil, "o gist antigo", false, false)
+	old, err := CreateNote(repoDir, projDir, "Gate remoto exige procuração", "c", nil, nil, nil, nil, "o gist antigo", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,15 +112,15 @@ func TestSupersedeNoteWithContentGist(t *testing.T) {
 // refuse too, and nothing is written.
 func TestSupersedeNoteWithContentRefusals(t *testing.T) {
 	repoDir, projDir, origin := newFeatureBackend(t)
-	old, err := CreateNote(repoDir, projDir, "Cache derivado se reconstrói", "c", nil, nil, nil, nil, "", false, false)
+	old, err := CreateNote(repoDir, projDir, "Cache derivado se reconstrói", "c", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := CreateNote(repoDir, projDir, "Índice de busca é efêmero", "c", nil, nil, nil, nil, "", false, false)
+	other, err := CreateNote(repoDir, projDir, "Índice de busca é efêmero", "c", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retired, err := CreateNote(repoDir, projDir, "Nota já aposentada antes", "c", nil, nil, nil, nil, "", false, false)
+	retired, err := CreateNote(repoDir, projDir, "Nota já aposentada antes", "c", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}

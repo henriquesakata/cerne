@@ -16,14 +16,14 @@ import (
 // writes it only with force.
 func TestComponentWritersRefuseNearName(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	if _, err := CreateNote(repoDir, projDir, "Seed vocabulary", "", nil, nil, []string{"testing"}, nil, "", false, false); err != nil {
+	if _, err := CreateNote(repoDir, projDir, "Seed vocabulary", "", nil, nil, []string{"testing"}, nil, "", nil, false, false); err != nil {
 		t.Fatalf("seed note: %v", err)
 	}
 	f, err := CreateFeatureWithSpec(repoDir, projDir, "Retag target feature", "", "", nil, nil, "", false, "", "")
 	if err != nil {
 		t.Fatalf("seed feature: %v", err)
 	}
-	n, err := CreateNote(repoDir, projDir, "Retag target note", "", nil, nil, nil, nil, "", false, false)
+	n, err := CreateNote(repoDir, projDir, "Retag target note", "", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {
 		t.Fatalf("seed note: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestComponentWritersRefuseNearName(t *testing.T) {
 			return err
 		}},
 		{"note new", func(c []string, force bool) error {
-			_, err := CreateNote(repoDir, projDir, "Beta writer "+boolWord(force), "", nil, nil, c, nil, "", false, force)
+			_, err := CreateNote(repoDir, projDir, "Beta writer "+boolWord(force), "", nil, nil, c, nil, "", nil, false, force)
 			return err
 		}},
 		{"note retag", func(c []string, force bool) error {
@@ -135,7 +135,7 @@ func TestDuplicateGuardRefusesBeforeTheComponentCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CreateNote(repoDir, projDir, "Same note title", "", nil, nil, []string{"testing"}, nil, "", false, false); err != nil {
+	if _, err := CreateNote(repoDir, projDir, "Same note title", "", nil, nil, []string{"testing"}, nil, "", nil, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := CreateDecision(repoDir, projDir, "Same decision title", "", nil, nil, []string{"testing"}, false); err != nil {
@@ -154,7 +154,7 @@ func TestDuplicateGuardRefusesBeforeTheComponentCheck(t *testing.T) {
 			return err
 		},
 		"note": func() error {
-			_, err := CreateNote(repoDir, projDir, "Same note title", "", nil, nil, near, nil, "", false, false)
+			_, err := CreateNote(repoDir, projDir, "Same note title", "", nil, nil, near, nil, "", nil, false, false)
 			return err
 		},
 		"decision": func() error {
@@ -182,11 +182,11 @@ func TestDuplicateGuardRefusesBeforeTheComponentCheck(t *testing.T) {
 // too; --force writes both.
 func TestNewNamesNearEachOtherInOneWrite(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	_, err := CreateNote(repoDir, projDir, "Two new names", "", nil, nil, []string{"kpack", "kpacks"}, nil, "", false, false)
+	_, err := CreateNote(repoDir, projDir, "Two new names", "", nil, nil, []string{"kpack", "kpacks"}, nil, "", nil, false, false)
 	if !errors.Is(err, ErrNearComponent) || !strings.Contains(err.Error(), "also new in this write") {
 		t.Fatalf("err = %v, want ErrNearComponent for two new near names", err)
 	}
-	if _, err := CreateNote(repoDir, projDir, "Two new names", "", nil, nil, []string{"kpack", "kpacks"}, nil, "", false, true); err != nil {
+	if _, err := CreateNote(repoDir, projDir, "Two new names", "", nil, nil, []string{"kpack", "kpacks"}, nil, "", nil, false, true); err != nil {
 		t.Fatalf("forced: %v", err)
 	}
 }

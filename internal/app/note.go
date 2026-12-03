@@ -40,7 +40,7 @@ type NoteOutcome struct {
 // when (F-0457) are the note's declared triggers and gist (F-0459) its
 // one-line gist ("" for none), validated with the tags: an invalid one aborts
 // before any side effect.
-func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, durable, force bool) (store.Note, error) {
+func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, durable, force bool) (store.Note, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return store.Note{}, fmt.Errorf("the note title cannot be empty")
@@ -79,6 +79,10 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 		if err := checkComponents(repoDir, normComponents, force); err != nil {
 			return "", err
 		}
+		normForbid, err := resolveForbid(repoDir, "", title, normComponents, forbid)
+		if err != nil {
+			return "", err
+		}
 		id, err := store.NextID(repoDir, "N")
 		if err != nil {
 			return "", err
@@ -87,6 +91,7 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 		n = store.Note{
 			ID:         id,
 			Title:      title,
+			Forbid:     normForbid,
 			State:      domain.NoteActive,
 			Informs:    cleaned,
 			Facets:     normFacets,
@@ -117,6 +122,51 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 		return store.Note{}, err
 	}
 	return n, nil
+}
+
+// resolveForbid validates a glossary note's forbid list (F-0550): it needs the
+// glossary component, each word passes domain.NormalizeForbid, and no word may
+// be the term of another active glossary note, nor the term itself be a word
+// another one forbids. selfID is the note being written ("" for a new one), so
+// it is not compared with itself. A note that is not glossary and has no list
+// passes untouched.
+func resolveForbid(repoDir, selfID, term string, components, forbid []string) ([]string, error) {
+	if !slices.Contains(components, domain.GlossaryComponent) {
+		if len(forbid) > 0 {
+			return nil, fmt.Errorf("%w: add --component %s", domain.ErrForbidNotGlossary, domain.GlossaryComponent)
+		}
+		return nil, nil
+	}
+	norm, err := domain.NormalizeForbid(forbid, term)
+	if err != nil {
+		return nil, err
+	}
+	return norm, checkGlossaryCollision(repoDir, selfID, term, norm)
+}
+
+// checkGlossaryCollision refuses the term and words against the other active
+// glossary notes (F-0550).
+func checkGlossaryCollision(repoDir, selfID, term string, words []string) error {
+	all, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return err
+	}
+	for _, o := range all {
+		if o.ID == selfID || o.State != domain.NoteActive || !slices.Contains(o.Components, domain.GlossaryComponent) {
+			continue
+		}
+		for _, w := range words {
+			if strings.EqualFold(w, o.Title) {
+				return fmt.Errorf("%w: %q is the term of %s", domain.ErrForbidOtherTerm, w, o.ID)
+			}
+		}
+		for _, w := range o.Forbid {
+			if strings.EqualFold(w, term) {
+				return fmt.Errorf("%w: %q is a word %s forbids", domain.ErrForbidOtherTerm, term, o.ID)
+			}
+		}
+	}
+	return nil
 }
 
 // TransitionNote supersedes note id by note `by` in the backend clone at
