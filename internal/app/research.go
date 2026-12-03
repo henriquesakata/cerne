@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,63 @@ var ErrResearchBody = errors.New("research body incomplete")
 type ResearchInput struct {
 	Title string // the question
 	Body  string // markdown with the three sections
+
+	Sources    []string             // R- ids whose informs gain this research
+	Follows    []store.ResearchLink // earlier research this one complements, confirms or contradicts
+	Informs    []string             // what the research informs, as a note's --informs
+	Facets     []string
+	Components []string
+}
+
+// ErrResearchFollow is the sentinel for a malformed --follows value.
+var ErrResearchFollow = errors.New("invalid --follows")
+
+var researchRelations = []string{"complements", "confirms", "contradicts"}
+
+// ParseResearchFollows parses "Q-NNNN:<relation>" values (relation one of
+// complements, confirms, contradicts); a target given twice is refused.
+func ParseResearchFollows(specs []string) ([]store.ResearchLink, error) {
+	var out []store.ResearchLink
+	for _, spec := range specs {
+		id, rel, ok := strings.Cut(spec, ":")
+		id, rel = domain.CanonicalID(id), strings.ToLower(strings.TrimSpace(rel))
+		if !ok || !strings.HasPrefix(id, "Q-") || !slices.Contains(researchRelations, rel) {
+			return nil, fmt.Errorf("%w: %q must be Q-NNNN:<%s>", ErrResearchFollow, spec, strings.Join(researchRelations, "|"))
+		}
+		if slices.ContainsFunc(out, func(l store.ResearchLink) bool { return l.ID == id }) {
+			return nil, fmt.Errorf("%w: %s given twice", ErrResearchFollow, id)
+		}
+		out = append(out, store.ResearchLink{ID: id, Relation: rel})
+	}
+	return out, nil
+}
+
+// researchSources loads the current references named by ids, canonical and
+// deduped; a missing or retired one refuses.
+func researchSources(repoDir string, ids []string) ([]store.Reference, error) {
+	var out []store.Reference
+	seen := map[string]bool{}
+	for _, raw := range ids {
+		id := domain.CanonicalID(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if !strings.HasPrefix(id, "R-") {
+			return nil, fmt.Errorf("--sources: %q is not a reference (R-)", id)
+		}
+		r, err := store.LoadReference(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, fmt.Errorf("--sources: reference %s not found in backend: %w", id, store.ErrNotFound)
+		} else if err != nil {
+			return nil, err
+		}
+		if r.State != domain.ReferenceCurrent {
+			return nil, fmt.Errorf("--sources: reference %s is not current (it is %s)", id, r.State)
+		}
+		out = append(out, r)
+	}
+	return out, nil
 }
 
 // ResearchDocPath is where a research's markdown lives in the backend.
@@ -60,15 +118,53 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 	if err := checkResearchBody(repoDir, in.Body); err != nil {
 		return store.Research{}, nil, err
 	}
+	normFacets, err := domain.NormalizeFacets(in.Facets)
+	if err != nil {
+		return store.Research{}, nil, err
+	}
+	normComponents := domain.NormalizeComponents(in.Components)
 	var r store.Research
-	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		// Everything that can refuse runs before the id mint and any write.
+		cleaned, err := validateInforms(repoDir, in.Informs)
+		if err != nil {
+			return "", err
+		}
+		sources, err := researchSources(repoDir, in.Sources)
+		if err != nil {
+			return "", err
+		}
+		for _, l := range in.Follows {
+			if _, err := store.LoadResearch(repoDir, l.ID); errors.Is(err, store.ErrNotFound) {
+				return "", fmt.Errorf("--follows: research %s not found in backend: %w", l.ID, store.ErrNotFound)
+			} else if err != nil {
+				return "", err
+			}
+		}
+		if err := checkComponents(repoDir, normComponents, false); err != nil {
+			return "", err
+		}
 		id, err := store.NextID(repoDir, "Q")
 		if err != nil {
 			return "", err
 		}
-		r = store.Research{ID: id, Title: title, CreatedAt: time.Now().UTC(), CreatedBy: EventActor()}
+		r = store.Research{
+			ID: id, Title: title, Follows: in.Follows, Informs: cleaned,
+			Facets: normFacets, Components: normComponents,
+			CreatedAt: time.Now().UTC(), CreatedBy: EventActor(),
+		}
 		if err := store.SaveResearch(repoDir, r); err != nil {
 			return "", err
+		}
+		for _, src := range sources {
+			src.Informs = append(src.Informs, id)
+			src.UpdatedAt = r.CreatedAt
+			if err := store.SaveReference(repoDir, src); err != nil {
+				return "", err
+			}
+			if err := appendLinkEvents(repoDir, "reference", src.ID, []string{id}, nil, ""); err != nil {
+				return "", err
+			}
 		}
 		path := ResearchDocPath(repoDir, id)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
