@@ -12,6 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/dupmatch"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -124,7 +125,9 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 	}
 	normComponents := domain.NormalizeComponents(in.Components)
 	var r store.Research
+	var similar []SimilarMatch
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		similar = nil // the mutation may run again
 		// Everything that can refuse runs before the id mint and any write.
 		cleaned, err := validateInforms(repoDir, in.Informs)
 		if err != nil {
@@ -143,6 +146,18 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 		}
 		if err := checkComponents(repoDir, normComponents, false); err != nil {
 			return "", err
+		}
+		// Re-doing a research is legitimate, so a similar question only warns
+		// (and not about the ones this research follows).
+		earlier, err := store.LoadAllResearch(repoDir)
+		if err != nil {
+			return "", err
+		}
+		for _, e := range earlier {
+			followed := slices.ContainsFunc(in.Follows, func(l store.ResearchLink) bool { return l.ID == e.ID })
+			if !followed && dupmatch.SimilarTitles(title, e.Title) {
+				similar = append(similar, SimilarMatch{ID: e.ID, Title: e.Title})
+			}
 		}
 		id, err := store.NextID(repoDir, "Q")
 		if err != nil {
@@ -183,5 +198,5 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 	if err != nil {
 		return store.Research{}, nil, err
 	}
-	return r, nil, nil
+	return r, similar, nil
 }

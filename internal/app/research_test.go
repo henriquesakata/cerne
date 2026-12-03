@@ -257,3 +257,34 @@ func TestComponentUsageCountsResearch(t *testing.T) {
 		t.Fatalf("usage = %v, %v", use, err)
 	}
 }
+
+// F-0548 crit. 8: a similar earlier question is reported, never refused; a
+// research that follows it is not warned about it.
+func TestCreateResearchWarnsOnSimilarQuestion(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	first, _, err := CreateResearch(repoDir, projDir, researchIn("Quais as dores de quem usa spec-driven development?", researchBodyPT))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := CreateResearch(repoDir, projDir, researchIn("Redis cluster failover timing", researchBodyPT)); err != nil {
+		t.Fatal(err)
+	}
+	second, similar, err := CreateResearch(repoDir, projDir, researchIn("Quais são as dores de quem usa spec-driven development", researchBodyPT))
+	if err != nil || second.ID != "Q-0003" {
+		t.Fatalf("a similar question must still record: %+v, %v", second, err)
+	}
+	if len(similar) != 1 || similar[0].ID != first.ID || similar[0].Title != first.Title {
+		t.Fatalf("similar = %+v, want only %s", similar, first.ID)
+	}
+	in := researchIn("Quais as dores de quem usa spec-driven development hoje?", researchBodyPT)
+	in.Follows = []store.ResearchLink{{ID: first.ID, Relation: "complements"}}
+	_, similar, err = CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range similar {
+		if m.ID == first.ID {
+			t.Errorf("warned about %s, which the new research follows", first.ID)
+		}
+	}
+}
