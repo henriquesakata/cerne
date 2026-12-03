@@ -76,7 +76,7 @@ Every numbered criterion of a feature or task, and every bug, closes with a test
 
 ## Errata: a concluded entity is history
 
-A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/`obsolete` decision, runbook or note — is **history: its body is immutable**. When such a record carries a stale reference or needs a clarification, do **not** rewrite it and do **not** reopen it. Append an **errata** instead: `cerne <kind> errata <id> "<text>"` (kind: feature, decision, runbook, note). Until the human `accept`, the result of an `implemented` feature is corrected in place with `cerne feature amend F-NNNN --file result.md --reason "<why>"`. Only its **tags** are open: `cerne <kind> retag <id> --facet/--component` works in any state, closed ones included, and changes nothing else. The marker for an intentional mention of a superseded entity, the runbook errata and the rest: `reference/errata.md`.
+A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/`obsolete` decision, runbook or note — is **history: its body is immutable**. When such a record carries a stale reference or needs a clarification, do **not** rewrite it and do **not** reopen it. Append an **errata** instead: `cerne <kind> errata <id> "<text>"` (kind: feature, decision, runbook, note). Until the human `accept`, the result of an `implemented` feature is edited in `.docs/` and sent by `cerne push --reason "<why>"`. Only its **tags** are open: `cerne <kind> retag <id> --facet/--component` works in any state, closed ones included, and changes nothing else. The marker for an intentional mention of a superseded entity, the runbook errata and the rest: `reference/errata.md`.
 
 ## Knowledge routing: cerne note vs. local memory
 
