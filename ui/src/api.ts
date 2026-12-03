@@ -93,6 +93,7 @@ export type Note = {
   informs?: string[] // F-/D- ids this knowledge informs
   facets?: string[] // closed axis (D-0002): infra|code|data|process|auth
   components?: string[] // open, slugified subsystem/tool axis (D-0002)
+  forbid?: string[] // F-0550: words a glossary term replaces
   created_at: string
   updated_at: string
 }
@@ -1069,6 +1070,18 @@ export async function setFeatureParent(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ parent }),
+  })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  return { ok: true }
+}
+
+// saveNoteForbid substitui as palavras proibidas de uma nota glossary
+// (PUT /api/notes/{id}/forbid, F-0550); o servidor valida e recusa com 400.
+export async function saveNoteForbid(id: string, forbid: string[]): Promise<SaveOutcome> {
+  const r = await fetch(`${base()}/notes/${encodeURIComponent(id)}/forbid`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ forbid }),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   return { ok: true }

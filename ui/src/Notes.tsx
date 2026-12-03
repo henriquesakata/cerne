@@ -12,6 +12,7 @@ import Tag, { tagCounts } from './Tag'
 import {
   fetchNote,
   fetchState,
+  saveNoteForbid,
   type Note,
 } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -180,6 +181,65 @@ export default function Notes() {
   )
 }
 
+// ForbidEditor edits the forbidden words of an active glossary note (F-0550):
+// the list, an input to add, remove per word, and one save that sends the whole
+// list; the server's refusal shows as an alert.
+function ForbidEditor({ note, onSaved }: { note: Note; onSaved: () => void }) {
+  const { t } = useT()
+  const [words, setWords] = useState<string[]>(note.forbid ?? [])
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const add = () => {
+    const w = draft.trim()
+    if (w && !words.some((x) => x.toLowerCase() === w.toLowerCase())) setWords([...words, w])
+    setDraft('')
+  }
+  const save = async () => {
+    setSaving(true)
+    setError('')
+    const out = await saveNoteForbid(note.id, words)
+    setSaving(false)
+    if (out.ok) onSaved()
+    else setError(out.error)
+  }
+  return (
+    <section className="forbid-editor">
+      <h2>{t.notes.forbidTitle}</h2>
+      <p className="muted">{t.notes.forbidHint}</p>
+      {words.length === 0 && <p className="muted">{t.notes.forbidNone}</p>}
+      <ul>
+        {words.map((w) => (
+          <li key={w}>
+            <span>{w}</span>{' '}
+            <button type="button" aria-label={t.notes.forbidRemove(w)} onClick={() => setWords(words.filter((x) => x !== w))}>
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+      <input
+        type="text"
+        aria-label={t.notes.forbidInput}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            add()
+          }
+        }}
+      />{' '}
+      <button type="button" onClick={add}>{t.notes.forbidAdd}</button>{' '}
+      <button type="button" disabled={saving} onClick={() => void save()}>
+        {saving ? t.notes.forbidSaving : t.notes.forbidSave}
+      </button>
+      {error && <p role="alert" className="error">{error}</p>}
+    </section>
+  )
+}
+
 export function NoteDetail({ id }: { id: string }) {
   const load = useLiveLoad(() => fetchNote(id), [id])
   const data = load.data
@@ -209,6 +269,9 @@ export function NoteDetail({ id }: { id: string }) {
         {n.superseded_by && <p className="feature-note">{t.notes.supersededBy(n.superseded_by)}</p>}
         {n.reason && <p className="feature-note">{t.common.reasonLabel} {n.reason}</p>}
       </header>
+      {n.state === 'active' && n.components?.includes('glossary') && (
+        <ForbidEditor key={(n.forbid ?? []).join('\n')} note={n} onSaved={() => void load.reload()} />
+      )}
       <ErrataSection content={data.errata} />
       <Backlinks id={id} />
       <article className="doc">
