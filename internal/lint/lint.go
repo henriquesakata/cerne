@@ -118,7 +118,7 @@ const StalePendingAfter = 30 * 24 * time.Hour
 
 // advisoryRules are the warning-severity rules: printed like any other, but
 // they never fail 'cerne lint' on their own.
-var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleCriterionTestsConfig: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true}
+var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleCriterionTestsConfig: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true, RuleForbiddenTerm: true}
 
 // Advisory reports whether rule is a warning that does not fail the lint.
 func Advisory(rule string) bool { return advisoryRules[rule] }
@@ -165,7 +165,7 @@ func DropGauntletRules(findings []Finding, gauntletOn bool) []Finding {
 func Blocking(f Finding) bool { return !Advisory(f.Rule) && !f.Downgraded }
 
 // RuleOrder is the deterministic report order of the lint rules.
-var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging}
+var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging, RuleForbiddenTerm}
 
 var ruleRank = map[string]int{
 	RuleRefToSuperseded:          0,
@@ -216,6 +216,7 @@ var ruleRank = map[string]int{
 	RuleReferenceGone:            45,
 	RuleInstructionBrokenPath:    46,
 	RuleInstructionFileLagging:   47,
+	RuleForbiddenTerm:            48,
 }
 
 // Finding is one lint problem detected in the backend.
@@ -365,6 +366,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		}
 		return fileNames
 	}
+	glossary := glossaryTerms(notes)
 	for _, d := range docs {
 		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(d.rel)))
 		if err != nil {
@@ -372,6 +374,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		}
 		text := string(data)
 		findings = append(findings, refFindings(d, text, needles)...)
+		findings = append(findings, forbidFindings(d, text, glossary)...)
 		findings = append(findings, linkFindings(repoDir, d, text, names)...)
 		findings = append(findings, wikiLinkFindings(d, text, ids)...)
 		findings = append(findings, clarificationFindings(d, text)...)
@@ -836,7 +839,8 @@ func buildNeedles(repoDir string, features []store.Feature, decisions []store.De
 			continue
 		}
 		n := needle{id: nt.ID, title: nt.Title, state: string(nt.State), use: nt.SupersededBy, rxID: newWord(nt.ID)}
-		if utf8.RuneCountInString(nt.Title) >= minTitleNeedleLen {
+		// A glossary term was declared on purpose, so any length counts (F-0550).
+		if utf8.RuneCountInString(nt.Title) >= minTitleNeedleLen || hasComponent(nt.Components, domain.GlossaryComponent) {
 			n.rxTitle = newWord(nt.Title)
 		}
 		var err error

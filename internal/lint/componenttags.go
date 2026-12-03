@@ -28,7 +28,7 @@ const (
 // markerComponents are the reserved slugs cerne itself asks a note to carry
 // (a skill, a convention, war-room minutes); no feature carries them, so they
 // never count as a note's subject.
-var markerComponents = map[string]bool{domain.GoldenPathComponent: true, domain.ConventionComponent: true, domain.AtaComponent: true}
+var markerComponents = map[string]bool{domain.GoldenPathComponent: true, domain.ConventionComponent: true, domain.AtaComponent: true, domain.GlossaryComponent: true}
 
 // componentFix is the command every tag-cleanup finding points at.
 const componentFix = "cerne tags"
