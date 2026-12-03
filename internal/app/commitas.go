@@ -50,6 +50,23 @@ func SyncBackend(repoDir, projDir string) error {
 	return gitback.SetCommitAs(repoDir, CommitAs(project.Config{Git: g}))
 }
 
+// SyncCommitAndPush is a bootstrap write of the project at projDir (import,
+// the UI's project registration): SyncBackend and the commit and push of the
+// whole clone run under the backend lock, as the reconcile paths do, so no
+// other process changes the clone's identity or branch in between.
+func SyncCommitAndPush(repoDir, projDir, msg string) (string, error) {
+	var sha string
+	err := gitback.WithLock(gitback.LockPath(repoDir), func() error {
+		if err := SyncBackend(repoDir, projDir); err != nil {
+			return err
+		}
+		var err error
+		sha, err = gitback.CommitAndPush(repoDir, msg)
+		return err
+	})
+	return sha, err
+}
+
 // CommitAs is the gitback identity the project's [git] commit_as asks for.
 func CommitAs(cfg project.Config) gitback.CommitAs {
 	if cfg.Git.AsUser() {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -151,5 +152,39 @@ func TestProjectGitRefusesABadBranch(t *testing.T) {
 	}
 	if _, err := ProjectGit(projDir); !errors.Is(err, project.ErrInvalidSettingValue) {
 		t.Errorf("ProjectGit = %v, want ErrInvalidSettingValue", err)
+	}
+}
+
+// TestSyncCommitAndPushHoldsTheLock: the identity sync and the commit of a
+// bootstrap write (import, the UI's project registration) run under the
+// backend lock, so another process holding it never sees the clone's choice
+// change under its own commit.
+// F-0557 crit. 6
+func TestSyncCommitAndPushHoldsTheLock(t *testing.T) {
+	signingHome(t)
+	repoDir, projDir := newSnapshotBackendWithConfig(t, project.Config{ProjectID: "demo", Git: project.GitConfig{CommitAs: "user"}})
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		_ = gitback.WithLock(gitback.LockPath(repoDir), func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	go func() {
+		_, err := SyncCommitAndPush(repoDir, projDir, "cerne: import 1 document(s)")
+		done <- err
+	}()
+	time.Sleep(300 * time.Millisecond)
+	if out, _ := exec.Command("git", "-C", repoDir, "config", "--get", "cerne.commitas").Output(); len(out) != 0 {
+		t.Errorf("the clone's identity changed to %q while another process held the lock", strings.TrimSpace(string(out)))
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("SyncCommitAndPush: %v", err)
+	}
+	if got := headSig(t, repoDir); got != "G|"+signerEmail+"|"+signerEmail {
+		t.Errorf("commit = %q, want signed as the git user", got)
 	}
 }

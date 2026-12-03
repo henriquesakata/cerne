@@ -214,10 +214,7 @@ func ensureProjectClone(repoDir, projDir, backend, name string, modules []string
 		if err := store.InitLayout(repoDir, store.Project{Name: name, Modules: modules}); err != nil {
 			return err
 		}
-		if err := app.SyncBackend(repoDir, projDir); err != nil {
-			return err
-		}
-		if _, err := gitback.CommitAndPush(repoDir, "cerne: initialize backend layout"); err != nil {
+		if _, err := app.SyncCommitAndPush(repoDir, projDir, "cerne: initialize backend layout"); err != nil {
 			return err
 		}
 	} else if err != nil {
