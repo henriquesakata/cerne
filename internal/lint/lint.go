@@ -382,6 +382,24 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		}
 	}
 
+	// A research body is checked for broken links only: it has no lifecycle, so
+	// the aging rules and the provenance rule have nothing to say about it.
+	researches, err := store.LoadAllResearch(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range researches {
+		rel := "content/research/" + q.ID + ".md"
+		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, wikiLinkFindings(scannedDoc{entity: q.ID, rel: rel}, string(data), ids)...)
+	}
+
 	accepted, err := acceptedLinkFindings(repoDir, docs, needles, findings)
 	if err != nil {
 		return nil, err
