@@ -120,7 +120,7 @@ func TestContextCmdLinkedBodies(t *testing.T) {
 	if err := json.Unmarshal([]byte(res), &viaMCP); err != nil || len(viaMCP.Items) != 3 || viaMCP.Items[0].Body != p.Items[0].Body || viaMCP.Items[1].Body != p.Items[1].Body {
 		t.Fatalf("MCP context: %v\n%s", err, res)
 	}
-	if small := mustCerne(t, "context", "F-0001", "--budget", "1", "--dir", projDir); !strings.Contains(small, "a 2 · b 0 · c 1 · d 0, and 2 ring (a) bodies") {
+	if small := mustCerne(t, "context", "F-0001", "--budget", "1", "--dir", projDir); !strings.Contains(small, "a 2 · b 0 · c 1 · d 0 · e 0, and 2 ring (a) bodies") {
 		t.Fatalf("context --budget 1 does not count the bodies it left out:\n%s", small)
 	}
 }

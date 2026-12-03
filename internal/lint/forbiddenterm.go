@@ -41,6 +41,13 @@ func glossaryTerms(notes []store.Note) []glossaryTerm {
 	return out
 }
 
+// WholeWord returns a matcher for s as a whole word, case-insensitive: the one
+// the lint uses, for the task package's glossary ring (F-0550).
+func WholeWord(s string) func(text string) bool {
+	w := newWord(s)
+	return func(text string) bool { return w.match(text, foldKey(text)) }
+}
+
 func hasComponent(comps []string, c string) bool {
 	for _, x := range comps {
 		if x == c {

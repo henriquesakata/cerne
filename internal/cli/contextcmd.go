@@ -19,10 +19,10 @@ func newContextCmd() *cobra.Command {
 		Use:   "context <id>",
 		Short: "The task package: a task's stage document, its epic and what informs it, within a token budget",
 		Long: "Prints what a feature, epic, task or bug needs to start: its document of the stage (the plan in " +
-			"development) whole, its epic, and its neighbourhood in four rings — (a) what its documents and its " +
+			"development) whole, its epic, and its neighbourhood in five rings — (a) what its documents and its " +
 			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
 			"path its spec or plan cites; (c) active notes sharing a component, the least used first; (d) up to five " +
-			"active notes the search index ranks for its title and problem. The active notes and decisions of ring " +
+			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b). The active notes and decisions of ring " +
 			"(a), which the author linked, come with their body; every other item is an id, a title and a one-line " +
 			"gist — read a body with 'cerne show <id>'. It closes with the counts of what shares a component and " +
 			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +

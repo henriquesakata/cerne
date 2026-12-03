@@ -258,10 +258,10 @@ func TestTaskContextBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tiny.Items) != 0 || tiny.Doc != full.Doc || !reflect.DeepEqual(tiny.Omitted, map[string]int{"a": 11, "b": 2, "c": 4, "d": 1}) {
+	if len(tiny.Items) != 0 || tiny.Doc != full.Doc || !reflect.DeepEqual(tiny.Omitted, map[string]int{"a": 11, "b": 2, "c": 4, "d": 1, "e": 0}) {
 		t.Fatalf("budget 1: items %v, omitted %v, doc kept %v", ringIDs(tiny.Items), tiny.Omitted, tiny.Doc == full.Doc)
 	}
-	if last := lastLine(tiny.Text()); !strings.Contains(last, "left out every neighbourhood item: a 11 · b 2 · c 4 · d 1") || !strings.Contains(last, "cerne show <id>") || strings.Contains(last, "cut the list") {
+	if last := lastLine(tiny.Text()); !strings.Contains(last, "left out every neighbourhood item: a 11 · b 2 · c 4 · d 1 · e 0") || !strings.Contains(last, "cerne show <id>") || strings.Contains(last, "cut the list") {
 		t.Fatalf("last line %q does not say what was omitted and how to read it", last)
 	}
 	// A budget that holds the fixed part and a few short lines.
