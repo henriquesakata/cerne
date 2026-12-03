@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { search, type SearchHit } from './api'
+import { entityHref } from './entityRoute'
 import { useT } from './i18n'
-
-// hitHref leva ao detalhe da entidade conforme o tipo (#/f, #/d, #/r).
-function hitHref(h: SearchHit): string {
-  const prefix = h.kind === 'decision' ? 'd' : h.kind === 'reference' ? 'r' : 'f'
-  return `#/${prefix}/${encodeURIComponent(h.entity_id)}`
-}
 
 // initialQuery chega da rota #/search/<termo> (F-0196): a palette entrega o
 // usuário aqui com o termo já aplicado, sem exigir um segundo submit. Sem a
@@ -66,9 +61,11 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
       {hits && hits.length === 0 && <p className="muted">{t.search.nothing}</p>}
       {hits && hits.length > 0 && (
         <ul className="entity-list">
-          {hits.map((h, i) => (
-            <li key={`${h.entity_id}-${h.doc}-${i}`}>
-              <a className="entity-row" href={hitHref(h)}>
+          {hits.map((h, i) => {
+            // An entity kind with no page of its own is a text row, not a link.
+            const href = entityHref(h.entity_id)
+            const row = (
+              <>
                 <span className="card-id">{h.entity_id}</span>
                 <span className="badge">
                   {(t.search.kindLabels as Record<string, string>)[h.kind] ?? h.kind}
@@ -78,10 +75,21 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
                 {h.superseded_by && (
                   <span className="card-superseded-by">→ {h.superseded_by}</span>
                 )}
-              </a>
-              {h.snippet && <p className="search-snippet">{h.snippet}</p>}
-            </li>
-          ))}
+              </>
+            )
+            return (
+              <li key={`${h.entity_id}-${h.doc}-${i}`}>
+                {href ? (
+                  <a className="entity-row" href={href}>
+                    {row}
+                  </a>
+                ) : (
+                  <div className="entity-row">{row}</div>
+                )}
+                {h.snippet && <p className="search-snippet">{h.snippet}</p>}
+              </li>
+            )
+          })}
         </ul>
       )}
     </main>

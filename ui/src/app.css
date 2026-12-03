@@ -4693,3 +4693,44 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .forbid-actions .forbid-primary,
 .forbid-actions .forbid-primary:hover:not(:disabled) { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .forbid-actions button:disabled { opacity: 0.6; cursor: default; }
+
+/* Research (F-0549): the page declares its own layout (N-0120); it shares only
+   components (.entity-row, .chip, .tag). In the list the card is the li, so the
+   chain line stays inside the record it belongs to (an anchor cannot hold the
+   chain's own links). Relation chips are neutral except contradicts, which takes
+   the warning pair: it is the relation a reader must not miss. */
+.research-page .research-row { background: var(--surface); border: 1px solid var(--border-card); border-radius: 6px; }
+.research-page .research-row:hover { border-color: var(--border-strong); }
+.research-page .research-row > .entity-row { flex-wrap: wrap; row-gap: 0.2rem; border: none; background: transparent; }
+.research-page .research-row .card-id { white-space: nowrap; }
+.research-page .research-row .entity-title { flex: 1 1 18rem; min-width: 0; }
+.research-page .research-row:has(.research-chain) > .entity-row { padding-bottom: 0.2rem; }
+.research-date { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.research-page .feature-meta { font-size: 0.85rem; color: var(--muted); }
+.research-actor { font-family: ui-monospace, monospace; font-size: 0.78rem; }
+.research-filter-text {
+  flex: 0 1 18rem;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border-field);
+  border-radius: 6px;
+}
+.research-filter-text:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.research-chain { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0 0.7rem 0.5rem; font-size: 0.85rem; color: var(--muted); }
+.research-chain-block { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem; }
+.research-chain-title { font-weight: 600; }
+.research-relation { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem; }
+.research-relation-title { color: var(--fg); }
+.research-chain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.research-chain-section { margin-top: 0.75rem; }
+.research-chain-section h2 { margin: 0 0 0.3rem; }
+.research-chain-alert { padding: 0.5rem 0.7rem; border: 1px solid var(--amber); border-radius: 6px; }
+.research-chain-alert h2 { color: var(--amber); }
+.research-sources { margin-top: 1.5rem; }
+.research-empty code { font-family: ui-monospace, monospace; }
+.chip-relation-confirms,
+.chip-relation-complements { background: var(--surface-3); color: var(--muted); }
+.chip-relation-contradicts { background: var(--amber-bg); color: var(--amber); }

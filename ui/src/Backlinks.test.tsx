@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Backlinks from './Backlinks'
-import { fetchGraph, type Graph } from './api'
+import { fetchGraph, type Graph, type GraphKind } from './api'
 
 const graph: Graph = {
   nodes: [
     { id: 'F-0001', kind: 'feature', title: 'Revamp', state: 'in_development' },
     { id: 'N-0001', kind: 'note', title: 'Nota viva', state: 'active' },
     { id: 'R-0001', kind: 'reference', title: 'Artigo', state: 'current' },
+    // No GraphKind for research yet: the id alone decides the route.
+    { id: 'Q-0001', kind: 'research' as GraphKind, title: 'Pesquisa', state: '' },
   ],
   edges: [
     { from: 'N-0001', to: 'F-0001', type: 'links' },
@@ -88,5 +90,12 @@ describe('Backlinks', () => {
     await screen.findByText('N-0001')
     expect(container.querySelector('details')).toBeNull()
     expect(container.querySelector('section.backlinks-section')).not.toBeNull()
+  })
+
+  // F-0549 crit. 6
+  it('um Q- de entrada aponta para #/q', async () => {
+    graph.edges = [{ from: 'Q-0001', to: 'F-0001', type: 'links' }]
+    render(<Backlinks id="F-0001" />)
+    expect((await screen.findByText('Q-0001')).closest('a')).toHaveAttribute('href', '#/q/Q-0001')
   })
 })

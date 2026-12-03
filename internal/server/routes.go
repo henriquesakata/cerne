@@ -153,6 +153,13 @@ func dataRoutes() []dataRoute {
 		{"GET", "/notes/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleNoteDetail(w, repoDir, r.PathValue("id"))
 		}},
+		// Research (F-0549): read-only and local — the research screen is the one consumer.
+		{"GET", "/research", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
+			handleResearchList(w, repoDir)
+		}},
+		{"GET", "/research/{id}", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
+			handleResearchDetail(w, repoDir, r.PathValue("id"))
+		}},
 		{"GET", "/conventions-export", true, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
 			handleConventionsExport(w, repoDir)
 		}},
