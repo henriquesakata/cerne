@@ -512,13 +512,9 @@ func TestPushRefusesChangedDocOfFrozenFeature(t *testing.T) {
 	headBefore, _ := gitback.HeadSHA(repoDir)
 	mustWrite(t, filepath.Join(projDir, ".docs", "current", "features", "F-0001-feature-a", "result.md"), realDoc(id, "Reescrito depois do complete."))
 
-	for _, args := range [][]string{{"push"}, {"push", "--dry-run"}, {"lint", "--staged"}} {
-		_, err := execCerne(t, append(args, "--dir", projDir)...)
-		_, amend := lint.Correction(domain.StateImplemented, id, "result")
-		amend, _, _ = strings.Cut(amend, " <result.md>") // the push block names the local copy there
-		if !errors.Is(err, app.ErrFeatureFrozen) || !strings.Contains(err.Error(), amend) {
-			t.Fatalf("%v: err = %v, want ErrFeatureFrozen naming %q", args, err, amend)
-		}
+	// F-0555: an implemented result is no longer frozen — push asks for the reason.
+	if _, err := execCerne(t, "push", "--dir", projDir); !errors.Is(err, errPushNeedsReason) {
+		t.Fatalf("implemented: err = %v, want errPushNeedsReason", err)
 	}
 	if after, _ := os.ReadFile(resultBackend); string(after) != string(before) {
 		t.Fatal("backend result.md changed")
@@ -558,25 +554,15 @@ func TestPushRefusalOfClosedDocUnblocks(t *testing.T) {
 	local := filepath.Join(projDir, filepath.FromSlash(rel))
 	mustWrite(t, local, realDoc(id, "Reescrito depois do complete."))
 
-	_, err := execCerne(t, "push", "--dir", projDir)
-	for _, want := range []string{
-		"cerne feature amend " + id + " --file " + rel,
-		"unblock:    remove " + rel,
-	} {
-		if !errors.Is(err, app.ErrFeatureFrozen) || !strings.Contains(err.Error(), want) {
-			t.Fatalf("push: err = %v, want ErrFeatureFrozen containing %q", err, want)
-		}
+	// F-0555: the edited result of an implemented feature goes by push --reason.
+	if _, err := execCerne(t, "push", "--dir", projDir); !errors.Is(err, errPushNeedsReason) {
+		t.Fatalf("push: err = %v, want errPushNeedsReason", err)
 	}
-	t.Logf("push refusal (implemented): %v", err)
-
-	if out, err := execCerne(t, "feature", "amend", id, "--file", local, "--reason", "reescrito", "--dir", projDir); err != nil {
-		t.Fatalf("amend from the local copy: %v\n%s", err, out)
+	if out, err := execCerne(t, "push", "--reason", "reescrito", "--dir", projDir); err != nil {
+		t.Fatalf("push --reason: %v\n%s", err, out)
 	}
 	if got, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md")); !strings.Contains(string(got), "Reescrito depois do complete.") {
 		t.Fatalf("amend lost the edit:\n%s", got)
-	}
-	if err := os.Remove(local); err != nil {
-		t.Fatal(err)
 	}
 	for _, step := range [][]string{{"push"}, {"pull"}, {"push"}} {
 		out, err := execCerne(t, append(step, "--dir", projDir)...)
@@ -585,9 +571,6 @@ func TestPushRefusalOfClosedDocUnblocks(t *testing.T) {
 		}
 		if step[0] == "push" && !strings.Contains(out, "Nothing to send.") {
 			t.Fatalf("%v: want Nothing to send., got:\n%s", step, out)
-		}
-		if _, err := os.Stat(local); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("after %v the local copy is back (stat err %v)", step, err)
 		}
 	}
 }
