@@ -286,6 +286,12 @@ var settingsRegistry = []Setting{
 		},
 	},
 	{
+		// F-0551. A top-level .cernerc key: the id has no dot, so it maps to the file's root.
+		ID: "pin_branch", Group: "process", Title: "Pin branch", Type: "string", Default: "",
+		Scopes:      []string{ScopeProject},
+		Description: "The branch that holds docs.lock; feature branches never write it, so parallel branches and worktrees stop leaving M docs.lock. Setting it also turns autocommit_lock on (the lock is committed on that branch); unsetting it leaves autocommit_lock as it is. Empty = every branch writes docs.lock.",
+	},
+	{
 		ID: "project.knowledge", Group: "general", Title: "Knowledge project", Type: "bool", Default: false,
 		Scopes:      []string{ScopeProject},
 		Description: "On marks a project that only keeps knowledge: cerne next, the Dashboard and the end of cerne init show first steps for notes, references and questions instead of the feature steps. It hides no feature, gate or kanban.",
@@ -539,9 +545,12 @@ func ResolveSettings(projDir string) SettingsView {
 				r.Value, r.Origin = v, OriginDetected
 			}
 		}
-		table, key, _ := strings.Cut(s.ID, ".")
+		table, key := splitSettingID(s.ID)
 		for _, scope := range scopes {
 			tbl, _ := layers[scope][table].(map[string]any)
+			if table == "" {
+				tbl = layers[scope]
+			}
 			v, ok := tbl[key]
 			if !ok && scope == ScopeProject && s.TopLevel != "" {
 				// The [table] key wins; the top-level one is read only without it.
@@ -748,9 +757,25 @@ func SetSettingValue(projDir, id, scope string, v any) error {
 	if err != nil {
 		return err
 	}
-	table, key, _ := strings.Cut(id, ".")
-	_, err = editTOMLFile(path, table, key, v)
+	table, key := splitSettingID(id)
+	if _, err = editTOMLFile(path, table, key, v); err != nil {
+		return err
+	}
+	if id == "pin_branch" {
+		// A pin without the auto-commit leaves docs.lock modified (F-0546, as init writes both).
+		_, err = editTOMLFile(path, "", "autocommit_lock", true)
+	}
 	return err
+}
+
+// splitSettingID returns the TOML table and key of a setting id: "table.key",
+// or an empty table for a dotless id, a top-level key of the file (F-0551).
+func splitSettingID(id string) (table, key string) {
+	table, key, ok := strings.Cut(id, ".")
+	if !ok {
+		return "", id
+	}
+	return table, key
 }
 
 // UnsetSetting removes id from scope's file, handing the key back to the next
@@ -764,7 +789,7 @@ func UnsetSetting(projDir, id, scope string) error {
 	if err != nil {
 		return err
 	}
-	table, key, _ := strings.Cut(id, ".")
+	table, key := splitSettingID(id)
 	removed, err := editTOMLFile(path, table, key, nil)
 	if err == nil && !removed {
 		return fmt.Errorf("%w: %s is not set in %s scope", ErrSettingNotSet, id, scope)

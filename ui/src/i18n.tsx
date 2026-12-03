@@ -1847,6 +1847,9 @@ const ptBR = {
       'Stale decision window': 'Prazo de decisão parada',
       'Days an active decision may go unreviewed, cited only by rejected or superseded features and by nothing live, before lint flags it as stale-decision. In .cernerc, [lint] stale_decision_days wins over a top-level stale_decision_days.':
         'Dias que uma decisão ativa pode ficar sem revisão, citada só por features rejeitadas ou substituídas e por nada vivo, antes de o lint acusá-la como stale-decision. No .cernerc, [lint] stale_decision_days vence um stale_decision_days de topo.',
+      'Pin branch': 'Branch do pin',
+      'The branch that holds docs.lock; feature branches never write it, so parallel branches and worktrees stop leaving M docs.lock. Setting it also turns autocommit_lock on (the lock is committed on that branch); unsetting it leaves autocommit_lock as it is. Empty = every branch writes docs.lock.':
+        'A branch que guarda o docs.lock; as branches de feature nunca o escrevem, e branches e worktrees em paralelo deixam de ficar com M docs.lock. Gravar a chave liga também o autocommit_lock (o lock é commitado nessa branch); apagá-la deixa o autocommit_lock como está. Vazio = toda branch escreve o docs.lock.',
       'API base URL': 'URL base da API',
       "The API endpoint for the OpenAI-compatible providers, for example a local Ollama (http://localhost:11434/v1). Required for the compatible provider; empty uses the provider's own address.":
         'O endereço da API dos provedores compatíveis com a OpenAI, por exemplo um Ollama local (http://localhost:11434/v1). Obrigatório no provedor compatível; vazio usa o endereço do próprio provedor.',

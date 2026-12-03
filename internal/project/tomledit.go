@@ -37,6 +37,9 @@ func editTOML(raw []byte, table, key string, value any) ([]byte, error) {
 	}
 	layoutErr := fmt.Errorf("%w: cannot safely edit [%s] %s; edit the file by hand", ErrConfigLayout, table, key)
 	tbl, ok := want[table].(map[string]any)
+	if table == "" {
+		tbl, ok = want, true // a top-level key (F-0551)
+	}
 	if !ok {
 		if _, exists := want[table]; exists {
 			return nil, layoutErr
@@ -82,23 +85,30 @@ func editTOML(raw []byte, table, key string, value any) ([]byte, error) {
 	header := regexp.MustCompile(`^\[` + regexp.QuoteMeta(table) + `\]\s*(#.*)?$`)
 	keyLine := regexp.MustCompile(`^(\s*` + regexp.QuoteMeta(key) + `\s*=\s*)("(?:[^"\\]|\\.)*"|'[^']*'|\[[^#]*\]|[^\s#]+)(.*)$`)
 	h := slices.IndexFunc(lines, func(l string) bool { return header.MatchString(strings.TrimSpace(l)) })
-	i := keyLineIndex(lines, h, keyLine)
+	root := table == ""
+	from := h + 1
+	if root {
+		h, from = -1, 0
+	}
+	i := keyLineIndex(lines, from, h >= 0 || root, keyLine)
 	switch {
 	case value == nil && i >= 0:
 		lines = slices.Delete(lines, i, i+1)
-		if len(tbl) == 0 && bareSection(lines, h, table) {
+		if !root && len(tbl) == 0 && bareSection(lines, h, table) {
 			// Undo what set's append wrote: the header and its blank separator.
-			from := h
+			start := h
 			if h > 0 && strings.TrimSpace(lines[h-1]) == "" {
-				from = h - 1
+				start = h - 1
 			}
-			lines = slices.Delete(lines, from, h+1)
+			lines = slices.Delete(lines, start, h+1)
 			delete(want, table)
 		}
 	case i >= 0:
 		body := strings.TrimRight(lines[i], "\r\n")
 		m := keyLine.FindStringSubmatch(body)
 		lines[i] = m[1] + lit + m[3] + lines[i][len(body):]
+	case value != nil && root:
+		lines = insertRootKey(lines, key+" = "+lit, nl)
 	case value != nil && h >= 0:
 		if !strings.HasSuffix(lines[h], "\n") {
 			lines[h] += nl
@@ -137,13 +147,33 @@ func bareSection(lines []string, h int, table string) bool {
 	return true
 }
 
-// keyLineIndex returns the index of key's line in the section opened by
-// lines[h] (which ends at the next header), or -1.
-func keyLineIndex(lines []string, h int, keyLine *regexp.Regexp) int {
-	if h < 0 {
+// insertRootKey puts a new top-level line at the end of the root block: above
+// the first header, its comment and the blank lines before them; appended
+// when the file has no header.
+func insertRootKey(lines []string, line, nl string) []string {
+	p := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "[") })
+	if p < 0 {
+		p = len(lines)
+	}
+	for p > 0 && strings.HasPrefix(strings.TrimSpace(lines[p-1]), "#") {
+		p--
+	}
+	for p > 0 && strings.TrimSpace(lines[p-1]) == "" {
+		p--
+	}
+	if p > 0 && !strings.HasSuffix(lines[p-1], "\n") {
+		lines[p-1] += nl
+	}
+	return slices.Insert(lines, p, line+nl)
+}
+
+// keyLineIndex returns the index of key's line in the section starting at
+// lines[from] (which ends at the next header), or -1 when found is false.
+func keyLineIndex(lines []string, from int, found bool, keyLine *regexp.Regexp) int {
+	if !found {
 		return -1
 	}
-	for i := h + 1; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "["); i++ {
+	for i := from; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "["); i++ {
 		if keyLine.MatchString(strings.TrimRight(lines[i], "\r\n")) {
 			return i
 		}
