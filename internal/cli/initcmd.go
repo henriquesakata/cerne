@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
@@ -38,6 +39,7 @@ func newInitCmd() *cobra.Command {
 		dir       string
 		docs      string
 		knowledge bool
+		commitAs  string
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -52,7 +54,7 @@ func newInitCmd() *cobra.Command {
 				}
 				targetDir = wd
 			}
-			return runInit(cmd, targetDir, name, backend, modules, docs, knowledge)
+			return runInit(cmd, targetDir, name, backend, modules, docs, knowledge, project.GitConfig{CommitAs: commitAs})
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "project name")
@@ -60,14 +62,26 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&modules, "module", nil, "module to register (repeatable)")
 	cmd.Flags().StringVar(&docs, "docs-language", "", "language cerne scaffolds documents in, for a new backend: en (default) or pt-BR")
 	cmd.Flags().BoolVar(&knowledge, "knowledge", false, "mark a knowledge-only project: the first steps are notes, references and questions, not features")
+	cmd.Flags().StringVar(&commitAs, "commit-as", "", "whose commits cerne writes in the backend: cerne (default, unsigned) or user (your git identity, signed by git per commit.gpgsign); saved as git.commit_as")
 	cmd.Flags().StringVar(&dir, "dir", "", "target project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
 }
 
-func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []string, docs string, knowledge bool) (err error) {
+func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []string, docs string, knowledge bool, git project.GitConfig) (err error) {
 	// Validated before anything is cloned or written.
+	switch git.CommitAs {
+	case "", "cerne":
+		git.CommitAs = "" // the default is not written
+	case "user":
+		// F-0557 crit. 11: the same human-only guard as cerne settings set.
+		if err := app.CheckHumanSetting("git.commit_as"); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("%w: --commit-as %q: want cerne or user", project.ErrInvalidSettingValue, git.CommitAs)
+	}
 	docsLang := doclang.EN
 	if docs != "" {
 		if docsLang, err = doclang.Parse(docs); err != nil {
@@ -168,6 +182,10 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		if err := store.InitLayout(repoDir, store.Project{Name: name, Modules: modules, DocsLanguage: string(docsLang)}); err != nil {
 			return err
 		}
+		// No .cernerc yet: the identity comes from the flags (F-0557).
+		if err := gitback.SetCommitAs(repoDir, app.CommitAs(project.Config{Git: git})); err != nil {
+			return err
+		}
 		if _, err := gitback.CommitAndPush(repoDir, "cerne: initialize backend layout"); err != nil {
 			return err
 		}
@@ -187,7 +205,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	// record are an opt-in, not the first hour's wall. The invitation below
 	// says how to turn it on. Joining an existing backend picks no mode: that
 	// project may run with the Gauntlet, and its own .cernerc says so.
-	cfg := project.Config{ProjectID: projectID, Backend: backend}
+	cfg := project.Config{ProjectID: projectID, Backend: backend, Git: git}
 	if !joined {
 		cfg.Gates.Gauntlet = "off"
 	}

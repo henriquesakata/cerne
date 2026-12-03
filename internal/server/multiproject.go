@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -207,6 +208,9 @@ func ensureProjectClone(repoDir, projDir, backend, name string, modules []string
 	// project is usable immediately (mirrors the join path of `cerne init`).
 	if _, err := store.LoadProject(repoDir); errors.Is(err, store.ErrNotFound) {
 		if err := store.InitLayout(repoDir, store.Project{Name: name, Modules: modules}); err != nil {
+			return err
+		}
+		if err := app.SyncCommitAs(repoDir, projDir); err != nil {
 			return err
 		}
 		if _, err := gitback.CommitAndPush(repoDir, "cerne: initialize backend layout"); err != nil {
