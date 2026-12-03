@@ -83,12 +83,21 @@ describe('Nav agrupada (F-0332)', () => {
 
   it.each([
     ['Trabalho', ['Kanban', 'Brainstorming', 'Pendências', 'Ideias', 'Espelho', 'Gestão', 'War Room', 'Atividade', 'Passagens']],
-    ['Conhecimento', ['Cofre', 'Decisões', 'Referências', 'Runbooks', 'Notas', 'Convenções']],
+    ['Conhecimento', ['Cofre', 'Decisões', 'Referências', 'Pesquisas', 'Runbooks', 'Notas', 'Convenções']],
     ['Explorar', ['Wiki', 'Perguntar', 'Busca', 'Grafo', 'Mapa mental']],
     ['Saúde', ['Lint', 'Harness', 'Histórico', 'Acervo', 'Custos']],
   ])('critério 2: o grupo %s contém exatamente seus itens, na ordem', (group, want) => {
     render(<Nav hash="#/" />)
     expect(itemsOf(group)).toEqual(want)
+  })
+
+  // F-0549 crit. 1
+  it('F-0549 critério 1: Pesquisas / Research vem logo depois de Referências / References', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    render(<Nav hash="#/" />, { wrapper: I18nProvider })
+    const items = itemsOf('Knowledge')
+    expect(items[items.indexOf('References') + 1]).toBe('Research')
+    expect(screen.getByRole('menuitem', { name: 'Research' })).toHaveAttribute('href', '#/research')
   })
 
   it('critério 3: clique abre o menu do grupo; segundo clique fecha', () => {
@@ -206,6 +215,8 @@ describe('Nav agrupada (F-0332)', () => {
     ['#/d/D-0001', 'Conhecimento', 'Decisões'],
     ['#/references', 'Conhecimento', 'Referências'],
     ['#/r/R-0001', 'Conhecimento', 'Referências'],
+    ['#/research', 'Conhecimento', 'Pesquisas'],
+    ['#/q/Q-0001', 'Conhecimento', 'Pesquisas'],
     ['#/runbooks', 'Conhecimento', 'Runbooks'],
     ['#/rb/RB-0001', 'Conhecimento', 'Runbooks'],
     ['#/notes', 'Conhecimento', 'Notas'],

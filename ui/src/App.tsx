@@ -5,6 +5,7 @@ import FeaturePage from './FeaturePage'
 import Nav from './Nav'
 import Decisions, { DecisionDetail } from './Decisions'
 import References, { ReferenceDetail } from './References'
+import Research, { ResearchDetail } from './Research'
 import Runbooks, { RunbookDetail } from './Runbooks'
 import Notes, { NoteDetail } from './Notes'
 import Conventions from './Conventions'
@@ -112,6 +113,8 @@ function Routed({ hash }: { hash: string }) {
   if (decision) return <DecisionDetail key={decision[1]} id={decodeURIComponent(decision[1])} />
   const reference = /^#\/r\/(.+)$/.exec(hash)
   if (reference) return <ReferenceDetail key={reference[1]} id={decodeURIComponent(reference[1])} />
+  const research = /^#\/q\/(.+)$/.exec(hash)
+  if (research) return <ResearchDetail key={research[1]} id={decodeURIComponent(research[1])} />
   const runbook = /^#\/rb\/(.+)$/.exec(hash)
   if (runbook) return <RunbookDetail key={runbook[1]} id={decodeURIComponent(runbook[1])} />
   const note = /^#\/n\/(.+)$/.exec(hash)
@@ -135,6 +138,7 @@ function Routed({ hash }: { hash: string }) {
     )
   if (hash === '#/decisions') return <Decisions />
   if (hash === '#/references') return <References />
+  if (hash === '#/research') return <Research />
   if (hash === '#/runbooks') return <Runbooks />
   if (hash === '#/notes') return <Notes />
   if (hash === '#/conventions') return <Conventions />

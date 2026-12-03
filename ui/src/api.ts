@@ -901,6 +901,42 @@ export async function fetchReference(id: string): Promise<ReferenceDetail> {
   return (await r.json()) as ReferenceDetail
 }
 
+// --- Research (F-0549): mirrors store.Research and internal/server/research.go ---
+
+export type ResearchLink = { id: string; relation: 'confirms' | 'complements' | 'contradicts' }
+
+export type Research = {
+  id: string
+  title: string // the question
+  follows?: ResearchLink[]
+  informs?: string[]
+  facets?: string[]
+  components?: string[]
+  created_at: string
+  created_by?: string
+}
+
+export type ResearchItem = Research & { sources: number; followed_by: ResearchLink[] }
+
+export type ResearchDetail = {
+  research: Research
+  doc: string
+  sources: Reference[]
+  followed_by: ResearchLink[]
+}
+
+export async function fetchResearchList(): Promise<ResearchItem[]> {
+  const r = await fetch(`${base()}/research`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return ((await r.json()) as { research: ResearchItem[] }).research
+}
+
+export async function fetchResearch(id: string): Promise<ResearchDetail> {
+  const r = await fetch(`${base()}/research/${encodeURIComponent(id)}`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as ResearchDetail
+}
+
 export async function fetchRunbook(id: string): Promise<RunbookDetail> {
   const r = await fetch(`${base()}/runbooks/${encodeURIComponent(id)}`)
   if (!r.ok) throw new Error(await errorMessage(r))
