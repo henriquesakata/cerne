@@ -16,7 +16,7 @@ const testUserEmail = "ada@example.com"
 // test identity (email may be empty) and, with sign, a throwaway SSH signing
 // key with commit.gpgsign on. Every git child process then reads only this
 // config: never the machine's real identity or signing key. scrubbedEnv drops
-// GIT_CONFIG_GLOBAL, so HOME is the only door to the global config.
+// GIT_CONFIG_GLOBAL, so HOME is cerne's only door to the global config.
 func userGitHome(t *testing.T, email string, sign bool) string {
 	t.Helper()
 	if gitBin() == "" {
@@ -26,6 +26,9 @@ func userGitHome(t *testing.T, email string, sign bool) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	// cerne drops GIT_CONFIG_GLOBAL (scrubbedEnv); point it at the same file so
+	// the test's own git log verifies with this config (preflight sets /dev/null).
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	t.Setenv("EMAIL", "")
 	cfg := "[user]\n\tname = Ada Tester\n"
 	if email != "" {
