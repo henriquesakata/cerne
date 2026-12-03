@@ -42,6 +42,7 @@ var pushRuleRefusals = map[string]string{
 // or Gitea keeps git's whole error and gains the hint, matched by
 // ErrPushRuleViolation and by the original error alike.
 // F-0558 crit. 1, 2, 3, 6, 8
+// F-0559 crit. 4
 func TestPushRuleHintPerHost(t *testing.T) {
 	for name, stderr := range pushRuleRefusals {
 		t.Run(name, func(t *testing.T) {
