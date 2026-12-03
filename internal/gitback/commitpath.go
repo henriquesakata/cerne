@@ -42,7 +42,8 @@ func CommitPath(workdir, path, msg string, as CommitAs) (string, error) {
 
 	// HEAD tree as path→blob-hash; an unborn HEAD (no commits) is an empty tree.
 	treeHash := map[string]plumbing.Hash{}
-	if headRef, err := repo.Head(); err == nil {
+	headRef, err := repo.Head()
+	if err == nil {
 		commit, err := repo.CommitObject(headRef.Hash())
 		if err != nil {
 			return "", err
@@ -116,7 +117,18 @@ func CommitPath(workdir, path, msg string, as CommitAs) (string, error) {
 	if as == AsUser {
 		// The index now holds HEAD plus the target (the staged-elsewhere check
 		// above refused anything else), so committing the index commits the pin.
-		return execCommitIndex(workdir, msg, AsUser)
+		sha, err := execCommitIndex(workdir, msg, AsUser)
+		if err != nil {
+			// A signature that could not be made: take the pin back out of
+			// the user's index. Best effort; the commit's error is the one
+			// that matters.
+			if headRef != nil {
+				_, _ = gitRun(workdir, "reset", "-q", "--", path)
+			} else {
+				_, _ = gitRun(workdir, "rm", "--cached", "-q", "--", path)
+			}
+		}
+		return sha, err
 	}
 	sig := &object.Signature{Name: "cerne", Email: "cerne@local", When: time.Now()}
 	hash, err := wt.Commit(msg, &git.CommitOptions{Author: sig, Committer: sig})

@@ -69,6 +69,16 @@ func lastCommit(t *testing.T, dir, f string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// stagedFiles lists what dir's index holds beyond HEAD.
+func stagedFiles(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "diff", "--cached", "--name-only").CombinedOutput()
+	if err != nil {
+		t.Fatalf("git diff --cached: %v\n%s", err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // userCommitCases run each commit primitive once, after a change only it
 // commits; CommitPaths and CommitAll read the clone's choice, CommitPath takes
 // it as an argument.
@@ -141,6 +151,14 @@ func TestCommitAsUserSigningFails(t *testing.T) {
 			if after := headOf(t, dir); after != before {
 				t.Errorf("HEAD moved %s -> %s on a failed signature", before, after)
 			}
+			// The project repository is the user's: a failed pin leaves
+			// nothing staged there. The backend clone's index is reset by the
+			// next reconcile, so only CommitPath is held to this.
+			if c.name == "CommitPath" {
+				if staged := stagedFiles(t, dir); staged != "" {
+					t.Errorf("a failed signature left %q staged in the project repository", staged)
+				}
+			}
 		})
 	}
 }
@@ -161,6 +179,9 @@ func TestCommitAsUserNeedsIdentity(t *testing.T) {
 			if headOf(t, dir) != before {
 				t.Error("HEAD moved")
 			}
+			if staged := stagedFiles(t, dir); staged != "" {
+				t.Errorf("the refusal left %q staged", staged)
+			}
 		})
 	}
 	userGitHome(t, testUserEmail, false)
@@ -174,6 +195,9 @@ func TestCommitAsUserNeedsIdentity(t *testing.T) {
 			}
 			if headOf(t, dir) != before {
 				t.Error("HEAD moved")
+			}
+			if staged := stagedFiles(t, dir); staged != "" {
+				t.Errorf("the refusal left %q staged", staged)
 			}
 		})
 	}

@@ -435,6 +435,12 @@ func execCommitPaths(workdir string, paths []string, msg string, as CommitAs) (s
 	if len(paths) == 0 {
 		return "", fmt.Errorf("%w: %s", ErrNothingToCommit, workdir)
 	}
+	// Refused before staging, so the refusal leaves the index as it was.
+	if as == AsUser {
+		if err := requireUserIdentity(workdir); err != nil {
+			return "", err
+		}
+	}
 	// -f because go-git's Add stages an explicitly named path even when
 	// .gitignore (or the user's global core.excludesFile) covers it, while git
 	// refuses. The paths here come from a worktree diff, so an ignored one is
