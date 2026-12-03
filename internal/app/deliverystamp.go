@@ -87,15 +87,16 @@ func prLabel(prURL string) string {
 }
 
 // DeliveryLine is the stdout line that says what complete/deliver recorded
-// (F-0355 T1); "" when the feature carries no link. stamped says the result's
-// "## Entrega" block was written by this command.
+// (F-0355 T1), every commit and PR of the feature (F-0554); "" when it carries
+// no link. stamped says the result's "## Entrega" block was written by this
+// command.
 func DeliveryLine(f store.Feature, stamped bool) string {
 	var parts []string
-	if f.DeliveryCommitURL != "" {
-		parts = append(parts, "commit "+commitLabel(f.DeliveryCommitURL))
+	for _, u := range f.DeliveryCommits() {
+		parts = append(parts, "commit "+commitLabel(u))
 	}
-	if f.DeliveryMRURL != "" {
-		parts = append(parts, "PR "+prLabel(f.DeliveryMRURL))
+	for _, u := range f.DeliveryMRs() {
+		parts = append(parts, "PR "+prLabel(u))
 	}
 	if len(parts) == 0 {
 		return ""

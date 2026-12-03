@@ -34,13 +34,14 @@ func TestCompleteAndDeliverPrintTheDeliveryLine(t *testing.T) {
 		t.Fatalf("no-PR stdout:\n%s", stdout)
 	}
 
-	// deliver on an implemented feature prints the full picture too.
+	// deliver on an implemented feature prints the full picture too: every
+	// commit and PR recorded (F-0554 crit. 3).
 	f.url, f.err = "https://github.com/o/r/pull/13", nil
 	stdout, _, err = execCerneSplit(t, "feature", "deliver", "F-0002", "--commit", "def5678", "--dir", projDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = "delivery: commit def5678 · PR o/r#13 — '## Entrega' in its result (cerne show F-0002 --doc result)"
+	want = "delivery: commit abc1234 · commit def5678 · PR o/r#13 — '## Entrega' in its result (cerne show F-0002 --doc result)"
 	if !strings.Contains(stdout, want+"\n") {
 		t.Fatalf("deliver stdout lacks %q:\n%s", want, stdout)
 	}
