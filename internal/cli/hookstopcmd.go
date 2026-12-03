@@ -149,7 +149,7 @@ const minWebCalls = 3
 // (it reads the transcript, never the network). Any failure is silence
 // (N-0021); mark records the reminder once it is delivered.
 func stopResearch(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
-	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.ResearchReminder(projDir) || strings.ContainsAny(in.SessionID, `/\.`) {
+	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.ResearchReminder(projDir) || in.SessionID == "" || strings.ContainsAny(in.SessionID, `/\.`) {
 		return "", nil
 	}
 	marker := filepath.Join(cacheDir, stopResearchSubdir, in.SessionID)

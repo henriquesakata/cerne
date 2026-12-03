@@ -136,6 +136,25 @@ func TestHookStopCheckResearchSilence(t *testing.T) {
 	}
 }
 
+// F-0548 crit. 12: stopResearch itself refuses an empty or unsafe session id,
+// so no marker lands at the root of <cache>/stop-research.
+func TestStopResearchEmptySessionID(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebSearch"), webCall("c", "WebFetch")}, nil)
+	for _, sess := range []string{"", "a/b", "..", "x.y"} {
+		if msg, mark := stopResearch(cacheDir, repoDir, projDir, hookInput{SessionID: sess, TranscriptPath: tr}); msg != "" || mark != nil {
+			t.Errorf("session %q: reminder %q", sess, msg)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, stopResearchSubdir)); err == nil {
+		t.Error("a marker dir was created")
+	}
+	if msg, _ := stopResearch(cacheDir, repoDir, projDir, hookInput{SessionID: "ok", TranscriptPath: tr}); msg == "" {
+		t.Error("control: a safe session id must get the reminder")
+	}
+}
+
 func stopTranscriptRaw(t *testing.T, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "raw.jsonl")
