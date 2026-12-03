@@ -223,7 +223,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string) 
 	staleAfter := pushedSpecStaleness(ctx.repoDir, docs)
 	for _, id := range slices.Sorted(maps.Keys(staleAfter)) {
 		if staleAfter[id] && !staleBefore[id] {
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: approval is now stale — spec changed since approval; a human re-approves with 'cerne feature approve %s' (start is blocked until then)\n", id, id)
+			fmt.Fprintf(cmd.OutOrStdout(), approvalNowStale, id, id)
 		}
 	}
 	maybeCompileOnPush(cmd, ctx)

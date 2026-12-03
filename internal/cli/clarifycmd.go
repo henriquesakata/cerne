@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -13,6 +14,21 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/verbs"
 )
+
+// approvalNowStale is the line a write that left an approved spec stale
+// prints (F-0318), push and clarify alike (F-0556): feature id, twice.
+const approvalNowStale = "%s: approval is now stale — spec changed since approval; a human re-approves with 'cerne feature approve %s' (start is blocked until then)\n"
+
+// printApproval says where an answer or a correction left the approval of an
+// approved feature's spec (F-0556); nothing for any other answer.
+func printApproval(w io.Writer, ans app.Answered) {
+	switch ans.Approval {
+	case app.ApprovalKept:
+		fmt.Fprintf(w, "%s: approval still valid — the spec still matches what was approved\n", ans.Entity)
+	case app.ApprovalStale:
+		fmt.Fprintf(w, approvalNowStale, ans.Entity, ans.Entity)
+	}
+}
 
 func newClarifyCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -190,6 +206,7 @@ func newClarifyAnswerCmd() *cobra.Command {
 				q = "(no question)"
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "answered %s #%d: %s → %s\n", ans.Entity, n, q, ans.Answer)
+			printApproval(cmd.OutOrStdout(), ans)
 			return nil
 		},
 	}
@@ -239,6 +256,7 @@ func newClarifyCorrectCmd() *cobra.Command {
 				q = "(no question)"
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s — %s\ncorrected: %s → %s\n", ans.Entity, ans.Doc, q, ans.Answer)
+			printApproval(cmd.OutOrStdout(), ans)
 			return nil
 		},
 	}
