@@ -765,6 +765,11 @@ func SetSettingValue(projDir, id, scope string, v any) error {
 	if str, ok := v.(string); ok && (strings.TrimSpace(str) == "" || strings.ContainsAny(str, "\r\n") || utf8.RuneCountInString(str) > maxLen(s)) {
 		return fmt.Errorf("%s: %w %q: want one non-blank line of at most %d characters", id, ErrInvalidSettingValue, str, maxLen(s))
 	}
+	if id == "git.backend_branch" {
+		if err := CheckBackendBranch(v.(string)); err != nil {
+			return err
+		}
+	}
 	path, err := settingsFile(projDir, scope)
 	if err != nil {
 		return err

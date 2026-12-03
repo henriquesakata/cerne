@@ -1,6 +1,9 @@
 package project
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -93,5 +96,36 @@ func TestGitConfigDefaults(t *testing.T) {
 	}
 	if got := gauntletCernerc(t, projDir); strings.Contains(got, "[git]") {
 		t.Errorf("SaveConfig wrote an empty [git]:\n%s", got)
+	}
+}
+
+// TestBackendBranchMustBeABranchName: git.backend_branch takes only a valid
+// git branch name, from settings set and from a hand-edited .cernerc alike —
+// a value such as "x:refs/heads/main" would otherwise become a refspec.
+// F-0557 crit. 7
+func TestBackendBranchMustBeABranchName(t *testing.T) {
+	projDir, _ := settingsFixture(t, "", "", false)
+	before, err := os.ReadFile(filepath.Join(projDir, ".cernerc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"a:b", "x:refs/heads/main", "-x", "a..b", "with space", "feat~1", "ends.lock", "/lead"} {
+		if err := SetSetting(projDir, "git.backend_branch", ScopeProject, bad); !errors.Is(err, ErrInvalidSettingValue) {
+			t.Errorf("set %q: err = %v, want ErrInvalidSettingValue", bad, err)
+		}
+		if err := CheckBackendBranch(bad); !errors.Is(err, ErrInvalidSettingValue) {
+			t.Errorf("CheckBackendBranch(%q) = %v, want ErrInvalidSettingValue", bad, err)
+		}
+	}
+	if now, _ := os.ReadFile(filepath.Join(projDir, ".cernerc")); string(now) != string(before) {
+		t.Errorf("a refused value was written:\n%s", now)
+	}
+	for _, good := range []string{"", "main", "feature/cerne", "bugfix/docs-2"} {
+		if err := CheckBackendBranch(good); err != nil {
+			t.Errorf("CheckBackendBranch(%q) = %v, want nil", good, err)
+		}
+	}
+	if err := SetSetting(projDir, "git.backend_branch", ScopeProject, "feature/cerne"); err != nil {
+		t.Errorf("set feature/cerne: %v", err)
 	}
 }

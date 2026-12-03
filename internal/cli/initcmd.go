@@ -87,6 +87,9 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	if git.BackendBranch == "main" {
 		git.BackendBranch = "" // the default is not written
 	}
+	if err := project.CheckBackendBranch(git.BackendBranch); err != nil {
+		return err
+	}
 	docsLang := doclang.EN
 	if docs != "" {
 		if docsLang, err = doclang.Parse(docs); err != nil {

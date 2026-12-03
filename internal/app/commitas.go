@@ -22,7 +22,12 @@ func ProjectGit(projDir string) (project.GitConfig, error) {
 		return project.GitConfig{}, err
 	}
 	cfg, _, err := project.LoadConfig(projDir)
-	return cfg.Git, err
+	if err != nil {
+		return project.GitConfig{}, err
+	}
+	// A hand-edited or merged-in value is checked here too, before any
+	// refspec or clone is built from it.
+	return cfg.Git, project.CheckBackendBranch(cfg.Git.BackendBranch)
 }
 
 // SyncBackend readies the backend clone at repoDir for a write of the project

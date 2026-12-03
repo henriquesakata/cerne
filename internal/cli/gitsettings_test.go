@@ -187,6 +187,9 @@ func TestInitBackendBranch(t *testing.T) {
 		t.Skip("needs git to read the origin")
 	}
 	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	if _, err := execInit(t, "--name", "BadRef", "--backend", newOrigin(t), "--backend-branch", "x:refs/heads/main", "--dir", t.TempDir()); !errors.Is(err, project.ErrInvalidSettingValue) {
+		t.Errorf("--backend-branch x:refs/heads/main: err = %v, want ErrInvalidSettingValue", err)
+	}
 	origin, projDir := newOrigin(t), t.TempDir()
 	if out, err := execInit(t, "--name", "Branched", "--backend", origin, "--backend-branch", "feature/cerne", "--dir", projDir); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)

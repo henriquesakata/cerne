@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,5 +136,20 @@ func TestSyncBackendReadsOnlyProjDir(t *testing.T) {
 	}
 	if got := headSig(t, repoDir); !strings.HasSuffix(got, "|cerne@local|cerne@local") {
 		t.Errorf("commit for a projDir without .cernerc = %q, want the cerne identity", got)
+	}
+}
+
+// TestProjectGitRefusesABadBranch: a .cernerc edited by hand (or by a
+// collaborator) with an invalid backend_branch fails the write at the sync,
+// before any refspec is built from it.
+// F-0557 crit. 7
+func TestProjectGitRefusesABadBranch(t *testing.T) {
+	projDir := t.TempDir()
+	rc := "project_id = \"demo\"\nbackend = \"x\"\n\n[git]\nbackend_branch = \"x:refs/heads/main\"\n"
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte(rc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProjectGit(projDir); !errors.Is(err, project.ErrInvalidSettingValue) {
+		t.Errorf("ProjectGit = %v, want ErrInvalidSettingValue", err)
 	}
 }

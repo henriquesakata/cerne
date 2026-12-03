@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+	"github.com/go-git/go-git/v5/plumbing"
 
 	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/tracker"
@@ -111,6 +112,20 @@ func (g GitConfig) Branch() string {
 		return "main"
 	}
 	return g.BackendBranch
+}
+
+// CheckBackendBranch refuses a git.backend_branch that is not a git branch
+// name (the rules of git check-ref-format): the value becomes a push refspec
+// and a clone argument, so "x:refs/heads/main" or "-x" must never reach git.
+// Empty is the default, main.
+func CheckBackendBranch(b string) error {
+	if b == "" {
+		return nil
+	}
+	if err := plumbing.NewBranchReferenceName(b).Validate(); err != nil {
+		return fmt.Errorf("git.backend_branch: %w %q: want a git branch name such as feature/cerne", ErrInvalidSettingValue, b)
+	}
+	return nil
 }
 
 // SkillsConfig is the optional [skills] block of .cernerc (F-0542). Its only
