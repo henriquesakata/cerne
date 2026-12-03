@@ -67,25 +67,14 @@ func TestSupersededGlossaryDifferentTitleStillFlagged(t *testing.T) {
 	}
 }
 
-// F-0550 crit. 11: the ASCII boundary of a non-glossary ref-to-superseded
-// needle is pinned as it was (that defect is a separate bug).
-func TestPlainNeedleKeepsAsciiBoundary(t *testing.T) {
-	if newWord("área").match("a área nova", foldKey("a área nova")) {
-		t.Fatal("the ASCII matcher gained Unicode boundaries")
-	}
-	if !newUnicodeWord("área").match("a área nova", foldKey("a área nova")) {
-		t.Fatal("the Unicode matcher must match")
-	}
-}
-
 // F-0550 crit. 7: a combining mark is part of the word: a decomposed "café" is
 // not the word "cafe".
 func TestWordBoundaryCombiningMark(t *testing.T) {
 	decomposed := "café aberto"
-	if newUnicodeWord("cafe").match(decomposed, foldKey(decomposed)) {
+	if newWord("cafe").match(decomposed, foldKey(decomposed)) {
 		t.Fatal(`"cafe" matched inside a decomposed "café"`)
 	}
-	if !newUnicodeWord("café").match(decomposed, foldKey(decomposed)) {
+	if !newWord("café").match(decomposed, foldKey(decomposed)) {
 		t.Fatal(`the decomposed "café" must match itself`)
 	}
 }

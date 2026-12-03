@@ -35,7 +35,7 @@ func TestWordBoundaryUnicode(t *testing.T) {
 		{"boleto", "(boleto)", true},
 	}
 	for _, c := range cases {
-		if got := newUnicodeWord(c.word).match(c.text, foldKey(c.text)); got != c.want {
+		if got := newWord(c.word).match(c.text, foldKey(c.text)); got != c.want {
 			t.Errorf("%q in %q = %v, want %v", c.word, c.text, got, c.want)
 		}
 	}
@@ -44,7 +44,7 @@ func TestWordBoundaryUnicode(t *testing.T) {
 // F-0550 crit. 7: adjacent occurrences both count, and a failed check on one
 // occurrence does not hide the next.
 func TestWordBoundaryAdjacent(t *testing.T) {
-	w := newUnicodeWord("boleto")
+	w := newWord("boleto")
 	got := w.rx.FindAllStringIndex("boleto boleto", -1)
 	if len(got) != 2 {
 		t.Fatalf("adjacent = %v, want 2", got)
@@ -53,7 +53,7 @@ func TestWordBoundaryAdjacent(t *testing.T) {
 	if len(got) != 1 || got[0][0] != 8 {
 		t.Fatalf("after a longer word = %v, want one at 8", got)
 	}
-	if got := newUnicodeWord("área").rx.FindAllStringIndex("áreas área", -1); len(got) != 1 {
+	if got := newWord("área").rx.FindAllStringIndex("áreas área", -1); len(got) != 1 {
 		t.Fatalf("accented after a longer word = %v", got)
 	}
 }
