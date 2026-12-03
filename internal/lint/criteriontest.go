@@ -183,10 +183,17 @@ var manualMarkInLineRe = regexp.MustCompile(`(?i)\((?:verificação manual|manua
 // cites that one criterion alone and carries the manual-verification mark (F-0553).
 func resultDispensed(result []byte) map[int]bool {
 	out := map[int]bool{}
-	in := false
+	in, fenced := false, false
 	for _, l := range strings.Split(string(result), "\n") {
-		if t := strings.TrimLeft(l, " "); strings.HasPrefix(t, "#") {
-			in = doclang.IsSection(doclang.Result, 1, strings.TrimLeft(t, "# "))
+		if strings.HasPrefix(strings.TrimSpace(l), "```") {
+			fenced = !fenced
+			continue
+		}
+		if fenced {
+			continue
+		}
+		if h, ok := strings.CutPrefix(l, "## "); ok {
+			in = doclang.IsSection(doclang.Result, 1, h)
 			continue
 		}
 		if !in || !manualMarkInLineRe.MatchString(l) {
@@ -333,7 +340,7 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 				}
 			}
 			out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
-				Detail: fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d" (%s) — comment the test that proves it, or, if it is not tested, end the criterion in the spec with "(manual verification)" / "(%s)", or put that mark on the criterion's own Acceptance line of the result%s`, cite, n, f.ID, f.ID, n, text[n], manualVerificationPT, why)})
+				Detail: fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d" (%s) — comment the test that proves it, or, if it is not tested, end the criterion in the spec with "(manual verification)" / "(%s)", or put that mark on the result's Acceptance line that cites only that criterion%s`, cite, n, f.ID, f.ID, n, text[n], manualVerificationPT, why)})
 		}
 	}
 	return out

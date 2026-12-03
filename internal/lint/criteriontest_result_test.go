@@ -38,7 +38,9 @@ func TestCriterionTests_ResultMark(t *testing.T) {
 		{"two cited by plural", "## Aceitação\n\n- critérios 2 e 3 (verificação manual)\n", 3},
 		{"two cited by singular", "## Aceitação\n\n- critério 2 e critério 3 (verificação manual)\n", 3},
 		{"outside acceptance", "## Resultado\n\n- critério 3 (verificação manual)\n", 3},
-		{"no mark", "## Aceitação\n\n- critério 3 → teste\n", 3},
+		{"under subheading", "## Aceitação\n\n### Detalhe\n\n- critério 3 (verificação manual)\n", 2},
+		{"fenced comment before mark", "## Aceitação\n\n```sh\n# comment\n```\n\n- critério 3 (verificação manual)\n", 2},
+		{"no mark","## Aceitação\n\n- critério 3 → teste\n", 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -62,7 +64,7 @@ func TestCriterionCoverage_ResultMarkIsManual(t *testing.T) {
 // F-0553 crit. 4
 func TestCriterionTests_MessageNamesBothPlaces(t *testing.T) {
 	got := ctUncovered(ctRepo(t, "F-9001", ctPlainSpec))
-	if len(got) == 0 || !strings.Contains(got[0].Detail, "Acceptance line of the result") {
+	if len(got) == 0 || !strings.Contains(got[0].Detail, "Acceptance line that cites only that criterion") {
 		t.Errorf("detail = %v", got)
 	}
 }
