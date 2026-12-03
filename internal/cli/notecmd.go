@@ -244,20 +244,23 @@ func runNoteTags(cmd *cobra.Command, dir string, asJSON bool) error {
 }
 
 func newNoteShowCmd(dir *string) *cobra.Command {
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "show <id>",
 		Short: "Show a note (metadata + body) read straight from the backend",
 		Long: "Prints the metadata (id, state, durable, informs, reason/successor) and the note's markdown body, " +
-			"both read straight from the backend (store) — immune to a stale '.docs/' projection.",
+			"both read straight from the backend (store) — immune to a stale '.docs/' projection. --json prints the " +
+			"note's fields (forbid included) plus its body.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteShow(cmd, *dir, args[0])
+			return runNoteShow(cmd, *dir, args[0], asJSON)
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	return cmd
 }
 
-func runNoteShow(cmd *cobra.Command, dir, id string) error {
+func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
@@ -267,6 +270,18 @@ func runNoteShow(cmd *cobra.Command, dir, id string) error {
 		return fmt.Errorf("note %s: %w", id, err)
 	}
 	w := cmd.OutOrStdout()
+	if asJSON {
+		body, err := store.LoadNoteContent(ctx.repoDir, id)
+		if err != nil {
+			return fmt.Errorf("note %s body: %w", id, err)
+		}
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			store.Note
+			Body string `json:"body"`
+		}{n, body})
+	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
 		fmt.Fprintln(w, "durable: yes")

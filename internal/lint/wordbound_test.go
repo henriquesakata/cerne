@@ -35,7 +35,7 @@ func TestWordBoundaryUnicode(t *testing.T) {
 		{"boleto", "(boleto)", true},
 	}
 	for _, c := range cases {
-		if got := newWord(c.word).match(c.text, foldKey(c.text)); got != c.want {
+		if got := newUnicodeWord(c.word).match(c.text, foldKey(c.text)); got != c.want {
 			t.Errorf("%q in %q = %v, want %v", c.word, c.text, got, c.want)
 		}
 	}
@@ -44,7 +44,7 @@ func TestWordBoundaryUnicode(t *testing.T) {
 // F-0550 crit. 7: adjacent occurrences both count, and a failed check on one
 // occurrence does not hide the next.
 func TestWordBoundaryAdjacent(t *testing.T) {
-	w := newWord("boleto")
+	w := newUnicodeWord("boleto")
 	got := w.rx.FindAllStringIndex("boleto boleto", -1)
 	if len(got) != 2 {
 		t.Fatalf("adjacent = %v, want 2", got)
@@ -53,7 +53,7 @@ func TestWordBoundaryAdjacent(t *testing.T) {
 	if len(got) != 1 || got[0][0] != 8 {
 		t.Fatalf("after a longer word = %v, want one at 8", got)
 	}
-	if got := newWord("área").rx.FindAllStringIndex("áreas área", -1); len(got) != 1 {
+	if got := newUnicodeWord("área").rx.FindAllStringIndex("áreas área", -1); len(got) != 1 {
 		t.Fatalf("accented after a longer word = %v", got)
 	}
 }
@@ -80,13 +80,13 @@ func TestForbiddenTermAccentedWord(t *testing.T) {
 	}
 }
 
-// F-0550 crit. 11: a superseded glossary note titled "Ação" is flagged.
+// F-0550 crit. 11: a superseded glossary note titled "Área" (accented edge: the ASCII \b misses it) is flagged.
 func TestSupersededGlossaryAccentedTerm(t *testing.T) {
 	dir := t.TempDir()
 	if err := store.InitLayout(dir, store.Project{Name: "Demo"}); err != nil {
 		t.Fatal(err)
 	}
-	old := store.Note{ID: "N-0001", Title: "Ação", State: domain.NoteSuperseded, SupersededBy: "N-0002", Components: []string{"glossary"}, CreatedAt: epoch, UpdatedAt: epoch}
+	old := store.Note{ID: "N-0001", Title: "Área", State: domain.NoteSuperseded, SupersededBy: "N-0002", Components: []string{"glossary"}, CreatedAt: epoch, UpdatedAt: epoch}
 	succ := store.Note{ID: "N-0002", Title: "Operação", State: domain.NoteActive, Components: []string{"glossary"}, CreatedAt: epoch, UpdatedAt: epoch}
 	for _, n := range []store.Note{old, succ} {
 		if err := store.SaveNote(dir, n); err != nil {
@@ -94,7 +94,7 @@ func TestSupersededGlossaryAccentedTerm(t *testing.T) {
 		}
 		putDoc(t, dir, "content/notes/"+n.ID+".md", "# "+n.Title+"\n")
 	}
-	writeLiveFeatureDoc(t, dir, "F-0001", "Cada ação é registrada.\n")
+	writeLiveFeatureDoc(t, dir, "F-0001", "Cada área é registrada.\n")
 	findings, err := Run(dir)
 	if err != nil {
 		t.Fatal(err)

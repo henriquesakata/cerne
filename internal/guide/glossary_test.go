@@ -18,6 +18,9 @@ func TestGuideAnswersGlossary(t *testing.T) {
 			t.Fatalf("%q: no result", q)
 		}
 		first := got[0]
+		if !strings.HasPrefix(first.Source, "reference") || !strings.Contains(first.Title, "Glossary") {
+			t.Errorf("%q: first result is %q (%s), want the skill's glossary section", q, first.Title, first.Source)
+		}
 		for _, want := range []string{"--component glossary", "--gist", "--forbid", "note supersede"} {
 			if !strings.Contains(first.Text, want) {
 				t.Errorf("%q: first result %q lacks %q", q, first.Title, want)

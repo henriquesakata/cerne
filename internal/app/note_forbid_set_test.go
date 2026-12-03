@@ -77,6 +77,25 @@ func TestSetNoteForbidNonGlossaryEmpty(t *testing.T) {
 	}
 }
 
+// F-0550 crit. 4: an empty list (--clear) still goes through the collision
+// check: a term that another active term forbids (state seeded through the
+// store, which the guards would refuse) is not cleared silently.
+func TestSetNoteForbidClearChecksCollisions(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	for _, n := range []store.Note{
+		{ID: "N-0060", Title: "Recibo", State: domain.NoteActive, Components: []string{"glossary"}, Forbid: []string{"nota"}},
+		{ID: "N-0061", Title: "Fatura", State: domain.NoteActive, Components: []string{"glossary"}, Forbid: []string{"recibo"}},
+	} {
+		if err := store.SaveNote(repoDir, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitBackend(t, repoDir)
+	if _, err := SetNoteForbid(repoDir, projDir, "N-0060", nil); !errors.Is(err, domain.ErrForbidOtherTerm) {
+		t.Fatalf("clear on a colliding term: %v", err)
+	}
+}
+
 // F-0550 crit. 3: a glossary successor is checked like a new term: its title
 // against the words other terms forbid, and its inherited words against the
 // other terms.
