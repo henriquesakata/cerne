@@ -18,10 +18,11 @@ import (
 // exact byte sizes:
 //
 //	F-0001 candidate    spec 150               (current)
-//	F-0002 implemented  spec 300 + result 450
+//	F-0002 implemented  spec 300 + result 450     (current: result only, F-0555 —
+//	                                               an implemented feature projects just its result)
 //	D-0001 active       100                    (current)
 //
-// Corpus: 3 entities / 1000 bytes. Current: 2 / 250. Saved: 750 (75.0%).
+// Corpus: 3 entities / 1000 bytes. Current: 3 / 700 (150 + 450 + 100). Saved: 300 (30.0%).
 func seedStatsProject(t *testing.T, repoDir string) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -68,9 +69,9 @@ func TestSavings(t *testing.T) {
 	for _, want := range []string{
 		"KIND", "CORPUS", "CURRENT",
 		"feature", "decision",
-		"TOTAL", "1000", "250",
+		"TOTAL", "1000", "700",
 		"Corpus reduction — full corpus vs current .docs/ projection",
-		"Reduced: 750 bytes", "~187 tokens", "75.0%",
+		"Reduced: 300 bytes", "~75 tokens", "30.0%",
 		"CONTEXT.md is not counted",
 	} {
 		if !strings.Contains(out, want) {
@@ -93,19 +94,19 @@ func TestSavingsJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		t.Fatalf("stats --json is not valid JSON: %v\n%s", err, out)
 	}
-	if s.TotalCount != 3 || s.CurrentCount != 2 {
-		t.Errorf("counts = %d/%d, want 3/2", s.TotalCount, s.CurrentCount)
+	if s.TotalCount != 3 || s.CurrentCount != 3 {
+		t.Errorf("counts = %d/%d, want 3/3", s.TotalCount, s.CurrentCount)
 	}
-	if s.TotalBytes != 1000 || s.CurrentBytes != 250 || s.SavedBytes != 750 {
-		t.Errorf("bytes = %d/%d/%d, want 1000/250/750", s.TotalBytes, s.CurrentBytes, s.SavedBytes)
+	if s.TotalBytes != 1000 || s.CurrentBytes != 700 || s.SavedBytes != 300 {
+		t.Errorf("bytes = %d/%d/%d, want 1000/700/300", s.TotalBytes, s.CurrentBytes, s.SavedBytes)
 	}
-	if s.SavedPct != 75 {
-		t.Errorf("SavedPct = %v, want 75", s.SavedPct)
+	if s.SavedPct != 30 {
+		t.Errorf("SavedPct = %v, want 30", s.SavedPct)
 	}
-	if s.TotalTokensEst != 250 || s.CurrentTokensEst != 62 || s.SavedTokensEst != 187 {
-		t.Errorf("tokens = %d/%d/%d, want 250/62/187", s.TotalTokensEst, s.CurrentTokensEst, s.SavedTokensEst)
+	if s.TotalTokensEst != 250 || s.CurrentTokensEst != 175 || s.SavedTokensEst != 75 {
+		t.Errorf("tokens = %d/%d/%d, want 250/175/75", s.TotalTokensEst, s.CurrentTokensEst, s.SavedTokensEst)
 	}
-	if got := s.Kinds["feature"]; got != (materialize.KindStats{Count: 2, Bytes: 900, CurrentCount: 1, CurrentBytes: 150}) {
+	if got := s.Kinds["feature"]; got != (materialize.KindStats{Count: 2, Bytes: 900, CurrentCount: 2, CurrentBytes: 600}) {
 		t.Errorf("feature kind = %+v", got)
 	}
 	if got := s.Kinds["decision"]; got != (materialize.KindStats{Count: 1, Bytes: 100, CurrentCount: 1, CurrentBytes: 100}) {

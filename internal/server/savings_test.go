@@ -33,7 +33,8 @@ func TestSavingsEndpoint(t *testing.T) {
 		t.Fatalf("SaveDecision: %v", err)
 	}
 	// F-0001 candidate: spec 150 (current). F-0002 implemented: spec 300 +
-	// result 450. D-0001 active: 100 (current). Corpus 1000 B, current 250 B.
+	// result 450 (only the result is current, F-0555). D-0001 active: 100 (current).
+	// Corpus 1000 B, current 150+450+100 = 700 B.
 	for rel, size := range map[string]int{
 		"content/features/F-0001/spec.md":   150,
 		"content/features/F-0002/spec.md":   300,
@@ -60,19 +61,19 @@ func TestSavingsEndpoint(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&s); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if s.TotalCount != 3 || s.CurrentCount != 2 {
-		t.Errorf("counts = %d/%d, want 3/2", s.TotalCount, s.CurrentCount)
+	if s.TotalCount != 3 || s.CurrentCount != 3 {
+		t.Errorf("counts = %d/%d, want 3/3", s.TotalCount, s.CurrentCount)
 	}
-	if s.TotalBytes != 1000 || s.CurrentBytes != 250 || s.SavedBytes != 750 {
-		t.Errorf("bytes = %d/%d/%d, want 1000/250/750", s.TotalBytes, s.CurrentBytes, s.SavedBytes)
+	if s.TotalBytes != 1000 || s.CurrentBytes != 700 || s.SavedBytes != 300 {
+		t.Errorf("bytes = %d/%d/%d, want 1000/700/300", s.TotalBytes, s.CurrentBytes, s.SavedBytes)
 	}
-	if s.SavedPct != 75 {
-		t.Errorf("SavedPct = %v, want 75", s.SavedPct)
+	if s.SavedPct != 30 {
+		t.Errorf("SavedPct = %v, want 30", s.SavedPct)
 	}
-	if s.TotalTokensEst != 250 || s.CurrentTokensEst != 62 || s.SavedTokensEst != 187 {
-		t.Errorf("tokens = %d/%d/%d, want 250/62/187", s.TotalTokensEst, s.CurrentTokensEst, s.SavedTokensEst)
+	if s.TotalTokensEst != 250 || s.CurrentTokensEst != 175 || s.SavedTokensEst != 75 {
+		t.Errorf("tokens = %d/%d/%d, want 250/175/75", s.TotalTokensEst, s.CurrentTokensEst, s.SavedTokensEst)
 	}
-	if got := s.Kinds["feature"]; got != (materialize.KindStats{Count: 2, Bytes: 900, CurrentCount: 1, CurrentBytes: 150}) {
+	if got := s.Kinds["feature"]; got != (materialize.KindStats{Count: 2, Bytes: 900, CurrentCount: 2, CurrentBytes: 600}) {
 		t.Errorf("feature kind = %+v", got)
 	}
 }
