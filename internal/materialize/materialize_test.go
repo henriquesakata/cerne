@@ -128,8 +128,11 @@ func TestMaterializeStateProjection(t *testing.T) {
 		}
 	}
 
-	// implemented / rejected / superseded content never materialized.
-	mustNotExist(t, filepath.Join(docsDir, "current", "features", "F-0004-tema-escuro"))
+	// implemented keeps only its result (F-0555); rejected / superseded never materialize.
+	if _, err := os.Stat(filepath.Join(docsDir, "current", "features", "F-0004-tema-escuro", "result.md")); err != nil {
+		t.Errorf("implemented result.md not materialized: %v", err)
+	}
+	mustNotExist(t, filepath.Join(docsDir, "current", "features", "F-0004-tema-escuro", "spec.md"))
 	mustNotExist(t, filepath.Join(docsDir, "current", "features", "F-0005-upload-ftp"))
 	mustNotExist(t, filepath.Join(docsDir, "current", "features", "F-0006-senha-local"))
 	mustNotExist(t, filepath.Join(docsDir, "current", "decisions", "D-0002-usar-mysql.md"))
@@ -151,8 +154,8 @@ func TestMaterializeStateProjection(t *testing.T) {
 		}
 	}
 
-	// Implemented row present, state shown, Docs column empty.
-	if !strings.Contains(ctx, "| F-0004 | implemented |  | core | Tema escuro |  |") {
+	// Implemented row present, state shown, Docs column links the result only.
+	if !strings.Contains(ctx, "| F-0004 | implemented |  | core | Tema escuro | [result](current/features/F-0004-tema-escuro/result.md) |") {
 		t.Errorf("CONTEXT.md missing implemented row without docs:\n%s", ctx)
 	}
 

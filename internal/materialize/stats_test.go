@@ -28,7 +28,7 @@ func body(n int) string { return strings.Repeat("a", n) }
 // Corpus (all states):
 //
 //	feature   F-0001 candidate      spec 100 + errata 40 = 140  (current)
-//	          F-0002 implemented    spec 100 + plan 200 + result 300 = 600
+//	          F-0002 implemented    spec 100 + plan 200 + result 300 = 600  (current: result 300, F-0555)
 //	          F-0003 rejected       spec 50
 //	decision  D-0001 active         80                            (current)
 //	          D-0002 superseded     120
@@ -36,7 +36,7 @@ func body(n int) string { return strings.Repeat("a", n) }
 //	reference R-0001 obsolete       90
 //	runbook   RB-0001 active        no doc, 0 bytes               (current)
 //
-// Totals: count 8 (current 4), bytes 1140 (current 280), saved 860.
+// Totals: count 8 (current 5), bytes 1140 (current 580), saved 560.
 func seedStatsBackend(t *testing.T) string {
 	t.Helper()
 	backend := seedBackend(t)
@@ -79,7 +79,7 @@ func TestComputeStats(t *testing.T) {
 	}
 
 	wantKinds := map[string]KindStats{
-		"feature":   {Count: 3, Bytes: 790, CurrentCount: 1, CurrentBytes: 140},
+		"feature":   {Count: 3, Bytes: 790, CurrentCount: 2, CurrentBytes: 440},
 		"decision":  {Count: 2, Bytes: 200, CurrentCount: 1, CurrentBytes: 80},
 		"note":      {Count: 1, Bytes: 60, CurrentCount: 1, CurrentBytes: 60},
 		"reference": {Count: 1, Bytes: 90, CurrentCount: 0, CurrentBytes: 0},
@@ -94,16 +94,16 @@ func TestComputeStats(t *testing.T) {
 		}
 	}
 
-	if s.TotalCount != 8 || s.CurrentCount != 4 {
-		t.Errorf("counts = %d/%d, want total 8 current 4", s.TotalCount, s.CurrentCount)
+	if s.TotalCount != 8 || s.CurrentCount != 5 {
+		t.Errorf("counts = %d/%d, want total 8 current 5", s.TotalCount, s.CurrentCount)
 	}
-	if s.TotalBytes != 1140 || s.CurrentBytes != 280 {
-		t.Errorf("bytes = %d/%d, want total 1140 current 280", s.TotalBytes, s.CurrentBytes)
+	if s.TotalBytes != 1140 || s.CurrentBytes != 580 {
+		t.Errorf("bytes = %d/%d, want total 1140 current 580", s.TotalBytes, s.CurrentBytes)
 	}
-	if s.SavedBytes != 860 {
-		t.Errorf("SavedBytes = %d, want 860", s.SavedBytes)
+	if s.SavedBytes != 560 {
+		t.Errorf("SavedBytes = %d, want 560", s.SavedBytes)
 	}
-	wantPct := float64(860) / float64(1140) * 100
+	wantPct := float64(560) / float64(1140) * 100
 	if s.SavedPct != wantPct {
 		t.Errorf("SavedPct = %v, want %v", s.SavedPct, wantPct)
 	}
@@ -131,8 +131,8 @@ func TestComputeStatsTokens(t *testing.T) {
 			t.Errorf("%s tokens = %d, want %d", c.name, c.got, c.want)
 		}
 	}
-	if s.TotalTokensEst != 285 || s.CurrentTokensEst != 70 || s.SavedTokensEst != 215 {
-		t.Errorf("tokens = %d/%d/%d, want 285/70/215", s.TotalTokensEst, s.CurrentTokensEst, s.SavedTokensEst)
+	if s.TotalTokensEst != 285 || s.CurrentTokensEst != 145 || s.SavedTokensEst != 140 {
+		t.Errorf("tokens = %d/%d/%d, want 285/145/140", s.TotalTokensEst, s.CurrentTokensEst, s.SavedTokensEst)
 	}
 }
 
