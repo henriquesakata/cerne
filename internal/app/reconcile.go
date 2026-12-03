@@ -142,7 +142,7 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 	var conflicts []Conflict
 	var remints map[string]string
 	lockErr := gitback.WithLock(gitback.LockPath(repoDir), func() error {
-		if err := SyncCommitAs(repoDir, projDir); err != nil {
+		if err := SyncBackend(repoDir, projDir); err != nil {
 			return err
 		}
 		// Start from a clean base tree: discards any uncommitted caller writes

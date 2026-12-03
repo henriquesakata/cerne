@@ -113,10 +113,10 @@ func mustBackend(t *testing.T, projDir string) string {
 	return cfg.Backend
 }
 
-// TestSyncCommitAsReadsOnlyProjDir: a projDir without .cernerc is the cerne
+// TestSyncBackendReadsOnlyProjDir: a projDir without .cernerc is the cerne
 // identity even under a project that opts in — never the config of a project
 // above it.
-func TestSyncCommitAsReadsOnlyProjDir(t *testing.T) {
+func TestSyncBackendReadsOnlyProjDir(t *testing.T) {
 	signingHome(t)
 	repoDir, projDir := newSnapshotBackendWithConfig(t, project.Config{ProjectID: "demo", Git: project.GitConfig{CommitAs: "user"}})
 	nested := filepath.Join(projDir, "sub")

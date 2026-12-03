@@ -40,6 +40,7 @@ func newInitCmd() *cobra.Command {
 		docs      string
 		knowledge bool
 		commitAs  string
+		branch    string
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -54,7 +55,7 @@ func newInitCmd() *cobra.Command {
 				}
 				targetDir = wd
 			}
-			return runInit(cmd, targetDir, name, backend, modules, docs, knowledge, project.GitConfig{CommitAs: commitAs})
+			return runInit(cmd, targetDir, name, backend, modules, docs, knowledge, project.GitConfig{CommitAs: commitAs, BackendBranch: branch})
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "project name")
@@ -62,6 +63,7 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&modules, "module", nil, "module to register (repeatable)")
 	cmd.Flags().StringVar(&docs, "docs-language", "", "language cerne scaffolds documents in, for a new backend: en (default) or pt-BR")
 	cmd.Flags().BoolVar(&knowledge, "knowledge", false, "mark a knowledge-only project: the first steps are notes, references and questions, not features")
+	cmd.Flags().StringVar(&branch, "backend-branch", "", "backend branch cerne clones, fetches and pushes (default main), for a host that forbids pushing to main; saved as git.backend_branch")
 	cmd.Flags().StringVar(&commitAs, "commit-as", "", "whose commits cerne writes in the backend: cerne (default, unsigned) or user (your git identity, signed by git per commit.gpgsign); saved as git.commit_as")
 	cmd.Flags().StringVar(&dir, "dir", "", "target project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
@@ -81,6 +83,9 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		}
 	default:
 		return fmt.Errorf("%w: --commit-as %q: want cerne or user", project.ErrInvalidSettingValue, git.CommitAs)
+	}
+	if git.BackendBranch == "main" {
+		git.BackendBranch = "" // the default is not written
 	}
 	docsLang := doclang.EN
 	if docs != "" {
@@ -153,6 +158,9 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 			return fmt.Errorf("%w: %s tracks %s, not %s (another project named %q, or a leftover from a failed init): delete that directory or pick a different --name",
 				ErrCacheBackendMismatch, repoDir, cached, backend, projectID)
 		}
+		if err := gitback.CheckBranch(repoDir, git.Branch()); err != nil {
+			return err
+		}
 		// Cache already holds a clone of this project's backend: refresh it.
 		// SafePull, not Pull — the clone is shared with concurrent cerne
 		// processes (a ui pull loop, a synthesis in flight), and a raw Pull on
@@ -168,7 +176,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 			return err
 		}
 		created = true
-		if err := gitback.Clone(backend, repoDir); err != nil {
+		if err := gitback.CloneBranch(backend, repoDir, git.Branch()); err != nil {
 			return err
 		}
 	} else {

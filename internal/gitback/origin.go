@@ -36,6 +36,48 @@ func CheckOrigin(repoDir, backend string) error {
 		ErrForeignClone, repoDir, redactURL(origin), redactURL(backend))
 }
 
+// ErrBranchMismatch marks a cache clone on another branch than the one the
+// project's git.backend_branch names (F-0557): writing there would publish to
+// the old branch.
+var ErrBranchMismatch = errors.New("cache clone is on another backend branch")
+
+// CheckBranch refuses a clone in repoDir whose checked-out branch is not
+// want. Like CheckOrigin it never touches the clone: the cache is derived, so
+// the fix is deleting it, once nothing local is left unpublished.
+func CheckBranch(repoDir, want string) error {
+	cur, err := cloneBranch(repoDir)
+	if err != nil {
+		return err
+	}
+	if cur == want {
+		return nil
+	}
+	if cur == "" {
+		cur = "(detached HEAD)"
+	}
+	return fmt.Errorf("%w: the cache clone at %s is on %s but this project's git.backend_branch is %s; "+
+		"check that nothing there is unpublished (git -C %s log origin/%s..), then delete %s: the next cerne command clones %s",
+		ErrBranchMismatch, repoDir, cur, want, repoDir, cur, repoDir, want)
+}
+
+// cloneBranch reads the branch HEAD names straight from .git/HEAD (no repo
+// open: CheckBranch runs on every command); "" when detached. A gitfile
+// (worktree) falls back to go-git.
+func cloneBranch(repoDir string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(repoDir, ".git", "HEAD"))
+	if err != nil {
+		if fi, serr := os.Stat(filepath.Join(repoDir, ".git")); serr == nil && !fi.IsDir() {
+			return CurrentBranch(repoDir)
+		}
+		return "", err
+	}
+	ref, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "ref: refs/heads/")
+	if !ok {
+		return "", nil
+	}
+	return ref, nil
+}
+
 // readOrigin reads remote "origin"'s url straight from .git/config (no repo
 // open: this runs on every command). A relative origin is relative to the
 // clone, as git runs inside it. A gitfile (worktree) falls back to go-git.

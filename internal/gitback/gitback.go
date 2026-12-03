@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -80,21 +81,36 @@ func IsLocalPath(u string) bool {
 // An empty remote still yields a usable working copy wired to origin, with
 // HEAD pointing at the unborn main branch.
 func Clone(url, workdir string) error {
+	return CloneBranch(url, workdir, "main")
+}
+
+// CloneBranch clones url into workdir on branch (F-0557: a host that forbids
+// pushing to main keeps the backend on, say, feature/cerne). Every later
+// operation follows the branch the clone is on. A remote that is empty, or
+// that lacks branch, yields a working copy wired to origin with HEAD on the
+// unborn branch: the first push creates it, and no other branch is touched.
+func CloneBranch(url, workdir, branch string) error {
 	auth, err := authFor(url)
 	if err != nil {
 		return err
 	}
+	ref := plumbing.NewBranchReferenceName(branch)
 	_, err = git.PlainClone(workdir, false, &git.CloneOptions{
 		URL:           url,
-		ReferenceName: mainBranch,
+		ReferenceName: ref,
 		Auth:          auth,
 	})
-	if !errors.Is(err, transport.ErrEmptyRemoteRepository) {
+	if !errors.Is(err, transport.ErrEmptyRemoteRepository) && !isMissingRef(err) {
 		return wrapAuthHint(err, url)
 	}
-	// Empty remote: PlainClone cleaned up workdir; init fresh and wire origin.
+	// Empty remote, or no such branch there: start the branch locally. A
+	// failed clone may leave a partial repository behind; workdir is the
+	// clone's own directory, so it starts over.
+	if err := os.RemoveAll(workdir); err != nil {
+		return err
+	}
 	repo, err := git.PlainInitWithOptions(workdir, &git.PlainInitOptions{
-		InitOptions: git.InitOptions{DefaultBranch: mainBranch},
+		InitOptions: git.InitOptions{DefaultBranch: ref},
 	})
 	if err != nil {
 		return err
@@ -104,6 +120,27 @@ func Clone(url, workdir string) error {
 		URLs: []string{url},
 	})
 	return err
+}
+
+// isMissingRef reports a clone that failed only because the remote has no
+// such branch.
+func isMissingRef(err error) bool {
+	var noMatch git.NoMatchingRefSpecError
+	return errors.Is(err, plumbing.ErrReferenceNotFound) || errors.As(err, &noMatch)
+}
+
+// headBranch is the branch repo's HEAD names, read unresolved so an unborn
+// branch still answers. A detached HEAD is an error: the backend clone always
+// sits on its branch, and guessing main would push to the wrong one.
+func headBranch(repo *git.Repository, workdir string) (string, error) {
+	ref, err := repo.Reference(plumbing.HEAD, false)
+	if err != nil {
+		return "", err
+	}
+	if ref.Type() != plumbing.SymbolicReference || !ref.Target().IsBranch() {
+		return "", fmt.Errorf("backend clone %s has a detached HEAD", workdir)
+	}
+	return ref.Target().Short(), nil
 }
 
 // CommitAll stages all changes (adds, modifications, deletions) and commits
@@ -220,16 +257,22 @@ var pushes atomic.Int64
 // Pushes returns how many pushes to the backend succeeded in this process.
 func Pushes() int64 { return pushes.Load() }
 
-// Push pushes main to origin. NoErrAlreadyUpToDate is not an error. A
-// non-fast-forward rejection (the remote advanced) is returned as-is so callers
-// can classify it with IsNonFastForward and retry.
+// Push pushes the clone's branch (main unless CloneBranch named another) to
+// the same branch of origin, and no other. NoErrAlreadyUpToDate is not an
+// error. A non-fast-forward rejection (the remote advanced) is returned as-is
+// so callers can classify it with IsNonFastForward and retry.
 func Push(workdir string) error {
-	if netFastPath() {
-		return execPushRefspec(workdir, "refs/heads/main:refs/heads/main")
-	}
 	repo, err := openRepo(workdir)
 	if err != nil {
 		return err
+	}
+	branch, err := headBranch(repo, workdir)
+	if err != nil {
+		return err
+	}
+	spec := fmt.Sprintf("refs/heads/%s:refs/heads/%s", branch, branch)
+	if netFastPath() {
+		return execPushRefspec(workdir, spec)
 	}
 	url, err := originURL(repo)
 	if err != nil {
@@ -242,7 +285,7 @@ func Push(workdir string) error {
 	err = runWithNetTimeout("push", func(ctx context.Context) error {
 		return repo.PushContext(ctx, &git.PushOptions{
 			RemoteName: remoteName,
-			RefSpecs:   []config.RefSpec{config.RefSpec("refs/heads/main:refs/heads/main")},
+			RefSpecs:   []config.RefSpec{config.RefSpec(spec)},
 			Auth:       auth,
 		})
 	})
@@ -315,11 +358,15 @@ func CommitAndPush(workdir, msg string) (string, error) {
 	return sha, nil
 }
 
-// RemoteHeadSHA returns the commit hex origin's main branch points at,
-// without fetching or touching the local worktree; ErrNoCommits when the
-// remote has no main branch yet.
+// RemoteHeadSHA returns the commit hex origin's copy of the clone's branch
+// points at, without fetching or touching the local worktree; ErrNoCommits
+// when the remote has no such branch yet.
 func RemoteHeadSHA(workdir string) (string, error) {
 	repo, err := openRepo(workdir)
+	if err != nil {
+		return "", err
+	}
+	branch, err := headBranch(repo, workdir)
 	if err != nil {
 		return "", err
 	}
@@ -343,7 +390,7 @@ func RemoteHeadSHA(workdir string) (string, error) {
 		return "", wrapAuthHint(err, urls[0])
 	}
 	for _, ref := range refs {
-		if ref.Name() == mainBranch {
+		if ref.Name() == plumbing.NewBranchReferenceName(branch) {
 			return ref.Hash().String(), nil
 		}
 	}
@@ -368,16 +415,20 @@ func RemoteURL(workdir string) (string, error) {
 	return urls[0], nil
 }
 
-// TrackingHeadSHA returns the locally-known origin/main commit hex (the
-// remote-tracking ref last set by Clone/Fetch), without any network call.
-// ErrNoCommits when the tracking ref does not exist yet (never fetched, or an
-// empty remote).
+// TrackingHeadSHA returns the locally-known origin/<branch> commit hex for
+// the clone's branch (the remote-tracking ref last set by Clone/Fetch),
+// without any network call. ErrNoCommits when the tracking ref does not exist
+// yet (never fetched, an empty remote, or a branch not pushed yet).
 func TrackingHeadSHA(workdir string) (string, error) {
 	repo, err := openRepo(workdir)
 	if err != nil {
 		return "", err
 	}
-	ref, err := repo.Reference(plumbing.NewRemoteReferenceName(remoteName, "main"), true)
+	branch, err := headBranch(repo, workdir)
+	if err != nil {
+		return "", err
+	}
+	ref, err := repo.Reference(plumbing.NewRemoteReferenceName(remoteName, branch), true)
 	if errors.Is(err, plumbing.ErrReferenceNotFound) {
 		return "", fmt.Errorf("%w: %s", ErrNoCommits, workdir)
 	}

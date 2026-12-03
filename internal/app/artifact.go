@@ -127,7 +127,7 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 	stopLockWait := op.Phase("lock_wait")
 	lockErr := gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		stopLockWait()
-		if err := SyncCommitAs(repoDir, projDir); err != nil {
+		if err := SyncBackend(repoDir, projDir); err != nil {
 			return err
 		}
 		base, err := gitback.HeadSHA(repoDir)

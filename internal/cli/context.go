@@ -106,7 +106,7 @@ func resolvePaths(startDir string) (projCtx, error) {
 		// The cache is a derived artifact (clone + index), reconstructible from
 		// the committed .cernerc backend. Recreate it instead of dead-ending the
 		// user into 'cerne init', which refuses on an initialized project.
-		if err := recreateCache(cacheDir, repoDir, cfg.Backend); err != nil {
+		if err := recreateCache(cacheDir, repoDir, cfg.Backend, cfg.Git.Branch()); err != nil {
 			return projCtx{}, err
 		}
 	} else if err != nil {
@@ -157,7 +157,7 @@ func noteCerneRoot(startDir, projDir string) {
 // never pollutes machine-readable stdout (e.g. `status --json`). It is worded
 // as progress: the first use of a project on a machine always lands here
 // (a fresh clone, CI, right after `cerne demo`), and nothing is wrong (F-0412).
-func recreateCache(cacheDir, repoDir, backend string) error {
+func recreateCache(cacheDir, repoDir, backend, branch string) error {
 	if err := os.RemoveAll(repoDir); err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func recreateCache(cacheDir, repoDir, backend string) error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "cerne: cloning the backend from %s into the local cache...\n", backend)
-	if err := gitback.Clone(backend, repoDir); err != nil {
+	if err := gitback.CloneBranch(backend, repoDir, branch); err != nil {
 		return fmt.Errorf("cloning the backend from %s into the local cache failed: %w", backend, err)
 	}
 	return nil
@@ -228,7 +228,12 @@ func guardedRepoDir(cacheDir string, cfg project.Config, projDir string) (string
 	if gitback.IsLocalPath(backend) && !filepath.IsAbs(backend) && !strings.HasPrefix(backend, "~") {
 		backend = filepath.Join(projDir, backend)
 	}
-	return repoDir, gitback.CheckOrigin(repoDir, backend)
+	if err := gitback.CheckOrigin(repoDir, backend); err != nil {
+		return repoDir, err
+	}
+	// F-0557 crit. 9: a clone left on another branch would serve and publish
+	// the old one; app.SyncBackend refuses it again at write time.
+	return repoDir, gitback.CheckBranch(repoDir, cfg.Git.Branch())
 }
 
 // cloneIsOurs reports whether the project's cache clone (if any) is of its own

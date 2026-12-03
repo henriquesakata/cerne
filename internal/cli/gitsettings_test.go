@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 )
 
@@ -132,5 +133,80 @@ func TestInitCommitAsUser(t *testing.T) {
 	}
 	if !cfg.Git.AsUser() {
 		t.Errorf(".cernerc [git] = %+v, want commit_as user", cfg.Git)
+	}
+}
+
+// originBranch is the sha refs/heads/<branch> points at in the bare origin, ""
+// when the branch does not exist there.
+func originBranch(t *testing.T, origin, branch string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", origin, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestInitBackendBranch: init --backend-branch publishes the layout and every
+// later write to that branch only, records it under [git], and the origin
+// never gets a main.
+// F-0557 crit. 7
+func TestInitBackendBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("needs git to read the origin")
+	}
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	origin, projDir := newOrigin(t), t.TempDir()
+	if out, err := execInit(t, "--name", "Branched", "--backend", origin, "--backend-branch", "feature/cerne", "--dir", projDir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	layout := originBranch(t, origin, "feature/cerne")
+	if layout == "" {
+		t.Fatal("origin has no feature/cerne after init")
+	}
+	if out, err := execCerne(t, "feature", "new", "Branch test", "--context", "Why it exists.", "--origin", "agent", "--dir", projDir); err != nil {
+		t.Fatalf("feature new: %v\n%s", err, out)
+	}
+	if got := originBranch(t, origin, "feature/cerne"); got == "" || got == layout {
+		t.Errorf("feature/cerne did not advance past the layout commit (%s)", got)
+	}
+	if got := originBranch(t, origin, "main"); got != "" {
+		t.Errorf("origin main = %s, want no main", got)
+	}
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Git.Branch() != "feature/cerne" {
+		t.Errorf(".cernerc [git] = %+v", cfg.Git)
+	}
+}
+
+// TestBackendBranchMismatchRefusesWrite: a project whose cache clone is on
+// main, after git.backend_branch moved to another branch, refuses the write
+// with ErrBranchMismatch and leaves origin main where it was.
+// F-0557 crit. 9
+func TestBackendBranchMismatchRefusesWrite(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("needs git to read the origin")
+	}
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	origin, projDir := newOrigin(t), t.TempDir()
+	if out, err := execInit(t, "--name", "Moved", "--backend", origin, "--dir", projDir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	before := originBranch(t, origin, "main")
+	if out, err := execCerne(t, "settings", "set", "git.backend_branch", "feature/cerne", "--scope", "project", "--dir", projDir); err != nil {
+		t.Fatalf("settings set: %v\n%s", err, out)
+	}
+	_, err := execCerne(t, "feature", "new", "Should not land", "--context", "Why it exists.", "--origin", "agent", "--dir", projDir)
+	if !errors.Is(err, gitback.ErrBranchMismatch) {
+		t.Fatalf("write on a main clone with backend_branch feature/cerne: err = %v, want ErrBranchMismatch", err)
+	}
+	if got := originBranch(t, origin, "main"); got != before {
+		t.Errorf("origin main moved %s -> %s", before, got)
+	}
+	if got := originBranch(t, origin, "feature/cerne"); got != "" {
+		t.Errorf("origin feature/cerne = %s, want nothing published", got)
 	}
 }
