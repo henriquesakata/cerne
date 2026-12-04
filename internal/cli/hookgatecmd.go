@@ -538,7 +538,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	// session's ledger; a target the hook cannot read leaves it to the backend.
 	here := func(re *regexp.Regexp) bool {
 		dir, ok := runDir(ti.Command, in.CWD, re)
-		if !ok || dir == filepath.Clean(in.CWD) {
+		if !ok || dir == in.CWD || dir == filepath.Clean(in.CWD) {
 			return true
 		}
 		other, _, err := project.LoadConfig(dir)
