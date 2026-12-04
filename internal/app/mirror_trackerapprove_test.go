@@ -84,17 +84,18 @@ func TestSyncApprovesLinkedCandidate(t *testing.T) {
 }
 
 // TestSyncApproveImpedimentWarns: a card the approve check stops stays a
-// candidate; every sync warns with the card, the issue and the impediment.
+// candidate; every sync notes the card, the issue and the impediment, and the
+// note fails no sync: the card waits for a person (critic 6).
 // F-0567 crit. 6
 func TestSyncApproveImpedimentWarns(t *testing.T) {
 	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "Approved")
 	r := linkedCandidate(t, repoDir, pub, "F-0001", "Approved", true)
 	for range 2 {
 		rep := syncOrFail(t, repoDir, projDir)
-		if len(rep.Approved) != 0 || len(rep.Warnings) != 1 {
-			t.Fatalf("report approved %v, warnings %q; want none approved and one warning", rep.Approved, rep.Warnings)
+		if len(rep.Approved) != 0 || len(rep.Warnings) != 0 || len(rep.Notes) != 1 {
+			t.Fatalf("report approved %v, warnings %q, notes %q; want none approved and one note (waiting for a person is no failure)", rep.Approved, rep.Warnings, rep.Notes)
 		}
-		w := rep.Warnings[0]
+		w := rep.Notes[0]
 		for _, want := range []string{"F-0001", r.ID, ImpedimentUntagged} {
 			if !strings.Contains(w, want) {
 				t.Fatalf("warning %q lacks %q", w, want)
@@ -205,8 +206,8 @@ func TestSyncCreatesApprovedCardFromIssue(t *testing.T) {
 	if err != nil || !strings.Contains(string(spec), "Finance needs the monthly report in CSV.") || !strings.Contains(string(spec), r.ID) || strings.Contains(string(spec), r.URL) {
 		t.Fatalf("spec (err %v) lacks the issue's text and key, or holds its URL:\n%s", err, spec)
 	}
-	if len(rep.Warnings) != 1 || !strings.Contains(rep.Warnings[0], ImpedimentUntagged) {
-		t.Fatalf("warnings = %q, want the untagged impediment", rep.Warnings)
+	if len(rep.Warnings) != 0 || len(rep.Notes) != 1 || !strings.Contains(rep.Notes[0], ImpedimentUntagged) {
+		t.Fatalf("warnings %q, notes %q; want no warning and the untagged impediment noted", rep.Warnings, rep.Notes)
 	}
 	c.Facets, c.Components = []string{"code"}, []string{"mirror"}
 	if err := store.SaveFeature(repoDir, c); err != nil {
@@ -287,5 +288,47 @@ func TestNextStepTrackerGate(t *testing.T) {
 	}
 	if s, err := NextStep(repoDir, projDir, "F-0002"); err != nil || !strings.Contains(s.Step, "cerne feature approve F-0002") {
 		t.Fatalf("next F-0002 = %+v (%v), want the typed approve", s, err)
+	}
+}
+
+// TestSyncRevertedApprovalHolds: a person's revert of an approval sticks: the
+// sync does not approve the card again while its issue stays in an approval
+// status, and approves it after it sees the issue leave and come back
+// (critic 1).
+// F-0567 crit. 4
+func TestSyncRevertedApprovalHolds(t *testing.T) {
+	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "Approved")
+	r := linkedCandidate(t, repoDir, pub, "F-0001", "Approved", false)
+	syncOrFail(t, repoDir, projDir)
+	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionRevert, "", "rework the spec", nil); err != nil {
+		t.Fatalf("revert: %v", err)
+	}
+	if f := reload(t, repoDir, "F-0001"); f.State != domain.StateCandidate || !f.ApprovalHeld {
+		t.Fatalf("after revert F-0001 = %s held %v, want candidate held", f.State, f.ApprovalHeld)
+	}
+	rep := syncOrFail(t, repoDir, projDir)
+	if f := reload(t, repoDir, "F-0001"); f.State != domain.StateCandidate || len(rep.Approved) != 0 || len(rep.Notes) != 1 || !strings.Contains(rep.Notes[0], r.ID) {
+		t.Fatalf("issue still Approved: F-0001 = %s, approved %v, notes %q; want candidate and one note naming the issue", f.State, rep.Approved, rep.Notes)
+	}
+	pub.Issues[r.ID].Status = "Backlog"
+	syncOrFail(t, repoDir, projDir)
+	if f := reload(t, repoDir, "F-0001"); f.State != domain.StateCandidate || f.ApprovalHeld {
+		t.Fatalf("issue left: F-0001 = %s held %v, want candidate no longer held", f.State, f.ApprovalHeld)
+	}
+	pub.Issues[r.ID].Status = "Approved"
+	if rep := syncOrFail(t, repoDir, projDir); len(rep.Approved) != 1 || reload(t, repoDir, "F-0001").State != domain.StateApproved {
+		t.Fatalf("issue back in Approved: approved %v, want F-0001 approved again", rep.Approved)
+	}
+}
+
+// TestNextStepTrackerGateWithoutStatuses: under the tracker gate, a linked
+// card whose tracker names no approval status cannot be approved by the sync,
+// so the next step is the person's typed approve (critic 5).
+// F-0567 crit. 11
+func TestNextStepTrackerGateWithoutStatuses(t *testing.T) {
+	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "")
+	linkedCandidate(t, repoDir, pub, "F-0001", "Backlog", false)
+	if s, err := NextStep(repoDir, projDir, "F-0001"); err != nil || !strings.Contains(s.Step, "cerne feature approve F-0001") {
+		t.Fatalf("next = %+v (%v), want the typed approve", s, err)
 	}
 }

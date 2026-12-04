@@ -20,8 +20,9 @@ import (
 // candidate linked to an issue the sync just listed in one of its tracker's
 // approved_statuses (F-0567); status is each listed issue's status, by URL.
 // The checks are the approve's own: a card one of them stops stays a
-// candidate, with one warning naming the issue and the impediments, and the
-// next sync tries again.
+// candidate, with one note naming the issue and the impediments, and the
+// next sync tries again. A card whose approval a person reverted is held
+// until the sync sees its issue outside the approval statuses.
 func approveFromTracker(repoDir, projDir string, cfg project.MirrorConfig, status map[string]string, rep *MirrorSyncReport) error {
 	if projectGates(projDir).ApproveGate() != project.GateTracker {
 		return nil
@@ -35,11 +36,22 @@ func approveFromTracker(repoDir, projDir string, cfg project.MirrorConfig, statu
 			continue
 		}
 		st, listed := status[f.Mirror.URL]
-		if !listed || !approvalStatus(cfg, f.Mirror.Tracker, st) {
+		switch {
+		case !listed:
+			continue
+		case !approvalStatus(cfg, f.Mirror.Tracker, st):
+			if f.ApprovalHeld {
+				if err := releaseApprovalHold(repoDir, projDir, f.ID); err != nil {
+					rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s: %v", f.ID, err))
+				}
+			}
+			continue
+		case f.ApprovalHeld:
+			rep.Notes = append(rep.Notes, fmt.Sprintf("cerne: mirror sync: %s not approved from %s %s (%s): a person reverted its approval; move the issue out of the approval statuses and back to approve it again", f.ID, f.Mirror.Tracker, f.Mirror.ID, st))
 			continue
 		}
 		if why := trackerApproveBlocked(repoDir, projDir, f.ID); why != "" {
-			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s not approved from %s %s (%s): %s", f.ID, f.Mirror.Tracker, f.Mirror.ID, st, why))
+			rep.Notes = append(rep.Notes, fmt.Sprintf("cerne: mirror sync: %s not approved from %s %s (%s): %s", f.ID, f.Mirror.Tracker, f.Mirror.ID, st, why))
 			continue
 		}
 		op := telemetry.StartOp("backend")
@@ -54,6 +66,23 @@ func approveFromTracker(repoDir, projDir string, cfg project.MirrorConfig, statu
 		rep.Approved = append(rep.Approved, f.ID)
 	}
 	return nil
+}
+
+// releaseApprovalHold clears the hold of id, whose issue the sync saw outside
+// the approval statuses: the next move into one approves it again.
+func releaseApprovalHold(repoDir, projDir, id string) error {
+	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil || !f.ApprovalHeld {
+			return "", err
+		}
+		f.ApprovalHeld = false
+		return "cerne: mirror sync releases the approval hold of " + id, store.SaveFeature(repoDir, f)
+	})
+	if errors.Is(err, gitback.ErrNothingToCommit) {
+		return nil
+	}
+	return err
 }
 
 // approvalStatus reports whether st is one of the approved_statuses of the

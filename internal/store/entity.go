@@ -75,6 +75,10 @@ type Feature struct {
 	// ApprovedStatus (F-0567) is, on a card approved_via "tracker", the
 	// status its linked issue held when the sync recorded the approval.
 	ApprovedStatus string `json:"approved_status,omitempty"`
+	// ApprovalHeld (F-0567) marks a card linked to a tracker issue whose
+	// approval a person reverted: the mirror sync does not approve it again
+	// until it sees the issue outside every approval status.
+	ApprovalHeld bool `json:"approval_held,omitempty"`
 	// AcceptMode (F-0518) is the owner's mark for the risk gate: "human" holds
 	// the card for a person, "auto" waives its sensitive-area condition; empty
 	// lets the gate decide.

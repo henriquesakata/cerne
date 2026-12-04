@@ -367,7 +367,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			f.Reason = reason
 		case domain.ActionApprove:
 			// F-0515: a person's re-approval clears an agent's earlier mark.
-			f.ApprovedVia, f.ApprovedStatus = autoVia(gates.ApproveGate(), agentAct(src)), ""
+			f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = autoVia(gates.ApproveGate(), agentAct(src)), "", false
 			if ta != nil { // F-0567: the person's move on the tracker
 				f.ApprovedVia, f.ApprovedStatus = project.GateTracker, ta.Status
 			}
@@ -383,7 +383,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			}
 			f.HeldRisk = nil // F-0521: the next complete measures again
 			if oldState == domain.StateApproved {
-				f.ApprovedVia, f.ApprovedStatus = "", ""
+				// F-0567: a linked card's undone approval holds until the
+				// sync sees its issue leave the approval statuses.
+				f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = "", "", f.Mirror != nil
 			}
 		}
 		// Delivery links (F-0179): captured in the same write as the complete,
