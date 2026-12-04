@@ -232,3 +232,32 @@ func TestParityCursorDocumentAuthor(t *testing.T) {
 		}
 	}
 }
+
+// F-0569 crit. 6: every row states the real Droid state, the degraded ones
+// carry their reason, the guide condition exists and the doc has the column.
+// Every agent of AgentProviders gets a cell, so the next one cannot be missed.
+func TestParityDroidColumn(t *testing.T) {
+	deg := 0
+	for _, r := range ParityRows() {
+		for _, p := range append([]Provider{ProviderClaude}, AgentProviders()...) {
+			if r.For(p) == "" {
+				t.Errorf("row %q has no %s cell", r.Capability, p)
+			}
+		}
+		if d, reason := r.Degraded(ProviderDroid); d {
+			deg++
+			if reason == "" {
+				t.Errorf("row %q: degraded without a reason", r.Capability)
+			}
+		}
+	}
+	if deg == 0 {
+		t.Error("expected degraded Droid rows (subagents, wake)")
+	}
+	if GuideCondition(ProviderDroid) == "" {
+		t.Error("no guide condition for droid")
+	}
+	if !strings.Contains(ParityMatrix(), "| Droid (Factory) |") {
+		t.Error("matrix lacks the Droid column")
+	}
+}

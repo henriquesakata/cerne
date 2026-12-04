@@ -7,7 +7,7 @@ import "strings"
 // docs/provider-parity.md is GENERATED from this table (golden-tested), so
 // the published matrix can never drift from what `cerne hook install`
 // actually does. Research provenance: R-0035 (Codex), R-0036 (Gemini),
-// R-0037 (Cursor).
+// R-0037 (Cursor), R-0184 (Droid).
 
 // ParityRow is one capability line: what each provider install delivers.
 // Exported for the harness inventory (F-0251), which renders the same table —
@@ -19,6 +19,7 @@ type ParityRow struct {
 	Codex      string
 	Gemini     string
 	Copilot    string
+	Droid      string
 }
 
 // For returns the row's value for one provider ("" for unknown).
@@ -34,6 +35,8 @@ func (r ParityRow) For(p Provider) string {
 		return r.Gemini
 	case ProviderCopilot:
 		return r.Copilot
+	case ProviderDroid:
+		return r.Droid
 	}
 	return ""
 }
@@ -64,6 +67,8 @@ func GuideCondition(p Provider) string {
 		return "Gemini CLI discovers it at session start only while the skill is enabled (check /skills list, /skills enable cerne-authoring) and asks your consent when the agent activates it"
 	case ProviderCopilot:
 		return "Copilot documents project skills under .github/skills as available to its CLI, VS Code agent mode and cloud agent; the skill is invoked by the agent when its description matches"
+	case ProviderDroid:
+		return "Droid documents .agents/skills as a compatibility path for project skills and reads AGENTS.md from the working folder up to the git root; check /skills if the skill does not appear"
 	}
 	return ""
 }
@@ -95,6 +100,7 @@ var parityTable = []ParityRow{
 		Codex:      "native AGENTS.md chain — no asset needed",
 		Gemini:     "GEMINI.md/context.fileName — plus SessionStart hook",
 		Copilot:    ".github/instructions/cerne.instructions.md (applyTo **) — own file, copilot-instructions.md untouched",
+		Droid:      "native AGENTS.md/CLAUDE.md chain — no asset needed",
 	},
 	{
 		Capability: "Live board at session start",
@@ -103,6 +109,7 @@ var parityTable = []ParityRow{
 		Codex:      "SessionStart hook → additionalContext",
 		Gemini:     "SessionStart hook → additionalContext",
 		Copilot:    "SessionStart hook → top-level additionalContext (.github/hooks/cerne.json)",
+		Droid:      "SessionStart hook → additionalContext (.factory/settings.json)",
 	},
 	{
 		Capability: "Work gate (deny unregistered edits)",
@@ -111,6 +118,7 @@ var parityTable = []ParityRow{
 		Codex:      "PreToolUse deny, matcher Edit|Write",
 		Gemini:     "BeforeTool deny, matcher write_file|replace",
 		Copilot:    "PreToolUse deny, matcher Edit|Write → top-level permissionDecision (cloud agent reads bash only and treats ask as deny; the gate only denies)",
+		Droid:      "PreToolUse deny, matcher Edit|Create|ApplyPatch, Claude's envelope; an ApplyPatch names its files in the patch text",
 	},
 	{
 		Capability: "Session→work binding",
@@ -119,6 +127,7 @@ var parityTable = []ParityRow{
 		Codex:      "PostToolUse, matcher Bash",
 		Gemini:     "AfterTool, matcher run_shell_command (--format gemini)",
 		Copilot:    "PostToolUse, matcher Bash (tool_result, --format copilot)",
+		Droid:      "PostToolUse, matcher Execute (--format droid)",
 	},
 	{
 		// F-0426: the guidance rides the command's stdout, no hook needed.
@@ -128,6 +137,7 @@ var parityTable = []ParityRow{
 		Codex:      EveryHarness,
 		Gemini:     EveryHarness,
 		Copilot:    EveryHarness,
+		Droid:      EveryHarness,
 	},
 	{
 		Capability: "Provenance reminder",
@@ -136,6 +146,7 @@ var parityTable = []ParityRow{
 		Codex:      "PostToolUse, matcher Bash",
 		Gemini:     degraded + ": AfterTool context envelope pending live validation",
 		Copilot:    "PostToolUse/Bash → top-level additionalContext",
+		Droid:      "PostToolUse, matcher Execute",
 	},
 	{
 		Capability: "Stop closeout",
@@ -144,6 +155,7 @@ var parityTable = []ParityRow{
 		Codex:      "Stop hook",
 		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
 		Copilot:    degraded + ": the Stop block decision was never exercised live (only the payload was captured) — treat the closeout reminder as unverified",
+		Droid:      "Stop hook (documented envelope, not validated live)",
 	},
 	{
 		Capability: "Handoff code through compaction",
@@ -152,6 +164,7 @@ var parityTable = []ParityRow{
 		Codex:      degraded + ": PreCompact not wired yet",
 		Gemini:     degraded + ": no compaction hook",
 		Copilot:    degraded + ": preCompact is notification-only",
+		Droid:      degraded + ": PreCompact output not validated live — not wired",
 	},
 	{
 		Capability: "Notes matching the prompt (B-0020)",
@@ -160,6 +173,7 @@ var parityTable = []ParityRow{
 		Codex:      "UserPromptSubmit hook (prompt-notes) → additionalContext (F-0491)",
 		Gemini:     degraded + ": prompt-submit event not verified here — not wired",
 		Copilot:    degraded + ": prompt-submit event not verified here — not wired",
+		Droid:      "UserPromptSubmit hook (prompt-notes) → additionalContext",
 	},
 	{
 		// F-0457: the documented context channel decides before vs after the tool.
@@ -169,6 +183,7 @@ var parityTable = []ParityRow{
 		Codex:      "before the tool: PreToolUse, matcher Bash; edits through the work gate",
 		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",
 		Copilot:    "after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext",
+		Droid:      "after the tool: PostToolUse, matcher Execute|Edit|Create|ApplyPatch → additionalContext (a PreToolUse context never reaches Droid's model)",
 	},
 	{
 		// B-0054: every contact point the harness documents context on, past
@@ -180,6 +195,7 @@ var parityTable = []ParityRow{
 		Codex:      "UserPromptSubmit (prompt-notes) and, before the tool, PreToolUse, matchers Bash (tool-notes) and Edit|Write (work gate) → additionalContext",
 		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",
 		Copilot:    "after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext",
+		Droid:      "UserPromptSubmit (prompt-notes) and, after the tool, PostToolUse, matcher Execute|Edit|Create|ApplyPatch (tool-notes) → additionalContext",
 	},
 	{
 		// F-0491: a session waiting for its user passes no contact point.
@@ -189,6 +205,7 @@ var parityTable = []ParityRow{
 		Codex:      degraded + ": only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point",
 		Gemini:     degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
 		Copilot:    degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
+		Droid:      degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
 	},
 	{
 		Capability: "CERNE_ACTOR=agent (human gates)",
@@ -197,6 +214,7 @@ var parityTable = []ParityRow{
 		Codex:      "shell_environment_policy.set in .codex/config.toml, or CODEX_THREAD_ID (non-empty) on Codex's tool shells — no install (B-0051)",
 		Gemini:     ".gemini/.env",
 		Copilot:    "env block on each hook + COPILOT_CLI=1 on the bash tool shell — verified on Copilot CLI 1.0.112 only; VS Code agent mode and the cloud agent unverified — no install",
+		Droid:      "SessionStart hook writes export CERNE_ACTOR=agent to CLAUDE_ENV_FILE (session-context --format droid), which Droid sources before each Execute",
 	},
 	{
 		Capability: "Document author (CERNE_PROVIDER, F-0375)",
@@ -205,6 +223,7 @@ var parityTable = []ParityRow{
 		Codex:      "CERNE_PROVIDER=openai in shell_environment_policy.set; no model exposed",
 		Gemini:     "CERNE_PROVIDER=google in .gemini/.env; no model exposed",
 		Copilot:    degraded + ": CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — no model exposed",
+		Droid:      degraded + ": Droid exposes neither the model nor its vendor (Factory Router, own keys) — no declaration",
 	},
 	{
 		Capability: "Subagents with live board",
@@ -213,6 +232,7 @@ var parityTable = []ParityRow{
 		Codex:      degraded + ": SubagentStart envelope pending live validation",
 		Gemini:     degraded + ": subagents are a preview feature",
 		Copilot:    degraded + ": no subagent hook wired",
+		Droid:      degraded + ": no SubagentStart hook",
 	},
 	{
 		Capability: "Authoring guide",
@@ -221,6 +241,7 @@ var parityTable = []ParityRow{
 		Codex:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — " + GuideCondition(ProviderCodex),
 		Gemini:     "delivered to .gemini/skills/cerne-authoring/ + one-line pointer in GEMINI.md — " + GuideCondition(ProviderGemini),
 		Copilot:    "delivered to .github/skills/cerne-authoring/ + .github/instructions/cerne.instructions.md — " + GuideCondition(ProviderCopilot),
+		Droid:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md, the copy Codex reads too — " + GuideCondition(ProviderDroid),
 	},
 	{
 		Capability: "Double execution with the .claude hooks",
@@ -229,6 +250,7 @@ var parityTable = []ParityRow{
 		Codex:      NotApplicable,
 		Gemini:     NotApplicable,
 		Copilot:    degraded + ": Copilot CLI also runs the cerne hooks of .claude/settings.json (probed) — it ignores their Claude-format output, so only side effects repeat (binding, sign of life)",
+		Droid:      "none documented: Droid reads its hooks from .factory/ (R-0184)",
 	},
 	{
 		Capability: "Trust prerequisite",
@@ -237,6 +259,7 @@ var parityTable = []ParityRow{
 		Codex:      "projects.<path>.trust_level + per-hook trust review",
 		Gemini:     "trusted folders",
 		Copilot:    "trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none",
+		Droid:      "trusted folder in the TUI; droid exec runs the hooks without asking",
 	},
 	{
 		Capability: "Agent sandbox: cache and local backend writable (F-0474, F-0512)",
@@ -245,6 +268,7 @@ var parityTable = []ParityRow{
 		Codex:      ".codex/config.toml profile cerne extending :workspace, with ~/ paths, written only by an explicit hook install (never by a renewal); a machine-specific folder prints the snippet for ~/.codex/config.toml",
 		Gemini:     NotApplicable,
 		Copilot:    NotApplicable,
+		Droid:      NotApplicable,
 	},
 	{
 		Capability: "Network for pull and push (--network, F-0484, F-0512)",
@@ -253,6 +277,7 @@ var parityTable = []ParityRow{
 		Codex:      "--network sets enabled = true under [permissions.cerne.network]: the whole network, Codex has no domain list",
 		Gemini:     NotApplicable,
 		Copilot:    NotApplicable,
+		Droid:      NotApplicable,
 	},
 	{
 		Capability: "Read-only MCP server (cerne mcp)",
@@ -261,6 +286,7 @@ var parityTable = []ParityRow{
 		Codex:      NotApplicable,
 		Gemini:     NotApplicable,
 		Copilot:    "root .mcp.json mcpServers.cerne with the explicit tools list; the cloud agent needs the block pasted in the repository settings",
+		Droid:      ".factory/mcp.json mcpServers.cerne (cerne mcp, run directly)",
 	},
 }
 
@@ -277,13 +303,13 @@ What ` + "`cerne hook install`" + ` (and, for the authoring guide, ` + "`cerne s
 **degraded** are limitations of the provider's extension surface (or await
 live validation) and are reported as ` + "`skipped`" + ` lines, with the manual
 step, in the install output. Research provenance: R-0035 (Codex), R-0036
-(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks); the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), in the cerne backend.
+(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks), R-0184 and R-0186 (Droid hooks and MCP); the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), R-0185 (Droid), in the cerne backend.
 
-| Capability | Claude Code | Cursor | Codex CLI | Gemini CLI | GitHub Copilot |
-|---|---|---|---|---|---|
+| Capability | Claude Code | Cursor | Codex CLI | Gemini CLI | GitHub Copilot | Droid (Factory) |
+|---|---|---|---|---|---|---|
 `)
 	for _, r := range parityTable {
-		b.WriteString("| " + r.Capability + " | " + r.Claude + " | " + r.Cursor + " | " + r.Codex + " | " + r.Gemini + " | " + r.Copilot + " |\n")
+		b.WriteString("| " + r.Capability + " | " + r.Claude + " | " + r.Cursor + " | " + r.Codex + " | " + r.Gemini + " | " + r.Copilot + " | " + r.Droid + " |\n")
 	}
 	b.WriteString(`
 "Delivered" means the file is in place; cerne cannot verify that the agent loads it,
@@ -292,7 +318,7 @@ folder is absent gets a ` + "`not detected`" + ` line from ` + "`cerne skill ins
 step to run first.
 
 Install: ` + "`cerne hook install`" + ` (claude + auto-detected providers by
-config dir) or ` + "`cerne hook install --provider cursor,codex,gemini,copilot`" + `.
+config dir) or ` + "`cerne hook install --provider cursor,codex,gemini,copilot,droid`" + `.
 `)
 	return b.String()
 }
