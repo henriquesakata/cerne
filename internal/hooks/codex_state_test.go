@@ -299,3 +299,70 @@ func TestInstallCodexSandboxNamesTheFoldersItOpens(t *testing.T) {
 	}
 	t.Fatal("no sandbox result")
 }
+
+// F-0563 crit. 8 (critic #2): a folder the cerne profile already grants with
+// another mode is named for a manual edit; the install never writes a second
+// key for it (invalid TOML) nor changes the user's mode.
+func TestInstallCodexSandboxNamesAFolderGrantedRead(t *testing.T) {
+	proj, _ := codexProject(t, "git@example.com:o/r.git")
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(proj, ".codex", "config.toml")
+	raw, _ := os.ReadFile(path)
+	body := strings.Replace(string(raw), "\"~/.cache/cerne/demo\" = \"write\"", "\"~/.cache/cerne/demo\" = \"read\"", 1)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := InstallNetwork(proj, false, ProviderCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != body {
+		t.Errorf("file changed:\n%s", got)
+	}
+	for _, r := range rs {
+		if r.Asset == codexSandboxAsset && (r.Status != StatusSkipped || !strings.Contains(r.Note, `~/.cache/cerne/demo is "read"`)) {
+			t.Errorf("result = %+v, want skipped naming the folder and its mode", r)
+		}
+	}
+}
+
+// Critic #3: merging into an existing file keeps its mode and follows a
+// symlinked config.toml, as the network append did before.
+func TestInstallCodexSandboxMergeKeepsModeAndSymlink(t *testing.T) {
+	proj, home := codexProject(t, "git@example.com:o/r.git")
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(proj, ".codex", "config.toml")
+	real := filepath.Join(t.TempDir(), "dotfiles-config.toml")
+	raw, _ := os.ReadFile(path)
+	if err := os.WriteFile(real, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, path); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(home, "other.git")
+	bareRepo(t, other)
+	if err := os.WriteFile(filepath.Join(proj, ".cernerc"), []byte("project_id = \"demo\"\nbackend = \""+other+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(path); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("symlink replaced by a regular file (%v)", err)
+	}
+	got, _ := os.ReadFile(real)
+	if !strings.Contains(string(got), `"~/other.git" = "write"`) {
+		t.Errorf("folder not added through the symlink:\n%s", got)
+	}
+	if fi, _ := os.Stat(real); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 0600 kept", fi.Mode().Perm())
+	}
+}

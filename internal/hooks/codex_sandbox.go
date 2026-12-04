@@ -185,12 +185,18 @@ const codexFilesystemHeader = "[permissions.cerne.filesystem]\n"
 // and the network table when asked (F-0484). The result is validated before
 // writing; a profile without the table header is left for a manual edit.
 func updateCodexBlock(path, body string, portable []string, network bool) Result {
-	have, _ := codexProfile(body)
-	var missing []string
+	modes, _ := codexFilesystem(body)
+	var missing, other []string
 	for _, p := range portable {
-		if !slices.Contains(have, p) {
+		switch m, ok := modes[p]; {
+		case !ok:
 			missing = append(missing, p)
+		case m != "write":
+			other = append(other, fmt.Sprintf("%s is %q", p, m))
 		}
+	}
+	if len(other) > 0 { // the user's mode: named, never rewritten
+		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "in the cerne profile " + strings.Join(other, ", ") + " — set it to \"write\" for cerne to work in the sandbox"}
 	}
 	out := body
 	var said []string
@@ -206,7 +212,7 @@ func updateCodexBlock(path, body string, portable []string, network bool) Result
 			i = j + 1
 		}
 		if i < 0 {
-			return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "the cerne profile has no " + strings.TrimSpace(codexFilesystemHeader) + " table to add to — add these folders to it with = \"write\": " + strings.Join(missing, ", ")}
+			return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "found no line " + strings.TrimSpace(codexFilesystemHeader) + " to add under — add these folders to the cerne profile with = \"write\": " + strings.Join(missing, ", ")}
 		}
 		i += len(codexFilesystemHeader)
 		out = out[:i] + add.String() + out[i:]

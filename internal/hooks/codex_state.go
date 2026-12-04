@@ -83,6 +83,20 @@ func codexProfileFolders(path string) ([]string, string) {
 
 // codexProfile is codexProfileFolders on the file's content.
 func codexProfile(raw string) ([]string, string) {
+	fs, st := codexFilesystem(raw)
+	var folders []string
+	for f, mode := range fs {
+		if mode == "write" {
+			folders = append(folders, f)
+		}
+	}
+	return folders, st
+}
+
+// codexFilesystem returns the cerne profile's filesystem table, folder to
+// mode: FileMissing when the profile is absent, FileDivergent when raw is not
+// TOML, FileOK otherwise.
+func codexFilesystem(raw string) (map[string]any, string) {
 	var c struct {
 		Permissions map[string]struct {
 			Filesystem map[string]any `toml:"filesystem"`
@@ -95,11 +109,5 @@ func codexProfile(raw string) ([]string, string) {
 	if !ok {
 		return nil, FileMissing
 	}
-	var folders []string
-	for f, mode := range p.Filesystem {
-		if mode == "write" {
-			folders = append(folders, f)
-		}
-	}
-	return folders, FileOK
+	return p.Filesystem, FileOK
 }
