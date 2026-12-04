@@ -221,6 +221,32 @@ func TestStampIgnoresQuotedExamples(t *testing.T) {
 	}
 }
 
+// F-0561 crit. 1, 2, 3: a four-backtick fence holding a three-backtick line, a
+// quoted "## Custo" and a quoted anchor stays open until its four-backtick
+// closer, and a tilde fence is closed neither by backticks nor by a tilde line
+// with text after it. The anchor is read from the real section only, and the
+// stamp replaces that section alone, keeping every line of prose around it.
+func TestStampKeepsProseAroundNestedFence(t *testing.T) {
+	quoted := `<!-- cerne:cost v1 {"id":"F-0001","counters":{"input":1,"cache_creation":0,"cache_read":0,"output":0},"messages":999} -->`
+	real := `<!-- cerne:cost v1 {"id":"F-0001","counters":{"input":7,"cache_creation":0,"cache_read":0,"output":0},"messages":2} -->`
+	before := "---\ncerne_id: F-0001\n---\n\n# R\n\n" +
+		"````md\n```\n## Custo\n\n" + quoted + "\n```\n````\n\nprosa entre a citação e o custo\n\n" +
+		"~~~\n```\n## Custo\n~~~ não fecha\n## Custo\n~~~\n\nmais prosa\n\n"
+	after := "\n## Notas\n\nprosa final\n"
+	doc := before + "## Custo\n\nbloco antigo\n\n" + real + "\n" + after
+
+	if own, _, ok := AnchorCounters(doc); !ok || own != cc(7, 0, 0, 0) {
+		t.Fatalf("AnchorCounters = %+v (%v), want the real anchor", own, ok)
+	}
+	got := mustStamp(t, doc, stampReport("F-0001", cc(600, 0, 0, 0), 3))
+	if !strings.HasPrefix(got, before) || !strings.HasSuffix(got, after) {
+		t.Fatalf("the stamp touched the text around the real section:\n%s", got)
+	}
+	if strings.Contains(got, "bloco antigo") || !strings.Contains(got, "| input | 600 |") {
+		t.Fatalf("the real section was not replaced:\n%s", got)
+	}
+}
+
 // TestComputeHonoursAnchorAfterPrune (C4): once a feature is stamped, its
 // transcripts pruned and its snapshot dropped, its own report and the project
 // view read its numbers from the anchor, saying so; while the live read holds
