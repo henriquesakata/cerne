@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -20,25 +21,17 @@ var (
 )
 
 // sectionSpan locates the first "## " section of result whose heading matches
-// heading, ignoring fenced code blocks (a quoted example must not hijack the
-// stamp): [start, end) byte offsets, end at the next "## " heading outside a
-// fence or the end of the text.
+// heading, ignoring fenced code blocks by the CommonMark rule of doccheck.Fence
+// (a quoted example must not hijack the stamp): [start, end) byte offsets, end
+// at the next "## " heading outside a fence or the end of the text.
 func sectionSpan(result string, heading *regexp.Regexp) (start, end int, ok bool) {
 	start, end = -1, len(result)
-	var fchar byte // the open fence's character, 0 outside a fence
-	fn, off := 0, 0
+	var fence doccheck.Fence
+	off := 0
 	for _, line := range strings.SplitAfter(result, "\n") {
 		text := strings.TrimRight(line, "\r\n")
-		ch, n, rest := fenceRun(text)
 		switch {
-		case fchar != 0:
-			// CommonMark: closed only by the same character, at least as long,
-			// with nothing but spaces after it.
-			if ch == fchar && n >= fn && strings.TrimSpace(rest) == "" {
-				fchar = 0
-			}
-		case n >= 3 && !(ch == '`' && strings.Contains(rest, "`")):
-			fchar, fn = ch, n
+		case fence.Line(text):
 		case start < 0:
 			if heading.MatchString(text) {
 				start = off
@@ -49,21 +42,6 @@ func sectionSpan(result string, heading *regexp.Regexp) (start, end int, ok bool
 		off += len(line)
 	}
 	return start, end, start >= 0
-}
-
-// fenceRun reads the run of backticks or tildes that starts a line (up to three
-// spaces of indent): its character, length and the text after it. Length 0 when
-// the line starts no such run.
-func fenceRun(line string) (ch byte, n int, rest string) {
-	t := strings.TrimLeft(line, " ")
-	if len(line)-len(t) > 3 || t == "" || (t[0] != '`' && t[0] != '~') {
-		return 0, 0, ""
-	}
-	ch = t[0]
-	for n < len(t) && t[n] == ch {
-		n++
-	}
-	return ch, n, t[n:]
 }
 
 // commitLabel is the first 9 characters of the commit URL's last segment.

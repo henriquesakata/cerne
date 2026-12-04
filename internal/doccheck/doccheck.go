@@ -106,18 +106,9 @@ func isStubLine(trimmed string) bool {
 // counts as present (right-sizing): only the heading is checked, not its body.
 func MissingSections(data []byte, kind doclang.Kind, l doclang.Lang) []string {
 	present := map[string]bool{}
-	var fence string // the opening run of the fenced block we are inside, if any
+	var fence Fence
 	for _, line := range strings.Split(string(data), "\n") {
-		if run := fenceRun(line); run != "" {
-			switch {
-			case fence == "":
-				fence = run
-			case run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(line) == run:
-				fence = ""
-			}
-			continue
-		}
-		if fence != "" {
+		if fence.Line(line) {
 			continue // a "## " inside a code block is not a heading (CommonMark)
 		}
 		if h, ok := strings.CutPrefix(strings.TrimSpace(line), "## "); ok {
@@ -127,21 +118,48 @@ func MissingSections(data []byte, kind doclang.Kind, l doclang.Lang) []string {
 	return doclang.Missing(kind, present, l)
 }
 
-// fenceRun returns the run of 3+ backticks or tildes that opens or closes a
-// fenced code block on line (up to 3 spaces of indent), or "".
-func fenceRun(line string) string {
-	t := strings.TrimLeft(line, " ")
-	if len(line)-len(t) > 3 || len(t) < 3 || (t[0] != '`' && t[0] != '~') {
-		return ""
+// Fence follows the fenced code blocks of a markdown text line by line, by the
+// CommonMark rule (F-0355, F-0561): a run of three or more backticks or tildes,
+// indented at most three spaces, opens a block, unless it is a backtick run
+// whose info string holds a backtick; only a run of the same character, at
+// least as long, with nothing but spaces after it, closes the block. The one
+// rule every "## " section scan shares, so a quoted nested block never ends
+// early and lets a quoted heading pass for a real one.
+type Fence struct {
+	ch byte // the open block's character, 0 outside a block
+	n  int  // the open block's run length
+}
+
+// Line feeds the next line of the text and reports whether it belongs to a
+// fenced block: its opening line, a line inside it or its closing line.
+func (f *Fence) Line(line string) bool {
+	ch, n, rest := fenceRun(line)
+	if f.ch != 0 {
+		if ch == f.ch && n >= f.n && strings.TrimSpace(rest) == "" {
+			f.ch = 0
+		}
+		return true
 	}
-	n := 0
-	for n < len(t) && t[n] == t[0] {
+	if n >= 3 && !(ch == '`' && strings.Contains(rest, "`")) {
+		f.ch, f.n = ch, n
+		return true
+	}
+	return false
+}
+
+// fenceRun reads the run of backticks or tildes that starts line (up to three
+// spaces of indent): its character, length and the text after it. Length 0
+// when the line starts no such run.
+func fenceRun(line string) (ch byte, n int, rest string) {
+	t := strings.TrimLeft(line, " ")
+	if len(line)-len(t) > 3 || t == "" || (t[0] != '`' && t[0] != '~') {
+		return 0, 0, ""
+	}
+	ch = t[0]
+	for n < len(t) && t[n] == ch {
 		n++
 	}
-	if n < 3 {
-		return ""
-	}
-	return t[:n]
+	return ch, n, t[n:]
 }
 
 // StripHTMLComments drops HTML comments (template scaffold, never record). A
@@ -155,7 +173,7 @@ func StripHTMLComments(b []byte) []byte { return stripComments(b, false) }
 // newlines behind, so line numbers still match the body (B-0078).
 func stripComments(b []byte, keepNewlines bool) []byte {
 	out := make([]byte, 0, len(b))
-	fence := "" // the opening run of the fenced block we are inside, if any
+	var fence Fence
 	for i := 0; i < len(b); {
 		if i == 0 || b[i-1] == '\n' {
 			end := len(b)
@@ -163,13 +181,7 @@ func stripComments(b []byte, keepNewlines bool) []byte {
 				end = i + k + 1
 			}
 			line := string(b[i:end])
-			if run := fenceRun(line); fence != "" || run != "" {
-				switch {
-				case fence == "":
-					fence = run
-				case run != "" && run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(line) == run:
-					fence = ""
-				}
+			if fence.Line(line) {
 				out = append(out, line...)
 				i = end
 				continue

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 )
 
@@ -85,22 +86,18 @@ func AnchorCounters(result string) (own, unattributed Counters, ok bool) {
 }
 
 // custoSection locates the real "## Custo" section of result, ignoring fenced
-// code blocks (a quoted example must not hijack the stamp, C7): the first such
+// code blocks by the CommonMark rule (a quoted example, nested blocks included,
+// must not hijack the stamp, C7, F-0561): the first such
 // heading outside a fence, up to the next "## " heading outside one or the end,
 // as [start, end) byte offsets, plus the last anchor line inside it.
 func custoSection(result string) (start, end int, anchorJSON string, ok bool) {
 	start, end = -1, len(result)
-	fence, off := "", 0
+	var fence doccheck.Fence
+	off := 0
 	for _, line := range strings.SplitAfter(result, "\n") {
 		text := strings.TrimRight(line, "\r\n")
-		trimmed := strings.TrimLeft(text, " ")
 		switch {
-		case fence != "":
-			if strings.HasPrefix(trimmed, fence) {
-				fence = ""
-			}
-		case strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~"):
-			fence = trimmed[:3]
+		case fence.Line(text):
 		case start < 0:
 			if custoHeadingRe.MatchString(text) {
 				start = off
