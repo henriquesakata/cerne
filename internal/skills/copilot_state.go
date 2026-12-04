@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
 )
@@ -18,8 +19,13 @@ func copilotRel() (skillDir, instructions string) {
 // CopilotSkillState compares the authoring skill under .github/skills with the
 // embed: SKILL.md and every reference (hooks.FileOK / FileDivergent /
 // FileMissing).
-func CopilotSkillState(projDir string) string {
-	rel, _ := copilotRel()
+func CopilotSkillState(projDir string) string { return GuideState(projDir, hooks.ProviderCopilot) }
+
+// GuideState compares the authoring skill in agent p's skills folder with the
+// embed: SKILL.md and every reference (hooks.FileOK / FileDivergent /
+// FileMissing).
+func GuideState(projDir string, p hooks.Provider) string {
+	rel := targets[p].skillsDir + "/" + guideName
 	s := authoringSkill()
 	base := filepath.Join(projDir, filepath.FromSlash(rel))
 	if _, err := os.Stat(filepath.Join(base, "SKILL.md")); errors.Is(err, fs.ErrNotExist) {
@@ -34,6 +40,28 @@ func CopilotSkillState(projDir string) string {
 		}
 	}
 	return hooks.FileOK
+}
+
+// PointerState reads agent p's pointer doc (AGENTS.md, GEMINI.md): no file or
+// no cerne block is missing, a block that does not name the guide's path is
+// divergent. An unreadable file fails open (ok).
+func PointerState(projDir string, p hooks.Provider) string {
+	t := targets[p]
+	raw, err := os.ReadFile(filepath.Join(projDir, t.pointer))
+	if errors.Is(err, fs.ErrNotExist) {
+		return hooks.FileMissing
+	}
+	if err != nil {
+		return hooks.FileOK
+	}
+	start, end, found, ok := scanBlock(raw)
+	switch {
+	case ok && !found:
+		return hooks.FileMissing
+	case ok && strings.Contains(string(raw[start:end]), "`"+t.skillsDir+"/"+guideName+"/SKILL.md`"):
+		return hooks.FileOK
+	}
+	return hooks.FileDivergent
 }
 
 // CopilotInstructionsState compares .github/instructions/cerne.instructions.md

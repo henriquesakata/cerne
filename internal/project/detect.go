@@ -38,6 +38,17 @@ var DetectSubscriptionCLI = func() string {
 	return ""
 }
 
+// AgentOnPath reports whether an agent CLI that is no subscription CLI of the
+// AI layer (droid, F-0569) is on PATH; false under CERNE_NO_CLI_DETECT. Tests
+// replace it.
+var AgentOnPath = func(bin string) bool {
+	if os.Getenv("CERNE_NO_CLI_DETECT") != "" {
+		return false
+	}
+	_, err := lookPath(bin)
+	return err == nil
+}
+
 func foundCLIs(look func(string) (string, error)) []string {
 	if os.Getenv("CERNE_NO_CLI_DETECT") != "" {
 		return nil

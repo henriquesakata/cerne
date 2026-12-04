@@ -71,7 +71,7 @@ func sessionOut(t *testing.T, dir, format string) string {
 // B-0017: a worktree with its own .cernerc and no .docs/ gets the projection
 // materialized by SessionStart from the local clone, in every format.
 func TestSessionContextMaterializesMissingDocs(t *testing.T) {
-	for _, format := range []string{"claude", "codex", "cursor", "gemini", "copilot"} {
+	for _, format := range []string{"claude", "codex", "cursor", "gemini", "copilot", "droid"} {
 		t.Run(format, func(t *testing.T) {
 			_, wt := worktreeWithCerncerc(t)
 			out := sessionOut(t, wt, format)

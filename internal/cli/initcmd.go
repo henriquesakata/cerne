@@ -422,7 +422,7 @@ func isExit(err error, code int) bool {
 }
 
 // agentCLIs maps a provider to the executable that signals the person uses it.
-var agentCLIs = map[string]string{"cursor": "cursor-agent", "codex": "codex", "gemini": "gemini", "copilot": "copilot"}
+var agentCLIs = map[string]string{"cursor": "cursor-agent", "codex": "codex", "gemini": "gemini", "copilot": "copilot", "droid": "droid"}
 
 // detectedUnconnected returns the providers in missing whose CLI is on PATH,
 // and the comma-joined list for --provider.
@@ -432,7 +432,8 @@ func detectedUnconnected(missing []string) (names []string, flags string) {
 		onPath[c] = true
 	}
 	for _, m := range missing {
-		if onPath[agentCLIs[m]] {
+		// Droid is an agent, not a subscription CLI of the AI layer (F-0569).
+		if bin := agentCLIs[m]; onPath[bin] || bin == "droid" && project.AgentOnPath(bin) {
 			names = append(names, m)
 		}
 	}

@@ -39,13 +39,15 @@ func consumersFor(it Item, copilot bool) []string {
 	case "context":
 		// AGENTS.md: Codex reads it natively (R-0035), Cursor supports it at
 		// the root (R-0037); Gemini only via context.fileName, which the
-		// inventory does not inspect; Copilot reads it in all three surfaces.
+		// inventory does not inspect; Copilot reads it in all three surfaces;
+		// Droid reads it up to the git root (R-0185).
 		if strings.Contains(it.Name, "AGENTS.md") {
-			return []string{string(hooks.ProviderCodex), string(hooks.ProviderCursor), string(hooks.ProviderCopilot)}
+			return []string{string(hooks.ProviderCodex), string(hooks.ProviderCursor), string(hooks.ProviderCopilot), string(hooks.ProviderDroid)}
 		}
-		// Project-root CLAUDE.md: Cursor loads it natively (R-0058, R-0154).
+		// Project-root CLAUDE.md: Cursor loads it natively (R-0058, R-0154),
+		// Droid takes it as an AGENTS.md name (R-0185).
 		if it.Name == "CLAUDE.md" && it.Origin == OriginProject {
-			return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}
+			return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor), string(hooks.ProviderDroid)}
 		}
 		// ~/.claude/CLAUDE.md (OriginUser) stays claude-only.
 		return []string{string(hooks.ProviderClaude)}
@@ -91,7 +93,7 @@ func consumersFor(it Item, copilot bool) []string {
 		case cursor > agents: // .cursor/skills/** or ~/.cursor/skills/**
 			return []string{string(hooks.ProviderCursor)}
 		case agents > cursor: // .agents/skills/**: the Agent Skills readers
-			return []string{string(hooks.ProviderCursor), string(hooks.ProviderCodex), string(hooks.ProviderGemini), string(hooks.ProviderCopilot)}
+			return []string{string(hooks.ProviderCursor), string(hooks.ProviderCodex), string(hooks.ProviderGemini), string(hooks.ProviderCopilot), string(hooks.ProviderDroid)}
 		}
 		// .claude/skills/** (project, local, user): Cursor imports them.
 		return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}

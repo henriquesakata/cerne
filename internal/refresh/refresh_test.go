@@ -148,3 +148,12 @@ func TestClassifyWithoutTheGuide(t *testing.T) {
 		t.Fatalf("without the guide: %+v, want renewable", v)
 	}
 }
+
+// F-0569 crit. 7: Droid's files are its own on renewal.
+func TestAgentOfDroid(t *testing.T) {
+	for _, slot := range []string{".factory/settings.json#abc", ".factory/mcp.json#def"} {
+		if got := agentOf(slot); got != hooks.ProviderDroid {
+			t.Errorf("agentOf(%q) = %s, want droid", slot, got)
+		}
+	}
+}
