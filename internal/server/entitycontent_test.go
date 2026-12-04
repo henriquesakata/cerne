@@ -200,7 +200,7 @@ func testPutContent(t *testing.T, kind, live, dead, unknown string) {
 	}
 
 	rec, got = putContent(t, h, base+dead+"/content", "# Reescrito\n", nil)
-	if rec.Code != http.StatusUnprocessableEntity || got["error"] != "entity is not live — append an errata instead" {
+	if rec.Code != http.StatusUnprocessableEntity || got["error"] != "entity is not live — append an erratum instead" {
 		t.Fatalf("PUT %s = %d %v, want 422 with the errata message", dead, rec.Code, got)
 	}
 	if !maps.Equal(cloneTree(t, repoDir), tree) {

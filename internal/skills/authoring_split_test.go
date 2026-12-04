@@ -103,7 +103,7 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 			"A `Round N` line carries the judge's quoted verdict; a critic-only pass (no judge) goes on the `Critic findings` line, never on a `Round N` line.",
 			"`cerne feature complete` refuses a result whose record `cerne lint` would flag (a numbered criterion never cited, or no valid `## Gauntlet`), and `--force` does not cross it.",
 		},
-		"errata for the concluded":     {"is **history: its body is immutable**", "do **not** rewrite it and do **not** reopen it. Append an **errata** instead"},
+		"errata for the concluded":     {"is **history: its body is immutable**", "do **not** rewrite it and do **not** reopen it. Append an **erratum** instead"},
 		"do not turn the Gauntlet off": {"Do not switch it yourself to get past a gate: turning the Gauntlet off is the project owner's decision"},
 		"triage the learnings":         {"**Closing includes triaging the learnings (F-0401).**"},
 		"mark ambiguity":               {"**Mark ambiguity, don't guess:** leave `[CLARIFY: question | option (recommended) | …]`"},
@@ -182,6 +182,13 @@ var rewritten = []string{
 	"cerne room request-decision <id> --session <token>",
 	"cerne room pending <id> --facilitator <token>",
 	"cerne room resolve <id> <item-id> --facilitator <token>",
+	// B-0102: one correction is an erratum in English; errata is the plural.
+	"an errata). After registering, cite the note's id-form wiki-link",
+	"Append an **errata** instead",
+	"One tolerance is automatic: an errata may",
+	"Any **other** superseded entity an errata names",
+	"`cerne drift pending` lists them (`cerne next` shows the count) — treat a pending entry as a work item: read the applied",
+	"All three paths end in an **additive errata**",
 }
 
 // b0015Renames maps the pt-BR names and placeholders the 2026-11-13 snapshot

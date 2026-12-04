@@ -1473,7 +1473,7 @@ func handleEntityContentPut(w http.ResponseWriter, r *http.Request, repoDir, pro
 	case errors.Is(err, app.ErrCerneIDMismatch):
 		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 	case errors.Is(err, app.ErrEntityNotLive):
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody("entity is not live — append an errata instead"))
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("entity is not live — append an erratum instead"))
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 	default:
@@ -1578,7 +1578,7 @@ func handleClarifyAnswer(w http.ResponseWriter, r *http.Request, repoDir, projDi
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody("entity not found"))
 	case errors.Is(err, app.ErrEntityNotLive):
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody("entity is not live — append an errata instead"))
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("entity is not live — append an erratum instead"))
 	case errors.Is(err, app.ErrClarificationGone):
 		writeJSON(w, http.StatusConflict, errorBody("clarification not found at the given anchor — reload the document"))
 	case err != nil:
@@ -1606,7 +1606,7 @@ func handleClarifyCorrect(w http.ResponseWriter, r *http.Request, repoDir, projD
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody("entity not found"))
 	case errors.Is(err, app.ErrEntityNotLive):
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody("entity is not live — append an errata instead"))
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("entity is not live — append an erratum instead"))
 	case errors.Is(err, app.ErrClarificationGone):
 		writeJSON(w, http.StatusConflict, errorBody("clarification not found at the given anchor — reload the document"))
 	case err != nil:

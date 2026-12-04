@@ -431,7 +431,7 @@ func taskAction(f lint.Finding) string {
 		return f.Fix // an instruction, not a command
 	}
 	if f.Fix != "" {
-		return "append an errata entry (the errata is append-only): " + f.Fix
+		return "append an erratum (errata are append-only): " + f.Fix
 	}
 	switch f.Rule {
 	case lint.RuleRefToSuperseded:

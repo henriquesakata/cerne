@@ -33,7 +33,7 @@ func DriftDraftPrompt(repoDir, entityID, baseline string, changed []string) (str
 		short = short[:7]
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "<!-- cerne drift-draft for %s — write the errata in .docs/.drift-proposals/%s.md -->\n\n", entityID, entityID)
+	fmt.Fprintf(&b, "<!-- cerne drift-draft for %s — write the erratum in .docs/.drift-proposals/%s.md -->\n\n", entityID, entityID)
 	fmt.Fprintf(&b, "Context: %s is implemented; its module's code has changed since %s.\n\n", entityID, short)
 	b.WriteString("Changed files:\n")
 	for _, p := range changed {
@@ -45,8 +45,8 @@ func DriftDraftPrompt(repoDir, entityID, baseline string, changed []string) (str
 		b.WriteString("\n")
 	}
 	b.WriteString("---\n\n")
-	b.WriteString("Task: write a concise errata — what the code changed, what the doc said, what now holds. ")
-	b.WriteString("Do not rewrite the document; the errata is a dated addendum.\n\n")
+	b.WriteString("Task: write a concise erratum — what the code changed, what the doc said, what now holds. ")
+	b.WriteString("Do not rewrite the document; the erratum is a dated addendum.\n\n")
 	fmt.Fprintf(&b, "To apply after review:\ncerne feature errata %s --file .docs/.drift-proposals/%s.md\n", entityID, entityID)
 	b.WriteString(doclang.Reply(store.DocsLanguage(repoDir)))
 	return b.String(), nil
