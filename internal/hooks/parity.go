@@ -242,7 +242,7 @@ var parityTable = []ParityRow{
 		Capability: "Agent sandbox: cache and local backend writable (F-0474, F-0512)",
 		Claude:     NotApplicable,
 		Cursor:     ".cursor/sandbox.json additionalReadwritePaths with ~/ paths, merged key by key, written only by an explicit hook install (never by a renewal); the cache needs a project_id that is one folder name, a local backend must be a git repository that is neither the home nor holds it; a machine-specific folder (CERNE_CACHE_DIR, XDG_CACHE_HOME, a backend outside the home) or invalid JSON writes nothing and prints the block for ~/.cursor/sandbox.json",
-		Codex:      ".codex/config.toml profile cerne extending :workspace, with ~/ paths; a machine-specific folder prints the snippet for ~/.codex/config.toml",
+		Codex:      ".codex/config.toml profile cerne extending :workspace, with ~/ paths, written only by an explicit hook install (never by a renewal); a machine-specific folder prints the snippet for ~/.codex/config.toml",
 		Gemini:     NotApplicable,
 		Copilot:    NotApplicable,
 	},

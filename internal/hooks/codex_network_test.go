@@ -44,7 +44,7 @@ func TestInstallCodexSandboxNetworkOnRequest(t *testing.T) {
 // F-0484 crit. 1: without the request nothing network-related is written.
 func TestInstallCodexSandboxNoNetworkByDefault(t *testing.T) {
 	proj, _ := codexProject(t, "x")
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	_, raw := readCodexCfg(t, proj)
@@ -57,7 +57,7 @@ func TestInstallCodexSandboxNoNetworkByDefault(t *testing.T) {
 // table; user lines stay; a second run is byte-identical.
 func TestInstallCodexSandboxNetworkOnExistingBlock(t *testing.T) {
 	proj, _ := codexProject(t, "x")
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(proj, ".codex", "config.toml")
@@ -84,7 +84,7 @@ func TestInstallCodexSandboxNetworkOnExistingBlock(t *testing.T) {
 		t.Errorf("second run changed the file:\n%s\n---\n%s", got, again)
 	}
 	// an install without the request keeps the table
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	kept, _ := os.ReadFile(path)

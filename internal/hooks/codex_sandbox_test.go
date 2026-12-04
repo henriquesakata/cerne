@@ -45,7 +45,7 @@ func readCodexCfg(t *testing.T, proj string) (codexCfg, string) {
 	return c, string(raw)
 }
 
-// F-0474 crit. 1: the profile opens the cache (both OS forms) and the local
+// F-0474 crit. 1, F-0562 crit. 4: the explicit install opens the cache (both OS forms) and the local
 // backend, with ~/ paths, and default_permissions is a top-level key.
 func TestInstallCodexSandboxBlock(t *testing.T) {
 	proj, home := codexProject(t, "x")
@@ -55,7 +55,7 @@ func TestInstallCodexSandboxBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	c, raw := readCodexCfg(t, proj)
@@ -89,7 +89,7 @@ func TestInstallCodexSandboxPreservesAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	first, _ := os.ReadFile(path)
@@ -102,7 +102,7 @@ func TestInstallCodexSandboxPreservesAndIsIdempotent(t *testing.T) {
 	if c.DefaultPermissions != "cerne" {
 		t.Fatalf("default_permissions missing:\n%s", first)
 	}
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	second, _ := os.ReadFile(path)
@@ -124,7 +124,7 @@ func TestInstallCodexSandboxKeepsUserDefaultPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	results, err := Install(proj, ProviderCodex)
+	results, err := InstallNetwork(proj, false, ProviderCodex)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestInstallCodexSandboxInvalidTOMLWritesNothing(t *testing.T) {
 	if err := os.WriteFile(path, []byte(bad), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(path)
@@ -172,7 +172,7 @@ func TestInstallCodexSandboxMachineSpecificIsPrinted(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("CERNE_CACHE_DIR", cache)
 
-	results, err := Install(proj, ProviderCodex)
+	results, err := InstallNetwork(proj, false, ProviderCodex)
 	if err != nil {
 		t.Fatal(err)
 	}

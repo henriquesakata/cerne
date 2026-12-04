@@ -19,7 +19,7 @@ func TestInstallCodexSandboxAnyMachineFolderWritesNothing(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("CERNE_CACHE_DIR", cache)
 
-	results, err := Install(proj, ProviderCodex)
+	results, err := InstallNetwork(proj, false, ProviderCodex)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestInstallCodexSandboxDotDotPrefixedFolderIsInside(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(proj, ".cernerc"), []byte("project_id = \"demo\"\nbackend = \""+backend+"\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Install(proj, ProviderCodex); err != nil {
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	c, raw := readCodexCfg(t, proj)
