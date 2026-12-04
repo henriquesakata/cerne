@@ -1730,6 +1730,15 @@ func handleTransition(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// Cache policy of the embedded UI (F-0560). Vite puts a content hash in every
+// name under assets/, so those never change; anything else (index.html, the
+// SPA fallback, unhashed root files) must be revalidated, or the browser keeps
+// the previous build's index.html after an upgrade.
+const (
+	uiCacheRevalidate = "no-cache"
+	uiCacheImmutable  = "public, max-age=31536000, immutable"
+)
+
 // spaHandler serves the embedded ui/dist tree; any path that is not an
 // existing file falls back to index.html (SPA routing).
 func spaHandler() http.Handler {
@@ -1743,10 +1752,18 @@ func spaHandler() http.Handler {
 		if name != "" {
 			if f, err := dist.Open(name); err == nil {
 				f.Close()
+				cc := uiCacheRevalidate
+				if strings.HasPrefix(name, "assets/") {
+					cc = uiCacheImmutable
+				}
+				w.Header().Set("Cache-Control", cc)
 				fileServer.ServeHTTP(w, r)
 				return
 			}
 		}
+		// Only after the open failed: a missing assets/ path (an older
+		// build's) gets index.html here and must never be marked immutable.
+		w.Header().Set("Cache-Control", uiCacheRevalidate)
 		http.ServeFileFS(w, r, dist, "index.html")
 	})
 }
