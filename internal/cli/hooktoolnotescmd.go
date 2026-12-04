@@ -21,7 +21,7 @@ import (
 // plus the session's pending project-channel messages (B-0054), shown to the
 // agent through the context channel its harness documents —
 // before the tool on Claude Code and Codex (PreToolUse additionalContext),
-// right after it on Cursor, Gemini and Copilot, whose pre-tool hooks can only
+// right after it on Cursor, Gemini, Copilot and Droid, whose pre-tool hooks can only
 // deny. Local only and fail-open like every hook subcommand: any error is
 // silence, and the hook decides on the tool only under [gates] accept =
 // "merge", where it denies an agent's PR merge (F-0488).
