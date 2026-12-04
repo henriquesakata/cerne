@@ -82,7 +82,7 @@ func newSkillInstallCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
-	cmd.Flags().StringSliceVar(&providers, "provider", nil, "agents to install for (claude|cursor|codex|gemini|copilot); default: claude plus any auto-detected by config dir. Without claude, nothing is written under .claude/ (F-0527)")
+	cmd.Flags().StringSliceVar(&providers, "provider", nil, "agents to install for (claude|cursor|codex|gemini|copilot|droid); default: claude plus any auto-detected by config dir. Without claude, nothing is written under .claude/ (F-0527)")
 	cmd.Flags().BoolVar(&superpowers, "superpowers", false, "also install cerne-brainstorming and cerne-writing-plans (adapted from obra/superpowers, MIT) and record the choice in .cernerc, so every renewal keeps them; --superpowers=false deletes both and the choice (F-0542)")
 	return cmd
 }

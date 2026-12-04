@@ -124,6 +124,7 @@ const (
 	ProviderCodex   Provider = "codex"
 	ProviderGemini  Provider = "gemini"
 	ProviderCopilot Provider = "copilot"
+	ProviderDroid   Provider = "droid"
 )
 
 // providerDir maps a provider to the project directory whose presence
@@ -135,6 +136,7 @@ var providerDir = map[Provider]string{
 	// Copilot lives in .github, which every repo has for Actions: detection
 	// goes by its own files instead (copilotMarkers).
 	ProviderCopilot: ".github",
+	ProviderDroid:   ".factory",
 }
 
 // copilotMarkers are the .github entries that mean the project uses Copilot.
@@ -146,7 +148,7 @@ func ConfigDir(p Provider) string { return providerDir[p] }
 
 // agentProviders is every non-Claude provider, in display order: the one list
 // the detection, the installs, the inventory and the renewal walk.
-var agentProviders = []Provider{ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot}
+var agentProviders = []Provider{ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot, ProviderDroid}
 
 // AgentProviders returns every non-Claude provider, in display order.
 func AgentProviders() []Provider { return append([]Provider(nil), agentProviders...) }
@@ -223,6 +225,8 @@ func install(projDir string, explicit, network bool, providers ...Provider) ([]R
 			rs = installGemini(projDir)
 		case ProviderCopilot:
 			rs = installCopilot(projDir)
+		case ProviderDroid:
+			rs = installDroid(projDir)
 		default:
 			return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, p)
 		}
