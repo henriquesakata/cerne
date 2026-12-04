@@ -36,7 +36,8 @@ export type Feature = {
   accepted_via?: string // F-0488: "merge" when the human's merge of the PR was the acceptance; F-0515: "auto" when complete reached done by [gates] accept = "auto"; F-0516: "risk" when the risk gate accepted a low-risk delivery
   held_risk?: string[] // F-0521: the lines of what held the card at complete, as the CLI prints them
   accepted_risk?: string // F-0516: on accepted_via "risk", the three measurements in one line
-  approved_via?: string // F-0515: "auto" when an agent approved under [gates] approve = "auto"
+  approved_via?: string // F-0515: "auto" when an agent approved under [gates] approve = "auto"; F-0567: "tracker" when the tracker approved
+  approved_status?: string // F-0567: the issue status that approved the card under [gates] approve = "tracker"
   accept_mode?: 'human' | 'auto' // F-0518: the owner's mark for the risk gate; absent = the gate decides
   // F-0449: the tracker issue a human published this card to; absent = never mirrored.
   mirror?: { tracker: string; kind: string; id: string; url: string; title?: string; summary?: string }

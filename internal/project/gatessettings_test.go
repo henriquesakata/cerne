@@ -23,7 +23,7 @@ func TestSettingsRegistryGates(t *testing.T) {
 		id     string
 		values []string
 	}{
-		{"gates.approve", []string{"human", "auto"}},
+		{"gates.approve", []string{"human", "auto", "tracker"}},      // F-0567 adds tracker
 		{"gates.accept", []string{"human", "merge", "auto", "risk"}}, // F-0516 adds risk
 	} {
 		i := slices.IndexFunc(settingsRegistry, func(s Setting) bool { return s.ID == tc.id })
@@ -128,7 +128,7 @@ func TestSettingsSetGatesInvalidValue(t *testing.T) {
 	rc := filepath.Join(projDir, ".cernerc")
 	before, _ := os.ReadFile(rc)
 	for _, tc := range []struct{ id, value, want string }{
-		{"gates.approve", "merge", "want one of: human, auto"},
+		{"gates.approve", "merge", "want one of: human, auto, tracker"},
 		{"gates.accept", "always", "want one of: human, merge, auto, risk"},
 	} {
 		err := SetSetting(projDir, tc.id, ScopeProject, tc.value)
@@ -138,5 +138,26 @@ func TestSettingsSetGatesInvalidValue(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(rc); string(after) != string(before) {
 		t.Errorf("a refused write changed .cernerc:\n%s", after)
+	}
+}
+
+// TestSettingsApproveTrackerHostRefused: approve = "tracker" is written only to
+// the project's .cernerc, the file the whole team gets through git; the
+// machine scope refuses it and writes nothing.
+// F-0567 crit. 1
+func TestSettingsApproveTrackerHostRefused(t *testing.T) {
+	projDir, _ := settingsFixture(t, gatesBlock, "", false)
+	if err := SetSetting(projDir, "gates.approve", ScopeHost, GateTracker); !errors.Is(err, ErrSettingScope) {
+		t.Fatalf("SetSetting host: err = %v, want ErrSettingScope", err)
+	}
+	if err := SetSetting(projDir, "gates.approve", ScopeProject, GateTracker); err != nil {
+		t.Fatalf("SetSetting project: %v", err)
+	}
+	c, _, err := LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Gates.ApproveGate(); got != GateTracker {
+		t.Errorf("ApproveGate() = %q, want %q", got, GateTracker)
 	}
 }

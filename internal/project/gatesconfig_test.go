@@ -138,3 +138,27 @@ func writeCernerc(t *testing.T, dir, content string) {
 		t.Fatalf("write .cernerc: %v", err)
 	}
 }
+
+// TestApproveGateTracker: approve = "tracker" is read only by its exact
+// literal; any other spelling stays human, the safe side, and the accept gate
+// never takes it.
+// F-0567 crit. 1
+func TestApproveGateTracker(t *testing.T) {
+	for _, tc := range []struct{ value, approve string }{
+		{"tracker", GateTracker},
+		{"Tracker", GateHuman},
+		{"auto", GateAuto},
+		{"", GateHuman},
+		{"trakcer", GateHuman},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			g := GatesConfig{Approve: tc.value, Accept: tc.value}
+			if got := g.ApproveGate(); got != tc.approve {
+				t.Errorf("ApproveGate(%q) = %q, want %q", tc.value, got, tc.approve)
+			}
+			if tc.value == GateTracker && g.AcceptGate() != GateHuman {
+				t.Errorf("AcceptGate(%q) = %q, want %q", tc.value, g.AcceptGate(), GateHuman)
+			}
+		})
+	}
+}

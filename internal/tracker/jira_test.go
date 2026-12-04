@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -518,7 +519,11 @@ func (f *jiraFake) search(w http.ResponseWriter, r *http.Request) {
 		if f.cat(iss.status) == "done" || (label != "" && !slices.Contains(iss.labels, label)) || len(out) == limit {
 			continue
 		}
-		out = append(out, map[string]any{"key": k, "fields": map[string]any{"summary": iss.summary, "description": iss.desc}})
+		fields := map[string]any{"summary": iss.summary, "description": iss.desc}
+		if slices.Contains(strings.Split(q.Get("fields"), ","), "status") { // Jira answers only the fields asked for
+			fields["status"] = map[string]any{"name": iss.status, "statusCategory": map[string]string{"key": f.cat(iss.status)}}
+		}
+		out = append(out, map[string]any{"key": k, "fields": fields})
 	}
 	jiraReply(w, http.StatusOK, map[string]any{"issues": out})
 }
@@ -1517,6 +1522,79 @@ func TestJiraUpdateRefusesMovedIssue(t *testing.T) {
 			for _, req := range (*f.reqs)[before:] {
 				if req.method != http.MethodGet {
 					t.Fatalf("%s %s after a moved answer, want no write", req.method, req.url)
+				}
+			}
+		})
+	}
+}
+
+// TestJiraListOpenStatus: ListOpen names each open issue's status in the one
+// search it already makes, asking Jira for the status field.
+// F-0567 crit. 3
+func TestJiraListOpenStatus(t *testing.T) {
+	jiraFlavors(t, func(t *testing.T, f *jiraFake, tr tracker.IssueTracker) {
+		f.statuses = append([]jiraStatus{{"Ready for Dev", "new"}}, f.statuses...)
+		ready := f.seed("Ready one", "Body")
+		f.issues[ready.ID].status = "In Progress"
+		todo := f.seed("Other one", "Body")
+		f.issues[todo.ID].status = "Ready for Dev"
+		before := len(*f.reqs)
+		remotes, err := tr.ListOpen(context.Background(), "")
+		if err != nil {
+			t.Fatalf("ListOpen: %v", err)
+		}
+		got := map[string]string{}
+		for _, r := range remotes {
+			got[r.ID] = r.Status
+		}
+		if want := map[string]string{ready.ID: "In Progress", todo.ID: "Ready for Dev"}; !maps.Equal(got, want) {
+			t.Fatalf("statuses = %v, want %v", got, want)
+		}
+		searches := 0
+		for _, r := range (*f.reqs)[before:] {
+			if strings.Contains(fmt.Sprint(r), "/search") {
+				searches++
+			}
+		}
+		if searches != 1 || len(f.jql) != 1 {
+			t.Fatalf("ListOpen searched %d times (%d JQL), want once", searches, len(f.jql))
+		}
+	})
+}
+
+// TestJiraApplyKeepsApprovedStatus: an issue in one of the record's
+// approved_statuses is not moved while the card is candidate or approved,
+// even when that status sits in another category than To Do; without the
+// record field the same update takes it back to To Do.
+// F-0567 crit. 10
+func TestJiraApplyKeepsApprovedStatus(t *testing.T) {
+	for _, flavor := range []struct {
+		name string
+		mk   func(*testing.T) *jiraFake
+		url  string
+	}{{"cloud", newJiraCloudFake, jiraCloud}, {"datacenter", newJiraDCFake, jiraDC}} {
+		t.Run(flavor.name, func(t *testing.T) {
+			for _, approved := range [][]string{{"approved"}, nil} {
+				f := flavor.mk(t)
+				f.statuses = append(f.statuses, jiraStatus{"Approved", "indeterminate"})
+				f.moves = append(f.moves, jiraMove{id: "41", name: "Approve", to: "Approved"})
+				tr, err := tracker.New(tracker.Config{Name: "jt", Kind: "jira", URL: flavor.url, ApprovedStatuses: approved})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := f.seed("Outside", "Body")
+				f.issues[r.ID].status = "Approved"
+				for _, st := range []domain.FeatureState{domain.StateCandidate, domain.StateApproved} {
+					if err := tr.Update(context.Background(), r, tracker.Item{CardID: "F-0001", State: st}); err != nil {
+						t.Fatalf("Update(%s): %v", st, err)
+					}
+					want := "Approved"
+					if approved == nil {
+						want = "To Do"
+					}
+					if got := f.issues[r.ID].status; got != want {
+						t.Fatalf("approved_statuses %v: after Update(%s) the issue is in %s, want %s", approved, st, got, want)
+					}
 				}
 			}
 		})

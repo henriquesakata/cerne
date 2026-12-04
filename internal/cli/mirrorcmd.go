@@ -57,7 +57,9 @@ func newMirrorSyncCmd(dir *string) *cobra.Command {
 		Short: "Import outside issues as ideas and bring every mirrored card's issue to its state",
 		Long: "Creates an active idea for each open issue of mirror.trackers (filtered by the tracker's label) that no card or " +
 			"idea is linked to, then reapplies each mirrored card's state to its issue: the way back from a transition whose " +
-			"tracker round failed. Running it again imports nothing new. Exits 1 when a tracker or a card warned.",
+			"tracker round failed. Under gates.approve = tracker it first approves each candidate whose issue is in one of " +
+			"its tracker's approved_statuses, with the approve's own checks. Running it again imports nothing new. " +
+			"Exits 1 when a tracker or a card warned.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, err := resolveProject(*dir)
@@ -66,9 +68,19 @@ func newMirrorSyncCmd(dir *string) *cobra.Command {
 			}
 			rep, err := app.SyncMirror(ctx.repoDir, ctx.projDir)
 			out := cmd.OutOrStdout()
+			for _, id := range rep.Cards { // F-0567: an issue already approved arrives as a card
+				if f, lerr := store.LoadFeature(ctx.repoDir, id); lerr == nil && f.Mirror != nil {
+					fmt.Fprintf(out, "created %s from %s\n", id, f.Mirror.URL)
+				}
+			}
 			for _, id := range rep.Ideas {
 				if i, lerr := store.LoadIdea(ctx.repoDir, id); lerr == nil && i.Mirror != nil {
 					fmt.Fprintf(out, "imported %s from %s\n", id, i.Mirror.URL)
+				}
+			}
+			for _, id := range rep.Approved { // F-0567: the person's move on the tracker
+				if f, lerr := store.LoadFeature(ctx.repoDir, id); lerr == nil && f.Mirror != nil {
+					fmt.Fprintf(out, "approved %s from %s %s (%s)\n", id, f.Mirror.Tracker, f.Mirror.ID, f.ApprovedStatus)
 				}
 			}
 			printWarnings(cmd.ErrOrStderr(), rep.Warnings)

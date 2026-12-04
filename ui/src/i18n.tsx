@@ -511,6 +511,8 @@ const ptBR = {
     staleApprovalTitle: 'A spec mudou desde a aprovação — reaprove antes de iniciar',
     // F-0515: o card cruzou um gate sem ato humano (gates.approve/accept = auto).
     approvedAuto: 'Aprovada sem revisão humana',
+    // F-0567: o tracker aprovou o card; o status de aprovação vai no title.
+    approvedTracker: (kind: string, key: string) => `Aprovada no ${kind} (${key})`,
     acceptedAuto: 'Aceita sem revisão humana',
     // F-0516: o gate de risco aceitou uma entrega de baixo risco.
     acceptedRisk: 'Aceita por baixo risco',
@@ -1727,6 +1729,8 @@ const ptBR = {
     // F-0515: o que muda para o dono, dito na pergunta antes de gravar.
     consequence: {
       'gates.approve:auto': 'Daqui em diante, um agente também aprova specs, e cada card que ele aprovar fica marcado como aprovado sem revisão humana.',
+      // F-0567: a aprovação vem do tracker.
+      'gates.approve:tracker': 'Daqui em diante, mover a issue do Jira ligada ao card para um dos status de aprovação do tracker aprova o card, e o cerne mirror sync registra a aprovação como sua. Um agente não aprova pelo comando, e um card sem issue ligada continua aprovado por uma pessoa.',
       'gates.accept:auto': 'Daqui em diante, o card que um agente conclui vai direto a concluído, marcado como aceito sem revisão humana.',
       'gates.accept:merge': 'Daqui em diante, o merge do PR da entrega vale como aceite.',
       'gates.accept:risk': 'Daqui em diante, o card que não toca área sensível, venceu o Gauntlet e tem teste para cada critério vai direto a concluído, marcado como aceito por baixo risco; os outros esperam o merge humano.',
@@ -1822,8 +1826,8 @@ const ptBR = {
       "Who accepts a delivered card. A person (human): complete stops at Ready and a person accepts the card; an agent is refused. On the PR merge (merge): the merge of the delivery PR is the acceptance, recorded by cerne feature accept --merged; an accept typed by hand stays a person's. Automatic (auto): complete carries the card straight to done, marked accepted without human review. By risk (risk): complete accepts the card on its own only when all three hold: the delivery touches no sensitive path or facet (the two lists below), its Gauntlet ended in a win, and every criterion has a test; any other card waits for the human merge, as under merge. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.":
         'Quem aceita um card entregue. Uma pessoa (human): o complete para em Pronto e uma pessoa aceita o card; um agente é recusado. No merge do PR (merge): o merge do PR da entrega é o aceite, registrado pelo cerne feature accept --merged; um aceite digitado à mão continua sendo de uma pessoa. Automático (auto): o complete leva o card direto a concluído, marcado como aceito sem revisão humana. Por risco (risk): o complete aceita o card sozinho só quando as três condições valem: a entrega não toca em caminho nem em faceta sensível (as duas listas abaixo), o Gauntlet terminou em vitória e todo critério tem teste; qualquer outro card espera o merge humano, como no merge. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto. A trava para o comando cerne settings e pergunta na tela de Configurações; um agente que edita o .cernerc à mão ou chama a API local de configurações do cerne ui ainda muda o valor.',
       'Spec approval': 'Aprovação da spec',
-      "Who approves a spec. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.":
-        'Quem aprova uma spec. Uma pessoa (human): só uma pessoa aprova; um agente é recusado. Automático (auto): um agente também pode aprovar, e o card que um agente aprova fica marcado como aprovado sem revisão humana. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto. A trava para o comando cerne settings e pergunta na tela de Configurações; um agente que edita o .cernerc à mão ou chama a API local de configurações do cerne ui ainda muda o valor.',
+      "Who approves a spec. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. By the tracker (tracker): moving the linked Jira issue to one of the tracker's approved_statuses (Settings, Integrations, Issue trackers) is the approval, and cerne mirror sync records it as the person's, with the issue key and status; a card linked to no issue is still approved by a person. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.":
+        'Quem aprova uma spec. Uma pessoa (human): só uma pessoa aprova; um agente é recusado. Automático (auto): um agente também pode aprovar, e o card que um agente aprova fica marcado como aprovado sem revisão humana. Pelo tracker (tracker): mover a issue do Jira ligada ao card para um dos approved_statuses do tracker (Configurações, Integrações, Trackers de issues) é a aprovação, e o cerne mirror sync a registra como da pessoa, com a chave e o status da issue; um card sem issue ligada continua aprovado por uma pessoa. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto. A trava para o comando cerne settings e pergunta na tela de Configurações; um agente que edita o .cernerc à mão ou chama a API local de configurações do cerne ui ainda muda o valor.',
       'Gauntlet': 'Gauntlet',
       "Turns the Gauntlet on or off for this project. With off (light mode), approve accepts a spec without a bar, complete accepts a result without a ## Gauntlet section, and lint stops charging both. Only the literal off turns it off; any other stored value counts as on. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Liga ou desliga o Gauntlet neste projeto. Desligado (modo leve), o approve aceita uma spec sem barra, o complete aceita um result sem a seção ## Gauntlet e o lint deixa de cobrar os dois. Só o valor literal off desliga; qualquer outro valor gravado conta como ligado. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
@@ -1942,6 +1946,9 @@ const ptBR = {
       'Label': 'Label',
       'Only outside issues with this label become ideas. Empty imports every open issue.':
         'Só as issues de fora com esta label viram ideas. Vazio importa todas as issues abertas.',
+      'Approval statuses': 'Status de aprovação',
+      'Jira only (F-0567): the statuses, separated by commas, that approve a linked card under gates.approve = tracker, for example Ready for Dev, Approved. Case is ignored. Empty approves nothing; any other kind refuses it.':
+        'Só Jira (F-0567): os status, separados por vírgula, que aprovam um card ligado quando gates.approve = tracker, por exemplo Ready for Dev, Approved. Maiúsculas não importam. Vazio não aprova nada; outro tipo de tracker recusa o campo.',
     } as Record<string, string>,
     // Rótulos dos valores de uma chave de texto com valores declarados.
     // accept/merge: os valores de mirror.close_on (F-0449). "<chave>:<valor>"
@@ -1953,6 +1960,7 @@ const ptBR = {
       merge: 'no merge do PR',
       'gates.approve:human': 'Uma pessoa',
       'gates.approve:auto': 'Automático',
+      'gates.approve:tracker': 'Pelo tracker',
       'gates.accept:human': 'Uma pessoa',
       'gates.accept:merge': 'No merge do PR',
       'gates.accept:auto': 'Automático',
@@ -2430,6 +2438,7 @@ const en: Messages = {
     staleApproval: 'approval stale',
     staleApprovalTitle: 'The spec changed since approval — re-approve before starting',
     approvedAuto: 'Approved without human review',
+    approvedTracker: (kind: string, key: string) => `Approved in ${kind} (${key})`,
     acceptedAuto: 'Accepted without human review',
     acceptedRisk: 'Accepted as low risk',
     heldRisk: 'Held by risk',
@@ -3617,6 +3626,7 @@ const en: Messages = {
     change: 'Change',
     consequence: {
       'gates.approve:auto': 'From now on an agent may approve specs too, and each card it approves is marked approved without human review.',
+      'gates.approve:tracker': "From now on moving the card's linked Jira issue to one of the tracker's approval statuses approves the card, and cerne mirror sync records the approval as yours. An agent cannot approve by command, and a card linked to no issue is still approved by a person.",
       'gates.accept:auto': 'From now on a card an agent completes goes straight to done, marked accepted without human review.',
       'gates.accept:merge': 'From now on the merge of the delivery PR counts as the acceptance.',
       'gates.accept:risk': 'From now on a card that touches no sensitive area, won its Gauntlet and has a test for every criterion goes straight to done, marked accepted as low risk; the rest wait for the human merge.',
@@ -3699,6 +3709,7 @@ const en: Messages = {
       merge: 'on PR merge',
       'gates.approve:human': 'A person',
       'gates.approve:auto': 'Automatic',
+      'gates.approve:tracker': 'By the tracker',
       'gates.accept:human': 'A person',
       'gates.accept:merge': 'On the PR merge',
       'gates.accept:auto': 'Automatic',

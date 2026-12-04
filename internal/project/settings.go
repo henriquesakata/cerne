@@ -175,9 +175,9 @@ var settingsRegistry = []Setting{
 		Description: "Who accepts a delivered card. A person (human): complete stops at Ready and a person accepts the card; an agent is refused. On the PR merge (merge): the merge of the delivery PR is the acceptance, recorded by cerne feature accept --merged; an accept typed by hand stays a person's. Automatic (auto): complete carries the card straight to done, marked accepted without human review. By risk (risk): complete accepts the card on its own only when all three hold: the delivery touches no sensitive path or facet (the two lists below), its Gauntlet ended in a win, and every criterion has a test; any other card waits for the human merge, as under merge. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.",
 	},
 	{
-		ID: "gates.approve", Group: "process", Title: "Spec approval", Type: "string", Default: GateHuman, Enum: []string{GateHuman, GateAuto},
+		ID: "gates.approve", Group: "process", Title: "Spec approval", Type: "string", Default: GateHuman, Enum: []string{GateHuman, GateAuto, GateTracker},
 		Scopes: []string{ScopeProject}, HumanOnly: true,
-		Description: "Who approves a spec. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.",
+		Description: "Who approves a spec. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. By the tracker (tracker): moving the linked Jira issue to one of the tracker's approved_statuses (Settings, Integrations, Issue trackers) is the approval, and cerne mirror sync records it as the person's, with the issue key and status; a card linked to no issue is still approved by a person. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.",
 	},
 	{
 		ID: "gates.gauntlet", Group: "process", Title: "Gauntlet", Type: "string", Default: "on", Enum: []string{"on", "off"},
@@ -288,6 +288,7 @@ var settingsRegistry = []Setting{
 			{ID: "kind", Title: "Kind", Type: "string", Enum: tracker.KindNames(), Description: "The tracker's kind."},
 			{ID: "url", Title: "URL", Type: "string", MaxLen: 256, Description: "The https address of the issues repository."},
 			{ID: "label", Title: "Label", Type: "string", Description: "Only outside issues with this label become ideas. Empty imports every open issue."},
+			{ID: "approved_statuses", Title: "Approval statuses", Type: "string", MaxLen: 256, Description: "Jira only (F-0567): the statuses, separated by commas, that approve a linked card under gates.approve = tracker, for example Ready for Dev, Approved. Case is ignored. Empty approves nothing; any other kind refuses it."},
 		},
 		CheckRecord: func(r map[string]string) error {
 			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(r["label"])), "cerne:") {

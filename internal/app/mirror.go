@@ -256,12 +256,15 @@ func transitionIDs(id string, propagated []string, moved []store.Feature) []stri
 }
 
 // MirrorSyncReport is what one sync did: the ideas it imported (ids), the
-// cards whose issue it brought to their state (ids), and one warning line per
-// tracker or card that failed.
+// cards it created from and approved by their issue's status (ids, F-0567),
+// the cards whose
+// issue it brought to their state (ids), and one warning line per tracker or
+// card that failed.
 type MirrorSyncReport struct {
-	Ideas, Applied, Warnings []string
-	Trackers                 []MirrorTrackerRun // one per configured tracker, in order
-	Notes                    []string           // printed, never fails the command
+	Ideas, Approved, Applied, Warnings []string
+	Cards                              []string           // cards created from an issue already approved (F-0567)
+	Trackers                           []MirrorTrackerRun // one per configured tracker, in order
+	Notes                              []string           // printed, never fails the command
 }
 
 // SyncMirror imports, as active ideas, the open issues of every tracker that
@@ -282,6 +285,9 @@ func SyncMirror(repoDir, projDir string) (MirrorSyncReport, error) {
 		return rep, err
 	}
 	var fresh []store.Idea
+	status := map[string]string{}      // each listed issue's status, by URL (F-0567)
+	var approvedOutside []outsideIssue // issues no card holds, already approved (F-0567)
+	trackerGate := projectGates(projDir).ApproveGate() == project.GateTracker
 	// open is each tracker's whole open list, when the sync read all of it (no
 	// label, under the cap): an issue missing from it is closed (B-0079).
 	open := map[string]map[string]bool{}
@@ -307,18 +313,38 @@ func SyncMirror(repoDir, projDir string) (MirrorSyncReport, error) {
 			}
 		}
 		for _, r := range remotes {
+			status[r.URL] = r.Status
 			if !linked[r.URL] {
 				linked[r.URL] = true
 				runs[tc.Name].Imported++
-				m := store.MirrorRef{Tracker: tc.Name, Kind: tc.Kind, ID: r.ID, URL: r.URL}
-				fresh = append(fresh, store.Idea{Title: ideaTitle(r), Body: ideaBody(r.Body), Mirror: &m})
+				if trackerGate && approvalStatus(cfg, tc.Name, r.Status) {
+					approvedOutside = append(approvedOutside, outsideIssue{tc, r})
+					continue
+				}
+				fresh = append(fresh, importedIdea(tc, r))
 			}
+		}
+	}
+	for _, in := range approvedOutside {
+		f, created, err := createCardFromIssue(repoDir, projDir, in.tc, in.r)
+		switch {
+		case errors.Is(err, ErrSimilarExists) || errors.Is(err, ErrDuplicateTitle): // a title like a live card's: the issue arrives as an idea
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync <- %s %s: no card (%v); imported as an idea", in.tc.Name, in.r.ID, err))
+			fresh = append(fresh, importedIdea(in.tc, in.r))
+		case err != nil: // left unlinked: the next sync tries again
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync <- %s %s: no card: %v", in.tc.Name, in.r.ID, err))
+		case created:
+			rep.Cards = append(rep.Cards, f.ID)
 		}
 	}
 	if len(fresh) > 0 {
 		if rep.Ideas, err = saveImportedIdeas(repoDir, projDir, fresh); err != nil {
 			return rep, err
 		}
+	}
+	// Before the state goes back out: an approved card's issue keeps its status.
+	if err := approveFromTracker(repoDir, projDir, cfg, status, &rep); err != nil {
+		return rep, err
 	}
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
@@ -348,6 +374,18 @@ func SyncMirror(repoDir, projDir string) (MirrorSyncReport, error) {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("cerne: mirror sync: last sync not recorded: %v", err))
 	}
 	return rep, nil
+}
+
+// importedIdea is the idea an outside issue arrives as (F-0449).
+func importedIdea(tc tracker.Config, r tracker.Remote) store.Idea {
+	m := store.MirrorRef{Tracker: tc.Name, Kind: tc.Kind, ID: r.ID, URL: r.URL}
+	return store.Idea{Title: ideaTitle(r), Body: ideaBody(r.Body), Mirror: &m}
+}
+
+// outsideIssue is an outside issue and the tracker that listed it.
+type outsideIssue struct {
+	tc tracker.Config
+	r  tracker.Remote
 }
 
 // linkedURLs is the issue URL of every card and idea linked to one.

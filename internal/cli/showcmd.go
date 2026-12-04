@@ -678,8 +678,11 @@ func (r showResult) renderText(w io.Writer) {
 		for _, u := range e.DeliveryMRs() {
 			fmt.Fprintf(w, "delivery mr: %s\n", u)
 		}
-		if e.ApprovedVia == project.GateAuto { // F-0515: an agent under [gates] approve = "auto"
+		switch {
+		case e.ApprovedVia == project.GateAuto: // F-0515: an agent under [gates] approve = "auto"
 			fmt.Fprintln(w, "approved: automatically (no human act)")
+		case e.ApprovedVia == project.GateTracker && e.Mirror != nil: // F-0567: the person's move on the tracker
+			fmt.Fprintf(w, "approved: in %s (%s, %s)\n", kindName(e.Mirror.Kind), e.Mirror.ID, e.ApprovedStatus)
 		}
 		switch e.AcceptedVia {
 		case project.GateMerge: // F-0488: the human's merge was the acceptance
@@ -1027,4 +1030,12 @@ func (r showResult) toJSON(handoffs []store.HandoffEntry) showJSON {
 // reason and the way out, on one line.
 func approvalStaleLine(id string) string {
 	return "approval: stale — spec changed since approval (re-approve: cerne feature approve " + id + ")"
+}
+
+// kindName is a tracker kind as a person names it: jira is Jira (F-0567).
+func kindName(kind string) string {
+	if kind == "" {
+		return "the tracker"
+	}
+	return strings.ToUpper(kind[:1]) + kind[1:]
 }

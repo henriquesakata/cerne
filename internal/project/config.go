@@ -260,8 +260,11 @@ type MirrorConfig struct {
 // the registry refuses mirrors nothing instead of failing LoadConfig.
 func MirrorSettings(projDir string) MirrorConfig {
 	m := MirrorConfig{CloseOn: "accept"}
+	var gates GatesConfig
 	for _, s := range ResolveSettings(projDir).Settings {
 		switch s.ID {
+		case "gates.approve":
+			gates.Approve, _ = s.Value.(string)
 		case "mirror.enabled":
 			m.Enabled = s.Value == true
 		case "mirror.trackers":
@@ -275,12 +278,24 @@ func MirrorSettings(projDir string) MirrorConfig {
 			}
 		}
 	}
+	if gates.ApproveGate() != GateTracker { // F-0567: the statuses approve only under the tracker gate
+		for i := range m.Trackers {
+			m.Trackers[i].ApprovedStatuses = nil
+		}
+	}
 	return m
 }
 
-// trackerConfig reads one mirror.trackers record.
+// trackerConfig reads one mirror.trackers record; approved_statuses is one
+// text, split at commas (F-0567).
 func trackerConfig(r map[string]string) tracker.Config {
-	return tracker.Config{Name: r["name"], Kind: r["kind"], URL: r["url"], Label: r["label"]}
+	var approved []string
+	for st := range strings.SplitSeq(r["approved_statuses"], ",") {
+		if st = strings.TrimSpace(st); st != "" {
+			approved = append(approved, st)
+		}
+	}
+	return tracker.Config{Name: r["name"], Kind: r["kind"], URL: r["url"], Label: r["label"], ApprovedStatuses: approved}
 }
 
 // TelemetryConfig is the optional [telemetry] block of .cernerc (F-0149).
@@ -317,6 +332,10 @@ const (
 	// GateRisk (F-0516, accept only): complete accepts on its own a delivery
 	// of low risk; any other waits for the human merge, as under GateMerge.
 	GateRisk = "risk"
+	// GateTracker (F-0567, approve only): the human's move of the linked issue
+	// to an approval status on the tracker is the approval, which
+	// `cerne mirror sync` records; the approve typed by hand stays human.
+	GateTracker = "tracker"
 )
 
 // GatesConfig is the optional [gates] block of .cernerc (F-0131): approve is
@@ -328,7 +347,7 @@ const (
 // on upgrade. WorkGateAllow extends the built-in allowlist (.docs/**,
 // .claude/**, paths outside the project) with project-specific globs.
 type GatesConfig struct {
-	Approve       string   `toml:"approve,omitempty"`           // "human" (default) | "auto"
+	Approve       string   `toml:"approve,omitempty"`           // "human" (default) | "auto" | "tracker" (F-0567)
 	Accept        string   `toml:"accept,omitempty"`            // "human" (default) | "auto" | "merge" (F-0488) | "risk" (F-0516)
 	Revert        string   `toml:"revert,omitempty"`            // "human" (default) | "auto" — F-0169: undo of an approval
 	WorkGate      string   `toml:"work_gate,omitempty"`         // "on" | anything else = off (default)
@@ -428,10 +447,11 @@ var defaultRiskHumanPaths = []string{
 // defaultRiskHumanFacets are the facets no risk accept passes by default.
 var defaultRiskHumanFacets = []string{"auth", "infra", "data"}
 
-// ApproveGate resolves the start gate: auto only when explicitly configured.
+// ApproveGate resolves the start gate: auto or tracker only when explicitly
+// configured, by the exact literal.
 func (g GatesConfig) ApproveGate() string {
-	if g.Approve == GateAuto {
-		return GateAuto
+	if g.Approve == GateAuto || g.Approve == GateTracker {
+		return g.Approve
 	}
 	return GateHuman
 }
