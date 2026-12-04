@@ -31,7 +31,7 @@ func bindFromBash(t *testing.T, command string, stdout func(listed, created stri
 	}
 	createdID = regexp.MustCompile(`W-\d+`).FindString(created)
 	stdin := hookJSON(t, "sess-chain", projDir, "Bash",
-		map[string]any{"command": command}, map[string]any{"stdout": stdout(listed, created)})
+		map[string]any{"command": strings.ReplaceAll(command, "<proj>", projDir)}, map[string]any{"stdout": stdout(listed, created)})
 	hookOut, err = execCerneStdin(t, stdin, "hook", "bind-work")
 	if err != nil {
 		t.Fatalf("hook bind-work: %v", err)
@@ -46,6 +46,7 @@ func bindFromBash(t *testing.T, command string, stdout func(listed, created stri
 	return id, createdID, hookOut
 }
 
+// F-0566 crit. 7, 8: a real start binds, also after a cd into the project.
 // F-0876 crit. 3, case that reproduces: a chain whose output lists other works
 // before the minted one bound the session to the first W- of the response (an
 // old one), not to the work just created.
@@ -56,7 +57,7 @@ func TestHookBindWorkChainBindsTheCreatedWork(t *testing.T) {
 	}{
 		"list then start": {`cerne work list; cerne work start "Trabalho recem criado"`, func(l, c string) string { return l + c }},
 		"pipe to tail":    {`cerne work start "Trabalho recem criado" | tail -1`, func(_, c string) string { return c }},
-		"and-chain":       {`cd /x && cerne work start "Trabalho recem criado" --ref F-0001`, func(_, c string) string { return c }},
+		"and-chain":       {`cd <proj> && cerne work start "Trabalho recem criado" --ref F-0001`, func(_, c string) string { return c }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, want, _ := bindFromBash(t, tc.command, tc.stdout)
