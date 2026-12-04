@@ -30,7 +30,7 @@ func TestInitClosingFitsTwelveLinesWithThreeSteps(t *testing.T) {
 		`2. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
 		"3. Approve the spec on the dashboard.",
 		"Agents connected: claude.",
-		"cursor, codex, gemini, copilot: cerne hook install --provider <name>, then cerne skill install",
+		"cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install", // F-0569 crit. 7
 		"Commit .cernerc, docs.lock, .gitattributes and .gitignore",
 	} {
 		if !strings.Contains(out, want) {
@@ -129,7 +129,7 @@ func TestInitAgentsConnectedListsOnlyWhatInitWires(t *testing.T) {
 	if !strings.Contains(out, "Agents connected: claude.") || strings.Contains(out, "Agents connected: claude, codex") {
 		t.Errorf("codex got only the guide, not hooks; it must not be connected:\n%s", out)
 	}
-	if !strings.Contains(out, "To connect cursor, codex, gemini, copilot: cerne hook install --provider <name>") {
+	if !strings.Contains(out, "To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>") {
 		t.Errorf("others line wrong:\n%s", out)
 	}
 }

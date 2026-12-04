@@ -13,9 +13,6 @@ const CLASS_ORDER = ['cerne', 'hooks', 'skills', 'plugins', 'mcp', 'config', 'co
 // Estados que contam como problema para o filtro "só problemas".
 const PROBLEM_STATES = new Set(['divergent', 'missing', 'broken'])
 
-// Fornecedores conhecidos, na ordem do payload (F-0259).
-const PROVIDERS = ['claude', 'cursor', 'codex', 'gemini']
-
 export default function Harness() {
   const load = useLiveLoad(fetchHarness)
   const inv = load.data
@@ -25,6 +22,10 @@ export default function Harness() {
   const { t } = useT()
 
   if (!inv) return <LoadPending load={load} message={t.harness.loadError} />
+
+  // Fornecedores do inventário, na ordem do payload (F-0259): a lista vem do
+  // servidor, então um agente novo (Copilot, Droid — F-0569) aparece sem tocar a UI.
+  const providers = (inv.coverage ?? []).map((c) => c.provider)
 
   const keep = (it: HarnessItem) =>
     (!onlyProblems || PROBLEM_STATES.has(it.state)) &&
@@ -61,7 +62,7 @@ export default function Harness() {
           {t.harness.onlyOutside}
         </label>
         <span className="harness-provider-chips" role="group" aria-label={t.harness.providerFilter}>
-          {PROVIDERS.map((p) => (
+          {providers.map((p) => (
             <button
               key={p}
               type="button"

@@ -43,6 +43,7 @@ func TestSkillInstall_Providers(t *testing.T) {
 		{hooks.ProviderCursor, ".cursor/skills", "", ""},
 		{hooks.ProviderCodex, ".agents/skills", "AGENTS.md", ".agents/skills/cerne-authoring/SKILL.md"},
 		{hooks.ProviderGemini, ".gemini/skills", "GEMINI.md", ".gemini/skills/cerne-authoring/SKILL.md"},
+		{hooks.ProviderDroid, ".agents/skills", "AGENTS.md", ".agents/skills/cerne-authoring/SKILL.md"}, // F-0569 crit. 4
 	}
 	for _, c := range cases {
 		t.Run(string(c.p), func(t *testing.T) {
@@ -521,12 +522,12 @@ func TestAgentSummary(t *testing.T) {
 	if got := strings.Join(connected, ","); got != "claude" {
 		t.Errorf("connected = %q, want claude", got)
 	}
-	if got := strings.Join(missing, ","); got != "cursor,codex,gemini,copilot" {
-		t.Errorf("missing = %q, want cursor,codex,gemini,copilot", got)
+	if got := strings.Join(missing, ","); got != "cursor,codex,gemini,copilot,droid" {
+		t.Errorf("missing = %q, want cursor,codex,gemini,copilot,droid", got)
 	}
 
 	c2, m2 := AgentSummary(nil, nil)
-	if strings.Join(c2, ",") != "claude" || len(m2) != 4 {
+	if strings.Join(c2, ",") != "claude" || len(m2) != 5 {
 		t.Errorf("no detection: connected=%v missing=%v", c2, m2)
 	}
 }
@@ -574,5 +575,39 @@ func TestStaleCursorOnly(t *testing.T) { // F-0527 crit. 4
 	}
 	if got := Stale(proj); len(got) != 1 || got[0] != "cerne-self-learning" {
 		t.Fatalf("Stale with an old Cursor copy = %v, want [cerne-self-learning]", got)
+	}
+}
+
+// F-0569 crit. 4: Codex and Droid read the same .agents/skills and AGENTS.md,
+// so with both in the project there is one copy of the guide and one pointer.
+func TestSkillInstall_CodexAndDroidShareOneCopy(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Install(dir, hooks.ProviderCodex, hooks.ProviderDroid); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(dir, ".agents", "skills", "cerne-authoring", "SKILL.md")); got != authoring(t) {
+		t.Fatal("shared SKILL.md differs from the canonical one")
+	}
+	if n := strings.Count(read(t, filepath.Join(dir, "AGENTS.md")), pointerBegin); n != 1 {
+		t.Fatalf("AGENTS.md has %d pointer blocks, want 1", n)
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, ".agents", "skills"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf(".agents/skills holds %d entries, want the one guide", len(entries))
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".factory", "skills")); err == nil {
+		t.Fatal("a second copy went to .factory/skills")
+	}
+	rs, err := Install(dir, hooks.ProviderCodex, hooks.ProviderDroid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rs {
+		if r.Agent != "" && r.Status != StatusUnchanged {
+			t.Errorf("second install %s (%s) = %s, want unchanged", r.Path, r.Agent, r.Status)
+		}
 	}
 }

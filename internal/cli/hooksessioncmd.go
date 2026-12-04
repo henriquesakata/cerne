@@ -156,7 +156,7 @@ func newHookSessionContextCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "claude", "output envelope: claude|codex|cursor|gemini|copilot")
+	cmd.Flags().StringVar(&format, "format", "claude", "output envelope: claude|codex|cursor|gemini|copilot|droid")
 	return cmd
 }
 
@@ -310,6 +310,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	cfg, projDir, err := project.LoadConfig(dir)
 	if err != nil {
 		return // not a cerne project: never inject
+	}
+	if format == "droid" { // F-0569: the actor and the session reach Droid's shell only this way
+		exportSession(in.SessionID, true)
 	}
 	if in.cursor() {
 		if cacheDir, cerr := project.CacheDir(cfg.ProjectID); cerr == nil {

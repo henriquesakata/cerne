@@ -241,7 +241,7 @@ func newHookBindWorkCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "claude", "input contract: claude|codex|cursor|gemini|copilot (F-0174)")
+	cmd.Flags().StringVar(&format, "format", "claude", "input contract: claude|codex|cursor|gemini|copilot|droid (F-0174)")
 	return cmd
 }
 
@@ -624,7 +624,7 @@ func newHookWorkGateCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "claude", "deny envelope: claude|codex|cursor|gemini|copilot (F-0174)")
+	cmd.Flags().StringVar(&format, "format", "claude", "deny envelope: claude|codex|cursor|gemini|copilot|droid (F-0174)")
 	return cmd
 }
 
@@ -780,7 +780,7 @@ var patchFileRe = regexp.MustCompile(`(?m)^\*\*\* (?:(?:Add|Update|Delete) File|
 // editedPaths lists the files an edit tool call targets: file_path, or path
 // (Copilot's own arguments), or the files an apply_patch text names — the
 // whole tool_input on Copilot (probed, F-0444), tool_input.command on Codex
-// (seen live, F-0457).
+// (seen live, F-0457), any key on Droid's ApplyPatch (undocumented, F-0569).
 func editedPaths(toolInput json.RawMessage) []string {
 	var obj struct {
 		FilePath string `json:"file_path"`
@@ -795,10 +795,11 @@ func editedPaths(toolInput json.RawMessage) []string {
 		if obj.Path != "" {
 			return []string{obj.Path}
 		}
-		if !isPatch(obj.Command) {
-			return nil
+		if patch = obj.Command; !isPatch(patch) {
+			if patch = patchField(toolInput); patch == "" {
+				return nil
+			}
 		}
-		patch = obj.Command
 	} else if json.Unmarshal(toolInput, &patch) != nil {
 		return nil
 	}
@@ -807,6 +808,19 @@ func editedPaths(toolInput json.RawMessage) []string {
 		out = append(out, m[1])
 	}
 	return out
+}
+
+// patchField returns the apply_patch text held under any key of a tool input
+// object, or "".
+func patchField(toolInput json.RawMessage) string {
+	var m map[string]any
+	_ = json.Unmarshal(toolInput, &m)
+	for _, v := range m {
+		if s, ok := v.(string); ok && isPatch(s) {
+			return s
+		}
+	}
+	return ""
 }
 
 // isPatch reports whether text is an apply_patch body, never a shell command.

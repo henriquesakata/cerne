@@ -9,7 +9,7 @@ import (
 // TestConsumersFor: deterministic attribution per class/origin (F-0259 + F-0526
 // crit. 1) — which AI providers can consume each inventory item.
 func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
-	all := []string{"claude", "cursor", "codex", "gemini", "copilot"}
+	all := []string{"claude", "cursor", "codex", "gemini", "copilot", "droid"} // F-0569 crit. 7
 	tests := []struct {
 		name string
 		item Item
@@ -29,10 +29,10 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
 		// --- skills ---
 		{"claude project skill reads claude and cursor", Item{Class: "skills", Name: "cerne-authoring", Path: ".claude/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"claude", "cursor"}},
 		{"cursor project skill is cursor-only", Item{Class: "skills", Name: "cerne-authoring", Path: ".cursor/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"cursor"}},
-		{"agents project skill reads cursor/codex/gemini/copilot", Item{Class: "skills", Name: "s", Path: ".agents/skills/s/SKILL.md", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot"}},
+		{"agents project skill reads cursor/codex/gemini/copilot/droid", Item{Class: "skills", Name: "s", Path: ".agents/skills/s/SKILL.md", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot", "droid"}},
 		// A project checked out under ~/.cursor/worktrees/ (Cursor's parallel
 		// agents) is still the project: its .agents skill is not Cursor's alone.
-		{"agents skill of a project under ~/.cursor/worktrees", Item{Class: "skills", Name: "s", Path: "/home/.cursor/worktrees/repo/abc/.agents/skills/s", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot"}},
+		{"agents skill of a project under ~/.cursor/worktrees", Item{Class: "skills", Name: "s", Path: "/home/.cursor/worktrees/repo/abc/.agents/skills/s", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot", "droid"}},
 		{"user cursor skill is cursor-only", Item{Class: "skills", Name: "u", Path: "/home/.cursor/skills/u/SKILL.md", Origin: OriginUser}, []string{"cursor"}},
 		// --- config ---
 		{".cernerc serves all providers", Item{Class: "config", Name: ".cernerc", Origin: OriginProject}, all},
@@ -48,9 +48,9 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
 		{"project .mcp.json is claude's when the project has no Copilot", Item{Class: "mcp", Name: "context-mode", Origin: OriginProject}, []string{"claude"}},
 		{"user mcp declaration is claude's", Item{Class: "mcp", Name: "context-mode", Origin: OriginUser}, []string{"claude"}},
 		// --- context ---
-		{"project CLAUDE.md feeds claude and cursor", Item{Class: "context", Name: "CLAUDE.md", Origin: OriginProject}, []string{"claude", "cursor"}},
+		{"project CLAUDE.md feeds claude, cursor and droid", Item{Class: "context", Name: "CLAUDE.md", Origin: OriginProject}, []string{"claude", "cursor", "droid"}},
 		{"user CLAUDE.md feeds claude only", Item{Class: "context", Name: "~/.claude/CLAUDE.md", Origin: OriginUser}, []string{"claude"}},
-		{"AGENTS.md feeds codex, cursor and copilot", Item{Class: "context", Name: "AGENTS.md"}, []string{"codex", "cursor", "copilot"}},
+		{"AGENTS.md feeds codex, cursor, copilot and droid", Item{Class: "context", Name: "AGENTS.md"}, []string{"codex", "cursor", "copilot", "droid"}},
 		// --- providers ---
 		{"parity row belongs to its provider", Item{Class: "providers", Name: "cursor: Stop closeout"}, []string{"cursor"}},
 		{"copilot parity row", Item{Class: "providers", Name: "copilot: Work gate"}, []string{"copilot"}},

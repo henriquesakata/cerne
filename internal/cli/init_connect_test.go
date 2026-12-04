@@ -59,3 +59,16 @@ func TestInitClosingWithoutAgentCLIsIsUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// F-0569 crit. 7: droid on PATH is a sign the person uses Droid, though it is
+// no subscription CLI of the AI layer.
+func TestInitClosingConnectsDroidFoundOnPath(t *testing.T) {
+	old := project.AgentOnPath
+	project.AgentOnPath = func(bin string) bool { return bin == "droid" }
+	t.Cleanup(func() { project.AgentOnPath = old })
+	out := initWithCLIs(t, "claude")
+	want := "  2. Connect droid (found on your PATH): cerne hook install --provider droid && cerne skill install"
+	if !strings.Contains(out, want) {
+		t.Fatalf("missing %q:\n%s", want, out)
+	}
+}

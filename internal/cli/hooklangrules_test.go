@@ -22,7 +22,7 @@ func TestHookSessionContext_NamesTheDocsLanguage(t *testing.T) {
 	} {
 		projDir, _, _ := setupProjectIn(t, string(tt.lang))
 		payload := hookJSON(t, "s", projDir, "", nil, nil)
-		for _, format := range []string{"claude", "codex", "cursor", "gemini", "copilot"} {
+		for _, format := range []string{"claude", "codex", "cursor", "gemini", "copilot", "droid"} {
 			out, err := execCerneStdin(t, payload, "hook", "session-context", "--format", format)
 			if err != nil {
 				t.Fatalf("%s/%s: %v\n%s", tt.lang, format, err, out)

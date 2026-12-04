@@ -44,7 +44,7 @@ func IsWholeFileDir(rel string) bool {
 }
 
 // blockFiles are the JSON files that belong to the person, with cerne entries inside.
-var blockFiles = []string{".claude/settings.json", ".codex/hooks.json", ".gemini/settings.json", ".cursor/hooks.json", ".mcp.json"}
+var blockFiles = []string{".claude/settings.json", ".codex/hooks.json", ".gemini/settings.json", ".cursor/hooks.json", ".mcp.json", ".factory/settings.json", ".factory/mcp.json"}
 
 // markerFiles are project docs carrying cerne's marked block.
 var markerFiles = []string{"AGENTS.md", "GEMINI.md"}
@@ -75,6 +75,8 @@ func agentOf(slot string) hooks.Provider {
 		return hooks.ProviderGemini
 	case strings.HasPrefix(path, ".github/"), path == ".mcp.json":
 		return hooks.ProviderCopilot
+	case strings.HasPrefix(path, ".factory/"):
+		return hooks.ProviderDroid
 	}
 	return hooks.ProviderClaude
 }

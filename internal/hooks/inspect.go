@@ -209,6 +209,10 @@ func Stale(projDir string) []string {
 	if CursorRuleState(projDir) == FileDivergent {
 		out = append(out, "cursor: .cursor/rules/cerne.mdc")
 	}
+	// Droid's hooks only when some are there: a team file is not nagged (F-0569).
+	if DroidHooksState(projDir) == FileDivergent {
+		out = append(out, "droid: .factory/settings.json")
+	}
 	return out
 }
 

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 )
@@ -137,28 +136,5 @@ func sandboxFolders(path string) ([]string, string) {
 //   - FileDivergent if invalid JSON or entry differs
 //   - FileOK when matching (other mcpServers entries are ignored)
 func CursorMCPState(projDir string) string {
-	raw, err := os.ReadFile(filepath.Join(projDir, ".cursor", "mcp.json"))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return FileMissing
-		}
-		return FileOK // unreadable → fail-open
-	}
-	var doc struct {
-		Servers map[string]any `json:"mcpServers"`
-	}
-	if json.Unmarshal(raw, &doc) != nil {
-		return FileDivergent
-	}
-	cur, has := doc.Servers["cerne"]
-	if !has {
-		return FileMissing
-	}
-	var want any
-	wantRaw, _ := json.Marshal(cursorMCPServer())
-	_ = json.Unmarshal(wantRaw, &want)
-	if reflect.DeepEqual(cur, want) {
-		return FileOK
-	}
-	return FileDivergent
+	return mcpServerState(filepath.Join(projDir, ".cursor", "mcp.json"), cursorMCPServer())
 }

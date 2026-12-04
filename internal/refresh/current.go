@@ -15,12 +15,12 @@ var (
 )
 
 // AllProviders is every agent cerne can connect.
-var AllProviders = []hooks.Provider{hooks.ProviderClaude, hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot}
+var AllProviders = append([]hooks.Provider{hooks.ProviderClaude}, hooks.AgentProviders()...)
 
 // InstallAll writes every agent's hooks and guide into dir, the folders the
 // providers detect included.
 func InstallAll(dir string) error {
-	for _, d := range []string{".cursor", ".codex", ".gemini", filepath.Join(".github", "skills")} {
+	for _, d := range []string{".cursor", ".codex", ".gemini", filepath.Join(".github", "skills"), ".factory"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			return err
 		}

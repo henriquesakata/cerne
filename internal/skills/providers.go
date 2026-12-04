@@ -31,6 +31,9 @@ var targets = map[hooks.Provider]target{
 	// Copilot's three surfaces read .github/skills and .github/instructions
 	// (F-0444); the team's copilot-instructions.md is never touched.
 	hooks.ProviderCopilot: {skillsDir: ".github/skills", instructions: ".github/instructions/cerne.instructions.md"},
+	// Droid reads .agents/skills and AGENTS.md too (R-0185): Codex's copy and
+	// pointer serve both, never a second one (F-0569).
+	hooks.ProviderDroid: {skillsDir: ".agents/skills", pointer: "AGENTS.md"},
 }
 
 const (
@@ -330,7 +333,7 @@ func AgentLines(results []Result, detected []hooks.Provider) []string {
 		has[p] = true
 	}
 	lines := []string{"claude: guide delivered to .claude/skills/" + guideName + "/SKILL.md — " + hooks.GuideCondition(hooks.ProviderClaude)}
-	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot} {
+	for _, p := range hooks.AgentProviders() {
 		t := targets[p]
 		dir := hooks.ConfigDir(p)
 		if !has[p] {
@@ -368,7 +371,7 @@ func AgentSummary(results []Result, detected []hooks.Provider) (connected, missi
 		}
 	}
 	connected = []string{"claude"}
-	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot} {
+	for _, p := range hooks.AgentProviders() {
 		switch {
 		case has[p] && skipped[p]:
 		default:

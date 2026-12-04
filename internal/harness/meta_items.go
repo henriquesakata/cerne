@@ -219,6 +219,8 @@ func providerItems(opts Options) []Item {
 			items = append(items, cursorItems(opts.ProjDir)...)
 		case hooks.ProviderCodex:
 			items = append(items, codexItems(opts.ProjDir)...)
+		case hooks.ProviderDroid:
+			items = append(items, droidItems(opts.ProjDir)...)
 		}
 	}
 	return items
@@ -228,12 +230,32 @@ func providerItems(opts Options) []Item {
 // the same ok / divergent / missing state as the other agents' assets (F-0444).
 func copilotItems(projDir string) []Item {
 	const fixHook, fixSkill = "cerne hook install --provider copilot", "cerne skill install"
-	rows := []struct{ name, path, state, fix string }{
+	return stateItems([]stateRow{
 		{"copilot: hooks file", ".github/hooks/cerne.json", hooks.CopilotHooksState(projDir), fixHook},
 		{"copilot: skill", ".github/skills/cerne-authoring/SKILL.md", skills.CopilotSkillState(projDir), fixSkill},
 		{"copilot: instructions", ".github/instructions/cerne.instructions.md", skills.CopilotInstructionsState(projDir), fixSkill},
 		{"copilot: mcp server", ".mcp.json", hooks.CopilotMCPState(projDir), fixHook},
-	}
+	})
+}
+
+// droidItems lists what the Droid install put in the project (F-0569): the
+// skill and its pointer are the copy Codex reads too.
+func droidItems(projDir string) []Item {
+	const fixHook, fixSkill = "cerne hook install --provider droid", "cerne skill install --provider droid"
+	return stateItems([]stateRow{
+		{"droid: hooks", ".factory/settings.json", hooks.DroidHooksState(projDir), fixHook},
+		{"droid: skill", ".agents/skills/cerne-authoring/SKILL.md", skills.GuideState(projDir, hooks.ProviderDroid), fixSkill},
+		{"droid: AGENTS.md pointer", "AGENTS.md", skills.PointerState(projDir, hooks.ProviderDroid), fixSkill},
+		{"droid: mcp server", ".factory/mcp.json", hooks.DroidMCPState(projDir), fixHook},
+	})
+}
+
+// stateRow is one install asset of an agent with its file state.
+type stateRow struct{ name, path, state, fix string }
+
+// stateItems turns file states into inventory items, the fix on every
+// divergent or missing one.
+func stateItems(rows []stateRow) []Item {
 	items := make([]Item, 0, len(rows))
 	for _, r := range rows {
 		it := Item{Class: "providers", Name: r.name, Path: r.path, Origin: OriginProject}
@@ -307,10 +329,7 @@ func codexItems(projDir string) []Item {
 
 // providerPath is the project directory a provider's install lives in.
 func providerPath(p hooks.Provider) string {
-	if p == hooks.ProviderCopilot {
-		return ".github/"
-	}
-	return "." + string(p) + "/"
+	return hooks.ConfigDir(p) + "/"
 }
 
 // configItems lists the settings layers as inventory lines, so the screen's

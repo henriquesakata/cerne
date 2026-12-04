@@ -198,3 +198,28 @@ describe('Harness — falha de carga (F-0300)', () => {
     await waitFor(() => expect(screen.getByText('cerne-work-gate.sh')).toBeInTheDocument())
   })
 })
+
+// F-0569 crit. 9: o filtro vem dos fornecedores do inventário — a lista fixa
+// deixava o Copilot de fora e deixaria o Droid.
+describe('Harness — fornecedores do inventário (F-0569)', () => {
+  it('lista no filtro o Copilot e o Droid que o inventário traz', async () => {
+    const inv = inventory()
+    inv.coverage = [
+      ...(inv.coverage ?? []),
+      { provider: 'copilot', detected: false, total: 0, gaps: null },
+      { provider: 'droid', detected: true, total: 1, gaps: null },
+    ]
+    inv.classes = inv.classes.map((c) =>
+      c.name === 'providers'
+        ? { ...c, items: [item({ class: 'providers', name: 'droid: hooks', path: '.factory/settings.json', consumers: ['droid'] })] }
+        : c,
+    )
+    api.fetchHarness.mockResolvedValue(inv)
+    render(<Harness />)
+    await waitFor(() => expect(screen.getByText('cerne-work-gate.sh')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'copilot' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'droid' }))
+    expect(screen.getByText('droid: hooks')).toBeInTheDocument()
+    expect(screen.queryByText('cerne-work-gate.sh')).not.toBeInTheDocument()
+  })
+})

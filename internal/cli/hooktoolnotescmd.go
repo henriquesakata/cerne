@@ -21,7 +21,7 @@ import (
 // plus the session's pending project-channel messages (B-0054), shown to the
 // agent through the context channel its harness documents —
 // before the tool on Claude Code and Codex (PreToolUse additionalContext),
-// right after it on Cursor, Gemini and Copilot, whose pre-tool hooks can only
+// right after it on Cursor, Gemini, Copilot and Droid, whose pre-tool hooks can only
 // deny. Local only and fail-open like every hook subcommand: any error is
 // silence, and the hook decides on the tool only under [gates] accept =
 // "merge", where it denies an agent's PR merge (F-0488).
@@ -39,21 +39,21 @@ func newHookToolNotesCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "claude", "context envelope: claude|codex|cursor|gemini|copilot")
-	cmd.Flags().BoolVar(&after, "after", false, "post-tool mode, for the harnesses that only take context after a tool (Cursor, Gemini, Copilot)")
+	cmd.Flags().StringVar(&format, "format", "claude", "context envelope: claude|codex|cursor|gemini|copilot|droid")
+	cmd.Flags().BoolVar(&after, "after", false, "post-tool mode, for the harnesses that only take context after a tool (Cursor, Gemini, Copilot, Droid)")
 	return cmd
 }
 
 // toolNotesEmits says whether a call answers: before the tool only Claude
 // Code and Codex take context; after it only Cursor (recognized by its
-// payload, whatever the wrapper passed), Gemini and Copilot. copilotCLI marks
+// payload, whatever the wrapper passed), Gemini, Copilot and Droid. copilotCLI marks
 // the Copilot CLI running the .claude hooks, whose output it ignores: marking
 // notes as seen there would silence Copilot's own post-tool hook.
 func toolNotesEmits(after bool, format string, cursor, copilotCLI bool) bool {
 	switch {
 	case cursor:
 		return after
-	case format == "gemini", format == "copilot":
+	case format == "gemini", format == "copilot", format == "droid":
 		return after
 	case format == "claude", format == "codex":
 		return !after && !copilotCLI
@@ -162,6 +162,11 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 		_ = enc.Encode(cursorContext{AdditionalContext: block})
 	case format == "copilot":
 		_ = enc.Encode(copilotContext{AdditionalContext: block})
+	case format == "droid": // Claude's PostToolUse envelope (R-0184)
+		var c sessionContext
+		c.HookSpecificOutput.HookEventName = "PostToolUse"
+		c.HookSpecificOutput.AdditionalContext = block
+		_ = enc.Encode(c)
 	default: // gemini: appended to the tool result (R-0036)
 		var c sessionContext
 		c.HookSpecificOutput.HookEventName = "AfterTool"
