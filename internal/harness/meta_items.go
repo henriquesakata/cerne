@@ -263,9 +263,10 @@ func cursorItems(projDir string) []Item {
 	}
 	items := make([]Item, 0, len(rows))
 	for _, r := range rows {
-		// sandbox file: when FileOK without a sandbox.json being required,
-		// skip the item entirely (no .cernerc → no expected dirs → not relevant).
-		if r.name == "cursor: sandbox file" && r.state == hooks.FileOK {
+		// sandbox file: skip it only when no folder is needed and the project
+		// has no sandbox.json; a user file that opens every folder shows ok
+		// (F-0568, the rule of codexItems).
+		if r.name == "cursor: sandbox file" && r.state == hooks.FileOK && !hooks.SandboxNeeded(projDir) {
 			if _, err := os.Stat(filepath.Join(projDir, ".cursor", "sandbox.json")); os.IsNotExist(err) {
 				continue // absent and not required: nothing to report
 			}
