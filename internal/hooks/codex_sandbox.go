@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -175,21 +176,66 @@ func CodexNetworkOpen(projDir string) bool {
 	return en
 }
 
-// appendCodexNetwork adds only the network table to a file that already has the
-// F-0474 block, validating the result before writing.
-func appendCodexNetwork(path, body string) Result {
-	if !strings.HasSuffix(body, "\n") {
-		body += "\n"
+// codexFilesystemHeader is the table the install writes the folders under.
+const codexFilesystemHeader = "[permissions.cerne.filesystem]\n"
+
+// updateCodexBlock brings a file that already has the F-0474 block up to what
+// the explicit install wants (F-0563): it adds the folders the cerne profile
+// lacks under its filesystem table, keeping every folder and user line there,
+// and the network table when asked (F-0484). The result is validated before
+// writing; a profile without the table header is left for a manual edit.
+func updateCodexBlock(path, body string, portable []string, network bool) Result {
+	have, _ := codexProfile(body)
+	var missing []string
+	for _, p := range portable {
+		if !slices.Contains(have, p) {
+			missing = append(missing, p)
+		}
 	}
-	out := body + "\n" + codexNetworkTable
-	var check map[string]any
-	if _, err := toml.Decode(out, &check); err != nil {
-		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "adding the network table would make the file invalid (" + err.Error() + ") — add it manually:\n" + codexNetworkTable}
+	out := body
+	var said []string
+	if len(missing) > 0 {
+		var add strings.Builder
+		for _, p := range missing {
+			add.WriteString(strconv.Quote(p) + " = \"write\"\n")
+		}
+		i := -1
+		if strings.HasPrefix(out, codexFilesystemHeader) {
+			i = 0
+		} else if j := strings.Index(out, "\n"+codexFilesystemHeader); j >= 0 {
+			i = j + 1
+		}
+		if i < 0 {
+			return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "the cerne profile has no " + strings.TrimSpace(codexFilesystemHeader) + " table to add to — add these folders to it with = \"write\": " + strings.Join(missing, ", ")}
+		}
+		i += len(codexFilesystemHeader)
+		out = out[:i] + add.String() + out[i:]
+		said = append(said, "added to "+strings.TrimSpace(codexFilesystemHeader)+": "+strings.Join(missing, ", "))
 	}
-	if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
+	if network {
+		switch enabled, present := codexNetworkState(out); {
+		case present && !enabled:
+			said = append(said, "[permissions.cerne.network] has enabled = false — not changed; set it to true to open the network")
+			if len(missing) == 0 {
+				return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: said[0]}
+			}
+		case !present:
+			if !strings.HasSuffix(out, "\n") {
+				out += "\n"
+			}
+			out += "\n" + codexNetworkTable
+		}
+	}
+	if out == body {
+		return Result{Asset: codexSandboxAsset, Status: StatusUnchanged}
+	}
+	if got, st := codexProfile(out); st != FileOK || slices.ContainsFunc(portable, func(p string) bool { return !slices.Contains(got, p) }) {
+		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "the edit would not leave a valid cerne profile with every folder — add it manually: " + codexSandboxSnippet(portable, network)}
+	}
+	if err := writeFileAtomic(path, []byte(out), 0o644); err != nil {
 		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "cannot write: " + err.Error()}
 	}
-	return Result{Asset: codexSandboxAsset, Status: StatusUpdated}
+	return Result{Asset: codexSandboxAsset, Status: StatusUpdated, Note: strings.Join(said, "; ")}
 }
 
 func codexProfileTables(paths []string, network bool) string {
@@ -249,15 +295,7 @@ func installCodexSandbox(projDir string, network bool) (rs []Result) {
 	exists := rErr == nil
 	if exists {
 		if strings.Contains(string(raw), codexSandboxMarker) {
-			if network {
-				switch enabled, present := codexNetworkState(string(raw)); {
-				case present && !enabled:
-					return []Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "[permissions.cerne.network] has enabled = false — not changed; set it to true to open the network"}}
-				case !present:
-					return []Result{appendCodexNetwork(path, string(raw))}
-				}
-			}
-			return append([]Result{{Asset: codexSandboxAsset, Status: StatusUnchanged}}, results...)
+			return []Result{updateCodexBlock(path, string(raw), portable, network)}
 		}
 		var top map[string]any
 		if _, dErr := toml.Decode(string(raw), &top); dErr != nil {

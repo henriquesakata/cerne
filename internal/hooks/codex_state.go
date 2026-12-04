@@ -78,12 +78,17 @@ func codexProfileFolders(path string) ([]string, string) {
 	case err != nil:
 		return nil, ""
 	}
+	return codexProfile(string(raw))
+}
+
+// codexProfile is codexProfileFolders on the file's content.
+func codexProfile(raw string) ([]string, string) {
 	var c struct {
 		Permissions map[string]struct {
 			Filesystem map[string]any `toml:"filesystem"`
 		} `toml:"permissions"`
 	}
-	if _, err := toml.Decode(string(raw), &c); err != nil {
+	if _, err := toml.Decode(raw, &c); err != nil {
 		return nil, FileDivergent
 	}
 	p, ok := c.Permissions["cerne"]

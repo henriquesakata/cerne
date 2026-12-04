@@ -3,6 +3,7 @@ package hooks
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -167,4 +168,115 @@ func TestCodexSandboxState(t *testing.T) {
 			t.Errorf("= %q, want ok", got)
 		}
 	})
+}
+
+// F-0563 crit. 8: the fix the harness item names really fixes a divergent
+// block. The explicit install adds the folders the cerne profile lacks (the
+// .cernerc backend changed) to [permissions.cerne.filesystem], keeps the
+// folders and the user lines already there, and a second run changes nothing.
+func TestInstallCodexSandboxAddsMissingFolders(t *testing.T) {
+	proj, home := codexProject(t, "git@example.com:o/r.git")
+	t.Setenv("CODEX_HOME", "")
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(proj, ".codex", "config.toml")
+	raw, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(raw, []byte("\n[mcp_servers.foo]\ncommand = \"foo\"\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(home, "other.git")
+	bareRepo(t, other)
+	if err := os.WriteFile(filepath.Join(proj, ".cernerc"), []byte("project_id = \"demo\"\nbackend = \""+other+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := CodexSandboxState(proj); got != FileDivergent {
+		t.Fatalf("fixture: state %q, want divergent", got)
+	}
+
+	rs, err := InstallNetwork(proj, false, ProviderCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r Result
+	for _, x := range rs {
+		if x.Asset == codexSandboxAsset {
+			r = x
+		}
+	}
+	if r.Status != StatusUpdated || !strings.Contains(r.Note, "added to [permissions.cerne.filesystem]: ~/other.git") {
+		t.Errorf("result = %+v, want updated naming the added folder", r)
+	}
+	c, got := readCodexCfg(t, proj)
+	for _, want := range []string{"~/other.git", "~/Library/Caches/cerne/demo", "~/.cache/cerne/demo"} {
+		if c.Permissions["cerne"].Filesystem[want] != "write" {
+			t.Errorf("filesystem missing %q:\n%s", want, got)
+		}
+	}
+	if !strings.Contains(got, "[mcp_servers.foo]\ncommand = \"foo\"") || strings.Count(got, codexSandboxMarker) != 1 {
+		t.Errorf("user lines or the single block lost:\n%s", got)
+	}
+	if st := CodexSandboxState(proj); st != FileOK {
+		t.Errorf("state after the fix = %q, want ok", st)
+	}
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(path); string(again) != got {
+		t.Errorf("second run changed the file:\n%s\n---\n%s", got, again)
+	}
+	// Renewal still writes nothing (F-0562).
+	if err := os.WriteFile(filepath.Join(proj, ".cernerc"), []byte("project_id = \"demo2\"\nbackend = \"git@example.com:o/r.git\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(proj, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != got {
+		t.Errorf("renewal widened the block:\n%s", after)
+	}
+}
+
+// F-0563 crit. 8: a missing folder and the network requested on an existing
+// block land in one write; a profile written without the filesystem table
+// header is left untouched and the folders are named for a manual edit.
+func TestInstallCodexSandboxAddsFoldersWithNetworkOrSkips(t *testing.T) {
+	proj, home := codexProject(t, "git@example.com:o/r.git")
+	t.Setenv("CODEX_HOME", "")
+	if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(home, "other.git")
+	bareRepo(t, other)
+	if err := os.WriteFile(filepath.Join(proj, ".cernerc"), []byte("project_id = \"demo\"\nbackend = \""+other+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallNetwork(proj, true, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	c, raw := readCodexCfg(t, proj)
+	if c.Permissions["cerne"].Filesystem["~/other.git"] != "write" {
+		t.Errorf("folder not added:\n%s", raw)
+	}
+	if en, ok := codexNetEnabled(t, raw); !ok || !en {
+		t.Errorf("network not added:\n%s", raw)
+	}
+
+	path := filepath.Join(proj, ".codex", "config.toml")
+	dotted := codexSandboxMarker + "\ndefault_permissions = \"cerne\"\n\n[permissions.cerne]\nextends = \":workspace\"\nfilesystem.\"~/.cache/cerne/demo\" = \"write\"\n"
+	if err := os.WriteFile(path, []byte(dotted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := InstallNetwork(proj, false, ProviderCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != dotted {
+		t.Errorf("a profile without the table header was edited:\n%s", got)
+	}
+	for _, r := range rs {
+		if r.Asset == codexSandboxAsset && (r.Status != StatusSkipped || !strings.Contains(r.Note, "~/other.git")) {
+			t.Errorf("result = %+v, want skipped naming the folders to add", r)
+		}
+	}
 }
