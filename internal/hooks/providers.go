@@ -583,3 +583,33 @@ func mergeMCPServer(asset, path string, server, replaces map[string]any, manual 
 	}
 	return Result{Asset: asset, Status: StatusCreated}
 }
+
+// mcpServerState compares mcpServers.cerne of the JSON file at path with
+// server: absent file or entry is missing, a file that is not JSON or another
+// entry is divergent, an unreadable file fails open (ok).
+func mcpServerState(path string, server map[string]any) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return FileMissing
+		}
+		return FileOK
+	}
+	var doc struct {
+		Servers map[string]any `json:"mcpServers"`
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		return FileDivergent
+	}
+	cur, has := doc.Servers["cerne"]
+	if !has {
+		return FileMissing
+	}
+	var want any
+	wantRaw, _ := json.Marshal(server)
+	_ = json.Unmarshal(wantRaw, &want)
+	if reflect.DeepEqual(cur, want) {
+		return FileOK
+	}
+	return FileDivergent
+}
