@@ -306,3 +306,44 @@ func TestCursorOnlySkillsInventory(t *testing.T) { // F-0527 crit. 4
 		t.Errorf("cerne-self-learning = %+v, want missing, fixed by cerne skill install --provider cursor", it)
 	}
 }
+
+// TestCursorSandboxItemShownWhenTheUserFileOpensAll (F-0568 crit. 2): a folder
+// specific to this machine (CERNE_CACHE_DIR) makes the install write nothing
+// to the project and print the block for ~/.cursor/sandbox.json; once the user
+// merged it, the item says ok instead of disappearing.
+func TestCursorSandboxItemShownWhenTheUserFileOpensAll(t *testing.T) { // F-0568 crit. 2
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", "")
+	cache := t.TempDir()
+	t.Setenv("CERNE_CACHE_DIR", cache)
+	proj := t.TempDir()
+	writeFile(t, filepath.Join(proj, ".cernerc"), "project_id = \"demo\"\nbackend = \"git@example.com:o/r.git\"\n")
+	if err := os.MkdirAll(filepath.Join(proj, ".cursor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(home, ".cursor", "sandbox.json"), `{"additionalReadwritePaths":["`+filepath.Join(cache, "demo")+`"]}`)
+	if got := hooks.CursorSandboxState(proj); got != hooks.FileOK {
+		t.Fatalf("fixture: state %q, want ok", got)
+	}
+	it, ok := findItem(Inspect(Options{ProjDir: proj}), "providers", cursorSandboxItemName)
+	if !ok {
+		t.Fatal("cursor: sandbox file hidden while the user file opens every needed folder")
+	}
+	if it.State != StateOK || it.Fix != "" {
+		t.Errorf("item = %+v, want ok with no fix", it)
+	}
+}
+
+// TestCursorSandboxItemOmittedWhenNothingNeeded (F-0568 crit. 1): no .cernerc
+// means no folder to open; with no project file there is nothing to report.
+func TestCursorSandboxItemOmittedWhenNothingNeeded(t *testing.T) { // F-0568 crit. 1
+	t.Setenv("HOME", t.TempDir())
+	proj := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(proj, ".cursor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := findItem(Inspect(Options{ProjDir: proj}), "providers", cursorSandboxItemName); ok {
+		t.Fatal("cursor: sandbox file listed for a project that needs no folder and has no sandbox.json")
+	}
+}
