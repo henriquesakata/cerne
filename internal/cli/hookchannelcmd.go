@@ -151,7 +151,7 @@ func runHookChannel(cmd *cobra.Command, point string) {
 	// background.
 	consume := point == "session-start"
 	if consume {
-		exportSession(in.SessionID)
+		exportSession(in.SessionID, fromPlugin())
 	} else if point != "subagent" {
 		return
 	}
@@ -411,14 +411,15 @@ func withChannel(ch string, err error, block string) string {
 // exportSession appends `export CERNE_SESSION=<id>` to CLAUDE_ENV_FILE, which
 // Claude Code sources before every Bash call of the session (R-0034): the
 // agent's own `cerne msg|next|status` then know which session they run in.
-// From the plugin it also exports CERNE_ACTOR=agent, which `cerne hook
-// install` puts in settings.json, so the human gates hold (F-0454).
-func exportSession(sess string) {
+// With actor it also exports CERNE_ACTOR=agent, so the human gates hold: from
+// the plugin, which has no settings.json env (F-0454), and from Droid, which
+// documents no other way into its shell (F-0569).
+func exportSession(sess string, actor bool) {
 	var lines string
 	if envSessionRe.MatchString(sess) {
 		lines = "export CERNE_SESSION=" + sess + "\n"
 	}
-	if fromPlugin() {
+	if actor {
 		lines += "export CERNE_ACTOR=agent\n"
 	}
 	path := os.Getenv("CLAUDE_ENV_FILE")
