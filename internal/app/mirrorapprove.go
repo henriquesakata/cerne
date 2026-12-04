@@ -1,0 +1,129 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/spectmpl"
+	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
+	"github.com/henriquesakata/cerne/internal/tracker"
+)
+
+// approveFromTracker approves, under [gates] approve = "tracker", each
+// candidate linked to an issue the sync just listed in one of its tracker's
+// approved_statuses (F-0567); status is each listed issue's status, by URL.
+// The checks are the approve's own: a card one of them stops stays a
+// candidate, with one warning naming the issue and the impediments, and the
+// next sync tries again.
+func approveFromTracker(repoDir, projDir string, cfg project.MirrorConfig, status map[string]string, rep *MirrorSyncReport) error {
+	if projectGates(projDir).ApproveGate() != project.GateTracker {
+		return nil
+	}
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return err
+	}
+	for _, f := range features {
+		if f.State != domain.StateCandidate || f.Mirror == nil {
+			continue
+		}
+		st, listed := status[f.Mirror.URL]
+		if !listed || !approvalStatus(cfg, f.Mirror.Tracker, st) {
+			continue
+		}
+		if why := trackerApproveBlocked(repoDir, projDir, f.ID); why != "" {
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s not approved from %s %s (%s): %s", f.ID, f.Mirror.Tracker, f.Mirror.ID, st, why))
+			continue
+		}
+		op := telemetry.StartOp("backend")
+		_, err := transitionFeature(op, repoDir, projDir, f.ID, domain.ActionApprove, "", "", nil, false, nil, srcCLI,
+			&trackerApproval{Issue: f.Mirror.ID, Status: st, RecordedBy: EventActor()})
+		if err != nil {
+			op.End("error")
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s not approved from %s %s (%s): %v", f.ID, f.Mirror.Tracker, f.Mirror.ID, st, err))
+			continue
+		}
+		op.End("ok")
+		rep.Approved = append(rep.Approved, f.ID)
+	}
+	return nil
+}
+
+// approvalStatus reports whether st is one of the approved_statuses of the
+// tracker named name, case ignored.
+func approvalStatus(cfg project.MirrorConfig, name, st string) bool {
+	i := slices.IndexFunc(cfg.Trackers, func(c tracker.Config) bool { return c.Name == name })
+	return st != "" && i >= 0 && slices.ContainsFunc(cfg.Trackers[i].ApprovedStatuses, func(a string) bool { return strings.EqualFold(a, st) })
+}
+
+// trackerApproveBlocked is every impediment approve --check would list for id,
+// as "code: message" joined by "; ", or "" when it is approvable.
+func trackerApproveBlocked(repoDir, projDir, id string) string {
+	imps, err := ApproveReadiness(repoDir, projDir, id)
+	if err != nil {
+		return err.Error()
+	}
+	var out []string
+	for _, im := range imps {
+		out = append(out, im.Code+": "+im.Message)
+	}
+	return strings.Join(out, "; ")
+}
+
+// issueOrigin opens the Problem of a card created from an issue: the key, not
+// the URL, which the card's link holds (a bare URL in a spec is an
+// unregistered source).
+var issueOrigin = map[doclang.Lang]string{
+	doclang.EN: "**Origin:** issue %s on tracker %s, in status %s",
+	doclang.PT: "**Origem:** issue %s do tracker %s, no status %s",
+}
+
+// createCardFromIssue mints, for an outside issue already in one of its
+// tracker's approved_statuses, a candidate linked to it (F-0567), titled by
+// the issue and with its text as the spec's Problem. The URL is checked again
+// inside the lock, so a racing sync never creates it twice: created false
+// means the issue was linked already.
+func createCardFromIssue(repoDir, projDir string, tc tracker.Config, r tracker.Remote) (store.Feature, bool, error) {
+	var f store.Feature
+	created := false
+	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+		created = false // mutate may run again on a re-mint
+		linked, err := linkedURLs(repoDir)
+		if err != nil || linked[r.URL] {
+			return "", err
+		}
+		lang := store.DocsLanguage(repoDir)
+		origin, ok := issueOrigin[lang]
+		if !ok {
+			origin = issueOrigin[doclang.PT]
+		}
+		title := truncateDraftRunes(ideaTitle(r), 80)
+		context := fmt.Sprintf(origin, r.ID, tc.Name, r.Status) + "\n\n" + ideaBody(r.Body)
+		n, err := prepareFeature("F", title, "", "", nil, nil, spectmpl.StubWithContextIn(lang, title, context), false, "", "")
+		if err != nil {
+			return "", err
+		}
+		n.origin, _, _ = resolveOrigin("") // a blank quote is the only error
+		n.light = !projectGates(projDir).GauntletEnabled()
+		if f, _, err = n.mint(repoDir); err != nil {
+			return "", err
+		}
+		f.Mirror = &store.MirrorRef{Tracker: tc.Name, Kind: tc.Kind, ID: r.ID, URL: r.URL}
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			return "", err
+		}
+		created = true
+		return fmt.Sprintf("cerne: mirror sync creates %s from %s %s", f.ID, tc.Name, r.ID), nil
+	})
+	if errors.Is(err, gitback.ErrNothingToCommit) {
+		return f, false, nil
+	}
+	return f, created, err
+}

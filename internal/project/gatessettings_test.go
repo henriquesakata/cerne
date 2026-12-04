@@ -23,7 +23,7 @@ func TestSettingsRegistryGates(t *testing.T) {
 		id     string
 		values []string
 	}{
-		{"gates.approve", []string{"human", "auto", "tracker"}}, // F-0567 adds tracker
+		{"gates.approve", []string{"human", "auto", "tracker"}},      // F-0567 adds tracker
 		{"gates.accept", []string{"human", "merge", "auto", "risk"}}, // F-0516 adds risk
 	} {
 		i := slices.IndexFunc(settingsRegistry, func(s Setting) bool { return s.ID == tc.id })

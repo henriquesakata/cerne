@@ -160,7 +160,7 @@ func TransitionFeatureSeed(repoDir, projDir, id string, action domain.Action, by
 // transitionOwnOp runs a transition on an Op of its own.
 func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, src actSource) (TransitionOutcome, error) {
 	op := telemetry.StartOp("backend")
-	out, err := transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, src)
+	out, err := transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, src, nil)
 	status := "ok"
 	if err != nil {
 		status = "error"
@@ -175,13 +175,13 @@ func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reas
 // line. The person at the form is the human whatever env the server runs in,
 // so no approve or accept through it is marked auto (F-0515).
 func TransitionFeatureFromUI(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery) (TransitionOutcome, error) {
-	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI)
+	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI, nil)
 }
 
 // TransitionFeatureOpForce is TransitionFeature recording its phases on op,
 // carrying the F-0257 guard override.
 func TransitionFeatureOpForce(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool) (TransitionOutcome, error) {
-	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, srcCLI)
+	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, srcCLI, nil)
 }
 
 // mergeAccept is an accept that transcribes the human's merge of the delivery
@@ -198,11 +198,27 @@ func (m *mergeAccept) payload() map[string]string {
 // mergeActor is the actor of an accept on merge: the merge was the human's.
 const mergeActor = "human"
 
+// trackerApproval is an approve that transcribes the human's move of the
+// linked issue to one of its tracker's approved_statuses (F-0567): the actor
+// is the human, the shell that ran the sync goes apart.
+type trackerApproval struct {
+	Issue, Status, RecordedBy string
+}
+
+// payload is the record of the move on the approve event, beside its bar.
+func (ta *trackerApproval) payload() map[string]string {
+	return map[string]string{"issue": ta.Issue, "status": ta.Status, "recorded_by": ta.RecordedBy}
+}
+
 // transitionFeature is the one transition path; m is non-nil only for an
-// accept on merge (F-0488), src says who stands behind the act (F-0515).
-func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource) (TransitionOutcome, error) {
+// accept on merge (F-0488), ta only for an approval from the tracker
+// (F-0567); src says who stands behind the act (F-0515).
+func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource, ta *trackerApproval) (TransitionOutcome, error) {
 	if m != nil && action != domain.ActionAccept {
 		return TransitionOutcome{}, fmt.Errorf("an acceptance on merge is an accept, not %s", action)
+	}
+	if ta != nil && action != domain.ActionApprove {
+		return TransitionOutcome{}, fmt.Errorf("an approval from the tracker is an approve, not %s", action)
 	}
 	var out TransitionOutcome
 	var title string
@@ -351,7 +367,10 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			f.Reason = reason
 		case domain.ActionApprove:
 			// F-0515: a person's re-approval clears an agent's earlier mark.
-			f.ApprovedVia = autoVia(gates.ApproveGate(), agentAct(src))
+			f.ApprovedVia, f.ApprovedStatus = autoVia(gates.ApproveGate(), agentAct(src)), ""
+			if ta != nil { // F-0567: the person's move on the tracker
+				f.ApprovedVia, f.ApprovedStatus = project.GateTracker, ta.Status
+			}
 		case domain.ActionAccept:
 			// F-0515: an agent's own accept under accept = "auto"; the merge
 			// (m, F-0488) is the human's and marks itself below.
@@ -364,7 +383,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			}
 			f.HeldRisk = nil // F-0521: the next complete measures again
 			if oldState == domain.StateApproved {
-				f.ApprovedVia = ""
+				f.ApprovedVia, f.ApprovedStatus = "", ""
 			}
 		}
 		// Delivery links (F-0179): captured in the same write as the complete,
@@ -469,6 +488,13 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		actor := EventActor()
 		if m != nil {
 			payload, actor = m.payload(), mergeActor
+		}
+		if ta != nil { // added to the bar, never in its place (F-0567)
+			if payload == nil {
+				payload = map[string]string{}
+			}
+			maps.Copy(payload, ta.payload())
+			actor = mergeActor
 		}
 		// Every complete and accept records the Gauntlet round it saw, whatever
 		// the gate, so the risk gate can tell an old win from a new one after a

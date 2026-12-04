@@ -68,8 +68,13 @@ type Feature struct {
 	// cleared by a revert.
 	HeldRisk []string `json:"held_risk,omitempty"`
 	// ApprovedVia (F-0515) is "auto" when an agent approved under [gates]
-	// approve = "auto"; empty for a person's approval. Never back-filled.
+	// approve = "auto", "tracker" when the sync recorded the person's move of
+	// the linked issue (F-0567); empty for a person's approval typed or
+	// dragged. Never back-filled.
 	ApprovedVia string `json:"approved_via,omitempty"`
+	// ApprovedStatus (F-0567) is, on a card approved_via "tracker", the
+	// status its linked issue held when the sync recorded the approval.
+	ApprovedStatus string `json:"approved_status,omitempty"`
 	// AcceptMode (F-0518) is the owner's mark for the risk gate: "human" holds
 	// the card for a person, "auto" waives its sensitive-area condition; empty
 	// lets the gate decide.

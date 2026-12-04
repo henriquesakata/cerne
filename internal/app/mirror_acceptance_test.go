@@ -42,6 +42,8 @@ type mirrorConf struct {
 	off     bool              // leave mirror.enabled unset (off)
 	closeOn string            // mirror.close_on; "" = unset (accept)
 	labels  map[string]string // tracker name -> its label
+	// approved is tracker name -> its approved_statuses (F-0567).
+	approved map[string]string
 }
 
 // mirrorProject writes a .cernerc into projDir, registers the fakes and
@@ -58,6 +60,9 @@ func mirrorProject(t *testing.T, projDir string, c mirrorConf, fakes ...*tracker
 		r := map[string]any{"name": f.Name, "kind": "fake", "url": "https://fake.test/o/" + f.Name}
 		if l := c.labels[f.Name]; l != "" {
 			r["label"] = l
+		}
+		if a := c.approved[f.Name]; a != "" {
+			r["approved_statuses"] = a
 		}
 		recs = append(recs, r)
 	}
