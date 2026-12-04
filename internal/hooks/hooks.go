@@ -144,22 +144,38 @@ var copilotMarkers = []string{"copilot-instructions.md", "hooks", "skills", "age
 // provider ("" for Claude Code or an unknown name).
 func ConfigDir(p Provider) string { return providerDir[p] }
 
+// agentProviders is every non-Claude provider, in display order: the one list
+// the detection, the installs, the inventory and the renewal walk.
+var agentProviders = []Provider{ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot}
+
+// AgentProviders returns every non-Claude provider, in display order.
+func AgentProviders() []Provider { return append([]Provider(nil), agentProviders...) }
+
 // DetectProviders reports the non-Claude providers whose config directory
 // exists under projDir, in stable order.
 func DetectProviders(projDir string) []Provider {
 	var found []Provider
-	for _, p := range []Provider{ProviderCursor, ProviderCodex, ProviderGemini} {
-		if fi, err := os.Stat(filepath.Join(projDir, providerDir[p])); err == nil && fi.IsDir() {
+	for _, p := range agentProviders {
+		if detected(projDir, p) {
 			found = append(found, p)
 		}
 	}
-	for _, m := range copilotMarkers {
-		if _, err := os.Stat(filepath.Join(projDir, ".github", m)); err == nil {
-			found = append(found, ProviderCopilot)
-			break
-		}
-	}
 	return found
+}
+
+// detected reports whether projDir holds provider p's config directory, or,
+// for Copilot, one of its own .github entries.
+func detected(projDir string, p Provider) bool {
+	if p == ProviderCopilot {
+		for _, m := range copilotMarkers {
+			if _, err := os.Stat(filepath.Join(projDir, ".github", m)); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(projDir, providerDir[p]))
+	return err == nil && fi.IsDir()
 }
 
 // ErrUnknownProvider is returned for a provider name outside the known set.

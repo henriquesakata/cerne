@@ -9,13 +9,11 @@ import (
 
 // allProviders is the known provider set, in the fixed display order.
 func allProviders() []string {
-	return []string{
-		string(hooks.ProviderClaude),
-		string(hooks.ProviderCursor),
-		string(hooks.ProviderCodex),
-		string(hooks.ProviderGemini),
-		string(hooks.ProviderCopilot),
+	out := []string{string(hooks.ProviderClaude)}
+	for _, p := range hooks.AgentProviders() {
+		out = append(out, string(p))
 	}
+	return out
 }
 
 // OriginCursorProject / OriginCursorUser mark hook/config items sourced from
