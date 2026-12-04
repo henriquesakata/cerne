@@ -218,6 +218,23 @@ func closeWorkRecord(repoDir string, w store.Work, workAction domain.Action, not
 	return newState, nil
 }
 
+// LastStart is when featureID last entered development: the time of its last
+// feature.started event, zero when it never did. The bind hook reads it to
+// tell a start of this call from an older one (F-0566).
+func LastStart(repoDir, featureID string) (time.Time, error) {
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return time.Time{}, err
+	}
+	var last time.Time
+	for _, ev := range events {
+		if ev.EntityID == featureID && ev.Type == eventTypes[domain.ActionStart] && ev.At.After(last) {
+			last = ev.At
+		}
+	}
+	return last, nil
+}
+
 // planningWorks (F-0341) picks the planning works of featureID out of works:
 // active, manual, refs exactly [featureID], and created before the feature's
 // last feature.started — or at any time if it never entered development. The
@@ -228,15 +245,9 @@ func closeWorkRecord(repoDir string, w store.Work, workAction domain.Action, not
 // development" cannot be told, so there are none — the work-outlived-feature
 // lint is the net.
 func planningWorks(repoDir string, works []store.Work, featureID string, state domain.FeatureState) ([]store.Work, error) {
-	events, err := store.ReadEvents(repoDir)
+	lastStart, err := LastStart(repoDir, featureID)
 	if err != nil {
 		return nil, err
-	}
-	var lastStart time.Time
-	for _, ev := range events {
-		if ev.EntityID == featureID && ev.Type == eventTypes[domain.ActionStart] && ev.At.After(lastStart) {
-			lastStart = ev.At
-		}
 	}
 	if lastStart.IsZero() && state != domain.StateCandidate && state != domain.StateApproved {
 		return nil, nil

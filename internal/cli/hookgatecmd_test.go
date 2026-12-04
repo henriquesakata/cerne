@@ -224,14 +224,14 @@ func TestHookWorkGateAllows(t *testing.T) {
 // `cerne feature start F-…` binds the F- id taken from the command.
 func TestHookBindWorkBindsFromFeatureStart(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	startedNow(t, repoDir, "F-0002")
 	stdin := hookJSON(t, "sess-f", projDir, "Bash",
 		map[string]any{"command": "cerne feature start F-0002"},
 		map[string]any{"stdout": "F-0002: approved → in_development"})
 	if out, err := execCerneStdin(t, stdin, "hook", "bind-work"); err != nil {
 		t.Fatalf("hook bind-work: %v\noutput: %s", err, out)
 	}
-	// The binding file exists even though F-0002 does not (CurrentBinding
-	// would then read it as stale) — assert the raw bind happened.
+	// Assert the raw bind happened, in the binding file.
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "sessions", "sess-f"))
 	if err != nil {
 		t.Fatalf("binding file: %v", err)
@@ -245,6 +245,7 @@ func TestHookBindWorkBindsFromFeatureStart(t *testing.T) {
 // E- or T- binds it like an F- — each start writes its ledger line.
 func TestHookBindWorkBindsEpicAndTaskStart(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	startedNow(t, repoDir, "T-0007", "E-0002", "F-0005")
 	for i, id := range []string{"T-0007", "E-0002", "F-0005"} {
 		stdin := hookJSON(t, "sess-"+id, projDir, "Bash",
 			map[string]any{"command": "cerne feature start " + id},
@@ -266,6 +267,7 @@ func TestHookBindWorkBindsEpicAndTaskStart(t *testing.T) {
 func TestHookBindWorkHarnessFromFormat(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	projDir, _, repoDir := setupProject(t)
+	startedNow(t, repoDir, "F-0002")
 	for _, format := range []string{"codex", "claude"} {
 		stdin := hookJSON(t, "sess-"+format, projDir, "Bash",
 			map[string]any{"command": "cerne feature start F-0002"},
@@ -533,6 +535,7 @@ func TestHookBindRecordsOpenedFromCardNew(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	projDir, _, repoDir := setupProject(t)
 	cacheDir := filepath.Dir(repoDir)
+	createdNow(t, repoDir, "F-0001", "T-0002", "B-0003", "E-0004")
 	run := func(command, stdout string) {
 		t.Helper()
 		stdin := hookJSON(t, "sess-open", projDir, "Bash", map[string]any{"command": command}, map[string]any{"stdout": stdout})
@@ -577,6 +580,8 @@ func TestHookBindCardNewChainStillBinds(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	projDir, _, repoDir := setupProject(t)
 	cacheDir := filepath.Dir(repoDir)
+	createdNow(t, repoDir, "F-0006")
+	startedNow(t, repoDir, "F-0007")
 	stdin := hookJSON(t, "sess-chain", projDir, "Bash",
 		map[string]any{"command": `cerne feature new "X" --context "y" && cerne feature start F-0007`},
 		map[string]any{"stdout": "✓ F-0006 created (candidate)\nF-0007: approved → in_development"})

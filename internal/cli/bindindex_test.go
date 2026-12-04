@@ -78,7 +78,8 @@ var indexLineRe = regexp.MustCompile(`(?m)^  \[a\] N-\d{4}  Rule \d+ — gist \d
 
 // E-0005 criterion 9 (T-0017): feature start ends with the index of the notes
 // of rings (a) to (c) — ten, then the count of the rest — and the package
-// command; no body is printed.
+// command; no body is printed. F-0566 crit. 8: the bind hook binds a real
+// start, from its whole output and from its last line alone.
 func TestBindIndexOnFeatureStart(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := approvedWithPlan(t, projDir, repoDir)

@@ -30,6 +30,7 @@ func TestHookStopIgnoresSubagentFeature(t *testing.T) {
 	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0375", Title: "dev", State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
+	startedNow(t, repoDir, "F-0375")
 	start := withAgent(hookJSON(t, "sess-tl", projDir, "Bash",
 		map[string]any{"command": "cerne feature start F-0375"},
 		map[string]any{"stdout": "F-0375: approved → in_development"}), "a0dev")
@@ -107,6 +108,7 @@ func TestHookBindWorkSubagentStartWithTruncatedOutput(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	cacheDir := filepath.Dir(repoDir)
 	seedResultFeatures(t, repoDir, domain.StateInDevelopment, domain.StateInDevelopment) // F-0001 the dev's, F-0002 the TL's
+	startedNow(t, repoDir, "F-0001")
 	if err := app.BindSession(cacheDir, "sess-tl", "F-0002"); err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +172,7 @@ func TestHookBindWorkQuotedStartIsNotARun(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	cacheDir := filepath.Dir(repoDir)
 	seedResultFeatures(t, repoDir, domain.StateInDevelopment, domain.StateInDevelopment) // F-0001, F-0002
+	startedNow(t, repoDir, "F-0001", "F-0002")
 	show := mustCerne(t, "show", "F-0001", "--dir", projDir)
 	if !strings.Contains(show, "in_development") {
 		t.Fatalf("cerne show prints no in_development, the case reproduces nothing:\n%s", show)
@@ -179,7 +182,7 @@ func TestHookBindWorkQuotedStartIsNotARun(t *testing.T) {
 		{`echo 'rode cerne work start depois' && cat sessao.log`, "rode cerne work start depois\nW-0001 created (active) — x", ""},
 		{`echo 'rode cerne handoff take HO-0001' && cat sessao.log`, "rode cerne handoff take HO-0001\nW-0001 created (active) — x", ""},
 		{"cerne feature start F-0001", "F-0001: approved → in_development", "F-0001"},
-		{"cd /x && cerne feature start F-0001 2>&1 | tail -5", "Next step:", "F-0001"},
+		{"cd " + projDir + " && cerne feature start F-0001 2>&1 | tail -5", "Next step:", "F-0001"},
 		{`echo 'cerne feature start F-0002' && cerne feature start F-0001`, "cerne feature start F-0002\nF-0001: approved → in_development", "F-0001"},
 		{`echo 'cerne work start depois' && cerne feature start F-0001`, "cerne work start depois\nF-0001: approved → in_development", "F-0001"},
 		{"./bin/cerne.exe feature start F-0001", "F-0001: approved → in_development", "F-0001"}, // the Windows dogfood build
@@ -265,8 +268,9 @@ func TestHookCompactionReadsMainOnly(t *testing.T) {
 // (exit 0); the work gate stays fail-open (N-0021: such a session could never
 // bind, a deny would lock it out for good) and names the cause on stderr.
 func TestHookUnsafeSessionIDIsVisible(t *testing.T) {
-	projDir, _, _ := setupProject(t)
+	projDir, _, repoDir := setupProject(t)
 	enableWorkGate(t, projDir)
+	startedNow(t, repoDir, "F-0002")
 	bind := hookJSON(t, "sess.1", projDir, "Bash",
 		map[string]any{"command": "cerne feature start F-0002"},
 		map[string]any{"stdout": "F-0002: approved → in_development"})

@@ -279,7 +279,116 @@ var (
 	cerneCardNewRe      = regexp.MustCompile(cerneRunPrefix + `(?:feature|task|bug|epic)\s+new\b`)
 	cerneAnyRe          = regexp.MustCompile(cerneRunPrefix + `\w`) // any cerne verb (F-0513)
 	helpFlagRe          = regexp.MustCompile(`(^|\s)(-h|--help)(\s|$)`)
+	// heredocRe is a heredoc operator and its delimiter (<<EOF, <<-'EOF'),
+	// never a here-string (<<<).
+	heredocRe = regexp.MustCompile(`(?:^|[^<])<<-?[ \t]*['"]?(\w+)['"]?`)
+	// cdRe is a cd that moves the commands after it; dirFlagRe the --dir a
+	// cerne run takes. Both read a hidden segment (F-0566).
+	cdRe      = regexp.MustCompile(`^\s*(?:cd|pushd)(?:\s+(\S+))?\s*$`)
+	dirFlagRe = regexp.MustCompile(`\s--dir(?:=|\s+)(\S+)`)
 )
+
+// hideText blanks what a shell line does not run — the body of each heredoc
+// and the content of each quoted string — keeping every byte in place, so an
+// offset in the result is an offset in the command (F-0566).
+// ponytail: a "<<" inside quotes still opens a heredoc; harmless but for a
+// multi-line command, where it hides the lines after it.
+func hideText(command string) string {
+	lines := strings.SplitAfter(command, "\n")
+	var ends []string // delimiters of the heredocs still open, in order
+	for i, line := range lines {
+		if len(ends) > 0 {
+			body := strings.TrimSuffix(line, "\n")
+			if strings.TrimLeft(body, "\t") == ends[0] {
+				ends = ends[1:]
+			}
+			lines[i] = strings.Repeat(" ", len(body)) + line[len(body):]
+			continue
+		}
+		for _, m := range heredocRe.FindAllStringSubmatch(line, -1) {
+			ends = append(ends, m[1])
+		}
+	}
+	return quotedRe.ReplaceAllStringFunc(strings.Join(lines, ""), func(q string) string {
+		return q[:1] + strings.Repeat("_", len(q)-2) + q[len(q)-1:]
+	})
+}
+
+// segment is one command of a shell line: its hidden text (hideText) and
+// where it starts in the line.
+type segment struct {
+	hidden string
+	start  int
+}
+
+func segments(command string) []segment {
+	hidden := hideText(command)
+	var out []segment
+	start := 0
+	for _, sep := range append(shellSepRe.FindAllStringIndex(hidden, -1), []int{len(hidden), len(hidden)}) {
+		out = append(out, segment{hidden[start:sep[0]], start})
+		start = sep[1]
+	}
+	return out
+}
+
+// runIndex is the segment that runs the cerne verb re matches, -1 when none.
+func runIndex(segs []segment, re *regexp.Regexp) int {
+	for i, s := range segs {
+		seg := strings.TrimSpace(s.hidden)
+		if re.MatchString(seg) && !helpFlagRe.MatchString(seg) {
+			return i
+		}
+	}
+	return -1
+}
+
+// runDir is the directory the cerne verb re matches runs in: cwd, moved by
+// each cd before it and by its own --dir (F-0566). ok is false when a target
+// cannot be read (a variable, a substitution, cd -): the backend alone decides.
+func runDir(command, cwd string, re *regexp.Regexp) (dir string, ok bool) {
+	segs := segments(command)
+	i := runIndex(segs, re)
+	dir = cwd
+	for j := 0; j <= i; j++ {
+		loc := cdRe.FindStringSubmatchIndex(segs[j].hidden)
+		if j == i {
+			loc = dirFlagRe.FindStringSubmatchIndex(segs[j].hidden)
+		}
+		if loc == nil {
+			continue
+		}
+		target := "~" // a bare cd goes home
+		if loc[2] >= 0 {
+			target = command[segs[j].start+loc[2] : segs[j].start+loc[3]]
+		}
+		if dir, ok = moveDir(dir, target); !ok {
+			return "", false
+		}
+	}
+	return dir, true
+}
+
+// moveDir is dir after a cd to target, the target unquoted and ~ expanded.
+func moveDir(dir, target string) (string, bool) {
+	if n := len(target); n >= 2 && (target[0] == '"' || target[0] == '\'') && target[n-1] == target[0] {
+		target = target[1 : n-1]
+	}
+	if target == "~" || strings.HasPrefix(target, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", false
+		}
+		target = home + target[1:]
+	}
+	if target == "" || target == "-" || strings.ContainsAny(target, "$`~") {
+		return "", false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(dir, target)
+	}
+	return filepath.Clean(target), true
+}
 
 // runsCerne reports whether a Bash command line actually RUNS the cerne verb
 // re matches (`cerne work start`, `cerne handoff take`): it sits at the start
@@ -317,13 +426,34 @@ func toolFailed(in hookInput) bool {
 }
 
 // cerneRun is the first command of the line that runs the cerne verb re
-// matches, as runsCerne decides it; "" when none.
+// matches, as runsCerne decides it, with its quoted text hidden; "" when
+// none. A line in the body of a heredoc is text, never a run (F-0566).
 func cerneRun(command string, re *regexp.Regexp) string {
-	blanked := quotedRe.ReplaceAllString(command, `""`)
-	for _, seg := range shellSepRe.Split(blanked, -1) {
-		seg = strings.TrimSpace(seg)
-		if re.MatchString(seg) && !helpFlagRe.MatchString(seg) {
-			return seg
+	segs := segments(command)
+	if i := runIndex(segs, re); i >= 0 {
+		return strings.TrimSpace(segs[i].hidden)
+	}
+	return ""
+}
+
+// bindWindow is how far back an effect the hook confirms may lie: Claude
+// Code's Bash runs at most 10 minutes, and the payload carries no start time
+// (F-0566).
+const bindWindow = 15 * time.Minute
+
+// inCall reports whether at falls within the call that just ended.
+func inCall(at time.Time) bool {
+	age := time.Since(at)
+	return age > -time.Minute && age <= bindWindow
+}
+
+// createdInCall is the first id a created-line re finds in the response that
+// the backend confirms as created within the call; "" when none (F-0566). A
+// chain may print an older "created" line (a log) before the real one.
+func createdInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) (time.Time, error)) string {
+	for _, m := range re.FindAllSubmatch(resp, -1) {
+		if at, err := createdAt(string(m[1])); err == nil && inCall(at) {
+			return string(m[1])
 		}
 	}
 	return ""
@@ -376,7 +506,8 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	if err != nil {
 		return
 	}
-	if _, err := guardedRepoDir(cacheDir, cfg, projDir); err != nil {
+	repoDir, err := guardedRepoDir(cacheDir, cfg, projDir)
+	if err != nil {
 		return // F-0434: fail open, never through a foreign clone
 	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
@@ -402,13 +533,32 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	case format != "claude":
 		harness = "other"
 	}
+	// F-0566: the text only filters; the backend confirms. A run moved to
+	// another project (cd, --dir) is that project's business, never this
+	// session's ledger; a target the hook cannot read leaves it to the backend.
+	here := func(re *regexp.Regexp) bool {
+		dir, ok := runDir(ti.Command, in.CWD, re)
+		if !ok || dir == in.CWD || dir == filepath.Clean(in.CWD) {
+			return true
+		}
+		other, _, err := project.LoadConfig(dir)
+		return err == nil && other.ProjectID == cfg.ProjectID
+	}
+	workCreated := func(id string) (time.Time, error) {
+		w, err := store.LoadWork(repoDir, id)
+		return w.CreatedAt, err
+	}
 	// F-0486: a card the session created records it as the card's opener — a
 	// mark of its own, never a binding (a candidate is no live binding, and a
 	// bind would move the session's cost to the new card). A chain that also
 	// starts or takes something still binds below.
-	if cerneRun(ti.Command, cerneCardNewRe) != "" {
-		if m := cardCreatedRe.FindStringSubmatch(string(in.ToolResponse)); m != nil {
-			if err := app.RecordMark(cacheDir, in.SessionID, in.AgentID, harness, m[1], app.RoleOpened); err != nil {
+	if cerneRun(ti.Command, cerneCardNewRe) != "" && here(cerneCardNewRe) {
+		cardCreated := func(id string) (time.Time, error) {
+			f, err := store.LoadFeature(repoDir, id)
+			return f.CreatedAt, err
+		}
+		if c := createdInCall(cardCreatedRe, in.ToolResponse, cardCreated); c != "" {
+			if err := app.RecordMark(cacheDir, in.SessionID, in.AgentID, harness, c, app.RoleOpened); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: card opener not recorded: %v\n", err)
 			}
 		}
@@ -421,10 +571,12 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	started := startedIDRe.FindString(cerneRun(ti.Command, cerneFeatureStartRe))
 	switch {
 	case runsCerne(ti.Command, cerneStartRe):
-		// The W- id is minted by the command; it appears in the response.
-		if m := workCreatedRe.FindStringSubmatch(string(in.ToolResponse)); m != nil {
-			id = m[1]
-		} else if !toolFailed(in) {
+		// The W- id is minted by the command; it appears in the response, and
+		// the backend holds it created within the call (F-0566).
+		if !here(cerneStartRe) {
+			break
+		}
+		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
 			// Redirected or filtered output: there is no minted id to bind, and
 			// the Edit gate will keep denying. Say so (F-0876).
 			warnUnbound(cmd, in, format, unboundWorkStart)
@@ -432,20 +584,22 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	case runsCerne(ti.Command, cerneTakeRe):
 		// The take prints "HO-… taken by … — W-… created (active) — …"; a
 		// refused take prints no "(active)" and binds nothing (F-0376).
-		if m := workCreatedRe.FindStringSubmatch(string(in.ToolResponse)); m != nil {
-			id = m[1]
-		} else if !toolFailed(in) {
+		if !here(cerneTakeRe) {
+			break
+		}
+		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
 			warnUnbound(cmd, in, format, unboundTake)
 		}
-	case started != "":
-		// The F-/E-/T- id is the argument of the run; bind only if the response
-		// confirms the transition (a refused gate prints an error, not the
-		// id -> state) or, when a pipe or redirect (`2>&1 | tail -5`) cut that
-		// line, the clone holds it in_development (B-0002).
-		if strings.Contains(string(in.ToolResponse), "in_development") {
-			id = started
-		} else if f, err := store.LoadFeature(filepath.Join(cacheDir, "repo"), started); err == nil && f.State == domain.StateInDevelopment {
-			id = started
+	case started != "" && here(cerneFeatureStartRe):
+		// The F-/E-/T- id is the argument of the run; bind only if the clone
+		// confirms the transition happened in this call: in development, with
+		// its feature.started inside the window. The output is not read: a
+		// pipe may cut it (B-0002), and a refused start may cite the state
+		// (F-0566).
+		if f, err := store.LoadFeature(repoDir, started); err == nil && f.State == domain.StateInDevelopment {
+			if at, err := app.LastStart(repoDir, started); err == nil && inCall(at) {
+				id = started
+			}
 		}
 	}
 	if id == "" {

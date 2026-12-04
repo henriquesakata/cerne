@@ -60,6 +60,7 @@ func agentsPanel(t *testing.T, projDir, repoDir, id string) map[string]panelSess
 func TestHookCursorBindRecordsCursorHarness(t *testing.T) {
 	t.Setenv("CURSOR_CONFIG_DIR", t.TempDir())
 	projDir, _, repoDir, _ := pulledProject(t)
+	startedNow(t, repoDir, "F-0001")
 	p := cursorFixture(t, "post-tool-use-feature-start.json", projDir)
 	p["tool_input"] = map[string]any{"command": "cerne feature start F-0001", "cwd": ""}
 	p["tool_output"] = cursorShellOutput(t, "F-0001: approved → in_development\n")
@@ -136,6 +137,7 @@ func boundTo(t *testing.T, repoDir, sess string) string {
 // `cerne hook bind-work` the .claude wrapper runs.
 func TestHookCursorBindsFeatureStartFromToolOutput(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	startedNow(t, repoDir, "F-0425")
 	p := cursorFixture(t, "post-tool-use-feature-start.json", projDir)
 	if out, err := execCerneStdin(t, payloadString(t, p), "hook", "bind-work"); err != nil {
 		t.Fatalf("hook bind-work: %v\noutput: %s", err, out)
@@ -175,6 +177,7 @@ func TestHookCursorWorkStartResolvesWorkspaceRoot(t *testing.T) {
 // conversation_id keys the binding.
 func TestHookCursorConversationIDAsSession(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	startedNow(t, repoDir, "F-0425")
 	p := cursorFixture(t, "post-tool-use-feature-start.json", projDir)
 	delete(p, "session_id")
 	p["conversation_id"] = "conv-only"
@@ -632,6 +635,7 @@ func TestCursorHookDedupSessionContext(t *testing.T) {
 func TestHookCursorSessionRecordFailOpen(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	cacheDir := filepath.Dir(repoDir)
+	startedNow(t, repoDir, "F-0425")
 
 	p := cursorFixture(t, "post-tool-use-feature-start.json", projDir)
 	p["session_id"], p["conversation_id"] = "../evil", "../evil"
