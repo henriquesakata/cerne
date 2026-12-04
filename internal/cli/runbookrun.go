@@ -190,7 +190,7 @@ func renderRun(run store.Run) string {
 				fmt.Fprintf(&b, "  evidence: %s sha256 %s", e.Evidence.Path, e.Evidence.SHA256)
 			}
 			if e.Drafted != "" {
-				fmt.Fprintf(&b, "  [errata %s]", e.Drafted)
+				fmt.Fprintf(&b, "  [erratum %s]", e.Drafted)
 			}
 			b.WriteString("\n")
 		}

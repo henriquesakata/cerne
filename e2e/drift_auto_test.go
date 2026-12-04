@@ -62,7 +62,7 @@ func TestDriftAutoGoldenPath(t *testing.T) {
 
 	// --auto applies the errata and reports the review contract (crit. 1, 2).
 	out := mustCerne(t, "drift", "--auto", "--dir", proj)
-	if !strings.Contains(out, "✓ F-0001: automatic errata applied") || !strings.Contains(out, "cerne drift pending") {
+	if !strings.Contains(out, "✓ F-0001: automatic erratum applied") || !strings.Contains(out, "cerne drift pending") {
 		t.Fatalf("drift --auto output unexpected:\n%s", out)
 	}
 

@@ -72,7 +72,7 @@ func newDriftCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON output")
-	cmd.Flags().BoolVar(&draft, "draft", false, "emit an errata prompt per finding in .docs/.drift-proposals/ (the agent drafts it; nothing is applied)")
+	cmd.Flags().BoolVar(&draft, "draft", false, "emit an erratum prompt per finding in .docs/.drift-proposals/ (the agent drafts it; nothing is applied)")
 	cmd.Flags().BoolVar(&auto, "auto", false, "draft via LLM and apply the errata automatically, recording a review pending (D-0005)")
 	cmd.AddCommand(newDriftPendingCmd())
 	cmd.AddCommand(newDriftAckCmd())
@@ -153,7 +153,7 @@ func emitDriftDrafts(out io.Writer, ctx projCtx, findings []lint.Finding, change
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%d errata draft(s) to write (prompts in %s/):\n", len(findings), driftProposalsRelDir)
+	fmt.Fprintf(out, "%d erratum draft(s) to write (prompts in %s/):\n", len(findings), driftProposalsRelDir)
 	for _, f := range findings {
 		prompt, err := app.DriftDraftPrompt(ctx.repoDir, f.Entity, baseline, changed)
 		if err != nil {
@@ -195,10 +195,14 @@ func runDriftAuto(cmd *cobra.Command, ctx projCtx, findings []lint.Finding, chan
 			continue
 		}
 		applied++
-		fmt.Fprintf(out, "✓ %s: automatic errata applied\n", f.Entity)
+		fmt.Fprintf(out, "✓ %s: automatic erratum applied\n", f.Entity)
 	}
 	if applied > 0 {
-		fmt.Fprintf(out, "%d errata(s) applied — review with 'cerne drift pending' and acknowledge with 'cerne drift ack <id>'.\n", applied)
+		noun := "errata"
+		if applied == 1 {
+			noun = "erratum"
+		}
+		fmt.Fprintf(out, "%d %s applied — review with 'cerne drift pending' and acknowledge with 'cerne drift ack <id>'.\n", applied, noun)
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d finding(s) failed", failed)
@@ -248,7 +252,7 @@ func newDriftPendingCmd() *cobra.Command {
 			for _, p := range pending {
 				fmt.Fprintf(out, "  %s  %s  (since %s: %s)\n", p.Entity, p.At.Format("2006-01-02 15:04"), p.Baseline, p.Paths)
 			}
-			fmt.Fprintln(out, "Review with 'cerne show <id>' and acknowledge with 'cerne drift ack <id>' (or fix with a new errata).")
+			fmt.Fprintln(out, "Review with 'cerne show <id>' and acknowledge with 'cerne drift ack <id>' (or fix with a new erratum).")
 			return nil
 		},
 	}

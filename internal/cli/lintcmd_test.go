@@ -284,7 +284,7 @@ func TestLintFixTasksErrataAppends(t *testing.T) {
 		t.Fatalf("output missing fix-tasks block:\n%s", out)
 	}
 	for _, id := range []string{"D-0002", "F-0001"} {
-		want := "- [ ] content/errata/D-0001.md: append an errata entry (the errata is append-only): cerne decision errata D-0001 '<!-- lint:ok-superseded " + id + " --> <why it is history; what is current>'\n"
+		want := "- [ ] content/errata/D-0001.md: append an erratum (errata are append-only): cerne decision errata D-0001 '<!-- lint:ok-superseded " + id + " --> <why it is history; what is current>'\n"
 		if !strings.Contains(tasks, want) {
 			t.Errorf("fix-tasks missing the append task for %s:\nwant %q\ngot:\n%s", id, want, tasks)
 		}

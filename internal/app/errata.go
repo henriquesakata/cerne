@@ -12,7 +12,7 @@ import (
 )
 
 // ErrEmptyErrata is returned when an errata has no text.
-var ErrEmptyErrata = errors.New("errata has no text")
+var ErrEmptyErrata = errors.New("erratum has no text")
 
 // ErrUnsupportedErrataKind is returned for an id whose prefix has no
 // errata-bearing entity type.

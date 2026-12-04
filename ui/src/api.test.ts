@@ -314,10 +314,10 @@ describe('content saves (F-0464 critério 6)', () => {
 
   it.each([422, 500])('a %i is a plain error, no conflict', async (status) => {
     setApiProject('proj-x')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(status, { error: 'entity is not live — append an errata instead' })))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(status, { error: 'entity is not live — append an erratum instead' })))
     expect(await saveEntityContent('decision', 'D-1', 'x', 'h')).toEqual({
       ok: false,
-      error: 'entity is not live — append an errata instead',
+      error: 'entity is not live — append an erratum instead',
     })
   })
 })

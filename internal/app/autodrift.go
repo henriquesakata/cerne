@@ -19,12 +19,12 @@ const DriftAutoActor = "drift-auto"
 
 // ErrEmptyAutoErrata is returned when the provider replies with no usable text —
 // nothing is applied in that case.
-var ErrEmptyAutoErrata = errors.New("provider replied empty — errata not applied")
+var ErrEmptyAutoErrata = errors.New("provider replied empty — erratum not applied")
 
 // autoErrataInstruction is appended to the delegation prompt when the errata is
 // drafted by a called provider instead of the host agent: the raw completion is
 // applied verbatim, so it must be the errata text alone.
-const autoErrataInstruction = "\nIMPORTANT: reply with ONLY the errata text, with no preamble, no code fences, and without repeating the document.\n"
+const autoErrataInstruction = "\nIMPORTANT: reply with ONLY the erratum text, with no preamble, no code fences, and without repeating the document.\n"
 
 // AutoDriftErrata closes the drift loop for one finding (F-0115, D-0005
 // apply-then-notify): it builds the same grounded prompt --draft emits, asks

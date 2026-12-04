@@ -1,6 +1,6 @@
 ## Errata (correcting a concluded, immutable entity)
 
-A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/`obsolete` decision, runbook or note — is **history: its body is immutable**. When such a record carries a stale reference or needs a clarification, do **not** rewrite it and do **not** reopen it. Append an **errata** instead.
+A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/`obsolete` decision, runbook or note — is **history: its body is immutable**. When such a record carries a stale reference or needs a clarification, do **not** rewrite it and do **not** reopen it. Append an **erratum** instead.
 
 **One window before that (F-0305): the result of an `implemented` feature, before the human `accept`.** `implemented` is "awaiting validation" and the FSM has no way back, so a result found wrong in validation is corrected in place, with a reason:
 
@@ -29,7 +29,7 @@ cerne runbook errata RB-0002 "<text>"
 
 The errata is **purely additive** (`content/errata/<id>.md`, one dated entry per call, in chronological order): it never touches the original `spec.md`/`plan.md`/`result.md` or ADR body. It is read back wherever the entity is consumed — shown under `cerne show <id>`, folded into the wiki synthesis (`cerne compile`), and considered by `cerne lint` (scanned regardless of state: a superseded entity an entry names is flagged as in any doc, and since no entry can be edited, a later entry carrying the marker acknowledges it — see below). The result rules count it too: a `criterion N` (pt-BR: `critério N`) cited in an errata entry clears `result-missing-evidence` for that N, and a complete `## Gauntlet` section in any entry clears `result-missing-gauntlet` — the path for a result debt found after the accept. Only once the feature is closed: while it is live the result itself is the document to fix, and the `complete` gate ignores the errata. There is **no** edit/rewrite command — past the accept, errata is the only correction path, by design: annotate, never rewrite. An English errata cites `criterion N` the same way.
 
-One tolerance is automatic: an errata may **name what its own entity superseded** (e.g. F-0001's errata saying "this feature replaced F-0002") without `cerne lint` raising `ref-to-superseded` — that supersession record is legitimate history. Any **other** superseded entity an errata names is still flagged, including one that was live when the entry was written and was superseded later. No command edits an entry, so the old line can never take the same-line marker; acknowledge it by **appending** an entry that carries the marker for that id:
+One tolerance is automatic: an erratum may **name what its own entity superseded** (e.g. F-0001's errata saying "this feature replaced F-0002") without `cerne lint` raising `ref-to-superseded` — that supersession record is legitimate history. Any **other** superseded entity an erratum names is still flagged, including one that was live when the entry was written and was superseded later. No command edits an entry, so the old line can never take the same-line marker; acknowledge it by **appending** an entry that carries the marker for that id:
 
 ```
 cerne <kind> errata <id> '<!-- lint:ok-superseded X --> <why the mention is history>'
