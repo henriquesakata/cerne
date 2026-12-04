@@ -79,8 +79,8 @@ func TestSettingsListIntegrationKeys(t *testing.T) {
 	for _, f := range byID["mirror.trackers"].Fields {
 		fields = append(fields, f.ID)
 	}
-	if !slices.Equal(fields, []string{"name", "kind", "url", "label"}) {
-		t.Errorf("mirror.trackers fields = %v, want [name kind url label]", fields)
+	if !slices.Equal(fields, []string{"name", "kind", "url", "label", "approved_statuses"}) { // F-0567
+		t.Errorf("mirror.trackers fields = %v, want [name kind url label approved_statuses]", fields)
 	}
 
 	if out, err := execCerne(t, "settings", "get", "mirror.trackers", "--dir", projDir); err != nil || out != "[]\n" {

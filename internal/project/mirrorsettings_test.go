@@ -196,8 +196,8 @@ func TestSettingsListsIntegrationKeys(t *testing.T) {
 			t.Errorf("field %s = type %q, title %q; want a string field with a title", f.ID, f.Type, f.Title)
 		}
 	}
-	if !slices.Equal(ids, []string{"name", "kind", "url", "label"}) {
-		t.Fatalf("mirror.trackers fields = %v, want [name kind url label]", ids)
+	if !slices.Equal(ids, []string{"name", "kind", "url", "label", "approved_statuses"}) { // F-0567 crit. 2
+		t.Fatalf("mirror.trackers fields = %v, want [name kind url label approved_statuses]", ids)
 	}
 	if !slices.Equal(tr.Fields[1].Enum, tracker.KindNames()) {
 		t.Errorf("kind field enum = %v, want the implemented kinds %v", tr.Fields[1].Enum, tracker.KindNames())
@@ -295,6 +295,8 @@ func TestMirrorTrackersRecordsValidation(t *testing.T) {
 		{"value on several lines", []any{with(map[string]any{"label": "a\nb"})}, nil, ""},
 		{"a record instead of a list", ghRecord("gh", "issues"), nil, ""},
 		{"a list of strings", []any{"gh"}, nil, ""},
+		// F-0567 crit. 2: a kind that lists no issue status refuses the field, by name.
+		{"approved statuses on github", []any{with(map[string]any{"approved_statuses": "Approved"})}, tracker.ErrApprovedStatuses, `kind "github"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			projDir, _ := settingsFixture(t, "", "", false)
@@ -393,12 +395,19 @@ func TestMirrorSettings(t *testing.T) {
 			MirrorConfig{CloseOn: "accept"}},
 		{"an unknown kind counts as unset", "\n[mirror]\nenabled = true\n" + `trackers = [{name = "j", kind = "nosuchkind", url = "https://tracker.example/P"}]` + "\n", "",
 			MirrorConfig{Enabled: true, CloseOn: "accept"}},
+		// F-0567 crit. 2: approved_statuses is one text, split at commas.
+		{"approved statuses", "\n[mirror]\nenabled = true\n" + `trackers = [{name = "j", kind = "jira", url = "https://jira.example.com/browse/PROJ", approved_statuses = " Ready for Dev, Approved ,, "}]` + "\n", "",
+			MirrorConfig{Enabled: true, CloseOn: "accept", Trackers: []tracker.Config{
+				{Name: "j", Kind: "jira", URL: "https://jira.example.com/browse/PROJ", ApprovedStatuses: []string{"Ready for Dev", "Approved"}},
+			}}},
+		{"approved statuses on github count as unset", "\n[mirror]\nenabled = true\n" + `trackers = [{name = "a", kind = "github", url = "https://github.com/o/a", approved_statuses = "Approved"}]` + "\n", "",
+			MirrorConfig{Enabled: true, CloseOn: "accept"}},
 		{"the host scope cannot turn it on", "", "[mirror]\nenabled = true\nclose_on = \"merge\"\n" + two + "\n", MirrorConfig{CloseOn: "accept"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			projDir, _ := settingsFixture(t, c.project, c.host, false)
 			got := MirrorSettings(projDir)
-			if got.Enabled != c.want.Enabled || got.CloseOn != c.want.CloseOn || !slices.Equal(got.Trackers, c.want.Trackers) {
+			if got.Enabled != c.want.Enabled || got.CloseOn != c.want.CloseOn || !reflect.DeepEqual(got.Trackers, c.want.Trackers) {
 				t.Fatalf("MirrorSettings = %+v, want %+v", got, c.want)
 			}
 		})

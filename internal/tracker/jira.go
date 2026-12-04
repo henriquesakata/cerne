@@ -27,11 +27,16 @@ import (
 // redirect, so the secret reaches only the site the record names.
 type jira struct {
 	name      string
-	host      string // the site, with its port
-	root      string // the context path: "" or, on Data Center, e.g. "/jira"
-	project   string // the project key
-	atlassian bool   // a *.atlassian.net site: Cloud, with no call to ask
+	host      string   // the site, with its port
+	root      string   // the context path: "" or, on Data Center, e.g. "/jira"
+	project   string   // the project key
+	atlassian bool     // a *.atlassian.net site: Cloud, with no call to ask
+	approved  []string // F-0567: the statuses that approve a linked card
 }
+
+// ListsStatus: ListOpen names each issue's status, so the record takes
+// approved_statuses (F-0567).
+func (jira) ListsStatus() {}
 
 // jiraPath is the [/<context>]/browse/<KEY> of a mirror.trackers url.
 var jiraPath = regexp.MustCompile(`^((?:/[A-Za-z0-9._~-]+)*)/browse/([A-Z][A-Z0-9_]*)/?$`)
@@ -49,7 +54,7 @@ func newJira(c Config) (IssueTracker, error) {
 	if err == nil && u.Scheme == "https" && u.RawQuery == "" && u.Fragment == "" { // tracker.New already refused a user and password
 		if m := jiraPath.FindStringSubmatch(u.Path); m != nil && !slices.ContainsFunc(strings.Split(m[1], "/")[1:], dots) {
 			return jira{name: c.Name, host: u.Host, root: m[1], project: m[2],
-				atlassian: strings.HasSuffix(strings.ToLower(u.Hostname()), ".atlassian.net")}, nil
+				atlassian: strings.HasSuffix(strings.ToLower(u.Hostname()), ".atlassian.net"), approved: c.ApprovedStatuses}, nil
 		}
 	}
 	return nil, fmt.Errorf("%w %q: want https://<site>/browse/<PROJECT KEY>", ErrTrackerURL, redactURL(c.URL))

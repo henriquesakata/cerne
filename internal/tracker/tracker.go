@@ -20,8 +20,13 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 )
 
-// Config is one mirror.trackers record; Label is optional.
-type Config struct{ Name, Kind, URL, Label string }
+// Config is one mirror.trackers record; Label is optional. ApprovedStatuses
+// (F-0567) names the statuses that approve a linked card under
+// approve = "tracker"; only a kind that lists statuses takes it.
+type Config struct {
+	Name, Kind, URL, Label string
+	ApprovedStatuses       []string
+}
 
 // Ref points at one issue on one configured tracker.
 type Ref struct {
@@ -65,7 +70,15 @@ var Kinds = map[string]func(Config) (IssueTracker, error){"gitea": newGitea, "gi
 var (
 	ErrUnknownKind = errors.New("unknown tracker kind") // text: unknown tracker kind "x" (supported: <comma-separated KindNames>)
 	ErrTrackerURL  = errors.New("bad tracker url")      // not https, or a URL the kind cannot read
+	// ErrApprovedStatuses is approved_statuses on a kind that lists no issue
+	// status (F-0567).
+	ErrApprovedStatuses = errors.New("approved_statuses on a tracker that lists no issue status")
 )
+
+// statusLister is an adapter whose ListOpen fills Remote.Status, so its record
+// may name approved_statuses (F-0567). A kind declares it in its own file;
+// the method is exported so the test fake can declare it too.
+type statusLister interface{ ListsStatus() }
 
 // KindNames returns the sorted keys of Kinds.
 func KindNames() []string { return slices.Sorted(maps.Keys(Kinds)) }
@@ -87,6 +100,9 @@ func New(c Config) (IssueTracker, error) {
 	tr, err := mk(c)
 	if err != nil {
 		return nil, err
+	}
+	if _, ok := tr.(statusLister); !ok && len(c.ApprovedStatuses) > 0 {
+		return nil, fmt.Errorf("%w: kind %q; leave the field empty", ErrApprovedStatuses, c.Kind)
 	}
 	return checked{tr}, nil
 }

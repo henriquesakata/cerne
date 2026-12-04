@@ -288,6 +288,7 @@ var settingsRegistry = []Setting{
 			{ID: "kind", Title: "Kind", Type: "string", Enum: tracker.KindNames(), Description: "The tracker's kind."},
 			{ID: "url", Title: "URL", Type: "string", MaxLen: 256, Description: "The https address of the issues repository."},
 			{ID: "label", Title: "Label", Type: "string", Description: "Only outside issues with this label become ideas. Empty imports every open issue."},
+			{ID: "approved_statuses", Title: "Approval statuses", Type: "string", MaxLen: 256, Description: "Jira only (F-0567): the statuses, separated by commas, that approve a linked card under gates.approve = tracker, for example Ready for Dev, Approved. Case is ignored. Empty approves nothing; any other kind refuses it."},
 		},
 		CheckRecord: func(r map[string]string) error {
 			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(r["label"])), "cerne:") {

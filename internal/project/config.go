@@ -278,9 +278,16 @@ func MirrorSettings(projDir string) MirrorConfig {
 	return m
 }
 
-// trackerConfig reads one mirror.trackers record.
+// trackerConfig reads one mirror.trackers record; approved_statuses is one
+// text, split at commas (F-0567).
 func trackerConfig(r map[string]string) tracker.Config {
-	return tracker.Config{Name: r["name"], Kind: r["kind"], URL: r["url"], Label: r["label"]}
+	var approved []string
+	for st := range strings.SplitSeq(r["approved_statuses"], ",") {
+		if st = strings.TrimSpace(st); st != "" {
+			approved = append(approved, st)
+		}
+	}
+	return tracker.Config{Name: r["name"], Kind: r["kind"], URL: r["url"], Label: r["label"], ApprovedStatuses: approved}
 }
 
 // TelemetryConfig is the optional [telemetry] block of .cernerc (F-0149).
