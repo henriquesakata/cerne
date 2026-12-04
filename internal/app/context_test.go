@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -532,5 +533,49 @@ func TestNotesCitingPathsIsStable(t *testing.T) {
 		if c := got["N-0005"]; c.why != "internal/cli/contextcmd.go" || c.score != 3 {
 			t.Fatalf("N-0005 = %+v, want the first whole path in order", c)
 		}
+	}
+}
+
+// F-0564 crit. 1, 2, 3 and 5: after the stage document the package names the
+// card's other real documents, with their size and the command that reads
+// them — the line cerne show closes with — in the text and as other_docs in
+// --json; a card with no other document has neither; the budget keeps it.
+func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
+	repo := contextFixture(t)
+	line := "other documents: spec (7 lines) — cerne show T-0002 --doc <doc> | --all"
+	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// F-0564 crit. 1
+	if p.Doc.Name != "plan" || !strings.Contains(p.Text(), "\n## plan\n"+p.Doc.Body+"\n\n"+line+"\n\n## neighbourhood") {
+		t.Fatalf("the plan is not followed by %q:\n%s", line, p.Text())
+	}
+	// F-0564 crit. 3
+	js, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(js), `"other_docs":[{"name":"spec","lines":7}]`) {
+		t.Fatalf("--json has no other_docs with the spec and its size:\n%s", js)
+	}
+	// F-0564 crit. 2: a candidate with only its spec, and a task whose plan is the epic's.
+	for _, id := range []string{"F-0020", "T-0003"} {
+		q, err := TaskContext(repo, id, DefaultContextBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		js, _ := json.Marshal(q)
+		if q.OtherDocs != nil || strings.Contains(q.Text(), "other documents") || strings.Contains(string(js), "other_docs") {
+			t.Fatalf("%s has no other document, yet: %v\n%s", id, q.OtherDocs, q.Text())
+		}
+	}
+	// F-0564 crit. 5
+	tiny, err := TaskContext(repo, "T-0002", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(tiny.Text(), "\n"+line+"\n") || !reflect.DeepEqual(tiny.OtherDocs, p.OtherDocs) {
+		t.Fatalf("budget 1 dropped the line:\n%s", tiny.Text())
 	}
 }

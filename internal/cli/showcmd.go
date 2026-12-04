@@ -429,16 +429,16 @@ func (r *showResult) stageView(state domain.FeatureState, id string) {
 	}
 	pick := app.StageDoc(state, present)
 	var kept []showDoc
-	var others []string
+	docs := map[string]string{}
 	for _, d := range r.content {
 		if d.name != pick && slices.Contains(featureDocNames, d.name) {
-			others = append(others, fmt.Sprintf("%s (%d lines)", d.name, strings.Count(d.body, "\n")+1))
+			docs[d.name] = d.body
 			continue
 		}
 		kept = append(kept, d)
 	}
-	if len(others) > 0 {
-		kept = append(kept, showDoc{"", "other documents: " + strings.Join(others, " · ") + " — cerne show " + id + " --doc <doc> | --all"})
+	if line := app.OtherDocsLine(id, app.OtherDocs(pick, docs)); line != "" {
+		kept = append(kept, showDoc{"", line})
 	}
 	r.content = kept
 }

@@ -102,6 +102,7 @@ type TaskPack struct {
 	Epic       *ContextRef    `json:"epic,omitempty"`
 	EpicPlan   string         `json:"epic_plan,omitempty"` // the command that reads the epic's plan, when the task has none
 	Doc        ContextDoc     `json:"doc"`
+	OtherDocs  []OtherDoc     `json:"other_docs,omitempty"` // the documents past Doc, named and sized, never their body (F-0564)
 	Items      []ContextItem  `json:"items"`
 	Components []string       `json:"components"`
 	OnDemand   []OnDemand     `json:"on_demand"`
@@ -159,9 +160,11 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 			p.EpicPlan = "cerne show " + t.epic.ID + " --doc plan" // the task's how is the epic's plan
 		}
 	}
-	if name := StageDoc(t.f.State, slices.Collect(maps.Keys(t.docs))); name != "" {
+	name := StageDoc(t.f.State, slices.Collect(maps.Keys(t.docs)))
+	if name != "" {
 		p.Doc = ContextDoc{Name: name, Body: t.docs[name]}
 	}
+	p.OtherDocs = OtherDocs(name, t.docs)
 	if p.demand, err = onDemand(repoDir, t.f.Components, refs, decs); err != nil {
 		return TaskPack{}, err
 	}
@@ -202,6 +205,37 @@ func StageDoc(state domain.FeatureState, present []string) string {
 		}
 	}
 	return pick
+}
+
+// OtherDoc is a feature document other than the one of its stage, by size.
+type OtherDoc struct {
+	Name  string `json:"name"`
+	Lines int    `json:"lines"`
+}
+
+// OtherDocs lists the real documents in docs other than stage, in reading
+// order; nil for none.
+func OtherDocs(stage string, docs map[string]string) []OtherDoc {
+	var out []OtherDoc
+	for _, name := range docSlots {
+		if body, ok := docs[name]; ok && name != stage {
+			out = append(out, OtherDoc{name, strings.Count(body, "\n") + 1})
+		}
+	}
+	return out
+}
+
+// OtherDocsLine is the line cerne show and cerne context print after a
+// feature's stage document (F-0338, F-0564); "" when there is no other.
+func OtherDocsLine(id string, others []OtherDoc) string {
+	if len(others) == 0 {
+		return ""
+	}
+	names := make([]string, len(others))
+	for i, d := range others {
+		names[i] = fmt.Sprintf("%s (%d lines)", d.Name, d.Lines)
+	}
+	return "other documents: " + strings.Join(names, " · ") + " — cerne show " + id + " --doc <doc> | --all"
 }
 
 // task is the feature a package is for, with its epic and the real documents
@@ -796,6 +830,9 @@ func (p TaskPack) Text() string {
 	}
 	if p.Doc.Name != "" {
 		fmt.Fprintf(&b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
+	}
+	if line := OtherDocsLine(p.ID, p.OtherDocs); line != "" {
+		fmt.Fprintf(&b, "\n%s\n", line)
 	}
 	b.WriteString("\n## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)\n")
 	for _, it := range p.Items {
