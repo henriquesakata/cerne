@@ -66,3 +66,47 @@ func TestHarnessEndpoint(t *testing.T) {
 		t.Error("malformed layer not marked with reason")
 	}
 }
+
+// TestHarnessEndpointCodexSandboxItem (F-0563 crit. 6): the Harness screen of
+// cerne ui reads /api/harness, which carries the Codex sandbox profile item
+// with the same state and fix as cerne harness.
+func TestHarnessEndpointCodexSandboxItem(t *testing.T) { // F-0563 crit. 6
+	repoDir, projDir := newBackend(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CERNE_CACHE_DIR", "")
+	t.Setenv("XDG_CACHE_HOME", "")
+	if err := os.MkdirAll(filepath.Join(projDir, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A remote backend: cerne needs its cache folder opened, and no file opens it.
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte("project_id = \"demo\"\nbackend = \"git@example.com:o/r.git\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fakeHome := t.TempDir()
+	orig := harnessHome
+	harnessHome = func() string { return fakeHome }
+	defer func() { harnessHome = orig }()
+
+	rec := httptest.NewRecorder()
+	New(repoDir, projDir, "proj").ServeHTTP(rec, localRequest(http.MethodGet, "/api/harness", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var inv harness.Inventory
+	if err := json.NewDecoder(rec.Body).Decode(&inv); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	for _, c := range inv.Classes {
+		for _, it := range c.Items {
+			if it.Name != "codex: sandbox profile" {
+				continue
+			}
+			if c.Name != "providers" || it.State != harness.StateMissing || it.Fix != "cerne hook install --provider codex" {
+				t.Fatalf("item = class %q %+v, want providers, missing, with the hook install fix", c.Name, it)
+			}
+			return
+		}
+	}
+	t.Fatal("no codex: sandbox profile item in /api/harness")
+}
