@@ -9,6 +9,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/tracker/trackertest"
 )
 
 // setApproveGate writes [gates] approve in the project's .cernerc.
@@ -74,5 +75,37 @@ func TestShowApprovedOnTracker(t *testing.T) {
 	out, err := execCerne(t, "show", "F-0001", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "\napproved: in Jira (PROJ-12, Ready for Dev)\n") || strings.Contains(out, "automatically") {
 		t.Fatalf("show = %v\n%s\nwant the approval from Jira", err, out)
+	}
+}
+
+// TestMirrorSyncPrintsPromoted: the sync prints one line per idea it
+// promoted, with the idea, the card and the issue, before the approved lines.
+// F-0570 crit. 3
+func TestMirrorSyncPrintsPromoted(t *testing.T) {
+	pub := &trackertest.Fake{Name: "pub"}
+	projDir, repoDir := mirrorCLIProject(t, pub)
+	setGauntlet(t, projDir, "off") // SaveConfig drops [mirror]: the registry writes go after it
+	for k, v := range map[string]any{
+		"mirror.trackers": []any{map[string]any{"name": "pub", "kind": "fake", "url": "https://fake.test/o/pub", "approved_statuses": "Approved"}},
+		"mirror.enabled":  true,
+		"gates.approve":   project.GateTracker,
+	} {
+		if err := project.SetSettingValue(projDir, k, project.ScopeProject, v); err != nil {
+			t.Fatalf("set %s: %v", k, err)
+		}
+	}
+	id := seedBarlessCandidate(t, projDir, repoDir)
+	mustCerne(t, "feature", "mirror", id, "--title", "Public title", "--summary", "Public summary.", "--dir", projDir)
+	idea := pub.Open("Export the report as CSV", "Finance needs it.", "")
+	pub.Issues[idea.ID].Status = "Backlog"
+	mustCerne(t, "mirror", "sync", "--dir", projDir)
+	pub.Issues["1"].Status, pub.Issues[idea.ID].Status = "Approved", "Approved"
+
+	out, _ := execCerne(t, "mirror", "sync", "--dir", projDir)
+	promoted := "promoted I-0001 to F-0002 from " + idea.URL
+	approved := "approved " + id + " from pub 1 (Approved)"
+	p, a := strings.Index(out, promoted), strings.Index(out, approved)
+	if p < 0 || a < 0 || p > a {
+		t.Fatalf("output lacks %q before %q:\n%s", promoted, approved, out)
 	}
 }
