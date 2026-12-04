@@ -49,10 +49,11 @@ type Item struct {
 // Body is the issue body every adapter writes: the public summary, then the card id.
 func (it Item) Body() string { return it.Summary + "\n\ncerne " + it.CardID }
 
-// Remote is an open issue as its tracker lists it.
+// Remote is an open issue as its tracker lists it. Status is the name of its
+// status, filled only by a kind that lists statuses (F-0567); "" otherwise.
 type Remote struct {
 	Ref
-	Title, Body string
+	Title, Body, Status string
 }
 
 // IssueTracker is the contract every adapter implements; trackertest.RunContract checks it.

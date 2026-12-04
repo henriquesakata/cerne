@@ -31,12 +31,13 @@ type Fake struct {
 	RefsOnly bool
 }
 
-// Issue is one issue on the fake tracker; State stands for its cerne label.
+// Issue is one issue on the fake tracker; State stands for its cerne label,
+// Status for the name of its status on the tracker (F-0567).
 type Issue struct {
-	Title, Body, Label string
-	State              domain.FeatureState
-	Open               bool
-	Comments           []string
+	Title, Body, Label, Status string
+	State                      domain.FeatureState
+	Open                       bool
+	Comments                   []string
 }
 
 // Call is one recorded tracker call; ListOpen carries neither Ref nor Item.
@@ -89,11 +90,15 @@ func (f *Fake) ListOpen(ctx context.Context, label string) ([]tracker.Remote, er
 	var out []tracker.Remote
 	for _, id := range slices.SortedFunc(maps.Keys(f.Issues), byNumber) {
 		if iss := f.Issues[id]; iss.Open && (label == "" || iss.Label == label) {
-			out = append(out, tracker.Remote{Ref: f.ref(id), Title: iss.Title, Body: iss.Body})
+			out = append(out, tracker.Remote{Ref: f.ref(id), Title: iss.Title, Body: iss.Body, Status: iss.Status})
 		}
 	}
 	return out, nil
 }
+
+// ListsStatus: the fake names each issue's Status, so its record takes
+// approved_statuses (F-0567).
+func (f *Fake) ListsStatus() {}
 
 // CommitRef cites the issue by URL; the fake knows no code repository.
 func (f *Fake) CommitRef(r tracker.Ref, _ string, closing bool) string {

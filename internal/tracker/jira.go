@@ -221,6 +221,7 @@ type jiraIssue struct {
 		Description json.RawMessage `json:"description"`
 		Labels      []string        `json:"labels"`
 		Status      struct {
+			Name           string          `json:"name"` // F-0567
 			StatusCategory jiraCategoryRef `json:"statusCategory"`
 		} `json:"status"`
 		Resolution *jiraValue `json:"resolution"`
@@ -458,8 +459,11 @@ func (c *jiraCall) issue(ctx context.Context, key string) (jiraIssue, error) {
 func (c *jiraCall) apply(ctx context.Context, key string, cur jiraIssue, it Item) error {
 	path := c.api("/issue/" + key)
 	want := jiraCategory(it.State)
+	// F-0567: a card still to be worked on (To Do) leaves its issue in an
+	// approval status, whatever category the workflow put it in.
+	kept := want == "new" && slices.ContainsFunc(c.j.approved, func(st string) bool { return strings.EqualFold(st, cur.Fields.Status.Name) })
 	var move *jiraTransition
-	if cur.Fields.Status.StatusCategory.Key != want {
+	if cur.Fields.Status.StatusCategory.Key != want && !kept {
 		var ts struct {
 			Transitions []jiraTransition `json:"transitions"`
 		}
@@ -470,7 +474,7 @@ func (c *jiraCall) apply(ctx context.Context, key string, cur jiraIssue, it Item
 			move = &ts.Transitions[i]
 		}
 	}
-	stuck := move == nil && cur.Fields.Status.StatusCategory.Key != want
+	stuck := move == nil && cur.Fields.Status.StatusCategory.Key != want && !kept
 	body := map[string]any{}
 	resolution := ""
 	if cur.Fields.Resolution != nil {
@@ -592,7 +596,7 @@ func (j jira) ListOpen(ctx context.Context, label string) ([]Remote, error) {
 	if c.cloud {
 		search = "/search/jql"
 	}
-	q := url.Values{"jql": {jql}, "fields": {"summary,description"}, "maxResults": {"100"}}
+	q := url.Values{"jql": {jql}, "fields": {"summary,description,status"}, "maxResults": {"100"}}
 	var res struct {
 		Issues []jiraIssue `json:"issues"`
 	}
@@ -602,7 +606,7 @@ func (j jira) ListOpen(ctx context.Context, label string) ([]Remote, error) {
 	var out []Remote
 	for _, iss := range res.Issues {
 		if j.ownKey(iss.Key) {
-			out = append(out, Remote{Ref: j.ref(iss.Key), Title: iss.Fields.Summary, Body: c.text(iss.Fields.Description)})
+			out = append(out, Remote{Ref: j.ref(iss.Key), Title: iss.Fields.Summary, Body: c.text(iss.Fields.Description), Status: iss.Fields.Status.Name})
 		}
 	}
 	return out, nil
