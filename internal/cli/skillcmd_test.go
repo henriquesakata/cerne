@@ -175,8 +175,8 @@ func TestSkillInstallDeliversToDetectedAgents(t *testing.T) {
 		t.Fatalf("rerun: %v\n%s", err, out)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 13 { // 8 asset lines + 5 per-agent lines (copilot not detected)
-		t.Fatalf("want 13 lines, got %d:\n%s", len(lines), out)
+	if len(lines) != 14 { // 8 asset lines + 6 per-agent lines (copilot, droid not detected; F-0569 crit. 4)
+		t.Fatalf("want 14 lines, got %d:\n%s", len(lines), out)
 	}
 	for _, l := range lines[:8] {
 		if !strings.Contains(l, ": up to date in ") {

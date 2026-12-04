@@ -23,7 +23,7 @@ Next steps:
   1. Open the dashboard: cerne ui  (http://localhost:7717)
   2. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
   3. Approve the spec on the dashboard.
-Agents connected: claude. To connect cursor, codex, gemini, copilot: cerne hook install --provider <name>, then cerne skill install
+Agents connected: claude. To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
 Commit .cernerc, docs.lock, .gitattributes and .gitignore to your project repository.
 First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 ```
@@ -64,7 +64,7 @@ When the import brings delivered features and you gave no `--delivered-state`, t
 
 <!-- quickstart -->
 ```bash
-cerne hook install --provider cursor,codex,gemini,copilot
+cerne hook install --provider cursor,codex,gemini,copilot,droid
 cerne skill install
 ```
 
