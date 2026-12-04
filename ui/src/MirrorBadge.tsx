@@ -1,6 +1,6 @@
 import { useT } from './i18n'
 
-const KIND_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea', jira: 'Jira', trello: 'Trello' }
+export const KIND_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea', jira: 'Jira', trello: 'Trello' }
 
 // MirrorBadge (B-0063) marks an idea or a card linked to a tracker issue:
 // "GitHub issue #4". Inside a card, which is a whole <a>, it is a plain span

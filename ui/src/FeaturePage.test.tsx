@@ -1409,6 +1409,31 @@ describe('FeaturePage — selos de gate sem ato humano (F-0515)', () => {
   })
 })
 
+// F-0567 crit. 7: o card que o Jira aprovou leva o selo com a chave da issue,
+// e o status de aprovação no title.
+describe('FeaturePage — aprovação pelo tracker (F-0567)', () => {
+  const jira = { tracker: 'jira', kind: 'jira', id: 'PROJ-12', url: 'https://acme.atlassian.net/browse/PROJ-12' }
+  for (const [lang, label] of [
+    ['pt-BR', 'Aprovada no Jira (PROJ-12)'],
+    ['en', 'Approved in Jira (PROJ-12)'],
+  ] as const) {
+    it(`${lang}: o selo com a chave, e o status no title`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      const d = detail('approved')
+      payload = { ...d, feature: { ...d.feature, approved_via: 'tracker', approved_status: 'Ready for Dev', mirror: jira } }
+      render(
+        <I18nProvider>
+          <FeaturePage id="F-0221" />
+        </I18nProvider>,
+      )
+      await screen.findByText('Feature de teste')
+      const badge = screen.getByText(label)
+      expect(badge).toHaveClass('badge')
+      expect(badge).toHaveAttribute('title', 'Ready for Dev')
+    })
+  }
+})
+
 // F-0516 crit. 10: a página do card aceito pelo gate de risco leva o selo e
 // mostra as três medições; outro aceite não as mostra.
 describe('FeaturePage — aceite por baixo risco (F-0516)', () => {

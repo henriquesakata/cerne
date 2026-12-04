@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Kanban from './Kanban'
 import { I18nProvider } from './i18n'
@@ -468,6 +468,36 @@ describe('Kanban — selos de gate sem ato humano (F-0515)', () => {
       expect(badges('F-0001')).toEqual([approved])
       expect(badges('F-0002')).toEqual([approved, accepted])
       expect(badges('F-0003')).toEqual([])
+    })
+  }
+})
+
+// F-0567 crit. 7: o card que o Jira aprovou leva o selo com a chave da issue,
+// e o status de aprovação no title.
+describe('Kanban — selo da aprovação pelo tracker (F-0567)', () => {
+  const jira = { tracker: 'jira', kind: 'jira', id: 'PROJ-12', url: 'https://acme.atlassian.net/browse/PROJ-12' }
+  for (const [lang, label] of [
+    ['pt-BR', 'Aprovada no Jira (PROJ-12)'],
+    ['en', 'Approved in Jira (PROJ-12)'],
+  ] as const) {
+    it(`${lang}: o selo no card aprovado pelo Jira, e só nele`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      payload = {
+        ...state(),
+        features: [
+          feature('F-0001', { state: 'approved', approved_via: 'tracker', approved_status: 'Ready for Dev', mirror: jira }),
+          feature('F-0002', { state: 'approved', mirror: jira }),
+        ],
+      }
+      render(
+        <I18nProvider>
+          <Kanban />
+        </I18nProvider>,
+      )
+      await waitFor(() => expect(cardOf('F-0001')).toBeInTheDocument())
+      const badge = within(cardOf('F-0001') as HTMLElement).getByText(label)
+      expect(badge).toHaveAttribute('title', 'Ready for Dev')
+      expect(within(cardOf('F-0002') as HTMLElement).queryByText(label)).toBeNull()
     })
   }
 })

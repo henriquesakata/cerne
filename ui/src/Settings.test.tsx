@@ -1687,6 +1687,49 @@ describe('Settings — integration keys (F-0449)', () => {
       await within(trackerRow()).findByText('Não foi possível gravar: O servidor recusou o valor ou o escopo desta configuração.'),
     ).toBeInTheDocument()
   })
+
+  // F-0567 crit. 2: the records editor shows the approval statuses column in
+  // both languages, sends the field, and a non-Jira record's refusal shows.
+  describe('approved_statuses (F-0567)', () => {
+    const withStatuses = (rows: Record<string, string>[]) => {
+      const v = view(rows)
+      const t = v.settings.find((s) => s.id === 'mirror.trackers')!
+      t.fields = [...t.fields!, field('approved_statuses', 'Approval statuses')]
+      return v
+    }
+    for (const [lang, header] of [
+      ['pt-BR', 'Status de aprovação'],
+      ['en', 'Approval statuses'],
+    ] as const) {
+      it(`${lang}: a coluna dos status de aprovação`, async () => {
+        localStorage.setItem('cerne-lang', lang)
+        fetchSettings.mockResolvedValue(withStatuses([gh]))
+        render(
+          <I18nProvider>
+            <Settings group="integrations" />
+          </I18nProvider>,
+        )
+        await screen.findByRole('listitem', { name: 'Issue trackers (fixture)' })
+        expect(within(within(trackerRow()).getByRole('table')).getByRole('columnheader', { name: header })).toBeInTheDocument()
+      })
+    }
+
+    it('o campo vai no registro, e a recusa num tracker que não é Jira aparece na linha', async () => {
+      fetchSettings.mockResolvedValue(withStatuses([gh]))
+      putSetting.mockRejectedValue(
+        new HTTPError('mirror.trackers: invalid setting value: approved_statuses on a tracker that lists no issue status: kind "github"; leave the field empty', 400),
+      )
+      render(<Settings group="integrations" />)
+      await screen.findByRole('listitem', { name: 'Issue trackers (fixture)' })
+      fireEvent.change(text(dataRows()[0], /Status de aprovação/), { target: { value: 'Ready for Dev' } })
+      save()
+      await waitFor(() => expect(putSetting).toHaveBeenCalled())
+      expect(sent()).toEqual({ id: 'mirror.trackers', scope: 'project', rows: [{ ...gh, approved_statuses: 'Ready for Dev' }] })
+      expect(
+        await within(trackerRow()).findByText('Não foi possível gravar: O servidor recusou o valor ou o escopo desta configuração.'),
+      ).toBeInTheDocument()
+    })
+  })
 })
 
 // F-0477 crit. 12: the registry's hooks.auto_refresh shows in the integrations
@@ -1844,6 +1887,26 @@ describe('Settings — gates de aprovação e de aceite (F-0515)', () => {
       within(r).getByRole('group', { name: /^Daqui em diante, o card que não toca área sensível, venceu o Gauntlet e tem teste para cada critério vai direto a concluído/ }),
     ).toBeInTheDocument()
   })
+
+  // F-0567 crit. 1: the tracker value, its label and its consequence in both languages.
+  for (const [lang, name, label, consequence] of [
+    ['pt-BR', 'Aprovação da spec', 'Pelo tracker', /^Daqui em diante, mover a issue do Jira ligada ao card para um dos status de aprovação do tracker aprova o card/],
+    ['en', 'Spec approval', 'By the tracker', /^From now on moving the card's linked Jira issue to one of the tracker's approval statuses approves the card/],
+  ] as const) {
+    it(`${lang}: o valor pelo tracker, com o rótulo e a consequência`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      load(approve({ enum: ['human', 'auto', 'tracker'] }))
+      render(
+        <I18nProvider>
+          <Settings />
+        </I18nProvider>,
+      )
+      const r = await screen.findByRole('listitem', { name })
+      expect(options(r)).toContain(label)
+      fireEvent.change(within(r).getByRole('combobox'), { target: { value: 'tracker' } })
+      expect(within(r).getByRole('group', { name: consequence })).toBeInTheDocument()
+    })
+  }
 
   it('Cancelar não grava e devolve o foco ao select', async () => {
     load()

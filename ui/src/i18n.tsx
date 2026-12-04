@@ -511,6 +511,8 @@ const ptBR = {
     staleApprovalTitle: 'A spec mudou desde a aprovação — reaprove antes de iniciar',
     // F-0515: o card cruzou um gate sem ato humano (gates.approve/accept = auto).
     approvedAuto: 'Aprovada sem revisão humana',
+    // F-0567: o tracker aprovou o card; o status de aprovação vai no title.
+    approvedTracker: (kind: string, key: string) => `Aprovada no ${kind} (${key})`,
     acceptedAuto: 'Aceita sem revisão humana',
     // F-0516: o gate de risco aceitou uma entrega de baixo risco.
     acceptedRisk: 'Aceita por baixo risco',
@@ -1727,6 +1729,8 @@ const ptBR = {
     // F-0515: o que muda para o dono, dito na pergunta antes de gravar.
     consequence: {
       'gates.approve:auto': 'Daqui em diante, um agente também aprova specs, e cada card que ele aprovar fica marcado como aprovado sem revisão humana.',
+      // F-0567: a aprovação vem do tracker.
+      'gates.approve:tracker': 'Daqui em diante, mover a issue do Jira ligada ao card para um dos status de aprovação do tracker aprova o card, e o cerne mirror sync registra a aprovação como sua. Um agente não aprova pelo comando, e um card sem issue ligada continua aprovado por uma pessoa.',
       'gates.accept:auto': 'Daqui em diante, o card que um agente conclui vai direto a concluído, marcado como aceito sem revisão humana.',
       'gates.accept:merge': 'Daqui em diante, o merge do PR da entrega vale como aceite.',
       'gates.accept:risk': 'Daqui em diante, o card que não toca área sensível, venceu o Gauntlet e tem teste para cada critério vai direto a concluído, marcado como aceito por baixo risco; os outros esperam o merge humano.',
@@ -1956,6 +1960,7 @@ const ptBR = {
       merge: 'no merge do PR',
       'gates.approve:human': 'Uma pessoa',
       'gates.approve:auto': 'Automático',
+      'gates.approve:tracker': 'Pelo tracker',
       'gates.accept:human': 'Uma pessoa',
       'gates.accept:merge': 'No merge do PR',
       'gates.accept:auto': 'Automático',
@@ -2433,6 +2438,7 @@ const en: Messages = {
     staleApproval: 'approval stale',
     staleApprovalTitle: 'The spec changed since approval — re-approve before starting',
     approvedAuto: 'Approved without human review',
+    approvedTracker: (kind: string, key: string) => `Approved in ${kind} (${key})`,
     acceptedAuto: 'Accepted without human review',
     acceptedRisk: 'Accepted as low risk',
     heldRisk: 'Held by risk',
@@ -3620,6 +3626,7 @@ const en: Messages = {
     change: 'Change',
     consequence: {
       'gates.approve:auto': 'From now on an agent may approve specs too, and each card it approves is marked approved without human review.',
+      'gates.approve:tracker': "From now on moving the card's linked Jira issue to one of the tracker's approval statuses approves the card, and cerne mirror sync records the approval as yours. An agent cannot approve by command, and a card linked to no issue is still approved by a person.",
       'gates.accept:auto': 'From now on a card an agent completes goes straight to done, marked accepted without human review.',
       'gates.accept:merge': 'From now on the merge of the delivery PR counts as the acceptance.',
       'gates.accept:risk': 'From now on a card that touches no sensitive area, won its Gauntlet and has a test for every criterion goes straight to done, marked accepted as low risk; the rest wait for the human merge.',
@@ -3702,6 +3709,7 @@ const en: Messages = {
       merge: 'on PR merge',
       'gates.approve:human': 'A person',
       'gates.approve:auto': 'Automatic',
+      'gates.approve:tracker': 'By the tracker',
       'gates.accept:human': 'A person',
       'gates.accept:merge': 'On the PR merge',
       'gates.accept:auto': 'Automatic',
