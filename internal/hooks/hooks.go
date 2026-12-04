@@ -177,7 +177,8 @@ func Install(projDir string, providers ...Provider) ([]Result, error) {
 
 // InstallNetwork is the explicit `cerne hook install`: Install plus the files
 // that widen an agent sandbox, which a renewal must never write (F-0512 review:
-// .cernerc is writable from inside the sandbox, .cursor/*.json is not). With
+// .cernerc is writable from inside the sandbox, .cursor/*.json is not; the
+// Codex block in .codex/config.toml follows the same rule, F-0562). With
 // network, the Codex sandbox profile also opens the whole network (no domain
 // list exists, F-0484), and the Cursor sandbox allows only the remote
 // backend's host.
@@ -201,7 +202,7 @@ func install(projDir string, explicit, network bool, providers ...Provider) ([]R
 		case ProviderCursor:
 			rs = installCursor(projDir, explicit, network)
 		case ProviderCodex:
-			rs = installCodex(projDir, network)
+			rs = installCodex(projDir, explicit, network)
 		case ProviderGemini:
 			rs = installGemini(projDir)
 		case ProviderCopilot:

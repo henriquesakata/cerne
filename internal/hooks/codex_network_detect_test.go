@@ -24,7 +24,7 @@ func TestInstallCodexSandboxNetworkDetectsByParsing(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			proj, _ := codexProject(t, "x")
-			if _, err := Install(proj, ProviderCodex); err != nil {
+			if _, err := InstallNetwork(proj, false, ProviderCodex); err != nil {
 				t.Fatal(err)
 			}
 			path := filepath.Join(proj, ".codex", "config.toml")
