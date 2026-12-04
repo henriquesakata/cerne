@@ -23,16 +23,20 @@ type Precondition struct {
 
 var (
 	preLineRe   = regexp.MustCompile(`(?i)^\s*(?:[-*+>]\s*)*(?:\*\*)?pr[eé]-?condi[cç][aã]o(?:\*\*)?\s*(?:\(?\s*((?-i:S\d+[a-z]?(?:\.\d+)*))\s*\)?)?\s*:\s*(?:\*\*)?\s*(.+?)\s*$`)
-	featureIDRe = regexp.MustCompile(`^` + domain.FeatureIDPrefix() + `-\d{4,}$`)
-	entityIDRe  = regexp.MustCompile(`^[A-Z]+-\d{4,}$`)
+	featureIDRe = regexp.MustCompile(`^` + domain.FeatureIDPrefix() + `-\d{4,6}$`)
+	entityIDRe  = regexp.MustCompile(`^[A-Z]{1,4}-\d{4,6}$`)
 	mrProjectRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$`)
 	mrIIDRe     = regexp.MustCompile(`^[0-9]+$`)
 )
 
-// ValidFeatureID: the only shape a result precondition may name (no path).
+// ValidFeatureID: the only shape a result precondition may name (no path),
+// with ValidEntityID's bound on the digits.
 func ValidFeatureID(id string) bool { return featureIDRe.MatchString(id) }
 
-// ValidEntityID: PREFIX-NNNN.
+// ValidEntityID: PREFIX-NNNN, a prefix of 1-4 letters and 4-6 digits. Bounded
+// (F-0565): an id from a URL becomes a file name, and an unbounded one makes a
+// name the OS refuses — ENAMETOOLONG, a 500 naming the clone path. NextID
+// mints 4 digits on 1-2 letter prefixes, so the bounds leave room.
 func ValidEntityID(id string) bool { return entityIDRe.MatchString(id) }
 
 // ValidMRRef: project is group/project (never starts with '-', and its first

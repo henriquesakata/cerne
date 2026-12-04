@@ -346,3 +346,62 @@ func TestPutContentBodyLimit(t *testing.T) {
 		t.Fatalf("PUT at the limit = %d %v, want 200", rec.Code, got)
 	}
 }
+
+// longIDs are ids of PREFIX-NNNN shape past the bounds (F-0565): a 5000-digit
+// number and a 5000-letter prefix, each a file name the OS refuses.
+func longIDs(prefix string) []string {
+	return []string{prefix + "-" + strings.Repeat("1", 5000), strings.Repeat("A", 5000) + "-0001"}
+}
+
+// TestGetByLongID (F-0565 crit. 2): every GET by id answers a long id with
+// 404, never a 500 whose message names the clone path.
+func TestGetByLongID(t *testing.T) {
+	repoDir, projDir := contentFixture(t)
+	h := New(repoDir, projDir, "")
+	for _, r := range []struct{ prefix, before, after string }{
+		{"F", "/api/features/", ""},
+		{"F", "/api/features/", "/agents"},
+		{"D", "/api/decisions/", ""},
+		{"R", "/api/references/", ""},
+		{"RB", "/api/runbooks/", ""},
+		{"N", "/api/notes/", ""},
+		{"Q", "/api/research/", ""},
+		{"HO", "/api/handoffs/", ""},
+		{"F", "/api/costs/", ""},
+	} {
+		for _, id := range longIDs(r.prefix) {
+			url := r.before + id + r.after
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, localRequest(http.MethodGet, url, nil))
+			if body := rec.Body.String(); rec.Code != http.StatusNotFound || strings.Contains(body, repoDir) {
+				t.Errorf("GET %s%.12s…%s = %d %.160s, want 404 without the clone path", r.before, id, r.after, rec.Code, body)
+			}
+		}
+	}
+}
+
+// TestPutContentRefusesBadID (F-0565 crit. 3): a content write with a stale
+// If-Match and an id that is long or smuggles a path answers 404 — no path, no
+// other document's content in a 409 — and leaves the clone untouched.
+func TestPutContentRefusesBadID(t *testing.T) {
+	repoDir, projDir := contentFixture(t)
+	h := New(repoDir, projDir, "")
+	stale := app.ContentHash([]byte("a version this editor once loaded\n"))
+	tree := cloneTree(t, repoDir)
+	for _, r := range []struct{ prefix, live, before, after string }{
+		{"F", "F-0001", "/api/features/", "/docs/spec"},
+		{"D", "D-0001", "/api/decisions/", "/content"},
+		{"N", "N-0001", "/api/notes/", "/content"},
+		{"RB", "RB-0001", "/api/runbooks/", "/content"},
+	} {
+		for _, id := range append(longIDs(r.prefix), r.live+"%2F..%2F..%2Fnotes%2FN-0001") {
+			rec, _ := putContent(t, h, r.before+id+r.after, "# Sobrescrito\n", &stale)
+			if body := rec.Body.String(); rec.Code != http.StatusNotFound || strings.Contains(body, repoDir) || strings.Contains(body, "Corpo original.") {
+				t.Errorf("PUT %s%.30s…%s = %d %.160s, want 404 without a path or another document", r.before, id, r.after, rec.Code, body)
+			}
+		}
+	}
+	if !maps.Equal(cloneTree(t, repoDir), tree) {
+		t.Fatalf("a refused PUT created or changed a file in the clone")
+	}
+}
