@@ -493,6 +493,10 @@ type Idea struct {
 	// Mirror is the outside issue mirror sync imported this idea from (F-0449);
 	// promotion hands it to the card.
 	Mirror *MirrorRef `json:"mirror,omitempty"`
+	// PromotionHeld (F-0570) marks an idea a person handed back to active from
+	// a promotion, with its issue link: the mirror sync does not promote it
+	// again until it sees the issue outside every approval status.
+	PromotionHeld bool `json:"promotion_held,omitempty"`
 
 	legacy bool // read from the text-only format (see Legacy)
 }

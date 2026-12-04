@@ -68,6 +68,71 @@ func approveFromTracker(repoDir, projDir string, cfg project.MirrorConfig, statu
 	return nil
 }
 
+// promoteFromTracker promotes, under [gates] approve = "tracker", each active
+// idea linked to an issue the sync just listed in one of its tracker's
+// approved_statuses (F-0570), through the idea promote's own core; the card
+// it mints carries the issue link, so approveFromTracker tries it in the same
+// sync. An idea a person handed back is held until the sync sees its issue
+// outside the approval statuses. A refused title is a note with the command
+// that resolves it; an idea promoted meanwhile is skipped.
+func promoteFromTracker(repoDir, projDir string, cfg project.MirrorConfig, status map[string]string, rep *MirrorSyncReport) error {
+	if projectGates(projDir).ApproveGate() != project.GateTracker {
+		return nil
+	}
+	ideas, err := store.LoadAllIdeas(repoDir)
+	if err != nil {
+		return err
+	}
+	for _, i := range ideas {
+		if i.State != domain.IdeaActive || i.Mirror == nil {
+			continue
+		}
+		st, listed := status[i.Mirror.URL]
+		switch {
+		case !listed:
+			continue
+		case !approvalStatus(cfg, i.Mirror.Tracker, st):
+			if i.PromotionHeld {
+				if err := releasePromotionHold(repoDir, projDir, i.ID); err != nil {
+					rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s: %v", i.ID, err))
+				}
+			}
+			continue
+		case i.PromotionHeld:
+			rep.Notes = append(rep.Notes, fmt.Sprintf("cerne: mirror sync: %s not promoted from %s %s (%s): a person undid its promotion; move the issue out of the approval statuses and back to promote it again", i.ID, i.Mirror.Tracker, i.Mirror.ID, st))
+			continue
+		}
+		_, f, err := PromoteIdea(repoDir, projDir, i.ID, PromoteOptions{})
+		switch {
+		case errors.Is(err, ErrIdeaNotActive): // a person promoted it meanwhile
+		case errors.Is(err, ErrSimilarExists) || errors.Is(err, ErrDuplicateTitle):
+			rep.Notes = append(rep.Notes, fmt.Sprintf("cerne: mirror sync: %s not promoted from %s %s (%s): its title is taken by a live card; promote it with another title: cerne idea promote %s --title \"…\"", i.ID, i.Mirror.Tracker, i.Mirror.ID, st, i.ID))
+		case err != nil: // left active: the next sync tries again
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s not promoted from %s %s (%s): %v", i.ID, i.Mirror.Tracker, i.Mirror.ID, st, err))
+		default:
+			rep.Promoted = append(rep.Promoted, f.ID)
+		}
+	}
+	return nil
+}
+
+// releasePromotionHold clears the hold of idea id, whose issue the sync saw
+// outside the approval statuses: the next move into one promotes it again.
+func releasePromotionHold(repoDir, projDir, id string) error {
+	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+		i, err := store.LoadIdea(repoDir, id)
+		if err != nil || !i.PromotionHeld {
+			return "", err
+		}
+		i.PromotionHeld = false
+		return "cerne: mirror sync releases the promotion hold of " + id, store.SaveIdea(repoDir, i)
+	})
+	if errors.Is(err, gitback.ErrNothingToCommit) {
+		return nil
+	}
+	return err
+}
+
 // releaseApprovalHold clears the hold of id, whose issue the sync saw outside
 // the approval statuses: the next move into one approves it again.
 func releaseApprovalHold(repoDir, projDir, id string) error {

@@ -263,6 +263,7 @@ func transitionIDs(id string, propagated []string, moved []store.Feature) []stri
 type MirrorSyncReport struct {
 	Ideas, Approved, Applied, Warnings []string
 	Cards                              []string           // cards created from an issue already approved (F-0567)
+	Promoted                           []string           // cards promoted from an idea whose issue reached an approval status (F-0570)
 	Trackers                           []MirrorTrackerRun // one per configured tracker, in order
 	Notes                              []string           // printed, never fails the command
 }
@@ -341,6 +342,10 @@ func SyncMirror(repoDir, projDir string) (MirrorSyncReport, error) {
 		if rep.Ideas, err = saveImportedIdeas(repoDir, projDir, fresh); err != nil {
 			return rep, err
 		}
+	}
+	// Before the approvals: a promoted card is approved in the same sync.
+	if err := promoteFromTracker(repoDir, projDir, cfg, status, &rep); err != nil {
+		return rep, err
 	}
 	// Before the state goes back out: an approved card's issue keeps its status.
 	if err := approveFromTracker(repoDir, projDir, cfg, status, &rep); err != nil {

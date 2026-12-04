@@ -391,14 +391,18 @@ func moveIdea(repoDir string, i *store.Idea, action domain.Action, target string
 		return fmt.Errorf("%s: %w", i.ID, err)
 	}
 	now := time.Now().UTC()
+	from := i.State
 	i.State, i.UpdatedAt = to, now
 	switch action {
 	case domain.ActionPromote:
-		i.PromotedTo, i.Reason, i.ClosedAt = target, "", &now
+		i.PromotedTo, i.Reason, i.ClosedAt, i.PromotionHeld = target, "", &now, false
 	case domain.ActionTransfer:
 		i.PromotedTo = target
 	case domain.ActionReopen:
-		i.PromotedTo, i.ClosedAt = "", nil
+		// F-0570: a promotion a person undid holds until the mirror sync sees
+		// the issue leave the approval statuses (unlink, unpromote and the
+		// card's reject or supersede all reopen here).
+		i.PromotedTo, i.ClosedAt, i.PromotionHeld = "", nil, from == domain.IdeaPromoted && i.Mirror != nil
 	case domain.ActionDrop, domain.ActionResolve:
 		i.Reason, i.ClosedAt = payload["reason"], &now
 	}
