@@ -127,3 +127,12 @@ func createCardFromIssue(repoDir, projDir string, tc tracker.Config, r tracker.R
 	}
 	return f, created, err
 }
+
+// approvedStatusesOf is the approved_statuses of the tracker named name.
+func approvedStatusesOf(projDir, name string) []string {
+	cfg := project.MirrorSettings(projDir)
+	if i := slices.IndexFunc(cfg.Trackers, func(c tracker.Config) bool { return c.Name == name }); i >= 0 {
+		return cfg.Trackers[i].ApprovedStatuses
+	}
+	return nil
+}

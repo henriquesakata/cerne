@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
@@ -56,5 +57,22 @@ func TestApproveTypedByHumanUnderTracker(t *testing.T) {
 	f, _ := store.LoadFeature(repoDir, id)
 	if f.State != domain.StateApproved || f.ApprovedVia != "" {
 		t.Fatalf("state = %s via %q, want approved with no mark", f.State, f.ApprovedVia)
+	}
+}
+
+// TestShowApprovedOnTracker: a card the sync approved from its Jira issue
+// says so, with the issue key and the status it held.
+// F-0567 crit. 7
+func TestShowApprovedOnTracker(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	f := store.Feature{ID: "F-0001", Title: "From Jira", State: domain.StateApproved, ApprovedVia: project.GateTracker, ApprovedStatus: "Ready for Dev",
+		Mirror: &store.MirrorRef{Tracker: "jira", Kind: "jira", ID: "PROJ-12", URL: "https://acme.atlassian.net/browse/PROJ-12"}}
+	if err := store.SaveFeature(repoDir, f); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	out, err := execCerne(t, "show", "F-0001", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "\napproved: in Jira (PROJ-12, Ready for Dev)\n") || strings.Contains(out, "automatically") {
+		t.Fatalf("show = %v\n%s\nwant the approval from Jira", err, out)
 	}
 }

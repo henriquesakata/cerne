@@ -169,6 +169,11 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		if len(open) > 0 {
 			why += "; open clarifications: " + strings.Join(open, " | ")
 		}
+		if gates.ApproveGate() == project.GateTracker && f.Mirror != nil { // F-0567: the approval is the move on the tracker
+			s.Actor, s.Step = ActorHuman, fmt.Sprintf("%s: a human moves %s %s to one of its approved_statuses (%s), then 'cerne mirror sync' records the approval",
+				why, f.Mirror.Tracker, f.Mirror.ID, strings.Join(approvedStatusesOf(projDir, f.Mirror.Tracker), ", "))
+			return s, nil
+		}
 		return humanAct(gates.ApproveGate(), "approve", why)
 	case domain.StateApproved:
 		if err := CheckStartNotStale(repoDir, f); err != nil {

@@ -259,3 +259,33 @@ func TestSyncTwiceNoDuplicateCard(t *testing.T) {
 		t.Fatal("the issue also became an idea")
 	}
 }
+
+// TestNextStepTrackerGate: under the tracker gate the next step of a linked
+// candidate is the human's move on the tracker, then the sync; a candidate
+// with no issue still waits for the approve typed by a person.
+// F-0567 crit. 7
+func TestNextStepTrackerGate(t *testing.T) {
+	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "Ready for Dev, Approved")
+	r := linkedCandidate(t, repoDir, pub, "F-0001", "Backlog", false)
+	s, err := NextStep(repoDir, projDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{r.ID, "Ready for Dev, Approved", "cerne mirror sync"} {
+		if s.Actor != ActorHuman || !strings.Contains(s.Step, want) || strings.Contains(s.Step, "cerne feature approve") {
+			t.Fatalf("next = %+v, want the human's move on the tracker naming %q", s, want)
+		}
+	}
+	seedFeatureInState(t, repoDir, "F-0002", domain.StateCandidate, "spec.md")
+	g := reload(t, repoDir, "F-0002")
+	g.Facets = []string{"code"}
+	if err := store.SaveFeature(repoDir, g); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "tag F-0002"); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := NextStep(repoDir, projDir, "F-0002"); err != nil || !strings.Contains(s.Step, "cerne feature approve F-0002") {
+		t.Fatalf("next F-0002 = %+v (%v), want the typed approve", s, err)
+	}
+}
