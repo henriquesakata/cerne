@@ -47,7 +47,7 @@ mudança trivial (≤3 arquivos) cabe em uma única tarefa e seções que não s
 cada tarefa pequena, com teste e verificação ligada a um critério da spec. -->
 
 <!-- METADADOS (preencha como linhas **Spec:** / **Branch:** / **Saída (Gauntlet):**):
-Spec: link para a spec aprovada (../<id>/spec.md) — a fonte dos critérios de aceitação.
+Spec: link para a spec aprovada (./spec.md) — a fonte dos critérios de aceitação.
 Branch: a branch/worktree onde o trabalho acontece.
 Saída (Gauntlet): herde a barra da spec (repita a referência + acesso e a condição de saída — vencer/empatar,
 derrota abre nova rodada, parar perdendo só por encerramento humano), OU declare em 1 linha por que o loop
@@ -96,7 +96,7 @@ a trivial change (≤3 files) fits in a single task, and sections that do not ap
 every task small, with a test and a verification tied to a spec criterion. -->
 
 <!-- METADATA (fill in as lines **Spec:** / **Branch:** / **Exit (Gauntlet):**):
-Spec: link to the approved spec (../<id>/spec.md) — the source of the acceptance criteria.
+Spec: link to the approved spec (./spec.md) — the source of the acceptance criteria.
 Branch: the branch/worktree where the work happens.
 Exit (Gauntlet): inherit the bar from the spec (repeat the reference + access and the exit condition — win/tie,
 a loss opens a new round, stopping while losing only by a recorded human decision), OR state in 1 line why the loop

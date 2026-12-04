@@ -42,7 +42,7 @@ incerteza com [ESCLARECER: pergunta específica]. Dimensione pelo trabalho: entr
 — não infle. É o portão de cerne feature complete. -->
 
 <!-- METADADOS (preencha como linhas **Spec:** / **Data:** / **Agente:**):
-Spec: link para a spec que esta entrega fecha (../<id>/spec.md) — a fonte dos critérios.
+Spec: link para a spec que esta entrega fecha (./spec.md) — a fonte dos critérios.
 Data: AAAA-MM-DD — quando entregou.
 Agente: quem implementou, autodeclarado — "<id do modelo> · esforço <nível na escala do seu harness,
 ex.: low/medium/high>"; ex.: "` + exampleModel + ` · esforço high". Sem agente: "humano". Não sabe um dos
@@ -90,7 +90,7 @@ uncertainty with [CLARIFY: specific question]. Size it by the work: a small deli
 — do not inflate. It is the gate of cerne feature complete. -->
 
 <!-- METADATA (fill in as lines **Spec:** / **Date:** / **Agent:**):
-Spec: link to the spec this delivery closes (../<id>/spec.md) — the source of the criteria.
+Spec: link to the spec this delivery closes (./spec.md) — the source of the criteria.
 Date: YYYY-MM-DD — when it was delivered.
 Agent: who implemented it, self-declared — "<model id> · effort <level on your harness's scale,
 e.g. low/medium/high>"; e.g. "` + exampleModel + ` · effort high". No agent: "human". Do not know one of the
