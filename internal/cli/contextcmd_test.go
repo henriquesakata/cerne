@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 )
 
 // contextProject is a project with feature F-0001 (component gitea, a real
@@ -146,5 +147,37 @@ func TestContextCmdJSON(t *testing.T) {
 	}
 	if text != p.Text() {
 		t.Fatalf("the text is not the JSON's package:\n--- text\n%s\n--- json\n%s", text, p.Text())
+	}
+}
+
+// F-0564 crit. 4 (and 2): for the same card, cerne context names the other
+// documents with the very line cerne show closes its stage view with; a stub
+// plan is listed by neither.
+func TestContextCmdOtherDocsMatchShow(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedDocFeature(t, repoDir, "F-0001", domain.StateInDevelopment, realDoc("F-0001", "Corpo da spec."), realDoc("F-0001", "Corpo do plano.\n\nCom mais linhas."))
+	writeDoc(t, repoDir, "F-0001", "result.md", realDoc("F-0001", "Corpo do result."))
+	seedDocFeature(t, repoDir, "F-0002", domain.StateCandidate, realDoc("F-0002", "Spec dois."), "---\ncerne_id: F-0002\n---\n\n# Plano\n\n## Estratégia\n<!-- guia -->\n")
+	commitBackend(t, repoDir)
+	otherDocs := func(out string) string {
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "other documents: ") {
+				return l
+			}
+		}
+		return ""
+	}
+	for id, listed := range map[string]bool{"F-0001": true, "F-0002": false} {
+		show, err := execCerne(t, "show", id, "--dir", projDir)
+		if err != nil {
+			t.Fatalf("show %s: %v\n%s", id, err, show)
+		}
+		ctx, err := execCerne(t, "context", id, "--dir", projDir)
+		if err != nil {
+			t.Fatalf("context %s: %v\n%s", id, err, ctx)
+		}
+		if got, want := otherDocs(ctx), otherDocs(show); got != want || (want != "") != listed {
+			t.Fatalf("%s: context line %q, show line %q (listed: %v)", id, got, want, listed)
+		}
 	}
 }
