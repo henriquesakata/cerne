@@ -280,3 +280,22 @@ func TestInstallCodexSandboxAddsFoldersWithNetworkOrSkips(t *testing.T) {
 		}
 	}
 }
+
+// The first write of the block names the folders it opens, as the Cursor
+// install does, so the reader of the fix knows what changed.
+func TestInstallCodexSandboxNamesTheFoldersItOpens(t *testing.T) {
+	proj, _ := codexProject(t, "git@example.com:o/r.git")
+	rs, err := InstallNetwork(proj, false, ProviderCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rs {
+		if r.Asset == codexSandboxAsset {
+			if want := "added to [permissions.cerne.filesystem]: ~/Library/Caches/cerne/demo, ~/.cache/cerne/demo"; r.Note != want {
+				t.Errorf("note = %q, want %q", r.Note, want)
+			}
+			return
+		}
+	}
+	t.Fatal("no sandbox result")
+}

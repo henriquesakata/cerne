@@ -331,5 +331,5 @@ func installCodexSandbox(projDir string, network bool) (rs []Result) {
 	if !exists {
 		st = StatusCreated
 	}
-	return append([]Result{{Asset: codexSandboxAsset, Status: st}}, results...)
+	return append([]Result{{Asset: codexSandboxAsset, Status: st, Note: "added to " + strings.TrimSpace(codexFilesystemHeader) + ": " + strings.Join(portable, ", ")}}, results...)
 }
