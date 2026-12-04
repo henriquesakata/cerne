@@ -24,7 +24,7 @@ const cursorSandboxItemName = "cursor: sandbox file"
 
 // TestCursorItems (F-0526 crit. 3): with Cursor detected, the inventory lists
 // managed items — absent, ok — with a fix when missing/divergent.
-func TestCursorItems(t *testing.T) { // F-0526 crit. 3
+func TestCursorItems(t *testing.T) { // F-0526 crit. 3; F-0568 crit. 3
 	proj := t.TempDir()
 	// Detect cursor: create the .cursor/ directory (DetectProviders checks dir existence).
 	if err := os.MkdirAll(filepath.Join(proj, ".cursor"), 0o755); err != nil {
