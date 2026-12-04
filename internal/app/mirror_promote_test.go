@@ -241,3 +241,20 @@ func TestSyncIdeaUnchangedWithoutTrackerGate(t *testing.T) {
 		})
 	}
 }
+
+// TestSyncPromoteRaceSilent: an idea a person promoted after the sync read it
+// is refused inside the promote's lock, and the sync says nothing about it
+// nor mints a second card (critic 2).
+// F-0570 crit. 6
+func TestSyncPromoteRaceSilent(t *testing.T) {
+	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "Approved")
+	stale, r := ideaFromIssue(t, repoDir, projDir, pub, "Export the report as CSV")
+	if _, _, err := PromoteIdea(repoDir, projDir, stale.ID, PromoteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	var rep MirrorSyncReport
+	promoteIdeaOnStatus(repoDir, projDir, project.MirrorSettings(projDir), stale, "Approved", &rep)
+	if len(rep.Promoted) != 0 || len(rep.Warnings) != 0 || len(rep.Notes) != 0 || len(cardsLinkedTo(t, repoDir, r.URL)) != 1 {
+		t.Fatalf("stale idea: promoted %v, warnings %q, notes %q, cards %v; want silence and one card", rep.Promoted, rep.Warnings, rep.Notes, cardsLinkedTo(t, repoDir, r.URL))
+	}
+}
