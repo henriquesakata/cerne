@@ -217,6 +217,8 @@ func providerItems(opts Options) []Item {
 			items = append(items, copilotItems(opts.ProjDir)...)
 		case hooks.ProviderCursor:
 			items = append(items, cursorItems(opts.ProjDir)...)
+		case hooks.ProviderCodex:
+			items = append(items, codexItems(opts.ProjDir)...)
 		}
 	}
 	return items
@@ -280,6 +282,26 @@ func cursorItems(projDir string) []Item {
 		items = append(items, it)
 	}
 	return items
+}
+
+// codexItems lists the Codex sandbox profile with the ok / divergent / missing
+// state of the other agents' assets (F-0563). A project that needs no folder
+// opened and has no .codex/config.toml has nothing to report.
+func codexItems(projDir string) []Item {
+	state := hooks.CodexSandboxState(projDir)
+	if state == hooks.FileOK && !hooks.SandboxNeeded(projDir) {
+		if _, err := os.Stat(filepath.Join(projDir, ".codex", "config.toml")); os.IsNotExist(err) {
+			return nil
+		}
+	}
+	it := Item{Class: "providers", Name: "codex: sandbox profile", Path: ".codex/config.toml", Origin: OriginProject, State: StateOK}
+	switch state {
+	case hooks.FileDivergent:
+		it.State, it.Fix = StateDivergent, "cerne hook install --provider codex"
+	case hooks.FileMissing:
+		it.State, it.Fix = StateMissing, "cerne hook install --provider codex"
+	}
+	return []Item{it}
 }
 
 // providerPath is the project directory a provider's install lives in.
