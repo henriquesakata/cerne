@@ -395,8 +395,9 @@ func TestMirrorSettings(t *testing.T) {
 			MirrorConfig{CloseOn: "accept"}},
 		{"an unknown kind counts as unset", "\n[mirror]\nenabled = true\n" + `trackers = [{name = "j", kind = "nosuchkind", url = "https://tracker.example/P"}]` + "\n", "",
 			MirrorConfig{Enabled: true, CloseOn: "accept"}},
-		// F-0567 crit. 2: approved_statuses is one text, split at commas.
-		{"approved statuses", "\n[mirror]\nenabled = true\n" + `trackers = [{name = "j", kind = "jira", url = "https://jira.example.com/browse/PROJ", approved_statuses = " Ready for Dev, Approved ,, "}]` + "\n", "",
+		// F-0567 crit. 2: approved_statuses is one text, split at commas (read
+		// under the tracker gate; crit. 11 pins the other gates).
+		{"approved statuses", "\n[gates]\napprove = \"tracker\"\n\n[mirror]\nenabled = true\n" + `trackers = [{name = "j", kind = "jira", url = "https://jira.example.com/browse/PROJ", approved_statuses = " Ready for Dev, Approved ,, "}]` + "\n", "",
 			MirrorConfig{Enabled: true, CloseOn: "accept", Trackers: []tracker.Config{
 				{Name: "j", Kind: "jira", URL: "https://jira.example.com/browse/PROJ", ApprovedStatuses: []string{"Ready for Dev", "Approved"}},
 			}}},
@@ -469,4 +470,24 @@ func TestMirrorTrackersRefusesCerneLabel(t *testing.T) {
 			t.Fatal("no project-scope Invalid for mirror.trackers")
 		}
 	})
+}
+
+// TestMirrorSettingsApprovedStatusesOnlyUnderTrackerGate: the approval
+// statuses count only under [gates] approve = "tracker"; under any other gate
+// the trackers carry none, so the Jira adapter and the sync behave as before
+// (critic 2).
+// F-0567 crit. 11
+func TestMirrorSettingsApprovedStatusesOnlyUnderTrackerGate(t *testing.T) {
+	for gate, want := range map[string][]string{"": nil, GateHuman: nil, GateAuto: nil, GateTracker: {"Ready for Dev"}} {
+		dir := t.TempDir()
+		if err := SaveConfig(dir, Config{ProjectID: "demo", Gates: GatesConfig{Approve: gate}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetSettingValue(dir, "mirror.trackers", ScopeProject, []any{map[string]any{"name": "j", "kind": "jira", "url": "https://acme.atlassian.net/browse/PROJ", "approved_statuses": "Ready for Dev"}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := MirrorSettings(dir).Trackers[0].ApprovedStatuses; !reflect.DeepEqual(got, want) {
+			t.Errorf("gate %q: approved statuses = %q, want %q", gate, got, want)
+		}
+	}
 }

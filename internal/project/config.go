@@ -260,8 +260,11 @@ type MirrorConfig struct {
 // the registry refuses mirrors nothing instead of failing LoadConfig.
 func MirrorSettings(projDir string) MirrorConfig {
 	m := MirrorConfig{CloseOn: "accept"}
+	var gates GatesConfig
 	for _, s := range ResolveSettings(projDir).Settings {
 		switch s.ID {
+		case "gates.approve":
+			gates.Approve, _ = s.Value.(string)
 		case "mirror.enabled":
 			m.Enabled = s.Value == true
 		case "mirror.trackers":
@@ -273,6 +276,11 @@ func MirrorSettings(projDir string) MirrorConfig {
 			if v, _ := s.Value.(string); v != "" {
 				m.CloseOn = v
 			}
+		}
+	}
+	if gates.ApproveGate() != GateTracker { // F-0567: the statuses approve only under the tracker gate
+		for i := range m.Trackers {
+			m.Trackers[i].ApprovedStatuses = nil
 		}
 	}
 	return m
