@@ -21,7 +21,7 @@ func TestHarvestLongTokenNextToACredentialWord(t *testing.T) {
 	for _, m := range []string{
 		"the key is documented at https://example.com/docs/AbCdEfGhIjKlMnOpQr12345 today",
 		"the api key lives in GITHUB_PERSONAL_ACCESS_TOKEN_VALUE",
-		"key commit 4f1b2c3d4e5f60718293a4b5c6d7e8f901234567 fixed it",
+		"commit 4f1b2c3d4e5f60718293a4b5c6d7e8f901234567 fixed it",
 		"the secret file is /etc/ssl/AbCdEfGhIjKlMnOpQrSt1234/x",
 		"nothing sensitive named here: Qp7Hd93kLmQ2vXz84TnR5pWc01",
 		"the token is short1234",

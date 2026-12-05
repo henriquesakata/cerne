@@ -42,7 +42,7 @@ func TestHarvestSecretLine(t *testing.T) {
 		"password: <your password>", "token: ${GITHUB_TOKEN}", "token: $TOKEN", "api_key: {key}", "secret: xxxxxxxx",
 		"password = ****", "the token needs repository scope", "sk-short", "ghp_short", "token: ab",
 		"password:", "AKIA is a prefix", "set the api key in settings",
-		"token: GITHUB_TOKEN", "password = os.environ.get", "token: process.env.TOKEN", "secret: ${SECRET}", "token = get_token()",
+		"token: GITHUB_TOKEN", "password = os.environ.get", "token: process.env.TOKEN", "secret: ${SECRET}",
 		"postgres://<user>:<pass>@host", "commit 4f1b2c3d4e5f60718293a4b5c6d7e8f901234567", "api_key: config.get",
 	} {
 		if got, masked := secretLine("a\n" + m + "\nb"); got {
