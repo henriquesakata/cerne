@@ -336,6 +336,12 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintf(out, "  2. Connect %s (found on your PATH): cerne hook install --provider %s && cerne skill install\n", strings.Join(names, ", "), flags)
 		step = 3
 	}
+	if !joined {
+		// F-0580: a new backend asks for the interview first. Literal quotes,
+		// not %q: the request names `cerne guide "interview"`.
+		fmt.Fprintf(out, "  %d. Ask your agent: \"%s\"\n", step, guide.InterviewAsk)
+		step++
+	}
 	if project.KnowledgeProject(targetDir) {
 		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstNoteAsk)
 		fmt.Fprintf(out, "  %d. Register an external source: cerne reference new \"<title>\" --url <url>\n", step+1)

@@ -156,8 +156,31 @@ func TestNextFreshProjectFirstSteps(t *testing.T) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
 	}
+	// F-0580 crit. 4: the interview opens the list, unticked.
+	interview := `[ ] Ask your agent: "` + guide.InterviewAsk + `"`
+	if ii, fi := strings.Index(out, interview), strings.Index(out, guide.FirstFeatureAsk); ii < 0 || ii > fi {
+		t.Errorf("interview step missing or not first:\n%s", out)
+	}
 	if strings.Contains(out, "Nothing pending") {
 		t.Errorf("block replaces the empty message:\n%s", out)
+	}
+}
+
+// F-0580 crit. 4: the first note ticks the interview in cerne next.
+func TestNextNoteTicksTheInterview(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	if err := store.AppendEvent(repoDir, domain.NewEvent("N-0001", "note.created", nil, "agent")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "seed"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("next: %v\noutput: %s", err, out)
+	}
+	if want := `[x] Ask your agent: "` + guide.InterviewAsk + `"`; !strings.Contains(out, want) {
+		t.Errorf("output missing %q:\n%s", want, out)
 	}
 }
 
