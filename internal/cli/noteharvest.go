@@ -55,6 +55,12 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 					return err
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s. Run 'cerne pull' to materialize locally.\n", n.ID, take)
+				if len(splitInforms(facet))+len(splitInforms(component)) == 0 {
+					fmt.Fprintf(cmd.OutOrStdout(), "  %s has no tag: add them with 'cerne note retag %s --facet <facet> --component <component>' (the vocabulary: 'cerne tags')\n", n.ID, n.ID)
+				}
+				if strings.TrimSpace(gist) == "" {
+					fmt.Fprintf(cmd.OutOrStdout(), "  %s has no gist: add the one line an agent needs with 'cerne note gist %s \"<line>\"'\n", n.ID, n.ID)
+				}
 			}
 			if acting {
 				return nil
@@ -85,6 +91,9 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 				for _, s := range it.Similar {
 					fmt.Fprintf(w, "    similar to %s: %s (complement it with 'cerne note errata', or do not bring it)\n", s.ID, s.Title)
 				}
+			}
+			if len(items) > 0 {
+				fmt.Fprintf(w, "Take one item: cerne note harvest --take <file> --facet <facet> --component <component> --gist \"<line>\" (cerne tags lists the vocabulary)\n")
 			}
 			return nil
 		},
@@ -117,6 +126,8 @@ func harvestStatus(it app.HarvestItem) string {
 		return "propose"
 	case "machine":
 		return "machine-specific: " + strings.TrimSpace(it.MachineLine)
+	case "similar":
+		return "similar to an active note (not proposed)"
 	case "secret":
 		return "may contain a secret: " + strings.TrimSpace(it.SecretLine)
 	}
