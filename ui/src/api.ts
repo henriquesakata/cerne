@@ -1140,6 +1140,57 @@ export async function saveNoteForbid(id: string, forbid: string[]): Promise<Save
   return { ok: true }
 }
 
+// HarvestItem é um item da memória local do agente (F-0576): GET
+// /api/notes/harvest. verdict: propose | local | machine; state, quando há, diz
+// o que já foi decidido (harvested | left | changed). Os campos de similar
+// vêm sem tag json no servidor, daí as chaves em maiúscula.
+export interface HarvestItem {
+  file: string
+  type: string
+  title: string
+  body: string
+  verdict: 'propose' | 'local' | 'machine'
+  reason?: string
+  machine_line?: string
+  similar?: { ID: string; State: string; Title: string }[]
+  state?: 'harvested' | 'left' | 'changed'
+  note?: string
+}
+
+export async function fetchHarvest(): Promise<{ dir: string; items: HarvestItem[] }> {
+  const r = await fetch(`${base()}/notes/harvest`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as { dir: string; items: HarvestItem[] }
+}
+
+// harvestTake registra um item proposto como nota (POST /api/notes/harvest);
+// a recusa (guarda de duplicidade, item não proposto) volta como erro.
+export async function harvestTake(req: {
+  file: string
+  title: string
+  facets: string[]
+  components: string[]
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const r = await fetch(`${base()}/notes/harvest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  return { ok: true, id: ((await r.json()) as { note: { id: string } }).note.id }
+}
+
+// harvestLeave grava a escolha de deixar o item local (POST /api/notes/harvest/leave).
+export async function harvestLeave(file: string): Promise<SaveOutcome> {
+  const r = await fetch(`${base()}/notes/harvest/leave`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file }),
+  })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  return { ok: true }
+}
+
 // renameFeature altera o título de uma feature (PUT /api/features/{id}/title).
 // Permitido só em estados vivos; o servidor recusa (422) em estados terminais.
 export async function renameFeature(
