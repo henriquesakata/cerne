@@ -114,19 +114,7 @@ It confirms the file was built by this repository's release workflow, from the t
 
 ## 1. Which file to download
 
-Binaries are published on the [Releases page](https://github.com/henriquesakata/cerne/releases), with the version in the name (e.g. `cerne_v0.5.0_darwin_arm64`), next to a `SHA256SUMS` file.
-
-| System | File |
-|---|---|
-| Mac with Apple silicon (M1, M2, M3…) | `darwin_arm64` |
-| Mac with Intel | `darwin_amd64` |
-| Windows | `windows_amd64.exe` |
-| Linux (regular PC/server) | `linux_amd64` |
-| Linux ARM (Raspberry Pi, Graviton…) | `linux_arm64` |
-
-Not sure on Mac/Linux? Run `uname -m`: `arm64`/`aarch64` → arm64; `x86_64` → amd64.
-
-Rename the downloaded file to `cerne` (or `cerne.exe` on Windows).
+The file for each system is in [Which file to download](docs/reference/which-file-to-download.md).
 
 ### With Go instead
 
@@ -194,93 +182,16 @@ On a version without the command (`cerne update` answers `unknown command`), upd
 
 ## 3. What you need
 
-- **git**: recommended. Without it cerne still works, falling back to a built-in Git implementation that is much slower.
-- **A git repository to be the *backend*** (optional: without one, `cerne init` creates a local one): this is where the documentation lives (JSON + markdown + event history). Create an empty private repo on GitHub/GitLab. Authentication:
-  - **SSH** (`git@github.com:you/my-project-docs.git`): uses your SSH agent, or your key files (`~/.ssh/id_ed25519`, `id_rsa` or `id_ecdsa`). Check that `ssh -T git@github.com` works. For a passphrase-protected key, load it into the agent first with `ssh-add`.
-  - **HTTPS** (`https://…`): export a token in `CERNE_GIT_TOKEN` (and the user in `CERNE_GIT_USER`, if the host requires it).
-  - **Just trying it out?** Skip the backend: `cerne init --name my-project` creates a local one for you (see below).
-- **An AI agent** (optional, recommended): cerne is built to work alongside one. `init` installs the skills and hooks that teach Claude Code to use cerne, and delivers the authoring guide to the other agents it detects: Cursor, Codex CLI, Gemini CLI and GitHub Copilot (see "AI agents" below). Claude Code is the one used extensively; Cursor has had light use, Codex CLI is in early testing, GitHub Copilot is verified on the Copilot CLI only (VS Code agent mode and the cloud agent are not verified, and it has had little real-project use), and Gemini CLI has not been tested yet.
+What cerne needs on your machine: [What you need](docs/reference/what-you-need.md).
 
 ## 4. Getting started
 
-Inside your project's repository:
-
-<!-- quickstart -->
-```bash
-cerne init --name my-project   # no --backend: creates a local backend in your user data dir
-# or, for a team, an existing empty remote:
-# cerne init --backend git@github.com:you/my-project-docs.git --name my-project
-git add .cernerc docs.lock .gitattributes .gitignore
-git commit -m "chore: adopt cerne"
-```
-
-cerne scaffolds your documents (specs, plans, results, decisions, runbooks) in English. For Portuguese, add `--docs-language pt-BR` to `cerne init`. The language is recorded in the backend, so everyone on the project gets the same one.
-
-Besides those files, `init` also writes:
-
-- `.claude/` for Claude Code: the `cerne-authoring` and `cerne-self-learning` skills, hooks, and `settings.json`. This repository commits `.claude/settings.json` and `.claude/hooks/` and ignores `.claude/skills/`, which `cerne skill install` recreates.
-- Two git hooks in `.git/hooks/`: `prepare-commit-msg` and `commit-msg`. The latter refuses a commit that cites a feature id (`F-NNNN`) still in candidate or approved state, or already closed.
+To start a project, follow the [Quickstart](README.md#quickstart); the same steps with the files they write are in [Start a project](docs/how-to/start-a-project.md). Why transitions are gated: [Gated transitions](docs/explanation/gated-transitions.md).
 
 ### AI agents
 
-`init` and `cerne skill install` deliver the `cerne-authoring` guide to Claude Code and to every agent whose config folder exists in the project (`.cursor/`, `.codex/`, `.gemini/`; for Copilot, one of `.github/copilot-instructions.md`, `.github/hooks/`, `.github/skills/` or `.github/agents/`, never `.github/` alone), and print one line per agent, including the ones not detected. "Delivered" means the file is in place: cerne cannot verify that an agent loads it, so each line adds what the agent's own docs say about loading. `cerne hook install` wires the hooks the same way (Claude Code plus detected agents). To add an agent whose folder is missing, create it with its hooks first, then deliver the guide:
-
-```bash
-cerne hook install --provider cursor,codex,gemini,copilot   # hooks; creates each agent's config folder
-cerne skill install                                 # the authoring guide, for agents whose config folder exists
-```
-
-| Agent | Hooks | Authoring guide (`cerne-authoring`) | Load condition (agent's docs) |
-|---|---|---|---|
-| Claude Code | `.claude/hooks/`, `.claude/settings.json` | `.claude/skills/` | loaded automatically |
-| Cursor | `.cursor/rules/cerne.mdc`, `.cursor/hooks.json` | `.cursor/skills/` | documented as loaded automatically; no setting documented |
-| Codex CLI | `.codex/hooks.json`, `.codex/config.toml` | `.agents/skills/`, plus a one-line pointer in `AGENTS.md` | detected automatically; restart Codex if it does not appear |
-| Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | `.gemini/skills/`, plus a one-line pointer in `GEMINI.md` | only while the skill is enabled (`/skills list`, `/skills enable cerne-authoring`); asks your consent on activation |
-| GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.github/skills/`, plus `.github/instructions/cerne.instructions.md` | see "Using cerne with GitHub Copilot" below |
-
-Some hooks cannot be hosted by a given agent's extension surface; the hook install prints them as `skipped`, with the manual step. The full table is in [docs/provider-parity.md](docs/provider-parity.md).
-
-Day to day:
-
-```bash
-cerne feature new "Sign in with Google" --context "Users asked for social login."
-cerne pull          # materializes the current state into .docs/ (what the agent reads)
-# edit .docs/current/features/F-0001-.../spec.md
-cerne push          # sends your edits back to the backend
-cerne status        # features by state (candidate → approved → in development → implemented → done)
-cerne ui            # web dashboard at http://localhost:7717
-```
-
-State transitions are gated. `cerne feature approve` needs a real spec, including its `Barra:` line (the bar the delivery is measured against); `start` needs a real plan; `complete` needs a real result. `approve` and `accept` (implemented → done) are human acts by default. With Claude Code, ask the agent: the `cerne-authoring` skill installed by `init` drives the whole flow. All commands: `cerne --help`.
+How to connect an agent: [Connect your agents](docs/how-to/connect-agents.md). What each one receives: [Agent integrations](docs/reference/agent-integrations.md).
 
 ### Using cerne with GitHub Copilot
 
-There are two separate things, and you can use either one without the other: Copilot as the agent that works in your project, and the Copilot CLI as the model cerne itself calls.
-
-**As the project's agent.** `init` detects Copilot only when `.github/` already holds `copilot-instructions.md`, `hooks/`, `skills/` or `agents/`, so ask for it explicitly:
-
-```bash
-cerne hook install --provider copilot   # hooks and MCP
-cerne skill install                     # the authoring guide and instructions
-```
-
-What lands in the project:
-
-| File | What it is |
-|---|---|
-| `.github/hooks/cerne.json` | The hooks: the work gate (an edit is refused until you have started a unit of work), session context, provenance. Wholly owned by cerne; a teammate's other files in `.github/hooks/` are untouched |
-| `.github/skills/cerne-authoring/` | The authoring guide, with its references |
-| `.github/instructions/cerne.instructions.md` | A short instructions file that applies to every file (`applyTo: "**"`); `.github/copilot-instructions.md` is never touched |
-| `.mcp.json` | The `cerne mcp` server (the reading tools and the note, reference and runbook writes), merged into your existing file without disturbing other servers |
-
-Where it was verified: the hooks, the skill, the instructions and the MCP server were exercised on the **Copilot CLI** (1.0.112). **VS Code agent mode** and the **Copilot cloud agent** were not verified. The cloud agent does not read `.mcp.json`: its MCP servers are set in the repository's settings on GitHub, and `cerne hook install` prints the block to paste there. Some hooks cannot be hosted by Copilot's extension surface (for example the subagent and compaction ones); the install prints them as `skipped`, and [docs/provider-parity.md](docs/provider-parity.md) lists each one.
-
-**As cerne's AI provider.** Commands that call a model (`cerne ask`, the draft commands, the dashboard's chat) can use your Copilot subscription through the Copilot CLI, with no API key:
-
-```toml
-# .cernerc
-[llm]
-mode = "copilot-cli"
-```
-
-Install the Copilot CLI and sign in once with `copilot login`. cerne runs it with every tool, MCP server and instruction file turned off, in an empty temporary folder and a throwaway `COPILOT_HOME`, so it only answers the prompt. On macOS the login lives in the keychain and carries over. On Linux and Windows the stored login may not be visible to that throwaway home: export `COPILOT_GITHUB_TOKEN` (a token with Copilot access) instead. By default Copilot picks the model (`auto`); set `llm.model` only to a model your subscription actually offers, because the CLI cannot list them and refuses one it does not offer.
+Copilot as the project's agent and as cerne's provider: [GitHub Copilot](docs/how-to/connect-agents.md#github-copilot).

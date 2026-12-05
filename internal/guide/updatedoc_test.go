@@ -43,7 +43,12 @@ func TestDocsTeachCerneUpdate(t *testing.T) {
 			t.Errorf("INSTALL.md \"Updating\" lacks %q:\n%s", want, updating)
 		}
 	}
-	routine := section(t, "../../docs/first-week.md", "## The daily routine")
+	// F-0579: "The daily routine" moved from first-week to its how-to page.
+	rawRoutine, err := os.ReadFile("../../docs/how-to/daily-routine.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routine := string(rawRoutine)
 	for _, want := range []string{"cerne update", "brew upgrade henriquesakata/tap/cerne"} {
 		if !strings.Contains(routine, want) {
 			t.Errorf("first-week \"The daily routine\" lacks %q", want)
@@ -71,7 +76,17 @@ func TestDocsTeachCerneUpdate(t *testing.T) {
 // every 24 hours) and how to turn the panel's off, and the data table has a
 // row for each.
 func TestReadmeNamesTheVersionChecks(t *testing.T) {
-	data := section(t, "../../README.md", "## Where your data goes")
+	// F-0579: the section moved from the README to its reference page.
+	// Round 3: its opening paragraph (the two version checks) moved to the
+	// explanation page and the table stayed; the two together are the section.
+	data := ""
+	for _, f := range []string{"../../docs/explanation/no-hosted-service.md", "../../docs/reference/where-your-data-goes.md"} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data += string(raw) + "\n"
+	}
 	if strings.Contains(data, "crash reporting or update check") {
 		t.Error("README still promises no update check at all")
 	}
@@ -93,7 +108,7 @@ func TestReadmeNamesTheVersionChecks(t *testing.T) {
 // say when the renewal is automatic, when it is only a warning, and how to
 // turn it off.
 func TestDocsSayWhenTheFilesRenewThemselves(t *testing.T) {
-	for _, path := range []string{"../../INSTALL.md", "faq.md", "../../docs/first-week.md"} {
+	for _, path := range []string{"../../INSTALL.md", "faq.md", "../../docs/how-to/daily-routine.md"} { // F-0579: first-week's routine moved
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
