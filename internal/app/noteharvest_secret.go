@@ -13,7 +13,7 @@ var secretShapes = regexp.MustCompile(
 		`|\bgithub_pat_[A-Za-z0-9_]{20,}` +
 		`|\bsk-[A-Za-z0-9_-]{16,}` +
 		`|\bAKIA[0-9A-Z]{16}` +
-		`|\bxox[bp]-[A-Za-z0-9-]{10,}`)
+		`|\bxox(?:b|p)-[A-Za-z0-9-]{10,}`)
 
 // secretKeyword is `password: value`; the value (group 1) is masked unless it
 // is a placeholder or too short to be one.
