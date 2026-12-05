@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -127,4 +129,67 @@ func noteSummary(repoDir string, n store.Note) string {
 		return l
 	}
 	return ""
+}
+
+// maxClosest is how many search hits a proposed item shows; maxQueryWords caps
+// the query (the search itself reads at most eight terms).
+const (
+	maxClosest    = 2
+	maxQueryWords = 8
+)
+
+// queryWords is the search query of an item: its significant words (the
+// longest are the most telling), at most maxQueryWords, in text order.
+func queryWords(text string) string {
+	var words []string
+	seen := map[string]bool{}
+	for _, w := range nonWord.Split(strings.ToLower(text), -1) {
+		if len([]rune(w)) >= 3 && !stopwords[w] && !seen[w] {
+			seen[w] = true
+			words = append(words, w)
+		}
+	}
+	if len(words) > maxQueryWords {
+		keep := map[string]bool{}
+		byLen := append([]string(nil), words...)
+		sort.SliceStable(byLen, func(i, j int) bool { return len(byLen[i]) > len(byLen[j]) })
+		for _, w := range byLen[:maxQueryWords] {
+			keep[w] = true
+		}
+		var kept []string
+		for _, w := range words {
+			if keep[w] {
+				kept = append(kept, w)
+			}
+		}
+		words = kept
+	}
+	return strings.Join(words, " ")
+}
+
+// closestNotes are the active notes the cerne search (index.SearchEntities, the
+// engine of `cerne search`) finds for an item's title and body, best first, at
+// most maxClosest. No threshold: the search's own rank decides, and nothing is
+// listed when it finds nothing. A failing index lists nothing.
+func closestNotes(dbPath string, notes map[string]store.Note, repoDir, title, body string) []SimilarMatch {
+	q := queryWords(title + "\n" + body)
+	if q == "" {
+		return nil
+	}
+	hits, _, err := index.SearchEntities(dbPath, q, 20)
+	if err != nil {
+		return nil
+	}
+	var out []SimilarMatch
+	for _, h := range hits {
+		n, ok := notes[h.EntityID]
+		if !ok || h.Kind != "note" || n.State != domain.NoteActive {
+			continue
+		}
+		out = append(out, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title, Gist: noteSummary(repoDir, n)})
+		if len(out) == maxClosest {
+			break
+		}
+	}
+	return out
 }

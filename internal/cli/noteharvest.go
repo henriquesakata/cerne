@@ -9,6 +9,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 func newNoteHarvestCmd(dir *string) *cobra.Command {
@@ -70,16 +72,26 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 				return err
 			}
 			w := cmd.OutOrStdout()
+			activeNotes := 0
+			if all, err := store.LoadAllNotes(ctx.repoDir); err == nil {
+				for _, n := range all {
+					if n.State == domain.NoteActive {
+						activeNotes++
+					}
+				}
+			}
 			if asJSON {
 				if items == nil {
 					items = []app.HarvestItem{}
 				}
 				return json.NewEncoder(w).Encode(struct {
-					Dir   string            `json:"dir"`
-					Items []app.HarvestItem `json:"items"`
-				}{mem, items})
+					Dir         string            `json:"dir"`
+					ActiveNotes int               `json:"active_notes"`
+					Items       []app.HarvestItem `json:"items"`
+				}{mem, activeNotes, items})
 			}
 			fmt.Fprintf(w, "memory: %s\n", mem)
+			fmt.Fprintf(w, "%d active notes; each proposed item lists the closest ones: compare before taking it.\n", activeNotes)
 			if len(items) == 0 {
 				fmt.Fprintln(w, "No items.")
 			}
@@ -90,6 +102,12 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 				}
 				for _, s := range it.Similar {
 					fmt.Fprintf(w, "    similar to %s: %s%s\n", s.ID, s.Title, dashGist(s.Gist))
+				}
+				if len(it.Closest) > 0 {
+					fmt.Fprintln(w, "    closest notes - compare before --take:")
+					for _, c := range it.Closest {
+						fmt.Fprintf(w, "      %s: %s%s\n", c.ID, c.Title, dashGist(c.Gist))
+					}
 				}
 				if len(it.Similar) > 0 {
 					fmt.Fprintf(w, "    compare, then choose - same fact: cerne note errata %s; not worth bringing: --leave <file>; a different fact: --take <file> --force (plus --title when its title hits the note new guard)\n", it.Similar[0].ID)

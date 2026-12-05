@@ -31,6 +31,7 @@ type HarvestItem struct {
 	Reason      string         `json:"reason,omitempty"`
 	MachineLine string         `json:"machine_line,omitempty"`
 	Similar     []SimilarMatch `json:"similar,omitempty"`
+	Closest     []SimilarMatch `json:"closest,omitempty"`     // the notes the search finds for a proposed item: compare before taking
 	State       string         `json:"state,omitempty"`       // harvested | left | changed
 	Note        string         `json:"note,omitempty"`        // the note a harvest created
 	SecretLine  string         `json:"secret_line,omitempty"` // the first credential-like line, masked
@@ -225,6 +226,14 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 	}
 	home, _ := os.UserHomeDir()
 	last := lastHarvest(cacheDir, memDir)
+	// The index is brought up to the clone's head, and built when missing, the way
+	// search keeps it (F-0575); the notes are looked up by id from the search hits.
+	refreshIndex(repoDir, true)
+	dbPath := project.IndexPathForRepo(repoDir)
+	byID := map[string]store.Note{}
+	for _, n := range notes {
+		byID[n.ID] = n
+	}
 	var items []HarvestItem
 	for _, e := range entries {
 		name := e.Name()
@@ -279,6 +288,9 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 			}
 			it.Verdict = "similar"
 			it.Reason = "shares the subject of " + strings.Join(ids, ", ") + ": compare; the same fact: 'cerne note errata " + it.Similar[0].ID + "'; not worth bringing: --leave; a different fact: --take --force (plus --title when its title hits the note new guard)"
+		}
+		if it.Verdict == "propose" && it.State == "" {
+			it.Closest = closestNotes(dbPath, byID, repoDir, it.rawTitle, it.rawBody)
 		}
 		items = append(items, it)
 	}
