@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 )
@@ -75,6 +77,58 @@ func TestNoteDeliveryContext(t *testing.T) {
 	printTaskIndex(io.Discard, repoDir, "F-0001", "") // what feature start, work start and handoff take print
 	if n := deliveries(t, repoDir, "N-0001"); n != 2 {
 		t.Fatalf("after the binding index: %d, want 2", n)
+	}
+}
+
+// F-0572 crit. 4: note list and note show carry the count and the last delivery.
+func TestNoteDeliveryInListAndShow(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Served", "b"}, "N-0002": {"Silent", "b"}})
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	cache := filepath.Dir(repoDir)
+	app.RecordNoteDeliveries(cache, at.Add(-time.Hour), app.DeliveryEdit, "a.go", "s", []string{"N-0001"})
+	app.RecordNoteDeliveries(cache, at, app.DeliveryPrompt, "", "s", []string{"N-0001"})
+
+	out, err := execCerne(t, "note", "list", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "deliveries 2 · last 2026-12-05T10:00:00Z") || !strings.Contains(out, "deliveries 0") {
+		t.Fatalf("list:\n%s", out)
+	}
+	out, err = execCerne(t, "note", "list", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Notes []struct {
+			ID           string `json:"id"`
+			Deliveries   int    `json:"deliveries"`
+			LastDelivery string `json:"last_delivery"`
+		} `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range got.Notes {
+		switch n.ID {
+		case "N-0001":
+			if n.Deliveries != 2 || n.LastDelivery != "2026-12-05T10:00:00Z" {
+				t.Fatalf("N-0001 = %+v", n)
+			}
+		case "N-0002":
+			if n.Deliveries != 0 || n.LastDelivery != "" {
+				t.Fatalf("N-0002 = %+v", n)
+			}
+		}
+	}
+	out, err = execCerne(t, "note", "show", "N-0001", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "deliveries: 2\nlast delivery: 2026-12-05T10:00:00Z\n") {
+		t.Fatalf("show: %v\n%s", err, out)
+	}
+	out, err = execCerne(t, "note", "show", "N-0001", "--json", "--dir", projDir)
+	if err != nil || !strings.Contains(out, `"deliveries": 2`) || !strings.Contains(out, `"last_delivery": "2026-12-05T10:00:00Z"`) {
+		t.Fatalf("show json: %v\n%s", err, out)
 	}
 }
 

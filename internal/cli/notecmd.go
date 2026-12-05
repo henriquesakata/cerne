@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -38,6 +39,21 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	return cmd
+}
+
+// deliveryFields are the delivery log's two numbers in a note's JSON (F-0572).
+type deliveryFields struct {
+	Deliveries   int        `json:"deliveries"`
+	LastDelivery *time.Time `json:"last_delivery,omitempty"`
+}
+
+func deliveryJSON(d app.DeliveryStat) deliveryFields {
+	f := deliveryFields{Deliveries: d.Count}
+	if d.Count > 0 {
+		last := d.Last.UTC()
+		f.LastDelivery = &last
+	}
+	return f
 }
 
 func newNoteListCmd(dir *string) *cobra.Command {
@@ -130,13 +146,22 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON bool, facet, compon
 		shown, matched = rankByComponents(shown, func(n store.Note) (string, []string) { return n.ID, n.Components }, compQ)
 	}
 
+	delivered := app.NoteDeliveries(filepath.Dir(ctx.repoDir)) // F-0572
 	if asJSON {
+		type listed struct {
+			store.Note
+			deliveryFields
+		}
+		out := make([]listed, len(shown))
+		for i, n := range shown {
+			out[i] = listed{n, deliveryJSON(delivered[n.ID])}
+		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
-			Notes   []store.Note        `json:"notes"`
+			Notes   []listed            `json:"notes"`
 			Matched map[string][]string `json:"matched,omitempty"`
-		}{shown, matched})
+		}{out, matched})
 	}
 
 	for _, n := range shown {
@@ -168,6 +193,11 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON bool, facet, compon
 		}
 		if m := matched[n.ID]; m != nil {
 			tags = append(tags, "matched "+strings.Join(m, ","))
+		}
+		d := delivered[n.ID]
+		tags = append(tags, fmt.Sprintf("deliveries %d", d.Count))
+		if d.Count > 0 {
+			tags[len(tags)-1] += " · last " + d.Last.UTC().Format(time.RFC3339)
 		}
 		if len(tags) > 0 {
 			line += "  · " + strings.Join(tags, " · ")
@@ -279,8 +309,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
 			store.Note
+			deliveryFields
 			Body string `json:"body"`
-		}{n, body})
+		}{n, deliveryJSON(app.NoteDeliveries(filepath.Dir(ctx.repoDir))[id]), body})
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -303,6 +334,11 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	}
 	if n.Gist != "" {
 		fmt.Fprintf(w, "gist: %s\n", n.Gist)
+	}
+	d := app.NoteDeliveries(filepath.Dir(ctx.repoDir))[id]
+	fmt.Fprintf(w, "deliveries: %d\n", d.Count)
+	if d.Count > 0 {
+		fmt.Fprintf(w, "last delivery: %s\n", d.Last.UTC().Format(time.RFC3339))
 	}
 	if n.SupersededBy != "" {
 		fmt.Fprintf(w, "superseded by: %s\n", n.SupersededBy)
