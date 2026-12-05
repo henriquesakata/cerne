@@ -410,7 +410,9 @@ function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void })
             ? t.notes.harvestMachine
             : item.verdict === 'secret'
               ? t.notes.harvestSecret
-              : item.verdict === 'local'
+              : item.verdict === 'similar'
+                ? t.notes.harvestSimilarState
+                : item.verdict === 'local'
                 ? t.notes.harvestStays
                 : ''
   const take = async () => {

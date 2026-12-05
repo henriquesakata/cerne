@@ -1149,7 +1149,7 @@ export interface HarvestItem {
   type: string
   title: string
   body: string
-  verdict: 'propose' | 'local' | 'machine' | 'secret'
+  verdict: 'propose' | 'local' | 'machine' | 'secret' | 'similar'
   reason?: string
   machine_line?: string
   secret_line?: string
