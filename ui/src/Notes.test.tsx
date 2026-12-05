@@ -206,7 +206,7 @@ describe('Notes — Fundir (F-0574)', () => {
     vi.mocked(fetchNote).mockImplementation(async (id: string) => ({
       ...detail,
       note: id === 'N-0001' ? note : other,
-      doc: `Corpo de ${id}.`,
+      doc: `---\ncerne_id: ${id}\n---\n\nCorpo de ${id}.`,
     }))
   })
 
@@ -223,6 +223,7 @@ describe('Notes — Fundir (F-0574)', () => {
     const body = await screen.findByRole('textbox', { name: 'Corpo da nota nova' })
     await waitFor(() => expect((body as HTMLTextAreaElement).value).toContain('Corpo de N-0002.'))
     expect((body as HTMLTextAreaElement).value).toContain('Corpo de N-0001.')
+    expect((body as HTMLTextAreaElement).value).not.toContain('cerne_id') // the stored frontmatter is not body
     expect(screen.getByText(/Tags que a nota nova herda: process, gates/)).toBeInTheDocument()
     // the selection is frozen while the editor is open, so the body typed is never refetched over
     expect(screen.getByRole('checkbox', { name: 'Marcar N-0001 para fundir' })).toBeDisabled()
