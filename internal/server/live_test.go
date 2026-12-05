@@ -12,6 +12,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -139,5 +140,43 @@ func TestPullLoopAdvancesHeadFromRemote(t *testing.T) {
 		}
 	case <-time.After(broadcastWait):
 		t.Fatal("pull loop did not bring the remote commit to the dashboard")
+	}
+}
+
+// F-0575 crit. 3: the pull tick also brings the search index to the fetched
+// HEAD, so the dashboard's search finds a teammate's push without a pull.
+func TestPullLoopCatchesUpIndex(t *testing.T) {
+	repoDir, _, origin := newGitBackendNoClean(t)
+	dbPath := project.IndexPathForRepo(repoDir)
+	if err := index.Rebuild(repoDir, dbPath, time.Now()); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	mate := filepath.Join(filepath.Dir(origin), "mate")
+	if err := gitback.Clone(origin, mate); err != nil {
+		t.Fatalf("Clone mate: %v", err)
+	}
+	seedFeature(t, mate, "F-0002", "Feature B", domain.StateCandidate)
+	sha, err := gitback.CommitAndPush(mate, "remote change")
+	if err != nil {
+		t.Fatalf("CommitAndPush mate: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); pullLoop(ctx, repoDir, 10*time.Millisecond) }()
+	defer wg.Wait()
+	defer cancel()
+
+	deadline := time.Now().Add(broadcastWait)
+	for {
+		if got, ok := index.IndexedHead(dbPath); ok && got == sha {
+			return
+		}
+		if time.Now().After(deadline) {
+			got, _ := index.IndexedHead(dbPath)
+			t.Fatalf("IndexedHead = %q after the pull loop, want the fetched %q", got, sha)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

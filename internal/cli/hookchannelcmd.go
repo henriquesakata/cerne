@@ -178,6 +178,10 @@ func runHookChannel(cmd *cobra.Command, point string) {
 		}
 	}
 	fmt.Fprint(cmd.OutOrStdout(), block)
+	if consume {
+		// Last, after every read of the clone above: the refresh may reset it (F-0575).
+		fireSessionRefresh(cfg.ProjectID, projDir)
+	}
 }
 
 // sessionTask is what a subagent learns of its session's task (E-0005
