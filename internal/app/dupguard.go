@@ -343,6 +343,18 @@ func guardPending(repoDir, title, from string, force bool) (bool, error) {
 	return guardEntity(kindPending, matches, "", force)
 }
 
+// similarNotes are the live notes whose title the duplicate guard would count
+// as similar to title, but except (F-0530; F-0576 lists them without refusing).
+func similarNotes(notes []store.Note, title, except string) []store.Note {
+	var out []store.Note
+	for _, n := range notes {
+		if n.ID != except && n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // guardNote checks the live notes but except, the note a successor replaces
 // (F-0530): correcting a note keeps its title.
 func guardNote(repoDir, title, except string, tags tagSet, force bool) (bool, error) {
@@ -352,13 +364,11 @@ func guardNote(repoDir, title, except string, tags tagSet, force bool) (bool, er
 	}
 	var matches []SimilarMatch
 	var signals string
-	for _, n := range notes {
-		if n.ID != except && n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
-			if len(matches) == 0 {
-				signals = sharedSignals(n.ID, tags, tagSet{n.Facets, n.Components, n.Informs})
-			}
-			matches = append(matches, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
+	for _, n := range similarNotes(notes, title, except) {
+		if len(matches) == 0 {
+			signals = sharedSignals(n.ID, tags, tagSet{n.Facets, n.Components, n.Informs})
 		}
+		matches = append(matches, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
 	}
 	return guardEntity(kindNote, matches, signals, force)
 }
