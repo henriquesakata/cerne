@@ -64,7 +64,7 @@ When the import brings delivered features and you gave no `--delivered-state`, t
 
 <!-- quickstart -->
 ```bash
-cerne hook install --provider cursor,codex,gemini,copilot
+cerne hook install --provider cursor,codex,gemini,copilot,droid
 cerne skill install
 ```
 
