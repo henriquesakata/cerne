@@ -42,6 +42,7 @@ func newContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			recordContextDeliveries(ctx.repoDir, args[0], p.Items)
 			if asJSON {
 				enc := json.NewEncoder(cmd.OutOrStdout())
 				enc.SetIndent("", "  ")

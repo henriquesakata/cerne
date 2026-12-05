@@ -900,6 +900,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
 		return ""
 	}
+	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, ids)
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", rel, suffix)
 	for _, n := range shown {
