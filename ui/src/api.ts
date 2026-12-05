@@ -1154,6 +1154,7 @@ export interface HarvestItem {
   machine_line?: string
   secret_line?: string
   similar?: { ID: string; State: string; Title: string; Gist?: string }[]
+  closest?: { ID: string; State: string; Title: string; Gist?: string }[]
   state?: 'harvested' | 'left' | 'changed'
   note?: string
 }
@@ -1171,6 +1172,7 @@ export async function harvestTake(req: {
   title: string
   facets: string[]
   components: string[]
+  force?: boolean
 }): Promise<{ ok: true; id: string; warning?: string } | { ok: false; error: string }> {
   const r = await fetch(`${base()}/notes/harvest`, {
     method: 'POST',

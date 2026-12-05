@@ -33,10 +33,10 @@ vi.mock('./api', async (importOriginal) => ({
   fetchHarvest: vi.fn(async () => ({
     dir: '/mem',
     items: [
-      { file: 'gitea.md', type: 'project', title: 'Token do Gitea', body: 'Escopo repository.', verdict: 'propose' },
+      { file: 'gitea.md', type: 'project', title: 'Token do Gitea', body: 'Escopo repository.', verdict: 'propose', closest: [{ ID: 'N-0009', State: 'active', Title: 'Escopo do token', Gist: 'use repository.' }] },
       { file: 'me.md', type: 'user', title: 'Quem sou', body: 'Gosto de respostas curtas.', verdict: 'local', reason: 'type user is personal' },
       { file: 'home.md', type: 'project', title: 'Caminho', body: 'veja /Users/zed/x', verdict: 'machine', machine_line: 'veja /Users/zed/x' },
-      { file: 'dup.md', type: 'project', title: 'Ordem de deploy', body: 'migre antes', verdict: 'similar', reason: "looks like N-0001 (Run schema migrations)", similar: [{ ID: 'N-0001', State: 'active', Title: 'Run schema migrations', Gist: 'migrate before restart' }] },
+      { file: 'dup.md', type: 'project', title: 'Ordem de deploy', body: 'migre antes', verdict: 'similar', reason: 'shares the subject of N-0001: compare; --leave; --take --force (plus --title)', similar: [{ ID: 'N-0001', State: 'active', Title: 'Run schema migrations', Gist: 'migrate before restart.' }] },
       { file: 'key.md', type: 'project', title: 'Chave', body: 'password: ****', verdict: 'secret', reason: 'may contain a secret', secret_line: 'password: ****' },
     ],
   })),
@@ -216,11 +216,16 @@ describe('Notes — colher da memória local (F-0576)', () => {
     expect(await screen.findByText('Escopo repository.')).toBeInTheDocument()
     expect(screen.getByText('Gosto de respostas curtas.')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Registrar como nota' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Deixar local' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Deixar local' })).toHaveLength(2) // the proposed item and the similar one
     expect(screen.getByText(/veja \/Users\/zed\/x/, { selector: '.harvest-reason' })).toBeInTheDocument()
     expect(screen.getByText('Pasta lida: /mem')).toBeInTheDocument()
     expect(screen.getByText('Parecido com uma nota ativa')).toBeInTheDocument()
-    expect(screen.getByText(/N-0001: Run schema migrations - migrate before restart/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'N-0001' })).toHaveAttribute('href', '#/n/N-0001')
+    expect(screen.getByText('Run schema migrations - migrate before restart.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Registrar mesmo assim' })).toBeInTheDocument()
+    expect(screen.queryByText(/--/)).toBeNull() // no command-line flags on the screen
+    expect(screen.queryByText(/\.\./)).toBeNull() // no double period after a gist ending in "."
+    expect(screen.getAllByText(/complemente a nota com uma errata/)).toHaveLength(1) // the guidance once
     expect(screen.getByText('Pode conter segredo')).toBeInTheDocument()
     expect(screen.getByText('password: ****', { selector: '.harvest-reason' })).toBeInTheDocument()
   })
@@ -228,10 +233,11 @@ describe('Notes — colher da memória local (F-0576)', () => {
   it('registra com o título editado e as tags', async () => {
     render(<Notes />)
     fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
-    const title = await screen.findByLabelText('Título da nota')
+    const title = (await screen.findAllByLabelText('Título da nota'))[0] // the proposed item comes first
+    expect(screen.getAllByText('Título da nota')[0]).toBeVisible() // a visible label, not only an aria-label
     fireEvent.change(title, { target: { value: 'Escopo do token' } })
-    fireEvent.change(screen.getByLabelText('Facetas'), { target: { value: 'infra' } })
-    fireEvent.change(screen.getByLabelText('Componentes'), { target: { value: 'gitea, kpack' } })
+    fireEvent.change(screen.getAllByLabelText('Faceta')[0], { target: { value: 'infra' } })
+    fireEvent.change(screen.getAllByLabelText('Componentes')[0], { target: { value: 'gitea, kpack' } })
     fireEvent.click(screen.getByRole('button', { name: 'Registrar como nota' }))
     await waitFor(() =>
       expect(harvestTake).toHaveBeenCalledWith({
@@ -253,6 +259,23 @@ describe('Notes — colher da memória local (F-0576)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('N-0007 created but not remembered')
   })
 
+  it('F-0576 crit. 8: faceta é uma lista do conjunto fechado; selo Proposto; notas mais próximas', async () => {
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    const facet = (await screen.findAllByLabelText('Faceta'))[0]
+    expect(Array.from((facet as HTMLSelectElement).options).map((o) => o.value)).toEqual(['', 'code', 'data', 'infra', 'process', 'auth'])
+    expect(screen.getByText('Proposto')).toBeInTheDocument()
+    expect(screen.getByText(/Notas mais próximas/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'N-0009' })).toHaveAttribute('href', '#/n/N-0009')
+  })
+
+  it('F-0576 crit. 8: registrar mesmo assim envia force', async () => {
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar mesmo assim' }))
+    await waitFor(() => expect(harvestTake).toHaveBeenCalledWith(expect.objectContaining({ file: 'dup.md', force: true })))
+  })
+
   it('mostra a recusa no item, sem sumir com ele', async () => {
     vi.mocked(harvestTake).mockResolvedValueOnce({ ok: false, error: 'uma nota parecida já existe' })
     render(<Notes />)
@@ -265,7 +288,7 @@ describe('Notes — colher da memória local (F-0576)', () => {
   it('deixar local grava a escolha', async () => {
     render(<Notes />)
     fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Deixar local' }))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Deixar local' }))[0])
     await waitFor(() => expect(harvestLeave).toHaveBeenCalledWith('gitea.md'))
   })
 

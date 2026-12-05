@@ -3730,7 +3730,10 @@ button.tag {
 }
 .harvest-reason { margin: 0.25rem 0; font-size: 0.78rem; color: var(--muted); }
 .harvest-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.4rem; }
-.harvest-actions input { flex: 1 1 10rem; min-width: 0; }
+.harvest-field { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 10rem; font-size: 0.78rem; color: var(--muted); }
+.harvest-field input, .harvest-field select { min-width: 0; font: inherit; font-size: 0.85rem; color: var(--fg); }
+.harvest-notes { margin: 0.25rem 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.harvest-closest { margin: 0.3rem 0; }
 
 /* Lint stale-while-revalidate (F-0155): marcador discreto de revalidação. */
 .lint-stale {
