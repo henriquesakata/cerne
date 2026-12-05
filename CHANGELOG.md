@@ -18,6 +18,129 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.17.3] - 2026-12-05
+
+### Added
+
+- Jira can approve specs. With `gates.approve = "tracker"` (project scope,
+  set by a person) and `approved_statuses` on a `jira` record of
+  `mirror.trackers` (status names, comma-separated, case ignored),
+  `cerne mirror sync` approves a linked candidate whose issue reached one of
+  those statuses. The approval is recorded as a human act, with the issue key,
+  the status and who ran the sync. A card with an `approve --check`
+  impediment stays a candidate, and the sync names the impediment. An issue
+  already in an approval status arrives as a card, not an idea, and the
+  mirror no longer moves such an issue back to the new category.
+  `cerne show` prints `approved: in Jira (<key>, <status>)`, `cerne next`
+  names the issue to move, and in `cerne ui` the Settings screen has the
+  "By the tracker" value while the kanban card and the feature page show an
+  "Approved in Jira" badge. An agent typing `cerne feature approve` is still
+  refused. `cerne guide` covers the setup.
+  ([#308](https://github.com/henriquesakata/cerne/pull/308))
+- Under the same gate, an idea whose issue is later moved to an approval
+  status in Jira becomes a card at the next `cerne mirror sync`
+  (`promoted I-… to F-… from <url>`), which also tries to approve it. A title
+  already taken by a live card leaves the idea active and names
+  `cerne idea promote <id> --title "…"`. An idea a person handed back
+  (unpromote, unlink, or rejecting the card) is promoted again only after its
+  issue leaves the approval statuses and comes back.
+  ([#309](https://github.com/henriquesakata/cerne/pull/309))
+- Droid (Factory's agent CLI) as a project agent, like Cursor, Codex, Gemini
+  and Copilot. `cerne hook install --provider droid` writes its hooks into
+  `.factory/settings.json`, keeping the team's keys and hooks, and the cerne
+  MCP server into `.factory/mcp.json`; `cerne skill install --provider droid`
+  uses the `.agents/skills` copy Codex already reads, plus the `AGENTS.md`
+  pointer. A `.factory/` folder marks a Droid project, and `cerne init` offers
+  it when `droid` is on PATH. A Droid session runs as an agent, so the human
+  gates refuse from it, and the work gate covers `Edit`, `Create` and
+  `ApplyPatch`. A team `.factory/hooks.json` is left alone, with a note.
+  `cerne harness` and the Harness screen list Droid's items with their fix
+  commands, and `docs/provider-parity.md` has a Droid column.
+  ([#310](https://github.com/henriquesakata/cerne/pull/310))
+- `cerne harness`, its `--json` and the Harness screen list
+  `codex: sandbox profile` for a project with Codex: `ok`, `divergent` or
+  `missing`, with `cerne hook install --provider codex` as the fix. That
+  install now adds the missing folders to an existing `cerne` profile and
+  keeps the rest of the file; a folder already listed with another mode is
+  named for a manual edit, never rewritten.
+  ([#305](https://github.com/henriquesakata/cerne/pull/305))
+- `cerne context <id>` closes the stage document with the line `cerne show`
+  already prints for the card's other documents
+  (`other documents: spec (61 lines) — cerne show F-… --doc <doc> | --all`),
+  and `--json` carries `other_docs` (names and line counts, no bodies).
+  ([#304](https://github.com/henriquesakata/cerne/pull/304))
+
+### Fixed
+
+- The session-start renewal, `cerne next` and `cerne update` no longer write
+  the Codex sandbox block in `.codex/config.toml`. The agent can edit
+  `.cernerc` from inside its sandbox, and a renewal would have opened
+  whatever local repository it named. Only an explicit `cerne hook install`
+  writes the block, as for Cursor.
+  ([#301](https://github.com/henriquesakata/cerne/pull/301))
+- The work binding after a shell command (cost ledger and card openers)
+  counts only what the backend confirms happened: a `cerne work start` or
+  `cerne feature new` inside a heredoc no longer binds, a refused
+  `cerne feature start` no longer binds, and a run in another project (by
+  `cd` or `--dir`) is refused. A truncated output (`| tail -1`) still binds.
+  ([#306](https://github.com/henriquesakata/cerne/pull/306))
+- `cerne cost --stamp` no longer erases prose from a `result.md` that quotes
+  a nested code block holding a `## Custo` heading: code fences follow the
+  CommonMark rule, the one the `## Entrega` stamp already used.
+  ([#299](https://github.com/henriquesakata/cerne/pull/299))
+- `cerne ui` sends `Cache-Control` (`no-cache` on the page, `immutable` on
+  the hashed assets), so after an update the browser shows the new UI without
+  a forced reload.
+  ([#300](https://github.com/henriquesakata/cerne/pull/300))
+- The `cursor: sandbox file` item of `cerne harness` no longer disappears
+  when the user's `~/.cursor/sandbox.json` opens every folder the project
+  needs; it shows `ok`.
+  ([#307](https://github.com/henriquesakata/cerne/pull/307))
+- The provider filter of the Harness screen is built from the inventory, so
+  Copilot gets its chip.
+  ([#310](https://github.com/henriquesakata/cerne/pull/310))
+- An id too long for a file name is a 404 in the local API of `cerne ui`,
+  not a 500 that showed the clone's path.
+  ([#303](https://github.com/henriquesakata/cerne/pull/303))
+- English output says "an erratum" for one correction; command and event
+  names are unchanged. The plan and result guides link the spec as
+  `./spec.md`, which resolves both in `.docs/` and in the backend.
+  ([#302](https://github.com/henriquesakata/cerne/pull/302))
+
+### Known limitations
+
+- Droid support follows Factory's documentation and the tests, and has not
+  yet been checked against a live Droid session: that a real session loads
+  the hooks, and that `ApplyPatch` carries its patch where the work gate reads
+  it. `docs/provider-parity.md` lists what Droid does in a degraded way
+  (subagent start, compaction handoff, document author, wake).
+- Approval by Jira is tested against a fake Jira; the check against a live
+  Jira Cloud project is still pending.
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.17.3` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.17.3`. A
+  `cerne ui` that is already open offers to restart into the new binary; if
+  its tab still shows the old screens, reload it once without cache (later
+  updates no longer need that).
+- **Update every clone before you turn on approval by Jira.** A cerne older
+  than 0.17.3 reads `gates.approve = "tracker"` as `human`, and treats a
+  `mirror.trackers` list with `approved_statuses` as unset, so its mirror
+  stops for every tracker of the project.
+- **Codex projects.** A renewal no longer writes the sandbox block. If
+  `cerne harness` shows `codex: sandbox profile` as `missing` or
+  `divergent`, run `cerne hook install --provider codex`.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start, unless your git tracks it or you edited it: then run
+  `cerne skill install`.
+
+**Full changelog:** [v0.17.2...v0.17.3](https://github.com/henriquesakata/cerne/compare/v0.17.2...v0.17.3)
+
 ## [0.17.2] - 2026-12-03
 
 ### Added
@@ -1722,7 +1845,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.2...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.3...HEAD
+[0.17.3]: https://github.com/henriquesakata/cerne/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/henriquesakata/cerne/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/henriquesakata/cerne/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/henriquesakata/cerne/compare/v0.16.0...v0.17.0
