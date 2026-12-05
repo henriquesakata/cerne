@@ -457,11 +457,23 @@ function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void })
   }
   // The server's reason line is a command-line text: it is shown for what stays
   // local, never for a similar item (its guidance is the sentence below).
-  const reason = item.verdict === 'similar' ? '' : item.secret_line || item.machine_line || item.reason
+  const why =
+    item.verdict === 'machine'
+      ? t.notes.harvestWhyMachine
+      : item.verdict === 'secret'
+        ? t.notes.harvestWhySecret
+        : item.verdict === 'local'
+          ? t.notes.harvestWhyLocal
+          : ''
+  const excerpt = item.verdict === 'similar' ? '' : item.secret_line || item.machine_line || ''
   return (
     <li className="harvest-item">
       <strong>{item.file}</strong> <span className="muted">[{item.type || '-'}]</span> {status && <span className="chip">{status}</span>}
-      {open && !proposed && !similar && reason && <p className="harvest-reason muted">{reason}</p>}
+      {open && !proposed && !similar && why && (
+        <p className="harvest-reason muted">
+          {why} {excerpt && <code className="harvest-excerpt">{excerpt}</code>}
+        </p>
+      )}
       {warning && <p role="status" className="muted">{warning}</p>}
       {similar && (
         <>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Notes, { NoteDetail } from './Notes'
 import type { Note, NoteDetail as NoteDetailData, StateResponse } from './api'
@@ -24,6 +24,8 @@ const state: StateResponse = {
 
 const detail: NoteDetailData = { note, doc: 'Corpo da nota.', errata: '' }
 
+const harvested = vi.hoisted(() => ({ done: false }))
+
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchState: vi.fn(async () => state),
@@ -33,14 +35,18 @@ vi.mock('./api', async (importOriginal) => ({
   fetchHarvest: vi.fn(async () => ({
     dir: '/mem',
     items: [
-      { file: 'gitea.md', type: 'project', title: 'Token do Gitea', body: 'Escopo repository.', verdict: 'propose', closest: [{ ID: 'N-0009', State: 'active', Title: 'Escopo do token', Gist: 'use repository.' }] },
+      // after a take the server lists the item as harvested, with the note id
+      { file: 'gitea.md', type: 'project', title: 'Token do Gitea', body: 'Escopo repository.', verdict: 'propose', ...(harvested.done ? { state: 'harvested', note: 'N-0002' } : {}), closest: [{ ID: 'N-0009', State: 'active', Title: 'Escopo do token', Gist: 'use repository.' }] },
       { file: 'me.md', type: 'user', title: 'Quem sou', body: 'Gosto de respostas curtas.', verdict: 'local', reason: 'type user is personal' },
       { file: 'home.md', type: 'project', title: 'Caminho', body: 'veja /Users/zed/x', verdict: 'machine', machine_line: 'veja /Users/zed/x' },
       { file: 'dup.md', type: 'project', title: 'Ordem de deploy', body: 'migre antes', verdict: 'similar', reason: 'shares the subject of N-0001: compare; --leave; --take --force (plus --title)', similar: [{ ID: 'N-0001', State: 'active', Title: 'Run schema migrations', Gist: 'migrate before restart.' }] },
       { file: 'key.md', type: 'project', title: 'Chave', body: 'password: ****', verdict: 'secret', reason: 'may contain a secret', secret_line: 'password: ****' },
     ],
   })),
-  harvestTake: vi.fn(async () => ({ ok: true, id: 'N-0002' })),
+  harvestTake: vi.fn(async () => {
+    harvested.done = true
+    return { ok: true, id: 'N-0002' }
+  }),
   harvestLeave: vi.fn(async () => ({ ok: true })),
 }))
 
@@ -51,6 +57,7 @@ vi.mock('./live', () => ({ useLiveVersion: () => live.version }))
 beforeEach(() => {
   cleanup()
   live.version = 0
+  harvested.done = false
 })
 
 // F-0300: uma atualização que falha não apaga a tela — vira aviso com
@@ -217,7 +224,7 @@ describe('Notes — colher da memória local (F-0576)', () => {
     expect(screen.getByText('Gosto de respostas curtas.')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Registrar como nota' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Deixar local' })).toHaveLength(2) // the proposed item and the similar one
-    expect(screen.getByText(/veja \/Users\/zed\/x/, { selector: '.harvest-reason' })).toBeInTheDocument()
+    expect(screen.getByText('veja /Users/zed/x', { selector: '.harvest-excerpt' })).toBeInTheDocument()
     expect(screen.getByText('Pasta lida: /mem')).toBeInTheDocument()
     expect(screen.getByText('Parecido com uma nota ativa')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'N-0001' })).toHaveAttribute('href', '#/n/N-0001')
@@ -227,7 +234,18 @@ describe('Notes — colher da memória local (F-0576)', () => {
     expect(screen.queryByText(/\.\./)).toBeNull() // no double period after a gist ending in "."
     expect(screen.getAllByText(/complemente a nota com uma errata/)).toHaveLength(1) // the guidance once
     expect(screen.getByText('Pode conter segredo')).toBeInTheDocument()
-    expect(screen.getByText('password: ****', { selector: '.harvest-reason' })).toBeInTheDocument()
+    expect(screen.getByText('password: ****', { selector: '.harvest-excerpt' })).toBeInTheDocument()
+  })
+
+  it('F-0576 crit. 8: a razão de cada veredito sai na língua da tela, sem o texto em inglês do servidor', async () => {
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    await screen.findByText('Escopo repository.')
+    expect(screen.getByText(/tipo pessoal ou sem tipo conhecido/)).toBeInTheDocument()
+    expect(screen.getByText(/Cita um caminho desta máquina/)).toBeInTheDocument()
+    expect(screen.getByText(/Pode conter um segredo/)).toBeInTheDocument()
+    expect(screen.queryByText(/is personal/)).toBeNull()
+    expect(screen.queryByText('may contain a secret')).toBeNull()
   })
 
   it('registra com o título editado e as tags', async () => {
@@ -247,7 +265,11 @@ describe('Notes — colher da memória local (F-0576)', () => {
         components: ['gitea', 'kpack'],
       }),
     )
-    expect(await screen.findByText('Registrada como N-0002')).toBeInTheDocument()
+    // the reload after the take lists the item as harvested: its row has no buttons
+    expect(await screen.findByText('Colhido (N-0002)')).toBeInTheDocument()
+    const row = screen.getByText('gitea.md').closest('li') as HTMLElement
+    expect(within(row).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Registrar como nota' })).toBeNull()
   })
 
   it('mostra a nota criada com o aviso quando a colheita não foi lembrada', async () => {
