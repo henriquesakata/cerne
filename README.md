@@ -26,7 +26,7 @@
 
 <p align="center">
   <a href="#where-to-start">Where to start</a> ·
-  <a href="#the-problem">Problem</a> ·
+  <a href="docs/explanation/the-problem.md">Problem</a> ·
   <a href="docs/explanation/how-it-works.md">How it works</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="docs/reference/capabilities.md">Capabilities</a> ·
@@ -53,44 +53,22 @@ cerne's documentation is sorted by what you are trying to do.
 
 | | When you want to | Go to |
 |---|---|---|
-| **Learn** | follow a first run from zero | [Quickstart](#quickstart), [Your first week with cerne](docs/first-week.md), [`cerne demo`](examples/demo/README.md) |
-| **Do** | get one task done | [Installing cerne](INSTALL.md), [Already have a project?](docs/how-to/existing-project.md), [A project without code](docs/how-to/project-without-code.md), [Agents without a shell: MCP](docs/how-to/mcp.md), [Connect your agents](docs/how-to/connect-agents.md) |
+| **Learn** | follow a first run from zero | [Quickstart](#quickstart), [Your first week with cerne](docs/first-week.md), [See it running](docs/explanation/see-it-running.md), [`cerne demo`](examples/demo/README.md) |
+| **Do** | get one task done | [Installing cerne](INSTALL.md), [Start a project](docs/how-to/start-a-project.md), [Already have a project?](docs/how-to/existing-project.md), [A project without code](docs/how-to/project-without-code.md), [Agents without a shell: MCP](docs/how-to/mcp.md), [Connect your agents](docs/how-to/connect-agents.md), [Create and work the backlog](docs/how-to/work-the-backlog.md), [The daily routine](docs/how-to/daily-routine.md), [Search, and when to compile the wiki](docs/how-to/search-and-compile.md), [Set up a backend](docs/how-to/set-up-a-backend.md), [Keep your data on your network](docs/how-to/keep-data-on-your-network.md) |
 | **Look up** | check a fact | [Capabilities](docs/reference/capabilities.md), [Architecture](docs/reference/architecture.md), [Where your data goes](docs/reference/where-your-data-goes.md), [Status and limitations](docs/reference/status-and-limitations.md), [Agent integrations](docs/reference/agent-integrations.md), [MCP tools](docs/reference/mcp-tools.md), [Which file to download](docs/reference/which-file-to-download.md), [What you need](docs/reference/what-you-need.md), [Provider parity matrix](docs/provider-parity.md) |
-| **Understand** | see why it is built this way | [How it works](docs/explanation/how-it-works.md), [What cerne does not do](docs/explanation/what-cerne-does-not-do.md) |
+| **Understand** | see why it is built this way | [The problem](docs/explanation/the-problem.md), [How it works](docs/explanation/how-it-works.md), [The Gauntlet](docs/explanation/the-gauntlet.md), [Gated transitions](docs/explanation/gated-transitions.md), [No hosted service](docs/explanation/no-hosted-service.md), [Agent sandboxes](docs/explanation/agent-sandboxes.md), [What cerne does not do](docs/explanation/what-cerne-does-not-do.md) |
 
 ## The problem
 
-When agents work on the same codebase for months, often several at once, the same failures come back:
-
-- **Documentation only grows.** Specs, plans, ADRs and results pile up, and nothing mechanical separates the document that holds today from one rejected or superseded months ago.
-- **Agents build on dead decisions.** An agent gives every document it finds the same weight, and confidently follows a design that was replaced.
-- **Feature state lives in prose.** A "Status: WIP" line in a markdown file goes stale, and there is no reliable answer to "what is in progress, and who is on it?"
-- **Context is too big, or missing.** Loading everything costs tokens and buries what matters; loading nothing means explaining the project again in every session.
-- **Agents drift apart.** Without a reviewed spec and shared conventions, two agents solve the same concern in two different ways.
-- **Knowledge stays in one session.** What an agent learned lives in its transcript, on one machine, inside one tool, and the next session repeats the mistake.
-
-cerne treats project knowledge as data with a lifecycle, so each of these has a mechanical answer instead of a habit to remember.
-
-![Three slides: documentation that only grows makes an agent build on dead decisions; the agent reads a projection of the current state from your git repo; the agent does the volume and you keep the two decisions](docs/assets/slides.gif)
+What goes wrong when agents work on a codebase for months, and how cerne answers it: [The problem](docs/explanation/the-problem.md).
 
 ## How it works
 
-The three layers are summarized below. The diagram, the measurement and the rest of the explanation are in [How it works](docs/explanation/how-it-works.md).
+How cerne works, in layers: [How it works](docs/explanation/how-it-works.md).
 
 ### History, state and context are kept apart
 
-- **History: the backend.** A plain git repository you own, separate from your code's: a folder on your machine, a git server you run, or a private repository on GitHub or GitLab. Entities are JSON, document content is markdown, and every state transition is an event in an NDJSON log. Nothing is deleted: rejected features and superseded decisions stay, with the reason they left.
-- **State: lifecycle data.** Every feature, decision, note, runbook and reference has a state that only a gated command can change (`cerne feature approve`, `cerne decision supersede`…). A document never declares its own status.
-- **Context: the `.docs/` projection and the task package.** `cerne pull` writes a gitignored `.docs/` folder with a generated `CONTEXT.md`, the map of what is live (features not yet done, epics with a live child, active decisions and runbooks, the work in progress, and the components of the active notes, within 16 KB; done features are a count), and the documents of live entities only: features still in candidate, approved or in development, active decisions, runbooks and notes, current references. The documents of implemented and done features stay in the backend. Rejected and superseded work does not appear at all. For one task, `cerne context <id>` is its package: its stage document whole, its epic, and the notes, decisions and sources that inform it (linked, matching a path its plan cites, sharing a component, or ranked by the search index), within a token budget: the notes and decisions linked to the task come with their body, the rest as id, title and one-line gist.
-
-Keeping history does not mean the agent reads it. This is what reaches an agent, and how:
-
-| Layer | What it holds | How the agent gets it |
-|---|---|---|
-| Backend | Everything ever written, in every state | Never automatically. On demand, through `cerne search`, `cerne ask` and `cerne show <id>` |
-| `.docs/` | The current state only | Files on disk. The installed skill tells the agent to start with `cerne next` and keeps `CONTEXT.md` as the map of what is live, read when it needs the map |
-| Task package | One task's document, its epic and what informs it: the linked notes and decisions with their body, the rest as id, title and gist | `cerne context <id>` on demand. Starting a task (`cerne feature start`, `cerne work start --ref`, `cerne handoff take`) prints the index of the notes that inform it and that command, and a subagent of the session gets the same; a body comes with `cerne show <id>` |
-| Session start (hooks) | A short block of workflow rules and the board of work in progress | Injected automatically by the hooks `cerne init` installs |
+See [History, state and context are kept apart](docs/explanation/how-it-works.md#history-state-and-context-are-kept-apart).
 
 ### The lifecycle, and where the human decides
 
@@ -114,20 +92,7 @@ See [Why a separate repository](docs/explanation/how-it-works.md#why-a-separate-
 
 ## See it running
 
-Watch it on video: [How an AI agent with no memory got the project's knowledge when it needed it](https://youtu.be/rcdyl7iiaMU), on the [cerne YouTube channel](https://www.youtube.com/@usecerne).
-
-![The cerne web UI: a dashboard of what is waiting on you, the kanban board, and a feature page with its spec and the Accept button](docs/assets/ui-tour.gif)
-
-![The kanban board: every feature in its state, epics and tags](docs/assets/ui-kanban.png)
-
-Apart from the dashboard at the top of this page, the screenshots are from the [demo project](examples/demo/README.md). An empty project does not show what cerne is for, so `cerne demo` builds a fictional one with a realistic history (features in every state, a rejected proposal, a superseded decision, an epic) from documents embedded in the binary: no clone, no network, a few seconds, on macOS, Linux and Windows.
-
-```bash
-cerne demo
-cd cerne-demo/taskflow && cerne ui
-```
-
-What is in it and what to try: [examples/demo](examples/demo/README.md). On a cerne older than v0.13.0, which added `cerne demo`, the clone still works: `git clone https://github.com/henriquesakata/cerne && sh cerne/examples/demo/seed.sh`.
+A video, screenshots and the demo project: [See it running](docs/explanation/see-it-running.md).
 
 ## Quickstart
 

@@ -32,7 +32,7 @@ First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 
 When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot), a step 2 asks you to connect it before the first request; see [Connect your agents](how-to/connect-agents.md).
 
-The Gauntlet is an optional quality loop: each spec names a bar, a real reference the delivery is compared against, and the result quotes a judge's verdict against that bar. A new project starts with it off (light mode), so nothing in this guide asks you for a bar. Turn it on when you want deliveries measured against something outside their own spec.
+See [The Gauntlet](explanation/the-gauntlet.md).
 
 Commit the four files it names. `init` also wrote `.claude/` for Claude Code: commit `.claude/settings.json` and `.claude/hooks/` too, so a teammate's Claude Code gets the same hooks. `.claude/skills/` can stay out of git (add it to `.gitignore`), because `cerne skill install` recreates it on each clone. Then ask `cerne next` where you are:
 
@@ -58,7 +58,7 @@ Next steps:
 First-week guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 ```
 
-When the import brings delivered features and you gave no `--delivered-state`, the import asks on a terminal dry-run, never with `--yes`: it asks once whether they enter as `implemented` (delivered, waiting for your accept) or `done` (already validated). In a script or an agent run (no terminal) the dry-run does not ask; it prints `N delivered feature(s) will enter as implemented; add --delivered-state done to enter them as done.`, so pass `--delivered-state implemented|done` when you apply. Imported features that are `implemented` count as waiting for accept; `done` ones do not.
+What the import asks about delivered features is in [Already have a project?](how-to/existing-project.md).
 
 ## Connect your agent
 
@@ -156,63 +156,12 @@ F-0002 [rejected] Sign in with GitHub — spec
 
 ## Search, and when to compile the wiki
 
-Use `cerne search "<words>"` when you know a word from the thing you want. Use `cerne ask "<question>"` for a question in plain language; it ranks the sources and cites them. `cerne brief` is the cheap map of every entity: `id  state  title`. `cerne guide "<question>"` answers how to use cerne itself.
-
-The wiki is a per-module summary written from your current docs. You do not need it on day one. Compile when the project has a few accepted features or an import you want summarized:
-
-```bash
-cerne compile
-```
-
-```text
-1 page(s) to compile (prompts in .docs/wiki/.pending/):
-  project → .docs/wiki/.pending/project.md
-Contract in .docs/wiki/.pending/manifest.json: write each response_path (echoing run_id: <id> in the frontmatter) and run 'cerne compile --ingest'.
-```
-
-Whether `compile` calls a model itself depends on `llm.mode`. With none set, it uses the first subscription CLI it finds on your `PATH` (`claude`, `codex`, `gemini`, then `cursor-agent`), or the API key set in Settings, and writes the pages itself; if that CLI is not logged in, it fails and says so. With `llm.mode` set to `delegation` (`cerne settings set llm.mode delegation --scope host`), or no CLI and no key, it only writes the prompts, as above. Your agent answers them, then you run `cerne compile --ingest`. Running it again only redoes the pages whose inputs changed.
+See [Search, and when to compile the wiki](how-to/search-and-compile.md).
 
 ## Create and work the backlog
 
-The backlog is whatever you have not started. There are three kinds of card, from loosest to most committed:
-
-- An idea: raw material nobody evaluated. The title is all it takes.
-- A candidate feature: a demand worth a spec, as above.
-- A task or a bug: an execution unit. A task decomposes a feature that is approved and still open (`--parent` is required); a bug you ask for is born approved.
-
-<!-- quickstart -->
-```bash
-cerne idea new "Dark mode"
-```
-
-```text
-I-0001 created (active) — Dark mode
-```
-
-```bash
-cerne idea promote I-0001 --facet code --component <c>      # becomes a candidate feature, tagged
-cerne task new "<step>" --parent <feature-id> --context "<what this step does>" --facet code --component <c>
-cerne bug new "<what breaks>" --context "<what happens, where>" --on-behalf "<your words>" --facet code --component <c>
-```
-
-Tag every card, at creation or later with `cerne feature retag <id> --facet <f> --component <c>`: `cerne lint` lists the live cards with no tag. A task turns its parent into an epic, and `cerne lint` also flags an epic that is already done while a child is still open, so give a task a parent you have not accepted yet.
-
-To work one: ask your agent to start it. The agent runs `cerne feature start <id>` and, for work that is not a card (a review, an investigation), `cerne work start "<what>" --ref <id>`. Both end with the index of the notes that inform that task and the command of its package, `cerne context <id>`: the task's document of the stage, its epic and the notes, decisions and sources that inform it, within a token budget: the notes and decisions linked to the task come with their body, the rest as id, title and a one-line gist; the agent opens another body with `cerne show <id>` when it needs it. Starting a task also registers what is in progress, so two agents do not do the same thing:
-
-<!-- quickstart -->
-```bash
-cerne work start "Add Google sign-in button" --ref F-0001
-cerne work list
-cerne work done W-0001 --note "button shipped"
-```
+See [Create and work the backlog](how-to/work-the-backlog.md).
 
 ## The daily routine
 
-1. Start with `cerne next`: what needs a spec, an approval, work, or your accept. Below it are the documentation debts. Your agent starts each task from its package, `cerne context <id>`; `.docs/CONTEXT.md` is the map of what is live, not its first read.
-2. Approve the candidates whose spec you read, in the dashboard or with `cerne feature approve <id>`.
-3. Let the agent work. When it completes a feature, review it and accept it (`cerne accept queue` lists them).
-4. When something changes your plan, reject or supersede with a reason.
-5. `cerne sync` brings in what others changed and sends your own edits. `cerne lint` lists stale documentation. While it finds no test file in the project root or in `test_roots`, it also warns `CRITERION-TESTS-CONFIG`: point `test_roots` (and `test_patterns`) in `.cernerc` at your tests, so it can link each criterion to the test that proves it.
-6. When a new cerne release comes out, run `cerne update` inside the project. It updates the binary, then renews the hooks and the guide your agent reads. While the project's files are older than the binary, `cerne next` opens with a line asking for it. The hooks and the guide also renew by themselves at the next session start or `cerne next` when no one edited them (a line says so); a file you edited, or one a newer cerne wrote, is never overwritten: cerne only warns, naming it, until you run `cerne update`. To turn that off: `cerne settings set hooks.auto_refresh false`. On a version without the command, update the binary first with `brew upgrade henriquesakata/tap/cerne` or the install script.
-
-When you forget a command, ask: `cerne guide "how do I close a feature"`.
+See [The daily routine](how-to/daily-routine.md).
