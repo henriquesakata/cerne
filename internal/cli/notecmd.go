@@ -38,6 +38,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkLocal(newNoteHarvestCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
+	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	return cmd
 }
@@ -847,4 +848,59 @@ func untaggedNotice(cmd *cobra.Command, facet, component string) func(id string)
 	return func(id string) {
 		fmt.Fprintf(cmd.OutOrStdout(), "  %s has no tag: next time pass a facet (%s) or a component from cerne tags (MCP: the tags tool)\n", id, strings.Join(domain.ValidFacets, ", "))
 	}
+}
+
+func newNoteMergeCmd(dir *string) *cobra.Command {
+	var reason, title, file, gist string
+	var force bool
+	cmd := &cobra.Command{
+		Use:   "merge <id> <id> [<id>...]",
+		Short: "Merge several active notes into one new note you write (--reason required)",
+		Long: "Replaces two or more active notes by one new note, in one commit. You write the body (--file or piped " +
+			"stdin): the command never joins the old bodies. The new note is titled by --title, else the body's '# ' " +
+			"heading, else the first note's title; it inherits the union of the old notes' facets, components, informs, " +
+			"triggers and forbidden words, and every live reference and active decision that informs an old note " +
+			"informs it too. Each old note becomes superseded history pointing at it. The duplicate guard skips the old " +
+			"notes; --force passes a similar live note. Nothing is written when any note is missing or not active.",
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runNoteMerge(cmd, *dir, args, reason, title, file, gist, force)
+		},
+	}
+	cmd.Flags().StringVar(&reason, "reason", "", "why these notes are one (required)")
+	cmd.Flags().StringVar(&title, "title", "", "title of the new note (default: the body's '# ' heading, else the first note's title)")
+	cmd.Flags().StringVar(&file, "file", "", "file with the new note's body (defaults to piped stdin)")
+	cmd.Flags().StringVar(&gist, "gist", "", "the new note's one line (at most 160 runes); empty = none")
+	cmd.Flags().BoolVar(&force, "force", false, "register even when a similar live note exists")
+	return cmd
+}
+
+func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, file, gist string, force bool) error {
+	if strings.TrimSpace(reason) == "" {
+		return fmt.Errorf("--reason is required")
+	}
+	if cmd.Flags().Changed("gist") {
+		g, err := domain.NormalizeGist(gist)
+		if err != nil {
+			return err
+		}
+		gist = g
+	}
+	body, err := readOptionalBody(cmd, file)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(body) == "" {
+		return fmt.Errorf("the new note's body is required: write it and pass it with --file or on stdin (merge never joins the old bodies)")
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	_, succ, err := app.MergeNotes(ctx.repoDir, ctx.projDir, ids, title, body, gist, reason, force)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) — already synced. Superseded: %s\n", succ.ID, strings.Join(ids, ", "))
+	return nil
 }

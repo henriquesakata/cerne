@@ -76,7 +76,7 @@ func similarToItem(repoDir string, notes []store.Note, title, body, except strin
 	}
 	var hits []scored
 	byTitle := map[string]bool{}
-	for _, n := range similarNotes(notes, title, except) {
+	for _, n := range similarNotes(notes, title, []string{except}) {
 		byTitle[n.ID] = true
 		hits = append(hits, scored{n, 2, 99}) // the title guard outranks any overlap
 	}

@@ -1195,6 +1195,23 @@ export async function harvestLeave(file: string): Promise<SaveOutcome> {
   return { ok: true }
 }
 
+// mergeNotes funde notas ativas numa nota nova (POST /api/notes/merge, F-0574):
+// o corpo é o que a pessoa escreveu; uma recusa volta como erro, sem nada gravado.
+export async function mergeNotes(
+  ids: string[],
+  title: string,
+  body: string,
+  reason: string,
+): Promise<{ ok: true; note: Note } | { ok: false; error: string }> {
+  const r = await fetch(`${base()}/notes/merge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids, title, body, reason }),
+  })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  return { ok: true, note: ((await r.json()) as { note: Note }).note }
+}
+
 // renameFeature altera o título de uma feature (PUT /api/features/{id}/title).
 // Permitido só em estados vivos; o servidor recusa (422) em estados terminais.
 export async function renameFeature(

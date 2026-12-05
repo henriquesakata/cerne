@@ -117,6 +117,9 @@ func dataRoutes() []dataRoute {
 		{"POST", "/notes/harvest/leave", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleHarvestLeave(w, r, repoDir, projDir)
 		}},
+		{"POST", "/notes/merge", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleNoteMerge(w, r, repoDir, projDir)
+		}},
 		{"PUT", "/notes/{id}/forbid", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleNoteForbid(w, r, repoDir, projDir, r.PathValue("id"))
 		}},

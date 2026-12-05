@@ -346,10 +346,10 @@ func guardPending(repoDir, title, from string, force bool) (bool, error) {
 
 // similarNotes are the live notes whose title the duplicate guard would count
 // as similar to title, but except (F-0530; F-0576 lists them without refusing).
-func similarNotes(notes []store.Note, title, except string) []store.Note {
+func similarNotes(notes []store.Note, title string, except []string) []store.Note {
 	var out []store.Note
 	for _, n := range notes {
-		if n.ID != except && n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
+		if !slices.Contains(except, n.ID) && n.State == domain.NoteActive && dupmatch.SimilarTitles(title, n.Title) {
 			out = append(out, n)
 		}
 	}
@@ -358,7 +358,7 @@ func similarNotes(notes []store.Note, title, except string) []store.Note {
 
 // guardNote checks the live notes but except, the note a successor replaces
 // (F-0530): correcting a note keeps its title.
-func guardNote(repoDir, title, except string, tags tagSet, force bool) (bool, error) {
+func guardNote(repoDir, title string, except []string, tags tagSet, force bool) (bool, error) {
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return false, err

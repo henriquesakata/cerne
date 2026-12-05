@@ -13,8 +13,17 @@ type FirstStep struct {
 // (feature.created), approve (feature.approved), accept (feature.accepted);
 // *.imported events mark nothing. In a knowledge project (F-0529) the keys are
 // note (note.created) and reference (reference.created), empty once both
-// exist; feature events change nothing there.
+// exist; feature events change nothing there. Both lists open with interview
+// (F-0580), done by the first note.created, decision.created or
+// reference.created.
 func FirstSteps(events []domain.Event, knowledge bool) []FirstStep {
+	var interviewed bool
+	for _, ev := range events {
+		switch ev.Type {
+		case "note.created", "decision.created", "reference.created":
+			interviewed = true
+		}
+	}
 	if knowledge {
 		var note, ref bool
 		for _, ev := range events {
@@ -28,7 +37,7 @@ func FirstSteps(events []domain.Event, knowledge bool) []FirstStep {
 		if note && ref {
 			return nil
 		}
-		return []FirstStep{{"note", note}, {"reference", ref}}
+		return []FirstStep{{"interview", interviewed}, {"note", note}, {"reference", ref}}
 	}
 	var created, approved bool
 	for _, ev := range events {
@@ -41,5 +50,5 @@ func FirstSteps(events []domain.Event, knowledge bool) []FirstStep {
 			return nil
 		}
 	}
-	return []FirstStep{{"ask", created}, {"approve", approved}, {"accept", false}}
+	return []FirstStep{{"interview", interviewed}, {"ask", created}, {"approve", approved}, {"accept", false}}
 }

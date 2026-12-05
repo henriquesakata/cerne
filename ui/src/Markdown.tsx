@@ -9,7 +9,7 @@ import { remarkWikiLink } from './remarkWikiLink'
 // stripFrontmatter remove um bloco "---\n…\n---" no início do doc (o cerne
 // carimba cerne_id/imported_from ali) para que não seja renderizado como
 // conteúdo. No-op quando não há frontmatter (ask/wiki já vêm sem).
-function stripFrontmatter(md: string): string {
+export function stripFrontmatter(md: string): string {
   const m = /^---\n[\s\S]*?\n---\n?/.exec(md)
   return m ? md.slice(m[0].length).replace(/^\n+/, '') : md
 }
