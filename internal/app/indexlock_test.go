@@ -17,13 +17,18 @@ import (
 // SafePull and stamp the new head on the old content, which every later
 // refresh then trusts.
 func TestNoIndexBuildOutsideTheLock(t *testing.T) {
-	root := filepath.Join("..", "..")
+	// The Go code only: walking the repo root would enter the session
+	// worktrees under .claude/ in the main checkout, other branches' code.
+	for _, root := range []string{filepath.Join("..", "..", "internal"), filepath.Join("..", "..", "cmd")} {
+		noIndexBuildIn(t, root)
+	}
+}
+
+func noIndexBuildIn(t *testing.T, root string) {
+	t.Helper()
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
-		}
-		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == ".git" || d.Name() == "ui") {
-			return filepath.SkipDir
 		}
 		slash := filepath.ToSlash(p)
 		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") ||
@@ -36,7 +41,7 @@ func TestNoIndexBuildOutsideTheLock(t *testing.T) {
 		}
 		for _, call := range []string{"index.Rebuild(", "index.Update("} {
 			if strings.Contains(string(b), call) {
-				t.Errorf("%s calls %s outside the backend lock: use app.RebuildIndex", p, call)
+				t.Errorf("%s calls %s outside the backend lock: build the index through app.RebuildIndex (whole) or refreshIndex (incremental, internal/app/artifact.go)", p, call)
 			}
 		}
 		return nil
