@@ -21,6 +21,30 @@ var firstWeekSections = []string{
 	"## The daily routine",
 }
 
+// firstWeekText is the first-week guide with the pages its non-tutorial parts
+// moved to (F-0579): the text those guards pin is the same, it just lives in
+// the page of its type now, and the guide keeps a stub heading and a link.
+func firstWeekText(t *testing.T) string {
+	t.Helper()
+	var all strings.Builder
+	for _, f := range []string{
+		"../../docs/first-week.md",
+		"../../docs/explanation/the-gauntlet.md",
+		"../../docs/how-to/existing-project.md",
+		"../../docs/how-to/search-and-compile.md",
+		"../../docs/how-to/work-the-backlog.md",
+		"../../docs/how-to/daily-routine.md",
+	} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all.Write(raw)
+		all.WriteString("\n")
+	}
+	return all.String()
+}
+
 func TestFirstWeekGuideIsLinkedAndOrdered(t *testing.T) {
 	readme, err := os.ReadFile("../../README.md")
 	if err != nil {
@@ -77,11 +101,7 @@ func TestGuideAnswersWhatToDoAfterInstalling(t *testing.T) {
 // backlog example that leaves lint red, the test_roots warning — and a check
 // it described as reading the spec.
 func TestFirstWeekCoversWhatTheReleaseAsks(t *testing.T) {
-	raw, err := os.ReadFile("../../docs/first-week.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := string(raw)
+	doc := firstWeekText(t)
 	for _, want := range []string{
 		"commit `.claude/settings.json` and `.claude/hooks/`",
 		"`cerne feature start` refuses without one",
@@ -112,11 +132,7 @@ func TestFirstWeekCoversWhatTheReleaseAsks(t *testing.T) {
 // T-0013: the guide and the FAQ describe what the code prints, not what the
 // first draft of the epic said it would.
 func TestFirstWeekTextMatchesWhatTheCodePrints(t *testing.T) {
-	raw, err := os.ReadFile("../../docs/first-week.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := string(raw)
+	doc := firstWeekText(t)
 	for _, bad := range []string{
 		"same three steps",
 		"On a terminal, an import that brings delivered features asks once",

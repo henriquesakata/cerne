@@ -12,7 +12,7 @@ import (
 func TestDocsPromoteWithClassificationFlags(t *testing.T) {
 	for path, wants := range map[string][]string{
 		"faq.md":                   {"--facet", "--component", "--capability", "--allow-incomplete"},
-		"../../docs/first-week.md": {"--facet", "--component"},
+		"../../docs/how-to/work-the-backlog.md": {"--facet", "--component"}, // F-0579: moved out of first-week
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {
