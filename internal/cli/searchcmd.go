@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -89,7 +90,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if !asJSON {
 			fmt.Fprintln(out, "Building index...")
 		}
-		if err := index.Rebuild(ctx.repoDir, dbPath, priorSyncedAt(dbPath)); err != nil {
+		if err := app.RebuildIndex(ctx.repoDir, dbPath, priorSyncedAt(dbPath)); err != nil {
 			return err
 		}
 	} else if err != nil {

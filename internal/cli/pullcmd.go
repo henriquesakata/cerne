@@ -17,7 +17,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/hooks"
-	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -188,7 +187,7 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 	if err != nil {
 		return err
 	}
-	if err := index.Rebuild(ctx.repoDir, dbPath, time.Now()); err != nil {
+	if err := app.RebuildIndex(ctx.repoDir, dbPath, time.Now()); err != nil {
 		return err
 	}
 	nFeatures, nDecisions, nReferences, nNotes, nRunbooks := countManifest(manifest)
