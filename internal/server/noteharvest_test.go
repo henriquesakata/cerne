@@ -86,7 +86,7 @@ func TestHarvestRouteDuplicateIs409(t *testing.T) {
 		t.Fatal(err)
 	}
 	var e map[string]any
-	if rec := doJSON(t, h, http.MethodPost, "/api/notes/harvest", `{"file":"gitea.md"}`, &e); rec.Code != http.StatusConflict {
+	if rec := doJSON(t, h, http.MethodPost, "/api/notes/harvest", `{"file":"gitea.md","force":true}`, &e); rec.Code != http.StatusConflict {
 		t.Fatalf("dup = %d %s", rec.Code, rec.Body)
 	}
 }

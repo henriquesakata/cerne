@@ -115,8 +115,11 @@ func TestHarvestTakeUsesTheDuplicateGuard(t *testing.T) {
 	}
 	cache := t.TempDir()
 	mem := memFixture(t, harvestFiles)
-	if _, err := TakeHarvest(repoDir, projDir, cache, mem, "gitea.md", HarvestTake{}); !errors.Is(err, ErrSimilarExists) {
+	if _, err := TakeHarvest(repoDir, projDir, cache, mem, "gitea.md", HarvestTake{}); !errors.Is(err, ErrHarvestNotProposed) {
 		t.Fatalf("err = %v", err)
+	}
+	if _, err := TakeHarvest(repoDir, projDir, cache, mem, "gitea.md", HarvestTake{Force: true}); !errors.Is(err, ErrSimilarExists) {
+		t.Fatalf("forced err = %v", err)
 	}
 	if it := memItems(t, repoDir, cache, mem)["gitea.md"]; it.State != "" {
 		t.Fatalf("a refused take must not be remembered: %+v", it)

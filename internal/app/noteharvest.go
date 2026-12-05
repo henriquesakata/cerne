@@ -27,7 +27,7 @@ type HarvestItem struct {
 	Type        string         `json:"type"`
 	Title       string         `json:"title"`
 	Body        string         `json:"body"`
-	Verdict     string         `json:"verdict"` // propose | local | machine | secret
+	Verdict     string         `json:"verdict"` // propose | local | machine | secret | similar
 	Reason      string         `json:"reason,omitempty"`
 	MachineLine string         `json:"machine_line,omitempty"`
 	Similar     []SimilarMatch `json:"similar,omitempty"`
@@ -236,9 +236,6 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 			it.Verdict, it.Reason, it.SecretLine = "secret", "may contain a secret", line
 			it.Body = maskText(it.Body)
 		}
-		for _, n := range similarNotes(notes, it.Title, "") {
-			it.Similar = append(it.Similar, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
-		}
 		sum := sha256.Sum256(raw)
 		it.sha = hex.EncodeToString(sum[:])
 		if l, ok := last[name]; ok {
@@ -250,6 +247,14 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 			case l.Action == "take":
 				it.State, it.Note = "changed", l.Note
 			}
+		}
+		for _, n := range similarToItem(notes, it.Title, it.rawBody, it.Note) { // it.Note: the note the item became
+			it.Similar = append(it.Similar, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
+		}
+		if it.Verdict == "propose" && len(it.Similar) > 0 {
+			s := it.Similar[0]
+			it.Verdict = "similar"
+			it.Reason = "looks like " + s.ID + " (" + s.Title + "); complement it with 'cerne note errata " + s.ID + "', or do not bring it"
 		}
 		items = append(items, it)
 	}

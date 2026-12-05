@@ -59,7 +59,7 @@ func TestHarvestTriage(t *testing.T) {
 		t.Fatalf("items = %d, want 10 (MEMORY.md and non-md excluded)", len(got))
 	}
 	for file, want := range map[string]string{
-		"gitea.md": "propose", "ref.md": "propose", "me.md": "local", "fb.md": "local",
+		"gitea.md": "similar", "ref.md": "propose", // gitea.md has the title of an active note "me.md": "local", "fb.md": "local",
 		"untyped.md": "local", "weird.md": "local",
 		"home.md": "machine", "users.md": "machine", "linux.md": "machine", "win.md": "machine",
 	} {
