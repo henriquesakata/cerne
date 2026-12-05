@@ -183,6 +183,7 @@ export default function Notes() {
                         type="checkbox"
                         aria-label={t.notes.mergeSelect(n.id)}
                         checked={picked.has(n.id)}
+                        disabled={merging}
                         onChange={() => toggleIn(setPicked)(n.id)}
                       />
                     )}
@@ -253,9 +254,13 @@ function MergeEditor({
   const key = notes.map((n) => n.id).join(',')
   useEffect(() => {
     let live = true
-    void Promise.all(key.split(',').map((id) => fetchNote(id))).then((all) => {
-      if (live) setBody(all.map((d) => `## ${d.note.id} ${d.note.title}\n\n${d.doc}`).join('\n\n'))
-    })
+    Promise.all(key.split(',').map((id) => fetchNote(id)))
+      .then((all) => {
+        if (live) setBody(all.map((d) => `## ${d.note.id} ${d.note.title}\n\n${d.doc}`).join('\n\n'))
+      })
+      .catch((e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message : String(e))
+      })
     return () => {
       live = false
     }
@@ -264,10 +269,15 @@ function MergeEditor({
   const confirm = async () => {
     setBusy(true)
     setError('')
-    const out = await mergeNotes(notes.map((n) => n.id), title, body, reason)
-    setBusy(false)
-    if (out.ok) onMerged(out.note.id)
-    else setError(out.error)
+    try {
+      const out = await mergeNotes(notes.map((n) => n.id), title, body, reason)
+      if (out.ok) onMerged(out.note.id)
+      else setError(out.error)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <section className="forbid-editor">

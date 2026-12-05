@@ -212,6 +212,7 @@ describe('Notes — Fundir (F-0574)', () => {
 
   it('F-0574 crit. 6: abre o editor com os corpos e as tags, e mostra a recusa sem fechar', async () => {
     vi.mocked(mergeNotes).mockResolvedValueOnce({ ok: false, error: 'a similar note exists' })
+    vi.mocked(mergeNotes).mockRejectedValueOnce(new Error('Failed to fetch'))
     vi.mocked(mergeNotes).mockResolvedValueOnce({ ok: true, note: { ...note, id: 'N-0003' } })
     render(<Notes />)
     await screen.findByText('Nota viva')
@@ -223,12 +224,19 @@ describe('Notes — Fundir (F-0574)', () => {
     await waitFor(() => expect((body as HTMLTextAreaElement).value).toContain('Corpo de N-0002.'))
     expect((body as HTMLTextAreaElement).value).toContain('Corpo de N-0001.')
     expect(screen.getByText(/Tags que a nota nova herda: process, gates/)).toBeInTheDocument()
+    // the selection is frozen while the editor is open, so the body typed is never refetched over
+    expect(screen.getByRole('checkbox', { name: 'Marcar N-0001 para fundir' })).toBeDisabled()
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Título da nota nova' }), { target: { value: 'Fundida' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Motivo da fusão' }), { target: { value: 'mesmo assunto' } })
     fireEvent.click(screen.getByRole('button', { name: 'Fundir notas' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('a similar note exists')
     expect(mergeNotes).toHaveBeenCalledWith(['N-0001', 'N-0002'], 'Fundida', expect.stringContaining('Corpo de N-0001.'), 'mesmo assunto')
+
+    // a network failure shows in the editor and leaves the button usable
+    fireEvent.click(screen.getByRole('button', { name: 'Fundir notas' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to fetch')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fundir notas' })).toBeEnabled())
 
     fireEvent.click(screen.getByRole('button', { name: 'Fundir notas' }))
     expect(await screen.findByText('Nota N-0003 criada.')).toBeInTheDocument()

@@ -285,6 +285,7 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 	var outs []NoteOutcome
 	var succ store.Note
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		outs = nil // the closure reruns after a lost id race
 		var olds []store.Note
 		var facets, comps, informs, when, forbidAll []string
 		union := func(dst *[]string, src []string) {
