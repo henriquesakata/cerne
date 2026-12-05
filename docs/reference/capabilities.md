@@ -1,5 +1,7 @@
 # Capabilities
 
+[Documentation map](../../README.md#where-to-start)
+
 | Area | What cerne does |
 |---|---|
 | **Lifecycle and governance** | Gated feature lifecycle with human approve and accept; epics, tasks and bug reports on the same lifecycle; ideas (`I-`) triaged before they become demand; pendings (`P-`) for known delivery debts; a capability taxonomy (`C-`) of what the product does; the optional Gauntlet. |
