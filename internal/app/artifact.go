@@ -169,31 +169,52 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 		err := updateSnapshot(projDir, head)
 		stop()
 		if err == nil {
-			refreshIndex(repoDir, head)
+			refreshIndex(repoDir, true)
 		}
 		return err
 	}
 	return nil
 }
 
-// refreshIndex brings the local search index up to head, which a successful
-// write has just left equal to the backend: it re-indexes the entities that
-// changed since the head the INDEX last recorded (not the project snapshot,
-// which a failed refresh would have advanced past the gap): the write itself
-// plus whatever the push rebase folded in. With no recorded head, a failing
-// diff or no index yet, it rebuilds whole. It runs outside the lock, after the
-// write: a failure only reaches IndexNotice, never the caller, and leaves the
-// recorded head where it was so the next write heals the gap.
-func refreshIndex(repoDir, head string) {
+// refreshIndex brings the local search index up to the clone's HEAD,
+// re-indexing the entities that changed since the head the INDEX last recorded
+// (not the project snapshot, which a failed refresh would have advanced past
+// the gap); with no recorded head or a failing diff it rebuilds whole. It runs
+// under the backend lock and reads HEAD itself (B-0105): another process may
+// have moved the clone since the caller's write, and indexing up to the
+// write's head while index.Update stamps the clone's would leave a stamp whose
+// changes were never indexed — which the next catch-up then trusts — and,
+// unlocked, could read the files mid-reset of that process's SafePull.
+//
+// build says what to do with no index yet: a write builds it whole, so what
+// it wrote is findable with no pull (F-0394); a refresh leaves it, since
+// search and ask build it on first use (F-0575). A failure only reaches
+// IndexNotice after a write, never the caller, and leaves the recorded head
+// where it was so the next refresh heals the gap.
+func refreshIndex(repoDir string, build bool) {
 	dbPath := project.IndexPathForRepo(repoDir)
-	if old, ok := index.IndexedHead(dbPath); ok {
-		if paths, err := gitback.ChangedPaths(repoDir, old, head); err == nil {
-			if index.Update(repoDir, dbPath, index.IDsFromPaths(paths), time.Now()) == nil {
-				return
+	if _, err := os.Stat(dbPath); err != nil && !build {
+		return
+	}
+	err := gitback.WithLock(gitback.LockPath(repoDir), func() error {
+		head, err := gitback.HeadSHA(repoDir)
+		if err != nil {
+			return err
+		}
+		old, ok := index.IndexedHead(dbPath)
+		if ok && old == head {
+			return nil
+		}
+		if ok {
+			if paths, err := gitback.ChangedPaths(repoDir, old, head); err == nil {
+				if index.Update(repoDir, dbPath, index.IDsFromPaths(paths), time.Now()) == nil {
+					return nil
+				}
 			}
 		}
-	}
-	if err := index.Rebuild(repoDir, dbPath, time.Now()); err != nil {
+		return index.Rebuild(repoDir, dbPath, time.Now())
+	})
+	if err != nil && build {
 		IndexNotice(err)
 	}
 }
