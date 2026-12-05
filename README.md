@@ -30,7 +30,7 @@
   <a href="docs/explanation/how-it-works.md">How it works</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="docs/reference/capabilities.md">Capabilities</a> ·
-  <a href="docs/how-to/agent-integrations.md">Agents</a> ·
+  <a href="docs/how-to/connect-agents.md">Agents</a> ·
   <a href="docs/reference/where-your-data-goes.md">Your data</a> ·
   <a href="docs/explanation/what-cerne-does-not-do.md">What it does not do</a> ·
   <a href="docs/reference/status-and-limitations.md">Status</a> ·
@@ -54,8 +54,8 @@ cerne's documentation is sorted by what you are trying to do.
 | | When you want to | Go to |
 |---|---|---|
 | **Learn** | follow a first run from zero | [Quickstart](#quickstart), [Your first week with cerne](docs/first-week.md), [`cerne demo`](examples/demo/README.md) |
-| **Do** | get one task done | [Install](INSTALL.md), [Already have a project?](docs/how-to/existing-project.md), [A project without code](docs/how-to/project-without-code.md), [Agents without a shell: MCP](docs/how-to/mcp.md), [Agent integrations](docs/how-to/agent-integrations.md), [Connect your agent](docs/first-week.md#connect-your-agent) |
-| **Look up** | check a fact | [Capabilities](docs/reference/capabilities.md), [Architecture](docs/reference/architecture.md), [Where your data goes](docs/reference/where-your-data-goes.md), [Status and limitations](docs/reference/status-and-limitations.md), [Provider parity matrix](docs/provider-parity.md) |
+| **Do** | get one task done | [Installing cerne](INSTALL.md), [Already have a project?](docs/how-to/existing-project.md), [A project without code](docs/how-to/project-without-code.md), [Agents without a shell: MCP](docs/how-to/mcp.md), [Connect your agents](docs/how-to/connect-agents.md) |
+| **Look up** | check a fact | [Capabilities](docs/reference/capabilities.md), [Architecture](docs/reference/architecture.md), [Where your data goes](docs/reference/where-your-data-goes.md), [Status and limitations](docs/reference/status-and-limitations.md), [Agent integrations](docs/reference/agent-integrations.md), [MCP tools](docs/reference/mcp-tools.md), [Which file to download](docs/reference/which-file-to-download.md), [What you need](docs/reference/what-you-need.md), [Provider parity matrix](docs/provider-parity.md) |
 | **Understand** | see why it is built this way | [How it works](docs/explanation/how-it-works.md), [What cerne does not do](docs/explanation/what-cerne-does-not-do.md) |
 
 ## The problem
@@ -151,7 +151,7 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/henriquesakata/cerne/main/install.ps1 | iex
 ```
 
-The scripts download the latest release for your machine, verify its SHA-256 and install it without admin rights. To install by hand or with Go, or to verify a release's provenance, see [INSTALL.md](INSTALL.md).
+The scripts download the latest release for your machine, verify its SHA-256 and install it without admin rights. To install by hand or with Go, or to verify a release's provenance, see [Installing cerne](INSTALL.md).
 
 Then, inside your project's git repository (with no `--backend`, `init` creates a local backend for you):
 
@@ -163,7 +163,7 @@ cerne ui        # your dashboard, at http://localhost:7717
 
 Commit the files `init` wrote at the root (`.cernerc`, `docs.lock`, `.gitattributes`, `.gitignore`), plus `.claude/settings.json` and `.claude/hooks/` so your teammates' Claude Code gets the same hooks (`.claude/skills/` can stay out of git: `cerne skill install` recreates it). For a team, pass `--backend` an empty private repository on GitHub or GitLab instead; `init` prints how to move a local backend to a remote later. Documents are scaffolded in English; add `--docs-language pt-BR` for Portuguese.
 
-Now open your agent in the project and ask for something: *"add sign in with Google"*. It registers the feature and drafts the spec, and the card shows up on your board, waiting for your approval. Claude Code picks up everything `init` installed; for the other agents, see [Agent integrations](docs/how-to/agent-integrations.md). What to do in your first week, from the first spec to the daily routine: [first-week guide](docs/first-week.md).
+Now open your agent in the project and ask for something: *"add sign in with Google"*. It registers the feature and drafts the spec, and the card shows up on your board, waiting for your approval. Claude Code picks up everything `init` installed; for the other agents, see [Connect your agents](docs/how-to/connect-agents.md). What to do in your first week, from the first spec to the daily routine: [first-week guide](docs/first-week.md).
 
 You do not type the commands below. This is your agent's shell: what it runs when you ask for a feature, and what it reads after you reject one. The rejected feature leaves its context and stays one search away.
 
@@ -203,11 +203,11 @@ What cerne does, by area: [Capabilities](docs/reference/capabilities.md).
 
 ## Agent integrations
 
-The agents cerne integrates with, and what each receives: [Agent integrations](docs/how-to/agent-integrations.md).
+The agents cerne integrates with, and what each receives: [Agent integrations](docs/reference/agent-integrations.md).
 
 ### Claude Code plugin
 
-Install cerne as a Claude Code plugin: [Claude Code plugin](docs/how-to/agent-integrations.md#claude-code-plugin).
+Install cerne as a Claude Code plugin: [Claude Code plugin](docs/how-to/connect-agents.md#claude-code-plugin).
 
 ## Architecture
 
