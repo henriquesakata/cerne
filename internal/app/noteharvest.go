@@ -27,14 +27,16 @@ type HarvestItem struct {
 	Type        string         `json:"type"`
 	Title       string         `json:"title"`
 	Body        string         `json:"body"`
-	Verdict     string         `json:"verdict"` // propose | local | machine
+	Verdict     string         `json:"verdict"` // propose | local | machine | secret
 	Reason      string         `json:"reason,omitempty"`
 	MachineLine string         `json:"machine_line,omitempty"`
 	Similar     []SimilarMatch `json:"similar,omitempty"`
-	State       string         `json:"state,omitempty"` // harvested | left | changed
-	Note        string         `json:"note,omitempty"`  // the note a harvest created
+	State       string         `json:"state,omitempty"`       // harvested | left | changed
+	Note        string         `json:"note,omitempty"`        // the note a harvest created
+	SecretLine  string         `json:"secret_line,omitempty"` // the first credential-like line, masked
 	sha         string
-	unreadable  bool // the header is not closed: never taken, not even forced
+	rawBody     string // Body before masking: what a forced take writes
+	unreadable  bool   // the header is not closed: never taken, not even forced
 }
 
 var (
@@ -126,7 +128,7 @@ func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake)
 		return store.Note{}, fmt.Errorf("%w: %s (%s); --force overrides", ErrHarvestNotProposed, file, why)
 	}
 	title := firstNonEmpty(strings.TrimSpace(o.Title), it.Title)
-	n, err := CreateNote(repoDir, projDir, title, it.Body, nil, o.Facets, o.Components, o.When, o.Gist, nil, false, o.Force)
+	n, err := CreateNote(repoDir, projDir, title, it.rawBody, nil, o.Facets, o.Components, o.When, o.Gist, nil, false, o.Force)
 	if err != nil {
 		return store.Note{}, err
 	}
@@ -148,7 +150,7 @@ func LeaveHarvest(repoDir, cacheDir, memDir, file string) error {
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`) // Claude Code's folder rule
 
 var (
-	indexLink   = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
+	indexLink = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
 	// A path of this machine: preceded by a non-host character (so a URL such
 	// as github.com/home/x/ is not one) and, for a home folder, followed by a
 	// real name (so <name>, {id}, :id and $USER are placeholders, not hits).
@@ -206,6 +208,11 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 		}
 		if line := machineLine(it.Title+"\n"+it.Body, home); line != "" {
 			it.Verdict, it.Reason, it.MachineLine = "machine", "cites a path of this machine", line
+		}
+		it.rawBody = it.Body
+		if ok, line := secretLine(it.Title + "\n" + it.Body); ok {
+			it.Verdict, it.Reason, it.SecretLine = "secret", "may contain a secret", line
+			it.Body = maskText(it.Body)
 		}
 		for _, n := range similarNotes(notes, it.Title, "") {
 			it.Similar = append(it.Similar, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
