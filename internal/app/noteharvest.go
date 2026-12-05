@@ -278,7 +278,7 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 				ids = append(ids, m.ID)
 			}
 			it.Verdict = "similar"
-			it.Reason = "shares the subject of " + strings.Join(ids, ", ") + ": compare; the same fact: 'cerne note errata "+it.Similar[0].ID+"'; not worth bringing: --leave; a different fact: --take --force (plus --title when its title hits the note new guard)"
+			it.Reason = "shares the subject of " + strings.Join(ids, ", ") + ": compare; the same fact: 'cerne note errata " + it.Similar[0].ID + "'; not worth bringing: --leave; a different fact: --take --force (plus --title when its title hits the note new guard)"
 		}
 		items = append(items, it)
 	}

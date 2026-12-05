@@ -74,7 +74,11 @@ func maskSecrets(l string) (string, bool) {
 		out.WriteString(l[last:m[2]] + "****")
 		last = m[3]
 	}
-	return out.String() + l[last:], hit
+	l = out.String() + l[last:]
+	if masked, ok := maskLongValues(l); ok {
+		l, hit = masked, true
+	}
+	return l, hit
 }
 
 // maskText masks every line of text (the listing never carries a secret).
@@ -84,4 +88,67 @@ func maskText(text string) string {
 		lines[i], _ = maskSecrets(l)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// credentialWord: a line that talks about a credential (F-0576 crit. 9).
+var credentialWord = regexp.MustCompile(`(?i)token|senha|password|passwd|secret|key|bearer|credential`)
+
+// longValue is a candidate: 20+ characters, no spaces.
+var longValue = regexp.MustCompile(`[A-Za-z0-9_\-./+=]{20,}`)
+
+var (
+	urlSpan  = regexp.MustCompile(`https?://[^\s"'<>)\]]+`)
+	hexOnly  = regexp.MustCompile(`^[0-9a-fA-F]+$`)
+	fileLike = regexp.MustCompile(`\.[A-Za-z]{1,5}$`)
+)
+
+// maskLongValues masks a value of 20+ characters with letters and digits, on a
+// line with a credential word, wherever in the line it sits. A URL, an absolute
+// path, a file name, a hex-only value (a git SHA), an env var name and code are
+// not credentials; known shapes were handled before. ponytail: a long
+// identifier with a digit next to the word "key" is a false positive the human
+// overrides with --force.
+func maskLongValues(l string) (string, bool) {
+	if !credentialWord.MatchString(l) {
+		return l, false
+	}
+	urls := urlSpan.FindAllStringIndex(l, -1)
+	hit := false
+	var out strings.Builder
+	last := 0
+	for _, m := range longValue.FindAllStringIndex(l, -1) {
+		v := strings.TrimRight(l[m[0]:m[1]], ".")
+		end := m[0] + len(v)
+		if insideAny(urls, m[0]) || !hasLetterAndDigit(v) || hexOnly.MatchString(v) ||
+			strings.HasPrefix(v, "/") || (strings.Contains(v, "/") && fileLike.MatchString(v)) ||
+			isCode(v) || placeholderValue.MatchString(v) || v == "****" {
+			continue
+		}
+		hit = true
+		out.WriteString(l[last:m[0]] + "****")
+		last = end
+	}
+	return out.String() + l[last:], hit
+}
+
+func insideAny(spans [][]int, pos int) bool {
+	for _, s := range spans {
+		if pos >= s[0] && pos < s[1] {
+			return true
+		}
+	}
+	return false
+}
+
+func hasLetterAndDigit(v string) bool {
+	letter, digit := false, false
+	for _, r := range v {
+		switch {
+		case r >= '0' && r <= '9':
+			digit = true
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z'):
+			letter = true
+		}
+	}
+	return letter && digit
 }
