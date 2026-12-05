@@ -438,6 +438,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 
 // firstStepText is the line each first step shows, by key.
 var firstStepText = map[string]string{
+	"interview": `Ask your agent: "` + guide.InterviewAsk + `"`,
 	"ask":       `Ask your agent: "` + guide.FirstFeatureAsk + `"`,
 	"approve":   "Approve the spec: cerne ui → Kanban, or cerne feature approve <id>",
 	"accept":    "Accept the delivery: cerne feature accept <id>",

@@ -156,6 +156,11 @@ func TestNextFreshProjectFirstSteps(t *testing.T) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
 	}
+	// F-0580 crit. 4: the interview opens the list, unticked.
+	interview := `[ ] Ask your agent: "` + guide.InterviewAsk + `"`
+	if ii, fi := strings.Index(out, interview), strings.Index(out, guide.FirstFeatureAsk); ii < 0 || ii > fi {
+		t.Errorf("interview step missing or not first:\n%s", out)
+	}
 	if strings.Contains(out, "Nothing pending") {
 		t.Errorf("block replaces the empty message:\n%s", out)
 	}
