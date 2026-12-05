@@ -38,16 +38,17 @@ func UndeliveredNotes(notes []store.Note, last map[string]time.Time, since, now 
 }
 
 // NoteUndeliveredFindings is the one advisory line of UndeliveredNotes, naming
-// every note (criterion 1 asks for the id), or, while the log is missing or
-// younger than the window, the one line saying when the rule starts to speak.
+// every note (criterion 1 asks for the id), or, while the log is younger than
+// the window, the one line saying when the rule starts to speak.
 func NoteUndeliveredFindings(notes []store.Note, last map[string]time.Time, since, now time.Time) []Finding {
 	if !slices.ContainsFunc(notes, func(n store.Note) bool { return n.State == domain.NoteActive && !n.Durable }) {
 		return nil // nothing the rule could ever name
 	}
 	if since.IsZero() {
-		return []Finding{{Rule: RuleNoteUndelivered, Detail: fmt.Sprintf(
-			"no delivery log on this machine yet; %s starts to name notes %d days after the first delivery",
-			RuleNoteUndelivered, int(UndeliveredWindow/(24*time.Hour)))}}
+		// no log: a machine that never delivered a note (CI, a fresh clone, a
+		// release that does not record yet). A line here would count as a
+		// finding in every lint of it, so the rule stays silent.
+		return nil
 	}
 	if now.Sub(since) < UndeliveredWindow {
 		left := int((UndeliveredWindow-now.Sub(since))/(24*time.Hour)) + 1

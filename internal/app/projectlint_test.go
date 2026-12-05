@@ -42,8 +42,8 @@ func TestProjectLintRunsNoteUndelivered(t *testing.T) {
 		}
 		return
 	}
-	if n, detail := count(); n != 1 || strings.Contains(detail, "N-0001") || !strings.Contains(detail, "no delivery log") {
-		t.Fatalf("no log: n = %d, detail = %q; want only the no-log line", n, detail)
+	if n, _ := count(); n != 0 {
+		t.Fatalf("no log: %d findings, want 0", n)
 	}
 	RecordNoteDeliveries(cache, now.AddDate(0, 0, -60), DeliveryEdit, "a.go", "", []string{"N-0002"})
 	RecordNoteDeliveries(cache, now.AddDate(0, 0, -5), DeliveryEdit, "a.go", "", []string{"N-0002"})

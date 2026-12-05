@@ -60,10 +60,9 @@ func TestNoteUndeliveredIsQuietWhileTheLogIsYoung(t *testing.T) {
 	if ids := UndeliveredNotes(notes, nil, nuNow.AddDate(0, 0, -10), nuNow); len(ids) != 0 {
 		t.Fatalf("young log lists %v", ids)
 	}
-	// no log at all (a new machine, or a release that does not write it yet):
-	// still quiet about the notes, but it says why
-	if got := NoteUndeliveredFindings(notes, nil, time.Time{}, nuNow); len(got) != 1 ||
-		strings.Contains(got[0].Detail, "N-0001") || !strings.Contains(got[0].Detail, "no delivery log") {
+	// no log at all (CI, a fresh clone, a release that does not record yet):
+	// silent, or every lint of that machine would count one more finding
+	if got := NoteUndeliveredFindings(notes, nil, time.Time{}, nuNow); len(got) != 0 {
 		t.Fatalf("no log at all: %+v", got)
 	}
 }
