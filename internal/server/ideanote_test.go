@@ -37,3 +37,23 @@ func TestIdeaNoteRoute(t *testing.T) {
 		t.Fatalf("notes = %d, want 1", len(notes))
 	}
 }
+
+// F-0571 crit. 6: the route grew no force — a duplicate title refuses (409)
+// even when the body asks for it, and nothing is written.
+func TestIdeaNoteRouteHasNoForce(t *testing.T) {
+	repoDir, projDir, _ := newGitBackend(t)
+	if _, err := app.CreateNote(repoDir, projDir, "Pegadinha do cache", "x", nil, nil, nil, nil, "", nil, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.CreateIdea(repoDir, projDir, "Pegadinha do cache", "", nil, nil, "", false); err != nil {
+		t.Fatal(err)
+	}
+	h := New(repoDir, projDir, "")
+	var e map[string]any
+	if rec := doJSON(t, h, http.MethodPost, "/api/ideas/I-0001/note", `{"force":true}`, &e); rec.Code != http.StatusConflict {
+		t.Fatalf("forced duplicate = %d %s, want 409", rec.Code, rec.Body.String())
+	}
+	if i, _ := store.LoadIdea(repoDir, "I-0001"); i.State != "active" {
+		t.Fatalf("idea = %s", i.State)
+	}
+}

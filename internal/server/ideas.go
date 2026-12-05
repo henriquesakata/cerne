@@ -124,14 +124,7 @@ func handleIdeaToNote(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 		writeJSON(w, http.StatusForbidden, errorBody("cross-origin or non-JSON request refused"))
 		return
 	}
-	var req struct {
-		Force bool `json:"force"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
-		return
-	}
-	i, n, err := app.NoteFromIdea(repoDir, projDir, id, app.NoteFromIdeaOptions{Force: req.Force})
+	i, n, err := app.NoteFromIdea(repoDir, projDir, id, app.NoteFromIdeaOptions{})
 	if err != nil {
 		writeIdeaError(w, err)
 		return

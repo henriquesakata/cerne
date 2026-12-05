@@ -18,7 +18,7 @@ let ideas: Idea[] = []
 const fetchIdeas = vi.fn(async (_state?: 'all') => ideas)
 const createIdea = vi.fn<(title: string, body: string, facets: string[], components: string[], token: string) => Promise<Idea>>()
 const dropIdea = vi.fn<(id: string, reason: string) => Promise<Idea>>()
-const ideaToNote = vi.fn<(id: string, force?: boolean) => Promise<{ idea: Idea; note: Note }>>()
+const ideaToNote = vi.fn<(id: string) => Promise<{ idea: Idea; note: Note }>>()
 const promoteIdea = vi.fn<(id: string, module: string, force?: boolean) => Promise<{ idea: Idea; feature: Feature }>>()
 
 vi.mock('./api', async (importOriginal) => ({
@@ -28,7 +28,7 @@ vi.mock('./api', async (importOriginal) => ({
     createIdea(title, body, facets, components, token),
   dropIdea: (id: string, reason: string) => dropIdea(id, reason),
   promoteIdea: (...a: [string, string, boolean?]) => promoteIdea(...a),
-  ideaToNote: (...a: [string, boolean?]) => ideaToNote(...a),
+  ideaToNote: (id: string) => ideaToNote(id),
 }))
 
 beforeEach(() => {
