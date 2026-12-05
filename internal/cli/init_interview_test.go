@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/guide"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // F-0580 crit. 1: init on a new backend asks for the interview before the
@@ -39,6 +40,10 @@ func TestInitNewBackendAsksForTheInterviewFirst(t *testing.T) {
 // interview; cerne next shows it there while nothing was recorded.
 func TestInitJoiningBackendSkipsTheInterview(t *testing.T) {
 	localBackendEnv(t)
+	oldCLIs, oldOnPath := project.FoundSubscriptionCLIs, project.AgentOnPath
+	project.FoundSubscriptionCLIs = func() []string { return nil }
+	project.AgentOnPath = func(string) bool { return false }
+	t.Cleanup(func() { project.FoundSubscriptionCLIs, project.AgentOnPath = oldCLIs, oldOnPath })
 	first, second := t.TempDir(), t.TempDir()
 	if out, err := execInit(t, "--name", "solo", "--dir", first); err != nil {
 		t.Fatalf("first init: %v\n%s", err, out)
@@ -52,5 +57,14 @@ func TestInitJoiningBackendSkipsTheInterview(t *testing.T) {
 	}
 	if strings.Contains(out, guide.InterviewAsk) {
 		t.Fatalf("joining init asks for the interview:\n%s", out)
+	}
+	// Without the interview the feature request keeps step 2.
+	for _, want := range []string{
+		`  2. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
+		"  3. Approve the spec on the dashboard.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
 	}
 }

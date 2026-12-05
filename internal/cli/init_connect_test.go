@@ -51,13 +51,17 @@ func TestInitClosingConnectsSeveralAgentsOnOneLine(t *testing.T) {
 }
 
 // No agent CLI on PATH: the closing is the one init always printed.
-func TestInitClosingWithoutAgentCLIsIsUnchanged(t *testing.T) {
+func TestInitClosingWithoutUnconnectedAgentsHasNoConnectStep(t *testing.T) {
 	out := initWithCLIs(t, "claude")
 	if strings.Contains(out, "Connect ") {
 		t.Fatalf("unexpected Connect step:\n%s", out)
 	}
 	// F-0580: the interview (2) before the feature request (3).
-	for _, want := range []string{"  2. Ask your agent: ", "  3. Ask your agent: ", "  4. Approve the spec on the dashboard."} {
+	for _, want := range []string{
+		`  2. Ask your agent: "` + guide.InterviewAsk + `"`,
+		`  3. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
+		"  4. Approve the spec on the dashboard.",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
