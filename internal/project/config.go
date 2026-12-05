@@ -974,6 +974,17 @@ func gitCommonDir(dir string) string {
 	return ""
 }
 
+// MainCheckout is the main working tree of the repository dir belongs to, also
+// when dir is a linked worktree (F-0576); dir itself when it is not in a git
+// repository or the repository is bare.
+func MainCheckout(dir string) string {
+	common := gitCommonDir(dir)
+	if filepath.Base(common) != ".git" {
+		return dir
+	}
+	return filepath.Dir(common)
+}
+
 // walkToConfigDir walks up from startDir to the nearest .cernerc. It records
 // the first git root it crosses (a .git directory or file, so worktrees and
 // submodules are roots too) and a .cernerc above it is crossedGitRootError
