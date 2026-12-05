@@ -3,6 +3,7 @@
 A **note** is durable, team-relevant project knowledge an agent acquired across sessions — a gotcha, an invariant, a "why X and not Y", a tacit convention, a trap. It is **not** a feature (no work to gate), a decision (no formal choice), or a reference (no external URL): it is internal knowledge that today leaks into a per-user, per-machine scratchpad instead of reaching the guardian.
 
 - Capture it: `cerne note new "<title>" [--informs F-NNNN,D-NNNN] [--file <body> | stdin]` mints `N-NNNN` (active). The **body is freeform** — there is no template and no `draft` command; write the knowledge and the *why*. `--informs` backlinks the note to the feature/decision (F-/D-) it informs.
+- From an idea: `cerne note new --from-idea I-NNNN [title] [--file <body>] [--facet <f>] [--component <c>]` (F-0571) mints the note from the idea in one commit (title, body and tags inherited unless passed), resolves the idea and links the two.
 - Author it — two flows, depending on whether you passed a body:
   - **Body on `new` (`--file`/stdin):** the note is born `active` with real content, already committed and pushed — the CLI confirms it (`✓ … already synced`). Just `cerne pull` to materialize it locally. **No fill, no push** (a `cerne push` now would report nothing to send); don't pull-and-read just to check the body landed.
   - **Stub (no body):** `cerne pull`, fill `.docs/current/notes/N-NNNN-<slug>.md` (keep the `cerne_id` frontmatter), `cerne push`.
