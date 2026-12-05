@@ -13,6 +13,9 @@ func initWithCLIs(t *testing.T, clis ...string) string {
 	old := project.FoundSubscriptionCLIs
 	project.FoundSubscriptionCLIs = func() []string { return clis }
 	t.Cleanup(func() { project.FoundSubscriptionCLIs = old })
+	// F-0580: a backend of its own, so init always creates it (never joins
+	// one left in the real data root by an earlier run).
+	localBackendEnv(t)
 	out, err := execInit(t, "--name", "cx", "--dir", gitRepoDir(t))
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
@@ -25,12 +28,12 @@ func initWithCLIs(t *testing.T, clis ...string) string {
 func TestInitClosingConnectsDetectedAgentFirst(t *testing.T) {
 	out := initWithCLIs(t, "claude", "codex")
 	connect := "  2. Connect codex (found on your PATH): cerne hook install --provider codex && cerne skill install"
-	ask := `  3. Ask your agent: "` + guide.FirstFeatureAsk + `"`
+	ask := `  4. Ask your agent: "` + guide.FirstFeatureAsk + `"` // F-0580: the interview is step 3
 	ci, ai := strings.Index(out, connect), strings.Index(out, ask)
 	if ci < 0 || ai < 0 || ci > ai {
 		t.Fatalf("Connect step must come before Ask:\n%s", out)
 	}
-	if !strings.Contains(out, "  4. Approve the spec on the dashboard.") {
+	if !strings.Contains(out, "  5. Approve the spec on the dashboard.") {
 		t.Errorf("steps not renumbered:\n%s", out)
 	}
 	// F-0484: init never suggests opening the network.
@@ -53,7 +56,8 @@ func TestInitClosingWithoutAgentCLIsIsUnchanged(t *testing.T) {
 	if strings.Contains(out, "Connect ") {
 		t.Fatalf("unexpected Connect step:\n%s", out)
 	}
-	for _, want := range []string{"  2. Ask your agent: ", "  3. Approve the spec on the dashboard."} {
+	// F-0580: the interview (2) before the feature request (3).
+	for _, want := range []string{"  2. Ask your agent: ", "  3. Ask your agent: ", "  4. Approve the spec on the dashboard."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

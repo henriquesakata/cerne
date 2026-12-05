@@ -11,9 +11,11 @@ import (
 
 // T-0009 (E-0004 criteria 1, 2, 3, 10): init ends with at most three steps,
 // the connected agents, one line for the others and the first-week guide; the
-// per-file install detail needs the global --verbose.
+// per-file install detail needs the global --verbose. A new backend adds the
+// interview step and its line (F-0580, the owner's answer on the ceiling).
 
-func TestInitClosingFitsTwelveLinesWithThreeSteps(t *testing.T) {
+// F-0580 crit. 1
+func TestInitClosingFitsFourteenLinesWithFourSteps(t *testing.T) {
 	gitignoreEnv(t)
 	localBackendEnv(t)
 	out, err := execInit(t, "--name", "close", "--dir", gitRepoDir(t))
@@ -21,14 +23,16 @@ func TestInitClosingFitsTwelveLinesWithThreeSteps(t *testing.T) {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	// 12 plus the docs.lock pin line a repository with a branch gets (F-0546).
-	if len(lines) > 13 {
-		t.Fatalf("%d lines, want <= 13:\n%s", len(lines), out)
+	// 12 plus the docs.lock pin line a repository with a branch gets (F-0546)
+	// plus the interview step of a new backend (F-0580).
+	if len(lines) > 14 {
+		t.Fatalf("%d lines, want <= 14:\n%s", len(lines), out)
 	}
 	for _, want := range []string{
 		"1. Open the dashboard: cerne ui  (http://localhost:7717)",
-		`2. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
-		"3. Approve the spec on the dashboard.",
+		`2. Ask your agent: "` + guide.InterviewAsk + `"`,
+		`3. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
+		"4. Approve the spec on the dashboard.",
 		"Agents connected: claude.",
 		"cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install", // F-0569 crit. 7
 		"Commit .cernerc, docs.lock, .gitattributes and .gitignore",
