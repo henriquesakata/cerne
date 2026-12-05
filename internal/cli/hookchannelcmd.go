@@ -167,6 +167,8 @@ func runHookChannel(cmd *cobra.Command, point string) {
 	}
 	if consume {
 		fmt.Fprint(cmd.OutOrStdout(), sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays()))
+		// After the board, which reads the clone the refresh may reset (F-0575).
+		fireSessionRefresh(cfg.ProjectID, projDir)
 	}
 	block := startBlock(cfg.ProjectID, in.SessionID, consume)
 	if point == "subagent" {

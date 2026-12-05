@@ -366,6 +366,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		if block := startBlock(cfg.ProjectID, in.SessionID, true); block != "" {
 			text += "\n\n" + block
 		}
+		fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
 	}
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
