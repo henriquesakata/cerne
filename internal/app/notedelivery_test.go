@@ -28,6 +28,25 @@ func TestNoteDeliveryRecordsOneLinePerNote(t *testing.T) {
 	}
 }
 
+// F-0573 crit. 2
+func TestNoteDeliveriesSince(t *testing.T) {
+	c := t.TempDir()
+	if got := NoteDeliveriesSince(c); !got.IsZero() {
+		t.Fatalf("missing log: %v", got)
+	}
+	if err := os.WriteFile(filepath.Join(c, "notedelivery.ndjson"), []byte("{torn\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := NoteDeliveriesSince(c); !got.IsZero() {
+		t.Fatalf("only a torn line: %v", got)
+	}
+	RecordNoteDeliveries(c, ndT0, DeliveryEdit, "a.go", "", []string{"N-0001"})
+	RecordNoteDeliveries(c, ndT0.Add(time.Hour), DeliveryEdit, "a.go", "", []string{"N-0002"})
+	if got := NoteDeliveriesSince(c); !got.Equal(ndT0) {
+		t.Fatalf("since = %v, want %v", got, ndT0)
+	}
+}
+
 // F-0572 crit. 2
 func TestNoteDeliveryWriteFailureIsSilent(t *testing.T) {
 	c := t.TempDir()
