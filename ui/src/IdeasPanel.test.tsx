@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import IdeasPanel from './IdeasPanel'
-import { HTTPError, SimilarExists, type Feature, type Idea } from './api'
+import { HTTPError, SimilarExists, type Feature, type Idea, type Note } from './api'
 
 const idea = (id: string, title: string, body?: string): Idea => ({
   id,
@@ -18,6 +18,7 @@ let ideas: Idea[] = []
 const fetchIdeas = vi.fn(async (_state?: 'all') => ideas)
 const createIdea = vi.fn<(title: string, body: string, facets: string[], components: string[], token: string) => Promise<Idea>>()
 const dropIdea = vi.fn<(id: string, reason: string) => Promise<Idea>>()
+const ideaToNote = vi.fn<(id: string, force?: boolean) => Promise<{ idea: Idea; note: Note }>>()
 const promoteIdea = vi.fn<(id: string, module: string, force?: boolean) => Promise<{ idea: Idea; feature: Feature }>>()
 
 vi.mock('./api', async (importOriginal) => ({
@@ -27,6 +28,7 @@ vi.mock('./api', async (importOriginal) => ({
     createIdea(title, body, facets, components, token),
   dropIdea: (id: string, reason: string) => dropIdea(id, reason),
   promoteIdea: (...a: [string, string, boolean?]) => promoteIdea(...a),
+  ideaToNote: (...a: [string, boolean?]) => ideaToNote(...a),
 }))
 
 beforeEach(() => {
@@ -36,6 +38,7 @@ beforeEach(() => {
   createIdea.mockReset()
   dropIdea.mockReset()
   promoteIdea.mockReset()
+  ideaToNote.mockReset()
 })
 
 const input = () => screen.getByRole('textbox', { name: 'Nova ideia' }) as HTMLInputElement
@@ -498,5 +501,38 @@ describe('IdeasPanel — ideia importada de um tracker (B-0063)', () => {
     expect(await screen.findByRole('link', { name: 'issue do GitLab #3' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'issue do Jira PROJ-12' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'issue do forgejo #9' })).toBeInTheDocument()
+  })
+})
+
+describe('IdeasPanel — Virar nota (F-0571)', () => {
+  // F-0571 crit. 8: Virar nota asks first, with the title and tags the note carries.
+  it('Virar nota confirma com título e tags, cria a nota e mostra o id com link', async () => {
+    ideas = [{ ...idea('I-0001', 'pegadinha do cache'), facets: ['infra'], components: ['gitea'] }]
+    ideaToNote.mockResolvedValue({ idea: { ...ideas[0], state: 'resolved' }, note: { id: 'N-0007' } as Note })
+    render(<IdeasPanel modules={[]} onPromoted={() => {}} />)
+    await screen.findByText('pegadinha do cache')
+    fireEvent.click(row('pegadinha do cache').getByRole('button', { name: 'Virar nota I-0001' }))
+    expect(ideaToNote).not.toHaveBeenCalled()
+    const ask = await screen.findByTestId('idea-note-confirm')
+    expect(ask).toHaveTextContent('pegadinha do cache')
+    expect(ask).toHaveTextContent('infra')
+    expect(ask).toHaveTextContent('gitea')
+    const loads = fetchIdeas.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar nota de I-0001' }))
+    await waitFor(() => expect(ideaToNote).toHaveBeenCalledWith('I-0001'))
+    const link = await screen.findByRole('link', { name: 'N-0007' })
+    expect(link).toHaveAttribute('href', '#/notes')
+    await waitFor(() => expect(fetchIdeas.mock.calls.length).toBeGreaterThan(loads))
+  })
+
+  it('Virar nota recusada aparece no painel', async () => {
+    ideas = [idea('I-0001', 'uma ideia')]
+    ideaToNote.mockRejectedValueOnce(new HTTPError('the idea is not active: I-0001 is resolved', 422))
+    render(<IdeasPanel modules={[]} onPromoted={() => {}} />)
+    await screen.findByText('uma ideia')
+    fireEvent.click(row('uma ideia').getByRole('button', { name: 'Virar nota I-0001' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar nota de I-0001' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('não está mais ativa')
+    expect(screen.queryByRole('link', { name: /^N-/ })).toBeNull()
   })
 })

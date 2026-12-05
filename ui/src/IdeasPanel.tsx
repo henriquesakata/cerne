@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { createIdea, dropIdea, fetchIdeas, HTTPError, promoteIdea, SimilarExists, type DupMatch, type Idea } from './api'
+import { createIdea, dropIdea, fetchIdeas, HTTPError, ideaToNote, promoteIdea, SimilarExists, type DupMatch, type Idea } from './api'
 import { Chevron, ExpandAll, useExpanded } from './Expand'
 import { useT, type Messages } from './i18n'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -97,6 +97,9 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
   // Drop is terminal (C11): a click opens the confirmation, with an optional reason.
   const [dropping, setDropping] = useState<string | null>(null)
   const [reason, setReason] = useState('')
+  // Virar nota (F-0571): a click asks first; after the act the note's id stays as a link.
+  const [noting, setNoting] = useState<string | null>(null)
+  const [madeNote, setMadeNote] = useState<{ idea: string; note: string } | null>(null)
   const needsModule = modules.length >= 2
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang)
 
@@ -159,6 +162,19 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
     promoteAs(i, false)
   }
 
+  const makeNote = (i: Idea) =>
+    act(i.id, async () => {
+      setMadeNote(null)
+      try {
+        const r = await ideaToNote(i.id)
+        setMadeNote({ idea: i.id, note: r.note.id })
+        setNoting(null)
+      } catch (err) {
+        // A similar-title refusal is about a note here, not the feature's anyway-flow.
+        throw err instanceof SimilarExists ? new Error(err.message) : err
+      }
+    })
+
   const Heading = page ? 'h1' : 'h2'
   return (
     <section className="ideas-panel">
@@ -204,6 +220,11 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
       {actionError && (
         <p className="form-error" role="alert">
           {t.ideas.actionError(actionError)}
+        </p>
+      )}
+      {madeNote && (
+        <p className="muted" role="status">
+          {t.ideas.noteCreated(madeNote.note)} <a href="#/notes">{madeNote.note}</a>
         </p>
       )}
       {page && (
@@ -283,6 +304,15 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                           type="button"
                           className="queue-btn"
                           disabled={busy !== null}
+                          aria-label={t.ideas.makeNoteOf(i.id)}
+                          onClick={() => setNoting(i.id)}
+                        >
+                          {t.ideas.makeNote}
+                        </button>
+                        <button
+                          type="button"
+                          className="queue-btn"
+                          disabled={busy !== null}
                           aria-label={t.ideas.dropOf(i.id)}
                           onClick={() => {
                             setDropping(i.id)
@@ -349,6 +379,23 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                           {t.pendings.promotedTo} <a href={`#/f/${encodeURIComponent(i.promoted_to)}`}>{i.promoted_to}</a>
                         </p>
                       )}
+                    </div>
+                  )}
+                  {noting === i.id && (
+                    <div className="ideas-drop" data-testid="idea-note-confirm">
+                      <p>{t.ideas.noteConfirmIntro(i.title, [...(i.facets ?? []), ...(i.components ?? [])])}</p>
+                      <button
+                        type="button"
+                        className="queue-btn"
+                        disabled={busy !== null}
+                        aria-label={t.ideas.noteConfirmOf(i.id)}
+                        onClick={() => makeNote(i)}
+                      >
+                        {t.ideas.confirm}
+                      </button>
+                      <button type="button" className="queue-btn" onClick={() => setNoting(null)}>
+                        {t.common.cancel}
+                      </button>
                     </div>
                   )}
                   {dropping === i.id && (

@@ -2432,6 +2432,12 @@ export async function promoteIdea(id: string, module: string, force = false): Pr
   return postIdea(`/${encodeURIComponent(id)}/promote`, { module, force })
 }
 
+// ideaToNote vira a ideia ativa em nota ativa num ato só (F-0571): título,
+// corpo e tags herdados, a ideia fecha como resolvida apontando para a nota.
+export async function ideaToNote(id: string, force = false): Promise<{ idea: Idea; note: Note }> {
+  return postIdea(`/${encodeURIComponent(id)}/note`, { force })
+}
+
 // unpromoteIdea desfaz a promoção (B-0076): a candidata criada é rejeitada e a
 // ideia volta a ativa, com o link do issue quando veio do espelho.
 export async function unpromoteIdea(id: string): Promise<{ idea: Idea; feature: Feature }> {
