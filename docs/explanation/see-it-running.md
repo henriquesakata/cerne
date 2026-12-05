@@ -8,7 +8,7 @@ Watch it on video: [How an AI agent with no memory got the project's knowledge w
 
 ![The kanban board: every feature in its state, epics and tags](../assets/ui-kanban.png)
 
-Apart from the dashboard at the top of this page, the screenshots are from the [demo project](../../examples/demo/README.md). An empty project does not show what cerne is for, so `cerne demo` builds a fictional one with a realistic history (features in every state, a rejected proposal, a superseded decision, an epic) from documents embedded in the binary: no clone, no network, a few seconds, on macOS, Linux and Windows.
+Apart from [the dashboard](../../README.md) at the top of the README, the screenshots are from the [demo project](../../examples/demo/README.md). An empty project does not show what cerne is for, so `cerne demo` builds a fictional one with a realistic history (features in every state, a rejected proposal, a superseded decision, an epic) from documents embedded in the binary: no clone, no network, a few seconds, on macOS, Linux and Windows.
 
 ```bash
 cerne demo
