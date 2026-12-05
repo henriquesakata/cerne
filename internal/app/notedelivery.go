@@ -10,10 +10,10 @@ import (
 
 // The delivery channels: the four ways an active note reaches an agent (F-0572).
 const (
-	DeliveryEdit    = "edit"
-	DeliveryBash    = "bash"
-	DeliveryPrompt  = "prompt"
-	DeliveryContext = "context"
+	DeliveryEdit     = "edit"
+	DeliveryBash     = "bash"
+	DeliveryReminder = "prompt"
+	DeliveryContext  = "context"
 )
 
 // deliveryFile is an append-only ndjson at the cache root, like costbind.ndjson.

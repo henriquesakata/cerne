@@ -47,7 +47,7 @@ func TestNoteDeliveryBash(t *testing.T) {
 }
 
 // F-0572 crit. 1: the prompt reminder records its note.
-func TestNoteDeliveryPrompt(t *testing.T) {
+func TestNoteDeliveryReminder(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	seedEditNotes(t, repoDir, map[string][2]string{
 		"N-0001": {"Webhook do cliente retorna timeout após deploy", "body"},
@@ -87,7 +87,7 @@ func TestNoteDeliveryInListAndShow(t *testing.T) {
 	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	cache := filepath.Dir(repoDir)
 	app.RecordNoteDeliveries(cache, at.Add(-time.Hour), app.DeliveryEdit, "a.go", "s", []string{"N-0001"})
-	app.RecordNoteDeliveries(cache, at, app.DeliveryPrompt, "", "s", []string{"N-0001"})
+	app.RecordNoteDeliveries(cache, at, app.DeliveryReminder, "", "s", []string{"N-0001"})
 
 	out, err := execCerne(t, "note", "list", "--dir", projDir)
 	if err != nil {

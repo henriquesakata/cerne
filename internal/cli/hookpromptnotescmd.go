@@ -131,7 +131,7 @@ func promptNotesBlock(dir, sess, prompt string) string {
 	if app.MarkPromptNotesSeen(cacheDir, sess, ids) != nil {
 		return ""
 	}
-	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryPrompt, "", sess, ids)
+	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryReminder, "", sess, ids)
 	var b strings.Builder
 	b.WriteString("cerne: notes that may apply to this prompt (run `cerne show <id>` to read one):")
 	for _, h := range fresh {

@@ -13,7 +13,7 @@ var ndT0 = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 func TestNoteDeliveryRecordsOneLinePerNote(t *testing.T) {
 	c := t.TempDir()
 	RecordNoteDeliveries(c, ndT0, DeliveryEdit, "a.go", "s1", []string{"N-0001", "N-0002"})
-	RecordNoteDeliveries(c, ndT0.Add(time.Hour), DeliveryPrompt, "", "", []string{"N-0001"})
+	RecordNoteDeliveries(c, ndT0.Add(time.Hour), DeliveryReminder, "", "", []string{"N-0001"})
 	raw, err := os.ReadFile(filepath.Join(c, "notedelivery.ndjson"))
 	if err != nil {
 		t.Fatal(err)
