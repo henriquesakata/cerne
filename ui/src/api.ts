@@ -1149,9 +1149,10 @@ export interface HarvestItem {
   type: string
   title: string
   body: string
-  verdict: 'propose' | 'local' | 'machine'
+  verdict: 'propose' | 'local' | 'machine' | 'secret'
   reason?: string
   machine_line?: string
+  secret_line?: string
   similar?: { ID: string; State: string; Title: string }[]
   state?: 'harvested' | 'left' | 'changed'
   note?: string
@@ -1170,14 +1171,15 @@ export async function harvestTake(req: {
   title: string
   facets: string[]
   components: string[]
-}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true; id: string; warning?: string } | { ok: false; error: string }> {
   const r = await fetch(`${base()}/notes/harvest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
-  return { ok: true, id: ((await r.json()) as { note: { id: string } }).note.id }
+  const body = (await r.json()) as { note: { id: string }; warning?: string }
+  return { ok: true, id: body.note.id, warning: body.warning }
 }
 
 // harvestLeave grava a escolha de deixar o item local (POST /api/notes/harvest/leave).

@@ -352,11 +352,13 @@ function HarvestPanel() {
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<HarvestItem[] | null>(null)
+  const [dir, setDir] = useState('')
   const [error, setError] = useState('')
   const load = () =>
     fetchHarvest().then(
       (r) => {
         setItems(r.items)
+        setDir(r.dir)
         setError('')
       },
       (e: Error) => setError(e.message),
@@ -372,6 +374,7 @@ function HarvestPanel() {
       {open && (
         <>
           <p className="muted">{t.notes.harvestIntro}</p>
+          {dir && <p className="muted">{t.notes.harvestDir(dir)}</p>}
           {error && <p role="alert" className="form-error">{error}</p>}
           {!error && !items && <p className="muted">{t.notes.harvestLoading}</p>}
           {items?.length === 0 && <p className="muted">{t.notes.harvestEmpty}</p>}
@@ -393,6 +396,7 @@ function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void })
   const [components, setComponents] = useState('')
   const [error, setError] = useState('')
   const [created, setCreated] = useState('')
+  const [warning, setWarning] = useState('')
   const proposed = item.verdict === 'propose' && !item.state && !created
   const status = created
     ? t.notes.harvestCreated(created)
@@ -404,14 +408,17 @@ function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void })
           ? t.notes.harvestChanged(item.note ?? '')
           : item.verdict === 'machine'
             ? t.notes.harvestMachine
-            : item.verdict === 'local'
-              ? t.notes.harvestStays
-              : ''
+            : item.verdict === 'secret'
+              ? t.notes.harvestSecret
+              : item.verdict === 'local'
+                ? t.notes.harvestStays
+                : ''
   const take = async () => {
     setError('')
     const out = await harvestTake({ file: item.file, title, facets: csv(facets), components: csv(components) })
     if (out.ok) {
       setCreated(out.id)
+      setWarning(out.warning ?? '')
       onDone()
     } else setError(out.error)
   }
@@ -424,8 +431,10 @@ function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void })
   return (
     <li className="harvest-item">
       <strong>{item.file}</strong> <span className="muted">[{item.type || '-'}]</span> {status && <span className="chip">{status}</span>}
-      {!proposed && item.machine_line && <p className="harvest-reason muted">{item.machine_line}</p>}
-      {!proposed && !item.machine_line && item.reason && <p className="harvest-reason muted">{item.reason}</p>}
+      {!proposed && (item.secret_line || item.machine_line || item.reason) && (
+        <p className="harvest-reason muted">{item.secret_line || item.machine_line || item.reason}</p>
+      )}
+      {warning && <p role="status" className="muted">{warning}</p>}
       {item.similar?.map((s) => (
         <p key={s.ID} className="muted">{t.notes.harvestSimilar(s.ID, s.Title)}</p>
       ))}
