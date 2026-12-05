@@ -120,3 +120,71 @@ func TestCatchUpIndexWaitsForBackendLock(t *testing.T) {
 		t.Fatal("N-0002 not indexed after the lock was released")
 	}
 }
+
+// B-0105: a write's index refresh that runs after another process moved the
+// clone past the write must not stamp a head whose changes it never indexed —
+// the next catch-up would trust that stamp and miss the teammate's entity
+// for good.
+func TestWriteRefreshAfterCloneMovedKeepsTeammateEntity(t *testing.T) {
+	origin, repoDir, projDir, _ := remintFixture(t)
+	if err := MutateAndSnapshot(repoDir, projDir, saveNote(repoDir, "N-0001", "primeira")); err != nil {
+		t.Fatal(err)
+	}
+	// The index must be stamped at h1: with no stamp the late refresh rebuilds
+	// whole and the test would pass without the fix.
+	h1, err := gitback.HeadSHA(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := index.IndexedHead(project.IndexPathForRepo(repoDir)); !ok || got != h1 {
+		t.Fatalf("fixture: IndexedHead = %q, %v; want h1 %q", got, ok, h1)
+	}
+	// Our write lands at h2; its index refresh has not run yet.
+	if _, err := saveNote(repoDir, "N-0002", "nossa escrita")(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "note N-0002"); err != nil {
+		t.Fatal(err)
+	}
+	// Meanwhile a teammate pushes, and another process here fast-forwards.
+	teammatePush(t, origin, "N-0003", "nota do colega")
+	if err := gitback.SafePullNow(repoDir); err != nil {
+		t.Fatal(err)
+	}
+
+	refreshIndex(repoDir, true) // the write's refresh, late
+	CatchUpIndex(repoDir)       // the next read refresh
+
+	for _, id := range []string{"N-0002", "N-0003"} {
+		if !indexHas(t, repoDir, id) {
+			t.Fatalf("%s missing from the index after the write refresh and a catch-up", id)
+		}
+	}
+}
+
+// F-0575 crit. 3 (B-0105 critic C3): a catch-up whose index cannot be
+// refreshed says so once through IndexNotice, as a write's refresh does.
+func TestCatchUpIndexFailureTellsIndexNotice(t *testing.T) {
+	origin, repoDir, projDir, _ := remintFixture(t)
+	if err := MutateAndSnapshot(repoDir, projDir, saveNote(repoDir, "N-0001", "primeira")); err != nil {
+		t.Fatal(err)
+	}
+	teammatePush(t, origin, "N-0002", "nota do colega")
+	if err := gitback.SafePullNow(repoDir); err != nil {
+		t.Fatal(err)
+	}
+	db := project.IndexPathForRepo(repoDir)
+	if err := os.Chmod(db, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(db, 0o644) })
+	var notices int
+	IndexNotice = func(error) { notices++ }
+	t.Cleanup(func() { IndexNotice = func(error) {} })
+
+	CatchUpIndex(repoDir)
+
+	if notices != 1 {
+		t.Fatalf("IndexNotice calls = %d, want 1", notices)
+	}
+}
