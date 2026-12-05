@@ -4687,6 +4687,12 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .forbid-chip button { font: inherit; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; line-height: 1; }
 .forbid-chip button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; border-radius: 4px; }
 .forbid-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.merge-field { display: flex; flex-direction: column; gap: 0.25rem; margin: 0 0 0.6rem; font-size: 0.85rem; color: var(--muted); }
+.merge-field input,
+.merge-field textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.85rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border-field); border-radius: 6px; background: var(--surface); color: var(--fg); }
+.merge-field textarea { font-family: ui-monospace, monospace; resize: vertical; }
+.merge-field input:focus-visible,
+.merge-field textarea:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
 .forbid-actions input { flex: 1 1 10rem; font: inherit; font-size: 0.85rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border-field); border-radius: 6px; background: var(--surface); color: var(--fg); }
 .forbid-actions input:focus-visible,
 .forbid-actions button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }

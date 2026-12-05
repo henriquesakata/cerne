@@ -1,17 +1,19 @@
 import {
+  useEffect,
   useMemo,
   useState,
   type Dispatch,
   type SetStateAction,
 } from 'react'
 import AnswerableDoc from './AnswerableDoc'
-import Markdown from './Markdown'
+import Markdown, { stripFrontmatter } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import Tag, { tagCounts } from './Tag'
 import {
   fetchNote,
   fetchState,
+  mergeNotes,
   saveNoteForbid,
   type Note,
 } from './api'
@@ -38,6 +40,9 @@ export default function Notes() {
   const [sort, setSort] = useState<'listed' | 'deliveries' | 'last'>('listed')
   const [selFacets, setSelFacets] = useState<Set<string>>(() => new Set())
   const [selComponents, setSelComponents] = useState<Set<string>>(() => new Set())
+  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const [merging, setMerging] = useState(false)
+  const [mergedId, setMergedId] = useState('')
   const { t } = useT()
 
   // Filter options are derived from every loaded note (not the filtered set), so
@@ -137,6 +142,24 @@ export default function Notes() {
           )}
         </div>
       )}
+      {mergedId && <p role="status" className="feature-note">{t.notes.mergeDone(mergedId)}</p>}
+      {picked.size >= 2 && !merging && (
+        <button type="button" className="forbid-primary" onClick={() => setMerging(true)}>
+          {t.notes.mergeButton(picked.size)}
+        </button>
+      )}
+      {merging && (
+        <MergeEditor
+          notes={notes.filter((n) => picked.has(n.id))}
+          onCancel={() => setMerging(false)}
+          onMerged={(id) => {
+            setMerging(false)
+            setPicked(new Set())
+            setMergedId(id)
+            void load.reload()
+          }}
+        />
+      )}
       {notes.length === 0 && <p className="muted">{t.notes.none}</p>}
       {notes.length > 0 && shown.length === 0 && (
         <p className="muted">{t.notes.noneMatch}</p>
@@ -155,6 +178,15 @@ export default function Notes() {
                 const hasTags = (n.facets?.length ?? 0) > 0 || (n.components?.length ?? 0) > 0
                 return (
                   <li key={n.id} className="note-row">
+                    {n.state === 'active' && (
+                      <input
+                        type="checkbox"
+                        aria-label={t.notes.mergeSelect(n.id)}
+                        checked={picked.has(n.id)}
+                        disabled={merging}
+                        onChange={() => toggleIn(setPicked)(n.id)}
+                      />
+                    )}
                     <a className="entity-row" href={`#/n/${encodeURIComponent(n.id)}`}>
                       <span className="card-id">{n.id}</span>
                       <span className="entity-title">{n.title}</span>
@@ -196,6 +228,81 @@ export default function Notes() {
         )
       })}
     </main>
+  )
+}
+
+// MergeEditor merges the picked notes into one (F-0574): the bodies one after
+// the other are only the starting point, the person writes the result; the tags
+// shown are what the new note inherits. A refusal shows here and writes nothing.
+function MergeEditor({
+  notes,
+  onCancel,
+  onMerged,
+}: {
+  notes: Note[]
+  onCancel: () => void
+  onMerged: (id: string) => void
+}) {
+  const { t } = useT()
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const tags = [...new Set(notes.flatMap((n) => [...(n.facets ?? []), ...(n.components ?? [])]))]
+
+  const key = notes.map((n) => n.id).join(',')
+  useEffect(() => {
+    let live = true
+    Promise.all(key.split(',').map((id) => fetchNote(id)))
+      .then((all) => {
+        if (live) setBody(all.map((d) => `## ${d.note.id} ${d.note.title}\n\n${stripFrontmatter(d.doc)}`).join('\n\n'))
+      })
+      .catch((e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message : String(e))
+      })
+    return () => {
+      live = false
+    }
+  }, [key])
+
+  const confirm = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const out = await mergeNotes(notes.map((n) => n.id), title, body, reason)
+      if (out.ok) onMerged(out.note.id)
+      else setError(out.error)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="forbid-editor">
+      <h2>{t.notes.mergeTitle}</h2>
+      <p className="muted">{t.notes.mergeInherits}: {tags.join(', ') || '—'}</p>
+      <label className="merge-field">
+        {t.notes.mergeTitleLabel}
+        <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="merge-field">
+        {t.notes.mergeBodyLabel}
+        <textarea rows={14} value={body} onChange={(e) => setBody(e.target.value)} />
+      </label>
+      <label className="merge-field">
+        {t.notes.mergeReasonLabel}
+        <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <div className="forbid-actions">
+        <button type="button" onClick={onCancel}>{t.notes.mergeCancel}</button>
+        <button type="button" className="forbid-primary" disabled={busy} onClick={() => void confirm()}>
+          {busy ? t.notes.mergeMerging : t.notes.mergeConfirm}
+        </button>
+      </div>
+      {error && <p role="alert" className="form-error">{error}</p>}
+    </section>
   )
 }
 
