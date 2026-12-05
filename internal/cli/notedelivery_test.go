@@ -1,0 +1,160 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/app"
+)
+
+func deliveries(t *testing.T, repoDir, id string) int {
+	t.Helper()
+	return app.NoteDeliveries(filepath.Dir(repoDir))[id].Count
+}
+
+// F-0572 crit. 1: the edit gate records the note it showed.
+func TestNoteDeliveryEdit(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer")
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"t", "run infra/release.sh"}})
+	in := editJSON(t, "sess-a", projDir, "infra/release.sh")
+	for i := 0; i < 2; i++ { // the second edit shows nothing new and records nothing
+		if _, err := execCerneStdin(t, in, "hook", "work-gate"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := deliveries(t, repoDir, "N-0001"); n != 1 {
+		t.Fatalf("deliveries = %d, want 1", n)
+	}
+}
+
+// F-0572 crit. 1: the bash trigger records its note.
+func TestNoteDeliveryBash(t *testing.T) {
+	projDir, repoDir := toolNotesProject(t, []string{"Tag on the merge commit", "bash:git tag"})
+	noSSH(t)
+	if _, err := execCerneStdin(t, bashJSON(t, "sess-a", projDir, "git tag v1"), "hook", "tool-notes"); err != nil {
+		t.Fatal(err)
+	}
+	if n := deliveries(t, repoDir, "N-0001"); n != 1 {
+		t.Fatalf("deliveries = %d, want 1", n)
+	}
+}
+
+// F-0572 crit. 1: the prompt reminder records its note.
+func TestNoteDeliveryReminder(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{
+		"N-0001": {"Webhook do cliente retorna timeout após deploy", "body"},
+	})
+	if _, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, promptSymptom), "hook", "prompt-notes"); err != nil {
+		t.Fatal(err)
+	}
+	if n := deliveries(t, repoDir, "N-0001"); n != 1 {
+		t.Fatalf("deliveries = %d, want 1", n)
+	}
+}
+
+// F-0572 crit. 1: the task package (cerne context) and the binding index
+// (printTaskIndex) record the notes they list.
+func TestNoteDeliveryContext(t *testing.T) {
+	projDir := contextProject(t)
+	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
+	if n := deliveries(t, repoDir, "N-0001"); n != 0 {
+		t.Fatalf("before: %d", n)
+	}
+	if out, err := execCerne(t, "context", "F-0001", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if n := deliveries(t, repoDir, "N-0001"); n != 1 {
+		t.Fatalf("after context: %d, want 1", n)
+	}
+	printTaskIndex(io.Discard, repoDir, "F-0001", "") // what feature start, work start and handoff take print
+	if n := deliveries(t, repoDir, "N-0001"); n != 2 {
+		t.Fatalf("after the binding index: %d, want 2", n)
+	}
+}
+
+// F-0572 crit. 4: note list and note show carry the count and the last delivery.
+func TestNoteDeliveryInListAndShow(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Served", "b"}, "N-0002": {"Silent", "b"}})
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	cache := filepath.Dir(repoDir)
+	app.RecordNoteDeliveries(cache, at.Add(-time.Hour), app.DeliveryEdit, "a.go", "s", []string{"N-0001"})
+	app.RecordNoteDeliveries(cache, at, app.DeliveryReminder, "", "s", []string{"N-0001"})
+
+	out, err := execCerne(t, "note", "list", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "deliveries 2 · last 2026-12-05T10:00:00Z") || !strings.Contains(out, "deliveries 0") {
+		t.Fatalf("list:\n%s", out)
+	}
+	out, err = execCerne(t, "note", "list", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Notes []struct {
+			ID           string `json:"id"`
+			Deliveries   int    `json:"deliveries"`
+			LastDelivery string `json:"last_delivery"`
+		} `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range got.Notes {
+		switch n.ID {
+		case "N-0001":
+			if n.Deliveries != 2 || n.LastDelivery != "2026-12-05T10:00:00Z" {
+				t.Fatalf("N-0001 = %+v", n)
+			}
+		case "N-0002":
+			if n.Deliveries != 0 || n.LastDelivery != "" {
+				t.Fatalf("N-0002 = %+v", n)
+			}
+		}
+	}
+	out, err = execCerne(t, "note", "show", "N-0001", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "deliveries: 2\nlast delivery: 2026-12-05T10:00:00Z\n") {
+		t.Fatalf("show: %v\n%s", err, out)
+	}
+	out, err = execCerne(t, "note", "show", "N-0001", "--json", "--dir", projDir)
+	if err != nil || !strings.Contains(out, `"deliveries": 2`) || !strings.Contains(out, `"last_delivery": "2026-12-05T10:00:00Z"`) {
+		t.Fatalf("show json: %v\n%s", err, out)
+	}
+}
+
+// BenchmarkNoteDelivery measures the edit hook delivering one note with the
+// log writing and with the log blocked (a directory sits where the file goes),
+// each iteration under a fresh session so the note is delivered every time.
+// F-0572 crit. 3: the difference of the medians must stay within 5 ms.
+func BenchmarkNoteDelivery(b *testing.B) {
+	for _, mode := range []string{"without", "with"} {
+		b.Run(mode, func(b *testing.B) {
+			projDir, _, repoDir := setupProject(b)
+			seedEditNotes(b, repoDir, map[string][2]string{"N-0001": {"t", "run infra/release.sh"}})
+			if mode == "without" {
+				if err := os.Mkdir(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"), 0o755); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				in := editJSON(b, fmt.Sprintf("sess-%d", i), projDir, "infra/release.sh")
+				b.StartTimer()
+				if out, err := execCerneStdin(b, in, "hook", "work-gate"); err != nil || !strings.Contains(out, "N-0001") {
+					b.Fatalf("%v %q", err, out)
+				}
+			}
+		})
+	}
+}

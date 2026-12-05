@@ -35,6 +35,7 @@ function toggleIn(setter: Dispatch<SetStateAction<Set<string>>>) {
 export default function Notes() {
   const load = useLiveLoad(fetchState)
   const notes = load.data?.notes ?? null
+  const [sort, setSort] = useState<'listed' | 'deliveries' | 'last'>('listed')
   const [selFacets, setSelFacets] = useState<Set<string>>(() => new Set())
   const [selComponents, setSelComponents] = useState<Set<string>>(() => new Set())
   const { t } = useT()
@@ -68,7 +69,12 @@ export default function Notes() {
     const cOk = selComponents.size === 0 || (n.components ?? []).some((c) => selComponents.has(c))
     return fOk && cOk
   }
+  const delivered = load.data?.note_deliveries ?? {}
+  const countOf = (n: Note) => delivered[n.id]?.deliveries ?? 0
+  const lastOf = (n: Note) => delivered[n.id]?.last_delivery ?? ''
   const shown = notes.filter(matches)
+  if (sort === 'deliveries') shown.sort((a, b) => countOf(b) - countOf(a))
+  else if (sort === 'last') shown.sort((a, b) => lastOf(b).localeCompare(lastOf(a)))
 
   const byState = new Map<string, Note[]>()
   for (const n of shown) {
@@ -84,6 +90,14 @@ export default function Notes() {
       <p className="counts">
         {t.notes.counts(shown.length)}{hasFilter && t.common.ofTotal(notes.length)}
       </p>
+      <label className="note-sort">
+        {t.notes.sortLabel}{' '}
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="listed">{t.notes.sortListed}</option>
+          <option value="deliveries">{t.notes.sortDeliveries}</option>
+          <option value="last">{t.notes.sortLast}</option>
+        </select>
+      </label>
       {hasOptions && (
         <div className="note-filter">
           {allFacets.length > 0 && (
@@ -146,6 +160,10 @@ export default function Notes() {
                       <span className="entity-title">{n.title}</span>
                       {n.superseded_by && (
                         <span className="card-superseded-by">→ {n.superseded_by}</span>
+                      )}
+                      <span className="muted">{t.notes.deliveries(countOf(n))}</span>
+                      {lastOf(n) && (
+                        <span className="muted">{t.notes.lastDelivery(lastOf(n).slice(0, 10))}</span>
                       )}
                     </a>
                     {hasTags && (

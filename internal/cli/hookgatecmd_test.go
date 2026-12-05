@@ -17,7 +17,7 @@ import (
 
 // execCerneStdin runs the CLI with args feeding stdin — the hook plumbing
 // subcommands read their payload there.
-func execCerneStdin(t *testing.T, stdin string, args ...string) (string, error) {
+func execCerneStdin(t testing.TB, stdin string, args ...string) (string, error) {
 	t.Helper()
 	root := Root()
 	out := &bytes.Buffer{}
@@ -29,7 +29,7 @@ func execCerneStdin(t *testing.T, stdin string, args ...string) (string, error) 
 	return out.String(), err
 }
 
-func hookJSON(t *testing.T, sessionID, cwd, toolName string, toolInput, toolResponse any) string {
+func hookJSON(t testing.TB, sessionID, cwd, toolName string, toolInput, toolResponse any) string {
 	t.Helper()
 	payload := map[string]any{
 		"session_id": sessionID,

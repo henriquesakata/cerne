@@ -125,6 +125,9 @@ export type StateResponse = {
   references: Reference[]
   runbooks: Runbook[]
   notes: Note[]
+  // F-0572: how many times each note reached an agent and when it last did
+  // (ausente em servidor antigo; uma nota nunca entregue não tem entrada).
+  note_deliveries?: Record<string, { deliveries: number; last_delivery: string }>
   capabilities?: Capability[] // F-0188 (ausente em servidor antigo)
   // F-0195: marcadores [ESCLARECER] abertos por entidade viva, derivados dos
   // docs a cada request. Só entidades com pendência; ausente em servidor antigo.

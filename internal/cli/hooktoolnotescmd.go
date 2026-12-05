@@ -214,6 +214,7 @@ func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string)
 	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
 		return ""
 	}
+	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryBash, command, sess, ids)
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", strings.Join(words, ", "), suffix)
 	for _, n := range shown {

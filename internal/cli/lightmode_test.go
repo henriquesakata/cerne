@@ -15,7 +15,7 @@ import (
 )
 
 // setGauntlet rewrites the project's .cernerc with [gates] gauntlet = v.
-func setGauntlet(t *testing.T, projDir, v string) {
+func setGauntlet(t testing.TB, projDir, v string) {
 	t.Helper()
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {

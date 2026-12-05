@@ -15,7 +15,7 @@ import (
 )
 
 // execInit executes "cerne init" with args, returning combined output.
-func execInit(t *testing.T, args ...string) (string, error) {
+func execInit(t testing.TB, args ...string) (string, error) {
 	t.Helper()
 	root := Root()
 	out := &bytes.Buffer{}
@@ -27,7 +27,7 @@ func execInit(t *testing.T, args ...string) (string, error) {
 }
 
 // newOrigin creates a local bare backend repo.
-func newOrigin(t *testing.T) string {
+func newOrigin(t testing.TB) string {
 	t.Helper()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	if err := gitback.InitBare(origin); err != nil {

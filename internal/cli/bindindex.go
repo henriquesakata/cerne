@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"io"
+	"path/filepath"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -26,6 +28,7 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
 	} else {
 		fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path or a shared component; a body: cerne show <id>):\n", id)
+		recordContextDeliveries(repoDir, id, items[:min(len(items), indexShown)])
 		for _, it := range items[:min(len(items), indexShown)] {
 			line := fmt.Sprintf("  [%s] %s  %s", it.Ring, it.ID, it.Title)
 			if it.Gist != "" {
@@ -42,6 +45,18 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 		return
 	}
 	fmt.Fprintf(w, "Task package: cerne context %s\n", id)
+}
+
+// recordContextDeliveries logs the notes among items as delivered by the task
+// package or the binding index (F-0572). The cache is the parent of the clone.
+func recordContextDeliveries(repoDir, task string, items []app.ContextItem) {
+	var ids []string
+	for _, it := range items {
+		if it.Kind == "note" {
+			ids = append(ids, it.ID)
+		}
+	}
+	app.RecordNoteDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, "", ids)
 }
 
 // taskRef is the first feature-family id of a work's refs: the task it is for.

@@ -129,13 +129,16 @@ func handleGraph(w http.ResponseWriter, repoDir string) {
 // stateResponse is the GET /api/state payload: the full backend state;
 // filtering by feature state is the UI's job.
 type stateResponse struct {
-	Project      store.Project      `json:"project"`
-	Features     []store.Feature    `json:"features"`
-	Decisions    []store.Decision   `json:"decisions"`
-	References   []store.Reference  `json:"references"`
-	Runbooks     []store.Runbook    `json:"runbooks"`
-	Notes        []store.Note       `json:"notes"`
-	Capabilities []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
+	Project    store.Project     `json:"project"`
+	Features   []store.Feature   `json:"features"`
+	Decisions  []store.Decision  `json:"decisions"`
+	References []store.Reference `json:"references"`
+	Runbooks   []store.Runbook   `json:"runbooks"`
+	Notes      []store.Note      `json:"notes"`
+	// NoteDeliveries is the delivery log by note id (F-0572): how many times
+	// each note reached an agent and when it last did. Always present.
+	NoteDeliveries map[string]app.DeliveryStat `json:"note_deliveries"`
+	Capabilities   []store.Capability          `json:"capabilities"` // F-0188: the functional taxonomy
 	// OpenClarifications counts the open [ESCLARECER]/[CLARIFY] markers per live
 	// entity (F-0195), so the board can flag a card waiting on the human without
 	// opening it. Derived from the docs on every request — never persisted. Only
@@ -275,6 +278,7 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		References:         references,
 		Runbooks:           runbooks,
 		Notes:              notes,
+		NoteDeliveries:     app.NoteDeliveries(filepath.Dir(repoDir)),
 		Capabilities:       capabilities,
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
