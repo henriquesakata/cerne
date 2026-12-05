@@ -21,6 +21,6 @@ cerne is young and pre-1.0: commands and file formats can still change between r
 - **Semantic search.** Search is full-text (SQLite FTS5), with no embeddings.
 - **Agents beyond the [five supported](agent-integrations.md).** OpenCode, for example, has no integration: it can read `.docs/` and run the CLI, without the hooks.
 
-**What is measured, and what is not.** `cerne savings` measures the corpus reduction: the documents the agent searches against the full corpus. `cerne cost <id>` measures what a feature consumed, documents included. There is no side-by-side run of the same work with and without cerne, so the claim that reviewing a one-page spec before the build avoids rework is reasoning, not a measurement.
+What the numbers do and do not measure is in [What is measured, and what is not](../explanation/what-cerne-does-not-do.md#what-is-measured-and-what-is-not).
 
 Feedback from early users shapes what comes next: please [open an issue](https://github.com/henriquesakata/cerne/issues) when you hit a rough edge.

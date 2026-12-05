@@ -2,7 +2,7 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-cerne has no hosted service. There is no account to create, and no usage telemetry or crash reporting. There are two version checks: `cerne update`, only when you run it, and the `cerne ui` panel, which asks for the latest release when it starts and every 24 hours while it is open, to show an Update button when a newer one exists (turn it off with `cerne settings set ui.update_check false --scope host`). No other command, hook or screen asks for a new version. Otherwise the binary talks to the places you point it at, and to nothing else.
+Why there is no hosted service, and the two version checks: [No hosted service](../explanation/no-hosted-service.md).
 
 | What | Where it goes | When |
 |---|---|---|
@@ -18,6 +18,6 @@ cerne has no hosted service. There is no account to create, and no usage telemet
 | Traces | An OTLP endpoint you set (`[telemetry] otlp_endpoint` or `OTEL_EXPORTER_OTLP_ENDPOINT`) | Off by default. Prometheus metrics are exposed on the local server and sent nowhere |
 | Webhook notifications on state transitions | A URL you set | Off by default |
 
-Two things cerne does not change. Your AI agent still sends what it reads to its model provider, and a backend hosted on GitHub or GitLab lives on GitHub or GitLab. If nothing may leave your network, point cerne at a git server you host, set `llm.mode` to `delegation` (`cerne settings set llm.mode delegation --scope host`) or to a local model through Settings › AI, and use an agent whose model runs where you allow: cerne itself adds no third party.
+To keep everything inside your network, see [Keep your data on your network](../how-to/keep-data-on-your-network.md).
 
 **Dependencies.** None at runtime. `git` is recommended for speed. Optional: an agent CLI or an API key for the LLM layer, and `gh`/`glab` for delivery lookups and the issue mirror. Building from source needs Go (the version in `go.mod`) and, for the UI, Node 24.
