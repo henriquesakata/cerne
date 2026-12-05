@@ -44,18 +44,47 @@ type NoteOutcome struct {
 // one-line gist ("" for none), validated with the tags: an invalid one aborts
 // before any side effect.
 func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, durable, force bool) (store.Note, error) {
-	title = strings.TrimSpace(title)
+	in := noteInput{title: title, body: body, informs: informs, facets: facets, components: components, when: when, gist: gist, forbid: forbid, durable: durable, force: force}
+	var n store.Note
+	// Reads, id mint and writes run inside the backend lock's critical section
+	// (F-0122): concurrent creations serialize instead of minting the same id.
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		var err error
+		if n, err = createNoteLocked(repoDir, in); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("cerne: create %s (%s)", n.ID, n.Title), nil
+	})
+	if err != nil {
+		return store.Note{}, err
+	}
+	return n, nil
+}
+
+// noteInput is what a new note is made of, as the caller passed it.
+type noteInput struct {
+	title, body, gist                 string
+	informs, facets, components, when []string
+	forbid                            []string
+	durable, force                    bool
+}
+
+// createNoteLocked validates and writes a new note inside the caller's open
+// backend critical section (it never takes the lock itself, as moveIdea): every
+// validation and guard runs before the id mint, so a refusal writes nothing.
+func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
+	title, gist := strings.TrimSpace(in.title), in.gist
 	if title == "" {
 		return store.Note{}, fmt.Errorf("the note title cannot be empty")
 	}
 	// Validate/normalize tags before any side effect (NextID, save): an unknown
 	// facet must abort without minting an id or writing a file.
-	normFacets, err := domain.NormalizeFacets(facets)
+	normFacets, err := domain.NormalizeFacets(in.facets)
 	if err != nil {
 		return store.Note{}, err
 	}
-	normComponents := domain.NormalizeComponents(components)
-	normWhen, err := domain.NormalizeTriggers(when)
+	normComponents := domain.NormalizeComponents(in.components)
+	normWhen, err := domain.NormalizeTriggers(in.when)
 	if err != nil {
 		return store.Note{}, err
 	}
@@ -64,64 +93,54 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 			return store.Note{}, err
 		}
 	}
-	// Reads, id mint and writes run inside the backend lock's critical section
-	// (F-0122): concurrent creations serialize instead of minting the same id.
-	var n store.Note
-	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		cleaned, err := validateInforms(repoDir, informs)
-		if err != nil {
-			return "", err
-		}
-		// Duplicate guard (F-0324): before the id mint and any write.
-		forced, err := guardNote(repoDir, title, "", tagSet{normFacets, normComponents, cleaned}, force)
-		if err != nil {
-			return "", err
-		}
-		// After the duplicate guard (E-0005): a duplicate is refused first, so
-		// the --force a near component asks for is never given blind to it.
-		if err := checkComponents(repoDir, normComponents, force); err != nil {
-			return "", err
-		}
-		normForbid, err := resolveForbid(repoDir, "", title, normComponents, forbid)
-		if err != nil {
-			return "", err
-		}
-		id, err := store.NextID(repoDir, "N")
-		if err != nil {
-			return "", err
-		}
-		now := time.Now().UTC()
-		n = store.Note{
-			ID:         id,
-			Title:      title,
-			Forbid:     normForbid,
-			State:      domain.NoteActive,
-			Informs:    cleaned,
-			Facets:     normFacets,
-			Components: normComponents,
-			When:       normWhen,
-			Gist:       gist,
-			Durable:    durable,
-			CreatedAt:  now,
-			UpdatedAt:  now,
-		}
-		if err := store.SaveNote(repoDir, n); err != nil {
-			return "", err
-		}
-		if err := writeNoteBody(repoDir, id, title, body); err != nil {
-			return "", err
-		}
-		payload := map[string]string{"title": title}
-		if forced {
-			payload["guard"] = "forced"
-		}
-		ev := domain.NewEvent(id, "note.created", payload, EventActor())
-		if err := store.AppendEvent(repoDir, ev); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("cerne: create %s (%s)", id, title), nil
-	})
+	cleaned, err := validateInforms(repoDir, in.informs)
 	if err != nil {
+		return store.Note{}, err
+	}
+	// Duplicate guard (F-0324): before the id mint and any write.
+	forced, err := guardNote(repoDir, title, "", tagSet{normFacets, normComponents, cleaned}, in.force)
+	if err != nil {
+		return store.Note{}, err
+	}
+	// After the duplicate guard (E-0005): a duplicate is refused first, so
+	// the --force a near component asks for is never given blind to it.
+	if err := checkComponents(repoDir, normComponents, in.force); err != nil {
+		return store.Note{}, err
+	}
+	normForbid, err := resolveForbid(repoDir, "", title, normComponents, in.forbid)
+	if err != nil {
+		return store.Note{}, err
+	}
+	id, err := store.NextID(repoDir, "N")
+	if err != nil {
+		return store.Note{}, err
+	}
+	now := time.Now().UTC()
+	n := store.Note{
+		ID:         id,
+		Title:      title,
+		Forbid:     normForbid,
+		State:      domain.NoteActive,
+		Informs:    cleaned,
+		Facets:     normFacets,
+		Components: normComponents,
+		When:       normWhen,
+		Gist:       gist,
+		Durable:    in.durable,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
+	if err := store.SaveNote(repoDir, n); err != nil {
+		return store.Note{}, err
+	}
+	if err := writeNoteBody(repoDir, id, title, in.body); err != nil {
+		return store.Note{}, err
+	}
+	payload := map[string]string{"title": title}
+	if forced {
+		payload["guard"] = "forced"
+	}
+	if err := store.AppendEvent(repoDir, domain.NewEvent(id, "note.created", payload, EventActor())); err != nil {
 		return store.Note{}, err
 	}
 	return n, nil
