@@ -123,8 +123,9 @@ func listedItem(repoDir, cacheDir, memDir, file string) (HarvestItem, error) {
 
 // TakeHarvest turns one proposed item into an active note through CreateNote
 // (so its duplicate guard applies) and only then remembers it. An item that is
-// not proposed (stays local, machine-specific, already harvested or left) is
-// refused unless o.Force. The memory folder is never written.
+// not proposed (stays local, machine-specific, secret-looking, similar to an
+// active note) or that was left local is refused unless o.Force; one already
+// harvested is never taken again. The memory folder is never written.
 func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake) (store.Note, error) {
 	it, err := listedItem(repoDir, cacheDir, memDir, file)
 	if err != nil {
@@ -139,8 +140,11 @@ func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake)
 	if it.Title != it.rawTitle && strings.TrimSpace(o.Title) == "" {
 		return store.Note{}, fmt.Errorf("%w: %s (pass --title: a token must not land in a note title or a commit message)", ErrHarvestSecretTitle, file)
 	}
-	if !o.Force && it.Verdict != "propose" {
+	if !o.Force && (it.Verdict != "propose" || it.State == "left") {
 		why := it.Reason
+		if it.State == "left" {
+			why = "you chose to leave it local"
+		}
 		if it.Type == "user" || it.Type == "feedback" {
 			why += "; forcing a personal item is the human's decision, not the agent's"
 		}
