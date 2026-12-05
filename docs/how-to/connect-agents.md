@@ -31,7 +31,7 @@ trust_level = "trusted"
 
 Check it from inside a Codex session: `printenv CERNE_ACTOR` prints `agent`, and `cerne next` runs with no permission error.
 
-The sandbox also cuts the network, because `:workspace` has none. Inside Codex, `cerne pull` and `cerne push` with a remote backend (SSH or HTTPS) and the AI layer (`plan draft`, `result draft`, `ask`, `compile`, which call your subscription CLI and fail with `Not logged in`) fail, and cerne's error says the Codex sandbox may be cutting the network. To open it, run `cerne hook install --provider codex --network`: it adds `[permissions.cerne.network]` with `enabled = true` to the profile, also in a project that already has it. This opens the whole network to the agent in this project, because Codex has no domain list. That is why it is never the default, and `cerne init` never suggests it. To turn it off, set `enabled = false` (or delete the table) in `.codex/config.toml`.
+The network inside Codex's sandbox, and how to open it, are in [Agent sandboxes](../explanation/agent-sandboxes.md#codex).
 
 ## Cursor
 
@@ -41,7 +41,7 @@ Cursor runs an agent command that is not on your allowlist in a sandbox that wri
 - Because the agent can edit `.cernerc`, only this command writes the file, never the automatic refresh at session start, and it checks what `.cernerc` asks for: the cache needs a `project_id` that is one folder name, and a local backend is opened only when it is a git repository that is neither your home nor holds it.
 - It declares the `cerne mcp` server in `.cursor/mcp.json`, the only project MCP file Cursor reads (it ignores the root `.mcp.json`), so the agent reads the board and records notes, references and runbooks through MCP calls instead of the shell. Your other servers are kept; a different `cerne` entry is left as it is.
 
-The sandbox also denies the network, so inside Cursor `cerne pull` and `cerne push` with a remote backend fail, and cerne's error says the Cursor sandbox may be cutting the network. Run `cerne hook install --provider cursor --network`: it adds only the backend's host (`github.com` for `git@github.com:you/docs.git`) to `networkPolicy.allow`, sets no `default`, and writes nothing (saying which entry) when an entry of your `networkPolicy.deny` could match the host: the host itself, `*`, a `*.` wildcard, an IP or a CIDR. With a local backend there is no host to allow, so nothing opens. The AI layer (`plan draft`, `ask`, `compile`) calls your provider's hosts, which you add to `networkPolicy.allow` yourself.
+The network inside Cursor's sandbox, and how to open it for the backend host, are in [Agent sandboxes](../explanation/agent-sandboxes.md#cursor).
 
 ## GitHub Copilot
 
