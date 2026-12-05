@@ -30,6 +30,7 @@ type SimilarMatch struct {
 	State string
 	Title string
 	Actor string
+	Gist  string // F-0576: the summary a harvest shows to compare
 }
 
 // DupMatches partitions the collisions: Live refuses (candidate/approved/

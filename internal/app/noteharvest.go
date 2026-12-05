@@ -271,13 +271,14 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 				it.State, it.Note = "changed", l.Note
 			}
 		}
-		for _, n := range similarToItem(notes, it.rawTitle, it.rawBody, it.Note) { // it.Note: the note the item became
-			it.Similar = append(it.Similar, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
-		}
+		it.Similar = similarToItem(repoDir, notes, it.rawTitle, it.rawBody, it.Note) // it.Note: the note the item became
 		if it.Verdict == "propose" && len(it.Similar) > 0 {
-			s := it.Similar[0]
+			var ids []string
+			for _, m := range it.Similar {
+				ids = append(ids, m.ID)
+			}
 			it.Verdict = "similar"
-			it.Reason = "looks like " + s.ID + " (" + s.Title + "); complement it with 'cerne note errata " + s.ID + "', or do not bring it"
+			it.Reason = "shares the subject of " + strings.Join(ids, ", ") + ": compare; the same fact: 'cerne note errata "+it.Similar[0].ID+"'; not worth bringing: --leave; a different fact: --take --force (plus --title when its title hits the note new guard)"
 		}
 		items = append(items, it)
 	}

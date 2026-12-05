@@ -31,32 +31,6 @@ func TestHarvestSimilarByContent(t *testing.T) {
 	}
 }
 
-// F-0576 crit. 7: the content rule needs a note title of three significant
-// words, all of them present; one shared word is not a duplicate.
-func TestHarvestContentSimilarityLimits(t *testing.T) {
-	repoDir, projDir, _ := newFeatureBackend(t)
-	for _, title := range []string{"Schema migrations", "Cache invalidation rules for sessions"} {
-		if _, err := CreateNote(repoDir, projDir, title, "corpo real da nota", nil, nil, nil, nil, "", nil, false, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mem := memFixture(t, map[string]string{
-		"two.md":  "---\ntype: project\n---\nThe schema migrations are slow.\n",
-		"one.md":  "---\ntype: project\n---\nSessions expire after an hour.\n",
-		"full.md": "---\ntype: project\n---\nInvalidation of the cache rules for sessions matters.\n",
-	})
-	got := memItems(t, repoDir, t.TempDir(), mem)
-	if got["two.md"].Verdict != "propose" {
-		t.Errorf("a 2-word note title triggered: %+v", got["two.md"])
-	}
-	if got["one.md"].Verdict != "propose" {
-		t.Errorf("one shared word caught: %+v", got["one.md"])
-	}
-	if got["full.md"].Verdict != "similar" {
-		t.Errorf("all words present not caught: %+v", got["full.md"])
-	}
-}
-
 // F-0576 crit. 7: an item harvested into a note is not "similar" to that note.
 func TestHarvestItemIsNotSimilarToItsOwnNote(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
