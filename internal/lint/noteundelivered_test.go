@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -59,8 +60,28 @@ func TestNoteUndeliveredIsQuietWhileTheLogIsYoung(t *testing.T) {
 	if ids := UndeliveredNotes(notes, nil, nuNow.AddDate(0, 0, -10), nuNow); len(ids) != 0 {
 		t.Fatalf("young log lists %v", ids)
 	}
-	if got := NoteUndeliveredFindings(notes, nil, time.Time{}, nuNow); len(got) != 0 {
+	// no log at all (a new machine, or a release that does not write it yet):
+	// still quiet about the notes, but it says why
+	if got := NoteUndeliveredFindings(notes, nil, time.Time{}, nuNow); len(got) != 1 ||
+		strings.Contains(got[0].Detail, "N-0001") || !strings.Contains(got[0].Detail, "no delivery log") {
 		t.Fatalf("no log at all: %+v", got)
+	}
+}
+
+// F-0573 crit. 1: every note is named, however many there are.
+func TestNoteUndeliveredNamesEveryNote(t *testing.T) {
+	var notes []store.Note
+	for i := 1; i <= 12; i++ {
+		notes = append(notes, nuNote(fmt.Sprintf("N-%04d", i), 40))
+	}
+	got := NoteUndeliveredFindings(notes, nil, nuNow.AddDate(0, 0, -60), nuNow)
+	if len(got) != 1 {
+		t.Fatalf("findings = %+v", got)
+	}
+	for _, n := range notes {
+		if !strings.Contains(got[0].Detail, n.ID) {
+			t.Errorf("detail lacks %s: %q", n.ID, got[0].Detail)
+		}
 	}
 }
 
@@ -80,5 +101,19 @@ func TestNoteUndeliveredChangesNothing(t *testing.T) {
 	_ = NoteUndeliveredFindings(notes, nil, nuNow.AddDate(0, 0, -60), nuNow)
 	if notes[0].State != before.State || !notes[0].UpdatedAt.Equal(before.UpdatedAt) {
 		t.Fatal("the rule changed the note")
+	}
+}
+
+// F-0573 crit. 2: a project with no note to review hears nothing about the log.
+func TestNoteUndeliveredSaysNothingWithoutNotes(t *testing.T) {
+	durable := nuNote("N-0001", 90)
+	durable.Durable = true
+	for _, notes := range [][]store.Note{nil, {durable}} {
+		if got := NoteUndeliveredFindings(notes, nil, time.Time{}, nuNow); len(got) != 0 {
+			t.Fatalf("notes %v: %+v", notes, got)
+		}
+		if got := NoteUndeliveredFindings(notes, nil, nuNow.AddDate(0, 0, -10), nuNow); len(got) != 0 {
+			t.Fatalf("young log, notes %v: %+v", notes, got)
+		}
 	}
 }
