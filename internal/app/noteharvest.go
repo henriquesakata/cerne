@@ -176,11 +176,25 @@ var (
 	// A path of this machine: preceded by a non-host character (so a URL such
 	// as github.com/home/x/ is not one) and, for a home folder, followed by a
 	// real name (so <name>, {id}, :id and $USER are placeholders, not hits).
-	machinePath = regexp.MustCompile(`(?:^|[^A-Za-z0-9._/-])(?:/(?:Users|home)/[A-Za-z0-9_][A-Za-z0-9_.-]*|/root/)` +
+	machinePath = regexp.MustCompile(`(?:(?:^|[^A-Za-z0-9._/-])|/mnt/[a-z]|://)/(?:Users|home)/([A-Za-z0-9_][A-Za-z0-9_.-]*)` + // group 1: the name (WSL and file:/// forms included)
+		`|(?:^|[^A-Za-z0-9._/-])/root/` +
 		`|(?:^|[^\\])\\\\[A-Za-z0-9_.-]+\\[A-Za-z0-9_$.-]+` + // UNC \\host\share
-		`|(?:^|[^A-Za-z0-9])[A-Z]:[\\/]` + // drive root
+		`|(?:^|[^A-Za-z0-9])(?:[A-Z]:[\\/]|[a-z]:\\[A-Za-z0-9_]{2,})` + // drive root; lower case needs a path segment
 		`|(?:^|[^A-Za-z0-9])-(?:Users|home)-[A-Za-z0-9_]+-`) // Claude's folder form of a home path
 )
+
+// ciHomes are home folders of CI runners and containers: team facts, not a machine.
+var ciHomes = map[string]bool{"runner": true, "node": true}
+
+// hasMachinePath reports a machine-path hit in one line.
+func hasMachinePath(l string) bool {
+	for _, m := range machinePath.FindAllStringSubmatch(l, -1) {
+		if !ciHomes[m[1]] {
+			return true
+		}
+	}
+	return false
+}
 
 // ListHarvest reads and triages every item of memDir; it writes nothing.
 func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
@@ -338,7 +352,7 @@ func machineLine(text, home string) string {
 		homeRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._/-])` + regexp.QuoteMeta(home) + `(?:$|[^A-Za-z0-9_.-])`)
 	}
 	for _, l := range strings.Split(text, "\n") {
-		if machinePath.MatchString(l) || (homeRe != nil && homeRe.MatchString(l)) {
+		if hasMachinePath(l) || (homeRe != nil && homeRe.MatchString(l)) {
 			return strings.TrimSpace(l)
 		}
 	}

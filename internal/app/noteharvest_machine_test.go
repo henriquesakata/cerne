@@ -8,11 +8,13 @@ func TestHarvestMachineLine(t *testing.T) {
 		"/Users/zed/proj", "/Users/zed", "see /home/zed/x", "ends at /home/zed.", "/root/.ssh/id",
 		`\\fileserver\share\x`, `C:\work`, "D:/work", "-Users-zed-dev-cerne", "-home-zed-proj",
 		"PATH=/Users/zed/bin", "(/Users/zed)", "/home/zed",
+		"/mnt/c/Users/bob/acme/", "file:///Users/bob/acme/index.html", `c:\users\bob\acme`, "/Users/Shared/x",
 	}
 	misses := []string{
 		"https://github.com/home/x/", "http://host/Users/zed/", "/Users/<name>/x", "/home/{id}/x", "/home/:id",
 		"/Users/$USER/x", "~/notes", "$HOME/bin", `printf 'a:\n'`, "see a:/b", "-Users-<name>-x", "/Users/",
 		"/etc/home/x", "ID:/foo", "no path at all",
+		"/home/runner/work/repo/repo", "/home/node/app", "/Users/runner/work/x",
 	}
 	for _, h := range hits {
 		if got := machineLine("first\n"+h+"\nlast", "/nowhere/home"); got != h {
