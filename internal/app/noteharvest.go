@@ -170,7 +170,7 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 	var items []HarvestItem
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || name == "MEMORY.md" || !strings.HasSuffix(name, ".md") {
+		if !e.Type().IsRegular() || name == "MEMORY.md" || !strings.HasSuffix(name, ".md") {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(memDir, name))
