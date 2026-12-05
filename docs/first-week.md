@@ -1,5 +1,7 @@
 # Your first week with cerne
 
+[Documentation map](../README.md#where-to-start)
+
 You installed cerne and ran `cerne init` (or imported existing docs). This page is what to do next, in the order you will need it. Commands you type yourself are shown as code; the rest is what your agent runs for you.
 
 The shortest path: ask your agent for a small feature, approve its spec, accept the delivery. `cerne next` and the dashboard tick those three steps for you until the first accept.
@@ -28,7 +30,7 @@ Commit .cernerc, docs.lock, .gitattributes and .gitignore to your project reposi
 First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 ```
 
-When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot), a step 2 asks you to connect it before the first request; see [Connect your agent](#connect-your-agent).
+When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot), a step 2 asks you to connect it before the first request; see [Connect your agents](how-to/connect-agents.md).
 
 The Gauntlet is an optional quality loop: each spec names a bar, a real reference the delivery is compared against, and the result quotes a judge's verdict against that bar. A new project starts with it off (light mode), so nothing in this guide asks you for a bar. Turn it on when you want deliveries measured against something outside their own spec.
 
@@ -43,7 +45,7 @@ FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first
 
 Each step is ticked from the project's event log. Nothing is stored, and the block disappears after the first accept. The dashboard (`cerne ui`) shows the same block.
 
-If the project already had docs, `cerne import --agent` maps them (see [the README](how-to/existing-project.md)). When you apply the plan with `--yes`, it ends by saying what came in:
+If the project already had docs, `cerne import --agent` maps them (see [Already have a project?](how-to/existing-project.md)). When you apply the plan with `--yes`, it ends by saying what came in:
 
 ```text
 What came in:
@@ -60,52 +62,15 @@ When the import brings delivered features and you gave no `--delivered-state`, t
 
 ## Connect your agent
 
-`init` connects Claude Code on its own. For the others, add the provider and then the skill:
-
-<!-- quickstart -->
-```bash
-cerne hook install --provider cursor,codex,gemini,copilot,droid
-cerne skill install
-```
-
-Pick only the providers you use. What each one receives:
-
-| Agent | What lands in your project |
-|---|---|
-| Claude Code | Both skills in `.claude/skills/`, the hooks and `CERNE_ACTOR=agent` in `.claude/settings.json` (always installed by `init`) |
-| Cursor | `.cursor/rules/cerne.mdc`, `.cursor/hooks.json`, `.cursor/sandbox.json` (cerne's folders), `.cursor/mcp.json` (the `cerne mcp` server), the guide in `.cursor/skills/`; see [Cursor](#cursor) below |
-| Codex CLI | Hooks, `.codex/config.toml` (with the sandbox profile), the guide in `.agents/skills/` and a pointer in `AGENTS.md`; see [Codex](#codex) below |
-| Gemini CLI | `.gemini/settings.json` and `.gemini/.env`, the guide in `.gemini/skills/` and a pointer in `GEMINI.md` |
-| GitHub Copilot | `.github/instructions/cerne.instructions.md`, `.github/hooks/cerne.json`, the guide in `.github/skills/` |
-| Any MCP client | `cerne mcp` over stdio: reads, and records notes, references and runbooks; `--read-only` to only read (see [the README](how-to/mcp.md)) |
-
-Some hooks are degraded on some agents. `cerne hook install --provider cursor` says which ones it skipped and why; the [provider parity matrix](provider-parity.md) lists all of them. cerne cannot check that an agent loads what it installed, so ask yours once: "What does cerne's authoring guide tell you to do when I ask for a feature?"
+See [Connect your agents](how-to/connect-agents.md).
 
 ### Codex
 
-Codex runs every command in a sandbox that writes only your project, `/tmp` and `$TMPDIR`. cerne keeps its cache and a local backend in your home, so out of the box every cerne command fails inside Codex. `cerne hook install --provider codex` fixes that in two steps:
-
-- It adds a `cerne` profile to the project's `.codex/config.toml` (`default_permissions = "cerne"`, extending `:workspace`) that lets Codex write cerne's cache folder and your local backend folder. Paths use `~/`, so the file works on every machine of your team, and your own lines in the file are kept. The project's `default_permissions = "cerne"` replaces your own default profile inside this project; it extends `:workspace`, and `-s`/`-P` on the command line still win. If the file already sets `default_permissions`, if it is not valid TOML, or if any folder is specific to this machine (`CERNE_CACHE_DIR`, `XDG_CACHE_HOME`, a local backend outside your home), the install writes nothing to the project file and prints one snippet with all the folders to paste into `~/.codex/config.toml`, plus the alternative `codex --add-dir <folder>`.
-- Codex reads `.codex/` only in a trusted project, and the install tells you so. Trust the project by adding this to `~/.codex/config.toml` (the install prints it with your path):
-
-```toml
-[projects."/path/to/your/project"]
-trust_level = "trusted"
-```
-
-Check it from inside a Codex session: `printenv CERNE_ACTOR` prints `agent`, and `cerne next` runs with no permission error.
-
-The sandbox also cuts the network, because `:workspace` has none. Inside Codex, `cerne pull` and `cerne push` with a remote backend (SSH or HTTPS) and the AI layer (`plan draft`, `result draft`, `ask`, `compile`, which call your subscription CLI and fail with `Not logged in`) fail, and cerne's error says the Codex sandbox may be cutting the network. To open it, run `cerne hook install --provider codex --network`: it adds `[permissions.cerne.network]` with `enabled = true` to the profile, also in a project that already has it. This opens the whole network to the agent in this project, because Codex has no domain list. That is why it is never the default, and `cerne init` never suggests it. To turn it off, set `enabled = false` (or delete the table) in `.codex/config.toml`.
+See [Codex](how-to/connect-agents.md#codex).
 
 ### Cursor
 
-Cursor runs an agent command that is not on your allowlist in a sandbox that writes only the workspace and `/tmp` and denies the network. A chained command (`cerne next && git status`) or a pipe falls into it, and cerne fails there, even to read, with `open ~/Library/Caches/cerne/<project>/repo.lock: operation not permitted`. `cerne hook install --provider cursor`, run in your own terminal (Cursor does not let its agent write `.cursor/*.json`), fixes the folders and connects the MCP server:
-
-- It adds cerne's cache folders (`~/Library/Caches/cerne/<project id>` and `~/.cache/cerne/<project id>`) and a local backend inside your home to `additionalReadwritePaths` in the project's `.cursor/sandbox.json`, and its output names each path it added. Paths use `~/`, so the file works on every machine of your team; your own keys and paths are kept, and Cursor joins the file with your `~/.cursor/sandbox.json`. If the file is not valid JSON, or a folder is specific to this machine (`CERNE_CACHE_DIR`, `XDG_CACHE_HOME`, a local backend outside your home), the install writes nothing to the project file and prints the block to merge into `~/.cursor/sandbox.json`.
-- Because the agent can edit `.cernerc`, only this command writes the file, never the automatic refresh at session start, and it checks what `.cernerc` asks for: the cache needs a `project_id` that is one folder name, and a local backend is opened only when it is a git repository that is neither your home nor holds it.
-- It declares the `cerne mcp` server in `.cursor/mcp.json`, the only project MCP file Cursor reads (it ignores the root `.mcp.json`), so the agent reads the board and records notes, references and runbooks through MCP calls instead of the shell. Your other servers are kept; a different `cerne` entry is left as it is.
-
-The sandbox also denies the network, so inside Cursor `cerne pull` and `cerne push` with a remote backend fail, and cerne's error says the Cursor sandbox may be cutting the network. Run `cerne hook install --provider cursor --network`: it adds only the backend's host (`github.com` for `git@github.com:you/docs.git`) to `networkPolicy.allow`, sets no `default`, and writes nothing (saying which entry) when an entry of your `networkPolicy.deny` could match the host: the host itself, `*`, a `*.` wildcard, an IP or a CIDR. With a local backend there is no host to allow, so nothing opens. The AI layer (`plan draft`, `ask`, `compile`) calls your provider's hosts, which you add to `networkPolicy.allow` yourself.
+See [Cursor](how-to/connect-agents.md#cursor).
 
 ## Ask for the first feature and approve it
 
