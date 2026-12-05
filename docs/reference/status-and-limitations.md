@@ -1,6 +1,6 @@
 # Status and limitations
 
-cerne is young and pre-1.0: commands and file formats can still change between releases. It has been built with itself since day one: the features counted above are this repository's own work, the earliest imported from its first case folders and the rest taken through the flow described here. Its code was written entirely by AI agents.
+cerne is young and pre-1.0: commands and file formats can still change between releases. It has been built with itself since day one: the features [counted](../explanation/how-it-works.md) are this repository's own work, the earliest imported from its first case folders and the rest taken through the flow described here. Its code was written entirely by AI agents.
 
 **Most exercised.** The lifecycle and its gates, `pull`/`push`/`sync`, lint, search, the dashboard and the Claude Code integration: this repository runs on them daily.
 

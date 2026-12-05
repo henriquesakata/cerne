@@ -1,5 +1,7 @@
 # How it works
 
+The three layers in the diagram, and what reaches an agent from each, are summarized in the [README](../../README.md#history-state-and-context-are-kept-apart).
+
 ```mermaid
 flowchart LR
     B[("Backend git repo<br>entities + markdown + event log<br><b>source of truth</b>")]
