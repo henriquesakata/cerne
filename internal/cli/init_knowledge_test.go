@@ -27,9 +27,10 @@ func TestInitKnowledgeClosing(t *testing.T) {
 	}
 	for _, want := range []string{
 		"1. Open the dashboard: cerne ui  (http://localhost:7717)",
-		`2. Ask your agent: "` + guide.FirstNoteAsk + `"`,
-		`3. Register an external source: cerne reference new "<title>" --url <url>`,
-		`4. ` + guide.KnowledgeAskLine,
+		`2. Ask your agent: "` + guide.InterviewAsk + `"`, // F-0580
+		`3. Ask your agent: "` + guide.FirstNoteAsk + `"`,
+		`4. Register an external source: cerne reference new "<title>" --url <url>`,
+		`5. ` + guide.KnowledgeAskLine,
 		"First week: " + guide.FirstWeekURL,
 	} {
 		if !strings.Contains(out, want) {
@@ -57,7 +58,8 @@ func TestInitWithoutKnowledgeClosesAsToday(t *testing.T) {
 	if strings.Contains(string(rc), "knowledge") {
 		t.Errorf(".cernerc carries the mark without the flag:\n%s", rc)
 	}
-	if !strings.Contains(out, "3. Approve the spec on the dashboard.") || strings.Contains(out, "cerne reference new") {
+	// Step 4 since F-0580: the interview comes before the feature request.
+	if !strings.Contains(out, "4. Approve the spec on the dashboard.") || strings.Contains(out, "cerne reference new") {
 		t.Errorf("feature closing changed:\n%s", out)
 	}
 }

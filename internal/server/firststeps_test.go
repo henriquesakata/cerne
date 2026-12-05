@@ -38,11 +38,12 @@ func TestState_FirstSteps(t *testing.T) {
 
 	got := get()
 	s := got.FirstSteps
-	if len(s) != 3 || s[0].Key != "ask" || s[1].Key != "approve" || s[2].Key != "accept" || s[0].Done {
+	// F-0580 crit. 7: the interview comes first.
+	if len(s) != 4 || s[0].Key != "interview" || s[1].Key != "ask" || s[2].Key != "approve" || s[3].Key != "accept" || s[0].Done || s[1].Done {
 		t.Fatalf("fresh project: %+v", s)
 	}
 	emit("e1", "feature.created")
-	if s = get().FirstSteps; !s[0].Done || s[1].Done {
+	if s = get().FirstSteps; !s[1].Done || s[2].Done {
 		t.Fatalf("after created: %+v", s)
 	}
 	emit("e2", "feature.accepted")
@@ -69,7 +70,7 @@ func TestState_KnowledgeFirstSteps(t *testing.T) {
 		}
 		return got
 	}
-	if got := get(); got.Knowledge || len(got.FirstSteps) != 3 {
+	if got := get(); got.Knowledge || len(got.FirstSteps) != 4 {
 		t.Fatalf("code project: %+v", got)
 	}
 	if err := project.SaveConfig(projDir, project.Config{ProjectID: "p", Backend: "b"}); err != nil {
@@ -79,14 +80,14 @@ func TestState_KnowledgeFirstSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := get()
-	if !got.Knowledge || len(got.FirstSteps) != 2 || got.FirstSteps[0].Key != "note" || got.FirstSteps[1].Key != "reference" || got.FirstSteps[0].Done {
+	if !got.Knowledge || len(got.FirstSteps) != 3 || got.FirstSteps[0].Key != "interview" || got.FirstSteps[1].Key != "note" || got.FirstSteps[2].Key != "reference" || got.FirstSteps[0].Done {
 		t.Fatalf("fresh knowledge project: %+v", got)
 	}
 	ev := domain.Event{ID: "e1", At: time.Now().UTC(), EntityID: "N-0001", Type: "note.created", Actor: "agent"}
 	if err := store.AppendEvent(repoDir, ev); err != nil {
 		t.Fatal(err)
 	}
-	if got = get(); !got.FirstSteps[0].Done || got.FirstSteps[1].Done {
+	if got = get(); !got.FirstSteps[0].Done || !got.FirstSteps[1].Done || got.FirstSteps[2].Done {
 		t.Fatalf("after a note: %+v", got)
 	}
 }

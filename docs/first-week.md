@@ -4,7 +4,7 @@
 
 You installed cerne and ran `cerne init` (or imported existing docs). This page is what to do next, in the order you will need it. Commands you type yourself are shown as code; the rest is what your agent runs for you.
 
-The shortest path: ask your agent for a small feature, approve its spec, accept the delivery. `cerne next` and the dashboard tick those three steps for you until the first accept.
+The shortest path: let your agent interview you about the project, ask it for a small feature, approve its spec, accept the delivery. `cerne next` and the dashboard tick those steps for you until the first accept.
 
 What your agent reads: it starts a session with `cerne next`, and a task with that task's package, `cerne context <id>`. `.docs/CONTEXT.md` stays as the map of what is live, for when it needs the whole picture.
 
@@ -17,18 +17,21 @@ Inside your project's repository (skip this if you already ran it):
 cerne init --name my-project
 ```
 
-`init` ends with the steps to take now: the dashboard, the request to your agent and the approval. `cerne next` then adds the accept step:
+`init` ends with the steps to take now: the dashboard, the interview, the request to your agent and the approval. `cerne next` then adds the accept step:
 
 ```text
 Gauntlet is off (light mode). Turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project
 Next steps:
   1. Open the dashboard: cerne ui  (http://localhost:7717)
-  2. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
-  3. Approve the spec on the dashboard.
+  2. Ask your agent: "Use cerne to interview me about this project: ask what agents must know and record each answer as a note, decision or reference (cerne guide "interview")."
+  3. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
+  4. Approve the spec on the dashboard.
 Agents connected: claude. To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
 Commit .cernerc, docs.lock, .gitattributes and .gitignore to your project repository.
 First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 ```
+
+The interview is how the project's knowledge gets in on day one: your agent asks you a few questions at a time (what the project is, the decisions in force and why, the traps, the sources everyone reads, the conventions), shows you a table of what it will record and, on your yes, records each answer as a note, a decision or a reference. Stop it whenever you like. `init` asks for it only when it creates the backend; joining an existing one skips it.
 
 When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot), a step 2 asks you to connect it before the first request; see [Connect your agents](how-to/connect-agents.md).
 
@@ -38,12 +41,13 @@ Commit the four files it names. `init` also wrote `.claude/` for Claude Code: co
 
 ```text
 FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md):
+  [ ] Ask your agent: "Use cerne to interview me about this project: ask what agents must know and record each answer as a note, decision or reference (cerne guide "interview")."
   [ ] Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
   [ ] Approve the spec: cerne ui → Kanban, or cerne feature approve <id>
   [ ] Accept the delivery: cerne feature accept <id>
 ```
 
-Each step is ticked from the project's event log. Nothing is stored, and the block disappears after the first accept. The dashboard (`cerne ui`) shows the same block.
+Each step is ticked from the project's event log (the interview by the first note, decision or reference recorded). Nothing is stored, and the block disappears after the first accept. The dashboard (`cerne ui`) shows the same block.
 
 If the project already had docs, see [Already have a project?](how-to/existing-project.md).
 

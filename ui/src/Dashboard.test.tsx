@@ -97,6 +97,31 @@ describe('FirstStepsBlock', () => {
   })
 })
 
+// F-0580 crit. 7: the interview opens the list, with its own text in both
+// UI languages, ticked by the same rule as cerne next.
+describe('FirstStepsBlock interview step', () => {
+  afterEach(() => localStorage.removeItem('cerne-lang'))
+  it.each([
+    ['en', 'Ask your agent to interview you about the project and record what agents must know.', 'to do'],
+    ['pt-BR', 'Peça ao seu agente que entreviste você sobre o projeto e registre o que os agentes precisam saber.', 'pendente'],
+  ])('shows the interview first in %s', (lang, text, todo) => {
+    localStorage.setItem('cerne-lang', lang)
+    render(
+      <I18nProvider>
+        <FirstStepsBlock
+          steps={[
+            { key: 'interview', done: false },
+            { key: 'ask', done: false },
+          ]}
+        />
+      </I18nProvider>,
+    )
+    const items = screen.getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent(text)
+    expect(items[0]).toHaveTextContent(todo)
+  })
+})
+
 // Knowledge project (F-0529, critério 3): note and reference steps and the fixed
 // ask line, in both UI languages, never the feature texts.
 // E-0007 crit. 1
