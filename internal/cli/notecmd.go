@@ -37,7 +37,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newNoteKeepCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
-	cmd.AddCommand(newNoteMergeCmd(&dir))
+	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	return cmd
 }
@@ -871,7 +871,7 @@ func newNoteMergeCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the new note's body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&gist, "gist", "", "the new note's one line (at most 160 runes); empty = none")
 	cmd.Flags().BoolVar(&force, "force", false, "register even when a similar live note exists")
-	return verbs.MarkLifecycle(cmd)
+	return cmd
 }
 
 func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, file, gist string, force bool) error {
