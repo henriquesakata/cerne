@@ -54,6 +54,13 @@ type ideaShow struct {
 	InformedBy []store.Reference `json:"-"`
 }
 
+// noteShow is how show presents a note that replaced others (F-0574): the
+// stored entity plus the notes whose successor it is.
+type noteShow struct {
+	store.Note
+	Supersedes []string `json:"supersedes,omitempty"`
+}
+
 // researchShow is how show presents a research (F-0548): the stored entity
 // plus what is computed from the rest of the backend — its sources (the
 // references that inform it) and the later research that follows it.
@@ -535,7 +542,19 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if err != nil {
 			return showResult{}, fmt.Errorf("note %s: %w", id, err)
 		}
-		return showResult{kind, n, singleContent(repoDir, "notes", id), nil, nil, nil}, nil
+		var entity any = n
+		if all, err := store.LoadAllNotes(repoDir); err == nil {
+			var from []string
+			for _, o := range all {
+				if o.SupersededBy == id {
+					from = append(from, o.ID)
+				}
+			}
+			if len(from) > 0 {
+				entity = noteShow{Note: n, Supersedes: from}
+			}
+		}
+		return showResult{kind, entity, singleContent(repoDir, "notes", id), nil, nil, nil}, nil
 	case "runbook":
 		rb, err := store.LoadRunbook(repoDir, id)
 		if err != nil {
@@ -844,6 +863,11 @@ func (r showResult) renderText(w io.Writer) {
 	case ideaShow:
 		r.entity = e.Idea
 		r.renderText(w)
+		return
+	case noteShow:
+		r.entity = e.Note
+		r.renderText(w)
+		fmt.Fprintf(w, "supersedes: %s\n", strings.Join(e.Supersedes, ", "))
 		return
 	case store.Idea:
 		fmt.Fprintf(w, "%s  %s  [%s]\n", e.ID, r.kind, e.State)

@@ -99,7 +99,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		return store.Note{}, err
 	}
 	// Duplicate guard (F-0324): before the id mint and any write.
-	forced, err := guardNote(repoDir, title, "", tagSet{normFacets, normComponents, cleaned}, in.force)
+	forced, err := guardNote(repoDir, title, nil, tagSet{normFacets, normComponents, cleaned}, in.force)
 	if err != nil {
 		return store.Note{}, err
 	}
@@ -165,18 +165,18 @@ func resolveForbid(repoDir, selfID, term string, components, forbid []string) ([
 	if err != nil {
 		return nil, err
 	}
-	return norm, checkGlossaryCollision(repoDir, selfID, term, norm)
+	return norm, checkGlossaryCollision(repoDir, []string{selfID}, term, norm)
 }
 
 // checkGlossaryCollision refuses the term and words against the other active
 // glossary notes (F-0550).
-func checkGlossaryCollision(repoDir, selfID, term string, words []string) error {
+func checkGlossaryCollision(repoDir string, self []string, term string, words []string) error {
 	all, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return err
 	}
 	for _, o := range all {
-		if o.ID == selfID || o.State != domain.NoteActive || !slices.Contains(o.Components, domain.GlossaryComponent) {
+		if slices.Contains(self, o.ID) || o.State != domain.NoteActive || !slices.Contains(o.Components, domain.GlossaryComponent) {
 			continue
 		}
 		for _, w := range words {
@@ -257,40 +257,73 @@ func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error
 // none). The duplicate guard skips id, so the correction may keep the title,
 // and still refuses any other live similar note.
 func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason string) (NoteOutcome, store.Note, error) {
+	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false)
+	if err != nil {
+		return NoteOutcome{}, store.Note{}, err
+	}
+	return outs[0], succ, nil
+}
+
+// supersedeNotes is the one commit behind SupersedeNoteWithContent and
+// MergeNotes (F-0574): the successor of every note in ids, carrying the union
+// of their tags, triggers and forbidden words. With merge, a note that is not
+// active is refused by name, and the live references and active decisions
+// informing one of the notes inform the successor too.
+func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool) ([]NoteOutcome, store.Note, error) {
 	if strings.TrimSpace(reason) == "" {
-		return NoteOutcome{}, store.Note{}, fmt.Errorf("--reason is required")
+		return nil, store.Note{}, fmt.Errorf("--reason is required")
 	}
 	if strings.TrimSpace(body) == "" {
-		return NoteOutcome{}, store.Note{}, fmt.Errorf("the successor's body cannot be empty")
+		return nil, store.Note{}, fmt.Errorf("the successor's body cannot be empty")
 	}
 	if gist != "" {
 		var err error
 		if gist, err = domain.NormalizeGist(gist); err != nil {
-			return NoteOutcome{}, store.Note{}, err
+			return nil, store.Note{}, err
 		}
 	}
-	var out NoteOutcome
+	var outs []NoteOutcome
 	var succ store.Note
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		old, err := store.LoadNote(repoDir, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Errorf("note %s not found in backend", id)
+		outs = nil // the closure reruns after a lost id race
+		var olds []store.Note
+		var facets, comps, informs, when, forbidAll []string
+		union := func(dst *[]string, src []string) {
+			for _, s := range src {
+				if !slices.Contains(*dst, s) {
+					*dst = append(*dst, s)
+				}
+			}
 		}
-		if err != nil {
-			return "", err
-		}
-		newState, err := domain.TransitionNote(old.State, domain.ActionSupersede)
-		if err != nil {
-			return "", err
+		for _, id := range ids {
+			old, err := store.LoadNote(repoDir, id)
+			if errors.Is(err, store.ErrNotFound) {
+				return "", fmt.Errorf("note %s not found in backend", id)
+			}
+			if err != nil {
+				return "", err
+			}
+			if _, err := domain.TransitionNote(old.State, domain.ActionSupersede); err != nil {
+				if merge {
+					return "", fmt.Errorf("note %s is not active (it is %s): %w", id, old.State, err)
+				}
+				return "", err
+			}
+			olds = append(olds, old)
+			union(&facets, old.Facets)
+			union(&comps, old.Components)
+			union(&informs, old.Informs)
+			union(&when, old.When)
+			union(&forbidAll, old.Forbid)
 		}
 		t := strings.TrimSpace(title)
 		if t == "" {
 			t = strings.TrimSpace(doccheck.BodyTitle([]byte(body)))
 		}
 		if t == "" {
-			t = old.Title
+			t = olds[0].Title
 		}
-		if _, err := guardNote(repoDir, t, id, tagSet{old.Facets, old.Components, old.Informs}, false); err != nil {
+		if _, err := guardNote(repoDir, t, ids, tagSet{facets, comps, informs}, force); err != nil {
 			return "", err
 		}
 		newID, err := store.NextID(repoDir, "N")
@@ -299,18 +332,18 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 		}
 		now := time.Now().UTC()
 		var forbid []string // F-0550: the words carry over, minus the one that is now the term
-		for _, w := range old.Forbid {
+		for _, w := range forbidAll {
 			if !strings.EqualFold(w, t) {
 				forbid = append(forbid, w)
 			}
 		}
-		if slices.Contains(old.Components, domain.GlossaryComponent) { // the successor is a term like a new one
-			if err := checkGlossaryCollision(repoDir, old.ID, t, forbid); err != nil {
+		if slices.Contains(comps, domain.GlossaryComponent) { // the successor is a term like a new one
+			if err := checkGlossaryCollision(repoDir, ids, t, forbid); err != nil {
 				return "", err
 			}
 		}
-		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: old.Informs, Facets: old.Facets,
-			Components: old.Components, When: old.When, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
+		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: informs, Facets: facets,
+			Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
 		if err := store.SaveNote(repoDir, succ); err != nil {
 			return "", err
 		}
@@ -320,21 +353,28 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 		if err := store.AppendEvent(repoDir, domain.NewEvent(newID, "note.created", map[string]string{"title": t}, EventActor())); err != nil {
 			return "", err
 		}
-		oldState := old.State
-		old.State, old.SupersededBy, old.Reason, old.UpdatedAt = newState, newID, reason, now
-		if err := store.SaveNote(repoDir, old); err != nil {
-			return "", err
+		for _, old := range olds {
+			oldState := old.State
+			old.State, old.SupersededBy, old.Reason, old.UpdatedAt = domain.NoteSuperseded, newID, reason, now
+			if err := store.SaveNote(repoDir, old); err != nil {
+				return "", err
+			}
+			if err := store.AppendEvent(repoDir, domain.NewEvent(old.ID, "note.superseded", map[string]string{"by": newID, "reason": reason}, EventActor())); err != nil {
+				return "", err
+			}
+			if merge {
+				if err := carryReferenceLinks(repoDir, old.ID, newID); err != nil {
+					return "", err
+				}
+			}
+			outs = append(outs, NoteOutcome{ID: old.ID, From: oldState, To: domain.NoteSuperseded})
 		}
-		if err := store.AppendEvent(repoDir, domain.NewEvent(id, "note.superseded", map[string]string{"by": newID, "reason": reason}, EventActor())); err != nil {
-			return "", err
-		}
-		out = NoteOutcome{ID: id, From: oldState, To: newState}
-		return fmt.Sprintf("cerne: supersede %s by %s (%s)", id, newID, t), nil
+		return fmt.Sprintf("cerne: supersede %s by %s (%s)", strings.Join(ids, ", "), newID, t), nil
 	})
 	if err != nil {
-		return NoteOutcome{}, store.Note{}, err
+		return nil, store.Note{}, err
 	}
-	return out, succ, nil
+	return outs, succ, nil
 }
 
 // KeepNote marks note id as durable in the backend clone at repoDir: the note
@@ -415,7 +455,7 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 				return "", fmt.Errorf("%w: %s has forbidden words — empty the list first (cerne note forbid %s --clear)", domain.ErrForbidNotGlossary, id, id)
 			}
 			if slices.Contains(n.Components, domain.GlossaryComponent) && n.State == domain.NoteActive {
-				if err := checkGlossaryCollision(repoDir, id, n.Title, n.Forbid); err != nil {
+				if err := checkGlossaryCollision(repoDir, []string{id}, n.Title, n.Forbid); err != nil {
 					return "", err
 				}
 			}
