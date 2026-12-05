@@ -36,7 +36,7 @@ vi.mock('./api', async (importOriginal) => ({
       { file: 'gitea.md', type: 'project', title: 'Token do Gitea', body: 'Escopo repository.', verdict: 'propose' },
       { file: 'me.md', type: 'user', title: 'Quem sou', body: 'Gosto de respostas curtas.', verdict: 'local', reason: 'type user is personal' },
       { file: 'home.md', type: 'project', title: 'Caminho', body: 'veja /Users/zed/x', verdict: 'machine', machine_line: 'veja /Users/zed/x' },
-      { file: 'dup.md', type: 'project', title: 'Ordem de deploy', body: 'migre antes', verdict: 'similar', reason: "looks like N-0001 (Run schema migrations)", similar: [{ ID: 'N-0001', State: 'active', Title: 'Run schema migrations' }] },
+      { file: 'dup.md', type: 'project', title: 'Ordem de deploy', body: 'migre antes', verdict: 'similar', reason: "looks like N-0001 (Run schema migrations)", similar: [{ ID: 'N-0001', State: 'active', Title: 'Run schema migrations', Gist: 'migrate before restart' }] },
       { file: 'key.md', type: 'project', title: 'Chave', body: 'password: ****', verdict: 'secret', reason: 'may contain a secret', secret_line: 'password: ****' },
     ],
   })),
@@ -220,6 +220,7 @@ describe('Notes — colher da memória local (F-0576)', () => {
     expect(screen.getByText(/veja \/Users\/zed\/x/, { selector: '.harvest-reason' })).toBeInTheDocument()
     expect(screen.getByText('Pasta lida: /mem')).toBeInTheDocument()
     expect(screen.getByText('Parecido com uma nota ativa')).toBeInTheDocument()
+    expect(screen.getByText(/N-0001: Run schema migrations - migrate before restart/)).toBeInTheDocument()
     expect(screen.getByText('Pode conter segredo')).toBeInTheDocument()
     expect(screen.getByText('password: ****', { selector: '.harvest-reason' })).toBeInTheDocument()
   })

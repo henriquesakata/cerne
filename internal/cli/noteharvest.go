@@ -89,7 +89,10 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 					fmt.Fprintf(w, "    %s\n", l)
 				}
 				for _, s := range it.Similar {
-					fmt.Fprintf(w, "    similar to %s: %s (complement it with 'cerne note errata', or do not bring it)\n", s.ID, s.Title)
+					fmt.Fprintf(w, "    similar to %s: %s%s\n", s.ID, s.Title, dashGist(s.Gist))
+				}
+				if len(it.Similar) > 0 {
+					fmt.Fprintf(w, "    compare, then choose - same fact: cerne note errata %s; not worth bringing: --leave <file>; a different fact: --take <file> --force (plus --title when its title hits the note new guard)\n", it.Similar[0].ID)
 				}
 			}
 			if len(items) > 0 {
@@ -151,6 +154,13 @@ func bodyPreview(body string, n int) []string {
 		out = append(out, l)
 	}
 	return out
+}
+
+func dashGist(g string) string {
+	if g == "" {
+		return ""
+	}
+	return " - " + g
 }
 
 func orDash(s string) string {

@@ -438,7 +438,7 @@ function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void })
       )}
       {warning && <p role="status" className="muted">{warning}</p>}
       {item.similar?.map((s) => (
-        <p key={s.ID} className="muted">{t.notes.harvestSimilar(s.ID, s.Title)}</p>
+        <p key={s.ID} className="muted">{t.notes.harvestSimilar(s.ID, s.Title, s.Gist ?? '')}</p>
       ))}
       <pre className="harvest-body">{item.body}</pre>
       {proposed && (

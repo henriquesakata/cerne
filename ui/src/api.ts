@@ -1153,7 +1153,7 @@ export interface HarvestItem {
   reason?: string
   machine_line?: string
   secret_line?: string
-  similar?: { ID: string; State: string; Title: string }[]
+  similar?: { ID: string; State: string; Title: string; Gist?: string }[]
   state?: 'harvested' | 'left' | 'changed'
   note?: string
 }

@@ -1235,7 +1235,7 @@ const ptBR = {
     harvestHarvested: (id: string) => `Colhido (${id})`,
     harvestLeft: 'Deixado local',
     harvestChanged: (id: string) => `Mudou depois da colheita (${id})`,
-    harvestSimilar: (id: string, title: string) => `Parece a nota ${id}: ${title}. Complemente-a com uma errata, ou não traga o item.`,
+    harvestSimilar: (id: string, title: string, gist: string) => `Mesmo assunto da nota ${id}: ${title}${gist ? ` - ${gist}` : ''}. Mesmo fato: complemente com uma errata; não vale trazer: deixe local; outro fato: registre mesmo assim.`,
   },
   conventions: {
     loadError: (e: string) => `Erro ao carregar convenções: ${e}`,
@@ -3171,7 +3171,7 @@ const en: Messages = {
     harvestHarvested: (id: string) => `Harvested (${id})`,
     harvestLeft: 'Left local',
     harvestChanged: (id: string) => `Changed after harvest (${id})`,
-    harvestSimilar: (id: string, title: string) => `Looks like note ${id}: ${title}. Complement it with an erratum, or do not bring the item.`,
+    harvestSimilar: (id: string, title: string, gist: string) => `Same subject as note ${id}: ${title}${gist ? ` - ${gist}` : ''}. Same fact: complement it with an erratum; not worth bringing: leave it local; a different fact: register it anyway.`,
   },
   conventions: {
     loadError: (e: string) => `Failed to load conventions: ${e}`,
