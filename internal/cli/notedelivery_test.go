@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
@@ -73,5 +75,32 @@ func TestNoteDeliveryContext(t *testing.T) {
 	printTaskIndex(io.Discard, repoDir, "F-0001", "") // what feature start, work start and handoff take print
 	if n := deliveries(t, repoDir, "N-0001"); n != 2 {
 		t.Fatalf("after the binding index: %d, want 2", n)
+	}
+}
+
+// BenchmarkNoteDelivery measures the edit hook delivering one note with the
+// log writing and with the log blocked (a directory sits where the file goes),
+// each iteration under a fresh session so the note is delivered every time.
+// F-0572 crit. 3: the difference of the medians must stay within 5 ms.
+func BenchmarkNoteDelivery(b *testing.B) {
+	for _, mode := range []string{"without", "with"} {
+		b.Run(mode, func(b *testing.B) {
+			projDir, _, repoDir := setupProject(b)
+			seedEditNotes(b, repoDir, map[string][2]string{"N-0001": {"t", "run infra/release.sh"}})
+			if mode == "without" {
+				if err := os.Mkdir(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"), 0o755); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				in := editJSON(b, fmt.Sprintf("sess-%d", i), projDir, "infra/release.sh")
+				b.StartTimer()
+				if out, err := execCerneStdin(b, in, "hook", "work-gate"); err != nil || !strings.Contains(out, "N-0001") {
+					b.Fatalf("%v %q", err, out)
+				}
+			}
+		})
 	}
 }

@@ -17,7 +17,7 @@ import (
 )
 
 // execCerne executes the root command with args, returning combined output.
-func execCerne(t *testing.T, args ...string) (string, error) {
+func execCerne(t testing.TB, args ...string) (string, error) {
 	t.Helper()
 	root := Root()
 	out := &bytes.Buffer{}
@@ -30,7 +30,7 @@ func execCerne(t *testing.T, args ...string) (string, error) {
 
 // setupProject inits a cerne project against a fresh local bare origin and
 // returns the project dir, the origin path and the cached backend clone dir.
-func setupProject(t *testing.T, modules ...string) (projDir, origin, repoDir string) {
+func setupProject(t testing.TB, modules ...string) (projDir, origin, repoDir string) {
 	t.Helper()
 	// pt-BR: the suite predates docs.language (F-0359) and asserts the
 	// Portuguese scaffold; English has its own tests.
@@ -38,7 +38,7 @@ func setupProject(t *testing.T, modules ...string) (projDir, origin, repoDir str
 }
 
 // setupProjectIn is setupProject for a backend documented in lang (F-0418).
-func setupProjectIn(t *testing.T, lang string, modules ...string) (projDir, origin, repoDir string) {
+func setupProjectIn(t testing.TB, lang string, modules ...string) (projDir, origin, repoDir string) {
 	t.Helper()
 	cacheRoot := t.TempDir()
 	t.Setenv("CERNE_CACHE_DIR", cacheRoot)

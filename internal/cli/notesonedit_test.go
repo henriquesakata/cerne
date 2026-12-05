@@ -15,7 +15,7 @@ import (
 
 // seedEditNote writes an active note citing body and (re)builds the project's
 // local index, the way a pull would.
-func seedEditNotes(t *testing.T, repoDir string, notes map[string][2]string) {
+func seedEditNotes(t testing.TB, repoDir string, notes map[string][2]string) {
 	t.Helper()
 	now := time.Now().UTC()
 	dir := filepath.Join(repoDir, "content", "notes")
@@ -37,7 +37,7 @@ func seedEditNotes(t *testing.T, repoDir string, notes map[string][2]string) {
 
 // noSSH puts an ssh on PATH that fails the test's expectation if the hook
 // ever reaches for the network.
-func noSSH(t *testing.T) {
+func noSSH(t testing.TB) {
 	t.Helper()
 	bin := t.TempDir()
 	marker := filepath.Join(bin, "called")
@@ -52,7 +52,7 @@ func noSSH(t *testing.T) {
 	})
 }
 
-func editJSON(t *testing.T, sess, projDir, rel string) string {
+func editJSON(t testing.TB, sess, projDir, rel string) string {
 	return hookJSON(t, sess, projDir, "Edit", map[string]any{"file_path": filepath.Join(projDir, rel)}, nil)
 }
 
