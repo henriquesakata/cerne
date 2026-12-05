@@ -107,6 +107,16 @@ func dataRoutes() []dataRoute {
 		{"PUT", "/runbooks/{id}/content", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleEntityContentPut(w, r, repoDir, projDir, "runbook", r.PathValue("id"))
 		}},
+		// The harvest of the agent's local memory (F-0576): local ui only.
+		{"GET", "/notes/harvest", false, func(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
+			handleHarvestList(w, repoDir, projDir)
+		}},
+		{"POST", "/notes/harvest", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleHarvestTake(w, r, repoDir, projDir)
+		}},
+		{"POST", "/notes/harvest/leave", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleHarvestLeave(w, r, repoDir, projDir)
+		}},
 		{"PUT", "/notes/{id}/forbid", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleNoteForbid(w, r, repoDir, projDir, r.PathValue("id"))
 		}},
