@@ -41,7 +41,7 @@ func mustNote(t *testing.T, repoDir, projDir, title string) store.Note {
 func TestMergeNotes(t *testing.T) {
 	repoDir, projDir, origin, a, b, c := mergeFixture(t)
 	before := commitCount(t, origin)
-	outs, succ, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID, c.ID}, "Gate remoto", "# Ignorado\n\nCorpo fundido.\n", "", "mesmo assunto")
+	outs, succ, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID, c.ID}, "Gate remoto", "# Ignorado\n\nCorpo fundido.\n", "", "mesmo assunto", false)
 	if err != nil {
 		t.Fatalf("MergeNotes: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestMergeNotes(t *testing.T) {
 		t.Fatalf("commits = %d, want %d", got, before+1)
 	}
 	// the title falls back to the body's heading
-	_, s2, err := MergeNotes(repoDir, projDir, []string{succ.ID, mustNote(t, repoDir, projDir, "Outra nota solta sobre mapas").ID}, "", "# Cabeçalho do corpo\n\nx\n", "", "r")
+	_, s2, err := MergeNotes(repoDir, projDir, []string{succ.ID, mustNote(t, repoDir, projDir, "Outra nota solta sobre mapas").ID}, "", "# Cabeçalho do corpo\n\nx\n", "", "r", false)
 	if err != nil || s2.Title != "Cabeçalho do corpo" {
 		t.Fatalf("heading title: %+v %v", s2, err)
 	}
@@ -72,7 +72,7 @@ func TestMergeNotesGlossaryForbid(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	a := glossaryNote(t, repoDir, projDir, "Cobrança", "boleto")
 	b := glossaryNote(t, repoDir, projDir, "Pagamento devido", "fatura", "boleto")
-	_, succ, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID}, "Cobrança devida", "corpo\n", "", "mesmo termo")
+	_, succ, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID}, "Cobrança devida", "corpo\n", "", "mesmo termo", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestMergeNotesCarriesSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, succ, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID, c.ID}, "Gate remoto", "corpo\n", "", "r")
+	_, succ, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID, c.ID}, "Gate remoto", "corpo\n", "", "r", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,13 +125,13 @@ func TestMergeNotesRefusals(t *testing.T) {
 	}
 	before := commitCount(t, origin)
 	for name, tc := range cases {
-		_, _, err := MergeNotes(repoDir, projDir, tc.ids, "T novo", tc.body, "", tc.reason)
+		_, _, err := MergeNotes(repoDir, projDir, tc.ids, "T novo", tc.body, "", tc.reason, false)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
 		}
 	}
 	// the duplicate guard refuses a live similar note outside the merge
-	_, _, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID}, "Fila de entrega da interface", "c", "", "r")
+	_, _, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID}, "Fila de entrega da interface", "c", "", "r", false)
 	if !errors.Is(err, ErrSimilarExists) {
 		t.Errorf("dup guard: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestMergeNotesRefusals(t *testing.T) {
 // F-0574 crit. 5: the old notes stay out of the duplicate comparison.
 func TestMergeNotesKeepsOldTitle(t *testing.T) {
 	repoDir, projDir, _, a, b, _ := mergeFixture(t)
-	if _, _, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID}, a.Title, "c", "", "r"); err != nil {
+	if _, _, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID}, a.Title, "c", "", "r", false); err != nil {
 		t.Fatalf("title of an old note refused: %v", err)
 	}
 }

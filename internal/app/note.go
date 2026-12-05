@@ -257,7 +257,7 @@ func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error
 // none). The duplicate guard skips id, so the correction may keep the title,
 // and still refuses any other live similar note.
 func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason string) (NoteOutcome, store.Note, error) {
-	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false)
+	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false)
 	if err != nil {
 		return NoteOutcome{}, store.Note{}, err
 	}
@@ -269,7 +269,7 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 // of their tags, triggers and forbidden words. With merge, a note that is not
 // active is refused by name, and the live references and active decisions
 // informing one of the notes inform the successor too.
-func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge bool) ([]NoteOutcome, store.Note, error) {
+func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool) ([]NoteOutcome, store.Note, error) {
 	if strings.TrimSpace(reason) == "" {
 		return nil, store.Note{}, fmt.Errorf("--reason is required")
 	}
@@ -322,7 +322,7 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 		if t == "" {
 			t = olds[0].Title
 		}
-		if _, err := guardNote(repoDir, t, ids, tagSet{facets, comps, informs}, false); err != nil {
+		if _, err := guardNote(repoDir, t, ids, tagSet{facets, comps, informs}, force); err != nil {
 			return "", err
 		}
 		newID, err := store.NextID(repoDir, "N")
