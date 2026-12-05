@@ -85,3 +85,38 @@ func TestCatchUpIndexNoopCases(t *testing.T) {
 		t.Fatalf("index at HEAD was rewritten: synced_at %v -> %v", before, after)
 	}
 }
+
+// F-0575 crit. 3 (critic C1): the catch-up runs under the backend lock. A
+// SafePull resetting the clone moves HEAD before the files; indexing in that
+// window would stamp the new head on the old content and miss the fetched
+// entity for good.
+func TestCatchUpIndexWaitsForBackendLock(t *testing.T) {
+	origin, repoDir, projDir, _ := remintFixture(t)
+	if err := MutateAndSnapshot(repoDir, projDir, saveNote(repoDir, "N-0001", "primeira")); err != nil {
+		t.Fatal(err)
+	}
+	teammatePush(t, origin, "N-0002", "nota do colega")
+	if err := gitback.SafePullNow(repoDir); err != nil {
+		t.Fatal(err)
+	}
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		_ = gitback.WithLock(gitback.LockPath(repoDir), func() error { close(held); <-release; return nil })
+	}()
+	<-held
+	go func() { CatchUpIndex(repoDir); close(done) }()
+	select {
+	case <-done:
+		t.Fatal("CatchUpIndex ran while another process held the clone")
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("CatchUpIndex never ran after the lock was released")
+	}
+	if !indexHas(t, repoDir, "N-0002") {
+		t.Fatal("N-0002 not indexed after the lock was released")
+	}
+}

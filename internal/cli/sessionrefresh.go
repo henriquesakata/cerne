@@ -52,11 +52,15 @@ func sessionRefreshCmd(exe, projDir string, log *os.File) *exec.Cmd {
 	return c
 }
 
+// sessionRefreshExe is the binary the refresh re-runs: this one. A var so a
+// test can point the real spawn at a slow child.
+var sessionRefreshExe = os.Executable
+
 // startSessionRefresh spawns the refresh and returns as soon as it started: it
 // is never Wait()ed, so it outlives the hook, reparented to init, as the
 // background compile does (compilebg.go). A var so tests record the spawn.
 var startSessionRefresh = func(projDir, repoDir string) error {
-	exe, err := os.Executable()
+	exe, err := sessionRefreshExe()
 	if err != nil {
 		return err
 	}

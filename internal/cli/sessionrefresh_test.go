@@ -5,9 +5,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
 )
@@ -45,7 +47,9 @@ func TestSessionRefreshFiresOnSessionStart(t *testing.T) {
 		t.Fatalf("refresh of %+v, want project %s and clone %s", got, projDir, repoDir)
 	}
 
-	if out, err := execCerneStdin(t, sessionStartJSON(t, "sess-a", projDir), "hook", "channel", "--point", "subagent"); err != nil {
+	// A session that never consumed a session start: the point is the gate,
+	// not "first call of this session" (critic C3).
+	if out, err := execCerneStdin(t, sessionStartJSON(t, "sess-sub", projDir), "hook", "channel", "--point", "subagent"); err != nil {
 		t.Fatalf("subagent: %v\n%s", err, out)
 	}
 	if len(*calls) != 1 {
@@ -155,5 +159,38 @@ func TestSessionRefreshTwoMachines(t *testing.T) {
 	}
 	if after := checkoutFiles(t, projDir); !maps.Equal(after, before) {
 		t.Fatalf("the refresh wrote to the project checkout:\nbefore %d files, after %d", len(before), len(after))
+	}
+}
+
+// F-0575 crit. 1 and 2 (critic C2): the real spawn returns while the child is
+// still running — a Run() or a Wait() would hold the session start for the
+// whole fetch. The child here sleeps 5 s; the hook must be back long before.
+func TestSessionRefreshDoesNotWaitForChild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the slow child is a shell script")
+	}
+	projDir, _, repoDir := setupProject(t)
+	t.Setenv("CLAUDE_ENV_FILE", "")
+	marker := filepath.Join(t.TempDir(), "child-done")
+	slow := filepath.Join(t.TempDir(), "slow-cerne")
+	if err := os.WriteFile(slow, []byte("#!/bin/sh\nsleep 5\ntouch "+marker+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := sessionRefreshExe
+	sessionRefreshExe = func() (string, error) { return slow, nil }
+	t.Cleanup(func() { sessionRefreshExe = old })
+
+	start := time.Now()
+	if out, err := execCerneStdin(t, sessionStartJSON(t, "sess-a", projDir), "hook", "channel", "--point", "session-start"); err != nil {
+		t.Fatalf("session-start: %v\n%s", err, out)
+	}
+	if d := time.Since(start); d > 4*time.Second {
+		t.Fatalf("session start took %v: it waited for the 5 s child", d)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the child had already finished: the hook waited for it")
+	}
+	if _, err := os.Stat(sessionRefreshLogPath(repoDir)); err != nil {
+		t.Fatalf("the spawn left no log beside the clone: %v", err)
 	}
 }

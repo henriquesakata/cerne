@@ -16,17 +16,25 @@ import (
 // the index is derived, so nothing is returned. No index yet is left alone —
 // search and ask build it whole on first use — and an index already at HEAD is
 // not touched.
+//
+// It runs under the backend lock: a SafePull resetting the clone in another
+// process moves HEAD before the files, and indexing in between would stamp the
+// new head on the old content, missing the fetched entity for good. A lock it
+// cannot get skips the catch-up; the next refresh heals the gap.
 func CatchUpIndex(repoDir string) {
 	dbPath := project.IndexPathForRepo(repoDir)
 	if _, err := os.Stat(dbPath); err != nil {
 		return
 	}
-	head, err := gitback.HeadSHA(repoDir)
-	if err != nil {
-		return
-	}
-	if old, ok := index.IndexedHead(dbPath); ok && old == head {
-		return
-	}
-	refreshIndex(repoDir, head)
+	_ = gitback.WithLock(gitback.LockPath(repoDir), func() error {
+		head, err := gitback.HeadSHA(repoDir)
+		if err != nil {
+			return nil
+		}
+		if old, ok := index.IndexedHead(dbPath); ok && old == head {
+			return nil
+		}
+		refreshIndex(repoDir, head)
+		return nil
+	})
 }
