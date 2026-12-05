@@ -26,22 +26,21 @@ func TestFirstWeekGuideIsLinkedAndOrdered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, anchor := range []string{"### Already have a project?", "## Quickstart"} {
-		i := strings.Index(string(readme), anchor)
-		if i < 0 {
-			t.Fatalf("README has no %q", anchor)
-		}
-		rest := string(readme)[i+len(anchor):]
-		end := "\n## "
-		if anchor == "## Quickstart" {
-			end = "\n### Already have a project?" // the subsection's own link does not count
-		}
-		if j := strings.Index(rest, end); j >= 0 {
-			rest = rest[:j]
-		}
-		if !strings.Contains(rest, "(docs/first-week.md)") {
-			t.Errorf("README section %q does not link docs/first-week.md", anchor)
-		}
+	// F-0579: "Already have a project?" moved to a how-to page; the README keeps
+	// a stub heading, so the link is checked in the page and in the Quickstart.
+	rest := string(readme)[strings.Index(string(readme), "## Quickstart"):]
+	if j := strings.Index(rest, "\n### Already have a project?"); j >= 0 {
+		rest = rest[:j]
+	}
+	if !strings.Contains(rest, "(docs/first-week.md)") {
+		t.Error("README section \"## Quickstart\" does not link docs/first-week.md")
+	}
+	howto, err := os.ReadFile("../../docs/how-to/existing-project.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(howto), "(../first-week.md)") {
+		t.Error("docs/how-to/existing-project.md does not link docs/first-week.md")
 	}
 	doc, err := os.ReadFile("../../docs/first-week.md")
 	if err != nil {

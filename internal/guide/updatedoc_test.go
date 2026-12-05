@@ -71,7 +71,12 @@ func TestDocsTeachCerneUpdate(t *testing.T) {
 // every 24 hours) and how to turn the panel's off, and the data table has a
 // row for each.
 func TestReadmeNamesTheVersionChecks(t *testing.T) {
-	data := section(t, "../../README.md", "## Where your data goes")
+	// F-0579: the section moved from the README to its reference page.
+	raw, err := os.ReadFile("../../docs/reference/where-your-data-goes.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := string(raw)
 	if strings.Contains(data, "crash reporting or update check") {
 		t.Error("README still promises no update check at all")
 	}
