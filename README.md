@@ -53,8 +53,8 @@ cerne's documentation is sorted by what you are trying to do.
 
 | | When you want to | Go to |
 |---|---|---|
-| **Learn** | follow a first run from zero | [Quickstart](#quickstart), [Your first week with cerne](docs/first-week.md), `cerne demo` |
-| **Do** | get one task done | [Install](INSTALL.md), [Already have a project?](docs/how-to/existing-project.md), [A project without code](docs/how-to/project-without-code.md), [Agents without a shell: MCP](docs/how-to/mcp.md), [Agent integrations](docs/how-to/agent-integrations.md) |
+| **Learn** | follow a first run from zero | [Quickstart](#quickstart), [Your first week with cerne](docs/first-week.md), [`cerne demo`](examples/demo/README.md) |
+| **Do** | get one task done | [Install](INSTALL.md), [Already have a project?](docs/how-to/existing-project.md), [A project without code](docs/how-to/project-without-code.md), [Agents without a shell: MCP](docs/how-to/mcp.md), [Agent integrations](docs/how-to/agent-integrations.md), [Connect your agent](docs/first-week.md#connect-your-agent) |
 | **Look up** | check a fact | [Capabilities](docs/reference/capabilities.md), [Architecture](docs/reference/architecture.md), [Where your data goes](docs/reference/where-your-data-goes.md), [Status and limitations](docs/reference/status-and-limitations.md), [Provider parity matrix](docs/provider-parity.md) |
 | **Understand** | see why it is built this way | [How it works](docs/explanation/how-it-works.md), [What cerne does not do](docs/explanation/what-cerne-does-not-do.md) |
 

@@ -43,7 +43,7 @@ FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first
 
 Each step is ticked from the project's event log. Nothing is stored, and the block disappears after the first accept. The dashboard (`cerne ui`) shows the same block.
 
-If the project already had docs, `cerne import --agent` maps them (see the README). When you apply the plan with `--yes`, it ends by saying what came in:
+If the project already had docs, `cerne import --agent` maps them (see [the README](how-to/existing-project.md)). When you apply the plan with `--yes`, it ends by saying what came in:
 
 ```text
 What came in:
@@ -77,7 +77,7 @@ Pick only the providers you use. What each one receives:
 | Codex CLI | Hooks, `.codex/config.toml` (with the sandbox profile), the guide in `.agents/skills/` and a pointer in `AGENTS.md`; see [Codex](#codex) below |
 | Gemini CLI | `.gemini/settings.json` and `.gemini/.env`, the guide in `.gemini/skills/` and a pointer in `GEMINI.md` |
 | GitHub Copilot | `.github/instructions/cerne.instructions.md`, `.github/hooks/cerne.json`, the guide in `.github/skills/` |
-| Any MCP client | `cerne mcp` over stdio: reads, and records notes, references and runbooks; `--read-only` to only read (see the README) |
+| Any MCP client | `cerne mcp` over stdio: reads, and records notes, references and runbooks; `--read-only` to only read (see [the README](how-to/mcp.md)) |
 
 Some hooks are degraded on some agents. `cerne hook install --provider cursor` says which ones it skipped and why; the [provider parity matrix](provider-parity.md) lists all of them. cerne cannot check that an agent loads what it installed, so ask yours once: "What does cerne's authoring guide tell you to do when I ask for a feature?"
 
