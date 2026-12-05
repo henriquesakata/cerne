@@ -223,6 +223,19 @@ func refreshIndex(repoDir string, build bool) {
 	}
 }
 
+// RebuildIndex builds the search index whole under the backend lock (B-0106):
+// the first search or ask, the ui's first query and cerne pull. Unlocked, it
+// could read the clone mid-reset of another process's SafePull and stamp the
+// new head on the old content, which every later refresh trusts.
+// ponytail: holds the lock for the whole build (seconds on a large backend),
+// so the project's other cerne processes wait that long; build into a temp
+// file and swap it in under the lock if that wait ever matters.
+func RebuildIndex(repoDir, dbPath string, syncedAt time.Time) error {
+	return gitback.WithLock(gitback.LockPath(repoDir), func() error {
+		return index.Rebuild(repoDir, dbPath, syncedAt)
+	})
+}
+
 // ErrIDRaceLost is returned when a re-minted id kept colliding with another
 // session's past autoWorkRemintRounds redos.
 var ErrIDRaceLost = errors.New("id race lost 3 times; run 'cerne pull' and retry")
