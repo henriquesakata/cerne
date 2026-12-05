@@ -297,21 +297,28 @@ type memHeader struct {
 // different values conflict. The description is a top-level `description:`.
 func parseMemoryItem(raw string) memHeader {
 	raw = strings.ReplaceAll(strings.TrimPrefix(raw, "\ufeff"), "\r\n", "\n")
-	rest, ok := strings.CutPrefix(raw, "---\n")
-	if !ok {
+	// The header opens at the first non-blank line when it is `---` (trailing
+	// spaces allowed) and closes at the next such line.
+	lines := strings.Split(raw, "\n")
+	start := 0
+	for start < len(lines) && strings.TrimSpace(lines[start]) == "" {
+		start++
+	}
+	isRule := func(l string) bool { return strings.TrimRight(l, " \t") == "---" }
+	if start >= len(lines) || !isRule(lines[start]) {
 		return memHeader{body: raw}
 	}
-	head, body, ok := strings.Cut(rest, "\n---\n")
-	switch {
-	case ok:
-	case strings.HasPrefix(rest, "---\n"): // empty header
-		head, body, ok = "", rest[4:], true
-	case strings.HasSuffix(rest, "\n---"):
-		head, ok = strings.TrimSuffix(rest, "\n---"), true
+	end := -1
+	for j := start + 1; j < len(lines); j++ {
+		if isRule(lines[j]) {
+			end = j
+			break
+		}
 	}
-	if !ok {
+	if end < 0 {
 		return memHeader{body: raw, bad: true}
 	}
+	head, body := strings.Join(lines[start+1:end], "\n"), strings.Join(lines[end+1:], "\n")
 	h := memHeader{body: body}
 	var types []string
 	inMeta, childIndent := false, -1
