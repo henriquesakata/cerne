@@ -187,6 +187,7 @@
    "c1f34dd7428e95dfd484f34fa333d04935fbdfdd14462c83d6ad356cff0dcf4c",
    "c40136399399e070b7f9b4d55402f2e1b60a9ca8f72257fd87d76cd417f13793",
    "e450ae81a5e26d1e85d5743693a18c4f6b8af4d54d70ffe32c4144bcab9bbec7",
+   "f29b40803f55aabe812fd059447243ccaac4f5556e11bab343ee9c7d266eaa57",
    "fb9daff0586a69050908dcbf3dbe234a3f36c66e5381f0beac58dc1cb5c76847"
   ],
   ".agents/skills/cerne-authoring/reference/research.md": [
@@ -511,6 +512,7 @@
    "c1f34dd7428e95dfd484f34fa333d04935fbdfdd14462c83d6ad356cff0dcf4c",
    "c40136399399e070b7f9b4d55402f2e1b60a9ca8f72257fd87d76cd417f13793",
    "e450ae81a5e26d1e85d5743693a18c4f6b8af4d54d70ffe32c4144bcab9bbec7",
+   "f29b40803f55aabe812fd059447243ccaac4f5556e11bab343ee9c7d266eaa57",
    "fb9daff0586a69050908dcbf3dbe234a3f36c66e5381f0beac58dc1cb5c76847"
   ],
   ".claude/skills/cerne-authoring/reference/research.md": [
@@ -563,6 +565,7 @@
    "abbf6d8217f7be9f26cd3f9167621d1582860142cec713811bfc0ee58f0fbf26"
   ],
   ".claude/skills/cerne-self-learning/SKILL.md": [
+   "0c3c4874f6d74f0ed99ffeb274f5c981fd47af70b946113ed9996fec304f5270",
    "314f50b7f930dc549b6bd4b8870acb7782c7c0fbf5b6fc2e0016b7a27eef8a65",
    "a034e369426defb9bdc5d416e7d81fe6a4e60ee42378a3eb349ba8ad2b9c96fb",
    "cb9c03cde2e16b8082a0449f7ed66b466a270cc7a8016d8331cf6e938dfd896b",
@@ -822,6 +825,7 @@
    "c1f34dd7428e95dfd484f34fa333d04935fbdfdd14462c83d6ad356cff0dcf4c",
    "c40136399399e070b7f9b4d55402f2e1b60a9ca8f72257fd87d76cd417f13793",
    "e450ae81a5e26d1e85d5743693a18c4f6b8af4d54d70ffe32c4144bcab9bbec7",
+   "f29b40803f55aabe812fd059447243ccaac4f5556e11bab343ee9c7d266eaa57",
    "fb9daff0586a69050908dcbf3dbe234a3f36c66e5381f0beac58dc1cb5c76847"
   ],
   ".cursor/skills/cerne-authoring/reference/research.md": [
@@ -874,6 +878,7 @@
    "abbf6d8217f7be9f26cd3f9167621d1582860142cec713811bfc0ee58f0fbf26"
   ],
   ".cursor/skills/cerne-self-learning/SKILL.md": [
+   "0c3c4874f6d74f0ed99ffeb274f5c981fd47af70b946113ed9996fec304f5270",
    "a034e369426defb9bdc5d416e7d81fe6a4e60ee42378a3eb349ba8ad2b9c96fb",
    "cb9c03cde2e16b8082a0449f7ed66b466a270cc7a8016d8331cf6e938dfd896b",
    "ef8c402506816992990ebb38f9516ed1a0c39ab134f4815a9c58a593b0be318f"
@@ -1090,6 +1095,7 @@
    "c1f34dd7428e95dfd484f34fa333d04935fbdfdd14462c83d6ad356cff0dcf4c",
    "c40136399399e070b7f9b4d55402f2e1b60a9ca8f72257fd87d76cd417f13793",
    "e450ae81a5e26d1e85d5743693a18c4f6b8af4d54d70ffe32c4144bcab9bbec7",
+   "f29b40803f55aabe812fd059447243ccaac4f5556e11bab343ee9c7d266eaa57",
    "fb9daff0586a69050908dcbf3dbe234a3f36c66e5381f0beac58dc1cb5c76847"
   ],
   ".gemini/skills/cerne-authoring/reference/research.md": [
@@ -1316,6 +1322,7 @@
    "c1f34dd7428e95dfd484f34fa333d04935fbdfdd14462c83d6ad356cff0dcf4c",
    "c40136399399e070b7f9b4d55402f2e1b60a9ca8f72257fd87d76cd417f13793",
    "e450ae81a5e26d1e85d5743693a18c4f6b8af4d54d70ffe32c4144bcab9bbec7",
+   "f29b40803f55aabe812fd059447243ccaac4f5556e11bab343ee9c7d266eaa57",
    "fb9daff0586a69050908dcbf3dbe234a3f36c66e5381f0beac58dc1cb5c76847"
   ],
   ".github/skills/cerne-authoring/reference/research.md": [
