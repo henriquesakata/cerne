@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 )
 
@@ -24,7 +25,9 @@ const keepaliveInterval = 25 * time.Second
 // is this loop's entire job, and inheriting the CLI's 60s elision window
 // (F-0200) would stretch the interval to a minute and refreeze the UI that
 // F-0517 unfroze. Pull errors (offline, auth) are ignored so the dashboard
-// keeps serving the cached clone.
+// keeps serving the cached clone. Each tick then catches the search index up
+// with whatever HEAD the clone is on (F-0575), so the dashboard's search finds
+// a teammate's push too.
 func pullLoop(ctx context.Context, repoDir string, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -34,6 +37,7 @@ func pullLoop(ctx context.Context, repoDir string, interval time.Duration) {
 			return
 		case <-ticker.C:
 			_ = gitback.SafePullNow(repoDir)
+			app.CatchUpIndex(repoDir)
 		}
 	}
 }

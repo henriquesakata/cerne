@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -200,6 +201,7 @@ func resolveRefreshed(startDir string, refresh func(string) error) (projCtx, err
 	if err := refresh(ctx.repoDir); err != nil {
 		return projCtx{}, cacheRefreshError("refreshing cached backend clone", ctx.repoDir, ctx.cfg.Backend, err)
 	}
+	app.CatchUpIndex(ctx.repoDir) // F-0575: a fetched teammate change reaches search and the note hooks
 	return ctx, nil
 }
 
