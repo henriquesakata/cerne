@@ -189,7 +189,7 @@ type Reference struct {
 	State      domain.ReferenceState `json:"state"`
 	URL        string                `json:"url,omitempty"`        // external source link
 	External   bool                  `json:"external,omitempty"`   // true for a registered external source
-	Informs    []string              `json:"informs,omitempty"`    // F-/D-/RB-/N-/I- ids this source motivated
+	Informs    []string              `json:"informs,omitempty"`    // F-/E-/T-/B-/D-/RB-/N-/I-/Q- ids this source motivated
 	Facets     []string              `json:"facets,omitempty"`     // closed-set axis (D-0002): infra/code/data/process/auth
 	Components []string              `json:"components,omitempty"` // curated subsystem/tool axis (D-0002): gitea, kpack, …
 	Check      *ReferenceCheck       `json:"check,omitempty"`      // last valid source check (F-0501)
