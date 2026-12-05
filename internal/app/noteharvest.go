@@ -1,12 +1,17 @@
 package app
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -26,6 +31,113 @@ type HarvestItem struct {
 	Reason      string         `json:"reason,omitempty"`
 	MachineLine string         `json:"machine_line,omitempty"`
 	Similar     []SimilarMatch `json:"similar,omitempty"`
+	State       string         `json:"state,omitempty"` // harvested | left | changed
+	Note        string         `json:"note,omitempty"`  // the note a harvest created
+	sha         string
+}
+
+var (
+	ErrHarvestNotItem     = errors.New("not an item of the memory folder")
+	ErrHarvestNotProposed = errors.New("the item is not proposed for harvest")
+)
+
+// HarvestTake is what a harvest passes to the note beyond the item's own title
+// and body; the title replaces the item's when set.
+type HarvestTake struct {
+	Title                    string
+	Facets, Components, When []string
+	Gist                     string
+	Force                    bool
+}
+
+// harvestFile is the append-only record of the decisions, at the cache root
+// like notedelivery.ndjson (F-0572): one line per take or leave.
+const harvestFile = "noteharvest.ndjson"
+
+type harvestLine struct {
+	TS     time.Time `json:"ts"`
+	File   string    `json:"file"`
+	SHA    string    `json:"sha"`
+	Action string    `json:"action"` // take | leave
+	Note   string    `json:"note,omitempty"`
+}
+
+func appendHarvest(cacheDir string, l harvestLine) error {
+	line, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(cacheDir, harvestFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.Write(append(line, '\n'))
+	return err
+}
+
+// lastHarvest is the last decision per file; a torn line is skipped.
+func lastHarvest(cacheDir string) map[string]harvestLine {
+	out := map[string]harvestLine{}
+	raw, _ := os.ReadFile(filepath.Join(cacheDir, harvestFile))
+	for _, l := range bytes.Split(raw, []byte("\n")) {
+		var h harvestLine
+		if json.Unmarshal(l, &h) == nil && h.File != "" {
+			out[h.File] = h
+		}
+	}
+	return out
+}
+
+// listedItem is the item named file, or ErrHarvestNotItem: only what the
+// listing shows is ever acted on (the name may come from a browser).
+func listedItem(repoDir, cacheDir, memDir, file string) (HarvestItem, error) {
+	items, err := ListHarvest(repoDir, cacheDir, memDir)
+	if err != nil {
+		return HarvestItem{}, err
+	}
+	for _, it := range items {
+		if it.File == file {
+			return it, nil
+		}
+	}
+	return HarvestItem{}, fmt.Errorf("%w: %q", ErrHarvestNotItem, file)
+}
+
+// TakeHarvest turns one proposed item into an active note through CreateNote
+// (so its duplicate guard applies) and only then remembers it. An item that is
+// not proposed (stays local, machine-specific, already harvested or left) is
+// refused unless o.Force. The memory folder is never written.
+func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake) (store.Note, error) {
+	it, err := listedItem(repoDir, cacheDir, memDir, file)
+	if err != nil {
+		return store.Note{}, err
+	}
+	if !o.Force && (it.Verdict != "propose" || it.State != "") {
+		why := it.Reason
+		if it.State != "" {
+			why = "already " + it.State
+		}
+		return store.Note{}, fmt.Errorf("%w: %s (%s); --force overrides", ErrHarvestNotProposed, file, why)
+	}
+	title := firstNonEmpty(strings.TrimSpace(o.Title), it.Title)
+	n, err := CreateNote(repoDir, projDir, title, it.Body, nil, o.Facets, o.Components, o.When, o.Gist, nil, false, o.Force)
+	if err != nil {
+		return store.Note{}, err
+	}
+	if err := appendHarvest(cacheDir, harvestLine{time.Now().UTC(), file, it.sha, "take", n.ID}); err != nil {
+		return n, fmt.Errorf("%s created but not remembered: %w", n.ID, err)
+	}
+	return n, nil
+}
+
+// LeaveHarvest remembers the choice to keep one item local.
+func LeaveHarvest(repoDir, cacheDir, memDir, file string) error {
+	it, err := listedItem(repoDir, cacheDir, memDir, file)
+	if err != nil {
+		return err
+	}
+	return appendHarvest(cacheDir, harvestLine{time.Now().UTC(), file, it.sha, "leave", ""})
 }
 
 var (
@@ -52,6 +164,7 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 		return nil, err
 	}
 	home, _ := os.UserHomeDir()
+	last := lastHarvest(cacheDir)
 	var items []HarvestItem
 	for _, e := range entries {
 		name := e.Name()
@@ -79,6 +192,18 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 		}
 		for _, n := range similarNotes(notes, it.Title, "") {
 			it.Similar = append(it.Similar, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
+		}
+		sum := sha256.Sum256(raw)
+		it.sha = hex.EncodeToString(sum[:])
+		if l, ok := last[name]; ok {
+			switch {
+			case l.SHA == it.sha && l.Action == "take":
+				it.State, it.Note = "harvested", l.Note
+			case l.SHA == it.sha:
+				it.State = "left"
+			case l.Action == "take":
+				it.State, it.Note = "changed", l.Note
+			}
 		}
 		items = append(items, it)
 	}
