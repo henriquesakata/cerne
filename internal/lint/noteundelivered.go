@@ -2,6 +2,8 @@ package lint
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -35,11 +37,19 @@ func UndeliveredNotes(notes []store.Note, last map[string]time.Time, since, now 
 	return ids
 }
 
-// NoteUndeliveredFindings is the one advisory line of UndeliveredNotes, or,
-// while the log is younger than the window, the one line saying how many days
-// remain before the rule speaks.
+// NoteUndeliveredFindings is the one advisory line of UndeliveredNotes, naming
+// every note (criterion 1 asks for the id), or, while the log is missing or
+// younger than the window, the one line saying when the rule starts to speak.
 func NoteUndeliveredFindings(notes []store.Note, last map[string]time.Time, since, now time.Time) []Finding {
-	if !since.IsZero() && now.Sub(since) < UndeliveredWindow {
+	if !slices.ContainsFunc(notes, func(n store.Note) bool { return n.State == domain.NoteActive && !n.Durable }) {
+		return nil // nothing the rule could ever name
+	}
+	if since.IsZero() {
+		return []Finding{{Rule: RuleNoteUndelivered, Detail: fmt.Sprintf(
+			"no delivery log on this machine yet; %s starts to name notes %d days after the first delivery",
+			RuleNoteUndelivered, int(UndeliveredWindow/(24*time.Hour)))}}
+	}
+	if now.Sub(since) < UndeliveredWindow {
 		left := int((UndeliveredWindow-now.Sub(since))/(24*time.Hour)) + 1
 		return []Finding{{Rule: RuleNoteUndelivered, Detail: fmt.Sprintf(
 			"the delivery log on this machine is younger than %d days; %s starts to name notes in %d days",
@@ -52,5 +62,5 @@ func NoteUndeliveredFindings(notes []store.Note, last map[string]time.Time, sinc
 	return []Finding{{Rule: RuleNoteUndelivered, Fix: "cerne note gist <id> \"<one line>\"", Detail: fmt.Sprintf(
 		"%d active notes reached no agent in %d days: %s — improve the gist ('cerne note gist <id>'), declare or adjust the trigger ('cerne note when <id>'), "+
 			"link it to a task ('cerne note link <id> --informs <F-…>') or retire it ('cerne note retire <id>'); a durable note is left out ('cerne note keep <id>')",
-		len(ids), int(UndeliveredWindow/(24*time.Hour)), capNames(ids))}}
+		len(ids), int(UndeliveredWindow/(24*time.Hour)), strings.Join(ids, ", "))}}
 }
