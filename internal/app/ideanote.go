@@ -49,7 +49,7 @@ func NoteFromIdea(repoDir, projDir, id string, o NoteFromIdeaOptions) (store.Ide
 		body := fmt.Sprintf("**Origem:** ideia [[%s]] (capturada em %s)\n\n%s", i.ID, i.CreatedAt.Format(time.DateOnly), text)
 		in := noteInput{
 			title: title, body: body, gist: o.Gist, when: o.When, forbid: o.Forbid, force: o.Force,
-			informs: append([]string{i.ID}, o.Informs...), facets: i.Facets, components: i.Components,
+			fromIdea: i.ID, informs: append([]string{i.ID}, o.Informs...), facets: i.Facets, components: i.Components,
 		}
 		if o.SetFacets {
 			in.facets = o.Facets
@@ -60,6 +60,7 @@ func NoteFromIdea(repoDir, projDir, id string, o NoteFromIdeaOptions) (store.Ide
 		if n, err = createNoteLocked(repoDir, in); err != nil {
 			return "", err
 		}
+		i.BecameNote = n.ID
 		payload := map[string]string{"reason": "virou nota " + n.ID, "note": n.ID}
 		if err := moveIdea(repoDir, &i, domain.ActionResolve, "", payload); err != nil {
 			return "", err

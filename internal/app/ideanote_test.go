@@ -55,8 +55,12 @@ func TestNoteFromIdeaInherits(t *testing.T) {
 	if !slices.Contains(n.Informs, i.ID) || !slices.Contains(n.Informs, dec.ID) {
 		t.Fatalf("informs = %v, want idea + decision", n.Informs)
 	}
+	// F-0571 crit. 3: a named back-link, apart from informs.
+	if loaded, _ := store.LoadNote(repoDir, n.ID); n.FromIdea != i.ID || loaded.FromIdea != i.ID {
+		t.Fatalf("from_idea = %q / %q, want %s", n.FromIdea, loaded.FromIdea, i.ID)
+	}
 	body, _ := store.LoadNoteContent(repoDir, n.ID)
-	want := "**Origem:** ideia [[" + i.ID + "]] (capturada em " + i.CreatedAt.Format("2006-01-02") + ")"
+	want :="**Origem:** ideia [[" + i.ID + "]] (capturada em " + i.CreatedAt.Format("2006-01-02") + ")"
 	if !strings.Contains(body, want) || !strings.Contains(body, "O cache expira em 5 min.") {
 		t.Fatalf("body = %q", body)
 	}

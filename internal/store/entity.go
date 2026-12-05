@@ -175,6 +175,7 @@ type Note struct {
 	When         []string         `json:"when,omitempty"`       // declared triggers (F-0457): edit:<path>, bash:<words>
 	Gist         string           `json:"gist,omitempty"`       // the one line an agent needs when the note shows up (F-0459)
 	Forbid       []string         `json:"forbid,omitempty"`     // glossary notes only (F-0550): words the project does not use for this term
+	FromIdea     string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
 	CreatedAt    time.Time        `json:"created_at"`
 	UpdatedAt    time.Time        `json:"updated_at"`
 }
@@ -487,6 +488,7 @@ type Idea struct {
 	ClosedAt   *time.Time       `json:"closed_at,omitempty"`
 	Reason     string           `json:"reason,omitempty"`
 	PromotedTo string           `json:"promoted_to,omitempty"`
+	BecameNote string           `json:"became_note,omitempty"` // the note this idea was turned into (F-0571); the idea is resolved
 	// Token is the capture's idempotency key (C2): a retry of the same
 	// submission returns this idea instead of minting a twin.
 	Token string `json:"token,omitempty"`

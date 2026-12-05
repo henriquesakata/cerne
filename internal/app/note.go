@@ -66,6 +66,7 @@ type noteInput struct {
 	title, body, gist                 string
 	informs, facets, components, when []string
 	forbid                            []string
+	fromIdea                          string
 	durable, force                    bool
 }
 
@@ -127,6 +128,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		When:       normWhen,
 		Gist:       gist,
 		Durable:    in.durable,
+		FromIdea:   in.fromIdea,
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
