@@ -179,6 +179,9 @@ func dataRoutes() []dataRoute {
 		{"POST", "/ideas/{id}/promote", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handlePromoteIdea(w, r, repoDir, projDir, r.PathValue("id"))
 		}},
+		{"POST", "/ideas/{id}/note", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleIdeaToNote(w, r, repoDir, projDir, r.PathValue("id"))
+		}},
 		{"POST", "/ideas/{id}/unpromote", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleUnpromoteIdea(w, r, repoDir, projDir, r.PathValue("id"))
 		}},
