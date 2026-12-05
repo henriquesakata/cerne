@@ -5,7 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"testing"
 )
 
@@ -30,13 +30,17 @@ func gitIn(t *testing.T, dir string, args ...string) {
 // F-0576 crit. 1
 func TestHarvestLocatesMemoryOfTheMainCheckoutFromAWorktree(t *testing.T) {
 	root := harvestEnv(t)
-	main, _ := filepath.EvalSymlinks(t.TempDir())
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	main := filepath.Join(base, "my_proj v1.x") // Claude Code maps every non-alphanumeric to "-"
+	if err := os.Mkdir(main, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	gitIn(t, main, "init", "-q")
 	gitIn(t, main, "commit", "-q", "--allow-empty", "-m", "x")
 	wt := filepath.Join(main, ".claude", "worktrees", "w")
 	gitIn(t, main, "worktree", "add", "-q", wt, "-b", "w")
 
-	slug := strings.NewReplacer("/", "-", ".", "-").Replace(main)
+	slug := regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(main, "-")
 	mem := filepath.Join(root, "projects", slug, "memory")
 	if err := os.MkdirAll(mem, 0o755); err != nil {
 		t.Fatal(err)
@@ -63,5 +67,39 @@ func TestHarvestMissingMemoryFolderIsASentinel(t *testing.T) {
 	}
 	if _, err := HarvestMemoryDir(main, filepath.Join(main, "nope")); !errors.Is(err, ErrNoMemoryDir) {
 		t.Fatalf("--from err = %v", err)
+	}
+}
+
+// F-0576 crit. 1: a cerne project in a subfolder of the repository reads the
+// memory of that folder mapped onto the main checkout, from the main checkout
+// and from a linked worktree alike.
+func TestHarvestLocatesMemoryOfASubfolderProject(t *testing.T) {
+	root := harvestEnv(t)
+	main, _ := filepath.EvalSymlinks(t.TempDir())
+	gitIn(t, main, "init", "-q")
+	sub := filepath.Join(main, "svc", "api")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "x"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, main, "add", ".")
+	gitIn(t, main, "commit", "-q", "-m", "x")
+	wt := filepath.Join(main, ".claude", "worktrees", "w")
+	gitIn(t, main, "worktree", "add", "-q", wt, "-b", "w")
+
+	slug := func(p string) string { return regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(p, "-") }
+	rootMem := filepath.Join(root, "projects", slug(main), "memory")
+	mem := filepath.Join(root, "projects", slug(sub), "memory")
+	for _, d := range []string{rootMem, mem} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{sub, filepath.Join(wt, "svc", "api")} {
+		if got, err := HarvestMemoryDir(dir, ""); err != nil || got != mem {
+			t.Fatalf("from %s: got %q, %v; want %q", dir, got, err, mem)
+		}
 	}
 }

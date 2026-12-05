@@ -950,7 +950,22 @@ func (e *crossedGitRootError) sameRepo() bool {
 }
 
 func gitCommonDir(dir string) string {
-	cmd := exec.Command("git", "-C", dir, "rev-parse", "--git-common-dir")
+	p := gitRevParse(dir, "--git-common-dir")
+	if p == "" {
+		return ""
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return ""
+}
+
+// gitRevParse is `git -C dir rev-parse arg`, "" on any failure.
+func gitRevParse(dir, arg string) string {
+	cmd := exec.Command("git", "-C", dir, "rev-parse", arg)
 	// Inside a git hook these point at the outer repository and override -C,
 	// which would make every repository look like the same one.
 	for _, kv := range os.Environ() {
@@ -964,25 +979,30 @@ func gitCommonDir(dir string) string {
 	if err != nil {
 		return ""
 	}
-	p := strings.TrimSpace(string(out))
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(dir, p)
-	}
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
-	}
-	return ""
+	return strings.TrimSpace(string(out))
 }
 
-// MainCheckout is the main working tree of the repository dir belongs to, also
-// when dir is a linked worktree (F-0576); dir itself when it is not in a git
-// repository or the repository is bare.
+// MainCheckout is dir as seen from the main working tree of its repository
+// (F-0576): the main checkout root plus dir's path inside its own working tree,
+// so a project in a subfolder, or in a linked worktree, maps onto the folder
+// the main checkout would have. dir itself when it is not in a git repository
+// or the repository is bare.
 func MainCheckout(dir string) string {
 	common := gitCommonDir(dir)
-	if filepath.Base(common) != ".git" {
+	top := gitRevParse(dir, "--show-toplevel")
+	if filepath.Base(common) != ".git" || top == "" {
 		return dir
 	}
-	return filepath.Dir(common)
+	real, err1 := filepath.EvalSymlinks(dir)
+	top, err2 := filepath.EvalSymlinks(top)
+	if err1 != nil || err2 != nil {
+		return dir
+	}
+	rel, err := filepath.Rel(top, real)
+	if err != nil {
+		return dir
+	}
+	return filepath.Join(filepath.Dir(common), rel)
 }
 
 // walkToConfigDir walks up from startDir to the nearest .cernerc. It records

@@ -140,6 +140,8 @@ func LeaveHarvest(repoDir, cacheDir, memDir, file string) error {
 	return appendHarvest(cacheDir, harvestLine{time.Now().UTC(), file, it.sha, "leave", ""})
 }
 
+var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`) // Claude Code's folder rule
+
 var (
 	indexLink   = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
 	machinePath = regexp.MustCompile(`/Users/[^/\s]+/|/home/[^/\s]+/|\b[A-Za-z]:\\`)
@@ -254,7 +256,8 @@ func firstNonEmpty(ss ...string) string {
 }
 
 // HarvestMemoryDir is the Claude Code memory folder of the project at projDir:
-// <root>/projects/<main checkout path with / and . as ->/memory under the
+// <root>/projects/<project path in the main checkout, every character that is
+// not a letter or digit as ->/memory under the
 // first Claude root that has it. from, when set, replaces the search.
 func HarvestMemoryDir(projDir, from string) (string, error) {
 	if from != "" {
@@ -263,7 +266,7 @@ func HarvestMemoryDir(projDir, from string) (string, error) {
 		}
 		return from, nil
 	}
-	slug := strings.NewReplacer("/", "-", ".", "-").Replace(project.MainCheckout(projDir))
+	slug := nonAlnum.ReplaceAllString(project.MainCheckout(projDir), "-")
 	for _, root := range cost.ClaudeRoots() {
 		dir := filepath.Join(root, "projects", slug, "memory")
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {
