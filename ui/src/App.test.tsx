@@ -182,6 +182,29 @@ describe('App — nav guard (F-0464 critério 9)', () => {
   })
 })
 
+// B-0104: each entry remembers the page it was opened from, for the feature
+// page's back link; the entry the app loaded on has none.
+describe('App — origin of each history entry (B-0104)', () => {
+  it('the loaded entry has no origin; a new one remembers the previous page', async () => {
+    window.location.hash = '#/wiki'
+    await new Promise((r) => setTimeout(r)) // let the hashchange of the set above pass
+    history.replaceState(null, '')
+    render(<App />)
+    await waitFor(() => expect(history.state).toEqual({ from: null }))
+
+    window.location.hash = '#/search'
+    await waitFor(() => expect(history.state).toEqual({ from: '#/wiki' }))
+  })
+
+  it('an entry revisited by Back keeps the origin it had', async () => {
+    window.location.hash = '#/search'
+    render(<App />)
+    history.replaceState({ from: '#/kanban' }, '')
+    window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: 'http://localhost/#/f/F-0002' }))
+    expect(history.state).toEqual({ from: '#/kanban' })
+  })
+})
+
 describe('App — the vault per project (F-0464 audit A2)', () => {
   it('project switch: the vault remounts on another project, so no draft crosses over', async () => {
     window.location.hash = '#/vault/N-0001'

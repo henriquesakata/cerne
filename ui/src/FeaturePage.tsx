@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState, type MouseEvent } from 'react'
 import Markdown from './Markdown'
 import { lineDiff } from './lineDiff'
 import { countOpen } from './clarify'
@@ -41,6 +41,7 @@ import {
 } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT, type Lang } from './i18n'
+import { pageName } from './Nav'
 
 // Carregados sob demanda: o bundle do mermaid só chega ao
 // navegador quando o usuário abre um diagrama (cada um no seu chunk lazy).
@@ -280,6 +281,33 @@ function UndoPromotion({ ideaId }: { ideaId: string }) {
   )
 }
 
+// BackLink (B-0104) returns to the page the person came from, by name, the
+// way the browser's Back does. A page opened directly has none before it in
+// the app: it falls back to the card's home, Brainstorming for a candidate
+// (F-0221), the Kanban for the rest.
+function BackLink({ state }: { state: FeatureState }) {
+  const { t } = useT()
+  const from: unknown = history.state?.from
+  if (typeof from !== 'string') {
+    return state === 'candidate' ? (
+      <a className="back" href="#/backlog">{t.feature.backToBacklog}</a>
+    ) : (
+      <a className="back" href="#/kanban">{t.feature.backToKanban}</a>
+    )
+  }
+  const back = (e: MouseEvent) => {
+    // a modified click opens the origin in a new tab, through the href
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    history.back()
+  }
+  return (
+    <a className="back" href={from || '#/'} onClick={back}>
+      ← {pageName(from, t.nav)}
+    </a>
+  )
+}
+
 function FeatureView({ id }: { id: string }) {
   // Carga compartilhada (F-0300): falha com a página já na tela vira aviso, não
   // troca a página; o sujeito é o id, então outra feature nunca aparece sob este.
@@ -335,11 +363,7 @@ function FeatureView({ id }: { id: string }) {
   return (
     <main className="feature">
       <LoadNotice load={live} />
-      {f.state === 'candidate' ? (
-        <a className="back" href="#/backlog">{t.feature.backToBacklog}</a>
-      ) : (
-        <a className="back" href="#/kanban">{t.feature.backToKanban}</a>
-      )}
+      <BackLink state={f.state} />
       <header className="feature-header">
         <TitleEditor feature={f} onSaved={load} />
         <p className="feature-meta">

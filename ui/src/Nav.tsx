@@ -97,6 +97,17 @@ function activeHref(hash: string): string {
   return '#/' // dashboard (tela inicial, F-0132)
 }
 
+// pageName (B-0104) names the page a route shows, for a "back" link to say
+// where it returns: the id of an entity page, else its section's nav label.
+export function pageName(hash: string, nav: Messages['nav']): string {
+  const detail = /^#\/(?:f|d|r|q|rb|n)\/(.+)$/.exec(hash)
+  if (detail) return decodeURIComponent(detail[1])
+  const href = activeHref(hash)
+  if (href === '#/settings') return nav.settings
+  const item = [DASHBOARD, ...GROUPS.flatMap((g) => g.items)].find((l) => l.href === href)
+  return nav[item?.key ?? 'dashboard']
+}
+
 export default function Nav({ hash }: { hash: string }) {
   const active = activeHref(hash)
   return (
