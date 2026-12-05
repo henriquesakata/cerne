@@ -27,6 +27,7 @@ func assertPromoteWroteNothing(t *testing.T, repoDir, ideaID, head string) {
 
 // F-0510 crit. 1: a passed axis replaces the idea's; an axis not passed is
 // inherited.
+// F-0571 crit. 10: note new without --from-idea and idea promote keep their behavior.
 func TestPromoteIdeaTagsPerAxis(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	a, _ := CreateIdea(repoDir, projDir, "Ideia A", "", []string{"process"}, []string{"idea"}, "", false)

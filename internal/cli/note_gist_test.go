@@ -14,6 +14,7 @@ import (
 
 // TestNoteNewGist (F-0459 criterion 1): --gist stores the normalized line on
 // the entity.
+// F-0571 crit. 10: note new without --from-idea and idea promote keep their behavior.
 func TestNoteNewGist(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	out, err := execCerne(t, "note", "new", "Tag goes on the merge commit", "--gist", "  Tag the merge\ncommit, never the pin.  ", "--dir", projDir)
