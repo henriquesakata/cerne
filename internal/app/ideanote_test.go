@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -160,5 +162,44 @@ func TestNoteFromIdeaDuplicateGuard(t *testing.T) {
 	}
 	if got, _ := store.LoadIdea(repoDir, i.ID); got.State != domain.IdeaActive {
 		t.Fatalf("idea = %s", got.State)
+	}
+}
+
+// F-0571 crit. 6: a failure AFTER the note id is minted (carrying a linked
+// reference whose directory cannot be written) leaves nothing behind.
+func TestNoteFromIdeaFailureAfterMintWritesNothing(t *testing.T) {
+	repoDir, projDir, i := ideaForNote(t)
+	if _, err := CreateExternalReference(repoDir, projDir, "Fonte", "http://a", "c", []string{i.ID}, nil, nil, false, false); err != nil {
+		t.Fatal(err)
+	}
+	before := commits(t, repoDir)
+	dir := filepath.Join(repoDir, "entities", "references")
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if _, _, err := NoteFromIdea(repoDir, projDir, i.ID, NoteFromIdeaOptions{}); err == nil {
+		t.Skip("directory permissions are not enforced here")
+	}
+	if got := commits(t, repoDir); got != before {
+		t.Fatalf("commits = %d, want %d", got, before)
+	}
+	if notes, _ := store.LoadAllNotes(repoDir); len(notes) != 0 {
+		t.Fatalf("notes = %d, want 0", len(notes))
+	}
+	if got, _ := store.LoadIdea(repoDir, i.ID); got.State != domain.IdeaActive || got.BecameNote != "" {
+		t.Fatalf("idea = %+v, want untouched", got)
+	}
+}
+
+// F-0571 crit. 2: an axis passed empty clears it, as idea promote does.
+func TestNoteFromIdeaEmptyFacetClearsTheAxis(t *testing.T) {
+	repoDir, projDir, i := ideaForNote(t)
+	_, n, err := NoteFromIdea(repoDir, projDir, i.ID, NoteFromIdeaOptions{SetFacets: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(n.Facets) != 0 || !slices.Equal(n.Components, []string{"gitea"}) {
+		t.Fatalf("note facets %v components %v, want none and [gitea]", n.Facets, n.Components)
 	}
 }
