@@ -722,6 +722,9 @@ func (r showResult) renderText(w io.Writer) {
 		if e.Durable {
 			fmt.Fprintln(w, "durable: yes")
 		}
+		if e.FromIdea != "" {
+			fmt.Fprintf(w, "from idea: %s\n", e.FromIdea)
+		}
 		if len(e.Informs) > 0 {
 			fmt.Fprintf(w, "informs: %s\n", strings.Join(e.Informs, ", "))
 		}
@@ -856,6 +859,9 @@ func (r showResult) renderText(w io.Writer) {
 		}
 		if e.PromotedTo != "" {
 			fmt.Fprintf(w, "promoted to: %s\n", e.PromotedTo)
+		}
+		if e.BecameNote != "" {
+			fmt.Fprintf(w, "became note: %s\n", e.BecameNote)
 		}
 		if e.Reason != "" {
 			fmt.Fprintf(w, "reason: %s\n", e.Reason)

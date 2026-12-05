@@ -327,7 +327,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 }
 
 func newNoteNewCmd(dir *string) *cobra.Command {
-	var informs, file, facet, component, gist, forbid string
+	var informs, file, facet, component, gist, forbid, fromIdea string
 	var when []string
 	var force bool
 	cmd := &cobra.Command{
@@ -346,7 +346,7 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 			"Personal/machine knowledge (paths, preferences) does NOT go here — it stays in local memory. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, when, force)
+			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, fromIdea, when, force)
 		},
 	}
 	cmd.Flags().StringVar(&informs, "informs", "", "comma-separated F-/E-/T-/B-/D-/RB-/N-/I- ids this note informs")
@@ -356,11 +356,12 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringArrayVar(&when, "when", nil, "trigger that shows the note to an agent (repeatable): edit:<path>|edit:<dir>/** or bash:<words>")
 	cmd.Flags().StringVar(&gist, "gist", "", "the one line (at most 160 runes) an agent needs when the note shows up: what to do or avoid")
 	cmd.Flags().StringVar(&forbid, "forbid", "", "glossary term only: words the project does not use for it (comma-separated, at least 4 characters each)")
+	cmd.Flags().StringVar(&fromIdea, "from-idea", "", "turn the active idea I-NNNN into this note in one commit: its title, body and tags are inherited (what you pass replaces them, per axis), the idea resolves pointing at the note and its sources follow (F-0571)")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0324) for a consciously distinct note, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	return verbs.MarkChatTool(cmd)
 }
 
-func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid string, when []string, force bool) error {
+func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid, fromIdea string, when []string, force bool) error {
 	// An explicit --gist is validated even when blank (CreateNote reads "" as
 	// none), before the body is read or anything is written.
 	if cmd.Flags().Changed("gist") {
@@ -373,6 +374,9 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
 		return err
+	}
+	if fromIdea != "" {
+		return runNoteFromIdea(cmd, dir, args, fromIdea, body, informs, facet, component, gist, forbid, when, force)
 	}
 	title, err := newTitle(args, body)
 	if err != nil {
@@ -401,6 +405,34 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (active). Next step: fill in the note at '.docs/current/notes/%s-<slug>.md' and run 'cerne push'.\n", n.ID, n.ID)
 	untagged(n.ID)
+	return nil
+}
+
+// runNoteFromIdea is `note new --from-idea` (F-0571): title and body are
+// optional (the idea's are inherited) and the whole act is one backend commit.
+func runNoteFromIdea(cmd *cobra.Command, dir string, args []string, ideaID, body, informs, facet, component, gist, forbid string, when []string, force bool) error {
+	title := ""
+	if len(args) > 0 {
+		if title = strings.TrimSpace(args[0]); title == "" {
+			return errNewTitleRequired
+		}
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	notice := componentNotice(cmd, ctx.repoDir, component)
+	i, n, err := app.NoteFromIdea(ctx.repoDir, ctx.projDir, ideaID, app.NoteFromIdeaOptions{
+		Title: title, Body: body, Gist: gist, When: when, Forbid: splitInforms(forbid), Force: force,
+		Informs: splitInforms(informs),
+		Facets:  splitInforms(facet), SetFacets: cmd.Flags().Changed("facet"),
+		Components: splitInforms(component), SetComponents: cmd.Flags().Changed("component"),
+	})
+	if err != nil {
+		return err
+	}
+	notice()
+	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s — idea %s is now %s, already synced. Run 'cerne pull' to materialize locally.\n", n.ID, i.ID, i.ID, i.State)
 	return nil
 }
 

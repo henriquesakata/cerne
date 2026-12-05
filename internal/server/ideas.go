@@ -117,6 +117,24 @@ func handlePromoteIdea(w http.ResponseWriter, r *http.Request, repoDir, projDir,
 	}{i, f})
 }
 
+// handleIdeaToNote turns an active idea into an active note (F-0571), the act
+// `note new --from-idea` runs: everything is inherited from the idea.
+func handleIdeaToNote(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
+	if !sameOriginJSON(r) {
+		writeJSON(w, http.StatusForbidden, errorBody("cross-origin or non-JSON request refused"))
+		return
+	}
+	i, n, err := app.NoteFromIdea(repoDir, projDir, id, app.NoteFromIdeaOptions{})
+	if err != nil {
+		writeIdeaError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Idea store.Idea `json:"idea"`
+		Note store.Note `json:"note"`
+	}{i, n})
+}
+
 // handleUnpromoteIdea undoes a promotion (B-0076): the idea active again, its
 // candidate rejected; the refusals come as 422 with the CLI's message.
 func handleUnpromoteIdea(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
