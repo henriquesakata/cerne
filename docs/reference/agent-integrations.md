@@ -21,7 +21,7 @@ cerne is built for Claude Code, Cursor, Codex CLI, Gemini CLI and GitHub Copilot
 | Cursor | `.cursor/rules/cerne.mdc`, `.cursor/hooks.json` | `.cursor/skills/` | documented as loaded automatically; no setting documented |
 | Codex CLI | `.codex/hooks.json`, `.codex/config.toml` | `.agents/skills/`, plus a one-line pointer in `AGENTS.md` | detected automatically; restart Codex if it does not appear |
 | Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | `.gemini/skills/`, plus a one-line pointer in `GEMINI.md` | only while the skill is enabled (`/skills list`, `/skills enable cerne-authoring`); asks your consent on activation |
-| GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.github/skills/`, plus `.github/instructions/cerne.instructions.md` | see "Using cerne with GitHub Copilot" below |
+| GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.github/skills/`, plus `.github/instructions/cerne.instructions.md` | see [GitHub Copilot](../how-to/connect-agents.md#github-copilot) |
 
 Some hooks cannot be hosted by a given agent's extension surface; the hook install prints them as `skipped`, with the manual step. The full table is in [Provider parity matrix](../provider-parity.md).
 

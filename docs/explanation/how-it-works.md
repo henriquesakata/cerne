@@ -23,23 +23,7 @@ flowchart LR
 - **State: lifecycle data.** Every feature, decision, note, runbook and reference has a state that only a gated command can change (`cerne feature approve`, `cerne decision supersede`…). A document never declares its own status.
 - **Context: the `.docs/` projection and the task package.** `cerne pull` writes a gitignored `.docs/` folder with a generated `CONTEXT.md`, the map of what is live (features not yet done, epics with a live child, active decisions and runbooks, the work in progress, and the components of the active notes, within 16 KB; done features are a count), and the documents of live entities only: features still in candidate, approved or in development, active decisions, runbooks and notes, current references. The documents of implemented and done features stay in the backend. Rejected and superseded work does not appear at all. For one task, `cerne context <id>` is its package: its stage document whole, its epic, and the notes, decisions and sources that inform it (linked, matching a path its plan cites, sharing a component, or ranked by the search index), within a token budget: the notes and decisions linked to the task come with their body, the rest as id, title and one-line gist.
 
-Keeping history does not mean the agent reads it. This is what reaches an agent, and how:
-
-| Layer | What it holds | How the agent gets it |
-|---|---|---|
-| Backend | Everything ever written, in every state | Never automatically. On demand, through `cerne search`, `cerne ask` and `cerne show <id>` |
-| `.docs/` | The current state only | Files on disk. The installed skill tells the agent to start with `cerne next` and keeps `CONTEXT.md` as the map of what is live, read when it needs the map |
-| Task package | One task's document, its epic and what informs it: the linked notes and decisions with their body, the rest as id, title and gist | `cerne context <id>` on demand. Starting a task (`cerne feature start`, `cerne work start --ref`, `cerne handoff take`) prints the index of the notes that inform it and that command, and a subagent of the session gets the same; a body comes with `cerne show <id>` |
-| Session start (hooks) | A short block of workflow rules and the board of work in progress | Injected automatically by the hooks `cerne init` installs |
-
-Measured with `cerne savings` on this repository on 2026-11-16, when its backend held 459 features (439 of them done):
-
-| | Entities | ~Tokens |
-|---|---:|---:|
-| Everything in the backend, all states | 663 | 2,193,000 |
-| Projected into `.docs/` | 206 | 79,000 |
-
-96.4% of the stored documentation stays out of the projection, and none of it is lost. Two caveats. Token figures are a bytes/4 estimate, not a tokenizer count. And the projected figure counts entity documents only, not the generated `CONTEXT.md`, which was about 100 KB here on the same day, mostly one roster line per feature; the map now lists only what is live, within 16 KB, and `cerne savings` prints its size. It is what the projection makes available, not what a session loads. Run `cerne savings` on your own project to get your numbers.
+What reaches an agent from each layer, and what the projection measures, is in [What reaches an agent, and how](../reference/layers-and-roles.md).
 
 ## The lifecycle, and where the human decides
 
@@ -49,15 +33,9 @@ Two steps are human acts by default: **approving** the spec, before any code is 
 
 The agent does the volume: the spec, the plan, the code, the evidence. You keep the two decisions that matter, what gets built and whether it is good enough, at the points where your judgment is cheapest and counts most: a page to approve before the build, and evidence to read after it.
 
-| | You, in the browser (`cerne ui`) | Your agent, in the terminal |
-|---|---|---|
-| **Starting work** | Describe a feature, or read the spec the agent drafted | Registers the feature and writes its spec |
-| **The gate in** | **Approve** the spec. The agent cannot | Waits for your approval, then plans and builds |
-| **While it runs** | Watch the board move; see what each agent is on | Moves the feature through the lifecycle as it works |
-| **The gate out** | Read the result and its evidence, then **Accept** | Writes the result, with evidence for each acceptance criterion |
-| **Later** | Search why something was decided or rejected | Reads only what is current, and searches history when it needs the why |
+What each side does at each step is in [What reaches an agent, and how](../reference/layers-and-roles.md#who-does-what).
 
-An optional quality loop, the **Gauntlet**, goes further: the spec must carry a literal bar line (`Bar:`) that the delivery is measured against, and the result must quote a judge's verdict against that bar. New projects start with it off; turn it on in the dashboard settings or with `cerne settings set gates.gauntlet on --scope project`.
+The Gauntlet, an optional quality loop, is in [The Gauntlet](the-gauntlet.md).
 
 ![A feature page: the spec the agent wrote, its state, and the Accept button reserved for a human](../assets/ui-feature.png)
 
