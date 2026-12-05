@@ -16,7 +16,7 @@ name: quickstart
 # never fired (F-0410). workflow_dispatch reruns it for any tag by hand.
 on:
   pull_request:
-    paths: [README.md, INSTALL.md, docs/first-week.md, docs/how-to/connect-agents.md, docs/how-to/start-a-project.md, docs/how-to/work-the-backlog.md, install.sh, install.ps1, scripts/quickstart-check.sh, scripts/homebrew-formula.sh, .github/workflows/quickstart.yml]
+    paths: [README.md, INSTALL.md, docs/tutorials/quickstart.md, docs/first-week.md, docs/how-to/connect-agents.md, docs/how-to/start-a-project.md, docs/how-to/work-the-backlog.md, install.sh, install.ps1, scripts/quickstart-check.sh, scripts/homebrew-formula.sh, .github/workflows/quickstart.yml]
   workflow_call:
     inputs:
       tag:
@@ -57,7 +57,7 @@ jobs:
           echo "QUICKSTART_TAG=$installed" >>"$GITHUB_ENV"
       - name: Run the quickstart blocks
         run: |
-          for f in README.md docs/first-week.md docs/how-to/connect-agents.md docs/how-to/start-a-project.md docs/how-to/work-the-backlog.md; do
+          for f in docs/tutorials/quickstart.md docs/first-week.md docs/how-to/connect-agents.md docs/how-to/start-a-project.md docs/how-to/work-the-backlog.md; do
             sh scripts/quickstart-check.sh "$f" "$RUNNER_TEMP/cerne-bin/cerne"
           done
 

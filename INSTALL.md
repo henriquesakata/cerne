@@ -186,7 +186,7 @@ What cerne needs on your machine: [What you need](docs/reference/what-you-need.m
 
 ## 4. Getting started
 
-To start a project, follow the [Quickstart](README.md#quickstart); the same steps with the files they write are in [Start a project](docs/how-to/start-a-project.md). Why transitions are gated: [Gated transitions](docs/explanation/gated-transitions.md).
+To start a project, follow the [Quickstart](docs/tutorials/quickstart.md); the same steps with the files they write are in [Start a project](docs/how-to/start-a-project.md). Why transitions are gated: [Gated transitions](docs/reference/gated-transitions.md).
 
 ### AI agents
 

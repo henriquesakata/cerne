@@ -45,32 +45,8 @@ FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first
 
 Each step is ticked from the project's event log. Nothing is stored, and the block disappears after the first accept. The dashboard (`cerne ui`) shows the same block.
 
-If the project already had docs, `cerne import --agent` maps them (see [Already have a project?](how-to/existing-project.md)). When you apply the plan with `--yes`, it ends by saying what came in:
+If the project already had docs, see [Already have a project?](how-to/existing-project.md).
 
-```text
-What came in:
-  features 1: 1 implemented
-  decisions 1: 1 active
-Next steps:
-  1. Search what came in:  cerne search "Postgres"
-  2. Ask your agent for the first feature:
-     "Use cerne to plan <a small change you want>: register the feature and write its spec."
-First-week guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
-```
-
-What the import asks about delivered features is in [Already have a project?](how-to/existing-project.md).
-
-## Connect your agent
-
-See [Connect your agents](how-to/connect-agents.md).
-
-### Codex
-
-See [Codex](how-to/connect-agents.md#codex).
-
-### Cursor
-
-See [Cursor](how-to/connect-agents.md#cursor).
 
 ## Ask for the first feature and approve it
 
@@ -102,7 +78,7 @@ Complete the card with the commands above, then check again.
 Error: approve check found impediments: F-0001 has 1 (0 hard)
 ```
 
-The check looks at the card's shape, not at the quality of the spec. It refuses a spec that is still the empty template, open `[CLARIFY: …]` questions, a card with no tag, a missing `Bar:` line when the Gauntlet is on, and a card with no capability once the project has a capability taxonomy. The context you gave at creation already counts as content, so the check can pass while the goal and the criteria are still empty: reading the spec before you approve is your part. Your agent writes the spec; the tag goes in with `--facet`/`--component` at creation or afterwards:
+What the check looks at is in [What the approve check looks at](explanation/the-approve-check.md).
 
 ```bash
 cerne feature retag F-0001 --facet code --component auth
@@ -154,6 +130,21 @@ F-0002 [rejected] Sign in with GitHub — spec
 
 `cerne search` covers the whole history, including what is no longer in force; the state is in brackets.
 
+<details>
+<summary>Moved sections</summary>
+
+## Connect your agent
+
+See [Connect your agents](how-to/connect-agents.md).
+
+### Codex
+
+See [Codex](how-to/connect-agents.md#codex).
+
+### Cursor
+
+See [Cursor](how-to/connect-agents.md#cursor).
+
 ## Search, and when to compile the wiki
 
 See [Search, and when to compile the wiki](how-to/search-and-compile.md).
@@ -165,3 +156,5 @@ See [Create and work the backlog](how-to/work-the-backlog.md).
 ## The daily routine
 
 See [The daily routine](how-to/daily-routine.md).
+
+</details>
