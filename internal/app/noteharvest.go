@@ -34,11 +34,13 @@ type HarvestItem struct {
 	State       string         `json:"state,omitempty"` // harvested | left | changed
 	Note        string         `json:"note,omitempty"`  // the note a harvest created
 	sha         string
+	unreadable  bool // the header is not closed: never taken, not even forced
 }
 
 var (
 	ErrHarvestNotItem     = errors.New("not an item of the memory folder")
 	ErrHarvestNotProposed = errors.New("the item is not proposed for harvest")
+	ErrHarvestUnreadable  = errors.New("the item header is unreadable")
 )
 
 // HarvestTake is what a harvest passes to the note beyond the item's own title
@@ -113,6 +115,9 @@ func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake)
 	if err != nil {
 		return store.Note{}, err
 	}
+	if it.unreadable {
+		return store.Note{}, fmt.Errorf("%w: %s (a header must never land in a note body)", ErrHarvestUnreadable, file)
+	}
 	if !o.Force && (it.Verdict != "propose" || it.State != "") {
 		why := it.Reason
 		if it.State != "" {
@@ -178,13 +183,17 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 			return nil, err
 		}
 		it := HarvestItem{File: name}
-		var desc string
-		it.Type, desc, it.Body = parseMemoryItem(string(raw))
-		it.Title = firstNonEmpty(titles[name], desc, strings.TrimSuffix(name, ".md"))
-		switch it.Type {
-		case "project", "reference":
+		h := parseMemoryItem(string(raw))
+		it.Type, it.Body, it.unreadable = h.typ, h.body, h.bad
+		it.Title = firstNonEmpty(titles[name], h.desc, strings.TrimSuffix(name, ".md"))
+		switch {
+		case h.bad:
+			it.Verdict, it.Reason = "local", "unreadable header"
+		case h.conflict:
+			it.Verdict, it.Reason = "local", "conflicting types in the header"
+		case it.Type == "project" || it.Type == "reference":
 			it.Verdict = "propose"
-		case "user", "feedback":
+		case it.Type == "user" || it.Type == "feedback":
 			it.Verdict, it.Reason = "local", "type "+it.Type+" is personal to the agent's person"
 		default:
 			it.Verdict, it.Reason = "local", "no known type in the header"
@@ -212,27 +221,72 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 	return items, nil
 }
 
-// parseMemoryItem splits the --- header: the type comes from `type:` or from
-// `metadata.type:` (both formats exist), the description from `description:`.
-func parseMemoryItem(raw string) (typ, desc, body string) {
+// memHeader is a memory file split into its --- header and body.
+type memHeader struct {
+	typ, desc, body string
+	conflict        bool // the header gives two different types
+	bad             bool // the header is not closed
+}
+
+// parseMemoryItem splits the --- header after normalizing a BOM and CRLF. The
+// type is a top-level `type:` or a `type:` directly under a top-level
+// `metadata:` (both formats exist); any other nested `type:` is ignored and two
+// different values conflict. The description is a top-level `description:`.
+func parseMemoryItem(raw string) memHeader {
+	raw = strings.ReplaceAll(strings.TrimPrefix(raw, "\ufeff"), "\r\n", "\n")
 	rest, ok := strings.CutPrefix(raw, "---\n")
 	if !ok {
-		return "", "", raw
+		return memHeader{body: raw}
 	}
 	head, body, ok := strings.Cut(rest, "\n---\n")
-	if !ok {
-		return "", "", raw
+	switch {
+	case ok:
+	case strings.HasPrefix(rest, "---\n"): // empty header
+		head, body, ok = "", rest[4:], true
+	case strings.HasSuffix(rest, "\n---"):
+		head, ok = strings.TrimSuffix(rest, "\n---"), true
 	}
+	if !ok {
+		return memHeader{body: raw, bad: true}
+	}
+	h := memHeader{body: body}
+	var types []string
+	inMeta, childIndent := false, -1
 	for _, l := range strings.Split(head, "\n") {
-		k, v, _ := strings.Cut(strings.TrimSpace(l), ":")
+		if strings.TrimSpace(l) == "" || strings.HasPrefix(strings.TrimSpace(l), "#") {
+			continue
+		}
+		trimmed := strings.TrimLeft(l, " \t")
+		k, v, _ := strings.Cut(trimmed, ":")
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		if indent := len(l) - len(trimmed); indent > 0 {
+			if inMeta {
+				if childIndent < 0 {
+					childIndent = indent
+				}
+				if indent == childIndent && k == "type" {
+					types = append(types, v)
+				}
+			}
+			continue
+		}
+		inMeta, childIndent = k == "metadata", -1
 		switch k {
 		case "type":
-			typ = strings.Trim(strings.TrimSpace(v), `"'`)
+			types = append(types, v)
 		case "description":
-			desc = strings.Trim(strings.TrimSpace(v), `"'`)
+			h.desc = v
 		}
 	}
-	return typ, desc, body
+	for _, t := range types {
+		if h.typ != "" && t != h.typ {
+			h.conflict = true
+		}
+		if h.typ == "" {
+			h.typ = t
+		}
+	}
+	return h
 }
 
 // machineLine is the first body line citing the home folder, a /Users/<n>/ or
