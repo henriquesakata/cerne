@@ -158,6 +158,7 @@ export function FirstStepsBlock({ steps, knowledge }: { steps?: { key: string; d
   if (!steps || steps.length === 0) return null
   const d = t.dashboard
   const text: Record<string, React.ReactNode> = {
+    interview: d.firstStepInterview,
     ask: d.firstStepAsk,
     approve: (
       <>
