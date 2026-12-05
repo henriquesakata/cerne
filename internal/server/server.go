@@ -1513,6 +1513,30 @@ func handleNoteForbid(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 	}
 }
 
+// handleNoteMerge is POST /api/notes/merge, body {ids, title, body, gist,
+// reason, force} (F-0574): the same app.MergeNotes as the CLI. A refusal is a
+// 422 with its message (a similar live note, 409, like the other creations).
+func handleNoteMerge(w http.ResponseWriter, r *http.Request, repoDir, projDir string) {
+	var req struct {
+		IDs                       []string `json:"ids"`
+		Title, Body, Gist, Reason string
+		Force                     bool `json:"force"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
+		return
+	}
+	_, n, err := app.MergeNotes(repoDir, projDir, req.IDs, req.Title, req.Body, req.Gist, req.Reason, req.Force)
+	switch {
+	case errors.Is(err, app.ErrSimilarExists):
+		writeJSON(w, http.StatusConflict, dupConflictBody(err))
+	case err != nil:
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody(err.Error()))
+	default:
+		writeJSON(w, http.StatusOK, map[string]store.Note{"note": n})
+	}
+}
+
 // maxContentBody caps the markdown body of a content write (audit A7): far
 // above any document, short of letting a request hold the server's memory.
 const maxContentBody = 4 << 20
