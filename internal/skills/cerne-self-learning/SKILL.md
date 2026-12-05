@@ -56,6 +56,7 @@ guess.
 | Multi-step, reusable **procedure/workflow** (passes the promotion rule) | `cerne runbook new "<title>" --file <body.md>` (or piped stdin — one-shot, committed and pushed) |
 | A durable **project fact, gotcha, or invariant** (one paragraph, not a procedure) | `cerne note new "<title>" --facet <infra\|code\|data\|process\|auth> --component <subsystem> [--informs F-…,D-…] --file <body.md>` |
 | **Personal or machine-local** detail (your paths, your tool setup, your preferences) | local agent memory (e.g. Claude Code auto-memory) — **never** the backend; the team doesn't share your machine |
+| **Old local memory** that predates this skill, project knowledge still on one machine | `cerne note harvest` lists it item by item; `--take <file>` registers one item, `--leave <file>` keeps it local — never bulk-sync |
 | A genuine **one-off** (won't recur, trivially rediscoverable) | skip — don't bloat the backend |
 
 Tag notes on both axes: `--facet` is the closed set (`infra`, `code`, `data`,
