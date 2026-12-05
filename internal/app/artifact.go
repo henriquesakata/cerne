@@ -188,9 +188,10 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 //
 // build says what to do with no index yet: a write builds it whole, so what
 // it wrote is findable with no pull (F-0394); a refresh leaves it, since
-// search and ask build it on first use (F-0575). A failure only reaches
-// IndexNotice after a write, never the caller, and leaves the recorded head
-// where it was so the next refresh heals the gap.
+// search and ask build it on first use (F-0575). An index that cannot be
+// refreshed reaches IndexNotice, never the caller, and keeps the recorded head
+// where it was so the next refresh heals the gap; a lock or HEAD it cannot get
+// is told only after a write — a refresh just skips, and the next one heals.
 func refreshIndex(repoDir string, build bool) {
 	dbPath := project.IndexPathForRepo(repoDir)
 	if _, err := os.Stat(dbPath); err != nil && !build {
@@ -212,7 +213,10 @@ func refreshIndex(repoDir string, build bool) {
 				}
 			}
 		}
-		return index.Rebuild(repoDir, dbPath, time.Now())
+		if err := index.Rebuild(repoDir, dbPath, time.Now()); err != nil {
+			IndexNotice(err)
+		}
+		return nil
 	})
 	if err != nil && build {
 		IndexNotice(err)
@@ -231,8 +235,9 @@ var ErrIDRaceLost = errors.New("id race lost 3 times; run 'cerne pull' and retry
 var RemintNotice func(oldID, newID string)
 
 // IndexNotice is told why the local search index could not be refreshed after
-// a write that already reached the backend. The write stands: the index is
-// derived and `cerne pull` rebuilds it (F-0394). The CLI root wires it to stderr.
+// a write that already reached the backend, or after a refresh moved the clone
+// (F-0575). The write stands: the index is derived and `cerne pull` rebuilds it
+// (F-0394). The CLI root wires it to stderr.
 var IndexNotice = func(error) {}
 
 // fastForwardToOrigin fetches and, when origin is ahead of base, moves the
