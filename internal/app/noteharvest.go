@@ -40,10 +40,11 @@ type HarvestItem struct {
 }
 
 var (
-	ErrHarvestNotItem     = errors.New("not an item of the memory folder")
-	ErrHarvestNotProposed = errors.New("the item is not proposed for harvest")
-	ErrHarvestUnreadable  = errors.New("the item header is unreadable")
-	ErrHarvestDone        = errors.New("the item was already harvested")
+	ErrHarvestNotItem       = errors.New("not an item of the memory folder")
+	ErrHarvestNotProposed   = errors.New("the item is not proposed for harvest")
+	ErrHarvestUnreadable    = errors.New("the item header is unreadable")
+	ErrHarvestDone          = errors.New("the item was already harvested")
+	ErrHarvestNotRemembered = errors.New("the note was created but the harvest was not recorded")
 )
 
 // HarvestTake is what a harvest passes to the note beyond the item's own title
@@ -146,7 +147,7 @@ func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake)
 		return store.Note{}, err
 	}
 	if err := appendHarvest(cacheDir, harvestLine{time.Now().UTC(), harvestDir(memDir), file, it.sha, "take", n.ID}); err != nil {
-		return n, fmt.Errorf("%s created but not remembered: %w", n.ID, err)
+		return n, fmt.Errorf("%s created but not remembered (%v): %w", n.ID, err, ErrHarvestNotRemembered)
 	}
 	return n, nil
 }

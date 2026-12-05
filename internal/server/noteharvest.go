@@ -57,6 +57,8 @@ func handleHarvestTake(w http.ResponseWriter, r *http.Request, repoDir, projDir 
 	n, err := app.TakeHarvest(repoDir, projDir, filepath.Dir(repoDir), mem, req.File, app.HarvestTake{
 		Title: req.Title, Facets: req.Facets, Components: req.Components, When: req.When, Gist: req.Gist, Force: req.Force})
 	switch {
+	case errors.Is(err, app.ErrHarvestNotRemembered): // the note exists: not a failure
+		writeJSON(w, http.StatusCreated, map[string]any{"note": n, "warning": err.Error()})
 	case errors.Is(err, app.ErrSimilarExists):
 		writeJSON(w, http.StatusConflict, dupConflictBody(err))
 	case err != nil:

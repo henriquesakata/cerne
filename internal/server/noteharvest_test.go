@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func harvestServer(t *testing.T) (h http.Handler, repoDir, projDir, mem string) 
 	root := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", root)
 	t.Setenv("HOME", t.TempDir())
-	slug := strings.NewReplacer("/", "-", ".", "-").Replace(projDir)
+	slug := regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(projDir, "-")
 	mem = filepath.Join(root, "projects", slug, "memory")
 	if err := os.MkdirAll(mem, 0o755); err != nil {
 		t.Fatal(err)
@@ -87,5 +88,22 @@ func TestHarvestRouteDuplicateIs409(t *testing.T) {
 	var e map[string]any
 	if rec := doJSON(t, h, http.MethodPost, "/api/notes/harvest", `{"file":"gitea.md"}`, &e); rec.Code != http.StatusConflict {
 		t.Fatalf("dup = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// F-0576 crit. 5 (server): a record that cannot be written after the note exists
+// is a 201 with a warning, not a failure.
+func TestHarvestRouteRecordFailureIsAWarning(t *testing.T) {
+	h, repoDir, _, _ := harvestServer(t)
+	if err := os.Mkdir(filepath.Join(filepath.Dir(repoDir), "noteharvest.ndjson"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Note    store.Note `json:"note"`
+		Warning string     `json:"warning"`
+	}
+	rec := doJSON(t, h, http.MethodPost, "/api/notes/harvest", `{"file":"gitea.md"}`, &got)
+	if rec.Code != http.StatusCreated || got.Note.ID == "" || !strings.Contains(got.Warning, "not remembered") {
+		t.Fatalf("= %d %s", rec.Code, rec.Body)
 	}
 }
