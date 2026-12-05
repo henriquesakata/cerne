@@ -35,6 +35,7 @@ type HarvestItem struct {
 	Note        string         `json:"note,omitempty"`        // the note a harvest created
 	SecretLine  string         `json:"secret_line,omitempty"` // the first credential-like line, masked
 	sha         string
+	rawTitle    string // Title before masking
 	rawBody     string // Body before masking: what a forced take writes
 	unreadable  bool   // the header is not closed: never taken, not even forced
 }
@@ -44,6 +45,7 @@ var (
 	ErrHarvestNotProposed   = errors.New("the item is not proposed for harvest")
 	ErrHarvestUnreadable    = errors.New("the item header is unreadable")
 	ErrHarvestDone          = errors.New("the item was already harvested")
+	ErrHarvestSecretTitle   = errors.New("the item title carries a secret")
 	ErrHarvestNotRemembered = errors.New("the note was created but the harvest was not recorded")
 )
 
@@ -134,6 +136,9 @@ func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake)
 	if it.State == "harvested" || it.State == "changed" {
 		return store.Note{}, doneErr(it)
 	}
+	if it.Title != it.rawTitle && strings.TrimSpace(o.Title) == "" {
+		return store.Note{}, fmt.Errorf("%w: %s (pass --title: a token must not land in a note title or a commit message)", ErrHarvestSecretTitle, file)
+	}
 	if !o.Force && it.Verdict != "propose" {
 		why := it.Reason
 		if it.Type == "user" || it.Type == "feedback" {
@@ -141,7 +146,7 @@ func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake)
 		}
 		return store.Note{}, fmt.Errorf("%w: %s (%s); --force overrides this verdict, never the duplicate guard", ErrHarvestNotProposed, file, why)
 	}
-	title := firstNonEmpty(strings.TrimSpace(o.Title), it.Title)
+	title := firstNonEmpty(strings.TrimSpace(o.Title), it.rawTitle)
 	n, err := CreateNote(repoDir, projDir, title, it.rawBody, nil, o.Facets, o.Components, o.When, o.Gist, nil, false, false) // --force never reaches the duplicate guard
 	if err != nil {
 		return store.Note{}, err
@@ -243,12 +248,12 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 			it.Verdict, it.Reason = "local", "no known type in the header"
 		}
 		if line := machineLine(it.Title+"\n"+it.Body, home); line != "" {
-			it.Verdict, it.Reason, it.MachineLine = "machine", "cites a path of this machine", line
+			it.Verdict, it.Reason, it.MachineLine = "machine", "cites a path of this machine", maskText(line)
 		}
-		it.rawBody = it.Body
+		it.rawBody, it.rawTitle = it.Body, it.Title
 		if ok, line := secretLine(it.Title + "\n" + it.Body); ok {
 			it.Verdict, it.Reason, it.SecretLine = "secret", "may contain a secret", line
-			it.Body = maskText(it.Body)
+			it.Body, it.Title = maskText(it.Body), maskText(it.Title)
 		}
 		sum := sha256.Sum256(raw)
 		it.sha = hex.EncodeToString(sum[:])
@@ -262,7 +267,7 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 				it.State, it.Note = "changed", l.Note
 			}
 		}
-		for _, n := range similarToItem(notes, it.Title, it.rawBody, it.Note) { // it.Note: the note the item became
+		for _, n := range similarToItem(notes, it.rawTitle, it.rawBody, it.Note) { // it.Note: the note the item became
 			it.Similar = append(it.Similar, SimilarMatch{ID: n.ID, State: string(n.State), Title: n.Title})
 		}
 		if it.Verdict == "propose" && len(it.Similar) > 0 {
