@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // F-0572 crit. 5: /api/state carries each delivered note's count and last
@@ -29,5 +31,29 @@ func TestState_NoteDeliveries(t *testing.T) {
 	d := got.NoteDeliveries["N-0001"]
 	if d.Deliveries != 2 || !d.LastDelivery.Equal(at.Add(time.Hour)) {
 		t.Fatalf("note_deliveries = %+v", got.NoteDeliveries)
+	}
+}
+
+// F-0573 crit. 4: /api/state lists the notes note-undelivered names, the same
+// ones the lint warning lists.
+func TestState_UndeliveredNotes(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	old := time.Now().AddDate(0, 0, -90)
+	for _, id := range []string{"N-0001", "N-0002"} {
+		if err := store.SaveNote(repoDir, store.Note{ID: id, Title: id, State: domain.NoteActive, CreatedAt: old}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cache := filepath.Dir(repoDir)
+	app.RecordNoteDeliveries(cache, time.Now().AddDate(0, 0, -60), app.DeliveryEdit, "a.go", "", []string{"N-0002"})
+	app.RecordNoteDeliveries(cache, time.Now().AddDate(0, 0, -2), app.DeliveryEdit, "a.go", "", []string{"N-0002"})
+	var got struct {
+		Undelivered []string `json:"undelivered_notes"`
+	}
+	if rec := doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/state", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if len(got.Undelivered) != 1 || got.Undelivered[0] != "N-0001" {
+		t.Fatalf("undelivered_notes = %v", got.Undelivered)
 	}
 }

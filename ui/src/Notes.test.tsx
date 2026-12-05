@@ -194,4 +194,19 @@ describe('Notes — entregas (F-0572)', () => {
     fireEvent.change(screen.getByLabelText('Ordenar'), { target: { value: 'last' } })
     expect(titles()[0]).toContain('Recente')
   })
+
+  // F-0573 crit. 4: the filter lists the notes the lint warning names.
+  it('F-0573 crit. 4: filtra as notas sem entrega na janela', async () => {
+    const mk = (id: string, title: string): Note => ({ ...note, id, title })
+    vi.mocked(fetchState).mockResolvedValue({
+      ...state,
+      notes: [mk('N-0001', 'Esquecida'), mk('N-0002', 'Entregue')],
+      undelivered_notes: ['N-0001'],
+    })
+    render(<Notes />)
+    expect(await screen.findByText('Entregue')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Sem entrega na janela'))
+    expect(screen.queryByText('Entregue')).toBeNull()
+    expect(screen.getByText('Esquecida')).toBeInTheDocument()
+  })
 })
