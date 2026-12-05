@@ -1,5 +1,7 @@
 # Already have a project?
 
+[Documentation map](../../README.md#where-to-start)
+
 If it already has documentation (specs, ADRs, RFCs, plans, in any layout), bring it in. cerne maps the tree with your AI and shows the plan before writing anything:
 
 ```bash

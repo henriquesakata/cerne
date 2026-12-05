@@ -1,5 +1,7 @@
 # How it works
 
+[Documentation map](../../README.md#where-to-start)
+
 The three layers in the diagram, and what reaches an agent from each, are summarized in the [README](../../README.md#history-state-and-context-are-kept-apart).
 
 ```mermaid

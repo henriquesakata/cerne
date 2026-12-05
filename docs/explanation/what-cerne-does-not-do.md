@@ -1,5 +1,7 @@
 # What cerne does not do
 
+[Documentation map](../../README.md#where-to-start)
+
 A tool is often easier to judge by what it leaves out. The first list is by design; the second is gaps.
 
 **By design**
@@ -14,5 +16,4 @@ A tool is often easier to judge by what it leaves out. The first list is by desi
 
 **Not yet**
 
-- **Semantic search.** Search is full-text (SQLite FTS5), with no embeddings.
-- **Agents beyond the [five supported](../how-to/agent-integrations.md).** OpenCode, for example, has no integration: it can read `.docs/` and run the CLI, without the hooks.
+The gaps are listed in [Status and limitations](../reference/status-and-limitations.md#not-yet).

@@ -1,5 +1,7 @@
 # A project without code
 
+[Documentation map](../../README.md#where-to-start)
+
 For a project that only keeps knowledge (research, articles, posts, videos), mark it at `init`:
 
 ```bash
