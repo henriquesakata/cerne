@@ -149,7 +149,13 @@ var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`) // Claude Code's folder rule
 
 var (
 	indexLink   = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
-	machinePath = regexp.MustCompile(`/Users/[^/\s]+/|/home/[^/\s]+/|\b[A-Za-z]:\\`)
+	// A path of this machine: preceded by a non-host character (so a URL such
+	// as github.com/home/x/ is not one) and, for a home folder, followed by a
+	// real name (so <name>, {id}, :id and $USER are placeholders, not hits).
+	machinePath = regexp.MustCompile(`(?:^|[^A-Za-z0-9._/-])(?:/(?:Users|home)/[A-Za-z0-9_][A-Za-z0-9_.-]*|/root/)` +
+		`|(?:^|[^\\])\\\\[A-Za-z0-9_.-]+\\[A-Za-z0-9_$.-]+` + // UNC \\host\share
+		`|(?:^|[^A-Za-z0-9])[A-Z]:[\\/]` + // drive root
+		`|(?:^|[^A-Za-z0-9])-(?:Users|home)-[A-Za-z0-9_]+-`) // Claude's folder form of a home path
 )
 
 // ListHarvest reads and triages every item of memDir; it writes nothing.
@@ -198,7 +204,7 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 		default:
 			it.Verdict, it.Reason = "local", "no known type in the header"
 		}
-		if line := machineLine(it.Body, home); line != "" {
+		if line := machineLine(it.Title+"\n"+it.Body, home); line != "" {
 			it.Verdict, it.Reason, it.MachineLine = "machine", "cites a path of this machine", line
 		}
 		for _, n := range similarNotes(notes, it.Title, "") {
@@ -289,11 +295,16 @@ func parseMemoryItem(raw string) memHeader {
 	return h
 }
 
-// machineLine is the first body line citing the home folder, a /Users/<n>/ or
-// /home/<n>/ path or a drive root; a bare ~/ is not machine-specific.
-func machineLine(body, home string) string {
-	for _, l := range strings.Split(body, "\n") {
-		if machinePath.MatchString(l) || (len(home) > 1 && strings.Contains(l, home)) {
+// machineLine is the first line of text citing a path of this machine: the
+// user's home folder, /Users/<n>, /home/<n>, /root/, a UNC share, a drive root
+// or Claude's project-folder form of those. ~/ and $HOME/ are fine.
+func machineLine(text, home string) string {
+	var homeRe *regexp.Regexp
+	if len(home) > 1 {
+		homeRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._/-])` + regexp.QuoteMeta(home) + `(?:$|[^A-Za-z0-9_.-])`)
+	}
+	for _, l := range strings.Split(text, "\n") {
+		if machinePath.MatchString(l) || (homeRe != nil && homeRe.MatchString(l)) {
 			return strings.TrimSpace(l)
 		}
 	}
