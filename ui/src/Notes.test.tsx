@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import '@testing-library/jest-dom/vitest'
 import Notes, { NoteDetail } from './Notes'
 import type { Note, NoteDetail as NoteDetailData, StateResponse } from './api'
-import { fetchNote, fetchState, saveNoteForbid } from './api'
+import { fetchHarvest, fetchNote, fetchState, harvestLeave, harvestTake, saveNoteForbid } from './api'
 
 const note: Note = {
   id: 'N-0001',
@@ -30,6 +30,18 @@ vi.mock('./api', async (importOriginal) => ({
   fetchNote: vi.fn(async () => detail),
   fetchGraph: vi.fn(async () => ({ nodes: [], edges: [] })),
   saveNoteForbid: vi.fn(async () => ({ ok: true })),
+  fetchHarvest: vi.fn(async () => ({
+    dir: '/mem',
+    items: [
+      { file: 'gitea.md', type: 'project', title: 'Token do Gitea', body: 'Escopo repository.', verdict: 'propose' },
+      { file: 'me.md', type: 'user', title: 'Quem sou', body: 'Gosto de respostas curtas.', verdict: 'local', reason: 'type user is personal' },
+      { file: 'home.md', type: 'project', title: 'Caminho', body: 'veja /Users/zed/x', verdict: 'machine', machine_line: 'veja /Users/zed/x' },
+      { file: 'dup.md', type: 'project', title: 'Ordem de deploy', body: 'migre antes', verdict: 'similar', reason: "looks like N-0001 (Run schema migrations)", similar: [{ ID: 'N-0001', State: 'active', Title: 'Run schema migrations', Gist: 'migrate before restart' }] },
+      { file: 'key.md', type: 'project', title: 'Chave', body: 'password: ****', verdict: 'secret', reason: 'may contain a secret', secret_line: 'password: ****' },
+    ],
+  })),
+  harvestTake: vi.fn(async () => ({ ok: true, id: 'N-0002' })),
+  harvestLeave: vi.fn(async () => ({ ok: true })),
 }))
 
 // Versão ao vivo controlável (F-0300): a tela re-busca quando ela muda.
@@ -193,5 +205,74 @@ describe('Notes — entregas (F-0572)', () => {
     expect(titles()[0]).toContain('Frequente')
     fireEvent.change(screen.getByLabelText('Ordenar'), { target: { value: 'last' } })
     expect(titles()[0]).toContain('Recente')
+  })
+})
+
+// F-0576 crit. 8: a aba Notas colhe da memória local, item a item.
+describe('Notes — colher da memória local (F-0576)', () => {
+  it('lista os itens com o corpo; só o proposto tem botões', async () => {
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    expect(await screen.findByText('Escopo repository.')).toBeInTheDocument()
+    expect(screen.getByText('Gosto de respostas curtas.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Registrar como nota' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Deixar local' })).toHaveLength(1)
+    expect(screen.getByText(/veja \/Users\/zed\/x/, { selector: '.harvest-reason' })).toBeInTheDocument()
+    expect(screen.getByText('Pasta lida: /mem')).toBeInTheDocument()
+    expect(screen.getByText('Parecido com uma nota ativa')).toBeInTheDocument()
+    expect(screen.getByText(/N-0001: Run schema migrations - migrate before restart/)).toBeInTheDocument()
+    expect(screen.getByText('Pode conter segredo')).toBeInTheDocument()
+    expect(screen.getByText('password: ****', { selector: '.harvest-reason' })).toBeInTheDocument()
+  })
+
+  it('registra com o título editado e as tags', async () => {
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    const title = await screen.findByLabelText('Título da nota')
+    fireEvent.change(title, { target: { value: 'Escopo do token' } })
+    fireEvent.change(screen.getByLabelText('Facetas'), { target: { value: 'infra' } })
+    fireEvent.change(screen.getByLabelText('Componentes'), { target: { value: 'gitea, kpack' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar como nota' }))
+    await waitFor(() =>
+      expect(harvestTake).toHaveBeenCalledWith({
+        file: 'gitea.md',
+        title: 'Escopo do token',
+        facets: ['infra'],
+        components: ['gitea', 'kpack'],
+      }),
+    )
+    expect(await screen.findByText('Registrada como N-0002')).toBeInTheDocument()
+  })
+
+  it('mostra a nota criada com o aviso quando a colheita não foi lembrada', async () => {
+    vi.mocked(harvestTake).mockResolvedValueOnce({ ok: true, id: 'N-0007', warning: 'N-0007 created but not remembered' })
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar como nota' }))
+    expect(await screen.findByText('Registrada como N-0007')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('N-0007 created but not remembered')
+  })
+
+  it('mostra a recusa no item, sem sumir com ele', async () => {
+    vi.mocked(harvestTake).mockResolvedValueOnce({ ok: false, error: 'uma nota parecida já existe' })
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar como nota' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('uma nota parecida já existe')
+    expect(screen.getByRole('button', { name: 'Registrar como nota' })).toBeInTheDocument()
+  })
+
+  it('deixar local grava a escolha', async () => {
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Deixar local' }))
+    await waitFor(() => expect(harvestLeave).toHaveBeenCalledWith('gitea.md'))
+  })
+
+  it('mostra o erro de uma pasta de memória ausente', async () => {
+    vi.mocked(fetchHarvest).mockRejectedValueOnce(new Error('no agent memory folder found'))
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Colher da memória local' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no agent memory folder found')
   })
 })

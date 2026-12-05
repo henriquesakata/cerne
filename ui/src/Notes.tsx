@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useMemo,
   useState,
   type Dispatch,
@@ -10,8 +11,12 @@ import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import Tag, { tagCounts } from './Tag'
 import {
+  fetchHarvest,
   fetchNote,
   fetchState,
+  harvestLeave,
+  harvestTake,
+  type HarvestItem,
   saveNoteForbid,
   type Note,
 } from './api'
@@ -90,6 +95,7 @@ export default function Notes() {
       <p className="counts">
         {t.notes.counts(shown.length)}{hasFilter && t.common.ofTotal(notes.length)}
       </p>
+      <HarvestPanel />
       <label className="note-sort">
         {t.notes.sortLabel}{' '}
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
@@ -333,5 +339,118 @@ export function NoteDetail({ id }: { id: string }) {
         )}
       </article>
     </main>
+  )
+}
+
+const csv = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
+
+// HarvestPanel is the Notes tab's "Harvest from local memory" (F-0576): the
+// list of the agent's memory items, each decided on its own — register as a
+// note (title and tags editable) or leave local. Only a proposed item has
+// buttons; the others show why. Nothing is written until a click.
+function HarvestPanel() {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<HarvestItem[] | null>(null)
+  const [dir, setDir] = useState('')
+  const [error, setError] = useState('')
+  const load = () =>
+    fetchHarvest().then(
+      (r) => {
+        setItems(r.items)
+        setDir(r.dir)
+        setError('')
+      },
+      (e: Error) => setError(e.message),
+    )
+  useEffect(() => {
+    if (open) void load()
+  }, [open])
+  return (
+    <section className="harvest">
+      <button type="button" onClick={() => setOpen(!open)}>
+        {open ? t.notes.harvestClose : t.notes.harvestOpen}
+      </button>
+      {open && (
+        <>
+          <p className="muted">{t.notes.harvestIntro}</p>
+          {dir && <p className="muted">{t.notes.harvestDir(dir)}</p>}
+          {error && <p role="alert" className="form-error">{error}</p>}
+          {!error && !items && <p className="muted">{t.notes.harvestLoading}</p>}
+          {items?.length === 0 && <p className="muted">{t.notes.harvestEmpty}</p>}
+          <ul className="entity-list">
+            {items?.map((it) => (
+              <HarvestRow key={`${it.file}:${it.state ?? ''}:${it.title}`} item={it} onDone={() => void load()} />
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void }) {
+  const { t } = useT()
+  const [title, setTitle] = useState(item.title)
+  const [facets, setFacets] = useState('')
+  const [components, setComponents] = useState('')
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState('')
+  const [warning, setWarning] = useState('')
+  const proposed = item.verdict === 'propose' && !item.state && !created
+  const status = created
+    ? t.notes.harvestCreated(created)
+    : item.state === 'harvested'
+      ? t.notes.harvestHarvested(item.note ?? '')
+      : item.state === 'left'
+        ? t.notes.harvestLeft
+        : item.state === 'changed'
+          ? t.notes.harvestChanged(item.note ?? '')
+          : item.verdict === 'machine'
+            ? t.notes.harvestMachine
+            : item.verdict === 'secret'
+              ? t.notes.harvestSecret
+              : item.verdict === 'similar'
+                ? t.notes.harvestSimilarState
+                : item.verdict === 'local'
+                ? t.notes.harvestStays
+                : ''
+  const take = async () => {
+    setError('')
+    const out = await harvestTake({ file: item.file, title, facets: csv(facets), components: csv(components) })
+    if (out.ok) {
+      setCreated(out.id)
+      setWarning(out.warning ?? '')
+      onDone()
+    } else setError(out.error)
+  }
+  const leave = async () => {
+    setError('')
+    const out = await harvestLeave(item.file)
+    if (out.ok) onDone()
+    else setError(out.error)
+  }
+  return (
+    <li className="harvest-item">
+      <strong>{item.file}</strong> <span className="muted">[{item.type || '-'}]</span> {status && <span className="chip">{status}</span>}
+      {!proposed && (item.secret_line || item.machine_line || item.reason) && (
+        <p className="harvest-reason muted">{item.secret_line || item.machine_line || item.reason}</p>
+      )}
+      {warning && <p role="status" className="muted">{warning}</p>}
+      {item.similar?.map((s) => (
+        <p key={s.ID} className="muted">{t.notes.harvestSimilar(s.ID, s.Title, s.Gist ?? '')}</p>
+      ))}
+      <pre className="harvest-body">{item.body}</pre>
+      {proposed && (
+        <div className="harvest-actions">
+          <input aria-label={t.notes.harvestTitle} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input aria-label={t.notes.harvestFacets} value={facets} onChange={(e) => setFacets(e.target.value)} />
+          <input aria-label={t.notes.harvestComponents} value={components} onChange={(e) => setComponents(e.target.value)} />
+          <button type="button" onClick={() => void take()}>{t.notes.harvestTake}</button>
+          <button type="button" onClick={() => void leave()}>{t.notes.harvestLeave}</button>
+        </div>
+      )}
+      {error && <p role="alert" className="form-error">{error}</p>}
+    </li>
   )
 }
