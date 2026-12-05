@@ -228,8 +228,9 @@ func refreshIndex(repoDir string, build bool) {
 // could read the clone mid-reset of another process's SafePull and stamp the
 // new head on the old content, which every later refresh trusts.
 // ponytail: holds the lock for the whole build (seconds on a large backend),
-// so the project's other cerne processes wait that long; build into a temp
-// file and swap it in under the lock if that wait ever matters.
+// so the project's other cerne processes wait that long; if that wait ever
+// matters, index from the HEAD commit's tree instead of the worktree, which no
+// reset can tear, and drop the lock.
 func RebuildIndex(repoDir, dbPath string, syncedAt time.Time) error {
 	return gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		return index.Rebuild(repoDir, dbPath, syncedAt)
