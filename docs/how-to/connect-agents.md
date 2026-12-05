@@ -31,7 +31,7 @@ trust_level = "trusted"
 
 Check it from inside a Codex session: `printenv CERNE_ACTOR` prints `agent`, and `cerne next` runs with no permission error.
 
-The network inside Codex's sandbox, and how to open it, are in [Agent sandboxes](../explanation/agent-sandboxes.md#codex).
+The network inside Codex's sandbox, and how to open it, are in [Agent sandboxes](agent-sandboxes.md#codex).
 
 ## Cursor
 
@@ -41,7 +41,7 @@ Cursor runs an agent command that is not on your allowlist in a sandbox that wri
 - Because the agent can edit `.cernerc`, only this command writes the file, never the automatic refresh at session start, and it checks what `.cernerc` asks for: the cache needs a `project_id` that is one folder name, and a local backend is opened only when it is a git repository that is neither your home nor holds it.
 - It declares the `cerne mcp` server in `.cursor/mcp.json`, the only project MCP file Cursor reads (it ignores the root `.mcp.json`), so the agent reads the board and records notes, references and runbooks through MCP calls instead of the shell. Your other servers are kept; a different `cerne` entry is left as it is.
 
-The network inside Cursor's sandbox, and how to open it for the backend host, are in [Agent sandboxes](../explanation/agent-sandboxes.md#cursor).
+The network inside Cursor's sandbox, and how to open it for the backend host, are in [Agent sandboxes](agent-sandboxes.md#cursor).
 
 ## GitHub Copilot
 
@@ -54,15 +54,7 @@ cerne hook install --provider copilot   # hooks and MCP
 cerne skill install                     # the authoring guide and instructions
 ```
 
-**As cerne's AI provider.** Commands that call a model (`cerne ask`, the draft commands, the dashboard's chat) can use your Copilot subscription through the Copilot CLI, with no API key:
-
-```toml
-# .cernerc
-[llm]
-mode = "copilot-cli"
-```
-
-Install the Copilot CLI and sign in once with `copilot login`. cerne runs it with every tool, MCP server and instruction file turned off, in an empty temporary folder and a throwaway `COPILOT_HOME`, so it only answers the prompt. On macOS the login lives in the keychain and carries over. On Linux and Windows the stored login may not be visible to that throwaway home: export `COPILOT_GITHUB_TOKEN` (a token with Copilot access) instead. By default Copilot picks the model (`auto`); set `llm.model` only to a model your subscription actually offers, because the CLI cannot list them and refuses one it does not offer.
+The Copilot CLI as the model cerne itself calls is in [Copilot as cerne's AI provider](copilot-as-llm-provider.md).
 
 ## Claude Code plugin
 
