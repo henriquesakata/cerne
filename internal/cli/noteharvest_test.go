@@ -47,9 +47,19 @@ func TestNoteHarvestListsEveryItemAndWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var items []map[string]any
-	if err := json.Unmarshal([]byte(js), &items); err != nil || len(items) != 3 || items[0]["file"] == nil || items[0]["verdict"] == nil {
+	var got struct {
+		Dir   string           `json:"dir"`
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(js), &got); err != nil || got.Dir != mem || len(got.Items) != 3 || got.Items[0]["file"] == nil || got.Items[0]["verdict"] == nil {
 		t.Fatalf("json: %v\n%s", err, js)
+	}
+	// the folder read is the first line, and each item shows what it carries
+	if !strings.HasPrefix(out, "memory: "+mem+"\n") {
+		t.Errorf("first line is not the folder read:\n%s", out)
+	}
+	if !strings.Contains(out, "    The PR token needs repository scope.") {
+		t.Errorf("body lines missing:\n%s", out)
 	}
 }
 
@@ -84,20 +94,51 @@ func TestNoteHarvestTakeAndLeave(t *testing.T) {
 	}
 }
 
-// F-0576 crit. 3
+// F-0576 crit. 3, 4: each bad call is refused for its own reason.
 func TestNoteHarvestRefusesBadFlags(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	mem := harvestMem(t)
-	for _, args := range [][]string{
-		{"--take", "gitea.md", "--leave", "me.md"},
-		{"--title", "x"},
-		{"--leave", "me.md", "--gist", "x"},
-		{"--take", "../gitea.md"},
-		{"--leave", "nope.md"},
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--take", "gitea.md", "--leave", "me.md"}, "none of the others can be"},
+		{[]string{"--title", "x"}, "--title only goes with --take"},
+		{[]string{"--leave", "me.md", "--gist", "x"}, "--gist only goes with --take"},
+		{[]string{"--force"}, "--force only goes with --take"},
+		{[]string{"--take", "../gitea.md"}, "not an item of the memory folder"},
+		{[]string{"--leave", "nope.md"}, "not an item of the memory folder"},
 	} {
-		full := append([]string{"note", "harvest", "--from", mem, "--dir", projDir}, args...)
-		if out, err := execCerne(t, full...); err == nil {
-			t.Errorf("%v accepted:\n%s", args, out)
+		full := append([]string{"note", "harvest", "--from", mem, "--dir", projDir}, c.args...)
+		out, err := execCerne(t, full...)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: err = %v, want %q\n%s", c.args, err, c.want, out)
 		}
+	}
+}
+
+// F-0576 crit. 5: a note whose harvest could not be recorded is still named, and the exit is non-zero.
+func TestNoteHarvestRecordFailureExitsNonZeroNamingTheNote(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	mem := harvestMem(t)
+	if err := os.Mkdir(filepath.Join(filepath.Dir(repoDir), "noteharvest.ndjson"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "note", "harvest", "--from", mem, "--take", "gitea.md", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "N-0001 created but not remembered") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+}
+
+// F-0576 crit. 4, 5: an item already harvested is not taken again, forced or not.
+func TestNoteHarvestDoneItemPointsAtErrata(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	mem := harvestMem(t)
+	if _, err := execCerne(t, "note", "harvest", "--from", mem, "--take", "gitea.md", "--dir", projDir); err != nil {
+		t.Fatal(err)
+	}
+	_, err := execCerne(t, "note", "harvest", "--from", mem, "--take", "gitea.md", "--force", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "cerne note errata N-0001") {
+		t.Fatalf("err = %v", err)
 	}
 }

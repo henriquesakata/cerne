@@ -20,10 +20,10 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 		Short: "Bring the project knowledge of the agent's local memory into notes, one item at a time",
 		Long: "Lists the items of the agent's local Claude Code memory folder of this project (the main checkout's, also from a worktree; " +
 			"--from <folder> points at another) with a proposal: 'propose' for project and reference items, 'stays local' for user and feedback " +
-			"ones, 'machine-specific' when the body cites a path of this machine (the line is shown). A similar active note is named, so you can " +
+			"ones, 'machine-specific' when the title or body cites a path of this machine, 'may contain a secret' on a credential-like line (shown masked). A similar active note is named, so you can " +
 			"choose between 'cerne note errata' and not bringing the item. Listing writes nothing, and the memory folder is never changed. " +
 			"--take <file> registers one proposed item as an active note (title and body from the item; --title, --facet, --component, --gist, --when as in 'note new', " +
-			"with its duplicate guard); --force takes an item that is not proposed and bypasses that guard. --leave <file> remembers that the item stays local. " +
+			"with its duplicate guard, which --force never bypasses); --force takes an item that is not proposed (stays local, machine-specific, may contain a secret), a decision for the human when the item is personal; an item already harvested is never taken again: complement its note with 'cerne note errata'. --leave <file> remembers that the item stays local. " +
 			"What was harvested or left is remembered in the project cache: an item that changed after its harvest comes back. Never bulk-sync: decide item by item.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -68,13 +68,20 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 				if items == nil {
 					items = []app.HarvestItem{}
 				}
-				return json.NewEncoder(w).Encode(items)
+				return json.NewEncoder(w).Encode(struct {
+					Dir   string            `json:"dir"`
+					Items []app.HarvestItem `json:"items"`
+				}{mem, items})
 			}
+			fmt.Fprintf(w, "memory: %s\n", mem)
 			if len(items) == 0 {
-				fmt.Fprintf(w, "No items in %s.\n", mem)
+				fmt.Fprintln(w, "No items.")
 			}
 			for _, it := range items {
 				fmt.Fprintf(w, "%s  [%s]  %s  %s\n", it.File, orDash(it.Type), harvestStatus(it), it.Title)
+				for _, l := range bodyPreview(it.Body, 3) {
+					fmt.Fprintf(w, "    %s\n", l)
+				}
 				for _, s := range it.Similar {
 					fmt.Fprintf(w, "    similar to %s: %s (complement it with 'cerne note errata', or do not bring it)\n", s.ID, s.Title)
 				}
@@ -90,7 +97,7 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&component, "component", "", "with --take: components (comma-separated)")
 	cmd.Flags().StringVar(&gist, "gist", "", "with --take: the note's one-line gist")
 	cmd.Flags().StringArrayVar(&when, "when", nil, "with --take: trigger (repeatable): edit:<path> or bash:<words>")
-	cmd.Flags().BoolVar(&force, "force", false, "with --take: take an item that is not proposed, and bypass the duplicate guard")
+	cmd.Flags().BoolVar(&force, "force", false, "with --take: take an item that is not proposed (never bypasses the duplicate guard)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.MarkFlagsMutuallyExclusive("take", "leave")
 	return cmd
@@ -110,8 +117,29 @@ func harvestStatus(it app.HarvestItem) string {
 		return "propose"
 	case "machine":
 		return "machine-specific: " + strings.TrimSpace(it.MachineLine)
+	case "secret":
+		return "may contain a secret: " + strings.TrimSpace(it.SecretLine)
 	}
 	return "stays local (" + it.Reason + ")"
+}
+
+// bodyPreview is the first n non-empty lines of body, cut at 120 runes, with
+// an ellipsis line when more follow: what an item carries, before it is taken.
+func bodyPreview(body string, n int) []string {
+	var out []string
+	for _, l := range strings.Split(body, "\n") {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if len(out) == n {
+			return append(out, "...")
+		}
+		if r := []rune(l); len(r) > 120 {
+			l = string(r[:120]) + "..."
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 func orDash(s string) string {
