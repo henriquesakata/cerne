@@ -150,14 +150,32 @@ func TestDocLinksResolve(t *testing.T) {
 	}
 }
 
-// F-0579 crit. 4
+// F-0579 crit. 4: the Quickstart lives in its tutorial page, with the block
+// the quickstart workflow runs (release.yml calls that workflow).
 func TestDocFixedPaths(t *testing.T) {
-	readme, err := os.ReadFile("../README.md")
+	const tutorial = "docs/tutorials/quickstart.md"
+	page, err := os.ReadFile(filepath.Join("..", tutorial))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(readme), "<!-- quickstart -->") {
-		t.Error("README.md lost its <!-- quickstart --> block, which quickstart.yml and release.yml run")
+	if !strings.Contains(string(page), "<!-- quickstart -->") {
+		t.Errorf("%s lost its <!-- quickstart --> block, which quickstart.yml runs", tutorial)
+	}
+	flow, err := os.ReadFile("../.github/workflows/quickstart.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loop string
+	for _, l := range strings.Split(string(flow), "\n") {
+		if strings.Contains(l, "for f in ") {
+			loop = l
+		}
+	}
+	if !strings.Contains(loop, tutorial) {
+		t.Errorf("the quickstart.yml loop %q does not run %s", loop, tutorial)
+	}
+	if !strings.Contains(string(flow), "paths: [") || !strings.Contains(string(flow), tutorial+",") {
+		t.Errorf("quickstart.yml paths do not list %s", tutorial)
 	}
 	for _, f := range []string{"docs/first-week.md", "docs/provider-parity.md", "INSTALL.md"} {
 		if _, err := os.Stat(filepath.Join("..", f)); err != nil {

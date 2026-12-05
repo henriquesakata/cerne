@@ -22,7 +22,8 @@ func TestDocsDescribeTheMapAndThePackage(t *testing.T) {
 		file string
 		want []string
 	}{
-		{"../../docs/explanation/how-it-works.md", []string{"`cerne context <id>`", "the map of what is live", "`cerne next`"}},
+		{"../../docs/explanation/how-it-works.md", []string{"`cerne context <id>`", "the map of what is live"}},
+		{"../../docs/reference/layers-and-roles.md", []string{"`cerne next`"}}, // the "what reaches an agent" table
 		{"../../docs/first-week.md", []string{"`cerne context <id>`", "the map of what is live"}},
 		{"../../docs/how-to/work-the-backlog.md", []string{"`cerne show <id>`"}},
 	} {

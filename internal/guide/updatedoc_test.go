@@ -80,7 +80,7 @@ func TestReadmeNamesTheVersionChecks(t *testing.T) {
 	// Round 3: its opening paragraph (the two version checks) moved to the
 	// explanation page and the table stayed; the two together are the section.
 	data := ""
-	for _, f := range []string{"../../docs/explanation/no-hosted-service.md", "../../docs/reference/where-your-data-goes.md"} {
+	for _, f := range []string{"../../docs/reference/no-hosted-service.md", "../../docs/reference/where-your-data-goes.md"} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
