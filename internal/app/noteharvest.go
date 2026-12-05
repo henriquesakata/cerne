@@ -43,6 +43,7 @@ var (
 	ErrHarvestNotItem     = errors.New("not an item of the memory folder")
 	ErrHarvestNotProposed = errors.New("the item is not proposed for harvest")
 	ErrHarvestUnreadable  = errors.New("the item header is unreadable")
+	ErrHarvestDone        = errors.New("the item was already harvested")
 )
 
 // HarvestTake is what a harvest passes to the note beyond the item's own title
@@ -60,6 +61,7 @@ const harvestFile = "noteharvest.ndjson"
 
 type harvestLine struct {
 	TS     time.Time `json:"ts"`
+	Dir    string    `json:"dir"`
 	File   string    `json:"file"`
 	SHA    string    `json:"sha"`
 	Action string    `json:"action"` // take | leave
@@ -80,13 +82,21 @@ func appendHarvest(cacheDir string, l harvestLine) error {
 	return err
 }
 
+// harvestDir is the key of a memory folder in the record.
+func harvestDir(memDir string) string {
+	if abs, err := filepath.Abs(memDir); err == nil {
+		memDir = abs
+	}
+	return filepath.Clean(memDir)
+}
+
 // lastHarvest is the last decision per file; a torn line is skipped.
-func lastHarvest(cacheDir string) map[string]harvestLine {
+func lastHarvest(cacheDir, memDir string) map[string]harvestLine {
 	out := map[string]harvestLine{}
 	raw, _ := os.ReadFile(filepath.Join(cacheDir, harvestFile))
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var h harvestLine
-		if json.Unmarshal(l, &h) == nil && h.File != "" {
+		if json.Unmarshal(l, &h) == nil && h.File != "" && h.Dir == harvestDir(memDir) {
 			out[h.File] = h
 		}
 	}
@@ -120,22 +130,30 @@ func TakeHarvest(repoDir, projDir, cacheDir, memDir, file string, o HarvestTake)
 	if it.unreadable {
 		return store.Note{}, fmt.Errorf("%w: %s (a header must never land in a note body)", ErrHarvestUnreadable, file)
 	}
-	if !o.Force && (it.Verdict != "propose" || it.State != "") {
+	if it.State == "harvested" || it.State == "changed" {
+		return store.Note{}, doneErr(it)
+	}
+	if !o.Force && it.Verdict != "propose" {
 		why := it.Reason
-		if it.State != "" {
-			why = "already " + it.State
+		if it.Type == "user" || it.Type == "feedback" {
+			why += "; forcing a personal item is the human's decision, not the agent's"
 		}
-		return store.Note{}, fmt.Errorf("%w: %s (%s); --force overrides", ErrHarvestNotProposed, file, why)
+		return store.Note{}, fmt.Errorf("%w: %s (%s); --force overrides this verdict, never the duplicate guard", ErrHarvestNotProposed, file, why)
 	}
 	title := firstNonEmpty(strings.TrimSpace(o.Title), it.Title)
-	n, err := CreateNote(repoDir, projDir, title, it.rawBody, nil, o.Facets, o.Components, o.When, o.Gist, nil, false, o.Force)
+	n, err := CreateNote(repoDir, projDir, title, it.rawBody, nil, o.Facets, o.Components, o.When, o.Gist, nil, false, false) // --force never reaches the duplicate guard
 	if err != nil {
 		return store.Note{}, err
 	}
-	if err := appendHarvest(cacheDir, harvestLine{time.Now().UTC(), file, it.sha, "take", n.ID}); err != nil {
+	if err := appendHarvest(cacheDir, harvestLine{time.Now().UTC(), harvestDir(memDir), file, it.sha, "take", n.ID}); err != nil {
 		return n, fmt.Errorf("%s created but not remembered: %w", n.ID, err)
 	}
 	return n, nil
+}
+
+// doneErr refuses what a note already carries: complement it, do not repeat it.
+func doneErr(it HarvestItem) error {
+	return fmt.Errorf("%w: %s became %s; complement it with 'cerne note errata %s'", ErrHarvestDone, it.File, it.Note, it.Note)
 }
 
 // LeaveHarvest remembers the choice to keep one item local.
@@ -144,7 +162,10 @@ func LeaveHarvest(repoDir, cacheDir, memDir, file string) error {
 	if err != nil {
 		return err
 	}
-	return appendHarvest(cacheDir, harvestLine{time.Now().UTC(), file, it.sha, "leave", ""})
+	if it.State == "harvested" || it.State == "changed" {
+		return doneErr(it)
+	}
+	return appendHarvest(cacheDir, harvestLine{time.Now().UTC(), harvestDir(memDir), file, it.sha, "leave", ""})
 }
 
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`) // Claude Code's folder rule
@@ -179,7 +200,7 @@ func ListHarvest(repoDir, cacheDir, memDir string) ([]HarvestItem, error) {
 		return nil, err
 	}
 	home, _ := os.UserHomeDir()
-	last := lastHarvest(cacheDir)
+	last := lastHarvest(cacheDir, memDir)
 	var items []HarvestItem
 	for _, e := range entries {
 		name := e.Name()
