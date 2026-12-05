@@ -47,14 +47,24 @@ const Vault = lazy(() => import('./Vault'))
 // (#/f/<id>, #/d/<id>, #/r/<id>). Rota desconhecida cai no kanban.
 // A guard that refuses (an unsaved vault draft, F-0464) puts the URL back:
 // hashchange cannot be cancelled, so the router is the one place to hold it.
+// Each history entry also remembers the page it was opened from, in
+// history.state.from (B-0104), for a "back" link to name and return to: null
+// on the entry the app was loaded on, which has no page of the app before it.
+// An entry revisited by Back or Forward keeps the origin it already had.
+function rememberFrom(from: string | null) {
+  if (!(history.state && 'from' in history.state)) history.replaceState({ ...history.state, from }, '')
+}
+
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash)
   useEffect(() => {
+    rememberFrom(null)
     const onChange = (e: HashChangeEvent) => {
       if (!navAllowed()) {
         history.replaceState(null, '', e.oldURL)
         return
       }
+      rememberFrom(new URL(e.oldURL, location.href).hash)
       setHash(window.location.hash)
     }
     window.addEventListener('hashchange', onChange)

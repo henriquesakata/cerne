@@ -123,6 +123,49 @@ describe('FeaturePage back link (F-0221)', () => {
   })
 })
 
+// B-0104: the back link returns to the page the person came from, by name —
+// a candidate opened from the Kanban goes back to the Kanban.
+describe('FeaturePage back link to the previous page (B-0104)', () => {
+  afterEach(() => history.replaceState(null, ''))
+
+  it.each<[string, string, string]>([
+    ['#/kanban', '#/kanban', '← Kanban'],
+    ['#/backlog', '#/backlog', '← Brainstorming'],
+    ['#/f/F-0100', '#/f/F-0100', '← F-0100'],
+    ['#/search/abc', '#/search/abc', '← Busca'],
+    ['', '#/', '← Dashboard'],
+  ])('came from %j: link to %s named %s', async (from, href, label) => {
+    payload = detail('candidate')
+    history.replaceState({ from }, '')
+    render(<FeaturePage id="F-0221" />)
+
+    await waitFor(() => expect(screen.getByText(label)).toBeInTheDocument())
+    expect(screen.getByText(label).closest('a')).toHaveAttribute('href', href)
+  })
+
+  it('a click goes back in history, a modified click is left to the browser', async () => {
+    payload = detail('candidate')
+    history.replaceState({ from: '#/kanban' }, '')
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {})
+    render(<FeaturePage id="F-0221" />)
+    const link = await screen.findByText('← Kanban')
+
+    fireEvent.click(link, { metaKey: true })
+    expect(back).not.toHaveBeenCalled()
+    expect(fireEvent.click(link)).toBe(false) // default prevented: no new entry
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it('opened directly (origin null): falls back to the card home', async () => {
+    payload = detail('candidate')
+    history.replaceState({ from: null }, '')
+    render(<FeaturePage id="F-0221" />)
+
+    await waitFor(() => expect(screen.getByText('← Brainstorming')).toBeInTheDocument())
+    expect(screen.getByText('← Brainstorming').closest('a')).toHaveAttribute('href', '#/backlog')
+  })
+})
+
 // F-0262: reverter a aprovação é a saída deliberada de approved (F-0169) e
 // precisa de botão; a spec editada depois de aprovada precisa de aviso.
 describe('FeaturePage revert action (F-0262)', () => {
