@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,7 +26,9 @@ func TestProjectLintRunsNoteUndelivered(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var cfg project.Config
+	// the cache is the project's (CacheDir), which holds the clone
+	t.Setenv("CERNE_CACHE_DIR", filepath.Dir(cache))
+	cfg := project.Config{ProjectID: filepath.Base(cache)}
 	count := func() (n int, detail string) {
 		findings, err := ProjectLint(repoDir, projDir, cfg)
 		if err != nil {
@@ -55,4 +58,37 @@ func TestProjectLintRunsNoteUndelivered(t *testing.T) {
 	if ids := UndeliveredNoteIDs(cache, notes); len(ids) != 1 || ids[0] != "N-0001" {
 		t.Fatalf("UndeliveredNoteIDs = %v", ids)
 	}
+}
+
+// F-0573 crit. 1: a staged copy of the backend (lint --staged, push --dry-run)
+// reads the project's log too: the cache comes from the project, not from the
+// folder beside the root being linted.
+func TestProjectLintUndeliveredOnAStagedRoot(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CERNE_CACHE_DIR", root)
+	cfg := project.Config{ProjectID: "p"}
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	lintNow = func() time.Time { return now }
+	t.Cleanup(func() { lintNow = time.Now })
+	staged := t.TempDir()
+	if err := store.SaveNote(staged, store.Note{ID: "N-0001", Title: "N-0001", State: domain.NoteActive, CreatedAt: now.AddDate(0, 0, -90)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "p"), 0o755); err != nil { // the cache always exists beside its clone
+		t.Fatal(err)
+	}
+	RecordNoteDeliveries(filepath.Join(root, "p"), now.AddDate(0, 0, -60), DeliveryEdit, "a.go", "", []string{"N-0002"})
+	findings, err := ProjectLint(staged, t.TempDir(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range findings {
+		if f.Rule == lint.RuleNoteUndelivered {
+			if !strings.Contains(f.Detail, "N-0001") {
+				t.Fatalf("detail = %q, want it to name N-0001", f.Detail)
+			}
+			return
+		}
+	}
+	t.Fatalf("no %s finding on a staged root: %+v", lint.RuleNoteUndelivered, findings)
 }

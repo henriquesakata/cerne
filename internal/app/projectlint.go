@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path/filepath"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -19,7 +18,7 @@ func ProjectLint(repoDir, projDir string, cfg project.Config) ([]lint.Finding, e
 	if err != nil {
 		return nil, err
 	}
-	findings = append(findings, undeliveredFindings(repoDir)...)
+	findings = append(findings, undeliveredFindings(repoDir, cfg)...)
 	lint.Sort(findings)
 	return LintMode(findings, cfg.Gates), nil
 }
@@ -43,14 +42,18 @@ func lastDeliveries(cacheDir string) map[string]time.Time {
 }
 
 // undeliveredFindings feeds the lint rule the delivery log, which lives in the
-// cache dir beside the clone (internal/lint cannot import this package). A
-// read failure only drops the rule.
-func undeliveredFindings(repoDir string) []lint.Finding {
+// project cache (internal/lint cannot import this package). The cache comes
+// from the project, not from beside repoDir: lint --staged and push --dry-run
+// lint a staged copy elsewhere. A read failure only drops the rule.
+func undeliveredFindings(repoDir string, cfg project.Config) []lint.Finding {
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return nil
 	}
-	cacheDir := filepath.Dir(repoDir)
+	cacheDir, err := project.CacheDir(cfg.ProjectID)
+	if err != nil {
+		return nil
+	}
 	return lint.NoteUndeliveredFindings(notes, lastDeliveries(cacheDir), NoteDeliveriesSince(cacheDir), lintNow())
 }
 
