@@ -168,3 +168,30 @@ describe('NoteDetail — palavras proibidas do glossário (F-0550)', () => {
     expect(screen.queryByText('Palavras proibidas')).toBeNull()
   })
 })
+
+// F-0572 crit. 5: the tab shows each note's deliveries and last delivery, and
+// sorts by them.
+describe('Notes — entregas (F-0572)', () => {
+  it('mostra entregas e última entrega e ordena por elas', async () => {
+    const mk = (id: string, title: string): Note => ({ ...note, id, title })
+    vi.mocked(fetchState).mockResolvedValue({
+      ...state,
+      notes: [mk('N-0001', 'Quieta'), mk('N-0002', 'Frequente'), mk('N-0003', 'Recente')],
+      note_deliveries: {
+        'N-0002': { deliveries: 5, last_delivery: '2026-12-01T10:00:00Z' },
+        'N-0003': { deliveries: 1, last_delivery: '2026-12-05T10:00:00Z' },
+      },
+    })
+    render(<Notes />)
+    expect(await screen.findByText('Frequente')).toBeInTheDocument()
+    expect(screen.getByText('5 entregas')).toBeInTheDocument()
+    expect(screen.getByText('1 entrega')).toBeInTheDocument()
+    expect(screen.getByText('0 entregas')).toBeInTheDocument()
+    const titles = () => screen.getAllByRole('link').map((a) => a.textContent ?? '')
+    expect(titles()[0]).toContain('Quieta') // default: as listed
+    fireEvent.change(screen.getByLabelText('Ordenar'), { target: { value: 'deliveries' } })
+    expect(titles()[0]).toContain('Frequente')
+    fireEvent.change(screen.getByLabelText('Ordenar'), { target: { value: 'last' } })
+    expect(titles()[0]).toContain('Recente')
+  })
+})
