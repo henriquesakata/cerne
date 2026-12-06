@@ -3705,6 +3705,36 @@ button.tag {
 }
 .note-filter-clear:hover { border-color: var(--border-strong); }
 
+/* Colher da memória local (F-0576): one card per item of the agent's memory. */
+.harvest { margin: 0.75rem 0; }
+.harvest-item {
+  list-style: none;
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border-card);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.harvest-body {
+  margin: 0.4rem 0;
+  padding: 0.5rem 0.6rem;
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.85rem;
+  background: var(--surface-tint);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+}
+.harvest-reason { margin: 0.25rem 0; font-size: 0.78rem; color: var(--muted); }
+.harvest-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.4rem; }
+.harvest-field { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 10rem; font-size: 0.78rem; color: var(--muted); }
+.harvest-field input, .harvest-field select { min-width: 0; font: inherit; font-size: 0.85rem; color: var(--fg); }
+.harvest-notes { margin: 0.25rem 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.harvest-closest { margin: 0.3rem 0; }
+
 /* Lint stale-while-revalidate (F-0155): marcador discreto de revalidação. */
 .lint-stale {
   font-size: 0.65em;

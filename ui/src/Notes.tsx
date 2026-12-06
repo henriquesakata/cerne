@@ -11,8 +11,12 @@ import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import Tag, { tagCounts } from './Tag'
 import {
+  fetchHarvest,
   fetchNote,
   fetchState,
+  harvestLeave,
+  harvestTake,
+  type HarvestItem,
   mergeNotes,
   saveNoteForbid,
   type Note,
@@ -98,6 +102,7 @@ export default function Notes() {
       <p className="counts">
         {t.notes.counts(shown.length)}{hasFilter && t.common.ofTotal(notes.length)}
       </p>
+      <HarvestPanel />
       <label className="note-sort">
         {t.notes.sortLabel}{' '}
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
@@ -451,5 +456,179 @@ export function NoteDetail({ id }: { id: string }) {
         )}
       </article>
     </main>
+  )
+}
+
+const csv = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
+
+// HarvestPanel is the Notes tab's "Harvest from local memory" (F-0576): the
+// list of the agent's memory items, each decided on its own — register as a
+// note (title and tags editable) or leave local. Only a proposed item has
+// buttons; the others show why. Nothing is written until a click.
+function HarvestPanel() {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<HarvestItem[] | null>(null)
+  const [dir, setDir] = useState('')
+  const [error, setError] = useState('')
+  const load = () =>
+    fetchHarvest().then(
+      (r) => {
+        setItems(r.items)
+        setDir(r.dir)
+        setError('')
+      },
+      (e: Error) => setError(e.message),
+    )
+  useEffect(() => {
+    if (open) void load()
+  }, [open])
+  return (
+    <section className="harvest">
+      <button type="button" onClick={() => setOpen(!open)}>
+        {open ? t.notes.harvestClose : t.notes.harvestOpen}
+      </button>
+      {open && (
+        <>
+          <p className="muted">{t.notes.harvestIntro}</p>
+          {dir && <p className="muted">{t.notes.harvestDir(dir)}</p>}
+          {error && <p role="alert" className="form-error">{error}</p>}
+          {!error && !items && <p className="muted">{t.notes.harvestLoading}</p>}
+          {items?.length === 0 && <p className="muted">{t.notes.harvestEmpty}</p>}
+          <ul className="entity-list">
+            {items?.map((it) => (
+              <HarvestRow key={`${it.file}:${it.state ?? ''}:${it.title}`} item={it} onDone={() => void load()} />
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+const FACETS = ['code', 'data', 'infra', 'process', 'auth']
+
+// NoteLinks lists notes with a link, title and summary (the closest ones, or the
+// ones an item shares a subject with).
+function NoteLinks({ list }: { list: NonNullable<HarvestItem['similar']> }) {
+  const { t } = useT()
+  return (
+    <ul className="harvest-notes">
+      {list.map((s) => (
+        <li key={s.ID}>
+          <a href={`#/n/${encodeURIComponent(s.ID)}`}>{s.ID}</a> {t.notes.harvestSimilar(s.Title, s.Gist ?? '')}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void }) {
+  const { t } = useT()
+  const [title, setTitle] = useState(item.title)
+  const [facet, setFacet] = useState('')
+  const [components, setComponents] = useState('')
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState('')
+  const [warning, setWarning] = useState('')
+  const open = !item.state && !created
+  const proposed = item.verdict === 'propose' && open
+  const similar = item.verdict === 'similar' && open
+  const status = created
+    ? t.notes.harvestCreated(created)
+    : item.state === 'harvested'
+      ? t.notes.harvestHarvested(item.note ?? '')
+      : item.state === 'left'
+        ? t.notes.harvestLeft
+        : item.state === 'changed'
+          ? t.notes.harvestChanged(item.note ?? '')
+          : item.verdict === 'propose'
+            ? t.notes.harvestProposed
+            : item.verdict === 'machine'
+              ? t.notes.harvestMachine
+              : item.verdict === 'secret'
+                ? t.notes.harvestSecret
+                : item.verdict === 'similar'
+                  ? t.notes.harvestSimilarState
+                  : t.notes.harvestStays
+  const take = async (force: boolean) => {
+    setError('')
+    const out = await harvestTake({
+      file: item.file,
+      title,
+      facets: facet ? [facet] : [],
+      components: csv(components),
+      ...(force ? { force: true } : {}),
+    })
+    if (out.ok) {
+      setCreated(out.id)
+      setWarning(out.warning ?? '')
+      onDone()
+    } else setError(out.error)
+  }
+  const leave = async () => {
+    setError('')
+    const out = await harvestLeave(item.file)
+    if (out.ok) onDone()
+    else setError(out.error)
+  }
+  // The server's reason line is a command-line text: it is shown for what stays
+  // local, never for a similar item (its guidance is the sentence below).
+  const why =
+    item.verdict === 'machine'
+      ? t.notes.harvestWhyMachine
+      : item.verdict === 'secret'
+        ? t.notes.harvestWhySecret
+        : item.verdict === 'local'
+          ? t.notes.harvestWhyLocal
+          : ''
+  const excerpt = item.verdict === 'similar' ? '' : item.secret_line || item.machine_line || ''
+  return (
+    <li className="harvest-item">
+      <strong>{item.file}</strong> <span className="muted">[{item.type || '-'}]</span> {status && <span className="chip">{status}</span>}
+      {open && !proposed && !similar && why && (
+        <p className="harvest-reason muted">
+          {why} {excerpt && <code className="harvest-excerpt">{excerpt}</code>}
+        </p>
+      )}
+      {warning && <p role="status" className="muted">{warning}</p>}
+      {similar && (
+        <>
+          <p className="harvest-reason">{t.notes.harvestSimilarGuide}</p>
+          <NoteLinks list={item.similar ?? []} />
+        </>
+      )}
+      <pre className="harvest-body">{item.body}</pre>
+      {proposed && (item.closest?.length ?? 0) > 0 && (
+        <div className="harvest-closest">
+          <p className="harvest-reason">{t.notes.harvestClosest}</p>
+          <NoteLinks list={item.closest ?? []} />
+        </div>
+      )}
+      {(proposed || similar) && (
+        <div className="harvest-actions">
+          <label className="harvest-field">
+            <span>{t.notes.harvestTitle}</span>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <label className="harvest-field">
+            <span>{t.notes.harvestFacets}</span>
+            <select value={facet} onChange={(e) => setFacet(e.target.value)}>
+              <option value="">{t.notes.harvestFacetNone}</option>
+              {FACETS.map((f) => (
+                <option key={f} value={f}>{f}</option>
+              ))}
+            </select>
+          </label>
+          <label className="harvest-field">
+            <span>{t.notes.harvestComponents}</span>
+            <input value={components} onChange={(e) => setComponents(e.target.value)} />
+          </label>
+          <button type="button" onClick={() => void take(similar)}>{similar ? t.notes.harvestForce : t.notes.harvestTake}</button>
+          <button type="button" onClick={() => void leave()}>{t.notes.harvestLeave}</button>
+        </div>
+      )}
+      {error && <p role="alert" className="form-error">{error}</p>}
+    </li>
   )
 }

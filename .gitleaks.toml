@@ -31,3 +31,28 @@ targetRules = ["generic-api-key"]
 paths = ['''^internal/project/credentials_test\.go$''']
 regexTarget = "match"
 regexes = ['''sk-test-SECRET-9876''']
+
+# Fake credentials in the harvest secret-detector tests (F-0576). The detector
+# is tested with values shaped like real tokens, so gitleaks trips on them; they
+# are in the branch history, which this scan reads whole. Only these exact fake
+# values, only in these test files, only for the rules they trip, are allowed
+# (AND): any other value there, or these values anywhere else, is still reported.
+# The private key is the public jwt.io RS256 sample, and the header-only matches
+# are the bare `-----BEGIN RSA PRIVATE KEY-----` literal in a Go string.
+[[allowlists]]
+description = "Fake credentials in internal/app/noteharvest_secret*_test.go (F-0576)"
+condition = "AND"
+targetRules = ["generic-api-key", "github-app-token", "github-refresh-token", "gitlab-pat", "private-key", "slack-legacy-workspace-token", "stripe-access-token"]
+paths = ['''^internal/app/noteharvest_secret[0-9]*_test\.go$''']
+regexTarget = "match"
+regexes = [
+  '''xox[ar]-123456789012''',
+  '''[sr]k_(live|test)_abcdefghijklmnop1234''',
+  '''gh[rsu]_16C7e42F292c6912E7710c838347Ae178B4a''',
+  '''glpat-abcdefghij1234567890''',
+  '''Xk29fQ7aLm03ZpR58wTy1VbN''',
+  '''abc123def456''',
+  '''wJalrXUtnFEMI/K7MDENG''',
+  '''MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4''',
+  '''^-----BEGIN RSA PRIVATE KEY-----"''',
+]

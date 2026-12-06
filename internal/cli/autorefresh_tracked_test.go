@@ -63,7 +63,14 @@ func TestAutoRefreshSyncSkillsLeavesATrackedSkill(t *testing.T) {
 	if after := snapshot(t, projDir, skill); after[skill] != before[skill] {
 		t.Errorf("the tracked %s was rewritten", skill)
 	}
-	if strings.Contains(notice, "updated canonical skill") || !strings.Contains(notice, "cerne skill install") {
+	// Another, untracked skill may be renewed legitimately; only the tracked one must not be.
+	renewedTracked := false
+	for _, l := range strings.Split(notice, "\n") {
+		if strings.Contains(l, "updated canonical skill") && strings.Contains(l, "cerne-authoring") {
+			renewedTracked = true
+		}
+	}
+	if renewedTracked || !strings.Contains(notice, "cerne skill install") {
 		t.Errorf("notice = %q, want the tracked skill left with its command", notice)
 	}
 }
