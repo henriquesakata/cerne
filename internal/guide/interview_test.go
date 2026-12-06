@@ -57,3 +57,20 @@ func TestFirstWeekShowsTheInterviewAsk(t *testing.T) {
 		t.Errorf("docs/first-week.md quotes InterviewAsk %d times, want 2", n)
 	}
 }
+
+// F-0581 crit. 2: the guide returns the whole Initial interview section, with
+// the table rule, not cut short by the guide's text limit.
+func TestGuideReturnsTheWholeInterview(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "interview", 1)
+	if len(got) == 0 || !strings.Contains(got[0].Title, "Initial interview") {
+		t.Fatalf("no Initial interview section: %+v", got)
+	}
+	if strings.HasSuffix(got[0].Text, "…") {
+		t.Errorf("the guide cuts the section:\n%s", got[0].Text)
+	}
+	for _, want := range []string{"Never write before the human's yes", "the human did not say", "stop when the human says"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("guide answer lacks %q:\n%s", want, got[0].Text)
+		}
+	}
+}
