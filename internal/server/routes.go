@@ -120,6 +120,16 @@ func dataRoutes() []dataRoute {
 		{"POST", "/notes/merge", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleNoteMerge(w, r, repoDir, projDir)
 		}},
+		// The review stamp (F-0578): the same keep as the CLI, local ui only.
+		{"POST", "/notes/{id}/keep", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleKeep(w, repoDir, projDir, "note", r.PathValue("id"))
+		}},
+		{"POST", "/runbooks/{id}/keep", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleKeep(w, repoDir, projDir, "runbook", r.PathValue("id"))
+		}},
+		{"POST", "/decisions/{id}/keep", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleKeep(w, repoDir, projDir, "decision", r.PathValue("id"))
+		}},
 		{"PUT", "/notes/{id}/forbid", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleNoteForbid(w, r, repoDir, projDir, r.PathValue("id"))
 		}},

@@ -556,7 +556,7 @@ func newNoteKeepCmd(dir *string) *cobra.Command {
 		Short: "Mark a note as durable (lint stops flagging it as stale-note)",
 		Long: "Marks an active note as durable knowledge: the human verdict that it still holds, even if it " +
 			"informs (--informs) an already-closed feature/decision. The note stays active and materialized; " +
-			"'cerne lint' stops flagging it as stale-note. Idempotent. To retire it for good, use 'cerne note retire'.",
+			"'cerne lint' stops flagging it as stale-note. Each call also renews the review stamp (date and actor) that 'cerne show' prints. To retire it for good, use 'cerne note retire'.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runNoteKeep(cmd, *dir, args[0])

@@ -380,9 +380,9 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 // KeepNote marks note id as durable in the backend clone at repoDir: the note
 // has been reviewed as durable team knowledge, so lint's stale-note rule no
 // longer flags it even when every --informs target has concluded. It requires an
-// active note (a superseded one is history), is idempotent (a no-op with no new
-// commit when already durable), appends the note.kept event and syncs the backend
-// + docs.lock in projDir.
+// active note (a superseded one is history), renews the review stamp on every
+// call (F-0578), appends the note.kept event and syncs the backend + docs.lock
+// in projDir.
 func KeepNote(repoDir, projDir, id string) (store.Note, error) {
 	var n store.Note
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
@@ -397,11 +397,12 @@ func KeepNote(repoDir, projDir, id string) (store.Note, error) {
 		if n.State != domain.NoteActive {
 			return "", fmt.Errorf("note %s is not active (it is %s) — keep only applies to an active note", id, n.State)
 		}
-		if n.Durable {
-			return "", nil // idempotent: writes nothing, surfaces as ErrNothingToCommit
-		}
+		now := time.Now().UTC()
 		n.Durable = true
-		n.UpdatedAt = time.Now().UTC()
+		if n.Review, err = newReview(repoDir, "note", id, now); err != nil {
+			return "", err
+		}
+		n.UpdatedAt = now
 		if err := store.SaveNote(repoDir, n); err != nil {
 			return "", err
 		}
@@ -411,9 +412,6 @@ func KeepNote(repoDir, projDir, id string) (store.Note, error) {
 		}
 		return fmt.Sprintf("cerne: keep %s (durable)", id), nil
 	})
-	if errors.Is(err, gitback.ErrNothingToCommit) {
-		return n, nil // already durable: a successful no-op
-	}
 	if err != nil {
 		return store.Note{}, err
 	}

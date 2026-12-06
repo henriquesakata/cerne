@@ -369,3 +369,38 @@ func TestLoadRunbookContent(t *testing.T) {
 		t.Fatalf("missing runbook err = %v, want fs not-exist", err)
 	}
 }
+
+// F-0578 crit. 1: the review stamp survives a save/load on the three kinds,
+// and an entity written before the field loads with none.
+func TestReviewStampRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	rv := &Review{At: at, By: "agent:m-1", Agent: true, ContentHash: "abc"}
+	base := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
+	if err := SaveNote(dir, Note{ID: "N-0001", Title: "n", State: domain.NoteActive, Review: rv, CreatedAt: base, UpdatedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveRunbook(dir, Runbook{ID: "RB-0001", Title: "r", State: domain.RunbookActive, Review: rv, CreatedAt: base, UpdatedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveDecision(dir, Decision{ID: "D-0001", Title: "d", State: domain.DecisionActive, Review: rv, CreatedAt: base, UpdatedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := LoadNote(dir, "N-0001")
+	r, _ := LoadRunbook(dir, "RB-0001")
+	d, _ := LoadDecision(dir, "D-0001")
+	for _, got := range []*Review{n.Review, r.Review, d.Review} {
+		if got == nil || !got.At.Equal(at) || got.By != "agent:m-1" || !got.Agent || got.ContentHash != "abc" {
+			t.Fatalf("review = %+v, want %+v", got, rv)
+		}
+	}
+	old := `{"id":"N-0002","title":"z","state":"active","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}`
+	var o Note
+	if err := json.Unmarshal([]byte(old), &o); err != nil || o.Review != nil {
+		t.Fatalf("old note = %+v, %v; want no review", o, err)
+	}
+	b, _ := json.Marshal(o)
+	if strings.Contains(string(b), `"review"`) {
+		t.Fatalf("review key marshaled for a note without one: %s", b)
+	}
+}

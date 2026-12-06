@@ -201,3 +201,50 @@ func writeRunbookStub(repoDir, id, title string) error {
 	content := "---\ncerne_id: " + id + "\n---\n\n" + runtmpl.StubIn(store.DocsLanguage(repoDir), title)
 	return os.WriteFile(path, []byte(content), 0o644)
 }
+
+// newReview is the review stamp of entity id of kind as of now (F-0578): the
+// event actor, whether that actor is an agent, and the hash of what it read.
+func newReview(repoDir, kind, id string, now time.Time) (*store.Review, error) {
+	hash, err := store.ReviewContentHash(repoDir, kind, id)
+	if err != nil {
+		return nil, err
+	}
+	by := EventActor()
+	return &store.Review{At: now, By: by, Agent: strings.HasPrefix(by, "agent"), ContentHash: hash}, nil
+}
+
+// KeepRunbook records that active runbook id was reviewed and still holds
+// (F-0578): the review stamp is renewed on every call and runbook.kept carries
+// the actor. The state never changes.
+func KeepRunbook(repoDir, projDir, id string) (store.Runbook, error) {
+	var rb store.Runbook
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		var err error
+		rb, err = store.LoadRunbook(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", fmt.Errorf("runbook %s not found in backend", id)
+		}
+		if err != nil {
+			return "", err
+		}
+		if rb.State != domain.RunbookActive {
+			return "", fmt.Errorf("runbook %s is not active (it is %s) — keep only applies to an active runbook", id, rb.State)
+		}
+		now := time.Now().UTC()
+		if rb.Review, err = newReview(repoDir, "runbook", id, now); err != nil {
+			return "", err
+		}
+		rb.UpdatedAt = now
+		if err := store.SaveRunbook(repoDir, rb); err != nil {
+			return "", err
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(id, "runbook.kept", map[string]string{}, EventActor())); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("cerne: keep %s (reviewed)", id), nil
+	})
+	if err != nil {
+		return store.Runbook{}, err
+	}
+	return rb, nil
+}

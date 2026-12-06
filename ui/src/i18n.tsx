@@ -478,6 +478,12 @@ const ptBR = {
     sourcesLabel: 'Fontes:',
     external: 'externa',
     noDoc: 'Sem documento de conteúdo.',
+    review: {
+      never: 'Nunca conferida',
+      on: (date: string, agent: boolean, by: string) =>
+        `Conferida em ${date} por ${agent ? 'agente' : 'pessoa'} (${by})`,
+      action: 'Marcar como conferida',
+    },
     ofTotal: (total: number) => ` de ${total}`,
     copy: 'Copiar',
     copied: 'Copiado!',
@@ -2465,6 +2471,12 @@ const en: Messages = {
     sourcesLabel: 'Sources:',
     external: 'external',
     noDoc: 'No content document.',
+    review: {
+      never: 'Never reviewed',
+      on: (date: string, agent: boolean, by: string) =>
+        `Reviewed on ${date} by ${agent ? 'an agent' : 'a person'} (${by})`,
+      action: 'Mark as reviewed',
+    },
     ofTotal: (total: number) => ` of ${total}`,
     copy: 'Copy',
     copied: 'Copied!',

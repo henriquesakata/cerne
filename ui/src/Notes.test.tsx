@@ -384,3 +384,22 @@ describe('Notes — Fundir (F-0574)', () => {
     expect(await screen.findByText('Nota N-0003 criada.')).toBeInTheDocument()
   })
 })
+
+// F-0578 crit. 3: the page shows the review line and the review action.
+describe('NoteDetail — conferência (F-0578)', () => {
+  it('mostra "Nunca conferida" com a ação, e a data e quem depois da conferência', async () => {
+    const { rerender } = render(<NoteDetail id="N-0001" />)
+    expect(await screen.findByText('Nunca conferida')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Marcar como conferida' })).toBeInTheDocument()
+
+    const cur = await vi.mocked(fetchNote).getMockImplementation()!('N-0001')
+    const key = Object.keys(cur)[0] as keyof typeof cur
+    vi.mocked(fetchNote).mockResolvedValue({
+      ...cur,
+      [key]: { ...(cur[key] as object), review: { at: '2026-12-05T10:00:00Z', by: 'agent:m-1', agent: true, content_hash: 'x' } },
+    } as never)
+    live.version = 1
+    rerender(<NoteDetail id="N-0001" />)
+    expect(await screen.findByText('Conferida em 2026-12-05 por agente (agent:m-1)')).toBeInTheDocument()
+  })
+})

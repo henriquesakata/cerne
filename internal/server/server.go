@@ -1521,6 +1521,34 @@ func handleNoteForbid(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 	}
 }
 
+// handleKeep is POST /api/{notes,runbooks,decisions}/{id}/keep (F-0578): the
+// same keep as the CLI, answering {"<kind>": entity} with the new review. An
+// unknown id is 404, an entity that is not active 400.
+func handleKeep(w http.ResponseWriter, repoDir, projDir, kind, id string) {
+	var (
+		out any
+		err error
+	)
+	switch kind {
+	case "note":
+		out, err = app.KeepNote(repoDir, projDir, id)
+	case "runbook":
+		out, err = app.KeepRunbook(repoDir, projDir, id)
+	default:
+		out, err = app.KeepDecision(repoDir, projDir, id)
+	}
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{kind: out})
+	case strings.Contains(err.Error(), "not found"):
+		writeJSON(w, http.StatusNotFound, errorBody(kind+" not found"))
+	case strings.Contains(err.Error(), "is not active"):
+		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
+	default:
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+	}
+}
+
 // handleNoteMerge is POST /api/notes/merge, body {ids, title, body, gist,
 // reason, force} (F-0574): the same app.MergeNotes as the CLI. A refusal is a
 // 422 with its message (a similar live note, 409, like the other creations).

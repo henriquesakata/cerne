@@ -172,6 +172,9 @@ func KeepDecision(repoDir, projDir, id string) (store.Decision, error) {
 		}
 		now := time.Now().UTC()
 		d.ReviewedAt, d.UpdatedAt = &now, now
+		if d.Review, err = newReview(repoDir, "decision", id, now); err != nil {
+			return "", err
+		}
 		if err := store.SaveDecision(repoDir, d); err != nil {
 			return "", err
 		}
