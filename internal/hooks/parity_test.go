@@ -261,3 +261,97 @@ func TestParityDroidColumn(t *testing.T) {
 		t.Error("matrix lacks the Droid column")
 	}
 }
+
+// parityProviders are the agent columns of the matrix header, in order.
+func parityProviders(t *testing.T) []string {
+	t.Helper()
+	for _, l := range strings.Split(ParityMatrix(), "\n") {
+		if strings.HasPrefix(l, "| Capability |") {
+			var names []string
+			for _, c := range strings.Split(strings.Trim(l, "| "), "|")[1:] {
+				names = append(names, strings.TrimSpace(c))
+			}
+			return names
+		}
+	}
+	t.Fatal("matrix has no header row")
+	return nil
+}
+
+// shortName is how prose names an agent: "GitHub Copilot" → "Copilot",
+// "Codex CLI" → "Codex", "Droid (Factory)" → "Droid".
+func shortName(n string) string {
+	n, _, _ = strings.Cut(n, " (")
+	return strings.TrimSuffix(strings.TrimPrefix(n, "GitHub "), " CLI")
+}
+
+func readDocFile(t *testing.T, rel string) string {
+	t.Helper()
+	raw, err := os.ReadFile("../../" + rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(raw), "\r\n", "\n")
+}
+
+// F-0582 crit. 3: every agent with a matrix column is named in the pages
+// that list the agents, and the count in status-and-limitations matches.
+func TestDocsNameEveryParityProvider(t *testing.T) {
+	names := parityProviders(t)
+	integrations := readDocFile(t, "docs/reference/agent-integrations.md")
+	opening := ""
+	for _, para := range strings.Split(integrations, "\n\n") {
+		if p := strings.TrimSpace(para); p != "" && !strings.HasPrefix(p, "#") && !strings.HasPrefix(p, "[") {
+			opening = p
+			break
+		}
+	}
+	for _, n := range names {
+		rows := 0
+		for _, l := range strings.Split(integrations, "\n") {
+			if cells := strings.Split(l, "|"); len(cells) > 2 && strings.Trim(strings.TrimSpace(cells[1]), "*") == n {
+				rows++
+			}
+		}
+		if rows != 2 {
+			t.Errorf("agent-integrations.md: %q has %d table rows, want one in each of its two tables", n, rows)
+		}
+		if !strings.Contains(opening, shortName(n)) {
+			t.Errorf("agent-integrations.md opening does not name %s: %q", shortName(n), opening)
+		}
+		if !strings.Contains(readDocFile(t, "docs/reference/what-you-need.md"), shortName(n)) {
+			t.Errorf("what-you-need.md does not name %s", shortName(n))
+		}
+	}
+	onPath := ""
+	for _, l := range strings.Split(readDocFile(t, "docs/first-week.md"), "\n") {
+		if strings.Contains(l, "CLI is on your `PATH`") {
+			onPath = l
+		}
+	}
+	for _, n := range names[1:] { // Claude Code is the one init connects on its own
+		if !strings.Contains(onPath, shortName(n)) {
+			t.Errorf("first-week.md: the agents found on the PATH do not include %s: %q", shortName(n), onPath)
+		}
+	}
+	words := map[int]string{5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
+	if want := words[len(names)] + " supported"; !strings.Contains(readDocFile(t, "docs/reference/status-and-limitations.md"), want) {
+		t.Errorf("status-and-limitations.md does not say %q (the matrix has %d agents)", want, len(names))
+	}
+}
+
+// F-0582 crit. 10: the generated matrix opens with the map link, says what
+// its internal ids are, and ends with the pages to go to next.
+func TestParityMatrixHasExits(t *testing.T) {
+	m := ParityMatrix()
+	for _, want := range []string{
+		"[Documentation map](../README.md#where-to-start)",
+		"](how-to/connect-agents.md)",
+		"](reference/agent-integrations.md)",
+		"which is not public",
+	} {
+		if !strings.Contains(m, want) {
+			t.Errorf("ParityMatrix() lacks %q", want)
+		}
+	}
+}
