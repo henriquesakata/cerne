@@ -120,10 +120,29 @@ func TestInstallDoc_Scoop(t *testing.T) {
 	if win := strings.Index(doc, "\n## Quick install (Windows)\n"); win < 0 || win > i {
 		t.Error("the Scoop section must come after the Windows quick install")
 	}
-	upd := strings.Index(doc, "\n### Updating\n")
-	if upd < 0 || !strings.Contains(doc[upd:], "- **Scoop:**") {
-		t.Error("### Updating lacks the Scoop line")
+	if !strings.Contains(updateMethods(t), "| Scoop |") {
+		t.Error("install-methods.md's update table lacks the Scoop row")
 	}
+}
+
+// updateMethods returns the "What cerne update does" section of
+// install-methods.md, where F-0582 moved INSTALL.md's per-method update lines.
+func updateMethods(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../docs/reference/install-methods.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(raw)
+	i := strings.Index(doc, "\n## What cerne update does\n")
+	if i < 0 {
+		t.Fatal("install-methods.md has no '## What cerne update does' section")
+	}
+	sec := doc[i+1:]
+	if j := strings.Index(sec[3:], "\n## "); j >= 0 {
+		sec = sec[:j+3]
+	}
+	return sec
 }
 
 // F-0508 crit. 3: the PR workflow installs the generated manifest with Scoop on
