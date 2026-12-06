@@ -33,11 +33,11 @@ First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 
 The interview is how the project's knowledge gets in on day one: your agent asks you a few questions at a time (what the project is, the decisions in force and why, the traps, the sources everyone reads, the conventions), shows you a table of what it will record and, on your yes, records each answer as a note, a decision or a reference. Stop it whenever you like. `init` asks for it only when it creates the backend; joining an existing one skips it.
 
-When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot), a step 2 asks you to connect it before the first request; see [Connect your agents](how-to/connect-agents.md).
+When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot, Droid), a step 2 asks you to connect it before the first request; see [Connect your agents](how-to/connect-agents.md).
 
-See [The Gauntlet](explanation/the-gauntlet.md).
+The first line of that output is about the Gauntlet, an optional quality loop that a new project starts with off: see [The Gauntlet](explanation/the-gauntlet.md).
 
-Commit the four files it names. `init` also wrote `.claude/` for Claude Code: commit `.claude/settings.json` and `.claude/hooks/` too, so a teammate's Claude Code gets the same hooks. `.claude/skills/` can stay out of git (add it to `.gitignore`), because `cerne skill install` recreates it on each clone. Then ask `cerne next` where you are:
+Commit the four files it names. `init` also wrote `.claude/` for Claude Code: commit `.claude/settings.json` and `.claude/hooks/` too, so a teammate's Claude Code gets the same hooks. `.claude/skills/` can stay out of git (add it to `.gitignore`), because `cerne skill install` recreates it on each clone. What each file is: [What init writes](reference/what-init-writes.md#what-to-commit). Then ask `cerne next` where you are:
 
 ```text
 FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md):
