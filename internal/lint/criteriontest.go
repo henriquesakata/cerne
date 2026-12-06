@@ -244,34 +244,47 @@ func underCriterionRule(f store.Feature, events []domain.Event) bool {
 // (B-0111).
 func specCriterionTexts(spec []byte) (nums []int, text map[int]string, dispensed map[int]bool) {
 	text, dispensed = map[int]string{}, map[int]bool{}
-	last := map[int]string{} // last non-blank line after a criterion's first
-	cur := 0                 // the criterion the lines belong to; 0 = none
-	for _, l := range criteriaLines(spec) {
-		m := numberedItemRe.FindStringSubmatch(l.Text)
-		if m == nil {
-			if cur > 0 && strings.TrimSpace(l.Text) != "" {
-				last[cur] = l.Text
+	nums, bodies := criterionBodies(spec)
+	for _, n := range nums {
+		lines := bodies[n]
+		first := strings.TrimSpace(numberedItemRe.ReplaceAllString(lines[0], ""))
+		dispensed[n] = manualVerificationRe.MatchString(first)
+		for i := len(lines) - 1; i > 0; i-- { // the last non-blank line after the first
+			if strings.TrimSpace(lines[i]) != "" {
+				dispensed[n] = dispensed[n] || manualVerificationRe.MatchString(lines[i])
+				break
 			}
-			continue
 		}
-		n, _ := strconv.Atoi(m[1])
-		if _, dup := text[n]; dup {
-			cur = 0
-			continue
+		if r := []rune(first); len(r) > 80 {
+			first = string(r[:80]) + "…"
 		}
-		cur = n
-		body := strings.TrimSpace(strings.TrimPrefix(l.Text, m[0]))
-		nums = append(nums, n)
-		dispensed[n] = manualVerificationRe.MatchString(body)
-		if r := []rune(body); len(r) > 80 {
-			body = string(r[:80]) + "…"
-		}
-		text[n] = body
-	}
-	for n, l := range last {
-		dispensed[n] = dispensed[n] || manualVerificationRe.MatchString(l)
+		text[n] = first
 	}
 	return nums, text, dispensed
+}
+
+// criterionBodies returns the numbered criteria of a spec, in order, with the
+// lines of each one's body: its numbered line and every line after it, up to
+// the next numbered item (B-0111). The lines under a repeated number belong to
+// no criterion.
+func criterionBodies(spec []byte) (nums []int, bodies map[int][]string) {
+	bodies = map[int][]string{}
+	cur := 0 // the criterion the lines belong to; 0 = none
+	for _, l := range criteriaLines(spec) {
+		if m := numberedItemRe.FindStringSubmatch(l.Text); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			if _, dup := bodies[n]; dup {
+				cur = 0
+				continue
+			}
+			cur = n
+			nums = append(nums, n)
+		}
+		if cur > 0 {
+			bodies[cur] = append(bodies[cur], l.Text)
+		}
+	}
+	return nums, bodies
 }
 
 // CriterionTestFindings cross-checks each charged entity's criteria with the
@@ -466,16 +479,12 @@ func coveredAll(criteria, tested, manual []int) bool {
 	return true
 }
 
-// citedIDs returns the ids a criterion cites with id-form wiki-links.
+// citedIDs returns the ids a criterion cites with id-form wiki-links anywhere
+// in its body: the numbered line, its sub-items and its closing paragraph
+// (B-0112).
 func citedIDs(spec []byte, n int) []string {
-	var body string
-	for _, l := range criteriaLines(spec) {
-		if m := numberedItemRe.FindStringSubmatch(l.Text); m != nil && m[1] == strconv.Itoa(n) {
-			body = l.Text
-			break
-		}
-	}
-	cited, _ := mdlink.WikiLinks(body, func(t string) (string, bool) { return mdlink.CanonicalID(t), true })
+	_, bodies := criterionBodies(spec)
+	cited, _ := mdlink.WikiLinks(strings.Join(bodies[n], "\n"), func(t string) (string, bool) { return mdlink.CanonicalID(t), true })
 	return cited
 }
 

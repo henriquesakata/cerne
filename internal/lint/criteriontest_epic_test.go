@@ -3,6 +3,7 @@ package lint
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -101,5 +102,49 @@ func TestCheckCriterionTestsWith_EpicSeesItsChildren(t *testing.T) {
 	}
 	if got := CheckCriterionTests(repo, epic, []store.Feature{epic}, ev, idx); len(got) != 1 {
 		t.Errorf("epic with no child loaded: findings = %v, want 1", ctRules(got))
+	}
+}
+
+// B-0112: an epic criterion that lists its children on the lines under the
+// numbered item (sub-bullets, a closing paragraph) is proven by them, as one
+// that cites them on its first line; every id its whole body cites must still
+// be a proven child, and the body stops at the next numbered item.
+func TestCriterionTests_EpicChildrenCitedBelowTheFirstLine(t *testing.T) {
+	marked := []TestMark{{ID: "F-9101", Nums: []int{1}, File: "a", Line: 1}, {ID: "F-9103", Nums: []int{1}, File: "a", Line: 2}}
+	cases := []struct {
+		name     string
+		epicSpec string
+		want     []string // detail fragments of the findings on the epic, in order
+	}{
+		{"children in sub-bullets", ctHead + "1. O fluxo inteiro funciona:\n   - [[F-9101]] entrega a entrada;\n   - [[F-9103]] entrega a saída.\n", nil},
+		{"child in the closing paragraph", ctHead + "1. Uma lista:\n   - a;\n   - b.\n\n   Provado por [[F-9101]].\n", nil},
+		{"a stranger in a sub-bullet", ctHead + "1. O fluxo inteiro funciona:\n   - [[F-9101]] entrega a entrada;\n   - [[F-9102]] entrega a saída.\n", []string{"cites F-9102, which is not a child"}},
+		{"a later criterion's child is not lent back", ctHead + "1. QUANDO a O SISTEMA DEVE b:\n   - detalhe.\n2. QUANDO c O SISTEMA DEVE d, provado por [[F-9101]].\n", []string{"critério 1 "}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo := ctEpicRepo(t, map[string]string{"E-9100": c.epicSpec, "F-9101": ctChildSpec, "F-9102": ctChildSpec, "F-9103": ctChildSpec})
+			epic := ctFeat("E-9100", domain.StateInDevelopment)
+			all := []store.Feature{epic, {ID: "F-9102", State: domain.StateDone}}
+			for _, id := range []string{"F-9101", "F-9103"} {
+				k := ctFeat(id, domain.StateImplemented)
+				k.Parent = "E-9100"
+				all = append(all, k)
+			}
+			var got []Finding
+			for _, fi := range CriterionTestFindings(repo, all, []domain.Event{ctStarted("E-9100", ctAfter)}, ctIdx(marked...)) {
+				if fi.Entity == "E-9100" {
+					got = append(got, fi)
+				}
+			}
+			if len(got) != len(c.want) {
+				t.Fatalf("findings on the epic = %+v, want %d", got, len(c.want))
+			}
+			for i, w := range c.want {
+				if !strings.Contains(got[i].Detail, w) {
+					t.Errorf("finding %d = %q, want it to contain %q", i, got[i].Detail, w)
+				}
+			}
+		})
 	}
 }
