@@ -2,6 +2,8 @@
 
 [Documentation map](../../README.md#where-to-start)
 
+What cerne is made of, part by part, and where each part keeps its data.
+
 - **One binary, written in Go.** Built with `CGO_ENABLED=0` and cross-compiled for Linux and macOS (amd64, arm64) and Windows (amd64). The web UI (React 19, Vite) is embedded with `go:embed`. SQLite is the pure-Go `modernc.org/sqlite`, so there is no C toolchain or shared library to install.
 - **Backend.** A git repository: entity JSON, document markdown, an NDJSON event log. cerne uses your `git` executable when it is installed and falls back to a built-in implementation (go-git) that is much slower. Authentication uses your SSH agent or key files, or a token in `CERNE_GIT_TOKEN` for HTTPS.
 - **Search index.** SQLite FTS5 in your user cache directory, derived from the backend and rebuildable at any time.

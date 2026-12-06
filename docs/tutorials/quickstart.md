@@ -36,6 +36,10 @@ The animation below is your agent's shell, not yours: what it runs when you ask 
 
 ![The agent's shell: it registers two features, rejects one six months later, and from then on reads only the current state while the rejected one stays searchable](../assets/demo.gif)
 
+## 4. Approve the spec
+
+Open the dashboard at http://localhost:7717, go to the Kanban and open the new card. Read the spec the agent wrote, then click **Approve**. The card turns approved, and your agent can now plan and build it.
+
 ## Next
 
-Approve the spec on the dashboard, then follow [Your first week with cerne](../first-week.md): the first spec, the backlog and the daily routine. To run the same flow by hand, without an agent, see [Start a project](../how-to/start-a-project.md).
+Follow [Your first week with cerne](../first-week.md): the review of the delivery, the backlog and the daily routine. To run the same flow by hand, without an agent, see [Start a project](../how-to/start-a-project.md).
