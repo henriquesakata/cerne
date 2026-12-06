@@ -20,6 +20,7 @@ import {
   mergeNotes,
   saveNoteForbid,
   type Note,
+  type NoteDelivery,
 } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
@@ -393,6 +394,38 @@ function ForbidEditor({ note, onSaved }: { note: Note; onSaved: () => void }) {
   )
 }
 
+// DeliverySection (F-0577): where each delivery of the note came from. A bash
+// delivery's target is the note's trigger, never the command line.
+function DeliverySection({ by, recent }: { by?: Record<string, number>; recent?: NoteDelivery[] }) {
+  const { t } = useT()
+  const labels = t.notes.channelLabels as Record<string, string>
+  const label = (ch: string) => labels[ch] ?? ch
+  // The same channel order as note show: edit, command, prompt reminder, context pack.
+  const counts = ['edit', 'bash', 'prompt', 'context']
+    .map((ch) => [ch, by?.[ch] ?? 0] as const)
+    .filter(([, n]) => n > 0)
+  if (counts.length === 0) return <p className="muted">{t.notes.noDeliveries}</p>
+  return (
+    <section className="backlinks-section">
+      <h2 className="backlinks-title">{t.notes.byChannelTitle}</h2>
+      <p>
+        {counts.map(([ch, n]) => (
+          <span key={ch} className="tag">{`${label(ch)} ${n}`}</span>
+        ))}
+      </p>
+      <h2 className="backlinks-title">{t.notes.recentTitle}</h2>
+      <ul>
+        {(recent ?? []).map((d, i) => (
+          <li key={i}>
+            <span className="muted">{d.ts.slice(0, 10)}</span> {label(d.channel)}
+            {d.target && <> <code>{d.target}</code></>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function NoteDetail({ id }: { id: string }) {
   const load = useLiveLoad(() => fetchNote(id), [id])
   const data = load.data
@@ -438,6 +471,7 @@ export function NoteDetail({ id }: { id: string }) {
           )
         ))}
       <ErrataSection content={data.errata} />
+      <DeliverySection by={data.by_channel} recent={data.recent_deliveries} />
       <Backlinks id={id} />
       <article className="doc">
         {data.doc ? (

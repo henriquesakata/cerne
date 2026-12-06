@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
 )
 
 // The delivery channels: the four ways an active note reaches an agent (F-0572).
@@ -32,6 +36,63 @@ type noteDelivery struct {
 type DeliveryStat struct {
 	Count int       `json:"deliveries"`
 	Last  time.Time `json:"last_delivery"`
+	// ByChannel is the count split by delivery channel (F-0577).
+	ByChannel map[string]int `json:"by_channel,omitempty"`
+}
+
+// RecentDelivery is one delivery of a note as the owner reads it (F-0577).
+type RecentDelivery struct {
+	TS      time.Time `json:"ts"`
+	Channel string    `json:"channel"`
+	Target  string    `json:"target"`
+}
+
+// recentDeliveries is how many deliveries a note shows.
+const recentDeliveries = 5
+
+// RecentNoteDeliveries is the newest deliveries of one note, newest first. A
+// bash delivery never shows the recorded command line (it may carry a token):
+// its target is the longest of the note's own bash: triggers that matches the
+// line, without the prefix, or empty. Other channels show the recorded target.
+func RecentNoteDeliveries(cacheDir, id string, triggers []string) []RecentDelivery {
+	raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile))
+	if err != nil {
+		return nil
+	}
+	var all []noteDelivery
+	for _, l := range bytes.Split(raw, []byte("\n")) {
+		var d noteDelivery
+		if json.Unmarshal(l, &d) == nil && d.Note == id {
+			all = append(all, d)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].TS.After(all[j].TS) })
+	if len(all) > recentDeliveries {
+		all = all[:recentDeliveries]
+	}
+	var out []RecentDelivery
+	for _, d := range all {
+		target := d.Target
+		switch d.Channel {
+		case DeliveryBash:
+			target = commandTarget(triggers, d.Target)
+		case DeliveryReminder:
+			target = ""
+		}
+		out = append(out, RecentDelivery{d.TS, d.Channel, target})
+	}
+	return out
+}
+
+// commandTarget is the longest bash: trigger matching line, prefix dropped.
+func commandTarget(triggers []string, line string) string {
+	best, bestN := "", 0
+	for _, t := range triggers {
+		if n := domain.CommandTriggerWords(t, line); n > bestN {
+			best, bestN = strings.TrimPrefix(t, "bash:"), n
+		}
+	}
+	return best
 }
 
 // RecordNoteDeliveries appends one line per delivered note, in one write. It
@@ -89,6 +150,10 @@ func NoteDeliveries(cacheDir string) map[string]DeliveryStat {
 		}
 		s := out[d.Note]
 		s.Count++
+		if s.ByChannel == nil {
+			s.ByChannel = map[string]int{}
+		}
+		s.ByChannel[d.Channel]++
 		if d.TS.After(s.Last) {
 			s.Last = d.TS
 		}

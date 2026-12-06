@@ -49,6 +49,23 @@ type deliveryFields struct {
 	LastDelivery *time.Time `json:"last_delivery,omitempty"`
 }
 
+var deliveryChannels = []string{app.DeliveryEdit, app.DeliveryBash, app.DeliveryReminder, app.DeliveryContext}
+
+// channelLabel is a delivery channel as the owner reads it (F-0577).
+func channelLabel(ch string) string {
+	switch ch {
+	case app.DeliveryEdit:
+		return "edit"
+	case app.DeliveryBash:
+		return "command"
+	case app.DeliveryReminder:
+		return "prompt reminder"
+	case app.DeliveryContext:
+		return "context pack"
+	}
+	return ch
+}
+
 func deliveryJSON(d app.DeliveryStat) deliveryFields {
 	f := deliveryFields{Deliveries: d.Count}
 	if d.Count > 0 {
@@ -309,11 +326,15 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
+		cache := filepath.Dir(ctx.repoDir)
+		d := app.NoteDeliveries(cache)[id]
 		return enc.Encode(struct {
 			store.Note
 			deliveryFields
-			Body string `json:"body"`
-		}{n, deliveryJSON(app.NoteDeliveries(filepath.Dir(ctx.repoDir))[id]), body})
+			ByChannel map[string]int       `json:"by_channel,omitempty"`
+			Recent    []app.RecentDelivery `json:"recent_deliveries,omitempty"`
+			Body      string               `json:"body"`
+		}{n, deliveryJSON(d), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), body})
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -337,10 +358,26 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if n.Gist != "" {
 		fmt.Fprintf(w, "gist: %s\n", n.Gist)
 	}
-	d := app.NoteDeliveries(filepath.Dir(ctx.repoDir))[id]
+	cache := filepath.Dir(ctx.repoDir)
+	d := app.NoteDeliveries(cache)[id]
 	fmt.Fprintf(w, "deliveries: %d\n", d.Count)
 	if d.Count > 0 {
 		fmt.Fprintf(w, "last delivery: %s\n", d.Last.UTC().Format(time.RFC3339))
+		var parts []string
+		for _, ch := range deliveryChannels {
+			if c := d.ByChannel[ch]; c > 0 {
+				parts = append(parts, fmt.Sprintf("%s %d", channelLabel(ch), c))
+			}
+		}
+		fmt.Fprintf(w, "by channel: %s\n", strings.Join(parts, " · "))
+		fmt.Fprintln(w, "recent deliveries:")
+		for _, r := range app.RecentNoteDeliveries(cache, id, n.When) {
+			fmt.Fprintf(w, "  %s  %s", r.TS.UTC().Format(time.RFC3339), channelLabel(r.Channel))
+			if r.Target != "" {
+				fmt.Fprintf(w, "  %s", r.Target)
+			}
+			fmt.Fprintln(w)
+		}
 	}
 	if n.SupersededBy != "" {
 		fmt.Fprintf(w, "superseded by: %s\n", n.SupersededBy)
