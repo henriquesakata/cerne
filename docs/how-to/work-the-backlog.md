@@ -10,7 +10,7 @@ cerne init --name my-project
 cerne feature new "Sign in with Google" --context "Users asked for social login."
 ```
 
-The kinds of card are in [Kinds of card](../explanation/kinds-of-card.md).
+Then add the cards you need, one kind at a time ([Kinds of card](../reference/kinds-of-card.md) says which is which):
 
 <!-- quickstart -->
 ```bash
@@ -29,7 +29,7 @@ cerne bug new "<what breaks>" --context "<what happens, where>" --on-behalf "<yo
 
 Tag every card, at creation or later with `cerne feature retag <id> --facet <f> --component <c>`: `cerne lint` lists the live cards with no tag. A task turns its parent into an epic, and `cerne lint` also flags an epic that is already done while a child is still open, so give a task a parent you have not accepted yet.
 
-To work one: ask your agent to start it. The agent runs `cerne feature start <id>` and, for work that is not a card (a review, an investigation), `cerne work start "<what>" --ref <id>`. Both end with the index of the notes that inform that task and the command of its package, `cerne context <id>`: the task's document of the stage, its epic and the notes, decisions and sources that inform it, within a token budget: the notes and decisions linked to the task come with their body, the rest as id, title and a one-line gist; the agent opens another body with `cerne show <id>` when it needs it. Starting a task also registers what is in progress, so two agents do not do the same thing:
+To work one: ask your agent to start it. The agent runs `cerne feature start <id>` and, for work that is not a card (a review, an investigation), `cerne work start "<what>" --ref <id>`. Both end with the index of the notes that inform that task and the command of its package, `cerne context <id>` (what the package holds: [What reaches an agent, and how](../reference/layers-and-roles.md)); the agent opens another body with `cerne show <id>` when it needs it. Starting a task also registers what is in progress, so two agents do not do the same thing:
 
 <!-- quickstart -->
 ```bash

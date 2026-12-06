@@ -900,7 +900,15 @@ export type DecisionDetail = {
 }
 export type ReferenceDetail = { reference: Reference; doc: string }
 export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: string; errata: string }
-export type NoteDetail = { note: Note; doc: string; content_hash?: string; errata: string }
+export type NoteDelivery = { ts: string; channel: string; target: string }
+export type NoteDetail = {
+  note: Note
+  doc: string
+  content_hash?: string
+  errata: string
+  by_channel?: Record<string, number> // F-0577
+  recent_deliveries?: NoteDelivery[]
+}
 
 export async function fetchDecision(id: string): Promise<DecisionDetail> {
   const r = await fetch(`${base()}/decisions/${encodeURIComponent(id)}`)

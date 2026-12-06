@@ -18,7 +18,7 @@ func deliveries(t *testing.T, repoDir, id string) int {
 	return app.NoteDeliveries(filepath.Dir(repoDir))[id].Count
 }
 
-// F-0572 crit. 1: the edit gate records the note it showed.
+// F-0572 crit. 1: the edit gate records the note it showed. E-0009 crit. 2
 func TestNoteDeliveryEdit(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer")
@@ -80,7 +80,7 @@ func TestNoteDeliveryContext(t *testing.T) {
 	}
 }
 
-// F-0572 crit. 4: note list and note show carry the count and the last delivery.
+// F-0572 crit. 4: note list and note show carry the count and the last delivery. E-0009 crit. 2
 func TestNoteDeliveryInListAndShow(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Served", "b"}, "N-0002": {"Silent", "b"}})

@@ -672,10 +672,12 @@ func handleRunbookDetail(w http.ResponseWriter, repoDir, id string) {
 
 // noteDetailResponse is the GET /api/notes/{id} payload.
 type noteDetailResponse struct {
-	Note        store.Note `json:"note"`
-	Doc         string     `json:"doc"`
-	ContentHash string     `json:"content_hash"` // app.ContentHash of doc, the If-Match of a write (F-0464)
-	Errata      string     `json:"errata"`       // additive corrections (F-0163); "" when none
+	Note        store.Note           `json:"note"`
+	Doc         string               `json:"doc"`
+	ContentHash string               `json:"content_hash"`                // app.ContentHash of doc, the If-Match of a write (F-0464)
+	Errata      string               `json:"errata"`                      // additive corrections (F-0163); "" when none
+	ByChannel   map[string]int       `json:"by_channel,omitempty"`        // F-0577
+	Recent      []app.RecentDelivery `json:"recent_deliveries,omitempty"` // F-0577
 }
 
 func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
@@ -688,6 +690,7 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	cache := filepath.Dir(repoDir)
 	doc, err := readContentDoc(repoDir, "notes", id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
@@ -698,7 +701,8 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata})
+	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata,
+		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When)})
 }
 
 // readContentDoc reads content/<kind>/<id>.md (decisions, references, runbooks,
