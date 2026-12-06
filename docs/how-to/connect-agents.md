@@ -49,7 +49,7 @@ Using the Copilot CLI as the model cerne itself calls is a separate setup: [Copi
 
 ## Claude Code plugin
 
-This repository is also a Claude Code plugin marketplace. The plugin brings the same skills, hooks and MCP server that `init` installs, read from the files the binary embeds. It does not bring the binary: [install the `cerne` CLI](../../INSTALL.md) first. Inside Claude Code:
+This repository is also a Claude Code plugin marketplace. The plugin brings the same skills and hooks that `init` installs, read from the files the binary embeds, plus the `cerne mcp` server, which `init` does not set up for Claude Code. It does not bring the binary: [install the `cerne` CLI](../../INSTALL.md) first. Inside Claude Code:
 
 ```text
 /plugin marketplace add henriquesakata/cerne

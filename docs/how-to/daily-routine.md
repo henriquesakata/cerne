@@ -2,6 +2,8 @@
 
 [Documentation map](../../README.md#where-to-start)
 
+The loop to run once a project is set up: what to look at first, what to approve and accept, and how to keep the documentation and cerne current.
+
 1. Start with `cerne next`: what needs a spec, an approval, work, or your accept. Below it are the documentation debts. Your agent starts each task from its package, `cerne context <id>`; `.docs/CONTEXT.md` is the map of what is live, not its first read.
 2. Approve the candidates whose spec you read, in the dashboard or with `cerne feature approve <id>`.
 3. Let the agent work. When it completes a feature, review it and accept it (`cerne accept queue` lists them).

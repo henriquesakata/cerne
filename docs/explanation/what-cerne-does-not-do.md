@@ -5,7 +5,7 @@
 A tool is often easier to judge by what it leaves out. What follows is left out by design; the gaps that are not by design are listed in [Status and limitations](../reference/status-and-limitations.md#not-yet).
 
 - **It does not store your conversations with the agent.** What lasts becomes a document with a state: a spec, a decision, a note. `cerne cost` reads the agent's transcripts where the agent leaves them and keeps only which feature each session worked on and its token counts, never the text.
-- **It does not run in the cloud.** No account, no hosted service, no telemetry: see [Where your data goes](../reference/where-your-data-goes.md).
+- **It does not run in the cloud.** No account, no hosted service, no usage telemetry: see [Where your data goes](../reference/where-your-data-goes.md).
 - **It does not approve or accept on the agent's behalf.** Both are human acts by default (see [the lifecycle](how-it-works.md#the-lifecycle-and-where-the-human-decides)); a project can opt into `auto`.
 - **It does not rewrite history.** A wrong conclusion gets an erratum appended. Superseded and rejected documents leave the agent's path and stay searchable.
 - **It does not replace `CLAUDE.md` or `AGENTS.md`.** Fixed rules still belong there. cerne handles what has a lifecycle: work, decisions, and knowledge that can go stale.

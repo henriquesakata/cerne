@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Single Go binary · runs locally · no account, no SaaS, no telemetry · Apache 2.0
+  Single Go binary · runs locally · no account, no SaaS, no usage telemetry · Apache 2.0
 </p>
 
 <p align="center">
