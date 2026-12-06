@@ -14,13 +14,18 @@ var quickstartBlockRe = regexp.MustCompile("(?s)<!-- quickstart -->\n```[a-z]*\n
 // E-0005 criterion 13 (T-0017): the README and the first-week guide describe
 // the map and the task package as how an agent starts a task — and keep
 // `cerne context` out of the quickstart blocks until a release ships it.
+// F-0579: the README's three-layer summary moved to the explanation page
+// (docs/explanation/how-it-works.md), and the daily routine to its how-to
+// page, so the guard reads the pages that now hold those phrases.
 func TestDocsDescribeTheMapAndThePackage(t *testing.T) {
 	for _, tc := range []struct {
 		file string
 		want []string
 	}{
-		{"../../README.md", []string{"`cerne context <id>`", "the map of what is live", "`cerne next`"}},
-		{"../../docs/first-week.md", []string{"`cerne context <id>`", "the map of what is live", "`cerne show <id>`"}},
+		{"../../docs/explanation/how-it-works.md", []string{"`cerne context <id>`", "the map of what is live"}},
+		{"../../docs/reference/layers-and-roles.md", []string{"`cerne next`"}}, // the "what reaches an agent" table
+		{"../../docs/first-week.md", []string{"`cerne context <id>`", "the map of what is live"}},
+		{"../../docs/how-to/work-the-backlog.md", []string{"`cerne show <id>`"}},
 	} {
 		raw, err := os.ReadFile(tc.file)
 		if err != nil {
