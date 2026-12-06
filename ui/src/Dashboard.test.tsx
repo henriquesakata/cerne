@@ -99,11 +99,13 @@ describe('FirstStepsBlock', () => {
 
 // F-0580 crit. 7: the interview opens the list, with its own text in both
 // UI languages, ticked by the same rule as cerne next.
+// F-0581 crit. 4: the text says the agent shows what it will record and
+// waits for the yes.
 describe('FirstStepsBlock interview step', () => {
   afterEach(() => localStorage.removeItem('cerne-lang'))
   it.each([
-    ['en', 'Ask your agent to interview you about the project and record what agents must know.', 'to do'],
-    ['pt-BR', 'Peça ao seu agente que entreviste você sobre o projeto e registre o que os agentes precisam saber.', 'pendente'],
+    ['en', 'Ask your agent to interview you about the project; it shows what it will record and waits for your yes.', 'to do'],
+    ['pt-BR', 'Peça ao seu agente que entreviste você sobre o projeto; ele mostra o que vai gravar e espera o seu sim.', 'pendente'],
   ])('shows the interview first in %s', (lang, text, todo) => {
     localStorage.setItem('cerne-lang', lang)
     render(

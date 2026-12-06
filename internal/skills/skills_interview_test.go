@@ -31,6 +31,17 @@ func TestSkillTeachesTheInitialInterview(t *testing.T) {
 			t.Errorf("Initial interview section lacks %q:\n%s", want, sec)
 		}
 	}
+	// F-0581 crit. 3: the table rule comes first, before the questions, and
+	// marks every line the human did not say.
+	rule, questions := strings.Index(sec, "Never write before the human's yes"), strings.Index(sec, "at most three questions per round")
+	if rule < 0 || rule > questions {
+		t.Errorf("the table rule (at %d) does not come before the questions (at %d):\n%s", rule, questions, sec)
+	}
+	for _, want := range []string{"kind, title, one line of content", "mark every line the human did not say", "after a fix, show the fixed rows again", "Search before the table"} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("Initial interview section lacks %q:\n%s", want, sec)
+		}
+	}
 	if m := ptNoise.FindString(sec); m != "" {
 		t.Errorf("section has Portuguese %q", m)
 	}

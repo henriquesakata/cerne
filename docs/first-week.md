@@ -23,7 +23,7 @@ cerne init --name my-project
 Gauntlet is off (light mode). Turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project
 Next steps:
   1. Open the dashboard: cerne ui  (http://localhost:7717)
-  2. Ask your agent: "Use cerne to interview me about this project: ask what agents must know and record each answer as a note, decision or reference (cerne guide "interview")."
+  2. Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."
   3. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
   4. Approve the spec on the dashboard.
 Agents connected: claude. To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
@@ -41,7 +41,7 @@ Commit the four files it names. `init` also wrote `.claude/` for Claude Code: co
 
 ```text
 FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md):
-  [ ] Ask your agent: "Use cerne to interview me about this project: ask what agents must know and record each answer as a note, decision or reference (cerne guide "interview")."
+  [ ] Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."
   [ ] Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
   [ ] Approve the spec: cerne ui → Kanban, or cerne feature approve <id>
   [ ] Accept the delivery: cerne feature accept <id>

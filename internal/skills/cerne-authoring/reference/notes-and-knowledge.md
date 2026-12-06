@@ -59,10 +59,10 @@ What entered the agent's local memory before the self-learning skill, or without
 
 ### Initial interview (F-0580)
 
-A new project starts with no note, decision or reference, and what the human knows reaches the backend only when someone remembers to ask. `cerne init` on a new backend and the first steps of `cerne next` and the Dashboard suggest asking the agent for an interview. When the human asks for it, run it this way:
+`cerne init` on a new backend and the first steps of `cerne next` and the Dashboard suggest an interview of the human about the project. When the human asks for it, run it this way:
 
-- Ask at most three questions per round. Start with what the project is and who uses it; the decisions in force and why each was taken; the traps people already fell into; the external sources everyone consults (docs, RFCs, vendor pages); the conventions the code or the work follows. Skip what the human already answered and follow up on a vague answer.
-- Before recording, look for what already exists: `cerne search` and `cerne note list` (`cerne reference list` for a URL). A fact already recorded is complemented (`cerne note errata`) or left alone, never recorded twice.
-- Route each answer: a choice and its why is a decision (`cerne decision new`); a trap, an invariant or a convention is a note (`cerne note new`, tagged); an external source is a reference (`cerne reference new` with `--url`, and `--informs` the note or decision it backs). Keep the human's words: record the whole answer, not a summary.
-- Before writing, show the human a table of what you will record (kind, title, one line of content) and wait for the human's yes. Never write a batch to the backend that the human did not see.
-- End the interview: stop when the human says it is enough, and offer another round only for a question left open. The interview step of the first steps ticks itself with the first note, decision or reference created.
+- Never write before the human's yes. Show a table of what you will record (kind, title, one line of content), mark every line the human did not say so the human can strike it, and wait for the human's yes; after a fix, show the fixed rows again.
+- Ask at most three questions per round: what the project is and who uses it; the decisions in force and why; the traps; the external sources everyone consults; the conventions. Skip what was answered; follow up on a vague answer.
+- Search before the table (`cerne search`, `cerne note list`, `cerne reference list`): complement a recorded fact with `cerne note errata`, never record it twice.
+- Route each answer in the human's words, not a summary: a choice and its why is a decision (`cerne decision new`); a trap, invariant or convention is a note (`cerne note new`, tagged); a source is a reference (`cerne reference new` with `--url`, `--informs` what it backs).
+- End the interview: stop when the human says it is enough.
