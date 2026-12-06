@@ -82,12 +82,19 @@ func legacyGauntletRecorded(section string) bool {
 // cutoff) whose result.md has no complete "## Gauntlet" record: the section
 // with a Barra line (or a recorded exemption, F-0545 crit. 2) and, in every
 // round, a verdict and a quoted citation of the judge (F-0304). Before
-// resultGauntletStrictSince the legacy per-line predicate also vouches. The
-// sibling of result-missing-evidence, charging the loop instead of the
-// criteria.
+// resultGauntletStrictSince the legacy per-line predicate also vouches. A
+// feature in development is charged too, by the strict reader, once its result
+// has a Gauntlet record started (B-0111). The sibling of
+// result-missing-evidence, charging the loop instead of the criteria.
 func resultGauntletFindings(repoDir string, features []store.Feature, events []domain.Event) []Finding {
 	var out []Finding
 	for _, f := range features {
+		if f.State == domain.StateInDevelopment && gauntletStarted(repoDir, f.ID) {
+			// complete reads this result with the strict reader: once a
+			// record is started, the lint charges what complete refuses (B-0111)
+			out = append(out, gauntletFinding(repoDir, f, features, false)...)
+			continue
+		}
 		if f.State != domain.StateImplemented && f.State != domain.StateDone {
 			continue
 		}
@@ -98,6 +105,18 @@ func resultGauntletFindings(repoDir string, features []store.Feature, events []d
 		out = append(out, gauntletFinding(repoDir, f, features, legacy)...)
 	}
 	return out
+}
+
+// gauntletStarted reports whether feature id's result has a "## Gauntlet"
+// section with something written outside the template's guide comments.
+func gauntletStarted(repoDir, id string) bool {
+	result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
+	for _, s := range gauntletSections(StripHTMLComments(result)) {
+		if strings.TrimSpace(s) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // specOf is feature id's spec in the backend; nil when unreadable.
