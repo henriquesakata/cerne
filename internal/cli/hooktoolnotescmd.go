@@ -214,7 +214,11 @@ func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string)
 	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
 		return ""
 	}
-	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryBash, command, sess, ids)
+	// The target is each note's own trigger, never the command: a command can
+	// carry a token (B-0110).
+	for _, n := range shown {
+		app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryBash, n.Words, sess, []string{n.ID})
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", strings.Join(words, ", "), suffix)
 	for _, n := range shown {

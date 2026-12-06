@@ -46,6 +46,27 @@ func TestNoteDeliveryBash(t *testing.T) {
 	}
 }
 
+// B-0110: the bash channel logs the note's trigger words, never the command.
+func TestNoteDeliveryBashTargetIsTriggerNotCommand(t *testing.T) {
+	projDir, repoDir := toolNotesProject(t, []string{"Use the token helper", "bash:curl"})
+	noSSH(t)
+	cmd := `curl -d segredo123 https://exemplo.invalid`
+	if _, err := execCerneStdin(t, bashJSON(t, "sess-a", projDir, cmd), "hook", "tool-notes"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "segredo123") {
+		t.Fatalf("log holds the command: %s", raw)
+	}
+	var d struct{ Target string }
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(raw))), &d); err != nil || d.Target != "curl" {
+		t.Fatalf("target = %q (%v), want curl; log: %s", d.Target, err, raw)
+	}
+}
+
 // F-0572 crit. 1: the prompt reminder records its note.
 func TestNoteDeliveryReminder(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
