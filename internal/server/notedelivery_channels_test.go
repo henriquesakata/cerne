@@ -12,7 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// F-0577 crit. 3, crit. 5: the note detail carries the count by channel and the
+// F-0577 crit. 3, 5: the note detail carries the count by channel and the
 // recent deliveries (a bash target is the trigger, not the line); the project
 // snapshot keeps deliveries and last_delivery and carries no recent list.
 func TestNoteDetail_DeliveriesByChannel(t *testing.T) {

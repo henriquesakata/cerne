@@ -33,7 +33,7 @@ func seedFourChannels(t *testing.T) (projDir string) {
 	return projDir
 }
 
-// F-0577 crit. 1, crit. 4
+// F-0577 crit. 1, 4
 func TestNoteShowDeliveriesByChannel(t *testing.T) {
 	projDir := seedFourChannels(t)
 	out, err := execCerne(t, "note", "show", "N-0001", "--dir", projDir)
@@ -57,7 +57,7 @@ func TestNoteShowDeliveriesByChannel(t *testing.T) {
 	}
 }
 
-// F-0577 crit. 2, crit. 5
+// F-0577 crit. 2, 5
 func TestNoteShowJSONDeliveriesByChannel(t *testing.T) {
 	projDir := seedFourChannels(t)
 	out, err := execCerne(t, "note", "show", "N-0001", "--json", "--dir", projDir)

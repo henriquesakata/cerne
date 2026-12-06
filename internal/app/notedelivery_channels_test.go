@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// F-0577 crit. 1, crit. 4, crit. 6: the log is the F-0572 one, read unchanged.
+// F-0577 crit. 1, 4, 6: the log is the F-0572 one, read unchanged.
 func TestNoteDeliveriesByChannelAndRecentTargets(t *testing.T) {
 	c := t.TempDir()
 	raw := `{"ts":"2026-12-05T10:00:00Z","note":"N-0001","channel":"edit","target":"a.go","session":"s"}` + "\n" +
