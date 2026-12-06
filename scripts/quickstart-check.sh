@@ -67,28 +67,46 @@ port_free() {
 
 start_ui() {
   cmd=$(printf '%s' "$1" | sed 's/[ \t]*#.*$//')
-  port=
-  if [ -n "${QUICKSTART_UI_PORT:-}" ]; then
-    port_free "$QUICKSTART_UI_PORT" && port=$QUICKSTART_UI_PORT
-  else
-    for _ in 1 2 3 4 5; do
-      p=$(awk 'BEGIN { srand(); print 20000 + int(rand() * 20000) }')
-      port_free "$p" && { port=$p; break; }
-      sleep 1
-    done
-  fi
-  [ -n "$port" ] || { echo "quickstart: no free port for cerne ui" >&2; fail "$1"; }
-  # exec: $! is the binary itself, so kill stops the server and not a wrapper.
-  eval "exec $cmd --no-browser --port $port" </dev/null >"$work/ui.log" 2>&1 &
-  ui_pid=$!
-  i=0
-  until curl -fs --max-time 2 "http://127.0.0.1:$port/api/projects" >/dev/null 2>&1; do
-    i=$((i + 1))
-    if [ "$i" -gt "$(( ${QUICKSTART_UI_TIMEOUT:-30} * 2 ))" ] || ! kill -0 "$ui_pid" 2>/dev/null; then
-      cat "$work/ui.log" >&2
-      fail "$1"
+  # B-0109: a drawn port can be taken between the free check and the bind, so
+  # a ui that dies before answering is retried on another port (3 tries). A
+  # fixed QUICKSTART_UI_PORT gets one try.
+  tries=3
+  [ -n "${QUICKSTART_UI_PORT:-}" ] && tries=1
+  attempt=0
+  while :; do
+    attempt=$((attempt + 1))
+    port=
+    if [ -n "${QUICKSTART_UI_PORT:-}" ]; then
+      port_free "$QUICKSTART_UI_PORT" && port=$QUICKSTART_UI_PORT
+    else
+      for n in 1 2 3 4 5; do
+        # srand() alone repeats within a second: mix in the pid, attempt and draw.
+        seed=$(( $(date +%s) + $$ + attempt * 7919 + n * 104729 ))
+        p=$(awk -v s="$seed" 'BEGIN { srand(s); print 20000 + int(rand() * 12000) }')
+        port_free "$p" && { port=$p; break; }
+        sleep 1
+      done
     fi
-    sleep 0.5
+    [ -n "$port" ] || { echo "quickstart: no free port for cerne ui" >&2; fail "$1"; }
+    # exec: $! is the binary itself, so kill stops the server and not a wrapper.
+    eval "exec $cmd --no-browser --port $port" </dev/null >"$work/ui.log" 2>&1 &
+    ui_pid=$!
+    i=0
+    until curl -fs --max-time 2 "http://127.0.0.1:$port/api/projects" >/dev/null 2>&1; do
+      i=$((i + 1))
+      if ! kill -0 "$ui_pid" 2>/dev/null; then
+        # Died before answering (e.g. the bind was refused): retry elsewhere.
+        [ "$attempt" -lt "$tries" ] && continue 2
+        cat "$work/ui.log" >&2
+        fail "$1"
+      fi
+      if [ "$i" -gt "$(( ${QUICKSTART_UI_TIMEOUT:-30} * 2 ))" ]; then
+        cat "$work/ui.log" >&2
+        fail "$1"
+      fi
+      sleep 0.5
+    done
+    break
   done
   # A foreign listener answering is not our server: ours must still be alive.
   kill -0 "$ui_pid" 2>/dev/null || fail "$1"
