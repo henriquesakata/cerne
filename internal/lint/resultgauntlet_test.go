@@ -490,3 +490,45 @@ func TestGauntletRoundsCommentOpenerInCodeSpan(t *testing.T) {
 		t.Fatalf("GauntletVerdict = (%q, false), want the round's outcome", v)
 	}
 }
+
+// B-0111: a feature still in development whose result already carries a
+// Gauntlet record (the round cerne gauntlet record writes) is charged by the
+// lint with the very finding complete refuses it with; a section holding only
+// the template's guide comment, or no section, is not charged yet.
+func TestResultGauntletInDevelopmentRecordStarted(t *testing.T) {
+	noBar := "## Resultado\n\nfeito\n\n## Gauntlet\n\n<!-- guia -->\nRodada 1 — vitória: \"X cumpre\"\nAchados do crítico: 1 — corrigido\n"
+	for name, tc := range map[string]struct {
+		result string
+		charge bool
+	}{
+		"round without bar":   {noBar, true},
+		"complete record":     {"## Gauntlet\n\nBarra: x\nRodada 1 — vitória: \"X cumpre\"\n", false},
+		"template guide only": {"## Resultado\n\nfeito\n\n## Gauntlet\n<!-- Barra: <referência>\nRodada N — <vitória>: \"<citação>\" -->\n", false},
+		"no section":          {"## Resultado\n\nfeito\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			f := store.Feature{ID: "F-0001", Title: "t", State: domain.StateInDevelopment}
+			if err := store.SaveFeature(dir, f); err != nil {
+				t.Fatal(err)
+			}
+			writeDoc(t, dir, "content/features/F-0001/result.md", tc.result)
+			got := resultGauntletFindings(dir, []store.Feature{f}, nil)
+			if !tc.charge {
+				if len(got) != 0 {
+					t.Fatalf("want no findings, got %v", got)
+				}
+				return
+			}
+			var gate []Finding
+			for _, fi := range CheckResult(dir, f) {
+				if fi.Rule == RuleResultMissingGauntlet {
+					gate = append(gate, fi)
+				}
+			}
+			if len(got) != 1 || len(gate) != 1 || got[0] != gate[0] || !strings.Contains(got[0].Detail, `no "Barra:" line`) {
+				t.Fatalf("lint = %+v, complete gate = %+v: want the same no-Barra finding", got, gate)
+			}
+		})
+	}
+}

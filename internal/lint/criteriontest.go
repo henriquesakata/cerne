@@ -239,18 +239,27 @@ func underCriterionRule(f store.Feature, events []domain.Event) bool {
 }
 
 // specCriterionTexts returns the numbered criteria of a spec, in order, with
-// their text and whether the author dispensed them from a test.
+// their text and whether the author dispensed them from a test: the mark ends
+// the criterion's first line or its whole body, up to the next numbered item
+// (B-0111).
 func specCriterionTexts(spec []byte) (nums []int, text map[int]string, dispensed map[int]bool) {
 	text, dispensed = map[int]string{}, map[int]bool{}
+	last := map[int]string{} // last non-blank line after a criterion's first
+	cur := 0                 // the criterion the lines belong to; 0 = none
 	for _, l := range criteriaLines(spec) {
 		m := numberedItemRe.FindStringSubmatch(l.Text)
 		if m == nil {
+			if cur > 0 && strings.TrimSpace(l.Text) != "" {
+				last[cur] = l.Text
+			}
 			continue
 		}
 		n, _ := strconv.Atoi(m[1])
 		if _, dup := text[n]; dup {
+			cur = 0
 			continue
 		}
+		cur = n
 		body := strings.TrimSpace(strings.TrimPrefix(l.Text, m[0]))
 		nums = append(nums, n)
 		dispensed[n] = manualVerificationRe.MatchString(body)
@@ -258,6 +267,9 @@ func specCriterionTexts(spec []byte) (nums []int, text map[int]string, dispensed
 			body = string(r[:80]) + "…"
 		}
 		text[n] = body
+	}
+	for n, l := range last {
+		dispensed[n] = dispensed[n] || manualVerificationRe.MatchString(l)
 	}
 	return nums, text, dispensed
 }
