@@ -18,7 +18,8 @@ const withDeliveries: NoteDetailData = {
   note,
   doc: 'Corpo da nota.',
   errata: '',
-  by_channel: { edit: 3, bash: 2, prompt: 1, context: 1 },
+  // Keys as Go's JSON sends them (sorted); the page orders them like note show.
+  by_channel: { bash: 2, context: 1, edit: 3, prompt: 1 },
   recent_deliveries: [
     { ts: '2026-12-05T13:00:00Z', channel: 'context', target: 'montar o painel' },
     { ts: '2026-12-05T11:00:00Z', channel: 'bash', target: 'go test' },
@@ -48,7 +49,7 @@ describe('Nota — por onde chegou (F-0577)', () => {
     expect(screen.getByText('edição 3')).toBeInTheDocument()
     expect(screen.getByText('comando 2')).toBeInTheDocument()
     expect(screen.getByText('lembrete no prompt 1')).toBeInTheDocument()
-    expect(screen.getByText('pacote do context 1')).toBeInTheDocument()
+    expect(screen.getByText('pacote do cerne context 1')).toBeInTheDocument()
     expect(screen.getByText('go test')).toBeInTheDocument()
     expect(screen.getByText('montar o painel')).toBeInTheDocument()
     expect(screen.getAllByText('2026-12-05')).toHaveLength(4)
@@ -63,6 +64,8 @@ describe('Nota — por onde chegou (F-0577)', () => {
     expect(screen.getByText('command 2')).toBeInTheDocument()
     expect(screen.getByText('prompt reminder 1')).toBeInTheDocument()
     expect(screen.getByText('context pack 1')).toBeInTheDocument()
+    const tags = screen.getAllByText(/^(edit|command|prompt reminder|context pack) \d$/).map((e) => e.textContent)
+    expect(tags).toEqual(['edit 3', 'command 2', 'prompt reminder 1', 'context pack 1'])
   })
 
   it('nota sem entrega mostra uma linha só', async () => {

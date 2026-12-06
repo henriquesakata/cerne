@@ -400,7 +400,10 @@ function DeliverySection({ by, recent }: { by?: Record<string, number>; recent?:
   const { t } = useT()
   const labels = t.notes.channelLabels as Record<string, string>
   const label = (ch: string) => labels[ch] ?? ch
-  const counts = Object.entries(by ?? {})
+  // The same channel order as note show: edit, command, prompt reminder, context pack.
+  const counts = ['edit', 'bash', 'prompt', 'context']
+    .map((ch) => [ch, by?.[ch] ?? 0] as const)
+    .filter(([, n]) => n > 0)
   if (counts.length === 0) return <p className="muted">{t.notes.noDeliveries}</p>
   return (
     <section className="backlinks-section">

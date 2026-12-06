@@ -1206,7 +1206,7 @@ const ptBR = {
     byChannelTitle: 'Entregas por canal',
     recentTitle: 'Entregas recentes',
     noDeliveries: 'Nenhuma entrega registrada.',
-    channelLabels: { edit: 'edição', bash: 'comando', prompt: 'lembrete no prompt', context: 'pacote do context' },
+    channelLabels: { edit: 'edição', bash: 'comando', prompt: 'lembrete no prompt', context: 'pacote do cerne context' },
     none: 'Nenhuma nota registrada.',
     noneMatch: 'Nenhuma nota corresponde ao filtro.',
     back: '← Notas',
