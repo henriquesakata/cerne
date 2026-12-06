@@ -30,7 +30,7 @@ func newRunbookCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newRunbookRetagCmd(&dir)))
 	cmd.AddCommand(newRunbookSupersedeCmd(&dir), legacyName(newRunbookSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(newRunbookRetireCmd(&dir))
-	cmd.AddCommand(newRunbookKeepCmd(&dir))
+	cmd.AddCommand(verbs.MarkChat(newRunbookKeepCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newRunbookMigrateCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newRunbookDecideCmd(&dir)))
