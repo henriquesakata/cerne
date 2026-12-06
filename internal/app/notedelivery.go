@@ -49,11 +49,21 @@ func RecordNoteDeliveries(cacheDir string, now time.Time, channel, target, sess 
 	if buf.Len() == 0 {
 		return
 	}
-	f, err := os.OpenFile(filepath.Join(cacheDir, deliveryFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(cacheDir, deliveryFile), os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return
 	}
-	_, _ = f.Write(buf.Bytes())
+	_ = f.Chmod(0o600) // closes a file an older build created 0644
+	out := buf.Bytes()
+	// A torn last line must not swallow this write. The race with another
+	// writer between the read and the write costs at worst a blank line.
+	if fi, err := f.Stat(); err == nil && fi.Size() > 0 {
+		var last [1]byte
+		if _, err := f.ReadAt(last[:], fi.Size()-1); err == nil && last[0] != '\n' {
+			out = append([]byte{'\n'}, out...)
+		}
+	}
+	_, _ = f.Write(out)
 	_ = f.Close()
 }
 
