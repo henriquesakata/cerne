@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 )
@@ -16,7 +17,16 @@ func TestSavingsWordingHasNoOldTerm(t *testing.T) {
 		"short": cmd.Short,
 		"long":  cmd.Long,
 	}
-	for _, f := range []string{"../../ui/src/i18n.tsx", "../../README.md"} {
+	files := []string{"../../ui/src/i18n.tsx", "../../README.md"}
+	// F-0579: the README sections moved to these pages, so the guard follows them.
+	for _, dir := range []string{"explanation", "how-to", "reference"} {
+		pages, err := filepath.Glob("../../docs/" + dir + "/*.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, pages...)
+	}
+	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

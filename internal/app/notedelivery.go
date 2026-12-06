@@ -57,6 +57,22 @@ func RecordNoteDeliveries(cacheDir string, now time.Time, channel, target, sess 
 	_ = f.Close()
 }
 
+// NoteDeliveriesSince is when the log starts on this machine: the time of the
+// first valid line, or the zero time for a missing, empty or unreadable log.
+func NoteDeliveriesSince(cacheDir string) time.Time {
+	raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile))
+	if err != nil {
+		return time.Time{}
+	}
+	for _, l := range bytes.Split(raw, []byte("\n")) {
+		var d noteDelivery
+		if json.Unmarshal(l, &d) == nil && d.Note != "" {
+			return d.TS
+		}
+	}
+	return time.Time{}
+}
+
 // NoteDeliveries aggregates the log by note id; a torn line is skipped and a
 // missing or unreadable log reads as empty. A superseded note keeps its own
 // entry: nothing is folded into the successor.
