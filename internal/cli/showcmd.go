@@ -718,6 +718,7 @@ func (r showResult) renderText(w io.Writer) {
 		if len(e.Informs) > 0 {
 			fmt.Fprintf(w, "informs: %s\n", strings.Join(e.Informs, ", "))
 		}
+		writeReview(w, e.State == domain.DecisionActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
 	case store.Reference:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
@@ -753,9 +754,11 @@ func (r showResult) renderText(w io.Writer) {
 		if e.Gist != "" {
 			fmt.Fprintf(w, "gist: %s\n", e.Gist)
 		}
+		writeReview(w, e.State == domain.NoteActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
 	case store.Runbook:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
+		writeReview(w, e.State == domain.RunbookActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
 	case store.Historical:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Name)
@@ -931,6 +934,22 @@ func writeDocWriters(w io.Writer, writes []app.DocWrite) {
 
 // writeSuccession prints the shared "superseded by" / "reason" tail used by
 // every entity that carries it.
+// writeReview prints the review line of an active note, runbook or decision
+// (F-0578): when and by whom it was last kept, or "never".
+func writeReview(w io.Writer, active bool, rv *store.Review) {
+	switch {
+	case !active:
+	case rv == nil:
+		fmt.Fprintln(w, "reviewed: never")
+	default:
+		who := "person"
+		if rv.Agent {
+			who = "agent"
+		}
+		fmt.Fprintf(w, "reviewed: %s by %s (%s)\n", rv.At.Format(time.DateOnly), who, rv.By)
+	}
+}
+
 func writeSuccession(w io.Writer, supersededBy, reason string) {
 	if supersededBy != "" {
 		fmt.Fprintf(w, "superseded by: %s\n", supersededBy)

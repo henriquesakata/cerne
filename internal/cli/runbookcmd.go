@@ -30,6 +30,7 @@ func newRunbookCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newRunbookRetagCmd(&dir)))
 	cmd.AddCommand(newRunbookSupersedeCmd(&dir), legacyName(newRunbookSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(newRunbookRetireCmd(&dir))
+	cmd.AddCommand(newRunbookKeepCmd(&dir))
 	cmd.AddCommand(verbs.MarkLocal(newRunbookMigrateCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newRunbookDecideCmd(&dir)))
@@ -225,6 +226,29 @@ func runRunbookSupersede(cmd *cobra.Command, dir, id, by, reason string) error {
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", out.ID, out.From, out.To)
 	return nil
+}
+
+func newRunbookKeepCmd(dir *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "keep <id>",
+		Short: "Record that an active runbook was reviewed and still holds",
+		Long: "Stamps the review date and the actor (person or agent) on an active runbook: the verdict that it " +
+			"still holds. 'cerne lint' (review-due) counts the review window from it and warns again when the " +
+			"content changes afterwards. The runbook stays active; to take it out, use 'cerne runbook retire' or 'supersede'.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, err := resolveProject(*dir)
+			if err != nil {
+				return err
+			}
+			rb, err := app.KeepRunbook(ctx.repoDir, ctx.projDir, args[0])
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s reviewed — 'cerne lint' (review-due) counts the window from now.\n", rb.ID)
+			return nil
+		},
+	}
 }
 
 func newRunbookRetireCmd(dir *string) *cobra.Command {
