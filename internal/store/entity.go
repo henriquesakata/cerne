@@ -127,6 +127,17 @@ type MirrorRef struct {
 	Summary string `json:"summary,omitempty"`
 }
 
+// Review is the last review of a note, runbook or decision (F-0578), stamped
+// by 'cerne <kind> keep'. By is the event actor; Agent says it was an agent.
+// ContentHash is the hash of the body plus errata at that moment, so a later
+// edit shows as a different hash without reading history or UpdatedAt.
+type Review struct {
+	At          time.Time `json:"at"`
+	By          string    `json:"by"`
+	Agent       bool      `json:"agent,omitempty"`
+	ContentHash string    `json:"content_hash"`
+}
+
 // Decision is the persisted form of a decision entity.
 type Decision struct {
 	ID           string               `json:"id"`
@@ -140,6 +151,7 @@ type Decision struct {
 	// ReviewedAt: the last 'cerne decision keep' (F-0385) — lint's
 	// stale-decision counts its signals from here instead of CreatedAt.
 	ReviewedAt *time.Time `json:"reviewed_at,omitempty"`
+	Review     *Review    `json:"review,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 }
@@ -154,6 +166,7 @@ type Runbook struct {
 	Reason       string              `json:"reason,omitempty"`
 	Facets       []string            `json:"facets,omitempty"`     // closed-set axis (D-0002): infra/code/data/process/auth
 	Components   []string            `json:"components,omitempty"` // curated subsystem/tool axis (D-0002): gitback, materialize, …
+	Review       *Review             `json:"review,omitempty"`
 	CreatedAt    time.Time           `json:"created_at"`
 	UpdatedAt    time.Time           `json:"updated_at"`
 }
@@ -176,6 +189,7 @@ type Note struct {
 	Gist         string           `json:"gist,omitempty"`       // the one line an agent needs when the note shows up (F-0459)
 	Forbid       []string         `json:"forbid,omitempty"`     // glossary notes only (F-0550): words the project does not use for this term
 	FromIdea     string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
+	Review       *Review          `json:"review,omitempty"`
 	CreatedAt    time.Time        `json:"created_at"`
 	UpdatedAt    time.Time        `json:"updated_at"`
 }
