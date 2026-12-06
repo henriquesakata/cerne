@@ -242,8 +242,10 @@ func TestPromoteIdeaCreatesLinkedCandidate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PromoteIdea long: %v", err)
 	}
-	if n := utf8.RuneCountInString(f2.Title); n != 81 || !strings.HasSuffix(f2.Title, "…") {
-		t.Fatalf("long title = %q (%d runes), want 80 + …", f2.Title, n)
+	// B-0108: a long idea title reaches the card whole, as feature new takes it,
+	// never cut at 80 runes with "…".
+	if f2.Title != long.Title {
+		t.Fatalf("long title = %q (%d runes), want the idea's whole title", f2.Title, utf8.RuneCountInString(f2.Title))
 	}
 }
 

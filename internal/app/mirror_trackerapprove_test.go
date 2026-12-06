@@ -219,6 +219,21 @@ func TestSyncCreatesApprovedCardFromIssue(t *testing.T) {
 	}
 }
 
+// TestSyncCardKeepsLongIssueTitle: an approved issue whose title passes 80
+// runes becomes a card with the whole title, never cut with "…".
+// B-0108
+func TestSyncCardKeepsLongIssueTitle(t *testing.T) {
+	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "Approved")
+	title := "Export the monthly finance report as CSV with one column per cost center and the totals per quarter"
+	r := pub.Open(title, "Finance needs it.", "")
+	pub.Issues[r.ID].Status = "Approved"
+	syncOrFail(t, repoDir, projDir)
+	cards := cardsLinkedTo(t, repoDir, r.URL)
+	if len(cards) != 1 || cards[0].Title != title {
+		t.Fatalf("cards = %+v, want one card titled %q", cards, title)
+	}
+}
+
 // writeApprovableSpec replaces id's spec with one the approve check passes.
 func writeApprovableSpec(t *testing.T, repoDir, id string) {
 	t.Helper()
