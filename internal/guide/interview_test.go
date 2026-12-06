@@ -53,8 +53,20 @@ func TestFirstWeekShowsTheInterviewAsk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(raw), `"`+guide.InterviewAsk+`"`); n != 2 {
-		t.Errorf("docs/first-week.md quotes InterviewAsk %d times, want 2", n)
+	// Every quote of the interview request is the current one, and both
+	// blocks carry it.
+	n := 0
+	for _, line := range strings.Split(string(raw), "\n") {
+		if !strings.Contains(line, "Use cerne to interview me") {
+			continue
+		}
+		n++
+		if !strings.Contains(line, `"`+guide.InterviewAsk+`"`) {
+			t.Errorf("docs/first-week.md quotes a stale interview request: %q", line)
+		}
+	}
+	if n < 2 {
+		t.Errorf("docs/first-week.md quotes InterviewAsk %d times, want the init and cerne next blocks", n)
 	}
 }
 

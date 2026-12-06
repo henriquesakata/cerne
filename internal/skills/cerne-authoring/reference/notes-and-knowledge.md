@@ -57,8 +57,8 @@ Each suggestion carries the excerpt of the source document that justifies it; on
 
 `cerne init` on a new backend and the first steps of `cerne next` and the Dashboard suggest an interview of the human about the project. When the human asks for it, run it this way:
 
-- Never write before the human's yes. Show a table of what you will record (kind, title, one line of content), mark every line the human did not say so the human can strike it, and wait for the human's yes.
+- Never write before the human's yes. Show a table of what you will record (kind, title, one line of content), mark every line the human did not say so the human can strike it, and wait for the human's yes; after a fix, show the fixed rows again.
 - Ask at most three questions per round: what the project is and who uses it; the decisions in force and why; the traps; the external sources everyone consults; the conventions. Skip what was answered; follow up on a vague answer.
-- Search before recording (`cerne search`, `cerne note list`, `cerne reference list`): complement a recorded fact with `cerne note errata`, never record it twice.
+- Search before the table (`cerne search`, `cerne note list`, `cerne reference list`): complement a recorded fact with `cerne note errata`, never record it twice.
 - Route each answer in the human's words, not a summary: a choice and its why is a decision (`cerne decision new`); a trap, invariant or convention is a note (`cerne note new`, tagged); a source is a reference (`cerne reference new` with `--url`, `--informs` what it backs).
-- End the interview: stop when the human says it is enough. The first note, decision or reference ticks the interview step.
+- End the interview: stop when the human says it is enough.
