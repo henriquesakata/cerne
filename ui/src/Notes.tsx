@@ -47,6 +47,7 @@ export default function Notes() {
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const [merging, setMerging] = useState(false)
   const [mergedId, setMergedId] = useState('')
+  const [onlyUndelivered, setOnlyUndelivered] = useState(false)
   const { t } = useT()
 
   // Filter options are derived from every loaded note (not the filtered set), so
@@ -67,8 +68,10 @@ export default function Notes() {
   const clearFilters = () => {
     setSelFacets(new Set())
     setSelComponents(new Set())
+    setOnlyUndelivered(false)
   }
-  const hasFilter = selFacets.size > 0 || selComponents.size > 0
+  const hasFilter = selFacets.size > 0 || selComponents.size > 0 || onlyUndelivered
+  const undelivered = new Set(load.data?.undelivered_notes ?? [])
   const hasOptions = allFacets.length > 0 || allComponents.length > 0
 
   // AND between axes, OR within an axis (crit. 5): mirrors the CLI's
@@ -76,7 +79,7 @@ export default function Notes() {
   const matches = (n: Note): boolean => {
     const fOk = selFacets.size === 0 || (n.facets ?? []).some((f) => selFacets.has(f))
     const cOk = selComponents.size === 0 || (n.components ?? []).some((c) => selComponents.has(c))
-    return fOk && cOk
+    return fOk && cOk && (!onlyUndelivered || undelivered.has(n.id))
   }
   const delivered = load.data?.note_deliveries ?? {}
   const countOf = (n: Note) => delivered[n.id]?.deliveries ?? 0
@@ -107,6 +110,14 @@ export default function Notes() {
           <option value="deliveries">{t.notes.sortDeliveries}</option>
           <option value="last">{t.notes.sortLast}</option>
         </select>
+      </label>
+      <label className="note-sort">
+        <input
+          type="checkbox"
+          checked={onlyUndelivered}
+          onChange={(e) => setOnlyUndelivered(e.target.checked)}
+        />{' '}
+        {t.notes.undeliveredFilter}
       </label>
       {hasOptions && (
         <div className="note-filter">

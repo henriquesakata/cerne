@@ -9,51 +9,100 @@ import (
 	"github.com/henriquesakata/cerne/internal/guide"
 )
 
-// firstWeekSections are the guide's `##` headings, in the order a newcomer
-// needs them (E-0004, criterion 8).
-var firstWeekSections = []string{
+// firstWeekTutorial are the guide's tutorial `##` headings, in the order a
+// newcomer needs them (E-0004, criterion 8). F-0579: the other four headings
+// of that list moved, with their text, to the page of their type; the guide
+// keeps them as stubs in a collapsed block at the end, in firstWeekMoved.
+var firstWeekTutorial = []string{
 	"## After init and after an import",
-	"## Connect your agent",
 	"## Ask for the first feature and approve it",
 	"## Change your mind and find what went out of force",
-	"## Search, and when to compile the wiki",
-	"## Create and work the backlog",
-	"## The daily routine",
+}
+
+// firstWeekMoved are those stub headings, in their original order, and the
+// page each one links.
+var firstWeekMoved = []struct{ heading, page string }{
+	{"## Connect your agent", "how-to/connect-agents.md"},
+	{"## Search, and when to compile the wiki", "how-to/search-and-compile.md"},
+	{"## Create and work the backlog", "how-to/work-the-backlog.md"},
+	{"## The daily routine", "how-to/daily-routine.md"},
+}
+
+// firstWeekText is the first-week guide with the pages its non-tutorial parts
+// moved to (F-0579): the text those guards pin is the same, it just lives in
+// the page of its type now, and the guide keeps a stub heading and a link.
+func firstWeekText(t *testing.T) string {
+	t.Helper()
+	var all strings.Builder
+	for _, f := range []string{
+		"../../docs/first-week.md",
+		"../../docs/explanation/the-gauntlet.md",
+		"../../docs/explanation/the-approve-check.md",
+		"../../docs/how-to/existing-project.md",
+		"../../docs/how-to/search-and-compile.md",
+		"../../docs/how-to/work-the-backlog.md",
+		"../../docs/how-to/daily-routine.md",
+	} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all.Write(raw)
+		all.WriteString("\n")
+	}
+	return all.String()
 }
 
 func TestFirstWeekGuideIsLinkedAndOrdered(t *testing.T) {
-	readme, err := os.ReadFile("../../README.md")
+	// F-0579: the Quickstart moved from the README to its tutorial page, and
+	// "Already have a project?" to a how-to page; both link the first week.
+	for _, f := range []string{"../../docs/tutorials/quickstart.md", "../../docs/how-to/existing-project.md"} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "(../first-week.md)") {
+			t.Errorf("%s does not link docs/first-week.md", f)
+		}
+	}
+	raw, err := os.ReadFile("../../docs/first-week.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, anchor := range []string{"### Already have a project?", "## Quickstart"} {
-		i := strings.Index(string(readme), anchor)
-		if i < 0 {
-			t.Fatalf("README has no %q", anchor)
-		}
-		rest := string(readme)[i+len(anchor):]
-		end := "\n## "
-		if anchor == "## Quickstart" {
-			end = "\n### Already have a project?" // the subsection's own link does not count
-		}
-		if j := strings.Index(rest, end); j >= 0 {
-			rest = rest[:j]
-		}
-		if !strings.Contains(rest, "(docs/first-week.md)") {
-			t.Errorf("README section %q does not link docs/first-week.md", anchor)
-		}
-	}
-	doc, err := os.ReadFile("../../docs/first-week.md")
-	if err != nil {
-		t.Fatal(err)
+	doc := string(raw)
+	// The tutorial's headings, in order, before the collapsed block of stubs.
+	block := strings.Index(doc, "<details>")
+	if block < 0 {
+		t.Fatal("first-week has no collapsed block of moved sections")
 	}
 	pos := 0
-	for _, h := range firstWeekSections {
-		i := strings.Index(string(doc)[pos:], "\n"+h+"\n")
+	for _, h := range firstWeekTutorial {
+		i := strings.Index(doc[pos:block], "\n"+h+"\n")
 		if i < 0 {
 			t.Fatalf("section %q missing or out of order", h)
 		}
 		pos += i + len(h)
+	}
+	// Each moved section keeps its heading, in order, and links a page that exists.
+	pos = block
+	for n, m := range firstWeekMoved {
+		i := strings.Index(doc[pos:], "\n"+m.heading+"\n")
+		if i < 0 {
+			t.Fatalf("moved section %q missing or out of order", m.heading)
+		}
+		pos += i + len(m.heading)
+		next := len(doc)
+		if n+1 < len(firstWeekMoved) {
+			if j := strings.Index(doc[pos:], "\n"+firstWeekMoved[n+1].heading+"\n"); j >= 0 {
+				next = pos + j
+			}
+		}
+		if !strings.Contains(doc[pos:next], "("+m.page+")") {
+			t.Errorf("moved section %q does not link %s", m.heading, m.page)
+		}
+		if _, err := os.Stat("../../docs/" + m.page); err != nil {
+			t.Errorf("moved section %q: page %s does not exist", m.heading, m.page)
+		}
 	}
 	if !strings.HasSuffix(guide.FirstWeekURL, "/docs/first-week.md") {
 		t.Errorf("FirstWeekURL = %q", guide.FirstWeekURL)
@@ -78,11 +127,7 @@ func TestGuideAnswersWhatToDoAfterInstalling(t *testing.T) {
 // backlog example that leaves lint red, the test_roots warning — and a check
 // it described as reading the spec.
 func TestFirstWeekCoversWhatTheReleaseAsks(t *testing.T) {
-	raw, err := os.ReadFile("../../docs/first-week.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := string(raw)
+	doc := firstWeekText(t)
 	for _, want := range []string{
 		"commit `.claude/settings.json` and `.claude/hooks/`",
 		"`cerne feature start` refuses without one",
@@ -113,11 +158,7 @@ func TestFirstWeekCoversWhatTheReleaseAsks(t *testing.T) {
 // T-0013: the guide and the FAQ describe what the code prints, not what the
 // first draft of the epic said it would.
 func TestFirstWeekTextMatchesWhatTheCodePrints(t *testing.T) {
-	raw, err := os.ReadFile("../../docs/first-week.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc := string(raw)
+	doc := firstWeekText(t)
 	for _, bad := range []string{
 		"same three steps",
 		"On a terminal, an import that brings delivered features asks once",

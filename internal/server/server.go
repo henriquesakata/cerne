@@ -138,7 +138,10 @@ type stateResponse struct {
 	// NoteDeliveries is the delivery log by note id (F-0572): how many times
 	// each note reached an agent and when it last did. Always present.
 	NoteDeliveries map[string]app.DeliveryStat `json:"note_deliveries"`
-	Capabilities   []store.Capability          `json:"capabilities"` // F-0188: the functional taxonomy
+	// UndeliveredNotes is what the note-undelivered lint warning names
+	// (F-0573), for the Notes tab filter. Always present, never null.
+	UndeliveredNotes []string           `json:"undelivered_notes"`
+	Capabilities     []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
 	// OpenClarifications counts the open [ESCLARECER]/[CLARIFY] markers per live
 	// entity (F-0195), so the board can flag a card waiting on the human without
 	// opening it. Derived from the docs on every request — never persisted. Only
@@ -279,6 +282,7 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		Runbooks:           runbooks,
 		Notes:              notes,
 		NoteDeliveries:     app.NoteDeliveries(filepath.Dir(repoDir)),
+		UndeliveredNotes:   append([]string{}, app.UndeliveredNoteIDs(filepath.Dir(repoDir), notes)...),
 		Capabilities:       capabilities,
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
