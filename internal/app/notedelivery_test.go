@@ -3,9 +3,43 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
+
+// B-0110: the log is private to the user, new or already created 0644.
+func TestNoteDeliveryFileIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no unix modes")
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "notedelivery.ndjson")
+	RecordNoteDeliveries(dir, time.Now(), DeliveryEdit, "a", "s", []string{"N-0001"})
+	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("new file: %v %v", fi, err)
+	}
+	if err := os.Chmod(p, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	RecordNoteDeliveries(dir, time.Now(), DeliveryEdit, "a", "s", []string{"N-0001"})
+	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("old file mode = %v, want 0600", fi.Mode().Perm())
+	}
+}
+
+// B-0110: a torn last line must not swallow the next delivery.
+func TestNoteDeliveryTornLineKeepsNextDelivery(t *testing.T) {
+	dir := t.TempDir()
+	torn := `{"ts":"2026-12-01T00:00:00Z","note":"N-0001"`
+	if err := os.WriteFile(filepath.Join(dir, "notedelivery.ndjson"), []byte(torn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	RecordNoteDeliveries(dir, time.Now(), DeliveryEdit, "a", "s", []string{"N-0002"})
+	if got := NoteDeliveries(dir)["N-0002"].Count; got != 1 {
+		t.Fatalf("N-0002 deliveries = %d, want 1", got)
+	}
+}
 
 var ndT0 = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
