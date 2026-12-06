@@ -267,8 +267,8 @@ func refuseIncompleteCard(repoDir, ideaID string, n newFeature) error {
 		ErrIncompleteCard, ideaID, strings.Join(lacks, " and "), strings.Join(fixes, " and "))
 }
 
-// PromoteIdea turns an active idea into a candidate feature: the first line
-// of the text (80 runes max) is the title, the whole text the spec's context
+// PromoteIdea turns an active idea into a candidate feature: the idea's
+// title is the card's title, whole (B-0108), the body the spec's context
 // under "**Origem:** ideia [[I-NNNN]] (capturada em AAAA-MM-DD)", and the
 // idea's tags are inherited. The idea then records promoted_to. Checking the
 // idea, minting the feature and marking the idea are ONE mutation under the
@@ -290,12 +290,12 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 		if i, err = loadActiveIdea(repoDir, id); err != nil {
 			return "", err
 		}
-		// The context carries the body; when the candidate's title is not the
-		// idea's own (cut to 80 runes, or a --title), the idea's title goes there
-		// too, so nothing the capture said is lost (critic F-0419 #2).
+		// The context carries the body; when a --title replaces the idea's own,
+		// the idea's title goes there too, so nothing the capture said is lost
+		// (critic F-0419 #2).
 		title := strings.TrimSpace(o.Title)
 		if title == "" {
-			title = truncateDraftRunes(i.Title, 80)
+			title = i.Title
 		}
 		text := i.Body
 		if title != i.Title {

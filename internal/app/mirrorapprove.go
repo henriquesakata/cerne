@@ -206,7 +206,7 @@ func createCardFromIssue(repoDir, projDir string, tc tracker.Config, r tracker.R
 		if !ok {
 			origin = issueOrigin[doclang.PT]
 		}
-		title := truncateDraftRunes(ideaTitle(r), 80)
+		title := ideaTitle(r) // whole, up to maxIdeaTitle (B-0108)
 		context := fmt.Sprintf(origin, r.ID, tc.Name, r.Status) + "\n\n" + ideaBody(r.Body)
 		n, err := prepareFeature("F", title, "", "", nil, nil, spectmpl.StubWithContextIn(lang, title, context), false, "", "")
 		if err != nil {
