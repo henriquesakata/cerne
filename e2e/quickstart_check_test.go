@@ -17,7 +17,8 @@ import (
 // cerne binary. These tests use a fake binary; nothing is downloaded.
 
 // fakeCerne logs every call to $FAKE_LOG. `ui` answers HTTP 200 on --port
-// unless FAKE_UI=hang (never answers); `boom` always fails.
+// unless FAKE_UI=hang (never answers) or FAKE_UI=failonce (the first call exits
+// non-zero without listening, like a refused bind); `boom` always fails.
 const fakeCerne = `#!/bin/sh
 echo "$@" >>"$FAKE_LOG"
 case "$1" in
@@ -27,6 +28,11 @@ case "$1" in
   ui)
     echo $$ >"$FAKE_PIDFILE"
     [ "${FAKE_UI:-}" = hang ] && exec sleep 600
+    if [ "${FAKE_UI:-}" = failonce ] && [ ! -e "$FAKE_PIDFILE.first" ]; then
+      : >"$FAKE_PIDFILE.first"
+      echo "bind: address already in use" >&2
+      exit 1
+    fi
     port=$4
     exec python3 -c "
 import http.server,sys
@@ -166,6 +172,33 @@ func TestQuickstartCheckStopsTheUIServer(t *testing.T) {
 	b, rerr := os.ReadFile(pidfile)
 	if rerr != nil {
 		t.Fatalf("fake ui never recorded its pid: %v", rerr)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	if pid <= 0 || syscall.Kill(pid, 0) == nil {
+		t.Errorf("fake ui server (pid %d) is still alive after the check", pid)
+	}
+}
+
+// B-0109: a port taken between the free check and the bind must not fail the check.
+func TestQuickstartCheckRetriesWhenTheUIPortIsTaken(t *testing.T) {
+	dir := t.TempDir()
+	pidfile := filepath.Join(dir, "ui.pid")
+	out, calls, err := runQuickstartCheck(t, "<!-- quickstart -->\n```bash\ncerne ui\n```\n", "FAKE_PIDFILE="+pidfile, "FAKE_UI=failonce")
+	if err != nil {
+		t.Fatalf("want success after a retry: %v\n%s", err, out)
+	}
+	var ports []string
+	for _, l := range strings.Split(calls, "\n") {
+		if f := strings.Fields(l); len(f) == 4 && f[0] == "ui" {
+			ports = append(ports, f[3])
+		}
+	}
+	if len(ports) != 2 || ports[0] == ports[1] {
+		t.Fatalf("want two ui calls on different ports, got %v\n%q", ports, calls)
+	}
+	b, rerr := os.ReadFile(pidfile)
+	if rerr != nil {
+		t.Fatal(rerr)
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 	if pid <= 0 || syscall.Kill(pid, 0) == nil {
