@@ -189,7 +189,7 @@ describe('NoteDetail — palavras proibidas do glossário (F-0550)', () => {
   })
 })
 
-// F-0572 crit. 5: the tab shows each note's deliveries and last delivery, and
+// F-0572 crit. 5 (E-0009 crit. 2): the tab shows each note's deliveries and last delivery, and
 // sorts by them.
 describe('Notes — entregas (F-0572)', () => {
   it('mostra entregas e última entrega e ordena por elas', async () => {

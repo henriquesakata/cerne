@@ -17,7 +17,7 @@ func nuNote(id string, ageDays int) store.Note {
 	return store.Note{ID: id, State: domain.NoteActive, CreatedAt: nuNow.AddDate(0, 0, -ageDays)}
 }
 
-// F-0573 crit. 1
+// F-0573 crit. 1 (E-0009 crit. 3)
 func TestNoteUndeliveredNamesTheNoteWithTheFourFixes(t *testing.T) {
 	notes := []store.Note{
 		nuNote("N-0001", 40), // never delivered
@@ -93,7 +93,7 @@ func TestNoteUndeliveredLeavesDurableNotesOut(t *testing.T) {
 	}
 }
 
-// F-0573 crit. 5
+// F-0573 crit. 5 (E-0009 crit. 3, 4)
 func TestNoteUndeliveredChangesNothing(t *testing.T) {
 	notes := []store.Note{nuNote("N-0001", 90)}
 	before := notes[0]

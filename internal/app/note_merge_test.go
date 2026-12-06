@@ -36,7 +36,7 @@ func mustNote(t *testing.T, repoDir, projDir, title string) store.Note {
 	return n
 }
 
-// F-0574 crit. 1, 2, 4: three notes become one, in one commit, with the union
+// F-0574 crit. 1, 2, 4 (E-0009 crit. 4): three notes become one, in one commit, with the union
 // of the tags and the history pointing at the successor.
 func TestMergeNotes(t *testing.T) {
 	repoDir, projDir, origin, a, b, c := mergeFixture(t)
