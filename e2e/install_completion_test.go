@@ -18,7 +18,8 @@ import (
 
 var completionShells = []string{"bash", "zsh", "fish", "powershell"}
 
-// completionSection returns the INSTALL.md "## Shell completion" section.
+// completionSection returns the INSTALL.md "### Shell completion" section,
+// under "## After installing" since F-0582.
 func completionSection(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile("../INSTALL.md")
@@ -26,13 +27,15 @@ func completionSection(t *testing.T) string {
 		t.Fatal(err)
 	}
 	doc := string(b)
-	start := strings.Index(doc, "\n## Shell completion\n")
+	start := strings.Index(doc, "\n### Shell completion\n")
 	if start < 0 {
-		t.Fatal("INSTALL.md has no '## Shell completion' section")
+		t.Fatal("INSTALL.md has no '### Shell completion' section")
 	}
 	sec := doc[start+1:]
-	if end := strings.Index(sec[3:], "\n## "); end >= 0 {
-		sec = sec[:end+3]
+	for _, next := range []string{"\n## ", "\n### "} {
+		if end := strings.Index(sec[4:], next); end >= 0 {
+			sec = sec[:end+4]
+		}
 	}
 	return sec
 }

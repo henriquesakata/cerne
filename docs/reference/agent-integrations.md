@@ -2,7 +2,7 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-cerne is built for Claude Code, Cursor, Codex CLI, Gemini CLI and GitHub Copilot, and has been used extensively only with Claude Code. Support for Cursor, Codex CLI and GitHub Copilot grew in November 2026 and passed each delivery's tests, but has seen little real use yet. "Supported" below means cerne installs the files; it does not mean the integration has been validated in daily use.
+cerne is built for six agents: Claude Code, Cursor, Codex CLI, Gemini CLI, GitHub Copilot and Droid (Factory). It has been used extensively only with Claude Code. Support for Cursor, Codex CLI and GitHub Copilot grew in November 2026, and Droid's in December 2026; each passed its delivery's tests, but has seen little real use yet. "Supported" below means cerne installs the files; it does not mean the integration has been validated in daily use.
 
 | Agent | What `init` / `cerne hook install` delivers | How it has been tested |
 |---|---|---|
@@ -11,6 +11,7 @@ cerne is built for Claude Code, Cursor, Codex CLI, Gemini CLI and GitHub Copilot
 | **Codex CLI** | Hooks and `.codex/config.toml`, the guide in `.agents/skills/` plus a pointer in `AGENTS.md` | **Early testing.** Built from Codex's documentation; hands-on testing has only just started |
 | **Gemini CLI** | `.gemini/settings.json` and `.gemini/.env`, the guide in `.gemini/skills/` plus a pointer in `GEMINI.md` | **Not tested.** Built from Gemini's documentation |
 | **GitHub Copilot** | An instructions file in `.github/instructions/cerne.instructions.md`, hooks in `.github/hooks/cerne.json`, the guide in `.github/skills/` | **Early testing.** Hooks probed on Copilot CLI; VS Code agent mode and the cloud agent are not verified |
+| **Droid (Factory)** | Hooks in `.factory/settings.json`, the MCP server in `.factory/mcp.json`, the guide in `.agents/skills/` plus a pointer in `AGENTS.md` | **Not tested.** Built from Factory's documentation; the session with a real Droid is still pending |
 | **Any MCP client** | `cerne mcp` over stdio: reads, and records notes, references and runbooks (`--read-only` to only read) | Covered by automated tests through the MCP Go SDK client; not validated against specific clients |
 
 "Delivered" means the file is in place: cerne cannot verify that an agent loads it. What each agent receives, its load condition and what degrades are in the [provider parity matrix](../provider-parity.md), generated from the installer's own table.
@@ -21,9 +22,32 @@ cerne is built for Claude Code, Cursor, Codex CLI, Gemini CLI and GitHub Copilot
 | Cursor | `.cursor/rules/cerne.mdc`, `.cursor/hooks.json` | `.cursor/skills/` | documented as loaded automatically; no setting documented |
 | Codex CLI | `.codex/hooks.json`, `.codex/config.toml` | `.agents/skills/`, plus a one-line pointer in `AGENTS.md` | detected automatically; restart Codex if it does not appear |
 | Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | `.gemini/skills/`, plus a one-line pointer in `GEMINI.md` | only while the skill is enabled (`/skills list`, `/skills enable cerne-authoring`); asks your consent on activation |
-| GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.github/skills/`, plus `.github/instructions/cerne.instructions.md` | see [GitHub Copilot](../how-to/connect-agents.md#github-copilot) |
+| GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.github/skills/`, plus `.github/instructions/cerne.instructions.md` | documented as available to the Copilot CLI, VS Code agent mode and the cloud agent; the agent invokes the skill when its description matches |
+| Droid (Factory) | `.factory/settings.json`, `.factory/mcp.json` | `.agents/skills/` (the copy Codex reads too), plus a one-line pointer in `AGENTS.md` | documented as a compatibility path for project skills; check `/skills` if it does not appear |
 
 Some hooks cannot be hosted by a given agent's extension surface; the hook install prints them as `skipped`, with the manual step. The full table is in [Provider parity matrix](../provider-parity.md).
+
+## Which agents are detected
+
+`init` and `cerne skill install` deliver the `cerne-authoring` guide to Claude Code and to every agent whose config folder exists in the project: `.cursor/`, `.codex/`, `.gemini/`, `.factory/`, and for Copilot one of `.github/copilot-instructions.md`, `.github/hooks/`, `.github/skills/` or `.github/agents/`, never `.github/` alone. They print one line per agent, including the ones not detected. `cerne hook install` wires the hooks the same way: Claude Code plus the agents detected, or the ones named in `--provider`.
+
+## Codex sandbox profile
+
+`cerne hook install --provider codex` adds a `cerne` profile to the project's `.codex/config.toml`:
+
+- `default_permissions = "cerne"`, extending `:workspace`, that lets Codex write cerne's cache folder and your local backend folder. Paths use `~/`, so the file works on every machine of your team, and your own lines in the file are kept.
+- Inside this project it replaces your own default profile; `-s`/`-P` on the command line still win.
+- It writes nothing to the project file, and prints one snippet with all the folders for `~/.codex/config.toml` plus the alternative `codex --add-dir <folder>`, when the file already sets `default_permissions`, is not valid TOML, or a folder is specific to this machine (`CERNE_CACHE_DIR`, `XDG_CACHE_HOME`, a local backend outside your home).
+- Only an explicit hook install writes it, never the automatic refresh.
+
+## Cursor sandbox and MCP
+
+`cerne hook install --provider cursor` writes two project files:
+
+- **`.cursor/sandbox.json`.** It adds cerne's cache folders (`~/Library/Caches/cerne/<project id>` and `~/.cache/cerne/<project id>`) and a local backend inside your home to `additionalReadwritePaths`. Paths use `~/`, so the file works on every machine of your team; your own keys and paths are kept, and Cursor joins the file with your `~/.cursor/sandbox.json`. It writes nothing to the project file, and prints the block to merge into `~/.cursor/sandbox.json`, when the file is not valid JSON or a folder is specific to this machine (`CERNE_CACHE_DIR`, `XDG_CACHE_HOME`, a local backend outside your home).
+- **`.cursor/mcp.json`.** It declares the `cerne mcp` server, so the agent reads the board and records notes, references and runbooks through MCP calls instead of the shell. It is the only project MCP file Cursor reads (it ignores the root `.mcp.json`). Your other servers are kept; a different `cerne` entry is left as it is.
+
+Because the agent can edit `.cernerc`, only this command writes these files, never the automatic refresh at session start. It checks what `.cernerc` asks for: the cache needs a `project_id` that is one folder name, and a local backend is opened only when it is a git repository that is neither your home nor holds it.
 
 ## GitHub Copilot files
 

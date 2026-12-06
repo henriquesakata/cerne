@@ -2,7 +2,7 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-Why there is no hosted service, and the two version checks: [No hosted service](no-hosted-service.md).
+Everything cerne sends or stores, by what it is. What cerne sends on its own, the two version checks: [No hosted service](no-hosted-service.md).
 
 | What | Where it goes | When |
 |---|---|---|

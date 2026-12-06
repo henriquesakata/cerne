@@ -23,7 +23,7 @@ flowchart LR
 - **State: lifecycle data.** Every feature, decision, note, runbook and reference has a state that only a gated command can change (`cerne feature approve`, `cerne decision supersede`…). A document never declares its own status.
 - **Context: the `.docs/` projection and the task package.** `cerne pull` writes a gitignored `.docs/` folder with a generated `CONTEXT.md`, the map of what is live (features not yet done, epics with a live child, active decisions and runbooks, the work in progress, and the components of the active notes, within 16 KB; done features are a count), and the documents of live entities only: features still in candidate, approved or in development, active decisions, runbooks and notes, current references. The documents of implemented and done features stay in the backend. Rejected and superseded work does not appear at all. For one task, `cerne context <id>` is its package: its stage document whole, its epic, and the notes, decisions and sources that inform it (linked, matching a path its plan cites, sharing a component, or ranked by the search index), within a token budget: the notes and decisions linked to the task come with their body, the rest as id, title and one-line gist.
 
-What reaches an agent from each layer, and what the projection measures, is in [What reaches an agent, and how](../reference/layers-and-roles.md).
+Keeping history does not mean the agent reads it. On this repository, on 2026-11-16, 96.4% of the stored documentation stayed out of the projection, and none of it was lost: it stays one search away. That share is what the projection makes available, not what a session loads. What reaches an agent from each layer, the figures and how they were measured are in [What reaches an agent, and how](../reference/layers-and-roles.md).
 
 ## The lifecycle, and where the human decides
 
@@ -38,6 +38,16 @@ What each side does at each step is in [What reaches an agent, and how](../refer
 The Gauntlet, an optional quality loop, is in [The Gauntlet](the-gauntlet.md).
 
 ![A feature page: the spec the agent wrote, its state, and the Accept button reserved for a human](../assets/ui-feature.png)
+
+### What the dashboard looks like
+
+The dashboard (`cerne ui`) is where you take those two decisions. It shows what is waiting on you, the kanban board, and each feature's page with its spec and the Accept button:
+
+![The cerne web UI: a dashboard of what is waiting on you, the kanban board, and a feature page with its spec and the Accept button](../assets/ui-tour.gif)
+
+![The kanban board: every feature in its state, epics and tags](../assets/ui-kanban.png)
+
+These screenshots come from the [demo project](../../examples/demo/README.md), which you can [run yourself](../how-to/see-it-running.md). On video: [How an AI agent with no memory got the project's knowledge when it needed it](https://youtu.be/rcdyl7iiaMU), on the [cerne YouTube channel](https://www.youtube.com/@usecerne).
 
 ## Decisions, conventions and project knowledge
 

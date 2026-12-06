@@ -3,11 +3,13 @@
 <!-- GENERATED from internal/hooks/parity.go (F-0174) — do not edit by hand.
      A golden test pins this file to the table the installer actually uses. -->
 
+[Documentation map](../README.md#where-to-start)
+
 What `cerne hook install` (and, for the authoring guide, `cerne skill install`) delivers per provider. Capabilities marked
 **degraded** are limitations of the provider's extension surface (or await
 live validation) and are reported as `skipped` lines, with the manual
 step, in the install output. Research provenance: R-0035 (Codex), R-0036
-(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks), R-0184 and R-0186 (Droid hooks and MCP); the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), R-0185 (Droid), in the cerne backend.
+(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks), R-0184 and R-0186 (Droid hooks and MCP); the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), R-0185 (Droid), in the cerne backend. The ids on this page (the F-, B- and R- numbers) are records in cerne's own documentation backend, which is not public; they let the maintainers trace each cell to the delivery or the research behind it.
 
 | Capability | Claude Code | Cursor | Codex CLI | Gemini CLI | GitHub Copilot | Droid (Factory) |
 |---|---|---|---|---|---|---|
@@ -40,3 +42,5 @@ step to run first.
 
 Install: `cerne hook install` (claude + auto-detected providers by
 config dir) or `cerne hook install --provider cursor,codex,gemini,copilot,droid`.
+
+How to connect an agent: [Connect your agents](how-to/connect-agents.md). What each agent receives, in short, and how it has been tested: [Agent integrations](reference/agent-integrations.md).

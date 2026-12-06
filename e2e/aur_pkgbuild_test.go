@@ -81,33 +81,32 @@ func TestAURPKGBUILD_MissingAsset(t *testing.T) {
 	}
 }
 
-// F-0507 crit. 7: INSTALL.md tells an Arch user how to install from the AUR
-// (with and without a helper) and lists the AUR among the ways cerne updates.
+// F-0507 crit. 7, narrowed by F-0582 crit. 4: cerne-bin is not published, so
+// INSTALL.md's Arch section sends an Arch user to the quick install (the
+// commands are kept out by TestNoAURInstallCommands), and the AUR stays among
+// the ways cerne update knows, now in install-methods.md.
 func TestInstallDoc_AUR(t *testing.T) {
 	raw, err := os.ReadFile("../INSTALL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc := string(raw)
-	i := strings.Index(doc, "\n## Arch Linux (AUR)\n")
+	i := strings.Index(doc, "\n## Arch Linux\n")
 	if i < 0 {
-		t.Fatal("INSTALL.md has no '## Arch Linux (AUR)' section")
+		t.Fatal("INSTALL.md has no '## Arch Linux' section")
 	}
 	section := doc[i+1:]
 	if j := strings.Index(section[3:], "\n## "); j >= 0 {
 		section = section[:j+3]
 	}
-	for _, want := range []string{"yay -S cerne-bin", "git clone https://aur.archlinux.org/cerne-bin.git", "cd cerne-bin", "makepkg -si"} {
-		if !strings.Contains(section, want) {
-			t.Errorf("AUR section lacks %q", want)
-		}
+	if !strings.Contains(section, "](#quick-install-macos-and-linux)") {
+		t.Error("the Arch section does not send to the quick install")
 	}
 	if brew := strings.Index(doc, "\n## Homebrew (macOS and Linux)\n"); brew < 0 || brew > i {
-		t.Error("the AUR section must come after the Homebrew one")
+		t.Error("the Arch section must come after the Homebrew one")
 	}
-	upd := strings.Index(doc, "\n### Updating\n")
-	if upd < 0 || !strings.Contains(doc[upd:], "- **Arch Linux (AUR):**") {
-		t.Error("### Updating lacks the AUR line")
+	if !strings.Contains(updateMethods(t), "| The AUR package") {
+		t.Error("install-methods.md's update table lacks the AUR row")
 	}
 }
 

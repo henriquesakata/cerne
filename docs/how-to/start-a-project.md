@@ -9,13 +9,13 @@ Inside your project's repository:
 cerne init --name my-project   # no --backend: creates a local backend in your user data dir
 # or, for a team, an existing empty remote:
 # cerne init --backend git@github.com:you/my-project-docs.git --name my-project
-git add .cernerc docs.lock .gitattributes .gitignore
+git add .cernerc docs.lock .gitattributes .gitignore .claude/settings.json .claude/hooks
 git commit -m "chore: adopt cerne"
 ```
 
 cerne scaffolds your documents (specs, plans, results, decisions, runbooks) in English. For Portuguese, add `--docs-language pt-BR` to `cerne init`. The language is recorded in the backend, so everyone on the project gets the same one.
 
-What `init` writes besides those files is in [What init writes](../reference/what-init-writes.md).
+What each of those files is, what can stay out of git and what `init` writes outside your project: [What init writes](../reference/what-init-writes.md).
 
 Day to day:
 

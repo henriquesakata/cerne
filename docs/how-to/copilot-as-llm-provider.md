@@ -2,7 +2,7 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-**As cerne's AI provider.** Commands that call a model (`cerne ask`, the draft commands, the dashboard's chat) can use your Copilot subscription through the Copilot CLI, with no API key:
+Commands that call a model (`cerne ask`, the draft commands, the dashboard's chat) can use your Copilot subscription through the Copilot CLI, with no API key. This is separate from Copilot as the agent that works in your project ([Connect your agents](connect-agents.md#github-copilot)). Set the mode in `.cernerc`:
 
 ```toml
 # .cernerc
