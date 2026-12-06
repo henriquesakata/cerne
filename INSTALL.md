@@ -46,7 +46,8 @@ The AUR package `cerne-bin` is not published yet: the AUR closed new account reg
 ## By hand
 
 1. Download the file for your system from the latest release: [Which file to download](docs/reference/which-file-to-download.md).
-2. In a terminal, in the folder that holds the file, follow the steps for your system below.
+2. Rename it to `cerne` (`cerne.exe` on Windows).
+3. In a terminal, in the folder that holds the file, follow the steps for your system below.
 
 ### macOS
 

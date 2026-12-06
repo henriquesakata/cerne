@@ -280,7 +280,7 @@ var parityTable = []ParityRow{
 		Droid:      NotApplicable,
 	},
 	{
-		Capability: "Read-only MCP server (cerne mcp)",
+		Capability: "MCP server (cerne mcp)",
 		Claude:     NotApplicable,
 		Cursor:     ".cursor/mcp.json mcpServers.cerne (stdio, cerne mcp), written only by an explicit hook install; Cursor does not read the root .mcp.json",
 		Codex:      NotApplicable,
