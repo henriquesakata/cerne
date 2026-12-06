@@ -8,6 +8,7 @@ import AnswerableDoc from './AnswerableDoc'
 import Markdown from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
+import ReviewLine from './ReviewLine'
 import Tag, { tagCounts } from './Tag'
 import {
   fetchRunbook,
@@ -208,6 +209,7 @@ export function RunbookDetail({ id }: { id: string }) {
         </p>
         {rb.superseded_by && <p className="feature-note">{t.runbooks.supersededBy(rb.superseded_by)}</p>}
         {rb.reason && <p className="feature-note">{t.common.reasonLabel} {rb.reason}</p>}
+        <ReviewLine kind="runbooks" id={rb.id} review={rb.review} active={rb.state === 'active'} onKept={() => void load.reload()} />
       </header>
       <ErrataSection content={data.errata} />
       <Backlinks id={id} />

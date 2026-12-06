@@ -50,6 +50,9 @@ export type Feature = {
   updated_at: string
 }
 
+// Review is the last 'keep' of a note, runbook or decision (F-0578).
+export type Review = { at: string; by: string; agent?: boolean; content_hash: string }
+
 export type Decision = {
   id: string
   title: string
@@ -58,6 +61,7 @@ export type Decision = {
   reason?: string
   facets?: string[] // closed axis (D-0002): infra|code|data|process|auth
   components?: string[] // open, slugified subsystem/tool axis (D-0002)
+  review?: Review // F-0578
   created_at: string
   updated_at: string
 }
@@ -83,6 +87,7 @@ export type Runbook = {
   reason?: string
   facets?: string[] // closed axis (D-0002): infra|code|data|process|auth
   components?: string[] // open, slugified subsystem/tool axis (D-0002)
+  review?: Review // F-0578
   created_at: string
   updated_at: string
 }
@@ -97,6 +102,7 @@ export type Note = {
   facets?: string[] // closed axis (D-0002): infra|code|data|process|auth
   components?: string[] // open, slugified subsystem/tool axis (D-0002)
   forbid?: string[] // F-0550: words a glossary term replaces
+  review?: Review // F-0578
   created_at: string
   updated_at: string
 }
@@ -1137,6 +1143,17 @@ export async function saveNoteForbid(id: string, forbid: string[]): Promise<Save
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ forbid }),
   })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  return { ok: true }
+}
+
+// keepEntity records a review of an active note, runbook or decision (F-0578):
+// the same keep as the CLI. kind is the route segment.
+export async function keepEntity(
+  kind: 'notes' | 'runbooks' | 'decisions',
+  id: string,
+): Promise<SaveOutcome> {
+  const r = await fetch(`${base()}/${kind}/${encodeURIComponent(id)}/keep`, { method: 'POST' })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   return { ok: true }
 }

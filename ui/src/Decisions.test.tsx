@@ -119,3 +119,22 @@ describe('Decisions — decisões retiradas (F-0385)', () => {
     expect(screen.getByText('Decisão em estado novo')).toBeInTheDocument()
   })
 })
+
+// F-0578 crit. 3: the page shows the review line and the review action.
+describe('DecisionDetail — conferência (F-0578)', () => {
+  it('mostra "Nunca conferida" com a ação, e a data e quem depois da conferência', async () => {
+    const { rerender } = render(<DecisionDetail id="D-0001" />)
+    expect(await screen.findByText('Nunca conferida')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Marcar como conferida' })).toBeInTheDocument()
+
+    const cur = await vi.mocked(fetchDecision).getMockImplementation()!('D-0001')
+    const key = Object.keys(cur)[0] as keyof typeof cur
+    vi.mocked(fetchDecision).mockResolvedValue({
+      ...cur,
+      [key]: { ...(cur[key] as object), review: { at: '2026-12-05T10:00:00Z', by: 'agent:m-1', agent: true, content_hash: 'x' } },
+    } as never)
+    live.version = 1
+    rerender(<DecisionDetail id="D-0001" />)
+    expect(await screen.findByText('Conferida em 2026-12-05 por agente (agent:m-1)')).toBeInTheDocument()
+  })
+})
