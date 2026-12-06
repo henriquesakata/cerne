@@ -33,7 +33,7 @@ First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 
 The interview is how the project's knowledge gets in on day one: your agent asks you a few questions at a time (what the project is, the decisions in force and why, the traps, the sources everyone reads, the conventions), shows you a table of what it will record and, on your yes, records each answer as a note, a decision or a reference. Stop it whenever you like. `init` asks for it only when it creates the backend; joining an existing one skips it.
 
-When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot, Droid), a step 2 asks you to connect it before the first request; see [Connect your agents](how-to/connect-agents.md).
+When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot, Droid), `init` adds a step to that list, `Connect <agent> (found on your PATH)`, with the command that connects it, before the first request. The output above comes from a machine with none of them. How to connect one later: [Connect your agents](how-to/connect-agents.md).
 
 The first line of that output is about the Gauntlet, an optional quality loop that a new project starts with off: see [The Gauntlet](explanation/the-gauntlet.md).
 
@@ -101,15 +101,11 @@ Approving is your call, not the agent's: click Approve on the card, or run `cern
 Error: human gate: this transition is a human act in this project — ask a human for the approval/acceptance ...
 ```
 
-After the approval the agent writes the plan (`plan.md`; `cerne feature start` refuses without one), starts the feature and builds it. When it is done it writes the result (`result.md`: what changed and the evidence for each criterion; `cerne feature complete` refuses without one) and completes the feature, which puts the card in Ready. The plan and the result sit on the card next to the spec. You then check the work and run `cerne feature accept F-0001` (or use the dashboard). That is the third step of `cerne next`.
+After the approval the agent writes the plan (`plan.md`; `cerne feature start` refuses without one), starts the feature and builds it. When it is done it writes the result (`result.md`: what changed and the evidence for each criterion; `cerne feature complete` refuses without one) and completes the feature, which puts the card in Ready. The plan and the result sit on the card next to the spec. You then check the work and run `cerne feature accept F-0001` (or use the dashboard). That is the last of the first steps `cerne next` lists.
 
 ## Change your mind and find what went out of force
 
-Plans change. Nothing is deleted; a card that leaves the current state keeps its history.
-
-- A candidate you no longer want: `cerne feature reject <id> --reason "<why>"`. Write the reason; it is what the next person reads.
-- A feature replaced by another: `cerne feature supersede <id> --by <new-id> --reason "<why>"`.
-- A decision replaced by another: `cerne decision supersede` (same idea).
+Plans change. Nothing is deleted; a card that leaves the current state keeps its history. Register a second candidate and reject it, with the reason the next person will read:
 
 <!-- quickstart -->
 ```bash
@@ -132,7 +128,7 @@ cerne search github
 F-0002 [rejected] Sign in with GitHub — spec
 ```
 
-`cerne search` covers the whole history, including what is no longer in force; the state is in brackets.
+`cerne search` covers the whole history, including what is no longer in force; the state is in brackets. A feature or a decision replaced by a newer one leaves by being superseded instead: [Gated transitions](reference/gated-transitions.md).
 
 <details>
 <summary>Moved sections</summary>

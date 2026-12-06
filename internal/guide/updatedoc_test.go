@@ -44,14 +44,16 @@ func TestDocsTeachCerneUpdate(t *testing.T) {
 		}
 	}
 	// F-0579: "The daily routine" moved from first-week to its how-to page.
+	// F-0582: the routine names cerne update and links INSTALL.md's Updating,
+	// which keeps the manager's command, instead of writing the procedure twice.
 	rawRoutine, err := os.ReadFile("../../docs/how-to/daily-routine.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	routine := string(rawRoutine)
-	for _, want := range []string{"cerne update", "brew upgrade henriquesakata/tap/cerne"} {
+	for _, want := range []string{"cerne update", "INSTALL.md#updating"} {
 		if !strings.Contains(routine, want) {
-			t.Errorf("first-week \"The daily routine\" lacks %q", want)
+			t.Errorf("\"The daily routine\" lacks %q", want)
 		}
 	}
 	corpus := guide.Corpus(cli.Root())
@@ -108,8 +110,9 @@ func TestReadmeNamesTheVersionChecks(t *testing.T) {
 // say when the renewal is automatic, when it is only a warning, and how to
 // turn it off.
 func TestDocsSayWhenTheFilesRenewThemselves(t *testing.T) {
-	// F-0579: first-week's routine moved; F-0582: INSTALL.md's renewal paragraph moved to its reference page.
-	for _, path := range []string{"../../docs/reference/install-methods.md", "faq.md", "../../docs/how-to/daily-routine.md"} {
+	// F-0579: first-week's routine moved. F-0582: the renewal paragraph lives in
+	// its reference page; INSTALL.md and the daily routine link it.
+	for _, path := range []string{"../../docs/reference/install-methods.md", "faq.md"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

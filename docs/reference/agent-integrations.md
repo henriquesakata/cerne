@@ -6,13 +6,13 @@ cerne is built for six agents: Claude Code, Cursor, Codex CLI, Gemini CLI, GitHu
 
 | Agent | What `init` / `cerne hook install` delivers | How it has been tested |
 |---|---|---|
-| **Claude Code** | Both skills in `.claude/skills/`, seven hooks and `CERNE_ACTOR=agent` in `.claude/settings.json` | **Extensively.** cerne is developed with it every day |
+| **Claude Code** | Both skills in `.claude/skills/`, the hook scripts in `.claude/hooks/`, and the hooks and `CERNE_ACTOR=agent` in `.claude/settings.json` | **Extensively.** cerne is developed with it every day |
 | **Cursor** | A rule in `.cursor/rules/cerne.mdc`, hooks, the authoring guide in `.cursor/skills/` | **Partially.** Light use; some hooks are degraded or not wired yet |
 | **Codex CLI** | Hooks and `.codex/config.toml`, the guide in `.agents/skills/` plus a pointer in `AGENTS.md` | **Early testing.** Built from Codex's documentation; hands-on testing has only just started |
 | **Gemini CLI** | `.gemini/settings.json` and `.gemini/.env`, the guide in `.gemini/skills/` plus a pointer in `GEMINI.md` | **Not tested.** Built from Gemini's documentation |
 | **GitHub Copilot** | An instructions file in `.github/instructions/cerne.instructions.md`, hooks in `.github/hooks/cerne.json`, the guide in `.github/skills/` | **Early testing.** Hooks probed on Copilot CLI; VS Code agent mode and the cloud agent are not verified |
 | **Droid (Factory)** | Hooks in `.factory/settings.json`, the MCP server in `.factory/mcp.json`, the guide in `.agents/skills/` plus a pointer in `AGENTS.md` | **Not tested.** Built from Factory's documentation; the session with a real Droid is still pending |
-| **Any MCP client** | `cerne mcp` over stdio: reads, and records notes, references and runbooks (`--read-only` to only read) | Covered by automated tests through the MCP Go SDK client; not validated against specific clients |
+| **Any MCP client** | `cerne mcp` over stdio: reads, and records notes, references, runbooks and research ([MCP tools](mcp-tools.md); `--read-only` to only read) | Covered by automated tests through the MCP Go SDK client; not validated against specific clients |
 
 "Delivered" means the file is in place: cerne cannot verify that an agent loads it. What each agent receives, its load condition and what degrades are in the [provider parity matrix](../provider-parity.md), generated from the installer's own table.
 
@@ -45,7 +45,7 @@ Some hooks cannot be hosted by a given agent's extension surface; the hook insta
 `cerne hook install --provider cursor` writes two project files:
 
 - **`.cursor/sandbox.json`.** It adds cerne's cache folders (`~/Library/Caches/cerne/<project id>` and `~/.cache/cerne/<project id>`) and a local backend inside your home to `additionalReadwritePaths`. Paths use `~/`, so the file works on every machine of your team; your own keys and paths are kept, and Cursor joins the file with your `~/.cursor/sandbox.json`. It writes nothing to the project file, and prints the block to merge into `~/.cursor/sandbox.json`, when the file is not valid JSON or a folder is specific to this machine (`CERNE_CACHE_DIR`, `XDG_CACHE_HOME`, a local backend outside your home).
-- **`.cursor/mcp.json`.** It declares the `cerne mcp` server, so the agent reads the board and records notes, references and runbooks through MCP calls instead of the shell. It is the only project MCP file Cursor reads (it ignores the root `.mcp.json`). Your other servers are kept; a different `cerne` entry is left as it is.
+- **`.cursor/mcp.json`.** It declares the `cerne mcp` server, so the agent reads the board and records knowledge through MCP calls instead of the shell ([MCP tools](mcp-tools.md)). It is the only project MCP file Cursor reads (it ignores the root `.mcp.json`). Your other servers are kept; a different `cerne` entry is left as it is.
 
 Because the agent can edit `.cernerc`, only this command writes these files, never the automatic refresh at session start. It checks what `.cernerc` asks for: the cache needs a `project_id` that is one folder name, and a local backend is opened only when it is a git repository that is neither your home nor holds it.
 

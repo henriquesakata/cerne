@@ -13,5 +13,3 @@ Binaries are published on the [Releases page](https://github.com/henriquesakata/
 | Linux ARM (Raspberry Pi, Graviton…) | `linux_arm64` |
 
 Not sure on Mac/Linux? Run `uname -m`: `arm64`/`aarch64` → arm64; `x86_64` → amd64.
-
-Rename the downloaded file to `cerne` (or `cerne.exe` on Windows).
