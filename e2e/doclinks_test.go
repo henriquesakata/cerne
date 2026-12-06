@@ -84,7 +84,7 @@ func publicDocs(t *testing.T, root string) []string {
 	return files
 }
 
-// F-0579 crit. 6
+// F-0579 crit. 6, F-0582 crit. 11
 func TestDocLinksResolve(t *testing.T) {
 	root := ".."
 	slugCache := map[string]map[string]bool{}
@@ -153,6 +153,7 @@ func TestDocLinksResolve(t *testing.T) {
 
 // F-0579 crit. 4: the Quickstart lives in its tutorial page, with the block
 // the quickstart workflow runs (release.yml calls that workflow).
+// F-0582 crit. 11: the fixed paths and the quickstart loop still hold.
 func TestDocFixedPaths(t *testing.T) {
 	const tutorial = "docs/tutorials/quickstart.md"
 	page, err := os.ReadFile(filepath.Join("..", tutorial))
