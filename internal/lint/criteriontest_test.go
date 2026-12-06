@@ -267,3 +267,21 @@ func TestCriterionFindingsScopeByEntity(t *testing.T) {
 		t.Errorf("scope leaked another feature's findings: %v", in)
 	}
 }
+
+// B-0111: a criterion that runs past its first line (a list, then a
+// paragraph) is dispensed by the mark at the end of its whole body, as a
+// one-line criterion is; the first line's mark still counts, and a mark in
+// the middle of the body does not.
+func TestCriterionTests_ManualMarkEndsMultiLineCriterion(t *testing.T) {
+	spec := "## Objetivo e critérios de aceitação\n\n" +
+		"1. Cinco páginas abrem com uma frase:\n   - `a`;\n   - `b`.\n\n   `c` não repete um parágrafo. (verificação manual)\n" +
+		"2. QUANDO a O SISTEMA DEVE b (verificação manual)\n   - detalhe.\n" +
+		"3. Uma lista:\n   - `x` (verificação manual);\n   - `y`.\n\n   Fecho sem marca.\n" +
+		"4. WHEN a THE SYSTEM SHALL b:\n   - one.\n\n   Closing. (manual verification)\n\n## Decisões do design\n\nnada (verificação manual)\n"
+	repo := ctRepo(t, "F-9001", spec)
+	got := CriterionTestFindings(repo, []store.Feature{ctFeat("F-9001", domain.StateInDevelopment)},
+		[]domain.Event{ctStarted("F-9001", ctAfter)}, ctIdx(TestMark{ID: "F-9002", Nums: []int{1}, File: "a", Line: 1}))
+	if len(got) != 1 || got[0].Rule != RuleCriterionWithoutTest || !strings.Contains(got[0].Detail, "critério 3 ") {
+		t.Fatalf("findings = %+v, want only critério 3 charged", got)
+	}
+}
