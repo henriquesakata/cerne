@@ -1,6 +1,7 @@
 package guide_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -28,5 +29,31 @@ func TestGuideAnswersTheInterview(t *testing.T) {
 		if !strings.Contains(got[0].Title, "Initial interview") {
 			t.Fatalf("%q: first result is %q (%s)", q, got[0].Title, got[0].Source)
 		}
+	}
+}
+
+// F-0581 crit. 1: the interview request asks the agent to show what it will
+// record and wait for the human's yes, no longer to record each answer, and
+// still names the guide topic.
+func TestInterviewAskWaitsForTheYes(t *testing.T) {
+	for _, want := range []string{"show me what you will record", "wait for my yes before writing", `cerne guide "interview"`} {
+		if !strings.Contains(guide.InterviewAsk, want) {
+			t.Errorf("InterviewAsk lacks %q: %q", want, guide.InterviewAsk)
+		}
+	}
+	if strings.Contains(guide.InterviewAsk, "record each answer") {
+		t.Errorf("InterviewAsk still asks to record each answer: %q", guide.InterviewAsk)
+	}
+}
+
+// F-0581 crit. 5: the first-week guide quotes the interview request as it is,
+// in the init closing and in the cerne next block.
+func TestFirstWeekShowsTheInterviewAsk(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/first-week.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(raw), `"`+guide.InterviewAsk+`"`); n != 2 {
+		t.Errorf("docs/first-week.md quotes InterviewAsk %d times, want 2", n)
 	}
 }

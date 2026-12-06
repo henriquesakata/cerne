@@ -10,9 +10,10 @@ const FirstWeekURL = "https://github.com/henriquesakata/cerne/blob/main/docs/fir
 const FirstFeatureAsk = "Use cerne to plan <a small change you want>: register the feature and write its spec."
 
 // InterviewAsk is the request a brand-new project hands its agent first
-// (F-0580): interview the human and record what agents must know. It names
-// the guide topic so an agent without the skill finds the protocol.
-const InterviewAsk = `Use cerne to interview me about this project: ask what agents must know and record each answer as a note, decision or reference (cerne guide "interview").`
+// (F-0580): interview the human and record what agents must know, only after
+// the human's yes to what will be recorded (F-0581). It names the guide topic
+// so an agent without the skill finds the protocol.
+const InterviewAsk = `Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview").`
 
 // FirstNoteAsk is the example request the first steps of a knowledge project
 // (F-0529) hand an agent: save what it learned as a note.
