@@ -108,7 +108,8 @@ func TestReadmeNamesTheVersionChecks(t *testing.T) {
 // say when the renewal is automatic, when it is only a warning, and how to
 // turn it off.
 func TestDocsSayWhenTheFilesRenewThemselves(t *testing.T) {
-	for _, path := range []string{"../../INSTALL.md", "faq.md", "../../docs/how-to/daily-routine.md"} { // F-0579: first-week's routine moved
+	// F-0579: first-week's routine moved; F-0582: INSTALL.md's renewal paragraph moved to its reference page.
+	for _, path := range []string{"../../docs/reference/install-methods.md", "faq.md", "../../docs/how-to/daily-routine.md"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

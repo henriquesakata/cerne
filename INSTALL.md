@@ -1,6 +1,8 @@
 # Installing cerne
 
-cerne is a single executable with no dependencies. Put it on your `PATH` and you are done.
+[Documentation map](README.md#where-to-start)
+
+cerne is a single executable with no dependencies. Install it one of the ways below, then check that `cerne --version` answers. Where each way installs, what it checks and how it updates: [What each install method does](docs/reference/install-methods.md). What else cerne uses on your machine: [What you need](docs/reference/what-you-need.md).
 
 ## Homebrew (macOS and Linux)
 
@@ -8,30 +10,7 @@ cerne is a single executable with no dependencies. Put it on your `PATH` and you
 brew install henriquesakata/tap/cerne
 ```
 
-`cerne update` updates it later (see [Updating](#updating)). Use the full name `henriquesakata/tap/cerne`: since Homebrew 6.0 a third-party tap must be trusted before use, and installing by the full name trusts this formula only, in the same command.
-
-## Arch Linux (AUR)
-
-> **Not published yet.** The AUR closed new account registrations before the
-> `cerne-bin` package could be created, so it does not exist yet. It ships
-> with the first stable release after registrations reopen. Until then, use
-> the [quick install](#quick-install-macos-and-linux).
-
-With an AUR helper:
-
-```bash
-yay -S cerne-bin
-```
-
-Without one:
-
-```bash
-git clone https://aur.archlinux.org/cerne-bin.git
-cd cerne-bin
-makepkg -si
-```
-
-The package installs the release binary as `/usr/bin/cerne` (x86_64 and aarch64), checked against the release's `SHA256SUMS`, and each stable release updates it. Update it with your helper (`yay -Syu cerne-bin`): `cerne update` leaves a package-managed binary to pacman (see [Updating](#updating)).
+Use the full name `henriquesakata/tap/cerne`: since Homebrew 6.0 a third-party tap must be trusted before use, and the full name trusts this formula in the same command.
 
 ## Quick install (macOS and Linux)
 
@@ -39,14 +18,7 @@ The package installs the release binary as `/usr/bin/cerne` (x86_64 and aarch64)
 curl -fsSL https://raw.githubusercontent.com/henriquesakata/cerne/main/install.sh | sh
 ```
 
-The script picks the release file for your machine, verifies it against the release's `SHA256SUMS` and installs it as `cerne` in `/usr/local/bin` when you can write there, otherwise in `~/.local/bin`. It never calls `sudo` and never edits your shell profile; if the directory is not on your `PATH`, it prints the line to add. To update later, run `cerne update` (see [Updating](#updating)).
-
-| Variable | Effect |
-|---|---|
-| `CERNE_VERSION` | Install a specific release, e.g. `CERNE_VERSION=v0.5.0` |
-| `CERNE_INSTALL_DIR` | Install into this directory instead |
-
-To set one, put it before `sh`: `curl -fsSL … | CERNE_VERSION=v0.5.0 sh`.
+If the script prints a line to add to your shell profile, add it and open a new shell. To install a specific release, put the variable before `sh`: `curl -fsSL … | CERNE_VERSION=v0.5.0 sh`. To install into another folder, set `CERNE_INSTALL_DIR` the same way.
 
 ## Quick install (Windows)
 
@@ -56,11 +28,7 @@ In PowerShell (Windows PowerShell 5.1 or PowerShell 7):
 irm https://raw.githubusercontent.com/henriquesakata/cerne/main/install.ps1 | iex
 ```
 
-The script downloads `cerne.exe` for the latest release, verifies it against the release's `SHA256SUMS` and installs it in `%LOCALAPPDATA%\Programs\cerne`, without admin rights. It adds that folder to your user `PATH` (and to the current session) when it is not there yet, so `cerne` works right away and in new terminals. To update later, run `cerne update` (see [Updating](#updating)); a running `cerne ui` does not block it. On Windows on ARM it installs the amd64 build, which Windows 11 runs under emulation.
-
-It reads the same `CERNE_VERSION` and `CERNE_INSTALL_DIR` variables, set before the line: `$env:CERNE_VERSION = 'v0.5.0'; irm … | iex`.
-
-Then skip to [What you need](#3-what-you-need). To install by hand, follow sections 1 and 2.
+`cerne` works right away, in this terminal and in new ones. To install a specific release, set the variable before the line: `$env:CERNE_VERSION = 'v0.5.0'; irm … | iex`.
 
 ## Scoop (Windows)
 
@@ -69,68 +37,18 @@ scoop bucket add henriquesakata https://github.com/henriquesakata/scoop-bucket
 scoop install henriquesakata/cerne
 ```
 
-The manifest installs the release's `cerne.exe`, checked against its SHA-256, and each stable release updates it. Update it with `scoop update cerne`: `cerne update` leaves a Scoop install to Scoop (see [Updating](#updating)).
+To update the binary later, run `scoop update cerne`.
 
-## Shell completion
+## Arch Linux
 
-`cerne completion <shell>` prints a script that completes cerne's commands and flags when you press Tab. Run the block for your shell once; it writes only inside your home folder, no `sudo`. Then open a new shell and try `cerne fea<Tab>`. To try it in the current shell only, without saving anything, use the one-liner from `cerne completion <shell> --help`.
+The AUR package `cerne-bin` is not published yet: the AUR closed new account registrations before it could be created. Until it ships, use the [quick install](#quick-install-macos-and-linux).
 
-**bash** needs the `bash-completion` package, version 2 (most Linux distributions install it; on macOS run `brew install bash-completion@2` and add the line it prints to `~/.bash_profile`):
+## By hand
 
-```bash
-mkdir -p ~/.local/share/bash-completion/completions
-cerne completion bash > ~/.local/share/bash-completion/completions/cerne
-```
-
-**zsh** (if your `~/.zshrc` does not turn completion on yet, as oh-my-zsh and most setups do, first add `autoload -U compinit; compinit` to it):
-
-```zsh
-echo 'source <(cerne completion zsh)' >> ~/.zshrc
-```
-
-**fish:**
-
-```fish
-mkdir -p ~/.config/fish/completions
-cerne completion fish > ~/.config/fish/completions/cerne.fish
-```
-
-**PowerShell:**
-
-```powershell
-if (!(Test-Path $PROFILE)) { New-Item -Path $PROFILE -ItemType File -Force | Out-Null }
-Add-Content $PROFILE 'cerne completion powershell | Out-String | Invoke-Expression'
-```
-
-## Verifying a release
-
-Every release file carries a build provenance attestation, signed by the GitHub Actions run that built it. With the [GitHub CLI](https://cli.github.com/):
-
-```bash
-gh attestation verify cerne_v0.5.0_darwin_arm64 --repo henriquesakata/cerne
-```
-
-It confirms the file was built by this repository's release workflow, from the tagged commit. The install scripts check the SHA-256 against `SHA256SUMS`; the attestation also proves where `SHA256SUMS` came from.
-
-## 1. Which file to download
-
-The file for each system is in [Which file to download](docs/reference/which-file-to-download.md).
-
-### With Go instead
-
-If you have Go installed, you can build it yourself:
-
-```bash
-go install github.com/henriquesakata/cerne/cmd/cerne@latest
-```
-
-A binary installed this way from a release tag (`@latest`, `@v0.5.0`) reports that version, like the release binaries.
-
-## 2. Install
+1. Download the file for your system from the latest release: [Which file to download](docs/reference/which-file-to-download.md).
+2. In a terminal, in the folder that holds the file, follow the steps for your system below.
 
 ### macOS
-
-In the terminal, in the folder that holds the file:
 
 ```bash
 xattr -c cerne          # remove the download quarantine (otherwise macOS blocks it)
@@ -164,34 +82,68 @@ Move-Item .\cerne.exe $dir -Force
 
 Close and reopen the terminal, then run `cerne --version`. If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**.
 
+### With Go instead
+
+If you have Go installed, build it yourself:
+
+```bash
+go install github.com/henriquesakata/cerne/cmd/cerne@latest
+```
+
+## After installing
+
+### Shell completion
+
+`cerne completion <shell>` prints a script that completes cerne's commands and flags when you press Tab. Run the block for your shell once; it writes only inside your home folder, no `sudo`. Then open a new shell and try `cerne fea<Tab>`. To try it in the current shell only, without saving anything, use the one-liner from `cerne completion <shell> --help`.
+
+**bash** needs the `bash-completion` package, version 2 (most Linux distributions install it; on macOS run `brew install bash-completion@2` and add the line it prints to `~/.bash_profile`):
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+cerne completion bash > ~/.local/share/bash-completion/completions/cerne
+```
+
+**zsh** (if your `~/.zshrc` does not turn completion on yet, as oh-my-zsh and most setups do, first add `autoload -U compinit; compinit` to it):
+
+```zsh
+echo 'source <(cerne completion zsh)' >> ~/.zshrc
+```
+
+**fish:**
+
+```fish
+mkdir -p ~/.config/fish/completions
+cerne completion fish > ~/.config/fish/completions/cerne.fish
+```
+
+**PowerShell:**
+
+```powershell
+if (!(Test-Path $PROFILE)) { New-Item -Path $PROFILE -ItemType File -Force | Out-Null }
+Add-Content $PROFILE 'cerne completion powershell | Out-String | Invoke-Expression'
+```
+
+### Verifying a release
+
+With the [GitHub CLI](https://cli.github.com/), check the release file you downloaded:
+
+```bash
+gh attestation verify cerne_v0.5.0_darwin_arm64 --repo henriquesakata/cerne
+```
+
+It confirms the file was built by this repository's release workflow, from the tagged commit.
+
 ### Updating
 
-Run `cerne update` inside your project. It updates the binary the way you installed it, then renews the hooks and the authoring guide of the agents already connected to that project:
-
-- **Homebrew:** it runs `brew upgrade henriquesakata/tap/cerne`, so Homebrew's own records stay right.
-- **Arch Linux (AUR):** it leaves `/usr/bin/cerne` alone, because pacman replaces it, and prints `update the cerne-bin package with your AUR helper (for example: yay -Syu cerne-bin)`.
-- **Scoop:** it leaves the binary alone, because Scoop replaces it, and prints `scoop update cerne`.
-- **Install script, or a release file put in place by hand:** it downloads the latest release, checks it against the release's `SHA256SUMS` and replaces the executable in the same place. If the check or the swap fails, the old executable stays in place and working.
-- **A local build or a `go install`, or a folder you cannot write:** it leaves the binary alone and prints the command to run.
-
-It ends with one line per part (binary, hooks, guide): updated, up to date, or not done with the reason and the command to run. The exit code is 0 only when nothing was left not done. New hooks apply from your agent's next session. `cerne update --check` only lists the project files that are out of date: it writes nothing and uses no network. Outside a project, `cerne update` updates the binary alone, so run it again inside each project. An agent can run it too, but only to renew the project files: replacing the binary is left to you, in your own terminal.
-
-After a new binary the hooks and the guide of a connected agent renew by themselves, at your agent's session start and in `cerne next`, when every managed file of that agent is exactly one a past cerne release wrote: nothing you edited is overwritten, and a line says which agents were renewed (the change applies from the next session). When any file of an agent is one cerne does not recognize (you edited it, or a newer cerne wrote it), it touches nothing of that agent and only warns, naming the file; `cerne update` replaces it when you decide. It uses no network and connects no new agent. To turn it off, run `cerne settings set hooks.auto_refresh false` (add `--scope host` for every project on this machine).
+1. To see first what is out of date in a project, without changing anything, run `cerne update --check` inside it.
+2. Run `cerne update` inside the project. It updates the binary the way you installed it and renews the hooks and the guide of the agents connected to that project.
+3. If it prints a command for you to run (a Scoop install, a `go install`, a folder you cannot write), run that command.
+4. Run `cerne update` again inside each of your other projects. New hooks apply from your agent's next session.
 
 On a version without the command (`cerne update` answers `unknown command`), update the binary first with `brew upgrade henriquesakata/tap/cerne` or the install script, then run `cerne update` in each project.
 
-## 3. What you need
+What it does for each install method, and when the hooks renew by themselves: [What each install method does](docs/reference/install-methods.md#what-cerne-update-does).
 
-What cerne needs on your machine: [What you need](docs/reference/what-you-need.md).
+## Next
 
-## 4. Getting started
-
-To start a project, follow the [Quickstart](docs/tutorials/quickstart.md); the same steps with the files they write are in [Start a project](docs/how-to/start-a-project.md). Why transitions are gated: [Gated transitions](docs/reference/gated-transitions.md).
-
-### AI agents
-
-How to connect an agent: [Connect your agents](docs/how-to/connect-agents.md). What each one receives: [Agent integrations](docs/reference/agent-integrations.md).
-
-### Using cerne with GitHub Copilot
-
-Copilot as the project's agent and as cerne's provider: [GitHub Copilot](docs/how-to/connect-agents.md#github-copilot).
+Start your first project with the [Quickstart](docs/tutorials/quickstart.md). To connect an agent other than Claude Code, see [Connect your agents](docs/how-to/connect-agents.md).

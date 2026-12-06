@@ -2,7 +2,9 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-Keeping history does not mean the agent reads it. This is what reaches an agent, and how:
+What each layer of cerne holds, how an agent gets it, and who does what at each step of a feature. Why the layers are kept apart: [How it works](../explanation/how-it-works.md).
+
+## Layers
 
 | Layer | What it holds | How the agent gets it |
 |---|---|---|
@@ -11,6 +13,8 @@ Keeping history does not mean the agent reads it. This is what reaches an agent,
 | Task package | One task's document, its epic and what informs it: the linked notes and decisions with their body, the rest as id, title and gist | `cerne context <id>` on demand. Starting a task (`cerne feature start`, `cerne work start --ref`, `cerne handoff take`) prints the index of the notes that inform it and that command, and a subagent of the session gets the same; a body comes with `cerne show <id>` |
 | Session start (hooks) | A short block of workflow rules and the board of work in progress | Injected automatically by the hooks `cerne init` installs |
 
+## The projection, measured
+
 Measured with `cerne savings` on this repository on 2026-11-16, when its backend held 459 features (439 of them done):
 
 | | Entities | ~Tokens |
@@ -18,7 +22,10 @@ Measured with `cerne savings` on this repository on 2026-11-16, when its backend
 | Everything in the backend, all states | 663 | 2,193,000 |
 | Projected into `.docs/` | 206 | 79,000 |
 
-96.4% of the stored documentation stays out of the projection, and none of it is lost. Two caveats. Token figures are a bytes/4 estimate, not a tokenizer count. And the projected figure counts entity documents only, not the generated `CONTEXT.md`, which was about 100 KB here on the same day, mostly one roster line per feature; the map now lists only what is live, within 16 KB, and `cerne savings` prints its size. It is what the projection makes available, not what a session loads. Run `cerne savings` on your own project to get your numbers.
+- 96.4% of the stored documentation stays out of the projection.
+- Token figures are a bytes/4 estimate, not a tokenizer count.
+- The projected figure counts entity documents only, not the generated `CONTEXT.md`. That file was about 100 KB here on the same day, mostly one roster line per feature. The map now lists only what is live, within 16 KB, and `cerne savings` prints its size.
+- `cerne savings` on your own project prints your numbers.
 
 ## Who does what
 
