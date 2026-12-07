@@ -65,7 +65,7 @@ func fenced(t *testing.T, body, open string) []string {
 	return nil
 }
 
-// F-0585 crit. 1 and crit. 8: the product block sits between the caption and
+// F-0585 crit. 1, F-0585 crit. 8: the product block sits between the caption and
 // the map, in order, and no heading repeats (a repeat gets a -1 anchor).
 func TestReadmeProductBlockOrder(t *testing.T) {
 	src := readDoc(t, "..", "README.md")
