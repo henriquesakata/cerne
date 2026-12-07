@@ -176,3 +176,47 @@ func TestRegisterRulesOnBehalfScope(t *testing.T) {
 		t.Fatalf("RegisterRules missing %q", want)
 	}
 }
+
+// B-0113: a defect the human reports in the chat became `cerne work start`
+// ("error investigation") or `cerne feature new` in every session, because the
+// session rules named no bug route. Every session-start copy names it, before
+// the NON-feature item, and that item no longer claims a reported bug.
+func TestRegisterRulesBugRoute(t *testing.T) {
+	body, err := os.ReadFile("assets/cerne-register-reminder.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies := map[string]string{
+		"RegisterRules":              RegisterRules,
+		"SessionRules(true)":         SessionRules(true, "", false),
+		"SessionRules(false)":        SessionRules(false, "", false),
+		"cerne-register-reminder.sh": string(body),
+	}
+	for name, text := range copies {
+		bug := lineWithPrefix(text, "- A human REPORTS A BUG")
+		if bug == "" {
+			t.Errorf("%s has no bug item", name)
+			continue
+		}
+		for _, want := range []string{"cerne bug new", "--on-behalf", "cerne feature start B-NNNN", "not a feature and not a work entry"} {
+			if !strings.Contains(bug, want) {
+				t.Errorf("%s bug item missing %q:\n%s", name, want, bug)
+			}
+		}
+		if strings.Index(text, bug) > strings.Index(text, "- Picking up a NON-feature") {
+			t.Errorf("%s: the bug item comes after the NON-feature item", name)
+		}
+		if nf := lineWithPrefix(text, "- Picking up a NON-feature"); !strings.Contains(nf, "no bug reported") {
+			t.Errorf("%s: the NON-feature item still takes a reported bug:\n%s", name, nf)
+		}
+	}
+}
+
+func lineWithPrefix(text, prefix string) string {
+	for _, ln := range strings.Split(text, "\n") {
+		if strings.HasPrefix(ln, prefix) {
+			return ln
+		}
+	}
+	return ""
+}
