@@ -2,6 +2,7 @@ package guide
 
 import (
 	"database/sql"
+	"math"
 	"sort"
 	"strings"
 	"unicode"
@@ -16,14 +17,28 @@ import (
 // maxText is the longest section text a result carries, ellipsis included.
 const maxText = 1200
 
-// maxTerms caps the per-term MATCH queries, as in the entity ranking.
-const maxTerms = 8
+// k1 and b are the bm25 constants of the length factor.
+const (
+	k1 = 1.2
+	b  = 0.75
+)
+
+// longSection is how many times the corpus average a section's length must
+// pass before the length factor shrinks it: every FAQ entry and command help
+// stays under it, so only the long skill and reference sections, which cover
+// many words by length alone, shrink (F-0584).
+const longSection = 2
 
 // Search ranks sections against query in an in-memory FTS5 index and returns
-// the best limit of them, texts cut to maxText. Ordering mirrors the entity
-// coverage ranking (F-0367): a section covering more of the question's terms,
-// counting those in its title again, comes first; bm25 breaks ties. Nothing
-// matching, or a blank query, returns nil.
+// the best limit of them, texts cut to maxText. A section scores the rarity
+// weight (the bm25 idf) of each question term it holds, each term once, times
+// a length factor that only shrinks sections past longSection times the
+// average, plus the weight again of each term in its title (F-0584). So a rare
+// term outweighs common ones, a long section does not win by covering common
+// words, and a short one does not win by being short. Every term that matches
+// some section counts, however long the question. Equal scores fall to the
+// source (faq, then skill, then help), then to bm25. Nothing matching, or a
+// blank query, returns nil.
 func Search(sections []Section, query string, limit int) []Section {
 	terms := index.Terms(query)
 	if len(terms) == 0 {
@@ -31,9 +46,6 @@ func Search(sections []Section, query string, limit int) []Section {
 	}
 	if len(terms) == 0 || len(sections) == 0 {
 		return nil
-	}
-	if len(terms) > maxTerms {
-		terms = terms[:maxTerms]
 	}
 	db, err := sql.Open("sqlite", "file::memory:")
 	if err != nil {
@@ -44,38 +56,52 @@ func Search(sections []Section, query string, limit int) []Section {
 	if _, err := db.Exec(`CREATE VIRTUAL TABLE s USING fts5(title, text)`); err != nil {
 		return nil
 	}
-	for i, sec := range sections {
-		if _, err := db.Exec(`INSERT INTO s (rowid, title, text) VALUES (?, ?, ?)`, i, sec.Title, sec.Text); err != nil {
+	if err := insertAll(db, sections); err != nil {
+		return nil
+	}
+	// Each term's sections, in question order; a term matching nothing drops out.
+	var kept []index.Term
+	var ids [][]int
+	for _, t := range byStem(terms) {
+		got, err := rowids(db, `SELECT rowid FROM s WHERE s MATCH ?`, t.Match)
+		if err != nil {
 			return nil
 		}
+		if len(got) > 0 {
+			kept, ids = append(kept, t), append(ids, got)
+		}
 	}
-	matches := make([]string, len(terms))
-	for i, t := range terms {
-		matches[i] = t.Match
+	if len(kept) == 0 {
+		return nil
+	}
+	matches := make([]string, len(kept))
+	weight := make([]float64, len(kept))
+	n := float64(len(sections))
+	for i, t := range kept {
+		df := float64(len(ids[i]))
+		matches[i], weight[i] = t.Match, math.Log(1+(n-df+0.5)/(df+0.5))
 	}
 	order, err := rowids(db, `SELECT rowid FROM s WHERE s MATCH ? ORDER BY bm25(s, 3.0, 1.0)`, strings.Join(matches, " OR "))
 	if err != nil || len(order) == 0 {
 		return nil
 	}
-	score := map[int]int{}
-	for _, m := range matches {
-		ids, err := rowids(db, `SELECT rowid FROM s WHERE s MATCH ?`, m)
-		if err != nil {
-			return nil
-		}
-		for _, id := range ids {
-			score[id]++
+	held := map[int]float64{}
+	for i := range kept { // term order, never map order: the same sum every run
+		for _, id := range ids[i] {
+			held[id] += weight[i]
 		}
 	}
+	factor := lengthFactors(sections)
+	score := map[int]float64{}
 	for _, id := range order {
-		score[id] += titleHits(sections[id].Title, terms)
+		score[id] = factor[id]*held[id] + titleWeight(sections[id].Title, kept, weight)
 	}
 	sort.SliceStable(order, func(i, j int) bool {
 		a, b := order[i], order[j]
 		if score[a] != score[b] {
 			return score[a] > score[b]
 		}
-		return sourceRank(sections[a].Source) < sourceRank(sections[b].Source) // equal coverage: bm25 order (stable) decides within a source
+		return sourceRank(sections[a].Source) < sourceRank(sections[b].Source) // equal score: bm25 order (stable) decides within a source
 	})
 	if limit > 0 && len(order) > limit {
 		order = keepNamedCommand(sections, order, query, limit)
@@ -86,6 +112,68 @@ func Search(sections []Section, query string, limit int) []Section {
 		out[i].Text = cut(out[i].Text)
 	}
 	return out
+}
+
+// byStem keeps one term per stem, in question order: "card" and "cards" are
+// one idea of the question and count once. The form kept is the one whose
+// query also matches the stem as a prefix (a word past minStemTerm letters), so
+// no section the other form matched is lost.
+func byStem(terms []index.Term) []index.Term {
+	at := map[string]int{}
+	var out []index.Term
+	for _, t := range terms {
+		i, seen := at[t.Stem]
+		if !seen {
+			at[t.Stem] = len(out)
+			out = append(out, t)
+		} else if out[i].Word == out[i].Stem && t.Word != t.Stem {
+			out[i] = t
+		}
+	}
+	return out
+}
+
+// insertAll loads the sections in one transaction: a statement each, auto-
+// committed, cost most of a query's time.
+func insertAll(db *sql.DB, sections []Section) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	for i, sec := range sections {
+		if _, err := tx.Exec(`INSERT INTO s (rowid, title, text) VALUES (?, ?, ?)`, i, sec.Title, sec.Text); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// lengthFactors is the bm25 length factor of each section, its length counted
+// in words of title and text and floored at longSection times the average: a
+// long section shrinks, a shorter one keeps factor 1 (N-0105: shortness alone
+// must not win).
+func lengthFactors(sections []Section) []float64 {
+	lens := make([]float64, len(sections))
+	var total float64
+	for i, s := range sections {
+		lens[i] = float64(len(words(s.Title)) + len(words(s.Text)))
+		total += lens[i]
+	}
+	ref := longSection * total / float64(len(sections))
+	out := make([]float64, len(sections))
+	for i, l := range lens {
+		r := 1.0
+		if ref > 0 && l > ref {
+			r = l / ref
+		}
+		out[i] = (k1 + 1) / (1 + k1*(1-b+b*r))
+	}
+	return out
+}
+
+func words(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 func rowids(db *sql.DB, q, match string) ([]int, error) {
@@ -149,19 +237,20 @@ func namesCommand(s Section, query string) bool {
 	return strings.HasPrefix(s.Source, "help: ") && slug.Fold(strings.TrimSpace(query)) == slug.Fold(strings.TrimPrefix(s.Title, "cerne "))
 }
 
-// titleHits counts the terms whose word, or stem as a prefix, is a word of title.
-func titleHits(title string, terms []index.Term) int {
-	words := strings.FieldsFunc(slug.Fold(title), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	n := 0
-	for _, t := range terms {
-		for _, w := range words {
+// titleWeight sums the weights of the terms whose word, or stem as a prefix,
+// is a word of title.
+func titleWeight(title string, terms []index.Term, weight []float64) float64 {
+	ws := words(slug.Fold(title))
+	var sum float64
+	for i, t := range terms {
+		for _, w := range ws {
 			if w == t.Word || (t.Stem != t.Word && strings.HasPrefix(w, t.Stem)) {
-				n++
+				sum += weight[i]
 				break
 			}
 		}
 	}
-	return n
+	return sum
 }
 
 // sourceRank orders equal-coverage sections: the FAQ answers a question

@@ -1,0 +1,893 @@
+# Questions fresh agents asked cerne guide in rounds 3 to 12 of the F-0583 audits,
+# each with the rank-1 entry the audits accepted (F-0584 criterion 6).
+# question<TAB>source<TAB>start of the rank-1 title
+# A line starting with ~ is a known loss of the F-0584 ranking: its entry left rank 1
+# and the new rank-1 entry does not answer it. It is listed in the F-0584 result and
+# not charged here; a later ranking that brings it back can drop the ~.
+how do I see which channel and target delivered a note to the agent	faq	Through which channel, and on what, did a note reach the age
+why does a note show only a short list of recent deliveries instead of every one	faq	Through which channel, and on what, did a note reach the age
+how do I record that I re-checked a runbook is still correct	faq	How do I record that a note, a runbook or a decision is stil
+when does the linter tell me a note is overdue for checking	faq	How do I record that a note, a runbook or a decision is stil
+what should I do before writing the first notes of a new project	faq	How do I get the agent to ask me what it must remember, at t
+why must I wait for the human's yes before recording interview answers	faq	How do I get the agent to ask me what it must remember, at t
+how do I import knowledge stored in the agent's local memory folder as notes	faq	How do I move or import my local agent memory (private memor
+when should I leave a local memory item instead of taking it	reference: notes-and-knowledge.md	Old local memory (F-0576)
+how do I tell the public docs page types apart and where does install material go	faq	Where is cerne's documentation for people (tutorials, how-to
+when I add a docs page which kind of page should it be	faq	Where is cerne's documentation for people (tutorials, how-to
+how do I find notes that never reached the agent	faq	Why does `cerne lint` warn note-undelivered about a note nob
+why does the linter warn that an old note was never delivered	faq	Why does `cerne lint` warn note-undelivered about a note nob
+how do I combine several duplicate notes into one	faq	How do I combine several notes that say the same thing? When
+when should I combine notes rather than retire one	faq	How do I combine several notes that say the same thing? When
+why must I wait for the human's yes ...	faq	How do I get the agent to ask me what it must remember, at t
+how do I use Factory's agent with this project's hooks and skill	faq	How do I make Droid (Factory) work with cerne? How do I set
+which agent providers are supported and what do they get	faq	How do I connect codex, cursor, gemini, GitHub Copilot or Fa
+how do I see how many times a note reached the agent and when last	faq	How many times did a note reach the agent, and when was the
+why would a note never be triggered in a session	faq	Why does `cerne lint` warn note-undelivered about a note nob
+how do I turn an idea into a note without retyping	faq	How do I turn an idea into a note instead of a feature? When
+when should an idea become a note instead of a feature	faq	How do I turn an idea into a note instead of a feature? When
+how do I get the latest backend notes without pulling manually	faq	A colleague recorded a note on another machine: why does my
+why do I not see a colleague's new note at session start	faq	A colleague recorded a note on another machine: why does my
+how do I make a Jira issue status approve a card	faq	Can moving the issue in Jira approve the card? Why did a car
+when does a card get approved from the issue tracker instead of by a human	faq	Can moving the issue in Jira approve the card? Why did a car
+How do I make an idea become a card automatically when its Jira issue is approved?	faq	An issue came in as an idea and was approved in Jira later:
+Why did my idea turn into a card on its own after a tracker sync?	faq	An issue came in as an idea and was approved in Jira later:
+How do I check whether the Cursor sandbox file opens the folders cerne needs?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+Why is the cursor sandbox line missing from the environment diagnostic when my home file already allows the folders?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+How do I know my session was really bound to the work item I started?	faq	How do I make sure my session is linked (bound) to the work
+Why does a hook say a work item was not bound even though the command output mentioned its id?	faq	How do I make sure my session is linked (bound) to the work
+How do I check the Codex sandbox permissions profile is correct for cerne?	faq	How do I check that the Codex sandbox lets cerne write? How
+When should I fix the Codex sandbox profile folders?	faq	How do I check that the Codex sandbox lets cerne write? How
+~How do I look up an entity by a very long id over the local API?	reference: external-sources.md	External sources (provenance)
+~Why does the UI API answer not found rather than a server error with a path for a malformed identifier?	faq	Why does a request to the cerne ui API answer 403?
+How do I see which other documents a task has besides the one printed in the task package?	faq	How do I see the other documents of a feature from cerne con
+Why does the task package end with a line listing other documents and their line counts?	faq	How do I see the other documents of a feature from cerne con
+How do I give Codex write permission to the extra folders the backend needs?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why did the automatic session-start refresh not add the Codex write folders?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I get the browser to show the new interface after I upgraded the tool?	faq	Why does cerne ui serve an old screen or a 404 after I reins
+Why does my browser still show the old interface after an upgrade?	faq	Why does cerne ui serve an old screen or a 404 after I reins
+~How do I record token cost in a result document without losing text around a quoted example?	reference: gauntlet.md	Closing — the result carries the proof
+~Why did stamping the cost remove prose after a nested code block?	reference: lifecycle.md	Feature loop
+How do I tell a signature rejection from a protected branch rejection when the backend push is refused?	faq	The backend push is refused by a repository rule: "Commits m
+When does a committer email refusal need a setting change rather than a branch change?	faq	The backend push is refused by a repository rule: "Commits m
+What do I do when the git host rejects the backend push because of a repository rule?	faq	The backend push is refused by a repository rule: "Commits m
+Why does the push error end with hint lines about settings?	faq	Why does the push error end with hint lines? What do the hin
+How do I record a second pull request on a feature that already has one?	faq	One delivery in two or more PRs: how do I record a second pu
+Why does the delivery section list several PRs and how do I replace the list?	faq	One delivery in two or more PRs: how do I record a second pu
+How do I make the backend commits use my own git identity and signature?	faq	The backend push is refused by a repository rule: "Commits m
+When do I need to point the backend at a specific branch?	faq	The backend push is refused by branch protection: "Cannot cr
+How do I answer an open question on an approved spec without losing the approval?	faq	Does answering a clarification after approve need a new appr
+Why did answering a clarification invalidate my approval?	faq	Does answering a clarification after approve need a new appr
+How do I fix a typo in the result of a feature that is already finished?	faq	How do I fix a mistake in the result (write-up) of a finishe
+Why can I edit the result of a completed feature but not its spec?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I stop feature branches from touching the lock pin and write it only on the trunk?	faq	Why does docs.lock show as modified on every branch or workt
+Why does the next overview suggest a setting about the main branch for my project?	faq	Why does docs.lock show as modified on every branch or workt
+How do I stop the linter from calling my lessons-learned notes stale?	faq	A note about a finished feature is flagged stale-note (outda
+Why does the lessons triage list a feature whose result already cites a note?	faq	Where do the learnings from a result go? How do I reuse what
+How do I exempt an acceptance item in the result from needing a test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+When is it fine to mark a criterion as manually verified instead of naming a test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I define project vocabulary and ban certain words in docs?	faq	How do I keep the project's vocabulary consistent, forbid a
+Why does the linter warn about a word I used in a document?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I record the findings of an investigation so another agent can build on it?	faq	How do I save the findings of an investigation for another a
+When should I save my investigation instead of writing a note?	faq	How do I save the findings of an investigation for another a
+How do I get shorter session start rules in a project that only holds notes and references?	faq	Why do the session rules not mention features, specs or appr
+Why does my session start lack the feature workflow rules in the social project?	faq	Why do the session rules not mention features, specs or appr
+How do I make a new project's lock pin only on the default branch at setup?	faq	Why does docs.lock show as modified on every branch or workt
+Why did setup write a branch key into my project config file?	faq	Why does docs.lock show as modified on every branch or workt
+How do I make my agent skills update automatically right after I pull?	faq	A teammate turned skills.superpowers on or off. When does my
+Why are optional skills out of date in a second clone right after git pull?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the optional brainstorming and planning skills from settings?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When should I enable the Superpowers skills?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I install the brainstorming and plan-writing skills that save through the project docs?	faq	How do I install the Superpowers skills adapted for cerne? W
+Why are two skills missing from my agent skills folder and how are they chosen?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring existing specs and plans from docs/superpowers into the project?	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why did importing create a feature whose state came from plan checkboxes?	faq	My project has Superpowers docs: how do I bring docs/superpo
+How do I check that file paths mentioned in AGENTS.md or CLAUDE.md still exist?	faq	cerne lint flags instruction-broken-path or instruction-file
+Why does lint warn that an agent instruction file is lagging behind?	faq	cerne lint flags instruction-broken-path or instruction-file
+My agent tried to create a design plan file under docs and a hook denied it; what should it do instead?	faq	An agent with the Superpowers plugin writes its spec or plan
+Why was my write of a new spec markdown file refused by a hook?	faq	An agent with the Superpowers plugin writes its spec or plan
+How are batch sizes chosen when precomputing vectors, and why does warming make many one-window requests?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I precompute all the embeddings on a slow machine in one command?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does semantic search time out after 20 seconds on my laptop?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+When should I precompute vectors before asking questions?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I complete an epic whose acceptance criteria are covered by its child features?	faq	How does an epic criterion count as tested? Why does `cerne
+Why does completing an epic refuse with criterion without test?	faq	How does an epic criterion count as tested? Why does `cerne
+How can an agent with no shell see which tags are allowed before saving a note?	faq	Through MCP, how do I see the tags (components and facets) t
+Why did my note saved through MCP come back with a warning about no facet or component?	faq	Through MCP, how do I see the tags (components and facets) t
+Via MCP my write was refused for a near-duplicate component name; what can I do?	faq	My MCP write was refused as a near duplicate or a close comp
+Why doesn't the refusal I get through MCP tell me to pass a force flag?	faq	My MCP write was refused as a near duplicate or a close comp
+How do I save a web page or GitHub README as an external reference?	faq	How do I save the content of a web page as a reference? How
+When should I download the content of a source instead of just storing its link?	faq	How do I save the content of a web page as a reference? How
+How do I get the passage that answers my question from a long source document?	faq	How do I get the passage that answers my question from a lon
+Why does ask return whole passages and how do I match Portuguese questions to English sources?	faq	How do I get the passage that answers my question from a lon
+How can an agent without a shell create a note or runbook through MCP?	faq	Can my MCP client create, record or save a note, a reference
+When should I start the MCP server read-only?	faq	How do I make cerne mcp read-only? When should I start the M
+How do I set up a project that only holds knowledge and has no features?	faq	How do I start a knowledge-only project, with only notes and
+Why does next show note and source steps instead of the feature steps?	faq	How do I start a knowledge-only project, with only notes and
+How do I see which channels delivered a given note to the agent and the recent targets?	faq	Through which channel, and on what, did a note reach the age
+Why does a note's detail show recent deliveries with a target, and when would I look at it?	faq	Through which channel, and on what, did a note reach the age
+How do I mark a runbook as re-checked so it is no longer flagged as possibly outdated?	faq	How do I record that a note, a runbook or a decision is stil
+Why does lint warn that a note or decision needs a fresh check, and when should I confirm it is still valid?	faq	How do I record that a note, a runbook or a decision is stil
+How do I run the first-time questionnaire with the human about what the project must remember?	faq	How do I get the agent to ask me what it must remember, at t
+Why should I show the human a table of what I will write before recording their onboarding answers?	faq	How do I get the agent to ask me what it must remember, at t
+How do I import knowledge from the agent's private local memory folder into project notes?	faq	How do I move or import my local agent memory (private memor
+When should I move my per-machine memory into the shared backend?	faq	How do I move or import my local agent memory (private memor
+Where do I find the public documentation map by tutorial, how-to, reference and explanation?	faq	Where is cerne's documentation for people (tutorials, how-to
+How do I find notes that never reach any agent?	faq	Why does `cerne lint` warn note-undelivered about a note nob
+Why does lint warn about a note nobody was shown for a month, and what should I do about it?	faq	Why does `cerne lint` warn note-undelivered about a note nob
+How do I combine several duplicate notes into a single one?	faq	How do I combine several notes that say the same thing? When
+When should I fuse overlapping notes instead of retiring one of them?	faq	How do I combine several notes that say the same thing? When
+How do I onboard a freshly initialised backend by asking the human what the project must remember?	faq	How do I get the agent to ask me what it must remember, at t
+Why does the end of init print a step telling me to question the human?	faq	How do I get the agent to ask me what it must remember, at t
+How do I set up hooks and the skill for the Factory coding agent?	faq	How do I make Droid (Factory) work with cerne? How do I set
+When does the Factory coding agent get the same edit gate and note reminders as Claude Code?	faq	How do I make Droid (Factory) work with cerne? How do I set
+How do I see how many times a note reached the agent and when the last time was?	faq	How many times did a note reach the agent, and when was the
+Why would I check how often a note was shown before retiring it?	faq	How many times did a note reach the agent, and when was the
+How do I turn a captured idea into a note without retyping its content?	faq	How do I turn an idea into a note instead of a feature? When
+When should an idea become a note rather than a feature?	faq	How do I turn an idea into a note instead of a feature? When
+How do I get a note my teammate saved on another machine without pulling manually?	faq	A colleague recorded a note on another machine: why does my
+Why does a colleague's new note only appear at the next session, and does session start wait for the fetch?	faq	A colleague recorded a note on another machine: why does my
+How do I let an issue status in Jira approve a card automatically?	faq	Can moving the issue in Jira approve the card? Why did a car
+When should approval come from the tracker instead of a human at the terminal?	faq	Can moving the issue in Jira approve the card? Why did a car
+~How do I make an idea become a card automatically when its Jira issue reaches an approved status?	faq	An issue came in as an idea and was approved in Jira later:
+An idea I undid the promotion of keeps being ignored by the tracker sync, when is it promoted again?	faq	An issue came in as an idea and was approved in Jira later:
+How do I see whether the Cursor sandbox file opens the folders my backend needs?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+Why does the Cursor sandbox item not show up in the environment check when nothing is needed?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+How do I check whether the Codex sandbox profile has the folders cerne needs?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I fix the Codex sandbox when the profile is missing folders?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I see which other documents a card has when I load its task pack?	faq	How do I see the other documents of a feature from cerne con
+Why does the task pack tell me about a spec when I am already reading the plan?	faq	How do I see the other documents of a feature from cerne con
+When does the Codex sandbox block get written or widened?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why did my session's Codex sandbox config not change after the automatic refresh at session start?	faq	How do I check that the Codex sandbox lets cerne write? How
+My push to the docs backend was refused because the commit is not signed, what do I set?	faq	The backend push is refused by a repository rule: "Commits m
+My backend push was refused because creating the branch is not allowed, what do I set?	faq	The backend push is refused by branch protection: "Cannot cr
+How do I find out what to do when the push error prints two extra lines at the end?	faq	Why does the push error end with hint lines? What do the hin
+Why does the error from a refused backend push mention a guide command?	faq	Why does the push error end with hint lines? What do the hin
+How do I record that one card was delivered through several pull requests?	faq	One delivery in two or more PRs: how do I record a second pu
+When should I replace the delivery list instead of appending to it?	faq	One delivery in two or more PRs: how do I record a second pu
+How do I make the backend commit as me and push to a specific branch because the repo requires signed commits?	faq	The backend push is refused by branch protection: "Cannot cr
+Why does my backend push get rejected by a repository rule?	faq	The backend push is refused by a repository rule: "Commits m
+Why did my approval go stale after I answered a clarification?	faq	Does answering a clarification after approve need a new appr
+How do I fix a typo in the result of a feature that is already completed?	faq	How do I fix a mistake in the result (write-up) of a finishe
+Why is there no spec.md in .docs for a finished feature, and when can I still edit its result?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I stop feature branches from touching the docs.lock pin?	faq	Why does docs.lock show as modified on every branch or workt
+Why does next keep suggesting I pin docs.lock to a branch?	faq	Why does docs.lock show as modified on every branch or workt
+How do I record what we learned from a finished feature without lint calling the note stale?	faq	A note about a finished feature is flagged stale-note (outda
+Why does lint flag my learnings note as stale after the feature was completed?	faq	A note about a finished feature is flagged stale-note (outda
+How do I mark an acceptance criterion in the result as verified by hand so the gate stops saying it has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+Why does completing refuse because a criterion has no test when I checked it manually?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I define a domain term and ban its synonyms across the project docs?	faq	How do I keep the project's vocabulary consistent, forbid a
+Why does lint warn about a word I used in my docs?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings of an investigation so another agent can compare or extend it later?	faq	How do I save the findings of an investigation for another a
+When should I record an investigation instead of writing a note?	faq	How do I save the findings of an investigation for another a
+How do I set up a project that only keeps knowledge and has no feature workflow?	faq	How do I start a knowledge-only project, with only notes and
+Why does my session start show no feature rules in a notes-only project?	faq	Why do the session rules not mention features, specs or appr
+How do I set up a new project so the docs.lock pin is only written on the default branch?	faq	Why does docs.lock show as modified on every branch or workt
+Why did init write a branch setting into my project config?	faq	Why does docs.lock show as modified on every branch or workt
+How do I make optional planning skills follow the project config right after a git pull?	faq	A teammate turned skills.superpowers on or off. When does my
+Why did a planning skill appear or disappear in my second clone after pulling?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the brainstorming and planning skills from the settings screen?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When should I enable the optional Superpowers skills?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I install the brainstorming and writing-plans skills into my project?	faq	How do I install the Superpowers skills adapted for cerne? W
+When would I want the obra superpowers style skills in a cerne project?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I import the docs/superpowers folder of a project into features?	faq	My project has Superpowers docs: how do I bring docs/superpo
+When does an import turn a spec and a plan into one feature and how is the state decided?	faq	My project has Superpowers docs: how do I bring docs/superpo
+how do I check that the paths my CLAUDE.md or AGENTS.md mention still exist	faq	cerne lint flags instruction-broken-path or instruction-file
+why does lint warn about a stale agent instruction file	faq	cerne lint flags instruction-broken-path or instruction-file
+how do I stop my agent from writing specs under docs/superpowers	faq	An agent with the Superpowers plugin writes its spec or plan
+why was my write to docs/superpowers/specs denied	faq	An agent with the Superpowers plugin writes its spec or plan
+how do I precompute all semantic embeddings quickly on a slow machine	faq	`cerne ask` is slow or times out on my machine: how do I spe
+when does the batch size for pre-warming embeddings adapt to measured speed	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I fill the vector cache for semantic search in one command	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why is semantic search slow and times out after 20 seconds	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I complete an epic whose criteria are covered by its child features	faq	How does an epic criterion count as tested? Why does `cerne
+why does completing an epic say a criterion has no test	faq	How does an epic criterion count as tested? Why does `cerne
+how can an agent without a shell see the tag vocabulary through MCP	faq	Through MCP, how do I see the tags (components and facets) t
+why did my MCP note write warn that no tags were given	faq	Through MCP, how do I see the tags (components and facets) t
+how do I resolve a duplicate reference refusal from an MCP client	faq	My MCP write was refused as a near duplicate or a close comp
+why does the MCP refusal not suggest force when a near component is rejected	faq	My MCP write was refused as a near duplicate or a close comp
+how do I write the test mark for an acceptance criterion so the completion gate passes	faq	`cerne feature complete` or `cerne lint` complains a criteri
+why does the dev agent profile teach the criterion mark format	faq	`cerne feature complete` or `cerne lint` complains a criteri
+how do I save the content of a web page or GitHub readme as a reference	faq	How do I save the content of a web page as a reference? How
+when should I download the page text instead of just recording the URL	faq	How do I save the content of a web page as a reference? How
+how do I get the passage that answers my question from long sources, across Portuguese and English	faq	How do I get the passage that answers my question from a lon
+why does ask return a whole window instead of a short snippet	faq	How do I get the passage that answers my question from a lon
+how do I create a note or runbook from an MCP client	faq	Can my MCP client create, record or save a note, a reference
+when should I run the MCP server read-only	faq	How do I make cerne mcp read-only? When should I start the M
+how do I set up a project that only holds knowledge, not feature work	faq	How do I start a knowledge-only project, with only notes and
+why does next not show feature steps for my notes-only project	faq	How do I start a knowledge-only project, with only notes and
+how can I see which channels a note was delivered through and what the targets were	faq	Through which channel, and on what, did a note reach the age
+why would I check how a note reached agents, through an edit trigger or a prompt reminder	faq	Through which channel, and on what, did a note reach the age
+how do I mark that I rechecked a decision or runbook and it is still true	faq	How do I record that a note, a runbook or a decision is stil
+when is knowledge considered stale and flagged as due for a recheck	faq	How do I record that a note, a runbook or a decision is stil
+what should the agent do before writing answers from the first-run questionnaire	faq	How do I get the agent to ask me what it must remember, at t
+why must I show a table and wait for a yes before recording answers	faq	How do I get the agent to ask me what it must remember, at t
+how do I import what my local agent memory folder knows into project notes	faq	How do I move or import my local agent memory (private memor
+when should I move files from my machine's agent memory into shared notes	faq	How do I move or import my local agent memory (private memor
+how do I find notes that never reach agents	faq	Why does `cerne lint` warn note-undelivered about a note nob
+why does lint warn about a note nobody received for 30 days	faq	Why does `cerne lint` warn note-undelivered about a note nob
+when should I consolidate notes that say the same thing	faq	How do I combine several notes that say the same thing? When
+how do I run the first-run questionnaire to capture what the project must remember	faq	How do I get the agent to ask me what it must remember, at t
+why does init tell me to ask my agent to interview me	faq	How do I get the agent to ask me what it must remember, at t
+how do I set up the Factory droid agent for this project	faq	How do I make Droid (Factory) work with cerne? How do I set
+when does a provider show as degraded or skipped for droid	faq	How do I make Droid (Factory) work with cerne? How do I set
+how do I see how many times a note was handed to an agent	faq	How many times did a note reach the agent, and when was the
+why is a note's last delivery date empty	faq	How many times did a note reach the agent, and when was the
+how do I turn a captured idea into a note without retyping	faq	How do I turn an idea into a note instead of a feature? When
+how do I get notes a teammate wrote on another machine without pulling	faq	A colleague recorded a note on another machine: why does my
+why does a colleague's new note show up at my next session start	faq	A colleague recorded a note on another machine: why does my
+how do I make the Jira issue status approve the card	faq	Can moving the issue in Jira approve the card? Why did a car
+when should approval come from the tracker rather than a human clicking approve	faq	Can moving the issue in Jira approve the card? Why did a car
+how do I make the issue tracker sync turn an approved Jira idea into a card automatically	faq	An issue came in as an idea and was approved in Jira later:
+why did an idea I un-promoted not get promoted again on the next mirror sync	faq	An issue came in as an idea and was approved in Jira later:
+how do I check the Cursor sandbox file is set up	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+why is the cursor sandbox item not listed in the harness output	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+how do I check whether the Codex sandbox profile is configured correctly for cerne	faq	How do I check that the Codex sandbox lets cerne write? How
+why does the harness report show the sandbox item as missing or divergent for codex	faq	How do I check that the Codex sandbox lets cerne write? How
+how do I see the other documents of a feature when loading its task context	faq	How do I see the other documents of a feature from cerne con
+when does the task pack tell me there are more docs I have not read	faq	How do I see the other documents of a feature from cerne con
+how do I get the Codex sandbox folders written to config	faq	How do I check that the Codex sandbox lets cerne write? How
+why did a session start refresh not add the sandbox block for codex	faq	How do I check that the Codex sandbox lets cerne write? How
+what do I do when the push to the backend is rejected by a repository rule	faq	The backend push is refused by a repository rule: "Commits m
+why does the push fail because the backend branch is protected or missing	faq	The backend push is refused by branch protection: "Cannot cr
+why do I see extra lines starting with hint after a failed backend push	faq	Why does the push error end with hint lines? What do the hin
+how do I record a second pull request for a feature that shipped in two PRs	faq	One delivery in two or more PRs: how do I record a second pu
+why does the delivery section list only the last PR and how do I replace it	faq	One delivery in two or more PRs: how do I record a second pu
+how do I make the backend commits signed with my own git identity	faq	The backend push is refused by a repository rule: "Commits m
+how do I answer an open question on an approved spec without losing the approval	faq	Does answering a clarification after approve need a new appr
+when does a clarification answer invalidate the approval of a spec	faq	Does answering a clarification after approve need a new appr
+How do I correct a mistake in the write-up of a task that is already finished?	faq	How do I fix a mistake in the result (write-up) of a finishe
+Why can I edit the closing report of a finished task but not its spec?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I stop feature branches from changing the lock file pin?	faq	Why does docs.lock show as modified on every branch or workt
+When should I set the pinned branch in a project, and why does the next-step list keep suggesting it?	faq	Why does docs.lock show as modified on every branch or workt
+How do I find the lessons learned from finished work that nobody has reviewed yet?	faq	Where do the learnings from a result go? How do I reuse what
+~Why is my lessons-learned note reported as stale?	faq	A note about a finished feature is flagged stale-note (outda
+How do I excuse an acceptance criterion that has no automated test when I close out the work?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+Why does completing a task refuse a criterion without a test, and when is a manual check enough?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I forbid certain words in the project's documents?	faq	How do I keep the project's vocabulary consistent, forbid a
+Why does lint warn about a word I used in a doc?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings of an investigation so a later one can compare and extend it?	faq	How do I save the findings of an investigation for another a
+When should I record an investigation as its own entry instead of a note?	faq	How do I save the findings of an investigation for another a
+How do I set up a project that only holds knowledge and has no feature workflow?	faq	How do I start a knowledge-only project, with only notes and
+Why does my session start show no rules about specs and plans?	faq	Why do the session rules not mention features, specs or appr
+How do I set up a new project so the lock file is committed only on the default branch?	faq	Why does docs.lock show as modified on every branch or workt
+Why did initialization write a branch setting into the config file?	faq	Why does docs.lock show as modified on every branch or workt
+How do I keep the optional planning skills in step after a git pull?	faq	A teammate turned skills.superpowers on or off. When does my
+Why do the brainstorming skills only show up one session after I pull?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the optional brainstorming skills from the settings?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When should I turn the optional skills off and what gets deleted?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I install the brainstorming and plan-writing skills?	faq	How do I install the Superpowers skills adapted for cerne? W
+Why do I get these two extra skills only in some projects?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring in an existing folder of specs and plans from another tool?	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why did the import turn a spec and a plan into one feature with a state?	faq	My project has Superpowers docs: how do I bring docs/superpo
+How do I check that file paths mentioned in my CLAUDE.md or AGENTS.md still exist?	faq	cerne lint flags instruction-broken-path or instruction-file
+Why am I warned that an agent instructions file is lagging behind?	faq	cerne lint flags instruction-broken-path or instruction-file
+How do I stop my agent from writing design specs under docs/superpowers?	faq	An agent with the Superpowers plugin writes its spec or plan
+Why was my file write to docs/superpowers/specs denied?	faq	An agent with the Superpowers plugin writes its spec or plan
+How do I precompute all embeddings at once so semantic search is fast on a slow machine?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does the first semantic question time out and how long should batches be?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I fill the vector cache in one go without the 20 second deadline per question?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does my semantic search keep hitting a 20 second limit?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I complete an epic whose criteria are covered by its child features without marking tests?	faq	How does an epic criterion count as tested? Why does `cerne
+Why does completing an epic say criterion-without-test even though all its children are done?	faq	How does an epic criterion count as tested? Why does `cerne
+How do I see which tags and facets exist from an MCP client without a shell?	faq	Can my MCP client create, record or save a note, a reference
+Why was my note saved with a warning that it has no tags?	faq	Through MCP, how do I see the tags (components and facets) t
+How do I resolve a duplicate reference refusal coming through MCP?	faq	My MCP write was refused as a near duplicate or a close comp
+Why doesn't the MCP refusal tell me to pass --force?	faq	My MCP write was refused as a near duplicate or a close comp
+What exact comment form marks a test as proving an acceptance criterion?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I register a web page as a reference and have its text downloaded?	faq	How do I save the content of a web page as a reference? How
+When should I download the page content instead of just storing a URL?	faq	How do I save the content of a web page as a reference? How
+How do I get the full passage that answers my question instead of a short snippet?	faq	How do I get the passage that answers my question from a lon
+Why does asking in English find sources written in Portuguese?	faq	How do I get the passage that answers my question from a lon
+How do I write a note from an agent that has no shell?	faq	Can my MCP client create, record or save a note, a reference
+When should I run the MCP server in read-only mode?	faq	How do I make cerne mcp read-only? When should I start the M
+How do I set up a project for notes and sources only, not features?	faq	How do I start a knowledge-only project, with only notes and
+Why does next not show feature steps in my project?	faq	How do I start a knowledge-only project, with only notes and
+How do I see which channel and which command or file triggered each delivery of a note?	faq	Through which channel, and on what, did a note reach the age
+Why did this note show up in my session, and how can I tell what brought it?	faq	Through which channel, and on what, did a note reach the age
+How do I record that I rechecked a runbook and it is still accurate?	faq	How do I record that a note, a runbook or a decision is stil
+When does the linter say a note or decision needs to be looked at again?	faq	How do I record that a note, a runbook or a decision is stil
+How do I interview the human at the start to learn what the project must remember?	faq	How do I get the agent to ask me what it must remember, at t
+Why should I show the human a table and wait for a yes before saving interview answers?	faq	How do I get the agent to ask me what it must remember, at t
+How do I turn the items in my local agent memory folder into shared project notes?	faq	How do I move or import my local agent memory (private memor
+When should machine-local memory be moved into the shared backend?	skill: Knowledge routing: cerne note vs. local memory	Knowledge routing: cerne note vs. local memory
+How do I find active notes that never reach any agent?	faq	Why does `cerne lint` warn note-undelivered about a note nob
+Why does lint warn about an old note that nothing has delivered in a month?	faq	Why does `cerne lint` warn note-undelivered about a note nob
+How do I combine several notes that say the same thing into one?	faq	How do I combine several notes that say the same thing? When
+When should I consolidate overlapping notes instead of keeping them?	faq	How do I combine several notes that say the same thing? When
+What do I ask the human right after a fresh project setup to learn what to remember?	faq	How do I get the agent to ask me what it must remember, at t
+Why does the first-steps list tell me to question the human before creating a feature?	faq	How do I get the agent to ask me what it must remember, at t
+How do I set up the Factory droid agent with this project's hooks and skill?	faq	How do I make Droid (Factory) work with cerne? How do I set
+When do I need a different provider flag than the default for hooks and skills?	faq	How do I connect codex, cursor, gemini, GitHub Copilot or Fa
+How do I see how many times a note has reached agents and when last?	faq	How many times did a note reach the agent, and when was the
+Why does a note I wrote show zero times shown to agents?	faq	How many times did a note reach the agent, and when was the
+How do I turn a captured idea into a durable note without retyping it?	faq	How do I turn an idea into a note instead of a feature? When
+When should an idea become a note instead of a feature?	faq	How do I turn an idea into a note instead of a feature? When
+How do I get notes a teammate wrote on another machine into my session without pulling by hand?	faq	A colleague recorded a note on another machine: why does my
+Why does a note written elsewhere not appear at the start of my session?	faq	A colleague recorded a note on another machine: why does my
+How do I make a card become approved automatically when its Jira issue reaches a status?	faq	Can moving the issue in Jira approve the card? Why did a car
+When can the issue tracker stand in for the human approval gate?	faq	Can moving the issue in Jira approve the card? Why did a car
+How do I make ideas automatically turn into cards when their Jira issue reaches an approved status?	faq	An issue came in as an idea and was approved in Jira later:
+Why did a card appear from my idea after the sync, and why does it stay stuck after I undid it?	faq	An issue came in as an idea and was approved in Jira later:
+How do I check whether the Cursor sandbox config opens the folders cerne needs?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+Why is the Cursor sandbox item missing from the harness listing when my home config already allows the folders?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+How do I make sure my session is bound to the work item I just started?	faq	How do I make sure my session is linked (bound) to the work
+Why does the hook say not bound even though the command output mentions a work id?	faq	How do I make sure my session is linked (bound) to the work
+How do I diagnose whether the Codex sandbox permits writing the folders cerne needs?	faq	How do I check that the Codex sandbox lets cerne write? How
+When does the harness report the Codex sandbox as divergent and what fixes it?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I see which other documents a card has when reading its task pack?	faq	How do I see the other documents of a feature from cerne con
+When should I read the spec if the task pack only gave me the plan?	faq	How do I see the other documents of a feature from cerne con
+How do I grant the Codex sandbox more writable folders for the backend repo?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why did my Codex config.toml sandbox block not get updated after next or update?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I get the browser to show the new interface after upgrading?	faq	Why does cerne ui serve an old screen or a 404 after I reins
+Why does the dashboard show an old interface after an upgrade?	faq	Why does cerne ui serve an old screen or a 404 after I reins
+How do I fix a push rejected because commits must be signed?	faq	The backend push is refused by a repository rule: "Commits m
+When do I set the backend branch versus the commit identity setting?	faq	The backend push is refused by a repository rule: "Commits m
+My push to the backend was rejected by a repository rule, what should I do?	faq	The backend push is refused by a repository rule: "Commits m
+Why does a push error end with hint lines about config keys?	faq	Why does the push error end with hint lines? What do the hin
+When should I replace the recorded PR list instead of adding to it?	faq	One delivery in two or more PRs: how do I record a second pu
+How do I configure cerne so its backend commits are signed with my git identity?	faq	The backend push is refused by a repository rule: "Commits m
+Why is the backend repo refusing commits and how do I pick a different branch for it?	faq	The backend push is refused by branch protection: "Cannot cr
+Why did my approval get invalidated after I answered a clarification?	faq	Does answering a clarification after approve need a new appr
+How do I fix a mistake in the result of a feature that is already finished?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I make docs.lock change only on the main branch so feature branches stop conflicting?	faq	Why does docs.lock show as modified on every branch or workt
+Why does the next command suggest a setting about a trunk branch?	faq	Why does docs.lock show as modified on every branch or workt
+How do I stop a note that records what a finished feature taught from being flagged as stale?	faq	A note about a finished feature is flagged stale-note (outda
+Why does lint say my note is stale right after the feature was completed?	faq	A note about a finished feature is flagged stale-note (outda
+How do I mark an acceptance criterion as verified by hand so lint stops saying it has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+When is it fine to leave a criterion without an automated test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I declare a domain term and ban a synonym for it in the project?	faq	How do I keep the project's vocabulary consistent, forbid a
+Why does lint warn that I used a forbidden word in a document?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings of an investigation so another agent can compare and extend it later?	faq	How do I save the findings of an investigation for another a
+How do I make session start rules skip the feature workflow in a project that only holds knowledge?	faq	Why do the session rules not mention features, specs or appr
+Why does my notes-only project get feature approval rules at session start?	faq	Why do the session rules not mention features, specs or appr
+How do I set up a new project so docs.lock is only committed from the default branch?	faq	Why does docs.lock show as modified on every branch or workt
+Why did init write a branch name into my project config file?	faq	Why does docs.lock show as modified on every branch or workt
+How do I make optional skills follow the project config after a git pull in another clone?	faq	A teammate turned skills.superpowers on or off. When does my
+Why are the optional skills missing in my second clone until the agent session starts?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the brainstorming and plan-writing skills for a project?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When should I enable the Superpowers-style skills in a project?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I install the brainstorming and planning skills that save through cerne?	faq	How do I install the Superpowers skills adapted for cerne? W
+Why use a cerne version of the brainstorming skill instead of the upstream one?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring existing spec and plan markdown files from docs/superpowers into the board?	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why did import make features with a state taken from the plan checkboxes?	faq	My project has Superpowers docs: how do I bring docs/superpo
+How do I find paths cited in my project instruction files that no longer exist?	faq	cerne lint flags instruction-broken-path or instruction-file
+Why does lint warn that an instruction file was left behind?	faq	cerne lint flags instruction-broken-path or instruction-file
+~How do I stop the agent writing its brainstorm spec into a docs folder and route it to cerne instead?	faq	An agent with the Superpowers plugin writes its spec or plan
+Why was my write of a new plan file under docs/superpowers denied?	faq	An agent with the Superpowers plugin writes its spec or plan
+How do I fill the semantic search vector cache quickly?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does cache warming size its batches to about 20 seconds?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I compute all missing embeddings in one command on a slow machine?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+When should I prefill the embeddings instead of just asking a question?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I complete an epic whose criteria are proven by its child features?	faq	How does an epic criterion count as tested? Why does `cerne
+Why does complete say an epic criterion has no test mark even though its children are done?	faq	How does an epic criterion count as tested? Why does `cerne
+How do I see the allowed tag vocabulary through MCP without a shell?	faq	Through MCP, how do I see the tags (components and facets) t
+Why does a new note warn it has no facet or component?	faq	Through MCP, how do I see the tags (components and facets) t
+What do I do when an MCP write is refused because a similar component exists?	faq	My MCP write was refused as a near duplicate or a close comp
+Why does an MCP refusal never suggest the force flag?	faq	My MCP write was refused as a near duplicate or a close comp
+How do I save the text of a web page or a GitHub README as a reference?	faq	How do I save the content of a web page as a reference? How
+When should I let cerne download the page when registering a source?	faq	How do I save the content of a web page as a reference? How
+How do I get the full passage that answers my question rather than a short snippet?	faq	How do I get the passage that answers my question from a lon
+Why does an English question find sources written in Portuguese?	faq	How do I get the passage that answers my question from a lon
+How do I record a note from an MCP client that has no shell?	faq	Can my MCP client create, record or save a note, a reference
+When should I run the MCP server read-only?	faq	How do I make cerne mcp read-only? When should I start the M
+How do I start a project meant only for notes and sources, not features?	faq	How do I start a knowledge-only project, with only notes and
+Why does the next-step list not show feature steps in my notes-only project?	faq	How do I start a knowledge-only project, with only notes and
+how do I see which channels delivered a note to the agent and what the targets were	faq	Through which channel, and on what, did a note reach the age
+why does a note show a count per channel and recent targets, what do they tell me	faq	Through which channel, and on what, did a note reach the age
+how do I mark a runbook or note as checked still valid, and see who checked it	faq	How do I record that a note, a runbook or a decision is stil
+when does lint warn that knowledge needs re-checking, and why is there a reviewed line	faq	How do I record that a note, a runbook or a decision is stil
+how do I make the agent ask the human what the project needs to remember	faq	How do I get the agent to ask me what it must remember, at t
+when should the agent show a table and wait for yes before saving the answers	faq	How do I get the agent to ask me what it must remember, at t
+how do I read notes the agent saved in its local memory folder into the project	faq	How do I move or import my local agent memory (private memor
+when should I pull items out of an agent's machine-local memory instead of leaving them there	skill: Knowledge routing: cerne note vs. local memory	Knowledge routing: cerne note vs. local memory
+how do I find notes that never reached the agent in the last month	faq	Why does `cerne lint` warn note-undelivered about a note nob
+why does lint warn that an old note was never delivered and what should I do with it	faq	Why does `cerne lint` warn note-undelivered about a note nob
+how do I combine several notes that say the same thing into one	faq	How do I combine several notes that say the same thing? When
+when should I fuse duplicate notes and what happens to the old ones	faq	How do I combine several notes that say the same thing? When
+how do I set up the Factory agent in my project	faq	How do I make Droid (Factory) work with cerne? How do I set
+when does the project support a hook install for a provider other than claude and codex, droid	faq	How do I connect codex, cursor, gemini, GitHub Copilot or Fa
+how do I count how many times each note reached the agent	faq	How many times did a note reach the agent, and when was the
+why would I want to know when a note was last delivered to the agent	faq	How many times did a note reach the agent, and when was the
+how do I turn an idea into a note without retyping it	faq	How do I turn an idea into a note instead of a feature? When
+when should an idea become a note rather than a feature	faq	How do I turn an idea into a note instead of a feature? When
+how do I get a colleague's new note without running pull	faq	A colleague recorded a note on another machine: why does my
+why does my session not see a note a teammate wrote on another machine	faq	A colleague recorded a note on another machine: why does my
+how do I make the Jira issue status approve a card automatically	faq	Can moving the issue in Jira approve the card? Why did a car
+when should approval come from the issue tracker instead of a human click	faq	Can moving the issue in Jira approve the card? Why did a car
+How do I make ideas turn into cards automatically when the Jira issue reaches an approved status?	faq	An issue came in as an idea and was approved in Jira later:
+When does a tracker sync promote an idea, and why was a promotion I undid not redone?	faq	An issue came in as an idea and was approved in Jira later:
+How do I check whether Codex is allowed to write to the docs backend folders?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why does Codex fail to write the backend clone and what fixes its sandbox profile?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I see the spec when the task package only prints the plan?	faq	How do I see the other documents of a feature from cerne con
+When should I read the other documents of a card besides the one the task package prints?	faq	How do I see the other documents of a feature from cerne con
+How do I grant Codex write access to extra folders in its sandbox profile?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why did my Codex sandbox config not get widened after upgrading cerne?	faq	How do I check that the Codex sandbox lets cerne write? How
+My push to the docs backend is rejected because commits must be signed, how do I fix it?	faq	The backend push is refused by a repository rule: "Commits m
+Why is my push to the docs backend refused by repository rules and which settings fix it?	faq	The backend push is refused by a repository rule: "Commits m
+What should I do when the git error from the docs backend ends with extra suggestion lines?	faq	Why does the push error end with hint lines? What do the hin
+Why does the refusal message of the backend remote mention settings I never touched?	faq	Why does the push error end with hint lines? What do the hin
+How do I record a second pull request on a card that already has one?	faq	One delivery in two or more PRs: how do I record a second pu
+When is a delivery with several PRs accepted on merge, and how do I replace a wrongly recorded PR?	faq	One delivery in two or more PRs: how do I record a second pu
+How do I make the backend commits carry my own git identity and signature?	faq	The backend push is refused by a repository rule: "Commits m
+Why does my docs repo reject the tool's commits and when should I point the backend at another branch?	faq	The backend push is refused by branch protection: "Cannot cr
+How do I answer an open question in an approved spec without losing the approval?	faq	Does answering a clarification after approve need a new appr
+Why did answering a clarification question invalidate my approval?	faq	Does answering a clarification after approve need a new appr
+I need to fix a mistake in the result document of a feature that is already completed; how do I change it?	faq	How do I fix a mistake in the result (write-up) of a finishe
+Why does my edited result of a finished feature get refused when I push it?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I stop the lock file from conflicting across my feature branches?	faq	Why does docs.lock show as modified on every branch or workt
+Why does the next overview tell me to set a trunk branch for the lock file?	faq	Why does docs.lock show as modified on every branch or workt
+How do I clear stale warnings for a note I wrote right after finishing a feature?	faq	A note about a finished feature is flagged stale-note (outda
+Why is a lesson note I recorded after completion flagged as parked?	faq	A note about a finished feature is flagged stale-note (outda
+How do I mark an acceptance criterion as checked by hand so completion does not complain about a missing test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+When does the gate accept a criterion that has no automated test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I make the team stop using a banned word in the docs?	faq	How do I keep the project's vocabulary consistent, forbid a
+When should I define a domain term so every agent uses the same vocabulary?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings of my investigation with its sources so another agent can build on it?	faq	How do I save the findings of an investigation for another a
+When should I record my investigation as its own entry instead of a note?	faq	How do I save the findings of an investigation for another a
+How do I make session start rules skip the feature workflow in a docs-only project?	faq	Why do the session rules not mention features, specs or appr
+Why don't I see approval and spec rules at the start of the session in this project?	faq	Why do the session rules not mention features, specs or appr
+How do I set up a new project so the lock file is only committed on the default branch?	faq	Why does docs.lock show as modified on every branch or workt
+~Why did setup write extra keys into my project config file on its own?	faq	Why does docs.lock show as modified on every branch or workt
+How do I make the brainstorming skills show up after a git pull in another clone?	faq	A teammate turned skills.superpowers on or off. When does my
+Why are the brainstorming skills missing in my second clone after pulling?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn the brainstorming and planning skills on or off from the settings?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When does turning that skills option off delete folders from my project?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I install the brainstorming and plan-writing skills adapted from the upstream methodology?	faq	How do I install the Superpowers skills adapted for cerne? W
+~Why would I opt in to the extra skills instead of the default set?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring existing spec and plan files from a docs/superpowers folder into the backend?	faq	My project has Superpowers docs: how do I bring docs/superpo
+When does import merge a spec and a plan into one feature and how is its state decided?	faq	My project has Superpowers docs: how do I bring docs/superpo
+How do I check that the paths mentioned in my AGENTS.md or CLAUDE.md still exist?	faq	cerne lint flags instruction-broken-path or instruction-file
+Why does lint warn about a stale project instructions file?	faq	cerne lint flags instruction-broken-path or instruction-file
+How do I save a design spec and plan from a brainstorming skill so they land in the project docs?	faq	An agent with the Superpowers plugin writes its spec or plan
+Why was my write to docs/superpowers/specs denied?	faq	An agent with the Superpowers plugin writes its spec or plan
+How do I prefill the semantic search vector cache quickly on a slow machine?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+When should I precompute embeddings before asking questions?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I compute all missing embeddings in one command without a 20 second limit?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does semantic ask time out on a slow machine?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does completing an epic say criterion without test?	faq	How does an epic criterion count as tested? Why does `cerne
+How do I see the allowed tag vocabulary through MCP before writing a note?	faq	Through MCP, how do I see the tags (components and facets) t
+Why does a note I saved over MCP warn that it has no tags?	faq	Through MCP, how do I see the tags (components and facets) t
+What do I do when MCP refuses a duplicate note and suggests force?	faq	My MCP write was refused as a near duplicate or a close comp
+Why can't I pass force from an MCP client?	faq	My MCP write was refused as a near duplicate or a close comp
+How do I create a reference from a web page URL and store its text?	faq	How do I save the content of a web page as a reference? How
+When should I fetch the page content when registering an external source?	faq	How do I save the content of a web page as a reference? How
+How do I ask a question about a long source in Portuguese and get the passage that answers?	faq	How do I get the passage that answers my question from a lon
+Why does ask return whole passages rather than short snippets, and when does semantic matching apply?	faq	How do I get the passage that answers my question from a lon
+How do I write a note from an MCP client without a shell?	faq	Can my MCP client create, record or save a note, a reference
+How do I set up a project that is only for knowledge, not features?	faq	How do I start a knowledge-only project, with only notes and
+Why does next show note steps instead of feature steps?	faq	How do I start a knowledge-only project, with only notes and
+how do I see through which channel and for which target a note reached the agent	faq	Through which channel, and on what, did a note reach the age
+why does a note show different counts per delivery channel	faq	Through which channel, and on what, did a note reach the age
+how do I record that I re-checked a runbook and it is still valid	faq	How do I record that a note, a runbook or a decision is stil
+when does lint tell me knowledge is overdue for another look	faq	How do I record that a note, a runbook or a decision is stil
+how do I show the human a table of what I will save before writing the first note at project start	faq	How do I get the agent to ask me what it must remember, at t
+when should I wait for the human's yes before recording notes	faq	How do I get the agent to ask me what it must remember, at t
+how do I import knowledge stuck in my local agent memory folder into project notes	faq	How do I move or import my local agent memory (private memor
+why would a memory item be marked as machine specific when harvesting	faq	How do I move or import my local agent memory (private memor
+how do I find notes that never reach the agent	faq	Why does `cerne lint` warn note-undelivered about a note nob
+why does lint warn that a note is never delivered	faq	Why does `cerne lint` warn note-undelivered about a note nob
+when should I merge notes instead of retiring them	faq	How do I combine several notes that say the same thing? When
+how do I ask the human what the project needs to remember on a fresh backend	faq	How do I get the agent to ask me what it must remember, at t
+why does the first-steps list ask for a conversation with the human	faq	How do I get the agent to ask me what it must remember, at t
+how do I set up cerne hooks and the skill for the Factory agent	faq	How do I make Droid (Factory) work with cerne? How do I set
+when does a provider get fewer hooks than Claude Code	faq	How do I make Droid (Factory) work with cerne? How do I set
+how do I count how many times each note was injected into the agent	faq	How many times did a note reach the agent, and when was the
+why does a note show a last-delivered date	faq	How many times did a note reach the agent, and when was the
+when should an idea become a note	faq	How do I turn an idea into a note instead of a feature? When
+how do I get a note a teammate saved on another machine without pulling	faq	A colleague recorded a note on another machine: why does my
+why does a new note show up at my next prompt without a manual refresh	faq	A colleague recorded a note on another machine: why does my
+how do I make a Jira status approve a card automatically	faq	Can moving the issue in Jira approve the card? Why did a car
+when does the mirror sync approve a card on its own	faq	Can moving the issue in Jira approve the card? Why did a car
+how do I get an idea promoted to a card automatically when its Jira issue reaches an approved status	faq	An issue came in as an idea and was approved in Jira later:
+why did my idea turn into a card on its own after the issue moved, and why does it not promote again after I undid it	faq	An issue came in as an idea and was approved in Jira later:
+how do I see which sandbox folders the Cursor agent still lacks for this project	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+why does the Cursor sandbox check disappear from the harness list when my home file opens the folders	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+how do I make the session bind to the card I really started when the output is piped through tail	faq	How do I make sure my session is linked (bound) to the work
+why is my session not bound to a work item after a command whose output mentioned a W- id	faq	How do I make sure my session is linked (bound) to the work
+how do I check whether the Codex sandbox profile allows the folders cerne needs	faq	How do I check that the Codex sandbox lets cerne write? How
+why does the harness report the codex sandbox block as divergent and how do I fix it	faq	How do I check that the Codex sandbox lets cerne write? How
+how do I see the list of other documents of a card when I load its task package	faq	How do I see the other documents of a feature from cerne con
+when does the task context tell me there are more documents beyond the stage one	faq	How do I see the other documents of a feature from cerne con
+does auto-refresh at session start widen the Codex sandbox permissions	faq	How do I check that the Codex sandbox lets cerne write? How
+why did my codex config sandbox block not change after cerne update	faq	How do I check that the Codex sandbox lets cerne write? How
+the backend rejected creating the branch because it needs a pull request, how do I point cerne at another branch	faq	The backend push is refused by branch protection: "Cannot cr
+the host says committer email not allowed, which key do I set rather than the branch key	faq	The backend push is refused by a repository rule: "Commits m
+the git error from a refused push ended with two lines starting with hint, what do they want me to do	faq	Why does the push error end with hint lines? What do the hin
+when do the hint lines at the end of a refused push appear and when not	faq	Why does the push error end with hint lines? What do the hin
+how do I record several pull requests as the delivery of one card	faq	One delivery in two or more PRs: how do I record a second pu
+when should I replace the recorded pull requests instead of adding another	faq	One delivery in two or more PRs: how do I record a second pu
+how do I make the backend commits carry my git identity and be signed	faq	The backend push is refused by a repository rule: "Commits m
+why does the push fail with cannot create ref and which setting fixes it	faq	The backend push is refused by branch protection: "Cannot cr
+how do I answer an open question of an approved spec without losing the approval	faq	Does answering a clarification after approve need a new appr
+why did my approval become stale after I answered a spec question	faq	Does answering a clarification after approve need a new appr
+how do I fix a typo in the result of a feature that is already finished	faq	How do I fix a mistake in the result (write-up) of a finishe
+why is the result of a completed feature visible in .docs while its spec and plan are not	faq	How do I fix a mistake in the result (write-up) of a finishe
+how do I make docs.lock be committed only on the main branch	faq	Why does docs.lock show as modified on every branch or workt
+why does the next command keep suggesting a branch setting for my project	faq	Why does docs.lock show as modified on every branch or workt
+how do I see which finished features still have lessons nobody recorded	faq	Where do the learnings from a result go? How do I reuse what
+why is lint flagging a note as stale when it records what a finished feature taught	faq	A note about a finished feature is flagged stale-note (outda
+how do I mark an acceptance criterion as checked by hand so completing stops refusing	faq	`cerne feature complete` or `cerne lint` complains a criteri
+why does completing refuse saying a criterion has no test	faq	`cerne feature complete` or `cerne lint` complains a criteri
+how do I define a project term and ban a synonym word	faq	How do I keep the project's vocabulary consistent, forbid a
+why does lint warn about a word I used in my document	faq	How do I keep the project's vocabulary consistent, forbid a
+how do I save what I found while investigating a question, with sources and open gaps	faq	How do I save the findings of an investigation for another a
+when should I record an investigation as its own entry instead of a note	faq	How do I save the findings of an investigation for another a
+how do I set up a project that only keeps notes and references, without the feature workflow rules at session start	faq	Why do the session rules not mention features, specs or appr
+why do the session start rules not mention features in this project	faq	Why do the session rules not mention features, specs or appr
+how do I set up a brand new project so the lock is pinned to the default branch	faq	Why does docs.lock show as modified on every branch or workt
+why did init write a branch setting into my project config	faq	Why does docs.lock show as modified on every branch or workt
+how do I make the optional planning skills follow the project config after a git pull	faq	A teammate turned skills.superpowers on or off. When does my
+why did skills appear or change in my checkout after git pull or checkout	faq	A teammate turned skills.superpowers on or off. When does my
+how do I turn on the optional brainstorming and planning skills from the settings screen	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+when should I enable the optional planning skills in a project	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+how do I install the planning skills adapted from the superpowers plugin	faq	How do I install the Superpowers skills adapted for cerne? W
+why would I install the optional brainstorming skill and how do I remove it	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+how do I bring my existing superpowers specs and plans into the backend	faq	My project has Superpowers docs: how do I bring docs/superpo
+why did importing create a feature whose state came from plan checkboxes	faq	My project has Superpowers docs: how do I bring docs/superpo
+how do I find paths cited in AGENTS.md or CLAUDE.md that no longer exist	faq	cerne lint flags instruction-broken-path or instruction-file
+why does lint warn that an agent instruction file was left behind	faq	cerne lint flags instruction-broken-path or instruction-file
+how do I stop my agent writing specs into docs/superpowers	faq	An agent with the Superpowers plugin writes its spec or plan
+why was my write of a plan file denied by the hook	faq	An agent with the Superpowers plugin writes its spec or plan
+how do I precompute all semantic search vectors at once on a slow machine	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why does the embedding warm-up take many requests and how is batch size chosen	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I complete an epic without marking tests on its own criteria	faq	How does an epic criterion count as tested? Why does `cerne
+when does an epic criterion count as covered	faq	How does an epic criterion count as tested? Why does `cerne
+how do I see which tags exist when I have no shell access over MCP	faq	Can my MCP client create, record or save a note, a reference
+why did my note get saved with a warning about no component or facet	faq	Through MCP, how do I see the tags (components and facets) t
+how do I resolve a duplicate reference error as an MCP client	faq	My MCP write was refused as a near duplicate or a close comp
+why does an MCP refusal not suggest force	faq	My MCP write was refused as a near duplicate or a close comp
+how do I save a web page or GitHub README as the body of an external source	faq	How do I save the content of a web page as a reference? How
+when should I fetch the page content instead of just registering a link	faq	How do I save the content of a web page as a reference? How
+how do I make questions match across Portuguese and English documents	faq	How do I get the passage that answers my question from a lon
+why does ask return a whole passage instead of a short snippet from long documents	faq	How do I get the passage that answers my question from a lon
+how do I write notes and runbooks from an agent with no CLI	faq	Can my MCP client create, record or save a note, a reference
+why can't my MCP client create golden path notes or use read-only mode	faq	Can my MCP client create, record or save a note, a reference
+how do I set up a project that only holds knowledge, not features	faq	How do I start a knowledge-only project, with only notes and
+why does next not show the feature steps for my project	faq	How do I start a knowledge-only project, with only notes and
+how do I check that the paths my agent instruction files mention still exist	faq	cerne lint flags instruction-broken-path or instruction-file
+why does the linter warn that an agent instructions file fell behind	faq	cerne lint flags instruction-broken-path or instruction-file
+how do I record a design spec and plan from a brainstorming plugin so they are tracked	faq	An agent with the Superpowers plugin writes its spec or plan
+why was my attempt to create a plan file under the docs folder denied	faq	An agent with the Superpowers plugin writes its spec or plan
+how do I precompute semantic vectors fast on a slow laptop	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why is the vector precompute sized by measured speed and how long will it take	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I fill all the missing embeddings in one command	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why does semantic question answering time out after 20 seconds on a slow machine	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I complete an epic without adding test marks for each of its criteria	faq	How does an epic criterion count as tested? Why does `cerne
+why does completing the epic refuse with criterion without test when all child cards are done	faq	How does an epic criterion count as tested? Why does `cerne
+how can an agent without a shell see the allowed tag vocabulary before saving a note	faq	Through MCP, how do I see the tags (components and facets) t
+why does saving a note over the protocol server warn about no facet or component	faq	Through MCP, how do I see the tags (components and facets) t
+how do I get past a refused duplicate reference when I only have the protocol server	faq	My MCP write was refused as a near duplicate or a close comp
+why does the protocol server never suggest forcing a near-duplicate component	faq	My MCP write was refused as a near duplicate or a close comp
+how do I store the downloaded page text of a URL as an external source	faq	How do I save the content of a web page as a reference? How
+when should I download the page content instead of only registering the link	faq	How do I save the content of a web page as a reference? How
+how do I get the passage that answers my question from a long source, across Portuguese and English	faq	How do I get the passage that answers my question from a lon
+why does ask return whole passages and print a line on stderr falling back to keywords	faq	How do I get the passage that answers my question from a lon
+how can an agent with no shell record a note or runbook through the protocol server	faq	Can my MCP client create, record or save a note, a reference
+when should I start the protocol server in read-only mode	faq	How do I make cerne mcp read-only? When should I start the M
+how do I set up a project that only holds knowledge, with no feature workflow	faq	How do I start a knowledge-only project, with only notes and
+why does next show note and source steps instead of the feature steps	faq	How do I start a knowledge-only project, with only notes and
+How do I fix a mistake in the outcome write-up of a feature that is already finished?	faq	How do I fix a mistake in the result (write-up) of a finishe
+Why can't I change the plan of a finished feature but the outcome document is editable?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I stop the lock file from conflicting between parallel branches?	faq	Why does docs.lock show as modified on every branch or workt
+~Why does the next overview suggest configuring a trunk branch?	faq	Why does docs.lock show as modified on every branch or workt
+How do I record what I learned after finishing work without a stale warning?	faq	A note about a finished feature is flagged stale-note (outda
+Why does lint say a note is stale after the feature completed?	faq	A note about a finished feature is flagged stale-note (outda
+How do I tell the completion check that an acceptance criterion was verified by hand?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+Why does completing a feature refuse saying a criterion has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I define project vocabulary and ban certain words in documents?	faq	How do I keep the project's vocabulary consistent, forbid a
+Why does lint warn about a word I used in a document?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings of an investigation with its sources so others can compare later?	faq	How do I save the findings of an investigation for another a
+When should I save an investigation as its own record instead of a note?	faq	How do I save the findings of an investigation for another a
+How do I make a project that only holds notes and references skip the feature workflow rules?	faq	Why do the session rules not mention features, specs or appr
+Why does my session start show no feature rules in this project?	faq	Why do the session rules not mention features, specs or appr
+How do I make a freshly initialized repository avoid lock file conflicts?	faq	Why does docs.lock show as modified on every branch or workt
+Why did init write a branch name into the config?	faq	Why does docs.lock show as modified on every branch or workt
+How do I keep the optional planning skills in sync after pulling on another clone?	faq	A teammate turned skills.superpowers on or off. When does my
+Why do the brainstorming skills appear or vanish after a git checkout?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the brainstorming and planning skills from settings?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When are the optional planning skills installed by default?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I install the brainstorming and writing plans skills in a project?	faq	How do I install the Superpowers skills adapted for cerne? W
+Why would I choose the optional upstream planning skills over the built-in authoring skill?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring existing spec and plan files from a superpowers docs folder into the backend?	faq	My project has Superpowers docs: how do I bring docs/superpo
+When does importing turn a spec and plan pair into a feature with a state?	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why does cerne next show no feature steps in a project with only notes?	faq	How do I start a knowledge-only project, with only notes and
+When should I turn the brainstorming skills on, and why are they off by default?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring docs/superpowers	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why do I get a different brainstorming skill than the upstream plugin in a cerne project?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I make an idea from the backlog turn into a card automatically once its Jira issue is approved?	faq	An issue came in as an idea and was approved in Jira later:
+When does an idea become a feature card during a mirror sync?	faq	An issue came in as an idea and was approved in Jira later:
+How do I check whether the Cursor sandbox allows the folders cerne needs?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+Why is there no cursor sandbox item in my harness report?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+How do I fix a session that was not linked to the work item I just opened?	faq	How do I make sure my session is linked (bound) to the work
+Why does the hook say NOT bound after I started work?	faq	How do I make sure my session is linked (bound) to the work
+How do I fix the Codex sandbox lacking write access to folders cerne needs?	faq	How do I check that the Codex sandbox lets cerne write? How
+When does the harness report the codex sandbox as diverging?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I see the spec of a task when the context pack only shows the plan?	faq	How do I see the other documents of a feature from cerne con
+Why does the task context show only one document?	faq	How do I see the other documents of a feature from cerne con
+How do I grant Codex extra sandbox folders after the project config changed?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why did the Codex sandbox not update when my session started?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I get the browser to show the new dashboard after an upgrade?	faq	Why does cerne ui serve an old screen or a 404 after I reins
+Why does the web UI still show the old version after upgrading?	faq	Why does cerne ui serve an old screen or a 404 after I reins
+How do I fix a push refused because commits must be signed?	faq	The backend push is refused by a repository rule: "Commits m
+When should I set the backend branch versus the commit identity?	faq	The backend push is refused by a repository rule: "Commits m
+What do I do when the backend host rejects my push because of a repository rule?	faq	The backend push is refused by a repository rule: "Commits m
+Why does the push error end with hint lines?	faq	Why does the push error end with hint lines? What do the hin
+How do I record a second pull request on a feature that was already delivered?	faq	One delivery in two or more PRs: how do I record a second pu
+When should I replace the recorded PR list rather than append?	faq	One delivery in two or more PRs: how do I record a second pu
+How do I make backend commits use my own git identity and signature?	faq	The backend push is refused by a repository rule: "Commits m
+Why does the backend repository reject the commits cerne makes?	faq	The backend push is refused by a repository rule: "Commits m
+When does answering a clarification invalidate the approval?	faq	Does answering a clarification after approve need a new appr
+how do I see which channels delivered a note to the agent and what it triggered on	faq	Through which channel, and on what, did a note reach the age
+why does a note show a delivery count by channel and recent targets	faq	Through which channel, and on what, did a note reach the age
+how do I split docs into tutorial how-to reference explanation pages	faq	Where is cerne's documentation for people (tutorials, how-to
+when should a documentation page contain only one kind of content	faq	Where is cerne's documentation for people (tutorials, how-to
+how do I record that a note was checked and is still true	faq	How do I record that a note, a runbook or a decision is stil
+when does lint warn that a note or decision needs rechecking	faq	How do I record that a note, a runbook or a decision is stil
+what should the agent do before saving answers from the first interview with the human	faq	How do I get the agent to ask me what it must remember, at t
+why must the agent wait for the human's yes before recording notes	faq	How do I get the agent to ask me what it must remember, at t
+why would a note I wrote months ago be flagged for another look	faq	How do I record that a note, a runbook or a decision is stil
+how do I start capturing tacit project knowledge on a fresh backend	faq	How do I get the agent to ask me what it must remember, at t
+why should the agent show a table before writing anything to the backend	faq	How do I get the agent to ask me what it must remember, at t
+where do I put a new public documentation page and what type should it be	faq	Where is cerne's documentation for people (tutorials, how-to
+how do I pull the agent's local memory files into project notes	faq	How do I move or import my local agent memory (private memor
+when should I harvest what the agent learned on this machine	faq	How do I move or import my local agent memory (private memor
+when should I fuse notes instead of superseding one	faq	How do I combine several notes that say the same thing? When
+how do I find notes that no agent ever gets shown	faq	Why does `cerne lint` warn note-undelivered about a note nob
+why is a note in the Notes tab listed as never reaching the agent	faq	Why does `cerne lint` warn note-undelivered about a note nob
+how many times did a note reach the agent and when last	faq	How many times did a note reach the agent, and when was the
+why does the count of times a note was shown to the agent matter	faq	How many times did a note reach the agent, and when was the
+does a teammate's new note reach my session without pulling	faq	A colleague recorded a note on another machine: why does my
+why does my agent not see the note my colleague just pushed	faq	A colleague recorded a note on another machine: why does my
+how do I set up Factory's coding agent with cerne hooks and skill	faq	How do I make Droid (Factory) work with cerne? How do I set
+when does cerne treat Factory droid differently from Claude Code	faq	How do I make Droid (Factory) work with cerne? How do I set
+how do I make a ticket tracker status approve a card automatically	faq	Can moving the issue in Jira approve the card? Why did a car
+when should approval come from the issue tracker instead of a person	faq	Can moving the issue in Jira approve the card? Why did a car
+how do I see through which channels and targets a note reached the agent	faq	Through which channel, and on what, did a note reach the age
+~why can I not tell by which route a delivered note arrived	faq	Through which channel, and on what, did a note reach the age
+how do I mark a runbook as still valid after I checked it	faq	How do I record that a note, a runbook or a decision is stil
+why does lint warn that a decision was not checked for a long time	faq	How do I record that a note, a runbook or a decision is stil
+how should the agent save what the human tells it when a project starts	faq	How do I get the agent to ask me what it must remember, at t
+when should the agent show a table before writing the first answers	faq	How do I get the agent to ask me what it must remember, at t
+how do I move knowledge from my local agent memory into the project notes	faq	How do I move or import my local agent memory (private memor
+when should I import my private memory files into shared notes	faq	How do I move or import my local agent memory (private memor
+why does lint say a note is never shown to agents and what should I do	faq	Why does `cerne lint` warn note-undelivered about a note nob
+when should I replace several overlapping notes with a single one	faq	How do I combine several notes that say the same thing? When
+how do I ask the human what the project needs to remember at the start	faq	How do I get the agent to ask me what it must remember, at t
+why does init tell me to ask my agent a set of questions first	faq	How do I get the agent to ask me what it must remember, at t
+how do I set up hooks and the skill for Factory's Droid agent	faq	How do I make Droid (Factory) work with cerne? How do I set
+when does hook install detect the Factory agent automatically	faq	How do I make Droid (Factory) work with cerne? How do I set
+how do I see how many times a note reached the agent	faq	How many times did a note reach the agent, and when was the
+why would I check when a note was last handed to the agent	faq	How many times did a note reach the agent, and when was the
+when should I convert an idea into a note instead of promoting it to a feature	faq	How do I turn an idea into a note instead of a feature? When
+how does a note a colleague saved on another machine reach my new session	faq	A colleague recorded a note on another machine: why does my
+why does my session not see a teammate's latest note until I run pull	faq	A colleague recorded a note on another machine: why does my
+how do I make a Jira status approve the card automatically	faq	Can moving the issue in Jira approve the card? Why did a car
+when does a card get approved by the issue tracker instead of a human	faq	Can moving the issue in Jira approve the card? Why did a car
+how do I make an idea turn into a card automatically when its Jira issue reaches an approved status	faq	An issue came in as an idea and was approved in Jira later:
+why was my idea promoted to a card during a sync without me asking	faq	An issue came in as an idea and was approved in Jira later:
+how do I check whether the Cursor sandbox file opens the folders the project needs	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+why is the cursor sandbox item missing from the harness report when my user file already allows the folders	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+how do I bind my session to a work item when the hook says it was not bound	faq	How do I make sure my session is linked (bound) to the work
+why did the hook say my session was not bound even though the command printed a work id	faq	How do I make sure my session is linked (bound) to the work
+how do I see whether the Codex sandbox profile allows writing the folders the project needs	faq	How do I check that the Codex sandbox lets cerne write? How
+when should I rerun the hook install for codex because folders are missing from the sandbox	faq	How do I check that the Codex sandbox lets cerne write? How
+how do I read the spec of a card when the task pack only shows the plan	faq	How do I see the other documents of a feature from cerne con
+why does the task pack not show the other documents of the card	faq	How do I see the other documents of a feature from cerne con
+how do I get codex sandbox folders written after the project config changed	faq	How do I check that the Codex sandbox lets cerne write? How
+why does the session start refresh not widen the codex sandbox	faq	How do I check that the Codex sandbox lets cerne write? How
+how do I make the browser show the new interface after upgrading	faq	Why does cerne ui serve an old screen or a 404 after I reins
+why does my browser still show the old interface after a brew upgrade	faq	Why does cerne ui serve an old screen or a 404 after I reins
+how do I let cerne commit to a backend repository that requires verified signatures	faq	The backend push is refused by a repository rule: "Commits m
+why was my push to the backend rejected by a repository rule	faq	The backend push is refused by a repository rule: "Commits m
+how do I configure the backend to use a specific branch instead of the default	faq	The backend push is refused by branch protection: "Cannot cr
+why does the push error end with a hint about commit_as	faq	Why does the push error end with hint lines? What do the hin
+how do I record a second pull request on a feature that already has one delivered	faq	One delivery in two or more PRs: how do I record a second pu
+why did delivering again add the pull request instead of replacing the old one	faq	One delivery in two or more PRs: how do I record a second pu
+how do I answer an open question in an approved spec without losing the approval	faq	Does answering a clarification after approve need a new appr
+why did my approval become stale after I answered a clarification question	faq	Does answering a clarification after approve need a new appr
+How do I fix a mistake in the closing report of a feature that is already finished?	faq	How do I fix a mistake in the result (write-up) of a finishe
+Why is the plan of a finished feature missing from my .docs folder while the report is there?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I stop my branches from conflicting on the pinned snapshot file?	faq	Why does docs.lock show as modified on every branch or workt
+Why does next keep suggesting I pin a branch in this project?	faq	Why does docs.lock show as modified on every branch or workt
+How do I stop notes that record what we learned from being reported as stale?	faq	A note about a finished feature is flagged stale-note (outda
+Why is a lesson note flagged as untouched since the feature closed?	faq	A note about a finished feature is flagged stale-note (outda
+How do I tell the checker that a criterion in my final report is verified by hand and has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+~Why does finishing a feature refuse when a criterion has no automated test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I record a project vocabulary and ban certain words?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings of my investigation so another agent can compare later?	faq	How do I save the findings of an investigation for another a
+How do I make a notes-only project's session start stop showing the feature workflow rules?	faq	Why do the session rules not mention features, specs or appr
+Why does my session start not mention approvals or specs in this project?	faq	Why do the session rules not mention features, specs or appr
+How do I get the lock file pin set up automatically when initializing in a git repo?	faq	Why does docs.lock show as modified on every branch or workt
+Why did a fresh init write a branch name into the config?	faq	Why does docs.lock show as modified on every branch or workt
+How do I get the optional planning skills to show up in another clone right after git pull?	faq	A teammate turned skills.superpowers on or off. When does my
+Why do the optional skills in a second clone not match the config until an agent session starts?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the extra ideation and planning skills from the settings screen?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When should I enable the optional ideation and planning skills, and why are they off by default?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I install the optional skills for ideation and implementation planning that write through cerne?	faq	How do I install the Superpowers skills adapted for cerne? W
+Why aren't the ideation and planning skills installed by default?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring legacy specs and plans written by another planning tool into the board as features?	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why did importing create one feature out of a spec file and a plan file?	faq	My project has Superpowers docs: how do I bring docs/superpo
+how do I check that file paths mentioned in my AGENTS.md or CLAUDE.md still exist	faq	cerne lint flags instruction-broken-path or instruction-file
+why does lint warn that an instructions file was left behind	faq	cerne lint flags instruction-broken-path or instruction-file
+how do I stop an agent plan from landing in docs/superpowers instead of the project docs	faq	An agent with the Superpowers plugin writes its spec or plan
+I want the agent to write a spec under docs/superpowers, why was the write denied	faq	An agent with the Superpowers plugin writes its spec or plan
+how do I make the batch embedding fill faster using measured speed	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why are embedding batches sized to about 20 seconds	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I precompute all missing embeddings in one go on a slow machine	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why does the semantic search time out after 20 seconds and how do I avoid it	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why does the epic complete refuse with criterion-without-test when children are done	faq	How does an epic criterion count as tested? Why does `cerne
+how can an agent without a shell see which tags and components are in use before writing a note	faq	Through MCP, how do I see the tags (components and facets) t
+why did my MCP note write return a warning about missing facet	faq	Through MCP, how do I see the tags (components and facets) t
+how do I proceed over MCP when a near-duplicate component is refused	faq	My MCP write was refused as a near duplicate or a close comp
+why does the MCP refusal not tell me to use --force	faq	My MCP write was refused as a near duplicate or a close comp
+how do I save a web page or GitHub README as a reference body	faq	How do I save the content of a web page as a reference? How
+when should I download the page content for an external source	faq	How do I save the content of a web page as a reference? How
+how do I get the whole passage that answers a question from a long document	faq	How do I get the passage that answers my question from a lon
+why does ask return longer excerpts and fall back to keyword only with a stderr line	faq	How do I get the passage that answers my question from a lon
+how can an agent over MCP create a note, a runbook or an external source	faq	Can my MCP client create, record or save a note, a reference
+how do I make the MCP server read-only	faq	How do I make cerne mcp read-only? When should I start the M
+how do I start a project that only holds knowledge notes and not features	faq	How do I start a knowledge-only project, with only notes and
+why does next not show feature steps in a notes-only project	faq	How do I start a knowledge-only project, with only notes and
+how do I see through which channel and target a note reached the agent	faq	Through which channel, and on what, did a note reach the age
+why does a note detail show delivery counts split by channel	faq	Through which channel, and on what, did a note reach the age
+how do I mark a runbook as re-checked so it is not considered stale	faq	How do I record that a note, a runbook or a decision is stil
+when does lint warn that stored knowledge needs to be verified again	faq	How do I record that a note, a runbook or a decision is stil
+how do I make a new project capture what the human knows it must remember	faq	How do I get the agent to ask me what it must remember, at t
+why should the agent show a table and wait for a yes before recording answers	faq	How do I get the agent to ask me what it must remember, at t
+how do I move what my agent saved in its local memory folder into shared project notes	faq	How do I move or import my local agent memory (private memor
+when should I bring local agent memory items into the project knowledge	faq	How do I move or import my local agent memory (private memor
+why does lint warn that an active note was never delivered in 30 days	faq	Why does `cerne lint` warn note-undelivered about a note nob
+how do I combine several duplicate notes into a single one	faq	How do I combine several notes that say the same thing? When
+how does a fresh project get its first knowledge captured from the human	faq	How do I get the agent to ask me what it must remember, at t
+why do the init next steps ask the agent to question the human	faq	How do I get the agent to ask me what it must remember, at t
+how do I set up cerne hooks and skill for Factory Droid	faq	How do I make Droid (Factory) work with cerne? How do I set
+which agent providers can hook install target	faq	How do I connect codex, cursor, gemini, GitHub Copilot or Fa
+how do I see how many times a note was shown to the agent	faq	How many times did a note reach the agent, and when was the
+why does a note have zero deliveries	faq	How many times did a note reach the agent, and when was the
+when should an idea become a note instead of being promoted	faq	How do I turn an idea into a note instead of a feature? When
+how do I get notes a teammate wrote on another machine at session start	faq	A colleague recorded a note on another machine: why does my
+why is a colleague's new note not visible until I pull	faq	A colleague recorded a note on another machine: why does my
+how do I make an issue moving to a status in Jira approve the card	faq	Can moving the issue in Jira approve the card? Why did a car
+when should approval come from the tracker instead of a human clicking approve	faq	Can moving the issue in Jira approve the card? Why did a car
+~how do I make an approved idea become a card automatically when its Jira issue reaches an approved status	faq	An issue came in as an idea and was approved in Jira later:
+why did an idea turn into a card during sync and how do I undo a promotion that keeps coming back	faq	An issue came in as an idea and was approved in Jira later:
+how do I check whether the Codex sandbox profile lets cerne write to the backend folders	faq	How do I check that the Codex sandbox lets cerne write? How
+why does the harness report the codex sandbox as missing or diverging	faq	How do I check that the Codex sandbox lets cerne write? How
+how do I see the other documents of a card besides the current stage doc when I load task context	faq	How do I see the other documents of a feature from cerne con
+when does the task context output list further documents and what command opens them	faq	How do I see the other documents of a feature from cerne con
+how do I add the missing Codex sandbox folders after the config changed	faq	How do I check that the Codex sandbox lets cerne write? How
+why did a session start refresh not widen the codex sandbox permissions	faq	How do I check that the Codex sandbox lets cerne write? How
+how do I make cerne use a branch other than the default one for the docs backend	faq	The backend push is refused by branch protection: "Cannot cr
+why does push to the docs backend fail with a protected branch rule and what config do I change	faq	The backend push is refused by branch protection: "Cannot cr
+my backend push error ends with extra hint lines, what should I do	faq	Why does the push error end with hint lines? What do the hin
+when does the push error add suggestions about repository rules	faq	Why does the push error end with hint lines? What do the hin
+~how do I record that one feature shipped through several pull requests	faq	One delivery in two or more PRs: how do I record a second pu
+why does only the last pull request show up after I record a second delivery and how do I overwrite the list	faq	One delivery in two or more PRs: how do I record a second pu
+how do I make cerne commit to my backend repository when it requires signed commits	faq	The backend push is refused by a repository rule: "Commits m
+why does my backend push get rejected because the committer email is not verified	faq	The backend push is refused by a repository rule: "Commits m
+how do I answer a clarification question on an approved spec without losing the approval	faq	Does answering a clarification after approve need a new appr
+when does answering an open question on an approved feature invalidate the approval	faq	Does answering a clarification after approve need a new appr
+Why can't I edit the spec of a finished feature, but I can edit its result?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I make feature branches stop touching the lock pin file?	faq	Why does docs.lock show as modified on every branch or workt
+When should I set up a trunk branch for the docs pin, and why does the next-steps list keep suggesting it?	faq	Why does docs.lock show as modified on every branch or workt
+How do I record what a finished feature taught us without the note being flagged as stale?	faq	A note about a finished feature is flagged stale-note (outda
+Why does lint call my note stale after the feature was completed?	faq	A note about a finished feature is flagged stale-note (outda
+How do I mark an acceptance criterion in the result as verified by hand without a test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+Why does completing a feature refuse because a criterion has no test, and when is a manual mark allowed?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I define domain vocabulary and ban certain words in the project?	faq	How do I keep the project's vocabulary consistent, forbid a
+Why does lint warn about a word I used in docs, and when should I declare a term?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings and gaps of an investigation I did as a record?	faq	How do I save the findings of an investigation for another a
+When should I record an investigation instead of a note, and why does a reminder ask me?	faq	How do I save the findings of an investigation for another a
+How do session start rules differ for a project that only holds notes and sources, no features?	faq	Why do the session rules not mention features, specs or appr
+Why does my session start not show the feature workflow in this project?	faq	Why do the session rules not mention features, specs or appr
+How do I configure the docs lock to commit only on the default branch when setting up a project?	faq	Why does docs.lock show as modified on every branch or workt
+Why did the setup write a branch name into the config file?	faq	Why does docs.lock show as modified on every branch or workt
+How do I get the optional planning skills to appear after git pull in another clone?	faq	A teammate turned skills.superpowers on or off. When does my
+Why do the optional skills appear or disappear when I pull or checkout?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the optional brainstorming skills from settings?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When should I enable that skills option and what does turning it off delete?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I install the brainstorming and plan-writing skills adapted from an external skill pack?	faq	How do I install the Superpowers skills adapted for cerne? W
+Why does a project keep those two skills only after choosing them?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring existing superpowers specs and plans into the project as features?	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why did the import turn a spec and plan with the same topic into one feature with a state?	faq	My project has Superpowers docs: how do I bring docs/superpo
+how do I check that the file with my agent instructions only cites paths that still exist?	faq	cerne lint flags instruction-broken-path or instruction-file
+why does lint warn that an agent instruction file was left behind?	faq	cerne lint flags instruction-broken-path or instruction-file
+how do I make the agent put its design spec and plan into cerne instead of docs/superpowers?	faq	An agent with the Superpowers plugin writes its spec or plan
+why was my write of a new file under docs/superpowers/specs denied?	faq	An agent with the Superpowers plugin writes its spec or plan
+how do I fill the vector cache faster without one-window requests?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why is precomputing embeddings slow, and how does it size its batches?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I compute every missing embedding in one command?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+why does my semantic question time out after 20 seconds on a slow machine?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I complete an epic whose criteria are covered by its child features?	faq	How does an epic criterion count as tested? Why does `cerne
+why does completing an epic refuse with criterion-without-test?	faq	How does an epic criterion count as tested? Why does `cerne
+how can an agent without a shell see the allowed tag vocabulary before writing a note?	faq	Through MCP, how do I see the tags (components and facets) t
+why did a note saved over MCP warn that it has no facet or component?	faq	Through MCP, how do I see the tags (components and facets) t
+how do I resolve a duplicate reference refusal as an MCP client?	faq	My MCP write was refused as a near duplicate or a close comp
+why does the refusal sent to an MCP client not suggest --force?	faq	My MCP write was refused as a near duplicate or a close comp
+how do I save the text of a web page or a GitHub README into a source?	faq	How do I save the content of a web page as a reference? How
+when should I download the page behind a source URL instead of only linking it?	faq	How do I save the content of a web page as a reference? How
+how do I get the passage that answers my question from long sources, across Portuguese and English?	faq	How do I get the passage that answers my question from a lon
+why does ask return whole passages instead of a short snippet?	faq	How do I get the passage that answers my question from a lon
+how do I record a note from an agent that has no shell?	faq	Can my MCP client create, record or save a note, a reference
+when are the write tools missing from the MCP server?	faq	How do I make cerne mcp read-only? When should I start the M
+~how do I start a project meant for notes and sources rather than features?	faq	How do I start a knowledge-only project, with only notes and
+why does next not show the feature steps in my project?	faq	How do I start a knowledge-only project, with only notes and
+how do I see through which channels a note reached the agent and which targets	faq	Through which channel, and on what, did a note reach the age
+why does a note show where it was delivered, when should I check that	faq	Through which channel, and on what, did a note reach the age
+how do I mark a runbook as re-checked so it is not flagged as possibly outdated	faq	How do I record that a note, a runbook or a decision is stil
+how should the agent ask the human what the project must remember before writing anything	faq	How do I get the agent to ask me what it must remember, at t
+why must I show what I will record and wait for a yes before saving the answers	faq	How do I get the agent to ask me what it must remember, at t
+how do I move what my agent stored in its local memory folder into shared project notes	faq	How do I move or import my local agent memory (private memor
+when should I import the agent's private memory files into the project knowledge	faq	How do I move or import my local agent memory (private memor
+how do I find active notes that no agent has been shown for a long time	faq	Why does `cerne lint` warn note-undelivered about a note nob
+why does the checker say an old note was never given to any agent	faq	Why does `cerne lint` warn note-undelivered about a note nob
+when should I collapse notes that say the same thing instead of retiring each	faq	How do I combine several notes that say the same thing? When
+what should the agent do right after setting up a new backend to learn what the project needs to remember	faq	How do I get the agent to ask me what it must remember, at t
+why does the next-steps list start with talking to the human	faq	How do I get the agent to ask me what it must remember, at t
+how do I install hooks and the skill for the Factory coding agent	faq	How do I make Droid (Factory) work with cerne? How do I set
+when do I need a provider flag for an agent other than Claude Code	faq	How do I connect codex, cursor, gemini, GitHub Copilot or Fa
+how do I see how many times a note was shown to the agent and when it last was	faq	How many times did a note reach the agent, and when was the
+why would a note show zero deliveries	faq	How many times did a note reach the agent, and when was the
+how do I turn a captured idea into a note without retyping it	faq	How do I turn an idea into a note instead of a feature? When
+when should a rough idea become a note rather than a feature	faq	How do I turn an idea into a note instead of a feature? When
+how do I get a teammate's new note into my session without running pull	faq	A colleague recorded a note on another machine: why does my
+why does the session start refresh the docs clone in the background	faq	A colleague recorded a note on another machine: why does my
+when does mirror sync approve a card on its own	faq	Can moving the issue in Jira approve the card? Why did a car
+How do I make an idea turn into a card automatically when its Jira issue reaches an approved status?	faq	An issue came in as an idea and was approved in Jira later:
+Why did my idea get promoted by itself during a tracker sync, and when does the card get approved?	faq	An issue came in as an idea and was approved in Jira later:
+How do I see if the Cursor sandbox file opens the folders the tool needs?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+Why is the cursor sandbox entry missing from the harness listing?	faq	How do I check that the Cursor sandbox lets cerne write? Wha
+How do I check whether the Codex sandbox permissions for this project are set up correctly?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why does Codex refuse to write to my backend folder and when should I fix the sandbox profile?	faq	How do I check that the Codex sandbox lets cerne write? How
+How do I see which other documents a card has when I load its task package?	faq	How do I see the other documents of a feature from cerne con
+When should I open the spec instead of relying on the task pack?	faq	How do I see the other documents of a feature from cerne con
+How do I give Codex write access to the extra folders after upgrading?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why did session start not widen my Codex permissions on its own?	faq	How do I check that the Codex sandbox lets cerne write? How
+Why do signature refusals and branch refusals need different settings?	faq	The backend push is refused by branch protection: "Cannot cr
+My backend push was refused by a branch protection rule; what do I configure?	faq	The backend push is refused by branch protection: "Cannot cr
+How do I record a second pull request for the same card?	faq	One delivery in two or more PRs: how do I record a second pu
+Why does only the latest PR show in the delivery block and when does the card get accepted?	faq	One delivery in two or more PRs: how do I record a second pu
+How do I make the backend commit with my own signed identity?	faq	The backend push is refused by a repository rule: "Commits m
+Why is my backend push rejected by the repository and when do I need to pin a branch?	faq	The backend push is refused by a repository rule: "Commits m
+Why did my approval go stale after I replied to the clarification?	faq	Does answering a clarification after approve need a new appr
+How do I fix a typo in the result write-up of a feature that is already finished?	faq	How do I fix a mistake in the result (write-up) of a finishe
+Why is the spec of a completed feature missing from .docs and when can I still edit its write-up?	faq	How do I fix a mistake in the result (write-up) of a finishe
+How do I stop feature branches from touching the lock file that pins the docs snapshot?	faq	Why does docs.lock show as modified on every branch or workt
+Why does the next command suggest naming a trunk branch for the lock file?	faq	Why does docs.lock show as modified on every branch or workt
+How do I stop a note recording what we learned from a finished feature from being flagged as stale?	faq	A note about a finished feature is flagged stale-note (outda
+Why does lint call a note stale when it was written after the work finished?	faq	A note about a finished feature is flagged stale-note (outda
+How do I tell the completion check that a criterion was verified by hand, in the result?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+Why does completing a feature refuse a criterion that has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
+How do I declare domain vocabulary and ban certain words in the project?	faq	How do I keep the project's vocabulary consistent, forbid a
+Why does lint warn about a word I used and when should I define terms for the team?	faq	How do I keep the project's vocabulary consistent, forbid a
+How do I save the findings of an investigation with its question and gaps so later agents can build on it?	faq	How do I save the findings of an investigation for another a
+When should I record my investigation instead of just replying in chat?	faq	How do I save the findings of an investigation for another a
+How do I stop a notes-only project from handing me the feature workflow at session start?	faq	Why do the session rules not mention features, specs or appr
+Why do I get rules about specs and approvals in a project that has no features?	faq	Why do the session rules not mention features, specs or appr
+Why did init write a branch setting and autocommit key into my project config?	faq	Why does docs.lock show as modified on every branch or workt
+How do I make the optional planning skills follow the config right after a git pull?	faq	A teammate turned skills.superpowers on or off. When does my
+How do I turn on the optional brainstorming and plan-writing skills from settings?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+When should I enable the optional planning skills for a project?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+Why would I keep the brainstorming skills only in some projects and not others?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+How do I bring existing spec and plan markdown from docs/superpowers into the backend?	faq	My project has Superpowers docs: how do I bring docs/superpo
+Why did import create a feature whose state comes from plan checkboxes?	faq	My project has Superpowers docs: how do I bring docs/superpo
+How do I check that my agent instruction file does not mention paths that no longer exist?	faq	cerne lint flags instruction-broken-path or instruction-file
+Why does the linter warn that the project's agent instruction file was left behind?	faq	cerne lint flags instruction-broken-path or instruction-file
+How do I record a design spec and implementation plan instead of writing markdown files under docs?	faq	An agent with the Superpowers plugin writes its spec or plan
+Why was my attempt to create a new plan markdown file in a docs folder denied?	faq	An agent with the Superpowers plugin writes its spec or plan
+How do I precompute all semantic search vectors at once on a slow machine?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does the precompute of search embeddings size its batches by measured speed?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+Why does a semantic question time out after 20 seconds	faq	`cerne ask` is slow or times out on my machine: how do I spe
+How do I finish a parent group of features when its criteria are covered by the child features?	faq	How does an epic criterion count as tested? Why does `cerne
+Why does completing the parent feature say its criterion has no test mark?	faq	How does an epic criterion count as tested? Why does `cerne
+How can an agent with no shell see which tag names are allowed before saving a note?	faq	Through MCP, how do I see the tags (components and facets) t
+Why did my note save through the tool server warn that it has no facet or component?	faq	Through MCP, how do I see the tags (components and facets) t
+My tool-server client was refused creating a near-duplicate component; what can I do?	faq	My MCP write was refused as a near duplicate or a close comp
+Why does the refusal for a client without shell never suggest forcing it?	faq	My MCP write was refused as a near duplicate or a close comp
+How do I save a web page or repository readme as the body of an external source?	faq	How do I save the content of a web page as a reference? How
+When should I download the page content into a reference instead of just linking the URL?	faq	How do I save the content of a web page as a reference? How
+How do I get the passage that answers my question from a long source instead of a short snippet?	faq	How do I get the passage that answers my question from a lon
+Why does asking a question in Portuguese about an English source still find the right passage?	faq	How do I get the passage that answers my question from a lon
+How can an agent without a shell create a note or runbook?	faq	Can my MCP client create, record or save a note, a reference
+When would I run the tool server in read-only mode?	faq	How do I make cerne mcp read-only? When should I start the M
+How do I start a project that only holds knowledge, with no features?	faq	How do I start a knowledge-only project, with only notes and

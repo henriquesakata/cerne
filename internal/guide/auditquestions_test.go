@@ -1,0 +1,98 @@
+package guide_test
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/cli"
+	"github.com/henriquesakata/cerne/internal/guide"
+)
+
+// auditQuestion is one line of testdata/audit_questions.tsv: a question a
+// fresh agent asked in the F-0583 audits and the rank-1 entry it should get.
+type auditQuestion struct {
+	question, source, title string
+	knownLoss               bool // "~": left rank 1 under the F-0584 ranking, listed in its result
+}
+
+func readAuditQuestions(t *testing.T) []auditQuestion {
+	t.Helper()
+	f, err := os.Open("testdata/audit_questions.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var out []auditQuestion
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		loss := strings.HasPrefix(line, "~")
+		p := strings.Split(strings.TrimPrefix(line, "~"), "\t")
+		if len(p) != 3 {
+			t.Fatalf("malformed line %q", line)
+		}
+		out = append(out, auditQuestion{p[0], p[1], p[2], loss})
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// F-0584 crit. 6: every question of the F-0583 audits keeps its accepted entry
+// at rank 1, so an FAQ edit (or a ranking change) that takes another question's
+// place fails here, naming the question, the entry it expects and the one that
+// took its place. Known losses ("~") are not charged.
+func TestAuditQuestionsKeepRankOne(t *testing.T) {
+	qs := readAuditQuestions(t)
+	if len(qs) < 800 {
+		t.Fatalf("only %d audit questions; the file lost lines", len(qs))
+	}
+	corpus := guide.Corpus(cli.Root())
+	misses := make([]string, len(qs))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < runtime.NumCPU(); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				q := qs[i]
+				if q.knownLoss {
+					continue
+				}
+				got := guide.Search(corpus, q.question, 1)
+				if len(got) == 1 && got[0].Source == q.source && strings.HasPrefix(got[0].Title, q.title) {
+					continue
+				}
+				took := "nothing"
+				if len(got) == 1 {
+					took = fmt.Sprintf("[%s] %.60s", got[0].Source, got[0].Title)
+				}
+				misses[i] = fmt.Sprintf("%q\n    want [%s] %s\n    got  %s", q.question, q.source, q.title, took)
+			}
+		}()
+	}
+	for i := range qs {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	var lost []string
+	for _, m := range misses {
+		if m != "" {
+			lost = append(lost, m)
+		}
+	}
+	if len(lost) > 0 {
+		t.Errorf("%d of %d audit questions left rank 1:\n%s", len(lost), len(qs), strings.Join(lost, "\n"))
+	}
+}

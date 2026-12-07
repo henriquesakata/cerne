@@ -125,6 +125,7 @@ func TestGuideRefusesLimitBelowOne(t *testing.T) {
 
 // TestGuideWhatCanCerneDoPointsToTheCatalog: the question an agent asks first
 // is answered by the FAQ, which names the no-question call (F-0399).
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestGuideWhatCanCerneDoPointsToTheCatalog(t *testing.T) {
 	out, err := execGuide(t, "--limit", "1", "what can cerne do")
 	if err != nil {
@@ -142,6 +143,7 @@ func TestGuideWhatCanCerneDoPointsToTheCatalog(t *testing.T) {
 // with cerne (and does) in its title ties on coverage, so bm25 length
 // normalization decides, by about 1%: when a new entry overtakes it, keep this
 // entry's text short rather than longer.
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestGuideDefinesCerneFirst(t *testing.T) {
 	const want = "What is cerne? What does cerne do? How do I start using cerne?"
 	for _, q := range []string{"what is cerne", "what does cerne do", "how do I start using cerne", "o que é o cerne"} {
