@@ -385,6 +385,7 @@ func TestReadmeInstallAndUpdate(t *testing.T) {
 			t.Errorf("the Quickstart cites `%s`, which is not a cerne command", m[1])
 			continue
 		}
+		cmd.InitDefaultVersionFlag() // cobra adds --version only on Execute
 		for _, f := range fields[n:] {
 			if name, ok := strings.CutPrefix(f, "--"); ok && cmd.Flags().Lookup(name) == nil && cmd.InheritedFlags().Lookup(name) == nil {
 				t.Errorf("the Quickstart passes --%s to `%s`, which has no such flag", name, cmd.CommandPath())
