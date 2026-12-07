@@ -71,10 +71,11 @@ Why these failures keep coming back: [The problem](docs/explanation/the-problem.
 Each step of a feature has a gate: `approve` needs a real spec, `start` a real plan, `complete` a real result. The agent does the volume: the spec, the plan, the code, the evidence. Two steps are yours by default, and cerne refuses them from an agent session: approving the spec, before any code is written, and accepting the result, after it is built.
 
 ```mermaid
-flowchart TB
+%%{init: {"flowchart": {"rankSpacing": 30, "nodeSpacing": 20}}}%%
+flowchart LR
     candidate -->|you approve| approved
-    approved -->|agent starts| in_development
-    in_development -->|agent completes| implemented
+    approved --> in_development
+    in_development --> implemented
     implemented -->|you accept| done
     linkStyle 0,3 stroke-width:3px
 ```
