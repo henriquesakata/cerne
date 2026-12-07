@@ -57,7 +57,7 @@ jobs:
           echo "QUICKSTART_TAG=$installed" >>"$GITHUB_ENV"
       - name: Run the quickstart blocks
         run: |
-          for f in docs/tutorials/quickstart.md docs/first-week.md docs/how-to/connect-agents.md docs/how-to/start-a-project.md docs/how-to/work-the-backlog.md; do
+          for f in README.md docs/tutorials/quickstart.md docs/first-week.md docs/how-to/connect-agents.md docs/how-to/start-a-project.md docs/how-to/work-the-backlog.md; do
             sh scripts/quickstart-check.sh "$f" "$RUNNER_TEMP/cerne-bin/cerne"
           done
 
