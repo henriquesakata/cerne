@@ -18,6 +18,32 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.17.5] - 2026-12-07
+
+### Fixed
+
+- The rules an agent receives at session start now route a bug the human
+  reports to `cerne bug new`, then to `cerne feature start` with no plan and
+  a regression test that fails first. Before, the only route that fit a
+  defect was the one for a non-feature task, so agents opened a work entry or
+  a feature instead of a bug card.
+  ([#339](https://github.com/henriquesakata/cerne/pull/339))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.17.5` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.17.5`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The session-start hook changed.** It renews on its own at the next agent
+  session start, unless your git tracks it or you edited it: then run
+  `cerne hook install`.
+
+**Full changelog:** [v0.17.4...v0.17.5](https://github.com/henriquesakata/cerne/compare/v0.17.4...v0.17.5)
+
 ## [0.17.4] - 2026-12-07
 
 ### Added
@@ -1990,7 +2016,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.4...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.5...HEAD
+[0.17.5]: https://github.com/henriquesakata/cerne/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/henriquesakata/cerne/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/henriquesakata/cerne/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/henriquesakata/cerne/compare/v0.17.1...v0.17.2
