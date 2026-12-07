@@ -1,10 +1,14 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
 )
@@ -57,8 +61,42 @@ func TestNextNoticesMissingSession(t *testing.T) { // F-0588 crit. 5, crit. 6
 	if err != nil || !strings.Contains(stderr, line) || strings.Contains(stdout, line) {
 		t.Fatalf("next: err %v; notice on stderr %v, on stdout %v\nstderr:\n%s", err, strings.Contains(stderr, line), strings.Contains(stdout, line), stderr)
 	}
-	t.Setenv("CERNE_SESSION", "sess-claude")
-	if stdout, stderr, _ := execCerneSplit(t, "next", "--dir", projDir); strings.Contains(stdout+stderr, "CERNE_SESSION") {
-		t.Fatalf("next with CERNE_SESSION set still notices:\n%s%s", stdout, stderr)
+	for _, quiet := range []struct{ name, key, val string }{
+		{"CERNE_SESSION set", "CERNE_SESSION", "sess-claude"},
+		{"a human", "CERNE_ACTOR", "human"},
+		{"not a Claude Code shell", "CLAUDECODE", ""},
+	} {
+		t.Run(quiet.name, func(t *testing.T) {
+			claudeShellWithoutHook(t, true)
+			t.Setenv(quiet.key, quiet.val)
+			if stdout, stderr, _ := execCerneSplit(t, "next", "--dir", projDir); strings.Contains(stdout+stderr, line) {
+				t.Fatalf("next still notices:\n%s%s", stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestSessionNoticeInstall (F-0588 crit. 4, crit. 6): a CLI command prints the
+// notice once however many writes (concurrent ones included) hand it over;
+// cerne ui installs none — its writes are a person's, in a browser.
+func TestSessionNoticeInstall(t *testing.T) { // F-0588 crit. 4, crit. 6
+	old := app.SessionNotice
+	t.Cleanup(func() { app.SessionNotice = old })
+	push := &cobra.Command{Use: "push"}
+	errOut := &bytes.Buffer{}
+	push.SetErr(errOut)
+	installSessionNotice(push)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() { defer wg.Done(); app.SessionNotice("the line") }()
+	}
+	wg.Wait()
+	if got := errOut.String(); got != "the line\n" {
+		t.Fatalf("push stderr = %q, want the line once", got)
+	}
+	installSessionNotice(&cobra.Command{Use: "ui"})
+	if app.SessionNotice != nil {
+		t.Fatal("cerne ui installed a session notice")
 	}
 }

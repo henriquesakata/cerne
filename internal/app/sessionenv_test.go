@@ -187,6 +187,8 @@ func TestMissingSessionNotice(t *testing.T) { // F-0588 crit. 4, crit. 6
 		{"no session at all: unknown", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent:me@box"},
 			[]string{"CERNE_SESSION", "unknown", "`cerne hook install` on the default branch"}},
 		{"CLAUDECODE alone makes the agent", map[string]string{"CLAUDECODE": "1"}, []string{"CERNE_SESSION"}},
+		{"an unsafe CERNE_SESSION is none", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent", "CERNE_SESSION": "a/b", "CLAUDE_CODE_SESSION_ID": "s1"},
+			[]string{"CERNE_SESSION", "CLAUDE_CODE_SESSION_ID"}},
 		{"CERNE_SESSION set", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent", "CERNE_SESSION": "s1"}, nil},
 		{"a human", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "human"}, nil},
 		{"not a Claude Code shell", map[string]string{"CERNE_ACTOR": "agent", "CURSOR_AGENT": "1"}, nil},

@@ -10,9 +10,9 @@ import "os"
 // one again). A hook that never ran cerne (one from before F-0428, without
 // cerne on its PATH) leaves only the second. "" when neither names a session.
 //
-// The Claude Code transcript readers (docauthor.go, costcmd.go) use it
-// directly, never CurrentSession: Cursor transcripts do not carry the
-// tool_use/usage schema that cost.AuthorModel expects.
+// docAuthor and the write mark (docauthor.go) use it directly, never
+// CurrentSession: Cursor transcripts do not carry the tool_use/usage schema
+// that cost.AuthorModel expects.
 func ClaudeSession() string {
 	for _, k := range []string{"CERNE_SESSION", "CLAUDE_CODE_SESSION_ID"} {
 		if s := os.Getenv(k); s != "" && safeSessionID(s) == nil {
@@ -40,18 +40,19 @@ func CurrentSession() string {
 
 // SessionNotice receives MissingSessionNotice's line when an agent's doc
 // write resolves its author (F-0588). The CLI prints it on stderr, once per
-// command; elsewhere (the UI server) it is nil and nothing is printed.
+// command; under cerne ui, and outside the CLI, it is nil and nothing is
+// printed.
 var SessionNotice func(line string)
 
 // MissingSessionNotice is the line that tells an agent in a Claude Code shell
-// (CLAUDECODE=1) with no CERNE_SESSION why, and how to fix it (F-0588): the
-// SessionStart hook that exports it did not run cerne, and a hook that
-// cannot run cerne cannot warn about itself either. It says whether the
-// session was recovered through CLAUDE_CODE_SESSION_ID or doc authors stay
-// unknown. "" when CERNE_SESSION is set, the shell is not Claude Code's or
-// the actor is not an agent.
+// (CLAUDECODE=1) with no usable CERNE_SESSION why, and how to fix it
+// (F-0588): the SessionStart hook that exports it did not run cerne, and a
+// hook that cannot run cerne cannot warn about itself either. It says whether
+// the session was recovered through CLAUDE_CODE_SESSION_ID or doc authors
+// stay unknown. "" when a safe CERNE_SESSION is set, the shell is not Claude
+// Code's or the actor is not an agent.
 func MissingSessionNotice() string {
-	if os.Getenv("CERNE_SESSION") != "" || os.Getenv("CLAUDECODE") != "1" || !isAgentActor(actorEnv()) {
+	if s := os.Getenv("CERNE_SESSION"); (s != "" && safeSessionID(s) == nil) || os.Getenv("CLAUDECODE") != "1" || !isAgentActor(actorEnv()) {
 		return ""
 	}
 	meanwhile := "doc authors are recorded as unknown until then"
