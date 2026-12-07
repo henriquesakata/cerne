@@ -176,6 +176,28 @@ func TestSearchShortSingleTermLosesToFullCoverage(t *testing.T) {
 	}
 }
 
+// Two forms of one word in the question ("tests", "testing") are one idea:
+// counted once, they do not outweigh a rarer term, and the form kept is the
+// one whose query also matches the other forms ("test" alone would match only
+// itself). Found by the Gauntlet critic of the rarity ranking.
+func TestSearchCountsAStemOnce(t *testing.T) {
+	var secs []Section
+	for i := 0; i < 8; i++ {
+		secs = append(secs, Section{Title: fmt.Sprintf("s%d", i), Source: "faq", Text: filler(fmt.Sprintf("f%d", i), 20)})
+	}
+	secs[0].Text = "testing " + secs[0].Text
+	secs = append(secs,
+		Section{Title: "suite", Source: "faq", Text: "tests testing " + filler("t", 20)},
+		Section{Title: "rare", Source: "faq", Text: "kilo " + filler("k", 20)},
+	)
+	if got := Search(secs, "tests testing kilo", 3); len(got) == 0 || got[0].Title != "rare" {
+		t.Errorf("tests testing kilo: got %q, want rare first", titles(got))
+	}
+	if got := Search(secs, "test tests", 3); len(got) == 0 || got[0].Title != "suite" {
+		t.Errorf("test tests: got %q, want suite first", titles(got))
+	}
+}
+
 // F-0584 crit. 4: past the per-term query cap, the terms dropped are the most
 // frequent in the corpus, never the last ones of the question.
 func TestSearchKeepsRarestTerms(t *testing.T) {

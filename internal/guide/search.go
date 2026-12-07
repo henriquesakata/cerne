@@ -62,7 +62,7 @@ func Search(sections []Section, query string, limit int) []Section {
 	// Each term's sections, in question order; a term matching nothing drops out.
 	var kept []index.Term
 	var ids [][]int
-	for _, t := range terms {
+	for _, t := range byStem(terms) {
 		got, err := rowids(db, `SELECT rowid FROM s WHERE s MATCH ?`, t.Match)
 		if err != nil {
 			return nil
@@ -110,6 +110,25 @@ func Search(sections []Section, query string, limit int) []Section {
 	for i, id := range order {
 		out[i] = sections[id]
 		out[i].Text = cut(out[i].Text)
+	}
+	return out
+}
+
+// byStem keeps one term per stem, in question order: "card" and "cards" are
+// one idea of the question and count once. The form kept is the one whose
+// query also matches the stem as a prefix (a word past minStemTerm letters), so
+// no section the other form matched is lost.
+func byStem(terms []index.Term) []index.Term {
+	at := map[string]int{}
+	var out []index.Term
+	for _, t := range terms {
+		i, seen := at[t.Stem]
+		if !seen {
+			at[t.Stem] = len(out)
+			out = append(out, t)
+		} else if out[i].Word == out[i].Stem && t.Word != t.Stem {
+			out[i] = t
+		}
 	}
 	return out
 }
