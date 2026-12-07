@@ -18,6 +18,151 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.17.4] - 2026-12-07
+
+### Added
+
+- `cerne note harvest` brings the agent's local Claude Code memory into the
+  project as notes, one item at a time. It lists each memory item with a
+  proposal: `propose` for project and reference items, `stays local` for user
+  and feedback ones, `machine-specific` when it cites a path of this machine,
+  and `may contain a secret` (shown masked) on a credential-like line, and it
+  names a similar active note when there is one. `--take <file>` registers one
+  item as an active note, with the `note new` flags and its duplicate guard;
+  `--leave <file>` remembers that the item stays local; `--from <folder>`
+  reads another folder. From a worktree it reads the main checkout's memory.
+  The memory folder is never changed, and no LLM is called. The Notes tab of
+  `cerne ui` has the same flow.
+  ([#324](https://github.com/henriquesakata/cerne/pull/324))
+- `cerne note merge <id> <id> [...] --file body.md --reason "…"` replaces
+  several active notes by one note you write, in one commit. The new note
+  inherits the union of their tags, links, triggers and forbidden words, and
+  the references and decisions that informed any old note now inform it. Each
+  old note becomes superseded history pointing at it. The Notes tab of
+  `cerne ui` has a merge flow.
+  ([#320](https://github.com/henriquesakata/cerne/pull/320))
+- `cerne note new --from-idea I-…` turns an active idea into a note in one
+  commit: title, body and tags carry over (what you pass replaces them), the
+  idea resolves pointing at the note, and its sources follow. The ideas panel
+  of `cerne ui` has the same action.
+  ([#316](https://github.com/henriquesakata/cerne/pull/316))
+- Note deliveries are recorded. Every note handed to an agent (edit hook,
+  shell hook, prompt reminder, `cerne context`) is appended to a log in the
+  project cache, readable only by you. `cerne note list` and `cerne note show`
+  (and their `--json`) print the count and the last delivery; `note show` and
+  the note page in `cerne ui` also list deliveries per channel and the five
+  most recent, with date, channel and target. A shell delivery records the
+  note's own trigger, never the command line.
+  ([#314](https://github.com/henriquesakata/cerne/pull/314),
+  [#329](https://github.com/henriquesakata/cerne/pull/329),
+  [#333](https://github.com/henriquesakata/cerne/pull/333))
+- `cerne lint` warns `note-undelivered` about an active note, not marked
+  durable, older than 30 days that no agent received in the last 30 days. The
+  Notes tab of `cerne ui` filters the same set. Nothing changes state.
+  ([#321](https://github.com/henriquesakata/cerne/pull/321))
+- Review stamp on notes, runbooks and decisions: `keep` records the date and
+  who reviewed (person or agent). `cerne runbook keep` is new, and
+  `cerne note keep` renews the stamp on every call. `cerne show` prints
+  `reviewed: <date> by person|agent (<actor>)` or `reviewed: never`, and
+  `--json` carries `review`. The note, runbook and decision pages of
+  `cerne ui` show the line with a review button. The new advisory lint rule
+  `review-due` warns about an active note or runbook not reviewed in 180
+  days, and about any note, runbook or decision whose content changed after
+  its last review.
+  ([#332](https://github.com/henriquesakata/cerne/pull/332))
+- Initial interview. On a backend it creates, `cerne init` prints a first
+  request for the agent, before the first feature: interview the human and
+  record what agents must know as notes, decisions and references. The agent
+  shows a table of what it will record and waits for the human's yes before
+  writing. The interview opens the first steps of `cerne next` and the
+  Dashboard, and the first note, decision or reference ticks it.
+  `cerne guide "interview"` returns the protocol.
+  ([#323](https://github.com/henriquesakata/cerne/pull/323),
+  [#325](https://github.com/henriquesakata/cerne/pull/325))
+
+### Changed
+
+- An agent's session start fetches the backend in the background, and the
+  search index now follows the clone after every refresh (a command's,
+  `cerne ui`'s or the session start's). A note a teammate registered on
+  another machine reaches the agent on its first prompt, in `cerne search`,
+  `cerne ask` and the note hooks, with no `cerne pull` and no slower start.
+  Before, the index moved only after a local write or `cerne pull`. The
+  background fetch writes to `repo.refresh.log` in the project cache.
+  ([#315](https://github.com/henriquesakata/cerne/pull/315))
+- `cerne guide` ranks by how rare each term of the question is and by section
+  length, instead of a raw term count, so a reworded question finds its entry.
+  Every command now has its how, when and why in the guide, and no entry runs
+  past the 1200-character cut.
+  ([#336](https://github.com/henriquesakata/cerne/pull/336),
+  [#337](https://github.com/henriquesakata/cerne/pull/337))
+- The README is now an entry map (Learn, Do, Look up, Understand). Its long
+  sections moved to `docs/tutorials/`, `docs/how-to/`, `docs/reference/` and
+  `docs/explanation/`, one kind of page each; every moved heading stays in the
+  README as a one-line link, so outside links keep working. Where each install
+  method puts the binary and what `cerne update` does per method are in
+  `docs/reference/install-methods.md`.
+  ([#322](https://github.com/henriquesakata/cerne/pull/322),
+  [#327](https://github.com/henriquesakata/cerne/pull/327),
+  [#330](https://github.com/henriquesakata/cerne/pull/330))
+
+### Fixed
+
+- Every build and refresh of the search index runs under the backend lock and
+  indexes up to the HEAD it reads. A refresh racing another process could
+  stamp the index at a head whose changes it never indexed, and a teammate's
+  entity stayed out of `cerne search` until the next `cerne pull`.
+  ([#317](https://github.com/henriquesakata/cerne/pull/317),
+  [#318](https://github.com/henriquesakata/cerne/pull/318))
+- Promoting an idea, and the card made from an approved tracker issue, keep
+  the whole title instead of cutting it at 80 characters.
+  ([#326](https://github.com/henriquesakata/cerne/pull/326))
+- The back link of the feature page in `cerne ui` returns to the page you came
+  from and names it (`← Kanban`, `← Dashboard`, `← F-…`), instead of choosing
+  by the card's state.
+  ([#313](https://github.com/henriquesakata/cerne/pull/313))
+- `cerne lint` and `cerne feature complete` agree on a result: a
+  `(manual verification)` mark at the end of a multi-line criterion counts,
+  and lint reports a missing `Bar:` line in the Gauntlet record of a feature
+  still in development, as complete does. An epic criterion's children count
+  when cited on any line of the criterion, in lint, `complete` and
+  `approve --check`.
+  ([#334](https://github.com/henriquesakata/cerne/pull/334),
+  [#335](https://github.com/henriquesakata/cerne/pull/335))
+- The help of `cerne reference new`, `link` and `list` lists research (`Q-`)
+  among the `--informs` targets.
+  ([#319](https://github.com/henriquesakata/cerne/pull/319))
+
+### Known limitations
+
+- `cerne note keep` also marks the note durable, so a reviewed note is out of
+  the age warning of `review-due`; only the content-changed warning applies
+  to it.
+- `note-undelivered` stays silent until this machine's delivery log covers
+  30 days, and the log starts with this release; `cerne lint` prints the days
+  left.
+- A whole build of the search index holds the backend lock while it runs
+  (seconds on a large backend), so the project's other cerne commands wait
+  during the first `cerne search` or `cerne ask` and during `cerne pull`.
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.17.4` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.17.4`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **No flood of `review-due` warnings.** A note or runbook never reviewed
+  counts its 180 days from 2026-12-05, so existing content is not flagged by
+  age right after the update.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start, unless your git tracks it or you edited it: then run
+  `cerne skill install`.
+
+**Full changelog:** [v0.17.3...v0.17.4](https://github.com/henriquesakata/cerne/compare/v0.17.3...v0.17.4)
+
 ## [0.17.3] - 2026-12-05
 
 ### Added
@@ -1845,7 +1990,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.3...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.4...HEAD
+[0.17.4]: https://github.com/henriquesakata/cerne/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/henriquesakata/cerne/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/henriquesakata/cerne/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/henriquesakata/cerne/compare/v0.17.0...v0.17.1
