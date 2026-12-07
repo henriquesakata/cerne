@@ -60,6 +60,6 @@ func MissingSessionNotice() string {
 		meanwhile = "cerne reads the session from CLAUDE_CODE_SESSION_ID meanwhile, but the hook's session start (rules, channel, out-of-date check) did not run"
 	}
 	return "cerne: no CERNE_SESSION in this Claude Code shell: the project's SessionStart hook did not run cerne " +
-		"(no hook installed, or a .claude/hooks/cerne-register-reminder.sh from before F-0428, which exits when cerne is not on the hook's PATH, as in the Claude desktop app); " +
+		"(no hook installed, or an old .claude/hooks/cerne-register-reminder.sh that exits when cerne is not on the hook's PATH, as in the Claude desktop app); " +
 		meanwhile + ". Fix: run `cerne hook install` on the default branch, commit .claude/, and start a new session."
 }

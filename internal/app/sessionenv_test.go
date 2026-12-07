@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -183,7 +184,7 @@ func TestMissingSessionNotice(t *testing.T) { // F-0588 crit. 4, crit. 6
 		want []string // substrings; nil for no line
 	}{
 		{"recovered through Claude Code's id", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent", "CLAUDE_CODE_SESSION_ID": "s1"},
-			[]string{"CERNE_SESSION", "SessionStart hook", "F-0428", "PATH", "CLAUDE_CODE_SESSION_ID", "`cerne hook install` on the default branch", "commit .claude/", "new session"}},
+			[]string{"CERNE_SESSION", "SessionStart hook", "cerne-register-reminder.sh", "PATH", "CLAUDE_CODE_SESSION_ID", "`cerne hook install` on the default branch", "commit .claude/", "new session"}},
 		{"no session at all: unknown", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent:me@box"},
 			[]string{"CERNE_SESSION", "unknown", "`cerne hook install` on the default branch"}},
 		{"CLAUDECODE alone makes the agent", map[string]string{"CLAUDECODE": "1"}, []string{"CERNE_SESSION"}},
@@ -209,6 +210,11 @@ func TestMissingSessionNotice(t *testing.T) { // F-0588 crit. 4, crit. 6
 			}
 			if strings.Contains(got, "\n") {
 				t.Errorf("notice spans lines: %q", got)
+			}
+			// The line is printed in other projects' sessions, where an id is
+			// theirs (and cerne demo reads the first one in a step's output).
+			if id := regexp.MustCompile(`\b[A-Z]+-[0-9]{4}\b`).FindString(got); id != "" {
+				t.Errorf("notice names entity id %s: %q", id, got)
 			}
 			for _, w := range tc.want {
 				if !strings.Contains(got, w) {
