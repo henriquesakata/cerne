@@ -155,15 +155,21 @@ func TestSearchLongSectionLosesToFocusedShort(t *testing.T) {
 
 // F-0584 crit. 3: a short section holding a single rare term of the question,
 // even in its title, does not beat the one holding that term and the other
-// rare terms (the bias N-0105 recorded for a plain bm25).
+// rare terms (the bias N-0105 recorded for a plain bm25). With parent and child
+// in three of the ten sections and covered in two, ordering by bm25 alone puts
+// the short section first, so this fails on a ranking that falls back to it.
 func TestSearchShortSingleTermLosesToFullCoverage(t *testing.T) {
 	var secs []Section
 	for i := 0; i < 8; i++ {
-		secs = append(secs, Section{Title: fmt.Sprintf("s%d", i), Source: "faq", Text: filler(fmt.Sprintf("f%d", i), 20)})
+		text := filler(fmt.Sprintf("f%d", i), 20)
+		if i < 2 {
+			text = "parent child " + text
+		}
+		secs = append(secs, Section{Title: fmt.Sprintf("s%d", i), Source: "faq", Text: text})
 	}
 	secs = append(secs,
 		Section{Title: "Is it covered?", Source: "faq", Text: "someone already"},
-		Section{Title: "epic criterion", Source: "faq", Text: "covered parent child " + filler("e", 30)},
+		Section{Title: "epic criterion", Source: "faq", Text: "covered parent child " + filler("e", 25)},
 	)
 	if got := Search(secs, "covered parent child", 3); len(got) == 0 || got[0].Title != "epic criterion" {
 		t.Fatalf("got %q, want epic criterion first", titles(got))
