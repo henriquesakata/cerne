@@ -18,6 +18,56 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.17.6] - 2026-12-07
+
+### Added
+
+- A Claude Code agent shell with no `CERNE_SESSION` gets one line on stderr
+  from `cerne next` and from each document write, once per command. It says
+  the project's SessionStart hook did not run cerne (no hook installed, or an
+  old committed `.claude/hooks/cerne-register-reminder.sh` that exits when the
+  Claude desktop app runs it with a minimal PATH), whether the session was
+  recovered or document authors stay `unknown`, and the fix. `cerne ui`
+  prints nothing. `cerne guide "Written by unknown"` explains it.
+  ([#344](https://github.com/henriquesakata/cerne/pull/344))
+
+### Changed
+
+- The README shows the product again before the documentation map: the
+  problem with and without cerne, the feature lifecycle with its two human
+  gates, a short first-feature conversation, and a Quickstart with the
+  Homebrew, install script and PowerShell commands and how to update
+  (`cerne update`; outside a project it updates the binary alone).
+  ([#341](https://github.com/henriquesakata/cerne/pull/341),
+  [#342](https://github.com/henriquesakata/cerne/pull/342),
+  [#343](https://github.com/henriquesakata/cerne/pull/343))
+
+### Fixed
+
+- A spec, plan or result an agent writes in a Claude Code shell whose
+  SessionStart hook never exported `CERNE_SESSION` records its model again,
+  instead of `source: unknown`. cerne falls back to `CLAUDE_CODE_SESSION_ID`,
+  which Claude Code exports in its own shell, subagents included; work
+  entries, `cerne cost`, `cerne msg` and handoffs use the same session.
+  `CERNE_SESSION` still wins when it is set.
+  ([#344](https://github.com/henriquesakata/cerne/pull/344))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.17.6` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.17.6`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **If an agent now prints `cerne: no CERNE_SESSION in this Claude Code
+  shell`**, the project's session-start hook is missing or out of date: run
+  `cerne hook install` on the default branch, commit `.claude/`, and start a
+  new session. Documents already recorded as `unknown` stay so.
+
+**Full changelog:** [v0.17.5...v0.17.6](https://github.com/henriquesakata/cerne/compare/v0.17.5...v0.17.6)
+
 ## [0.17.5] - 2026-12-07
 
 ### Fixed
@@ -2016,7 +2066,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.5...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.6...HEAD
+[0.17.6]: https://github.com/henriquesakata/cerne/compare/v0.17.5...v0.17.6
 [0.17.5]: https://github.com/henriquesakata/cerne/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/henriquesakata/cerne/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/henriquesakata/cerne/compare/v0.17.2...v0.17.3
