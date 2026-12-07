@@ -25,15 +25,15 @@
 </p>
 
 <p align="center">
-  <a href="#where-to-start">Where to start</a> ·
   <a href="#the-problem">Problem</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#see-it-running">See it running</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#where-to-start">Where to start</a> ·
   <a href="docs/reference/capabilities.md">Capabilities</a> ·
   <a href="docs/how-to/connect-agents.md">Agents</a> ·
   <a href="docs/reference/where-your-data-goes.md">Your data</a> ·
   <a href="docs/explanation/what-cerne-does-not-do.md">What it does not do</a> ·
-  <a href="#see-it-running">See it running</a> ·
   <a href="docs/reference/status-and-limitations.md">Status</a> ·
   <a href="INSTALL.md">Install guide</a>
 </p>
@@ -44,7 +44,7 @@
 
 ![cerne's own dashboard: features by state, a calendar of project activity, open lint debts and the corpus reduction: the share of the documentation the agent does not have to search](docs/assets/ui-dashboard.png)
 
-*cerne's own dashboard, captured in November 2026 when the project had 403 features. cerne is developed with cerne, and the open lint debts on screen are real. Measured later, on 2026-11-16, 96.4% of the documentation stored for this project stayed out of the projection its agents read: [What reaches an agent, and how](docs/reference/layers-and-roles.md).*
+*cerne's own dashboard, captured in November 2026 when the project had 403 features. cerne is developed with cerne, and the open lint debts on screen are real. Measured later, on 2026-11-16, 96.4% of the documentation stored for this project stayed out of what its agents read by default, and stays searchable: [What reaches an agent, and how](docs/reference/layers-and-roles.md).*
 
 What sets cerne apart from a wiki, an agent memory or a documentation generator is that the work itself has a lifecycle: a feature moves from `candidate` to `done` only through gated commands, a decision is superseded instead of rewritten, and every transition is an event in git. Because state is data rather than prose, cerne can hand the agent a projection of what is true today, check the documentation for staleness without an LLM, and refuse an agent session that tries to approve its own spec.
 
@@ -68,7 +68,7 @@ Why these failures keep coming back: [The problem](docs/explanation/the-problem.
 
 ## How it works
 
-Each step of a feature has a gate: `approve` needs a real spec, `start` a real plan, `complete` a real result. The agent does the volume: the spec, the plan, the code, the evidence. Two steps are yours by default, and cerne refuses them from an agent session: approving the spec, before any code is written, and accepting the result, after it is built.
+Each step of a feature has a gate: `approve` needs a real spec, not the empty template, `start` a real plan, `complete` a real result. A feature can also leave as `rejected` or `superseded`, and its documents stay searchable. The agent does the volume: the spec, the plan, the code, the evidence. Two steps are yours by default: approving the spec, before any code is written, and accepting the result, after it is built. The hooks mark agent sessions, and cerne refuses those two steps from them. This keeps the agent from approving its own work; it is not access control.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 30, "nodeSpacing": 20}}}%%
@@ -106,7 +106,7 @@ You ask, and your agent runs cerne. A first feature, from the request to done:
 You:    Add sign in with Google.
 Agent:  cerne next                       what is in flight, and what waits on you
         cerne feature new "Sign in with Google" --file spec.md --on-behalf "Add sign in with Google."
-                                         F-0012 lands on the board, its spec waiting for you
+                                         F-0012 lands on the board, with its spec and your words as the request
 You:    (reads the spec on the board) Approve.
 Agent:  cerne feature start F-0012       with the plan
         ... builds it, opens the pull request ...
@@ -128,7 +128,7 @@ cerne init --name my-project
 cerne ui        # your dashboard, at http://localhost:7717
 ```
 
-Then open your agent in the project and ask for a feature. The card shows up on your board, with a spec waiting for your approval.
+`init` sets up Claude Code; for the other agents, see [Connect your agents](docs/how-to/connect-agents.md). Then open your agent in the project and ask for a feature. The card shows up on your board, with a spec waiting for your approval.
 
 What to commit after `init`, the other agents and the rest of a first run: [Quickstart](docs/tutorials/quickstart.md).
 
