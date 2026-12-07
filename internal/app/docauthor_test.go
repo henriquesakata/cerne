@@ -39,7 +39,7 @@ func authorEnv(t *testing.T) (claudeRoot string) {
 	claudeRoot = t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", claudeRoot)
 	t.Setenv("HOME", t.TempDir())
-	for _, k := range []string{"CERNE_ACTOR", "CERNE_SESSION", "CERNE_PROVIDER", "CERNE_MODEL", "CERNE_ORIGIN", "CURSOR_AGENT"} {
+	for _, k := range []string{"CERNE_ACTOR", "CERNE_SESSION", "CERNE_PROVIDER", "CERNE_MODEL", "CERNE_ORIGIN", "CURSOR_AGENT", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE"} {
 		t.Setenv(k, "")
 	}
 	args := os.Args

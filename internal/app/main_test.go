@@ -17,6 +17,7 @@ func TestMain(m *testing.M) {
 		os.Unsetenv(marker)
 	}
 	os.Unsetenv("CURSOR_CONVERSATION_ID") // F-0525: Cursor's conversation id must not leak into tests
+	os.Unsetenv("CLAUDE_CODE_SESSION_ID") // F-0588: nor Claude Code's own session id
 	// And the host settings (a [llm] saved from the UI reaches every LoadConfig).
 	dir, err := os.MkdirTemp("", "cerne-config-")
 	if err != nil {
