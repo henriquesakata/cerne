@@ -65,11 +65,11 @@ func LLMAuthorAnswered(c project.LLMConfig, answered string) DocAuthor {
 // docAuthor resolves who is writing from this process's environment, in the
 // order of F-0375's criteria: a chat tool call (CERNE_ORIGIN=chat) is the
 // project's [llm] with the call's CERNE_MODEL; no agent CERNE_ACTOR is a
-// human; CERNE_SESSION with a readable Claude Code transcript gives its model
-// (ambiguous: unknown); in a Cursor agent shell, the one model its hooks
-// recorded (F-0513), then the declaration, then cursor with no model;
-// elsewhere CERNE_PROVIDER/CERNE_MODEL as declared; else unknown — never
-// inferred.
+// human; the Claude Code session (ClaudeSession, F-0588) with a readable
+// transcript gives its model (ambiguous: unknown); in a Cursor agent shell,
+// the one model its hooks recorded (F-0513), then the declaration, then
+// cursor with no model; elsewhere CERNE_PROVIDER/CERNE_MODEL as declared;
+// else unknown — never inferred.
 func docAuthor(projDir string) DocAuthor {
 	unknown := DocAuthor{Source: "unknown"}
 	if os.Getenv("CERNE_ORIGIN") == "chat" {
@@ -88,7 +88,7 @@ func docAuthor(projDir string) DocAuthor {
 	if !isAgentActor(EventActor()) {
 		return HumanAuthor()
 	}
-	if sess := os.Getenv("CERNE_SESSION"); sess != "" {
+	if sess := ClaudeSession(); sess != "" { // F-0588: CLAUDE_CODE_SESSION_ID when the hook exported nothing
 		if model, found := cost.AuthorModel(CostRoots(), sess, os.Args[min(1, len(os.Args)):]); found {
 			if model == "" {
 				return unknown
@@ -123,7 +123,7 @@ func docAuthor(projDir string) DocAuthor {
 // cursorShell reports a Cursor agent shell with no Claude Code session in it
 // (F-0513): the writer is a Cursor session its hooks recorded.
 func cursorShell() bool {
-	return os.Getenv("CURSOR_AGENT") == "1" && os.Getenv("CERNE_SESSION") == ""
+	return os.Getenv("CURSOR_AGENT") == "1" && ClaudeSession() == ""
 }
 
 // docEdited is the feature.doc_edited event of a write of doc by a: the
@@ -147,7 +147,7 @@ func (a DocAuthor) recordDocEdited(repoDir, id, doc string, state domain.Feature
 	if a.Source == "human" || os.Getenv("CERNE_ORIGIN") == "chat" {
 		return nil
 	}
-	cacheDir, sess, harness := filepath.Dir(repoDir), os.Getenv("CERNE_SESSION"), cost.CurrentHarness()
+	cacheDir, sess, harness := filepath.Dir(repoDir), ClaudeSession(), cost.CurrentHarness()
 	if cursorShell() { // F-0513: the shell names no session; its pending command, or the sole one in play, does
 		sess, harness = cursorWriterSession(cacheDir, os.Args[min(1, len(os.Args)):]), "cursor"
 	}
