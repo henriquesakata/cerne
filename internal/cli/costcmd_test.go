@@ -1039,3 +1039,17 @@ func TestCostTextShowsTime(t *testing.T) { // F-0528 crit. 10, 15
 		t.Errorf("project view: total lacks the unmeasured entities:\n%s", b.String())
 	}
 }
+
+// TestCostAttributeDefaultsToClaudeCodeSession (F-0588 crit. 3): with no
+// --session and no CERNE_SESSION, cost attribute reads the session from
+// Claude Code's CLAUDE_CODE_SESSION_ID — it looks for the agent there instead
+// of refusing for lack of a session.
+func TestCostAttributeDefaultsToClaudeCodeSession(t *testing.T) { // F-0588 crit. 3
+	projDir, _ := costProject(t, domain.StateInDevelopment)
+	t.Setenv("CERNE_SESSION", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-1")
+	_, err := execCerne(t, "cost", "attribute", "nobody", "F-0001", "--dir", projDir)
+	if !errors.Is(err, cost.ErrAgentNotFound) || !strings.Contains(err.Error(), filepath.Join("sess-1", "subagents")) {
+		t.Fatalf("err = %v, want %v looking under sess-1", err, cost.ErrAgentNotFound)
+	}
+}
