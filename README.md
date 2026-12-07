@@ -151,7 +151,7 @@ Inside your project:
 cerne update
 ```
 
-It updates the binary the way you installed it and renews the hooks and the guide of the agents connected to the project. `cerne update --check` shows first what is out of date, without changing anything. Then run `cerne update` again in each of your other projects. More: [Updating](INSTALL.md#updating).
+It updates the binary the way you installed it and renews the hooks and the guide of the agents connected to the project. Outside a project, it updates the binary alone. `cerne update --check` shows first what is out of date, without changing anything. Then run `cerne update` again in each of your other projects. More: [Updating](INSTALL.md#updating).
 
 ### First run
 

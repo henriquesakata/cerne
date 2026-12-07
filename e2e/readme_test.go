@@ -395,4 +395,16 @@ func TestReadmeInstallAndUpdate(t *testing.T) {
 	if strings.Contains(install, "<!-- quickstart -->") {
 		t.Error("an install block is marked <!-- quickstart -->; only the init and ui block runs in the quickstart check")
 	}
+	// F-0587 crit. 1, F-0587 crit. 2: the README says what cerne update does
+	// outside a project, and stays tied to the command's own --help.
+	update, _, err := cli.Root().Find([]string{"update"})
+	if err != nil {
+		t.Fatalf("cerne update: %v", err)
+	}
+	if help := strings.Join(strings.Fields(update.Long), " "); !strings.Contains(help, "Outside a project it updates the binary alone") {
+		t.Error("cerne update --help no longer says it updates the binary alone outside a project; review the README's Update")
+	}
+	if !strings.Contains(readmeSection(t, body, "### Update"), "Outside a project, it updates the binary alone.") {
+		t.Error("the README's Update does not say that, outside a project, cerne update updates the binary alone")
+	}
 }
