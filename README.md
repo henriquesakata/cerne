@@ -120,7 +120,27 @@ Videos, screenshots and a demo project you can open: [See it running](docs/how-t
 
 ## Quickstart
 
-Install cerne with [Installing cerne](INSTALL.md): Homebrew, an install script, or PowerShell on Windows. Then, inside your project's git repository:
+Install cerne. On macOS or Linux, with Homebrew:
+
+```bash
+brew install henriquesakata/tap/cerne
+```
+
+Or with the install script:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/henriquesakata/cerne/main/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/henriquesakata/cerne/main/install.ps1 | iex
+```
+
+Already installed? Run `cerne update` inside your project: it updates the binary the way you installed it and renews the hooks and the guide of the agents connected to the project ([Updating](INSTALL.md#updating)). Scoop, installing by hand or with Go, and verifying a release: [Installing cerne](INSTALL.md).
+
+Then, inside your project's git repository:
 
 <!-- quickstart -->
 ```bash
