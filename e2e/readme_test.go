@@ -342,3 +342,57 @@ func TestReadmeNoShowroomExcess(t *testing.T) {
 		t.Error("README shows a star history chart")
 	}
 }
+
+var codeCall = regexp.MustCompile("`(cerne [^`]+)`")
+
+// F-0586 crit. 1, F-0586 crit. 2, F-0586 crit. 4, F-0586 crit. 5, F-0586 crit. 6:
+// the Quickstart shows how to install, for each system, and how to update,
+// before init; the install blocks are not run by the quickstart check.
+func TestReadmeInstallAndUpdate(t *testing.T) {
+	body := readmeSection(t, readDoc(t, "..", "README.md"), "## Quickstart")
+	initAt := strings.Index(body, "<!-- quickstart -->\n```bash\ncerne init")
+	if initAt < 0 {
+		t.Fatal("the Quickstart has no <!-- quickstart --> block starting with cerne init")
+	}
+	install := body[:initAt]
+	for _, b := range []struct{ system, block string }{
+		{"macOS or Linux", "```bash\nbrew install henriquesakata/tap/cerne\n```"},
+		{"install script", "```bash\ncurl -fsSL https://raw.githubusercontent.com/henriquesakata/cerne/main/install.sh | sh\n```"},
+		{"Windows", "```powershell\nirm https://raw.githubusercontent.com/henriquesakata/cerne/main/install.ps1 | iex\n```"},
+	} {
+		i := strings.Index(install, b.block)
+		if i < 0 {
+			t.Errorf("the Quickstart does not show, before cerne init, the block:\n%s", b.block)
+			continue
+		}
+		if !strings.Contains(install[:i], b.system) {
+			t.Errorf("no line before the block %q says it is for %s", strings.Split(b.block, "\n")[1], b.system)
+		}
+	}
+	for _, want := range []string{"`cerne update`", "](INSTALL.md#updating)", "Scoop", "](INSTALL.md)"} {
+		if !strings.Contains(install, want) {
+			t.Errorf("the Quickstart lacks %q before cerne init", want)
+		}
+	}
+	for _, m := range codeCall.FindAllStringSubmatch(install, -1) {
+		fields := strings.Fields(m[1])[1:]
+		n := 0
+		for n < len(fields) && cmdWord.MatchString(fields[n]) {
+			n++
+		}
+		cmd, _, err := cli.Root().Find(fields[:n])
+		if err != nil || cmd.CommandPath() != strings.Join(append([]string{"cerne"}, fields[:n]...), " ") {
+			t.Errorf("the Quickstart cites `%s`, which is not a cerne command", m[1])
+			continue
+		}
+		cmd.InitDefaultVersionFlag() // cobra adds --version only on Execute
+		for _, f := range fields[n:] {
+			if name, ok := strings.CutPrefix(f, "--"); ok && cmd.Flags().Lookup(name) == nil && cmd.InheritedFlags().Lookup(name) == nil {
+				t.Errorf("the Quickstart passes --%s to `%s`, which has no such flag", name, cmd.CommandPath())
+			}
+		}
+	}
+	if strings.Contains(install, "<!-- quickstart -->") {
+		t.Error("an install block is marked <!-- quickstart -->; only the init and ui block runs in the quickstart check")
+	}
+}

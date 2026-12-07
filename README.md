@@ -25,6 +25,7 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
   <a href="#the-problem">Problem</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#see-it-running">See it running</a> ·
@@ -120,7 +121,41 @@ Videos, screenshots and a demo project you can open: [See it running](docs/how-t
 
 ## Quickstart
 
-Install cerne with [Installing cerne](INSTALL.md): Homebrew, an install script, or PowerShell on Windows. Then, inside your project's git repository:
+### Install
+
+You need git. On macOS or Linux, with Homebrew:
+
+```bash
+brew install henriquesakata/tap/cerne
+```
+
+On macOS or Linux without Homebrew, the install script:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/henriquesakata/cerne/main/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/henriquesakata/cerne/main/install.ps1 | iex
+```
+
+Check that `cerne --version` answers. If the script printed a line to add to your shell profile, add it and open a new terminal. Scoop, installing by hand or with Go: [Installing cerne](INSTALL.md). To check a release's checksum and provenance before you run anything: [Verifying a release](INSTALL.md#verifying-a-release). Everything else cerne uses on your machine: [What you need](docs/reference/what-you-need.md).
+
+### Update
+
+Inside your project:
+
+```bash
+cerne update
+```
+
+It updates the binary the way you installed it and renews the hooks and the guide of the agents connected to the project. `cerne update --check` shows first what is out of date, without changing anything. Then run `cerne update` again in each of your other projects. More: [Updating](INSTALL.md#updating).
+
+### First run
+
+Then, inside your project's git repository:
 
 <!-- quickstart -->
 ```bash
