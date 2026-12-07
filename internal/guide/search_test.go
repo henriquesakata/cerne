@@ -15,6 +15,7 @@ func titles(secs []Section) string {
 	return strings.Join(t, "|")
 }
 
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestSearchFoldsAccentAndCase(t *testing.T) {
 	secs := []Section{{Title: "Configuração", Source: "faq", Text: "muda o valor"}, {Title: "Outra", Source: "faq", Text: "nada"}}
 	if got := titles(Search(secs, "CONFIGURACAO", 3)); got != "Configuração" {
@@ -22,6 +23,7 @@ func TestSearchFoldsAccentAndCase(t *testing.T) {
 	}
 }
 
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestSearchCoverageBeatsBM25(t *testing.T) {
 	secs := []Section{
 		{Title: "many", Source: "faq", Text: strings.Repeat("settings ", 30)},
@@ -32,6 +34,7 @@ func TestSearchCoverageBeatsBM25(t *testing.T) {
 	}
 }
 
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestSearchTitleTermsCount(t *testing.T) {
 	secs := []Section{
 		{Title: "body", Source: "faq", Text: "handoff agent"},
@@ -42,6 +45,7 @@ func TestSearchTitleTermsCount(t *testing.T) {
 	}
 }
 
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestSearchLimitCutAndEmpty(t *testing.T) {
 	long := strings.Repeat("é", 2000) + " widget"
 	secs := []Section{{Title: "a", Source: "faq", Text: "widget " + long}, {Title: "b", Source: "faq", Text: "widget"}, {Title: "c", Source: "faq", Text: "widget"}}
@@ -62,6 +66,7 @@ func TestSearchLimitCutAndEmpty(t *testing.T) {
 	}
 }
 
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestSearchShortQueryFallsBack(t *testing.T) {
 	secs := []Section{{Title: "UI", Source: "faq", Text: "api of the ui"}}
 	if got := titles(Search(secs, "ui", 3)); got != "UI" {
@@ -69,6 +74,7 @@ func TestSearchShortQueryFallsBack(t *testing.T) {
 	}
 }
 
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestSearchStopwordOnlyQueryMatchesNothing(t *testing.T) {
 	secs := []Section{{Title: "The And", Source: "faq", Text: "the and a b"}}
 	for _, q := range []string{"the", "AND", `a "b`, "to the"} {
@@ -81,6 +87,7 @@ func TestSearchStopwordOnlyQueryMatchesNothing(t *testing.T) {
 	}
 }
 
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestSearchTieBreaksFAQThenSkillThenHelp(t *testing.T) {
 	secs := []Section{
 		{Title: "cerne settings", Source: "help: cerne settings", Text: strings.Repeat("settings ", 20)},
@@ -96,6 +103,7 @@ func TestSearchTieBreaksFAQThenSkillThenHelp(t *testing.T) {
 // TestNamedCommandHelpTakesTheLastSlotOnlyBeyondOne: asking for a command by
 // name brings its help into the limit (F-0399), but with --limit 1 the single
 // best hit is never replaced.
+// F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 func TestNamedCommandHelpTakesTheLastSlotOnlyBeyondOne(t *testing.T) {
 	secs := []Section{
 		{Title: "Show everything", Source: "faq", Text: strings.Repeat("show ", 30)},
