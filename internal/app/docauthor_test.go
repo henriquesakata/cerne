@@ -625,3 +625,25 @@ func TestDocWriteMarksClaudeCodeSessionID(t *testing.T) { // F-0588 crit. 3
 		t.Fatalf("marks = %+v, want s-claude wrote the plan of F-0001", marks)
 	}
 }
+
+// TestDocAuthorSessionNotice (F-0588 crit. 4): resolving an agent's doc
+// author in a Claude Code shell without CERNE_SESSION hands the notice line
+// to SessionNotice; a human's write does not.
+func TestDocAuthorSessionNotice(t *testing.T) { // F-0588 crit. 4
+	authorEnv(t)
+	var got []string
+	old := SessionNotice
+	SessionNotice = func(line string) { got = append(got, line) }
+	t.Cleanup(func() { SessionNotice = old })
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CERNE_ACTOR", "human")
+	docAuthor(t.TempDir())
+	if len(got) != 0 {
+		t.Fatalf("a human's write noticed %q", got)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	docAuthor(t.TempDir())
+	if len(got) != 1 || got[0] != MissingSessionNotice() {
+		t.Fatalf("notices = %q, want the one MissingSessionNotice line", got)
+	}
+}

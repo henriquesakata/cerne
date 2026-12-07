@@ -88,6 +88,9 @@ func docAuthor(projDir string) DocAuthor {
 	if !isAgentActor(EventActor()) {
 		return HumanAuthor()
 	}
+	if n := MissingSessionNotice(); n != "" && SessionNotice != nil { // F-0588
+		SessionNotice(n)
+	}
 	if sess := ClaudeSession(); sess != "" { // F-0588: CLAUDE_CODE_SESSION_ID when the hook exported nothing
 		if model, found := cost.AuthorModel(CostRoots(), sess, os.Args[min(1, len(os.Args)):]); found {
 			if model == "" {

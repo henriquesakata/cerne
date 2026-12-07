@@ -36,6 +36,13 @@ func Root() *cobra.Command {
 			app.IndexNotice = func(err error) { // F-0394
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: search index not refreshed: %v; run cerne pull\n", err)
 			}
+			sessionNoticed := false
+			app.SessionNotice = func(line string) { // F-0588: once per command, however many docs it writes
+				if !sessionNoticed {
+					sessionNoticed = true
+					fmt.Fprintln(cmd.ErrOrStderr(), line)
+				}
+			}
 			if verbose {
 				// Text to stderr: op timings become visible without ever
 				// polluting the command's stdout (F-0149).

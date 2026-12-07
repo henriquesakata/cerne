@@ -37,3 +37,28 @@ func CurrentSession() string {
 	}
 	return ""
 }
+
+// SessionNotice receives MissingSessionNotice's line when an agent's doc
+// write resolves its author (F-0588). The CLI prints it on stderr, once per
+// command; elsewhere (the UI server) it is nil and nothing is printed.
+var SessionNotice func(line string)
+
+// MissingSessionNotice is the line that tells an agent in a Claude Code shell
+// (CLAUDECODE=1) with no CERNE_SESSION why, and how to fix it (F-0588): the
+// SessionStart hook that exports it did not run cerne, and a hook that
+// cannot run cerne cannot warn about itself either. It says whether the
+// session was recovered through CLAUDE_CODE_SESSION_ID or doc authors stay
+// unknown. "" when CERNE_SESSION is set, the shell is not Claude Code's or
+// the actor is not an agent.
+func MissingSessionNotice() string {
+	if os.Getenv("CERNE_SESSION") != "" || os.Getenv("CLAUDECODE") != "1" || !isAgentActor(actorEnv()) {
+		return ""
+	}
+	meanwhile := "doc authors are recorded as unknown until then"
+	if ClaudeSession() != "" {
+		meanwhile = "cerne reads the session from CLAUDE_CODE_SESSION_ID meanwhile, but the hook's session start (rules, channel, out-of-date check) did not run"
+	}
+	return "cerne: no CERNE_SESSION in this Claude Code shell: the project's SessionStart hook did not run cerne " +
+		"(no hook installed, or a .claude/hooks/cerne-register-reminder.sh from before F-0428, which exits when cerne is not on the hook's PATH, as in the Claude desktop app); " +
+		meanwhile + ". Fix: run `cerne hook install` on the default branch, commit .claude/, and start a new session."
+}

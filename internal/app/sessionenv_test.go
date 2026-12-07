@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -165,6 +166,52 @@ func TestClaudeSession(t *testing.T) { // F-0588 crit. 2, crit. 3
 			}
 			if got := CurrentSession(); got != tc.wantSessions {
 				t.Errorf("CurrentSession() = %q, want %q", got, tc.wantSessions)
+			}
+		})
+	}
+}
+
+// TestMissingSessionNotice (F-0588 crit. 4, 6): a Claude Code agent shell
+// without CERNE_SESSION gets one line naming the cause and the fix, saying
+// whether the author was recovered through CLAUDE_CODE_SESSION_ID or stays
+// unknown; a shell with CERNE_SESSION, a human or a shell that is not Claude
+// Code's gets none.
+func TestMissingSessionNotice(t *testing.T) { // F-0588 crit. 4, crit. 6
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		want []string // substrings; nil for no line
+	}{
+		{"recovered through Claude Code's id", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent", "CLAUDE_CODE_SESSION_ID": "s1"},
+			[]string{"CERNE_SESSION", "SessionStart hook", "F-0428", "PATH", "CLAUDE_CODE_SESSION_ID", "`cerne hook install` on the default branch", "commit .claude/", "new session"}},
+		{"no session at all: unknown", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent:me@box"},
+			[]string{"CERNE_SESSION", "unknown", "`cerne hook install` on the default branch"}},
+		{"CLAUDECODE alone makes the agent", map[string]string{"CLAUDECODE": "1"}, []string{"CERNE_SESSION"}},
+		{"CERNE_SESSION set", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent", "CERNE_SESSION": "s1"}, nil},
+		{"a human", map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "human"}, nil},
+		{"not a Claude Code shell", map[string]string{"CERNE_ACTOR": "agent", "CURSOR_AGENT": "1"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, k := range []string{"CERNE_SESSION", "CERNE_ACTOR", "CLAUDECODE", "CURSOR_AGENT", "CLAUDE_CODE_SESSION_ID"} {
+				t.Setenv(k, "")
+			}
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			got := MissingSessionNotice()
+			if tc.want == nil {
+				if got != "" {
+					t.Fatalf("MissingSessionNotice() = %q, want none", got)
+				}
+				return
+			}
+			if strings.Contains(got, "\n") {
+				t.Errorf("notice spans lines: %q", got)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("MissingSessionNotice() = %q, missing %q", got, w)
+				}
 			}
 		})
 	}
