@@ -1,6 +1,7 @@
 package guide
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -107,5 +108,78 @@ func TestNamedCommandHelpTakesTheLastSlotOnlyBeyondOne(t *testing.T) {
 	}
 	if got := titles(Search(secs, "show", 2)); !strings.Contains(got, "cerne show") {
 		t.Errorf("limit 2 lost the named command: %q", got)
+	}
+}
+
+// filler returns n distinct words that match no query term of these tests.
+func filler(tag string, n int) string {
+	w := make([]string, n)
+	for i := range w {
+		w[i] = fmt.Sprintf("%s%c%c", tag, 'a'+rune(i/26%26), 'a'+rune(i%26))
+	}
+	return strings.Join(w, " ")
+}
+
+// F-0584 crit. 1: a term few sections have outweighs terms most sections have,
+// even when the section with the common terms covers more of the question.
+func TestSearchRarityBeatsCommonCoverage(t *testing.T) {
+	var secs []Section
+	for i := 0; i < 8; i++ {
+		secs = append(secs, Section{Title: fmt.Sprintf("common %d", i), Source: "faq", Text: "alpha beta " + filler("c", 4)})
+	}
+	secs = append(secs,
+		Section{Title: "rare", Source: "faq", Text: "zeta " + filler("r", 5)},
+		Section{Title: "other", Source: "faq", Text: filler("o", 6)},
+	)
+	if got := Search(secs, "alpha beta zeta", 3); len(got) == 0 || got[0].Title != "rare" {
+		t.Fatalf("got %q, want rare first", titles(got))
+	}
+}
+
+// F-0584 crit. 2: a section many times longer than the average does not win
+// over a short one with the same rare terms just because its length also
+// covers common terms (the "Feature loop" case of the F-0534 question).
+func TestSearchLongSectionLosesToFocusedShort(t *testing.T) {
+	var secs []Section
+	for i := 0; i < 8; i++ {
+		secs = append(secs, Section{Title: fmt.Sprintf("s%d", i), Source: "faq", Text: "its features " + filler(fmt.Sprintf("f%d", i), 10)})
+	}
+	secs = append(secs,
+		Section{Title: "focused", Source: "faq", Text: "parent child " + filler("p", 18)},
+		Section{Title: "long", Source: "reference: lifecycle.md", Text: "parent child its features " + filler("l", 600)},
+	)
+	if got := Search(secs, "parent child its features", 3); len(got) == 0 || got[0].Title != "focused" {
+		t.Fatalf("got %q, want focused first", titles(got))
+	}
+}
+
+// F-0584 crit. 3: a short section holding a single rare term of the question,
+// even in its title, does not beat the one holding that term and the other
+// rare terms (the bias N-0105 recorded for a plain bm25).
+func TestSearchShortSingleTermLosesToFullCoverage(t *testing.T) {
+	var secs []Section
+	for i := 0; i < 8; i++ {
+		secs = append(secs, Section{Title: fmt.Sprintf("s%d", i), Source: "faq", Text: filler(fmt.Sprintf("f%d", i), 20)})
+	}
+	secs = append(secs,
+		Section{Title: "Is it covered?", Source: "faq", Text: "someone already"},
+		Section{Title: "epic criterion", Source: "faq", Text: "covered parent child " + filler("e", 30)},
+	)
+	if got := Search(secs, "covered parent child", 3); len(got) == 0 || got[0].Title != "epic criterion" {
+		t.Fatalf("got %q, want epic criterion first", titles(got))
+	}
+}
+
+// F-0584 crit. 4: past the per-term query cap, the terms dropped are the most
+// frequent in the corpus, never the last ones of the question.
+func TestSearchKeepsRarestTerms(t *testing.T) {
+	common := "alpha bravo charlie delta echo foxtrot golf hotel india"
+	var secs []Section
+	for i := 0; i < 9; i++ {
+		secs = append(secs, Section{Title: fmt.Sprintf("s%d", i), Source: "faq", Text: common + " " + filler(fmt.Sprintf("f%d", i), 3)})
+	}
+	secs = append(secs, Section{Title: "kilo", Source: "faq", Text: "kilo " + filler("k", 11)})
+	if got := Search(secs, common+" kilo", 3); len(got) == 0 || got[0].Title != "kilo" {
+		t.Fatalf("got %q, want kilo first", titles(got))
 	}
 }
