@@ -72,10 +72,10 @@ Each step of a feature has a gate: `approve` needs a real spec, `start` a real p
 
 ```mermaid
 flowchart LR
-    candidate -->|you approve the spec| approved
-    approved -->|agent plans and starts| in_development
-    in_development -->|agent builds and completes| implemented
-    implemented -->|you accept the result| done
+    candidate -->|you approve| approved
+    approved -->|agent starts| in_development
+    in_development -->|agent completes| implemented
+    implemented -->|you accept| done
     linkStyle 0,3 stroke-width:3px
 ```
 
