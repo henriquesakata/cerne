@@ -26,14 +26,14 @@
 
 <p align="center">
   <a href="#where-to-start">Where to start</a> ·
-  <a href="docs/explanation/the-problem.md">Problem</a> ·
-  <a href="docs/explanation/how-it-works.md">How it works</a> ·
-  <a href="docs/tutorials/quickstart.md">Quickstart</a> ·
+  <a href="#the-problem">Problem</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#quickstart">Quickstart</a> ·
   <a href="docs/reference/capabilities.md">Capabilities</a> ·
   <a href="docs/how-to/connect-agents.md">Agents</a> ·
   <a href="docs/reference/where-your-data-goes.md">Your data</a> ·
   <a href="docs/explanation/what-cerne-does-not-do.md">What it does not do</a> ·
-  <a href="docs/how-to/see-it-running.md">See it running</a> ·
+  <a href="#see-it-running">See it running</a> ·
   <a href="docs/reference/status-and-limitations.md">Status</a> ·
   <a href="INSTALL.md">Install guide</a>
 </p>
@@ -44,7 +44,92 @@
 
 ![cerne's own dashboard: features by state, a calendar of project activity, open lint debts and the corpus reduction: the share of the documentation the agent does not have to search](docs/assets/ui-dashboard.png)
 
-*cerne's own dashboard, captured in November 2026 when the project had 403 features. cerne is developed with cerne, and the open lint debts on screen are real. The figures [in What reaches an agent, and how](docs/reference/layers-and-roles.md) were measured later, on 2026-11-16.*
+*cerne's own dashboard, captured in November 2026 when the project had 403 features. cerne is developed with cerne, and the open lint debts on screen are real. Measured later, on 2026-11-16, 96.4% of the documentation stored for this project stayed out of the projection its agents read: [What reaches an agent, and how](docs/reference/layers-and-roles.md).*
+
+What sets cerne apart from a wiki, an agent memory or a documentation generator is that the work itself has a lifecycle: a feature moves from `candidate` to `done` only through gated commands, a decision is superseded instead of rewritten, and every transition is an event in git. Because state is data rather than prose, cerne can hand the agent a projection of what is true today, check the documentation for staleness without an LLM, and refuse an agent session that tries to approve its own spec.
+
+## The problem
+
+**Without cerne**
+
+- Documentation only grows, and nothing separates the spec that holds today from one rejected months ago.
+- An agent gives every document it finds the same weight, and confidently builds on a decision that was replaced.
+- Feature state lives in a "Status: WIP" line that goes stale.
+- What an agent learned stays in its transcript, and the next session repeats the mistake.
+
+**With cerne**
+
+- Features, decisions and notes are data with a lifecycle, versioned in a git repository you choose.
+- Agents read only what holds today. Rejected and superseded work stays one search away.
+- The board shows what is in progress and which agent is on it, from the data instead of a status line.
+- An agent records what it learned as a note, and the next session reads it, on any machine.
+
+Why these failures keep coming back: [The problem](docs/explanation/the-problem.md).
+
+## How it works
+
+Each step of a feature has a gate: `approve` needs a real spec, `start` a real plan, `complete` a real result. The agent does the volume: the spec, the plan, the code, the evidence. Two steps are yours by default, and cerne refuses them from an agent session: approving the spec, before any code is written, and accepting the result, after it is built.
+
+```mermaid
+flowchart LR
+    candidate -->|you approve the spec| approved
+    approved -->|agent plans and starts| in_development
+    in_development -->|agent builds and completes| implemented
+    implemented -->|you accept the result| done
+    linkStyle 0,3 stroke-width:3px
+```
+
+<p>
+  <img alt="The kanban board: every feature in its state, epics and tags" src="docs/assets/ui-kanban.png" width="49%">
+  <img alt="A feature page: the spec the agent wrote, its state, and the Accept button reserved for a human" src="docs/assets/ui-feature.png" width="49%">
+</p>
+
+The layers, the gates and how agents plug in: [How it works](docs/explanation/how-it-works.md).
+
+### Compared with other approaches
+
+| | Knows the state of work | Versioned with the code | Agent reads only what is current |
+|---|:---:|:---:|:---:|
+| Issue tracker (Jira, Linear) | yes | no | no |
+| Docs-as-code (markdown, ADR folders) | no | yes | no |
+| RAG over your docs | no | no | no: retrieval ranks by similarity, not by whether a text still holds |
+| **cerne** | **yes** | **yes** (`docs.lock` pins a snapshot per commit) | **yes** |
+
+How cerne relates to Karpathy's LLM Wiki, and why the documentation lives in a repository of its own: [How it works](docs/explanation/how-it-works.md#compared-with-other-approaches).
+
+## See it running
+
+You ask, and your agent runs cerne. A first feature, from the request to done:
+
+```text
+You:    Add sign in with Google.
+Agent:  cerne next                       what is in flight, and what waits on you
+        cerne feature new "Sign in with Google" --file spec.md --on-behalf "Add sign in with Google."
+                                         F-0012 lands on the board, its spec waiting for you
+You:    (reads the spec on the board) Approve.
+Agent:  cerne feature start F-0012       with the plan
+        ... builds it, opens the pull request ...
+        cerne feature complete F-0012    with the result and the evidence for each criterion
+You:    (reads the result) Accept.       F-0012 is done
+A week later, another agent:
+Agent:  cerne context F-0012             the feature, with the decisions and notes behind it
+```
+
+Videos, screenshots and a demo project you can open: [See it running](docs/how-to/see-it-running.md).
+
+## Quickstart
+
+Install cerne with [Installing cerne](INSTALL.md): Homebrew, an install script, or PowerShell on Windows. Then, inside your project's git repository:
+
+<!-- quickstart -->
+```bash
+cerne init --name my-project
+cerne ui        # your dashboard, at http://localhost:7717
+```
+
+Then open your agent in the project and ask for a feature. The card shows up on your board, with a spec waiting for your approval.
+
+What to commit after `init`, the other agents and the rest of a first run: [Quickstart](docs/tutorials/quickstart.md).
 
 ## Where to start
 
@@ -72,14 +157,6 @@ Questions and ideas go to [Discussions](https://github.com/henriquesakata/cerne/
 <details>
 <summary>Moved sections</summary>
 
-## The problem
-
-What goes wrong when agents work on a codebase for months, and how cerne answers it: [The problem](docs/explanation/the-problem.md).
-
-## How it works
-
-How cerne works, in layers: [How it works](docs/explanation/how-it-works.md).
-
 ### History, state and context are kept apart
 
 See [History, state and context are kept apart](docs/explanation/how-it-works.md#history-state-and-context-are-kept-apart).
@@ -96,21 +173,9 @@ See [Decisions, conventions and project knowledge](docs/explanation/how-it-works
 
 See [How agents plug in](docs/explanation/how-it-works.md#how-agents-plug-in).
 
-### Compared with other approaches
-
-See [Compared with other approaches](docs/explanation/how-it-works.md#compared-with-other-approaches).
-
 ### Why a separate repository
 
 See [Why a separate repository](docs/explanation/how-it-works.md#why-a-separate-repository).
-
-## See it running
-
-A video, screenshots and the demo project: [See it running](docs/how-to/see-it-running.md).
-
-## Quickstart
-
-Install, `init`, `ui` and your first request: [Quickstart](docs/tutorials/quickstart.md).
 
 ### Already have a project?
 

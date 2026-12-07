@@ -311,7 +311,7 @@ func TestBarraOnlyBesideBar(t *testing.T) {
 
 // F-0582 crit. 6: the install commands live in INSTALL.md only, and the
 // Quickstart sends the reader there instead of repeating them or the manual
-// flow of start-a-project.
+// flow of start-a-project. F-0585 crit. 7: the README's Quickstart too.
 func TestInstallCommandsOnlyInInstallMD(t *testing.T) {
 	root := ".."
 	cmds := []string{
@@ -319,7 +319,7 @@ func TestInstallCommandsOnlyInInstallMD(t *testing.T) {
 		"raw.githubusercontent.com/henriquesakata/cerne/main/install.sh",
 		"raw.githubusercontent.com/henriquesakata/cerne/main/install.ps1",
 	}
-	for _, p := range contentPages(t, root) {
+	for _, p := range append(contentPages(t, root), "README.md") {
 		if p == "INSTALL.md" {
 			continue
 		}
