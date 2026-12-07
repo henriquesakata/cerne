@@ -39,7 +39,7 @@ func authorEnv(t *testing.T) (claudeRoot string) {
 	claudeRoot = t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", claudeRoot)
 	t.Setenv("HOME", t.TempDir())
-	for _, k := range []string{"CERNE_ACTOR", "CERNE_SESSION", "CERNE_PROVIDER", "CERNE_MODEL", "CERNE_ORIGIN", "CURSOR_AGENT"} {
+	for _, k := range []string{"CERNE_ACTOR", "CERNE_SESSION", "CERNE_PROVIDER", "CERNE_MODEL", "CERNE_ORIGIN", "CURSOR_AGENT", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE"} {
 		t.Setenv(k, "")
 	}
 	args := os.Args
@@ -568,5 +568,82 @@ func TestDocAuthorCursorDirectIDFallbacksPreserved(t *testing.T) { // F-0525 cri
 	wantSole := DocAuthor{Provider: "cursor", Model: "gemini-4-carbon", Source: "hook"}
 	if got != wantSole {
 		t.Fatalf("docAuthor sole-session fallback = %+v, want %+v", got, wantSole)
+	}
+}
+
+// TestDocAuthorClaudeCodeSessionID (F-0588 crit. 1, 2, 7): a Claude Code
+// shell whose hook did not export CERNE_SESSION is read through
+// CLAUDE_CODE_SESSION_ID, as CERNE_SESSION would be; CERNE_SESSION keeps the
+// lead; with no session named at all the author stays unknown.
+func TestDocAuthorClaudeCodeSessionID(t *testing.T) { // F-0588 crit. 1, crit. 2, crit. 7
+	cases := []struct {
+		name string
+		env  map[string]string
+		want DocAuthor
+	}{
+		{"only CLAUDE_CODE_SESSION_ID", map[string]string{"CLAUDE_CODE_SESSION_ID": "s2"},
+			DocAuthor{Provider: "anthropic", Model: "claude-sonnet-5", Source: "transcript"}},
+		{"CERNE_SESSION wins", map[string]string{"CERNE_SESSION": "s1", "CLAUDE_CODE_SESSION_ID": "s2"},
+			DocAuthor{Provider: "anthropic", Model: "claude-opus-5-5", Source: "transcript"}},
+		{"no session named: unknown", map[string]string{"CLAUDECODE": "1"}, DocAuthor{Source: "unknown"}},
+		{"an unsafe id is no session", map[string]string{"CLAUDE_CODE_SESSION_ID": "../s2"}, DocAuthor{Source: "unknown"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := authorEnv(t)
+			t.Setenv("CERNE_ACTOR", "agent")
+			writeClaudeTranscript(t, root, "s1", "claude-opus-5-5")
+			writeClaudeTranscript(t, root, "s2", "claude-sonnet-5")
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			if got := docAuthor(t.TempDir()); got != tc.want {
+				t.Fatalf("docAuthor = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDocWriteMarksClaudeCodeSessionID (F-0588 crit. 3): the session's mark
+// as the doc's writer falls back to CLAUDE_CODE_SESSION_ID too.
+func TestDocWriteMarksClaudeCodeSessionID(t *testing.T) { // F-0588 crit. 3
+	authorEnv(t)
+	cacheDir := t.TempDir()
+	repoDir := filepath.Join(cacheDir, "repo")
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "x", State: domain.StateApproved, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-claude")
+	if err := RecordDocWrite(repoDir, "F-0001", "plan", DocAuthor{Provider: "anthropic", Model: "m", Source: "transcript"}); err != nil {
+		t.Fatal(err)
+	}
+	marks, err := cost.ReadMarks(cacheDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(marks) != 1 || marks[0].Session != "s-claude" || marks[0].Role != "plan" {
+		t.Fatalf("marks = %+v, want s-claude wrote the plan of F-0001", marks)
+	}
+}
+
+// TestDocAuthorSessionNotice (F-0588 crit. 4): resolving an agent's doc
+// author in a Claude Code shell without CERNE_SESSION hands the notice line
+// to SessionNotice; a human's write does not.
+func TestDocAuthorSessionNotice(t *testing.T) { // F-0588 crit. 4
+	authorEnv(t)
+	var got []string
+	old := SessionNotice
+	SessionNotice = func(line string) { got = append(got, line) }
+	t.Cleanup(func() { SessionNotice = old })
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CERNE_ACTOR", "human")
+	docAuthor(t.TempDir())
+	if len(got) != 0 {
+		t.Fatalf("a human's write noticed %q", got)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	docAuthor(t.TempDir())
+	if len(got) != 1 || got[0] != MissingSessionNotice() {
+		t.Fatalf("notices = %q, want the one MissingSessionNotice line", got)
 	}
 }

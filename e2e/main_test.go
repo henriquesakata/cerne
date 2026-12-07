@@ -36,6 +36,7 @@ func TestMain(m *testing.M) {
 	for _, marker := range []string{"CLAUDECODE", "CURSOR_AGENT", "COPILOT_CLI", "CODEX_THREAD_ID"} {
 		os.Unsetenv(marker)
 	}
+	os.Unsetenv("CLAUDE_CODE_SESSION_ID") // F-0588: nor Claude Code's own session id
 	dir, err := os.MkdirTemp("", "cerne-config-")
 	if err != nil {
 		panic(err)

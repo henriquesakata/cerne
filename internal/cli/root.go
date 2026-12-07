@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
@@ -36,6 +37,7 @@ func Root() *cobra.Command {
 			app.IndexNotice = func(err error) { // F-0394
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: search index not refreshed: %v; run cerne pull\n", err)
 			}
+			installSessionNotice(cmd)
 			if verbose {
 				// Text to stderr: op timings become visible without ever
 				// polluting the command's stdout (F-0149).
@@ -205,4 +207,19 @@ func refuseAgentLifecycle(cmd *cobra.Command) error {
 		return fmt.Errorf("%w: %s", verbs.ErrLifecycleDenied, cmd.CommandPath())
 	}
 	return nil
+}
+
+// installSessionNotice points app.SessionNotice at cmd's stderr, once per
+// command however many docs it writes, concurrent writes included (F-0588).
+// cerne ui gets none: its writes are a person's, in a browser, and the agent
+// that may have started it reads none of its stderr.
+func installSessionNotice(cmd *cobra.Command) {
+	if cmd.Name() == "ui" {
+		app.SessionNotice = nil
+		return
+	}
+	var once sync.Once
+	app.SessionNotice = func(line string) {
+		once.Do(func() { fmt.Fprintln(cmd.ErrOrStderr(), line) })
+	}
 }

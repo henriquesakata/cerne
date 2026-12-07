@@ -31,7 +31,7 @@ func newMsgCmd() *cobra.Command {
 			"expire after 24h, or when the sender's work closes.",
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
-	cmd.PersistentFlags().StringVar(&session, "session", "", "agent session id (defaults to $CERNE_SESSION, exported by the SessionStart hook, or to $CURSOR_CONVERSATION_ID in a Cursor agent shell)")
+	cmd.PersistentFlags().StringVar(&session, "session", "", "agent session id (defaults to $CERNE_SESSION, exported by the SessionStart hook, else Claude Code's own $CLAUDE_CODE_SESSION_ID, or $CURSOR_CONVERSATION_ID in a Cursor agent shell)")
 	cmd.AddCommand(newMsgSendCmd(&dir, &session), newMsgReadCmd(&dir, &session), newMsgAckCmd(&dir, &session))
 	return cmd
 }
