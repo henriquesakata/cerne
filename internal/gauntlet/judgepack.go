@@ -40,7 +40,10 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 	if es, err := os.ReadDir(out); err == nil && len(es) > 0 {
 		return fmt.Errorf("%s: %w", out, ErrPackNotEmpty)
 	}
-	other := map[string]string{"A": "B", "B": "A"}[side]
+	other := "A"
+	if side == "A" {
+		other = "B"
+	}
 	type file struct {
 		name string
 		data []byte
@@ -56,7 +59,7 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 			}
 			name := fmt.Sprintf("%s-%d%s", c.side, i+1, filepath.Ext(c.path))
 			files = append(files, file{name, b})
-			pair[map[string]int{"A": 0, "B": 1}[c.side]] = name
+			pair[int(c.side[0]-'A')] = name
 		}
 		pairs = append(pairs, pair)
 	}
