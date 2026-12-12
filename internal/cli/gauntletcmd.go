@@ -25,6 +25,7 @@ func newGauntletCmd() *cobra.Command {
 	cmd.AddCommand(newGauntletArtifactCmd())
 	cmd.AddCommand(newGauntletRecordCmd())
 	cmd.AddCommand(newGauntletCriticCmd())
+	cmd.AddCommand(newGauntletJudgePackCmd())
 	return cmd
 }
 
@@ -349,5 +350,63 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record bool, p gauntl
 		fmt.Fprintf(w, "cerne: replaced pass %d of %s (the latest pass of each number counts)\n", p.N, id)
 	}
 	fmt.Fprintf(w, "cerne: critic pass %d of %s recorded in the backend (%s); critic line rewritten in the result in .docs/ — run 'cerne push' to send it\n", p.N, id, count)
+	return nil
+}
+
+func newGauntletJudgePackCmd() *cobra.Command {
+	var dir, out string
+	var ours, bar []string
+	cmd := &cobra.Command{
+		Use:   "judge-pack <id>",
+		Short: "Build the blind judge's folder: draw which side holds the delivery and keep the draw",
+		Long: "Draws the side of the delivery (A or B) and copies the i-th --ours file to <side>-<i><ext> and the i-th --bar file " +
+			"to the other side in --out, byte for byte, with a request.md that holds the question for the judge from the spec " +
+			"(the parent's, for a task that inherits the bar), the pairs and the fixed last line, in the project's documentation language. " +
+			"The draw is recorded in the backend at once (a gauntlet.judge_pack event of the feature) and is not printed: " +
+			"'cerne gauntlet record <id> --verdict <reply>' reads it, so --ours is no longer needed. " +
+			"Refuses, writing nothing, when the counts differ, a file cannot be read, --out is not empty or the spec has no question for the judge. " +
+			"Neutralizing the content of the files (ids, paths, metadata) stays with you.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runGauntletJudgePack(cmd, dir, args[0], out, ours, bar)
+		},
+	}
+	cmd.Flags().StringArrayVar(&ours, "ours", nil, "a file of the delivery (repeatable, pairs with --bar by position)")
+	cmd.Flags().StringArrayVar(&bar, "bar", nil, "a file of the bar's reference (repeatable)")
+	cmd.Flags().StringVar(&out, "out", "", "folder for the judge (new or empty)")
+	_ = cmd.MarkFlagRequired("out")
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+	_ = cmd.Flags().MarkHidden("dir")
+	return cmd
+}
+
+func runGauntletJudgePack(cmd *cobra.Command, dir, id, out string, ours, bar []string) error {
+	if !gauntletIDRe.MatchString(id) {
+		return fmt.Errorf("%q: %w", id, errGauntletBadID)
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	question, err := app.JudgeQuestion(ctx.repoDir, id)
+	if err != nil {
+		return err
+	}
+	side, err := gauntlet.DrawSide()
+	if err != nil {
+		return err
+	}
+	_, statErr := os.Stat(out)
+	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir)); err != nil {
+		return err
+	}
+	if err := app.RecordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours)); err != nil {
+		if statErr != nil {
+			_ = os.RemoveAll(out) // the folder was ours to make: no draw, no pack
+		}
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "cerne: judge pack of %s built in %s (%s); the draw is in the backend — give the judge that folder, then run 'cerne gauntlet record %s --verdict <reply>'\n",
+		id, out, plural(len(ours), "pair"), id)
 	return nil
 }
