@@ -103,3 +103,14 @@ func TestCerneAuthoringDocumentsGauntletRecord(t *testing.T) {
 		}
 	}
 }
+
+// F-0593: the skill has the tech lead record each critic pass with the verb,
+// which sums the passes and writes the critic line.
+func TestCerneAuthoringDocumentsGauntletCritic(t *testing.T) {
+	c := fullAuthoring(t)
+	for _, sub := range []string{"cerne gauntlet critic F-NNNN --pass N --majors M", "--fixed", "--refuted", "--limit", "replaces it", "`cerne gauntlet critic F-NNNN` alone"} {
+		if !strings.Contains(c, sub) {
+			t.Errorf("skill missing %q", sub)
+		}
+	}
+}

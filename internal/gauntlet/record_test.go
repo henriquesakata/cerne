@@ -146,6 +146,20 @@ func TestAddCritic(t *testing.T) {
 	}
 }
 
+// A text that already opens with the label, in either language and any
+// case, gets the label once.
+func TestAddCriticDropsAGivenLabel(t *testing.T) { // F-0593 crit. 8
+	for _, given := range []string{"Achados do crítico: 2 — corrigidos 2", "Critic findings: 2 — corrigidos 2", "ACHADOS DO CRÍTICO:2 — corrigidos 2", "critic's findings : 2 — corrigidos 2"} {
+		out, err := AddCritic(resultBarOnly, doclang.PT, given)
+		if err != nil || !strings.Contains(out, "\nAchados do crítico: 2 — corrigidos 2\n") {
+			t.Errorf("%q: %v\n%s", given, err, out)
+		}
+	}
+	if _, err := AddCritic(resultBarOnly, doclang.PT, "Achados do crítico:  "); !errors.Is(err, ErrEmptyCritic) {
+		t.Errorf("label alone: %v", err)
+	}
+}
+
 // The recorded lines are the lint's own: GauntletRounds reads them.
 func TestRecordedLinesAreReadByTheLint(t *testing.T) {
 	r := resultBarOnly

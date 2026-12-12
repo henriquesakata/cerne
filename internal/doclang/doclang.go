@@ -279,6 +279,17 @@ const (
 	Round
 	// CriticFindings opens the critic's line.
 	CriticFindings
+	// The words of the critic line cerne assembles from the passes (F-0593):
+	// "22 graves em 14 passadas (…) — corrigidos 21 (…); refutados 1 (…);
+	// aceitos como limite 0".
+	Major
+	Majors
+	Pass
+	Passes
+	Within
+	Fixed
+	Refuted
+	AcceptedLimit
 	// Win, Loss and Tie are the outcome of a round.
 	Win
 	Loss
@@ -343,6 +354,14 @@ var terms = map[Term]map[Lang]form{
 	ExitLabel:           {PT: {`Sa(?:í|i\x{0301}|i)da`, "Saída"}, EN: {`Exit`, "Exit"}},
 	Round:               {PT: {`Rodada`, "Rodada"}, EN: {`Round`, "Round"}},
 	CriticFindings:      {PT: {`Achados? do cr(?:í|i\x{0301}|i)tico`, "Achados do crítico"}, EN: {`Critic(?:['’]s)? findings?`, "Critic findings"}},
+	Major:               {PT: {`grave`, "grave"}, EN: {`major`, "major"}},
+	Majors:              {PT: {`graves`, "graves"}, EN: {`majors`, "majors"}},
+	Pass:                {PT: {`passada`, "passada"}, EN: {`pass`, "pass"}},
+	Passes:              {PT: {`passadas`, "passadas"}, EN: {`passes`, "passes"}},
+	Within:              {PT: {`em`, "em"}, EN: {`in`, "in"}},
+	Fixed:               {PT: {`corrigidos`, "corrigidos"}, EN: {`fixed`, "fixed"}},
+	Refuted:             {PT: {`refutados`, "refutados"}, EN: {`refuted`, "refuted"}},
+	AcceptedLimit:       {PT: {`aceitos\s+como\s+limite`, "aceitos como limite"}, EN: {`accepted\s+as\s+a\s+limit`, "accepted as a limit"}},
 	Win:                 {PT: {`vit(?:ó|o\x{0301}|o)ria`, "vitória"}, EN: {`win`, "win"}},
 	Loss:                {PT: {`derrota`, "derrota"}, EN: {`loss`, "loss"}},
 	Tie:                 {PT: {`empate`, "empate"}, EN: {`tie`, "tie"}},

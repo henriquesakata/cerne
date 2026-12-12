@@ -70,8 +70,13 @@ func AddRound(result string, l doclang.Lang, verdictFile, ours, quote string) (o
 }
 
 // AddCritic appends the critic's findings line to result's Gauntlet section.
+// A text that already opens with the label, in any language or case, loses
+// it up to its colon, so the label is written once.
 func AddCritic(result string, l doclang.Lang, findings string) (string, error) {
 	findings = strings.Join(strings.Fields(findings), " ")
+	if _, rest, ok := strings.Cut(findings, ":"); ok && doclang.CriticLine(findings) {
+		findings = strings.TrimSpace(rest)
+	}
 	if findings == "" {
 		return "", ErrEmptyCritic
 	}
