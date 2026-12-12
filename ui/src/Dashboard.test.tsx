@@ -211,3 +211,31 @@ describe('Dashboard with features.enabled (F-0589)', () => {
     expect(await screen.findByText(/Modo leve: sem Gauntlet/)).toBeInTheDocument()
   })
 })
+
+// F-0589 crit. 4: with the flow off the first-steps card carries the knowledge
+// steps the server sends and no link to the hidden Kanban.
+describe('Dashboard first steps with features.enabled off (F-0589)', () => {
+  it('F-0589 crit. 4: no Kanban link, knowledge steps', async () => {
+    mockFeatures = false
+    const state = {
+      features: [],
+      knowledge: true,
+      first_steps: [
+        { key: 'interview', done: false },
+        { key: 'note', done: false },
+        { key: 'reference', done: false },
+      ],
+    }
+    vi.stubGlobal('fetch', (url: string) =>
+      String(url).endsWith('/state')
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve(state) })
+        : new Promise(() => {}),
+    )
+    render(<Dashboard />)
+    expect(await screen.findByText('Primeiros passos')).toBeInTheDocument()
+    expect(screen.getByText('Peça ao seu agente que grave como nota o que ele aprendeu.')).toBeInTheDocument()
+    expect(screen.queryByText(/Kanban/)).toBeNull()
+    expect(screen.queryByText(/primeira funcionalidade/)).toBeNull()
+  })
+})
+

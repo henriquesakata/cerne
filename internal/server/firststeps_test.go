@@ -91,3 +91,25 @@ func TestState_KnowledgeFirstSteps(t *testing.T) {
 		t.Fatalf("after a note: %+v", got)
 	}
 }
+
+// F-0589 crit. 4: with the feature flow off the Dashboard's first steps are the
+// knowledge ones, with project.knowledge off.
+func TestState_FeatureFlowOffGivesKnowledgeFirstSteps(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	if err := project.SaveConfig(projDir, project.Config{ProjectID: "p", Backend: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.SetSetting(projDir, "features.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		firstStepsBody
+		Knowledge bool `json:"knowledge"`
+	}
+	if rec := doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/state", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if !got.Knowledge || len(got.FirstSteps) != 3 || got.FirstSteps[1].Key != "note" {
+		t.Fatalf("flow off: %+v, want the knowledge steps", got)
+	}
+}

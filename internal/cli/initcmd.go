@@ -346,7 +346,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintf(out, "  %d. Ask your agent: \"%s\"\n", step, guide.InterviewAsk)
 		step++
 	}
-	if project.KnowledgeProject(targetDir) {
+	if project.KnowledgeMode(targetDir) {
 		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstNoteAsk)
 		fmt.Fprintf(out, "  %d. Register an external source: cerne reference new \"<title>\" --url <url>\n", step+1)
 		fmt.Fprintf(out, "  %d. %s\n", step+2, guide.KnowledgeAskLine)

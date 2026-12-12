@@ -171,7 +171,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "features.enabled", Group: "process", Title: "Feature flow", Type: "bool", Default: true,
 		Scopes: []string{ScopeProject}, HumanOnly: true,
-		Description: "Turns the feature flow on or off for this project. Off hides Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage from the UI, drops the gates strip and the feature cards from the Dashboard, applies the knowledge-project session rules and makes cerne feature new, epic new, task new and bug new refuse. Nothing is deleted: existing features stay open, searchable and shown, and turning the key on again brings every screen and command back. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+		Description: "Turns the feature flow on or off for this project. Off hides Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage from the UI, drops the gates strip and the feature cards from the Dashboard, applies the knowledge-project session rules and makes cerne feature new, epic new, task new, bug new, idea promote and pending promote refuse. Nothing is deleted: existing features stay open, searchable and shown, and turning the key on again brings every screen and command back. An agent cannot change this key through cerne settings: it is the project owner's decision.",
 	},
 	{
 		// F-0515. A new accept gate is one more value here and in AcceptGate.
@@ -1069,6 +1069,13 @@ func FeaturesEnabled(projDir string) bool {
 		}
 	}
 	return true
+}
+
+// KnowledgeMode is whether the project works as a knowledge base: it marked
+// project.knowledge, or turned the feature flow off (F-0589). First steps and
+// session rules follow it.
+func KnowledgeMode(projDir string) bool {
+	return KnowledgeProject(projDir) || !FeaturesEnabled(projDir)
 }
 
 // KnowledgeProject is project.knowledge for the project at (or above) projDir

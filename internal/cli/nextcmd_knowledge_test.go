@@ -106,3 +106,24 @@ func TestNextCodeProjectIgnoresNotes(t *testing.T) {
 		t.Fatalf("code project must show the feature steps:\n%s", out)
 	}
 }
+
+// F-0589 crit. 7: with the feature flow off, next shows the knowledge steps
+// even though project.knowledge is off.
+func TestNextFeatureFlowOffShowsKnowledgeSteps(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	if err := project.SetSetting(projDir, "features.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("next: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "[ ] Register an external source: cerne reference new") {
+		t.Errorf("flow off: missing the knowledge steps:\n%s", out)
+	}
+	for _, bad := range featureStepWords {
+		if strings.Contains(out, bad) {
+			t.Errorf("flow off: feature text %q:\n%s", bad, out)
+		}
+	}
+}
