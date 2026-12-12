@@ -94,10 +94,14 @@ func TestStubReadsAsStub(t *testing.T) {
 // wanted here (history), unlike the spec's generic Nível.
 func TestStubCarimboAgente(t *testing.T) {
 	s := restmpl.Stub("Conciliação bancária")
-	for _, want := range []string{"**Agente:**", "·", "esforço", "humano", "desconhecido"} {
+	// F-0601 crit. 5: the effort is measured by the stamp, so the guide no longer asks for it.
+	for _, want := range []string{"**Agente:**", "humano", "## Custo", "cerne cost --stamp"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Stub must carry the agent stamp guidance %q:\n%s", want, s)
 		}
+	}
+	if strings.Contains(s, "esforço <") || strings.Contains(s, "esforço high") || strings.Contains(s, "esforço desconhecido") {
+		t.Errorf("Stub must not ask the agent for the effort:\n%s", s)
 	}
 }
 

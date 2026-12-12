@@ -188,6 +188,7 @@ type msg struct {
 	role      string   // set by attribution (roleOf)
 	class     string   // judge, critic or "": what the subagent's transcript says it was (classifyRole, F-0396)
 	cited     []string // the feature ids the subagent's first prompt cites (F-0411)
+	committed bool     // the subagent ran `git commit` in a Bash call: a builder (F-0601)
 	c         Counters
 }
 
@@ -300,14 +301,14 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 		}
 		if subagent {
 			class := scan.classifyRole(kind)
-			cited := scan.citedIDs()
+			cited, committed := scan.citedIDs(), scan.committed
 			for i := first; i < len(msgs); i++ {
 				if msgs[i].file == f.rel {
-					msgs[i].class, msgs[i].cited = class, cited
+					msgs[i].class, msgs[i].cited, msgs[i].committed = class, cited, committed
 				}
 			}
 			for i := firstTick; i < len(ticks); i++ {
-				ticks[i].m.class, ticks[i].m.cited = class, cited
+				ticks[i].m.class, ticks[i].m.cited, ticks[i].m.committed = class, cited, committed
 			}
 		}
 		for i := firstTick; i < len(ticks); i++ {

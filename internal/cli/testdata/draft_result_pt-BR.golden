@@ -37,7 +37,7 @@ Authoring rules:
 - Mark any uncertainty with the ambiguity marker instead of guessing.
 - Size by the work: a small delivery has short sections; "N/A" where it does not apply (never in the "Gauntlet" section). Do not inflate.
 - In the "Gauntlet" section, transcribe only the real record of the loop found in the current content or in the plan: the `Barra:` line, one line `Rodada N — <verdict>: "<quote of the judge>"` per round and the `Achados do crítico:` line. cerne feature complete checks this record: never invent a round, a verdict, a judge quote or a waiver. Without the record, write in the section only the ambiguity marker followed by a question naming what is missing (the bar, the rounds with the judge's quoted verdict, the disposition of the findings) and a closing bracket.
-- In the METADATA, emit the Agent line with the CONCRETE id of the model and the effort YOU are running with — the level on your harness's scale (e.g. low/medium/high) — or the human form; if you do not know one of the two, write the unknown value only in it (e.g. the id "claude-opus-5-5" with the effort unknown), never a guess nor a generic category.
+- In the METADATA, emit the Agent line with the CONCRETE id of the model you are running ("claude-opus-5-5") or the human form, never a guess nor a generic category. Do not write the effort: it comes measured in the ## Custo block, by cerne cost --stamp.
 
 Use the spec, the plan and the title above as context. Do not include frontmatter (cerne stamps the cerne_id). Return ONLY the document's markdown on standard output. Do not write files, do not use tools, and do not report what you did or what you are going to do.
 
@@ -47,7 +47,7 @@ this project's documentation is in Brazilian Portuguese (pt-BR). Write the WHOLE
 - ambiguity marker: [ESCLARECER: pergunta específica]
 - clarification options: when a question has possible answers, write each one after the question, one per pipe, and end the one you would pick with (recomendada) (at most one; the reason goes in the question): [ESCLARECER: <pergunta específica> | <opção A> (recomendada) | <opção B>]; a question with no possible answers stays without a pipe. The person answers with one click and can always write another answer.
 - behaviour criteria (EARS): QUANDO <condição> O SISTEMA DEVE <comportamento>;
-- metadata labels: **Tipo:** (Novo recurso | Corretivo | Refactor), **Origem:**, **Nível:** (leve | padrão | avançado), **Spec:**, **Branch:**, **Saída (Gauntlet):**, **Data:**, **Agente:**, **Dono:**; an unknown value is "desconhecido"; the agent line reads "<model id> · esforço <level>" or "humano";
+- metadata labels: **Tipo:** (Novo recurso | Corretivo | Refactor), **Origem:**, **Nível:** (leve | padrão | avançado), **Spec:**, **Branch:**, **Saída (Gauntlet):**, **Data:**, **Agente:**, **Dono:**; an unknown value is "desconhecido"; the agent line reads "<model id>" or "humano", never an effort: the ## Custo block, written by cerne cost --stamp, measures it;
 - Gauntlet: "Barra:", "Método:", "Saída:"; the exemptions "Barra: não aplicável (<justification>)" and "Barra: dispensada por decisão humana (<quote>)"; a round line of the form: Rodada N — vitória|derrota|empate: "<quote of the judge>"; "Achados do crítico:";
 - evidence: cite "critério N" for every numbered criterion; mark each ATENDIDO or PENDENTE.
 Keep an execution map's "Etapa N: ID (title)" lines exactly in that format: it is parsed, not prose.

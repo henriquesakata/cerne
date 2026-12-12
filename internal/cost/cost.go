@@ -730,7 +730,8 @@ func (a attributor) entity(binds []Bind, spawn map[string]time.Time, m msg) (id,
 }
 
 // roleOf is m's role under its governing bind b (F-0384): the bind's role;
-// else, on a subagent, its agentType (dev → builder), then what its transcript
+// else, on a subagent, its agentType (dev → builder) or a `git commit` in its
+// Bash calls (F-0601, whatever else it read), then what its transcript
 // says it was (classifyRole, F-0396: judge or critic), then code-reviewer →
 // critic, any other or none → other; else main.
 func roleOf(b Bind, m msg) string {
@@ -739,7 +740,7 @@ func roleOf(b Bind, m msg) string {
 		return b.Role
 	case m.agent == "":
 		return "main"
-	case m.kind == "dev":
+	case m.kind == "dev" || m.committed:
 		return "builder"
 	case m.class != "":
 		return m.class

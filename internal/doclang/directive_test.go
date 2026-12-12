@@ -24,8 +24,9 @@ func TestDirective_QuotesTheFormsOfItsLanguage(t *testing.T) {
 				t.Errorf("Directive(%s) does not quote %q", l, w)
 			}
 		}
-		if w := map[Lang]string{PT: "esforço", EN: "effort"}[l]; !strings.Contains(d, "· "+w+" <level>") {
-			t.Errorf("Directive(%s) does not quote the agent line with %q", l, w)
+		// F-0601 crit. 5: the agent line is the model id alone; the stamp measures the effort.
+		if strings.Contains(d, "<level>") || !strings.Contains(d, "cerne cost --stamp") {
+			t.Errorf("Directive(%s) must not ask for an effort and must name the stamp", l)
 		}
 		if !strings.Contains(d, AmbiguityMarker(l)) {
 			t.Errorf("Directive(%s) does not quote the ambiguity marker", l)

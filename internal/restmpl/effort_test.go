@@ -6,7 +6,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 )
 
-// F-0391 crit. 7: the effort filter uses only what the agent declared on the
+// F-0391 crit. 7, F-0601 crit. 6: the effort filter uses only what the agent declared on the
 // result's Agente line — the shapes below are copied from real results.
 func TestDeclaredEffort(t *testing.T) {
 	cases := []struct{ name, result, want string }{
