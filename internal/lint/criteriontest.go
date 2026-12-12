@@ -575,13 +575,13 @@ func EpicMarkIssues(repoDir, epic string, all []store.Feature, idx TestIndex) []
 		if m.ID != epic {
 			continue
 		}
+		taken := marked(idx, m, isKid, true)
+		if len(taken) == 0 {
+			taken = marked(idx, m, isKid, false)
+		}
 		for _, k := range m.Nums {
 			if len(cited[k]) == 0 {
 				continue
-			}
-			taken := marked(idx, m, isKid, true)
-			if len(taken) == 0 {
-				taken = marked(idx, m, isKid, false)
 			}
 			if len(taken) == 0 || slices.ContainsFunc(taken, func(id string) bool { return slices.Contains(cited[k], id) }) {
 				continue
@@ -620,8 +620,8 @@ func epicMarkFindings(repoDir, epic string, all []store.Feature, idx TestIndex, 
 			}
 		}
 		out = append(out, Finding{Rule: RuleEpicMarkOtherChild, Entity: epic, File: i.Mark.File, Line: i.Mark.Line,
-			Detail: fmt.Sprintf(`%s:%d marks "%s crit. %d", but %s %d of %s cites %s and the marks beside it are of %s — %s`,
-				i.Mark.File, i.Mark.Line, epic, i.Criterion, cite, i.Criterion, epic, strings.Join(i.Cited, ", "), strings.Join(i.Marked, ", "), strings.Join(beside, "; "))})
+			Detail: fmt.Sprintf(`marks "%s crit. %d", but %s %d of %s cites %s and the marks beside it are of %s — %s`,
+				epic, i.Criterion, cite, i.Criterion, epic, strings.Join(i.Cited, ", "), strings.Join(i.Marked, ", "), strings.Join(beside, "; "))})
 	}
 	return out
 }

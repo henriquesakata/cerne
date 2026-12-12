@@ -50,6 +50,9 @@ func TestEpicMarkOtherChild_MarkOnAnotherChildsLine(t *testing.T) {
 		if f.File != "a_test.go" || f.Line == 0 || f.Entity != "E-9100" {
 			t.Errorf("finding without file/line/entity: %+v", f)
 		}
+		if !strings.HasPrefix(f.Detail, `marks "E-9100 crit. 2", but `) {
+			t.Errorf("detail repeats the location or drifts: %s", f.Detail)
+		}
 		if !strings.Contains(f.Detail, " 3 cites F-9101") || !strings.Contains(f.Detail, "F-9102") {
 			t.Errorf("detail does not point to criterion 3: %s", f.Detail)
 		}
