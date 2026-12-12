@@ -164,6 +164,43 @@ func (g gitea) PullRequest(ctx context.Context, n int) (PullRequest, error) {
 	return p.pullRequest(), nil
 }
 
-func (g gitea) PRState(context.Context, int) (PRState, error) {
-	return PRState{}, errors.New("not implemented")
+// PRState reads the PR; an open one also costs the combined status of its
+// head commit and the compare of the head against the base (F-0599 crit. 4).
+func (g gitea) PRState(ctx context.Context, n int) (PRState, error) {
+	var p hubPull
+	if err := g.get(ctx, &p, fmt.Sprintf("/pulls/%d", n)); err != nil {
+		return PRState{}, err
+	}
+	if p.State != "open" {
+		return PRState{}, nil
+	}
+	s := PRState{Open: true, Base: p.Base.Ref, Head: p.Head.SHA, Mergeable: p.Mergeable}
+	var st combinedStatus
+	if err := g.get(ctx, &st, "/commits/"+s.Head+"/status"); err != nil {
+		return PRState{}, err
+	}
+	switch {
+	case len(st.Statuses) == 0:
+		s.CI = "none"
+	case st.State == "failure" || st.State == "error":
+		s.CI = "failing"
+	case st.State == "success" || st.State == "warning":
+		s.CI = "passing"
+	default:
+		s.CI = "pending"
+	}
+	for _, x := range st.Statuses {
+		if x.State == "failure" || x.State == "error" {
+			s.Failing = append(s.Failing, x.Context)
+		}
+	}
+	// The base commits the head lacks.
+	var c struct {
+		TotalCommits int `json:"total_commits"`
+	}
+	if err := g.get(ctx, &c, "/compare/"+s.Head+"..."+s.Base); err != nil {
+		return PRState{}, err
+	}
+	s.Behind = &c.TotalCommits
+	return s, nil
 }

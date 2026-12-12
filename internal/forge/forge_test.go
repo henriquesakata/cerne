@@ -576,3 +576,50 @@ func TestGitLabPRState(t *testing.T) {
 		})
 	}
 }
+
+// Gitea reads the PR, the combined status of its head commit and the base
+// commits the head lacks.
+// F-0599 crit. 4
+func TestGiteaPRState(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mergeable, status, want string
+	}{
+		"status failure": {"false", `{"state":"failure","total_count":2,"statuses":[{"context":"ci / web-build","state":"failure"},{"context":"ci / lint","state":"success"}]}`,
+			"open=true base=main head=abc1234 ci=failing failing=[ci / web-build] mergeable=false behind=5"},
+		"status warning": {"true", `{"state":"warning","total_count":1,"statuses":[{"context":"ci / lint","state":"warning"}]}`,
+			"open=true base=main head=abc1234 ci=passing failing=[] mergeable=true behind=5"},
+		"status pending": {"true", `{"state":"pending","total_count":1,"statuses":[{"context":"ci / build","state":"pending"}]}`,
+			"open=true base=main head=abc1234 ci=pending failing=[] mergeable=true behind=5"},
+		"no status": {"true", `{"state":"","total_count":0,"statuses":null}`,
+			"open=true base=main head=abc1234 ci=none failing=[] mergeable=true behind=5"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			giteaServer(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v1/repos/acme/hub/pulls/3":
+					fmt.Fprintf(w, `{"state":"open","mergeable":%s,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`, tc.mergeable)
+				case "/api/v1/repos/acme/hub/commits/abc1234/status":
+					fmt.Fprint(w, tc.status)
+				case "/api/v1/repos/acme/hub/compare/abc1234...main":
+					fmt.Fprint(w, `{"total_commits":5}`)
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			g, _ := New("gitea", "https://git.example.com/acme/hub/commit/{sha}")
+			got, err := g.PRState(context.Background(), 3)
+			if err != nil || stateString(got) != tc.want {
+				t.Fatalf("got %s, %v\nwant %s", stateString(got), err, tc.want)
+			}
+		})
+	}
+	var paths []string
+	giteaServer(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		fmt.Fprint(w, `{"state":"closed","merged":true,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`)
+	})
+	g, _ := New("gitea", "https://git.example.com/acme/hub/commit/{sha}")
+	if got, err := g.PRState(context.Background(), 3); err != nil || got.Open || len(paths) != 1 {
+		t.Fatalf("closed PR: got %s, %v after %v; want not open after one call", stateString(got), err, paths)
+	}
+}
