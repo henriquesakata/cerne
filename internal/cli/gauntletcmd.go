@@ -162,6 +162,12 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	return nil
 }
 
+// The backend writes of a round, vars so a test can fail them.
+var (
+	recordJudgePack = app.RecordJudgePack
+	closeJudgePack  = app.CloseJudgePack
+)
+
 var errGauntletRefCommits = errors.New("--ref and --commits do not combine: --commits reads the commits on the base")
 
 var errGauntletEvidenceName = errors.New("--evidence files must have distinct names")
@@ -238,6 +244,7 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 	}
 	lang := store.DocsLanguage(ctx.repoDir)
 	var out, what, fromPack string
+	var closePack func() error
 	if round {
 		pack, open, err := app.OpenJudgePack(ctx.repoDir, id)
 		if err != nil {
@@ -256,11 +263,9 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 		if out, n, outcome, err = gauntlet.AddRound(string(cur), lang, string(verdict), ours, quote); err != nil {
 			return fmt.Errorf("%s: %w", id, err)
 		}
-		if open { // the result is written only after the pack is closed in the backend
+		if open { // closed after the result is written, so a failed write loses no round
 			winner, _ := gauntlet.VerdictLine(string(verdict))
-			if err := app.CloseJudgePack(ctx.repoDir, ctx.projDir, id, pack.ID, n, winner, outcome); err != nil {
-				return err
-			}
+			closePack = func() error { return closeJudgePack(ctx.repoDir, ctx.projDir, id, pack.ID, n, winner, outcome) }
 			fromPack = fmt.Sprintf("cerne: ours was %s, from the judge pack of %s\n", pack.Ours, pack.At)
 		}
 		what = fmt.Sprintf("round %d — %s", n, outcome)
@@ -272,6 +277,15 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 	}
 	if err := os.WriteFile(slot, []byte(out), 0o644); err != nil {
 		return err
+	}
+	if closePack != nil {
+		if err := closePack(); err != nil {
+			// Undo the write: the pack is still open, and a retry must not write the round twice.
+			if rb := os.WriteFile(slot, cur, 0o644); rb != nil {
+				err = errors.Join(err, rb)
+			}
+			return fmt.Errorf("the judge pack of %s could not be closed in the backend, the result is unchanged; run the same command again: %w", id, err)
+		}
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "cerne: recorded %s in %s result; run 'cerne push' to send it\n", what, id)
 	fmt.Fprint(cmd.OutOrStdout(), fromPack)
@@ -431,9 +445,13 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out string, ours, bar []s
 	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir)); err != nil {
 		return err
 	}
-	if err := app.RecordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours)); err != nil {
+	if err := recordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours)); err != nil {
 		if statErr != nil {
 			_ = os.RemoveAll(out) // the folder was ours to make: no draw, no pack
+		} else if es, _ := os.ReadDir(out); len(es) > 0 { // it was empty when we found it
+			for _, e := range es {
+				_ = os.RemoveAll(filepath.Join(out, e.Name()))
+			}
 		}
 		return err
 	}

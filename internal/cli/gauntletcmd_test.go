@@ -836,3 +836,94 @@ func TestGauntletRecordOursWithoutPackWritesNoEvent(t *testing.T) { // F-0596 cr
 		t.Errorf("events: %+v", evs)
 	}
 }
+
+func TestGauntletJudgePackRefusesWhileOneIsOpen(t *testing.T) { // F-0596 crit. 3, review 1
+	fixDraw(t, "A")
+	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+	files, _, _ := judgeFiles(t, 1)
+	pack := func(out string) error {
+		_, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...)...)
+		return err
+	}
+	if err := pack(filepath.Join(t.TempDir(), "one")); err != nil {
+		t.Fatal(err)
+	}
+	second := filepath.Join(t.TempDir(), "two")
+	if err := pack(second); !errors.Is(err, app.ErrJudgePackOpen) || !strings.Contains(err.Error(), "cerne gauntlet record F-0001") {
+		t.Fatalf("second pack: %v", err)
+	}
+	if _, err := os.Stat(second); err == nil {
+		t.Error("the refusal created the folder")
+	}
+	if evs := judgeEvents(t, repoDir); len(evs) != 1 {
+		t.Errorf("events: %+v", evs)
+	}
+}
+
+// The round is written before the pack is closed; whichever step fails, the
+// pack stays open, the result is as it was and a retry records the round once.
+func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
+	for name, inject := range map[string]func(t *testing.T, res string){
+		"result write fails": func(t *testing.T, res string) {
+			os.Chmod(res, 0o444)
+			t.Cleanup(func() { os.Chmod(res, 0o644) })
+		},
+		"close fails": func(t *testing.T, res string) {
+			prev := closeJudgePack
+			closeJudgePack = func(string, string, string, string, int, string, string) error { return errors.New("backend down") }
+			t.Cleanup(func() { closeJudgePack = prev })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixDraw(t, "A")
+			projDir, _, repoDir, res := judgeFixture(t, judgeSpecPT)
+			files, _, _ := judgeFiles(t, 1)
+			if out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j"), "--dir", projDir}, files...)...); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			before, _ := os.ReadFile(res)
+			v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+			inject(t, res)
+			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err == nil {
+				t.Fatalf("record did not fail:\n%s", out)
+			}
+			os.Chmod(res, 0o644)
+			if after, _ := os.ReadFile(res); string(after) != string(before) {
+				t.Errorf("a failed record left the result changed:\n%s", after)
+			}
+			if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
+				t.Error("the pack was closed by a failed record")
+			}
+			t.Cleanup(func() {}) // the injected failure is lifted below
+			closeJudgePack = app.CloseJudgePack
+			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err != nil {
+				t.Fatalf("retry: %v\n%s", err, out)
+			}
+			if b, _ := os.ReadFile(res); strings.Count(string(b), "Rodada ") != 1 {
+				t.Errorf("the retry double-wrote:\n%s", b)
+			}
+		})
+	}
+}
+
+// A failure after the folder was filled leaves it as it was found.
+func TestGauntletJudgePackCleansUpOnFailure(t *testing.T) { // F-0596 crit. 4, review 5
+	fixDraw(t, "A")
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	prev := recordJudgePack
+	recordJudgePack = func(string, string, string, string, int) error { return errors.New("backend down") }
+	t.Cleanup(func() { recordJudgePack = prev })
+	files, _, _ := judgeFiles(t, 1)
+	existing, fresh := t.TempDir(), filepath.Join(t.TempDir(), "new")
+	for _, out := range []string{existing, fresh} {
+		if _, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...)...); err == nil {
+			t.Fatal("judge-pack did not fail")
+		}
+	}
+	if es, _ := os.ReadDir(existing); len(es) != 0 {
+		t.Errorf("files left in the existing folder: %v", es)
+	}
+	if _, err := os.Stat(fresh); err == nil {
+		t.Error("the new folder was left")
+	}
+}

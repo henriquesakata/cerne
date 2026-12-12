@@ -136,3 +136,49 @@ func TestDrawSideIsABoth(t *testing.T) { // F-0596 crit. 1
 		t.Errorf("draw gave %v", seen)
 	}
 }
+
+func TestBuildPackNeutralTimes(t *testing.T) { // F-0596 crit. 2, review 3
+	ours, bar := packSources(t)
+	out := filepath.Join(t.TempDir(), "judge")
+	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN); err != nil {
+		t.Fatal(err)
+	}
+	es, _ := os.ReadDir(out)
+	var want int64
+	for i, e := range append(es, dirEntryOf(t, out)) {
+		fi, err := os.Stat(filepath.Join(out, e.Name()))
+		if e.Name() == "." {
+			fi, err = os.Stat(out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			want = fi.ModTime().UnixNano()
+		}
+		if fi.ModTime().UnixNano() != want {
+			t.Errorf("%s mtime %d differs from %d", e.Name(), fi.ModTime().UnixNano(), want)
+		}
+	}
+}
+
+type dotEntry struct{ os.DirEntry }
+
+func (dotEntry) Name() string { return "." }
+
+func dirEntryOf(t *testing.T, dir string) os.DirEntry { return dotEntry{} }
+
+func TestBuildPackRefusesMismatchedExtensions(t *testing.T) { // F-0596 crit. 1, review 4
+	d := t.TempDir()
+	a, b := filepath.Join(d, "a.png"), filepath.Join(d, "b.jpg")
+	os.WriteFile(a, []byte("1"), 0o644)
+	os.WriteFile(b, []byte("2"), 0o644)
+	out := filepath.Join(t.TempDir(), "o")
+	err := BuildPack(out, []string{a}, []string{b}, "A", "q?", doclang.EN)
+	if !errors.Is(err, ErrPackExt) || !strings.Contains(err.Error(), ".png") {
+		t.Errorf("err = %v, want ErrPackExt naming the extensions", err)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("the refusal created the folder")
+	}
+}

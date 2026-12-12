@@ -60,20 +60,34 @@ func JudgeQuestion(repoDir, id string) (string, error) {
 // syncs it at once.
 func RecordJudgePack(repoDir, projDir, id, ours string, pairs int) error {
 	return appendGauntletEvent(repoDir, projDir, id, judgePackEvent,
-		map[string]string{"ours": ours, "pairs": strconv.Itoa(pairs)}, "cerne: judge pack of "+id)
+		map[string]string{"ours": ours, "pairs": strconv.Itoa(pairs)}, "cerne: judge pack of "+id,
+		func() error {
+			if p, open, err := OpenJudgePack(repoDir, id); err != nil || open {
+				if err != nil {
+					return err
+				}
+				return fmt.Errorf("%s: %w (drawn at %s): record its round first with 'cerne gauntlet record %s --verdict <reply>'", id, ErrJudgePackOpen, p.At, id)
+			}
+			return nil
+		})
 }
 
 // CloseJudgePack appends the verdict that closes pack packID.
 func CloseJudgePack(repoDir, projDir, id, packID string, round int, winner, outcome string) error {
 	return appendGauntletEvent(repoDir, projDir, id, judgeVerdictEvent,
 		map[string]string{"pack": packID, "round": strconv.Itoa(round), "winner": winner, "outcome": outcome},
-		fmt.Sprintf("cerne: judge verdict, round %d of %s", round, id))
+		fmt.Sprintf("cerne: judge verdict, round %d of %s", round, id), nil)
 }
 
-func appendGauntletEvent(repoDir, projDir, id, typ string, payload map[string]string, msg string) error {
+func appendGauntletEvent(repoDir, projDir, id, typ string, payload map[string]string, msg string, check func() error) error {
 	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		if _, err := store.LoadFeature(repoDir, id); err != nil {
 			return "", fmt.Errorf("feature %s: %w", id, err)
+		}
+		if check != nil {
+			if err := check(); err != nil {
+				return "", err
+			}
 		}
 		if err := store.AppendEvent(repoDir, domain.NewEvent(id, typ, payload, EventActor())); err != nil {
 			return "", err
@@ -104,3 +118,7 @@ func OpenJudgePack(repoDir, id string) (JudgePack, bool, error) {
 	}
 	return p, open, nil
 }
+
+// ErrJudgePackOpen refuses a second pack while one has no verdict: a reply
+// from the first folder would resolve against the second draw.
+var ErrJudgePackOpen = errors.New("a judge pack is still open")

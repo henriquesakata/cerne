@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -99,5 +100,22 @@ func TestJudgePackLifecycle(t *testing.T) { // F-0596 crit. 3, 6
 	}
 	if err := RecordJudgePack(repoDir, projDir, "F-0099", "A", 1); err == nil {
 		t.Error("an unknown feature wrote an event")
+	}
+}
+
+// A second pack while one is open would let a reply from the first folder
+// resolve against the second draw: refused, and nothing is written.
+func TestRecordJudgePackRefusesWhileOneIsOpen(t *testing.T) { // F-0596 crit. 3, review 1
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment)
+	if err := RecordJudgePack(repoDir, projDir, "F-0001", "A", 1); err != nil {
+		t.Fatal(err)
+	}
+	err := RecordJudgePack(repoDir, projDir, "F-0001", "B", 1)
+	if !errors.Is(err, ErrJudgePackOpen) || !strings.Contains(err.Error(), "record") {
+		t.Fatalf("err = %v, want ErrJudgePackOpen naming how to proceed", err)
+	}
+	if evs := judgeEvents(t, repoDir); len(evs) != 1 {
+		t.Errorf("events: %+v", evs)
 	}
 }
