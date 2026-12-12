@@ -109,7 +109,8 @@ function RecentQueries() {
 
 // Signals (critérios 6 a 9): cada sinal termina num comando ou num filtro.
 function Signals({ rep }: { rep: UsageReport }) {
-  const { t, lang } = useT()
+  const { t } = useT()
+  const instant = useInstant()
   const q = rep.queries
   const gaps = q.top_no_result.filter((c) => c.count >= 2)
   const silent = rep.knowledge.total > 0 && (q.agent_last === null || Date.now() - Date.parse(q.agent_last) > WEEK)
@@ -118,7 +119,7 @@ function Signals({ rep }: { rep: UsageReport }) {
     <section className="usage-block">
       <h2>{t.usage.next}</h2>
       <p className="muted">
-        {q.log_since === null ? t.usage.noLog : t.usage.countedSince(new Date(q.log_since).toLocaleDateString(lang))}
+        {q.log_since === null ? t.usage.noLog : t.usage.countedSince(instant(q.log_since, 'datetime'))}
       </p>
       {!silent && undelivered === 0 && gaps.length === 0 && <p>{t.usage.nothingToDo}</p>}
       {silent && (
