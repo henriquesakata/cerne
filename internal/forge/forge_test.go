@@ -543,3 +543,36 @@ func TestGitHubPRState(t *testing.T) {
 		t.Fatalf("closed PR: got %s, %v after %d calls; want not open after 1", stateString(got), err, len(f.calls))
 	}
 }
+
+// GitLab answers everything in the one MR call with the diverged count.
+// F-0599 crit. 5
+func TestGitLabPRState(t *testing.T) {
+	const mr = `{"state":"%s","target_branch":"main","sha":"abc1234","has_conflicts":%s,"diverged_commits_count":4,"head_pipeline":%s}`
+	for name, tc := range map[string]struct {
+		state, conflicts, pipeline, want string
+	}{
+		"conflicts, pipeline failed": {"opened", "true", `{"status":"failed"}`, "open=true base=main head=abc1234 ci=failing failing=[] mergeable=false behind=4"},
+		"pipeline passed":            {"opened", "false", `{"status":"success"}`, "open=true base=main head=abc1234 ci=passing failing=[] mergeable=true behind=4"},
+		"pipeline running":           {"opened", "false", `{"status":"running"}`, "open=true base=main head=abc1234 ci=pending failing=[] mergeable=true behind=4"},
+		"no pipeline":                {"opened", "false", `null`, "open=true base=main head=abc1234 ci=none failing=[] mergeable=true behind=4"},
+		"merged":                     {"merged", "false", `null`, "open=false base= head= ci= failing=[] mergeable=nil behind=nil"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeCLI{reply: func([]string) (string, error) {
+				return fmt.Sprintf(mr, tc.state, tc.conflicts, tc.pipeline), nil
+			}}
+			f.install(t)
+			g, _ := New("gitlab", "https://gitlab.com/acme/cerne/-/commit/{sha}")
+			got, err := g.PRState(context.Background(), 7)
+			if err != nil || stateString(got) != tc.want {
+				t.Fatalf("got %s, %v\nwant %s", stateString(got), err, tc.want)
+			}
+			if len(f.calls) != 1 {
+				t.Fatalf("%d calls, want 1", len(f.calls))
+			}
+			if argv, want := strings.Join(f.calls[0], " "), "glab api --hostname gitlab.com projects/acme%2Fcerne/merge_requests/7?include_diverged_commits_count=true"; argv != want {
+				t.Fatalf("argv = %q, want %q", argv, want)
+			}
+		})
+	}
+}

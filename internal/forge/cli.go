@@ -3,7 +3,6 @@ package forge
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -229,6 +228,33 @@ type combinedStatus struct {
 	} `json:"statuses"`
 }
 
-func (g gitlab) PRState(context.Context, int) (PRState, error) {
-	return PRState{}, errors.New("not implemented")
+// PRState is one call: the MR with its diverged count (F-0599 crit. 5).
+func (g gitlab) PRState(ctx context.Context, n int) (PRState, error) {
+	var mr struct {
+		State        string `json:"state"`
+		TargetBranch string `json:"target_branch"`
+		SHA          string `json:"sha"`
+		HasConflicts bool   `json:"has_conflicts"`
+		Diverged     *int   `json:"diverged_commits_count"`
+		HeadPipeline *struct {
+			Status string `json:"status"`
+		} `json:"head_pipeline"`
+	}
+	if err := g.api(ctx, &mr, fmt.Sprintf("/merge_requests/%d?include_diverged_commits_count=true", n)); err != nil {
+		return PRState{}, err
+	}
+	if mr.State != "opened" {
+		return PRState{}, nil
+	}
+	mergeable := !mr.HasConflicts
+	s := PRState{Open: true, Base: mr.TargetBranch, Head: mr.SHA, Mergeable: &mergeable, Behind: mr.Diverged, CI: "pending"}
+	switch {
+	case mr.HeadPipeline == nil:
+		s.CI = "none"
+	case mr.HeadPipeline.Status == "failed":
+		s.CI = "failing"
+	case mr.HeadPipeline.Status == "success":
+		s.CI = "passing"
+	}
+	return s, nil
 }
