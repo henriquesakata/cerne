@@ -260,6 +260,9 @@ func PromotePending(repoDir, projDir, id, as, module string, force bool) (store.
 // how to link it. One transaction would need the feature core to run inside
 // this lock.
 func PromotePendings(repoDir, projDir string, ids []string, as, title, module string, force bool) ([]store.Pending, store.Feature, error) {
+	if err := RequireFeatureFlow(projDir); err != nil { // F-0589
+		return nil, store.Feature{}, err
+	}
 	if as != "feature" && as != "task" {
 		return nil, store.Feature{}, fmt.Errorf("%w: %q", ErrPendingPromoteKind, as)
 	}

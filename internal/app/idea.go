@@ -279,6 +279,9 @@ func refuseIncompleteCard(repoDir, ideaID string, n newFeature) error {
 // (ValidateModule, the F-0147 guard). The zero PromoteOptions is the plain
 // promote the server route runs.
 func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, store.Feature, error) {
+	if err := RequireFeatureFlow(projDir); err != nil { // F-0589
+		return store.Idea{}, store.Feature{}, err
+	}
 	id, err := CanonicalIdeaID(id)
 	if err != nil {
 		return store.Idea{}, store.Feature{}, err
