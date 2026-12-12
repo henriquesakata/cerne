@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"sort"
 	"time"
 )
 
@@ -46,4 +49,113 @@ func RecordCall(cacheDir string, rec CallRecord) {
 		return
 	}
 	appendNDJSON(filepath.Join(cacheDir, callLogFile), append(line, '\n'))
+}
+
+// CallError is one failed agent call in the usage report: what the agent ran,
+// why it failed, how many times in the period and when it last did.
+type CallError struct {
+	Command    string    `json:"cmd"`
+	Class      string    `json:"class"`
+	Word       string    `json:"word,omitempty"`
+	Suggestion string    `json:"suggestion,omitempty"`
+	Count      int       `json:"count"`
+	Last       time.Time `json:"last"`
+}
+
+// CallStats is the call log over a period (F-0591).
+type CallStats struct {
+	Total     int                   `json:"total"`
+	ByCommand map[string]ActorCount `json:"by_command"`
+	ByActor   ActorCount            `json:"by_actor"`
+	// AgentErrors over ByActor.Agent is AgentErrorRate (0 with no agent call).
+	AgentErrors    int     `json:"agent_errors"`
+	AgentErrorRate float64 `json:"agent_error_rate"`
+	// TopAgentErrors is the most repeated agent errors, a human gate apart.
+	TopAgentErrors []CallError `json:"top_agent_errors"`
+	HumanGateHits  int         `json:"human_gate_hits"`
+	HumanGate      []CallError `json:"human_gate"`
+	// LogSince is the first line of the log on this machine; nil without one.
+	LogSince *time.Time `json:"log_since"`
+}
+
+// topCallErrors is how many agent errors the report keeps.
+const topCallErrors = 10
+
+// CallUsage aggregates the calls from since on. A torn line is skipped and a
+// missing or unreadable log reads as empty.
+func CallUsage(cacheDir string, since time.Time) CallStats {
+	st := CallStats{ByCommand: map[string]ActorCount{}}
+	errs, gate := map[CallError]*CallError{}, map[CallError]*CallError{}
+	raw, _ := os.ReadFile(filepath.Join(cacheDir, callLogFile))
+	for _, l := range bytes.Split(raw, []byte("\n")) {
+		var c CallRecord
+		if json.Unmarshal(l, &c) != nil || c.TS.IsZero() {
+			continue
+		}
+		if st.LogSince == nil {
+			ts := c.TS
+			st.LogSince = &ts
+		}
+		if c.TS.Before(since) {
+			continue
+		}
+		st.Total++
+		n := st.ByCommand[c.Command]
+		agent := c.Actor == "agent"
+		if agent {
+			n.Agent++
+			st.ByActor.Agent++
+		} else {
+			n.Human++
+			st.ByActor.Human++
+		}
+		st.ByCommand[c.Command] = n
+		if !agent || c.OK {
+			continue
+		}
+		st.AgentErrors++
+		m := errs
+		if c.Class == CallHumanGate {
+			st.HumanGateHits++
+			m = gate
+		}
+		key := CallError{Command: c.Command, Class: c.Class, Word: c.Word, Suggestion: c.Suggestion}
+		e := m[key]
+		if e == nil {
+			e = &key
+			m[key] = e
+		}
+		e.Count++
+		if c.TS.After(e.Last) {
+			e.Last = c.TS
+		}
+	}
+	if st.ByActor.Agent > 0 {
+		st.AgentErrorRate = float64(st.AgentErrors) / float64(st.ByActor.Agent)
+	}
+	st.TopAgentErrors, st.HumanGate = rankCallErrors(errs), rankCallErrors(gate)
+	return st
+}
+
+// rankCallErrors is the most repeated first, then the most recent, then by
+// command and word; at most topCallErrors, never nil.
+func rankCallErrors(m map[CallError]*CallError) []CallError {
+	out := make([]CallError, 0, len(m))
+	for _, e := range m {
+		out = append(out, *e)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if !a.Last.Equal(b.Last) {
+			return a.Last.After(b.Last)
+		}
+		return a.Command+" "+a.Word < b.Command+" "+b.Word
+	})
+	if len(out) > topCallErrors {
+		out = out[:topCallErrors]
+	}
+	return out
 }
