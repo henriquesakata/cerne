@@ -19,3 +19,9 @@ func requireFeatureFlow(projDir string) error {
 	}
 	return fmt.Errorf("%w: features.enabled is off in this project; a person turns it on with: cerne settings set features.enabled true --scope project", ErrFeaturesDisabled)
 }
+
+// knowledgeSession is whether the session-start rules are the knowledge
+// project's (F-0547): project.knowledge on, or the feature flow off (F-0589).
+func knowledgeSession(projDir string) bool {
+	return project.KnowledgeProject(projDir) || !project.FeaturesEnabled(projDir)
+}

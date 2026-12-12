@@ -135,7 +135,7 @@ func newHookSessionRulesCmd() *cobra.Command {
 				dir, _ = os.Getwd()
 			}
 			cfg, projDir, err := project.LoadConfig(dir)
-			if err != nil || !project.KnowledgeProject(projDir) {
+			if err != nil || !knowledgeSession(projDir) {
 				return nil
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true))
@@ -341,7 +341,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		work = activeWorkLines(cfg.ProjectID)
 	}
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeProject(projDir)) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), knowledgeSession(projDir)) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
 	if stale != "" {
 		text += "\n\n" + stale
 	}

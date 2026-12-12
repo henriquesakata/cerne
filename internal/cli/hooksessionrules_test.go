@@ -6,6 +6,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // TestHookSessionRules: F-0547 crit. 4 — the subcommand prints the knowledge
@@ -48,5 +49,24 @@ func TestHookSessionContext_KnowledgeRules(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("knowledge session context lacks %q\n%s", want, out)
 		}
+	}
+}
+
+// F-0589 crit. 7: features.enabled off gives the knowledge session rules even
+// with project.knowledge off, on both session-start paths.
+func TestSessionRulesWhenFeatureFlowOff(t *testing.T) {
+	projDir, _, _ := setupProjectIn(t, "en")
+	t.Setenv("CLAUDE_PROJECT_DIR", projDir)
+	if err := project.SetSetting(projDir, "features.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "hook", "session-rules")
+	want := hooks.SessionRules(true, doclang.EN, true) + "\n"
+	if err != nil || out != want {
+		t.Fatalf("session-rules: err = %v\n got: %q\nwant: %q", err, out, want)
+	}
+	ctxOut, err := execCerneStdin(t, hookJSON(t, "s", projDir, "", nil, nil), "hook", "session-context", "--format", "cursor")
+	if err != nil || !strings.Contains(ctxOut, "KNOWLEDGE") || strings.Contains(ctxOut, "HUMAN GATES") {
+		t.Fatalf("session-context: err = %v, want the knowledge rules\n%s", err, ctxOut)
 	}
 }
