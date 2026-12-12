@@ -17,7 +17,7 @@ import {
   type Work,
   type LifecycleEvent,
 } from './api'
-import { useLiveVersion } from './live'
+import { useLiveVersion, useProjects } from './live'
 import { useT, type Messages } from './i18n'
 
 // Dashboard (F-0132): a resposta de um olhar a "como está o projeto?".
@@ -195,13 +195,17 @@ function FirstStepsBand() {
 
 export default function Dashboard() {
   const { t } = useT()
+  // features.enabled = false (F-0589): sem fluxo de cards, a faixa de gates, o
+  // aviso do modo leve e os cartões de feature não têm o que mostrar.
+  const { projects, activePid } = useProjects()
+  const flow = projects.find((p) => p.pid === activePid)?.features !== false
   return (
     <main className="page">
       <h1>{t.dashboard.title}</h1>
       <p className="counts">{t.dashboard.subtitle}</p>
       <FirstStepsBand />
-      <LightModeBand />
-      <AttentionBand />
+      {flow && <LightModeBand />}
+      {flow && <AttentionBand />}
       {/* Composição (F-0233): a faixa de gates lidera fora do grid — é o único
           trabalho que a CLI não faz por você. No grid, largura segue densidade:
           linha 1 = heatmap (F-0145, intocado); linha 2 = contadores 1/3 cada
@@ -211,14 +215,14 @@ export default function Dashboard() {
           linha 6 = Desempenho do processo (F-0321), largura total. */}
       <div className="dash-grid">
         <HeatmapCard />
-        <RosterCard />
+        {flow && <RosterCard />}
         <LintCard />
         <SavingsCard />
-        <EpicsCard />
+        {flow && <EpicsCard />}
         <ActivityCard />
         <EventsCard />
-        <FlowStatsCard />
-        <ProcessPerfCard />
+        {flow && <FlowStatsCard />}
+        {flow && <ProcessPerfCard />}
       </div>
     </main>
   )

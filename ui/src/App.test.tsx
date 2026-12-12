@@ -232,6 +232,37 @@ describe('App — deep link para uma aba desligada vira #/ (F-0315, crítica C15
   })
 })
 
+// F-0589 crit. 3, 5, 9: com features.enabled desligada as telas do fluxo caem no
+// Dashboard; a página de uma feature existente continua abrindo; ligada, voltam.
+describe('App — fluxo de features desligável (F-0589)', () => {
+  it.each(['#/kanban', '#/backlog', '#/mirror', '#/manage', '#/new', '#/bug', '#/pendings', '#/ideas', '#/mirror?x=1', '#/pendings?from=F-1'])(
+    'F-0589 crit. 3: %s com a chave off troca o hash por #/',
+    async (hash) => {
+      mockProjects = [{ pid: 'p1', name: 'P1', features: false }]
+      window.location.hash = hash
+      render(<App />)
+      await waitFor(() => expect(window.location.hash).toBe('#/'))
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveClass('active'))
+    },
+  )
+
+  it('F-0589 crit. 5: #/f/<id> segue aberta com a chave off', async () => {
+    mockProjects = [{ pid: 'p1', name: 'P1', features: false }]
+    window.location.hash = '#/f/F-0001'
+    render(<App />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(window.location.hash).toBe('#/f/F-0001')
+  })
+
+  it('F-0589 crit. 9: #/kanban com a chave ligada fica onde está', async () => {
+    mockProjects = [{ pid: 'p1', name: 'P1', features: true }]
+    window.location.hash = '#/kanban'
+    render(<App />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(window.location.hash).toBe('#/kanban')
+  })
+})
+
 // F-0334 crit. 1 e 5: #/pendings aceita filtro no endereço (rota por prefixo)
 // e #/ideas monta o painel de ideias real da F-0312.
 describe('App — pendências e ideias (F-0334)', () => {
