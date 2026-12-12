@@ -2,6 +2,7 @@ package gauntlet
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -418,4 +419,23 @@ func FeatureCommits(dir, base, pinBranch, id string, excludes []string) (diff st
 		return "", nil, nil, "", noFeatureCommitsError{base, id}
 	}
 	return b.String(), commits, skipped, base, nil
+}
+
+// Head is the SHA of ref in dir ("" is HEAD); ErrBadRef when it names no commit.
+func Head(dir, ref string) (string, error) {
+	return ResolveRef(dir, cmp.Or(ref, "HEAD"))
+}
+
+// DeltaDiff is `git diff <from>..<to>` in dir minus the default and extra
+// excludes (F-0594): what changed since a pass. from must name a commit; to
+// is a ref ("" is HEAD).
+func DeltaDiff(dir, from, to string, excludes []string) (string, error) {
+	if _, err := runGit(dir, "rev-parse", "--verify", "--quiet", from+"^{commit}"); err != nil {
+		return "", fmt.Errorf("%w: %s", ErrBadBase, from)
+	}
+	to, err := Head(dir, to)
+	if err != nil {
+		return "", err
+	}
+	return runGit(dir, append([]string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", from + ".." + to, "--", "."}, excludeArgs(excludes)...)...)
 }

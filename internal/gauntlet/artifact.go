@@ -3,7 +3,9 @@
 package gauntlet
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
@@ -25,16 +27,36 @@ type Input struct {
 	Diff  string
 	// Evidence is runtime output, each file in its own fence before the diff.
 	Evidence []Evidence
+	// History is the notes of each recorded pass (F-0594): when not empty it
+	// takes the place of Notes in the criteria fence.
+	History []Pass
+	// Delta is the diff since DeltaFrom (a short sha or ref), in its own fence
+	// before the diff's; empty for none.
+	Delta, DeltaFrom string
+	// DeltaTo is where the delta ends: "" is HEAD, else the short sha of --ref.
+	DeltaTo string
+}
+
+// Pass is one recorded pass of the critic: its number, the short sha it was
+// recorded at and the notes of that pass alone.
+type Pass struct {
+	N           int
+	Head, Notes string
 }
 
 // Evidence is one file of runtime proof: its display name and whole body.
 type Evidence struct{ Name, Body string }
 
-type fences struct{ critStart, critEnd, diffStart, diffEnd, notes, evPre, evStart, evEnd string }
+type fences struct {
+	critStart, critEnd, diffStart, diffEnd, notes, evPre, evStart, evEnd string
+	history, rule, pass, deltaPre, deltaStart, deltaEnd                  string
+}
 
 var fenceText = map[doclang.Lang]fences{
-	doclang.PT: {"=== CRITÉRIOS (início) ===", "=== CRITÉRIOS (fim) ===", "=== DIFF (início) ===", "=== DIFF (fim) ===", "Desvios declarados pelo builder", "=== EVIDÊNCIA: ", " (início) ===", " (fim) ==="},
-	doclang.EN: {"=== CRITERIA (start) ===", "=== CRITERIA (end) ===", "=== DIFF (start) ===", "=== DIFF (end) ===", "Builder's declared deviations", "=== EVIDENCE: ", " (start) ===", " (end) ==="},
+	doclang.PT: {"=== CRITÉRIOS (início) ===", "=== CRITÉRIOS (fim) ===", "=== DIFF (início) ===", "=== DIFF (fim) ===", "Desvios declarados pelo builder", "=== EVIDÊNCIA: ", " (início) ===", " (fim) ===",
+		"Histórico das passadas", "Não reporte de novo um achado que já tem destino, salvo se o DELTA o reabrir.", "Passada", "=== DELTA: ", " (início) ===", " (fim) ==="},
+	doclang.EN: {"=== CRITERIA (start) ===", "=== CRITERIA (end) ===", "=== DIFF (start) ===", "=== DIFF (end) ===", "Builder's declared deviations", "=== EVIDENCE: ", " (start) ===", " (end) ===",
+		"Pass history", "Do not report again a finding that already has a disposition unless the DELTA reopens it.", "Pass", "=== DELTA: ", " (start) ===", " (end) ==="},
 }
 
 type section struct{ heading, text string }
@@ -110,7 +132,13 @@ func Assemble(in Input) (string, error) {
 		contracts = []string{"(no plan contracts)"}
 	}
 	parts = append(parts, contracts...)
-	if n := strings.TrimSpace(in.Notes); n != "" {
+	if len(in.History) > 0 {
+		h := "## " + f.history + "\n\n" + f.rule
+		for _, p := range in.History {
+			h += fmt.Sprintf("\n\n### %s %d (%s)\n\n%s", f.pass, p.N, p.Head, strings.TrimSpace(p.Notes))
+		}
+		parts = append(parts, h)
+	} else if n := strings.TrimSpace(in.Notes); n != "" {
 		parts = append(parts, "## "+f.notes+"\n\n"+n)
 	}
 	var b strings.Builder
@@ -121,6 +149,10 @@ func Assemble(in Input) (string, error) {
 			body += "\n"
 		}
 		b.WriteString(f.evPre + e.Name + f.evStart + "\n" + body + f.evPre + e.Name + f.evEnd + "\n\n")
+	}
+	if d := strings.TrimRight(in.Delta, "\n"); d != "" {
+		span := in.DeltaFrom + ".." + cmp.Or(in.DeltaTo, "HEAD")
+		b.WriteString(f.deltaPre + span + f.deltaStart + "\n" + d + "\n" + f.deltaPre + span + f.deltaEnd + "\n\n")
 	}
 	b.WriteString(f.diffStart + "\n" + strings.TrimRight(in.Diff, "\n") + "\n" + f.diffEnd + "\n")
 	return b.String(), nil

@@ -188,3 +188,73 @@ func TestAssembleBugReport(t *testing.T) {
 		}
 	}
 }
+
+func TestAssembleHistory(t *testing.T) { // F-0594 crit. 4
+	hist := []Pass{{N: 1, Head: "aaaaaaa", Notes: "desvio um\n"}, {N: 2, Head: "bbbbbbb", Notes: "achado A refutado\n"}}
+	cases := []struct {
+		lang    doclang.Lang
+		ordered []string
+	}{
+		{doclang.PT, []string{"=== CRITÉRIOS (início) ===", "## Histórico das passadas", "Não reporte de novo um achado que já tem destino, salvo se o DELTA o reabrir.",
+			"### Passada 1 (aaaaaaa)", "desvio um", "### Passada 2 (bbbbbbb)", "achado A refutado", "=== CRITÉRIOS (fim) ==="}},
+		{doclang.EN, []string{"=== CRITERIA (start) ===", "## Pass history", "Do not report again a finding that already has a disposition unless the DELTA reopens it.",
+			"### Pass 1 (aaaaaaa)", "desvio um", "### Pass 2 (bbbbbbb)", "=== CRITERIA (end) ==="}},
+	}
+	for _, tc := range cases {
+		got, err := Assemble(Input{Lang: tc.lang, Spec: specPT, Notes: "notas soltas", Diff: "d", History: hist})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pos := 0
+		for _, s := range tc.ordered {
+			i := strings.Index(got[pos:], s)
+			if i < 0 {
+				t.Fatalf("%q out of order/missing in:\n%s", s, got)
+			}
+			pos += i + len(s)
+		}
+		if strings.Contains(got, "notas soltas") || strings.Contains(got, "Desvios declarados") {
+			t.Errorf("history must take the place of the deviations section:\n%s", got)
+		}
+	}
+}
+
+func TestAssembleDelta(t *testing.T) { // F-0594 crit. 5
+	cases := []struct {
+		lang    doclang.Lang
+		ordered []string
+	}{
+		{doclang.PT, []string{"=== CRITÉRIOS (fim) ===", "=== EVIDÊNCIA: e.txt (fim) ===", "=== DELTA: abc1234..HEAD (início) ===", "delta-body", "=== DELTA: abc1234..HEAD (fim) ===", "=== DIFF (início) ===", "full-diff", "=== DIFF (fim) ==="}},
+		{doclang.EN, []string{"=== CRITERIA (end) ===", "=== EVIDENCE: e.txt (end) ===", "=== DELTA: abc1234..HEAD (start) ===", "delta-body", "=== DELTA: abc1234..HEAD (end) ===", "=== DIFF (start) ===", "full-diff"}},
+	}
+	for _, tc := range cases {
+		got, err := Assemble(Input{Lang: tc.lang, Spec: specPT, Diff: "full-diff", Delta: "delta-body\n", DeltaFrom: "abc1234", Evidence: []Evidence{{Name: "e.txt", Body: "x"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pos := 0
+		for _, s := range tc.ordered {
+			i := strings.Index(got[pos:], s)
+			if i < 0 {
+				t.Fatalf("%q out of order/missing in:\n%s", s, got)
+			}
+			pos += i + len(s)
+		}
+	}
+}
+
+// F-0594 crit. 10: without history and delta the bundle is the one of before.
+func TestAssembleUnchangedWithoutHistory(t *testing.T) {
+	got, _ := Assemble(Input{Lang: doclang.PT, Spec: specPT, Notes: "n", Diff: "d"})
+	want := "=== CRITÉRIOS (início) ===\n## Objetivo e critérios de aceitação\n\n1. QUANDO x O SISTEMA DEVE y.\n\n```\n## nao e secao\n```\n\n(no plan contracts)\n\n## Desvios declarados pelo builder\n\nn\n=== CRITÉRIOS (fim) ===\n\n=== DIFF (início) ===\nd\n=== DIFF (fim) ===\n"
+	if got != want {
+		t.Errorf("bundle changed:\n%q\n%q", got, want)
+	}
+}
+
+func TestAssembleDeltaTo(t *testing.T) { // F-0594 review: the fence names where the delta ends
+	got, _ := Assemble(Input{Lang: doclang.EN, Spec: specPT, Diff: "d", Delta: "x\n", DeltaFrom: "abc1234", DeltaTo: "def5678"})
+	if !strings.Contains(got, "=== DELTA: abc1234..def5678 (start) ===") || !strings.Contains(got, "=== DELTA: abc1234..def5678 (end) ===") {
+		t.Errorf("fence:\n%s", got)
+	}
+}
