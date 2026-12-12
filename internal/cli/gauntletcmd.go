@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -26,6 +27,8 @@ func newGauntletCmd() *cobra.Command {
 	cmd.AddCommand(newGauntletRecordCmd())
 	cmd.AddCommand(newGauntletCriticCmd())
 	cmd.AddCommand(newGauntletJudgePackCmd())
+	cmd.AddCommand(newGauntletPassCmd())
+	cmd.AddCommand(newGauntletLogCmd())
 	return cmd
 }
 
@@ -459,3 +462,61 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out string, ours, bar []s
 		id, out, plural(len(ours), "pair"), id)
 	return nil
 }
+
+func newGauntletPassCmd() *cobra.Command {
+	var dir, notes string
+	var amend bool
+	cmd := &cobra.Command{
+		Use:   "pass <id>",
+		Short: "Record the next critic pass of a feature: the notes and HEAD, in the backend",
+		Long: "Records the next pass of the critic in the backend at once: its number (the last plus one, from 1), " +
+			"the whole text of --notes (the declared deviations and the disposition of each finding of the previous pass, " +
+			"for this pass alone), the HEAD of the project repository and the time. " +
+			"'cerne gauntlet artifact' then puts every pass's notes in the bundle and the diff since the previous pass in a DELTA fence. " +
+			"--amend replaces the notes and HEAD of the last pass instead of opening another. " +
+			"Refuses, writing nothing, for an unknown or finished feature and for a missing or empty notes file.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runGauntletPass(cmd, dir, args[0], notes, amend)
+		},
+	}
+	cmd.Flags().StringVar(&notes, "notes", "", "file with the notes of this pass")
+	_ = cmd.MarkFlagRequired("notes")
+	cmd.Flags().BoolVar(&amend, "amend", false, "replace the notes and HEAD of the last pass instead of opening a new one")
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+	_ = cmd.Flags().MarkHidden("dir")
+	return cmd
+}
+
+func runGauntletPass(cmd *cobra.Command, dir, id, notesPath string, amend bool) error {
+	if !gauntletIDRe.MatchString(id) {
+		return fmt.Errorf("%q: %w", id, errGauntletBadID)
+	}
+	b, err := os.ReadFile(notesPath)
+	if err != nil {
+		return fmt.Errorf("reading --notes: %w", err)
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	head, err := gauntlet.Head(ctx.projDir)
+	if err != nil {
+		return err
+	}
+	p, err := app.RecordPass(ctx.repoDir, ctx.projDir, id, string(b), head, amend, time.Now())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "cerne: pass %d of %s recorded at %s\n", p.N, id, short(head))
+	return nil
+}
+
+func short(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
+func newGauntletLogCmd() *cobra.Command { return &cobra.Command{Use: "log <id>", Hidden: true} }
