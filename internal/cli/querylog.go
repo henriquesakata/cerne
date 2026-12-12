@@ -23,20 +23,30 @@ func mcpContext(readOnly bool) context.Context {
 // recordQuery appends a search or ask that answered to the project's query
 // log; a failure is swallowed inside app.RecordQuery.
 func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top []string) {
-	channel := "cli"
+	channel, actor, ok := caller(cmd)
+	if !ok {
+		return
+	}
+	app.RecordQuery(filepath.Dir(repoDir), time.Now(), command, channel, actor, text, n, top)
+}
+
+// caller is who ran cmd, as the query and call logs name it: the channel (cli,
+// or mcp under jsonExec) and the actor by the resolution the gates use:
+// CERNE_ACTOR, or an agent shell's own marker (CLAUDECODE, CURSOR_AGENT,
+// COPILOT_CLI, CODEX_THREAD_ID). ok is false under a read-only MCP server,
+// which writes nothing, the cache included (F-0530 crit. 8).
+func caller(cmd *cobra.Command) (channel, actor string, ok bool) {
+	channel, actor = "cli", "human"
 	if ctx := cmd.Context(); ctx != nil {
-		if readOnly, ok := ctx.Value(mcpChannel{}).(bool); ok {
+		if readOnly, isMCP := ctx.Value(mcpChannel{}).(bool); isMCP {
 			if readOnly {
-				return
+				return "", "", false
 			}
 			channel = "mcp"
 		}
 	}
-	// The actor resolution the gates use: CERNE_ACTOR, or an agent shell's own
-	// marker (CLAUDECODE, CURSOR_AGENT, COPILOT_CLI, CODEX_THREAD_ID).
-	actor := "human"
 	if app.AgentEnv() {
 		actor = "agent"
 	}
-	app.RecordQuery(filepath.Dir(repoDir), time.Now(), command, channel, actor, text, n, top)
+	return channel, actor, true
 }

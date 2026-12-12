@@ -7,7 +7,7 @@ import (
 )
 
 func main() {
-	if err := cli.Root().Execute(); err != nil {
+	if err := cli.Execute(cli.Root(), os.Args[1:]); err != nil {
 		cli.NoteWriteAfterError(os.Stderr)
 		os.Exit(cli.ExitCode(err))
 	}
