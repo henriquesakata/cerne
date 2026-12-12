@@ -112,6 +112,8 @@ type nextFeature struct {
 	ApprovalStale bool `json:"approval_stale"`
 	// Commands (F-0371): the exact commands still missing, finish_delivery only.
 	Commands []string `json:"commands,omitempty"`
+	// PRs (F-0599): the state of each open delivery PR, as the forge reports it.
+	PRs []app.PRStatus `json:"prs,omitempty"`
 }
 
 type nextGroupJSON struct {
@@ -154,7 +156,9 @@ type nextJSON struct {
 	// GateProposals (F-0518): the open changes to the risk gate's lists, each
 	// with the exact command that applies it — the owner's to run.
 	GateProposals []app.GateProposal `json:"gate_proposals,omitempty"`
-	riskGate      app.RiskGateView
+	// PRStateNote (F-0599): the stderr line when a PR state was not read.
+	PRStateNote string `json:"pr_state_note,omitempty"`
+	riskGate    app.RiskGateView
 }
 
 // runNext consolidates `status --active` and `lint` into one agent-facing work
@@ -199,18 +203,20 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			}
 			if g.state == domain.StateImplemented {
 				if cmds, owes := missing[f.ID]; owes == (g.queue == "finish_delivery") {
-					fs = append(fs, nextFeature{f, false, cmds})
+					fs = append(fs, nextFeature{Feature: f, Commands: cmds})
 				}
 				continue
 			}
 			if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale == g.stale {
-				fs = append(fs, nextFeature{f, stale, nil})
+				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale})
 			}
 		}
 		if len(fs) > 0 {
 			q.Groups = append(q.Groups, nextGroupJSON{g.queue, g.state, g.action, fs, g.header})
 		}
 	}
+
+	addPRStates(cmd, ctx.cfg, ctx.projDir, &q)
 
 	// Epics ready to close (F-0214): in_development with every child concluded
 	// or dead (implemented/done/rejected/superseded) — the result is likely
@@ -346,9 +352,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
 			}
-			if mrs := f.DeliveryMRs(); g.Queue == awaitingMerge.queue && len(mrs) > 0 {
-				fmt.Fprintln(out, "    "+mrs[len(mrs)-1]) // the latest PR (F-0554)
-			}
+			printPRLines(out, f, g.Queue == awaitingMerge.queue)
 			for _, c := range f.Commands {
 				fmt.Fprintln(out, "    "+c)
 			}
@@ -437,6 +441,43 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		fmt.Fprintln(out, "Nothing pending. ✓")
 	}
 	return nil
+}
+
+// addPRStates reads the open delivery PRs of the queue's cards once (F-0599)
+// and hangs each state on its card; a failed read is one stderr line, also
+// kept for --json.
+func addPRStates(cmd *cobra.Command, cfg project.Config, projDir string, q *nextJSON) {
+	var cards []store.Feature
+	for _, g := range q.Groups {
+		for _, f := range g.Features {
+			cards = append(cards, f.Feature)
+		}
+	}
+	states, note := app.ReadPRStates(cfg, projDir, cards)
+	for _, g := range q.Groups {
+		for i := range g.Features {
+			g.Features[i].PRs = states[g.Features[i].ID]
+		}
+	}
+	if note != "" {
+		q.PRStateNote = note
+		fmt.Fprintln(cmd.ErrOrStderr(), note)
+	}
+}
+
+// printPRLines prints the state line of each open delivery PR under its card
+// (F-0599). Under WAITING FOR THE MERGE the latest PR's URL line (F-0554)
+// stays only when that PR has no state line.
+func printPRLines(out io.Writer, f nextFeature, waitsMerge bool) {
+	for _, s := range f.PRs {
+		fmt.Fprintln(out, "    "+s.Line())
+	}
+	if mrs := f.DeliveryMRs(); waitsMerge && len(mrs) > 0 {
+		latest := mrs[len(mrs)-1]
+		if !slices.ContainsFunc(f.PRs, func(s app.PRStatus) bool { return s.URL == latest }) {
+			fmt.Fprintln(out, "    "+latest)
+		}
+	}
 }
 
 // firstStepText is the line each first step shows, by key.
