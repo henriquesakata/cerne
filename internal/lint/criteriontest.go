@@ -89,12 +89,18 @@ func ParseTestMarks(file, text string) []TestMark {
 // (DefaultTestPatterns when empty) and returns their marks. A root that does
 // not exist is skipped: the scan is advisory, never a reason to fail.
 func ScanTestMarks(projDir string, roots, patterns []string) TestIndex {
+	return ScanDiskRoots(projDir, append([]string{projDir}, roots...), patterns)
+}
+
+// ScanDiskRoots is ScanTestMarks over exactly the given roots, projDir not
+// among them unless listed (F-0592: the roots a ref cannot read).
+func ScanDiskRoots(projDir string, roots, patterns []string) TestIndex {
 	if len(patterns) == 0 {
 		patterns = DefaultTestPatterns
 	}
 	var idx TestIndex
 	seen := map[string]bool{}
-	for _, r := range append([]string{projDir}, roots...) {
+	for _, r := range roots {
 		if !filepath.IsAbs(r) {
 			r = filepath.Join(projDir, r)
 		}

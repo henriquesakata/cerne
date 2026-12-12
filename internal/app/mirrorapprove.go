@@ -56,7 +56,7 @@ func approveFromTracker(repoDir, projDir string, cfg project.MirrorConfig, statu
 		}
 		op := telemetry.StartOp("backend")
 		_, err := transitionFeature(op, repoDir, projDir, f.ID, domain.ActionApprove, "", "", nil, false, nil, srcCLI,
-			&trackerApproval{Issue: f.Mirror.ID, Status: st, RecordedBy: EventActor()})
+			&trackerApproval{Issue: f.Mirror.ID, Status: st, RecordedBy: EventActor()}, "")
 		if err != nil {
 			op.End("error")
 			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s not approved from %s %s (%s): %v", f.ID, f.Mirror.Tracker, f.Mirror.ID, st, err))

@@ -218,17 +218,30 @@ func ReadDeliveryAt(dir, pinBranch, ref string) (Delivery, error) {
 // of FeatureCommits (ownCommit).
 func (d Delivery) Cites(id string) bool { return citedBy(d.commits, id) }
 
-// TreeFile is a file of a commit's tree under a directory: its path relative
-// to it, its size and its object name.
+// TreeFile is a file of a commit's tree: its path from the repository root,
+// its size and its object name.
 type TreeFile struct {
 	Path, Object string
 	Size         int64
 }
 
-// TreeFiles lists the files of ref's tree under dir (F-0592): what
-// TrackedFiles lists of the checkout, for a commit nobody checked out.
-func TreeFiles(dir, ref string) ([]TreeFile, error) {
-	out, err := runGit(dir, "ls-tree", "-r", "-z", "--long", ref)
+// RepoPrefix is dir's path from the repository root, with a trailing slash;
+// "" at the root.
+func RepoPrefix(dir string) (string, error) {
+	out, err := runGit(dir, "rev-parse", "--show-prefix")
+	return strings.TrimSpace(out), err
+}
+
+// TreeFiles lists the files of ref's tree under sub, a path from the
+// repository root ("" is all of it), with their paths from the root
+// (F-0592): what TrackedFiles lists of the checkout, for a commit nobody
+// checked out.
+func TreeFiles(dir, ref, sub string) ([]TreeFile, error) {
+	args := []string{"ls-tree", "-r", "-z", "--long", "--full-tree", ref}
+	if sub != "" {
+		args = append(args, "--", sub)
+	}
+	out, err := runGit(dir, args...)
 	if err != nil {
 		return nil, err
 	}

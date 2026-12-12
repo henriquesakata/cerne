@@ -147,20 +147,26 @@ func TransitionFeature(repoDir, projDir, id string, action domain.Action, by, re
 // the parallel-implementation guard (F-0257): force starts the feature even
 // when another session holds active work on it, stamping the event.
 func TransitionFeatureForce(repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool) (TransitionOutcome, error) {
-	return transitionOwnOp(repoDir, projDir, id, action, by, reason, d, force, srcCLI)
+	return transitionOwnOp(repoDir, projDir, id, action, by, reason, d, force, srcCLI, "")
+}
+
+// TransitionFeatureAt is TransitionFeatureForce for a complete that measures
+// ref's commit, test marks and delivery, instead of the checkout (F-0592).
+func TransitionFeatureAt(repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, ref string) (TransitionOutcome, error) {
+	return transitionOwnOp(repoDir, projDir, id, action, by, reason, d, force, srcCLI, ref)
 }
 
 // TransitionFeatureSeed is TransitionFeatureForce for a scripted seed (cerne
 // demo, F-0515): nobody crosses a gate, so no card it moves is marked auto,
 // whatever the environment declares.
 func TransitionFeatureSeed(repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool) (TransitionOutcome, error) {
-	return transitionOwnOp(repoDir, projDir, id, action, by, reason, d, force, srcSeed)
+	return transitionOwnOp(repoDir, projDir, id, action, by, reason, d, force, srcSeed, "")
 }
 
 // transitionOwnOp runs a transition on an Op of its own.
-func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, src actSource) (TransitionOutcome, error) {
+func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, src actSource, ref string) (TransitionOutcome, error) {
 	op := telemetry.StartOp("backend")
-	out, err := transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, src, nil)
+	out, err := transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, src, nil, ref)
 	status := "ok"
 	if err != nil {
 		status = "error"
@@ -175,13 +181,13 @@ func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reas
 // line. The person at the form is the human whatever env the server runs in,
 // so no approve or accept through it is marked auto (F-0515).
 func TransitionFeatureFromUI(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery) (TransitionOutcome, error) {
-	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI, nil)
+	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI, nil, "")
 }
 
 // TransitionFeatureOpForce is TransitionFeature recording its phases on op,
 // carrying the F-0257 guard override.
 func TransitionFeatureOpForce(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool) (TransitionOutcome, error) {
-	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, srcCLI, nil)
+	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, srcCLI, nil, "")
 }
 
 // mergeAccept is an accept that transcribes the human's merge of the delivery
@@ -213,7 +219,7 @@ func (ta *trackerApproval) payload() map[string]string {
 // transitionFeature is the one transition path; m is non-nil only for an
 // accept on merge (F-0488), ta only for an approval from the tracker
 // (F-0567); src says who stands behind the act (F-0515).
-func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource, ta *trackerApproval) (TransitionOutcome, error) {
+func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource, ta *trackerApproval, ref string) (TransitionOutcome, error) {
 	if m != nil && action != domain.ActionAccept {
 		return TransitionOutcome{}, fmt.Errorf("an acceptance on merge is an accept, not %s", action)
 	}
@@ -344,7 +350,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			if err := CheckCompleteResult(repoDir, f, gates); err != nil {
 				return "", err
 			}
-			if err := CheckCriterionTests(repoDir, projDir, f); err != nil {
+			if err := CheckCriterionTestsAt(repoDir, projDir, f, ref); err != nil {
 				return "", err
 			}
 		}
@@ -352,7 +358,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// low risk is accepted below, anything else waits for the human merge.
 		var risk *RiskAssessment
 		if action == domain.ActionComplete && gates.AcceptGate() == project.GateRisk {
-			ra := assessRisk(repoDir, projDir, f)
+			ra := assessRiskAt(repoDir, projDir, ref, f)
 			risk = &ra
 		}
 

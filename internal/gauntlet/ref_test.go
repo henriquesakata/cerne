@@ -76,7 +76,7 @@ func TestReadDeliveryAtRef(t *testing.T) { // F-0592 crit. 6
 func TestTreeFilesAndReadBlobs(t *testing.T) { // F-0592 crit. 5
 	dir := refFixture(t)
 	write(t, dir, "untracked_test.go", "// F-0001 crit. 9\n")
-	files, err := TreeFiles(dir, "feature/x")
+	files, err := TreeFiles(dir, "feature/x", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +99,13 @@ func TestTreeFilesAndReadBlobs(t *testing.T) { // F-0592 crit. 5
 			t.Errorf("%s: %d bytes, listed %d", f.Path, len(blobs[i]), f.Size)
 		}
 	}
-	write(t, dir, "ui/local.txt", "x\n") // the checkout has the directory, main has not committed it
-	// under a subdirectory the paths are relative to it
-	sub, err := TreeFiles(dir+"/ui", "feature/x")
-	if err != nil || len(sub) != 1 || sub[0].Path != "dist/a.js" {
+	// under a directory of the repository, the paths stay from its root
+	sub, err := TreeFiles(dir, "feature/x", "ui")
+	if err != nil || len(sub) != 1 || sub[0].Path != "ui/dist/a.js" {
 		t.Fatalf("sub = %+v, %v", sub, err)
+	}
+	write(t, dir, "ui/local.txt", "x\n")
+	if p, err := RepoPrefix(dir + "/ui"); err != nil || p != "ui/" {
+		t.Errorf("RepoPrefix = %q, %v", p, err)
 	}
 }

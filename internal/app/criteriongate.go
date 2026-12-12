@@ -1,10 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"path"
+	"path/filepath"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -26,6 +30,12 @@ func ScanProjectTests(projDir string, cfg project.Config) lint.TestIndex {
 // with the form of the mark. Inert when lint.criterion_tests is off (criterion
 // 10) or the scan finds no test file at all (criterion 8).
 func CheckCriterionTests(repoDir, projDir string, f store.Feature) error {
+	return CheckCriterionTestsAt(repoDir, projDir, f, "")
+}
+
+// CheckCriterionTestsAt is CheckCriterionTests reading the marks from the
+// files of ref's tree instead of the disk ("" is the checkout) (F-0592).
+func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string) error {
 	if !project.CriterionTestsEnabled(projDir) {
 		return nil
 	}
@@ -40,15 +50,82 @@ func CheckCriterionTests(repoDir, projDir string, f store.Feature) error {
 	// An epic is proven by its children (F-0534); whether f is one is known
 	// only from the whole list. An unreadable list leaves f charged as a plain feature.
 	all, _ := store.LoadAllFeatures(repoDir)
-	findings := lint.CheckCriterionTests(repoDir, f, all, events, ScanProjectTests(projDir, cfg))
+	idx := ScanProjectTests(projDir, cfg)
+	if ref != "" {
+		if idx, err = scanRefTests(projDir, cfg, ref); err != nil {
+			return fmt.Errorf("reading the test files of %s: %w", ref, err)
+		}
+	}
+	findings := lint.CheckCriterionTests(repoDir, f, all, events, idx)
 	if len(findings) == 0 {
 		return nil
 	}
 	var b strings.Builder
+	// A checkout that is not the delivery has no mark of it: say so first
+	// (an epic is proven by its children, whose commits cite their own ids).
+	if head := cmp.Or(ref, "HEAD"); !lint.IsEpic(f.ID, all) {
+		if d, err := gauntlet.ReadDeliveryAt(projDir, cfg.PinBranch, ref); err == nil && !d.Cites(f.ID) {
+			fmt.Fprintf(&b, "no commit from %s to %s cites %s; if its delivery is on another branch, run complete there or pass --ref <branch>\n", d.Ref, head, f.ID)
+		}
+	}
 	fmt.Fprintf(&b, "%d problem(s):", len(findings))
 	for _, fi := range findings {
 		b.WriteString("\n  - " + fi.Detail)
 	}
 	b.WriteString("\n— mark each proving test with a comment `" + f.ID + " crit. N` (a bug: `" + f.ID + "`), or disable the rule with `cerne settings set lint.criterion_tests false`")
 	return fmt.Errorf("%w — %s", ErrCriterionTestMissing, b.String())
+}
+
+// scanRefTests reads the test marks of ref's tree: the files under projDir
+// and under the test_roots inside the repository, by the disk scan's filter;
+// a root outside the repository is read from the disk (F-0592).
+func scanRefTests(projDir string, cfg project.Config, ref string) (lint.TestIndex, error) {
+	prefix, err := gauntlet.RepoPrefix(projDir)
+	if err != nil {
+		return lint.TestIndex{}, err
+	}
+	var paths, objects, outside []string
+	seen := map[string]bool{}
+	for _, r := range append([]string{"."}, cfg.TestRoots...) {
+		if !filepath.IsAbs(r) {
+			r = filepath.Join(projDir, r)
+		}
+		rel, err := filepath.Rel(projDir, r)
+		sub := path.Clean(prefix + filepath.ToSlash(rel)) // from the repository root
+		if err != nil || sub == ".." || strings.HasPrefix(sub, "../") {
+			outside = append(outside, r)
+			continue
+		}
+		if sub == "." {
+			sub = ""
+		}
+		files, err := gauntlet.TreeFiles(projDir, ref, sub)
+		if err != nil {
+			return lint.TestIndex{}, err
+		}
+		for _, f := range files {
+			if !seen[f.Path] && lint.IsTestFile(f.Path, f.Size, cfg.TestPatterns) {
+				seen[f.Path] = true
+				paths, objects = append(paths, f.Path), append(objects, f.Object)
+			}
+		}
+	}
+	blobs, err := gauntlet.ReadBlobs(projDir, objects)
+	if err != nil {
+		return lint.TestIndex{}, err
+	}
+	content := map[string][]byte{}
+	for i, p := range paths {
+		content[p] = blobs[i]
+	}
+	idx := lint.ScanFilesMarks(paths, cfg.TestPatterns, func(rel string) ([]byte, bool) { b, ok := content[rel]; return b, ok })
+	for i := range idx.Marks { // paths from the project, as the disk scan names them
+		idx.Marks[i].File = strings.TrimPrefix(idx.Marks[i].File, prefix)
+	}
+	if len(outside) > 0 {
+		disk := lint.ScanDiskRoots(projDir, outside, cfg.TestPatterns)
+		idx.Files += disk.Files
+		idx.Marks = append(idx.Marks, disk.Marks...)
+	}
+	return idx, nil
 }
