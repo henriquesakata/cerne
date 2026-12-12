@@ -1,8 +1,13 @@
 package gauntlet
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
 )
 
 // Sentinels of a critic pass: each one refuses before anything is written.
@@ -28,4 +33,54 @@ func (p CriticPass) Check() error {
 		return fmt.Errorf("pass %d: --majors %d but %d dispositions (--fixed, --refuted, --limit); %w", p.N, p.Majors, k, ErrCriticSum)
 	}
 	return nil
+}
+
+// RenderCritic assembles the critic line from passes in language l: the
+// majors of each pass in pass order, then each disposition summed over the
+// passes with its texts grouped by pass. A count of one is singular, and a
+// count of zero has no parentheses.
+func RenderCritic(passes []CriticPass, l doclang.Lang) string {
+	passes = slices.SortedFunc(slices.Values(passes), func(a, b CriticPass) int { return cmp.Compare(a.N, b.N) })
+	word := func(t doclang.Term) string { return doclang.Display(t, l) }
+	count := func(n int, one, many doclang.Term) string {
+		if n == 1 {
+			return "1 " + word(one)
+		}
+		return fmt.Sprintf("%d %s", n, word(many))
+	}
+	disposition := func(t doclang.Term, texts func(CriticPass) []string) string {
+		n, groups := 0, []string{}
+		for _, p := range passes {
+			var ts []string
+			for _, s := range texts(p) {
+				ts = append(ts, strings.Join(strings.Fields(s), " "))
+			}
+			if len(ts) > 0 {
+				n += len(ts)
+				groups = append(groups, fmt.Sprintf("r%d: %s", p.N, strings.Join(ts, ", ")))
+			}
+		}
+		return word(t) + " " + parenthesized(fmt.Sprint(n), groups, "; ")
+	}
+	majors, perPass := 0, []string{}
+	for _, p := range passes {
+		majors += p.Majors
+		perPass = append(perPass, fmt.Sprintf("r%d %d", p.N, p.Majors))
+	}
+	return word(doclang.CriticFindings) + ": " +
+		parenthesized(count(majors, doclang.Major, doclang.Majors)+" "+word(doclang.Within)+" "+count(len(passes), doclang.Pass, doclang.Passes), perPass, ", ") +
+		" — " + strings.Join([]string{
+		disposition(doclang.Fixed, func(p CriticPass) []string { return p.Fixed }),
+		disposition(doclang.Refuted, func(p CriticPass) []string { return p.Refuted }),
+		disposition(doclang.AcceptedLimit, func(p CriticPass) []string { return p.Limits }),
+	}, "; ")
+}
+
+// parenthesized is head followed by items joined by sep in parentheses, or
+// head alone when there is none.
+func parenthesized(head string, items []string, sep string) string {
+	if len(items) == 0 {
+		return head
+	}
+	return head + " (" + strings.Join(items, sep) + ")"
 }
