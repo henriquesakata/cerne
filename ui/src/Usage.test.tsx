@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import Usage from './Usage'
+import { I18nProvider } from './i18n'
+import type { QueryRecord, UsageReport } from './api'
+
+let mockQueries = 0
+vi.mock('./live', () => ({
+  useProjects: () => ({ projects: [{ pid: 'p1', name: 'P1' }], activePid: 'p1', queries: mockQueries }),
+  useLiveVersion: () => 0,
+}))
+
+const now = Date.now()
+const iso = (msAgo: number) => new Date(now - msAgo).toISOString()
+const day = 24 * 60 * 60 * 1000
+
+function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageReport> = {}): UsageReport {
+  return {
+    days: 7,
+    since: iso(7 * day),
+    knowledge: {
+      created: {
+        note: { agent: 3, human: 1 },
+        reference: { agent: 0, human: 2 },
+        runbook: { agent: 0, human: 0 },
+        decision: { agent: 0, human: 1 },
+        research: { agent: 1, human: 0 },
+      },
+      superseded: 2,
+      kept: 1,
+      total: 40,
+    },
+    queries: {
+      total: 9,
+      no_result: 3,
+      by_command: { search: 6, ask: 3 },
+      by_channel: { cli: 2, mcp: 6, ui: 1 },
+      by_actor: { agent: 8, human: 1 },
+      top: [{ query: 'deploy no gitea', count: 4, last: iso(day) }],
+      top_no_result: [
+        { query: 'deploy no gitea', count: 2, last: iso(day) },
+        { query: 'kpack cache', count: 1, last: iso(day) },
+      ],
+      log_since: iso(20 * day),
+      agent_last: iso(day),
+      ...over,
+    },
+    notes: { top_delivered: [{ id: 'N-0007', title: 'Commit the dist', count: 5 }], undelivered: 0 },
+    ...rest,
+  }
+}
+
+const rec = (query: string, results: number, msAgo: number, over: Partial<QueryRecord> = {}): QueryRecord => ({
+  ts: iso(msAgo),
+  cmd: 'search',
+  channel: 'mcp',
+  actor: 'agent',
+  query,
+  results,
+  ...over,
+})
+
+let reports: Record<number, UsageReport>
+let recent: QueryRecord[]
+const calls: string[] = []
+
+beforeEach(() => {
+  mockQueries = 0
+  calls.length = 0
+  reports = { 7: report(), 30: report({ total: 42 }, { days: 30 }) }
+  recent = [rec('newest one', 0, 1000), rec('older one', 2, 60_000, { actor: 'human', channel: 'ui', cmd: 'ask' })]
+  vi.stubGlobal('fetch', (url: string) => {
+    const u = String(url)
+    calls.push(u)
+    const m = /\/usage\?days=(\d+)$/.exec(u)
+    const body = m ? reports[Number(m[1])] : u.endsWith('/usage/recent') ? recent : null
+    return body === null
+      ? new Promise(() => {})
+      : Promise.resolve({ ok: true, json: () => Promise.resolve(structuredClone(body)) })
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.removeItem('cerne-lang')
+})
+
+describe('Usage screen (F-0590)', () => {
+  // F-0590 crit. 5
+  it('F-0590 crit. 5: shows every block, the period choice and since when queries count', async () => {
+    render(<Usage />)
+    expect(await screen.findByRole('heading', { name: 'Conhecimento registrado' })).toBeInTheDocument()
+    for (const h of ['Consultas', 'Dúvidas mais pesquisadas', 'Perguntas sem resposta', 'Notas mais entregues a agentes', 'Últimas consultas'])
+      expect(screen.getByRole('heading', { name: h })).toBeInTheDocument()
+    expect(screen.getByText(/Consultas contadas nesta máquina desde/)).toBeInTheDocument()
+    expect(screen.getByText('9 consultas no período, 3 sem resultado.')).toBeInTheDocument()
+    expect(screen.getByText('2 correções e 1 conferências no período.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /N-0007/ })).toHaveAttribute('href', '#/n/N-0007')
+    const notes = screen.getByRole('row', { name: /Notas/ })
+    expect(within(notes).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Notas', '3', '1'])
+    expect(screen.getByRole('button', { name: '7 dias' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '30 dias' }))
+    expect(await screen.findByText('42 consultas no período, 3 sem resultado.')).toBeInTheDocument()
+    expect(calls.some((u) => u.endsWith('/usage?days=30'))).toBe(true)
+  })
+
+  // F-0590 crit. 6
+  it('F-0590 crit. 6: a query with no result twice or more is a gap with the note command to copy', async () => {
+    render(<Usage />)
+    expect(await screen.findByText('cerne note new "deploy no gitea"')).toBeInTheDocument()
+    expect(screen.queryByText(/cerne note new "kpack cache"/)).toBeNull()
+  })
+
+  it('F-0590 crit. 6: the command quotes what the shell would expand', async () => {
+    reports[7] = report({ top_no_result: [{ query: 'why "$HOME" `x`', count: 3, last: iso(day) }] })
+    render(<Usage />)
+    expect(await screen.findByText('cerne note new "why \\"\\$HOME\\" \\`x\\`"')).toBeInTheDocument()
+  })
+
+  // F-0590 crit. 7
+  it('F-0590 crit. 7: notes that never reached an agent, with the Notes filter', async () => {
+    reports[7] = report({}, { notes: { top_delivered: [], undelivered: 3 } })
+    render(<Usage />)
+    expect(await screen.findByText('3 notas ativas nunca chegaram a um agente.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver na aba Notas' })).toHaveAttribute('href', '#/notes?undelivered')
+  })
+
+  // F-0590 crit. 8
+  it('F-0590 crit. 8: no agent query in 7 days and a base with knowledge points at hook install and mcp', async () => {
+    reports[7] = report({ agent_last: iso(8 * day) })
+    render(<Usage />)
+    expect(await screen.findByText(/Nenhuma consulta de agente registrada nos últimos 7 dias/)).toBeInTheDocument()
+    expect(screen.getByText('cerne hook install')).toBeInTheDocument()
+    expect(screen.getByText('cerne mcp')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['an agent query this week', report()],
+    ['an empty base', report({ agent_last: null }, { knowledge: { ...report().knowledge, total: 0 } })],
+  ])('F-0590 crit. 8: no hint with %s', async (_, r) => {
+    reports[7] = r
+    render(<Usage />)
+    await screen.findByRole('heading', { name: 'Conhecimento registrado' })
+    expect(screen.queryByText('cerne hook install')).toBeNull()
+  })
+
+  // F-0590 crit. 9
+  it('F-0590 crit. 9: without a query log it says queries count from now and shows the rest', async () => {
+    reports[7] = report({ log_since: null, agent_last: null, total: 0, no_result: 0, top: [], top_no_result: [] })
+    recent = []
+    render(<Usage />)
+    expect(await screen.findByText(/As consultas passam a contar a partir de agora/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Conhecimento registrado' })).toBeInTheDocument()
+    expect(screen.queryByText(/Consultas contadas nesta máquina desde/)).toBeNull()
+  })
+
+  // F-0590 crit. 11
+  it('F-0590 crit. 11: the screen speaks English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({ agent_last: null }, { notes: { top_delivered: [], undelivered: 1 } })
+    render(<Usage />, { wrapper: I18nProvider })
+    expect(await screen.findByRole('heading', { name: 'Agents usage' })).toBeInTheDocument()
+    for (const h of ['Knowledge recorded', 'Queries', 'Most searched questions', 'Questions with no answer', 'Latest queries'])
+      expect(screen.getByRole('heading', { name: h })).toBeInTheDocument()
+    expect(screen.getByText('1 active note never reached an agent.')).toBeInTheDocument()
+    expect(screen.getByText(/No agent query recorded in the last 7 days/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '30 days' })).toBeInTheDocument()
+  })
+
+  // F-0590 crit. 13
+  it('F-0590 crit. 13: the latest queries, newest first, zero highlighted, a new one on the queries event', async () => {
+    const { rerender } = render(<Usage />)
+    const list = await screen.findByRole('table', { name: 'Últimas consultas' })
+    await within(list).findByText('newest one')
+    const rows = within(list).getAllByRole('row').slice(1)
+    expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['newest one', 'older one'])
+    expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent).slice(1)).toEqual(['agente', 'MCP', 'search', 'newest one', '0'])
+    expect(within(rows[0]).getByText('0')).toHaveClass('usage-zero')
+    expect(within(rows[1]).getByText('2')).not.toHaveClass('usage-zero')
+    recent = [rec('brand new', 1, 0), ...recent]
+    mockQueries = 1
+    rerender(<Usage />)
+    expect(await within(list).findByText('brand new')).toBeInTheDocument()
+  })
+
+  // F-0590 crit. 14
+  it('F-0590 crit. 14: a query opens the Search screen with it applied', async () => {
+    recent = [rec('deploy no gitea/2', 0, 1000)]
+    render(<Usage />)
+    expect(await screen.findByRole('link', { name: 'deploy no gitea/2' })).toHaveAttribute(
+      'href',
+      '#/search/deploy%20no%20gitea%2F2',
+    )
+  })
+})

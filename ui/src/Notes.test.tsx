@@ -231,6 +231,23 @@ describe('Notes — entregas (F-0572)', () => {
   })
 })
 
+// F-0590 crit. 7: the usage screen links to #/notes?undelivered, which opens
+// the tab with that filter on.
+describe('Notes opened from the usage screen (F-0590)', () => {
+  it('F-0590 crit. 7: opens with the undelivered filter on', async () => {
+    const mk = (id: string, title: string): Note => ({ ...note, id, title })
+    vi.mocked(fetchState).mockResolvedValue({
+      ...state,
+      notes: [mk('N-0001', 'Esquecida'), mk('N-0002', 'Entregue')],
+      undelivered_notes: ['N-0001'],
+    })
+    render(<Notes undelivered />)
+    expect(await screen.findByText('Esquecida')).toBeInTheDocument()
+    expect(screen.queryByText('Entregue')).toBeNull()
+    expect(screen.getByLabelText('Sem entrega na janela')).toBeChecked()
+  })
+})
+
 // F-0576 crit. 8: a aba Notas colhe da memória local, item a item.
 describe('Notes — colher da memória local (F-0576)', () => {
   it('lista os itens com o corpo; só o proposto tem botões', async () => {

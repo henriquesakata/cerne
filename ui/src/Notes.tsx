@@ -40,7 +40,9 @@ function toggleIn(setter: Dispatch<SetStateAction<Set<string>>>) {
     })
 }
 
-export default function Notes() {
+// undelivered opens with the filter of the notes that never reached an agent
+// on (#/notes?undelivered, from the usage screen, F-0590).
+export default function Notes({ undelivered: onlyAtStart = false }: { undelivered?: boolean }) {
   const load = useLiveLoad(fetchState)
   const notes = load.data?.notes ?? null
   const [sort, setSort] = useState<'listed' | 'deliveries' | 'last'>('listed')
@@ -49,7 +51,7 @@ export default function Notes() {
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const [merging, setMerging] = useState(false)
   const [mergedId, setMergedId] = useState('')
-  const [onlyUndelivered, setOnlyUndelivered] = useState(false)
+  const [onlyUndelivered, setOnlyUndelivered] = useState(onlyAtStart)
   const { t } = useT()
 
   // Filter options are derived from every loaded note (not the filtered set), so
