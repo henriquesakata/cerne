@@ -12,6 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/verbs"
@@ -62,7 +63,7 @@ func newTransitionCmds(dir *string) []*cobra.Command {
 			uses = append(uses, "substituir") // hidden pt-BR alias for installed scripts (B-0015)
 		}
 		for _, use := range uses {
-			var by, reason, commit, mr string
+			var by, reason, commit, mr, ref string
 			var force, check, noStamp bool
 			cmd := &cobra.Command{
 				Use:     use + " <id>",
@@ -70,7 +71,7 @@ func newTransitionCmds(dir *string) []*cobra.Command {
 				Example: ts.example,
 				Args:    cobra.ExactArgs(1),
 				RunE: func(cmd *cobra.Command, args []string) error {
-					return runTransition(cmd, *dir, ts.action, args[0], by, reason, commit, mr, force, check, noStamp)
+					return runTransition(cmd, *dir, ts.action, args[0], by, reason, commit, mr, ref, force, check, noStamp)
 				},
 			}
 			cmd.Flags().StringVar(&by, "by", "", "id of the superseding feature (supersede only)")
@@ -79,6 +80,7 @@ func newTransitionCmds(dir *string) []*cobra.Command {
 			cmd.Flags().StringVar(&mr, "mr", "", "delivery MR/PR: full URL, or #<n>/!<n> via [delivery] pr_url (complete only)")
 			cmd.Flags().BoolVar(&force, "force", false, "approve with open [CLARIFY]/[ESCLARECER] clarifications (approve), or start despite another session's active work (start)")
 			if ts.action == domain.ActionComplete {
+				cmd.Flags().StringVar(&ref, "ref", "", "branch or commit holding the delivery: read the test marks and the risk measurements from it, not from the checkout (F-0592)")
 				cmd.Flags().BoolVar(&noStamp, "no-stamp", false, "complete without stamping the cost; run 'cerne cost <id> --stamp' later (F-0402)")
 			}
 			if ts.action == domain.ActionApprove {
@@ -115,7 +117,7 @@ func transitionLine(action domain.Action, out app.TransitionOutcome, waits strin
 	return fmt.Sprintf("%s: re-approved (the spec changed since the approval of %s UTC)", out.ID, out.RenewedApprovalAt.UTC().Format("2006-01-02 15:04"))
 }
 
-func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by, reason, commit, mr string, force, check, noStamp bool) error {
+func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by, reason, commit, mr, ref string, force, check, noStamp bool) error {
 	// Validate flags before resolveProject so bad invocations fail fast
 	// without touching origin.
 	if err := app.ValidateTransitionFlags(action, by, reason); err != nil {
@@ -128,6 +130,11 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
+	}
+	if ref != "" { // F-0592: before the transition, so a typo leaves nothing half-done
+		if _, err := gauntlet.ResolveRef(ctx.projDir, ref); err != nil {
+			return err
+		}
 	}
 	// Delivery links (F-0179): resolved and validated before the transition so
 	// a bad link never leaves a half-applied complete.
@@ -184,6 +191,11 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	transition := app.TransitionFeatureForce
 	if demoSeeding(cmd) { // the demo's script crosses no gate (F-0515)
 		transition = app.TransitionFeatureSeed
+	}
+	if ref != "" {
+		transition = func(repoDir, projDir, id string, action domain.Action, by, reason string, d *app.Delivery, force bool) (app.TransitionOutcome, error) {
+			return app.TransitionFeatureAt(repoDir, projDir, id, action, by, reason, d, force, ref)
+		}
 	}
 	out, err := transition(ctx.repoDir, ctx.projDir, id, action, by, reason, delivery, force)
 	if err != nil {
