@@ -23,6 +23,8 @@ func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top [
 	if ctx := cmd.Context(); ctx != nil && ctx.Value(mcpChannel{}) != nil {
 		channel = "mcp"
 	}
+	// The actor resolution the gates use: CERNE_ACTOR, or an agent shell's own
+	// marker (CLAUDECODE, CURSOR_AGENT, COPILOT_CLI, CODEX_THREAD_ID).
 	actor := "human"
 	if app.AgentEnv() {
 		actor = "agent"

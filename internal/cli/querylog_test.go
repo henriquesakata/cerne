@@ -127,3 +127,39 @@ func TestQueryLogFailureKeepsSearch(t *testing.T) {
 		t.Fatalf("ask: %v\n%s", err, out)
 	}
 }
+
+// F-0590 crit. 1 (review round 1): the actor is the one the rest of cerne
+// resolves, so an agent shell without CERNE_ACTOR (Claude Code's CLAUDECODE=1)
+// is logged as an agent and a plain shell as the human.
+func TestQueryActorFromAgentShell(t *testing.T) {
+	projDir, repoDir := queryProject(t)
+	t.Setenv("CLAUDECODE", "1")
+	if out, err := execCerne(t, "search", "parcelas", "--dir", projDir); err != nil {
+		t.Fatalf("search: %v\n%s", err, out)
+	}
+	t.Setenv("CLAUDECODE", "")
+	if out, err := execCerne(t, "search", "parcelas", "--dir", projDir); err != nil {
+		t.Fatalf("search: %v\n%s", err, out)
+	}
+	got := queryLog(t, repoDir)
+	if len(got) != 2 || got[0].Actor != "agent" || got[1].Actor != "human" {
+		t.Fatalf("lines = %+v, want agent then human", got)
+	}
+}
+
+// F-0590 crit. 1 (review round 1): a search that found only works answered
+// something: the count and the top ids include the works shown.
+func TestSearchCountsWorkHits(t *testing.T) {
+	projDir, repoDir := queryProject(t)
+	if out, err := execCerne(t, "work", "start", "Migrar o kpack para buildpacks", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	out, err := execCerne(t, "search", "kpack", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "W-0001") {
+		t.Fatalf("search: %v\n%s", err, out)
+	}
+	got := queryLog(t, repoDir)
+	if len(got) != 1 || got[0].Results != 1 || strings.Join(got[0].Top, ",") != "W-0001" {
+		t.Fatalf("lines = %+v, want one result, W-0001", got)
+	}
+}
