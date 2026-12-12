@@ -46,10 +46,10 @@ func runRetire(cmd *cobra.Command, dir, name, by, reason string, aliases []strin
 		return fmt.Errorf("the historical entity name cannot be empty")
 	}
 	if by == "" {
-		return fmt.Errorf("--by is required (cerne ID or label of the successor)")
+		return missingInput("--by is required (cerne ID or label of the successor)")
 	}
 	if reason == "" {
-		return fmt.Errorf("--reason is required")
+		return missingInput("--reason is required")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

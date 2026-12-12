@@ -1,15 +1,15 @@
 package cli
 
 import (
-	"errors"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
 )
 
 // errNewTitleRequired is the refusal of a `new` command given neither a title
-// argument nor a body that opens with a `# ` heading (B-0018).
-var errNewTitleRequired = errors.New("give a title or start the body with a `# ` heading")
+// argument nor a body that opens with a `# ` heading (B-0018); a missing input,
+// bad-args in the call log (F-0591).
+var errNewTitleRequired = missingInput("give a title or start the body with a `# ` heading")
 
 // newTitle is the title of a `new` command: the argument when given, trimmed (it always
 // wins), else the first H1 of the body — after any frontmatter — from --file or

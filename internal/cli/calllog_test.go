@@ -386,3 +386,54 @@ func TestCallLogSkipsHelp(t *testing.T) {
 		t.Fatalf("lines = %+v, want the brief", got)
 	}
 }
+
+// F-0591 crit. 2 (Gauntlet prep): a required input the command checks itself
+// (a title that may come from the body's heading, a body that may come from
+// --file or stdin, a flag checked by hand) is bad-args, like cobra's own
+// missing argument; the text the user reads is unchanged.
+func TestCallLogMissingInputIsBadArgs(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	t.Chdir(projDir)
+	cases := []struct {
+		args []string
+		text string
+	}{
+		{[]string{"note", "new"}, "give a title or start the body with a `# ` heading"},
+		{[]string{"note", "new", "   "}, "give a title or start the body"},
+		{[]string{"decision", "new"}, "give a title or start the body"},
+		{[]string{"reference", "new", "--url", "https://example.com/x"}, "give a title or start the body"},
+		{[]string{"runbook", "new"}, "give a title or start the body"},
+		{[]string{"feature", "new", "--origin", "agent"}, "give a title or start the body"},
+		{[]string{"epic", "new", "  ", "--origin", "agent"}, "give a title or start the body"},
+		{[]string{"task", "new", "  ", "--origin", "agent"}, "give a title or start the body"},
+		{[]string{"bug", "new", "--origin", "agent"}, "give a title or start the body"},
+		{[]string{"feature", "errata", "F-0001"}, "erratum with no text: pass the text as an argument or via --file/stdin"},
+		{[]string{"feature", "spec", "F-0001"}, "empty spec body: pass the full spec via --file <spec.md> or on stdin"},
+		{[]string{"spec", "check"}, "no spec body: pass --file or pipe it on stdin"},
+		{[]string{"note", "merge", "N-0001", "N-0002", "--reason", "dup"}, "the new note's body is required"},
+		{[]string{"note", "merge", "N-0001", "N-0002"}, "--reason is required"},
+		{[]string{"note", "retire", "N-0001"}, "--reason is required"},
+		{[]string{"note", "supersede", "N-0001", "--by", "N-0002"}, "--reason is required"},
+		{[]string{"reference", "retire", "R-0001"}, "--reason is required"},
+		{[]string{"runbook", "retire", "RB-0001"}, "--reason is required"},
+		{[]string{"decision", "retire", "D-0001"}, "--reason is required"},
+		{[]string{"retire", "old-thing"}, "--by is required (cerne ID or label of the successor)"},
+		{[]string{"retire", "old-thing", "--by", "F-0001"}, "--reason is required"},
+		{[]string{"feature", "accept", "--all-implemented"}, "--reason is required with --all-implemented"},
+		{[]string{"classify", "F-0001"}, "--module is required for manual assignment"},
+		{[]string{"room", "join", "r1"}, "--nick is required"},
+		{[]string{"room", "propose", "r1"}, "--title is required"},
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	for _, c := range cases {
+		_, _, err := execRecorded(t, c.args...)
+		if err == nil || !strings.Contains(err.Error(), c.text) {
+			t.Errorf("%v: err = %v, want %q", c.args, err, c.text)
+			continue
+		}
+		got := callLog(t, filepath.Dir(repoDir))
+		if last := got[len(got)-1]; last.Class != app.CallBadArgs {
+			t.Errorf("%v: class = %q, want bad-args", c.args, last.Class)
+		}
+	}
+}

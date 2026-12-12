@@ -65,7 +65,7 @@ func runClassifyBackfill(cmd *cobra.Command, dir string, yes bool) error {
 
 func runClassifyManual(cmd *cobra.Command, dir, id, module string) error {
 	if module == "" {
-		return fmt.Errorf("--module is required for manual assignment (cerne classify %s --module <m>)", id)
+		return missingInput("--module is required for manual assignment (cerne classify %s --module <m>)", id)
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

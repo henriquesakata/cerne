@@ -132,7 +132,7 @@ func newRoomJoinCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if nick == "" {
-				return errors.New("--nick is required")
+				return missingInput("--nick is required")
 			}
 			c, err := newRoomClient(dir, port)
 			if err != nil {
@@ -554,7 +554,7 @@ func newRoomItemCmd(use, short, kind string) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if title == "" {
-				return errors.New("--title is required")
+				return missingInput("--title is required")
 			}
 			c, err := newRoomClient(dir, port)
 			if err != nil {

@@ -216,12 +216,18 @@ func groupRunE(cmd *cobra.Command, args []string) error {
 	return &unknownCommandError{msg + guideHint, args[0], suggestedPaths(cmd, sug)}
 }
 
-// argsError marks a refusal of a command's own Args validator, so the call
-// log reads it as bad-args (F-0591); the text is the validator's.
+// argsError marks a refusal of a command's arguments, so the call log reads it
+// as bad-args (F-0591): its Args validator's, or a required input the command
+// checks itself (missingInput). The text is the wrapped error's.
 type argsError struct{ err error }
 
 func (e *argsError) Error() string { return e.err.Error() }
 func (e *argsError) Unwrap() error { return e.err }
+
+// missingInput is fmt.Errorf for an input the command needs and checks itself,
+// where cobra's Args cannot ask for it: a title that may come from the body's
+// heading, a body that may come from --file or stdin, a flag checked by hand.
+func missingInput(format string, a ...any) error { return &argsError{fmt.Errorf(format, a...)} }
 
 // markArgsErrors wraps every Args validator under c. A nil Args stays nil:
 // cobra gives it a meaning of its own (legacyArgs).

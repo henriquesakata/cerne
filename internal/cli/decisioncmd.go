@@ -336,7 +336,7 @@ func newDecisionRetireCmd(dir *string) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Refuse before resolveProject: a bad invocation never touches origin.
 			if strings.TrimSpace(reason) == "" {
-				return fmt.Errorf("--reason is required: %w", domain.ErrRetireReasonRequired)
+				return missingInput("--reason is required: %w", domain.ErrRetireReasonRequired)
 			}
 			ctx, err := resolveProject(*dir)
 			if err != nil {

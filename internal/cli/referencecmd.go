@@ -304,7 +304,7 @@ func newReferenceRetireCmd(dir *string) *cobra.Command {
 func runReferenceRetire(cmd *cobra.Command, dir, id, reason string) error {
 	// Fail fast before touching origin, like note retire.
 	if strings.TrimSpace(reason) == "" {
-		return fmt.Errorf("--reason is required")
+		return missingInput("--reason is required")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
