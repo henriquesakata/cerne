@@ -90,7 +90,7 @@ func TestAskRecordsQuery(t *testing.T) {
 func TestMCPSearchRecordsQueryAsMCP(t *testing.T) {
 	projDir, repoDir := queryProject(t)
 	t.Setenv("CERNE_ACTOR", "agent") // what cerne mcp sets for its client
-	exec := jsonExec(projDir)
+	exec := jsonExec(projDir, false)
 	if _, err := exec([]string{"search", "parcelas", "--json"}, ""); err != nil {
 		t.Fatal(err)
 	}

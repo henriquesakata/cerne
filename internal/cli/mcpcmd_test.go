@@ -198,7 +198,7 @@ func TestMCP_ToolMatchesJSONCommand(t *testing.T) {
 // the command, so a write tool's body reaches the command like a piped one.
 func TestMCP_JSONExecFeedsStdin(t *testing.T) {
 	projDir, _, repoDir := mcpFixture(t)
-	out, err := jsonExec(projDir)([]string{"note", "new", "Stdin probe"}, "Corpo vindo do stdin.\n")
+	out, err := jsonExec(projDir, false)([]string{"note", "new", "Stdin probe"}, "Corpo vindo do stdin.\n")
 	if err != nil {
 		t.Fatalf("note new: %v", err)
 	}
