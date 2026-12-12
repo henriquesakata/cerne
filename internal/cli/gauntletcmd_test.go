@@ -598,3 +598,332 @@ func TestGauntletCriticRefusals(t *testing.T) { // F-0593 crit. 2, 7
 		t.Errorf("a refusal wrote:\n%s", b)
 	}
 }
+
+const judgeSpecPT = "## Problema\n\nprosa\n\n## Verificação\n\nBarra: referência nomeada — acesso\nMétodo: m\nSaída: s\nPergunta ao juiz: qual dos dois é mais claro?\n"
+
+// judgeFixture is a project whose F-0001 has a spec with a bar and a judge
+// question and a materialized result, as an active feature has them.
+func judgeFixture(t *testing.T, spec string) (projDir, origin, repoDir, res string) {
+	t.Helper()
+	projDir, origin, repoDir = setupProject(t)
+	if out, err := execCerne(t, "feature", "new", "Alpha", "--context", "ctx", "--dir", projDir); err != nil {
+		t.Fatalf("feature new: %v\n%s", err, out)
+	}
+	writeBackendDoc(t, repoDir, "content/features/F-0001/spec.md", "---\ncerne_id: F-0001\n---\n\n"+spec)
+	writeBackendDoc(t, repoDir, "content/features/F-0001/result.md", "---\ncerne_id: F-0001\n---\n\n"+recordResultPT)
+	gitIn(t, repoDir, "add", "-A")
+	gitIn(t, repoDir, "commit", "-q", "-m", "seed docs")
+	gitIn(t, repoDir, "push", "-q", "origin", "HEAD")
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	res, err := gauntletResultSlot(projDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return projDir, origin, repoDir, res
+}
+
+// judgeFiles writes n delivery files and n bar files, with distinct names.
+func judgeFiles(t *testing.T, n int) (args []string, ours, bar []string) {
+	t.Helper()
+	d := t.TempDir()
+	for i := range n {
+		o, b := filepath.Join(d, fmt.Sprintf("minha-%d.png", i)), filepath.Join(d, fmt.Sprintf("kiro-%d.png", i))
+		os.WriteFile(o, []byte{1, byte(i)}, 0o644)
+		os.WriteFile(b, []byte{2, byte(i)}, 0o644)
+		ours, bar = append(ours, o), append(bar, b)
+		args = append(args, "--ours", o, "--bar", b)
+	}
+	return args, ours, bar
+}
+
+func fixDraw(t *testing.T, side string) {
+	t.Helper()
+	prev := gauntlet.DrawSide
+	gauntlet.DrawSide = func() (string, error) { return side, nil }
+	t.Cleanup(func() { gauntlet.DrawSide = prev })
+}
+
+func judgeEvents(t *testing.T, dir string) (evs []domain.Event) {
+	t.Helper()
+	all, err := store.ReadEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range all {
+		if strings.HasPrefix(ev.Type, "gauntlet.") && ev.Type != "gauntlet.critic_pass" {
+			evs = append(evs, ev)
+		}
+	}
+	return evs
+}
+
+func TestGauntletJudgePackBuilds(t *testing.T) { // F-0596 crit. 1, 2, 3
+	for _, side := range []string{"A", "B"} {
+		t.Run(side, func(t *testing.T) {
+			fixDraw(t, side)
+			projDir, origin, _, _ := judgeFixture(t, judgeSpecPT)
+			files, ours, _ := judgeFiles(t, 2)
+			out := filepath.Join(t.TempDir(), "judge")
+			stdout, stderr, err := execCerneSplit(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...)...)
+			if err != nil {
+				t.Fatalf("%v\n%s%s", err, stdout, stderr)
+			}
+			got, _ := os.ReadFile(filepath.Join(out, side+"-2.png"))
+			want, _ := os.ReadFile(ours[1])
+			if string(got) != string(want) {
+				t.Errorf("%s-2.png is not our second file", side)
+			}
+			req, _ := os.ReadFile(filepath.Join(out, "request.md"))
+			for _, bad := range []string{"F-0001", "Alpha", "Barra", "referência nomeada", "minha-", "kiro-", filepath.Dir(ours[0])} {
+				if strings.Contains(string(req), bad) {
+					t.Errorf("request.md leaks %q:\n%s", bad, req)
+				}
+			}
+			if !strings.Contains(string(req), "qual dos dois é mais claro?") || !strings.Contains(string(req), "VEREDITO: EMPATE") {
+				t.Errorf("request.md:\n%s", req)
+			}
+			// nothing printed names the side: the delivery's side is the one thing the TL must not know
+			for _, text := range []string{stdout, stderr} {
+				if strings.Contains(text, side+"-") || strings.Contains(text, "ours") || strings.Contains(text, " "+side+" ") {
+					t.Errorf("output names the side: %q", text)
+				}
+			}
+			if !strings.Contains(stdout, "cerne gauntlet record F-0001 --verdict") {
+				t.Errorf("stdout lacks the next step: %q", stdout)
+			}
+			fresh := filepath.Join(t.TempDir(), "fresh")
+			gitIn(t, t.TempDir(), "clone", "-q", origin, fresh)
+			if evs := judgeEvents(t, fresh); len(evs) != 1 || evs[0].Type != "gauntlet.judge_pack" || evs[0].Payload["ours"] != side || evs[0].Payload["pairs"] != "2" {
+				t.Errorf("origin events: %+v", evs)
+			}
+		})
+	}
+}
+
+func TestGauntletJudgePackRefusals(t *testing.T) { // F-0596 crit. 4
+	fixDraw(t, "A")
+	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+	files, _, _ := judgeFiles(t, 2)
+	notEmpty := t.TempDir()
+	os.WriteFile(filepath.Join(notEmpty, "x"), nil, 0o644)
+	for name, c := range map[string]struct {
+		args []string
+		out  string
+		want error
+	}{
+		"count":      {[]string{"--ours", "a", "--bar", "b", "--bar", "c"}, filepath.Join(t.TempDir(), "o"), gauntlet.ErrPackCount},
+		"unreadable": {[]string{"--ours", "/nope", "--bar", files[3]}, filepath.Join(t.TempDir(), "o"), gauntlet.ErrPackUnread},
+		"not empty":  {files, notEmpty, gauntlet.ErrPackNotEmpty},
+	} {
+		out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", c.out, "--dir", projDir}, c.args...)...)
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: err=%v out=%s", name, err, out)
+		}
+		if name != "not empty" {
+			if _, err := os.Stat(c.out); err == nil {
+				t.Errorf("%s: created %s", name, c.out)
+			}
+		}
+	}
+	if es, _ := os.ReadDir(notEmpty); len(es) != 1 {
+		t.Errorf("the non-empty folder changed: %v", es)
+	}
+	if evs := judgeEvents(t, repoDir); len(evs) != 0 {
+		t.Errorf("a refusal wrote events: %+v", evs)
+	}
+}
+
+func TestGauntletJudgePackNoQuestion(t *testing.T) { // F-0596 crit. 4
+	exempt := "## Problema\n\nprosa\n\n## Verificação\n\nBarra: não aplicável (texto puro) — padrão alternativo: teste\n"
+	for name, spec := range map[string]string{
+		"exempt":      exempt,
+		"no question": "## Problema\n\nprosa\n\n## Verificação\n\nBarra: referência nomeada — acesso\nMétodo: m\nSaída: s\n",
+	} {
+		projDir, _, repoDir, _ := judgeFixture(t, spec)
+		files, _, _ := judgeFiles(t, 1)
+		out := filepath.Join(t.TempDir(), "judge")
+		o, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...)...)
+		if !errors.Is(err, app.ErrNoJudgeQuestion) {
+			t.Errorf("%s: err=%v out=%s", name, err, o)
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Errorf("%s: created %s", name, out)
+		}
+		if evs := judgeEvents(t, repoDir); len(evs) != 0 {
+			t.Errorf("%s: events %+v", name, evs)
+		}
+	}
+}
+
+func TestGauntletRecordFromTheJudgePack(t *testing.T) { // F-0596 crit. 5, 6
+	projDir, _, repoDir, res := judgeFixture(t, judgeSpecPT)
+	round := 0
+	for _, side := range []string{"A", "B"} {
+		for verdict, win := range map[string]string{"A": "A", "B": "B", "EMPATE": ""} {
+			fixDraw(t, side)
+			files, _, _ := judgeFiles(t, 1)
+			if out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j"), "--dir", projDir}, files...)...); err != nil {
+				t.Fatalf("judge-pack: %v\n%s", err, out)
+			}
+			want := map[bool]string{true: "vitória", false: "derrota"}[win == side]
+			if win == "" {
+				want = "empate"
+			}
+			round++
+			v := writeVerdict(t, "Análise.\n\"A frase decide.\"\nVEREDITO: "+verdict+"\n")
+			out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
+			if err != nil {
+				t.Fatalf("draw %s verdict %s: %v\n%s", side, verdict, err, out)
+			}
+			if !strings.Contains(out, fmt.Sprintf("recorded round %d — %s", round, want)) || !strings.Contains(out, "ours was "+side+", from the judge pack of ") {
+				t.Errorf("draw %s verdict %s: stdout %q, want %s", side, verdict, out, want)
+			}
+			if b, _ := os.ReadFile(res); !strings.Contains(string(b), fmt.Sprintf("Rodada %d — %s: \"A frase decide.\"\n", round, want)) {
+				t.Errorf("draw %s verdict %s: result:\n%s", side, verdict, b)
+			}
+			evs := judgeEvents(t, repoDir)
+			if last := evs[len(evs)-1]; last.Type != "gauntlet.verdict" || last.Payload["outcome"] != want || last.Payload["round"] != fmt.Sprint(round) {
+				t.Errorf("verdict event: %+v", last)
+			}
+		}
+	}
+	// the pack is closed: a second record without a new pack refuses, writes nothing
+	before, _ := os.ReadFile(res)
+	n := len(judgeEvents(t, repoDir))
+	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
+	if !errors.Is(err, errGauntletRecordMode) || !strings.Contains(err.Error(), "no open judge pack for F-0001: build one with 'cerne gauntlet judge-pack', or pass --ours A|B") {
+		t.Errorf("second record: err=%v out=%s", err, out)
+	}
+	if after, _ := os.ReadFile(res); string(after) != string(before) || len(judgeEvents(t, repoDir)) != n {
+		t.Error("the refusal wrote")
+	}
+}
+
+func TestGauntletRecordOursContradictsThePack(t *testing.T) { // F-0596 crit. 7, 8
+	fixDraw(t, "A")
+	projDir, _, repoDir, res := judgeFixture(t, judgeSpecPT)
+	files, _, _ := judgeFiles(t, 1)
+	if out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j"), "--dir", projDir}, files...)...); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	before, _ := os.ReadFile(res)
+	n := len(judgeEvents(t, repoDir))
+	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "B", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "--ours B contradicts the judge pack of F-0001 drawn at ") || !strings.HasSuffix(err.Error(), "; drop --ours") {
+		t.Fatalf("err=%v out=%s", err, out)
+	}
+	if after, _ := os.ReadFile(res); string(after) != string(before) || len(judgeEvents(t, repoDir)) != n {
+		t.Error("the refusal wrote")
+	}
+	// the same side as the pack is not a contradiction
+	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "a", "--dir", projDir); err != nil || !strings.Contains(out, "ours was A") {
+		t.Errorf("matching --ours: %v\n%s", err, out)
+	}
+}
+
+// With no open pack, --ours records as before and the backend is not touched.
+func TestGauntletRecordOursWithoutPackWritesNoEvent(t *testing.T) { // F-0596 crit. 8
+	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil || strings.Contains(out, "judge pack") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if evs := judgeEvents(t, repoDir); len(evs) != 0 {
+		t.Errorf("events: %+v", evs)
+	}
+}
+
+func TestGauntletJudgePackRefusesWhileOneIsOpen(t *testing.T) { // F-0596 crit. 3, review 1
+	fixDraw(t, "A")
+	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+	files, _, _ := judgeFiles(t, 1)
+	pack := func(out string) error {
+		_, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...)...)
+		return err
+	}
+	if err := pack(filepath.Join(t.TempDir(), "one")); err != nil {
+		t.Fatal(err)
+	}
+	second := filepath.Join(t.TempDir(), "two")
+	if err := pack(second); !errors.Is(err, app.ErrJudgePackOpen) || !strings.Contains(err.Error(), "cerne gauntlet record F-0001") {
+		t.Fatalf("second pack: %v", err)
+	}
+	if _, err := os.Stat(second); err == nil {
+		t.Error("the refusal created the folder")
+	}
+	if evs := judgeEvents(t, repoDir); len(evs) != 1 {
+		t.Errorf("events: %+v", evs)
+	}
+}
+
+// The round is written before the pack is closed; whichever step fails, the
+// pack stays open, the result is as it was and a retry records the round once.
+func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
+	for name, inject := range map[string]func(t *testing.T, res string){
+		"result write fails": func(t *testing.T, res string) {
+			os.Chmod(res, 0o444)
+			t.Cleanup(func() { os.Chmod(res, 0o644) })
+		},
+		"close fails": func(t *testing.T, res string) {
+			prev := closeJudgePack
+			closeJudgePack = func(string, string, string, string, int, string, string) error { return errors.New("backend down") }
+			t.Cleanup(func() { closeJudgePack = prev })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixDraw(t, "A")
+			projDir, _, repoDir, res := judgeFixture(t, judgeSpecPT)
+			files, _, _ := judgeFiles(t, 1)
+			if out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j"), "--dir", projDir}, files...)...); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			before, _ := os.ReadFile(res)
+			v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+			inject(t, res)
+			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err == nil {
+				t.Fatalf("record did not fail:\n%s", out)
+			}
+			os.Chmod(res, 0o644)
+			if after, _ := os.ReadFile(res); string(after) != string(before) {
+				t.Errorf("a failed record left the result changed:\n%s", after)
+			}
+			if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
+				t.Error("the pack was closed by a failed record")
+			}
+			t.Cleanup(func() {}) // the injected failure is lifted below
+			closeJudgePack = app.CloseJudgePack
+			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err != nil {
+				t.Fatalf("retry: %v\n%s", err, out)
+			}
+			if b, _ := os.ReadFile(res); strings.Count(string(b), "Rodada ") != 1 {
+				t.Errorf("the retry double-wrote:\n%s", b)
+			}
+		})
+	}
+}
+
+// A failure after the folder was filled leaves it as it was found.
+func TestGauntletJudgePackCleansUpOnFailure(t *testing.T) { // F-0596 crit. 4, review 5
+	fixDraw(t, "A")
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	prev := recordJudgePack
+	recordJudgePack = func(string, string, string, string, int) error { return errors.New("backend down") }
+	t.Cleanup(func() { recordJudgePack = prev })
+	files, _, _ := judgeFiles(t, 1)
+	existing, fresh := t.TempDir(), filepath.Join(t.TempDir(), "new")
+	for _, out := range []string{existing, fresh} {
+		if _, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...)...); err == nil {
+			t.Fatal("judge-pack did not fail")
+		}
+	}
+	if es, _ := os.ReadDir(existing); len(es) != 0 {
+		t.Errorf("files left in the existing folder: %v", es)
+	}
+	if _, err := os.Stat(fresh); err == nil {
+		t.Error("the new folder was left")
+	}
+}
