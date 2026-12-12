@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// F-0473 crit. 12
+// F-0473 crit. 12, F-0597 crit. 6
 func TestCerneAuthoringTeachesCriterionTestMarks(t *testing.T) {
 	c := fullAuthoring(t)
 	for _, sub := range []string{
@@ -15,6 +15,7 @@ func TestCerneAuthoringTeachesCriterionTestMarks(t *testing.T) {
 		"(manual verification)",
 		"criterion-without-test",
 		"orphan-criterion-test",
+		"epic-mark-other-child",
 		"lint.criterion_tests",
 		"test_roots",
 	} {

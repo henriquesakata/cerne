@@ -179,9 +179,9 @@ func TestCriterionTests_EmptyScanIsOneConfigFinding(t *testing.T) {
 	}
 }
 
-// F-0473 crit. 2
+// F-0473 crit. 2, F-0597 crit. 6
 func TestCriterionRulesRegistered(t *testing.T) {
-	for _, r := range []string{RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig} {
+	for _, r := range []string{RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleEpicMarkOtherChild} {
 		if _, ok := ruleRank[r]; !ok {
 			t.Errorf("%s has no rank", r)
 		}
@@ -192,6 +192,9 @@ func TestCriterionRulesRegistered(t *testing.T) {
 		if !found {
 			t.Errorf("%s not in RuleOrder", r)
 		}
+	}
+	if !Advisory(RuleEpicMarkOtherChild) {
+		t.Errorf("epic-mark-other-child must be advisory")
 	}
 }
 

@@ -374,6 +374,9 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 		if IsEpic(f.ID, all) {
 			kids = childrenOf(f.ID, all)
 		}
+		if len(kids) > 0 {
+			out = append(out, epicMarkFindings(repoDir, f.ID, all, idx, cite)...)
+		}
 		for _, n := range nums {
 			if covered[n] || dispensed[n] {
 				continue
@@ -425,7 +428,7 @@ func CriterionCoverage(repoDir, id string, idx TestIndex) (criteria, tested, man
 func CheckCriterionTests(repoDir string, f store.Feature, all []store.Feature, events []domain.Event, idx TestIndex) []Finding {
 	var out []Finding
 	for _, fi := range criterionFindings(repoDir, []store.Feature{f}, all, events, idx) {
-		if fi.Rule != RuleCriterionTestsConfig {
+		if !Advisory(fi.Rule) {
 			out = append(out, fi)
 		}
 	}
@@ -531,4 +534,102 @@ func citesWork(ids []string) bool {
 		}
 	}
 	return false
+}
+
+// EpicMarkIssue is one epic mark sitting in the test of a child the marked
+// criterion does not cite (F-0597): the data behind the finding, for the
+// epic coverage report (F-0598).
+type EpicMarkIssue struct {
+	Epic      string
+	Criterion int
+	Mark      TestMark
+	Cited     []string         // children of the epic the criterion cites
+	Marked    []string         // children marked beside the mark (its line, else its file)
+	CitedBy   map[string][]int // for each Marked child, the criteria of the epic citing it
+}
+
+// EpicMarkIssues returns the marks of epic that sit in the test of a child the
+// marked criterion does not cite (F-0597). A mark takes the children marked on
+// its own line, else those marked anywhere in its file; it is quiet when the
+// criterion cites no child, when no child is taken, or when the criterion cites
+// one of the taken (a test proving two children carries both marks).
+func EpicMarkIssues(repoDir, epic string, all []store.Feature, idx TestIndex) []EpicMarkIssue {
+	isKid := map[string]bool{}
+	for _, k := range childrenOf(epic, all) {
+		isKid[k.ID] = true
+	}
+	spec := specOf(repoDir, epic)
+	nums, _, _ := specCriterionTexts(spec)
+	citing := map[string][]int{} // child -> criteria of the epic citing it
+	cited := map[int][]string{}  // criterion -> children it cites
+	for _, n := range nums {
+		for _, id := range citedIDs(spec, n) {
+			if isKid[id] {
+				cited[n] = append(cited[n], id)
+				citing[id] = append(citing[id], n)
+			}
+		}
+	}
+	var out []EpicMarkIssue
+	for _, m := range idx.Marks {
+		if m.ID != epic {
+			continue
+		}
+		taken := marked(idx, m, isKid, true)
+		if len(taken) == 0 {
+			taken = marked(idx, m, isKid, false)
+		}
+		for _, k := range m.Nums {
+			if len(cited[k]) == 0 {
+				continue
+			}
+			if len(taken) == 0 || slices.ContainsFunc(taken, func(id string) bool { return slices.Contains(cited[k], id) }) {
+				continue
+			}
+			by := map[string][]int{}
+			for _, id := range taken {
+				by[id] = citing[id]
+			}
+			out = append(out, EpicMarkIssue{Epic: epic, Criterion: k, Mark: m, Cited: cited[k], Marked: taken, CitedBy: by})
+		}
+	}
+	return out
+}
+
+// marked returns the children (isKid) with a mark on m's line, or in m's file
+// when sameLine is false, in order of first appearance.
+func marked(idx TestIndex, m TestMark, isKid map[string]bool, sameLine bool) []string {
+	var ids []string
+	for _, o := range idx.Marks {
+		if isKid[o.ID] && o.File == m.File && (!sameLine || o.Line == m.Line) && !slices.Contains(ids, o.ID) {
+			ids = append(ids, o.ID)
+		}
+	}
+	return ids
+}
+
+func epicMarkFindings(repoDir, epic string, all []store.Feature, idx TestIndex, cite string) []Finding {
+	var out []Finding
+	for _, i := range EpicMarkIssues(repoDir, epic, all, idx) {
+		var beside []string
+		for _, id := range i.Marked {
+			if js := i.CitedBy[id]; len(js) == 0 {
+				beside = append(beside, fmt.Sprintf("no %s of %s cites %s: remove the mark", cite, epic, id))
+			} else {
+				beside = append(beside, fmt.Sprintf("%s %s cites %s: point the mark there, or remove it", cite, joinInts(js), id))
+			}
+		}
+		out = append(out, Finding{Rule: RuleEpicMarkOtherChild, Entity: epic, File: i.Mark.File, Line: i.Mark.Line,
+			Detail: fmt.Sprintf(`marks "%s crit. %d", but %s %d of %s cites %s and the marks beside it are of %s — %s`,
+				epic, i.Criterion, cite, i.Criterion, epic, strings.Join(i.Cited, ", "), strings.Join(i.Marked, ", "), strings.Join(beside, "; "))})
+	}
+	return out
+}
+
+func joinInts(ns []int) string {
+	s := make([]string, len(ns))
+	for i, n := range ns {
+		s[i] = strconv.Itoa(n)
+	}
+	return strings.Join(s, ", ")
 }
