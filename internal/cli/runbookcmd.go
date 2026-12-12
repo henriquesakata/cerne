@@ -273,7 +273,7 @@ func runRunbookRetire(cmd *cobra.Command, dir, id, reason string) error {
 	// Validate the required reason before resolveProject so bad invocations
 	// fail fast without touching origin. retire is supersede with no successor.
 	if strings.TrimSpace(reason) == "" {
-		return fmt.Errorf("--reason is required")
+		return missingInput("--reason is required")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

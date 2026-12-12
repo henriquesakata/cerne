@@ -260,6 +260,17 @@ describe('Dashboard usage card (F-0590)', () => {
     },
     queries: { total: 12, no_result: 4, by_command: {}, by_channel: {}, by_actor: {}, top: [], top_no_result: [], log_since: null, agent_last: null },
     notes: { top_delivered: [], undelivered: 0 },
+    calls: {
+      total: 9,
+      by_command: {},
+      by_actor: { agent: 8, human: 1 },
+      agent_errors: 2,
+      agent_error_rate: 0.25,
+      top_agent_errors: [],
+      human_gate_hits: 0,
+      human_gate: [],
+      log_since: null as string | null,
+    },
   }
   const stub = () =>
     vi.stubGlobal('fetch', (url: string) => {
@@ -284,6 +295,27 @@ describe('Dashboard usage card (F-0590)', () => {
     expect(within(card).getByText('Últimos 7 dias')).toBeInTheDocument()
   })
 
+  // F-0591 crit. 10
+  it('F-0591 crit. 10: the card shows the agent calls error rate of the last 7 days', async () => {
+    mockFeatures = true
+    stub()
+    render(<Dashboard />)
+    const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
+    expect((await within(card).findByText('Erros dos agentes')).closest('li')).toHaveTextContent('25%')
+  })
+
+  // F-0591 crit. 10
+  it('F-0591 crit. 10: no agent call shows no rate', async () => {
+    mockFeatures = true
+    const saved = usage.calls
+    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0 }
+    stub()
+    render(<Dashboard />)
+    const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
+    expect((await within(card).findByText('Erros dos agentes')).closest('li')).toHaveTextContent('—')
+    usage.calls = saved
+  })
+
   it('F-0590 crit. 11: the card speaks English too', async () => {
     mockFeatures = false
     localStorage.setItem('cerne-lang', 'en')
@@ -297,6 +329,7 @@ describe('Dashboard usage card (F-0590)', () => {
     expect(await within(card).findByText('New knowledge')).toBeInTheDocument()
     expect(within(card).getByText('Queries with no result')).toBeInTheDocument()
     expect(within(card).getByText('Last 7 days')).toBeInTheDocument()
+    expect(within(card).getByText('Agent errors').closest('li')).toHaveTextContent('25%') // F-0591 crit. 11
     localStorage.removeItem('cerne-lang')
   })
 })

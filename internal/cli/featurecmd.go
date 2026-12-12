@@ -141,7 +141,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file string) error {
 		return err
 	}
 	if strings.TrimSpace(body) == "" {
-		return fmt.Errorf("empty spec body: pass the full spec via --file <spec.md> or on stdin")
+		return missingInput("empty spec body: pass the full spec via --file <spec.md> or on stdin")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

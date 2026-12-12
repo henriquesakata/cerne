@@ -62,7 +62,7 @@ func runFeatureAccept(cmd *cobra.Command, dir string, args []string, reason stri
 		return fmt.Errorf("provide an <id> or use --all-implemented")
 	}
 	if allImplemented && reason == "" {
-		return fmt.Errorf("--reason is required with --all-implemented")
+		return missingInput("--reason is required with --all-implemented")
 	}
 
 	ctx, err := resolveProject(dir)

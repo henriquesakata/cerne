@@ -55,10 +55,11 @@ type UsageReport struct {
 	Knowledge KnowledgeUsage `json:"knowledge"`
 	Queries   QueryStats     `json:"queries"`
 	Notes     NoteUsage      `json:"notes"`
+	Calls     CallStats      `json:"calls"`
 }
 
 // Usage reports the last days of agent use of the knowledge base: the
-// backend's event log, this machine's query log and note delivery log.
+// backend's event log, this machine's query, note delivery and call logs.
 func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, error) {
 	since := now.Add(-time.Duration(days) * 24 * time.Hour)
 	events, err := store.ReadEvents(repoDir)
@@ -105,6 +106,7 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 		Knowledge: k,
 		Queries:   QueryUsage(cacheDir, since),
 		Notes:     NoteUsage{TopDelivered: deliveredSince(cacheDir, since, notes), Undelivered: len(UndeliveredNoteIDs(cacheDir, notes))},
+		Calls:     CallUsage(cacheDir, since),
 	}, nil
 }
 

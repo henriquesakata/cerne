@@ -1116,3 +1116,23 @@ func writeTarget(path string) (string, os.FileMode, error) {
 	}
 	return real, fi.Mode().Perm(), nil
 }
+
+// CacheDirAt is the cache root of the project LoadConfig finds from startDir,
+// read from its project_id alone: no warning on stderr and no host settings,
+// for a caller that must print nothing (the call log, F-0591).
+func CacheDirAt(startDir string) (string, error) {
+	dir, err := findConfigDir(startDir)
+	if err != nil {
+		return "", err
+	}
+	var c struct {
+		ProjectID string `toml:"project_id"`
+	}
+	if _, err := toml.DecodeFile(filepath.Join(dir, configFilename), &c); err != nil {
+		return "", err
+	}
+	if c.ProjectID == "" { // CacheDir("") would be every project's cache root
+		return "", fmt.Errorf("%w: no project_id in %s", ErrNoProject, filepath.Join(dir, configFilename))
+	}
+	return CacheDir(c.ProjectID)
+}

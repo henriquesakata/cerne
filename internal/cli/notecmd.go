@@ -536,7 +536,7 @@ func runNoteRetire(cmd *cobra.Command, dir, id, reason string) error {
 	// Validate the required reason before resolveProject so bad invocations
 	// fail fast without touching origin. retire is supersede with no successor.
 	if strings.TrimSpace(reason) == "" {
-		return fmt.Errorf("--reason is required")
+		return missingInput("--reason is required")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -815,7 +815,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 	// Validate the required reason before resolveProject so bad invocations
 	// fail fast without touching origin.
 	if strings.TrimSpace(reason) == "" {
-		return fmt.Errorf("--reason is required")
+		return missingInput("--reason is required")
 	}
 	// An explicit --gist is validated even when blank, as note new does.
 	if cmd.Flags().Changed("gist") {
@@ -914,7 +914,7 @@ func newNoteMergeCmd(dir *string) *cobra.Command {
 
 func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, file, gist string, force bool) error {
 	if strings.TrimSpace(reason) == "" {
-		return fmt.Errorf("--reason is required")
+		return missingInput("--reason is required")
 	}
 	if cmd.Flags().Changed("gist") {
 		g, err := domain.NormalizeGist(gist)
@@ -928,7 +928,7 @@ func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, f
 		return err
 	}
 	if strings.TrimSpace(body) == "" {
-		return fmt.Errorf("the new note's body is required: write it and pass it with --file or on stdin (merge never joins the old bodies)")
+		return missingInput("the new note's body is required: write it and pass it with --file or on stdin (merge never joins the old bodies)")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

@@ -47,7 +47,7 @@ func runErrata(cmd *cobra.Command, dir string, args []string, file, altera strin
 		text = body
 	}
 	if strings.TrimSpace(text) == "" {
-		return fmt.Errorf("erratum with no text: pass the text as an argument or via --file/stdin")
+		return missingInput("erratum with no text: pass the text as an argument or via --file/stdin")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

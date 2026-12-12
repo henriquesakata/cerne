@@ -431,3 +431,24 @@ describe('t.settings.datetime (F-0493 crit. 12)', () => {
     expect(datetime('en')).toMatchObject({ title: 'Date and time', browserOnly: 'this browser' })
   })
 })
+
+// F-0591 crit. 11: os textos do bloco "Onde os agentes erram" e da linha do
+// cartão existem nas duas línguas, com as mesmas chaves e textos diferentes.
+describe('t.usage.calls (F-0591 crit. 11)', () => {
+  const messages = (lang: Lang) => {
+    localStorage.setItem('cerne-lang', lang)
+    const { result } = renderHook(() => useT(), { wrapper: I18nProvider })
+    return result.current.t
+  }
+
+  it('F-0591 crit. 11: same keys, different texts in pt-BR and en', () => {
+    const pt = messages('pt-BR')
+    const en = messages('en')
+    const lp = leaves(pt.usage.calls)
+    const le = leaves(en.usage.calls)
+    expect(Object.keys(lp).length).toBeGreaterThan(10)
+    expect(Object.keys(lp).sort()).toEqual(Object.keys(le).sort())
+    for (const k of Object.keys(lp)) expect(lp[k], k).not.toBe(le[k])
+    expect(pt.dashboard.usageErrors).not.toBe(en.dashboard.usageErrors)
+  })
+})

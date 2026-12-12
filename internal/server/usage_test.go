@@ -199,3 +199,28 @@ func TestMultiHubStreamQueriesEvent(t *testing.T) {
 		t.Fatalf("frame = %q", frame.String())
 	}
 }
+
+// F-0591 crit. 6: GET /api/usage carries the call log's block for the period.
+func TestUsageReportsCalls(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	cache, now := filepath.Dir(repoDir), time.Now()
+	for _, c := range []app.CallRecord{
+		{TS: now.Add(-40 * 24 * time.Hour), Command: "feature", Actor: "agent", Class: app.CallUnknownCommand, Word: "show"},
+		{TS: now, Command: "brief", Actor: "agent", OK: true},
+		{TS: now, Command: "feature", Actor: "agent", Class: app.CallUnknownCommand, Word: "show", Suggestion: "cerne show"},
+		{TS: now, Command: "feature approve", Actor: "agent", Class: app.CallHumanGate},
+		{TS: now, Command: "status", Actor: "human", OK: true},
+	} {
+		app.RecordCall(cache, c)
+	}
+	var got app.UsageReport
+	if rec := doJSON(t, New(repoDir, projDir, "proj-usage"), http.MethodGet, "/api/usage", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	c := got.Calls
+	if c.Total != 4 || c.ByActor != (app.ActorCount{Agent: 3, Human: 1}) || c.AgentErrors != 2 || c.HumanGateHits != 1 ||
+		len(c.TopAgentErrors) != 1 || c.TopAgentErrors[0].Word != "show" || c.TopAgentErrors[0].Suggestion != "cerne show" ||
+		len(c.HumanGate) != 1 || c.HumanGate[0].Command != "feature approve" || c.LogSince == nil {
+		t.Fatalf("calls = %+v", c)
+	}
+}

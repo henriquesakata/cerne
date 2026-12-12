@@ -192,7 +192,7 @@ func runSpecCheck(cmd *cobra.Command, dir, file string, asJSON bool) error {
 		return err
 	}
 	if strings.TrimSpace(body) == "" {
-		return errors.New("no spec body: pass --file or pipe it on stdin")
+		return missingInput("no spec body: pass --file or pipe it on stdin")
 	}
 	ctx, err := resolvePaths(dir) // local only: nothing is fetched or written
 	if err != nil {

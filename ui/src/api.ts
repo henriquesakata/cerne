@@ -467,6 +467,22 @@ export type UsageReport = {
     agent_last: string | null
   }
   notes: { top_delivered: { id: string; title: string; count: number }[]; undelivered: number }
+  calls: CallStats
+}
+
+// Espelho de app.CallStats (F-0591): o log de chamadas ao cerne no período.
+export type CallClass = 'unknown-command' | 'unknown-flag' | 'bad-args' | 'human-gate' | 'gate-document' | 'other'
+export type CallError = { cmd: string; class: CallClass; word?: string; suggestion?: string; count: number; last: string }
+export type CallStats = {
+  total: number
+  by_command: Record<string, { agent: number; human: number }>
+  by_actor: { agent: number; human: number }
+  agent_errors: number
+  agent_error_rate: number
+  top_agent_errors: CallError[]
+  human_gate_hits: number
+  human_gate: CallError[]
+  log_since: string | null
 }
 
 export async function fetchUsage(days: number): Promise<UsageReport> {

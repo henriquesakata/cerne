@@ -1,0 +1,152 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/verbs"
+)
+
+// classifyCall is the class of a failed command (F-0591) and, for an unknown
+// command or flag, the word cerne did not recognize and the suggestion it gave.
+// It reads the error cobra or cerne returned, never its text.
+func classifyCall(cmd *cobra.Command, err error) (class, word, suggestion string) {
+	var unknownCmd *unknownCommandError
+	var unknownFlag *pflag.NotExistError
+	var badValue *pflag.InvalidValueError
+	var noValue *pflag.ValueRequiredError
+	var badSyntax *pflag.InvalidSyntaxError
+	var badArgs *argsError
+	switch {
+	case errors.Is(err, app.ErrHumanGate), errors.Is(err, verbs.ErrLifecycleDenied):
+		return app.CallHumanGate, "", ""
+	case errors.Is(err, domain.ErrGateSpecRequired), errors.Is(err, domain.ErrGatePlanRequired), errors.Is(err, domain.ErrGateResultRequired):
+		return app.CallGateDocument, "", ""
+	case errors.As(err, &unknownCmd):
+		return app.CallUnknownCommand, commandWord(unknownCmd.word), unknownCmd.suggestion
+	case errors.As(err, &unknownFlag):
+		// The name only: the shorthand group or an =value may carry a secret.
+		if unknownFlag.GetSpecifiedShortnames() != "" {
+			return app.CallUnknownFlag, "-" + commandWord(unknownFlag.GetSpecifiedName()), ""
+		}
+		return app.CallUnknownFlag, "--" + commandWord(unknownFlag.GetSpecifiedName()), ""
+	case errors.As(err, &badValue), errors.As(err, &noValue), errors.As(err, &badSyntax), errors.As(err, &badArgs):
+		return app.CallBadArgs, "", ""
+	}
+	// A required flag or a flag group cobra refused: its checks print nothing,
+	// so they are asked again.
+	// ponytail: a pre-run refusal (no project at --dir) that also lacks a
+	// required flag reads as bad-args; type cobra's errors if that ever misleads.
+	if cmd != nil && (cmd.ValidateRequiredFlags() != nil || cmd.ValidateFlagGroups() != nil) {
+		return app.CallBadArgs, "", ""
+	}
+	return app.CallOther, "", ""
+}
+
+// wordShape is what a command or flag name looks like; an unknown word of any
+// other shape (an id, free text, a pasted token) is a value, never logged
+// (N-0191).
+var wordShape = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// commandWord is w when it has the shape of a command or flag name, else <arg>.
+func commandWord(w string) string {
+	if wordShape.MatchString(w) {
+		return w
+	}
+	return "<arg>"
+}
+
+// Execute runs root on args, then appends the call to the project's call log
+// (F-0591). The error is root's own, untouched: the log never changes the exit
+// code.
+func Execute(root *cobra.Command, args []string) error {
+	root.SetArgs(args)
+	cmd, err := root.ExecuteC()
+	recordCall(cmd, err, args)
+	return err
+}
+
+// recordCall appends the command that just ended to the call log of its
+// project: the path, the flag names, never a value. It prints nothing and
+// never fails nor panics (N-0021); outside a project there is no log. args is
+// the command line, read only for a --dir cobra never parsed.
+func recordCall(cmd *cobra.Command, err error, args []string) {
+	defer func() { _ = recover() }()
+	if cmd == nil {
+		return
+	}
+	path := strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().CommandPath()))
+	first, _, _ := strings.Cut(path, " ")
+	switch first {
+	case "hook", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+		return // the harness's calls, not the agent's
+	case "help":
+		return // reading the help is not a call
+	}
+	if f := cmd.Flags().Lookup("help"); f != nil && f.Changed {
+		return
+	}
+	if err == nil && (path == "" || !verbs.IsVerb(cmd)) {
+		return // bare cerne or a group printed its help (or --version)
+	}
+	channel, actor, ok := caller(cmd)
+	if !ok {
+		return
+	}
+	cacheDir := callCacheDir(cmd, args)
+	if cacheDir == "" {
+		return
+	}
+	rec := app.CallRecord{TS: time.Now(), Command: path, Channel: channel, Actor: actor, OK: err == nil}
+	cmd.Flags().Visit(func(f *pflag.Flag) { rec.Flags = append(rec.Flags, f.Name) })
+	if err != nil {
+		rec.Class, rec.Word, rec.Suggestion = classifyCall(cmd, err)
+	}
+	app.RecordCall(cacheDir, rec)
+}
+
+// callCacheDir is the cache of the project the command ran in: the --dir it
+// was given, which never climbs (F-0354), or the working directory's; "" when
+// there is none.
+func callCacheDir(cmd *cobra.Command, args []string) string {
+	start, err := os.Getwd()
+	if dir, ok := dirArg(cmd, args); ok {
+		start, err = dir, project.RequireConfigAt(dir)
+	}
+	if err != nil {
+		return ""
+	}
+	dir, err := project.CacheDirAt(start)
+	if err != nil {
+		return ""
+	}
+	return dir
+}
+
+// dirArg is the --dir of the command line: the parsed flag, or, when a flag
+// error stopped cobra before it, the raw --dir before any "--".
+func dirArg(cmd *cobra.Command, args []string) (string, bool) {
+	if f := cmd.Flag("dir"); f != nil && f.Changed {
+		return f.Value.String(), true
+	}
+	for i, a := range args {
+		switch {
+		case a == "--":
+			return "", false
+		case a == "--dir" && i+1 < len(args):
+			return args[i+1], true
+		case strings.HasPrefix(a, "--dir="):
+			return strings.TrimPrefix(a, "--dir="), true
+		}
+	}
+	return "", false
+}
