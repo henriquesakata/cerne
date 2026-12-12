@@ -13,8 +13,10 @@ import (
 
 // Sentinels of a critic pass: each one refuses before anything is written.
 var (
-	ErrCriticSum  = errors.New("every major needs exactly one")
-	ErrCriticPass = errors.New("--pass must be 1 or more")
+	ErrCriticSum    = errors.New("every major needs exactly one")
+	ErrCriticPass   = errors.New("--pass must be 1 or more")
+	ErrCriticMajors = errors.New("--majors must be 0 or more")
+	ErrCriticBlank  = errors.New("each disposition names its major: the text is blank")
 )
 
 // CriticPass is one pass of the critic over a delivery (F-0593): the number
@@ -25,10 +27,24 @@ type CriticPass struct {
 	Fixed, Refuted, Limits []string
 }
 
-// Check refuses a pass whose dispositions do not add up to its majors.
+// Check refuses a pass numbered below 1, a negative --majors, a disposition
+// with a blank text, and dispositions that do not add up to the majors.
 func (p CriticPass) Check() error {
 	if p.N < 1 {
 		return ErrCriticPass
+	}
+	if p.Majors < 0 {
+		return fmt.Errorf("pass %d: --majors %d: %w", p.N, p.Majors, ErrCriticMajors)
+	}
+	for _, d := range []struct {
+		flag  string
+		texts []string
+	}{{"fixed", p.Fixed}, {"refuted", p.Refuted}, {"limit", p.Limits}} {
+		for _, s := range d.texts {
+			if strings.TrimSpace(s) == "" {
+				return fmt.Errorf("pass %d: --%s %q: %w", p.N, d.flag, s, ErrCriticBlank)
+			}
+		}
 	}
 	if k := len(p.Fixed) + len(p.Refuted) + len(p.Limits); k != p.Majors {
 		return fmt.Errorf("pass %d: --majors %d but %d dispositions (--fixed, --refuted, --limit); %w", p.N, p.Majors, k, ErrCriticSum)

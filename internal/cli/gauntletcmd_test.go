@@ -580,6 +580,8 @@ func TestGauntletCriticRefusals(t *testing.T) { // F-0593 crit. 2, 7
 		"not materialized": {[]string{"F-0002", "--pass", "1", "--majors", "1", "--fixed", "a"}, errGauntletNotMaterialized, ""},
 		"no pass":          {[]string{"F-0001", "--fixed", "a"}, errGauntletCriticFlags, ""},
 		"bad id":           {[]string{"F-1/x", "--pass", "1", "--majors", "0"}, errGauntletBadID, ""},
+		"blank text":       {[]string{"F-0001", "--pass", "1", "--majors", "1", "--fixed", " "}, gauntlet.ErrCriticBlank, `pass 1: --fixed " "`},
+		"negative majors":  {[]string{"F-0001", "--pass", "1", "--majors=-1"}, gauntlet.ErrCriticMajors, "pass 1: --majors -1"},
 	} {
 		out, err := execCerne(t, append([]string{"gauntlet", "critic"}, append(c.args, "--dir", projDir)...)...)
 		if !errors.Is(err, c.want) || !strings.Contains(fmt.Sprint(err), c.msg) {

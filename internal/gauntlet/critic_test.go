@@ -10,21 +10,25 @@ import (
 )
 
 func TestCriticPassCheck(t *testing.T) { // F-0593 crit. 2
-	err := CriticPass{N: 3, Majors: 2, Fixed: []string{"a"}}.Check()
-	if !errors.Is(err, ErrCriticSum) {
-		t.Fatalf("err = %v, want ErrCriticSum", err)
-	}
-	if want := "pass 3: --majors 2 but 1 dispositions (--fixed, --refuted, --limit); every major needs exactly one"; err.Error() != want {
-		t.Errorf("message %q, want %q", err, want)
-	}
-	if err := (CriticPass{N: 1, Majors: 3, Fixed: []string{"a"}, Refuted: []string{"b"}, Limits: []string{"c"}}).Check(); err != nil {
-		t.Errorf("a pass that adds up: %v", err)
-	}
-	if err := (CriticPass{N: 15}).Check(); err != nil {
-		t.Errorf("a pass with no major: %v", err)
-	}
-	if err := (CriticPass{N: 0}).Check(); !errors.Is(err, ErrCriticPass) {
-		t.Errorf("pass 0: err = %v, want ErrCriticPass", err)
+	for _, c := range []struct {
+		name string
+		p    CriticPass
+		want error
+		msg  string
+	}{
+		{"sum short", CriticPass{N: 3, Majors: 2, Fixed: []string{"a"}}, ErrCriticSum, "pass 3: --majors 2 but 1 dispositions (--fixed, --refuted, --limit); every major needs exactly one"},
+		{"adds up", CriticPass{N: 1, Majors: 3, Fixed: []string{"a"}, Refuted: []string{"b"}, Limits: []string{"c"}}, nil, ""},
+		{"no major", CriticPass{N: 15}, nil, ""},
+		{"pass 0", CriticPass{N: 0}, ErrCriticPass, "--pass must be 1 or more"},
+		{"negative majors", CriticPass{N: 2, Majors: -1}, ErrCriticMajors, "pass 2: --majors -1: --majors must be 0 or more"},
+		{"blank fixed", CriticPass{N: 1, Majors: 1, Fixed: []string{""}}, ErrCriticBlank, `pass 1: --fixed "": each disposition names its major: the text is blank`},
+		{"blank refuted", CriticPass{N: 1, Majors: 2, Fixed: []string{"a"}, Refuted: []string{" \t\n"}}, ErrCriticBlank, "pass 1: --refuted"},
+		{"blank limit", CriticPass{N: 1, Majors: 1, Limits: []string{"  "}}, ErrCriticBlank, "pass 1: --limit"},
+	} {
+		err := c.p.Check()
+		if !errors.Is(err, c.want) || (c.want == nil) != (err == nil) || !strings.Contains(fmt.Sprint(err), c.msg) {
+			t.Errorf("%s: err = %v, want %v containing %q", c.name, err, c.want, c.msg)
+		}
 	}
 }
 
