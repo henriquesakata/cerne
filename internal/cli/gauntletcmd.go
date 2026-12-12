@@ -33,7 +33,7 @@ func newGauntletCmd() *cobra.Command {
 }
 
 func newGauntletArtifactCmd() *cobra.Command {
-	var dir, base, notes, out, ref string
+	var dir, base, notes, out, ref, since string
 	var commits bool
 	var excludes, evidence []string
 	cmd := &cobra.Command{
@@ -46,10 +46,12 @@ func newGauntletArtifactCmd() *cobra.Command {
 			"The spec and plan are read from the backend: push .docs/ edits first. " +
 			"For a feature already merged, --commits swaps the branch diff for the diff of each non-merge commit on the base that cites the id, " +
 			"and --evidence <file> (repeatable) adds runtime output, whole, in its own fence before the diff. " +
-			"--ref <branch> reads that branch instead of HEAD, so the bundle is built from any checkout.",
+			"--ref <branch> reads that branch instead of HEAD, so the bundle is built from any checkout. " +
+			"With passes recorded by 'cerne gauntlet pass', the criteria fence carries the notes of every pass in place of the deviations, " +
+			"and from two passes on a DELTA fence (the diff since the head of the pass before the last, or since --since) comes before the full diff.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGauntletArtifact(cmd, dir, args[0], base, notes, out, ref, excludes, evidence, commits)
+			return runGauntletArtifact(cmd, dir, args[0], base, notes, out, ref, since, excludes, evidence, commits)
 		},
 	}
 	cmd.Flags().StringVar(&base, "base", "", "diff base ref (default: origin/<pin_branch>, origin/HEAD or main)")
@@ -57,16 +59,20 @@ func newGauntletArtifactCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&evidence, "evidence", nil, "file of runtime output to include whole in its own fence before the diff (repeatable)")
 	cmd.Flags().BoolVar(&commits, "commits", false, "for a feature already merged: replace the branch diff with the diff of each non-merge commit on the base whose message cites the id")
 	cmd.Flags().StringVar(&ref, "ref", "", "branch or commit to diff instead of HEAD, read without a checkout (default: HEAD)")
-	cmd.Flags().StringVar(&notes, "notes", "", "file with the builder's declared deviations")
+	cmd.Flags().StringVar(&since, "since", "", "start the DELTA fence at this ref (default: the head of the pass before the last recorded one)")
+	cmd.Flags().StringVar(&notes, "notes", "", "file with the builder's declared deviations (refused once passes are recorded: see 'gauntlet pass')")
 	cmd.Flags().StringVar(&out, "out", "", "write the bundle to this path instead of stdout")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	return cmd
 }
 
-func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, ref string, excludes, evidencePaths []string, byCommits bool) error {
+func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, ref, since string, excludes, evidencePaths []string, byCommits bool) error {
 	if ref != "" && byCommits {
 		return errGauntletRefCommits
+	}
+	if since != "" && byCommits {
+		return errGauntletSinceCommits
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -82,6 +88,13 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 			return fmt.Errorf("feature %s not found in the backend: %w", id, err)
 		}
 		return err
+	}
+	hist, err := store.LoadGauntlet(ctx.repoDir, id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	if len(hist.Passes) > 0 && notesPath != "" {
+		return fmt.Errorf("%w: use 'cerne gauntlet pass %s --notes <file>'", errGauntletNotesStored, id)
 	}
 	var notes string
 	if notesPath != "" {
@@ -134,13 +147,36 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no commit from %s to %s cites %s: this checkout may not be its delivery; pass --ref <branch>\n", usedBase, head, id)
 		}
 	}
+	var history []gauntlet.Pass
+	for _, p := range hist.Passes {
+		history = append(history, gauntlet.Pass{N: p.N, Head: short(p.Head), Notes: p.Notes})
+	}
+	deltaFrom, shown := since, since
+	if n := len(hist.Passes); n >= 2 && since == "" {
+		deltaFrom, shown = hist.Passes[n-2].Head, short(hist.Passes[n-2].Head)
+	}
+	var delta string
+	if deltaFrom != "" && !byCommits {
+		if delta, err = gauntlet.DeltaDiff(ctx.projDir, deltaFrom, excludes); err != nil {
+			return err
+		}
+	}
+	if n := len(hist.Passes); n > 0 {
+		if head, err := gauntlet.Head(ctx.projDir); err == nil && head != hist.Passes[n-1].Head {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: HEAD moved since pass %d (%s); record the next pass with 'cerne gauntlet pass %s --notes <file>' (or --amend) before handing the bundle to the critic\n",
+				hist.Passes[n-1].N, short(hist.Passes[n-1].Head), id)
+		}
+	}
 	text, err := gauntlet.Assemble(gauntlet.Input{
-		Lang:     store.DocsLanguage(ctx.repoDir),
-		Spec:     readFeatureDoc(ctx.repoDir, id, "spec.md"),
-		Plan:     readFeatureDoc(ctx.repoDir, id, "plan.md"),
-		Notes:    notes,
-		Diff:     diff,
-		Evidence: evidence,
+		History:   history,
+		Delta:     delta,
+		DeltaFrom: shown,
+		Lang:      store.DocsLanguage(ctx.repoDir),
+		Spec:      readFeatureDoc(ctx.repoDir, id, "spec.md"),
+		Plan:      readFeatureDoc(ctx.repoDir, id, "plan.md"),
+		Notes:     notes,
+		Diff:      diff,
+		Evidence:  evidence,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
@@ -172,6 +208,11 @@ var (
 )
 
 var errGauntletRefCommits = errors.New("--ref and --commits do not combine: --commits reads the commits on the base")
+
+var (
+	errGauntletSinceCommits = errors.New("--since does not combine with --commits")
+	errGauntletNotesStored  = errors.New("notes are stored per pass")
+)
 
 var errGauntletEvidenceName = errors.New("--evidence files must have distinct names")
 
