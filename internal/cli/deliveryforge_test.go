@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
@@ -24,6 +25,16 @@ type cliFakeForge struct {
 	on    bool
 	calls int
 	pr    forge.PullRequest // F-0488: what PullRequest answers
+	// F-0599: what PRState answers, counted apart from calls (the merge
+	// questions next never asks).
+	state      forge.PRState
+	stateErr   error
+	stateCalls atomic.Int32
+}
+
+func (f *cliFakeForge) PRState(context.Context, int) (forge.PRState, error) {
+	f.stateCalls.Add(1)
+	return f.state, f.stateErr
 }
 
 func (f *cliFakeForge) PRForCommit(context.Context, string) (string, int, error) {

@@ -163,3 +163,7 @@ func (g gitea) PullRequest(ctx context.Context, n int) (PullRequest, error) {
 	}
 	return p.pullRequest(), nil
 }
+
+func (g gitea) PRState(context.Context, int) (PRState, error) {
+	return PRState{}, errors.New("not implemented")
+}

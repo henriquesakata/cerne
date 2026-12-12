@@ -3,8 +3,10 @@ package forge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -69,10 +71,14 @@ func (g github) OnDefaultBranch(ctx context.Context, sha string) (bool, string, 
 
 // hubPull is a pull request as GitHub and Gitea return it.
 type hubPull struct {
-	State    string `json:"state"`
-	Merged   bool   `json:"merged"`
-	MergedAt string `json:"merged_at"`
-	Base     struct {
+	State     string `json:"state"`
+	Merged    bool   `json:"merged"`
+	MergedAt  string `json:"merged_at"`
+	Mergeable *bool  `json:"mergeable"` // F-0599: null while GitHub computes it
+	Head      struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Base struct {
 		Ref  string `json:"ref"`
 		Repo struct {
 			DefaultBranch string `json:"default_branch"`
@@ -150,4 +156,79 @@ func (g gitlab) PullRequest(ctx context.Context, n int) (PullRequest, error) {
 	}
 	merged := mr.State == "merged"
 	return PullRequest{Merged: merged, Closed: merged || mr.State == "closed", MergedAt: mr.MergedAt, Base: mr.TargetBranch, DefaultBranch: r.DefaultBranch}, nil
+}
+
+// PRState reads the PR; an open one also costs the compare against its base
+// and the check runs and statuses of its head commit (F-0599 crit. 3).
+func (g github) PRState(ctx context.Context, n int) (PRState, error) {
+	var p hubPull
+	if err := g.api(ctx, &p, fmt.Sprintf("/pulls/%d", n)); err != nil {
+		return PRState{}, err
+	}
+	if p.State != "open" {
+		return PRState{}, nil
+	}
+	s := PRState{Open: true, Base: p.Base.Ref, Head: p.Head.SHA, Mergeable: p.Mergeable}
+	var c struct {
+		BehindBy int `json:"behind_by"`
+	}
+	if err := g.api(ctx, &c, "/compare/"+s.Base+"..."+s.Head); err != nil {
+		return PRState{}, err
+	}
+	s.Behind = &c.BehindBy
+	var runs struct {
+		CheckRuns []struct {
+			Name       string `json:"name"`
+			Status     string `json:"status"`
+			Conclusion string `json:"conclusion"`
+		} `json:"check_runs"`
+	}
+	if err := g.api(ctx, &runs, "/commits/"+s.Head+"/check-runs?per_page=100"); err != nil {
+		return PRState{}, err
+	}
+	var st combinedStatus
+	if err := g.api(ctx, &st, "/commits/"+s.Head+"/status?per_page=100"); err != nil {
+		return PRState{}, err
+	}
+	pending := false
+	for _, r := range runs.CheckRuns {
+		switch {
+		case r.Status != "completed":
+			pending = true
+		case slices.Contains([]string{"failure", "timed_out", "cancelled", "action_required"}, r.Conclusion):
+			s.Failing = append(s.Failing, r.Name)
+		}
+	}
+	for _, x := range st.Statuses {
+		switch x.State {
+		case "pending":
+			pending = true
+		case "failure", "error":
+			s.Failing = append(s.Failing, x.Context)
+		}
+	}
+	switch {
+	case len(s.Failing) > 0:
+		s.CI = "failing"
+	case pending:
+		s.CI = "pending"
+	case len(runs.CheckRuns)+len(st.Statuses) > 0:
+		s.CI = "passing"
+	default:
+		s.CI = "none"
+	}
+	return s, nil
+}
+
+// combinedStatus is a commit's combined status as GitHub and Gitea return it.
+type combinedStatus struct {
+	State    string `json:"state"`
+	Statuses []struct {
+		Context string `json:"context"`
+		State   string `json:"state"`
+	} `json:"statuses"`
+}
+
+func (g gitlab) PRState(context.Context, int) (PRState, error) {
+	return PRState{}, errors.New("not implemented")
 }

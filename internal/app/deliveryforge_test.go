@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/forge"
@@ -23,6 +24,21 @@ type fakeForge struct {
 	pr     forge.PullRequest         // F-0488: what PullRequest answers
 	prs    map[int]forge.PullRequest // per PR number, over pr
 	prN    int                       // the last PR number asked
+	// F-0599: what PRState answers per PR number; hang blocks until the
+	// context ends. Counted apart from calls, from concurrent goroutines.
+	states     map[int]forge.PRState
+	stateErr   error
+	hang       bool
+	stateCalls atomic.Int32
+}
+
+func (f *fakeForge) PRState(ctx context.Context, n int) (forge.PRState, error) {
+	f.stateCalls.Add(1)
+	if f.hang {
+		<-ctx.Done()
+		return forge.PRState{}, ctx.Err()
+	}
+	return f.states[n], f.stateErr
 }
 
 func (f *fakeForge) PRForCommit(context.Context, string) (string, int, error) {
