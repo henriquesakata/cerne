@@ -121,6 +121,11 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 		return err
 	}
 	snippets = ask.Trim(snippets, opts.maxSources, opts.maxSnippet)
+	top := make([]string, 0, 3)
+	for i := 0; i < len(snippets) && i < 3; i++ {
+		top = append(top, snippets[i].Source)
+	}
+	recordQuery(cmd, ctx.repoDir, "ask", query, len(snippets), top)
 
 	// --json: emit the retrieved sources structured, with no LLM call — the
 	// caller wants the context, not a synthesized answer.

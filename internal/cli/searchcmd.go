@@ -138,6 +138,11 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	if err != nil {
 		return err
 	}
+	top := make([]string, 0, 3)
+	for i := 0; i < len(results) && i < 3; i++ {
+		top = append(top, results[i].EntityID)
+	}
+	recordQuery(cmd, ctx.repoDir, "search", query, len(results), top)
 
 	// The works group is a bonus: a failure to read it never fails the search.
 	works, worksTotal, _ := index.SearchWorks(dbPath, query, maxWorkHits)

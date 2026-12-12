@@ -103,7 +103,7 @@ func jsonExec(projDir string) mcp.Exec {
 			args = append(args, "--dir", projDir)
 		}
 		root.SetArgs(args)
-		if err := root.Execute(); err != nil {
+		if err := root.ExecuteContext(mcpContext()); err != nil {
 			return nil, mcpRefusal(err)
 		}
 		return out.Bytes(), nil
