@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // CallJSON runs a forge CLI under the call deadline and decodes its JSON stdout.
@@ -171,10 +172,6 @@ func (g github) PRState(ctx context.Context, n int) (PRState, error) {
 	var c struct {
 		BehindBy int `json:"behind_by"`
 	}
-	if err := g.api(ctx, &c, "/compare/"+s.Base+"..."+s.Head); err != nil {
-		return PRState{}, err
-	}
-	s.Behind = &c.BehindBy
 	var runs struct {
 		CheckRuns []struct {
 			Name       string `json:"name"`
@@ -182,13 +179,25 @@ func (g github) PRState(ctx context.Context, n int) (PRState, error) {
 			Conclusion string `json:"conclusion"`
 		} `json:"check_runs"`
 	}
-	if err := g.api(ctx, &runs, "/commits/"+s.Head+"/check-runs?per_page=100"); err != nil {
-		return PRState{}, err
-	}
 	var st combinedStatus
-	if err := g.api(ctx, &st, "/commits/"+s.Head+"/status?per_page=100"); err != nil {
-		return PRState{}, err
+	// The three reads hang on the head commit alone: in parallel, an open PR
+	// costs two round trips of gh instead of four (4.7 s of the 5 s budget).
+	errs := make([]error, 3)
+	var wg sync.WaitGroup
+	for i, read := range []func() error{
+		func() error { return g.api(ctx, &c, "/compare/"+s.Base+"..."+s.Head) },
+		func() error { return g.api(ctx, &runs, "/commits/"+s.Head+"/check-runs?per_page=100") },
+		func() error { return g.api(ctx, &st, "/commits/"+s.Head+"/status?per_page=100") },
+	} {
+		wg.Go(func() { errs[i] = read() })
 	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return PRState{}, err
+		}
+	}
+	s.Behind = &c.BehindBy
 	pending := false
 	for _, r := range runs.CheckRuns {
 		switch {

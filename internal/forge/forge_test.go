@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,8 +25,11 @@ func (f *fakeCLI) install(t *testing.T) {
 	t.Helper()
 	old := RunCLI
 	t.Cleanup(func() { RunCLI = old })
+	var mu sync.Mutex // a forge may call in parallel (F-0599)
 	RunCLI = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		mu.Lock()
 		f.calls = append(f.calls, append([]string{name}, args...))
+		mu.Unlock()
 		out, err := f.reply(args)
 		return []byte(out), err
 	}
@@ -621,5 +625,44 @@ func TestGiteaPRState(t *testing.T) {
 	g, _ := New("gitea", "https://git.example.com/acme/hub/commit/{sha}")
 	if got, err := g.PRState(context.Background(), 3); err != nil || got.Open || len(paths) != 1 {
 		t.Fatalf("closed PR: got %s, %v after %v; want not open after one call", stateString(got), err, paths)
+	}
+}
+
+// The three reads after the PR hang on its head commit alone and run in
+// parallel: an open PR costs two round trips of gh, not four, inside the 5 s
+// of cerne next (measured on the cerne repository: four in a row took 4.7 s).
+// F-0599 crit. 6
+func TestGitHubPRStateReadsInParallel(t *testing.T) {
+	var mu sync.Mutex
+	arrived := 0
+	all := make(chan struct{})
+	f := &fakeCLI{reply: func(args []string) (string, error) {
+		p := args[len(args)-1]
+		if p == "repos/o/r/pulls/7" {
+			return `{"state":"open","mergeable":true,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`, nil
+		}
+		mu.Lock()
+		if arrived++; arrived == 3 {
+			close(all)
+		}
+		mu.Unlock()
+		select {
+		case <-all:
+		case <-time.After(2 * time.Second):
+			return "", errors.New("the reads after the PR ran one at a time")
+		}
+		switch {
+		case strings.Contains(p, "/compare/"):
+			return `{"behind_by":1}`, nil
+		case strings.Contains(p, "/check-runs"):
+			return `{"check_runs":[]}`, nil
+		}
+		return `{"statuses":[]}`, nil
+	}}
+	f.install(t)
+	g, _ := New("github", "https://github.com/o/r/commit/{sha}")
+	got, err := g.PRState(context.Background(), 7)
+	if err != nil || stateString(got) != "open=true base=main head=abc1234 ci=none failing=[] mergeable=true behind=1" {
+		t.Fatalf("got %s, %v", stateString(got), err)
 	}
 }
