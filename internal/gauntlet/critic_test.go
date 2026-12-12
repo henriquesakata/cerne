@@ -95,9 +95,15 @@ func TestSetCritic(t *testing.T) { // F-0593 crit. 5
 		"- Achados do crítico: 34 graves, somados à mão\n  continuação\n  (mais uma)\n- Rodada 2 — vitória: \"q\"\n" +
 		"Critic findings: outra linha\n\n## Outra\n\nfim\n"
 	want := "# R\n\n## Resultado\n\nAchados do crítico: fora da seção\n\n## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"q\"\n" +
-		line + "\n- Rodada 2 — vitória: \"q\"\n\n## Outra\n\nfim\n"
+		"- " + line + "\n- Rodada 2 — vitória: \"q\"\n\n## Outra\n\nfim\n"
 	if got := SetCritic(in, doclang.PT, line); got != want {
 		t.Errorf("replace:\n got %q\nwant %q", got, want)
+	}
+	// A bulleted section: the bullets after the critic line are not its
+	// continuation, and the replacement keeps the list marker.
+	bullets := "## Gauntlet\n\n- Barra: x\n- Rodada 1 — derrota: \"q\"\n- Achados do crítico: 3 graves\n- Nota solta do TL: keep me\n- Outra: keep\n"
+	if got, want := SetCritic(bullets, doclang.PT, line), "## Gauntlet\n\n- Barra: x\n- Rodada 1 — derrota: \"q\"\n- "+line+"\n- Nota solta do TL: keep me\n- Outra: keep\n"; got != want {
+		t.Errorf("bullets:\n got %q\nwant %q", got, want)
 	}
 	// No critic line yet: where record --critic inserts it.
 	if got, want := SetCritic(resultBarOnly, doclang.PT, line), insert(resultBarOnly, doclang.PT, line); got != want {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -85,11 +86,18 @@ func parenthesized(head string, items []string, sep string) string {
 	return head + " (" + strings.Join(items, sep) + ")"
 }
 
+// wrapRe is a line that continues the one above it: indented, or a
+// parenthetical. A list item is a sibling, never a continuation.
+var wrapRe = regexp.MustCompile(`^(?:[ \t]+\S|\()`)
+
+// listMarkerRe is the list or quote marker a replaced line keeps.
+var listMarkerRe = regexp.MustCompile(`^[ \t]*(?:[-*+>]|\d+[.)])[ \t]+`)
+
 // SetCritic puts line in place of the critic line of result's Gauntlet
-// section and the continuation lines that belong to it (indented, list
-// items, parentheticals that are not another record line). Any further
-// critic line there goes too: the section keeps the one line assembled from
-// every pass. Without a critic line, line goes where AddCritic puts it.
+// section, keeping its list marker, and of the lines that wrap it (indented,
+// parentheticals that are not another record line). Any further critic line
+// there goes too: the section keeps the one line assembled from every pass.
+// Without a critic line, line goes where AddCritic puts it.
 func SetCritic(result string, l doclang.Lang, line string) string {
 	crlf := strings.Contains(result, "\r\n")
 	text := strings.ReplaceAll(result, "\r\n", "\n")
@@ -107,9 +115,9 @@ func SetCritic(result string, l doclang.Lang, line string) string {
 			continue
 		}
 		if !found {
-			out, found = append(out, line), true
+			out, found = append(out, listMarkerRe.FindString(lines[i])+line), true
 		}
-		for i+1 < end && continuedRe.MatchString(masked[i+1]) && !isRecordLine(masked[i+1]) {
+		for i+1 < end && wrapRe.MatchString(masked[i+1]) && !isRecordLine(masked[i+1]) {
 			i++
 		}
 	}
