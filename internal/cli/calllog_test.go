@@ -364,3 +364,25 @@ func TestCallLogKeepsOnlyCommandShapedWords(t *testing.T) {
 	}
 }
 
+// F-0591 crit. 1 (review): reading the help is not a call: bare cerne, a
+// --help, a group that printed its help and cerne help stay out of the log.
+func TestCallLogSkipsHelp(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	t.Chdir(projDir)
+	for _, args := range [][]string{
+		{}, {"--help"}, {"feature"}, {"feature", "--help"}, {"feature", "new", "--help"}, {"help"}, {"help", "feature", "approve"},
+	} {
+		if _, _, err := execRecorded(t, args...); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	if got := callLog(t, filepath.Dir(repoDir)); len(got) != 0 {
+		t.Fatalf("lines = %+v, want none", got)
+	}
+	if _, _, err := execRecorded(t, "brief"); err != nil {
+		t.Fatal(err)
+	}
+	if got := callLog(t, filepath.Dir(repoDir)); len(got) != 1 || got[0].Command != "brief" {
+		t.Fatalf("lines = %+v, want the brief", got)
+	}
+}

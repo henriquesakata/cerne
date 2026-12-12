@@ -89,6 +89,14 @@ func recordCall(cmd *cobra.Command, err error, args []string) {
 	switch first {
 	case "hook", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
 		return // the harness's calls, not the agent's
+	case "help":
+		return // reading the help is not a call
+	}
+	if f := cmd.Flags().Lookup("help"); f != nil && f.Changed {
+		return
+	}
+	if err == nil && (path == "" || !verbs.IsVerb(cmd)) {
+		return // bare cerne or a group printed its help (or --version)
 	}
 	channel, actor, ok := caller(cmd)
 	if !ok {
