@@ -113,6 +113,17 @@ wait:
 			break wait
 		}
 	}
+	// select picks at random among ready cases: an answer already buffered
+	// when the budget ran out still counts.
+drain:
+	for {
+		select {
+		case a := <-ch:
+			got[a.i] = &a
+		default:
+			break drain
+		}
+	}
 
 	open := map[string]PRStatus{}
 	failed, first := 0, ""
