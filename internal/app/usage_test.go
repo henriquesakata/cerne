@@ -1,0 +1,98 @@
+package app
+
+import (
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// F-0590 crit. 3: knowledge created by kind and actor in the period, the
+// corrections and checks, the queries, the most delivered notes and the
+// active notes that never reached an agent.
+func TestUsageReport(t *testing.T) {
+	repoDir := t.TempDir()
+	if err := store.InitLayout(repoDir, store.Project{Name: "u"}); err != nil {
+		t.Fatal(err)
+	}
+	cache := t.TempDir()
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	lintNow = func() time.Time { return now }
+	t.Cleanup(func() { lintNow = time.Now })
+	in, out := now.Add(-2*24*time.Hour), now.Add(-20*24*time.Hour)
+	for _, ev := range []domain.Event{
+		{ID: "1", At: in, EntityID: "N-0001", Type: "note.created", Actor: "agent:m-1"},
+		{ID: "2", At: in, EntityID: "N-0002", Type: "note.created", Actor: "agent"},
+		{ID: "3", At: in, EntityID: "R-0001", Type: "reference.created", Actor: "local"},
+		{ID: "4", At: in, EntityID: "RB-0001", Type: "runbook.created", Actor: "agent:m-1"},
+		{ID: "5", At: in, EntityID: "D-0001", Type: "decision.created", Actor: "local"},
+		{ID: "6", At: in, EntityID: "Q-0001", Type: "research.created", Actor: "agent:m-1"},
+		{ID: "7", At: in, EntityID: "N-0001", Type: "note.superseded", Actor: "agent:m-1"},
+		{ID: "8", At: in, EntityID: "N-0002", Type: "note.kept", Actor: "local"},
+		{ID: "9", At: in, EntityID: "F-0001", Type: "feature.created", Actor: "local"},
+		{ID: "10", At: in, EntityID: "F-0001", Type: "feature.superseded", Actor: "local"},
+		{ID: "11", At: out, EntityID: "N-0003", Type: "note.created", Actor: "agent:m-1"},
+	} {
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := now.Add(-60 * 24 * time.Hour)
+	for _, n := range []store.Note{
+		{ID: "N-0001", Title: "Deploy", State: domain.NoteActive, CreatedAt: old},
+		{ID: "N-0002", Title: "Build", State: domain.NoteActive, CreatedAt: old},
+		{ID: "N-0003", Title: "Never read", State: domain.NoteActive, CreatedAt: old},
+	} {
+		if err := store.SaveNote(repoDir, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	RecordNoteDeliveries(cache, old, DeliveryEdit, "a", "", []string{"N-0002"})
+	RecordNoteDeliveries(cache, in, DeliveryEdit, "a", "", []string{"N-0001", "N-0002"})
+	RecordNoteDeliveries(cache, in, DeliveryBash, "b", "", []string{"N-0002"})
+	RecordQuery(cache, in, "search", "mcp", "agent", "deploy", 0, nil)
+
+	got, err := Usage(repoDir, cache, now, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Days != 7 || !got.Since.Equal(now.Add(-7*24*time.Hour)) {
+		t.Fatalf("period = %d %v", got.Days, got.Since)
+	}
+	k := got.Knowledge
+	want := map[string]ActorCount{"note": {2, 0}, "reference": {0, 1}, "runbook": {1, 0}, "decision": {0, 1}, "research": {1, 0}}
+	for kind, w := range want {
+		if k.Created[kind] != w {
+			t.Fatalf("created[%s] = %+v, want %+v (all %+v)", kind, k.Created[kind], w, k.Created)
+		}
+	}
+	if len(k.Created) != 5 || k.Superseded != 1 || k.Kept != 1 || k.Total != 7 {
+		t.Fatalf("knowledge = %+v", k)
+	}
+	if got.Queries.Total != 1 || got.Queries.NoResult != 1 {
+		t.Fatalf("queries = %+v", got.Queries)
+	}
+	td := got.Notes.TopDelivered
+	if len(td) != 2 || td[0] != (NoteCount{"N-0002", "Build", 2}) || td[1] != (NoteCount{"N-0001", "Deploy", 1}) {
+		t.Fatalf("top delivered = %+v", td)
+	}
+	if got.Notes.Undelivered != 1 {
+		t.Fatalf("undelivered = %d, want 1 (N-0003)", got.Notes.Undelivered)
+	}
+}
+
+// F-0590 crit. 9: an empty project with no logs answers with empty blocks.
+func TestUsageEmpty(t *testing.T) {
+	repoDir := t.TempDir()
+	if err := store.InitLayout(repoDir, store.Project{Name: "u"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Usage(repoDir, t.TempDir(), time.Now(), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Days != 30 || len(got.Knowledge.Created) != 5 || got.Notes.TopDelivered == nil || got.Queries.Top == nil {
+		t.Fatalf("empty = %+v", got)
+	}
+}
