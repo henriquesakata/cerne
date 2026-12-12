@@ -21,13 +21,14 @@ func mcpContext(readOnly bool) context.Context {
 }
 
 // recordQuery appends a search or ask that answered to the project's query
-// log; a failure is swallowed inside app.RecordQuery.
+// log, with the session of who searched (F-0602); a failure is swallowed
+// inside app.RecordSessionQuery.
 func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top []string) {
 	channel, actor, ok := caller(cmd)
 	if !ok {
 		return
 	}
-	app.RecordQuery(filepath.Dir(repoDir), time.Now(), command, channel, actor, text, n, top)
+	app.RecordSessionQuery(filepath.Dir(repoDir), time.Now(), app.ClaudeSession(), command, channel, actor, text, n, top)
 }
 
 // caller is who ran cmd, as the query and call logs name it: the channel (cli,

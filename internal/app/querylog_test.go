@@ -141,3 +141,26 @@ func TestRecentQueries(t *testing.T) {
 		t.Fatal("missing log must read as an empty list, not nil")
 	}
 }
+
+// F-0602 crit. 1: the line keeps the session of who searched; without one the
+// field is left out, and a line written before the field reads with none.
+func TestRecordQueryKeepsSession(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"ts":"2026-12-01T00:00:00Z","cmd":"search","channel":"cli","actor":"agent","query":"before","results":1,"top":["N-1"]}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "querylog.ndjson"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	RecordSessionQuery(dir, qlT0, "sess-1", "search", "cli", "agent", "with session", 2, []string{"N-1"})
+	RecordQuery(dir, qlT0, "search", "ui", "human", "without", 0, nil)
+	got := readQueries(dir)
+	if len(got) != 3 || got[0].Session != "" || got[0].Query != "before" || got[1].Session != "sess-1" || got[2].Session != "" {
+		t.Fatalf("lines = %+v", got)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "querylog.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := strings.TrimSpace(string(raw))[strings.LastIndex(strings.TrimSpace(string(raw)), "\n")+1:]; strings.Contains(last, "session") {
+		t.Fatalf("a line with no session carries the field: %s", last)
+	}
+}

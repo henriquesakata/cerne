@@ -23,6 +23,10 @@ type QueryRecord struct {
 	Query   string    `json:"query"`
 	Results int       `json:"results"`
 	Top     []string  `json:"top,omitempty"`
+	// Session is the Claude Code session of who searched (ClaudeSession,
+	// F-0602): it ties a search to the reads that followed it. "" when none,
+	// as in every line written before it.
+	Session string `json:"session,omitempty"`
 }
 
 // RecordQuery appends one line for a search or ask that answered: cmd is
@@ -31,10 +35,16 @@ type QueryRecord struct {
 // log never changes the answer nor the exit code.
 // ponytail: the file grows without bound, like notedelivery.ndjson; rotate if it ever matters.
 func RecordQuery(cacheDir string, now time.Time, cmd, channel, actor, text string, n int, top []string) {
+	RecordSessionQuery(cacheDir, now, "", cmd, channel, actor, text, n, top)
+}
+
+// RecordSessionQuery is RecordQuery with the session of who searched
+// (F-0602), "" for none.
+func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, actor, text string, n int, top []string) {
 	if len(top) > 3 {
 		top = top[:3]
 	}
-	line, err := json.Marshal(QueryRecord{now.UTC(), cmd, channel, actor, text, n, top})
+	line, err := json.Marshal(QueryRecord{now.UTC(), cmd, channel, actor, text, n, top, session})
 	if err != nil {
 		return
 	}
