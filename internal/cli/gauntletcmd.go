@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -560,4 +562,95 @@ func short(sha string) string {
 	return sha
 }
 
-func newGauntletLogCmd() *cobra.Command { return &cobra.Command{Use: "log <id>", Hidden: true} }
+func newGauntletLogCmd() *cobra.Command {
+	var dir string
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "log <id>",
+		Short: "List the critic passes recorded for a feature and the judge's rounds of its result",
+		Long: "Lists each pass recorded by 'cerne gauntlet pass' (number, date, short sha and its notes, indented; " +
+			"with the counts of 'cerne gauntlet critic' when that pass number has them), then the rounds read from the result. " +
+			"--json prints the same. Read-only; a finished feature is accepted.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runGauntletLog(cmd, dir, args[0], asJSON)
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+	_ = cmd.Flags().MarkHidden("dir")
+	return cmd
+}
+
+type gauntletLogCritic struct {
+	Majors  int `json:"majors"`
+	Fixed   int `json:"fixed"`
+	Refuted int `json:"refuted"`
+	Limits  int `json:"limits"`
+}
+
+type gauntletLogPass struct {
+	store.GauntletPass
+	Critic *gauntletLogCritic `json:"critic,omitempty"`
+}
+
+func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
+	if !gauntletIDRe.MatchString(id) {
+		return fmt.Errorf("%q: %w", id, errGauntletBadID)
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	if _, err := store.LoadFeature(ctx.repoDir, id); err != nil {
+		return fmt.Errorf("feature %s: %w", id, err)
+	}
+	hist, err := store.LoadGauntlet(ctx.repoDir, id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	counts, err := app.CriticPasses(ctx.repoDir, id)
+	if err != nil {
+		return err
+	}
+	passes := []gauntletLogPass{}
+	for _, p := range hist.Passes {
+		lp := gauntletLogPass{GauntletPass: p}
+		for _, c := range counts {
+			if c.N == p.N {
+				lp.Critic = &gauntletLogCritic{c.Majors, len(c.Fixed), len(c.Refuted), len(c.Limits)}
+			}
+		}
+		passes = append(passes, lp)
+	}
+	rounds := lint.GauntletRoundList([]byte(readFeatureDoc(ctx.repoDir, id, "result.md")))
+	if rounds == nil {
+		rounds = []lint.RoundOutcome{}
+	}
+	w := cmd.OutOrStdout()
+	if asJSON {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			ID     string              `json:"id"`
+			Passes []gauntletLogPass   `json:"passes"`
+			Rounds []lint.RoundOutcome `json:"rounds"`
+		}{id, passes, rounds})
+	}
+	if len(passes) == 0 && len(rounds) == 0 {
+		fmt.Fprintf(w, "%s has no pass recorded and no round in its result\n", id)
+	}
+	for _, p := range passes {
+		fmt.Fprintf(w, "Pass %d  %s  %s\n", p.N, p.At, short(p.Head))
+		if c := p.Critic; c != nil {
+			fmt.Fprintf(w, "  critic: %s (%d fixed, %d refuted, %d limits)\n", plural(c.Majors, "major"), c.Fixed, c.Refuted, c.Limits)
+		}
+		for _, l := range strings.Split(strings.TrimRight(p.Notes, "\n"), "\n") {
+			fmt.Fprintf(w, "    %s\n", l)
+		}
+	}
+	for _, r := range rounds {
+		fmt.Fprintf(w, "Round %d: %s\n", r.N, cmp.Or(r.Outcome, "unread"))
+	}
+	return nil
+}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -174,5 +176,53 @@ func TestGauntletArtifactUnchangedWithoutHistory(t *testing.T) {
 	b, stderr, err := artifactOut(t, projDir, "--notes", notesFile(t, "desvio"))
 	if err != nil || strings.Contains(b, "DELTA") || strings.Contains(b, "Histórico") || !strings.Contains(b, "## Desvios declarados pelo builder\n\ndesvio") || strings.Contains(stderr, "HEAD moved") {
 		t.Errorf("err=%v stderr=%s\n%s", err, stderr, b)
+	}
+}
+
+func TestGauntletLog(t *testing.T) { // F-0594 crit. 9
+	projDir, repoDir := gauntletFixture(t)
+	if out, err := execCerne(t, "gauntlet", "log", "F-0999", "--dir", projDir); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown: %v %s", err, out)
+	}
+	h1 := strings.TrimSpace(gitIn(t, projDir, "rev-parse", "HEAD"))
+	recordPass(t, projDir, "linha um\nlinha dois\n")
+	if _, err := app.RecordCriticPass(repoDir, projDir, "F-0001", gauntlet.CriticPass{N: 1, Majors: 1, Fixed: []string{"x"}}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0001", "result.md"), []byte("## Gauntlet\n\nRodada 1 — vitória: \"ok\"\n"), 0o644)
+	out, err := execCerne(t, "gauntlet", "log", "F-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"Pass 1  ", h1[:7], "\n    linha um\n    linha dois\n", "1 major (1 fixed, 0 refuted, 0 limits)", "Round 1: win"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	js, err := execCerne(t, "gauntlet", "log", "F-0001", "--json", "--dir", projDir)
+	var got struct {
+		Passes []struct {
+			N      int
+			Head   string
+			Notes  string
+			Critic *struct{ Majors int }
+		}
+		Rounds []struct {
+			N       int
+			Outcome string
+		}
+	}
+	if err != nil || json.Unmarshal([]byte(js), &got) != nil || len(got.Passes) != 1 || got.Passes[0].Head != h1 || got.Passes[0].Critic == nil || got.Passes[0].Critic.Majors != 1 ||
+		len(got.Rounds) != 1 || got.Rounds[0].Outcome != "win" {
+		t.Errorf("json: %v\n%s", err, js)
+	}
+	f, _ := store.LoadFeature(repoDir, "F-0001")
+	f.State = "done"
+	store.SaveFeature(repoDir, f)
+	if _, err := gitback.CommitAndPush(repoDir, "done"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "gauntlet", "log", "F-0001", "--dir", projDir); err != nil || !strings.Contains(out, "Pass 1") {
+		t.Errorf("done feature: %v\n%s", err, out)
 	}
 }
