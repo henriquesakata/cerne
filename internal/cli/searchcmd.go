@@ -138,14 +138,19 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	if err != nil {
 		return err
 	}
-	top := make([]string, 0, 3)
-	for i := 0; i < len(results) && i < 3; i++ {
-		top = append(top, results[i].EntityID)
-	}
-	recordQuery(cmd, ctx.repoDir, "search", query, len(results), top)
 
 	// The works group is a bonus: a failure to read it never fails the search.
 	works, worksTotal, _ := index.SearchWorks(dbPath, query, maxWorkHits)
+
+	// The log counts what the search showed: entities, then the works listed.
+	var top []string
+	for _, r := range results {
+		top = append(top, r.EntityID)
+	}
+	for _, w := range works {
+		top = append(top, w.ID)
+	}
+	recordQuery(cmd, ctx.repoDir, "search", query, len(top), top)
 
 	if asJSON {
 		hits := make([]searchHitJSON, len(results))
