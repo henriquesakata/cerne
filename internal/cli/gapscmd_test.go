@@ -88,7 +88,6 @@ func TestGapsJSON(t *testing.T) {
 	}
 	var r struct {
 		Days     int              `json:"days"`
-		Since    *time.Time       `json:"since"`
 		Gaps     []map[string]any `json:"gaps"`
 		Filled   int              `json:"filled"`
 		LogSince *time.Time       `json:"log_since"`
@@ -96,7 +95,7 @@ func TestGapsJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if r.Days != 7 || r.Since == nil || len(r.Gaps) != 1 || r.Gaps[0]["query"] != "kubernetes" || r.Filled != 1 || r.LogSince == nil {
+	if r.Days != 7 || len(r.Gaps) != 1 || r.Gaps[0]["query"] != "kubernetes" || r.Filled != 1 || r.LogSince == nil {
 		t.Errorf("report = %+v\n%s", r, out)
 	}
 	empty, _, _ := setupProject(t)

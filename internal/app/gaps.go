@@ -16,9 +16,8 @@ type Gap struct {
 
 // GapsReport is the unanswered queries of the last Days days.
 type GapsReport struct {
-	Days  int       `json:"days"`
-	Since time.Time `json:"since"`
-	Gaps  []Gap     `json:"gaps"`
+	Days int   `json:"days"`
+	Gaps []Gap `json:"gaps"`
 	// Filled is how many queries left the list because the same query found
 	// results after its last miss.
 	Filled int `json:"filled"`
@@ -30,7 +29,8 @@ type GapsReport struct {
 // leaves the list when the same normalized text found results after its last
 // miss; Filled counts them.
 func Gaps(cacheDir string, now time.Time, days int) GapsReport {
-	r := GapsReport{Days: days, Since: now.AddDate(0, 0, -days), Gaps: []Gap{}}
+	r := GapsReport{Days: days, Gaps: []Gap{}}
+	since := now.AddDate(0, 0, -days)
 	byKey := map[string]*Gap{}
 	lastHit := map[string]time.Time{}
 	for i, q := range readQueries(cacheDir) {
@@ -45,7 +45,7 @@ func Gaps(cacheDir string, now time.Time, days int) GapsReport {
 			}
 			continue
 		}
-		if q.TS.Before(r.Since) {
+		if q.TS.Before(since) {
 			continue
 		}
 		g := byKey[key]

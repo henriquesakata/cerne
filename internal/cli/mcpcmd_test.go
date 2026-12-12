@@ -153,7 +153,9 @@ var allCalls = []struct {
 	{"context", map[string]any{"id": "F-0001", "budget": 1}, []string{"context", "F-0001", "--json", "--budget", "1"}},
 	{"ask", map[string]any{"question": "qual banco usar?"}, []string{"ask", "qual banco usar?", "--json"}},
 	{"guide", map[string]any{"query": "settings"}, []string{"guide", "settings", "--json"}},
-	{"tags", map[string]any{}, []string{"tags", "--json"}}, // F-0536 crit. 1
+	{"tags", map[string]any{}, []string{"tags", "--json"}},                           // F-0536 crit. 1
+	{"gaps", map[string]any{}, []string{"gaps", "--json"}},                           // F-0604 crit. 7
+	{"gaps", map[string]any{"days": 30}, []string{"gaps", "--json", "--days", "30"}}, // F-0604 crit. 7
 }
 
 // TestMCP_ToolMatchesJSONCommand: F-0536 crit. 1; criterion 2 — every tool answers exactly the
@@ -372,7 +374,7 @@ func TestMCP_RefusalsKept(t *testing.T) {
 }
 
 // TestMCP_NoWriteTools: criterion 4 — every listed tool is read-only, the set is
-// exactly the nine reading tools, and calling them all leaves the backend (the
+// exactly the ten reading tools, and calling them all leaves the backend (the
 // origin and the cached clone: HEAD and files) untouched. F-0530 crit. 8: this
 // is the server started with --read-only. F-0536 crit. 4: tags is a read, so it is
 // still served.
@@ -395,8 +397,8 @@ func TestMCP_NoWriteTools(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "ask,brief,context,guide,next,search,show,status,tags" {
-		t.Fatalf("tools = %v, want exactly the nine reading tools", names)
+	if strings.Join(names, ",") != "ask,brief,context,gaps,guide,next,search,show,status,tags" {
+		t.Fatalf("tools = %v, want exactly the ten reading tools", names)
 	}
 	for _, c := range allCalls {
 		callTool(t, cs, c.tool, c.args)
@@ -476,8 +478,8 @@ func TestMCP_WriteToolsServed(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "ask,brief,context,guide,next,note_new,note_supersede,reference_new,research_new,runbook_new,search,show,status,tags" {
-		t.Fatalf("tools = %v, want the nine reading tools and the five write tools", names)
+	if strings.Join(names, ",") != "ask,brief,context,gaps,guide,next,note_new,note_supersede,reference_new,research_new,runbook_new,search,show,status,tags" {
+		t.Fatalf("tools = %v, want the ten reading tools and the five write tools", names)
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("cerne mcp: %v", err)

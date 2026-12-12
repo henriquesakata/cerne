@@ -47,8 +47,8 @@ func TestGaps(t *testing.T) {
 	if r.Filled != 1 {
 		t.Errorf("Filled = %d, want 1", r.Filled)
 	}
-	if r.Days != 7 || !r.Since.Equal(now.AddDate(0, 0, -7)) {
-		t.Errorf("window = %d %v", r.Days, r.Since)
+	if r.Days != 7 {
+		t.Errorf("window = %d", r.Days)
 	}
 	// F-0604 crit. 4/6: first line of the log, even outside the window.
 	if r.LogSince == nil || !r.LogSince.Equal(now.Add(-30*24*h)) {

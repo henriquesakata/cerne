@@ -90,7 +90,7 @@ func TestMCP_ListsTools(t *testing.T) {
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations
 	}
-	for _, want := range []string{"status", "brief", "next", "search", "show", "context", "ask", "guide", "tags"} {
+	for _, want := range []string{"status", "brief", "next", "search", "show", "context", "ask", "guide", "tags", "gaps"} {
 		if a, ok := got[want]; !ok || a == nil || !a.ReadOnlyHint {
 			t.Errorf("tool %s is missing or not annotated read-only: %+v", want, a)
 		}
