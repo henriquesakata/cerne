@@ -2,9 +2,11 @@ package app
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -128,5 +130,43 @@ func TestAssessRiskAt_MeasuresTheRef(t *testing.T) {
 	sha := strings.TrimSpace(gitOut(t, projDir, "rev-parse", "feat/x"))
 	if ra.Head != sha || ra.Base == "" || !strings.Contains(strings.Join(ra.Files, ","), "internal/x/x.go") {
 		t.Errorf("Base/Head/Files = %q/%q/%v, want the ref's (%s)", ra.Base, ra.Head, ra.Files, sha)
+	}
+}
+
+// F-0592 crit. 5: the skip rules count from the project, as on the disk — a
+// project under a directory named like a skipped one (build, vendor) is read.
+func TestCheckCriterionTestsAt_ProjectUnderASkippedName(t *testing.T) {
+	repoDir, _, f := gateFixture(t, "")
+	root := t.TempDir()
+	projDir := filepath.Join(root, "dist", "proj")
+	riskWrite(t, projDir, "other_test.go", "package x\n")
+	riskGit(t, root, "init", "-q", "-b", "main")
+	riskGit(t, root, "add", "-A")
+	riskGit(t, root, "commit", "-q", "-m", "base")
+	riskGit(t, root, "checkout", "-q", "-b", "feat")
+	riskWrite(t, projDir, "a_test.go", "package x\n// F-9001 crit. 1, 2\n")
+	riskGit(t, root, "add", "-A")
+	riskGit(t, root, "commit", "-q", "-m", "feat (F-9001)")
+	if err := CheckCriterionTests(repoDir, projDir, f); err != nil { // the disk, on feat
+		t.Fatalf("disk: %v", err)
+	}
+	riskGit(t, root, "checkout", "-q", "main")
+	if err := CheckCriterionTestsAt(repoDir, projDir, f, "feat"); err != nil {
+		t.Errorf("the ref must agree with the disk: %v", err)
+	}
+	// the gate stays quiet when no file is found, so count the files too
+	if idx, err := scanRefTests(projDir, project.Config{}, "feat"); err != nil || idx.Files != 2 || len(idx.Marks) != 1 {
+		t.Errorf("scan = %+v, %v; want both test files and the mark", idx, err)
+	}
+}
+
+// F-0592 crit. 6: a refusal under --ref names the ref, not HEAD.
+func TestAssessRiskAt_NamesTheRefInTheRefusal(t *testing.T) {
+	repoDir, projDir := t.TempDir(), t.TempDir()
+	riskRepo(t, projDir, nil, cleanChange())
+	riskGit(t, projDir, "checkout", "-q", "main")
+	ra := assessRiskAt(repoDir, projDir, "feat/x", store.Feature{ID: "F-0002", Facets: []string{"code"}})
+	if got := strings.Join(ra.Held(), "\n"); !strings.Contains(got, "to feat/x cites F-0002") || strings.Contains(got, "to HEAD") {
+		t.Errorf("held = %q", got)
 	}
 }

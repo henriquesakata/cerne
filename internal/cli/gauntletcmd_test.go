@@ -397,9 +397,10 @@ func TestGauntletArtifactEmptyDiffWarns(t *testing.T) {
 	if !strings.Contains(stderr, want) {
 		t.Errorf("stderr = %q", stderr)
 	}
-	// a non-empty diff has no empty-diff warning (F-0592: it warns, instead, that no commit cites the id).
+	// a non-empty diff stays silent: the delivery cites its id (F-0592).
 	gitIn(t, projDir, "checkout", "-q", "feature/x")
-	if _, stderr, _ := execCerneSplit(t, "gauntlet", "artifact", "F-0001", "--dir", projDir); strings.Contains(stderr, "empty diff") {
+	gitIn(t, projDir, "commit", "-q", "--allow-empty", "-m", "feat: alpha (F-0001)")
+	if _, stderr, _ := execCerneSplit(t, "gauntlet", "artifact", "F-0001", "--dir", projDir); strings.Contains(stderr, "warning") {
 		t.Errorf("unexpected warning: %q", stderr)
 	}
 }

@@ -84,7 +84,7 @@ func scanRefTests(projDir string, cfg project.Config, ref string) (lint.TestInde
 	if err != nil {
 		return lint.TestIndex{}, err
 	}
-	var paths, objects, outside []string
+	var names, objects, outside []string
 	seen := map[string]bool{}
 	for _, r := range append([]string{"."}, cfg.TestRoots...) {
 		if !filepath.IsAbs(r) {
@@ -104,9 +104,14 @@ func scanRefTests(projDir string, cfg project.Config, ref string) (lint.TestInde
 			return lint.TestIndex{}, err
 		}
 		for _, f := range files {
-			if !seen[f.Path] && lint.IsTestFile(f.Path, f.Size, cfg.TestPatterns) {
+			// the skip rules apply below the root, as the disk walk does (F-0592)
+			below := strings.TrimPrefix(f.Path, strings.TrimSuffix(sub, "/")+"/")
+			if sub == "" {
+				below = f.Path
+			}
+			if !seen[f.Path] && lint.IsTestFile(below, f.Size, cfg.TestPatterns) {
 				seen[f.Path] = true
-				paths, objects = append(paths, f.Path), append(objects, f.Object)
+				names, objects = append(names, below), append(objects, f.Object)
 			}
 		}
 	}
@@ -114,13 +119,10 @@ func scanRefTests(projDir string, cfg project.Config, ref string) (lint.TestInde
 	if err != nil {
 		return lint.TestIndex{}, err
 	}
-	content := map[string][]byte{}
-	for i, p := range paths {
-		content[p] = blobs[i]
-	}
-	idx := lint.ScanFilesMarks(paths, cfg.TestPatterns, func(rel string) ([]byte, bool) { b, ok := content[rel]; return b, ok })
-	for i := range idx.Marks { // paths from the project, as the disk scan names them
-		idx.Marks[i].File = strings.TrimPrefix(idx.Marks[i].File, prefix)
+	var idx lint.TestIndex
+	for i, name := range names { // named from the root they were found under, as the disk scan does
+		idx.Files++
+		idx.Marks = append(idx.Marks, lint.ParseTestMarks(name, string(blobs[i]))...)
 	}
 	if len(outside) > 0 {
 		disk := lint.ScanDiskRoots(projDir, outside, cfg.TestPatterns)

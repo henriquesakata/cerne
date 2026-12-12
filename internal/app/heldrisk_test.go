@@ -39,7 +39,7 @@ func TestRiskHeldTaskStoresReasons(t *testing.T) {
 		seedRiskTasks(t, repoDir, projDir, store.Feature{ID: "T-0002", Facets: []string{"auth"}})
 		parent := reload(t, repoDir, "F-0001")
 		parent.AcceptedVia = "risk"
-		if _, err := cascadeAccept(repoDir, projDir, parent, nil, nil); err != nil {
+		if _, err := cascadeAccept(repoDir, projDir, "", parent, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		task := reload(t, repoDir, "T-0002")

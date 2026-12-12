@@ -152,6 +152,7 @@ type Delivery struct {
 	Files      []string    // changed from Base to HEAD, from the repository root, no excludes; a rename as its old and its new path
 	commits    [][2]string // subject and message of each non-merge commit of Base..HEAD
 	Dirty      []string    // files that differ from HEAD (staged, unstaged or untracked, not ignored), but the project's own docs.lock and .docs/
+	HeadRef    string      // the ref the delivery was read at; "" is the checkout
 	Prefix     string      // dir from the repository root, with a trailing slash; "" at the root
 }
 
@@ -173,7 +174,7 @@ func ReadDeliveryAt(dir, pinBranch, ref string) (Delivery, error) {
 	if ref != "" {
 		head = ref
 	}
-	d := Delivery{Ref: base}
+	d := Delivery{Ref: base, HeadRef: ref}
 	if d.Base, err = runGit(dir, "merge-base", base, head); err != nil {
 		return Delivery{}, err
 	}
