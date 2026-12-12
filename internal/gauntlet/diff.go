@@ -1,10 +1,13 @@
 package gauntlet
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -18,6 +21,9 @@ var ErrNotGitRepo = errors.New("not a git repository")
 
 // ErrBadBase means the explicit --base does not name a commit.
 var ErrBadBase = errors.New("base ref not found")
+
+// ErrBadRef means the explicit --ref does not name a commit.
+var ErrBadRef = errors.New("ref not found")
 
 // defaultExcludes are paths that are noise for a critic: the embedded UI build
 // and the docs pin.
@@ -70,16 +76,71 @@ func excludeArgs(excludes []string) []string {
 	return out
 }
 
+// ResolveRef checks that ref names a commit in dir and returns its SHA;
+// otherwise ErrBadRef (F-0592): the one door a --ref goes through.
+func ResolveRef(dir, ref string) (string, error) {
+	out, err := runGit(dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", ErrBadRef, ref)
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // Diff returns `git diff <base>...HEAD` in dir minus the default and extra
 // excludes, and the base ref used (see resolveBase).
 func Diff(dir, base, pinBranch string, excludes []string) (diff, usedBase string, err error) {
+	return DiffAt(dir, base, pinBranch, excludes, "")
+}
+
+// DiffAt is Diff to ref instead of HEAD ("" is HEAD): the delivery of a
+// branch read without checking it out (F-0592).
+func DiffAt(dir, base, pinBranch string, excludes []string, ref string) (diff, usedBase string, err error) {
+	if ref == "" {
+		ref = "HEAD"
+	}
 	base, err = resolveBase(dir, base, pinBranch)
 	if err != nil {
 		return "", "", err
 	}
-	args := append([]string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", base + "...HEAD", "--", "."}, excludeArgs(excludes)...)
+	args := append([]string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", base + "..." + ref, "--", "."}, excludeArgs(excludes)...)
 	out, err := runGit(dir, args...)
 	return out, base, err
+}
+
+// commitsBetween lists the subject and message of each non-merge commit of
+// <merge-base of base and head>..head.
+func commitsBetween(dir, base, head string) ([][2]string, error) {
+	mb, err := runGit(dir, "merge-base", base, head)
+	if err != nil {
+		return nil, err
+	}
+	log, err := runGit(dir, "log", "--no-merges", "--format=%s%x00%B%x1e", strings.TrimSpace(mb)+".."+head)
+	if err != nil {
+		return nil, err
+	}
+	var commits [][2]string
+	for _, rec := range strings.Split(log, "\x1e") {
+		if subject, msg, ok := strings.Cut(strings.TrimLeft(rec, "\n"), "\x00"); ok {
+			commits = append(commits, [2]string{subject, msg})
+		}
+	}
+	return commits, nil
+}
+
+func citedBy(commits [][2]string, id string) bool {
+	for _, c := range commits {
+		if own, _ := ownCommit(c[0], c[1], id); own {
+			return true
+		}
+	}
+	return false
+}
+
+// CitesID reports whether a non-merge commit between the merge-base of base
+// and head and head is card id's, by the rule of FeatureCommits (ownCommit).
+func CitesID(dir, base, head, id string) (bool, error) {
+	commits, err := commitsBetween(dir, base, head)
+	return citedBy(commits, id), err
 }
 
 // Delivery is what the risk gate reads of the checkout at a directory
@@ -91,21 +152,33 @@ type Delivery struct {
 	Files      []string    // changed from Base to HEAD, from the repository root, no excludes; a rename as its old and its new path
 	commits    [][2]string // subject and message of each non-merge commit of Base..HEAD
 	Dirty      []string    // files that differ from HEAD (staged, unstaged or untracked, not ignored), but the project's own docs.lock and .docs/
+	HeadRef    string      // the ref the delivery was read at; "" is the checkout
 	Prefix     string      // dir from the repository root, with a trailing slash; "" at the root
 }
 
 // ReadDelivery reads the delivery checked out at dir against the default
 // branch (see resolveBase), once for every card a complete measures.
 func ReadDelivery(dir, pinBranch string) (Delivery, error) {
-	ref, err := resolveBase(dir, "", pinBranch)
+	return ReadDeliveryAt(dir, pinBranch, "")
+}
+
+// ReadDeliveryAt is ReadDelivery for ref ("" is the checkout): with a ref the
+// delivery is the commit, so nothing uncommitted in the checkout counts and
+// Dirty stays empty (F-0592).
+func ReadDeliveryAt(dir, pinBranch, ref string) (Delivery, error) {
+	base, err := resolveBase(dir, "", pinBranch)
 	if err != nil {
 		return Delivery{}, err
 	}
-	d := Delivery{Ref: ref}
-	if d.Base, err = runGit(dir, "merge-base", ref, "HEAD"); err != nil {
+	head := "HEAD"
+	if ref != "" {
+		head = ref
+	}
+	d := Delivery{Ref: base, HeadRef: ref}
+	if d.Base, err = runGit(dir, "merge-base", base, head); err != nil {
 		return Delivery{}, err
 	}
-	if d.Head, err = runGit(dir, "rev-parse", "HEAD"); err != nil {
+	if d.Head, err = runGit(dir, "rev-parse", "--verify", head+"^{commit}"); err != nil {
 		return Delivery{}, err
 	}
 	if d.Prefix, err = runGit(dir, "rev-parse", "--show-prefix"); err != nil {
@@ -122,14 +195,11 @@ func ReadDelivery(dir, pinBranch string) (Delivery, error) {
 			d.Files = append(d.Files, f)
 		}
 	}
-	log, err := runGit(dir, "log", "--no-merges", "--format=%s%x00%B%x1e", d.Base+".."+d.Head)
-	if err != nil {
+	if d.commits, err = commitsBetween(dir, d.Base, d.Head); err != nil {
 		return Delivery{}, err
 	}
-	for _, rec := range strings.Split(log, "\x1e") {
-		if subject, msg, ok := strings.Cut(strings.TrimLeft(rec, "\n"), "\x00"); ok {
-			d.commits = append(d.commits, [2]string{subject, msg})
-		}
+	if ref != "" {
+		return d, nil
 	}
 	// Untracked files count: the test marks are read from the tree.
 	status, err := runGit(dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
@@ -147,13 +217,82 @@ func ReadDelivery(dir, pinBranch string) (Delivery, error) {
 
 // Cites reports whether a commit of the delivery is card id's, by the rule
 // of FeatureCommits (ownCommit).
-func (d Delivery) Cites(id string) bool {
-	for _, c := range d.commits {
-		if own, _ := ownCommit(c[0], c[1], id); own {
-			return true
-		}
+func (d Delivery) Cites(id string) bool { return citedBy(d.commits, id) }
+
+// TreeFile is a file of a commit's tree: its path from the repository root,
+// its size and its object name.
+type TreeFile struct {
+	Path, Object string
+	Size         int64
+}
+
+// RepoPrefix is dir's path from the repository root, with a trailing slash;
+// "" at the root.
+func RepoPrefix(dir string) (string, error) {
+	out, err := runGit(dir, "rev-parse", "--show-prefix")
+	return strings.TrimSpace(out), err
+}
+
+// TreeFiles lists the files of ref's tree under sub, a path from the
+// repository root ("" is all of it), with their paths from the root
+// (F-0592): what TrackedFiles lists of the checkout, for a commit nobody
+// checked out.
+func TreeFiles(dir, ref, sub string) ([]TreeFile, error) {
+	args := []string{"ls-tree", "-r", "-z", "--long", "--full-tree", ref}
+	if sub != "" {
+		args = append(args, "--", sub)
 	}
-	return false
+	out, err := runGit(dir, args...)
+	if err != nil {
+		return nil, err
+	}
+	var files []TreeFile
+	for _, rec := range strings.Split(out, "\x00") {
+		meta, path, ok := strings.Cut(rec, "\t")
+		f := strings.Fields(meta)
+		if !ok || len(f) != 4 || f[1] != "blob" { // a submodule has no blob
+			continue
+		}
+		size, _ := strconv.ParseInt(f[3], 10, 64)
+		files = append(files, TreeFile{Path: path, Object: f[2], Size: size})
+	}
+	return files, nil
+}
+
+// ReadBlobs returns the content of each object, in order, through one
+// `git cat-file --batch`.
+func ReadBlobs(dir string, objects []string) ([][]byte, error) {
+	cmd := exec.Command("git", "cat-file", "--batch")
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(strings.Join(objects, "\n") + "\n")
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	r := bufio.NewReader(pipe)
+	blobs := make([][]byte, 0, len(objects))
+	for range objects {
+		var sha, typ string
+		var size int
+		line, err := r.ReadString('\n')
+		if err == nil {
+			_, err = fmt.Sscanf(line, "%s %s %d", &sha, &typ, &size)
+		}
+		var b []byte
+		if err == nil {
+			b = make([]byte, size+1) // the newline that closes the content
+			_, err = io.ReadFull(r, b)
+		}
+		if err != nil {
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("git cat-file: %w", err)
+		}
+		blobs = append(blobs, b[:size])
+	}
+	return blobs, cmd.Wait()
 }
 
 // TrackedFiles lists the files git tracks under dir, relative to it: the

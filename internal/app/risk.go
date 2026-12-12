@@ -136,7 +136,7 @@ func (r RiskAssessment) payload() map[string]string {
 	}
 	p := map[string]string{
 		"risk": risk, "risk_area": r.Area.Found, "risk_gauntlet": r.Gauntlet.Found, "risk_tests": r.Tests.Found,
-		"risk_facets": strings.Join(r.Facets, ", "),
+		"risk_facets":  strings.Join(r.Facets, ", "),
 		"risk_verdict": r.Verdict, "risk_round": strconv.Itoa(r.Round), "risk_criteria_tested": r.Tested,
 		"risk_base": r.Base, "risk_head": r.Head, "risk_tasks": strings.Join(heldTaskLines(r.HeldTasks), " | "),
 	}
@@ -181,12 +181,22 @@ type riskEnv struct {
 	idx     lint.TestIndex
 }
 
-func readRiskEnv(projDir string) riskEnv {
+// readRiskEnv reads the checkout at projDir, or ref's commit when it is not
+// empty (F-0592): the delivery and the test marks of the commit, nothing of
+// the working tree.
+func readRiskEnv(projDir, ref string) riskEnv {
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {
 		cfg = project.Config{}
 	}
 	env := riskEnv{cfg: cfg, testsOn: project.CriterionTestsEnabled(projDir)}
+	if ref != "" {
+		env.d, env.derr = gauntlet.ReadDeliveryAt(projDir, cfg.PinBranch, ref)
+		if env.testsOn {
+			env.idx, _ = scanRefTests(projDir, cfg, ref) // a tree git cannot read has no test file
+		}
+		return env
+	}
 	env.d, env.derr = readDelivery(projDir, cfg.PinBranch)
 	if env.testsOn {
 		// Only what git tracks: an ignored or never-added test proves nothing
@@ -200,7 +210,12 @@ func readRiskEnv(projDir string) riskEnv {
 // assessRisk measures the three conditions of the risk gate on feature f,
 // whose delivery is the git checkout at projDir.
 func assessRisk(repoDir, projDir string, f store.Feature) RiskAssessment {
-	return assessWith(repoDir, readRiskEnv(projDir), f)
+	return assessRiskAt(repoDir, projDir, "", f)
+}
+
+// assessRiskAt is assessRisk on ref's commit instead of the checkout.
+func assessRiskAt(repoDir, projDir, ref string, f store.Feature) RiskAssessment {
+	return assessWith(repoDir, readRiskEnv(projDir, ref), f)
 }
 
 // assessWith is assessRisk on a checkout already read.
@@ -381,11 +396,11 @@ func areaOf(repoDir string, d gauntlet.Delivery, err error, f store.Feature, g p
 	case err != nil:
 		why = append(why, "the diff cannot be read: "+err.Error())
 	case len(files) == 0:
-		why = append(why, "the diff from "+base+" to HEAD is empty: run complete in the delivery's worktree")
+		why = append(why, "the diff from "+base+" to "+cmp.Or(d.HeadRef, "HEAD")+" is empty: run complete in the delivery's worktree")
 	case !d.Cites(f.ID):
 		// Another card's checkout (another worktree, the main checkout under
 		// cerne ui) would be measured in its place.
-		why = append(why, "no commit from "+base+" to HEAD cites "+f.ID+": this checkout is not its delivery — run complete in the delivery's worktree")
+		why = append(why, "no commit from "+base+" to "+cmp.Or(d.HeadRef, "HEAD")+" cites "+f.ID+": this checkout is not its delivery — run complete in the delivery's worktree")
 		paths = sensitivePaths(files, g.RiskHumanPaths(), d.Prefix)
 	default:
 		paths = sensitivePaths(files, g.RiskHumanPaths(), d.Prefix)
@@ -538,7 +553,7 @@ func riskGauntlet(result []byte, gauntletOn bool) (c RiskCheck, verdict string) 
 // marked test and none is verified by hand. The rule off, no test file found
 // or a spec with no numbered criterion never hold: nothing was checked.
 func riskTests(repoDir, projDir string, f store.Feature) (c RiskCheck, tested string) {
-	return testsOf(repoDir, readRiskEnv(projDir), f)
+	return testsOf(repoDir, readRiskEnv(projDir, ""), f)
 }
 
 // testsOf is riskTests on a checkout already read.

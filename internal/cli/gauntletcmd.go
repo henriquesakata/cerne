@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -26,7 +27,7 @@ func newGauntletCmd() *cobra.Command {
 }
 
 func newGauntletArtifactCmd() *cobra.Command {
-	var dir, base, notes, out string
+	var dir, base, notes, out, ref string
 	var commits bool
 	var excludes, evidence []string
 	cmd := &cobra.Command{
@@ -38,16 +39,18 @@ func newGauntletArtifactCmd() *cobra.Command {
 			"ui/dist and docs.lock are left out of the diff; --exclude adds paths. Read-only: nothing is written to the backend. " +
 			"The spec and plan are read from the backend: push .docs/ edits first. " +
 			"For a feature already merged, --commits swaps the branch diff for the diff of each non-merge commit on the base that cites the id, " +
-			"and --evidence <file> (repeatable) adds runtime output, whole, in its own fence before the diff.",
+			"and --evidence <file> (repeatable) adds runtime output, whole, in its own fence before the diff. " +
+			"--ref <branch> reads that branch instead of HEAD, so the bundle is built from any checkout.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGauntletArtifact(cmd, dir, args[0], base, notes, out, excludes, evidence, commits)
+			return runGauntletArtifact(cmd, dir, args[0], base, notes, out, ref, excludes, evidence, commits)
 		},
 	}
 	cmd.Flags().StringVar(&base, "base", "", "diff base ref (default: origin/<pin_branch>, origin/HEAD or main)")
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "path glob to leave out of the diff (repeatable; ui/dist and docs.lock always are)")
 	cmd.Flags().StringArrayVar(&evidence, "evidence", nil, "file of runtime output to include whole in its own fence before the diff (repeatable)")
 	cmd.Flags().BoolVar(&commits, "commits", false, "for a feature already merged: replace the branch diff with the diff of each non-merge commit on the base whose message cites the id")
+	cmd.Flags().StringVar(&ref, "ref", "", "branch or commit to diff instead of HEAD, read without a checkout (default: HEAD)")
 	cmd.Flags().StringVar(&notes, "notes", "", "file with the builder's declared deviations")
 	cmd.Flags().StringVar(&out, "out", "", "write the bundle to this path instead of stdout")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -55,10 +58,18 @@ func newGauntletArtifactCmd() *cobra.Command {
 	return cmd
 }
 
-func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath string, excludes, evidencePaths []string, byCommits bool) error {
+func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, ref string, excludes, evidencePaths []string, byCommits bool) error {
+	if ref != "" && byCommits {
+		return errGauntletRefCommits
+	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
+	}
+	if ref != "" {
+		if _, err := gauntlet.ResolveRef(ctx.projDir, ref); err != nil {
+			return err
+		}
 	}
 	if _, err := store.LoadFeature(ctx.repoDir, id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -105,13 +116,16 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath s
 		}
 		mode = fmt.Sprintf("%d commits citing %s on %s", len(found), id, usedBase)
 	} else {
-		diff, usedBase, err = gauntlet.Diff(ctx.projDir, base, ctx.cfg.PinBranch, excludes)
+		diff, usedBase, err = gauntlet.DiffAt(ctx.projDir, base, ctx.cfg.PinBranch, excludes, ref)
 		if err != nil {
 			return err
 		}
-		mode = "diff " + usedBase + "..HEAD"
+		head := cmp.Or(ref, "HEAD")
+		mode = "diff " + usedBase + ".." + head
 		if strings.TrimSpace(diff) == "" {
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: empty diff against %s; for a feature already merged pass --commits, and add runtime output with --evidence\n", usedBase)
+		} else if cites, err := gauntlet.CitesID(ctx.projDir, usedBase, head, id); err == nil && !cites {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no commit from %s to %s cites %s: this checkout may not be its delivery; pass --ref <branch>\n", usedBase, head, id)
 		}
 	}
 	text, err := gauntlet.Assemble(gauntlet.Input{
@@ -144,6 +158,8 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath s
 		id, outPath, len(text), mode, strings.Join(append([]string{"ui/dist", "docs.lock"}, excludes...), ", "), evNote)
 	return nil
 }
+
+var errGauntletRefCommits = errors.New("--ref and --commits do not combine: --commits reads the commits on the base")
 
 var errGauntletEvidenceName = errors.New("--evidence files must have distinct names")
 
