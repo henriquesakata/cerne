@@ -168,3 +168,13 @@ func RecentQueries(cacheDir string, n int) []QueryRecord {
 	}
 	return all
 }
+
+// QueryLogSize is the query log's size in bytes, 0 when it is missing: the
+// cerne ui watcher sends the queries event when it grows.
+func QueryLogSize(cacheDir string) int64 {
+	fi, err := os.Stat(filepath.Join(cacheDir, queryLogFile))
+	if err != nil {
+		return 0
+	}
+	return fi.Size()
+}

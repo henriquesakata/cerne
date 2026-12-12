@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 )
 
 // uiQueryLog reads the query log beside the clone repoDir.
@@ -127,5 +130,72 @@ func TestUsageRoutesAreLocalOnly(t *testing.T) {
 	}
 	if seen != 2 {
 		t.Fatalf("usage routes = %d, want 2", seen)
+	}
+}
+
+// F-0590 crit. 13: a query makes no commit, so the HEAD watcher also watches
+// the query log and sends its own queries event, never a change that would
+// refetch every screen.
+func TestWatchEmitsQueriesWhenLogGrows(t *testing.T) {
+	repoDir, _, _ := newGitBackendNoClean(t)
+	head, err := gitback.HeadSHA(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.RecordQuery(filepath.Dir(repoDir), time.Now(), "search", "cli", "agent", "before the watcher", 0, nil)
+	hub := newMultiHub(nil)
+	sub := hub.subscribe()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go watchHeadMulti(ctx, hub, "proj-a", repoDir, 10*time.Millisecond, head)
+	time.Sleep(50 * time.Millisecond) // the watcher has its baseline
+	select {
+	case ev := <-sub:
+		t.Fatalf("event before any new query: %+v", ev)
+	default:
+	}
+	app.RecordQuery(filepath.Dir(repoDir), time.Now(), "search", "cli", "agent", "deploy", 0, nil)
+	select {
+	case ev := <-sub:
+		if ev.kind != "queries" || ev.pid != "proj-a" {
+			t.Fatalf("event = %+v, want queries for proj-a", ev)
+		}
+	case <-time.After(broadcastWait):
+		t.Fatal("no queries event")
+	}
+}
+
+// F-0590 crit. 13: the stream writes the queries event with the project id.
+func TestMultiHubStreamQueriesEvent(t *testing.T) {
+	hub := newMultiHub(nil)
+	srv := httptest.NewServer(http.HandlerFunc(hub.handleStream))
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		cancel()
+		srv.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		resp.Body.Close()
+		srv.Close()
+	})
+	br := bufio.NewReader(resp.Body)
+	if _, err := readSSEData(br); err != nil { // the projects resync
+		t.Fatal(err)
+	}
+	hub.broadcast(liveEvent{kind: "queries", pid: "proj-x"})
+	var frame strings.Builder
+	for !strings.Contains(frame.String(), "\n\n") {
+		l, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("stream: %v (%q)", err, frame.String())
+		}
+		frame.WriteString(l)
+	}
+	if frame.String() != "event: queries\ndata: proj-x\n\n" {
+		t.Fatalf("frame = %q", frame.String())
 	}
 }

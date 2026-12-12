@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -138,6 +140,8 @@ func (h *multiHub) handleStream(w http.ResponseWriter, r *http.Request) {
 				fmt.Fprintf(w, "event: models\ndata: %s\n\n", ev.data)
 			case "update":
 				fmt.Fprintf(w, "event: update\ndata: %s\n\n", ev.data)
+			case "queries":
+				fmt.Fprintf(w, "event: queries\ndata: %s\n\n", ev.pid)
 			}
 			flusher.Flush()
 		case <-keepalive.C:
@@ -306,14 +310,25 @@ func (r *registry) list() (infos []projectInfo, def string) {
 // caller (add) captures last synchronously at registration time, so a HEAD
 // advance right after add() is never missed by a late goroutine start. Stops
 // when ctx is cancelled (project removed / server down).
+// A query makes no commit: the same tick sends a queries event when the query
+// log beside the clone grows (F-0590), for the one list that shows it, and
+// never a change, which would refetch every screen.
 func watchHeadMulti(ctx context.Context, hub *multiHub, pid, repoDir string, interval time.Duration, last string) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	cacheDir := filepath.Dir(repoDir)
+	logSize := app.QueryLogSize(cacheDir)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if n := app.QueryLogSize(cacheDir); n != logSize {
+				if n > logSize {
+					hub.broadcast(liveEvent{kind: "queries", pid: pid})
+				}
+				logSize = n
+			}
 			sha, err := gitback.HeadSHA(repoDir)
 			if err != nil {
 				continue
