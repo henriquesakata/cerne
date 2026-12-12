@@ -140,6 +140,9 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 	if err != nil {
 		return err
 	}
+	if err := requireFeatureFlow(ctx.projDir); err != nil {
+		return err
+	}
 	specBody := body
 	if hasContext {
 		specBody = spectmpl.StubWithContextIn(store.DocsLanguage(ctx.repoDir), title, context)

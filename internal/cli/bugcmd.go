@@ -95,6 +95,9 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	if err != nil {
 		return err
 	}
+	if err := requireFeatureFlow(ctx.projDir); err != nil {
+		return err
+	}
 	lang := store.DocsLanguage(ctx.repoDir)
 	specBody := body
 	if hasContext {
