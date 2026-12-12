@@ -15,6 +15,7 @@ func TestCheckHumanSetting(t *testing.T) {
 	}{
 		{"agent on human-only", "agent", "gates.gauntlet", true},
 		{"prefixed agent on human-only", "agent:someone", "gates.gauntlet", true},
+		{"agent on features.enabled", "agent", "features.enabled", true},
 		{"agent on ordinary key", "agent", "graph.enabled", false},
 		{"no actor on human-only", "", "gates.gauntlet", false},
 		{"human actor on human-only", "someone@host", "gates.gauntlet", false},

@@ -169,6 +169,11 @@ var settingsRegistry = []Setting{
 		Description: "The template that turns --mr #<n> into a link, with an {n} placeholder, for example https://github.com/owner/repo/pull/{n}.",
 	},
 	{
+		ID: "features.enabled", Group: "process", Title: "Feature flow", Type: "bool", Default: true,
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "Turns the feature flow on or off for this project. Off hides Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage from the UI, drops the gates strip and the feature cards from the Dashboard, applies the knowledge-project session rules and makes cerne feature new, epic new, task new and bug new refuse. Nothing is deleted: existing features stay open, searchable and shown, and turning the key on again brings every screen and command back. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+	},
+	{
 		// F-0515. A new accept gate is one more value here and in AcceptGate.
 		ID: "gates.accept", Group: "process", Title: "Delivery acceptance", Type: "string", Default: GateHuman, Enum: []string{GateHuman, GateMerge, GateAuto, GateRisk},
 		Scopes: []string{ScopeProject}, HumanOnly: true,
@@ -1053,6 +1058,17 @@ func fieldIDs(s Setting) []string {
 		ids[i] = f.ID
 	}
 	return ids
+}
+
+// FeaturesEnabled is features.enabled for the project at (or above) projDir
+// (F-0589). Fail-open: anything but a resolved false leaves the flow on.
+func FeaturesEnabled(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "features.enabled" {
+			return s.Value != false
+		}
+	}
+	return true
 }
 
 // KnowledgeProject is project.knowledge for the project at (or above) projDir
