@@ -305,3 +305,26 @@ func TestOtherFeatureIDFamily(t *testing.T) {
 		}
 	}
 }
+
+func TestDeltaDiff(t *testing.T) { // F-0594 crit. 6
+	dir := fixture(t, "main", true)
+	from, err := Head(dir)
+	if err != nil || len(from) != 40 {
+		t.Fatalf("Head = %q, %v", from, err)
+	}
+	write(t, dir, "more.go", "package more\n")
+	write(t, dir, "ui/dist/b.js", "noise2\n")
+	write(t, dir, "gen/y.txt", "gen\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "next")
+	got, err := DeltaDiff(dir, from, []string{"gen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "more.go") || strings.Contains(got, "code.go") || strings.Contains(got, "ui/dist") || strings.Contains(got, "gen/y.txt") {
+		t.Errorf("delta:\n%s", got)
+	}
+	if _, err := DeltaDiff(dir, "nope", nil); !errors.Is(err, ErrBadBase) {
+		t.Errorf("bad ref: %v", err)
+	}
+}

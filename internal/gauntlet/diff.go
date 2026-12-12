@@ -419,3 +419,18 @@ func FeatureCommits(dir, base, pinBranch, id string, excludes []string) (diff st
 	}
 	return b.String(), commits, skipped, base, nil
 }
+
+// Head is the SHA of HEAD in dir.
+func Head(dir string) (string, error) {
+	out, err := runGit(dir, "rev-parse", "HEAD")
+	return strings.TrimSpace(out), err
+}
+
+// DeltaDiff is `git diff <from>..HEAD` in dir minus the default and extra
+// excludes (F-0594): what changed since a pass. from must name a commit.
+func DeltaDiff(dir, from string, excludes []string) (string, error) {
+	if _, err := runGit(dir, "rev-parse", "--verify", "--quiet", from+"^{commit}"); err != nil {
+		return "", fmt.Errorf("%w: %s", ErrBadBase, from)
+	}
+	return runGit(dir, append([]string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", from + "..HEAD", "--", "."}, excludeArgs(excludes)...)...)
+}
