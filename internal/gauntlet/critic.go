@@ -84,3 +84,41 @@ func parenthesized(head string, items []string, sep string) string {
 	}
 	return head + " (" + strings.Join(items, sep) + ")"
 }
+
+// SetCritic puts line in place of the critic line of result's Gauntlet
+// section and the continuation lines that belong to it (indented, list
+// items, parentheticals that are not another record line). Any further
+// critic line there goes too: the section keeps the one line assembled from
+// every pass. Without a critic line, line goes where AddCritic puts it.
+func SetCritic(result string, l doclang.Lang, line string) string {
+	crlf := strings.Contains(result, "\r\n")
+	text := strings.ReplaceAll(result, "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	masked := strings.Split(maskComments(text), "\n")
+	start, end := gauntletSpan(masked)
+	if start < 0 {
+		return insert(result, l, line)
+	}
+	out := append([]string{}, lines[:start+1]...)
+	found := false
+	for i := start + 1; i < end; i++ {
+		if !doclang.CriticLine(markersRe.ReplaceAllString(masked[i], "")) {
+			out = append(out, lines[i])
+			continue
+		}
+		if !found {
+			out, found = append(out, line), true
+		}
+		for i+1 < end && continuedRe.MatchString(masked[i+1]) && !isRecordLine(masked[i+1]) {
+			i++
+		}
+	}
+	if !found {
+		return insert(result, l, line)
+	}
+	text = strings.Join(append(out, lines[end:]...), "\n")
+	if crlf {
+		text = strings.ReplaceAll(text, "\n", "\r\n")
+	}
+	return text
+}

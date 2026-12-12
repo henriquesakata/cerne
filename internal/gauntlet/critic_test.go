@@ -88,3 +88,23 @@ func TestRenderCriticF0080(t *testing.T) { // F-0593 crit. 3
 		t.Errorf("line does not end with the empty limits:\n%s", got)
 	}
 }
+
+func TestSetCritic(t *testing.T) { // F-0593 crit. 5
+	const line = "Achados do crítico: 1 grave em 1 passada (r1 1) — corrigidos 1 (r1: a); refutados 0; aceitos como limite 0"
+	in := "# R\n\n## Resultado\n\nAchados do crítico: fora da seção\n\n## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"q\"\n" +
+		"- Achados do crítico: 34 graves, somados à mão\n  continuação\n  (mais uma)\n- Rodada 2 — vitória: \"q\"\n" +
+		"Critic findings: outra linha\n\n## Outra\n\nfim\n"
+	want := "# R\n\n## Resultado\n\nAchados do crítico: fora da seção\n\n## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"q\"\n" +
+		line + "\n- Rodada 2 — vitória: \"q\"\n\n## Outra\n\nfim\n"
+	if got := SetCritic(in, doclang.PT, line); got != want {
+		t.Errorf("replace:\n got %q\nwant %q", got, want)
+	}
+	// No critic line yet: where record --critic inserts it.
+	if got, want := SetCritic(resultBarOnly, doclang.PT, line), insert(resultBarOnly, doclang.PT, line); got != want {
+		t.Errorf("insert:\n got %q\nwant %q", got, want)
+	}
+	crlf := strings.ReplaceAll(in, "\n", "\r\n")
+	if got := SetCritic(crlf, doclang.PT, line); got != strings.ReplaceAll(want, "\n", "\r\n") {
+		t.Errorf("CRLF:\n got %q", got)
+	}
+}
