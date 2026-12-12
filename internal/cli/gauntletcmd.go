@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -23,6 +24,7 @@ func newGauntletCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newGauntletArtifactCmd())
 	cmd.AddCommand(newGauntletRecordCmd())
+	cmd.AddCommand(newGauntletCriticCmd())
 	return cmd
 }
 
@@ -214,11 +216,11 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 	if err != nil {
 		return err
 	}
-	slots, _ := filepath.Glob(filepath.Join(ctx.projDir, ".docs", "current", "features", id+"-*", "result.md"))
-	if len(slots) != 1 {
-		return fmt.Errorf("%s: %w — run 'cerne pull' (and 'cerne result draft %s' if there is no result yet)", id, errGauntletNotMaterialized, id)
+	slot, err := gauntletResultSlot(ctx.projDir, id)
+	if err != nil {
+		return err
 	}
-	cur, err := os.ReadFile(slots[0])
+	cur, err := os.ReadFile(slot)
 	if err != nil {
 		return err
 	}
@@ -237,9 +239,115 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 		}
 		what = "critic findings"
 	}
-	if err := os.WriteFile(slots[0], []byte(out), 0o644); err != nil {
+	if err := os.WriteFile(slot, []byte(out), 0o644); err != nil {
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "cerne: recorded %s in %s result; run 'cerne push' to send it\n", what, id)
+	return nil
+}
+
+// gauntletResultSlot is the path of id's result in .docs/, where the
+// Gauntlet lines are written.
+func gauntletResultSlot(projDir, id string) (string, error) {
+	slots, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", id+"-*", "result.md"))
+	if len(slots) != 1 {
+		return "", fmt.Errorf("%s: %w — run 'cerne pull' (and 'cerne result draft %s' if there is no result yet)", id, errGauntletNotMaterialized, id)
+	}
+	return slots[0], nil
+}
+
+var (
+	errGauntletCriticFlags  = errors.New("--fixed, --refuted and --limit describe a pass: give --pass and --majors too")
+	errGauntletNoCriticPass = errors.New("no critic pass recorded")
+)
+
+func newGauntletCriticCmd() *cobra.Command {
+	var dir string
+	var p gauntlet.CriticPass
+	cmd := &cobra.Command{
+		Use:   "critic <id>",
+		Short: "Record a pass of the critic and rewrite the critic line of the result",
+		Long: "Records one pass of the critic in the backend at once (a gauntlet.critic_pass event of the feature), then rewrites " +
+			"the critic findings line under '## Gauntlet' of the result in .docs/ from every pass recorded (run 'cerne push' to send it). " +
+			"--pass N --majors M takes one --fixed, --refuted or --limit per major, each with its text: what was fixed, " +
+			"the file:line that refutes it, or where the limit is documented; a count that does not add up to --majors is refused. " +
+			"Recording a pass number again replaces it. Without --pass, the line is rewritten from the passes already recorded. " +
+			"Words follow the project's documentation language.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			record := cmd.Flags().Changed("pass")
+			if !record && len(p.Fixed)+len(p.Refuted)+len(p.Limits) > 0 {
+				return errGauntletCriticFlags
+			}
+			return runGauntletCritic(cmd, dir, args[0], record, p)
+		},
+	}
+	cmd.Flags().IntVar(&p.N, "pass", 0, "the pass number (the round it belongs to); without it, only rewrite the line")
+	cmd.Flags().IntVar(&p.Majors, "majors", 0, "the majors the critic found in the pass")
+	cmd.Flags().StringArrayVar(&p.Fixed, "fixed", nil, "a major fixed, in a few words (repeatable, one per major)")
+	cmd.Flags().StringArrayVar(&p.Refuted, "refuted", nil, "a major refuted, with the file:line that refutes it (repeatable)")
+	cmd.Flags().StringArrayVar(&p.Limits, "limit", nil, "a major accepted as a documented limit, and where (repeatable)")
+	cmd.MarkFlagsRequiredTogether("pass", "majors")
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+	_ = cmd.Flags().MarkHidden("dir")
+	return cmd
+}
+
+func runGauntletCritic(cmd *cobra.Command, dir, id string, record bool, p gauntlet.CriticPass) error {
+	if !gauntletIDRe.MatchString(id) {
+		return fmt.Errorf("%q: %w", id, errGauntletBadID)
+	}
+	if record {
+		if err := p.Check(); err != nil {
+			return err
+		}
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	slot, err := gauntletResultSlot(ctx.projDir, id)
+	if err != nil {
+		return err
+	}
+	replaced := false
+	if record {
+		if replaced, err = app.RecordCriticPass(ctx.repoDir, ctx.projDir, id, p); err != nil {
+			return err
+		}
+	}
+	passes, err := app.CriticPasses(ctx.repoDir, id)
+	if err != nil {
+		return err
+	}
+	if len(passes) == 0 {
+		return fmt.Errorf("%w for %s", errGauntletNoCriticPass, id)
+	}
+	cur, err := os.ReadFile(slot)
+	if err != nil {
+		return err
+	}
+	lang := store.DocsLanguage(ctx.repoDir)
+	if err := os.WriteFile(slot, []byte(gauntlet.SetCritic(string(cur), lang, gauntlet.RenderCritic(passes, lang))), 0o644); err != nil {
+		return err
+	}
+	majors := 0
+	for _, q := range passes {
+		majors += q.Majors
+	}
+	passWord := "passes"
+	if len(passes) == 1 {
+		passWord = "pass"
+	}
+	count := fmt.Sprintf("%s in %d %s", plural(majors, "major"), len(passes), passWord)
+	w := cmd.OutOrStdout()
+	if !record {
+		fmt.Fprintf(w, "cerne: critic line rewritten in the result in .docs/ from the passes of %s (%s) — run 'cerne push' to send it\n", id, count)
+		return nil
+	}
+	if replaced {
+		fmt.Fprintf(w, "cerne: replaced pass %d of %s (the latest pass of each number counts)\n", p.N, id)
+	}
+	fmt.Fprintf(w, "cerne: critic pass %d of %s recorded in the backend (%s); critic line rewritten in the result in .docs/ — run 'cerne push' to send it\n", p.N, id, count)
 	return nil
 }
