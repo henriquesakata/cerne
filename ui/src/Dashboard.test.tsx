@@ -295,6 +295,7 @@ describe('Dashboard usage card (F-0590)', () => {
     expect(within(card).getByText('Últimos 7 dias')).toBeInTheDocument()
   })
 
+  // F-0591 crit. 10
   it('F-0591 crit. 10: the card shows the agent calls error rate of the last 7 days', async () => {
     mockFeatures = true
     stub()
@@ -303,6 +304,7 @@ describe('Dashboard usage card (F-0590)', () => {
     expect((await within(card).findByText('Erros dos agentes')).closest('li')).toHaveTextContent('25%')
   })
 
+  // F-0591 crit. 10
   it('F-0591 crit. 10: no agent call shows no rate', async () => {
     mockFeatures = true
     const saved = usage.calls
