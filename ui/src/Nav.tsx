@@ -60,6 +60,7 @@ const GROUPS: { key: keyof Messages['nav']; items: NavItem[] }[] = [
       { href: '#/history', key: 'history' },
       { href: '#/stats', key: 'stats' },
       { href: '#/costs', key: 'costs' },
+      { href: '#/usage', key: 'usage' },
     ],
   },
 ]
@@ -97,6 +98,7 @@ function activeHref(hash: string): string {
   if (hash.startsWith('#/stats')) return '#/stats'
   // The same rule App routes them by (F-0391): area, filtered area, detail.
   if (/^#\/costs($|[?/])/.test(hash)) return '#/costs'
+  if (hash.startsWith('#/usage')) return '#/usage'
   if (hash.startsWith('#/settings')) return '#/settings' // engrenagem, fora dos grupos
   return '#/' // dashboard (tela inicial, F-0132)
 }

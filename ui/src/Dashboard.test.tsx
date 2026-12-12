@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Dashboard, { gateCounts, LightModeNotice, FirstStepsBlock } from './Dashboard'
 import type { Feature } from './api'
@@ -239,3 +239,64 @@ describe('Dashboard first steps with features.enabled off (F-0589)', () => {
   })
 })
 
+
+// F-0590 crit. 10, 11 (E-0010 risk): the usage card shows the last 7 days and
+// leads to #/usage in any project, with the feature flow on or off.
+describe('Dashboard usage card (F-0590)', () => {
+  const usage = {
+    days: 7,
+    since: '2026-12-05T00:00:00Z',
+    knowledge: {
+      created: {
+        note: { agent: 3, human: 1 },
+        reference: { agent: 0, human: 2 },
+        runbook: { agent: 0, human: 0 },
+        decision: { agent: 0, human: 0 },
+        research: { agent: 1, human: 0 },
+      },
+      superseded: 0,
+      kept: 0,
+      total: 20,
+    },
+    queries: { total: 12, no_result: 4, by_command: {}, by_channel: {}, by_actor: {}, top: [], top_no_result: [], log_since: null, agent_last: null },
+    notes: { top_delivered: [], undelivered: 0 },
+  }
+  const stub = () =>
+    vi.stubGlobal('fetch', (url: string) => {
+      const u = String(url)
+      if (u.endsWith('/state')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [], first_steps: [] }) })
+      if (u.endsWith('/usage?days=7')) return Promise.resolve({ ok: true, json: () => Promise.resolve(usage) })
+      return new Promise(() => {})
+    })
+
+  it.each([false, true, undefined])('F-0590 crit. 10: features=%s shows the card', async (value) => {
+    mockFeatures = value
+    stub()
+    render(<Dashboard />)
+    const link = await screen.findByRole('link', { name: 'Uso dos agentes' })
+    expect(link).toHaveAttribute('href', '#/usage')
+    const card = link.closest('section')!
+    const row = (label: string) => within(card).getByText(label).closest('li')!
+    expect(await within(card).findByText('7')).toBeInTheDocument()
+    expect(row('Conhecimento novo')).toHaveTextContent('7')
+    expect(row('Consultas')).toHaveTextContent('12')
+    expect(row('Consultas sem resultado')).toHaveTextContent('4')
+    expect(within(card).getByText('Últimos 7 dias')).toBeInTheDocument()
+  })
+
+  it('F-0590 crit. 11: the card speaks English too', async () => {
+    mockFeatures = false
+    localStorage.setItem('cerne-lang', 'en')
+    stub()
+    render(
+      <I18nProvider>
+        <Dashboard />
+      </I18nProvider>,
+    )
+    const card = (await screen.findByRole('link', { name: 'Agents usage' })).closest('section')!
+    expect(await within(card).findByText('New knowledge')).toBeInTheDocument()
+    expect(within(card).getByText('Queries with no result')).toBeInTheDocument()
+    expect(within(card).getByText('Last 7 days')).toBeInTheDocument()
+    localStorage.removeItem('cerne-lang')
+  })
+})

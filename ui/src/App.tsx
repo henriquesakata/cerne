@@ -20,6 +20,7 @@ import Manage from './Manage'
 import NewFeature from './NewFeature'
 import ReportBug from './ReportBug'
 import StatsPage from './Stats'
+import Usage from './Usage'
 import Activity from './Activity'
 import Handoffs, { HandoffPage } from './Handoffs'
 import Mirror from './Mirror'
@@ -150,7 +151,9 @@ function Routed({ hash }: { hash: string }) {
   if (hash === '#/references') return <References />
   if (hash === '#/research') return <Research />
   if (hash === '#/runbooks') return <Runbooks />
-  if (hash === '#/notes') return <Notes />
+  // #/notes?undelivered abre o filtro das notas que não chegam (F-0590).
+  if (hash === '#/notes' || hash === '#/notes?undelivered')
+    return <Notes key={hash} undelivered={hash === '#/notes?undelivered'} />
   if (hash === '#/conventions') return <Conventions />
   if (hash === '#/wiki') return <Wiki />
   if (hash === '#/graph' && graphOn)
@@ -175,6 +178,7 @@ function Routed({ hash }: { hash: string }) {
   if (hash === '#/harness') return <Harness />
   if (hash === '#/history') return <History />
   if (hash === '#/stats') return <StatsPage />
+  if (hash === '#/usage') return <Usage />
   if (hash === '#/activity') return <Activity />
   if (hash === '#/handoffs' || hash.startsWith('#/handoffs?')) return <Handoffs hash={hash} />
   if (hash === '#/costs' || hash.startsWith('#/costs?')) return <Costs hash={hash} />

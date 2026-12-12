@@ -223,6 +223,13 @@ func dataRoutes() []dataRoute {
 		{"GET", "/pendings", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handlePendings(w, r, repoDir)
 		}},
+		// Agents usage (F-0590): this machine's query and delivery logs, local ui only.
+		{"GET", "/usage", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
+			handleUsage(w, r, repoDir)
+		}},
+		{"GET", "/usage/recent", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
+			handleRecentQueries(w, repoDir)
+		}},
 		{"GET", "/search", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, projectID string) {
 			handleSearch(w, r, repoDir, projectID)
 		}},

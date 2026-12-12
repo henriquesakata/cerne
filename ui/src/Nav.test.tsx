@@ -85,7 +85,8 @@ describe('Nav agrupada (F-0332)', () => {
     ['Trabalho', ['Kanban', 'Brainstorming', 'Pendências', 'Ideias', 'Espelho', 'Gestão', 'War Room', 'Atividade', 'Passagens']],
     ['Conhecimento', ['Cofre', 'Decisões', 'Referências', 'Pesquisas', 'Runbooks', 'Notas', 'Convenções']],
     ['Explorar', ['Wiki', 'Perguntar', 'Busca', 'Grafo', 'Mapa mental']],
-    ['Saúde', ['Lint', 'Harness', 'Histórico', 'Acervo', 'Custos']],
+    // F-0590 crit. 5: Uso dos agentes no grupo Saúde.
+    ['Saúde', ['Lint', 'Harness', 'Histórico', 'Acervo', 'Custos', 'Uso dos agentes']],
   ])('critério 2: o grupo %s contém exatamente seus itens, na ordem', (group, want) => {
     render(<Nav hash="#/" />)
     expect(itemsOf(group)).toEqual(want)
@@ -234,6 +235,7 @@ describe('Nav agrupada (F-0332)', () => {
     ['#/costs', 'Saúde', 'Custos'],
     ['#/costs?vendor=anthropic', 'Saúde', 'Custos'],
     ['#/costs/F-0001', 'Saúde', 'Custos'],
+    ['#/usage', 'Saúde', 'Uso dos agentes'], // F-0590 crit. 5
   ])('critério 6: rota %s ativa o grupo %s e o item %s', (hash, group, item) => {
     render(<Nav hash={hash} />)
     const buttons = screen

@@ -149,6 +149,19 @@ describe('subscribeLive across tabs (B-0068)', () => {
     }
   })
 
+  // F-0590 crit. 13: the queries event reaches every tab with its project id.
+  it('the queries event reaches every tab with the project id', async () => {
+    const onQueries = vi.fn<(pid: string) => void>()
+    const t = subscribeLive({ onChange: vi.fn(), onProjects: vi.fn(), onQueries })
+    const other = tab()
+    await flush()
+    FakeEventSource.open[0].emit('queries', 'p9')
+    await flush()
+    expect(onQueries).toHaveBeenCalledWith('p9')
+    expect(other.onChange).not.toHaveBeenCalled()
+    t()
+  })
+
   it('a queued tab that closes never opens a stream, and the next one still takes over', async () => {
     const [first, queued, last] = Array.from({ length: 3 }, tab)
     await flush()

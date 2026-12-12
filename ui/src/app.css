@@ -4772,3 +4772,15 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .chip-relation-confirms,
 .chip-relation-complements { background: var(--surface-3); color: var(--muted); }
 .chip-relation-contradicts { background: var(--amber-bg); color: var(--amber); }
+
+/* Uso dos agentes (#/usage, F-0590) */
+.usage-block { margin: 1.5rem 0; }
+.usage-block h2 { margin-bottom: 0.5rem; }
+.usage-period { display: inline-flex; gap: 0.25rem; margin: 0.5rem 0; }
+.usage-period button { font: inherit; padding: 0.3rem 0.7rem; border: 1px solid var(--border-strong); background: transparent; color: var(--fg); border-radius: 4px; cursor: pointer; }
+.usage-period button.active { background: var(--fg); color: var(--bg); }
+.usage-splits { display: flex; flex-wrap: wrap; gap: 2rem; }
+.usage-splits h3 { font-size: 0.9rem; margin: 0 0 0.3rem; }
+.usage-gaps { list-style: none; padding: 0; }
+.usage-gaps li { margin-bottom: 0.6rem; }
+.usage-zero { color: var(--danger); font-weight: 600; }

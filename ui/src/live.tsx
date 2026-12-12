@@ -54,6 +54,8 @@ type ProjectsState = {
   modelsChange: ModelsChange | null
   // F-0480: a release nova e a troca do binário pelo painel (o botão mora no Nav).
   update: UpdateState | null
+  // F-0590: sobe a cada consulta nova do projeto ativo (evento "queries").
+  queries: number
   // F-0492: o botão da barra só pergunta; a troca começa no "Atualizar agora".
   askUpdate: () => void
   toggleUpdateFix: () => void
@@ -68,6 +70,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0)
   const [lastChange, setLastChange] = useState({ pid: '', seq: 0 })
   const [modelsChange, setModelsChange] = useState<ModelsChange | null>(null)
+  const [queries, setQueries] = useState(0)
   const [ready, setReady] = useState(false)
   const [bootError, setBootError] = useState<string | null>(null)
   // A failed re-read AFTER the boot (F-0315, critic C2): every settings write
@@ -236,6 +239,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       },
       onModels: setModelsChange,
       onUpdate: setUpdateLine,
+      onQueries: (pid) => {
+        if (pid === activeRef.current) setQueries((n) => n + 1)
+      },
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -317,6 +323,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         version,
         lastChange,
         modelsChange,
+        queries,
         update,
         askUpdate: () => setConfirmUpdate(true),
         toggleUpdateFix: () => setShowUpdateFix((v) => !v),

@@ -110,12 +110,17 @@ func RecordNoteDeliveries(cacheDir string, now time.Time, channel, target, sess 
 	if buf.Len() == 0 {
 		return
 	}
-	f, err := os.OpenFile(filepath.Join(cacheDir, deliveryFile), os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
+	appendNDJSON(filepath.Join(cacheDir, deliveryFile), buf.Bytes())
+}
+
+// appendNDJSON appends whole lines to a private log at path, swallowing every
+// error: a log never blocks what it records (N-0021).
+func appendNDJSON(path string, out []byte) {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return
 	}
 	_ = f.Chmod(0o600) // closes a file an older build created 0644
-	out := buf.Bytes()
 	// A torn last line must not swallow this write. The race with another
 	// writer between the read and the write costs at worst a blank line.
 	if fi, err := f.Stat(); err == nil && fi.Size() > 0 {

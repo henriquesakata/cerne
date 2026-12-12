@@ -63,7 +63,7 @@ func newMCPCmd() *cobra.Command {
 				// Outside a project, the offline guide instead of a refusal the
 				// client shows as a failed server (F-0456, replacing F-0363's
 				// criterion 3). Any other error still refuses.
-				return mcp.NewGuideServer(version.Short(), jsonExec("")).Run(cmd.Context(), &sdk.StdioTransport{})
+				return mcp.NewGuideServer(version.Short(), jsonExec("", true)).Run(cmd.Context(), &sdk.StdioTransport{})
 			}
 			if err != nil {
 				return err
@@ -76,7 +76,7 @@ func newMCPCmd() *cobra.Command {
 					return err
 				}
 			}
-			return mcp.NewServer(version.Short(), jsonExec(ctx.projDir), !readOnly).Run(cmd.Context(), &sdk.StdioTransport{})
+			return mcp.NewServer(version.Short(), jsonExec(ctx.projDir, readOnly), !readOnly).Run(cmd.Context(), &sdk.StdioTransport{})
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory to serve (defaults to the current directory); use it in a global MCP client config")
@@ -91,7 +91,7 @@ func newMCPCmd() *cobra.Command {
 // comes in as the injected cobra In. internal/mcp serializes the calls: Root
 // keeps package-level state (lastProject, write notice) that concurrent runs
 // would race on.
-func jsonExec(projDir string) mcp.Exec {
+func jsonExec(projDir string, readOnly bool) mcp.Exec {
 	return func(args []string, stdin string) ([]byte, error) {
 		root := Root()
 		var out, errOut bytes.Buffer
@@ -103,7 +103,7 @@ func jsonExec(projDir string) mcp.Exec {
 			args = append(args, "--dir", projDir)
 		}
 		root.SetArgs(args)
-		if err := root.Execute(); err != nil {
+		if err := root.ExecuteContext(mcpContext(readOnly)); err != nil {
 			return nil, mcpRefusal(err)
 		}
 		return out.Bytes(), nil

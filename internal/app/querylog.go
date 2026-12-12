@@ -1,0 +1,180 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// queryLogFile is an append-only ndjson at the cache root, like
+// notedelivery.ndjson (F-0590): it stays on this machine, never in the backend.
+const queryLogFile = "querylog.ndjson"
+
+// QueryRecord is one search or ask as the log keeps it.
+type QueryRecord struct {
+	TS      time.Time `json:"ts"`
+	Command string    `json:"cmd"`
+	Channel string    `json:"channel"`
+	Actor   string    `json:"actor"`
+	Query   string    `json:"query"`
+	Results int       `json:"results"`
+	Top     []string  `json:"top,omitempty"`
+}
+
+// RecordQuery appends one line for a search or ask that answered: cmd is
+// search or ask, channel cli, mcp or ui, actor agent or human, n the number of
+// results and top their first ids (three kept). It swallows every error: the
+// log never changes the answer nor the exit code.
+// ponytail: the file grows without bound, like notedelivery.ndjson; rotate if it ever matters.
+func RecordQuery(cacheDir string, now time.Time, cmd, channel, actor, text string, n int, top []string) {
+	if len(top) > 3 {
+		top = top[:3]
+	}
+	line, err := json.Marshal(QueryRecord{now.UTC(), cmd, channel, actor, text, n, top})
+	if err != nil {
+		return
+	}
+	appendNDJSON(filepath.Join(cacheDir, queryLogFile), append(line, '\n'))
+}
+
+// QueryCount is one query text in the usage report: how many times it ran in
+// the period and when it last did.
+type QueryCount struct {
+	Query string    `json:"query"`
+	Count int       `json:"count"`
+	Last  time.Time `json:"last"`
+}
+
+// QueryStats is the query log over a period (F-0590).
+type QueryStats struct {
+	Total       int            `json:"total"`
+	NoResult    int            `json:"no_result"`
+	ByCommand   map[string]int `json:"by_command"`
+	ByChannel   map[string]int `json:"by_channel"`
+	ByActor     map[string]int `json:"by_actor"`
+	Top         []QueryCount   `json:"top"`
+	TopNoResult []QueryCount   `json:"top_no_result"`
+	// LogSince is the first line of the log on this machine; nil without one.
+	LogSince *time.Time `json:"log_since"`
+	// AgentLast is the newest agent query, in any period; nil without one.
+	AgentLast *time.Time `json:"agent_last"`
+}
+
+// topQueries is how many queries each list of the report keeps.
+const topQueries = 10
+
+// readQueries is every valid line of the log, in file order; a torn line is
+// skipped and a missing or unreadable log reads as empty.
+func readQueries(cacheDir string) []QueryRecord {
+	raw, err := os.ReadFile(filepath.Join(cacheDir, queryLogFile))
+	if err != nil {
+		return nil
+	}
+	var out []QueryRecord
+	for _, l := range bytes.Split(raw, []byte("\n")) {
+		var q QueryRecord
+		if json.Unmarshal(l, &q) == nil && q.Command != "" {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// normalizeQuery is the form two queries are compared by: lower case, edge
+// spaces dropped, inner runs of spaces made one.
+func normalizeQuery(q string) string {
+	return strings.Join(strings.Fields(strings.ToLower(q)), " ")
+}
+
+// QueryUsage aggregates the queries from since on.
+func QueryUsage(cacheDir string, since time.Time) QueryStats {
+	st := QueryStats{ByCommand: map[string]int{}, ByChannel: map[string]int{}, ByActor: map[string]int{}}
+	all, none := map[string]*QueryCount{}, map[string]*QueryCount{}
+	for i, q := range readQueries(cacheDir) {
+		if i == 0 {
+			ts := q.TS
+			st.LogSince = &ts
+		}
+		if q.Actor == "agent" && (st.AgentLast == nil || q.TS.After(*st.AgentLast)) {
+			ts := q.TS
+			st.AgentLast = &ts
+		}
+		if q.TS.Before(since) {
+			continue
+		}
+		st.Total++
+		st.ByCommand[q.Command]++
+		st.ByChannel[q.Channel]++
+		st.ByActor[q.Actor]++
+		key := normalizeQuery(q.Query)
+		countQuery(all, key, q.TS)
+		if q.Results == 0 {
+			st.NoResult++
+			countQuery(none, key, q.TS)
+		}
+	}
+	st.Top, st.TopNoResult = rankQueries(all), rankQueries(none)
+	return st
+}
+
+func countQuery(m map[string]*QueryCount, key string, ts time.Time) {
+	c := m[key]
+	if c == nil {
+		c = &QueryCount{Query: key}
+		m[key] = c
+	}
+	c.Count++
+	if ts.After(c.Last) {
+		c.Last = ts
+	}
+}
+
+// rankQueries is the most repeated first, then the most recent, then by text;
+// at most topQueries, never nil.
+func rankQueries(m map[string]*QueryCount) []QueryCount {
+	out := make([]QueryCount, 0, len(m))
+	for _, c := range m {
+		out = append(out, *c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if !a.Last.Equal(b.Last) {
+			return a.Last.After(b.Last)
+		}
+		return a.Query < b.Query
+	})
+	if len(out) > topQueries {
+		out = out[:topQueries]
+	}
+	return out
+}
+
+// RecentQueries is the newest n queries, newest first; never nil.
+func RecentQueries(cacheDir string, n int) []QueryRecord {
+	all := readQueries(cacheDir)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].TS.After(all[j].TS) })
+	if len(all) > n {
+		all = all[:n]
+	}
+	if all == nil {
+		all = []QueryRecord{}
+	}
+	return all
+}
+
+// QueryLogSize is the query log's size in bytes, 0 when it is missing: the
+// cerne ui watcher sends the queries event when it grows.
+func QueryLogSize(cacheDir string) int64 {
+	fi, err := os.Stat(filepath.Join(cacheDir, queryLogFile))
+	if err != nil {
+		return 0
+	}
+	return fi.Size()
+}

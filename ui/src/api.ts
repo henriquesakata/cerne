@@ -433,6 +433,54 @@ export async function fetchSavings(): Promise<Stats> {
   return (await r.json()) as Stats
 }
 
+// ---- uso dos agentes (F-0590): espelho de app.UsageReport e app.QueryRecord ----
+
+export type QueryRecord = {
+  ts: string
+  cmd: 'search' | 'ask'
+  channel: 'cli' | 'mcp' | 'ui'
+  actor: 'agent' | 'human'
+  query: string
+  results: number
+  top?: string[]
+}
+export type QueryCount = { query: string; count: number; last: string }
+export type UsageKind = 'note' | 'reference' | 'runbook' | 'decision' | 'research'
+export type UsageReport = {
+  days: number
+  since: string
+  knowledge: {
+    created: Record<UsageKind, { agent: number; human: number }>
+    superseded: number
+    kept: number
+    total: number
+  }
+  queries: {
+    total: number
+    no_result: number
+    by_command: Record<string, number>
+    by_channel: Record<string, number>
+    by_actor: Record<string, number>
+    top: QueryCount[]
+    top_no_result: QueryCount[]
+    log_since: string | null
+    agent_last: string | null
+  }
+  notes: { top_delivered: { id: string; title: string; count: number }[]; undelivered: number }
+}
+
+export async function fetchUsage(days: number): Promise<UsageReport> {
+  const r = await fetch(`${base()}/usage?days=${days}`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as UsageReport
+}
+
+export async function fetchRecentQueries(): Promise<QueryRecord[]> {
+  const r = await fetch(`${base()}/usage/recent`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as QueryRecord[]
+}
+
 // Métricas de fluxo (F-0205): lead/cycle time por feature concluída, mediana +
 // p90, throughput mensal — espelho de stats.Metrics.
 export type FeatureFlowMetric = {
@@ -1934,8 +1982,8 @@ export async function fetchGraph(): Promise<Graph> {
 // global de modelos que mudou algo — já aplicado, só avisado (D-0005).
 export type ModelsChange = { at: string; added: string[]; delisted: string[]; relisted?: string[] }
 
-type LiveEvent = { type: 'models' | 'change' | 'projects' | 'update'; data: string }
-const LIVE_EVENTS: LiveEvent['type'][] = ['models', 'change', 'projects', 'update']
+type LiveEvent = { type: 'models' | 'change' | 'projects' | 'update' | 'queries'; data: string }
+const LIVE_EVENTS: LiveEvent['type'][] = ['models', 'change', 'projects', 'update', 'queries']
 
 // openStream abre o EventSource e entrega cada evento a onEvent.
 function openStream(onEvent: (ev: LiveEvent) => void): () => void {
@@ -1972,6 +2020,8 @@ export function subscribeLive(handlers: {
   onModels?: (change: ModelsChange) => void
   // Uma linha do andamento da troca do binário pelo painel (F-0480).
   onUpdate?: (line: string) => void
+  // O log de consultas do projeto cresceu (F-0590): só a lista das últimas ouve.
+  onQueries?: (pid: string) => void
 }): () => void {
   // O servidor repete o último "models" a cada conexão, e a dona do stream o
   // repete a cada aba nova ("hello"): um anúncio já entregue a esta aba não
@@ -2007,6 +2057,9 @@ export function subscribeLive(handlers: {
         break
       case 'update':
         handlers.onUpdate?.(data)
+        break
+      case 'queries':
+        if (data.trim()) handlers.onQueries?.(data.trim())
         break
     }
   }

@@ -7,6 +7,7 @@ import {
   fetchProcessPerf,
   fetchWork,
   fetchEvents,
+  fetchUsage,
   type Feature,
   type FeatureState,
   type Stats,
@@ -218,6 +219,9 @@ export default function Dashboard() {
         {flow && <RosterCard />}
         <LintCard />
         <SavingsCard />
+        {/* 6 colunas: sem o fluxo ele fecha a linha de Lint e Acervo; com o
+            fluxo essa linha já tem Features, então ele ganha a linha inteira. */}
+        <UsageCard className={flow ? 'dash-span-full' : 'dash-span-2'} />
         {flow && <EpicsCard />}
         <ActivityCard />
         <EventsCard />
@@ -225,6 +229,36 @@ export default function Dashboard() {
         {flow && <ProcessPerfCard />}
       </div>
     </main>
+  )
+}
+
+// UsageCard (F-0590): os últimos 7 dias de uso da base pelos agentes, em
+// qualquer projeto — com o fluxo de features ligado ou desligado (E-0010).
+const usageWeek = () => fetchUsage(7)
+
+function UsageCard({ className }: { className: string }) {
+  const { t } = useT()
+  const { data, error } = useCard(usageWeek)
+  const created = data ? Object.values(data.knowledge.created).reduce((a, c) => a + c.agent + c.human, 0) : 0
+  const rows: [string, number][] = [
+    [t.dashboard.usageKnowledge, created],
+    [t.dashboard.usageQueries, data?.queries.total ?? 0],
+    [t.dashboard.usageNoResult, data?.queries.no_result ?? 0],
+  ]
+  return (
+    <Card title={t.dashboard.usage} href="#/usage" error={error} className={className}>
+      {data && (
+        <ul className="dash-list">
+          {rows.map(([label, n]) => (
+            <li key={label}>
+              <span>{label}</span>
+              <span className="dash-num">{n}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="dash-foot">{t.dashboard.usageFoot}</p>
+    </Card>
   )
 }
 
