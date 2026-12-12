@@ -62,9 +62,9 @@ func TestBuildResultDraftPrompt(t *testing.T) {
 					t.Fatalf("prompt missing the Gauntlet rule %q:\n%s", want, prompt)
 				}
 			}
-			// F-0279: the drafting agent stamps which model and effort implemented the
-			// feature, and writes the unknown value instead of guessing.
-			for _, want := range []string{"Agent line", "the unknown value", "never a guess"} {
+			// F-0279/F-0601 crit. 5: the drafting agent stamps which model implemented
+			// the feature, never a guess, and leaves the effort to the cost stamp.
+			for _, want := range []string{"Agent line", "never a guess", "Do not write the effort", "cerne cost --stamp"} {
 				if !strings.Contains(prompt, want) {
 					t.Fatalf("prompt missing the agent stamp rule %q:\n%s", want, prompt)
 				}

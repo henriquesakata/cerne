@@ -44,10 +44,9 @@ incerteza com [ESCLARECER: pergunta específica]. Dimensione pelo trabalho: entr
 <!-- METADADOS (preencha como linhas **Spec:** / **Data:** / **Agente:**):
 Spec: link para a spec que esta entrega fecha (./spec.md) — a fonte dos critérios.
 Data: AAAA-MM-DD — quando entregou.
-Agente: quem implementou, autodeclarado — "<id do modelo> · esforço <nível na escala do seu harness,
-ex.: low/medium/high>"; ex.: "` + exampleModel + ` · esforço high". Sem agente: "humano". Não sabe um dos
-dois? marque só ele ("` + exampleModel + ` · esforço desconhecido") — nunca palpite. É registro histórico:
-o id concreto do modelo que rodou, não uma categoria genérica. -->
+Agente: quem implementou, autodeclarado — só o id do modelo, ex.: "` + exampleModel + `". Sem agente: "humano".
+Não escreva o esforço: ele sai medido no ## Custo, pelo cerne cost --stamp. É registro histórico: o id
+concreto do modelo que rodou, não uma categoria genérica. -->
 
 ## Resultado
 <!-- Em 1-2 frases: o que foi entregue e o estado (entregue / parcial). O resultado de cima, antes do detalhe. -->
@@ -92,10 +91,9 @@ uncertainty with [CLARIFY: specific question]. Size it by the work: a small deli
 <!-- METADATA (fill in as lines **Spec:** / **Date:** / **Agent:**):
 Spec: link to the spec this delivery closes (./spec.md) — the source of the criteria.
 Date: YYYY-MM-DD — when it was delivered.
-Agent: who implemented it, self-declared — "<model id> · effort <level on your harness's scale,
-e.g. low/medium/high>"; e.g. "` + exampleModel + ` · effort high". No agent: "human". Do not know one of the
-two? mark only that one ("` + exampleModel + ` · effort unknown") — never guess. It is a historical record:
-the concrete id of the model that ran, not a generic category. -->
+Agent: who implemented it, self-declared — only the model id, e.g. "` + exampleModel + `". No agent: "human".
+Do not write the effort: it comes measured in the ## Custo block, by cerne cost --stamp. It is a historical
+record: the concrete id of the model that ran, not a generic category. -->
 
 ## Result
 <!-- In 1-2 sentences: what was delivered and its state (delivered / partial). The bottom line, before the detail. -->
