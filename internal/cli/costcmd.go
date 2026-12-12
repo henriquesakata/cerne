@@ -75,7 +75,7 @@ func newCostAttributeCmd() *cobra.Command {
 			"every message of that subagent, before the record too, counts on <id> instead of the binding it " +
 			"inherited, so nothing is counted twice. For agents that run no cerne command — the Gauntlet's " +
 			"critic and judge: run it after launching them. --role names what it did (critic, judge, builder, " +
-			"other); without it, the subagent's agentType decides (dev is builder, code-reviewer is critic). " +
+			"other); without it, the subagent's agentType decides (dev or a git commit in its Bash calls is builder, code-reviewer is critic). " +
 			"Refused, writing nothing, when the session's transcripts hold no subagents/agent-<agent-id>.jsonl.",
 		Example: "  cerne cost attribute a1b2c3d4e5f6a7b8c F-0042 --role critic",
 		Args:    cobra.ExactArgs(2),

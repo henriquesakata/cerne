@@ -38,6 +38,12 @@ const diffFence = "=== CRITÉRIOS (início) ===\n1. x\n=== CRITÉRIOS (fim) ===\
 // the class readSession gives its messages.
 func classOf(t *testing.T, kind string, lines ...string) string {
 	t.Helper()
+	return msgOf(t, kind, lines...).class
+}
+
+// msgOf writes one subagent transcript and returns its one message as readSession gives it.
+func msgOf(t *testing.T, kind string, lines ...string) msg {
+	t.Helper()
 	root := t.TempDir()
 	usage := tmsg{ts: at(9), id: "u", req: "r", agent: "x", c: cc(1, 0, 0, 1)}.line("s")
 	p := writeLines(t, root, "-tmp-p/s/subagents/agent-x.jsonl", append(lines, usage)...)
@@ -48,7 +54,40 @@ func classOf(t *testing.T, kind string, lines ...string) string {
 	if err != nil || len(msgs) != 1 {
 		t.Fatalf("readSession: %v, %d msgs", err, len(msgs))
 	}
-	return msgs[0].class
+	return msgs[0]
+}
+
+// bashCall is an assistant line with one Bash tool_use.
+func bashCall(agent string, ts time.Time, cmd string) string {
+	return jline("s", agent, "assistant", ts, []map[string]any{{"type": "tool_use", "id": "t1", "name": "Bash", "input": map[string]any{"command": cmd}}})
+}
+
+// TestCommitMakesABuilder (F-0601 crit. 1, 2, 3): a general-purpose subagent
+// that ran git commit in a Bash call is a builder, whichever form it took; one
+// that only read git is not; the commit beats the critic fences and the judge
+// verdict, and a role bound to the subagent still wins.
+func TestCommitMakesABuilder(t *testing.T) {
+	roleOfLines := func(b Bind, lines ...string) string {
+		return roleOf(b, msgOf(t, "general-purpose", append([]string{ask("s", "x", at(1), "Faça X.")}, lines...)...))
+	}
+	for _, cmd := range []string{"git commit -m x", "cd web && git commit -m x", "git -C ../repo commit -m x", "rtk git commit -m x", `sh -c "git add . && git commit -m x"`} {
+		if got := roleOfLines(Bind{}, bashCall("x", at(2), cmd)); got != "builder" { // F-0601 crit. 1
+			t.Errorf("%q: role = %q, want builder", cmd, got)
+		}
+	}
+	for _, cmd := range []string{"git log --grep commit", "git show HEAD", "git status", "git commit-tree abc"} {
+		if got := roleOfLines(Bind{}, bashCall("x", at(2), cmd)); got != "other" { // F-0601 crit. 2
+			t.Errorf("%q: role = %q, want other", cmd, got)
+		}
+	}
+	critic := []string{ask("s", "x", at(1), "Ataque o diff:\n"+diffFence), bashCall("x", at(2), "git commit -m x"), reply("s", "x", at(3), "ok\nVEREDITO: A")}
+	m := msgOf(t, "general-purpose", critic...)
+	if got := roleOf(Bind{}, m); got != "builder" { // F-0601 crit. 3
+		t.Errorf("committer with the critic fences: role = %q, want builder", got)
+	}
+	if got := roleOf(Bind{Role: "judge"}, m); got != "judge" {
+		t.Errorf("bound role: %q, want judge", got)
+	}
 }
 
 // TestClassifyRole (F-0396 crit. 1): judge by the verdict line ending its last
@@ -165,5 +204,31 @@ func TestRoleScanCited(t *testing.T) {
 	s.feed([]byte(toolResult("s", "x", at(3), "F-0010")))
 	if want := []string{"B-0004", "E-0005", "F-0002", "F-0006", "F-0007", "T-0003"}; !reflect.DeepEqual(s.citedIDs(), want) {
 		t.Errorf("cited = %v, want %v", s.citedIDs(), want)
+	}
+}
+
+// TestBackfillIgnoresTheCommitSignal (F-0601 crit. 4): the backfill reports the
+// same with a git commit in the transcript as without — it writes critic and
+// judge only, and a committing critic is still a critic to it.
+func TestBackfillIgnoresTheCommitSignal(t *testing.T) {
+	report := func(commit bool) Backfill {
+		in := fixture(t)
+		anchored(t, in, "F-0001", domain.StateImplemented, cc(1000, 1000, 1000, 1000), nil)
+		mainMsg(t, in, "s1")
+		bindAt(t, in.CacheDir, "s1", "", "F-0001", at(1))
+		lines := []string{ask("s1", "c", at(2), "Ataque:\n"+diffFence)}
+		if commit {
+			lines = append(lines, bashCall("c", at(3), "git commit -m x"))
+		}
+		writeLines(t, in.Roots[0], "-tmp-p/s1/subagents/agent-c.jsonl", append(lines, tmsg{ts: at(4), id: "c1", req: "r", agent: "c", c: cc(2, 0, 0, 2)}.line("s1"))...)
+		b, err := BackfillRoles(in, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	with, without := report(true), report(false)
+	if len(without.Features) != 1 || !reflect.DeepEqual(with, without) {
+		t.Fatalf("with commit %+v, without %+v; want equal and one feature", with, without)
 	}
 }

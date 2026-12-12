@@ -35,9 +35,14 @@ var (
 	fenceBlockRe = regexp.MustCompile("(?s)```.*?(?:```|$)")
 	idRe         = regexp.MustCompile(`\b` + domain.FeatureIDPrefix() + `-\d{4}\b`)
 
-	userKey = []byte(`"type":"user"`)
-	textKey = []byte(`"type":"text"`)
-	diffKey = []byte(`DIFF (`)
+	// commitCmdRe is a `git commit` anywhere in a Bash command, `-C dir` or
+	// `-c k=v` before it allowed (the shape of activity.go's testCmdRe, F-0601).
+	commitCmdRe = regexp.MustCompile(`(?:^|[\s;&|("'])git(?:\s+-[Cc]\s+\S+)*\s+commit(?:\s|$)`)
+
+	userKey    = []byte(`"type":"user"`)
+	textKey    = []byte(`"type":"text"`)
+	toolUseKey = []byte(`"tool_use"`)
+	diffKey    = []byte(`DIFF (`)
 )
 
 // roleScan reads one subagent transcript line by line, in the pass readSession
@@ -46,6 +51,7 @@ var (
 type roleScan struct {
 	seenFirst     bool
 	asked, fenced bool
+	committed     bool     // a Bash call ran `git commit` (F-0601)
 	lastReply     []byte   // the last assistant line holding a text block
 	cited         []string // the feature ids (F-/T-) the first message cites, sorted (F-0411)
 }
@@ -69,8 +75,13 @@ func (s *roleScan) feed(line []byte) {
 				s.cited = append(s.cited, idRe.FindAllString(fenceBlockRe.ReplaceAllString(b, ""), -1)...)
 			}
 		}
-	case bytes.Contains(line, assistantKey) && bytes.Contains(line, textKey):
-		s.lastReply = line
+	case bytes.Contains(line, assistantKey):
+		if bytes.Contains(line, textKey) {
+			s.lastReply = line
+		}
+		if !s.committed && bytes.Contains(line, toolUseKey) {
+			s.committed = commits(line)
+		}
 	}
 }
 
@@ -128,4 +139,28 @@ func blockTexts(raw json.RawMessage, results bool) []string {
 func (s *roleScan) citedIDs() []string {
 	slices.Sort(s.cited)
 	return slices.Compact(s.cited)
+}
+
+// commits reports whether an assistant line holds a Bash call running git
+// commit. Only each Bash call's command is decoded: a Write's content never is.
+func commits(line []byte) bool {
+	var l struct {
+		Message struct {
+			Content []struct {
+				Name  string `json:"name"`
+				Input struct {
+					Command string `json:"command"`
+				} `json:"input"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &l) != nil {
+		return false
+	}
+	for _, b := range l.Message.Content {
+		if b.Name == "Bash" && commitCmdRe.MatchString(b.Input.Command) {
+			return true
+		}
+	}
+	return false
 }
