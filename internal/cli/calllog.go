@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -31,13 +32,13 @@ func classifyCall(cmd *cobra.Command, err error) (class, word, suggestion string
 	case errors.Is(err, domain.ErrGateSpecRequired), errors.Is(err, domain.ErrGatePlanRequired), errors.Is(err, domain.ErrGateResultRequired):
 		return app.CallGateDocument, "", ""
 	case errors.As(err, &unknownCmd):
-		return app.CallUnknownCommand, unknownCmd.word, unknownCmd.suggestion
+		return app.CallUnknownCommand, commandWord(unknownCmd.word), unknownCmd.suggestion
 	case errors.As(err, &unknownFlag):
 		// The name only: the shorthand group or an =value may carry a secret.
 		if unknownFlag.GetSpecifiedShortnames() != "" {
-			return app.CallUnknownFlag, "-" + unknownFlag.GetSpecifiedName(), ""
+			return app.CallUnknownFlag, "-" + commandWord(unknownFlag.GetSpecifiedName()), ""
 		}
-		return app.CallUnknownFlag, "--" + unknownFlag.GetSpecifiedName(), ""
+		return app.CallUnknownFlag, "--" + commandWord(unknownFlag.GetSpecifiedName()), ""
 	case errors.As(err, &badValue), errors.As(err, &noValue), errors.As(err, &badSyntax), errors.As(err, &badArgs):
 		return app.CallBadArgs, "", ""
 	}
@@ -49,6 +50,19 @@ func classifyCall(cmd *cobra.Command, err error) (class, word, suggestion string
 		return app.CallBadArgs, "", ""
 	}
 	return app.CallOther, "", ""
+}
+
+// wordShape is what a command or flag name looks like; an unknown word of any
+// other shape (an id, free text, a pasted token) is a value, never logged
+// (N-0191).
+var wordShape = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// commandWord is w when it has the shape of a command or flag name, else <arg>.
+func commandWord(w string) string {
+	if wordShape.MatchString(w) {
+		return w
+	}
+	return "<arg>"
 }
 
 // Execute runs root on args, then appends the call to the project's call log

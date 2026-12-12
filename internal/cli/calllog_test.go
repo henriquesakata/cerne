@@ -331,3 +331,36 @@ func TestRecordCallIsCheap(t *testing.T) {
 		t.Fatalf("lines = %d, want the 100 records appended", got)
 	}
 }
+
+// F-0591 crit. 3 (review): an unknown word is kept only when it has the shape
+// of a command or flag name; a pasted id, free text or token becomes <arg>.
+func TestCallLogKeepsOnlyCommandShapedWords(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	t.Chdir(projDir)
+	for _, args := range [][]string{
+		{"feature", "ghp_abc123SECRETtoken"}, {"feature", "F-0001"}, {"feature", "free text"},
+		{"search", "--ghp_tok123SECRET", "q"}, {"stauts"},
+	} {
+		if _, _, err := execRecorded(t, args...); err == nil {
+			t.Fatalf("%v: no error", args)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "calllog.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"ghp_", "SECRET", "F-0001", "free text"} {
+		if bytes.Contains(raw, []byte(leak)) {
+			t.Fatalf("%q reached the log:\n%s", leak, raw)
+		}
+	}
+	got := callLog(t, filepath.Dir(repoDir))
+	words := make([]string, len(got))
+	for i, c := range got {
+		words[i] = c.Word
+	}
+	if strings.Join(words, ",") != "<arg>,<arg>,<arg>,--<arg>,stauts" {
+		t.Fatalf("words = %v", words)
+	}
+}
+
