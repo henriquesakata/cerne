@@ -141,6 +141,7 @@ func Root() *cobra.Command {
 		}
 	}
 	guardGroups(root)
+	markArgsErrors(root)
 	return root
 }
 
@@ -168,10 +169,26 @@ func rootRunE(cmd *cobra.Command, args []string) error {
 		return cmd.Help()
 	}
 	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
-	if sug := cmd.SuggestionsFor(args[0]); len(sug) > 0 {
+	sug := cmd.SuggestionsFor(args[0])
+	if len(sug) > 0 {
 		msg += "\n\nDid you mean this?\n\t" + strings.Join(sug, "\n\t")
 	}
-	return fmt.Errorf("%s%s", msg, guideHint)
+	return &unknownCommandError{msg + guideHint, args[0], suggestedPaths(cmd, sug)}
+}
+
+// unknownCommandError is an unknown-command refusal: the message is its text,
+// and the call log reads the word and the suggestion from it (F-0591).
+type unknownCommandError struct{ msg, word, suggestion string }
+
+func (e *unknownCommandError) Error() string { return e.msg }
+
+// suggestedPaths is cobra's suggestions as full command paths, comma-joined.
+func suggestedPaths(cmd *cobra.Command, sug []string) string {
+	paths := make([]string, len(sug))
+	for i, s := range sug {
+		paths[i] = cmd.CommandPath() + " " + s
+	}
+	return strings.Join(paths, ", ")
 }
 
 func groupRunE(cmd *cobra.Command, args []string) error {
@@ -179,20 +196,47 @@ func groupRunE(cmd *cobra.Command, args []string) error {
 		return cmd.Help()
 	}
 	msg := fmt.Sprintf("unknown command %q for %q", args[0], cmd.CommandPath())
+	// The suggestion the call log keeps drops the arguments: they may be values.
 	if args[0] == "help" { // root help takes the group path: `feature help approve` -> `help feature approve`
 		path := strings.TrimPrefix(cmd.CommandPath(), "cerne ")
-		return fmt.Errorf("%s\n\nDid you mean: cerne help %s?%s", msg, strings.Join(append([]string{path}, args[1:]...), " "), guideHint)
+		return &unknownCommandError{fmt.Sprintf("%s\n\nDid you mean: cerne help %s?%s", msg, strings.Join(append([]string{path}, args[1:]...), " "), guideHint),
+			args[0], "cerne help " + path}
 	}
 	for _, rc := range cmd.Root().Commands() {
 		if (rc.Name() == args[0] || rc.HasAlias(args[0])) && rc != cmd {
-			return fmt.Errorf("%s\n\nDid you mean: cerne %s?%s", msg, strings.Join(args, " "), guideHint)
+			return &unknownCommandError{fmt.Sprintf("%s\n\nDid you mean: cerne %s?%s", msg, strings.Join(args, " "), guideHint),
+				args[0], rc.CommandPath()}
 		}
 	}
 	cmd.SuggestionsMinimumDistance = 2 // cobra only defaults this on the root
-	if sug := cmd.SuggestionsFor(args[0]); len(sug) > 0 {
+	sug := cmd.SuggestionsFor(args[0])
+	if len(sug) > 0 {
 		msg += "\n\nDid you mean this?\n\t" + strings.Join(sug, "\n\t")
 	}
-	return fmt.Errorf("%s%s", msg, guideHint)
+	return &unknownCommandError{msg + guideHint, args[0], suggestedPaths(cmd, sug)}
+}
+
+// argsError marks a refusal of a command's own Args validator, so the call
+// log reads it as bad-args (F-0591); the text is the validator's.
+type argsError struct{ err error }
+
+func (e *argsError) Error() string { return e.err.Error() }
+func (e *argsError) Unwrap() error { return e.err }
+
+// markArgsErrors wraps every Args validator under c. A nil Args stays nil:
+// cobra gives it a meaning of its own (legacyArgs).
+func markArgsErrors(c *cobra.Command) {
+	for _, sub := range c.Commands() {
+		if args := sub.Args; args != nil {
+			sub.Args = func(cmd *cobra.Command, a []string) error {
+				if err := args(cmd, a); err != nil {
+					return &argsError{err}
+				}
+				return nil
+			}
+		}
+		markArgsErrors(sub)
+	}
 }
 
 // refuseAgentLifecycle is the binary's own lifecycle refusal for the Backlog
