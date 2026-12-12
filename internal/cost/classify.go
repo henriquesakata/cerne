@@ -37,7 +37,7 @@ var (
 
 	// commitCmdRe is a `git commit` anywhere in a Bash command, `-C dir` or
 	// `-c k=v` before it allowed (the shape of activity.go's testCmdRe, F-0601).
-	commitCmdRe = regexp.MustCompile(`(?:^|[\s;&|("'])git(?:\s+-[Cc]\s+\S+)*\s+commit(?:\s|$)`)
+	commitCmdRe = regexp.MustCompile(`(?:^|[\s;&|(]|-c\s+["'])git(?:\s+-[Cc]\s+\S+)*\s+commit(?:\s|$)`)
 
 	userKey    = []byte(`"type":"user"`)
 	textKey    = []byte(`"type":"text"`)

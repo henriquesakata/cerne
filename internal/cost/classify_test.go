@@ -70,12 +70,12 @@ func TestCommitMakesABuilder(t *testing.T) {
 	roleOfLines := func(b Bind, lines ...string) string {
 		return roleOf(b, msgOf(t, "general-purpose", append([]string{ask("s", "x", at(1), "Faça X.")}, lines...)...))
 	}
-	for _, cmd := range []string{"git commit -m x", "cd web && git commit -m x", "git -C ../repo commit -m x", "rtk git commit -m x", `sh -c "git add . && git commit -m x"`} {
+	for _, cmd := range []string{"git commit -m x", "cd web && git commit -m x", "git -C ../repo commit -m x", "rtk git commit -m x", `sh -c "git add . && git commit -m x"`, `sh -c "git commit -m x"`} {
 		if got := roleOfLines(Bind{}, bashCall("x", at(2), cmd)); got != "builder" { // F-0601 crit. 1
 			t.Errorf("%q: role = %q, want builder", cmd, got)
 		}
 	}
-	for _, cmd := range []string{"git log --grep commit", "git show HEAD", "git status", "git commit-tree abc"} {
+	for _, cmd := range []string{"git log --grep commit", "git show HEAD", "git status", "git commit-tree abc", `grep -rn "git commit" .`, `grep -rn "git commit -m" .`, `git log --grep "git commit msg"`, `echo "git commit done"`} {
 		if got := roleOfLines(Bind{}, bashCall("x", at(2), cmd)); got != "other" { // F-0601 crit. 2
 			t.Errorf("%q: role = %q, want other", cmd, got)
 		}
