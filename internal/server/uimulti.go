@@ -171,6 +171,9 @@ type projectInfo struct {
 	Name    string `json:"name"`
 	Graph   bool   `json:"graph"`
 	Mindmap bool   `json:"mindmap"`
+	// Features is features.enabled (F-0589): false hides the feature-flow
+	// screens in the UI.
+	Features bool `json:"features"`
 }
 
 // newProjectInfo resolves the project's tab gates once (project > host >
@@ -178,7 +181,7 @@ type projectInfo struct {
 // value or unreadable file elsewhere does not touch a gate, and an invalid
 // gate value falls through to the next scope, then the default.
 func newProjectInfo(pid, name, projDir string) projectInfo {
-	info := projectInfo{PID: pid, Name: name, Graph: true, Mindmap: true}
+	info := projectInfo{PID: pid, Name: name, Graph: true, Mindmap: true, Features: true}
 	if projDir == "" {
 		return info
 	}
@@ -188,6 +191,8 @@ func newProjectInfo(pid, name, projDir string) projectInfo {
 			info.Graph = s.Value != false
 		case "mindmap.enabled":
 			info.Mindmap = s.Value != false
+		case "features.enabled":
+			info.Features = s.Value != false
 		}
 	}
 	return info
