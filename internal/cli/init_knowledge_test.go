@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"github.com/henriquesakata/cerne/internal/project"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,6 +42,29 @@ func TestInitKnowledgeClosing(t *testing.T) {
 		if strings.Contains(out, bad) {
 			t.Errorf("knowledge closing carries %q:\n%s", bad, out)
 		}
+	}
+}
+
+// TestInitKnowledgeTurnsFeatureFlowOff: init --knowledge writes features.enabled
+// = false next to project.knowledge; plain init leaves the flow on.
+// F-0589 crit. 8
+func TestInitKnowledgeTurnsFeatureFlowOff(t *testing.T) {
+	gitignoreEnv(t)
+	localBackendEnv(t)
+	dir := gitRepoDir(t)
+	if out, err := execInit(t, "--name", "know", "--knowledge", "--dir", dir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	rc, _ := os.ReadFile(filepath.Join(dir, ".cernerc"))
+	if !strings.Contains(string(rc), "knowledge = true") || !strings.Contains(string(rc), "enabled = false") || project.FeaturesEnabled(dir) {
+		t.Errorf("features.enabled not off after init --knowledge:\n%s", rc)
+	}
+	plain := gitRepoDir(t)
+	if out, err := execInit(t, "--name", "code", "--dir", plain); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	if !project.FeaturesEnabled(plain) {
+		t.Error("plain init turned the feature flow off")
 	}
 }
 
