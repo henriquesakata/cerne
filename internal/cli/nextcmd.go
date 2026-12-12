@@ -173,6 +173,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	if err != nil {
 		return err
 	}
+	prStates := startPRStates(ctx.cfg, ctx.projDir, features)
 	findings, err := app.ProjectLint(ctx.repoDir, ctx.projDir, ctx.cfg)
 	if err != nil {
 		return err
@@ -216,7 +217,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 	}
 
-	addPRStates(cmd, ctx.cfg, ctx.projDir, &q)
+	addPRStates(cmd, &q, prStates)
 
 	// Epics ready to close (F-0214): in_development with every child concluded
 	// or dead (implemented/done/rejected/superseded) — the result is likely
@@ -443,17 +444,29 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	return nil
 }
 
-// addPRStates reads the open delivery PRs of the queue's cards once (F-0599)
-// and hangs each state on its card; a failed read is one stderr line, also
-// kept for --json.
-func addPRStates(cmd *cobra.Command, cfg project.Config, projDir string, q *nextJSON) {
-	var cards []store.Feature
-	for _, g := range q.Groups {
-		for _, f := range g.Features {
-			cards = append(cards, f.Feature)
-		}
+// startPRStates reads the open delivery PRs of the queue's cards once
+// (F-0599) while runNext builds the rest: the queue holds exactly the
+// features in a next state. The func it returns waits for the read, which
+// app.PRStateBudget bounds.
+func startPRStates(cfg project.Config, projDir string, features []store.Feature) func() (map[string][]app.PRStatus, string) {
+	cards := slices.DeleteFunc(slices.Clone(features), func(f store.Feature) bool { return !isNextState(f.State) })
+	done := make(chan struct{})
+	var states map[string][]app.PRStatus
+	var note string
+	go func() {
+		defer close(done)
+		states, note = app.ReadPRStates(cfg, projDir, cards)
+	}()
+	return func() (map[string][]app.PRStatus, string) {
+		<-done
+		return states, note
 	}
-	states, note := app.ReadPRStates(cfg, projDir, cards)
+}
+
+// addPRStates hangs each open PR's state on its card; a failed read is one
+// stderr line, also kept for --json.
+func addPRStates(cmd *cobra.Command, q *nextJSON, read func() (map[string][]app.PRStatus, string)) {
+	states, note := read()
 	for _, g := range q.Groups {
 		for i := range g.Features {
 			g.Features[i].PRs = states[g.Features[i].ID]
