@@ -251,3 +251,10 @@ func TestAssembleUnchangedWithoutHistory(t *testing.T) {
 		t.Errorf("bundle changed:\n%q\n%q", got, want)
 	}
 }
+
+func TestAssembleDeltaTo(t *testing.T) { // F-0594 review: the fence names where the delta ends
+	got, _ := Assemble(Input{Lang: doclang.EN, Spec: specPT, Diff: "d", Delta: "x\n", DeltaFrom: "abc1234", DeltaTo: "def5678"})
+	if !strings.Contains(got, "=== DELTA: abc1234..def5678 (start) ===") || !strings.Contains(got, "=== DELTA: abc1234..def5678 (end) ===") {
+		t.Errorf("fence:\n%s", got)
+	}
+}

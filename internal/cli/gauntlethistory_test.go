@@ -226,3 +226,62 @@ func TestGauntletLog(t *testing.T) { // F-0594 crit. 9
 		t.Errorf("done feature: %v\n%s", err, out)
 	}
 }
+
+func TestGauntletArtifactRefDelta(t *testing.T) { // F-0594 review: --ref reaches the delta and the warning
+	projDir, _ := gauntletFixture(t)
+	h1 := strings.TrimSpace(gitIn(t, projDir, "rev-parse", "HEAD"))
+	recordPass(t, projDir, "um\n")
+	h2 := commitFile(t, projDir, "a.go")
+	recordPass(t, projDir, "dois\n")
+	h3 := commitFile(t, projDir, "b.go")
+	gitIn(t, projDir, "checkout", "-q", "main") // the checkout is not the delivery
+	b, stderr, err := artifactOut(t, projDir, "--ref", "feature/x")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	d := b[strings.Index(b, "=== DELTA"):strings.Index(b, "=== DIFF (início)")]
+	if !strings.HasPrefix(d, "=== DELTA: "+h1[:7]+".."+h3[:7]+" (início) ===") || !strings.Contains(d, "a.go") || !strings.Contains(d, "b.go") || strings.Contains(d, "code.go") {
+		t.Errorf("delta:\n%s", d)
+	}
+	if !strings.Contains(stderr, "warning: HEAD moved since pass 2 ("+h2[:7]+")") {
+		t.Errorf("the warning must compare the ref: %s", stderr)
+	}
+	b, stderr, err = artifactOut(t, projDir, "--ref", h2)
+	if err != nil || strings.Contains(stderr, "HEAD moved") || !strings.Contains(b, "=== DELTA: "+h1[:7]+".."+h2[:7]+" (início) ===") || strings.Contains(b[strings.Index(b, "=== DELTA"):strings.Index(b, "=== DIFF (início)")], "b.go") {
+		t.Errorf("ref at the last pass: %v %s\n%s", err, stderr, b)
+	}
+}
+
+func TestGauntletPassRef(t *testing.T) { // F-0594 review: pass --ref records the ref's sha
+	projDir, repoDir := gauntletFixture(t)
+	want := strings.TrimSpace(gitIn(t, projDir, "rev-parse", "HEAD"))
+	gitIn(t, projDir, "checkout", "-q", "main")
+	if out := recordPass(t, projDir, "n\n", "--ref", "feature/x"); !strings.Contains(out, "recorded at "+want[:7]) {
+		t.Errorf("output: %s", out)
+	}
+	if h, _ := store.LoadGauntlet(repoDir, "F-0001"); len(h.Passes) != 1 || h.Passes[0].Head != want {
+		t.Errorf("history: %+v", h)
+	}
+	if out, err := execCerne(t, "gauntlet", "pass", "F-0001", "--notes", notesFile(t, "x"), "--ref", "nope", "--dir", projDir); !errors.Is(err, gauntlet.ErrBadRef) {
+		t.Errorf("bad ref: %v %s", err, out)
+	}
+}
+
+func TestGauntletArtifactLostPassSha(t *testing.T) { // F-0594 review: a recorded sha that no longer resolves
+	projDir, repoDir := gauntletFixture(t)
+	lost := strings.Repeat("d", 40)
+	h := store.GauntletHistory{ID: "F-0001", Passes: []store.GauntletPass{{N: 1, Head: lost, Notes: "um\n"}, {N: 2, Head: lost, Notes: "dois\n"}}}
+	if err := store.SaveGauntlet(repoDir, h); err != nil {
+		t.Fatal(err)
+	}
+	b, stderr, err := artifactOut(t, projDir)
+	if err != nil || b == "" || strings.Contains(b, "=== DELTA") || !strings.Contains(b, "### Passada 2") {
+		t.Fatalf("bundle: %v\n%s", err, b)
+	}
+	if !strings.Contains(stderr, lost[:7]) || !strings.Contains(stderr, "--since <ref>") {
+		t.Errorf("stderr: %s", stderr)
+	}
+	if b, _, err := artifactOut(t, projDir, "--since", "nope"); err == nil || b != "" {
+		t.Errorf("an explicit bad --since must still refuse: %v", err)
+	}
+}

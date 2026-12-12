@@ -3,6 +3,7 @@
 package gauntlet
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,6 +33,8 @@ type Input struct {
 	// Delta is the diff since DeltaFrom (a short sha or ref), in its own fence
 	// before the diff's; empty for none.
 	Delta, DeltaFrom string
+	// DeltaTo is where the delta ends: "" is HEAD, else the short sha of --ref.
+	DeltaTo string
 }
 
 // Pass is one recorded pass of the critic: its number, the short sha it was
@@ -51,9 +54,9 @@ type fences struct {
 
 var fenceText = map[doclang.Lang]fences{
 	doclang.PT: {"=== CRITÉRIOS (início) ===", "=== CRITÉRIOS (fim) ===", "=== DIFF (início) ===", "=== DIFF (fim) ===", "Desvios declarados pelo builder", "=== EVIDÊNCIA: ", " (início) ===", " (fim) ===",
-		"Histórico das passadas", "Não reporte de novo um achado que já tem destino, salvo se o DELTA o reabrir.", "Passada", "=== DELTA: ", "..HEAD (início) ===", "..HEAD (fim) ==="},
+		"Histórico das passadas", "Não reporte de novo um achado que já tem destino, salvo se o DELTA o reabrir.", "Passada", "=== DELTA: ", " (início) ===", " (fim) ==="},
 	doclang.EN: {"=== CRITERIA (start) ===", "=== CRITERIA (end) ===", "=== DIFF (start) ===", "=== DIFF (end) ===", "Builder's declared deviations", "=== EVIDENCE: ", " (start) ===", " (end) ===",
-		"Pass history", "Do not report again a finding that already has a disposition unless the DELTA reopens it.", "Pass", "=== DELTA: ", "..HEAD (start) ===", "..HEAD (end) ==="},
+		"Pass history", "Do not report again a finding that already has a disposition unless the DELTA reopens it.", "Pass", "=== DELTA: ", " (start) ===", " (end) ==="},
 }
 
 type section struct{ heading, text string }
@@ -148,7 +151,8 @@ func Assemble(in Input) (string, error) {
 		b.WriteString(f.evPre + e.Name + f.evStart + "\n" + body + f.evPre + e.Name + f.evEnd + "\n\n")
 	}
 	if d := strings.TrimRight(in.Delta, "\n"); d != "" {
-		b.WriteString(f.deltaPre + in.DeltaFrom + f.deltaStart + "\n" + d + "\n" + f.deltaPre + in.DeltaFrom + f.deltaEnd + "\n\n")
+		span := in.DeltaFrom + ".." + cmp.Or(in.DeltaTo, "HEAD")
+		b.WriteString(f.deltaPre + span + f.deltaStart + "\n" + d + "\n" + f.deltaPre + span + f.deltaEnd + "\n\n")
 	}
 	b.WriteString(f.diffStart + "\n" + strings.TrimRight(in.Diff, "\n") + "\n" + f.diffEnd + "\n")
 	return b.String(), nil
