@@ -168,6 +168,7 @@ var errGauntletEvidenceName = errors.New("--evidence files must have distinct na
 
 var (
 	errGauntletRecordMode      = errors.New("pass either --verdict <file> --ours A|B, or --critic \"<line>\" (not both)")
+	errGauntletOursContradicts = errors.New("contradicts the judge pack")
 	errGauntletBadID           = errors.New("not a feature id (want F-, E-, T- or B-NNNN)")
 	errGauntletNotMaterialized = errors.New("the feature's result is not in .docs/ (only active features are materialized)")
 )
@@ -198,12 +199,22 @@ func newGauntletRecordCmd() *cobra.Command {
 
 var gauntletIDRe = regexp.MustCompile(`^` + domain.FeatureIDPrefix() + `-\d+$`)
 
+// noPackError is the refusal of a record --verdict with neither --ours nor an
+// open judge pack: a record-mode refusal that says how to get one.
+type noPackError struct{ id string }
+
+func (e noPackError) Error() string {
+	return fmt.Sprintf("no open judge pack for %s: build one with 'cerne gauntlet judge-pack', or pass --ours A|B", e.id)
+}
+
+func (noPackError) Is(target error) bool { return target == errGauntletRecordMode }
+
 func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, critic string) error {
 	if !gauntletIDRe.MatchString(id) {
 		return fmt.Errorf("%q: %w", id, errGauntletBadID)
 	}
 	round := verdictPath != ""
-	if round == (critic != "") || (round && ours == "") || (!round && (ours != "" || quote != "")) {
+	if round == (critic != "") || (!round && (ours != "" || quote != "")) {
 		return errGauntletRecordMode
 	}
 	var verdict []byte
@@ -226,12 +237,31 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 		return err
 	}
 	lang := store.DocsLanguage(ctx.repoDir)
-	var out, what string
+	var out, what, fromPack string
 	if round {
+		pack, open, err := app.OpenJudgePack(ctx.repoDir, id)
+		if err != nil {
+			return err
+		}
+		switch {
+		case !open && ours == "":
+			return noPackError{id}
+		case open && ours != "" && strings.ToUpper(strings.TrimSpace(ours)) != pack.Ours:
+			return fmt.Errorf("--ours %s %w of %s drawn at %s; drop --ours", ours, errGauntletOursContradicts, id, pack.At)
+		case open:
+			ours = pack.Ours
+		}
 		var n int
 		var outcome string
 		if out, n, outcome, err = gauntlet.AddRound(string(cur), lang, string(verdict), ours, quote); err != nil {
 			return fmt.Errorf("%s: %w", id, err)
+		}
+		if open { // the result is written only after the pack is closed in the backend
+			winner, _ := gauntlet.VerdictLine(string(verdict))
+			if err := app.CloseJudgePack(ctx.repoDir, ctx.projDir, id, pack.ID, n, winner, outcome); err != nil {
+				return err
+			}
+			fromPack = fmt.Sprintf("cerne: ours was %s, from the judge pack of %s\n", pack.Ours, pack.At)
 		}
 		what = fmt.Sprintf("round %d — %s", n, outcome)
 	} else {
@@ -244,6 +274,7 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "cerne: recorded %s in %s result; run 'cerne push' to send it\n", what, id)
+	fmt.Fprint(cmd.OutOrStdout(), fromPack)
 	return nil
 }
 
