@@ -780,6 +780,11 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	ids := make([]string, len(results))
+	for i, res := range results {
+		ids[i] = res.EntityID
+	}
+	recordUIQuery(r, repoDir, "search", query, ids)
 	hits := make([]searchHit, len(results))
 	for i, res := range results {
 		hits[i] = searchHit{
@@ -794,6 +799,16 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		}
 	}
 	writeJSON(w, http.StatusOK, searchResponse{Results: hits, Broadened: broadened})
+}
+
+// recordUIQuery appends a Search or Ask screen query to the local query log
+// (F-0590), as the human at the browser. The remote cerne serve answers other
+// people's queries on a shared host and records nothing.
+func recordUIQuery(r *http.Request, repoDir, command, query string, ids []string) {
+	if servedRemotely(r) {
+		return
+	}
+	app.RecordQuery(filepath.Dir(repoDir), time.Now(), command, "ui", "human", query, len(ids), ids)
 }
 
 // askRequest is the POST /api/ask body: a natural-language question and
@@ -849,9 +864,12 @@ func handleAsk(w http.ResponseWriter, r *http.Request, repoDir, projDir, project
 		return
 	}
 	sources := make([]askSource, len(snips))
+	ids := make([]string, len(snips))
 	for i, s := range snips {
 		sources[i] = askSource{Source: s.Source, Kind: s.Kind, State: s.State}
+		ids[i] = s.Source
 	}
+	recordUIQuery(r, repoDir, "ask", query, ids)
 
 	// Load the config per-request: delegation (or no .cernerc) means there is no
 	// provider to answer for the human — return the sources, not a fabrication.
