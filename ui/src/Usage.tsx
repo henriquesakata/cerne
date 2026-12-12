@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchRecentQueries, fetchUsage, type QueryCount, type UsageKind, type UsageReport } from './api'
+import { fetchRecentQueries, fetchUsage, type CallError, type QueryCount, type UsageKind, type UsageReport } from './api'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
@@ -13,9 +13,20 @@ const KINDS: UsageKind[] = ['note', 'reference', 'runbook', 'decision', 'researc
 const PERIODS = [7, 30]
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
-// noteCommand is the command that records a gap as a note, quoted for the
-// shell: inside double quotes, \ " $ and ` would still expand.
-const noteCommand = (q: string) => `cerne note new "${q.replace(/[\\"$`]/g, '\\$&')}"`
+// shellQuote puts q inside double quotes for the shell: there, \ " $ and `
+// would still expand.
+const shellQuote = (q: string) => `"${q.replace(/[\\"$`]/g, '\\$&')}"`
+
+// noteCommand is the command that records a gap as a note.
+const noteCommand = (q: string) => `cerne note new ${shellQuote(q)}`
+
+// REVIEW is how many times an agent error repeats before its guidance is
+// marked for review (F-0591 crit. 8).
+const REVIEW = 3
+
+// tried is what the agent ran, as cerne recognized it: the command path and
+// the word it did not know; never an argument value.
+const tried = (e: CallError) => [e.cmd, e.word].filter(Boolean).join(' ')
 
 export default function Usage() {
   const { t } = useT()
@@ -39,6 +50,7 @@ export default function Usage() {
             ))}
           </div>
           <Signals rep={load.data} />
+          <CallsBlock rep={load.data} />
           <KnowledgeBlock rep={load.data} />
           <QueriesBlock rep={load.data} />
           <QueryTable title={t.usage.top} rows={load.data.queries.top} />
@@ -148,6 +160,73 @@ function Signals({ rep }: { rep: UsageReport }) {
               <li key={g.query}>
                 <span className="muted">{t.usage.gapCount(g.count)}</span>
                 <FixBlock command={noteCommand(g.query)} label={t.usage.copyGap(g.query)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}
+
+// CallsBlock (F-0591 critérios 7 a 9): a taxa de erro das chamadas de agente,
+// os erros mais repetidos (os de três vezes ou mais com o cerne guide para
+// conferir a orientação) e, à parte, o agente esbarrando num gate humano.
+function CallsBlock({ rep }: { rep: UsageReport }) {
+  const { t } = useT()
+  const instant = useInstant()
+  const c = rep.calls
+  const m = t.usage.calls
+  return (
+    <section className="usage-block">
+      <h2 id="usage-calls">{m.title}</h2>
+      <p className="muted">{c.log_since === null ? m.noLog : m.since(instant(c.log_since, 'datetime'))}</p>
+      <p>{c.by_actor.agent === 0 ? m.noAgent : m.rate(Math.round(c.agent_error_rate * 100), c.agent_errors, c.by_actor.agent)}</p>
+      {c.by_actor.agent > 0 && c.top_agent_errors.length === 0 && <p className="muted">{m.noErrors}</p>}
+      {c.top_agent_errors.length > 0 && (
+        <table className="manage-table" aria-labelledby="usage-calls">
+          <thead>
+            <tr>
+              <th>{m.colTried}</th>
+              <th>{m.colClass}</th>
+              <th>{m.colSuggestion}</th>
+              <th>{t.usage.colCount}</th>
+              <th>{t.usage.colLast}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.top_agent_errors.map((e) => {
+              const what = tried(e)
+              return (
+                <tr key={`${e.cmd}|${e.class}|${e.word ?? ''}|${e.suggestion ?? ''}`}>
+                  <td>
+                    <code>{`cerne ${what}`.trim()}</code>
+                    {e.count >= REVIEW && (
+                      <div>
+                        <p className="usage-review">{m.review}</p>
+                        <FixBlock command={`cerne guide ${shellQuote(what)}`} label={m.copyGuide(what)} />
+                      </div>
+                    )}
+                  </td>
+                  <td>{m.cls[e.class] ?? e.class}</td>
+                  <td>{e.suggestion ? <code>{e.suggestion}</code> : '—'}</td>
+                  <td>{e.count}</td>
+                  <td>{instant(e.last, 'datetime')}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+      {c.human_gate_hits > 0 && (
+        <div>
+          <h3>{m.humanGate}</h3>
+          <p>{m.humanGateText(c.human_gate_hits)}</p>
+          <ul className="dash-list">
+            {c.human_gate.map((g) => (
+              <li key={g.cmd}>
+                <code>{`cerne ${g.cmd}`}</code>
+                <span className="dash-num">{g.count}</span>
               </li>
             ))}
           </ul>

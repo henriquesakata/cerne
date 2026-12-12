@@ -240,10 +240,14 @@ function UsageCard({ className }: { className: string }) {
   const { t } = useT()
   const { data, error } = useCard(usageWeek)
   const created = data ? Object.values(data.knowledge.created).reduce((a, c) => a + c.agent + c.human, 0) : 0
-  const rows: [string, number][] = [
+  // F-0591 crit. 10: sem chamada de agente na semana não há taxa a mostrar.
+  const calls = data?.calls
+  const errorRate = calls && calls.by_actor.agent > 0 ? `${Math.round(calls.agent_error_rate * 100)}%` : '—'
+  const rows: [string, number | string][] = [
     [t.dashboard.usageKnowledge, created],
     [t.dashboard.usageQueries, data?.queries.total ?? 0],
     [t.dashboard.usageNoResult, data?.queries.no_result ?? 0],
+    [t.dashboard.usageErrors, errorRate],
   ]
   return (
     <Card title={t.dashboard.usage} href="#/usage" error={error} className={className}>

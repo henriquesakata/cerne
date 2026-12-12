@@ -47,6 +47,20 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       ...over,
     },
     notes: { top_delivered: [{ id: 'N-0007', title: 'Commit the dist', count: 5 }], undelivered: 0 },
+    calls: {
+      total: 10,
+      by_command: { feature: { agent: 3, human: 1 }, brief: { agent: 2, human: 0 } },
+      by_actor: { agent: 8, human: 2 },
+      agent_errors: 6,
+      agent_error_rate: 0.75,
+      top_agent_errors: [
+        { cmd: 'feature', class: 'unknown-command', word: 'show', suggestion: 'cerne show', count: 3, last: iso(day) },
+        { cmd: 'search', class: 'unknown-flag', word: '--bogus', count: 1, last: iso(day) },
+      ],
+      human_gate_hits: 2,
+      human_gate: [{ cmd: 'feature approve', class: 'human-gate', count: 2, last: iso(day) }],
+      log_since: iso(20 * day),
+    },
     ...rest,
   }
 }
@@ -193,5 +207,82 @@ describe('Usage screen (F-0590)', () => {
       'href',
       '#/search/deploy%20no%20gitea%2F2',
     )
+  })
+})
+
+describe('Where the agents go wrong (F-0591)', () => {
+  const block = async () => (await screen.findByRole('heading', { name: 'Onde os agentes erram' })).closest('section')!
+
+  // F-0591 crit. 7
+  it('F-0591 crit. 7: the block with the agents error rate and the most repeated errors', async () => {
+    render(<Usage />)
+    const b = await block()
+    expect(within(b).getByText('75% das chamadas de agente falharam: 6 de 8.')).toBeInTheDocument()
+    expect(within(b).getByText(/Chamadas contadas nesta máquina desde/)).toBeInTheDocument()
+    const rows = within(within(b).getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]).getByText('cerne feature show')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('comando inexistente')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('cerne show')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('cerne search --bogus')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('flag inexistente')).toBeInTheDocument()
+  })
+
+  it('F-0591 crit. 7: no agent call and no log yet', async () => {
+    reports[7] = report({}, { calls: { ...report().calls, total: 0, by_actor: { agent: 0, human: 0 }, agent_errors: 0, agent_error_rate: 0, top_agent_errors: [], human_gate_hits: 0, human_gate: [], log_since: null } })
+    render(<Usage />)
+    const b = await block()
+    expect(within(b).getByText('Nenhuma chamada de agente ao cerne no período.')).toBeInTheDocument()
+    expect(within(b).getByText('As chamadas passam a contar a partir de agora, nesta máquina.')).toBeInTheDocument()
+    expect(within(b).queryByRole('table')).toBeNull()
+  })
+
+  // F-0591 crit. 8
+  it('F-0591 crit. 8: an error three times or more is guidance to review, with the guide command to copy', async () => {
+    render(<Usage />)
+    const b = await block()
+    const rows = within(within(b).getByRole('table')).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText(/Orientação a revisar/)).toBeInTheDocument()
+    expect(within(rows[0]).getByText('cerne guide "feature show"')).toBeInTheDocument()
+    expect(within(rows[0]).getByRole('button', { name: 'Copiar o comando do guia para "feature show"' })).toBeInTheDocument()
+    expect(within(rows[1]).queryByText(/Orientação a revisar/)).toBeNull()
+    expect(within(rows[1]).queryByText(/cerne guide/)).toBeNull()
+  })
+
+  it('F-0591 crit. 8: the guide command quotes what the shell would expand', async () => {
+    const odd = { cmd: '', class: 'unknown-command' as const, word: 'x"$y`', count: 4, last: iso(day) }
+    reports[7] = report({}, { calls: { ...report().calls, top_agent_errors: [odd] } })
+    render(<Usage />)
+    const b = await block()
+    expect(within(b).getByText('cerne guide "x\\"\\$y\\`"')).toBeInTheDocument()
+  })
+
+  // F-0591 crit. 9
+  it('F-0591 crit. 9: an agent hitting a human gate shows apart from the syntax errors', async () => {
+    render(<Usage />)
+    const b = await block()
+    const gate = within(b).getByRole('heading', { name: 'Gates humanos' }).parentElement!
+    expect(within(gate).getByText(/tentou cruzar um gate humano 2 vezes/)).toBeInTheDocument()
+    expect(within(gate).getByText('cerne feature approve').closest('li')).toHaveTextContent('2')
+    expect(within(within(b).getByRole('table')).queryByText('cerne feature approve')).toBeNull()
+  })
+
+  it('F-0591 crit. 9: no human gate section without a hit', async () => {
+    reports[7] = report({}, { calls: { ...report().calls, human_gate_hits: 0, human_gate: [] } })
+    render(<Usage />)
+    const b = await block()
+    expect(within(b).queryByRole('heading', { name: 'Gates humanos' })).toBeNull()
+  })
+
+  // F-0591 crit. 11
+  it('F-0591 crit. 11: the block speaks English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    render(<Usage />, { wrapper: I18nProvider })
+    const b = (await screen.findByRole('heading', { name: 'Where the agents go wrong' })).closest('section')!
+    expect(within(b).getByText('75% of the agent calls failed: 6 of 8.')).toBeInTheDocument()
+    expect(within(b).getByText('unknown command')).toBeInTheDocument()
+    expect(within(b).getByText(/Guidance to review/)).toBeInTheDocument()
+    expect(within(b).getByRole('heading', { name: 'Human gates' })).toBeInTheDocument()
+    expect(within(b).getByText(/tried to cross a human gate 2 times/)).toBeInTheDocument()
   })
 })
