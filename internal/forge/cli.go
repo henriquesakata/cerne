@@ -204,7 +204,7 @@ func (g github) PRState(ctx context.Context, n int) (PRState, error) {
 		case r.Status != "completed":
 			pending = true
 		case slices.Contains([]string{"failure", "timed_out", "cancelled", "action_required"}, r.Conclusion):
-			s.Failing = append(s.Failing, r.Name)
+			s.failed(r.Name)
 		}
 	}
 	for _, x := range st.Statuses {
@@ -212,7 +212,7 @@ func (g github) PRState(ctx context.Context, n int) (PRState, error) {
 		case "pending":
 			pending = true
 		case "failure", "error":
-			s.Failing = append(s.Failing, x.Context)
+			s.failed(x.Context)
 		}
 	}
 	switch {
@@ -226,6 +226,14 @@ func (g github) PRState(ctx context.Context, n int) (PRState, error) {
 		s.CI = "none"
 	}
 	return s, nil
+}
+
+// failed adds name to the failed checks once, in first-seen order: one check
+// can come as a check run and as a status under the same name.
+func (s *PRState) failed(name string) {
+	if !slices.Contains(s.Failing, name) {
+		s.Failing = append(s.Failing, name)
+	}
 }
 
 // combinedStatus is a commit's combined status as GitHub and Gitea return it.

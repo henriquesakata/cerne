@@ -504,6 +504,8 @@ func TestGitHubPRState(t *testing.T) {
 	}{
 		"check failed": {"true", `[{"name":"build","status":"completed","conclusion":"failure"},{"name":"lint","status":"completed","conclusion":"success"},{"name":"e2e","status":"completed","conclusion":"timed_out"}]`, `[]`,
 			"open=true base=main head=abc1234 ci=failing failing=[build e2e] mergeable=true behind=3"},
+		"same name in a run and a status": {"true", `[{"name":"build","status":"completed","conclusion":"failure"},{"name":"build","status":"completed","conclusion":"cancelled"}]`, `[{"context":"build","state":"failure"},{"context":"lint","state":"error"}]`,
+			"open=true base=main head=abc1234 ci=failing failing=[build lint] mergeable=true behind=3"},
 		"status error": {"false", `[{"name":"build","status":"completed","conclusion":"success"}]`, `[{"context":"web-build","state":"error"}]`,
 			"open=true base=main head=abc1234 ci=failing failing=[web-build] mergeable=false behind=3"},
 		"status pending": {"true", `[{"name":"build","status":"completed","conclusion":"success"}]`, `[{"context":"deploy","state":"pending"}]`,
@@ -590,6 +592,8 @@ func TestGiteaPRState(t *testing.T) {
 	}{
 		"status failure": {"false", `{"state":"failure","total_count":2,"statuses":[{"context":"ci / web-build","state":"failure"},{"context":"ci / lint","state":"success"}]}`,
 			"open=true base=main head=abc1234 ci=failing failing=[ci / web-build] mergeable=false behind=5"},
+		"same context twice": {"false", `{"state":"failure","total_count":2,"statuses":[{"context":"ci / build","state":"failure"},{"context":"ci / build","state":"error"}]}`,
+			"open=true base=main head=abc1234 ci=failing failing=[ci / build] mergeable=false behind=5"},
 		"status warning": {"true", `{"state":"warning","total_count":1,"statuses":[{"context":"ci / lint","state":"warning"}]}`,
 			"open=true base=main head=abc1234 ci=passing failing=[] mergeable=true behind=5"},
 		"status pending": {"true", `{"state":"pending","total_count":1,"statuses":[{"context":"ci / build","state":"pending"}]}`,

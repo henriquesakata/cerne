@@ -191,7 +191,7 @@ func (g gitea) PRState(ctx context.Context, n int) (PRState, error) {
 	}
 	for _, x := range st.Statuses {
 		if x.State == "failure" || x.State == "error" {
-			s.Failing = append(s.Failing, x.Context)
+			s.failed(x.Context)
 		}
 	}
 	// The base commits the head lacks.
