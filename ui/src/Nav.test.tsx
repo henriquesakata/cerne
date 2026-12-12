@@ -419,3 +419,24 @@ describe('Header at phone width (B-0069)', () => {
     expect(decls('.nav', outside)).not.toMatch(/flex-wrap/)
   })
 })
+
+// F-0589 crit. 2, 9: features.enabled = false hides the feature-flow items and
+// keeps the rest of the Work group; on (or absent) shows them all.
+describe('Nav — features.enabled (F-0589)', () => {
+  const flow = ['Kanban', 'Brainstorming', 'Pendências', 'Ideias', 'Espelho', 'Gestão']
+  it('F-0589 crit. 2: off drops the flow items and keeps the others', () => {
+    mockProjects = [{ pid: 'p1', name: 'P1', features: false }]
+    render(<Nav hash="#/" />)
+    const items = itemsOf('Trabalho')
+    for (const l of flow) expect(items).not.toContain(l)
+    expect(items).toEqual(['War Room', 'Atividade', 'Passagens'])
+    expect(itemsOf('Conhecimento')).toContain('Cofre')
+  })
+
+  it.each([true, undefined])('F-0589 crit. 9: features=%s shows the flow items', (features) => {
+    mockProjects = [{ pid: 'p1', name: 'P1', features }]
+    render(<Nav hash="#/" />)
+    const items = itemsOf('Trabalho')
+    for (const l of flow) expect(items).toContain(l)
+  })
+})

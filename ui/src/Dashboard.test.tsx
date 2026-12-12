@@ -5,6 +5,13 @@ import Dashboard, { gateCounts, LightModeNotice, FirstStepsBlock } from './Dashb
 import type { Feature } from './api'
 import { I18nProvider } from './i18n'
 
+// F-0589: the Dashboard reads features.enabled through useProjects.
+let mockFeatures: boolean | undefined = undefined
+vi.mock('./live', () => ({
+  useProjects: () => ({ projects: [{ pid: 'p1', name: 'P1', features: mockFeatures }], activePid: 'p1' }),
+  useLiveVersion: () => 0,
+}))
+
 // A faixa "Aguardando você" só vale se contar o gate certo: candidate espera
 // approve e implemented espera accept (F-0131). done/rejected/superseded já
 // passaram por um humano e não podem reaparecer como pendência.
@@ -172,3 +179,63 @@ describe('Dashboard first steps wiring', () => {
     expect(await screen.findByText('Primeiros passos')).toBeInTheDocument()
   })
 })
+
+// F-0589 crit. 4, 9: with the feature flow off the gates strip, the light-mode
+// notice and the Features, Epics, Flow and Process cards go; the other cards
+// stay, and turning the flow on brings them back.
+describe('Dashboard with features.enabled (F-0589)', () => {
+  const stubState = () =>
+    vi.stubGlobal('fetch', (url: string) =>
+      String(url).endsWith('/state')
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [], gauntlet: 'off', first_steps: [] }) })
+        : new Promise(() => {}),
+    )
+  const flowTitles = ['Aguardando você', 'Features por estado', 'Épicos', 'Métricas de fluxo', 'Desempenho do processo']
+
+  it('F-0589 crit. 4: off hides the flow cards and keeps the others', async () => {
+    mockFeatures = false
+    stubState()
+    render(<Dashboard />)
+    expect(await screen.findByText('Ritmo do projeto')).toBeInTheDocument()
+    expect(screen.getByText('Débitos de lint')).toBeInTheDocument()
+    for (const title of flowTitles) expect(screen.queryByText(title)).toBeNull()
+    expect(document.querySelector('.dash-light-mode')).toBeNull()
+  })
+
+  it.each([true, undefined])('F-0589 crit. 9: features=%s shows the flow cards', async (value) => {
+    mockFeatures = value
+    stubState()
+    render(<Dashboard />)
+    expect(await screen.findByText('Features por estado')).toBeInTheDocument()
+    for (const title of flowTitles.slice(1)) expect(screen.getByText(title)).toBeInTheDocument()
+    expect(await screen.findByText(/Modo leve: sem Gauntlet/)).toBeInTheDocument()
+  })
+})
+
+// F-0589 crit. 4: with the flow off the first-steps card carries the knowledge
+// steps the server sends and no link to the hidden Kanban.
+describe('Dashboard first steps with features.enabled off (F-0589)', () => {
+  it('F-0589 crit. 4: no Kanban link, knowledge steps', async () => {
+    mockFeatures = false
+    const state = {
+      features: [],
+      knowledge: true,
+      first_steps: [
+        { key: 'interview', done: false },
+        { key: 'note', done: false },
+        { key: 'reference', done: false },
+      ],
+    }
+    vi.stubGlobal('fetch', (url: string) =>
+      String(url).endsWith('/state')
+        ? Promise.resolve({ ok: true, json: () => Promise.resolve(state) })
+        : new Promise(() => {}),
+    )
+    render(<Dashboard />)
+    expect(await screen.findByText('Primeiros passos')).toBeInTheDocument()
+    expect(screen.getByText('Peça ao seu agente que grave como nota o que ele aprendeu.')).toBeInTheDocument()
+    expect(screen.queryByText(/Kanban/)).toBeNull()
+    expect(screen.queryByText(/primeira funcionalidade/)).toBeNull()
+  })
+})
+

@@ -10,6 +10,10 @@ type NavItem = { href: string; key: keyof Messages['nav'] }
 // Barra de navegação persistente (F-0332): o Dashboard solto, por ser a tela
 // inicial, e o resto em quatro grupos por assunto, cada um um menu por clique.
 // Cinco controles cabem em qualquer largura, então cada tela tem lugar fixo.
+// As telas do ciclo de card que a chave features.enabled (F-0589) esconde.
+// Também é a lista de rotas que o App devolve ao Dashboard.
+const FLOW_ROUTES = ['#/kanban', '#/backlog', '#/pendings', '#/ideas', '#/mirror', '#/manage', '#/new', '#/bug']
+export const isFlowRoute = (hash: string) => FLOW_ROUTES.some((r) => hash === r || hash.startsWith(r + '?'))
 const DASHBOARD: NavItem = { href: '#/', key: 'dashboard' }
 const GROUPS: { key: keyof Messages['nav']; items: NavItem[] }[] = [
   {
@@ -137,6 +141,8 @@ function NavLinks({ active, hash }: { active: string; hash: string }) {
   // ativo esconde o item; flag ausente (servidor antigo) fica ligado. O valor
   // chega pelo /api/projects, relido no evento SSE "projects" de uma escrita.
   const info = projects.find((p) => p.pid === activePid)
+  // features.enabled = false (F-0589) tira os itens do fluxo de cards.
+  const noFlow = info?.features === false
   const off = { graph: info?.graph === false, mindmap: info?.mindmap === false }
   // Grupo da rota atual sobre a lista completa: um link antigo para um item
   // desligado por flag ainda diz em que grupo se está.
@@ -181,7 +187,7 @@ function NavLinks({ active, hash }: { active: string; hash: string }) {
       </a>
       {GROUPS.map((g) => {
         const isOpen = open === g.key
-        const items = g.items.filter((l) => !off[l.key as keyof typeof off])
+        const items = g.items.filter((l) => !off[l.key as keyof typeof off] && !(noFlow && isFlowRoute(l.href)))
         return (
           <div
             key={g.key}

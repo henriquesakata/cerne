@@ -234,6 +234,10 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		if err := project.SetSetting(targetDir, "project.knowledge", project.ScopeProject, "true"); err != nil {
 			return err
 		}
+		// F-0589: a knowledge project starts without the feature flow.
+		if err := project.SetSetting(targetDir, "features.enabled", project.ScopeProject, "false"); err != nil {
+			return err
+		}
 	}
 	lock := project.Lock{Version: 1, Backend: backend, Snapshot: head}
 	if err := project.SaveLock(targetDir, lock); err != nil {
@@ -342,7 +346,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintf(out, "  %d. Ask your agent: \"%s\"\n", step, guide.InterviewAsk)
 		step++
 	}
-	if project.KnowledgeProject(targetDir) {
+	if project.KnowledgeMode(targetDir) {
 		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstNoteAsk)
 		fmt.Fprintf(out, "  %d. Register an external source: cerne reference new \"<title>\" --url <url>\n", step+1)
 		fmt.Fprintf(out, "  %d. %s\n", step+2, guide.KnowledgeAskLine)

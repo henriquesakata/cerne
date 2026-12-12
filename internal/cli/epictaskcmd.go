@@ -112,6 +112,9 @@ func newTaskNewCmd(dir *string) *cobra.Command {
 // runFeatureLikeNew is runFeatureNew generalized over the creation core
 // (F-0203): the same context gate, spec seeding and messages for F-/E-/T-.
 func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, parent, facet, component, file, context string, force bool, owner, priority, onBehalf, capability, prefix, fixes string) error {
+	if err := requireFeatureFlowAt(dir); err != nil {
+		return err
+	}
 	// An explicit blank --on-behalf must not read as "flag not passed" (T-0005).
 	if cmd.Flags().Changed("on-behalf") && strings.TrimSpace(onBehalf) == "" {
 		return app.ErrOnBehalfEmpty

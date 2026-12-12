@@ -66,6 +66,9 @@ func newBugNewCmd(dir *string) *cobra.Command {
 }
 
 func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, facet, component, file, context, steps, expected string, force bool, owner, priority, onBehalf string) error {
+	if err := requireFeatureFlowAt(dir); err != nil {
+		return err
+	}
 	if cmd.Flags().Changed("on-behalf") && strings.TrimSpace(onBehalf) == "" {
 		return app.ErrOnBehalfEmpty
 	}

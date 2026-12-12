@@ -264,7 +264,7 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	knowledge := project.KnowledgeProject(projDir)
+	knowledge := project.KnowledgeMode(projDir)
 	if proj.Modules == nil {
 		proj.Modules = []string{} // contract: modules is always a list
 	}

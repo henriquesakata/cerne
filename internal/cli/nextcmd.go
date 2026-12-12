@@ -332,7 +332,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	// First steps (E-0004): derived from the event log, shown above the
 	// sections until the first accept; nothing is stored for them.
 	if events, err := store.ReadEvents(ctx.repoDir); err == nil {
-		knowledge := project.KnowledgeProject(ctx.projDir)
+		knowledge := project.KnowledgeMode(ctx.projDir)
 		if steps := app.FirstSteps(events, knowledge); len(steps) > 0 {
 			printed = true
 			printFirstSteps(out, steps, knowledge)
