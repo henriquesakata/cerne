@@ -18,7 +18,7 @@ func TestDraftPromptsDictateNoEnglishExampleSentence(t *testing.T) {
 	prompts := map[string]string{
 		"spec":   BuildSpecDraftPrompt(doclang.PT, f, ""),
 		"plan":   BuildPlanDraftPrompt(doclang.PT, f, "spec", "", kids),
-		"result": BuildResultDraftPrompt(doclang.PT, f, "spec", "plan", ""),
+		"result": BuildResultDraftPrompt(doclang.PT, f, "spec", "plan", "", ""),
 	}
 	for name, p := range prompts {
 		for _, banned := range []string{"Agent report:", "Gauntlet record:", "[parallel]", "(session 2026"} {
@@ -46,7 +46,7 @@ func TestDraftPromptsKeepTheRulesOfTheOriginals(t *testing.T) {
 		rules := map[string][]string{
 			BuildSpecDraftPrompt(l, f, ""): {"anchored in real code (file.go:line)", "do not omit the \"how\"", ex.LevelLine, ex.OriginExample, "do not name LLM models or vendors", "Do not include a status metadata line"},
 			BuildPlanDraftPrompt(l, f, "spec", "", kids): {"each task leaves the repository green", "Never commit a red state", "test first (TDD)", "citing the number of the spec criterion", "the exact Conventional Commit message"},
-			BuildResultDraftPrompt(l, f, "spec", "plan", ""): {"Record what was DELIVERED, not what was planned", "binary, 1:1", "never invent a round"},
+			BuildResultDraftPrompt(l, f, "spec", "plan", "", ""): {"Record what was DELIVERED, not what was planned", "binary, 1:1", "never invent a round"},
 			BuildDecisionDraftPrompt(l, store.Decision{ID: "D-0001", Title: "Use X"}, ""): {ex.DecisionVoice, ex.DecisionTitle, "ALWAYS list the negatives/trade-offs", "give 2+ options with pros/cons"},
 			BuildRunbookDraftPrompt(l, store.Runbook{ID: "RB-0001", Title: "Rotate"}, ""): {ex.ExpectedOutput, "numbered steps, action first, copyable commands"},
 		}
