@@ -25,13 +25,14 @@ type GapsReport struct {
 	LogSince *time.Time `json:"log_since"`
 }
 
-// Gaps lists the queries with no result from the last days days. A query
-// leaves the list when the same normalized text found results after its last
-// miss; Filled counts them.
+// Gaps lists the queries with no result from the last days days, grouped and
+// shown as the usage report does (countQuery). A query leaves the list when
+// the same normalized text found results after its last miss; Filled counts
+// them.
 func Gaps(cacheDir string, now time.Time, days int) GapsReport {
 	r := GapsReport{Days: days, Gaps: []Gap{}}
 	since := now.AddDate(0, 0, -days)
-	byKey := map[string]*Gap{}
+	groups, first := map[string]*queryGroup{}, map[string]time.Time{}
 	lastHit := map[string]time.Time{}
 	for i, q := range readQueries(cacheDir) {
 		if i == 0 {
@@ -48,25 +49,17 @@ func Gaps(cacheDir string, now time.Time, days int) GapsReport {
 		if q.TS.Before(since) {
 			continue
 		}
-		g := byKey[key]
-		if g == nil {
-			g = &Gap{Query: key, First: q.TS, Last: q.TS}
-			byKey[key] = g
+		if f, ok := first[key]; !ok || q.TS.Before(f) {
+			first[key] = q.TS
 		}
-		g.Count++
-		if q.TS.Before(g.First) {
-			g.First = q.TS
-		}
-		if q.TS.After(g.Last) {
-			g.Last = q.TS
-		}
+		countQuery(groups, q.Query, q.TS)
 	}
-	for key, g := range byKey {
+	for key, g := range groups {
 		if lastHit[key].After(g.Last) {
 			r.Filled++
 			continue
 		}
-		r.Gaps = append(r.Gaps, *g)
+		r.Gaps = append(r.Gaps, Gap{g.Query, g.Count, first[key], g.Last})
 	}
 	sort.Slice(r.Gaps, func(i, j int) bool {
 		a, b := r.Gaps[i], r.Gaps[j]

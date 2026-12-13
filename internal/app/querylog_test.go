@@ -164,3 +164,23 @@ func TestRecordQueryKeepsSession(t *testing.T) {
 		t.Fatalf("a line with no session carries the field: %s", last)
 	}
 }
+
+// F-0603 crit. 1: the grouping folds accents as well as case and spaces, and
+// the line shows the variant typed most often.
+func TestQueryUsageFoldsAccents(t *testing.T) {
+	dir := t.TempDir()
+	RecordQuery(dir, qlT0, "search", "cli", "agent", "Cambio  PTAX", 0, nil)
+	RecordQuery(dir, qlT0.Add(time.Minute), "search", "cli", "agent", "câmbio ptax", 0, nil)
+	RecordQuery(dir, qlT0.Add(2*time.Minute), "search", "mcp", "agent", " Câmbio ptax", 0, nil)
+	got := QueryUsage(dir, qlT0.Add(-time.Minute))
+	if len(got.Top) != 1 || got.Top[0].Count != 3 || got.Top[0].Query != "câmbio ptax" {
+		t.Fatalf("top = %+v, want one line of 3 shown as \"câmbio ptax\"", got.Top)
+	}
+	if len(got.TopNoResult) != 1 || got.TopNoResult[0].Query != "câmbio ptax" {
+		t.Fatalf("top_no_result = %+v", got.TopNoResult)
+	}
+	if g := Gaps(dir, qlT0.Add(time.Hour), 7); len(g.Gaps) != 1 || g.Gaps[0].Count != 3 || g.Gaps[0].Query != "câmbio ptax" ||
+		!g.Gaps[0].First.Equal(qlT0) || !g.Gaps[0].Last.Equal(qlT0.Add(2*time.Minute)) {
+		t.Fatalf("gaps = %+v, want one gap of 3 shown as the most typed variant", g.Gaps)
+	}
+}

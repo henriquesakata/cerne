@@ -25,7 +25,11 @@ const routeHits: SearchHit[] = [
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
-  search: vi.fn(async (q: string) => (q === 'rotas' ? routeHits : hits)),
+  search: vi.fn(async (q: string) =>
+    q === 'timezone'
+      ? { results: routeHits.slice(0, 1), swaps: [{ from: 'timezone', to: 'Fuso horário', note: 'N-0009' }] }
+      : { results: q === 'rotas' ? routeHits : hits },
+  ),
 }))
 
 beforeEach(() => vi.mocked(search).mockClear())
@@ -57,5 +61,22 @@ describe('Search — uma tabela de rotas', () => {
     expect(screen.getByText('Q-0001').closest('a')).toHaveAttribute('href', '#/q/Q-0001')
     expect(screen.getByText('pesquisa')).toBeInTheDocument()
     expect(screen.getByText('W-0001').closest('a')).toBeNull()
+  })
+})
+
+// F-0603 crit. 2, 7: a tela diz qual troca do glossário a busca fez e por qual
+// nota, nos dois dicionários.
+describe('Search — troca do glossário', () => {
+  it('mostra a troca com a nota como link', async () => {
+    render(<Search initialQuery="timezone" />)
+    const line = await screen.findByText(/no lugar de "timezone"/)
+    expect(line).toHaveTextContent('Buscou também por "Fuso horário" no lugar de "timezone"')
+    expect(screen.getByRole('link', { name: 'N-0009' })).toHaveAttribute('href', '#/n/N-0009')
+  })
+
+  it('sem troca, nenhuma linha', async () => {
+    render(<Search initialQuery="badge" />)
+    await screen.findByText('F-0195')
+    expect(screen.queryByText(/no lugar de/)).toBeNull()
   })
 })

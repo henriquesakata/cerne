@@ -5,6 +5,7 @@ import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
+import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
 
 // Uso dos agentes (#/usage, F-0590): o que os agentes registraram, o que
 // procuraram e o que não acharam, com o que fazer a seguir. Cada bloco é uma
@@ -26,8 +27,8 @@ const noteCommand = (q: string) => `cerne note new ${shellQuote(q)}`
 const gistCommand = (id: string) => `cerne note gist ${id} "<…>"`
 
 // IdRef is an id as a link to its entity's page, or plain text when its kind
-// has none.
-function IdRef({ id }: { id: string }) {
+// has none. The Search screen's glossary swap uses it too (F-0603).
+export function IdRef({ id }: { id: string }) {
   const href = entityHref(id)
   return href ? (
     <a className="usage-id" href={href}>
@@ -145,7 +146,10 @@ function Signals({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const instant = useInstant()
   const q = rep.queries
-  const gaps = q.top_no_result.filter((c) => c.count >= 2)
+  // A gap a shown synonym pair came from has its answer under another word:
+  // the pair's advice replaces the note one (F-0603).
+  const pairs = repeatedPairs(rep)
+  const gaps = q.top_no_result.filter((c) => c.count >= 2 && !pairs.some((p) => p.queries.includes(c.query)))
   const unread = q.top_unread.filter((c) => c.count >= 2 && c.top.length > 0)
   const silent = rep.knowledge.total > 0 && (q.agent_last === null || Date.now() - Date.parse(q.agent_last) > WEEK)
   const undelivered = rep.notes.undelivered
@@ -155,7 +159,7 @@ function Signals({ rep }: { rep: UsageReport }) {
       <p className="muted">
         {q.log_since === null ? t.usage.noLog : t.usage.countedSince(instant(q.log_since, 'datetime'))}
       </p>
-      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && <p>{t.usage.nothingToDo}</p>}
+      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && pairs.length === 0 && <p>{t.usage.nothingToDo}</p>}
       {silent && (
         <div>
           <p>{t.usage.silent}</p>
@@ -203,6 +207,7 @@ function Signals({ rep }: { rep: UsageReport }) {
           </ul>
         </div>
       )}
+      <SynonymPairs rep={rep} />
     </section>
   )
 }

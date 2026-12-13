@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/slug"
 )
 
 // queryLogFile is an append-only ndjson at the cache root, like
@@ -78,6 +80,9 @@ type QueryStats struct {
 	Unread        int           `json:"unread"`
 	UnreadOutside int           `json:"unread_outside"`
 	TopUnread     []UnreadCount `json:"top_unread"`
+	// SynonymPairs is the words a session searched with no result and then
+	// found and read with (F-0603); Usage fills it (synonyms.go).
+	SynonymPairs []SynonymPair `json:"synonym_pairs"`
 }
 
 // topQueries is how many queries each list of the report keeps.
@@ -100,16 +105,29 @@ func readQueries(cacheDir string) []QueryRecord {
 	return out
 }
 
-// normalizeQuery is the form two queries are compared by: lower case, edge
-// spaces dropped, inner runs of spaces made one.
-func normalizeQuery(q string) string {
+// queryVariant is a query as the report shows it: lower case, edge spaces
+// dropped, inner runs of spaces made one.
+func queryVariant(q string) string {
 	return strings.Join(strings.Fields(strings.ToLower(q)), " ")
+}
+
+// normalizeQuery is the form two queries are compared by: queryVariant with
+// the accents folded too (F-0603), as the search's tokenizer ignores them.
+func normalizeQuery(q string) string {
+	return slug.Fold(queryVariant(q))
+}
+
+// queryGroup is one line of a report list while it is counted, with the
+// variants typed: the line shows the most frequent, the first on a tie.
+type queryGroup struct {
+	QueryCount
+	variants map[string]int
 }
 
 // QueryUsage aggregates the queries from since on.
 func QueryUsage(cacheDir string, since time.Time) QueryStats {
 	st := QueryStats{ByCommand: map[string]int{}, ByChannel: map[string]int{}, ByActor: map[string]int{}}
-	all, none := map[string]*QueryCount{}, map[string]*QueryCount{}
+	all, none := map[string]*queryGroup{}, map[string]*queryGroup{}
 	for i, q := range readQueries(cacheDir) {
 		if i == 0 {
 			ts := q.TS
@@ -126,24 +144,29 @@ func QueryUsage(cacheDir string, since time.Time) QueryStats {
 		st.ByCommand[q.Command]++
 		st.ByChannel[q.Channel]++
 		st.ByActor[q.Actor]++
-		key := normalizeQuery(q.Query)
-		countQuery(all, key, q.TS)
+		countQuery(all, q.Query, q.TS)
 		if q.Results == 0 {
 			st.NoResult++
-			countQuery(none, key, q.TS)
+			countQuery(none, q.Query, q.TS)
 		}
 	}
 	st.Top, st.TopNoResult = rankQueries(all), rankQueries(none)
 	return st
 }
 
-func countQuery(m map[string]*QueryCount, key string, ts time.Time) {
+// countQuery counts text, run at ts, on its line of m.
+func countQuery(m map[string]*queryGroup, text string, ts time.Time) {
+	v := queryVariant(text)
+	key := slug.Fold(v)
 	c := m[key]
 	if c == nil {
-		c = &QueryCount{Query: key}
+		c = &queryGroup{QueryCount{Query: v}, map[string]int{}}
 		m[key] = c
 	}
 	c.Count++
+	if c.variants[v]++; c.variants[v] > c.variants[c.Query] {
+		c.Query = v
+	}
 	if ts.After(c.Last) {
 		c.Last = ts
 	}
@@ -151,10 +174,10 @@ func countQuery(m map[string]*QueryCount, key string, ts time.Time) {
 
 // rankQueries is the most repeated first, then the most recent, then by text;
 // at most topQueries, never nil.
-func rankQueries(m map[string]*QueryCount) []QueryCount {
+func rankQueries(m map[string]*queryGroup) []QueryCount {
 	out := make([]QueryCount, 0, len(m))
 	for _, c := range m {
-		out = append(out, *c)
+		out = append(out, c.QueryCount)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]

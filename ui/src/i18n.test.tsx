@@ -452,3 +452,24 @@ describe('t.usage.calls (F-0591 crit. 11)', () => {
     expect(pt.dashboard.usageErrors).not.toBe(en.dashboard.usageErrors)
   })
 })
+
+// F-0603 crit. 7: os textos do par de sinônimo e da troca na Busca existem nas
+// duas línguas, com as mesmas chaves e textos diferentes.
+describe('t.usage.synonyms e t.search.swap (F-0603 crit. 7)', () => {
+  const messages = (lang: Lang) => {
+    localStorage.setItem('cerne-lang', lang)
+    const { result } = renderHook(() => useT(), { wrapper: I18nProvider })
+    return result.current.t
+  }
+
+  it('F-0603 crit. 7: same keys, different texts in pt-BR and en', () => {
+    const pt = messages('pt-BR')
+    const en = messages('en')
+    const lp = leaves(pt.usage.synonyms)
+    const le = leaves(en.usage.synonyms)
+    expect(Object.keys(lp).length).toBeGreaterThan(2)
+    expect(Object.keys(lp).sort()).toEqual(Object.keys(le).sort())
+    for (const k of Object.keys(lp)) expect(lp[k], k).not.toBe(le[k])
+    expect(pt.search.swap('a', 'b')).not.toBe(en.search.swap('a', 'b'))
+  })
+})
