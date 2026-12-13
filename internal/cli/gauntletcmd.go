@@ -456,7 +456,7 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record bool, p gauntl
 }
 
 func newGauntletJudgePackCmd() *cobra.Command {
-	var dir, out string
+	var dir, out, mask string
 	var ours, bar []string
 	cmd := &cobra.Command{
 		Use:   "judge-pack <id>",
@@ -467,22 +467,25 @@ func newGauntletJudgePackCmd() *cobra.Command {
 			"The draw is recorded in the backend at once (a gauntlet.judge_pack event of the feature) and is not printed: " +
 			"'cerne gauntlet record <id> --verdict <reply>' reads it, so --ours is no longer needed. " +
 			"Refuses, writing nothing, when the counts differ, a file cannot be read, --out is not empty or the spec has no question for the judge. " +
-			"Neutralizing the content of the files (ids, paths, metadata) stays with you.",
+			"--mask <file> applies a list of literal 'from==>to' lines (one per line, in order, exact case) to every file and to the question, " +
+			"then refuses, writing nothing, when a 'from' term, the project_id or a side label ('lado A', 'Side-B') is left in any of them (case-insensitive, whole words), " +
+			"naming '<source file>:<line>: <term>'; every file must then be text. Without --mask the files are copied as they are and neutralizing them stays with you.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGauntletJudgePack(cmd, dir, args[0], out, ours, bar)
+			return runGauntletJudgePack(cmd, dir, args[0], out, mask, ours, bar)
 		},
 	}
 	cmd.Flags().StringArrayVar(&ours, "ours", nil, "a file of the delivery (repeatable, pairs with --bar by position)")
 	cmd.Flags().StringArrayVar(&bar, "bar", nil, "a file of the bar's reference (repeatable)")
 	cmd.Flags().StringVar(&out, "out", "", "folder for the judge (new or empty)")
+	cmd.Flags().StringVar(&mask, "mask", "", "file of 'from==>to' lines applied to both sides and the question; refuses the pack when a revealing term is left")
 	_ = cmd.MarkFlagRequired("out")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	return cmd
 }
 
-func runGauntletJudgePack(cmd *cobra.Command, dir, id, out string, ours, bar []string) error {
+func runGauntletJudgePack(cmd *cobra.Command, dir, id, out, maskFile string, ours, bar []string) error {
 	if !gauntletIDRe.MatchString(id) {
 		return fmt.Errorf("%q: %w", id, errGauntletBadID)
 	}
@@ -494,12 +497,22 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out string, ours, bar []s
 	if err != nil {
 		return err
 	}
+	var mask *gauntlet.Mask
+	if maskFile != "" {
+		b, err := os.ReadFile(maskFile)
+		if err != nil {
+			return err
+		}
+		if mask, err = gauntlet.ParseMask(b, ctx.cfg.ProjectID); err != nil {
+			return fmt.Errorf("%s: %w", maskFile, err)
+		}
+	}
 	side, err := gauntlet.DrawSide()
 	if err != nil {
 		return err
 	}
 	_, statErr := os.Stat(out)
-	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir)); err != nil {
+	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir), mask); err != nil {
 		return err
 	}
 	if err := recordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours)); err != nil {
@@ -512,8 +525,12 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out string, ours, bar []s
 		}
 		return err
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "cerne: judge pack of %s built in %s (%s); the draw is in the backend — give the judge that folder, then run 'cerne gauntlet record %s --verdict <reply>'\n",
-		id, out, plural(len(ours), "pair"), id)
+	masked := ""
+	if mask != nil {
+		masked = ", masked with " + plural(mask.Len(), "pair")
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "cerne: judge pack of %s built in %s (%s%s); the draw is in the backend — give the judge that folder, then run 'cerne gauntlet record %s --verdict <reply>'\n",
+		id, out, plural(len(ours), "pair"), masked, id)
 	return nil
 }
 

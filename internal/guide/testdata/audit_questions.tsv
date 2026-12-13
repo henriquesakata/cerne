@@ -893,3 +893,4 @@ When would I run the tool server in read-only mode?	faq	How do I make cerne mcp 
 How do I start a project that only holds knowledge, with no features?	faq	How do I start a knowledge-only project, with only notes and
 How do I see whether my PR's CI is failing or has conflicts before the merge?	faq	How do I see whether a delivery PR's CI is failing, has conf
 What does PR state not read mean in cerne next?	faq	How do I see whether a delivery PR's CI is failing, has conf
+How do I keep the project name and side labels out of the blind judge's files?	faq	How do I keep the project name and side labels out of the blind judge's files

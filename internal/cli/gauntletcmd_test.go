@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -925,5 +926,78 @@ func TestGauntletJudgePackCleansUpOnFailure(t *testing.T) { // F-0596 crit. 4, r
 	}
 	if _, err := os.Stat(fresh); err == nil {
 		t.Error("the new folder was left")
+	}
+}
+
+func TestGauntletJudgePackMask(t *testing.T) { // F-0609 crit. 3, 6, 8
+	for _, side := range []string{"A", "B"} {
+		t.Run(side, func(t *testing.T) {
+			fixDraw(t, side)
+			projDir, origin, _, _ := judgeFixture(t, judgeSpecPT)
+			cfg, _ := os.ReadFile(filepath.Join(projDir, ".cernerc"))
+			id := regexp.MustCompile(`(?m)^project_id\s*=\s*"([^"]+)"`).FindStringSubmatch(string(cfg))[1]
+			d := t.TempDir()
+			o, b := filepath.Join(d, "entrega.md"), filepath.Join(d, "barra.md")
+			os.WriteFile(o, []byte("# Resposta — lado A\nservico Zeta em "+id+"\n"), 0o644)
+			os.WriteFile(b, []byte("# Resposta — lado B\nZETA\n"), 0o644)
+			mask := filepath.Join(d, "mask.txt")
+			os.WriteFile(mask, []byte("Zeta==>svc\nZETA==>svc\n"+id+"==>proj\n"), 0o644)
+			out := filepath.Join(t.TempDir(), "judge")
+			args := []string{"gauntlet", "judge-pack", "F-0001", "--ours", o, "--bar", b, "--out", out, "--mask", mask, "--dir", projDir}
+			// the first sed had no pair for "— lado A": refused, naming the source file and line
+			_, err := execCerne(t, args...)
+			if err == nil || !strings.Contains(err.Error(), o+":1: lado A") || !strings.Contains(err.Error(), b+":1: lado B") {
+				t.Fatalf("err = %v", err)
+			}
+			if strings.Contains(err.Error(), "A-1") || strings.Contains(err.Error(), "B-1") {
+				t.Errorf("refusal names a pack file: %v", err)
+			}
+			if _, e := os.Stat(out); e == nil {
+				t.Error("refusal created the folder")
+			}
+			fresh := filepath.Join(t.TempDir(), "fresh")
+			gitIn(t, t.TempDir(), "clone", "-q", origin, fresh)
+			if evs := judgeEvents(t, fresh); len(evs) != 0 {
+				t.Errorf("refusal recorded %+v", evs)
+			}
+			// with the pairs the pack comes out, masked, and stdout counts the pairs without the side
+			os.WriteFile(mask, []byte("Zeta==>svc\nZETA==>svc\n"+id+"==>proj\n— lado A==>\n— lado B==>\n"), 0o644)
+			stdout, _, err := execCerneSplit(t, args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(stdout, "masked with 5 pairs") || strings.Contains(stdout, " "+side+" ") {
+				t.Errorf("stdout = %q", stdout)
+			}
+			got, _ := os.ReadFile(filepath.Join(out, side+"-1.md"))
+			if string(got) != "# Resposta \nservico svc em proj\n" {
+				t.Errorf("masked ours = %q", got)
+			}
+		})
+	}
+}
+
+func TestGauntletJudgePackMaskQuestion(t *testing.T) { // F-0609 crit. 3, 6
+	fixDraw(t, "A")
+	spec := strings.Replace(judgeSpecPT, "qual dos dois", "qual dos dois do Zorb", 1)
+	projDir, _, _, _ := judgeFixture(t, spec)
+	d := t.TempDir()
+	o, b, mask := filepath.Join(d, "o.md"), filepath.Join(d, "b.md"), filepath.Join(d, "m.txt")
+	os.WriteFile(o, []byte("x\n"), 0o644)
+	os.WriteFile(b, []byte("y\n"), 0o644)
+	os.WriteFile(mask, []byte("Other==>z\n"), 0o644)
+	out := filepath.Join(t.TempDir(), "judge")
+	args := []string{"gauntlet", "judge-pack", "F-0001", "--ours", o, "--bar", b, "--out", out, "--mask", mask, "--dir", projDir}
+	os.WriteFile(mask, []byte("Zorb==>z\n"), 0o644)
+	if _, err := execCerne(t, args...); err != nil {
+		t.Fatal(err)
+	}
+	if req, _ := os.ReadFile(filepath.Join(out, "request.md")); strings.Contains(string(req), "Zorb") {
+		t.Errorf("question not masked: %s", req)
+	}
+	os.RemoveAll(out)
+	os.WriteFile(mask, []byte("Zorb==>Zorb2\nqual==>Zorb\n"), 0o644)
+	if _, err := execCerne(t, args...); err == nil || !strings.Contains(err.Error(), "request.md: Zorb") {
+		t.Errorf("err = %v", err)
 	}
 }
