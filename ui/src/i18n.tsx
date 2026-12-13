@@ -502,6 +502,16 @@ const ptBR = {
     byActor: 'Por ator',
     top: 'Dúvidas mais pesquisadas',
     topNoResult: 'Perguntas sem resposta',
+    // F-0602: a busca que achou algo e o agente não abriu nenhum resultado.
+    topUnread: 'Achou, mas não serviu',
+    unreadTotal: (n: number, out: number) =>
+      `${n === 1 ? '1 busca achou' : `${n} buscas acharam`} algo e o agente não abriu nenhum resultado em 10 minutos.` +
+      (out > 0 ? ` ${out === 1 ? '1 busca sem sessão ficou' : `${out} buscas sem sessão ficaram`} fora da conta.` : ''),
+    colReturned: 'Devolveu',
+    unread: 'Buscas que acharam algo duas vezes ou mais sem o agente abrir nenhum resultado. Revise o gist da primeira nota devolvida, a linha que o agente lê na busca:',
+    unreadCount: (n: number) => `${n} vezes sem leitura`,
+    unreadFirst: (q: string) => `"${q}" devolveu em primeiro`,
+    copyGist: (id: string) => `Copiar o comando do gist de ${id}`,
     delivered: 'Notas mais entregues a agentes',
     none: 'Nada no período.',
     // F-0591: o bloco "Onde os agentes erram", do log de chamadas ao cerne.
@@ -2582,6 +2592,15 @@ const en: Messages = {
     byActor: 'By actor',
     top: 'Most searched questions',
     topNoResult: 'Questions with no answer',
+    topUnread: 'Found, but did not help',
+    unreadTotal: (n: number, out: number) =>
+      `${n === 1 ? '1 search' : `${n} searches`} found something and the agent opened no result within 10 minutes.` +
+      (out > 0 ? ` ${out === 1 ? '1 search with no session was' : `${out} searches with no session were`} left out of the count.` : ''),
+    colReturned: 'Returned',
+    unread: 'Searches that found something twice or more with the agent opening no result. Review the gist of the first note returned, the line the agent reads in the search:',
+    unreadCount: (n: number) => `${n} times with no read`,
+    unreadFirst: (q: string) => `"${q}" returned first`,
+    copyGist: (id: string) => `Copy the gist command for ${id}`,
     delivered: 'Notes most delivered to agents',
     none: 'Nothing in the period.',
     calls: {

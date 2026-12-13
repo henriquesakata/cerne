@@ -163,3 +163,25 @@ func TestSearchCountsWorkHits(t *testing.T) {
 		t.Fatalf("lines = %+v, want one result, W-0001", got)
 	}
 }
+
+// F-0602 crit. 1: a search from the terminal and from the MCP tool keeps the
+// session of who searched; with no session in the environment it stays empty.
+func TestSearchRecordsSession(t *testing.T) {
+	projDir, repoDir := queryProject(t)
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	t.Setenv("CERNE_SESSION", "sess-1")
+	if out, err := execCerne(t, "search", "parcelas", "--dir", projDir); err != nil {
+		t.Fatalf("search: %v\n%s", err, out)
+	}
+	if _, err := jsonExec(projDir, false)([]string{"search", "parcelas", "--json"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_SESSION", "")
+	if out, err := execCerne(t, "search", "parcelas", "--dir", projDir); err != nil {
+		t.Fatalf("search: %v\n%s", err, out)
+	}
+	got := queryLog(t, repoDir)
+	if len(got) != 3 || got[0].Session != "sess-1" || got[1].Session != "sess-1" || got[1].Channel != "mcp" || got[2].Session != "" {
+		t.Fatalf("lines = %+v", got)
+	}
+}

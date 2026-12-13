@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { fetchRecentQueries, fetchUsage, type CallError, type QueryCount, type UsageKind, type UsageReport } from './api'
+import { fetchRecentQueries, fetchUsage, type CallError, type QueryCount, type UnreadCount, type UsageKind, type UsageReport } from './api'
+import { entityHref } from './entityRoute'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
@@ -19,6 +20,17 @@ const shellQuote = (q: string) => `"${q.replace(/[\\"$`]/g, '\\$&')}"`
 
 // noteCommand is the command that records a gap as a note.
 const noteCommand = (q: string) => `cerne note new ${shellQuote(q)}`
+
+// gistCommand is the command that rewrites a note's gist, the text left for
+// the owner to write (F-0602 crit. 7).
+const gistCommand = (id: string) => `cerne note gist ${id} "<…>"`
+
+// IdRef is an id as a link to its entity's page, or plain text when its kind
+// has none.
+function IdRef({ id }: { id: string }) {
+  const href = entityHref(id)
+  return href ? <a href={href}>{id}</a> : <span>{id}</span>
+}
 
 // REVIEW is how many times an agent error repeats before its guidance is
 // marked for review (F-0591 crit. 8).
@@ -54,7 +66,10 @@ export default function Usage() {
           <KnowledgeBlock rep={load.data} />
           <QueriesBlock rep={load.data} />
           <QueryTable title={t.usage.top} rows={load.data.queries.top} />
-          <QueryTable title={t.usage.topNoResult} rows={load.data.queries.top_no_result} />
+          <div className="usage-pair">
+            <QueryTable title={t.usage.topNoResult} rows={load.data.queries.top_no_result} />
+            <UnreadTable rep={load.data} />
+          </div>
           <DeliveredBlock rep={load.data} />
         </>
       )}
@@ -125,6 +140,7 @@ function Signals({ rep }: { rep: UsageReport }) {
   const instant = useInstant()
   const q = rep.queries
   const gaps = q.top_no_result.filter((c) => c.count >= 2)
+  const unread = q.top_unread.filter((c) => c.count >= 2 && c.top.length > 0)
   const silent = rep.knowledge.total > 0 && (q.agent_last === null || Date.now() - Date.parse(q.agent_last) > WEEK)
   const undelivered = rep.notes.undelivered
   return (
@@ -133,7 +149,7 @@ function Signals({ rep }: { rep: UsageReport }) {
       <p className="muted">
         {q.log_since === null ? t.usage.noLog : t.usage.countedSince(instant(q.log_since, 'datetime'))}
       </p>
-      {!silent && undelivered === 0 && gaps.length === 0 && <p>{t.usage.nothingToDo}</p>}
+      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && <p>{t.usage.nothingToDo}</p>}
       {silent && (
         <div>
           <p>{t.usage.silent}</p>
@@ -162,6 +178,22 @@ function Signals({ rep }: { rep: UsageReport }) {
                 <FixBlock command={noteCommand(g.query)} label={t.usage.copyGap(g.query)} />
               </li>
             ))}
+          </ul>
+        </div>
+      )}
+      {unread.length > 0 && (
+        <div>
+          <p>{t.usage.unread}</p>
+          <ul className="usage-gaps">
+            {unread.map((u) => {
+              const first = u.top[0]
+              return (
+                <li key={u.query}>
+                  <span className="muted">{t.usage.unreadCount(u.count)}</span> {t.usage.unreadFirst(u.query)}: <IdRef id={first} />
+                  {first.startsWith('N-') && <FixBlock command={gistCommand(first)} label={t.usage.copyGist(first)} />}
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}
@@ -316,6 +348,53 @@ function QueryTable({ title, rows }: { title: string; rows: QueryCount[] }) {
               <tr key={r.query}>
                 <td>
                   <a href={`#/search/${encodeURIComponent(r.query)}`}>{r.query}</a>
+                </td>
+                <td>{r.count}</td>
+                <td>{instant(r.last, 'datetime')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
+
+// UnreadTable (F-0602 crit. 6): as buscas que acharam algo e não levaram a
+// nenhuma leitura, com os ids que devolveram como link para a entidade.
+function UnreadTable({ rep }: { rep: UsageReport }) {
+  const { t } = useT()
+  const instant = useInstant()
+  const q = rep.queries
+  const rows: UnreadCount[] = q.top_unread
+  return (
+    <section className="usage-block">
+      <h2>{t.usage.topUnread}</h2>
+      {q.unread + q.unread_outside > 0 && <p className="muted">{t.usage.unreadTotal(q.unread, q.unread_outside)}</p>}
+      {rows.length === 0 ? (
+        <p className="muted">{t.usage.none}</p>
+      ) : (
+        <table className="manage-table">
+          <thead>
+            <tr>
+              <th>{t.usage.colQuery}</th>
+              <th>{t.usage.colReturned}</th>
+              <th>{t.usage.colCount}</th>
+              <th>{t.usage.colLast}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.query}>
+                <td>
+                  <a href={`#/search/${encodeURIComponent(r.query)}`}>{r.query}</a>
+                </td>
+                <td>
+                  <span className="usage-ids">
+                    {r.top.map((id) => (
+                      <IdRef key={id} id={id} />
+                    ))}
+                  </span>
                 </td>
                 <td>{r.count}</td>
                 <td>{instant(r.last, 'datetime')}</td>

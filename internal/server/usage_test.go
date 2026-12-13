@@ -100,6 +100,34 @@ func TestUsageEndpoint(t *testing.T) {
 	}
 }
 
+// F-0602 crit. 4, 5: GET /api/usage carries the searches with no read, the
+// ones left out for having no session, and the list with the ids returned.
+func TestUsageEndpointUnread(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	cache, old := filepath.Dir(repoDir), time.Now().Add(-time.Hour)
+	app.RecordSessionQuery(cache, old, "sess-1", "search", "mcp", "agent", "deploy", 1, []string{"N-0001"})
+	app.RecordQuery(cache, old, "search", "ui", "human", "deploy", 1, []string{"N-0001"})
+	var got struct {
+		Queries struct {
+			Unread        *int `json:"unread"`
+			UnreadOutside *int `json:"unread_outside"`
+			TopUnread     []struct {
+				Query string   `json:"query"`
+				Count int      `json:"count"`
+				Top   []string `json:"top"`
+			} `json:"top_unread"`
+		} `json:"queries"`
+	}
+	if rec := doJSON(t, New(repoDir, projDir, "proj-usage"), http.MethodGet, "/api/usage", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	q := got.Queries
+	if q.Unread == nil || *q.Unread != 1 || q.UnreadOutside == nil || *q.UnreadOutside != 1 || len(q.TopUnread) != 1 ||
+		q.TopUnread[0].Query != "deploy" || q.TopUnread[0].Count != 1 || strings.Join(q.TopUnread[0].Top, ",") != "N-0001" {
+		t.Fatalf("queries = %+v", q)
+	}
+}
+
 // F-0590 crit. 13: GET /api/usage/recent is the newest twenty, newest first.
 func TestUsageRecentEndpoint(t *testing.T) {
 	repoDir, projDir := newBackend(t)

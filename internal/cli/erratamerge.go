@@ -94,6 +94,7 @@ func runShowRunbookView(cmd *cobra.Command, dir, id string, consolidated bool, r
 	if _, err := store.LoadRunbook(ctx.repoDir, id); err != nil {
 		return err
 	}
+	recordRead(cmd, ctx.repoDir, id)
 	w := cmd.OutOrStdout()
 	if rev != 0 {
 		body, err := store.LoadRevision(ctx.repoDir, id, rev)

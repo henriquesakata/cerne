@@ -157,8 +157,8 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 		calls := 1
 		if c.tool == "note_supersede" {
 			calls = 2
-			if len(fe.calls) == 2 && (!reflect.DeepEqual(fe.calls[0], []string{"show", c.args["id"].(string), "--json"}) || fe.stdins[0] != "") {
-				t.Errorf("%s %v: first call %q stdin %q, want show --json and no stdin", c.tool, c.args, fe.calls[0], fe.stdins[0])
+			if len(fe.calls) == 2 && (!reflect.DeepEqual(fe.calls[0], []string{"show", c.args["id"].(string), "--json", "--no-read-log"}) || fe.stdins[0] != "") {
+				t.Errorf("%s %v: first call %q stdin %q, want show --json --no-read-log and no stdin", c.tool, c.args, fe.calls[0], fe.stdins[0])
 			}
 		}
 		last := len(fe.calls) - 1

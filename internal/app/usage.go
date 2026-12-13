@@ -100,11 +100,13 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 			k.Kept++
 		}
 	}
+	q := QueryUsage(cacheDir, since)
+	q.Unread, q.UnreadOutside, q.TopUnread = unreadSearches(cacheDir, since, now)
 	return UsageReport{
 		Days:      days,
 		Since:     since,
 		Knowledge: k,
-		Queries:   QueryUsage(cacheDir, since),
+		Queries:   q,
 		Notes:     NoteUsage{TopDelivered: deliveredSince(cacheDir, since, notes), Undelivered: len(UndeliveredNoteIDs(cacheDir, notes))},
 		Calls:     CallUsage(cacheDir, since),
 	}, nil
