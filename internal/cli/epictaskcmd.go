@@ -28,6 +28,7 @@ func newEpicCmd() *cobra.Command {
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.PersistentFlags().MarkHidden("dir")
 	cmd.AddCommand(verbs.MarkChat(newEpicNewCmd(&dir)))
+	cmd.AddCommand(verbs.MarkChat(newEpicCoverageCmd(&dir)))
 	return cmd
 }
 
