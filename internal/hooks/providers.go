@@ -502,16 +502,42 @@ func copilotMCPServerWith(names []string) map[string]any {
 
 // copilotMCP merges the cerne server into the root .mcp.json; it returns the
 // result and the JSON block for the repository settings (the cloud agent's only
-// MCP source). The entry an install before F-0530 wrote, the reading tools
-// only, is replaced: it is cerne's own, not a server the user declared.
+// MCP source). An entry an older release wrote is replaced: it is cerne's own,
+// not a server the user declared (copilotOwnEntry).
 func copilotMCP(projDir string) (Result, string) {
 	server := copilotMCPServer()
 	blockRaw, _ := marshalIndentNoHTML(map[string]any{"mcpServers": map[string]any{"cerne": server}}, "", "  ")
-	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, copilotMCPServerWith(mcp.ToolNames), "add the cerne server by hand (block below)")
+	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, copilotOwnEntry, "add the cerne server by hand (block below)")
 	if r.Status == StatusCreated || r.Status == StatusUpdated {
 		r.Note = "cerne server (reads, and writes notes, references and runbooks), also read by Claude Code from this file"
 	}
 	return r, string(blockRaw)
+}
+
+// copilotOwnEntry reports whether cur is an entry some cerne release wrote:
+// the stdio server `cerne mcp` naming only tools cerne serves. Each release
+// added tools, so an older entry names fewer of them (B-0118: 0.17.6 had no
+// gaps). `--read-only` or a tool cerne never served is the user's choice
+// (F-0530 crit. 8), and the entry stays.
+func copilotOwnEntry(cur any) bool {
+	m, ok := cur.(map[string]any)
+	if !ok || len(m) != 4 || m["type"] != "stdio" || m["command"] != "cerne" || !reflect.DeepEqual(m["args"], []any{"mcp"}) {
+		return false
+	}
+	tools, ok := m["tools"].([]any)
+	if !ok || len(tools) == 0 {
+		return false
+	}
+	known := map[string]bool{}
+	for _, n := range append(append([]string(nil), mcp.ToolNames...), mcp.WriteToolNames...) {
+		known[n] = true
+	}
+	for _, t := range tools {
+		if s, ok := t.(string); !ok || !known[s] {
+			return false
+		}
+	}
+	return true
 }
 
 // decodeObject reads a JSON object keeping each number as written
@@ -529,10 +555,10 @@ func decodeObject(raw []byte) (map[string]any, bool) {
 
 // mergeMCPServer merges server as mcpServers.cerne into the JSON file at path,
 // keeping every other server and key (Copilot F-0444, Cursor F-0512). A cerne
-// entry equal to replaces (an older form cerne wrote; nil for none) is
+// entry replaces accepts (an older form cerne wrote; nil for none) is
 // updated; any other different cerne entry or an unreadable file stays
 // untouched, reported skipped with manual, the step to do by hand.
-func mergeMCPServer(asset, path string, server, replaces map[string]any, manual string) Result {
+func mergeMCPServer(asset, path string, server map[string]any, replaces func(any) bool, manual string) Result {
 	skip := func(note string) Result { return Result{Asset: asset, Status: StatusSkipped, Note: note} }
 	root := map[string]any{}
 	raw, err := os.ReadFile(path)
@@ -563,7 +589,7 @@ func mergeMCPServer(asset, path string, server, replaces map[string]any, manual 
 		if same(server) {
 			return Result{Asset: asset, Status: StatusUnchanged}
 		}
-		if replaces == nil || !same(replaces) {
+		if replaces == nil || !replaces(cur) {
 			return skip(`a different "cerne" server is already declared — left as is; ` + manual)
 		}
 	}
