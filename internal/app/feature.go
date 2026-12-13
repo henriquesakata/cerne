@@ -723,7 +723,7 @@ func SaveFeatureDocBy(repoDir, projDir, id, doc, content, base string, by DocAut
 // ErrSendBackReason refuses a save of a Ready card's spec or plan that carries
 // no reason: the save sends the card back to development (F-0612), so the
 // writer confirms it and says what did not meet the demand.
-var ErrSendBackReason = errors.New("saving the spec or plan of a Ready card sends it back to development: confirm and give a reason")
+var ErrSendBackReason = errors.New("the spec or plan of a Ready card changes only by sending it back to development with a reason: 'cerne feature amend <id> --doc <doc> --file <doc.md> --reason \"<why>\"' (the UI asks for the reason on save)")
 
 // SaveFeatureDocWithReason is SaveFeatureDocBy for a writer that may be
 // sending a Ready card back (F-0612): on an implemented card's spec or plan,
@@ -747,6 +747,7 @@ func saveFeatureDoc(repoDir, projDir, id, doc, content, base, reason string, by 
 	}
 	var sentBack bool
 	err := mutateAndSnapshot(repoDir, projDir, base != "", func() (string, error) {
+		sentBack = false // the closure reruns after a rebase retry
 		f, err := CheckDocWritable(repoDir, id, doc)
 		// A Ready card's spec or plan is writable: the save sends it back (F-0612).
 		if errors.Is(err, ErrFeatureFrozen) && f.State == domain.StateImplemented && doc != "result" {
@@ -1033,6 +1034,7 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 	by := docAuthor(projDir)
 	var sentBack bool
 	err = mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+		sentBack = false // the closure reruns after a rebase retry
 		var err error
 		if f, err = store.LoadFeature(repoDir, id); err != nil {
 			return "", err
