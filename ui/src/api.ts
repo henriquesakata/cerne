@@ -1107,12 +1107,17 @@ export type SearchHit = {
   superseded_by?: string
 }
 
-export async function search(q: string, limit = 20): Promise<SearchHit[]> {
+// SearchSwap espelha app.Swap (F-0603): a palavra que uma nota do glossário
+// proíbe, trocada pelo termo da nota, e a nota.
+export type SearchSwap = { from: string; to: string; note: string }
+export type SearchResponse = { results: SearchHit[]; swaps?: SearchSwap[] }
+
+export async function search(q: string, limit = 20): Promise<SearchResponse> {
   const r = await fetch(
     `${base()}/search?q=${encodeURIComponent(q)}&limit=${limit}`,
   )
   if (!r.ok) throw new Error(await errorMessage(r))
-  return ((await r.json()) as { results: SearchHit[] }).results
+  return (await r.json()) as SearchResponse
 }
 
 export type LintFinding = {

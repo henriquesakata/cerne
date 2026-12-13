@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { search, type SearchHit } from './api'
+import { search, type SearchHit, type SearchSwap } from './api'
 import { entityHref } from './entityRoute'
 import { useT } from './i18n'
 
@@ -9,6 +9,7 @@ import { useT } from './i18n'
 export default function Search({ initialQuery }: { initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery ?? '')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
+  const [swaps, setSwaps] = useState<SearchSwap[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const { t } = useT()
@@ -20,7 +21,8 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
     setError(null)
     search(q)
       .then((r) => {
-        setHits(r)
+        setHits(r.results)
+        setSwaps(r.swaps ?? [])
         setBusy(false)
       })
       .catch((err: unknown) => {
@@ -58,6 +60,12 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
         </button>
       </form>
       {error && <p className="status error">{t.search.error(error)}</p>}
+      {hits &&
+        swaps.map((s) => (
+          <p key={s.note} className="muted">
+            {t.search.swap(s.from, s.to)} <a href={entityHref(s.note) ?? undefined}>{s.note}</a>
+          </p>
+        ))}
       {hits && hits.length === 0 && <p className="muted">{t.search.nothing}</p>}
       {hits && hits.length > 0 && (
         <ul className="entity-list">
