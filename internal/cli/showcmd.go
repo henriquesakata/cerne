@@ -186,6 +186,7 @@ func runShowDocRevision(cmd *cobra.Command, dir, id, doc string, rev int) error 
 	if _, err := store.LoadFeature(ctx.repoDir, id); err != nil {
 		return fmt.Errorf("feature %s: %w", id, err)
 	}
+	recordRead(cmd, ctx.repoDir, id)
 	k, err := store.CountDocRevisions(ctx.repoDir, id, doc)
 	if err != nil {
 		return err
@@ -216,6 +217,7 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 	if err != nil {
 		return err
 	}
+	recordRead(cmd, ctx.repoDir, id)
 	if res.kind == "feature" {
 		// F-0338: the amends of the spec and plan, after the documents and before
 		// the errata — the lines, never the replaced bodies (read with --rev).

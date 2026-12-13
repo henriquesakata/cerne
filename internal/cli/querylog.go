@@ -31,6 +31,17 @@ func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top [
 	app.RecordSessionQuery(filepath.Dir(repoDir), time.Now(), app.ClaudeSession(), command, channel, actor, text, n, top)
 }
 
+// recordRead appends an entity show or context opened to the project's read
+// log (F-0602), by the same caller as the query log, so a read-only MCP server
+// records nothing; a failure is swallowed inside app.RecordRead.
+func recordRead(cmd *cobra.Command, repoDir, id string) {
+	channel, actor, ok := caller(cmd)
+	if !ok {
+		return
+	}
+	app.RecordRead(filepath.Dir(repoDir), time.Now(), id, channel, actor, app.ClaudeSession())
+}
+
 // caller is who ran cmd, as the query and call logs name it: the channel (cli,
 // or mcp under jsonExec) and the actor by the resolution the gates use:
 // CERNE_ACTOR, or an agent shell's own marker (CLAUDECODE, CURSOR_AGENT,
