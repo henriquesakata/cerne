@@ -13,6 +13,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/verbs"
@@ -296,9 +297,10 @@ func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool) {
 		fmt.Fprintf(w, "  - record its token cost: cerne cost %s --stamp, before the human accept (F-0309)\n", id)
 	}
 	// B-0070: the link 'cerne next' asks for comes before the accept, or the
-	// card closes with no PR on it.
+	// card closes with no PR on it. An epic has none to link (F-0598).
 	if err == nil {
-		if owed := app.DeliveryOwed(f, false); owed != "" {
+		all, _ := store.LoadAllFeatures(repoDir)
+		if owed := app.DeliveryOwed(f, lint.IsEpic(id, all)); owed != "" {
 			fmt.Fprintf(w, "  - record the delivery PR: %s\n", owed)
 		}
 	}
