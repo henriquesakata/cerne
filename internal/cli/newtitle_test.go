@@ -22,7 +22,7 @@ var newTitleCmds = []struct {
 	{"runbook", []string{"runbook", "new"}},
 	{"reference", []string{"reference", "new", "--force", "--url", "https://example.com/ref"}},
 	{"feature", []string{"feature", "new"}},
-	{"bug", []string{"bug", "new", "--on-behalf", "the human said so"}},
+	{"bug", []string{"bug", "new", "--on-behalf", "the human said so", "--level", "light"}},
 }
 
 func shownTitle(t *testing.T, projDir, created string) string {
