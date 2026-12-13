@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -617,5 +619,100 @@ func TestNextHonorsStaleDecisionDays(t *testing.T) {
 	}
 	if flagged() {
 		t.Fatal("[lint] stale_decision_days = 400 did not win over the top-level 30")
+	}
+}
+
+// TestNextCriticConvergence pins F-0595: an in-development
+// feature whose last judge round beat the bar and whose last three critic
+// passes found at most one major each carries the warning, in text and in
+// --json; two majors in the window, fewer than three passes, a lost round or
+// no round carry none.
+func TestNextCriticConvergence(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	now := time.Now().UTC()
+	const win = "## Gauntlet\n\nRodada 1 — vitória: \"ok\"\n"
+	cases := []struct {
+		id, result string
+		majors     []int
+		warns      bool
+	}{
+		{"F-0001", win, []int{3, 1, 0, 1}, true},                                         // crit. 1, 4
+		{"F-0002", win, []int{1, 2, 0}, false},                                           // crit. 2
+		{"F-0003", win, []int{0, 0}, false},                                              // crit. 2
+		{"F-0004", "## Gauntlet\n\nRodada 1 — derrota: \"no\"\n", []int{0, 0, 0}, false}, // crit. 3
+		{"F-0005", "", []int{0, 0, 0}, false},                                            // crit. 3
+		{"F-0006", win, []int{0, 0, 0}, false},                                           // crit. 1: a corrupt pass event gives no warning, never a failed next
+	}
+	for _, c := range cases {
+		f := store.Feature{ID: c.id, Title: "Feature " + c.id, State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		if c.result != "" {
+			writeDocRaw(t, repoDir, c.id, "result.md", c.result)
+		}
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "seed features"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		for i, m := range c.majors {
+			p := gauntlet.CriticPass{N: i + 1, Majors: m, Fixed: make([]string, m)}
+			for j := range p.Fixed {
+				p.Fixed[j] = "x"
+			}
+			if _, err := app.RecordCriticPass(repoDir, projDir, c.id, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	corrupt := domain.NewEvent("F-0006", "gauntlet.critic_pass", map[string]string{"pass": "4", "majors": "0", "fixed": "not json", "refuted": "[]", "limits": "[]"}, "agent")
+	if err := store.AppendEvent(repoDir, corrupt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "seed corrupt pass"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("next: %v\n%s", err, out)
+	}
+	// F-0595 crit. 1: the exact line, and only on the converging feature.
+	const line = "critic converging: passes 2, 3, 4 found 1, 0, 1 majors after the judge's win — ask the owner for a cap on critic passes; what is left becomes a documented limit"
+	if n := strings.Count(out, "critic converging:"); n != 1 || !strings.Contains(out, "    "+line) {
+		t.Errorf("want exactly the F-0001 line %q (found %d):\n%s", line, n, out)
+	}
+
+	out, err = execCerne(t, "next", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var q struct {
+		Groups []struct {
+			Features []struct {
+				ID                string                `json:"id"`
+				CriticConvergence []gauntlet.PassMajors `json:"critic_convergence"`
+			} `json:"features"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal([]byte(out), &q); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]gauntlet.PassMajors{}
+	for _, g := range q.Groups {
+		for _, f := range g.Features {
+			got[f.ID] = f.CriticConvergence
+		}
+	}
+	// F-0595 crit. 4: --json carries the three passes with their majors.
+	want := []gauntlet.PassMajors{{N: 2, Majors: 1}, {N: 3, Majors: 0}, {N: 4, Majors: 1}}
+	if len(got["F-0001"]) != 3 || got["F-0001"][0] != want[0] || got["F-0001"][1] != want[1] || got["F-0001"][2] != want[2] {
+		t.Errorf("F-0001 critic_convergence = %v, want %v", got["F-0001"], want)
+	}
+	for _, id := range []string{"F-0002", "F-0003", "F-0004", "F-0005", "F-0006"} {
+		if len(got[id]) != 0 {
+			t.Errorf("%s carries a convergence: %v", id, got[id])
+		}
 	}
 }

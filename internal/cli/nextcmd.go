@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +17,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -115,6 +119,9 @@ type nextFeature struct {
 	Commands []string `json:"commands,omitempty"`
 	// PRs (F-0599): the state of each open delivery PR, as the forge reports it.
 	PRs []app.PRStatus `json:"prs,omitempty"`
+	// CriticConvergence (F-0595): the last three critic passes when they found
+	// at most one major each after the judge's win.
+	CriticConvergence []gauntlet.PassMajors `json:"critic_convergence,omitempty"`
 }
 
 type nextGroupJSON struct {
@@ -212,7 +219,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				continue
 			}
 			if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale == g.stale {
-				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale})
+				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale, CriticConvergence: criticConvergence(ctx.repoDir, f)})
 			}
 		}
 		if len(fs) > 0 {
@@ -353,6 +360,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		fmt.Fprintf(out, "%s (%d) — %s\n", g.header, len(g.Features), g.Action)
 		for _, f := range g.Features {
 			fmt.Fprintln(out, statusLine(f.Feature, width))
+			if len(f.CriticConvergence) > 0 {
+				fmt.Fprintln(out, "    "+criticConvergenceLine(f.CriticConvergence))
+			}
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
 			}
@@ -588,4 +598,33 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintln(out, "waiting on a human: no command for the agent")
 	}
 	return nil
+}
+
+// criticConvergence is the window Converging reads for an in-development
+// feature (F-0595): its recorded critic passes against the judge's last round.
+// Unreadable passes or result mean no warning, never a failed next.
+func criticConvergence(repoDir string, f store.Feature) []gauntlet.PassMajors {
+	if f.State != domain.StateInDevelopment {
+		return nil
+	}
+	result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "result.md"))
+	verdict, _ := lint.GauntletVerdict(result)
+	passes, err := app.CriticPasses(repoDir, f.ID)
+	if err != nil {
+		return nil
+	}
+	var pm []gauntlet.PassMajors
+	for _, p := range passes {
+		pm = append(pm, gauntlet.PassMajors{N: p.N, Majors: p.Majors})
+	}
+	window, _ := gauntlet.Converging(pm, verdict)
+	return window
+}
+
+func criticConvergenceLine(w []gauntlet.PassMajors) string {
+	var ns, ms []string
+	for _, p := range w {
+		ns, ms = append(ns, strconv.Itoa(p.N)), append(ms, strconv.Itoa(p.Majors))
+	}
+	return fmt.Sprintf("critic converging: passes %s found %s majors after the judge's win — ask the owner for a cap on critic passes; what is left becomes a documented limit", strings.Join(ns, ", "), strings.Join(ms, ", "))
 }
