@@ -179,7 +179,8 @@ func TestQueryUsageFoldsAccents(t *testing.T) {
 	if len(got.TopNoResult) != 1 || got.TopNoResult[0].Query != "câmbio ptax" {
 		t.Fatalf("top_no_result = %+v", got.TopNoResult)
 	}
-	if g := Gaps(dir, qlT0.Add(time.Hour), 7); len(g.Gaps) != 1 || g.Gaps[0].Count != 3 {
-		t.Fatalf("gaps = %+v, want one gap of 3", g.Gaps)
+	if g := Gaps(dir, qlT0.Add(time.Hour), 7); len(g.Gaps) != 1 || g.Gaps[0].Count != 3 || g.Gaps[0].Query != "câmbio ptax" ||
+		!g.Gaps[0].First.Equal(qlT0) || !g.Gaps[0].Last.Equal(qlT0.Add(2*time.Minute)) {
+		t.Fatalf("gaps = %+v, want one gap of 3 shown as the most typed variant", g.Gaps)
 	}
 }
