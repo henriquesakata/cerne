@@ -280,7 +280,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result (%s), then run 'cerne feature complete %s'\n", epic, app.EditDoc(ef, "result.md"), epic)
 	}
 	if action == domain.ActionComplete {
-		printCompleteNextStep(cmd.OutOrStdout(), ctx.repoDir, id, noStamp)
+		printCompleteNextStep(cmd.OutOrStdout(), ctx.repoDir, id, noStamp, ctx.cfg.Gates)
 	}
 	return nil
 }
@@ -289,7 +289,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 // outside cerne (F-0402 crit. 5): the cost stamp when --no-stamp skipped it,
 // the human accept, and the delivery line when the feature carries a link
 // (--mr, the forge's PR or one recorded before).
-func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool) {
+func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool, gates project.GatesConfig) {
 	fmt.Fprintln(w, "Next step:")
 	f, err := store.LoadFeature(repoDir, id)
 	// A card the automatic accept carried to done refuses the stamp (B-0090).
@@ -298,16 +298,23 @@ func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool) {
 	}
 	// B-0070: the link 'cerne next' asks for comes before the accept, or the
 	// card closes with no PR on it. An epic has none to link (F-0598).
+	epic := false
 	if err == nil {
 		all, _ := store.LoadAllFeatures(repoDir)
-		if owed := app.DeliveryOwed(f, lint.IsEpic(id, all)); owed != "" {
-			fmt.Fprintf(w, "  - record the delivery PR: %s\n", owed)
+		epic = lint.IsEpic(id, all)
+		if owed := app.DeliveryOwed(f, epic); owed != "" {
+			fmt.Fprintf(w, "  - record the delivery PR: %s (next time, 'cerne feature complete %s --mr <url>' records it in the same command)\n", owed, id)
 		}
 	}
 	task := err == nil && strings.HasPrefix(id, "T-") && f.Parent != ""
 	// A card the gate carried to done (auto, or risk: F-0516) owes no accept.
 	done := err == nil && f.State == domain.StateDone
+	// Under the merge gate (or the delivery the risk gate holds) the human's
+	// act is the merge, and the wait records it (F-0607).
+	merge := gates.AcceptsOnMerge() && !epic && !task && !done
 	switch {
+	case merge:
+		fmt.Fprintln(w, "  - human merge: a person merges the PR into the default branch; that merge is the acceptance, and an agent never merges it")
 	case done && f.AcceptedVia == project.GateRisk:
 		fmt.Fprintln(w, "  - accepted as low risk: a person merges the PR when they choose; an agent never merges it")
 	case done:
@@ -325,7 +332,9 @@ func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool) {
 			fmt.Fprintf(w, "  - %s\n", line)
 		}
 	}
-	if !task && !done { // last: it is what the agent does right before it stops (F-0460)
+	if merge {
+		fmt.Fprintf(w, "  - to record the acceptance on the merge: %s, leave '%s' running in the background before you stop (each round asks the forge and records the merge); otherwise stop, and after the merge run 'cerne feature accept %s --merged'\n", waitWhen, app.WaitDoneCommand(id), id)
+	} else if !task && !done { // last: it is what the agent does right before it stops (F-0460)
 		fmt.Fprintln(w, waitStep(id, domain.StateDone))
 	}
 }

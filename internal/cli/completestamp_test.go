@@ -194,7 +194,7 @@ func nextStepBlock(t *testing.T, out string) []string {
 	return nil
 }
 
-// F-0402 crit. 5: one closing block, the accept first, the delivery line only
+// F-0402 crit. 5, F-0607 crit. 6: one closing block, the accept first, the delivery line only
 // with a link (from --mr, the forge or the stored one), never duplicated.
 func TestCompleteEndsWithOneNextStepBlock(t *testing.T) {
 	t.Run("no link", func(t *testing.T) {
@@ -208,7 +208,7 @@ func TestCompleteEndsWithOneNextStepBlock(t *testing.T) {
 		// B-0070: with no link the block asks for it before the accept, the
 		// same command 'cerne next' gives.
 		block := nextStepBlock(t, out)
-		if len(block) != 3 || block[0] != "  - record the delivery PR: cerne feature deliver F-0001 --mr <url>" || block[1] != "  - human accept: cerne feature accept F-0001 (or drag the card to Done)" || !strings.Contains(block[2], "cerne feature wait F-0001 --for done") {
+		if len(block) != 3 || block[0] != "  - record the delivery PR: cerne feature deliver F-0001 --mr <url> (next time, 'cerne feature complete F-0001 --mr <url>' records it in the same command)" || block[1] != "  - human accept: cerne feature accept F-0001 (or drag the card to Done)" || !strings.Contains(block[2], "cerne feature wait F-0001 --for done") {
 			t.Errorf("block = %q", block)
 		}
 		if strings.Count(out, "Next step") != 1 || strings.Contains(out, "delivery:") {
@@ -372,4 +372,71 @@ func TestCompleteNoStampOnDoneAdvisesNoStampCommand(t *testing.T) {
 	if strings.Contains(out, "cerne cost F-0001 --stamp") {
 		t.Errorf("advises the refused stamp:\n%s", out)
 	}
+}
+
+// Under the merge gate (and the delivery the risk gate holds) the human's act
+// is the merge, and the wait records it: the block says so, ends with the wait
+// that records the acceptance, and the owed PR line teaches --mr. An epic and
+// a task keep today's lines.
+// F-0607 crit. 1, 2, 3, 6
+func TestCompleteNextStepUnderMergeGate(t *testing.T) {
+	const (
+		humanMerge = "  - human merge: a person merges the PR into the default branch; that merge is the acceptance, and an agent never merges it"
+		lastLine   = "  - to record the acceptance on the merge: if your harness wakes you when a background command ends, leave 'cerne feature wait F-0001 --for done' running in the background before you stop (each round asks the forge and records the merge); otherwise stop, and after the merge run 'cerne feature accept F-0001 --merged'"
+		owed       = "  - record the delivery PR: cerne feature deliver F-0001 --mr <url> (next time, 'cerne feature complete F-0001 --mr <url>' records it in the same command)"
+	)
+	for _, gate := range []string{project.GateMerge, project.GateRisk} {
+		t.Run(gate+" no link", func(t *testing.T) {
+			projDir, _, repoDir := setupProject(t)
+			setAcceptGate(t, projDir, gate)
+			seedResultFeatures(t, repoDir, domain.StateInDevelopment)
+			costSessions(t, repoDir)
+			out, _, err := execCerneSplit(t, "feature", "complete", "F-0001", "--dir", projDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			block := nextStepBlock(t, out)
+			if len(block) != 3 || block[0] != owed || block[1] != humanMerge || block[2] != lastLine {
+				t.Errorf("block = %q", block)
+			}
+			if strings.Contains(out, "human accept: cerne feature accept") {
+				t.Errorf("the typed accept must not show:\n%s", out)
+			}
+		})
+	}
+	t.Run("with a link", func(t *testing.T) {
+		projDir, _, repoDir := setupProject(t)
+		setAcceptGate(t, projDir, project.GateMerge)
+		seedResultFeatures(t, repoDir, domain.StateInDevelopment)
+		costSessions(t, repoDir)
+		out, _, err := execCerneSplit(t, "feature", "complete", "F-0001", "--mr", "https://github.com/o/r/pull/7", "--dir", projDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block := nextStepBlock(t, out)
+		if len(block) != 3 || block[0] != humanMerge || block[2] != lastLine || strings.Contains(out, "record the delivery PR") {
+			t.Errorf("block = %q", block)
+		}
+	})
+	t.Run("epic", func(t *testing.T) {
+		projDir, _, repoDir := setupProject(t)
+		setAcceptGate(t, projDir, project.GateMerge)
+		seedEpicToClose(t, repoDir)
+		out, err := execCerne(t, "feature", "complete", "F-0001", "--dir", projDir)
+		if err != nil || !strings.Contains(out, "human accept: cerne feature accept F-0001") || strings.Contains(out, "human merge:") {
+			t.Errorf("epic: %v\n%s", err, out)
+		}
+	})
+	t.Run("task", func(t *testing.T) {
+		projDir, _, repoDir := setupProject(t)
+		setAcceptGate(t, projDir, project.GateMerge)
+		seedCard(t, repoDir, store.Feature{ID: "E-0001", State: domain.StateInDevelopment}, realDoc("E-0001", "Épico."))
+		seedCard(t, repoDir, store.Feature{ID: "T-0002", Parent: "E-0001", State: domain.StateInDevelopment}, strings.ReplaceAll(exemptTaskSpec, "%s", "T-0002"))
+		writeDoc(t, repoDir, "T-0002", "result.md", "# R\n\n## Resultado\n\nEntregue.\n")
+		commitBackend(t, repoDir)
+		out, err := execCerne(t, "feature", "complete", "T-0002", "--no-stamp", "--dir", projDir)
+		if err != nil || !strings.Contains(out, "T-0002 is accepted along with its parent") || strings.Contains(out, "human merge:") {
+			t.Errorf("task: %v\n%s", err, out)
+		}
+	})
 }
