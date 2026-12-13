@@ -87,7 +87,7 @@ func collisionBlock(t *testing.T, out string) string {
 	return block
 }
 
-// F-0600 crit. 1, crit. 8: the block names the merge order and its rule, each
+// F-0600 crit. 1, 8: the block names the merge order and its rule, each
 // shared file with the children that change it, capped at 5 files with the
 // rest counted; --all lifts the cap. The loose feature is no one's sibling.
 func TestNextCollisionsBlock(t *testing.T) {
