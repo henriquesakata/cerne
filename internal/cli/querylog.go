@@ -33,8 +33,12 @@ func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top [
 
 // recordRead appends an entity show or context opened to the project's read
 // log (F-0602), by the same caller as the query log, so a read-only MCP server
-// records nothing; a failure is swallowed inside app.RecordRead.
+// records nothing; a failure is swallowed inside app.RecordRead. A past
+// revision (--rev) is not the agent opening what a search returned: no line.
 func recordRead(cmd *cobra.Command, repoDir, id string) {
+	if cmd.Flags().Changed("rev") {
+		return
+	}
 	channel, actor, ok := caller(cmd)
 	if !ok {
 		return

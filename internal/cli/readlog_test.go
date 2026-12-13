@@ -139,3 +139,16 @@ func TestReadLogFailureKeepsShow(t *testing.T) {
 		t.Fatalf("the read-only log was written:\n%s", after)
 	}
 }
+
+// F-0602 crit. 2: show --rev reads a past revision of a document, not the
+// entity a search returned: no line.
+func TestShowRevRecordsNoRead(t *testing.T) {
+	projDir, repoDir := queryProject(t)
+	readSession(t, "sess-6")
+	if out, err := execCerne(t, "show", "F-0001", "--doc", "spec", "--rev", "1", "--dir", projDir); err != nil {
+		t.Fatalf("show --rev: %v\n%s", err, out)
+	}
+	if got := readLog(t, repoDir); len(got) != 0 {
+		t.Fatalf("lines = %+v, want none", got)
+	}
+}
