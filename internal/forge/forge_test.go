@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,8 +25,11 @@ func (f *fakeCLI) install(t *testing.T) {
 	t.Helper()
 	old := RunCLI
 	t.Cleanup(func() { RunCLI = old })
+	var mu sync.Mutex // a forge may call in parallel (F-0599)
 	RunCLI = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		mu.Lock()
 		f.calls = append(f.calls, append([]string{name}, args...))
+		mu.Unlock()
 		out, err := f.reply(args)
 		return []byte(out), err
 	}
@@ -475,5 +479,194 @@ func TestGiteaPullRequest(t *testing.T) {
 				t.Fatalf("got %+v %v, want %+v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// stateString renders a PRState with its pointers read, for comparison.
+func stateString(s PRState) string {
+	m, b := "nil", "nil"
+	if s.Mergeable != nil {
+		m = fmt.Sprint(*s.Mergeable)
+	}
+	if s.Behind != nil {
+		b = fmt.Sprint(*s.Behind)
+	}
+	return fmt.Sprintf("open=%v base=%s head=%s ci=%s failing=%v mergeable=%s behind=%s", s.Open, s.Base, s.Head, s.CI, s.Failing, m, b)
+}
+
+// GitHub reads the PR, then the compare against its base and the check runs
+// and statuses of its head commit; a closed PR costs one call.
+// F-0599 crit. 3
+func TestGitHubPRState(t *testing.T) {
+	const pull = `{"state":"open","mergeable":%s,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`
+	for name, tc := range map[string]struct {
+		mergeable, runs, statuses, want string
+	}{
+		"check failed": {"true", `[{"name":"build","status":"completed","conclusion":"failure"},{"name":"lint","status":"completed","conclusion":"success"},{"name":"e2e","status":"completed","conclusion":"timed_out"}]`, `[]`,
+			"open=true base=main head=abc1234 ci=failing failing=[build e2e] mergeable=true behind=3"},
+		"same name in a run and a status": {"true", `[{"name":"build","status":"completed","conclusion":"failure"},{"name":"build","status":"completed","conclusion":"cancelled"}]`, `[{"context":"build","state":"failure"},{"context":"lint","state":"error"}]`,
+			"open=true base=main head=abc1234 ci=failing failing=[build lint] mergeable=true behind=3"},
+		"status error": {"false", `[{"name":"build","status":"completed","conclusion":"success"}]`, `[{"context":"web-build","state":"error"}]`,
+			"open=true base=main head=abc1234 ci=failing failing=[web-build] mergeable=false behind=3"},
+		"status pending": {"true", `[{"name":"build","status":"completed","conclusion":"success"}]`, `[{"context":"deploy","state":"pending"}]`,
+			"open=true base=main head=abc1234 ci=pending failing=[] mergeable=true behind=3"},
+		"run in progress": {"true", `[{"name":"build","status":"in_progress","conclusion":null}]`, `[]`,
+			"open=true base=main head=abc1234 ci=pending failing=[] mergeable=true behind=3"},
+		"all green": {"true", `[{"name":"build","status":"completed","conclusion":"success"},{"name":"docs","status":"completed","conclusion":"skipped"}]`, `[{"context":"ci","state":"success"}]`,
+			"open=true base=main head=abc1234 ci=passing failing=[] mergeable=true behind=3"},
+		"no checks, mergeability not computed": {"null", `[]`, `[]`,
+			"open=true base=main head=abc1234 ci=none failing=[] mergeable=nil behind=3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeCLI{reply: func(args []string) (string, error) {
+				switch p := args[len(args)-1]; p {
+				case "repos/o/r/pulls/7":
+					return fmt.Sprintf(pull, tc.mergeable), nil
+				case "repos/o/r/compare/main...abc1234":
+					return `{"behind_by":3,"ahead_by":2}`, nil
+				case "repos/o/r/commits/abc1234/check-runs?per_page=100":
+					return `{"total_count":1,"check_runs":` + tc.runs + `}`, nil
+				case "repos/o/r/commits/abc1234/status?per_page=100":
+					return `{"state":"x","statuses":` + tc.statuses + `}`, nil
+				default:
+					return "", errors.New("unexpected path " + p)
+				}
+			}}
+			f.install(t)
+			g, _ := New("github", "https://github.com/o/r/commit/{sha}")
+			got, err := g.PRState(context.Background(), 7)
+			if err != nil || stateString(got) != tc.want {
+				t.Fatalf("got %s, %v\nwant %s", stateString(got), err, tc.want)
+			}
+		})
+	}
+	f := &fakeCLI{reply: func([]string) (string, error) {
+		return `{"state":"closed","merged":true,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`, nil
+	}}
+	f.install(t)
+	g, _ := New("github", "https://github.com/o/r/commit/{sha}")
+	if got, err := g.PRState(context.Background(), 7); err != nil || got.Open || len(f.calls) != 1 {
+		t.Fatalf("closed PR: got %s, %v after %d calls; want not open after 1", stateString(got), err, len(f.calls))
+	}
+}
+
+// GitLab answers everything in the one MR call with the diverged count.
+// F-0599 crit. 5
+func TestGitLabPRState(t *testing.T) {
+	const mr = `{"state":"%s","target_branch":"main","sha":"abc1234","has_conflicts":%s,"diverged_commits_count":4,"head_pipeline":%s}`
+	for name, tc := range map[string]struct {
+		state, conflicts, pipeline, want string
+	}{
+		"conflicts, pipeline failed": {"opened", "true", `{"status":"failed"}`, "open=true base=main head=abc1234 ci=failing failing=[] mergeable=false behind=4"},
+		"pipeline passed":            {"opened", "false", `{"status":"success"}`, "open=true base=main head=abc1234 ci=passing failing=[] mergeable=true behind=4"},
+		"pipeline running":           {"opened", "false", `{"status":"running"}`, "open=true base=main head=abc1234 ci=pending failing=[] mergeable=true behind=4"},
+		"no pipeline":                {"opened", "false", `null`, "open=true base=main head=abc1234 ci=none failing=[] mergeable=true behind=4"},
+		"merged":                     {"merged", "false", `null`, "open=false base= head= ci= failing=[] mergeable=nil behind=nil"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeCLI{reply: func([]string) (string, error) {
+				return fmt.Sprintf(mr, tc.state, tc.conflicts, tc.pipeline), nil
+			}}
+			f.install(t)
+			g, _ := New("gitlab", "https://gitlab.com/acme/cerne/-/commit/{sha}")
+			got, err := g.PRState(context.Background(), 7)
+			if err != nil || stateString(got) != tc.want {
+				t.Fatalf("got %s, %v\nwant %s", stateString(got), err, tc.want)
+			}
+			if len(f.calls) != 1 {
+				t.Fatalf("%d calls, want 1", len(f.calls))
+			}
+			if argv, want := strings.Join(f.calls[0], " "), "glab api --hostname gitlab.com projects/acme%2Fcerne/merge_requests/7?include_diverged_commits_count=true"; argv != want {
+				t.Fatalf("argv = %q, want %q", argv, want)
+			}
+		})
+	}
+}
+
+// Gitea reads the PR, the combined status of its head commit and the base
+// commits the head lacks.
+// F-0599 crit. 4
+func TestGiteaPRState(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mergeable, status, want string
+	}{
+		"status failure": {"false", `{"state":"failure","total_count":2,"statuses":[{"context":"ci / web-build","state":"failure"},{"context":"ci / lint","state":"success"}]}`,
+			"open=true base=main head=abc1234 ci=failing failing=[ci / web-build] mergeable=false behind=5"},
+		"same context twice": {"false", `{"state":"failure","total_count":2,"statuses":[{"context":"ci / build","state":"failure"},{"context":"ci / build","state":"error"}]}`,
+			"open=true base=main head=abc1234 ci=failing failing=[ci / build] mergeable=false behind=5"},
+		"status warning": {"true", `{"state":"warning","total_count":1,"statuses":[{"context":"ci / lint","state":"warning"}]}`,
+			"open=true base=main head=abc1234 ci=passing failing=[] mergeable=true behind=5"},
+		"status pending": {"true", `{"state":"pending","total_count":1,"statuses":[{"context":"ci / build","state":"pending"}]}`,
+			"open=true base=main head=abc1234 ci=pending failing=[] mergeable=true behind=5"},
+		"no status": {"true", `{"state":"","total_count":0,"statuses":null}`,
+			"open=true base=main head=abc1234 ci=none failing=[] mergeable=true behind=5"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			giteaServer(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v1/repos/acme/hub/pulls/3":
+					fmt.Fprintf(w, `{"state":"open","mergeable":%s,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`, tc.mergeable)
+				case "/api/v1/repos/acme/hub/commits/abc1234/status":
+					fmt.Fprint(w, tc.status)
+				case "/api/v1/repos/acme/hub/compare/abc1234...main":
+					fmt.Fprint(w, `{"total_commits":5}`)
+				default:
+					http.NotFound(w, r)
+				}
+			})
+			g, _ := New("gitea", "https://git.example.com/acme/hub/commit/{sha}")
+			got, err := g.PRState(context.Background(), 3)
+			if err != nil || stateString(got) != tc.want {
+				t.Fatalf("got %s, %v\nwant %s", stateString(got), err, tc.want)
+			}
+		})
+	}
+	var paths []string
+	giteaServer(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		fmt.Fprint(w, `{"state":"closed","merged":true,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`)
+	})
+	g, _ := New("gitea", "https://git.example.com/acme/hub/commit/{sha}")
+	if got, err := g.PRState(context.Background(), 3); err != nil || got.Open || len(paths) != 1 {
+		t.Fatalf("closed PR: got %s, %v after %v; want not open after one call", stateString(got), err, paths)
+	}
+}
+
+// The three reads after the PR hang on its head commit alone and run in
+// parallel: an open PR costs two round trips of gh, not four, inside the 5 s
+// of cerne next (measured on the cerne repository: four in a row took 4.7 s).
+// F-0599 crit. 6
+func TestGitHubPRStateReadsInParallel(t *testing.T) {
+	var mu sync.Mutex
+	arrived := 0
+	all := make(chan struct{})
+	f := &fakeCLI{reply: func(args []string) (string, error) {
+		p := args[len(args)-1]
+		if p == "repos/o/r/pulls/7" {
+			return `{"state":"open","mergeable":true,"base":{"ref":"main"},"head":{"sha":"abc1234"}}`, nil
+		}
+		mu.Lock()
+		if arrived++; arrived == 3 {
+			close(all)
+		}
+		mu.Unlock()
+		select {
+		case <-all:
+		case <-time.After(2 * time.Second):
+			return "", errors.New("the reads after the PR ran one at a time")
+		}
+		switch {
+		case strings.Contains(p, "/compare/"):
+			return `{"behind_by":1}`, nil
+		case strings.Contains(p, "/check-runs"):
+			return `{"check_runs":[]}`, nil
+		}
+		return `{"statuses":[]}`, nil
+	}}
+	f.install(t)
+	g, _ := New("github", "https://github.com/o/r/commit/{sha}")
+	got, err := g.PRState(context.Background(), 7)
+	if err != nil || stateString(got) != "open=true base=main head=abc1234 ci=none failing=[] mergeable=true behind=1" {
+		t.Fatalf("got %s, %v", stateString(got), err)
 	}
 }

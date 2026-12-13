@@ -32,6 +32,22 @@ type DeliveryForge interface {
 	// PullRequest reads PR/MR n: merged or not, its base and the repository's
 	// default branch (F-0488).
 	PullRequest(ctx context.Context, n int) (PullRequest, error)
+	// PRState reads PR/MR n's CI, mergeability and lag behind its base
+	// (F-0599); a PR that is not open comes back with Open false and nothing else.
+	PRState(ctx context.Context, n int) (PRState, error)
+}
+
+// PRState is an open PR/MR's state as cerne next shows it (F-0599). CI is
+// "passing", "failing", "pending" or "none"; Failing names the failed checks;
+// a nil Mergeable or Behind is a value the forge did not give.
+type PRState struct {
+	Open      bool
+	Base      string // the branch the PR targets
+	Head      string // the PR's head commit
+	CI        string
+	Failing   []string
+	Mergeable *bool
+	Behind    *int
 }
 
 // PullRequest is a PR/MR as the forge reports it (F-0488). Closed is true for

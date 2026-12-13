@@ -106,7 +106,8 @@ func TestAcceptMergedFlagsExclusive(t *testing.T) {
 
 // Under the merge gate, next lists the delivered cards as waiting for the
 // merge, each with its PR; a card with no PR to ask about owes the link in
-// FINISH DELIVERY. No forge is asked.
+// FINISH DELIVERY. No merge question is asked (the PR state read of F-0599
+// is counted apart, in stateCalls).
 // F-0488 crit. 8
 func TestNextWaitingForMerge(t *testing.T) {
 	f := &cliFakeForge{pr: cliMergedPR}
@@ -130,7 +131,7 @@ func TestNextWaitingForMerge(t *testing.T) {
 		t.Errorf("B-0002 must owe the PR link in FINISH DELIVERY:\n%s", out)
 	}
 	if f.calls != 0 {
-		t.Fatalf("next asked the forge %d times, want none", f.calls)
+		t.Fatalf("next asked the forge %d merge questions, want none", f.calls)
 	}
 }
 
