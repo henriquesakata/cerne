@@ -62,7 +62,7 @@ func adviceCodes(as []ApproveAdvice) string {
 func TestApproveAdvices(t *testing.T) {
 	for _, tc := range []struct {
 		name, level, bar, codes string
-		wants               []string
+		wants                   []string
 	}{
 		{"light named bar", "leve", namedBar, "gauntlet-cost,light-with-bar", []string{
 			"Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 4 delivered features; light: 200 tokens, 20% (3 features)",
@@ -80,7 +80,7 @@ func TestApproveAdvices(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repoDir, projDir, _ := newFeatureBackend(t)
-			seedCandidateSpec(t, repoDir, "F-0001", adviceSpec(tc.level, tc.bar))
+			seedRawCandidateSpec(t, repoDir, "F-0001", completeSections(adviceSpec(tc.level, tc.bar))) // no completeSpec: the "no level" case must stay without one
 			for id, g := range map[string]int64{"F-0002": 200, "F-0003": 100, "F-0004": 300} {
 				measuredFeature(t, repoDir, id, "leve", g)
 			}

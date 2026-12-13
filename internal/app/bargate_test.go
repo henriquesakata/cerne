@@ -14,6 +14,17 @@ import (
 // completeSpec appends every template section body lacks (F-0435: the approve
 // refuses a spec without them), so fixtures keep testing the gate they name.
 func completeSpec(body string) string {
+	body = completeSections(body)
+	if doccheck.HasRealContent([]byte(body)) {
+		if _, ok := doccheck.SpecLevel([]byte(body)); !ok { // F-0611: the approve charges the level
+			body += "\n**Nível:** leve\n"
+		}
+	}
+	return body
+}
+
+// completeSections adds the template sections a spec lacks, nothing else.
+func completeSections(body string) string {
 	if !doccheck.HasRealContent([]byte(body)) {
 		return body // a stub stays a stub: the document gate refuses it first
 	}

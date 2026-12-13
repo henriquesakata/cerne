@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,6 +18,14 @@ import (
 // T-0006: a bug report (B-) is a feature-shaped card with a three-field spec
 // and no approve step when a human asked for it.
 
+// F-0611: a bug report carries a level, the way an approved feature does; the
+// bug is born approved and never meets the approve, so bug new is the gate.
+var (
+	errBugLevelRequired = errors.New("a bug report needs a level: pass --level <light|standard|advanced> (or leve, padrao, avancado), or open the --file report with a Level line")
+	errBugLevelInvalid  = errors.New("--level takes one of light, standard, advanced (or leve, padrao, avancado)")
+	errBugLevelTwice    = errors.New("--level and the Level line of --file/stdin are mutually exclusive: the full report already carries the level")
+)
+
 func newBugCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
@@ -30,7 +39,7 @@ func newBugCmd() *cobra.Command {
 }
 
 func newBugNewCmd(dir *string) *cobra.Command {
-	var module, fixes, facet, component, file, context, steps, expected, owner, priority, onBehalf string
+	var module, fixes, facet, component, file, context, steps, expected, owner, priority, onBehalf, level string
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "new [title]",
@@ -40,13 +49,14 @@ func newBugNewCmd(dir *string) *cobra.Command {
 			"is a human — you at a terminal, or an agent relaying their words with --on-behalf — the card is " +
 			"born approved: start it right away. A bug an agent found by itself (no --on-behalf) is born " +
 			"candidate and waits for a human approve. Completing needs a real result.md; accept stays human. " +
+			"A bug is born without an approve, so this is where its level is charged: the command requires a level — --level, or a Level line in the --file report — and refuses without one. " +
 			"--fixes links the delivered feature and inherits its facets, components and capabilities. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
-		Example: "  cerne bug new \"<what breaks>\" --context \"<what happens, where>\" --steps \"<numbered steps>\" --expected \"<should happen × happened>\" --on-behalf \"<the human's words>\"\n" +
-			"  cerne bug new \"<what breaks>\" --file report.md --fixes F-NNNN\n" +
+		Example: "  cerne bug new \"<what breaks>\" --context \"<what happens, where>\" --steps \"<numbered steps>\" --expected \"<should happen × happened>\" --level <light|standard|advanced> --on-behalf \"<the human's words>\"\n" +
+			"  cerne bug new \"<what breaks>\" --file report.md --level <light|standard|advanced> --fixes F-NNNN\n" +
 			"  cerne feature start B-NNNN     # no plan gate, no approve when the report is human",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runBugNew(cmd, *dir, args, module, fixes, facet, component, file, context, steps, expected, force, owner, priority, onBehalf)
+			return runBugNew(cmd, *dir, args, module, fixes, facet, component, file, context, steps, expected, force, owner, priority, onBehalf, level)
 		},
 	}
 	cmd.Flags().StringVar(&module, "module", "", "module the bug belongs to")
@@ -57,6 +67,7 @@ func newBugNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&context, "context", "", "what happens and where (1-3 sentences), seeded into the Context section")
 	cmd.Flags().StringVar(&steps, "steps", "", "numbered steps to the defect, seeded into the Steps to reproduce section")
 	cmd.Flags().StringVar(&expected, "expected", "", "what should happen × what happened, seeded into the Expected × actual section")
+	cmd.Flags().StringVar(&level, "level", "", "level of the fix, required unless the --file report has a Level line (closed set: light,standard,advanced; or leve,padrao,avancado)")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0147) for a consciously distinct problem, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	cmd.Flags().StringVar(&owner, "owner", "", "responsible handle (free text, F-0204)")
 	cmd.Flags().StringVar(&priority, "priority", "", "priority (closed set: p0,p1,p2,p3, F-0204)")
@@ -65,7 +76,7 @@ func newBugNewCmd(dir *string) *cobra.Command {
 	return cmd
 }
 
-func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, facet, component, file, context, steps, expected string, force bool, owner, priority, onBehalf string) error {
+func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, facet, component, file, context, steps, expected string, force bool, owner, priority, onBehalf, level string) error {
 	if err := requireFeatureFlowAt(dir); err != nil {
 		return err
 	}
@@ -94,6 +105,20 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	if !hasBody && !hasContext {
 		return errFeatureContextRequired
 	}
+	if level = strings.TrimSpace(level); level != "" {
+		l, ok := doccheck.NormalizeLevel(level)
+		if !ok {
+			return fmt.Errorf("%w: got %q", errBugLevelInvalid, level)
+		}
+		level = l
+	}
+	_, bodyHasLevel := doccheck.SpecLevel([]byte(body))
+	switch {
+	case hasBody && level != "" && bodyHasLevel:
+		return errBugLevelTwice
+	case level == "" && !bodyHasLevel:
+		return errBugLevelRequired
+	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
@@ -101,11 +126,14 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	lang := store.DocsLanguage(ctx.repoDir)
 	specBody := body
 	if hasContext {
-		specBody = spectmpl.BugBodyIn(lang, context, steps, expected)
+		specBody = spectmpl.BugBodyIn(lang, context, steps, expected, level)
 	} else if _, err := doccheck.SpecBarIn([]byte(body), lang); err != nil {
 		// A born-approved report never meets the approve gate: give it the
 		// regression-test exemption unless the file brought a valid bar.
 		specBody = strings.TrimRight(body, "\n") + "\n\n" + spectmpl.BugBarIn(lang) + "\n"
+	}
+	if hasBody && level != "" {
+		specBody = insertBeforeFirstSection(specBody, doccheck.LevelLine(lang, level))
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	f, err := app.CreateBugWithSpec(ctx.repoDir, ctx.projDir, title, module, strings.TrimSpace(fixes),
@@ -122,4 +150,17 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
 	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, hasContext, imps)
 	return nil
+}
+
+// insertBeforeFirstSection puts line, as its own paragraph, before the first
+// "## " section of body, so a leading frontmatter or "# Title" stays first;
+// a body with no section takes it at the end (F-0611).
+func insertBeforeFirstSection(body, line string) string {
+	if strings.HasPrefix(body, "## ") {
+		return line + "\n\n" + body
+	}
+	if i := strings.Index(body, "\n## "); i >= 0 {
+		return body[:i+1] + line + "\n\n" + body[i+1:]
+	}
+	return strings.TrimRight(body, "\n") + "\n\n" + line + "\n"
 }

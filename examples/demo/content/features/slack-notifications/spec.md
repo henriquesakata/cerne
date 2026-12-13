@@ -1,5 +1,7 @@
 # Slack notifications
 
+**Level:** standard
+
 ## Problem
 
 The second notification channel. Teams that coordinate in Slack want assignments and due-date changes posted where they already talk.

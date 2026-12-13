@@ -39,6 +39,9 @@ func completeSpec(body string) string {
 	for _, h := range doccheck.MissingSections([]byte(body), doclang.Spec, doclang.PT) {
 		body += "\n## " + h + "\n\nN/A.\n"
 	}
+	if _, ok := doccheck.SpecLevel([]byte(body)); !ok { // F-0611: the approve charges the level
+		body += "\n**Nível:** leve\n"
+	}
 	return body
 }
 

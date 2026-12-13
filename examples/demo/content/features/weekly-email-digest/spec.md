@@ -1,5 +1,7 @@
 # Weekly email digest
 
+**Level:** standard
+
 ## Problem
 
 The first notification channel. People who do not live in taskflow asked for a single weekly summary instead of an email per change.

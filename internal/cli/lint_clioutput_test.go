@@ -12,7 +12,7 @@ import (
 // cliLiteralSpec is a candidate spec whose criterion quotes a pt-BR CLI
 // message; its criteria heading sits on line 7.
 const cliLiteralSpec = "---\ncerne_id: F-0001\n---\n\n# T\n\n## Objetivo e critérios de aceitação\n\n" +
-	"1. QUANDO nada existe, O SISTEMA DEVE imprimir `nenhuma feature encontrada`.\n"
+	"1. QUANDO nada existe, O SISTEMA DEVE imprimir `nenhuma feature encontrada`.\n\n**Nível:** leve\n"
 
 // cliLiteralFixture is a project with candidate F-0001 carrying cliLiteralSpec
 // in the backend clone; the lint key is left at its default.

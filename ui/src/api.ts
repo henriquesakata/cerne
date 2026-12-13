@@ -269,7 +269,7 @@ export type DocWrite = {
 // Impedimento ao approve (F-0308): duro = o núcleo recusa em qualquer
 // superfície; não duro = só o CLI recusa (--force atravessa).
 export type ApproveImpediment = {
-  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification'
+  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing'
   message: string
   hard: boolean
 }
@@ -1198,11 +1198,12 @@ export async function reportBug(
   context: string,
   steps: string,
   expected: string,
+  level: string,
 ): Promise<CreateOutcome> {
   const r = await fetch(`${base()}/features`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prefix: 'B', title, context, steps, expected }),
+    body: JSON.stringify({ prefix: 'B', title, context, steps, expected, level }),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   return { ok: true, feature: ((await r.json()) as { feature: Feature }).feature }

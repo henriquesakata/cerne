@@ -163,3 +163,43 @@ func TestCardGateLeavesNothingToRenewToTheCore(t *testing.T) {
 		t.Fatalf("re-approve with nothing to renew err = %v, want ErrNothingToReapprove alone", err)
 	}
 }
+
+// TestApproveRefusesSpecWithNoLevel (F-0611 crit. 1, 2): a tagged, linked card
+// whose spec has no level line is listed by the check as level-missing with
+// the line to write, refused by the CLI approve with ErrIncompleteCard, and
+// --force crosses it; with the line, it approves.
+func TestApproveRefusesSpecWithNoLevel(t *testing.T) {
+	// F-0611 crit. 1, 2
+	projDir, repoDir, id := incompleteCard(t)
+	mustExec(t, projDir, "feature", "retag", id, "--facet", "code", "--component", "cli")
+	mustExec(t, projDir, "feature", "capability", id, "C-0001")
+	// completeSpec adds the level the fixtures carry: strip it for this case.
+	noLevel := strings.ReplaceAll(completeSpec(realDoc(id, "Problema real descrito aqui.")), "\n**Nível:** leve\n", "")
+	writeDocRaw(t, repoDir, id, "spec.md", noLevel)
+	commitBackend(t, repoDir)
+
+	t.Setenv("CERNE_ACTOR", "agent")
+	out, err := execCerne(t, "feature", "approve", id, "--check", "--dir", projDir)
+	if !errors.Is(err, errCheckImpediments) {
+		t.Fatalf("check err = %v, want errCheckImpediments\noutput: %s", err, out)
+	}
+	for _, want := range []string{app.ImpedimentLevelMissing, "**Nível:** leve | padrão | avançado"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("check output missing %q:\n%s", want, out)
+		}
+	}
+	t.Setenv("CERNE_ACTOR", "")
+	_, err = execCerne(t, "feature", "approve", id, "--dir", projDir)
+	if !errors.Is(err, app.ErrIncompleteCard) || !strings.Contains(err.Error(), app.ImpedimentLevelMissing) || !strings.Contains(err.Error(), "with no level") {
+		t.Fatalf("approve err = %v, want ErrIncompleteCard naming level-missing", err)
+	}
+	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateCandidate {
+		t.Fatalf("state after the refusal = %s, want candidate", f.State)
+	}
+	if out, err := execCerne(t, "feature", "approve", id, "--force", "--dir", projDir); err != nil {
+		t.Fatalf("approve --force: %v\n%s", err, out)
+	}
+	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateApproved {
+		t.Fatalf("state after --force = %s, want approved", f.State)
+	}
+}

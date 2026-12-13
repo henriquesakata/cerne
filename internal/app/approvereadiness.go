@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/clarify"
@@ -31,6 +32,8 @@ const (
 	// the agent's to fix — one command each — not a question for the human.
 	ImpedimentUntagged          = "untagged"
 	ImpedimentCapabilityMissing = "capability-missing"
+	// The spec has no level line in the closed set (F-0611).
+	ImpedimentLevelMissing = "level-missing"
 )
 
 // ApproveImpediment is one reason a candidate cannot be approved yet. Hard
@@ -122,7 +125,16 @@ func approveReadiness(repoDir, id string, gauntletOn bool) ([]ApproveImpediment,
 	if err != nil {
 		return nil, err
 	}
-	return append(out, card...), nil
+	out = append(out, card...)
+	if _, ok := doccheck.SpecLevel(spec); !ok && !slices.ContainsFunc(out, func(im ApproveImpediment) bool { return im.Code == ImpedimentSpecMissing }) {
+		form := "**Nível:** leve | padrão | avançado"
+		if lang == doclang.EN {
+			form = "**Level:** light | standard | advanced"
+		}
+		out = append(out, ApproveImpediment{ImpedimentLevelMissing,
+			fmt.Sprintf("the spec has no valid level line — add `%s` (pick one value; the cost screen groups and compares by it)", form), false})
+	}
+	return out, nil
 }
 
 // cardImpediments are the soft impediments of the card itself (F-0336): no
@@ -195,6 +207,8 @@ func CheckIncompleteCard(repoDir, projDir, id string) error {
 			lacks = append(lacks, "untagged")
 		case ImpedimentCapabilityMissing:
 			lacks = append(lacks, "with no capability")
+		case ImpedimentLevelMissing:
+			lacks = append(lacks, "with no level")
 		default:
 			continue
 		}

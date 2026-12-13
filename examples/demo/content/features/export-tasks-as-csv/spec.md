@@ -1,5 +1,7 @@
 # Export tasks as CSV
 
+**Level:** standard
+
 ## Problem
 
 Teams report on their work in spreadsheets. Support receives about ten requests a month for a data dump, each answered by an engineer running a query by hand. `GET /api/tasks` is paginated JSON and has no bulk form.

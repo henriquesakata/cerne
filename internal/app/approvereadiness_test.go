@@ -53,12 +53,12 @@ var readinessCases = []struct {
 	hard  []bool
 }{
 	{"stub spec", "---\ncerne_id: F-0001\n---\n\n" + spectmpl.Stub("t"), []string{ImpedimentSpecMissing}, []bool{true}},
-	{"no bar", "# t\n\n## Problema\n\nProblema real.\n\n## Verificação\n\nSó testes.\n", []string{ImpedimentBarMissing}, []bool{true}},
-	{"nao aplicavel without justification", "# t\n\nProblema real.\n\nBarra: não aplicável\n", []string{ImpedimentBarMalformed}, []bool{true}},
-	{"open marker over a valid bar", "# t\n\nProblema real. [ESCLARECER: qual o limite?]\n\n## Verificação\n\nBarra: referência nomeada — acesso\nPergunta ao juiz: qual é mais claro?\n", []string{ImpedimentOpenClarification}, []bool{false}},
-	{"no bar and open marker", "# t\n\nProblema real. [ESCLARECER: qual o limite?]\n", []string{ImpedimentBarMissing, ImpedimentOpenClarification}, []bool{true, false}},
-	{"bar without judge question", "# t\n\nProblema real.\n\n## Verificação\n\nBarra: referência nomeada — acesso\n", []string{ImpedimentJudgeQuestionMissing}, []bool{true}},
-	{"valid", "# t\n\nProblema real.\n\n## Verificação\n\nBarra: referência nomeada — acesso\nPergunta ao juiz: qual é mais claro?\n", nil, nil},
+	{"no bar", "# t\n\n**Nível:** leve\n\n## Problema\n\nProblema real.\n\n## Verificação\n\nSó testes.\n", []string{ImpedimentBarMissing}, []bool{true}},
+	{"nao aplicavel without justification", "# t\n\n**Nível:** leve\n\nProblema real.\n\nBarra: não aplicável\n", []string{ImpedimentBarMalformed}, []bool{true}},
+	{"open marker over a valid bar", "# t\n\n**Nível:** leve\n\nProblema real. [ESCLARECER: qual o limite?]\n\n## Verificação\n\nBarra: referência nomeada — acesso\nPergunta ao juiz: qual é mais claro?\n", []string{ImpedimentOpenClarification}, []bool{false}},
+	{"no bar and open marker", "# t\n\n**Nível:** leve\n\nProblema real. [ESCLARECER: qual o limite?]\n", []string{ImpedimentBarMissing, ImpedimentOpenClarification}, []bool{true, false}},
+	{"bar without judge question", "# t\n\n**Nível:** leve\n\nProblema real.\n\n## Verificação\n\nBarra: referência nomeada — acesso\n", []string{ImpedimentJudgeQuestionMissing}, []bool{true}},
+	{"valid", "# t\n\n**Nível:** leve\n\nProblema real.\n\n## Verificação\n\nBarra: referência nomeada — acesso\nPergunta ao juiz: qual é mais claro?\n", nil, nil},
 }
 
 // TestApproveReadinessCodes (F-0308 crit. 1): one call returns every
@@ -354,7 +354,7 @@ func TestApproveReadiness_IncompleteSpecAndBar(t *testing.T) {
 	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "t", State: domain.StateCandidate, Components: []string{"cli"}}); err != nil {
 		t.Fatal(err)
 	}
-	writeRawSpec(t, repoDir, "F-0001", "# t\n\nProblema real.\n\n## Problema\n\nX.\n")
+	writeRawSpec(t, repoDir, "F-0001", "# t\n\n**Nível:** leve\n\nProblema real.\n\n## Problema\n\nX.\n")
 	got, err := approveReadiness(repoDir, "F-0001", true)
 	if err != nil {
 		t.Fatal(err)
@@ -422,7 +422,7 @@ func TestCheckSpecBody_SameRuleAsApproveAndLint(t *testing.T) {
 			out = append(out, "ERR "+err.Error())
 		}
 		for _, im := range imps {
-			if im.Code == ImpedimentUntagged || im.Code == ImpedimentCapabilityMissing {
+			if im.Code == ImpedimentUntagged || im.Code == ImpedimentCapabilityMissing || im.Code == ImpedimentLevelMissing {
 				continue
 			}
 			out = append(out, fmt.Sprintf("approve %s hard=%v %s", im.Code, im.Hard, im.Message))
@@ -458,5 +458,101 @@ func TestCheckSpecBody_SameRuleAsApproveAndLint(t *testing.T) {
 		g, _ := json.MarshalIndent(got, "", "  ")
 		w, _ := json.MarshalIndent(want, "", "  ")
 		t.Fatalf("approve/lint output diverged from main.\ngot:\n%s\nwant:\n%s", g, w)
+	}
+}
+
+// TestApproveReadinessLevelMissing (F-0611 crit. 1, 2): a spec with no level
+// line in the closed set (absent, the template slot, a compound, an unknown
+// word) lists the soft level-missing impediment with the line to write in the
+// project's language; a valid level lists none; the CLI check refuses it with
+// ErrIncompleteCard and the shared core does not.
+func TestApproveReadinessLevelMissing(t *testing.T) {
+	// F-0611 crit. 1, 2
+	base := "# t\n\nProblema real.\n\n## Verificação\n\nBarra: não aplicável (efeito local) — padrão alternativo: teste\n"
+	for _, tc := range []struct {
+		name, level string
+		missing     bool
+	}{
+		{"absent", "", true},
+		{"template slot", "**Nível:** leve | padrão | avançado\n", true},
+		{"compound", "**Nível:** leve-padrão\n", true},
+		{"unknown", "**Nível:** desconhecido\n", true},
+		{"valid pt", "**Nível:** leve\n", false},
+		{"valid en", "**Level:** advanced\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, projDir, _ := newFeatureBackend(t)
+			seedRawCandidateSpec(t, repoDir, "F-0001", completeSections(tc.level+base))
+			if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "t", State: domain.StateCandidate, Facets: []string{"code"}}); err != nil {
+				t.Fatal(err)
+			}
+			imps, err := ApproveReadiness(repoDir, projDir, "F-0001")
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(imps, func(im ApproveImpediment) bool { return im.Code == ImpedimentLevelMissing })
+			if (i >= 0) != tc.missing {
+				t.Fatalf("level-missing listed = %v, want %v: %+v", i >= 0, tc.missing, imps)
+			}
+			if i >= 0 {
+				if imps[i].Hard || !strings.Contains(imps[i].Message, "**Nível:** leve | padrão | avançado") {
+					t.Fatalf("impediment = %+v, want soft with the pt-BR line", imps[i])
+				}
+			}
+			err = CheckIncompleteCard(repoDir, projDir, "F-0001")
+			if tc.missing != errors.Is(err, ErrIncompleteCard) {
+				t.Fatalf("CheckIncompleteCard err = %v, want refusal = %v", err, tc.missing)
+			}
+			if tc.missing && !strings.Contains(err.Error(), ImpedimentLevelMissing) {
+				t.Fatalf("refusal lacks %s: %v", ImpedimentLevelMissing, err)
+			}
+			if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionApprove, "", "", nil); err != nil {
+				t.Fatalf("the shared core refused a soft impediment: %v", err)
+			}
+		})
+	}
+}
+
+// F-0611 crit. 1: in an English backend the impediment teaches the English
+// form of the line.
+func TestApproveReadinessLevelMissingEnglish(t *testing.T) {
+	// F-0611 crit. 1
+	repoDir, _, _ := newFeatureBackend(t)
+	p, err := store.LoadProject(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.DocsLanguage = string(doclang.EN)
+	if err := store.SaveProject(repoDir, p); err != nil {
+		t.Fatal(err)
+	}
+	seedRawCandidateSpec(t, repoDir, "F-0001", "# t\n\nA real problem.\n")
+	imps, err := approveReadiness(repoDir, "F-0001", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(imps, func(im ApproveImpediment) bool { return im.Code == ImpedimentLevelMissing })
+	if i < 0 || !strings.Contains(imps[i].Message, "**Level:** light | standard | advanced") || strings.Contains(imps[i].Message, "Nível") {
+		t.Fatalf("readiness = %+v, want level-missing with the English form", imps)
+	}
+}
+
+// F-0611 crit. 1: with no spec at all, only spec-missing is listed — there is
+// no level line to ask for yet.
+func TestApproveReadinessLevelMissingNotWithoutSpec(t *testing.T) {
+	// F-0611 crit. 1
+	repoDir, _, _ := newFeatureBackend(t)
+	seedRawCandidateSpec(t, repoDir, "F-0001", "---\ncerne_id: F-0001\n---\n\n"+spectmpl.Stub("t"))
+	imps, err := approveReadiness(repoDir, "F-0001", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, im := range imps {
+		if im.Code == ImpedimentLevelMissing {
+			t.Fatalf("level-missing listed over a missing spec: %+v", imps)
+		}
+	}
+	if !slices.ContainsFunc(imps, func(im ApproveImpediment) bool { return im.Code == ImpedimentSpecMissing }) {
+		t.Fatalf("readiness = %+v, want spec-missing", imps)
 	}
 }

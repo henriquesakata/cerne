@@ -1,5 +1,7 @@
 # Offline mode
 
+**Level:** standard
+
 ## Problem
 
 Field teams lose signal in warehouses and on the road. The web app shows a blank board and discards edits made while disconnected.

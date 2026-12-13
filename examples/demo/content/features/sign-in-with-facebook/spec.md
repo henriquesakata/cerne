@@ -1,5 +1,7 @@
 # Sign in with Facebook
 
+**Level:** standard
+
 ## Problem
 
 Proposed together with Google sign-in, on the assumption that a second provider would recover more abandoned sign-ups.

@@ -3,6 +3,7 @@ package spectmpl
 import (
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 )
 
@@ -27,13 +28,17 @@ var bugGuide = map[doclang.Lang][3]string{
 }
 
 // BugBodyIn is the spec of a B- bug report (T-0006): the three fields in
-// language l, then the pre-filled bar exemption. An empty field keeps its
+// language l (preceded by the level line when level, a normalized pt-BR name,
+// is not empty), then the pre-filled bar exemption. An empty field keeps its
 // guide as a comment, so a half-filled report still reads as one.
-func BugBodyIn(l doclang.Lang, context, steps, expected string) string {
+func BugBodyIn(l doclang.Lang, context, steps, expected, level string) string {
 	if _, ok := bugBar[l]; !ok {
 		l = doclang.PT
 	}
 	var b strings.Builder
+	if level != "" { // F-0611: the already-normalized level, on the first line
+		b.WriteString(doccheck.LevelLine(l, level) + "\n\n")
+	}
 	for i, v := range []string{context, steps, expected} {
 		b.WriteString("## " + doclang.Sections(doclang.Bug, l)[i] + "\n")
 		if v = strings.TrimSpace(v); v != "" {

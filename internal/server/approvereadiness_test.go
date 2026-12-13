@@ -20,9 +20,9 @@ import (
 func TestFeatureDetailApproveReadiness(t *testing.T) {
 	repoDir, projDir := newBackend(t)
 	seedFeature(t, repoDir, "F-0001", "Sem barra", domain.StateCandidate)
-	writeDoc(t, repoDir, "F-0001", "spec.md", "# t\n\nProblema real. [ESCLARECER: qual o limite?]\n")
+	writeDoc(t, repoDir, "F-0001", "spec.md", "# t\n\n**Nível:** leve\n\nProblema real. [ESCLARECER: qual o limite?]\n")
 	seedFeature(t, repoDir, "F-0002", "Com barra", domain.StateCandidate)
-	writeDoc(t, repoDir, "F-0002", "spec.md", "# t\n\nProblema real.\n\n## Verificação\n\nBarra: cerne push --dry-run — ensaio com gate\nPergunta ao juiz: qual é mais claro?\n")
+	writeDoc(t, repoDir, "F-0002", "spec.md", "# t\n\n**Nível:** leve\n\nProblema real.\n\n## Verificação\n\nBarra: cerne push --dry-run — ensaio com gate\nPergunta ao juiz: qual é mais claro?\n")
 	// Complete cards (F-0336): only the spec impediments show.
 	for _, id := range []string{"F-0001", "F-0002"} {
 		f, err := store.LoadFeature(repoDir, id)
@@ -69,7 +69,7 @@ func TestFeatureDetailApproveReadiness(t *testing.T) {
 	// F-0336: an untagged card with a valid spec carries the soft untagged
 	// impediment the UI lists (it does not block the UI approve).
 	seedFeature(t, repoDir, "F-0004", "Sem tag", domain.StateCandidate)
-	writeDoc(t, repoDir, "F-0004", "spec.md", "# t\n\nProblema real.\n\n## Verificação\n\nBarra: cerne push --dry-run — ensaio com gate\nPergunta ao juiz: qual é mais claro?\n")
+	writeDoc(t, repoDir, "F-0004", "spec.md", "# t\n\n**Nível:** leve\n\nProblema real.\n\n## Verificação\n\nBarra: cerne push --dry-run — ensaio com gate\nPergunta ao juiz: qual é mais claro?\n")
 	if imps, _, _ := get("F-0004"); len(imps) != 1 || imps[0].Code != "untagged" || imps[0].Hard {
 		t.Fatalf("F-0004 readiness = %+v, want one soft untagged", imps)
 	}
@@ -186,5 +186,34 @@ func TestFeatureDetailApproveAdviceFailOpen(t *testing.T) {
 	}
 	if len(after.Advice) != 1 || after.Advice[0].Code != "light-with-bar" {
 		t.Errorf("approve_advice = %+v, want only light-with-bar", after.Advice)
+	}
+}
+
+// F-0611 crit. 1: a candidate whose spec has no valid level line carries the
+// soft level-missing impediment in its detail, the one the feature page lists.
+func TestFeatureDetailLevelMissing(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	seedFeature(t, repoDir, "F-0001", "Sem nivel", domain.StateCandidate)
+	writeDoc(t, repoDir, "F-0001", "spec.md", "# t\n\nProblema real.\n\n## Verificação\n\nBarra: cerne push --dry-run — ensaio com gate\nPergunta ao juiz: qual é mais claro?\n")
+	var got struct {
+		Readiness []struct {
+			Code string `json:"code"`
+			Hard bool   `json:"hard"`
+		} `json:"approve_readiness"`
+	}
+	if rec := doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/F-0001", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var level bool
+	for _, im := range got.Readiness {
+		if im.Code == "level-missing" {
+			level = true
+			if im.Hard {
+				t.Error("level-missing is hard, want soft")
+			}
+		}
+	}
+	if !level {
+		t.Fatalf("readiness = %+v, want level-missing", got.Readiness)
 	}
 }

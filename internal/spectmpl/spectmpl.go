@@ -66,7 +66,7 @@ de porquê (leve = mecânica, padrão existente, 1 pacote; padrão = multi-arqui
 avançado = design novo / cross-cutting). Genérico — nunca nome de modelo/vendor.
 Campo que você não sabe: escreva "desconhecido" nele — nunca palpite; sabe só parte, escreva a parte
 e "desconhecido" no resto (ex.: "Relato de agente: … (sessão desconhecida)"). Tipo e Nível são fechados
-— escolha um dos valores. Estado do ciclo de vida não entra aqui: é dado do card (cerne status). -->
+— escolha um dos valores; o approve cobra a linha Nível: ("desconhecido" não vale). Estado do ciclo de vida não entra aqui: é dado do card (cerne status). -->
 
 ## Problema
 <!-- O que falta ou quebra HOJE, ancorado em código real (arquivo.go:linha). Por que agora;
@@ -112,7 +112,7 @@ of why (light = mechanical, existing pattern, 1 package; standard = multi-file w
 advanced = new design / cross-cutting). Generic — never a model or vendor name.
 A field you do not know: write "unknown" in it — never guess; if you know only part, write that part
 and "unknown" for the rest (e.g. "Agent report: … (session unknown)"). Type and Level are closed
-— pick one of the values. Lifecycle state does not go here: it is card data (cerne status). -->
+— pick one of the values; the approve charges the Level: line ("unknown" does not count). Lifecycle state does not go here: it is card data (cerne status). -->
 
 ## Problem
 <!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;

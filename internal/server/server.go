@@ -1375,6 +1375,7 @@ type createFeatureRequest struct {
 	Context  string `json:"context"`
 	Steps    string `json:"steps"`
 	Expected string `json:"expected"`
+	Level    string `json:"level"` // optional (F-0611): leve|padrão|avançado or light|standard|advanced; unknown → 422
 }
 
 // createFeatureResponse is the POST /api/features 201 payload.
@@ -1397,7 +1398,15 @@ func handleCreateFeature(w http.ResponseWriter, r *http.Request, repoDir, projDi
 			writeJSON(w, http.StatusUnprocessableEntity, errorBody("the report needs its context"))
 			return
 		}
-		body := spectmpl.BugBodyIn(store.DocsLanguage(repoDir), req.Context, req.Steps, req.Expected)
+		level := ""
+		if strings.TrimSpace(req.Level) != "" {
+			var ok bool
+			if level, ok = doccheck.NormalizeLevel(req.Level); !ok {
+				writeJSON(w, http.StatusUnprocessableEntity, errorBody("level must be one of light, standard, advanced (or leve, padrao, avancado)"))
+				return
+			}
+		}
+		body := spectmpl.BugBodyIn(store.DocsLanguage(repoDir), req.Context, req.Steps, req.Expected, level)
 		f, err = app.CreateBugByHuman(repoDir, projDir, req.Title, req.Module, req.Facets, req.Components, body, app.HumanAuthor())
 	} else {
 		f, err = app.CreateFeature(repoDir, projDir, req.Title, req.Module, req.Parent, req.Facets, req.Components)

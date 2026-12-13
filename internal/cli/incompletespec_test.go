@@ -15,7 +15,7 @@ import (
 func TestApproveRefusesIncompleteSpec(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := newFeature(t, projDir, "Spec cortada", 1)
-	writeDocRaw(t, repoDir, id, "spec.md", "---\ncerne_id: "+id+"\n---\n\n# Título\n\n## Problema\n\nProblema real descrito aqui.\n\n## Verificação\n\nBarra: fixture de teste — referência nomeada\nPergunta ao juiz: qual é mais claro?\n")
+	writeDocRaw(t, repoDir, id, "spec.md", "---\ncerne_id: "+id+"\n---\n\n# Título\n\n## Problema\n\nProblema real descrito aqui.\n\n## Verificação\n\nBarra: fixture de teste — referência nomeada\nPergunta ao juiz: qual é mais claro?\n\n**Nível:** leve\n")
 	commitBackend(t, repoDir)
 
 	out, err := execCerne(t, "feature", "approve", id, "--check", "--dir", projDir)
