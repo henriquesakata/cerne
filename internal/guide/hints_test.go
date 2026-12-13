@@ -64,11 +64,11 @@ func TestPortugueseMergeQuestionRanksAcceptOrWait(t *testing.T) {
 	}
 }
 
-// F-0605 crit. 7: the DISCOVER entry answers the open question of what to do
+// F-0605 crit. 7: the entry on the session names line answers the open question of what to do
 // before assembling a script.
 func TestDiscoverQuestionRanksTheDiscoverEntry(t *testing.T) {
 	got := guide.Search(guide.Corpus(cli.Root()), "is there a cerne command for what I am about to do", 1)
-	if len(got) != 1 || got[0].Source != "faq" || !strings.Contains(got[0].Text, "DISCOVER") || len(got[0].Text) > 1200 {
-		t.Fatalf("rank 1 = %+v, want the DISCOVER entry within 1200 characters", got)
+	if len(got) != 1 || got[0].Source != "faq" || !strings.Contains(got[0].Text, "names only") || len(got[0].Text) > 1200 {
+		t.Fatalf("rank 1 = %+v, want the names-line entry within 1200 characters", got)
 	}
 }
