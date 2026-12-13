@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import QuoteComment, { QUOTE_MAX_CHARS, buildQuote, elideSnippet } from './QuoteComment'
 
@@ -187,5 +187,76 @@ describe('QuoteComment (F-0250)', () => {
     expect(confirm).toBeDisabled()
     fireEvent.click(confirm)
     expect(onQuote).not.toHaveBeenCalled()
+  })
+})
+
+// F-0613: the same box sends a change request straight from the card's page.
+describe('QuoteComment envio direto (F-0613)', () => {
+  const open = (text = 'o critério 5 mistura duas coisas') => {
+    const p = screen.getByText(text)
+    selectDom(p.firstChild!, 0, p.firstChild!, 12)
+    fireEvent.mouseUp(p)
+  }
+
+  // F-0613 crit. 1, crit. 3
+  it('mostra a linha de destino e o rótulo do botão que a página passa', () => {
+    render(
+      <QuoteComment onQuote={vi.fn()} note="Vai para: sessão X" confirmLabel="Enviar">
+        <p>o critério 5 mistura duas coisas</p>
+      </QuoteComment>,
+    )
+    open()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Vai para: sessão X')
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeInTheDocument()
+  })
+
+  // F-0613 crit. 2
+  it('fecha só quando o envio volta bem', async () => {
+    let done!: () => void
+    const onQuote = vi.fn(() => new Promise<void>((r) => (done = r)))
+    render(
+      <QuoteComment onQuote={onQuote} confirmLabel="Enviar">
+        <p>o critério 5 mistura duas coisas</p>
+      </QuoteComment>,
+    )
+    open()
+    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(onQuote).toHaveBeenCalledWith('> o critério 5\n\ndividir\n\n')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    done()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  // F-0613 crit. 4
+  it('falha no envio mantém a caixa com o pedido e mostra o erro', async () => {
+    const onQuote = vi.fn(async () => {
+      throw new Error('canal fora do ar')
+    })
+    render(
+      <QuoteComment onQuote={onQuote} confirmLabel="Enviar">
+        <p>o critério 5 mistura duas coisas</p>
+      </QuoteComment>,
+    )
+    open()
+    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
+    fireEvent.keyDown(screen.getByPlaceholderText(/ajustar/i), { key: 'Enter' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('canal fora do ar')
+    expect(screen.getByPlaceholderText(/ajustar/i)).toHaveValue('dividir')
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled()
+  })
+
+  // F-0613 crit. 7
+  it('fromFields={false}: seleção dentro de campo não abre a caixa', () => {
+    render(
+      <QuoteComment onQuote={vi.fn()} fromFields={false}>
+        <textarea defaultValue={'## Problema\nFalta exportação.'} />
+      </QuoteComment>,
+    )
+    const ta = screen.getByRole('textbox') as HTMLTextAreaElement
+    selectInTextarea(ta, 12, 30)
+    fireEvent.mouseUp(ta)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
