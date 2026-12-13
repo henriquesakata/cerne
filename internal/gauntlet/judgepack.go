@@ -83,9 +83,11 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 		}
 		pairs = append(pairs, pair)
 	}
+	if m != nil {
+		question = m.Apply(question)
+	}
 	req := Request(question, pairs, l)
 	if m != nil {
-		req = Request(m.Apply(question), pairs, l)
 		for _, h := range m.Scan("request.md", req) { // the line of request.md is no use to the TL
 			_, term, _ := strings.Cut(h, ": ")
 			leaks = append(leaks, "request.md: "+term)
