@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -138,7 +139,7 @@ func newHookSessionRulesCmd() *cobra.Command {
 			if err != nil || !project.KnowledgeMode(projDir) {
 				return nil
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true))
+			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true)+"\n\n"+guide.Names(cmd.Root()))
 			return nil
 		},
 	}
@@ -341,7 +342,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		work = activeWorkLines(cfg.ProjectID)
 	}
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + "\n\n" + guide.Names(cmd.Root()) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
 	if stale != "" {
 		text += "\n\n" + stale
 	}
