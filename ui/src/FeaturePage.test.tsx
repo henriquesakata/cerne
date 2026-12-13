@@ -1809,3 +1809,80 @@ describe('FeaturePage — entrega em mais de um PR (F-0554)', () => {
     expect(hrefs()).toEqual([c1, p1])
   })
 })
+
+// F-0612: o ajuste de uma entrega volta o mesmo cartão aos agentes.
+describe('FeaturePage ajuste da entrega (F-0612)', () => {
+  const withDocs = (state: FeatureState): FeatureDetail => ({
+    ...detail(state),
+    docs: { spec: '---\ncerne_id: F-0221\n---\n\n# T\n\nSpec entregue.\n', plan: '', result: '' },
+    docs_real: { spec: true, plan: false, result: false },
+  })
+  const startEdit = async () => {
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Spec nova.' } })
+    return screen.getByRole('button', { name: 'Salvar' })
+  }
+
+  it('salvar numa Pronta pergunta e manda a razão digitada', async () => { // F-0612 crit. 3
+    payload = withDocs('implemented')
+    vi.mocked(saveFeatureDoc).mockClear()
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('  faltou o botão ')
+    fireEvent.click(await startEdit())
+    await waitFor(() => expect(saveFeatureDoc).toHaveBeenCalled())
+    expect(prompt).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveFeatureDoc).mock.calls[0][4]).toBe('faltou o botão')
+    prompt.mockRestore()
+  })
+
+  it('razão vazia grava o texto padrão; cancelar não chama a API', async () => { // F-0612 crit. 3
+    payload = withDocs('implemented')
+    vi.mocked(saveFeatureDoc).mockClear()
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('')
+    const save = await startEdit()
+    fireEvent.click(save)
+    await waitFor(() => expect(saveFeatureDoc).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(saveFeatureDoc).mock.calls[0][4]).toBe('spec ajustada após a entrega')
+
+    vi.mocked(saveFeatureDoc).mockClear()
+    cleanup()
+    prompt.mockReturnValueOnce(null)
+    fireEvent.click(await startEdit())
+    expect(prompt).toHaveBeenCalledTimes(2)
+    expect(saveFeatureDoc).not.toHaveBeenCalled()
+    prompt.mockRestore()
+  })
+
+  it('numa feature em desenvolvimento o salvar não pergunta', async () => { // F-0612 crit. 3
+    payload = withDocs('in_development')
+    vi.mocked(saveFeatureDoc).mockClear()
+    const prompt = vi.spyOn(window, 'prompt')
+    fireEvent.click(await startEdit())
+    await waitFor(() => expect(saveFeatureDoc).toHaveBeenCalled())
+    expect(prompt).not.toHaveBeenCalled()
+    expect(vi.mocked(saveFeatureDoc).mock.calls[0][4]).toBeUndefined()
+    prompt.mockRestore()
+  })
+
+  it.each(['done', 'rejected', 'superseded'] as const)('%s: sem botão Editar', async (state) => { // F-0612 crit. 8
+    payload = withDocs(state)
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByText(/Spec entregue/)
+    expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
+  })
+
+  it('devolvida: mostra a razão e o comando da spec entregue', async () => { // F-0612 crit. 5
+    payload = { ...withDocs('in_development'), sent_back: { reason: 'faltou o botão', rev: 2 } }
+    render(<FeaturePage id="F-0221" />)
+    expect(await screen.findByText(/Devolvida após a entrega: faltou o botão/)).toBeInTheDocument()
+    expect(screen.getByText(/cerne show F-0221 --doc spec --rev 2/)).toBeInTheDocument()
+  })
+
+  it('de volta em Pronta com a spec mudada: mostra o delta', async () => { // F-0612 crit. 6
+    payload = { ...withDocs('implemented'), delivery_delta: { delivered: 'linha velha', current: 'linha nova', rev: 1 } }
+    render(<FeaturePage id="F-0221" />)
+    expect(await screen.findByText(/A spec mudou desde a entrega anterior \(revisão 1\)/)).toBeInTheDocument()
+    expect(screen.getByText('- linha velha')).toBeInTheDocument()
+    expect(screen.getByText('+ linha nova')).toBeInTheDocument()
+  })
+})

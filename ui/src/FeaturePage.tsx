@@ -480,6 +480,7 @@ function FeatureView({ id }: { id: string }) {
             </nav>
             <DocEditor
               featureId={f.id}
+              state={f.state}
               title={f.title}
               doc={tab}
               content={detail.docs[tab]}
@@ -520,6 +521,7 @@ function FeatureView({ id }: { id: string }) {
                 load()
               }}
             />
+            <SentBackPanel id={f.id} sentBack={detail.sent_back} delta={detail.delivery_delta} />
             <ApprovalPanel
               state={f.state}
               staleApproval={detail.spec_changed_after_approval}
@@ -586,6 +588,7 @@ function stripRepeatedTitle(content: string, title: string): { body: string; cut
 
 function DocEditor({
   featureId,
+  state,
   title,
   doc,
   content,
@@ -596,6 +599,7 @@ function DocEditor({
   onSaved,
 }: {
   featureId: string
+  state: FeatureState
   title: string
   doc: DocTab
   content: string
@@ -645,7 +649,18 @@ function DocEditor({
             onClick={() => {
               setSaving(true)
               setError(null)
-              void saveFeatureDoc(featureId, doc, draft.text).then((res) => {
+              // F-0612: a Ready card's spec or plan sends it back to development;
+              // the save asks first, and cancelling writes nothing.
+              let reason: string | undefined
+              if (state === 'implemented' && doc !== 'result') {
+                const asked = window.prompt(t.feature.sendBackPrompt(featureId))
+                if (asked === null) {
+                  setSaving(false)
+                  return
+                }
+                reason = asked.trim() || t.feature.sendBackDefault
+              }
+              void saveFeatureDoc(featureId, doc, draft.text, undefined, reason).then((res) => {
                 setSaving(false)
                 if (res.ok) {
                   onDraft(undefined)
@@ -694,9 +709,11 @@ function DocEditor({
 
   return (
     <div className="doc-view">
-      <button className="doc-edit-toggle" onClick={() => onDraft({ text: content, base: content })}>
-        {t.feature.edit}
-      </button>
+      {!isFrozen(state) && (
+        <button className="doc-edit-toggle" onClick={() => onDraft({ text: content, base: content })}>
+          {t.feature.edit}
+        </button>
+      )}
       {updatedAt && (
         <p className="doc-updated muted" title={instant(updatedAt, 'full')}>
           {t.feature.updatedAgo(formatUpdatedAt(updatedAt, lang))}
@@ -1110,6 +1127,52 @@ const FORWARD = new Set<TransitionAction>(['approve', 'start', 'complete', 'acce
 // epic's children) to read, and drops every control that would change it.
 function isFrozen(state: FeatureState): boolean {
   return state === 'done' || state === 'rejected' || state === 'superseded'
+}
+
+// SentBackPanel (F-0612): num cartão devolvido ao desenvolvimento, o pedido que o
+// devolveu e onde ler a spec entregue; de volta em Pronta, o delta da spec entre
+// as duas entregas, para o humano revisar o que o agente mudou na spec.
+function SentBackPanel({
+  id,
+  sentBack,
+  delta,
+}: {
+  id: string
+  sentBack?: { reason: string; rev?: number }
+  delta?: { delivered: string; current: string; rev: number }
+}) {
+  const { t } = useT()
+  if (!sentBack && !delta) return null
+  return (
+    <section className="sent-back">
+      {sentBack && (
+        <>
+          <p className="notice notice-warning" role="status">
+            {t.feature.sentBackBand(sentBack.reason)}
+          </p>
+          {sentBack.rev ? (
+            <p className="muted">
+              {t.feature.sentBackSpec(`cerne show ${id} --doc spec --rev ${sentBack.rev}`)}
+            </p>
+          ) : null}
+        </>
+      )}
+      {delta && (
+        <div className="approval-delta">
+          <p>{t.feature.deliveryDelta(delta.rev)}</p>
+          <pre className="proposal-draft-diff">
+            {lineDiff(delta.delivered, delta.current)
+              .filter((l) => l.kind !== 'same')
+              .map((l, i) => (
+                <span key={i} className={`diff-${l.kind}`}>
+                  {(l.kind === 'add' ? '+ ' : '- ') + l.text}
+                </span>
+              ))}
+          </pre>
+        </div>
+      )}
+    </section>
+  )
 }
 
 // ApprovalPanel diz se a feature pode ser aprovada, num card logo depois do
