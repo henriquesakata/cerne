@@ -38,7 +38,7 @@ func pairCommand(p SynonymPair, notes []store.Note) string {
 	found := foldedWords(p.Found)
 	var term *store.Note
 	for i, n := range notes {
-		if n.State != domain.NoteActive || !slices.Contains(n.Components, domain.GlossaryComponent) {
+		if !isGlossary(n) {
 			continue
 		}
 		if n.ID == p.Read {
@@ -112,6 +112,9 @@ func synonymPairs(cacheDir string, notes []store.Note, since time.Time) []Synony
 	}
 	out := make([]SynonymPair, 0, len(pairs))
 	for _, p := range pairs {
+		if swapCovers(notes, p.Missed) {
+			continue // registered already: the search swaps the word
+		}
 		p.Command = pairCommand(*p, notes)
 		out = append(out, *p)
 	}
@@ -129,6 +132,18 @@ func synonymPairs(cacheDir string, notes []store.Note, since time.Time) []Synony
 		out = out[:topQueries]
 	}
 	return out
+}
+
+// swapCovers is whether an active glossary note forbids words of text, so the
+// search swaps them already.
+func swapCovers(notes []store.Note, text string) bool {
+	words := foldedWords(text)
+	for _, n := range notes {
+		if isGlossary(n) && slices.ContainsFunc(n.Forbid, func(f string) bool { return findWords(words, foldedWords(f)) >= 0 }) {
+			return true
+		}
+	}
+	return false
 }
 
 // onlyIn is the words of a that b does not have, accents and case folded to

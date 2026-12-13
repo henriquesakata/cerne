@@ -132,3 +132,33 @@ func TestSynonymPairCommandPassesTheDuplicateGuard(t *testing.T) {
 		t.Errorf("no similar note, no --force: %s", got)
 	}
 }
+
+// pairSessions records, for each session, a search with no result for missed
+// and, a minute later, one for found that the session reads.
+func pairSessions(cache string, missed, found string, sessions ...string) {
+	for _, s := range sessions {
+		RecordSessionQuery(cache, qlT0, s, "search", "mcp", "agent", missed, 0, nil)
+		RecordSessionQuery(cache, qlT0.Add(time.Minute), s, "search", "mcp", "agent", found, 1, []string{"N-0099"})
+		RecordRead(cache, qlT0.Add(2*time.Minute), "N-0099", "mcp", "agent", s)
+	}
+}
+
+// F-0603 crit. 4, 5: once an active glossary note forbids the missed word,
+// the swap covers it: the pair leaves the report instead of asking for the
+// word again.
+func TestUsageSynonymPairsDropsAForbiddenWord(t *testing.T) {
+	repo, cache := usageRepo(t), t.TempDir()
+	now := time.Now().UTC()
+	if err := store.SaveNote(repo, store.Note{ID: "N-0016", Title: "Câmbio", State: domain.NoteActive, Components: []string{"glossary"}, Forbid: []string{"exchange rate"}, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	pairSessions(cache, "exchange rate ptax", "câmbio ptax", "a1", "a2")
+	pairSessions(cache, "timezone", "fuso horário", "b1", "b2")
+	got, err := Usage(repo, cache, qlT0.Add(time.Hour), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got.Queries.SynonymPairs; len(p) != 1 || p[0].Missed != "timezone" {
+		t.Fatalf("pairs = %+v, want only timezone → fuso horário", p)
+	}
+}

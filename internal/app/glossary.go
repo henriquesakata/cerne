@@ -55,6 +55,11 @@ func findWords(words, phrase []queryWord) int {
 	return -1
 }
 
+// isGlossary is whether n is an active glossary note (F-0550).
+func isGlossary(n store.Note) bool {
+	return n.State == domain.NoteActive && slices.Contains(n.Components, domain.GlossaryComponent)
+}
+
 // ExpandWithGlossary is query with each word an active glossary note forbids
 // replaced by that note's term, and the swaps, in note order; "" and nil when
 // none. One direction only: a query that has the term already is left alone
@@ -77,7 +82,7 @@ func ExpandWithGlossary(repoDir, query string) (string, []Swap) {
 	typed := foldedWords(query)
 	var spans []span
 	for _, n := range notes {
-		if n.State != domain.NoteActive || !slices.Contains(n.Components, domain.GlossaryComponent) || findWords(typed, foldedWords(n.Title)) >= 0 {
+		if !isGlossary(n) || findWords(typed, foldedWords(n.Title)) >= 0 {
 			continue
 		}
 		for _, f := range n.Forbid {
