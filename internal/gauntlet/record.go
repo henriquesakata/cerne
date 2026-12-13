@@ -90,6 +90,7 @@ func cleanQuote(s string) string {
 
 func chooseQuote(body []string) string {
 	body = append([]string{}, body...)
+	// The strip also feeds the fallback: a sentence opening with "2024. " loses it (accepted, it reads like a list marker).
 	for i, ln := range body { // a numbered or bulleted judge reply: the marker is not the sentence
 		body[i] = itemMarkerRe.ReplaceAllString(strings.TrimSpace(ln), "")
 	}

@@ -278,6 +278,8 @@ func TestQuoteSurvivesListMarkers(t *testing.T) { // B-0116
 		"star guillemets":  {"* «Frase.»\nVEREDITO: A\n", "Frase."},
 		"fallback marker":  {"1. A resposta B é melhor. Porque sim.\nVEREDITO: A\n", "A resposta B é melhor."},
 		"bare marker line": {"1.\nA resposta B é melhor.\nVEREDITO: A\n", "A resposta B é melhor."},
+		"number no marker": {"3 testes falharam.\nVEREDITO: A\n", "3 testes falharam."},
+		"inside quote":     {"\"1. dentro da aspa.\"\nVEREDITO: A\n", "1. dentro da aspa."},
 	} {
 		out, _, _, err := AddRound(resultBarOnly, doclang.PT, c.verdict, "A", "")
 		if err != nil {
