@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/henriquesakata/cerne/internal/lint"
 )
@@ -141,11 +140,6 @@ func TestProjectPathsIgnoredSurvivesAnUncheckablePath(t *testing.T) {
 	if err := os.Symlink("real", filepath.Join(dir, "link")); err != nil {
 		t.Skip("symlinks unavailable")
 	}
-	// B-0119: the budgets are the other test's subject; pin them so a loaded
-	// machine cannot spend them here.
-	origBudget, origGit := instrFallbackBudget, instrGitBudget
-	defer func() { instrFallbackBudget, instrGitBudget = origBudget, origGit }()
-	instrFallbackBudget, instrGitBudget = time.Hour, time.Hour
 	ign := ProjectPathsIgnored(dir)([]string{"link/x.md", ".docs/CONTEXT.md", "gone.md", "../out.md"})
 	if !ign[".docs/CONTEXT.md"] {
 		t.Errorf(".docs/CONTEXT.md lost after the failing path: %v", ign)
