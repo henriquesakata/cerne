@@ -1470,11 +1470,16 @@ func handleFeatureDocPut(w http.ResponseWriter, r *http.Request, repoDir, projDi
 		return
 	}
 	// F-0375: the page's editor is a human's, whoever started the server.
-	err := app.SaveFeatureDocBy(repoDir, projDir, id, doc, string(body), ifMatch(r), app.HumanAuthor())
+	// F-0612: the reason a Ready card's save sends it back with, URL-encoded
+	// because a header cannot carry raw non-ASCII.
+	reason, _ := url.QueryUnescape(r.Header.Get("X-Cerne-Reason"))
+	err := app.SaveFeatureDocWithReason(repoDir, projDir, id, doc, string(body), ifMatch(r), reason, app.HumanAuthor())
 	if writeContentConflict(w, err) {
 		return
 	}
 	switch {
+	case errors.Is(err, app.ErrSendBackReason):
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody(err.Error()))
 	case errors.Is(err, app.ErrUnknownDoc):
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid document (use spec, plan or result)"))
 	case errors.Is(err, app.ErrCerneIDMismatch):

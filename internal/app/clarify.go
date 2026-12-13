@@ -412,7 +412,7 @@ func mutateClarificationAt(repoDir, projDir, id, doc string, offset int, raw, an
 					return keepListedAnswer(repoDir, f, *target, options, marker, next, answer)
 				}
 			}
-			if err := saveFeatureDoc(repoDir, projDir, id, name, next, "", by, also); err != nil {
+			if err := saveFeatureDoc(repoDir, projDir, id, name, next, "", "", by, also); err != nil {
 				return Answered{}, err
 			}
 			ans := Answered{Entity: id, Doc: doc, Question: target.Question, Answer: answer}

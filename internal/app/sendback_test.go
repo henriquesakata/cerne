@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -67,5 +68,44 @@ func TestSendBackAmendOfReadyCard(t *testing.T) {
 	markReady(t, repoDir, "F-0001")
 	if f, rev, _, _, err := AmendFeatureDoc(repoDir, projDir, "F-0001", "plan", "# Plano\n\n1. Tarefa nova.\n", "plano errado", false); err != nil || rev != 1 || f.State != domain.StateInDevelopment {
 		t.Fatalf("plan amend = %s rev %d err %v", f.State, rev, err)
+	}
+}
+
+// TestSaveReadyCardDocSendsBack: the editor's save on a Ready card's spec or
+// plan, with the reason the human gave, sends the card back like the amend;
+// without a reason nothing is written; the result keeps its own path.
+// F-0612 crit. 3
+func TestSaveReadyCardDocSendsBack(t *testing.T) {
+	repoDir, projDir, origin := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateImplemented, "spec.md", "plan.md", "result.md")
+	delivered, _ := os.ReadFile(FeatureDocPath(repoDir, "F-0001", "spec.md"))
+	head0, _ := gitback.HeadSHA(origin)
+	edited := "---\ncerne_id: F-0001\n---\n\n" + amendedSpec + "\n"
+
+	err := SaveFeatureDocWithReason(repoDir, projDir, "F-0001", "spec", edited, "", "", HumanAuthor())
+	if !errors.Is(err, ErrSendBackReason) {
+		t.Fatalf("no reason: err = %v, want ErrSendBackReason", err)
+	}
+	if h, _ := gitback.HeadSHA(origin); h != head0 {
+		t.Fatal("a refused save moved origin")
+	}
+	err = SaveFeatureDocWithReason(repoDir, projDir, "F-0001", "result", "x", "", "r", HumanAuthor())
+	if !errors.Is(err, ErrFeatureFrozen) {
+		t.Fatalf("result: err = %v, want ErrFeatureFrozen", err)
+	}
+
+	if err := SaveFeatureDocWithReason(repoDir, projDir, "F-0001", "spec", edited, "", "não atendeu", HumanAuthor()); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateInDevelopment {
+		t.Fatalf("state = %s, want in_development", f.State)
+	}
+	if r1, _ := os.ReadFile(filepath.Join(repoDir, "content", "revisions", "F-0001", "spec", "r1.md")); string(r1) != string(delivered) {
+		t.Fatalf("r1 = %q, want the delivered spec", r1)
+	}
+	evs, _ := store.ReadEvents(repoDir)
+	last := evs[len(evs)-1]
+	if last.Type != "feature.reverted" || last.Payload["reason"] != "não atendeu" || last.Payload["rev"] != "1" {
+		t.Fatalf("last event = %+v", last)
 	}
 }

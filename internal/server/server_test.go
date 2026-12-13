@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1129,23 +1130,6 @@ func TestFeatureDocPutRefusesFrozen(t *testing.T) {
 			}
 		})
 	}
-	// The amend reaches only the result: the spec of an implemented feature is
-	// corrected by errata, and the refusal says so.
-	t.Run("spec of implemented", func(t *testing.T) {
-		specPath := filepath.Join(repoDir, "content", "features", "F-0002", "spec.md")
-		before, _ := os.ReadFile(specPath)
-		var got map[string]string
-		rec := doLocal(t, New(repoDir, projDir, ""), http.MethodPut, "/api/features/F-0002/docs/spec", realDoc("F-0002", "Spec reescrita."), &got)
-		if rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status = %d, want 422; body: %s", rec.Code, rec.Body.String())
-		}
-		if _, errata := lint.Correction(domain.StateImplemented, "F-0002", "spec"); !strings.Contains(got["error"], errata) || strings.Contains(got["error"], "amend") {
-			t.Fatalf("error = %q, want the errata path %q and no amend", got["error"], errata)
-		}
-		if after, _ := os.ReadFile(specPath); string(after) != string(before) {
-			t.Fatalf("spec.md changed:\n%s", after)
-		}
-	})
 	if evs, _ := store.ReadEvents(repoDir); len(evs) != len(evsBefore) {
 		t.Fatalf("events = %d, want %d (a refused PUT appends nothing)", len(evs), len(evsBefore))
 	}
@@ -1153,6 +1137,41 @@ func TestFeatureDocPutRefusesFrozen(t *testing.T) {
 	var ok map[string]bool
 	if rec := doLocal(t, New(repoDir, projDir, ""), http.MethodPut, "/api/features/F-0006/docs/result", realDoc("F-0006", "Vivo."), &ok); rec.Code != http.StatusOK {
 		t.Fatalf("in_development status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestFeatureDocPutSendsReadyCardBack: the editor's save of a Ready card's spec
+// carries the reason in X-Cerne-Reason (URL-encoded) and sends the card back to
+// development; without it nothing is written and the answer is a 422.
+// F-0612 crit. 3
+func TestFeatureDocPutSendsReadyCardBack(t *testing.T) {
+	repoDir, projDir, _ := newGitBackend(t)
+	seedFeature(t, repoDir, "F-0002", "Pronta", domain.StateImplemented)
+	writeDoc(t, repoDir, "F-0002", "spec.md", realDoc("F-0002", "Spec entregue."))
+	commitBackend(t, repoDir)
+	body := realDoc("F-0002", "Spec reescrita.")
+
+	var got map[string]string
+	rec := doJSONWith(t, New(repoDir, projDir, ""), http.MethodPut, "/api/features/F-0002/docs/spec", body, map[string]string{"Host": "127.0.0.1:7717"}, &got)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("no reason: status = %d, want 422; body: %s", rec.Code, rec.Body.String())
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0002"); f.State != domain.StateImplemented {
+		t.Fatalf("state = %s after a refused save", f.State)
+	}
+
+	var ok map[string]bool
+	rec = doJSONWith(t, New(repoDir, projDir, ""), http.MethodPut, "/api/features/F-0002/docs/spec", body,
+		map[string]string{"Host": "127.0.0.1:7717", "X-Cerne-Reason": url.QueryEscape("não atendeu")}, &ok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0002"); f.State != domain.StateInDevelopment {
+		t.Fatalf("state = %s, want in_development", f.State)
+	}
+	evs, _ := store.ReadEvents(repoDir)
+	if last := evs[len(evs)-1]; last.Type != "feature.reverted" || last.Payload["reason"] != "não atendeu" {
+		t.Fatalf("last event = %+v", last)
 	}
 }
 
