@@ -778,9 +778,17 @@ function DocEditor({
         // A concluded card's documents are history: a change goes by errata.
         article
       ) : (
+        // key: a box opened on one tab never sends under another tab's name.
         <QuoteComment
+          key={doc}
           onQuote={request}
-          note={target ? t.feature.requestTo(targetName) : t.feature.requestNoAgent}
+          note={
+            target
+              ? t.feature.requestTo(targetName)
+              : agents.data === null && agents.error === null
+                ? t.common.loading
+                : t.feature.requestNoAgent
+          }
           confirmLabel={target ? t.feature.requestSend : t.feature.requestCopy}
           fromFields={false}
         >

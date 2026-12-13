@@ -1926,8 +1926,11 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     vi.mocked(fetchFeatureAgents).mockClear()
     vi.mocked(fetchFeatureAgents).mockImplementation(async () => ({ sessions: [older, newer] }))
   })
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
   afterEach(() => {
     vi.mocked(fetchFeatureAgents).mockImplementation(async () => ({ sessions: [] }))
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else delete (navigator as { clipboard?: unknown }).clipboard
   })
 
   // F-0613 crit. 1, crit. 2
@@ -1938,6 +1941,7 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     await waitFor(() => expect(fetchFeatureAgents).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 0))
     select(p.firstChild!, 0, p.firstChild!, 13)
+    expect(screen.getByRole('dialog')).toHaveTextContent('Corpo da spec')
     expect(screen.getByRole('dialog')).toHaveTextContent('Sessão nova')
     ask('dividir em dois')
     await waitFor(() =>
@@ -1959,14 +1963,26 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     withSpec('Corpo da spec.')
     render(<FeaturePage id="F-0221" />)
     const p = await screen.findByText('Corpo da spec.')
-    await waitFor(() => expect(fetchFeatureAgents).toHaveBeenCalled())
+    await screen.findByText(/Nenhuma sessão/, { selector: '.agents p' })
     select(p.firstChild!, 0, p.firstChild!, 13)
     expect(screen.getByRole('dialog')).toHaveTextContent(/Nenhuma sessão de agente/)
+    expect(screen.queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
     fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('Change request on F-0221 (spec):\n> Corpo da spec\n\ndividir'))
     expect(postChannel).not.toHaveBeenCalled()
     expect(await screen.findByText(/Pedido copiado/)).toBeInTheDocument()
+  })
+
+  // F-0613 crit. 3
+  it('enquanto a lista de sessões carrega, a caixa não diz que não há sessão', async () => {
+    vi.mocked(fetchFeatureAgents).mockImplementation(() => new Promise(() => {}))
+    withSpec('Corpo da spec.')
+    render(<FeaturePage id="F-0221" />)
+    const p = await screen.findByText('Corpo da spec.')
+    select(p.firstChild!, 0, p.firstChild!, 13)
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/Nenhuma sessão de agente/)
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Carregando/)
   })
 
   // F-0613 crit. 4

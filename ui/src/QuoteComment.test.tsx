@@ -229,6 +229,43 @@ describe('QuoteComment envio direto (F-0613)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  // F-0613 crit. 5
+  it('durante o envio, Esc, clique fora e Cancelar não fecham a caixa', async () => {
+    let done!: () => void
+    render(
+      <QuoteComment onQuote={() => new Promise<void>((r) => (done = r))} confirmLabel="Enviar">
+        <p>o critério 5 mistura duas coisas</p>
+      </QuoteComment>,
+    )
+    open()
+    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.mouseDown(document.body)
+    expect(screen.getByRole('button', { name: /cancelar/i })).toBeDisabled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    done()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  // F-0613 crit. 4
+  it('um erro antigo não reaparece na próxima seleção', async () => {
+    render(
+      <QuoteComment onQuote={async () => Promise.reject(new Error('canal fora do ar'))} confirmLabel="Enviar">
+        <p>o critério 5 mistura duas coisas</p>
+      </QuoteComment>,
+    )
+    open()
+    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await screen.findByRole('alert')
+    // A new selection starts with a press outside the box, which closes it.
+    fireEvent.mouseDown(document.body)
+    open()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   // F-0613 crit. 4
   it('falha no envio mantém a caixa com o pedido e mostra o erro', async () => {
     const onQuote = vi.fn(async () => {

@@ -121,11 +121,14 @@ export default function QuoteComment({
     setAnchor(anchorFor(rootRef.current))
     setSnippet(text)
     setComment('')
+    setError(null)
   }
 
-  // Critério 9: Esc ou clique fora descartam sem tocar no compositor.
+  // Critério 9: Esc ou clique fora descartam sem tocar no compositor. While a
+  // send is in flight (F-0613) nothing dismisses the box: closing it would hide
+  // the outcome, and the request is already on its way.
   useEffect(() => {
-    if (!snippet) return
+    if (!snippet || sending) return
     inputRef.current?.focus()
     const onDown = (e: MouseEvent) => {
       if (!popRef.current?.contains(e.target as Node)) dismiss()
@@ -139,7 +142,7 @@ export default function QuoteComment({
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [snippet])
+  }, [snippet, sending])
 
   const confirm = () => {
     if (comment.trim() === '' || sending) return
@@ -184,7 +187,7 @@ export default function QuoteComment({
             <button type="button" onClick={confirm} disabled={comment.trim() === '' || sending}>
               {confirmLabel ?? t.quoteComment.confirm}
             </button>
-            <button type="button" className="quote-popover-cancel" onClick={dismiss}>
+            <button type="button" className="quote-popover-cancel" onClick={dismiss} disabled={sending}>
               {t.quoteComment.cancel}
             </button>
           </div>
