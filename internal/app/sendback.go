@@ -1,9 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -77,4 +81,75 @@ func CheckSentBackResult(repoDir string, f store.Feature) error {
 		return fmt.Errorf("%w: %q — rewrite the result for the new delivery (%s) and push it", ErrSentBackResultUnchanged, reason, "cerne next "+f.ID)
 	}
 	return nil
+}
+
+// DeliveryDelta is the spec change a returned card brings with its new
+// delivery (F-0612): for a Ready card whose last return archived its spec as
+// revision rev, the delivered text of that revision and the current one, ok
+// only when they differ (lint.SpecContent, the approval delta's comparison).
+func DeliveryDelta(repoDir string, f store.Feature) (delivered, current string, rev int, ok bool) {
+	if f.State != domain.StateImplemented {
+		return "", "", 0, false
+	}
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return "", "", 0, false
+	}
+	for _, ev := range evs {
+		if ev.EntityID == f.ID && ev.Type == eventTypes[domain.ActionRevert] {
+			rev = 0
+			if ev.Payload["doc"] == "spec" {
+				rev, _ = strconv.Atoi(ev.Payload["rev"])
+			}
+		}
+	}
+	if rev == 0 {
+		return "", "", 0, false
+	}
+	old, err := store.LoadDocRevision(repoDir, f.ID, "spec", rev)
+	if err != nil {
+		return "", "", 0, false
+	}
+	cur, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "spec.md"))
+	if err != nil {
+		return "", "", 0, false
+	}
+	d, c := lint.SpecContent([]byte(old)), lint.SpecContent(cur)
+	return string(d), string(c), rev, !bytes.Equal(d, c)
+}
+
+// SpecLineDiff lists the lines of a missing from b as "- line" and the lines
+// of b missing from a as "+ line", in order, no context.
+//
+// ponytail: O(n·m) LCS, specs are small; Myers if one ever is not.
+func SpecLineDiff(a, b string) string {
+	x, y := strings.Split(a, "\n"), strings.Split(b, "\n")
+	lcs := make([][]int, len(x)+1)
+	for i := range lcs {
+		lcs[i] = make([]int, len(y)+1)
+	}
+	for i := len(x) - 1; i >= 0; i-- {
+		for j := len(y) - 1; j >= 0; j-- {
+			if x[i] == y[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	var out []string
+	i, j := 0, 0
+	for i < len(x) || j < len(y) {
+		switch {
+		case i < len(x) && j < len(y) && x[i] == y[j]:
+			i, j = i+1, j+1
+		case j < len(y) && (i == len(x) || lcs[i][j+1] >= lcs[i+1][j]):
+			out = append(out, "+ "+y[j])
+			j++
+		default:
+			out = append(out, "- "+x[i])
+			i++
+		}
+	}
+	return strings.Join(out, "\n")
 }

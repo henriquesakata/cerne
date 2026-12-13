@@ -1340,3 +1340,48 @@ func TestSearchEndpointDocsAlwaysPresent(t *testing.T) {
 		t.Fatalf("code=%d, want docs [] on the title-only hit: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// TestFeatureDetailCarriesTheSendBack: the detail of a card sent back from
+// Ready names the reason and the delivered spec's revision; once Ready again
+// with a changed spec it carries the delta between the two deliveries.
+// F-0612 crit. 5, 6
+func TestFeatureDetailCarriesTheSendBack(t *testing.T) {
+	repoDir, projDir, _ := newGitBackend(t)
+	seedFeature(t, repoDir, "F-0002", "Pronta", domain.StateImplemented)
+	writeDoc(t, repoDir, "F-0002", "spec.md", realDoc("F-0002", "Spec entregue."))
+	commitBackend(t, repoDir)
+	var ok map[string]bool
+	rec := doJSONWith(t, New(repoDir, projDir, ""), http.MethodPut, "/api/features/F-0002/docs/spec", realDoc("F-0002", "Spec reescrita."),
+		map[string]string{"Host": "127.0.0.1:7717", "X-Cerne-Reason": url.QueryEscape("faltou o botão")}, &ok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+
+	var got struct {
+		SentBack *struct {
+			Reason string
+			Rev    int
+		} `json:"sent_back"`
+		DeliveryDelta *struct {
+			Delivered, Current string
+			Rev                int
+		} `json:"delivery_delta"`
+	}
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/F-0002", "", &got)
+	if got.SentBack == nil || got.SentBack.Reason != "faltou o botão" || got.SentBack.Rev != 1 || got.DeliveryDelta != nil {
+		t.Fatalf("in development: sent_back %+v, delta %+v", got.SentBack, got.DeliveryDelta)
+	}
+
+	f, _ := store.LoadFeature(repoDir, "F-0002")
+	f.State = domain.StateImplemented
+	if err := store.SaveFeature(repoDir, f); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	got.SentBack, got.DeliveryDelta = nil, nil
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/F-0002", "", &got)
+	if got.SentBack != nil || got.DeliveryDelta == nil || got.DeliveryDelta.Rev != 1 ||
+		!strings.Contains(got.DeliveryDelta.Delivered, "Spec entregue.") || !strings.Contains(got.DeliveryDelta.Current, "Spec reescrita.") {
+		t.Fatalf("ready again: sent_back %+v, delta %+v", got.SentBack, got.DeliveryDelta)
+	}
+}

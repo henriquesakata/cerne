@@ -336,6 +336,14 @@ type featureDetailResponse struct {
 	// the live spec bodies, normalized by lint.SpecChangedAfterApproval, for the
 	// page to diff; omitted when not stale.
 	ApprovalDelta *approvalDelta `json:"approval_delta,omitempty"`
+	// DeliveryDelta is the spec change a returned card brings with its new
+	// delivery (F-0612): the previous delivery's spec and the current one, for
+	// the page to diff; omitted when the card was not returned or the spec held.
+	DeliveryDelta *deliveryDelta `json:"delivery_delta,omitempty"`
+	// SentBack is why a card in development went back from Ready and the
+	// revision of the spec it archived (F-0612); omitted once the result was
+	// rewritten.
+	SentBack *sentBackInfo `json:"sent_back,omitempty"`
 	// ApprovalBaselineMissing flags an approved feature with no approved copy
 	// (approved before F-0318): never stale, and its approve records the
 	// baseline (crit. 14).
@@ -366,6 +374,17 @@ type featureDetailResponse struct {
 	// RiskDecision is the risk gate's last decision on the card and the
 	// owner's answer to it (F-0518); omitted when the gate never decided it.
 	RiskDecision *app.RiskDecision `json:"risk_decision,omitempty"`
+}
+
+type deliveryDelta struct {
+	Delivered string `json:"delivered"`
+	Current   string `json:"current"`
+	Rev       int    `json:"rev"`
+}
+
+type sentBackInfo struct {
+	Reason string `json:"reason"`
+	Rev    int    `json:"rev,omitempty"`
 }
 
 type approvalDelta struct {
@@ -493,6 +512,14 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	if specChanged {
 		delta = &approvalDelta{string(approvedSpec), string(currentSpec)}
 	}
+	var dd *deliveryDelta
+	if delivered, current, rev, ok := app.DeliveryDelta(repoDir, f); ok {
+		dd = &deliveryDelta{delivered, current, rev}
+	}
+	var sb *sentBackInfo
+	if reason, rev, ok := app.SentBack(repoDir, f); ok {
+		sb = &sentBackInfo{reason, rev}
+	}
 	planRounds, err := planRoastRounds(repoDir, id, docs.Spec, docs.Plan)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
@@ -531,7 +558,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	if err != nil {
 		riskDecision = nil
 	}
-	writeJSON(w, http.StatusOK, featureDetailResponse{RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
 }
 
 // informedByRefs returns the external references whose Informs backlink targets

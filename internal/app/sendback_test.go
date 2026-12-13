@@ -165,3 +165,41 @@ func TestSentBackCardNextStepAndComplete(t *testing.T) {
 		t.Fatalf("next step still names the reason: %q", st.Step)
 	}
 }
+
+// TestDeliveryDeltaOfReturnedCard: a card back in Ready after a spec amend
+// shows what the spec changed since the previous delivery; one never sent
+// back, or whose spec did not change, shows nothing; the next round compares
+// against the spec of the delivery before it.
+// F-0612 crit. 6, 10
+func TestDeliveryDeltaOfReturnedCard(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateImplemented, "spec.md", "plan.md", "result.md")
+	load := func() store.Feature { f, _ := store.LoadFeature(repoDir, "F-0001"); return f }
+	if _, _, _, ok := DeliveryDelta(repoDir, load()); ok {
+		t.Fatal("a card never sent back has no delivery delta")
+	}
+	if _, _, _, _, err := AmendFeatureDoc(repoDir, projDir, "F-0001", "spec", amendedSpec, "mudou", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, ok := DeliveryDelta(repoDir, load()); ok {
+		t.Fatal("a card in development has no delivery delta yet")
+	}
+	markReady(t, repoDir, "F-0001")
+	delivered, current, rev, ok := DeliveryDelta(repoDir, load())
+	if !ok || rev != 1 || !strings.Contains(delivered, "Corpo real") || !strings.Contains(current, "prefixo novo") {
+		t.Fatalf("delta = (%q, %q, %d, %v)", delivered, current, rev, ok)
+	}
+	diff := SpecLineDiff(delivered, current)
+	if !strings.Contains(diff, "- Corpo real do documento") || !strings.Contains(diff, "+ 1. O critério reescrito") {
+		t.Fatalf("diff = %q", diff)
+	}
+
+	// Round two compares with the spec delivered the first time round.
+	if _, _, _, _, err := AmendFeatureDoc(repoDir, projDir, "F-0001", "spec", amendedSpec+"\nMais uma linha.\n", "de novo", false); err != nil {
+		t.Fatal(err)
+	}
+	markReady(t, repoDir, "F-0001")
+	if d, c, rev, ok := DeliveryDelta(repoDir, load()); !ok || rev != 2 || strings.Contains(SpecLineDiff(d, c), "prefixo") || !strings.Contains(SpecLineDiff(d, c), "+ Mais uma linha.") {
+		t.Fatalf("round two delta = rev %d ok %v diff %q", rev, ok, SpecLineDiff(d, c))
+	}
+}

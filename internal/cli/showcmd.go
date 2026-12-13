@@ -229,6 +229,13 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 		if res.writes, err = app.DocWrites(ctx.repoDir, id); err != nil {
 			return err
 		}
+		// F-0612: what the spec changed since the previous delivery, for the
+		// review of the new one.
+		if f, ok := res.entity.(store.Feature); ok {
+			if delivered, current, rev, ok := app.DeliveryDelta(ctx.repoDir, f); ok {
+				res.content = append(res.content, showDoc{name: fmt.Sprintf("spec changed since the previous delivery (rev %d)", rev), body: app.SpecLineDiff(delivered, current)})
+			}
+		}
 	}
 	er, err := store.LoadErrata(ctx.repoDir, id)
 	if err != nil {
