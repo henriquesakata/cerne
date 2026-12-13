@@ -67,11 +67,11 @@ func TestSessionRulesCodeUnchanged(t *testing.T) {
 
 // F-0547 crit. 1-4: the knowledge block is exactly these items, in this order.
 func TestSessionRulesKnowledgeOrder(t *testing.T) {
-	prefixes := []string{"cerne project rules", "- START", "- DISCOVER", "- KNOWLEDGE", "- Picking up a NON-feature", "- HANDOFF", "- DOCS LANGUAGE", "- DUPLICATE GUARD"}
+	prefixes := []string{"cerne project rules", "- START", "- KNOWLEDGE", "- Picking up a NON-feature", "- HANDOFF", "- DOCS LANGUAGE", "- DUPLICATE GUARD"}
 	for _, l := range []doclang.Lang{"", doclang.EN, doclang.PT} {
 		want := prefixes
 		if l == "" {
-			want = append(append([]string{}, prefixes[:6]...), prefixes[7])
+			want = append(append([]string{}, prefixes[:5]...), prefixes[6])
 		}
 		lines := strings.Split(SessionRules(true, l, true), "\n")
 		if len(lines) != len(want) {

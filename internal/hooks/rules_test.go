@@ -221,10 +221,10 @@ func lineWithPrefix(text, prefix string) string {
 	return ""
 }
 
-// F-0605 crit. 1: the DISCOVER item is in the static rules, in the three
-// SessionRules modes and in the installed script, within 400 characters and
-// with the four signals.
-func TestDiscoverItemInEveryRuleText(t *testing.T) {
+// F-0605 crit. 1: the session rules carry no DISCOVER item — the command names
+// line replaced it — in the static rules, the three SessionRules modes and the
+// installed script.
+func TestNoDiscoverItemInAnyRuleText(t *testing.T) {
 	script, err := os.ReadFile("assets/cerne-register-reminder.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -237,23 +237,8 @@ func TestDiscoverItemInEveryRuleText(t *testing.T) {
 		"script":        string(script),
 	}
 	for name, text := range texts {
-		var item string
-		for _, ln := range strings.Split(text, "\n") {
-			if strings.HasPrefix(ln, "- DISCOVER:") {
-				item = ln
-			}
-		}
-		if item == "" {
-			t.Errorf("%s: no DISCOVER item", name)
-			continue
-		}
-		if len(item) > 400 {
-			t.Errorf("%s: DISCOVER is %d characters, the cap is 400", name, len(item))
-		}
-		for _, want := range []string{`cerne guide "<goal, in English>"`, "two or more cerne commands", "wait for a human or CI", "one command per id", "`sed`"} {
-			if !strings.Contains(item, want) {
-				t.Errorf("%s: DISCOVER lacks %q", name, want)
-			}
+		if strings.Contains(text, "DISCOVER") {
+			t.Errorf("%s still has a DISCOVER item", name)
 		}
 	}
 }
