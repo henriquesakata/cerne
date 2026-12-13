@@ -272,3 +272,17 @@ func TestBugNewLevelRefusals(t *testing.T) {
 		t.Fatalf("the report's own level line must stay alone:\n%s", spec)
 	}
 }
+
+// F-0611 crit. 7: the help of bug new says the level is charged here, and its
+// examples pass it.
+func TestBugNewHelpChargesTheLevel(t *testing.T) {
+	out, err := execCerne(t, "bug", "new", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"requires a level", "--level <light|standard|advanced>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help lacks %q:\n%s", want, out)
+		}
+	}
+}

@@ -1402,7 +1402,7 @@ func handleCreateFeature(w http.ResponseWriter, r *http.Request, repoDir, projDi
 		if strings.TrimSpace(req.Level) != "" {
 			var ok bool
 			if level, ok = doccheck.NormalizeLevel(req.Level); !ok {
-				writeJSON(w, http.StatusUnprocessableEntity, errorBody("level must be one of light, standard, advanced (or leve, padrão, avançado)"))
+				writeJSON(w, http.StatusUnprocessableEntity, errorBody("level must be one of light, standard, advanced (or leve, padrao, avancado)"))
 				return
 			}
 		}

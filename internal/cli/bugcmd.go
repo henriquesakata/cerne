@@ -21,8 +21,8 @@ import (
 // F-0611: a bug report carries a level, the way an approved feature does; the
 // bug is born approved and never meets the approve, so bug new is the gate.
 var (
-	errBugLevelRequired = errors.New("a bug report needs a level: pass --level <light|standard|advanced> (or leve|padrão|avançado), or open the --file report with a Level line")
-	errBugLevelInvalid  = errors.New("--level takes one of light, standard, advanced (or leve, padrão, avançado)")
+	errBugLevelRequired = errors.New("a bug report needs a level: pass --level <light|standard|advanced> (or leve, padrao, avancado), or open the --file report with a Level line")
+	errBugLevelInvalid  = errors.New("--level takes one of light, standard, advanced (or leve, padrao, avancado)")
 	errBugLevelTwice    = errors.New("--level and the Level line of --file/stdin are mutually exclusive: the full report already carries the level")
 )
 
@@ -49,9 +49,10 @@ func newBugNewCmd(dir *string) *cobra.Command {
 			"is a human — you at a terminal, or an agent relaying their words with --on-behalf — the card is " +
 			"born approved: start it right away. A bug an agent found by itself (no --on-behalf) is born " +
 			"candidate and waits for a human approve. Completing needs a real result.md; accept stays human. " +
+			"A bug is born without an approve, so this is where its level is charged: the command requires a level — --level, or a Level line in the --file report — and refuses without one. " +
 			"--fixes links the delivered feature and inherits its facets, components and capabilities. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
-		Example: "  cerne bug new \"<what breaks>\" --context \"<what happens, where>\" --steps \"<numbered steps>\" --expected \"<should happen × happened>\" --on-behalf \"<the human's words>\"\n" +
-			"  cerne bug new \"<what breaks>\" --file report.md --fixes F-NNNN\n" +
+		Example: "  cerne bug new \"<what breaks>\" --context \"<what happens, where>\" --steps \"<numbered steps>\" --expected \"<should happen × happened>\" --level <light|standard|advanced> --on-behalf \"<the human's words>\"\n" +
+			"  cerne bug new \"<what breaks>\" --file report.md --level <light|standard|advanced> --fixes F-NNNN\n" +
 			"  cerne feature start B-NNNN     # no plan gate, no approve when the report is human",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,7 +67,7 @@ func newBugNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&context, "context", "", "what happens and where (1-3 sentences), seeded into the Context section")
 	cmd.Flags().StringVar(&steps, "steps", "", "numbered steps to the defect, seeded into the Steps to reproduce section")
 	cmd.Flags().StringVar(&expected, "expected", "", "what should happen × what happened, seeded into the Expected × actual section")
-	cmd.Flags().StringVar(&level, "level", "", "level of the fix, required unless the --file report has a Level line (closed set: light,standard,advanced; leve,padrão,avançado)")
+	cmd.Flags().StringVar(&level, "level", "", "level of the fix, required unless the --file report has a Level line (closed set: light,standard,advanced; or leve,padrao,avancado)")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0147) for a consciously distinct problem, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	cmd.Flags().StringVar(&owner, "owner", "", "responsible handle (free text, F-0204)")
 	cmd.Flags().StringVar(&priority, "priority", "", "priority (closed set: p0,p1,p2,p3, F-0204)")

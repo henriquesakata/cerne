@@ -283,3 +283,16 @@ func TestStubSaysWhenTestsSuffice(t *testing.T) {
 		}
 	}
 }
+
+// F-0611 crit. 7: the METADATA comment of both templates says the approve
+// charges the level line.
+func TestTemplateSaysTheApproveChargesTheLevel(t *testing.T) {
+	for lang, want := range map[doclang.Lang]string{
+		doclang.PT: "o approve cobra a linha Nível:",
+		doclang.EN: "the approve charges the Level: line",
+	} {
+		if body := spectmpl.BodyIn(lang); !strings.Contains(body, want) {
+			t.Errorf("%s template lacks %q", lang, want)
+		}
+	}
+}
