@@ -288,3 +288,28 @@ func TestCriterionTests_ManualMarkEndsMultiLineCriterion(t *testing.T) {
 		t.Fatalf("findings = %+v, want only critério 3 charged", got)
 	}
 }
+
+// B-0117
+func TestParseTestMarks_RepeatedLabel(t *testing.T) {
+	for text, want := range map[string][]int{
+		"// F-9011 crit. 1, crit. 8":             {1, 8},
+		"// F-9011 criterion 2, criterion 3":     {2, 3},
+		"// F-9011 critério 2, critério 3":       {2, 3},
+		"// F-9011 crit. 1, 8, crit. 10":         {1, 8, 10},
+		"// F-9011 crit. 1 and crit. 4":          {1, 4},
+		"// F-9011 crit. 1, see crit. 8":         {1},
+		"// F-9011 crit. 1, criticism 8":         {1},
+		"// F-9011 crit. 1, F-9012 crit. 8, x 9": nil,
+	} {
+		got := ParseTestMarks("a_test.go", text)
+		if want == nil {
+			if len(got) != 2 || !reflect.DeepEqual(got[0].Nums, []int{1}) || !reflect.DeepEqual(got[1].Nums, []int{8}) {
+				t.Errorf("%q = %+v, want two separate marks", text, got)
+			}
+			continue
+		}
+		if len(got) != 1 || !reflect.DeepEqual(got[0].Nums, want) {
+			t.Errorf("%q = %+v, want nums %v", text, got, want)
+		}
+	}
+}

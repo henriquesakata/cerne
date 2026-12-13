@@ -50,9 +50,13 @@ type TestIndex struct {
 	Marks []TestMark
 }
 
+// critLabel is every accepted spelling of "criterion".
+const critLabel = `crit(?:\.|erion|eria|érios?|erios?|ério)?`
+
 var (
-	// "F-0473 crit. 3", "crit. 1, 2", "criterion 4", "critério 5", "criteria 1 and 2".
-	critMarkRe = regexp.MustCompile(`\b(` + domain.FeatureIDPrefix() + `-\d{4,})\s+crit(?:\.|erion|eria|érios?|erios?|ério)?\s*(\d+(?:\s*(?:,|e|and|&)\s*\d+)*)`)
+	// "F-0473 crit. 3", "crit. 1, 2", "crit. 1, crit. 8" (the label may repeat
+	// after a separator, B-0117), "criterion 4", "critério 5", "criteria 1 and 2".
+	critMarkRe = regexp.MustCompile(`\b(` + domain.FeatureIDPrefix() + `-\d{4,})\s+` + critLabel + `\s*(\d+(?:\s*(?:,|e|and|&)\s*(?:` + critLabel + `\s*)?\d+)*)`)
 	bugMarkRe  = regexp.MustCompile(`\bB-\d{4,}\b`)
 	numRe      = regexp.MustCompile(`\d+`)
 	// first comment opener on a line; marks only count after it
