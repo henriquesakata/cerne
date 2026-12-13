@@ -18,6 +18,29 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.18.1] - 2026-12-13
+
+### Fixed
+
+- `cerne hook install --provider copilot` now updates the `cerne` entry of
+  `.mcp.json` that an older release wrote, so Copilot gets the `gaps` tool,
+  and every tool added later. An entry started with `--read-only`, or one
+  that names a tool cerne never served, is still left as it is.
+  ([#371](https://github.com/henriquesakata/cerne/pull/371))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.18.1` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.18.1`.
+- **Copilot:** run `cerne hook install --provider copilot` once to add `gaps`
+  to `.mcp.json`. If you already added it by hand, the entry is up to date.
+
+**Full changelog:** [v0.18.0...v0.18.1](https://github.com/henriquesakata/cerne/compare/v0.18.0...v0.18.1)
+
 ## [0.18.0] - 2026-12-13
 
 ### Highlights
@@ -2244,7 +2267,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/henriquesakata/cerne/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/henriquesakata/cerne/compare/v0.17.6...v0.18.0
 [0.17.6]: https://github.com/henriquesakata/cerne/compare/v0.17.5...v0.17.6
 [0.17.5]: https://github.com/henriquesakata/cerne/compare/v0.17.4...v0.17.5
