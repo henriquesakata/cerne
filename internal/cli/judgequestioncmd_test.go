@@ -8,7 +8,7 @@ import (
 
 // judgeSpec is a real spec with the given Verificação body.
 func judgeSpec(id, verif string) string {
-	return "---\ncerne_id: " + id + "\n---\n\n# Título\n\n## Problema\n\nProblema real descrito aqui.\n\n## Verificação\n\n" + verif
+	return "---\ncerne_id: " + id + "\n---\n\n# Título\n\n## Problema\n\nProblema real descrito aqui.\n\n## Verificação\n\n" + verif + "\n\n**Nível:** leve\n"
 }
 
 func judgeProject(t *testing.T, verif string) (projDir, id string) {

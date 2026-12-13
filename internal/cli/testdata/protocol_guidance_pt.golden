@@ -40,6 +40,7 @@ Under the bar, in the spec's Verificação section, one line:
 The check reads the backend: edit the spec (.docs/current/features/F-0003-*/spec.md), 'cerne push', and check again.
 Advice (it never blocks the approve):
   - gauntlet-cost: Gauntlet cost measured in this project (critic + judge): not enough measured features yet (0 of 3 needed)
+  - light-with-bar: level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — not enough measured features yet to show the Gauntlet's cost here
 Error: approve check found impediments: F-0003 has 1 (1 hard)
 error: approve check found impediments: F-0003 has 1 (1 hard)
 $ cerne feature approve F-0003

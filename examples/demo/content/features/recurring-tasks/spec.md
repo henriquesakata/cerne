@@ -1,5 +1,7 @@
 # Recurring tasks
 
+**Level:** standard
+
 ## Problem
 
 Routine work is recreated by hand every week. The most-copied task in production has been duplicated 212 times. `tasks` has no notion of a schedule.

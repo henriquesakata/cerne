@@ -57,7 +57,7 @@ func TestCreateRequiresOriginChoice(t *testing.T) {
 		args []string
 	}{
 		{"feature", []string{"feature", "new", "Titulo F", "--context", "ctx"}},
-		{"bug", []string{"bug", "new", "Titulo B", "--context", "ctx"}},
+		{"bug", []string{"bug", "new", "Titulo B", "--context", "ctx", "--level", "leve"}},
 		{"epic", []string{"epic", "new", "Titulo E", "--context", "ctx"}},
 		{"task", []string{"task", "new", "Titulo T", "--parent", "F-0001", "--context", "ctx"}},
 	}

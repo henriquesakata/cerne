@@ -1,5 +1,7 @@
 # Sign in with Google
 
+**Level:** standard
+
 ## Problem
 
 taskflow only supports email and password. In the last onboarding survey, 41% of people who abandoned sign-up said they did not want another password. `internal/auth/handler.go` has no notion of an external identity: `users.password_hash` is `NOT NULL`.

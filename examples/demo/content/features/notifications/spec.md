@@ -1,5 +1,7 @@
 # Notifications
 
+**Level:** standard
+
 ## Problem
 
 taskflow tells nobody anything. A task assigned on Monday is discovered on Thursday, when someone opens the board. There is no outbound channel in the codebase at all: no mailer, no webhook client, no user preference to store.
