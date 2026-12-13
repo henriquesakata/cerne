@@ -185,8 +185,12 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		}
 	}
 	if action == domain.ActionRevert {
-		if err := app.CheckHumanGate(ctx.cfg.Gates.RevertGate()); err != nil {
-			return err
+		// implemented → in_development undoes the agent's own complete, so it
+		// carries no human gate (F-0612); done and approved undo a human act.
+		if f, err := store.LoadFeature(ctx.repoDir, id); err != nil || f.State != domain.StateImplemented {
+			if err := app.CheckHumanGate(ctx.cfg.Gates.RevertGate()); err != nil {
+				return err
+			}
 		}
 	}
 	transition := app.TransitionFeatureForce
