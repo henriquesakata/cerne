@@ -445,6 +445,9 @@ export type QueryRecord = {
   top?: string[]
 }
 export type QueryCount = { query: string; count: number; last: string }
+// UnreadCount (F-0602): uma busca que achou algo e não levou a leitura, com os
+// ids que ela devolveu na última vez.
+export type UnreadCount = QueryCount & { top: string[] }
 export type UsageKind = 'note' | 'reference' | 'runbook' | 'decision' | 'research'
 export type UsageReport = {
   days: number
@@ -465,6 +468,9 @@ export type UsageReport = {
     top_no_result: QueryCount[]
     log_since: string | null
     agent_last: string | null
+    unread: number
+    unread_outside: number
+    top_unread: UnreadCount[]
   }
   notes: { top_delivered: { id: string; title: string; count: number }[]; undelivered: number }
   calls: CallStats

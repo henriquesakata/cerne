@@ -4785,3 +4785,6 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-gaps li { margin-bottom: 0.6rem; }
 .usage-zero { color: var(--danger); font-weight: 600; }
 .usage-review { margin: 0.4rem 0 0.2rem; color: var(--danger); font-weight: 600; }
+.usage-pair { display: flex; flex-wrap: wrap; gap: 0 2rem; }
+.usage-pair > .usage-block { flex: 1 1 22rem; min-width: 0; }
+.usage-ids { display: inline-flex; flex-wrap: wrap; gap: 0 0.5rem; }

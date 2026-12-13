@@ -44,6 +44,9 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       ],
       log_since: iso(20 * day),
       agent_last: iso(day),
+      unread: 0,
+      unread_outside: 0,
+      top_unread: [],
       ...over,
     },
     notes: { top_delivered: [{ id: 'N-0007', title: 'Commit the dist', count: 5 }], undelivered: 0 },
@@ -284,5 +287,73 @@ describe('Where the agents go wrong (F-0591)', () => {
     expect(within(b).getByText(/Guidance to review/)).toBeInTheDocument()
     expect(within(b).getByRole('heading', { name: 'Human gates' })).toBeInTheDocument()
     expect(within(b).getByText(/tried to cross a human gate 2 times/)).toBeInTheDocument()
+  })
+})
+
+describe('Found, but did not help (F-0602)', () => {
+  const unreadRows = [
+    { query: 'deploy rollback', count: 3, last: iso(day), top: ['N-0042', 'R-0003'] },
+    { query: 'kpack cache', count: 2, last: iso(day), top: ['W-0001'] },
+    { query: 'release', count: 1, last: iso(day), top: ['F-0010'] },
+  ]
+  const withUnread = () => report({ unread: 6, unread_outside: 2, top_unread: unreadRows })
+  const section = async (name: string) => (await screen.findByRole('heading', { name })).closest('section')!
+
+  // F-0602 crit. 6
+  it('F-0602 crit. 6: the list sits beside the questions with no answer, with the returned ids as links', async () => {
+    reports[7] = withUnread()
+    render(<Usage />)
+    const b = await section('Achou, mas não serviu')
+    const noAnswer = screen.getByRole('heading', { name: 'Perguntas sem resposta' }).closest('section')!
+    expect(b.parentElement).toBe(noAnswer.parentElement)
+    expect(b.parentElement).toHaveClass('usage-pair')
+    expect(
+      within(b).getByText('6 buscas acharam algo e o agente não abriu nenhum resultado em 10 minutos. 2 buscas sem sessão ficaram fora da conta.'),
+    ).toBeInTheDocument()
+    const rows = within(within(b).getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(3)
+    expect(within(rows[0]).getByRole('link', { name: 'deploy rollback' })).toHaveAttribute('href', '#/search/deploy%20rollback')
+    expect(within(rows[0]).getByRole('link', { name: 'N-0042' })).toHaveAttribute('href', '#/n/N-0042')
+    expect(within(rows[0]).getByRole('link', { name: 'R-0003' })).toHaveAttribute('href', '#/r/R-0003')
+    expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('3')
+    expect(within(rows[1]).getByText('W-0001')).toBeInTheDocument()
+    expect(within(rows[1]).queryByRole('link', { name: 'W-0001' })).toBeNull()
+  })
+
+  it('F-0602 crit. 6: nothing in the period', async () => {
+    render(<Usage />)
+    const b = await section('Achou, mas não serviu')
+    expect(within(b).getByText('Nada no período.')).toBeInTheDocument()
+    expect(within(b).queryByRole('table')).toBeNull()
+  })
+
+  // F-0602 crit. 7
+  it('F-0602 crit. 7: unread twice or more suggests the gist of the first note, or only the id when it is not a note', async () => {
+    reports[7] = withUnread()
+    render(<Usage />)
+    const next = await section('O que fazer agora')
+    expect(within(next).getByText('cerne note gist N-0042 "<…>"')).toBeInTheDocument()
+    expect(within(next).getByRole('button', { name: 'Copiar o comando do gist de N-0042' })).toBeInTheDocument()
+    expect(within(next).getByText('3 vezes sem leitura')).toBeInTheDocument()
+    expect(within(next).getByText('W-0001')).toBeInTheDocument()
+    expect(within(next).queryByText(/cerne note gist W-0001/)).toBeNull()
+    expect(within(next).queryByText(/release/)).toBeNull()
+    expect(within(next).queryByText(/Nada a fazer agora/)).toBeNull()
+  })
+
+  // F-0602 crit. 8
+  it('F-0602 crit. 8: the list and the suggestion speak English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = withUnread()
+    render(<Usage />, { wrapper: I18nProvider })
+    const b = await section('Found, but did not help')
+    expect(
+      within(b).getByText('6 searches found something and the agent opened no result within 10 minutes. 2 searches with no session were left out of the count.'),
+    ).toBeInTheDocument()
+    expect(within(b).getByRole('columnheader', { name: 'Returned' })).toBeInTheDocument()
+    const next = await section('What to do now')
+    expect(within(next).getByText(/Review the gist of the first note returned/)).toBeInTheDocument()
+    expect(within(next).getByText('3 times with no read')).toBeInTheDocument()
+    expect(within(next).getByRole('button', { name: 'Copy the gist command for N-0042' })).toBeInTheDocument()
   })
 })
