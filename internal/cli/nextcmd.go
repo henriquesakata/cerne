@@ -600,7 +600,7 @@ func implementedMissing(repoDir, projDir string, features []store.Feature) (map[
 		switch {
 		case st.Actor != app.ActorAgent:
 		// The merge record waits on the human's merge (F-0488): not a delivery debt.
-		case st.Command == "cerne feature accept "+f.ID+" --merged":
+		case st.Command == app.WaitDoneCommand(f.ID):
 		case len(st.Commands) > 0:
 			missing[f.ID] = st.Commands
 		case st.Command != "":
