@@ -135,11 +135,17 @@ func mergeOf(cfg project.Config, repoDir, projDir string, f store.Feature) (m *m
 	if !unrecorded {
 		return nil, revertedWhy(urls[len(urls)-1], f.ID), false
 	}
-	var waits string
+	var waits, stacked string
 	var last time.Time
 	for _, url := range urls {
-		pm, why, isOpen := prMerge(cfg, projDir, f.ID, url)
+		pm, why, isOpen, outside := prMerge(cfg, projDir, f.ID, url)
 		switch {
+		case outside:
+			// B-0114: merged into another branch; a later link may carry
+			// the work to the default branch. The first one explains.
+			if stacked == "" {
+				stacked = why
+			}
 		case isOpen:
 			if waits == "" {
 				waits = why
@@ -155,6 +161,9 @@ func mergeOf(cfg project.Config, repoDir, projDir string, f store.Feature) (m *m
 				m, last = pm, at
 			}
 		}
+	}
+	if m == nil && stacked != "" {
+		return nil, stacked, false
 	}
 	if waits != "" {
 		return nil, waits, true
@@ -175,28 +184,29 @@ func revertedWhy(url, id string) string {
 
 // prMerge asks the forge about one delivery PR of the card id: its merge into
 // the default branch, or why there is none, and whether it is simply open.
-func prMerge(cfg project.Config, projDir, id, url string) (m *mergeAccept, why string, open bool) {
+// outside marks a PR merged into a branch other than the default one.
+func prMerge(cfg project.Config, projDir, id, url string) (m *mergeAccept, why string, open, outside bool) {
 	repo, n, ok := forge.ParsePRURL(url)
 	if !ok {
-		return nil, fmt.Sprintf("%s is not a PR URL: link the PR with 'cerne feature deliver %s --mr <url>'", url, id), false
+		return nil, fmt.Sprintf("%s is not a PR URL: link the PR with 'cerne feature deliver %s --mr <url>'", url, id), false, false
 	}
 	fg, reason := forgeOnOrigin(cfg, projDir, repo, "the PR")
 	if fg == nil {
-		return nil, "not asked: " + reason, false
+		return nil, "not asked: " + reason, false, false
 	}
 	pr, err := fg.PullRequest(context.Background(), n)
 	if err != nil {
-		return nil, fmt.Sprintf("the forge did not answer (%s); nothing accepted", reasonOf(err)), false
+		return nil, fmt.Sprintf("the forge did not answer (%s); nothing accepted", reasonOf(err)), false, false
 	}
 	switch {
 	case !pr.Closed:
-		return nil, fmt.Sprintf("%s is still open: the human's merge into %s is the acceptance", url, pr.DefaultBranch), true
+		return nil, fmt.Sprintf("%s is still open: the human's merge into %s is the acceptance", url, pr.DefaultBranch), true, false
 	case !pr.Merged:
-		return nil, fmt.Sprintf("%s was closed without merge: a human accepts with 'cerne feature accept %s', or reopens and merges the PR", url, id), false
+		return nil, fmt.Sprintf("%s was closed without merge: a human accepts with 'cerne feature accept %s', or reopens and merges the PR", url, id), false, false
 	case pr.DefaultBranch == "" || pr.Base != pr.DefaultBranch:
-		return nil, fmt.Sprintf("%s merged into %s, not into %s: a human accepts with 'cerne feature accept %s' once the work reaches %s", url, pr.Base, pr.DefaultBranch, id, pr.DefaultBranch), false
+		return nil, fmt.Sprintf("%s merged into %s, not into %s: a human accepts with 'cerne feature accept %s' once the work reaches %s", url, pr.Base, pr.DefaultBranch, id, pr.DefaultBranch), false, true
 	}
-	return &mergeAccept{PRURL: url, MergedAt: pr.MergedAt, RecordedBy: EventActor()}, "", false
+	return &mergeAccept{PRURL: url, MergedAt: pr.MergedAt, RecordedBy: EventActor()}, "", false, false
 }
 
 // mergeRecorded reports whether the log holds an acceptance of id on the

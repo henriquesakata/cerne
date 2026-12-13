@@ -362,3 +362,38 @@ func TestAcceptMergedSkipsRevertedMerge(t *testing.T) {
 		t.Fatalf("check = %+v, want the new PR's merge accepted", c)
 	}
 }
+
+// A PR merged outside the default branch does not bar the accept when a
+// later delivery link merged into it; without that later PR the refusal
+// stands.
+// B-0114
+func TestAcceptMergedSkipsPRMergedOutsideDefault(t *testing.T) {
+	stacked := forge.PullRequest{Merged: true, Closed: true, MergedAt: "2026-12-12T10:00:00Z", Base: "feat/a", DefaultBranch: "main"}
+	cases := []struct {
+		name string
+		mrs  []string
+		prs  map[int]forge.PullRequest
+		want bool
+	}{
+		{"redelivered into main", []string{prURL("1"), prURL("2")}, map[int]forge.PullRequest{1: stacked, 2: mergedPR}, true},
+		{"never reached main", []string{prURL("1"), prURL("2")}, map[int]forge.PullRequest{1: stacked, 2: stacked}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, projDir, _ := newFeatureBackend(t)
+			seedCards(t, repoDir, store.Feature{ID: "F-0001", State: domain.StateImplemented, DeliveryMRURLs: tc.mrs})
+			useFakeForge(t, &fakeForge{prs: tc.prs})
+			checks, err := AcceptMerged(repoDir, projDir, mergeCfg(), []string{"F-0001"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := checkFor(t, checks, "F-0001")
+			if c.Accepted != tc.want {
+				t.Fatalf("check = %+v, want accepted=%v", c, tc.want)
+			}
+			if !tc.want && !strings.Contains(c.Line, "merged into feat/a, not into main") {
+				t.Fatalf("line = %q, want the stacked explanation", c.Line)
+			}
+		})
+	}
+}
