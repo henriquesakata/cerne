@@ -153,3 +153,28 @@ func TestEpicCollisionsNoGit(t *testing.T) {
 		t.Errorf("collisions = %+v, want nil", got)
 	}
 }
+
+// F-0600 crit. 6: a ref git cannot diff against the base (an orphan branch,
+// no merge base) is skipped; the other children still collide, and the child
+// it was the only branch of is named with no branch.
+func TestEpicCollisionsSkipsUnreadableRef(t *testing.T) {
+	dir := collisionRepo(t, map[string][]string{
+		"F-0071": {"x.ts"},
+		"F-0072": {"x.ts"},
+	})
+	riskGit(t, dir, "checkout", "-q", "--orphan", "feat/F-0073-orphan")
+	riskWrite(t, dir, "x.ts", "orphan\n")
+	riskGit(t, dir, "add", "x.ts")
+	riskGit(t, dir, "commit", "-q", "-m", "feat: orphan")
+	riskGit(t, dir, "checkout", "-q", "-f", "main")
+	features := []store.Feature{
+		{ID: "E-0007", State: domain.StateInDevelopment},
+		child("F-0071", "E-0007", domain.StateInDevelopment),
+		child("F-0072", "E-0007", domain.StateInDevelopment),
+		child("F-0073", "E-0007", domain.StateInDevelopment),
+	}
+	got := EpicCollisions(dir, "", features, nil)
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Order, []string{"F-0071", "F-0072"}) || !reflect.DeepEqual(got[0].NoBranch, []string{"F-0073"}) {
+		t.Errorf("collisions = %+v, want F-0071 and F-0072 colliding, F-0073 with no branch", got)
+	}
+}
