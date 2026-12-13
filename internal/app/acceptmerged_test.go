@@ -374,9 +374,11 @@ func TestAcceptMergedSkipsPRMergedOutsideDefault(t *testing.T) {
 		mrs  []string
 		prs  map[int]forge.PullRequest
 		want bool
+		wait bool
 	}{
-		{"redelivered into main", []string{prURL("1"), prURL("2")}, map[int]forge.PullRequest{1: stacked, 2: mergedPR}, true},
-		{"never reached main", []string{prURL("1"), prURL("2")}, map[int]forge.PullRequest{1: stacked, 2: stacked}, false},
+		{"stacked beside an open one", []string{prURL("1"), prURL("2")}, map[int]forge.PullRequest{1: stacked, 2: {Base: "main", DefaultBranch: "main"}}, false, true},
+		{"redelivered into main", []string{prURL("1"), prURL("2")}, map[int]forge.PullRequest{1: stacked, 2: mergedPR}, true, false},
+		{"never reached main", []string{prURL("1"), prURL("2")}, map[int]forge.PullRequest{1: stacked, 2: stacked}, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -391,7 +393,10 @@ func TestAcceptMergedSkipsPRMergedOutsideDefault(t *testing.T) {
 			if c.Accepted != tc.want {
 				t.Fatalf("check = %+v, want accepted=%v", c, tc.want)
 			}
-			if !tc.want && !strings.Contains(c.Line, "merged into feat/a, not into main") {
+			if c.Waiting != tc.wait {
+				t.Fatalf("check = %+v, want waiting=%v", c, tc.wait)
+			}
+			if !tc.want && !tc.wait && !strings.Contains(c.Line, "merged into feat/a, not into main") {
 				t.Fatalf("line = %q, want the stacked explanation", c.Line)
 			}
 		})

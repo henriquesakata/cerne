@@ -162,11 +162,11 @@ func mergeOf(cfg project.Config, repoDir, projDir string, f store.Feature) (m *m
 			}
 		}
 	}
-	if m == nil && stacked != "" {
-		return nil, stacked, false
-	}
 	if waits != "" {
 		return nil, waits, true
+	}
+	if m == nil && stacked != "" {
+		return nil, stacked, false
 	}
 	recorded, err := mergeRecorded(repoDir, f.ID, m.PRURL)
 	if err != nil {
