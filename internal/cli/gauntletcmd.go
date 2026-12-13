@@ -499,7 +499,7 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out string, ours, bar []s
 		return err
 	}
 	_, statErr := os.Stat(out)
-	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir)); err != nil {
+	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir), nil); err != nil {
 		return err
 	}
 	if err := recordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours)); err != nil {
