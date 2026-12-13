@@ -720,4 +720,8 @@ func TestPushOnlySendsOneDocument(t *testing.T) {
 	if got, _ := os.ReadFile(specPath); string(got) != spec {
 		t.Fatalf("local spec lost its edit: %q", got)
 	}
+	// still pending: a plain push sends it
+	if out, err := execCerne(t, "push", "--dir", projDir); err != nil || !strings.Contains(out, "Sent: 1 document(s)") {
+		t.Fatalf("plain push after the only-push: %v\n%s", err, out)
+	}
 }

@@ -53,6 +53,9 @@ var errPushNeedsReason = errors.New("a push that amends the result of an impleme
 // pull stashed under .docs/.conflicts/ and nobody has reconciled yet (B-0041).
 var errUnreconciledConflict = errors.New("unreconciled conflict")
 
+// errPushOnlyNotChanged is runPush with a document filter that matches no changed document (F-0610).
+var errPushOnlyNotChanged = errors.New("the document to send has no local change")
+
 // pushedDoc is one changed materialized document mapped back to its
 // backend destination.
 type pushedDoc struct {
@@ -93,9 +96,12 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	if only != "" { // F-0610: send a single document, leave the other edits in .docs/
 		kept := changed[:0]
 		for _, d := range changed {
-			if d.rel == only {
+			if filepath.ToSlash(d.rel) == filepath.ToSlash(only) {
 				kept = append(kept, d)
 			}
+		}
+		if len(kept) == 0 {
+			return fmt.Errorf("%w: %s (nothing sent)", errPushOnlyNotChanged, only)
 		}
 		changed = kept
 	}

@@ -143,8 +143,9 @@ func TestGauntletRecordStopsOnPullConflict(t *testing.T) { // F-0610 crit. 2
 
 // The result of an implemented feature goes by the amend path with the
 // generated reason, no --reason from the user.
-func TestGauntletRecordAmendsImplementedResult(t *testing.T) { // F-0610 crit. 5
-	projDir, repoDir, id := startedFeature(t)
+func implementedFixture(t *testing.T) (projDir, repoDir, id string) {
+	t.Helper()
+	projDir, repoDir, id = startedFeature(t)
 	writeDoc(t, repoDir, id, "result.md", realDoc(id, "Entregue."))
 	commitBackend(t, repoDir)
 	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
@@ -153,6 +154,25 @@ func TestGauntletRecordAmendsImplementedResult(t *testing.T) { // F-0610 crit. 5
 	if out, err := execCerne(t, "feature", "complete", id, "--dir", projDir); err != nil {
 		t.Fatalf("complete: %v\n%s", err, out)
 	}
+	return projDir, repoDir, id
+}
+
+func hasReasonEvent(t *testing.T, repoDir, reason string) bool {
+	t.Helper()
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range evs {
+		if ev.Payload["reason"] == reason {
+			return true
+		}
+	}
+	return false
+}
+
+func TestGauntletRecordAmendsImplementedResult(t *testing.T) { // F-0610 crit. 5
+	projDir, repoDir, id := implementedFixture(t)
 	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
 	out, err := execCerne(t, "gauntlet", "record", id, "--verdict", v, "--ours", "A", "--dir", projDir)
 	if err != nil {
@@ -162,16 +182,68 @@ func TestGauntletRecordAmendsImplementedResult(t *testing.T) { // F-0610 crit. 5
 	if !strings.Contains(string(b), "Rodada 2 — vitória") {
 		t.Errorf("backend result lacks the round:\n%s", b)
 	}
-	evs, err := store.ReadEvents(repoDir)
-	if err != nil {
+	if !hasReasonEvent(t, repoDir, "Gauntlet round 2 recorded") {
+		t.Error("no amend event with the generated reason")
+	}
+}
+
+func TestGauntletRecordCriticAmendsImplementedResult(t *testing.T) { // F-0610 crit. 5
+	projDir, repoDir, id := implementedFixture(t)
+	if out, err := execCerne(t, "gauntlet", "record", id, "--critic", "1 achado — corrigido", "--dir", projDir); err != nil {
+		t.Fatalf("record: %v\n%s", err, out)
+	}
+	b, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
+	if !strings.Contains(string(b), "Achados do crítico: 1 achado") {
+		t.Errorf("backend result lacks the critic line:\n%s", b)
+	}
+	if !hasReasonEvent(t, repoDir, "Gauntlet critic findings recorded") {
+		t.Error("no amend event with the critic reason")
+	}
+}
+
+// A filter that matches no changed document is an error, never a silent
+// "Nothing to send" that record would report as sent.
+func TestPushOnlyMatchingNothingIsAnError(t *testing.T) { // F-0610 crit. 7
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	err := runPush(newPushCmd(), projDir, false, false, "", "current/features/F-0001-alpha/result.md")
+	if !errors.Is(err, errPushOnlyNotChanged) {
+		t.Fatalf("err = %v, want errPushOnlyNotChanged", err)
+	}
+}
+
+func TestGauntletRecordReportsASendThatSentNothing(t *testing.T) { // F-0610 crit. 6, 7
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	prev := gauntletPush
+	gauntletPush = func(cmd *cobra.Command, dir string, dry, force bool, reason, only string) error {
+		return runPush(cmd, dir, dry, force, reason, "current/features/nope/result.md")
+	}
+	t.Cleanup(func() { gauntletPush = prev })
+	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--critic", "x", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "the line is in .docs/ but was not sent: run 'cerne push'") || strings.Contains(out, "sent it") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+}
+
+// A pull that fails for a reason other than a conflict stops the same way.
+func TestGauntletRecordStopsWhenThePullFails(t *testing.T) { // F-0610 crit. 2
+	projDir, origin, repoDir, res := judgeFixture(t, judgeSpecPT)
+	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1); err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, ev := range evs {
-		found = found || ev.Payload["reason"] == "Gauntlet round 2 recorded"
+	before, _ := os.ReadFile(res)
+	if err := os.RemoveAll(origin); err != nil {
+		t.Fatal(err)
 	}
-	if !found {
-		t.Errorf("no amend event with the generated reason: %+v", evs)
+	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "nothing recorded") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+	if after, _ := os.ReadFile(res); string(after) != string(before) {
+		t.Errorf("the result changed:\n%s", after)
+	}
+	if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
+		t.Error("the pack was closed")
 	}
 }
 
@@ -210,18 +282,24 @@ func TestGauntletRecordCriticSends(t *testing.T) { // F-0610 crit. 7
 	}
 }
 
-// --no-push keeps today's behavior: no pull, no send.
+// --no-push keeps today's behavior: no pull, no send. The origin has moved on;
+// a pull would bring its text into the local result.
 func TestGauntletRecordNoPush(t *testing.T) { // F-0610 crit. 8
 	projDir, origin, _, res := judgeFixture(t, judgeSpecPT)
+	pushFromSecondClone(t, origin, remoteResult(strings.Replace(recordResultPT, "ok\n", "texto do dev\n", 1)))
 	failGauntletPush(t)
 	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--critic", "x", "--no-push", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "in F-0001 result; run 'cerne push' to send it") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if b, _ := os.ReadFile(res); !strings.Contains(string(b), "Achados do crítico: x") {
+	b, _ := os.ReadFile(res)
+	if !strings.Contains(string(b), "Achados do crítico: x") {
 		t.Error("the line is not in .docs/")
 	}
-	if strings.Contains(originResult(t, origin), "Achados") {
+	if strings.Contains(string(b), "texto do dev") {
+		t.Error("--no-push pulled the origin's text")
+	}
+	if got := originResult(t, origin); strings.Contains(got, "Achados") {
 		t.Error("--no-push sent the line")
 	}
 }
