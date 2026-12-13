@@ -32,7 +32,7 @@ func TestReviewerProfileReadsWithoutCheckout(t *testing.T) {
 	}
 
 	step3 := find("3. ")
-	for _, want := range []string{"git worktree add --detach", "git worktree remove", "name"} {
+	for _, want := range []string{"git worktree add --detach", "git worktree remove", "name the directory"} {
 		if !strings.Contains(step3, want) {
 			t.Errorf("step 3 lacks %q", want)
 		}
@@ -51,6 +51,11 @@ func TestReviewerProfileReadsWithoutCheckout(t *testing.T) {
 		case len(hit) == 0:
 		case len(hit) == len(banned) && strings.Contains(l, "Never"):
 			rules++
+			for _, want := range []string{"in the directory you were opened in", "belongs to another session"} {
+				if !strings.Contains(l, want) {
+					t.Errorf("rule lacks %q", want)
+				}
+			}
 		default:
 			t.Errorf("line cites %v outside the rule: %q", hit, l)
 		}
