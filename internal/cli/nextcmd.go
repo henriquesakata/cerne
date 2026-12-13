@@ -82,6 +82,34 @@ func printNextDebts(out io.Writer, findings []lint.Finding, all bool) {
 	printFindingsCapped(out, findings, "", perRule)
 }
 
+// nextCollisionFileCap bounds the files listed per epic in the COLLISIONS
+// block of cerne next (F-0600); the rest is counted.
+const nextCollisionFileCap = 5
+
+// printCollisions is the COLLISIONS block: per epic, the merge order and its
+// rule, each shared file with the children that change it (capped unless
+// all), and the live children no branch was found for.
+func printCollisions(out io.Writer, cs []app.Collision, all bool) {
+	fmt.Fprintf(out, "COLLISIONS (%d) — children of one epic change the same files: merge them in the order shown, each one after the previous merged\n", len(cs))
+	for _, c := range cs {
+		fmt.Fprintf(out, "  %s  merge order: %s (implemented first, then the earliest start)\n", c.Epic, strings.Join(c.Order, ", "))
+		shown := c.Files
+		if !all && len(shown) > nextCollisionFileCap {
+			shown = shown[:nextCollisionFileCap]
+		}
+		for _, f := range shown {
+			fmt.Fprintf(out, "    %s  %s\n", f.Path, strings.Join(f.Features, ", "))
+		}
+		if rest := len(c.Files) - len(shown); rest > 0 {
+			fmt.Fprintf(out, "    … and %d more\n", rest)
+		}
+		if len(c.NoBranch) > 0 {
+			fmt.Fprintf(out, "    no branch found: %s\n", strings.Join(c.NoBranch, ", "))
+		}
+	}
+	fmt.Fprintln(out)
+}
+
 func newNextCmd() *cobra.Command {
 	var dir string
 	var asJSON, all bool
@@ -102,7 +130,7 @@ func newNextCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (the same sections)")
-	cmd.Flags().BoolVar(&all, "all", false, "text only: lift the caps on DEBTS (5 per rule) and OPEN PENDINGS (10); --json is never capped")
+	cmd.Flags().BoolVar(&all, "all", false, "text only: lift the caps on DEBTS (5 per rule), OPEN PENDINGS (10) and COLLISIONS (5 files per epic); --json is never capped")
 	return cmd
 }
 
@@ -159,6 +187,8 @@ type nextJSON struct {
 	GateProposals []app.GateProposal `json:"gate_proposals,omitempty"`
 	// PRStateNote (F-0599): the stderr line when a PR state was not read.
 	PRStateNote string `json:"pr_state_note,omitempty"`
+	// Collisions (F-0600): the epics whose live children change the same files.
+	Collisions []app.Collision `json:"collisions,omitempty"`
 	riskGate    app.RiskGateView
 }
 
@@ -246,6 +276,11 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}
+
+	// Collisions (F-0600): children of one epic changing the same files, read
+	// from the refs already in the clone; any git failure leaves it empty.
+	events, eventsErr := store.ReadEvents(ctx.repoDir)
+	q.Collisions = app.EpicCollisions(ctx.projDir, ctx.cfg.PinBranch, features, events)
 
 	// Open pendings (F-0322): a reminder, not an interruption — after the
 	// active work, before the lint debts; oldest first, capped.
@@ -341,7 +376,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	printed := false
 	// First steps (E-0004): derived from the event log, shown above the
 	// sections until the first accept; nothing is stored for them.
-	if events, err := store.ReadEvents(ctx.repoDir); err == nil {
+	if eventsErr == nil {
 		knowledge := project.KnowledgeMode(ctx.projDir)
 		if steps := app.FirstSteps(events, knowledge); len(steps) > 0 {
 			printed = true
@@ -362,6 +397,10 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			}
 		}
 		fmt.Fprintln(out)
+	}
+	if len(q.Collisions) > 0 {
+		printed = true
+		printCollisions(out, q.Collisions, all)
 	}
 
 	if len(q.RiskQuestions) > 0 {
