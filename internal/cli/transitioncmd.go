@@ -298,7 +298,7 @@ func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool) {
 	// B-0070: the link 'cerne next' asks for comes before the accept, or the
 	// card closes with no PR on it.
 	if err == nil {
-		if owed := app.DeliveryOwed(f); owed != "" {
+		if owed := app.DeliveryOwed(f, false); owed != "" {
 			fmt.Fprintf(w, "  - record the delivery PR: %s\n", owed)
 		}
 	}

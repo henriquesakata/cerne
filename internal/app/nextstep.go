@@ -9,6 +9,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -47,8 +48,8 @@ type Step struct {
 // pay them. A non-nil problem is a cost check that failed for any other reason
 // (an unreadable ledger): it must show, never fall through to the human
 // accept. Empty and nil means the feature waits on the accept. The project
-// queue and NextStep share it.
-func ImplementedOwes(repoDir string, f store.Feature) (cmds []string, problem error) {
+// queue and NextStep share it. An epic owes no delivery link (F-0598).
+func ImplementedOwes(repoDir string, f store.Feature, epic bool) (cmds []string, problem error) {
 	if !cost.Stamped(repoDir, f.ID) {
 		_, err := cost.PrecheckStamp(cost.Inputs{CacheDir: filepath.Dir(repoDir), RepoDir: repoDir, Roots: CostRoots()}, f.State, f.ID)
 		switch {
@@ -60,17 +61,18 @@ func ImplementedOwes(repoDir string, f store.Feature) (cmds []string, problem er
 			problem = fmt.Errorf("cost check failed: %w", err)
 		}
 	}
-	if cmd := DeliveryOwed(f); cmd != "" {
+	if cmd := DeliveryOwed(f, epic); cmd != "" {
 		cmds = append(cmds, cmd)
 	}
 	return cmds, problem
 }
 
 // DeliveryOwed is the command that records a missing delivery link, or "" when
-// a commit or MR is already on the card. The complete's Next step and
+// a commit or MR is already on the card, or when it is an epic: its children
+// carry the PRs, it has none of its own (F-0598). The complete's Next step and
 // ImplementedOwes share it (B-0070), so the two never ask different things.
-func DeliveryOwed(f store.Feature) string {
-	if len(f.DeliveryMRs())+len(f.DeliveryCommits()) > 0 {
+func DeliveryOwed(f store.Feature, epic bool) string {
+	if epic || len(f.DeliveryMRs())+len(f.DeliveryCommits()) > 0 {
 		return ""
 	}
 	return "cerne feature deliver " + f.ID + " --mr <url>"
@@ -222,7 +224,12 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			s.Step += " — under the risk gate it is accepted on its own only if it touches no sensitive path or facet, its Gauntlet ended in a win and every criterion has a test; otherwise it waits for " + RiskHeldWait(repoDir, f)
 		}
 	case domain.StateImplemented:
-		cmds, problem := ImplementedOwes(repoDir, f)
+		all, err := store.LoadAllFeatures(repoDir)
+		if err != nil {
+			return Step{}, err
+		}
+		epic := lint.IsEpic(id, all)
+		cmds, problem := ImplementedOwes(repoDir, f, epic)
 		mr, _ := lastDelivery(f)
 		switch {
 		case problem != nil:
@@ -231,13 +238,16 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			s.Step, s.Command, s.Commands = "finish the delivery: "+strings.Join(cmds, "; "), cmds[0], cmds
 		// Under the merge gate (F-0488) the human acts on the forge; recording
 		// the merge is the agent's. NextStep stays offline: --merged asks. A
-		// card the risk gate held (F-0516) waits the same way.
-		case gates.AcceptsOnMerge() && mr == "":
+		// card the risk gate held (F-0516) waits the same way. An epic has no PR
+		// to merge: its accept stays the human's (F-0598).
+		case gates.AcceptsOnMerge() && !epic && mr == "":
 			s.Step = "link the delivery PR: under the " + gates.AcceptGate() + " gate its merge is the acceptance; for a delivery with no PR, a human runs 'cerne feature accept " + id + "'"
 			s.Command = "cerne feature deliver " + id + " --mr <url>"
-		case gates.AcceptsOnMerge():
+		case gates.AcceptsOnMerge() && !epic:
 			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance; after it, record it"
 			s.Command = "cerne feature accept " + id + " --merged"
+		case epic:
+			return humanAct(gates.AcceptGate(), "accept", "cost is in and an epic has no PR of its own")
 		default:
 			return humanAct(gates.AcceptGate(), "accept", "cost and delivery are in")
 		}
