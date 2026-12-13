@@ -269,6 +269,21 @@ type Work struct {
 	HandoffAt *time.Time       `json:"handoff_at,omitempty"` // last session handoff (F-0339); the text is content/works/<id>/handoff.md
 	CreatedAt time.Time        `json:"created_at"`
 	UpdatedAt time.Time        `json:"updated_at"`
+	Cost      *WorkCost        `json:"cost,omitempty"` // F-0614: measured when the work closes; nil on a work that was never measured
+}
+
+// WorkCost is the token cost and active time recorded on a closed work whose
+// cost stays on itself (F-0614). Unmeasured set means no counter is real.
+type WorkCost struct {
+	Input         int64              `json:"input"`
+	CacheCreation int64              `json:"cache_creation"`
+	CacheRead     int64              `json:"cache_read"`
+	Output        int64              `json:"output"`
+	Weighted      float64            `json:"weighted"`
+	ByModel       map[string]float64 `json:"by_model,omitempty"`
+	ActiveSeconds *int64             `json:"active_seconds,omitempty"`
+	MeasuredAt    time.Time          `json:"measured_at"`
+	Unmeasured    string             `json:"unmeasured,omitempty"`
 }
 
 const (
