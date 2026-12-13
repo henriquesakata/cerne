@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -137,6 +138,26 @@ func TestReadLogFailureKeepsShow(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(logPath); string(after) != string(before) {
 		t.Fatalf("the read-only log was written:\n%s", after)
+	}
+}
+
+// F-0602 crit. 2: the show note_supersede runs on its own, to check the note
+// is not golden-path, is cerne's read, not the agent's: no line.
+func TestMCPSupersedeRecordsNoRead(t *testing.T) {
+	projDir, repoDir := queryProject(t)
+	readSession(t, "sess-5")
+	cs, _, stop := startMCP(t, projDir)
+	text := callTool(t, cs, "note_new", map[string]any{"title": "Backup retention", "body": "The backup keeps 30 days.\n", "components": []any{"ops"}})
+	id := regexp.MustCompile(`N-\d{4}`).FindString(text)
+	if id == "" {
+		t.Fatalf("no note id in %q", text)
+	}
+	callTool(t, cs, "note_supersede", map[string]any{"id": id, "reason": "retention changed", "body": "The backup keeps 90 days.\n"})
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLog(t, repoDir); len(got) != 0 {
+		t.Fatalf("lines = %+v, want none", got)
 	}
 }
 

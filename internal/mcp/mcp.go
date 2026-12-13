@@ -438,7 +438,8 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 func notGoldenPath(exec Exec) Exec {
 	return func(args []string, stdin string) ([]byte, error) {
 		id := args[2]
-		out, err := exec([]string{"show", id, "--json"}, "")
+		// --no-read-log: this read is cerne's check, not the agent's (F-0602).
+		out, err := exec([]string{"show", id, "--json", "--no-read-log"}, "")
 		if err != nil {
 			return nil, err
 		}

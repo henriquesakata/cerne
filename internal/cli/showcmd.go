@@ -167,6 +167,8 @@ func newShowCmd() *cobra.Command {
 	cmd.Flags().IntVar(&rev, "rev", 0, "print revision N: of a runbook's body (the one before each errata merge stays readable), or with --doc spec|plan of a feature document (the one before each amend)")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
+	cmd.Flags().Bool(noReadLogFlag, false, "a read cerne runs on its own: not logged as the agent's (F-0602)")
+	_ = cmd.Flags().MarkHidden(noReadLogFlag)
 	cmd.Flags().StringVar(&doc, "doc", "", "print only this feature document, raw: "+strings.Join(featureDocNames, "|"))
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (entity + content)")
 	return cmd

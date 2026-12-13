@@ -34,9 +34,10 @@ func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top [
 // recordRead appends an entity show or context opened to the project's read
 // log (F-0602), by the same caller as the query log, so a read-only MCP server
 // records nothing; a failure is swallowed inside app.RecordRead. A past
-// revision (--rev) is not the agent opening what a search returned: no line.
+// revision (--rev) and cerne's own show (--no-read-log, the MCP golden-path
+// check) are not the agent opening what a search returned: no line.
 func recordRead(cmd *cobra.Command, repoDir, id string) {
-	if cmd.Flags().Changed("rev") {
+	if f := cmd.Flags(); f.Changed("rev") || f.Changed(noReadLogFlag) {
 		return
 	}
 	channel, actor, ok := caller(cmd)
@@ -45,6 +46,9 @@ func recordRead(cmd *cobra.Command, repoDir, id string) {
 	}
 	app.RecordRead(filepath.Dir(repoDir), time.Now(), id, channel, actor, app.ClaudeSession())
 }
+
+// noReadLogFlag is show's hidden flag for a read cerne runs on its own.
+const noReadLogFlag = "no-read-log"
 
 // caller is who ran cmd, as the query and call logs name it: the channel (cli,
 // or mcp under jsonExec) and the actor by the resolution the gates use:

@@ -115,7 +115,9 @@ func TestLegacyTwinsMirrorTheirEnglishSibling(t *testing.T) {
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
-			if !f.Hidden || f.Name == "dir" {
+			// --dir and show's --no-read-log (F-0602, cerne's own read) are
+			// hidden on purpose, not aliases.
+			if !f.Hidden || f.Name == "dir" || f.Name == noReadLogFlag {
 				return
 			}
 			eng, ok := legacyFlagOf[f.Name]
