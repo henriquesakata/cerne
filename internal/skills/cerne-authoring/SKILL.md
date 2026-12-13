@@ -7,7 +7,7 @@ description: "Use this whenever you create, plan, finish, or manage a feature, d
 
 **Documentation language.** A project documents in one language, `en` or `pt-BR`, and every document and protocol form you write uses that language's forms only. The session-start context carries a DOCS LANGUAGE line naming it and listing its section names and forms; without it, the headings of the stub you are filling tell you. This guide names each section and form in English first, with the pt-BR form beside it (`reference/language.md` has the full table).
 
-Not sure how to do something in cerne? `cerne guide` prints the catalog of everything cerne can do; `cerne guide "<feature or question>"` returns how to use it, from this skill, the reference files, every command's help and a FAQ. Knowing a feature exists is enough: look the detail up when you need it. The detail that is not a rule lives in the `reference/` files next to this one. They are indexed under **Reference files**.
+Not sure how to do something in cerne? `cerne guide` prints the catalog of everything cerne can do; `cerne guide "<feature or question>"` returns how to use it, from this skill, the reference files, every command's help and a FAQ. The detail that is not a rule lives in the `reference/` files next to this one (other agents: `cerne guide`), indexed under **Reference files**.
 
 ## Overview
 
