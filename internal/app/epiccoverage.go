@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -49,6 +50,9 @@ type CoverageChild struct {
 	Criteria int                 `json:"criteria"`
 	Tested   int                 `json:"tested"`
 	Manual   int                 `json:"manual"`
+	Bug      bool                `json:"bug,omitempty"`
+	BugMarks int                 `json:"bug_marks,omitempty"`
+	Exempt   bool                `json:"exempt,omitempty"`
 }
 
 // EpicCoverage reads the coverage of epic id against the project's tests
@@ -113,6 +117,15 @@ func coverageChild(repoDir, id string, kids []store.Feature, idx lint.TestIndex)
 	k := kids[i]
 	result, _ := os.ReadFile(FeatureDocPath(repoDir, id, "result.md"))
 	criteria, tested, manual := lint.CriterionCoverage(repoDir, id, idx)
-	return CoverageChild{ID: id, State: string(k.State), PRs: k.DeliveryMRs(), Rounds: lint.GauntletRoundList(result),
-		Criteria: len(criteria), Tested: len(tested), Manual: len(manual)}
+	c := CoverageChild{ID: id, State: string(k.State), PRs: k.DeliveryMRs(), Rounds: lint.GauntletRoundList(result),
+		Criteria: len(criteria), Tested: len(tested), Manual: len(manual), Exempt: lint.GauntletExempt(result)}
+	if strings.HasPrefix(id, "B-") {
+		c.Bug = true
+		for _, m := range idx.Marks {
+			if m.ID == id {
+				c.BugMarks++
+			}
+		}
+	}
+	return c
 }
