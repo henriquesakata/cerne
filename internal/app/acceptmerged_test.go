@@ -293,7 +293,7 @@ func TestNextStepMergeGate(t *testing.T) {
 	}
 	s, err := NextStep(repo, proj, "F-0001")
 	if err != nil || s.Actor != ActorAgent || s.Command != "cerne feature wait F-0001 --for done" || !strings.Contains(s.Step, prURL("12")) ||
-		!strings.Contains(s.Step, "background") || !strings.Contains(s.Step, "cerne feature accept F-0001 --merged") {
+		s.Step != "the human's merge of "+prURL("12")+" into the default branch is the acceptance: leave 'cerne feature wait F-0001 --for done' running in the background, it records the merge; if your harness does not wake you, run 'cerne feature accept F-0001 --merged' after the merge" {
 		t.Fatalf("F-0001 step = %+v, %v", s, err)
 	}
 	s, err = NextStep(repo, proj, "F-0002")

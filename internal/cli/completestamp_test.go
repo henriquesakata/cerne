@@ -414,7 +414,48 @@ func TestCompleteNextStepUnderMergeGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		block := nextStepBlock(t, out)
-		if len(block) != 3 || block[0] != humanMerge || block[2] != lastLine || strings.Contains(out, "record the delivery PR") {
+		if len(block) != 3 || block[0] != humanMerge || !strings.HasPrefix(block[1], "  - delivery: PR o/r#7 — ") || block[2] != lastLine || strings.Contains(out, "record the delivery PR") {
+			t.Errorf("block = %q", block)
+		}
+	})
+	// The block is printed straight from the stored card, so each case is a
+	// card (or none) under the gate.
+	plain := func(t *testing.T, gate string, f *store.Feature) []string {
+		t.Helper()
+		projDir, _, repoDir := setupProject(t)
+		setAcceptGate(t, projDir, gate)
+		id := "F-0009"
+		if f != nil {
+			id = f.ID
+			if err := store.SaveFeature(repoDir, *f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cfg, _, err := project.LoadConfig(projDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf strings.Builder
+		printCompleteNextStep(&buf, repoDir, id, false, cfg.Gates)
+		return nextStepBlock(t, buf.String())
+	}
+	accept := "  - human accept: cerne feature accept F-0009 (or drag the card to Done)"
+	t.Run("card not readable keeps the accept line", func(t *testing.T) {
+		for _, l := range plain(t, project.GateMerge, nil) {
+			if strings.Contains(l, "human merge") || strings.Contains(l, "to record the acceptance") {
+				t.Errorf("unread card got the merge lines: %q", l)
+			}
+		}
+	})
+	t.Run("accept human keeps accept and wait", func(t *testing.T) {
+		block := plain(t, project.GateHuman, &store.Feature{ID: "F-0009", Title: "t", State: domain.StateImplemented, DeliveryMRURL: "https://github.com/o/r/pull/7"})
+		if len(block) < 3 || block[0] != accept || !strings.HasPrefix(block[2], "  - to be woken when they do: ") {
+			t.Errorf("block = %q", block)
+		}
+	})
+	t.Run("risk accepted keeps today's lines", func(t *testing.T) {
+		block := plain(t, project.GateRisk, &store.Feature{ID: "F-0009", Title: "t", State: domain.StateDone, AcceptedVia: project.GateRisk, DeliveryMRURL: "https://github.com/o/r/pull/7"})
+		if block[0] != "  - accepted as low risk: a person merges the PR when they choose; an agent never merges it" || strings.Contains(strings.Join(block, "\n"), "human merge") || strings.Contains(strings.Join(block, "\n"), "wait") {
 			t.Errorf("block = %q", block)
 		}
 	})

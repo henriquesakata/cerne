@@ -311,7 +311,7 @@ func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool, gates 
 	done := err == nil && f.State == domain.StateDone
 	// Under the merge gate (or the delivery the risk gate holds) the human's
 	// act is the merge, and the wait records it (F-0607).
-	merge := gates.AcceptsOnMerge() && !epic && !task && !done
+	merge := err == nil && gates.AcceptsOnMerge() && !epic && !task && !done
 	switch {
 	case merge:
 		fmt.Fprintln(w, "  - human merge: a person merges the PR into the default branch; that merge is the acceptance, and an agent never merges it")
