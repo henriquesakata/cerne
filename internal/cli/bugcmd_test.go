@@ -227,6 +227,20 @@ func TestBugNewLevelLine(t *testing.T) {
 	if spec := bugSpec(t, repoDir, "B-0001"); !strings.Contains(spec, "\n**Nível:** leve\n\n## Contexto") {
 		t.Fatalf("--file spec lacks the level on top:\n%s", spec)
 	}
+	// A report that opens with an H1 keeps it first: the line goes before the
+	// first section, after the heading.
+	h1 := filepath.Join(t.TempDir(), "h1.md")
+	if err := os.WriteFile(h1, []byte("# Titulo do relato\n\nintro\n\n## Contexto\nx\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "bug", "new", "--file", h1, "--level", "leve", "--dir", projDir); err != nil {
+		t.Fatalf("bug new --file with H1: %v\n%s", err, out)
+	}
+	spec := bugSpec(t, repoDir, "B-0002")
+	h, l, c := strings.Index(spec, "# Titulo do relato"), strings.Index(spec, "**Nível:** leve"), strings.Index(spec, "## Contexto")
+	if h < 0 || l < h || c < l {
+		t.Fatalf("level line is not between the H1 and the first section:\n%s", spec)
+	}
 }
 
 // F-0611 crit. 4, 5, 6: a value outside the set, no level at all, and a level

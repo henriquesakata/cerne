@@ -133,7 +133,7 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 		specBody = strings.TrimRight(body, "\n") + "\n\n" + spectmpl.BugBarIn(lang) + "\n"
 	}
 	if hasBody && level != "" {
-		specBody = doccheck.LevelLine(lang, level) + "\n\n" + specBody
+		specBody = insertBeforeFirstSection(specBody, doccheck.LevelLine(lang, level))
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	f, err := app.CreateBugWithSpec(ctx.repoDir, ctx.projDir, title, module, strings.TrimSpace(fixes),
@@ -150,4 +150,17 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
 	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, hasContext, imps)
 	return nil
+}
+
+// insertBeforeFirstSection puts line, as its own paragraph, before the first
+// "## " section of body, so a leading frontmatter or "# Title" stays first;
+// a body with no section takes it at the end (F-0611).
+func insertBeforeFirstSection(body, line string) string {
+	if strings.HasPrefix(body, "## ") {
+		return line + "\n\n" + body
+	}
+	if i := strings.Index(body, "\n## "); i >= 0 {
+		return body[:i+1] + line + "\n\n" + body[i+1:]
+	}
+	return strings.TrimRight(body, "\n") + "\n\n" + line + "\n"
 }

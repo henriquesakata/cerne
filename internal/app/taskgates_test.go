@@ -429,3 +429,38 @@ func TestStartTaskAcceptsInheritedBar(t *testing.T) {
 		})
 	}
 }
+
+// TestApproveCascadeLeavesChildWithNoLevel (F-0611 crit. 2): the cascade
+// follows the approve check, so a candidate child whose spec has the level
+// line is approved with its parent and one without stays in candidate, the
+// outcome line naming level-missing.
+func TestApproveCascadeLeavesChildWithNoLevel(t *testing.T) {
+	// F-0611 crit. 2
+	t.Setenv("CERNE_ACTOR", "")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedWithSpec(t, repoDir, tagged("E-0001", "", domain.StateCandidate), taskBody+namedTaskBar)
+	seedWithSpec(t, repoDir, tagged("F-0002", "E-0001", domain.StateCandidate), taskBody+namedTaskBar)
+	seedWithSpec(t, repoDir, tagged("F-0003", "E-0001", domain.StateCandidate), taskBody+namedTaskBar)
+	// F-0003's spec is rewritten with no level line (seedWithSpec adds one).
+	if err := os.WriteFile(FeatureDocPath(repoDir, "F-0003", "spec.md"), []byte(completeSections(taskBody+namedTaskBar)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "F-0003 spec without a level"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := TransitionFeature(repoDir, projDir, "E-0001", domain.ActionApprove, "", "", nil)
+	if err != nil {
+		t.Fatalf("approve E-0001: %v", err)
+	}
+	for id, want := range map[string]domain.FeatureState{"F-0002": domain.StateApproved, "F-0003": domain.StateCandidate} {
+		if got := reload(t, repoDir, id).State; got != want {
+			t.Errorf("%s state = %s, want %s", id, got, want)
+		}
+	}
+	lines := strings.Join(out.Cascade, "\n")
+	for _, want := range []string{"F-0002: candidate → approved along with E-0001", "F-0003 stays in candidate: level-missing"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("cascade lines lack %q:\n%s", want, lines)
+		}
+	}
+}

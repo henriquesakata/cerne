@@ -512,3 +512,47 @@ func TestApproveReadinessLevelMissing(t *testing.T) {
 		})
 	}
 }
+
+// F-0611 crit. 1: in an English backend the impediment teaches the English
+// form of the line.
+func TestApproveReadinessLevelMissingEnglish(t *testing.T) {
+	// F-0611 crit. 1
+	repoDir, _, _ := newFeatureBackend(t)
+	p, err := store.LoadProject(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.DocsLanguage = string(doclang.EN)
+	if err := store.SaveProject(repoDir, p); err != nil {
+		t.Fatal(err)
+	}
+	seedRawCandidateSpec(t, repoDir, "F-0001", "# t\n\nA real problem.\n")
+	imps, err := approveReadiness(repoDir, "F-0001", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(imps, func(im ApproveImpediment) bool { return im.Code == ImpedimentLevelMissing })
+	if i < 0 || !strings.Contains(imps[i].Message, "**Level:** light | standard | advanced") || strings.Contains(imps[i].Message, "Nível") {
+		t.Fatalf("readiness = %+v, want level-missing with the English form", imps)
+	}
+}
+
+// F-0611 crit. 1: with no spec at all, only spec-missing is listed — there is
+// no level line to ask for yet.
+func TestApproveReadinessLevelMissingNotWithoutSpec(t *testing.T) {
+	// F-0611 crit. 1
+	repoDir, _, _ := newFeatureBackend(t)
+	seedRawCandidateSpec(t, repoDir, "F-0001", "---\ncerne_id: F-0001\n---\n\n"+spectmpl.Stub("t"))
+	imps, err := approveReadiness(repoDir, "F-0001", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, im := range imps {
+		if im.Code == ImpedimentLevelMissing {
+			t.Fatalf("level-missing listed over a missing spec: %+v", imps)
+		}
+	}
+	if !slices.ContainsFunc(imps, func(im ApproveImpediment) bool { return im.Code == ImpedimentSpecMissing }) {
+		t.Fatalf("readiness = %+v, want spec-missing", imps)
+	}
+}

@@ -83,8 +83,16 @@ func TestServerBugLevel(t *testing.T) {
 		}
 		return string(raw)
 	}
-	if code, f := post("Alfa tela de ajustes", "standard"); code != http.StatusCreated || !strings.Contains(specOf(f), "\n**Nível:** padrão\n\n## Contexto") {
-		t.Fatalf("standard: %d\n%s", code, specOf(f))
+	// The values the form's select really sends, then an English one.
+	for i, tc := range []struct{ title, sent, line string }{
+		{"Alfa tela de ajustes", "padrão", "**Nível:** padrão"},
+		{"Delta lista de contatos", "leve", "**Nível:** leve"},
+		{"Epsilon relatorio mensal", "avançado", "**Nível:** avançado"},
+		{"Zeta busca global", "standard", "**Nível:** padrão"},
+	} {
+		if code, f := post(tc.title, tc.sent); code != http.StatusCreated || !strings.Contains(specOf(f), "\n"+tc.line+"\n\n## Contexto") {
+			t.Fatalf("case %d (%s): %d\n%s", i, tc.sent, code, specOf(f))
+		}
 	}
 	if code, f := post("Beta exportar planilha", ""); code != http.StatusCreated || strings.Contains(specOf(f), "Nível") {
 		t.Fatalf("no level: %d\n%s", code, specOf(f))
