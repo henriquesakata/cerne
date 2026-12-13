@@ -25,11 +25,6 @@ import (
 // names (e.g. claude/f-0225-implementation) commonly lowercase the prefix.
 var guardIDRe = regexp.MustCompile(`(?i)\b` + domain.FeatureIDPrefix() + `-\d{4,}\b`)
 
-// guardBranchIDRe is guardIDRe for a branch name, where the dash is often
-// dropped (fix/b0012-prompt, feature/f0432-help-groups): the id sits between
-// separators, so a word that merely holds letters and digits is not one.
-var guardBranchIDRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(` + domain.FeatureIDPrefix() + `)-?(\d{4,})\b`)
-
 func newGuardCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "guard",
@@ -97,10 +92,7 @@ func runGuardCommitMsg(cmd *cobra.Command, msgPath string) error {
 func guardCitedIDs(msg, branch string) []string {
 	seen := map[string]bool{}
 	var ids []string
-	raws := guardIDRe.FindAllString(msg, -1)
-	for _, m := range guardBranchIDRe.FindAllStringSubmatch(branch, -1) {
-		raws = append(raws, m[1]+"-"+m[2])
-	}
+	raws := append(guardIDRe.FindAllString(msg, -1), domain.BranchIDs(branch)...)
 	for _, raw := range raws {
 		id := strings.ToUpper(raw)
 		if !seen[id] {
