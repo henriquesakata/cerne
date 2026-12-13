@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -160,5 +161,23 @@ func TestUsageSynonymPairsDropsAForbiddenWord(t *testing.T) {
 	}
 	if p := got.Queries.SynonymPairs; len(p) != 1 || p[0].Missed != "timezone" {
 		t.Fatalf("pairs = %+v, want only timezone → fuso horário", p)
+	}
+}
+
+// F-0603 crit. 5; F-0590 crit. 6: each pair names the searches with no
+// result it came from, as the no-result list shows them, so the screen drops
+// their gap advice (write a note) for the synonym's.
+func TestUsageSynonymPairsNameTheirMissedQueries(t *testing.T) {
+	repo, cache := usageRepo(t), t.TempDir()
+	pairSessions(cache, "Timezone  relatório", "fuso horário relatório", "a1")
+	pairSessions(cache, "timezone relatório", "fuso horário relatório", "a2")
+	pairSessions(cache, "timezone", "fuso horário", "a3")
+	got, err := Usage(repo, cache, qlT0.Add(time.Hour), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := got.Queries.SynonymPairs
+	if len(p) != 1 || p[0].Count != 3 || !reflect.DeepEqual(p[0].Queries, []string{"timezone relatório", "timezone"}) {
+		t.Fatalf("pairs = %+v, want one of 3 from \"timezone relatório\" and \"timezone\"", p)
 	}
 }

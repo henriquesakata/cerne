@@ -27,6 +27,11 @@ type SynonymPair struct {
 	// when note new's duplicate guard would refuse it); "" when Missed is
 	// shorter than domain.MinForbidLen.
 	Command string `json:"command"`
+	// Queries is the searches with no result it came from, as the no-result
+	// list shows them: the screen drops their gap advice for this one.
+	Queries []string `json:"queries"`
+
+	keys []string // the normalized searches with no result, to fill Queries
 }
 
 // pairCommand is the command of p (see SynonymPair.Command): the glossary
@@ -76,7 +81,7 @@ func quoteArg(s string) string { return `'` + strings.ReplaceAll(s, `'`, `'\''`)
 // most recent, at most topQueries; never nil. A search with no result pairs
 // with the first search of its session with a result, within readWindow,
 // that the session read (followed); only search counts, as for the unread.
-func synonymPairs(cacheDir string, notes []store.Note, since time.Time) []SynonymPair {
+func synonymPairs(cacheDir string, notes []store.Note, since time.Time, noResult []QueryCount) []SynonymPair {
 	reads := map[string][]readRecord{}
 	for _, r := range readReads(cacheDir) {
 		reads[r.Session] = append(reads[r.Session], r)
@@ -104,7 +109,7 @@ func synonymPairs(cacheDir string, notes []store.Note, since time.Time) []Synony
 				}
 				missed, found := onlyIn(miss.Query, hit.Query), onlyIn(hit.Query, miss.Query)
 				if missed != "" && found != "" {
-					countPair(pairs, missed, found, id, hit.TS)
+					countPair(pairs, missed, found, id, normalizeQuery(miss.Query), hit.TS)
 				}
 				break
 			}
@@ -116,6 +121,12 @@ func synonymPairs(cacheDir string, notes []store.Note, since time.Time) []Synony
 			continue // registered already: the search swaps the word
 		}
 		p.Command = pairCommand(*p, notes)
+		p.Queries = []string{}
+		for _, c := range noResult {
+			if slices.Contains(p.keys, normalizeQuery(c.Query)) {
+				p.Queries = append(p.Queries, c.Query)
+			}
+		}
 		out = append(out, *p)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -163,7 +174,7 @@ func onlyIn(a, b string) string {
 }
 
 // countPair counts one pair, at ts, on its line of m: the newest names it.
-func countPair(m map[string]*SynonymPair, missed, found, read string, ts time.Time) {
+func countPair(m map[string]*SynonymPair, missed, found, read, missKey string, ts time.Time) {
 	key := normalizeQuery(missed) + "\x00" + normalizeQuery(found)
 	p := m[key]
 	if p == nil {
@@ -171,6 +182,9 @@ func countPair(m map[string]*SynonymPair, missed, found, read string, ts time.Ti
 		m[key] = p
 	}
 	p.Count++
+	if !slices.Contains(p.keys, missKey) {
+		p.keys = append(p.keys, missKey)
+	}
 	if !ts.Before(p.Last) {
 		p.Missed, p.Found, p.Read, p.Last = missed, found, read, ts
 	}

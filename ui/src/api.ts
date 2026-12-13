@@ -449,8 +449,9 @@ export type QueryCount = { query: string; count: number; last: string }
 // ids que ela devolveu na última vez.
 export type UnreadCount = QueryCount & { top: string[] }
 // SynonymPair (F-0603): espelho de app.SynonymPair; command vazio quando a
-// palavra sem resultado é curta demais para o glossário.
-export type SynonymPair = { missed: string; found: string; count: number; last: string; read: string; command: string }
+// palavra sem resultado é curta demais para o glossário; queries são as buscas
+// sem resultado de onde ele veio, como a lista sem resultado as mostra.
+export type SynonymPair = { missed: string; found: string; count: number; last: string; read: string; command: string; queries: string[] }
 export type UsageKind = 'note' | 'reference' | 'runbook' | 'decision' | 'research'
 export type UsageReport = {
   days: number

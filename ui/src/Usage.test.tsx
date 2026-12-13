@@ -387,13 +387,36 @@ describe('Found, but did not help (F-0602)', () => {
 // com o comando; o de uma vez não; a palavra curta vem sem comando e com o
 // porquê.
 describe('Usage — synonym pairs (F-0603)', () => {
-  const pair = (missed: string, found: string, count: number, command: string) => ({
+  const pair = (missed: string, found: string, count: number, command: string, queries: string[] = []) => ({
     missed,
     found,
     count,
     last: iso(day),
     read: 'N-0001',
     command,
+    queries,
+  })
+
+  // F-0603 crit. 5; F-0590 crit. 6: a search with no result that a shown pair
+  // came from leaves the gap advice (the answer exists under another word);
+  // other gaps, and those of a pair seen once, stay.
+  it('F-0603 crit. 5: the gap a shown pair explains gives the synonym advice only', async () => {
+    reports[7] = report({
+      top_no_result: [
+        { query: 'timezone relatório', count: 3, last: iso(day) },
+        { query: 'delimiter', count: 2, last: iso(day) },
+        { query: 'kpack cache', count: 2, last: iso(day) },
+      ],
+      synonym_pairs: [
+        pair('timezone', 'fuso horário', 2, 'cerne note forbid N-0001 timezone', ['timezone relatório']),
+        pair('delimiter', 'delimitador', 1, 'cerne note forbid N-0002 delimiter', ['delimiter']),
+      ],
+    })
+    render(<Usage />)
+    expect(await screen.findByText('cerne note forbid N-0001 timezone')).toBeInTheDocument()
+    expect(screen.queryByText('cerne note new "timezone relatório"')).toBeNull()
+    expect(screen.getByText('cerne note new "delimiter"')).toBeInTheDocument()
+    expect(screen.getByText('cerne note new "kpack cache"')).toBeInTheDocument()
   })
 
   it('F-0603 crit. 5: a pair seen twice or more shows with its command; once is left out', async () => {
