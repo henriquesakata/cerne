@@ -31,8 +31,9 @@ func TestCorrectionTable(t *testing.T) {
 		{domain.StateInDevelopment, "spec", CorrectByPush, push},
 		{domain.StateInDevelopment, "plan", CorrectByPush, push},
 		{domain.StateInDevelopment, "result", CorrectByPush, push},
-		{domain.StateImplemented, "spec", CorrectByErrata, errata},
-		{domain.StateImplemented, "plan", CorrectByErrata, errata},
+		// F-0612 crit. 7: a Ready card's spec or plan is amended, never an erratum.
+		{domain.StateImplemented, "spec", CorrectByAmend, "cerne feature amend " + id + ` --doc spec --file <spec.md> --reason "<why>"`},
+		{domain.StateImplemented, "plan", CorrectByAmend, "cerne feature amend " + id + ` --doc plan --file <plan.md> --reason "<why>"`},
 		{domain.StateImplemented, "result", CorrectByAmend, amend},
 		{domain.StateDone, "spec", CorrectByErrata, errata},
 		{domain.StateDone, "plan", CorrectByErrata, errata},
