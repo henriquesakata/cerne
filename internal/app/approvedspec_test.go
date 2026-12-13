@@ -367,9 +367,10 @@ func TestDoneFeatureKeepsErrataPath(t *testing.T) {
 		t.Fatalf("complete: %v", err)
 	}
 
-	// implemented: the spec is frozen; the result's correction is amend.
-	if err := SaveFeatureDoc(repoDir, projDir, "F-0001", "spec", approvedSpecA+"\nTarde demais.\n"); !errors.Is(err, ErrFeatureFrozen) {
-		t.Fatalf("implemented spec write err = %v, want ErrFeatureFrozen", err)
+	// implemented: a spec write with no reason is refused (it would send the
+	// card back, F-0612 crit. 1); the result's correction is amend.
+	if err := SaveFeatureDoc(repoDir, projDir, "F-0001", "spec", approvedSpecA+"\nTarde demais.\n"); !errors.Is(err, ErrSendBackReason) {
+		t.Fatalf("implemented spec write err = %v, want ErrSendBackReason", err)
 	}
 	if _, _, err := AmendFeatureResult(repoDir, projDir, "F-0001", amendedBody, "evidência faltando"); err != nil {
 		t.Fatalf("amend on implemented: %v", err)

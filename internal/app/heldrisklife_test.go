@@ -107,6 +107,9 @@ func TestHeldRiskLifecycle(t *testing.T) {
 		if round2 {
 			riskWrite(t, repoDir, filepath.Join("content", "features", "F-0001", "result.md"), riskResult("vitória")+"Rodada 2 — vitória: \"de novo\"\n")
 		}
+		if err := RecordDocWrite(repoDir, "F-0001", "result", HumanAuthor()); err != nil { // F-0612: the result is rewritten after a revert
+			t.Fatal(err)
+		}
 		if staleTask.HeldRisk == nil {
 			if _, err := gitback.CommitAndPush(repoDir, "fix"); err != nil {
 				t.Fatal(err)

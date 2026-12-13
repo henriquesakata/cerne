@@ -30,6 +30,8 @@ func Correction(state domain.FeatureState, id, doc string) (CorrectionKind, stri
 		return CorrectNone, ""
 	case state == domain.StateImplemented && doc == "result":
 		return CorrectByAmend, fmt.Sprintf(`cerne feature amend %s --file <result.md> --reason "<why>"`, id)
+	case state == domain.StateImplemented: // spec or plan: the amend sends the card back (F-0612)
+		return CorrectByAmend, fmt.Sprintf(`cerne feature amend %s --doc %s --file <%s.md> --reason "<why>"`, id, doc, doc)
 	default:
 		return CorrectByErrata, fmt.Sprintf("cerne feature errata %s --file <errata.md>", id)
 	}

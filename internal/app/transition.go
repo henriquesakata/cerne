@@ -245,7 +245,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 	// State reads, gate checks and writes run inside the backend lock's critical
 	// section (F-0122): the FSM check is a compare-and-set against the state
 	// serialized by the lock, and no concurrent process can sweep the writes.
-	err := MutateAndSnapshotOp(op, repoDir, projDir, func() (string, error) {
+	// A revert reads the tip of origin: its human gate depends on the state a
+	// stale clone may not have seen (F-0612).
+	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert, func() (string, error) {
 		f, err := store.LoadFeature(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return "", fmt.Errorf("feature %s not found in backend", id)
@@ -301,6 +303,14 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			}
 		}
 
+		// The revert's human gate (F-0169) is judged here, on the state read
+		// under the lock: implemented → in_development undoes the agent's own
+		// complete and carries none (F-0612); done and approved undo a human act.
+		if action == domain.ActionRevert && src == srcCLI && f.State != domain.StateImplemented {
+			if err := CheckHumanGate(projectGates(projDir).RevertGate()); err != nil {
+				return "", err
+			}
+		}
 		if action == domain.ActionAccept && f.State == domain.StateDone {
 			out = TransitionOutcome{ID: id, From: f.State, To: f.State, AlreadyDone: true}
 			return "", nil // idempotent (F-0506): writes nothing, surfaces as ErrNothingToCommit
@@ -347,6 +357,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// Result record gate (F-0303): the lint's result rules, charged while the
 		// result is still editable — after complete it is frozen out of .docs/.
 		if action == domain.ActionComplete {
+			if err := CheckSentBackResult(repoDir, f); err != nil {
+				return "", err
+			}
 			if err := CheckCompleteResult(repoDir, f, gates); err != nil {
 				return "", err
 			}
@@ -382,17 +395,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			// (m, F-0488) is the human's and marks itself below.
 			f.AcceptedVia = autoVia(gates.AcceptGate(), agentAct(src))
 		case domain.ActionRevert:
-			// An acceptance undone (F-0499) is no longer an acceptance on merge,
-			// nor is an approval undone one without a human act (F-0515).
-			if oldState == domain.StateDone {
-				f.AcceptedVia = ""
-			}
-			f.HeldRisk = nil // F-0521: the next complete measures again
-			if oldState == domain.StateApproved {
-				// F-0567: a linked card's undone approval holds until the
-				// sync sees its issue leave the approval statuses.
-				f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = "", "", f.Mirror != nil
-			}
+			resetForRevert(&f, oldState)
 		}
 		// Delivery links (F-0179): captured in the same write as the complete,
 		// so entity, event and state land in one backend commit; added to any
@@ -973,4 +976,20 @@ func CheckCompleteResult(repoDir string, f store.Feature, gates project.GatesCon
 		return fmt.Errorf("%w\n— %s", err, EditDoc(f, "result.md"))
 	}
 	return CheckPaidCited(repoDir, f)
+}
+
+// resetForRevert is the entity-field effect of a revert from state from: the
+// one place the transition and a Ready card's send-back (F-0612) both use.
+func resetForRevert(f *store.Feature, from domain.FeatureState) {
+	// An acceptance undone (F-0499) is no longer an acceptance on merge,
+	// nor is an approval undone one without a human act (F-0515).
+	if from == domain.StateDone {
+		f.AcceptedVia = ""
+	}
+	f.HeldRisk = nil // F-0521: the next complete measures again
+	if from == domain.StateApproved {
+		// F-0567: a linked card's undone approval holds until the
+		// sync sees its issue leave the approval statuses.
+		f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = "", "", f.Mirror != nil
+	}
 }

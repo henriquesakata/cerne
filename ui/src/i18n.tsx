@@ -1125,6 +1125,11 @@ const ptBR = {
     } satisfies Record<TransitionAction, string>,
     actions: 'Ações',
     approval: 'Aprovação',
+    sendBackPrompt: (id: string) => `${id} volta para Em desenvolvimento e os agentes recebem o pedido. O que não atendeu? (opcional)`,
+    sendBackDefault: 'spec ajustada após a entrega',
+    sentBackBand: (reason: string) => `Devolvida após a entrega: ${reason}`,
+    sentBackSpec: (cmd: string) => `A spec entregue fica na revisão arquivada: ${cmd}`,
+    deliveryDelta: (rev: number) => `A spec mudou desde a entrega anterior (revisão ${rev}). Mudou isto:`,
     staleApproval:
       'A spec mudou desde a aprovação: a aprovação venceu e o Iniciar fica bloqueado até reaprovar (ou reverta ao Backlog). Mudou isto:',
     reapprove: 'Reaprovar',
@@ -3203,6 +3208,11 @@ const en: Messages = {
     },
     actions: 'Actions',
     approval: 'Approval',
+    sendBackPrompt: (id: string) => `${id} goes back to In development and the agents get the request. What did not meet the demand? (optional)`,
+    sendBackDefault: 'spec adjusted after the delivery',
+    sentBackBand: (reason: string) => `Sent back after the delivery: ${reason}`,
+    sentBackSpec: (cmd: string) => `The delivered spec is kept as an archived revision: ${cmd}`,
+    deliveryDelta: (rev: number) => `The spec changed since the previous delivery (revision ${rev}). What changed:`,
     staleApproval:
       'The spec changed since approval: the approval is stale and Start is blocked until it is re-approved (or revert to the Backlog). What changed:',
     reapprove: 'Re-approve',

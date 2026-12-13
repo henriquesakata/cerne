@@ -717,14 +717,27 @@ func SaveFeatureDoc(repoDir, projDir, id, doc, content string) error {
 // (F-0464): the clone is first brought to origin and a document that hashes
 // otherwise refuses the write with *ContentConflictError (ErrContentConflict).
 func SaveFeatureDocBy(repoDir, projDir, id, doc, content, base string, by DocAuthor) error {
-	return saveFeatureDoc(repoDir, projDir, id, doc, content, base, by, nil)
+	return saveFeatureDoc(repoDir, projDir, id, doc, content, base, "", by, nil)
+}
+
+// ErrSendBackReason refuses a save of a Ready card's spec or plan that carries
+// no reason: the save sends the card back to development (F-0612), so the
+// writer confirms it and says what did not meet the demand.
+var ErrSendBackReason = errors.New("the spec or plan of a Ready card changes only by sending it back to development with a reason: 'cerne feature amend <id> --doc <doc> --file <doc.md> --reason \"<why>\"' (the UI asks for the reason on save)")
+
+// SaveFeatureDocWithReason is SaveFeatureDocBy for a writer that may be
+// sending a Ready card back (F-0612): on an implemented card's spec or plan,
+// reason is the one-line why on the feature.reverted event; elsewhere it is
+// unused.
+func SaveFeatureDocWithReason(repoDir, projDir, id, doc, content, base, reason string, by DocAuthor) error {
+	return saveFeatureDoc(repoDir, projDir, id, doc, content, base, reason, by, nil)
 }
 
 // saveFeatureDoc is SaveFeatureDocBy with also, when not nil, run inside the
 // same critical section — after the state check, before the document is
 // written — so what it writes lands in the same commit (F-0556); the payload
 // it returns rides on the write's feature.doc_edited event.
-func saveFeatureDoc(repoDir, projDir, id, doc, content, base string, by DocAuthor, also func(store.Feature) (map[string]string, error)) error {
+func saveFeatureDoc(repoDir, projDir, id, doc, content, base, reason string, by DocAuthor, also func(store.Feature) (map[string]string, error)) error {
 	filename, ok := featureDocFilenames[doc]
 	if !ok {
 		return fmt.Errorf("%w: %q", ErrUnknownDoc, doc)
@@ -732,8 +745,17 @@ func saveFeatureDoc(repoDir, projDir, id, doc, content, base string, by DocAutho
 	if err := checkCerneID(id, content); err != nil {
 		return err
 	}
+	var sentBack bool
 	err := mutateAndSnapshot(repoDir, projDir, base != "", func() (string, error) {
+		sentBack = false // the closure reruns after a rebase retry
 		f, err := CheckDocWritable(repoDir, id, doc)
+		// A Ready card's spec or plan is writable: the save sends it back (F-0612).
+		if errors.Is(err, ErrFeatureFrozen) && f.State == domain.StateImplemented && doc != "result" {
+			sentBack, err = true, nil
+			if reason = strings.TrimSpace(reason); reason == "" || strings.ContainsAny(reason, "\r\n") {
+				return "", ErrSendBackReason
+			}
+		}
 		if err != nil {
 			return "", err
 		}
@@ -772,6 +794,25 @@ func saveFeatureDoc(repoDir, projDir, id, doc, content, base string, by DocAutho
 		// queryable by lint or stats. state is the state at write time. Whether an
 		// approval went stale is decided by content since F-0318, not by this
 		// event (lint.SpecChangedAfterApproval). F-0375: and who wrote it.
+		if sentBack {
+			rev, err := store.ArchiveDocRevision(repoDir, id, doc, string(cur))
+			if err != nil {
+				return "", err
+			}
+			extra = maps.Clone(extra)
+			if extra == nil {
+				extra = map[string]string{}
+			}
+			extra["rev"] = strconv.Itoa(rev)
+			extra["reason"] = reason
+			if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
+				return "", err
+			}
+			if err := sendBack(repoDir, &f, reason, doc, rev); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("cerne: update %s/%s", id, filename), nil
+		}
 		if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
 			return "", err
 		}
@@ -779,6 +820,9 @@ func saveFeatureDoc(repoDir, projDir, id, doc, content, base string, by DocAutho
 	})
 	if errors.Is(err, gitback.ErrNothingToCommit) {
 		return nil // backend already had exactly this content
+	}
+	if err == nil && sentBack {
+		_ = notifySentBack(repoDir, projDir, id) // the notice is best-effort here: the save has no output to carry it
 	}
 	return err
 }
@@ -988,13 +1032,15 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 	}
 	filename := doc + ".md"
 	by := docAuthor(projDir)
+	var sentBack bool
 	err = mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+		sentBack = false // the closure reruns after a rebase retry
 		var err error
 		if f, err = store.LoadFeature(repoDir, id); err != nil {
 			return "", err
 		}
 		switch f.State {
-		case domain.StateApproved, domain.StateInDevelopment:
+		case domain.StateApproved, domain.StateInDevelopment, domain.StateImplemented:
 		case domain.StateCandidate:
 			return "", fmt.Errorf("%w: %s is candidate — before the approve the spec is a draft: edit it under .docs/ ('cerne pull' + 'cerne push') or with 'cerne feature spec %s'; there is no plan yet", ErrAmendDocState, id, id)
 		default:
@@ -1036,6 +1082,12 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 		if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
 			return "", err
 		}
+		if f.State == domain.StateImplemented {
+			sentBack = true
+			if err := sendBack(repoDir, &f, reason, doc, rev); err != nil {
+				return "", err
+			}
+		}
 		return fmt.Sprintf("cerne: amend %s/%s", id, filename), nil
 	})
 	if errors.Is(err, gitback.ErrNothingToCommit) {
@@ -1043,6 +1095,9 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 	}
 	if err != nil {
 		return store.Feature{}, 0, false, nil, err
+	}
+	if sentBack {
+		notes = append(notes, notifySentBack(repoDir, projDir, id)...)
 	}
 	return f, rev, true, notes, nil
 }

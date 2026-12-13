@@ -544,7 +544,7 @@ func frozenBlock(rel, id string, s domain.FeatureState) string {
 	doc := strings.TrimSuffix(path.Base(rel), ".md")
 	local := ".docs/" + rel
 	kind, cmd := lint.Correction(s, id, doc)
-	fix := strings.Replace(cmd, "<result.md>", local, 1)
+	fix := strings.Replace(cmd, "<"+doc+".md>", local, 1)
 	if kind == lint.CorrectNone {
 		fix = app.NoCorrectionNote(id)
 	}

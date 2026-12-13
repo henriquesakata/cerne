@@ -205,6 +205,10 @@ export type FeatureDetail = {
   // atual já normalizados (sem frontmatter, CRLF, BOM nem espaço no fim); a
   // página diffa estes dois, nunca o docs.spec cru.
   approval_delta?: { approved: string; current: string }
+  // F-0612: o cartão devolvido ao desenvolvimento (motivo e revisão da spec
+  // entregue) e, de volta em Pronta, o delta da spec entre as duas entregas.
+  sent_back?: { reason: string; rev?: number }
+  delivery_delta?: { delivered: string; current: string; rev: number }
   // F-0318 crit. 14: aprovada antes da versão aprovada existir — nunca vence;
   // o approve grava a linha de base. Ausente em servidor antigo.
   approval_baseline_missing?: boolean
@@ -1353,9 +1357,12 @@ export async function saveEntityContent(
 
 // putContent PUTs raw markdown, with If-Match when there is a base hash: the
 // server then refuses (409) a document that changed since it was loaded.
-async function putContent(url: string, content: string, baseHash?: string): Promise<SaveContentOutcome> {
+async function putContent(url: string, content: string, baseHash?: string, reason?: string): Promise<SaveContentOutcome> {
   const headers: Record<string, string> = { 'Content-Type': 'text/markdown' }
   if (baseHash) headers['If-Match'] = baseHash
+  // F-0612: salvar a spec ou o plano de um cartão Pronto o devolve ao
+  // desenvolvimento; o porquê vai no cabeçalho, codificado (cabeçalho é ASCII).
+  if (reason) headers['X-Cerne-Reason'] = encodeURIComponent(reason)
   const r = await fetch(url, { method: 'PUT', headers, body: content })
   if (r.status === 409) {
     const b = (await r.json().catch(() => ({}))) as { error?: string; content?: unknown; content_hash?: unknown }
@@ -1374,8 +1381,9 @@ export async function saveFeatureDoc(
   doc: string,
   content: string,
   baseHash?: string,
+  reason?: string,
 ): Promise<SaveContentOutcome> {
-  return putContent(`${base()}/features/${encodeURIComponent(id)}/docs/${encodeURIComponent(doc)}`, content, baseHash)
+  return putContent(`${base()}/features/${encodeURIComponent(id)}/docs/${encodeURIComponent(doc)}`, content, baseHash, reason)
 }
 
 // ---- perguntar à wiki + navegar a síntese (case 0017) ----

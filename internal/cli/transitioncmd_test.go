@@ -506,6 +506,46 @@ func TestTransitionRevertAfterDelivery(t *testing.T) {
 	}
 }
 
+// TestAgentRevertsItsOwnReadyCard: undoing the complete is the agent's own act,
+// so a Ready card goes back to development without the human gate; Done and
+// approved keep it.
+// F-0612 crit. 2
+func TestAgentRevertsItsOwnReadyCard(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	states := map[domain.FeatureState]bool{
+		domain.StateImplemented: false, domain.StateDone: true, domain.StateApproved: true,
+	}
+	ids := map[domain.FeatureState]string{}
+	for state := range states {
+		ids[state] = newFeature(t, projDir, "Feature "+string(state), 1)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	for state, wantErr := range states {
+		id := ids[state]
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.State = state
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		commitBackend(t, repoDir)
+		_, err = execCerne(t, "feature", "revert", id, "--reason", "o pedido do humano", "--dir", projDir)
+		if wantErr != (err != nil) {
+			t.Fatalf("%s: err = %v, want error %v", state, err, wantErr)
+		}
+		if wantErr && !errors.Is(err, app.ErrHumanGate) {
+			t.Fatalf("%s: err = %v, want ErrHumanGate", state, err)
+		}
+		if !wantErr {
+			if got, _ := store.LoadFeature(repoDir, id); got.State != domain.StateInDevelopment {
+				t.Fatalf("%s: state = %s, want in_development", state, got.State)
+			}
+		}
+	}
+}
+
 // TestTransitionRevertGateRefusesAgent (F-0169 crit. 5): undoing a human act
 // is a human act — the default gate refuses an agent actor.
 func TestTransitionRevertGateRefusesAgent(t *testing.T) {

@@ -184,11 +184,6 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 			}
 		}
 	}
-	if action == domain.ActionRevert {
-		if err := app.CheckHumanGate(ctx.cfg.Gates.RevertGate()); err != nil {
-			return err
-		}
-	}
 	transition := app.TransitionFeatureForce
 	if demoSeeding(cmd) { // the demo's script crosses no gate (F-0515)
 		transition = app.TransitionFeatureSeed
