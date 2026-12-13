@@ -622,7 +622,7 @@ func TestNextHonorsStaleDecisionDays(t *testing.T) {
 	}
 }
 
-// TestNextCriticConvergence pins F-0595 crit. 1 to 4: an in-development
+// TestNextCriticConvergence pins F-0595: an in-development
 // feature whose last judge round beat the bar and whose last three critic
 // passes found at most one major each carries the warning, in text and in
 // --json; two majors in the window, fewer than three passes, a lost round or
@@ -678,6 +678,7 @@ func TestNextCriticConvergence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("next: %v\n%s", err, out)
 	}
+	// F-0595 crit. 1: the exact line, and only on the converging feature.
 	const line = "critic converging: passes 2, 3, 4 found 1, 0, 1 majors after the judge's win — ask the owner for a cap on critic passes; what is left becomes a documented limit"
 	if n := strings.Count(out, "critic converging:"); n != 1 || !strings.Contains(out, "    "+line) {
 		t.Errorf("want exactly the F-0001 line %q (found %d):\n%s", line, n, out)
@@ -704,6 +705,7 @@ func TestNextCriticConvergence(t *testing.T) {
 			got[f.ID] = f.CriticConvergence
 		}
 	}
+	// F-0595 crit. 4: --json carries the three passes with their majors.
 	want := []gauntlet.PassMajors{{N: 2, Majors: 1}, {N: 3, Majors: 0}, {N: 4, Majors: 1}}
 	if len(got["F-0001"]) != 3 || got["F-0001"][0] != want[0] || got["F-0001"][1] != want[1] || got["F-0001"][2] != want[2] {
 		t.Errorf("F-0001 critic_convergence = %v, want %v", got["F-0001"], want)
