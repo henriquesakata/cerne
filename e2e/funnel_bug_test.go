@@ -26,7 +26,7 @@ func TestFunnelHumanActsBugReport(t *testing.T) {
 	t.Setenv("CERNE_ACTOR", "agent") // the agent relays the human's words
 
 	mustCerne(t, "bug", "new", "Salvar quebra", "--context", "O salvar falha na tela de ajustes",
-		"--on-behalf", "o salvar quebrou de novo", "--dir", proj)
+		"--on-behalf", "o salvar quebrou de novo", "--level", "leve", "--dir", proj)
 	mustCerne(t, "feature", "start", "B-0001", "--dir", proj)
 
 	verify := filepath.Join(t.TempDir(), "verify")
