@@ -431,6 +431,7 @@ func TestRiskRevertNeedsANewRound(t *testing.T) {
 	}
 	step(domain.ActionRevert, "found a problem")
 	step(domain.ActionRevert, "back to development")
+	rewroteResult(t, repoDir, "F-0001")
 	out := step(domain.ActionComplete, "")
 	if out.To != domain.StateImplemented || out.Risk == nil || out.Risk.Gauntlet.Holds || !strings.Contains(out.Risk.Gauntlet.Found, "revert") {
 		t.Fatalf("complete after the revert = %s, gauntlet %+v; want held: the win predates the revert", out.To, out.Risk)
@@ -444,6 +445,7 @@ func TestRiskRevertNeedsANewRound(t *testing.T) {
 	if _, err := gitback.CommitAndPush(repoDir, "round 2"); err != nil {
 		t.Fatal(err)
 	}
+	rewroteResult(t, repoDir, "F-0001")
 	if out := step(domain.ActionComplete, ""); out.To != domain.StateDone {
 		t.Fatalf("complete with a round after the revert = %s (%+v), want done by risk", out.To, out.Risk)
 	}
@@ -480,6 +482,7 @@ func TestRiskRevertAfterAHeldCompleteNeedsANewRound(t *testing.T) {
 	if _, err := gitback.CommitAndPush(repoDir, "retag"); err != nil {
 		t.Fatal(err)
 	}
+	rewroteResult(t, repoDir, "F-0001")
 	out := step(domain.ActionComplete, "")
 	if out.To != domain.StateImplemented || out.Risk == nil || out.Risk.Gauntlet.Holds || !strings.Contains(out.Risk.Gauntlet.Found, "revert") {
 		t.Fatalf("complete after the revert = %s, gauntlet %+v; want held: the round predates the revert", out.To, out.Risk)
@@ -489,6 +492,7 @@ func TestRiskRevertAfterAHeldCompleteNeedsANewRound(t *testing.T) {
 	if _, err := gitback.CommitAndPush(repoDir, "round 2"); err != nil {
 		t.Fatal(err)
 	}
+	rewroteResult(t, repoDir, "F-0001")
 	if out := step(domain.ActionComplete, ""); out.To != domain.StateDone {
 		t.Fatalf("complete with a round after the revert = %s (%+v), want done by risk", out.To, out.Risk)
 	}
@@ -542,6 +546,7 @@ func TestRiskRevertAfterAnyAcceptNeedsANewRound(t *testing.T) {
 			gate(project.GateRisk)
 			step(domain.ActionRevert, "found a problem")
 			step(domain.ActionRevert, "back to development")
+			rewroteResult(t, repoDir, "F-0001")
 			out := step(domain.ActionComplete, "")
 			if out.To != domain.StateImplemented || out.Risk == nil || out.Risk.Gauntlet.Holds || !strings.Contains(out.Risk.Gauntlet.Found, "revert") {
 				t.Fatalf("complete after a revert of the %s accept = %s, gauntlet %+v; want held", via, out.To, out.Risk)

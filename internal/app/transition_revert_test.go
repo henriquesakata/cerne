@@ -116,11 +116,24 @@ func TestRevertedFeatureCompletesAgain(t *testing.T) {
 	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionRevert, "", "bug no login", nil); err != nil {
 		t.Fatalf("revert: %v", err)
 	}
+	rewroteResult(t, repoDir, "F-0001") // F-0612: a sent-back card completes after its result is rewritten
 	out, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil)
 	if err != nil {
 		t.Fatalf("complete again: %v", err)
 	}
 	if out.From != domain.StateInDevelopment || out.To != domain.StateImplemented {
 		t.Fatalf("outcome = %s → %s, want in_development → implemented", out.From, out.To)
+	}
+}
+
+// rewroteResult records the push of a rewritten result of id, as `cerne push`
+// does, and commits it.
+func rewroteResult(t *testing.T, repoDir, id string) {
+	t.Helper()
+	if err := RecordDocWrite(repoDir, id, "result", HumanAuthor()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "result rewritten"); err != nil {
+		t.Fatal(err)
 	}
 }

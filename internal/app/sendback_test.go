@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -107,5 +108,60 @@ func TestSaveReadyCardDocSendsBack(t *testing.T) {
 	last := evs[len(evs)-1]
 	if last.Type != "feature.reverted" || last.Payload["reason"] != "não atendeu" || last.Payload["rev"] != "1" {
 		t.Fatalf("last event = %+v", last)
+	}
+}
+
+// sentBackCard is a Ready card the amend sent back to development with reason.
+func sentBackCard(t *testing.T, reason string) (repoDir, projDir string) {
+	t.Helper()
+	repoDir, projDir, _ = newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateImplemented, "spec.md", "plan.md", "result.md")
+	if _, _, _, _, err := AmendFeatureDoc(repoDir, projDir, "F-0001", "spec", amendedSpec, reason, false); err != nil {
+		t.Fatal(err)
+	}
+	return repoDir, projDir
+}
+
+// TestSentBackCardNextStepAndComplete: until the result is rewritten, the next
+// step names the human's reason and the delivered spec, and the complete is
+// refused naming the reason; the rewritten result lifts both.
+// F-0612 crit. 4, 5
+func TestSentBackCardNextStepAndComplete(t *testing.T) {
+	repoDir, projDir := sentBackCard(t, "o botão sumiu")
+
+	st, err := NextStep(repoDir, projDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"o botão sumiu", "cerne show F-0001 --doc spec --rev 1"} {
+		if !strings.Contains(st.Step+" "+st.Command, want) {
+			t.Fatalf("next step %q (run %q) lacks %q", st.Step, st.Command, want)
+		}
+	}
+	if strings.Contains(st.Step, "complete the feature") {
+		t.Fatalf("next step still says to complete: %q", st.Step)
+	}
+	if tail := NextStepTail(repoDir, projDir, "F-0001"); !strings.Contains(tail, "o botão sumiu") {
+		t.Fatalf("the card notice tail lacks the reason: %q", tail)
+	}
+
+	_, err = TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil, true)
+	if !errors.Is(err, ErrSentBackResultUnchanged) || !strings.Contains(err.Error(), "o botão sumiu") {
+		t.Fatalf("complete = %v, want ErrSentBackResultUnchanged naming the reason (--force included)", err)
+	}
+
+	if err := SaveFeatureDoc(repoDir, projDir, "F-0001", "result", "# Resultado\n\nCorrigido conforme o pedido.\n"); err != nil {
+		t.Fatal(err)
+	}
+	if reason, _, ok := SentBack(repoDir, store.Feature{ID: "F-0001", State: domain.StateInDevelopment}); ok {
+		t.Fatalf("still sent back (%q) after the result was rewritten", reason)
+	}
+	_, err = TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil, false)
+	if errors.Is(err, ErrSentBackResultUnchanged) {
+		t.Fatalf("complete still refused on the sent-back gate: %v", err)
+	}
+	st, _ = NextStep(repoDir, projDir, "F-0001")
+	if strings.Contains(st.Step, "o botão sumiu") {
+		t.Fatalf("next step still names the reason: %q", st.Step)
 	}
 }

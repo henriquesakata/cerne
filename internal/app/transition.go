@@ -347,6 +347,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// Result record gate (F-0303): the lint's result rules, charged while the
 		// result is still editable — after complete it is frozen out of .docs/.
 		if action == domain.ActionComplete {
+			if err := CheckSentBackResult(repoDir, f); err != nil {
+				return "", err
+			}
 			if err := CheckCompleteResult(repoDir, f, gates); err != nil {
 				return "", err
 			}

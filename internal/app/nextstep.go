@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/cost"
@@ -211,6 +212,15 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			s.Step += " — " + w
 		}
 	case domain.StateInDevelopment:
+		// A card sent back (F-0612): the human's request comes before "complete".
+		if reason, rev, ok := SentBack(repoDir, f); ok {
+			s.Step = fmt.Sprintf("the delivery was sent back for changes: %q — fix it in the same PR, rewrite the result and run 'cerne feature complete %s' again", reason, id)
+			if rev > 0 {
+				s.Command = fmt.Sprintf("cerne show %s --doc spec --rev %d", id, rev)
+				s.Step += " (the delivered spec is revision " + strconv.Itoa(rev) + ")"
+			}
+			return s, nil
+		}
 		docs, err := FeatureDocSet(repoDir, id)
 		if err != nil {
 			return Step{}, err
