@@ -27,8 +27,8 @@ const noteCommand = (q: string) => `cerne note new ${shellQuote(q)}`
 const gistCommand = (id: string) => `cerne note gist ${id} "<…>"`
 
 // IdRef is an id as a link to its entity's page, or plain text when its kind
-// has none.
-function IdRef({ id }: { id: string }) {
+// has none. The Search screen's glossary swap uses it too (F-0603).
+export function IdRef({ id }: { id: string }) {
   const href = entityHref(id)
   return href ? (
     <a className="usage-id" href={href}>

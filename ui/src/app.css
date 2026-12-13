@@ -4805,6 +4805,9 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-unread td { vertical-align: baseline; }
 .usage-returned { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; font-size: 0.85rem; color: var(--muted); }
 .usage-id { font-family: ui-monospace, monospace; font-size: 0.78rem; white-space: nowrap; }
+/* The id link keeps Ledger Blue outside the usage screen too (the Search
+   screen's glossary swap, F-0603). */
+a.usage-id { color: var(--link); }
 /* The command hugs its Copy button: the block shrinks to the command instead
    of spanning 28rem with the button at the far edge. A command longer than the
    line wraps beside the button instead of scrolling out of sight: on a phone

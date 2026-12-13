@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { search, type SearchHit, type SearchSwap } from './api'
 import { entityHref } from './entityRoute'
 import { useT } from './i18n'
+import { IdRef } from './Usage'
 
 // initialQuery chega da rota #/search/<termo> (F-0196): a palette entrega o
 // usuário aqui com o termo já aplicado, sem exigir um segundo submit. Sem a
@@ -63,7 +64,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
       {hits &&
         swaps.map((s) => (
           <p key={s.note} className="muted">
-            {t.search.swap(s.from, s.to)} <a href={entityHref(s.note) ?? undefined}>{s.note}</a>
+            {t.search.swap(s.from, s.to)} <IdRef id={s.note} />
           </p>
         ))}
       {hits && hits.length === 0 && <p className="muted">{t.search.nothing}</p>}
