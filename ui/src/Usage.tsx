@@ -5,6 +5,7 @@ import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
+import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
 
 // Uso dos agentes (#/usage, F-0590): o que os agentes registraram, o que
 // procuraram e o que não acharam, com o que fazer a seguir. Cada bloco é uma
@@ -155,7 +156,7 @@ function Signals({ rep }: { rep: UsageReport }) {
       <p className="muted">
         {q.log_since === null ? t.usage.noLog : t.usage.countedSince(instant(q.log_since, 'datetime'))}
       </p>
-      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && <p>{t.usage.nothingToDo}</p>}
+      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && repeatedPairs(rep).length === 0 && <p>{t.usage.nothingToDo}</p>}
       {silent && (
         <div>
           <p>{t.usage.silent}</p>
@@ -203,6 +204,7 @@ function Signals({ rep }: { rep: UsageReport }) {
           </ul>
         </div>
       )}
+      <SynonymPairs rep={rep} />
     </section>
   )
 }

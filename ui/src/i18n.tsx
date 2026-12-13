@@ -542,6 +542,14 @@ const ptBR = {
         other: 'outro erro',
       } as Record<string, string>,
     },
+    // F-0603: o par de sinônimo em "O que fazer agora".
+    synonyms: {
+      intro:
+        'Sinônimos: a busca não achou nada com uma palavra, e a mesma sessão achou e leu a nota logo depois com outra, duas vezes ou mais. Registre a palavra no glossário para a busca trocá-la sozinha:',
+      count: (n: number) => `${n} vezes`,
+      copy: (w: string) => `Copiar o comando do sinônimo "${w}"`,
+      short: (n: number) => `Sem comando: o glossário só proíbe palavras de ${n} letras ou mais.`,
+    },
   },
   state: {
     candidate: 'Candidata',
@@ -2633,6 +2641,13 @@ const en: Messages = {
         'gate-document': 'gate document missing',
         other: 'other error',
       } as Record<string, string>,
+    },
+    synonyms: {
+      intro:
+        'Synonyms: a search found nothing with one word, and the same session found and read the note right after with another, twice or more. Record the word in the glossary so the search swaps it by itself:',
+      count: (n: number) => `${n} times`,
+      copy: (w: string) => `Copy the synonym command for "${w}"`,
+      short: (n: number) => `No command: the glossary only forbids words of ${n} letters or more.`,
     },
   },
   state: {

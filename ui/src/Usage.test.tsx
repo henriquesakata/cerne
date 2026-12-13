@@ -47,6 +47,7 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       unread: 0,
       unread_outside: 0,
       top_unread: [],
+      synonym_pairs: [],
       ...over,
     },
     notes: { top_delivered: [{ id: 'N-0007', title: 'Commit the dist', count: 5 }], undelivered: 0 },
@@ -379,5 +380,49 @@ describe('Found, but did not help (F-0602)', () => {
     expect(within(next).getByText(/Review the gist of the first note returned/)).toBeInTheDocument()
     expect(within(next).getByText('3 times with no read')).toBeInTheDocument()
     expect(within(next).getByRole('button', { name: 'Copy the gist command for N-0042' })).toBeInTheDocument()
+  })
+})
+
+// F-0603 crit. 5 a 7: o par de sinônimo repetido entra em "O que fazer agora"
+// com o comando; o de uma vez não; a palavra curta vem sem comando e com o
+// porquê.
+describe('Usage — synonym pairs (F-0603)', () => {
+  const pair = (missed: string, found: string, count: number, command: string) => ({
+    missed,
+    found,
+    count,
+    last: iso(day),
+    read: 'N-0001',
+    command,
+  })
+
+  it('F-0603 crit. 5: a pair seen twice or more shows with its command; once is left out', async () => {
+    reports[7] = report({
+      synonym_pairs: [
+        pair('timezone', 'fuso horário', 2, 'cerne note forbid N-0001 timezone'),
+        pair('delimiter', 'delimitador', 1, 'cerne note new "delimitador" --component glossary --gist "<…>" --forbid "delimiter"'),
+      ],
+    })
+    render(<Usage />)
+    expect(await screen.findByText('cerne note forbid N-0001 timezone')).toBeInTheDocument()
+    expect(screen.getByText(/"timezone" → "fuso horário"/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copiar o comando do sinônimo "timezone"' })).toBeInTheDocument()
+    expect(screen.queryByText(/delimiter/)).toBeNull()
+  })
+
+  it('F-0603 crit. 6: a short word shows the pair without a command and says why', async () => {
+    reports[7] = report({ top_no_result: [], synonym_pairs: [pair('tz', 'fuso horário', 3, '')] })
+    render(<Usage />)
+    expect(await screen.findByText(/"tz" → "fuso horário"/)).toBeInTheDocument()
+    expect(screen.getByText('Sem comando: o glossário só proíbe palavras de 4 letras ou mais.')).toBeInTheDocument()
+    expect(screen.queryByText(/Nada a fazer agora/)).toBeNull()
+  })
+
+  it('F-0603 crit. 7: the pair speaks English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({ synonym_pairs: [pair('tz', 'fuso horário', 2, ''), pair('timezone', 'fuso horário', 2, 'cerne note forbid N-0001 timezone')] })
+    render(<Usage />, { wrapper: I18nProvider })
+    expect(await screen.findByText('No command: the glossary only forbids words of 4 letters or more.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy the synonym command for "timezone"' })).toBeInTheDocument()
   })
 })
