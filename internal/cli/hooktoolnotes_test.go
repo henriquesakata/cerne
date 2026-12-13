@@ -439,3 +439,71 @@ func TestHookToolNotesDeliversChannel(t *testing.T) {
 		t.Fatalf("cursor: %v %s", err, out)
 	}
 }
+
+const hintDeliver = "cerne hint: `cerne feature complete <id> --mr <url>` records the PR in the complete itself; no separate deliver. More: `cerne guide \"record the PR link when completing a feature without a separate deliver\"`"
+
+// F-0605 crit. 4: a deliver --mr gets the hint after the project notes in the
+// block before the tool, once per session, and the seen mark is shared with
+// the notes (hint:<ID>).
+func TestHookToolNotesHintBeforeOncePerSession(t *testing.T) {
+	projDir, repoDir := toolNotesProject(t, []string{"Delivering", "bash:cerne feature deliver"})
+	noSSH(t)
+	in := bashJSON(t, "sess-h", projDir, "cerne feature deliver F-0001 --mr https://x/pr/1")
+	out, err := execCerneStdin(t, in, "hook", "tool-notes", "--format", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	notes := "cerne notes on `cerne feature deliver`:\n- N-0001 — Delivering"
+	if ctx != notes+"\n\n"+hintDeliver {
+		t.Fatalf("block:\n%s", ctx)
+	}
+	if !app.SeenNotes(filepath.Dir(repoDir), "sess-h")["hint:deliver-mr"] {
+		t.Fatal("hint not marked as seen")
+	}
+	out, _ = execCerneStdin(t, in, "hook", "tool-notes", "--format", "claude")
+	if out != "" {
+		t.Fatalf("second call in the same session should be silent, got:\n%s", out)
+	}
+	// Another session sees it again.
+	out, _ = execCerneStdin(t, strings.Replace(in, "sess-h", "sess-i", 1), "hook", "tool-notes", "--format", "claude")
+	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.HasSuffix(ctx, hintDeliver) {
+		t.Fatalf("new session block:\n%s", ctx)
+	}
+}
+
+// F-0605 crit. 4: after the tool (Cursor), the hint carries the "(the command
+// already ran)" suffix of the notes.
+func TestHookToolNotesHintAfterCursor(t *testing.T) {
+	projDir, _ := toolNotesProject(t)
+	noSSH(t)
+	shell := cursorFixture(t, "post-tool-use-terminals-cwd.json", projDir)
+	shell["tool_input"] = map[string]any{"command": "cerne feature accept F-0001 --merged", "cwd": projDir}
+	out, err := execCerneStdin(t, payloadString(t, shell), "hook", "tool-notes", "--after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "cerne hint (the command already ran): without an id, `cerne feature accept --merged` sweeps every merged card; `cerne feature wait <id> --for done` in the background records the accept the moment the PR merges. More: `cerne guide \"wait for the human to merge the PR and record the acceptance\"`"
+	if m := decodeTop(t, out); m["additional_context"] != want {
+		t.Fatalf("cursor shell:\n%s", out)
+	}
+}
+
+// F-0605 crit. 8: no project, or a command with no hint, is silence and marks
+// nothing.
+func TestHookToolNotesHintSilent(t *testing.T) {
+	projDir, repoDir := toolNotesProject(t)
+	noSSH(t)
+	for name, in := range map[string]string{
+		"no project": bashJSON(t, "sess-q", t.TempDir(), "cerne feature deliver F-0001 --mr https://x/pr/1"),
+		"no hint":    bashJSON(t, "sess-q", projDir, "cerne feature complete F-0001 --mr https://x/pr/1"),
+	} {
+		out, err := execCerneStdin(t, in, "hook", "tool-notes", "--format", "claude")
+		if err != nil || out != "" {
+			t.Errorf("%s: err %v, out %q", name, err, out)
+		}
+	}
+	if len(app.SeenNotes(filepath.Dir(repoDir), "sess-q")) != 0 {
+		t.Error("silence marked something as seen")
+	}
+}
