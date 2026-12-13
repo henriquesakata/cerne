@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,5 +104,31 @@ func TestSynonymPairCommand(t *testing.T) {
 		if got := pairCommand(c.p, notes); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+// F-0603 crit. 5: the suggested command runs as shown. When the found term
+// trips note new's duplicate guard (the term is the title of the note the
+// session read), the command carries --force; otherwise it does not.
+func TestSynonymPairCommandPassesTheDuplicateGuard(t *testing.T) {
+	repo := usageRepo(t)
+	now := time.Now().UTC()
+	if err := store.SaveNote(repo, store.Note{ID: "N-0001", Title: "Fuso horário dos relatórios", State: domain.NoteActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	notes, err := store.LoadAllNotes(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guardNote(repo, "fuso horário", nil, tagSet{}, false); !errors.Is(err, ErrSimilarExists) {
+		t.Fatalf("the guard must refuse the term without --force: %v", err)
+	}
+	got := pairCommand(SynonymPair{Missed: "timezone", Found: "fuso horário", Read: "N-0001"}, notes)
+	if want := `cerne note new 'fuso horário' --component glossary --gist '<…>' --forbid 'timezone' --force`; got != want {
+		t.Errorf("command = %s, want %s", got, want)
+	}
+	got = pairCommand(SynonymPair{Missed: "exchange rate", Found: "câmbio", Read: "N-0001"}, notes)
+	if strings.Contains(got, "--force") {
+		t.Errorf("no similar note, no --force: %s", got)
 	}
 }

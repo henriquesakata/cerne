@@ -23,8 +23,9 @@ type SynonymPair struct {
 	Last   time.Time `json:"last"`
 	Read   string    `json:"read"`
 	// Command is the note command that makes the search find it: forbid on
-	// the glossary note of the term, or a new glossary note; "" when Missed
-	// is shorter than domain.MinForbidLen.
+	// the glossary note of the term, or a new glossary note (with --force
+	// when note new's duplicate guard would refuse it); "" when Missed is
+	// shorter than domain.MinForbidLen.
 	Command string `json:"command"`
 }
 
@@ -49,7 +50,13 @@ func pairCommand(p SynonymPair, notes []store.Note) string {
 		}
 	}
 	if term == nil {
-		return `cerne note new ` + quoteArg(p.Found) + ` --component glossary --gist '<…>' --forbid ` + quoteArg(p.Missed)
+		cmd := `cerne note new ` + quoteArg(p.Found) + ` --component glossary --gist '<…>' --forbid ` + quoteArg(p.Missed)
+		// The term is often the start of the note's title, so note new's
+		// duplicate guard (similarNotes) would refuse the command as shown.
+		if len(similarNotes(notes, p.Found, nil)) > 0 {
+			cmd += " --force"
+		}
+		return cmd
 	}
 	args := []string{"cerne note forbid", term.ID}
 	for _, w := range append(slices.Clone(term.Forbid), p.Missed) {
