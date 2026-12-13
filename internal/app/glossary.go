@@ -56,10 +56,12 @@ func findWords(words, phrase []queryWord) int {
 }
 
 // ExpandWithGlossary is query with each word an active glossary note forbids
-// replaced by that note's term, and the swaps; "" and nil when none. One
-// direction only: a query that has the term already is left alone for that
-// note, and the term never swaps for a forbidden word. A query in FTS5 syntax
-// is searched as written.
+// replaced by that note's term, and the swaps, in note order; "" and nil when
+// none. One direction only: a query that has the term already is left alone
+// for that note, and the term never swaps for a forbidden word. Every note
+// matches the words as typed, so a term put in is never swapped again; on a
+// word two notes forbid, the lowest id wins (LoadAllNotes is in id order). A
+// query in FTS5 syntax is searched as written.
 func ExpandWithGlossary(repoDir, query string) (string, []Swap) {
 	if index.UsesFTSSyntax(query) {
 		return "", nil
@@ -68,24 +70,41 @@ func ExpandWithGlossary(repoDir, query string) (string, []Swap) {
 	if err != nil {
 		return "", nil
 	}
-	typed, out := foldedWords(query), query
-	var swaps []Swap
+	type span struct {
+		a, b int
+		n    store.Note
+	}
+	typed := foldedWords(query)
+	var spans []span
 	for _, n := range notes {
 		if n.State != domain.NoteActive || !slices.Contains(n.Components, domain.GlossaryComponent) || findWords(typed, foldedWords(n.Title)) >= 0 {
 			continue
 		}
 		for _, f := range n.Forbid {
-			words, phrase := foldedWords(out), foldedWords(f)
-			if i := findWords(words, phrase); i >= 0 {
-				a, b := words[i].start, words[i+len(phrase)-1].end
-				swaps = append(swaps, Swap{out[a:b], n.Title, n.ID})
-				out = out[:a] + n.Title + out[b:]
+			phrase := foldedWords(f)
+			i := findWords(typed, phrase)
+			if i < 0 {
+				continue
+			}
+			a, b := typed[i].start, typed[i+len(phrase)-1].end
+			if !slices.ContainsFunc(spans, func(s span) bool { return a < s.b && s.a < b }) {
+				spans = append(spans, span{a, b, n})
 				break
 			}
 		}
 	}
-	if swaps == nil {
+	if spans == nil {
 		return "", nil
+	}
+	swaps := make([]Swap, len(spans))
+	for i, s := range spans {
+		swaps[i] = Swap{query[s.a:s.b], s.n.Title, s.n.ID}
+	}
+	// Rewrite from the end, so each span's offsets still hold.
+	slices.SortFunc(spans, func(x, y span) int { return y.a - x.a })
+	out := query
+	for _, s := range spans {
+		out = out[:s.a] + s.n.Title + out[s.b:]
 	}
 	return out, swaps
 }

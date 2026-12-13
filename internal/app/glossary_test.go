@@ -119,3 +119,36 @@ func TestExpandWithGlossarySkipsFTSSyntax(t *testing.T) {
 		}
 	}
 }
+
+// F-0603 crit. 2, 3: every note matches the words as typed, so a term one note
+// puts in is never swapped again by another; on a word two notes forbid, the
+// lowest id wins (the notes load in id order).
+func TestExpandWithGlossaryMatchesTypedWordsOnly(t *testing.T) {
+	repo := usageRepo(t)
+	now := time.Now().UTC()
+	for _, n := range []store.Note{
+		{ID: "N-0010", Title: "Fuso horário", Forbid: []string{"timezone"}},
+		{ID: "N-0011", Title: "Zona", Forbid: []string{"fuso"}},
+		{ID: "N-0012", Title: "Câmbio", Forbid: []string{"rate"}},
+		{ID: "N-0013", Title: "Taxa", Forbid: []string{"rate"}},
+	} {
+		n.State, n.Components, n.CreatedAt, n.UpdatedAt = domain.NoteActive, []string{"glossary"}, now, now
+		if err := store.SaveNote(repo, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		query, want string
+		swaps       []Swap
+	}{
+		{"timezone", "Fuso horário", []Swap{{"timezone", "Fuso horário", "N-0010"}}},
+		{"rate", "Câmbio", []Swap{{"rate", "Câmbio", "N-0012"}}},
+		{"rate fuso", "Câmbio Zona", []Swap{{"fuso", "Zona", "N-0011"}, {"rate", "Câmbio", "N-0012"}}},
+	}
+	for _, c := range cases {
+		got, swaps := ExpandWithGlossary(repo, c.query)
+		if got != c.want || !reflect.DeepEqual(swaps, c.swaps) {
+			t.Errorf("%q: got %q %+v, want %q %+v", c.query, got, swaps, c.want, c.swaps)
+		}
+	}
+}
