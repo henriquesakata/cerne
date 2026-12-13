@@ -507,6 +507,9 @@ const ptBR = {
     unreadTotal: (n: number, out: number) =>
       `${n === 1 ? '1 busca achou' : `${n} buscas acharam`} algo e o agente não abriu nenhum resultado em 10 minutos.` +
       (out > 0 ? ` ${out === 1 ? '1 busca sem sessão ficou' : `${out} buscas sem sessão ficaram`} fora da conta.` : ''),
+    // The list stops at the 10 most repeated queries; n is the searches it leaves out.
+    unreadNotListed: (n: number, shown: number) =>
+      `A lista mostra as ${shown} consultas mais repetidas; ${n === 1 ? 'outra busca não aparece' : `outras ${n} buscas não aparecem`} nela.`,
     colReturned: 'Devolveu',
     unread: 'Buscas que acharam algo duas vezes ou mais sem o agente abrir nenhum resultado. Revise o gist da primeira nota devolvida, a linha que o agente lê na busca:',
     unreadCount: (n: number) => `${n} vezes sem leitura`,
@@ -2596,6 +2599,8 @@ const en: Messages = {
     unreadTotal: (n: number, out: number) =>
       `${n === 1 ? '1 search' : `${n} searches`} found something and the agent opened no result within 10 minutes.` +
       (out > 0 ? ` ${out === 1 ? '1 search with no session was' : `${out} searches with no session were`} left out of the count.` : ''),
+    unreadNotListed: (n: number, shown: number) =>
+      `The list shows the ${shown} most repeated queries; ${n === 1 ? '1 more search is' : `${n} more searches are`} not listed.`,
     colReturned: 'Returned',
     unread: 'Searches that found something twice or more with the agent opening no result. Review the gist of the first note returned, the line the agent reads in the search:',
     unreadCount: (n: number) => `${n} times with no read`,

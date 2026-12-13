@@ -315,9 +315,33 @@ describe('Found, but did not help (F-0602)', () => {
     expect(within(rows[0]).getByRole('link', { name: 'deploy rollback' })).toHaveAttribute('href', '#/search/deploy%20rollback')
     expect(within(rows[0]).getByRole('link', { name: 'N-0042' })).toHaveAttribute('href', '#/n/N-0042')
     expect(within(rows[0]).getByRole('link', { name: 'R-0003' })).toHaveAttribute('href', '#/r/R-0003')
-    expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('3')
+    // The ids sit under their query, so the columns match the list beside it.
+    expect(within(rows[0]).getAllByRole('cell')[0]).toHaveTextContent('deploy rollbackDevolveuN-0042R-0003')
+    expect(within(rows[0]).getAllByRole('cell')[1]).toHaveTextContent('3')
+    expect(within(b).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(
+      within(noAnswer).getAllByRole('columnheader').map((h) => h.textContent),
+    )
     expect(within(rows[1]).getByText('W-0001')).toBeInTheDocument()
     expect(within(rows[1]).queryByRole('link', { name: 'W-0001' })).toBeNull()
+    // Every search is in the list: no line about the ones left out.
+    expect(within(b).queryByText(/A lista mostra/)).toBeNull()
+  })
+
+  // F-0602 crit. 6
+  it('F-0602 crit. 6: when the list is cut, a line says how many searches it leaves out', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ query: `q${i}`, count: i < 3 ? 3 : 1, last: iso(day), top: ['N-0001'] }))
+    reports[7] = report({ unread: 18, top_unread: ten })
+    render(<Usage />)
+    const b = await section('Achou, mas não serviu')
+    expect(within(within(b).getByRole('table')).getAllByRole('row').slice(1)).toHaveLength(10)
+    expect(within(b).getByText('18 buscas acharam algo e o agente não abriu nenhum resultado em 10 minutos.')).toBeInTheDocument()
+    expect(within(b).getByText('A lista mostra as 10 consultas mais repetidas; outras 2 buscas não aparecem nela.')).toBeInTheDocument()
+    cleanup()
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({ unread: 17, top_unread: ten })
+    render(<Usage />, { wrapper: I18nProvider })
+    const en = await section('Found, but did not help')
+    expect(within(en).getByText('The list shows the 10 most repeated queries; 1 more search is not listed.')).toBeInTheDocument()
   })
 
   it('F-0602 crit. 6: nothing in the period', async () => {
@@ -350,7 +374,7 @@ describe('Found, but did not help (F-0602)', () => {
     expect(
       within(b).getByText('6 searches found something and the agent opened no result within 10 minutes. 2 searches with no session were left out of the count.'),
     ).toBeInTheDocument()
-    expect(within(b).getByRole('columnheader', { name: 'Returned' })).toBeInTheDocument()
+    expect(within(b).getAllByText('Returned')).toHaveLength(3)
     const next = await section('What to do now')
     expect(within(next).getByText(/Review the gist of the first note returned/)).toBeInTheDocument()
     expect(within(next).getByText('3 times with no read')).toBeInTheDocument()
