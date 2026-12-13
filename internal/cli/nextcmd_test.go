@@ -641,6 +641,7 @@ func TestNextCriticConvergence(t *testing.T) {
 		{"F-0003", win, []int{0, 0}, false},                                              // crit. 2
 		{"F-0004", "## Gauntlet\n\nRodada 1 — derrota: \"no\"\n", []int{0, 0, 0}, false}, // crit. 3
 		{"F-0005", "", []int{0, 0, 0}, false},                                            // crit. 3
+		{"F-0006", win, []int{0, 0, 0}, false},                                           // crit. 1: a corrupt pass event gives no warning, never a failed next
 	}
 	for _, c := range cases {
 		f := store.Feature{ID: c.id, Title: "Feature " + c.id, State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}
@@ -666,6 +667,13 @@ func TestNextCriticConvergence(t *testing.T) {
 		}
 	}
 
+	corrupt := domain.NewEvent("F-0006", "gauntlet.critic_pass", map[string]string{"pass": "4", "majors": "0", "fixed": "not json", "refuted": "[]", "limits": "[]"}, "agent")
+	if err := store.AppendEvent(repoDir, corrupt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "seed corrupt pass"); err != nil {
+		t.Fatal(err)
+	}
 	out, err := execCerne(t, "next", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("next: %v\n%s", err, out)
@@ -700,7 +708,7 @@ func TestNextCriticConvergence(t *testing.T) {
 	if len(got["F-0001"]) != 3 || got["F-0001"][0] != want[0] || got["F-0001"][1] != want[1] || got["F-0001"][2] != want[2] {
 		t.Errorf("F-0001 critic_convergence = %v, want %v", got["F-0001"], want)
 	}
-	for _, id := range []string{"F-0002", "F-0003", "F-0004", "F-0005"} {
+	for _, id := range []string{"F-0002", "F-0003", "F-0004", "F-0005", "F-0006"} {
 		if len(got[id]) != 0 {
 			t.Errorf("%s carries a convergence: %v", id, got[id])
 		}
