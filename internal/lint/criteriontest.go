@@ -383,9 +383,12 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 			}
 			why := ""
 			if len(kids) > 0 {
-				var ok bool
-				if ok, why = provenByChildren(repoDir, f.ID, specOf(repoDir, f.ID), n, kids, idx); ok {
+				ok, reason := provenByChildren(repoDir, f.ID, specOf(repoDir, f.ID), n, kids, idx)
+				if ok {
 					continue
+				}
+				if reason != "" {
+					why = "; " + reason
 				}
 			}
 			out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
@@ -419,6 +422,48 @@ func CriterionCoverage(repoDir, id string, idx TestIndex) (criteria, tested, man
 		}
 	}
 	return criteria, tested, manual
+}
+
+// EpicCriterion is one numbered criterion of an epic against its proof
+// (F-0598): the ids it cites, the epic's own marks on it, whether it is
+// dispensed, and the verdict the lint and the complete give it, with the
+// reason when it is open.
+type EpicCriterion struct {
+	N         int
+	Text      string
+	Cited     []string
+	EpicMarks []TestMark
+	Manual    bool
+	Covered   bool
+	Why       string
+}
+
+// EpicCoverage reads every numbered criterion of the epic's spec, in order,
+// on the rule criterion-without-test applies (F-0598). Like CriterionCoverage
+// it reads any epic, whenever it started.
+func EpicCoverage(repoDir string, epic store.Feature, all []store.Feature, idx TestIndex) []EpicCriterion {
+	spec := specOf(repoDir, epic.ID)
+	nums, text, dispensed := specCriterionTexts(spec)
+	dispensed = dispensedOf(repoDir, epic.ID, dispensed)
+	kids := childrenOf(epic.ID, all)
+	out := make([]EpicCriterion, 0, len(nums))
+	for _, n := range nums {
+		c := EpicCriterion{N: n, Text: text[n], Cited: citedIDs(spec, n), Manual: dispensed[n]}
+		for _, m := range idx.Marks {
+			if m.ID == epic.ID && slices.Contains(m.Nums, n) {
+				c.EpicMarks = append(c.EpicMarks, m)
+			}
+		}
+		c.Covered = c.Manual || len(c.EpicMarks) > 0
+		if !c.Covered && len(kids) > 0 {
+			c.Covered, c.Why = provenByChildren(repoDir, epic.ID, spec, n, kids, idx)
+		}
+		if !c.Covered && c.Why == "" {
+			c.Why = fmt.Sprintf("no test marked \"%s crit. %d\" and no child cited", epic.ID, n)
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // CheckCriterionTests returns the findings of ONE entity that block `complete`
@@ -455,7 +500,7 @@ func childrenOf(id string, all []store.Feature) []store.Feature {
 // is covered by the children it cites with id-form wiki-links (F-0534): it
 // cites at least one, every id it cites is a child, every cited child is
 // implemented or done and every criterion of each is marked or dispensed. When
-// not, why says which condition failed, ready to append to a finding.
+// not, why says which condition failed ("" when it cites nothing).
 func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Feature, idx TestIndex) (ok bool, why string) {
 	byID := map[string]store.Feature{}
 	for _, k := range kids {
@@ -469,11 +514,11 @@ func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Featu
 		k, isChild := byID[cid]
 		switch {
 		case !isChild:
-			return false, fmt.Sprintf("; it cites %s, which is not a child of %s", cid, id)
+			return false, fmt.Sprintf("it cites %s, which is not a child of %s", cid, id)
 		case k.State != domain.StateImplemented && k.State != domain.StateDone:
-			return false, fmt.Sprintf("; the child %s it cites is %s, not implemented yet", cid, k.State)
+			return false, fmt.Sprintf("the child %s it cites is %s, not implemented yet", cid, k.State)
 		case !childProven(repoDir, k, idx):
-			return false, fmt.Sprintf("; the child %s it cites still has a criterion with no test mark", cid)
+			return false, fmt.Sprintf("the child %s it cites still has a criterion with no test mark", cid)
 		}
 	}
 	return true, ""

@@ -128,7 +128,7 @@ func promptCases() []promptCase {
 			return BuildPlanDraftPrompt(l, feature, "spec", "", []store.Feature{{ID: "T-0001", Title: "Task", State: domain.StateCandidate}})
 		}},
 		{name: "draft result", covers: []string{"BuildResultDraftPrompt"}, closes: closesDirective, render: func(_ *testing.T, l doclang.Lang) string {
-			return BuildResultDraftPrompt(l, feature, "spec", "plan", "")
+			return BuildResultDraftPrompt(l, feature, "spec", "plan", "", "")
 		}},
 		{name: "draft decision", covers: []string{"BuildDecisionDraftPrompt"}, closes: closesDirective, render: func(_ *testing.T, l doclang.Lang) string {
 			return BuildDecisionDraftPrompt(l, store.Decision{ID: "D-0001", Title: "Use Postgres"}, "")

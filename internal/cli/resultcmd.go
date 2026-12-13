@@ -57,7 +57,14 @@ func runResultDraft(cmd *cobra.Command, dir, id string) error {
 	spec := readFeatureDoc(ctx.repoDir, id, "spec.md")
 	plan := readFeatureDoc(ctx.repoDir, id, "plan.md")
 	current := readFeatureDoc(ctx.repoDir, id, "result.md")
-	prompt := BuildResultDraftPrompt(store.DocsLanguage(ctx.repoDir), f, spec, plan, current)
+	// An epic's result transcribes its coverage (F-0598); any other card has none.
+	var coverage strings.Builder
+	if rep, err := app.EpicCoverage(ctx.repoDir, ctx.projDir, f.ID); err == nil {
+		writeEpicCoverage(&coverage, rep)
+	} else if !errors.Is(err, app.ErrNotEpic) {
+		return err
+	}
+	prompt := BuildResultDraftPrompt(store.DocsLanguage(ctx.repoDir), f, spec, plan, current, coverage.String())
 	out := cmd.OutOrStdout()
 
 	// delegation (default): print the prompt for the host agent to draft inline.
@@ -103,8 +110,9 @@ func runResultDraft(cmd *cobra.Command, dir, id string) error {
 // canonical restmpl.Sections in order and the authoring rules: what shipped (not
 // planned), binary acceptance 1:1 with the numbered spec criteria backed by
 // evidence, honest debts as concrete follow-ups, the ambiguity
-// marker, and right-sizing.
-func BuildResultDraftPrompt(l doclang.Lang, f store.Feature, specContent, planContent, currentContent string) string {
+// marker, and right-sizing. coverage is an epic's `cerne epic coverage` text
+// (F-0598), "" for any other card: then the prompt is today's, byte for byte.
+func BuildResultDraftPrompt(l doclang.Lang, f store.Feature, specContent, planContent, currentContent, coverage string) string {
 	module := f.Module
 	if module == "" {
 		module = "(no module)"
@@ -128,11 +136,21 @@ func BuildResultDraftPrompt(l doclang.Lang, f store.Feature, specContent, planCo
 	b.WriteString("---\n")
 	b.WriteString(strings.TrimSpace(currentContent))
 	b.WriteString("\n---\n\n")
+	if coverage != "" {
+		b.WriteString("Coverage (CONTEXT — from cerne, transcribe, never invent):\n")
+		b.WriteString("---\n")
+		b.WriteString(coverage)
+		b.WriteString("---\n\n")
+	}
 	b.WriteString("Write a COMPLETE, honest result, in Markdown, with exactly these sections in this order:\n")
 	writeSections(&b, doclang.Result, l)
 	b.WriteString("\nAuthoring rules:\n")
 	b.WriteString("- Record what was DELIVERED, not what was planned.\n")
 	b.WriteString("- In " + heading(doclang.Result, l, "Acceptance") + ", verify each numbered spec criterion as met/unmet (the marks of the language note) with EVIDENCE (test name, file:line, numbers) — binary, 1:1, no \"looks done\".\n")
+	if coverage != "" {
+		b.WriteString("- This feature is an epic: in " + heading(doclang.Result, l, "Acceptance") + ", write one line per numbered criterion of the epic, transcribed from the Coverage above: the child it cites, its state, its PRs, its Gauntlet rounds and its proof (the marked and manual counts, the epic's own test marks or the manual verification). " +
+			"Mark a criterion met only for a criterion the coverage says covered; an open one is unmet, with the coverage's reason. Write nothing the coverage does not carry.\n")
+	}
 	b.WriteString("- Show evidence, not assertion. Debts and deferred items become concrete follow-ups (a new feature/case), not an orphan TODO.\n")
 	b.WriteString("- Mark any uncertainty with the ambiguity marker instead of guessing.\n")
 	b.WriteString("- Size by the work: a small delivery has short sections; \"N/A\" where it does not apply (never in the " + heading(doclang.Result, l, "Gauntlet") + " section). Do not inflate.\n")

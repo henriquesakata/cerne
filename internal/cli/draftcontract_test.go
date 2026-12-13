@@ -18,7 +18,7 @@ func TestDraftPromptsStateTheOutputContract(t *testing.T) {
 	for name, prompt := range map[string]string{
 		"spec":     BuildSpecDraftPrompt(doclang.PT, f, ""),
 		"plan":     BuildPlanDraftPrompt(doclang.PT, f, "spec", "", nil),
-		"result":   BuildResultDraftPrompt(doclang.PT, f, "spec", "plan", ""),
+		"result":   BuildResultDraftPrompt(doclang.PT, f, "spec", "plan", "", ""),
 		"decision": BuildDecisionDraftPrompt(doclang.PT, store.Decision{ID: "D-0001", Title: "Postgres"}, ""),
 		"runbook":  BuildRunbookDraftPrompt(doclang.PT, store.Runbook{ID: "RB-0001", Title: "Rotacionar chave"}, ""),
 	} {

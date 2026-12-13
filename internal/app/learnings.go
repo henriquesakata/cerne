@@ -53,8 +53,8 @@ type LearningsReport struct {
 // nothing in them was durable (F-0401).
 const eventLearningsTriaged = "feature.learnings_triaged"
 
-// Learnings lists the concluded features (implemented or done, epics left out)
-// whose learnings are not yet triaged, newest first (F-0401). A feature is
+// Learnings lists the concluded features (implemented or done, epics
+// included: F-0598) whose learnings are not yet triaged, newest first (F-0401). A feature is
 // triaged by an active note informing it that is newer than its conclusion or cited by its learnings section, or
 // by a feature.learnings_triaged event. It only reads the backend clone.
 func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
@@ -70,12 +70,11 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 	if err != nil {
 		return LearningsReport{}, err
 	}
-	epics := store.ChildrenByParent(feats)
 	done, skipped := triageEvents(events)
 	rep := LearningsReport{Features: []LearningFeature{}}
 	for _, f := range feats {
 		if (f.State != domain.StateImplemented && f.State != domain.StateDone) ||
-			len(epics[f.ID]) > 0 || skippedSince(skipped, done, f.ID) || opts.Feature != "" && f.ID != opts.Feature {
+			skippedSince(skipped, done, f.ID) || opts.Feature != "" && f.ID != opts.Feature {
 			continue
 		}
 		at, ok := done[f.ID]
@@ -160,8 +159,8 @@ var (
 	ErrAlreadyTriaged = errors.New("the feature's learnings were already skipped")
 	// ErrNotFeatureID is returned when --skip names something that is not a feature id.
 	ErrNotFeatureID = errors.New("not a feature id")
-	// ErrNotSkippable is returned when --skip names an epic or a feature that is not implemented or done.
-	ErrNotSkippable = errors.New("only a concluded feature that is not an epic has learnings to skip")
+	// ErrNotSkippable is returned when --skip names a feature that is not implemented or done.
+	ErrNotSkippable = errors.New("only a concluded feature has learnings to skip")
 )
 
 // SkipLearnings records that nothing in a feature's learnings is durable: the
@@ -178,11 +177,7 @@ func SkipLearnings(repoDir, projDir, id, reason string, now time.Time) error {
 		} else if err != nil {
 			return "", err
 		}
-		feats, err := store.LoadAllFeatures(repoDir)
-		if err != nil {
-			return "", err
-		}
-		if (f.State != domain.StateImplemented && f.State != domain.StateDone) || len(store.ChildrenByParent(feats)[id]) > 0 {
+		if f.State != domain.StateImplemented && f.State != domain.StateDone {
 			return "", fmt.Errorf("%w: %s is %s", ErrNotSkippable, id, f.State)
 		}
 		raw, _ := os.ReadFile(FeatureDocPath(repoDir, id, "result.md"))

@@ -25,7 +25,7 @@ func TestBuildResultDraftPrompt(t *testing.T) {
 	plan := "## Definition of done\n\ngreen suite; criterion 1 with a test."
 	for _, l := range doclang.Langs() {
 		t.Run(string(l), func(t *testing.T) {
-			prompt := BuildResultDraftPrompt(l, f, spec, plan, "# Bank reconciliation\n\n> Pending result")
+			prompt := BuildResultDraftPrompt(l, f, spec, plan, "# Bank reconciliation\n\n> Pending result", "")
 			for _, want := range []string{"F-0007", "Bank reconciliation", "finance"} {
 				if !strings.Contains(prompt, want) {
 					t.Fatalf("prompt missing %q:\n%s", want, prompt)
@@ -143,5 +143,42 @@ func TestResultDraftUnknownFeature(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "F-9999") {
 		t.Fatalf("error %q does not name the missing feature", err)
+	}
+}
+
+// The result draft of an epic carries its coverage and the rule that
+// transcribes it into the Acceptance; a feature that is no epic keeps today's
+// prompt (the golden of draftgolden_test.go pins its bytes).
+// F-0598 crit. 6
+func TestResultDraftEpicCarriesCoverage(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedCoverageEpic(t, projDir, repoDir)
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0005", Title: "Plain", State: domain.StateInDevelopment}); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+
+	out, err := execCerne(t, "result", "draft", "E-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("result draft E-0001: %v\n%s", err, out)
+	}
+	rule := "one line per numbered criterion of the epic, transcribed from the Coverage above"
+	for _, want := range []string{
+		"Coverage (CONTEXT — from cerne, transcribe, never invent):\n---\ncriterion 1  covered  ",
+		"    F-0002 implemented  PR https://example.com/o/r/pulls/12  Gauntlet: round 1 loss, round 2 win  tests: 1/2 marked, 1 manual\n",
+		"total: 3 covered, 1 open\nchildren no criterion cites: F-0004\n---\n",
+		rule, "only for a criterion the coverage says covered", "nothing the coverage does not carry",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("epic prompt lacks %q:\n%s", want, out)
+		}
+	}
+
+	out, err = execCerne(t, "result", "draft", "F-0005", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("result draft F-0005: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "Coverage (CONTEXT") || strings.Contains(out, rule) {
+		t.Errorf("a feature that is no epic got the coverage:\n%s", out)
 	}
 }

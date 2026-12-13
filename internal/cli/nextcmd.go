@@ -50,8 +50,9 @@ var nextGroups = []nextGroup{
 	{domain.StateImplemented, false, "awaiting_accept", "WAITING FOR HUMAN ACCEPT", "ask a human to run 'cerne feature accept <id>' (a human act)"},
 }
 
-// awaitingMerge replaces awaiting_accept under [gates] accept = "merge" or "risk"
-// (F-0488): the human acts on the forge, the agent records the merge after.
+// awaitingMerge comes before awaiting_accept under [gates] accept = "merge" or
+// "risk" (F-0488): the human acts on the forge, the agent records the merge
+// after. An epic has no PR: it stays in awaiting_accept (F-0598).
 var awaitingMerge = nextGroup{domain.StateImplemented, false, "awaiting_merge", "WAITING FOR THE MERGE", "the human's merge of the PR into the default branch is the acceptance — after it, run 'cerne feature accept --merged'"}
 
 // nextPendingCap bounds the open-pendings block of cerne next; the rest is
@@ -192,18 +193,20 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	}
 
 	mergeGate := ctx.cfg.Gates.AcceptsOnMerge() // merge, or risk (F-0516)
+	groups := nextGroups
+	if mergeGate { // the merge wait comes before the accept, which keeps the epics (F-0598)
+		i := slices.IndexFunc(groups, func(g nextGroup) bool { return g.queue == "awaiting_accept" })
+		groups = slices.Insert(slices.Clone(groups), i, awaitingMerge)
+	}
 	q := nextJSON{Groups: []nextGroupJSON{}, EpicsReadyToClose: []store.Feature{}, OpenPendings: []store.Pending{}, Debts: []nextFinding{}}
-	for _, g := range nextGroups {
-		if g.queue == "awaiting_accept" && mergeGate {
-			g = awaitingMerge
-		}
+	for _, g := range groups {
 		var fs []nextFeature
 		for _, f := range features {
 			if f.State != g.state {
 				continue
 			}
 			if g.state == domain.StateImplemented {
-				if cmds, owes := missing[f.ID]; owes == (g.queue == "finish_delivery") {
+				if cmds, owes := missing[f.ID]; implementedQueue(owes, mergeGate, lint.IsEpic(f.ID, features)) == g.queue {
 					fs = append(fs, nextFeature{Feature: f, Commands: cmds})
 				}
 				continue
@@ -516,6 +519,19 @@ func printFirstSteps(out io.Writer, steps []app.FirstStep, knowledge bool) {
 		fmt.Fprintf(out, "      %s\n", guide.KnowledgeAskLine)
 	}
 	fmt.Fprintln(out)
+}
+
+// implementedQueue is the group of an implemented card: what it still owes,
+// else the merge wait under the merge gate (F-0488), else the human accept —
+// an epic has no PR to merge (F-0598).
+func implementedQueue(owes, mergeGate, epic bool) string {
+	switch {
+	case owes:
+		return "finish_delivery"
+	case mergeGate && !epic:
+		return awaitingMerge.queue
+	}
+	return "awaiting_accept"
 }
 
 // implementedMissing maps each implemented feature whose next step is the

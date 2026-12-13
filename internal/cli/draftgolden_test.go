@@ -22,7 +22,7 @@ func draftPrompts(l doclang.Lang) map[string]string {
 	return map[string]string{
 		"spec":     BuildSpecDraftPrompt(l, f, "# Sign in with Google\n\n> Pending spec"),
 		"plan":     BuildPlanDraftPrompt(l, f, "the approved spec", "# Sign in with Google\n\n> Pending plan", children),
-		"result":   BuildResultDraftPrompt(l, f, "the spec", "the plan", "# Sign in with Google\n\n> Pending result"),
+		"result":   BuildResultDraftPrompt(l, f, "the spec", "the plan", "# Sign in with Google\n\n> Pending result", ""),
 		"decision": BuildDecisionDraftPrompt(l, store.Decision{ID: "D-0001", Title: "Use Postgres"}, "# Use Postgres\n\n> Pending decision"),
 		"runbook":  BuildRunbookDraftPrompt(l, store.Runbook{ID: "RB-0001", Title: "Rotate the key"}, "# Rotate the key\n\n> Pending runbook"),
 	}
