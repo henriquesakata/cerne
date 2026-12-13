@@ -482,7 +482,7 @@ func TestApproveReadinessLevelMissing(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repoDir, projDir, _ := newFeatureBackend(t)
-			seedRawCandidateSpec(t, repoDir, "F-0001", completeSpec(tc.level+base))
+			seedRawCandidateSpec(t, repoDir, "F-0001", completeSections(tc.level+base))
 			if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "t", State: domain.StateCandidate, Facets: []string{"code"}}); err != nil {
 				t.Fatal(err)
 			}
