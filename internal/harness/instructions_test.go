@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/lint"
 )
@@ -139,6 +140,15 @@ func TestProjectPathsIgnoredSurvivesAnUncheckablePath(t *testing.T) {
 	writeAt(t, dir, "real/x.md", "x\n")
 	if err := os.Symlink("real", filepath.Join(dir, "link")); err != nil {
 		t.Skip("symlinks unavailable")
+	}
+	// B-0119: a loaded machine makes every git call slow; the budget is the
+	// other test's subject, so this one must not race the wall clock.
+	origRun, origBudget := instrGitRun, instrFallbackBudget
+	defer func() { instrGitRun, instrFallbackBudget = origRun, origBudget }()
+	instrFallbackBudget = time.Hour // pinned: no load can spend it
+	instrGitRun = func(d, stdin string, args ...string) ([]byte, error) {
+		time.Sleep(15 * time.Millisecond)
+		return origRun(d, stdin, args...)
 	}
 	ign := ProjectPathsIgnored(dir)([]string{"link/x.md", ".docs/CONTEXT.md", "gone.md", "../out.md"})
 	if !ign[".docs/CONTEXT.md"] {
