@@ -17,7 +17,7 @@ func newBug(t *testing.T, actor, fixes, onBehalf string, facets, components []st
 	t.Helper()
 	t.Setenv("CERNE_ACTOR", actor)
 	repoDir, projDir, _ := newFeatureBackend(t)
-	body := spectmpl.BugBodyIn(doclang.PT, "Quebra ao salvar", "1. salvar", "esperava salvar")
+	body := spectmpl.BugBodyIn(doclang.PT, "Quebra ao salvar", "1. salvar", "esperava salvar", "")
 	f, err := CreateBugWithSpec(repoDir, projDir, "Salvar quebra", "", fixes, facets, components, body, false, "", "", onBehalf, DocAuthor{})
 	return repoDir, projDir, f, err
 }
@@ -82,7 +82,7 @@ func TestBugFixesInheritsTags(t *testing.T) {
 	tgt.Capabilities = []string{"C-0001"}
 	setFeatureState(t, repoDir, tgt, tgt.State) // saves and commits the capability
 	bug, err := CreateBugWithSpec(repoDir, projDir, "Corrige entregue", "", tgt.ID, nil, nil,
-		spectmpl.BugBodyIn(doclang.PT, "c", "s", "e"), false, "", "", "", DocAuthor{})
+		spectmpl.BugBodyIn(doclang.PT, "c", "s", "e", ""), false, "", "", "", DocAuthor{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestBugFixesInheritsTags(t *testing.T) {
 	}
 	// Explicit tags win over the target's.
 	over, err := CreateBugWithSpec(repoDir, projDir, "Outro defeito", "", tgt.ID, []string{"infra"}, nil,
-		spectmpl.BugBodyIn(doclang.PT, "c2", "s", "e"), false, "", "", "", DocAuthor{})
+		spectmpl.BugBodyIn(doclang.PT, "c2", "s", "e", ""), false, "", "", "", DocAuthor{})
 	if err != nil {
 		t.Fatal(err)
 	}
