@@ -21,6 +21,9 @@ type WorkOutcome struct {
 	To   domain.WorkState
 	// AlreadyDone: a done request on a work that was already done — nothing written.
 	AlreadyDone bool
+	// CostLine says what the close recorded of the work's cost (F-0614); "" when
+	// the cost counts on a feature or the close was a no-op.
+	CostLine string
 }
 
 // StartedWork is what StartWork did: the new work, plus the planning works of
@@ -301,13 +304,18 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 			payload["note"] = closingNote
 		}
 		oldState := w.State
+		costLine := ""
+		if costStaysOnWork(w) {
+			c := measureWorkCost(repoDir, id, time.Now().UTC())
+			w.Cost, costLine = &c, workCostLine(c)
+		}
 		newState, err := closeWorkEntity(repoDir, w, action, closingNote, payload)
 		if err != nil {
 			return "", err
 		}
 		title = w.Title
 		actionName = string(action)
-		out = WorkOutcome{ID: id, From: oldState, To: newState}
+		out = WorkOutcome{ID: id, From: oldState, To: newState, CostLine: costLine}
 		return fmt.Sprintf("cerne: finish %s", id), nil
 	})
 	if out.AlreadyDone && errors.Is(err, gitback.ErrNothingToCommit) {

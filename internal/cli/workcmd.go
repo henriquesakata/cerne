@@ -202,6 +202,9 @@ func runWorkFinish(cmd *cobra.Command, dir, id, note string, abandon bool, reaso
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s -> %s\n", out.ID, out.From, out.To)
+	if out.CostLine != "" {
+		fmt.Fprintln(cmd.OutOrStdout(), out.CostLine)
+	}
 	return nil
 }
 
