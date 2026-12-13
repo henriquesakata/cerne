@@ -10,10 +10,12 @@ You review one cerne change you did not build. You receive the diff range (`base
 
 ## Method
 
-1. Read `CLAUDE.md`, then the diff whole (`git diff <base>..<head>`), then the files around each hunk.
+1. Read `CLAUDE.md`, then the diff whole (`git diff <base>..<head>`), then each file around a hunk with `git show <head>:<path>`. With a PR instead of a range, get the ref by `git fetch`, which does not change the checkout.
 2. For each numbered criterion: is there a test that fails if the logic breaks, or reproducible evidence? "Covered" without proof is a finding. Then `rg -n "F-NNNN crit\." --glob '*_test.go' --glob '*.test.*'`: every numbered criterion needs a test carrying that exact mark (id plus number; a list like `crit. 2, 3` counts, a range or a bare `critério N` does not) — `cerne feature complete` refuses without it, so a missing or malformed mark is a finding.
-3. Run the plan's focused test commands yourself (with `nice`; `internal/cli` and `internal/app` only with `-run`). Never `go test ./...`.
+3. Run the plan's focused test commands yourself in a tree of your own: `git worktree add --detach <temp dir outside the directory you were opened in> <head>`, `cd` there, run them (with `nice`; `internal/cli` and `internal/app` only with `-run`), and `git worktree remove` that directory at the end. If the removal fails, name the directory in your return. Never `go test ./...`.
 4. Hunt correctness, not style: edge cases, error paths, fail-open in hooks, read-only commands that write, network or backend writes where the spec forbids them, concurrency on the shared clone or cache, contracts other packages consume, golden outputs that changed by accident.
+
+Never run `git checkout`, `git switch`, `git stash` or `git reset` in the directory you were opened in: it belongs to another session, often the tech lead's worktree.
 
 ## cerne checklist
 
