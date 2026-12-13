@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,7 @@ func listedIDs(r LearningsReport) []string {
 	return out
 }
 
+// F-0598 crit. 9: an epic's learnings are triaged like any feature's.
 func TestLearningsTriageRules(t *testing.T) {
 	repoDir, _, _ := newFeatureBackend(t)
 	seedLearnFeature(t, repoDir, "F-0001", domain.StateImplemented, withLearnings, t0, "")                  // pending, oldest
@@ -66,7 +68,7 @@ func TestLearningsTriageRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedLearnFeature(t, repoDir, "F-0006", domain.StateRejected, withLearnings, t0.Add(6*time.Hour), "")                         // wrong state
-	seedLearnFeature(t, repoDir, "E-0007", domain.StateImplemented, withLearnings, t0.Add(7*time.Hour), "")                      // epic
+	seedLearnFeature(t, repoDir, "E-0007", domain.StateImplemented, withLearnings, t0.Add(7*time.Hour), "")                      // epic, pending (F-0598)
 	seedLearnFeature(t, repoDir, "F-0008", domain.StateImplemented, withLearnings, t0.Add(8*time.Hour), "E-0007")                // child of the epic, pending
 	seedLearnFeature(t, repoDir, "F-0009", domain.StateImplemented, "## Aprendizados e desvios\nN/A\n", t0.Add(9*time.Hour), "") // no items
 	seedLearnFeature(t, repoDir, "F-0010", domain.StateImplemented, withLearnings, t0.Add(10*time.Hour), "")                     // triaged only by a superseded note -> still pending
@@ -76,12 +78,12 @@ func TestLearningsTriageRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"F-0010", "F-0008", "F-0004", "F-0002", "F-0001"}
+	want := []string{"F-0010", "F-0008", "E-0007", "F-0004", "F-0002", "F-0001"}
 	if got := listedIDs(r); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("features = %v, want %v", got, want)
 	}
-	if r.TotalFeatures != 5 || r.TotalItems != 10 {
-		t.Errorf("totals = %d features / %d items, want 5 / 10", r.TotalFeatures, r.TotalItems)
+	if r.TotalFeatures != 6 || r.TotalItems != 12 {
+		t.Errorf("totals = %d features / %d items, want 6 / 12", r.TotalFeatures, r.TotalItems)
 	}
 	if n := len(r.Features[0].Items); n != 2 || r.Features[0].Items[0].Text != "the gate reads the clone" {
 		t.Errorf("items = %+v", r.Features[0].Items)
@@ -268,7 +270,7 @@ func TestSkipLearningsRefusesWhatIsNotSkippable(t *testing.T) {
 	for _, tt := range []struct {
 		id  string
 		err error
-	}{{"N-0001", ErrNotFeatureID}, {"../F-0002", ErrNotFeatureID}, {"F-0001", ErrNotSkippable}, {"F-0002", ErrNotSkippable}} {
+	}{{"N-0001", ErrNotFeatureID}, {"../F-0002", ErrNotFeatureID}, {"F-0001", ErrNotSkippable}} {
 		before := treeDigest(t, filepath.Join(repoDir, "events"))
 		if err := SkipLearnings(repoDir, projDir, tt.id, "", t0); !errors.Is(err, tt.err) {
 			t.Errorf("%s: err = %v, want %v", tt.id, err, tt.err)
@@ -279,6 +281,16 @@ func TestSkipLearningsRefusesWhatIsNotSkippable(t *testing.T) {
 	}
 	if err := SkipLearnings(repoDir, projDir, " f-0003 ", "", t0.Add(time.Hour)); err != nil {
 		t.Errorf("a lowercase id is canonicalised: %v", err)
+	}
+	// F-0598 crit. 9: F-0002 is an epic (F-0003's parent): its learnings are skipped too.
+	if err := SkipLearnings(repoDir, projDir, "F-0002", "nothing durable", t0.Add(time.Hour)); err != nil {
+		t.Fatalf("skip an epic: %v", err)
+	}
+	if evs := eventsOf(t, repoDir, "feature.learnings_triaged"); !slices.ContainsFunc(evs, func(e domain.Event) bool { return e.EntityID == "F-0002" }) {
+		t.Errorf("no triage event for the epic: %+v", evs)
+	}
+	if !strings.Contains(ErrNotSkippable.Error(), "only a concluded feature has learnings to skip") {
+		t.Errorf("ErrNotSkippable = %q", ErrNotSkippable)
 	}
 }
 

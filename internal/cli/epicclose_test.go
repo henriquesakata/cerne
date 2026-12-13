@@ -80,3 +80,32 @@ func TestNextEpicUnderMergeGateWaitsOnHumanAccept(t *testing.T) {
 		t.Fatalf("next E-0001: %v\n%s", err, out)
 	}
 }
+
+// The complete of an epic prints the learnings of its result with the triage
+// line, 'cerne feature learnings' lists it and --skip records its triage.
+// F-0598 crit. 9
+func TestEpicLearningsEnterTheTriage(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEpicToClose(t, repoDir)
+	writeDoc(t, repoDir, "F-0001", "result.md", realDoc("F-0001", learnBody))
+	commitBackend(t, repoDir)
+
+	out, err := execCerne(t, "feature", "complete", "F-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("complete the epic: %v\n%s", err, out)
+	}
+	for _, want := range []string{"Learnings in the result of F-0001:", "second learning", "nothing durable: cerne feature learnings --skip F-0001"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the epic's complete lacks %q:\n%s", want, out)
+		}
+	}
+	if out, err = execCerne(t, "feature", "learnings", "--dir", projDir); err != nil || !strings.Contains(out, "F-0001") {
+		t.Fatalf("learnings does not list the epic: %v\n%s", err, out)
+	}
+	if out, err = execCerne(t, "feature", "learnings", "--skip", "F-0001", "--reason", "nothing durable", "--dir", projDir); err != nil {
+		t.Fatalf("skip the epic: %v\n%s", err, out)
+	}
+	if out, _ = execCerne(t, "feature", "learnings", "--dir", projDir); strings.Contains(out, "F-0001") {
+		t.Errorf("the skipped epic is still listed:\n%s", out)
+	}
+}
