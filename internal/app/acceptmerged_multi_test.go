@@ -68,6 +68,7 @@ func TestAcceptMergedEveryPR(t *testing.T) {
 // again from that merge; a PR delivered after it, added to the list, is
 // accepted on its own merge.
 func TestAcceptMergedRevertedThenSecondPR(t *testing.T) {
+	asActor(t, "") // a person's revert: the human gate is read from the environment (F-0612)
 	repoDir, projDir, _ := newFeatureBackend(t)
 	seedCards(t, repoDir, store.Feature{ID: "F-0001", State: domain.StateImplemented, DeliveryMRURL: prURL("1")})
 	useFakeForge(t, &fakeForge{prs: map[int]forge.PullRequest{1: mergedAt("2026-12-01T10:00:00Z"), 2: mergedAt("2026-12-02T10:00:00Z")}})

@@ -155,6 +155,7 @@ func TestTransitionNotifiesCardSessions(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(string(c.action), func(t *testing.T) {
+			asActor(t, "") // the revert's human gate reads the environment (F-0612)
 			repoDir, projDir, cacheDir := noticeProject(t, "F-0001", "sess-a", "sess-b")
 			seedFeatureInState(t, repoDir, "F-0001", c.from, c.docs...)
 			if c.by != "" {

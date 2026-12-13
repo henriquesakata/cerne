@@ -90,6 +90,7 @@ func TestRevertImplementedBackToDevelopment(t *testing.T) {
 // F-0499 crit. 2: undoing an acceptance takes the card back to Ready and
 // drops the mark of the acceptance on merge.
 func TestRevertDoneBackToReady(t *testing.T) {
+	asActor(t, "") // a person's revert: the human gate is read from the environment (F-0612)
 	repoDir, projDir, _ := newFeatureBackend(t)
 	seedRevertable(t, repoDir, "F-0001", domain.StateDone)
 

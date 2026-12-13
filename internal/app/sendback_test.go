@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -233,5 +234,94 @@ func TestSendBackNotifiesCardSessions(t *testing.T) {
 	}
 	if got := TakeNotices(cacheDir, "sess-b", time.Now().UTC()); !strings.Contains(got, "pelo editor") || !strings.Contains(got, "--rev 2") {
 		t.Fatalf("UI save notice = %q", got)
+	}
+}
+
+// TestRevertGateReadsTheStateUnderTheLock: an agent's revert is judged by the
+// state the backend holds when the lock is taken, not by a stale clone: a card
+// another clone already accepted stays behind the human gate.
+// F-0612 crit. 2
+func TestRevertGateReadsTheStateUnderTheLock(t *testing.T) {
+	repoDir, projDir, origin := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateImplemented, "spec.md", "plan.md", "result.md")
+	other := filepath.Join(t.TempDir(), "other")
+	if err := gitback.Clone(origin, other); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := store.LoadFeature(other, "F-0001")
+	f.State = domain.StateDone // the human's accept, from another clone
+	if err := store.SaveFeature(other, f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(other, "accept"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.LoadFeature(repoDir, "F-0001"); got.State != domain.StateImplemented {
+		t.Fatalf("the clone should still say implemented, says %s", got.State)
+	}
+
+	asActor(t, "agent")
+	_, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionRevert, "", "o pedido", nil, false)
+	if !errors.Is(err, ErrHumanGate) {
+		t.Fatalf("revert of a done card from a stale clone = %v, want ErrHumanGate", err)
+	}
+	if got, _ := store.LoadFeature(other, "F-0001"); got.State != domain.StateDone {
+		t.Fatalf("state = %s, want done untouched", got.State)
+	}
+}
+
+// TestSendBackAndRevertLeaveTheSameFields: a Ready card sent back by an amend
+// and one reverted by the transition end with the same entity fields (one
+// helper, resetForRevert), and the ErrSendBackReason text teaches the CLI path.
+// F-0612 crit. 1, 2
+func TestSendBackAndRevertLeaveTheSameFields(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	for _, id := range []string{"F-0001", "F-0002"} {
+		seedFeatureInState(t, repoDir, id, domain.StateImplemented, "spec.md", "plan.md", "result.md")
+		f, _ := store.LoadFeature(repoDir, id)
+		f.HeldRisk = []string{"touches auth"}
+		f.AcceptedVia = "risk"
+		f.AcceptedRisk = "held"
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := gitback.CommitAndPush(repoDir, "held "+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, _, _, err := AmendFeatureDoc(repoDir, projDir, "F-0001", "spec", amendedSpec, "pedido", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := TransitionFeatureForce(repoDir, projDir, "F-0002", domain.ActionRevert, "", "pedido", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := store.LoadFeature(repoDir, "F-0001")
+	b, _ := store.LoadFeature(repoDir, "F-0002")
+	a.ID, a.Title, a.UpdatedAt = "", "", time.Time{}
+	b.ID, b.Title, b.UpdatedAt = "", "", time.Time{}
+	if !reflect.DeepEqual(a, b) {
+		t.Fatalf("send-back and revert differ:\n%+v\n%+v", a, b)
+	}
+	if len(a.HeldRisk) != 0 || a.State != domain.StateInDevelopment {
+		t.Fatalf("fields = %+v, want state in_development and no held risk", a)
+	}
+	if !strings.Contains(ErrSendBackReason.Error(), "cerne feature amend <id> --doc <doc> --file <doc.md> --reason") {
+		t.Fatalf("ErrSendBackReason does not teach the amend: %v", ErrSendBackReason)
+	}
+}
+
+// TestAgentRevertNoticeCarriesTheReason: the notice of an agent's revert of a
+// Ready card, with no spec change, carries the reason through the next step.
+// F-0612 crit. 4
+func TestAgentRevertNoticeCarriesTheReason(t *testing.T) {
+	repoDir, projDir, cacheDir := noticeProject(t, "F-0001", "sess-b")
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateImplemented, "spec.md", "plan.md", "result.md")
+	asActor(t, "agent")
+	if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionRevert, "", "o botão sumiu", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	got := TakeNotices(cacheDir, "sess-b", time.Now().UTC())
+	if !strings.Contains(got, "F-0001: implemented → in_development") || !strings.Contains(got, "o botão sumiu") {
+		t.Fatalf("notice = %q, want the move and the reason", got)
 	}
 }

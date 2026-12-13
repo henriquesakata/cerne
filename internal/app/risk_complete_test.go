@@ -429,8 +429,10 @@ func TestRiskRevertNeedsANewRound(t *testing.T) {
 	if out := step(domain.ActionComplete, ""); out.To != domain.StateDone {
 		t.Fatalf("first complete = %s, want done by risk", out.To)
 	}
+	asActor(t, "") // undoing an acceptance is a human act (F-0612)
 	step(domain.ActionRevert, "found a problem")
 	step(domain.ActionRevert, "back to development")
+	asActor(t, "agent")
 	rewroteResult(t, repoDir, "F-0001")
 	out := step(domain.ActionComplete, "")
 	if out.To != domain.StateImplemented || out.Risk == nil || out.Risk.Gauntlet.Holds || !strings.Contains(out.Risk.Gauntlet.Found, "revert") {
@@ -544,8 +546,10 @@ func TestRiskRevertAfterAnyAcceptNeedsANewRound(t *testing.T) {
 				t.Fatalf("accepted by %s = %s, want done", via, f.State)
 			}
 			gate(project.GateRisk)
+			asActor(t, "") // undoing an acceptance is a human act
 			step(domain.ActionRevert, "found a problem")
 			step(domain.ActionRevert, "back to development")
+			asActor(t, "agent")
 			rewroteResult(t, repoDir, "F-0001")
 			out := step(domain.ActionComplete, "")
 			if out.To != domain.StateImplemented || out.Risk == nil || out.Risk.Gauntlet.Holds || !strings.Contains(out.Risk.Gauntlet.Found, "revert") {
