@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -201,5 +202,36 @@ func TestDeliveryDeltaOfReturnedCard(t *testing.T) {
 	markReady(t, repoDir, "F-0001")
 	if d, c, rev, ok := DeliveryDelta(repoDir, load()); !ok || rev != 2 || strings.Contains(SpecLineDiff(d, c), "prefixo") || !strings.Contains(SpecLineDiff(d, c), "+ Mais uma linha.") {
 		t.Fatalf("round two delta = rev %d ok %v diff %q", rev, ok, SpecLineDiff(d, c))
+	}
+}
+
+// TestSendBackNotifiesCardSessions: the sessions that worked on a card get a
+// notice with the reason and the delivered spec's revision when an amend or a
+// UI save sends it back; the amending session itself gets none.
+// F-0612 crit. 4
+func TestSendBackNotifiesCardSessions(t *testing.T) {
+	repoDir, projDir, cacheDir := noticeProject(t, "F-0001", "sess-a", "sess-b")
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateImplemented, "spec.md", "plan.md", "result.md")
+	t.Setenv("CERNE_SESSION", "sess-a")
+	if _, _, _, _, err := AmendFeatureDoc(repoDir, projDir, "F-0001", "spec", amendedSpec, "o botão sumiu", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := TakeNotices(cacheDir, "sess-a", time.Now().UTC()); got != "" {
+		t.Fatalf("the amending session got %q", got)
+	}
+	got := TakeNotices(cacheDir, "sess-b", time.Now().UTC())
+	for _, want := range []string{"F-0001: implemented → in_development", "o botão sumiu", "cerne show F-0001 --doc spec --rev 1"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("notice lacks %q:\n%s", want, got)
+		}
+	}
+
+	markReady(t, repoDir, "F-0001")
+	edited := "---\ncerne_id: F-0001\n---\n\n" + amendedSpec + "\nMais.\n"
+	if err := SaveFeatureDocWithReason(repoDir, projDir, "F-0001", "spec", edited, "", "pelo editor", HumanAuthor()); err != nil {
+		t.Fatal(err)
+	}
+	if got := TakeNotices(cacheDir, "sess-b", time.Now().UTC()); !strings.Contains(got, "pelo editor") || !strings.Contains(got, "--rev 2") {
+		t.Fatalf("UI save notice = %q", got)
 	}
 }
