@@ -691,3 +691,37 @@ func TestNewDocOverStubAtBaseIsNoConflict(t *testing.T) {
 		t.Fatalf("backend result.md = %q, want mine", stored)
 	}
 }
+
+// F-0610 crit. 4: runPush with `only` sends that one document and leaves the
+// other locally edited document untouched, still different from the origin.
+func TestPushOnlySendsOneDocument(t *testing.T) {
+	projDir, origin, _, specPath := pulledProject(t)
+	planPath := filepath.Join(filepath.Dir(specPath), "plan.md")
+	plan := "---\ncerne_id: F-0001\n---\n\n# Plano\n\nPassos do parcelamento.\n"
+	spec := "---\ncerne_id: F-0001\n---\n\n# Parcelamento\n\nSpec editado e nao enviado.\n"
+	mustWrite(t, planPath, plan)
+	mustWrite(t, specPath, spec)
+
+	cmd := newPushCmd()
+	if err := runPush(cmd, projDir, false, false, "", "current/features/F-0001-parcelamento/plan.md"); err != nil {
+		t.Fatalf("runPush only: %v", err)
+	}
+	verify := filepath.Join(t.TempDir(), "verify")
+	if err := gitback.Clone(origin, verify); err != nil {
+		t.Fatalf("clone verify: %v", err)
+	}
+	base := filepath.Join(verify, "content", "features", "F-0001")
+	if got, err := os.ReadFile(filepath.Join(base, "plan.md")); err != nil || string(got) != plan {
+		t.Fatalf("origin plan = %q, %v; want the plan sent", got, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(base, "spec.md")); string(got) == spec {
+		t.Fatalf("origin spec carries the unsent edit: %q", got)
+	}
+	if got, _ := os.ReadFile(specPath); string(got) != spec {
+		t.Fatalf("local spec lost its edit: %q", got)
+	}
+	// still pending: a plain push sends it
+	if out, err := execCerne(t, "push", "--dir", projDir); err != nil || !strings.Contains(out, "Sent: 1 document(s)") {
+		t.Fatalf("plain push after the only-push: %v\n%s", err, out)
+	}
+}

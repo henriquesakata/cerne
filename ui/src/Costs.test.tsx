@@ -517,7 +517,8 @@ const timing = {
 }
 
 describe('Custos — tempo ativo (F-0528 crit. 12, 14)', () => {
-  it('a coluna de tempo ativo aparece, ordena e mostra — com "sem medida" quando não há', async () => {
+  // B-0120: a coluna soma a thread principal e os subagentes, a mesma base dos tokens.
+  it('a coluna de tempo de agente aparece, ordena e mostra — com "sem medida" quando não há', async () => {
     api.fetchCosts.mockResolvedValue(
       report({
         features: [
@@ -531,12 +532,32 @@ describe('Custos — tempo ativo (F-0528 crit. 12, 14)', () => {
     await screen.findByRole('table', { name: 'Features do período' })
     const table = within(screen.getByRole('table', { name: 'Features do período' }))
     const rows = table.getAllByRole('row').slice(1)
-    expect(rows[0]).toHaveTextContent(/F-0001.*100.*10min/)
-    expect(rows[1]).toHaveTextContent(/F-0002.*200.*1h 12min/)
+    expect(rows[0]).toHaveTextContent(/F-0001.*100.*20min/)
+    expect(rows[1]).toHaveTextContent(/F-0002.*200.*1h 22min/)
     expect(within(rows[2]).getByTitle('sem medida')).toHaveTextContent('—')
-    fireEvent.click(screen.getByRole('button', { name: 'Tempo ativo' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Tempo ativo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
     expect(rowIds()).toEqual(['F-0002', 'F-0001', 'F-0003'])
+  })
+
+  // B-0120
+  it('feature feita só por subagente mostra o tempo do subagente, não 0s, e o título separa as partes', async () => {
+    const onlySub = { ...timing, active_seconds: 0, wall_seconds: 0, human_wait_seconds: 0, by_phase: {}, by_activity: {} }
+    api.fetchCosts.mockResolvedValue(
+      report({
+        features: [
+          feat('F-0591', 100, { time: { ...onlySub, sidechain_time: { active_seconds: 6377, by_activity: {} } } }),
+          feat('F-0002', 200, { time: { ...timing, active_seconds: 60, sidechain_time: undefined } }),
+        ],
+      }),
+    )
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    const rows = within(screen.getByRole('table', { name: 'Features do período' })).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByTitle('principal 0s · subagentes 1h 46min')).toHaveTextContent('1h 46min')
+    expect(within(rows[1]).getByTitle('principal 1min · subagentes 0s')).toHaveTextContent('1min')
+    fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
+    expect(rowIds()).toEqual(['F-0002', 'F-0591'])
   })
 
   it('o detalhe mostra o tempo por fase e por atividade, em pt-BR e em inglês', async () => {

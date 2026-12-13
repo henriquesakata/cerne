@@ -96,3 +96,10 @@ func TestAuditQuestionsKeepRankOne(t *testing.T) {
 		t.Errorf("%d of %d audit questions left rank 1:\n%s", len(lost), len(qs), strings.Join(lost, "\n"))
 	}
 }
+
+func TestMaskQuestionRanksFirst(t *testing.T) { // F-0609 crit. 9
+	got := guide.Search(guide.Corpus(cli.Root()), "how do I keep the project name and side labels out of the blind judge's files?", 1)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "--mask") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}

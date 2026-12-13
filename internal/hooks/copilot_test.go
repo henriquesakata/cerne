@@ -248,6 +248,50 @@ func TestInstallCopilotMCPUpgradesReadOnlyEntry(t *testing.T) {
 	}
 }
 
+// TestInstallCopilotMCPUpgradesAnyOlderCerneEntry (B-0118): the entry an
+// older release wrote names fewer tools than today (0.17.6 had no gaps, the
+// first Copilot install had no context): it is still cerne's own, so the
+// install widens it. An entry naming a tool cerne never served is the user's
+// and stays as is.
+func TestInstallCopilotMCPUpgradesAnyOlderCerneEntry(t *testing.T) {
+	entry := func(tools ...string) string {
+		return `{"mcpServers":{"cerne":{"type":"stdio","command":"cerne","args":["mcp"],"tools":["` + strings.Join(tools, `","`) + `"]}}}`
+	}
+	for _, tc := range []struct {
+		name, legacy string
+		want         Status
+	}{
+		{"0.17.6", entry("status", "brief", "next", "search", "show", "context", "ask", "guide", "tags",
+			"note_new", "note_supersede", "reference_new", "runbook_new", "research_new"), StatusUpdated},
+		{"first copilot install", entry("status", "brief", "next", "search", "show", "ask", "guide"), StatusUpdated},
+		{"a tool cerne never served", entry("status", "mine"), StatusSkipped},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, ".mcp.json")
+			if err := os.WriteFile(path, []byte(tc.legacy), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			results, err := Install(dir, ProviderCopilot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st := statuses(results)["copilot: .mcp.json"]; st != tc.want {
+				t.Fatalf("status = %v, want %v", st, tc.want)
+			}
+			if tc.want == StatusSkipped {
+				if b, _ := os.ReadFile(path); string(b) != tc.legacy {
+					t.Fatalf("user entry rewritten:\n%s", b)
+				}
+				return
+			}
+			if got := readMCP(t, dir)["mcpServers"].(map[string]any)["cerne"]; !reflect.DeepEqual(got, wantMCPServer()) {
+				t.Fatalf("cerne entry = %v", got)
+			}
+		})
+	}
+}
+
 func readMCP(t *testing.T, dir string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))

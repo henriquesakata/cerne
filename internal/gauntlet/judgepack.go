@@ -1,6 +1,7 @@
 package gauntlet
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 )
@@ -37,8 +39,9 @@ func realDrawSide() (string, error) {
 // BuildPack writes the blind judge's folder into out: the i-th of ours as
 // <side>-<i><ext>, the i-th of bar as <other side>-<i><ext>, byte for byte,
 // and a request.md in language l. Counts, the folder and every file are
-// checked before anything is created.
-func BuildPack(out string, ours, bar []string, side, question string, l doclang.Lang) (err error) {
+// checked before anything is created. With a mask, every file and the question
+// are masked and scanned first: a leftover term refuses the pack (ErrPackLeak).
+func BuildPack(out string, ours, bar []string, side, question string, l doclang.Lang, m *Mask) (err error) {
 	if len(ours) == 0 || len(ours) != len(bar) {
 		return fmt.Errorf("%w (got %d and %d)", ErrPackCount, len(ours), len(bar))
 	}
@@ -55,12 +58,21 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 	}
 	var files []file
 	var pairs [][2]string
+	var leaks []string
 	for i := range ours {
 		var pair [2]string
 		for _, c := range []struct{ side, path string }{{side, ours[i]}, {other, bar[i]}} {
 			b, err := os.ReadFile(c.path)
 			if err != nil {
 				return fmt.Errorf("%w: %w", ErrPackUnread, err)
+			}
+			if m != nil {
+				if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+					return fmt.Errorf("%s: %w", c.path, ErrMaskBinary)
+				}
+				masked := m.Apply(string(b))
+				leaks = append(leaks, m.Scan(c.path, masked)...)
+				b = []byte(masked)
 			}
 			name := fmt.Sprintf("%s-%d%s", c.side, i+1, filepath.Ext(c.path))
 			files = append(files, file{name, b})
@@ -70,6 +82,19 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 			return fmt.Errorf("pair %d (%q and %q): %w", i+1, eo, eb, ErrPackExt)
 		}
 		pairs = append(pairs, pair)
+	}
+	if m != nil {
+		question = m.Apply(question)
+	}
+	req := Request(question, pairs, l)
+	if m != nil {
+		for _, h := range m.Scan("request.md", req) { // the line of request.md is no use to the TL
+			_, term, _ := strings.Cut(h, ": ")
+			leaks = append(leaks, "request.md: "+term)
+		}
+		if len(leaks) > 0 {
+			return fmt.Errorf("%w:\n%s", ErrPackLeak, strings.Join(leaks, "\n"))
+		}
 	}
 	_, statErr := os.Stat(out)
 	if err := os.MkdirAll(out, 0o755); err != nil {
@@ -88,7 +113,7 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 			_ = os.Remove(p)
 		}
 	}()
-	files = append(files, file{"request.md", []byte(Request(question, pairs, l))})
+	files = append(files, file{"request.md", []byte(req)})
 	// A neutral order and one mtime for every file and the folder: the order
 	// the files were written in, or their times, would tell the sides apart.
 	slices.SortFunc(files, func(a, b file) int { return strings.Compare(a.name, b.name) })
@@ -140,3 +165,10 @@ func Request(question string, pairs [][2]string, l doclang.Lang) string {
 	fmt.Fprintf(&sb, "%s%s: A, %s: B %s %s: %s\n", pick("A última linha é exatamente uma destas: ", "The last line is exactly one of: "), v, v, pick("ou", "or"), v, tie)
 	return sb.String()
 }
+
+var (
+	// ErrMaskBinary refuses a non-text file when a mask is given.
+	ErrMaskBinary = errors.New("with --mask every file must be text (valid UTF-8, no NUL byte)")
+	// ErrPackLeak refuses a pack whose masked text still holds a term that gives the origin away.
+	ErrPackLeak = errors.New("a term that reveals the origin is left after the mask")
+)

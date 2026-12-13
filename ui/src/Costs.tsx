@@ -7,6 +7,7 @@ import {
   type CostFeature,
   type CostOption,
   type CostsReport,
+  type CostTiming,
   type ProcessMarker,
 } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -57,6 +58,9 @@ const fmtDur = (sec: number) => {
   if (m < 60) return `${m}min`
   return m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}min`
 }
+// agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
+// tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
+const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
 const fmtPct = (v: number) => `${Math.round(v * 100)}%`
 const fmtDelta = (a: number, b: number) => {
   if (a === 0) return '—'
@@ -474,7 +478,7 @@ const sortValue: Record<SortKey, (f: CostFeature) => string | number> = {
   title: (f) => f.title,
   level: (f) => f.level,
   weighted: (f) => f.weighted,
-  active: (f) => f.time?.active_seconds ?? -1,
+  active: (f) => (f.time ? agentSeconds(f.time) : -1),
   gauntlet: (f) => f.gauntlet_share ?? -1,
   models,
   rounds: (f) => f.rounds,
@@ -527,7 +531,13 @@ function FeatureTable({ features }: { features: CostFeature[] }) {
                 <td className="costs-level">{f.level ? (t.costs.levels[f.level] ?? f.level) : t.costs.unknownValue}</td>
                 <td className="num">{fmtTok(f.weighted, lang)}</td>
                 <td className="num">
-                  {f.time ? fmtDur(f.time.active_seconds) : <span title={t.costs.notMeasured}>—</span>}
+                  {f.time ? (
+                    <span title={t.costs.agentTimeTitle(fmtDur(f.time.active_seconds), fmtDur(f.time.sidechain_time?.active_seconds ?? 0))}>
+                      {fmtDur(agentSeconds(f.time))}
+                    </span>
+                  ) : (
+                    <span title={t.costs.notMeasured}>—</span>
+                  )}
                 </td>
                 <td className="num">{f.gauntlet_share === null ? '—' : fmtPct(f.gauntlet_share)}</td>
                 <td className="costs-models">

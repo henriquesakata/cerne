@@ -38,7 +38,7 @@ func TestBuildPackNamesAndBytes(t *testing.T) { // F-0596 crit. 1
 		other := map[string]string{"A": "B", "B": "A"}[side]
 		ours, bar := packSources(t)
 		out := filepath.Join(t.TempDir(), "judge")
-		if err := BuildPack(out, ours, bar, side, "q?", doclang.PT); err != nil {
+		if err := BuildPack(out, ours, bar, side, "q?", doclang.PT, nil); err != nil {
 			t.Fatal(err)
 		}
 		for i := range ours {
@@ -78,7 +78,7 @@ func TestRequestContent(t *testing.T) { // F-0596 crit. 2
 func TestBuildPackRequestHasNoSourceNames(t *testing.T) { // F-0596 crit. 2
 	ours, bar := packSources(t)
 	out := filepath.Join(t.TempDir(), "judge")
-	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN); err != nil {
+	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, nil); err != nil {
 		t.Fatal(err)
 	}
 	req := read(t, filepath.Join(out, "request.md"))
@@ -104,7 +104,7 @@ func TestBuildPackRefusals(t *testing.T) { // F-0596 crit. 4
 		"unreadable": {filepath.Join(t.TempDir(), "o"), append([]string{"/nope"}, ours[1:]...), bar, ErrPackUnread},
 		"not empty":  {full, ours, bar, ErrPackNotEmpty},
 	} {
-		if err := BuildPack(c.out, c.ours, c.bar, "A", "q?", doclang.EN); !errors.Is(err, c.want) {
+		if err := BuildPack(c.out, c.ours, c.bar, "A", "q?", doclang.EN, nil); !errors.Is(err, c.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, c.want)
 		}
 		if name != "not empty" {
@@ -117,7 +117,7 @@ func TestBuildPackRefusals(t *testing.T) { // F-0596 crit. 4
 		t.Errorf("the non-empty folder changed: %v", es)
 	}
 	// an existing empty folder is fine
-	if err := BuildPack(empty, ours, bar, "B", "q?", doclang.EN); err != nil {
+	if err := BuildPack(empty, ours, bar, "B", "q?", doclang.EN, nil); err != nil {
 		t.Errorf("empty existing dir: %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func TestDrawSideIsABoth(t *testing.T) { // F-0596 crit. 1
 func TestBuildPackNeutralTimes(t *testing.T) { // F-0596 crit. 2, review 3
 	ours, bar := packSources(t)
 	out := filepath.Join(t.TempDir(), "judge")
-	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN); err != nil {
+	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, nil); err != nil {
 		t.Fatal(err)
 	}
 	es, _ := os.ReadDir(out)
@@ -174,11 +174,85 @@ func TestBuildPackRefusesMismatchedExtensions(t *testing.T) { // F-0596 crit. 1,
 	os.WriteFile(a, []byte("1"), 0o644)
 	os.WriteFile(b, []byte("2"), 0o644)
 	out := filepath.Join(t.TempDir(), "o")
-	err := BuildPack(out, []string{a}, []string{b}, "A", "q?", doclang.EN)
+	err := BuildPack(out, []string{a}, []string{b}, "A", "q?", doclang.EN, nil)
 	if !errors.Is(err, ErrPackExt) || !strings.Contains(err.Error(), ".png") {
 		t.Errorf("err = %v, want ErrPackExt naming the extensions", err)
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("the refusal created the folder")
+	}
+}
+
+func maskSources(t *testing.T) (ours, bar []string) {
+	t.Helper()
+	d := t.TempDir()
+	w := func(n, s string) string {
+		p := filepath.Join(d, n)
+		os.WriteFile(p, []byte(s), 0o644)
+		return p
+	}
+	return []string{w("o.md", "l1 acme\nl2 acme\n")}, []string{w("b.md", "l1\nl2 other acme\n")}
+}
+
+func TestBuildPackMasksBothSides(t *testing.T) { // F-0609 crit. 3
+	ours, bar := maskSources(t)
+	m, _ := ParseMask([]byte("acme==>X\n"), "")
+	out := filepath.Join(t.TempDir(), "o")
+	if err := BuildPack(out, ours, bar, "A", "about acme?", doclang.EN, m); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(out, "A-1.md")); got != "l1 X\nl2 X\n" {
+		t.Errorf("A-1 = %q", got)
+	}
+	if got := read(t, filepath.Join(out, "B-1.md")); got != "l1\nl2 other X\n" {
+		t.Errorf("B-1 = %q", got)
+	}
+	if r := read(t, filepath.Join(out, "request.md")); !strings.Contains(r, "about X?") || strings.Contains(r, "acme") {
+		t.Errorf("request.md = %q", r)
+	}
+}
+
+func TestBuildPackMaskRefusesNonText(t *testing.T) { // F-0609 crit. 4
+	ours, bar := packSources(t)
+	m, _ := ParseMask([]byte("acme==>X\n"), "")
+	out := filepath.Join(t.TempDir(), "o")
+	err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, m)
+	if !errors.Is(err, ErrMaskBinary) || !strings.Contains(err.Error(), ours[0]) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, e := os.Stat(out); e == nil {
+		t.Error("folder created")
+	}
+}
+
+func TestBuildPackMaskLeak(t *testing.T) { // F-0609 crit. 6
+	ours, bar := maskSources(t)
+	m, _ := ParseMask([]byte("acme==>X\n"), "other")
+	out := filepath.Join(t.TempDir(), "o")
+	err := BuildPack(out, ours, bar, "B", "q about other?", doclang.EN, m)
+	if !errors.Is(err, ErrPackLeak) {
+		t.Fatalf("err = %v", err)
+	}
+	for _, want := range []string{bar[0] + ":2: other", "request.md: other"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "A-1") || strings.Contains(err.Error(), "B-1") {
+		t.Errorf("refusal names a pack file: %v", err)
+	}
+	if _, e := os.Stat(out); e == nil {
+		t.Error("folder created")
+	}
+}
+
+func TestBuildPackWithoutMaskCopiesAndSearchesNothing(t *testing.T) { // F-0609 crit. 7 (pins existing behavior)
+	ours, bar := maskSources(t)
+	out := filepath.Join(t.TempDir(), "o")
+	if err := BuildPack(out, ours, bar, "A", "lado A?", doclang.EN, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(out, "A-1.md")); got != "l1 acme\nl2 acme\n" {
+		t.Errorf("A-1 = %q", got)
 	}
 }
