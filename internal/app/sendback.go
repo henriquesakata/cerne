@@ -22,7 +22,7 @@ import (
 func sendBack(repoDir string, f *store.Feature, reason, doc string, rev int) error {
 	f.State = domain.StateInDevelopment
 	f.UpdatedAt = time.Now().UTC()
-	f.HeldRisk = nil // the next complete measures again (F-0521)
+	resetForRevert(f, domain.StateImplemented)
 	if err := store.SaveFeature(repoDir, *f); err != nil {
 		return err
 	}
@@ -78,7 +78,7 @@ func SentBack(repoDir string, f store.Feature) (reason string, rev int, ok bool)
 // CheckSentBackResult is the complete's gate for a card sent back (F-0612).
 func CheckSentBackResult(repoDir string, f store.Feature) error {
 	if reason, _, ok := SentBack(repoDir, f); ok {
-		return fmt.Errorf("%w: %q — rewrite the result for the new delivery (%s) and push it", ErrSentBackResultUnchanged, reason, "cerne next "+f.ID)
+		return fmt.Errorf("%w: %q — edit the result in .docs/ to record the adjustment ('cerne pull' first if it is not there), then 'cerne push'", ErrSentBackResultUnchanged, reason)
 	}
 	return nil
 }
