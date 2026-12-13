@@ -56,7 +56,7 @@ func writeEpicCoverage(w io.Writer, rep app.EpicCoverageReport) {
 			fmt.Fprintf(w, "    why: %s\n", c.Why)
 		}
 		for _, k := range c.Cited {
-			fmt.Fprintln(w, "    "+coverageChildLine(rep.Epic, k))
+			fmt.Fprintln(w, "    "+coverageChildLine(rep.Epic, k, len(c.Marks) > 0))
 		}
 		for _, m := range c.Marks {
 			fmt.Fprintf(w, "    test: %s (%s crit. %d)\n", m, rep.Epic, c.N)
@@ -69,9 +69,13 @@ func writeEpicCoverage(w io.Writer, rep app.EpicCoverageReport) {
 	fmt.Fprintf(w, "children no criterion cites: %s\n", cmp.Or(strings.Join(rep.Uncited, ", "), "none"))
 }
 
-func coverageChildLine(epic string, k app.CoverageChild) string {
+func coverageChildLine(epic string, k app.CoverageChild, epicMarked bool) string {
 	if k.NotChild {
-		return k.ID + " is not a child of " + epic
+		line := k.ID + " is not a child of " + epic
+		if epicMarked {
+			line += " (ignored: the epic's own mark covers it)"
+		}
+		return line
 	}
 	prs := "no PR"
 	switch len(k.PRs) {
@@ -89,6 +93,16 @@ func coverageChildLine(epic string, k app.CoverageChild) string {
 		}
 		rounds = append(rounds, n+" "+cmp.Or(r.Outcome, "unread"))
 	}
-	return fmt.Sprintf("%s %s  %s  Gauntlet: %s  tests: %d/%d marked, %d manual",
-		k.ID, k.State, prs, cmp.Or(strings.Join(rounds, ", "), "no round"), k.Tested, k.Criteria, k.Manual)
+	none := "no round recorded"
+	if k.Exempt {
+		none = "exempt"
+	}
+	tests := fmt.Sprintf("tests: %d/%d marked, %d manual", k.Tested, k.Criteria, k.Manual)
+	if k.Bug {
+		tests = "regression test: none"
+		if k.BugMarks > 0 {
+			tests = fmt.Sprintf("regression test: %d marks", k.BugMarks)
+		}
+	}
+	return fmt.Sprintf("%s %s  %s  Gauntlet: %s  %s", k.ID, k.State, prs, cmp.Or(strings.Join(rounds, ", "), none), tests)
 }

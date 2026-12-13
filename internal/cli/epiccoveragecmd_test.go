@@ -64,7 +64,7 @@ func TestEpicCoverageCommand(t *testing.T) {
 			"    F-0002 implemented  PR https://example.com/o/r/pulls/12  Gauntlet: round 1 loss, round 2 win  tests: 1/2 marked, 1 manual\n",
 		"criterion 2  open  QUANDO c O SISTEMA DEVE d, provado por [[F-0003]].\n" +
 			"    why: the child F-0003 it cites still has a criterion with no test mark\n" +
-			"    F-0003 done  no PR  Gauntlet: no round  tests: 0/1 marked, 0 manual\n",
+			"    F-0003 done  no PR  Gauntlet: no round recorded  tests: 0/1 marked, 0 manual\n",
 		"criterion 3  covered  QUANDO e O SISTEMA DEVE f.\n    test: x_test.go:4 (E-0001 crit. 3)\n",
 		"criterion 4  covered  QUANDO g O SISTEMA DEVE h (verificação manual).\n    (manual verification)\n",
 		"total: 3 covered, 1 open\n",
@@ -110,5 +110,65 @@ func TestEpicCoverageRefusesAFeatureWithNoChildren(t *testing.T) {
 	}
 	if strings.Contains(out, "criterion") {
 		t.Errorf("the refusal printed a report:\n%s", out)
+	}
+}
+
+// F-0598 crit. 1, 5: a bug child shows its regression marks, an exempt bar
+// says so, and a cited non-child next to the epic's own mark is marked ignored.
+func TestEpicCoverageProofLines(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cards := []struct {
+		f         store.Feature
+		spec, res string
+	}{
+		{store.Feature{ID: "E-0001", State: domain.StateInDevelopment}, covSpecHead +
+			"1. QUANDO a O SISTEMA DEVE b, provado por [[B-0005]].\n2. QUANDO c O SISTEMA DEVE d, provado por [[B-0006]].\n" +
+			"3. QUANDO e O SISTEMA DEVE f, provado por [[F-0002]].\n4. QUANDO g O SISTEMA DEVE h, provado por [[B-0056]].\n", ""},
+		{store.Feature{ID: "B-0005", Parent: "E-0001", State: domain.StateDone}, covSpecHead + "1. QUANDO a O SISTEMA DEVE b.\n", ""},
+		{store.Feature{ID: "B-0006", Parent: "E-0001", State: domain.StateDone}, covSpecHead + "1. QUANDO a O SISTEMA DEVE b.\n", ""},
+		{store.Feature{ID: "F-0002", Parent: "E-0001", State: domain.StateDone}, covSpecHead + "1. QUANDO a O SISTEMA DEVE b (verificação manual).\n",
+			"## Gauntlet\n\nBarra: não aplicável (só docs)\n"},
+	}
+	for _, c := range cards {
+		c.f.Title = "Card " + c.f.ID
+		if err := store.SaveFeature(repoDir, c.f); err != nil {
+			t.Fatal(err)
+		}
+		writeDocRaw(t, repoDir, c.f.ID, "spec.md", c.spec)
+		writeDocRaw(t, repoDir, c.f.ID, "result.md", c.res)
+	}
+	commitBackend(t, repoDir)
+	marks := "package x\n\n// B-0005\n// B-0005 again\n// E-0001 crit. 4\n"
+	if err := os.WriteFile(filepath.Join(projDir, "x_test.go"), []byte(marks), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := execCerne(t, "epic", "coverage", "E-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"B-0005 done  no PR  Gauntlet: no round recorded  regression test: 2 marks\n",
+		"B-0006 done  no PR  Gauntlet: no round recorded  regression test: none\n",
+		"F-0002 done  no PR  Gauntlet: exempt  tests:",
+		"B-0056 is not a child of E-0001 (ignored: the epic's own mark covers it)\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	js, err := execCerne(t, "epic", "coverage", "E-0001", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep app.EpicCoverageReport
+	if err := json.Unmarshal([]byte(js), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if k := rep.Criteria[0].Cited[0]; !k.Bug || k.BugMarks != 2 {
+		t.Errorf("--json B-0005 = %+v, want bug with 2 marks", k)
+	}
+	if k := rep.Criteria[2].Cited[0]; !k.Exempt {
+		t.Errorf("--json F-0002 = %+v, want exempt", k)
 	}
 }
