@@ -124,17 +124,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		return nil
 	}
 
-	var results []index.EntityResult
-	var broadened bool
-	if perDoc {
-		var docs []index.Result
-		docs, broadened, err = index.SearchBroad(dbPath, query, limit)
-		for _, r := range docs {
-			results = append(results, index.EntityResult{Result: r})
-		}
-	} else {
-		results, broadened, err = index.SearchEntities(dbPath, query, limit)
-	}
+	results, broadened, swaps, err := app.SearchWithGlossary(ctx.repoDir, dbPath, query, limit, perDoc)
 	if err != nil {
 		return err
 	}
@@ -176,10 +166,15 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		return enc.Encode(struct {
 			Results       any           `json:"results"`
 			Broadened     bool          `json:"broadened,omitempty"`
+			Swaps         []app.Swap    `json:"swaps,omitempty"`
 			IndexSyncedAt *string       `json:"index_synced_at"`
 			Works         []workHitJSON `json:"works"`
 			WorksTotal    int           `json:"works_total"`
-		}{payload, broadened, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
+		}{payload, broadened, swaps, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
+	}
+
+	for _, s := range swaps {
+		fmt.Fprintf(out, "Also searched with \"%s\" in place of \"%s\" (glossary note %s).\n", s.To, s.From, s.Note)
 	}
 
 	if len(results) == 0 {
