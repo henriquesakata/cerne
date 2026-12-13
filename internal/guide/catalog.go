@@ -31,3 +31,34 @@ func Catalog(root *cobra.Command) string {
 	b.WriteString("ask: cerne guide \"<feature>\" for how to use it\n")
 	return b.String()
 }
+
+// Names is the compact list that rides in the session context (F-0605): a
+// COMMANDS: header, one "group: sub sub" line per first-level command that has
+// visible subcommands (second level only), and one "also:" line with the
+// first-level commands that have none. No cerne prefix, no hidden command, no
+// help, no completion.
+func Names(root *cobra.Command) string {
+	skip := func(c *cobra.Command) bool { return c.Hidden || c.Name() == "help" || c.Name() == "completion" }
+	lines := []string{"COMMANDS:"}
+	var also []string
+	for _, g := range root.Commands() {
+		if skip(g) {
+			continue
+		}
+		var subs []string
+		for _, s := range g.Commands() {
+			if !skip(s) {
+				subs = append(subs, s.Name())
+			}
+		}
+		if len(subs) == 0 {
+			also = append(also, g.Name())
+			continue
+		}
+		lines = append(lines, g.Name()+": "+strings.Join(subs, " "))
+	}
+	if len(also) > 0 {
+		lines = append(lines, "also: "+strings.Join(also, " "))
+	}
+	return strings.Join(lines, "\n")
+}
