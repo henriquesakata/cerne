@@ -1,13 +1,13 @@
 ---
 name: cerne-authoring
-description: "Use this whenever you create, plan, finish, or manage a feature, decision (ADR), runbook, note (durable team knowledge), or external reference in a project guarded by cerne. cerne is the documentation source of truth — author through it (cerne feature new -> pull -> push -> approve/start/complete), never as loose docs/case folders. Start a session with `cerne next` and a task with `cerne context <id>`; .docs/CONTEXT.md is the map of what is live. Route durable team knowledge an agent acquires to `cerne note new`, not the local Claude Code memory."
+description: "Use this whenever you create, plan, finish, or manage a feature, decision (ADR), runbook, note (durable team knowledge), or external reference in a project guarded by cerne. cerne is the documentation source of truth — author through it (cerne feature new -> pull -> push -> approve/start/complete), never as loose docs/case folders. Start a session with `cerne next` and a task with `cerne context <id>`; .docs/CONTEXT.md is the map of what is live. Unsure how to do something in cerne? Run `cerne guide \"<question>\"` first. Route durable team knowledge an agent acquires to `cerne note new`, not the local Claude Code memory."
 ---
 
 # Cerne-Native Authoring
 
 **Documentation language.** A project documents in one language, `en` or `pt-BR`, and every document and protocol form you write uses that language's forms only. The session-start context carries a DOCS LANGUAGE line naming it and listing its section names and forms; without it, the headings of the stub you are filling tell you. This guide names each section and form in English first, with the pt-BR form beside it (`reference/language.md` has the full table).
 
-Not sure how to do something in cerne? `cerne guide` prints the catalog of everything cerne can do; `cerne guide "<feature or question>"` returns how to use it, offline, from this skill, the reference files, every command's help and a FAQ. Knowing a feature exists is enough: look the detail up when you need it. The detail that is not a rule lives in the `reference/` files next to this one (Claude Code can read them; any other agent asks `cerne guide`). They are indexed under **Reference files** below.
+Not sure how to do something in cerne? `cerne guide` prints the catalog of everything cerne can do; `cerne guide "<feature or question>"` returns how to use it, from this skill, the reference files, every command's help and a FAQ. Knowing a feature exists is enough: look the detail up when you need it. The detail that is not a rule lives in the `reference/` files next to this one. They are indexed under **Reference files**.
 
 ## Overview
 
