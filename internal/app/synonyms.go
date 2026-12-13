@@ -49,7 +49,7 @@ func pairCommand(p SynonymPair, notes []store.Note) string {
 		}
 	}
 	if term == nil {
-		return `cerne note new ` + quoteArg(p.Found) + ` --component glossary --gist "<…>" --forbid ` + quoteArg(p.Missed)
+		return `cerne note new ` + quoteArg(p.Found) + ` --component glossary --gist '<…>' --forbid ` + quoteArg(p.Missed)
 	}
 	args := []string{"cerne note forbid", term.ID}
 	for _, w := range append(slices.Clone(term.Forbid), p.Missed) {
@@ -61,11 +61,9 @@ func pairCommand(p SynonymPair, notes []store.Note) string {
 	return strings.Join(args, " ")
 }
 
-// shellEscape escapes what still expands inside double quotes.
-var shellEscape = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`")
-
-// quoteArg is s in double quotes for the shell.
-func quoteArg(s string) string { return `"` + shellEscape.Replace(s) + `"` }
+// quoteArg is s in single quotes for the shell, where nothing expands (! $ `
+// stay inert in bash and zsh); a quote inside closes, escapes and reopens.
+func quoteArg(s string) string { return `'` + strings.ReplaceAll(s, `'`, `'\''`) + `'` }
 
 // synonymPairs is the pairs from since on, the most repeated first, then the
 // most recent, at most topQueries; never nil. A search with no result pairs
