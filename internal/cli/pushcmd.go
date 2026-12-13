@@ -34,7 +34,7 @@ func newPushCmd() *cobra.Command {
 		Short: "Send locally edited .docs/ documents back to the backend",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPush(cmd, dir, dryRun, force, reason)
+			return runPush(cmd, dir, dryRun, force, reason, "")
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -53,6 +53,9 @@ var errPushNeedsReason = errors.New("a push that amends the result of an impleme
 // pull stashed under .docs/.conflicts/ and nobody has reconciled yet (B-0041).
 var errUnreconciledConflict = errors.New("unreconciled conflict")
 
+// errPushOnlyNotChanged is runPush with a document filter that matches no changed document (F-0610).
+var errPushOnlyNotChanged = errors.New("the document to send has no local change")
+
 // pushedDoc is one changed materialized document mapped back to its
 // backend destination.
 type pushedDoc struct {
@@ -63,7 +66,7 @@ type pushedDoc struct {
 	amend      bool   // result.md of an implemented feature: sent by app.AmendFeatureResult (F-0555)
 }
 
-func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string) error {
+func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {
 	ctx, err := resolvePaths(dir)
 	if err != nil {
 		return err
@@ -89,6 +92,18 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string) 
 	endRead(err == nil)
 	if err != nil {
 		return err
+	}
+	if only != "" { // F-0610: send a single document, leave the other edits in .docs/
+		kept := changed[:0]
+		for _, d := range changed {
+			if filepath.ToSlash(d.rel) == filepath.ToSlash(only) {
+				kept = append(kept, d)
+			}
+		}
+		if len(kept) == 0 {
+			return fmt.Errorf("%w: %s (nothing sent)", errPushOnlyNotChanged, only)
+		}
+		changed = kept
 	}
 	if len(changed) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "Nothing to send.")

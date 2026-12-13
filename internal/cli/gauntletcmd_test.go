@@ -182,7 +182,7 @@ func TestGauntletRecordRound(t *testing.T) {
 	projDir, _ := gauntletFixture(t)
 	res := materializeResult(t, projDir, recordResultPT)
 	v := writeVerdict(t, "Análise.\n\n\"B grava sem prosa.\"\n\nVEREDITO: B\n")
-	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("record: %v\n%s", err, out)
 	}
@@ -194,10 +194,10 @@ func TestGauntletRecordRound(t *testing.T) {
 		t.Errorf("result:\n%s", b)
 	}
 	// second round numbers on; critic line appended
-	if _, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "B", "--quote", "citação", "--dir", projDir); err != nil {
+	if _, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--ours", "B", "--quote", "citação", "--dir", projDir); err != nil {
 		t.Fatal(err)
 	}
-	out, err = execCerne(t, "gauntlet", "record", "F-0001", "--critic", "1 achado — corrigido", "--dir", projDir)
+	out, err = execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--critic", "1 achado — corrigido", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "cerne: recorded critic findings in F-0001 result; run 'cerne push' to send it") {
 		t.Fatalf("critic: %v\n%s", err, out)
 	}
@@ -212,7 +212,7 @@ func TestGauntletRecordRound(t *testing.T) {
 func TestGauntletRecordFeatureShapedIDs(t *testing.T) {
 	projDir, _ := gauntletFixture(t)
 	for _, id := range []string{"T-0006", "E-0001", "B-0001"} {
-		out, err := execCerne(t, "gauntlet", "record", id, "--critic", "x", "--dir", projDir)
+		out, err := execCerne(t, "gauntlet", "record", "--no-push", id, "--critic", "x", "--dir", projDir)
 		if !errors.Is(err, errGauntletNotMaterialized) {
 			t.Errorf("%s: err=%v out=%s, want errGauntletNotMaterialized", id, err, out)
 		}
@@ -235,7 +235,7 @@ func TestGauntletRecordRefusals(t *testing.T) {
 		"bad ours":         {[]string{"F-0001", "--verdict", good, "--ours", "Z"}, gauntlet.ErrBadOurs},
 		"not materialized": {[]string{"F-0002", "--verdict", good, "--ours", "A"}, errGauntletNotMaterialized},
 	} {
-		out, err := execCerne(t, append([]string{"gauntlet", "record"}, append(c.args, "--dir", projDir)...)...)
+		out, err := execCerne(t, append([]string{"gauntlet", "record", "--no-push"}, append(c.args, "--dir", projDir)...)...)
 		if !errors.Is(err, c.want) {
 			t.Errorf("%s: err=%v out=%s", name, err, out)
 		}
@@ -252,7 +252,7 @@ func TestGauntletRecordPassesTheCompleteGate(t *testing.T) {
 	res := materializeResult(t, projDir, recordResultPT)
 	head := gitIn(t, repoDir, "rev-parse", "HEAD")
 	v := writeVerdict(t, "Frase.\n\"B vence.\"\nVEREDITO: A\n")
-	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if gitIn(t, repoDir, "rev-parse", "HEAD") != head {
@@ -274,7 +274,7 @@ func TestGauntletRecordRejectsMalformedID(t *testing.T) {
 	materializeResult(t, projDir, recordResultPT)
 	good := writeVerdict(t, "Frase.\nVEREDITO: A\n")
 	for _, id := range []string{"F-*", "F-0001-*", "../F-0001", "F-1/x", "f-0001"} {
-		_, err := execCerne(t, "gauntlet", "record", id, "--verdict", good, "--ours", "A", "--dir", projDir)
+		_, err := execCerne(t, "gauntlet", "record", "--no-push", id, "--verdict", good, "--ours", "A", "--dir", projDir)
 		if !errors.Is(err, errGauntletBadID) {
 			t.Errorf("%q: err=%v", id, err)
 		}
@@ -298,7 +298,7 @@ func TestGauntletRecordEnglishPassesTheCompleteGate(t *testing.T) {
 	lose := writeVerdict(t, "Fine.\n\"B wins.\"\nVERDICT: B\n")
 	win := writeVerdict(t, "Fine.\n\"A wins.\"\nVERDICT: A\n")
 	for _, v := range []string{lose, win} {
-		if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
+		if out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
 	}
@@ -774,7 +774,7 @@ func TestGauntletRecordFromTheJudgePack(t *testing.T) { // F-0596 crit. 5, 6
 			}
 			round++
 			v := writeVerdict(t, "Análise.\n\"A frase decide.\"\nVEREDITO: "+verdict+"\n")
-			out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
+			out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--dir", projDir)
 			if err != nil {
 				t.Fatalf("draw %s verdict %s: %v\n%s", side, verdict, err, out)
 			}
@@ -794,7 +794,7 @@ func TestGauntletRecordFromTheJudgePack(t *testing.T) { // F-0596 crit. 5, 6
 	before, _ := os.ReadFile(res)
 	n := len(judgeEvents(t, repoDir))
 	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
-	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--dir", projDir)
 	if !errors.Is(err, errGauntletRecordMode) || !strings.Contains(err.Error(), "no open judge pack for F-0001: build one with 'cerne gauntlet judge-pack', or pass --ours A|B") {
 		t.Errorf("second record: err=%v out=%s", err, out)
 	}
@@ -813,7 +813,7 @@ func TestGauntletRecordOursContradictsThePack(t *testing.T) { // F-0596 crit. 7,
 	before, _ := os.ReadFile(res)
 	n := len(judgeEvents(t, repoDir))
 	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
-	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "B", "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--ours", "B", "--dir", projDir)
 	if err == nil || !strings.Contains(err.Error(), "--ours B contradicts the judge pack of F-0001 drawn at ") || !strings.HasSuffix(err.Error(), "; drop --ours") {
 		t.Fatalf("err=%v out=%s", err, out)
 	}
@@ -821,7 +821,7 @@ func TestGauntletRecordOursContradictsThePack(t *testing.T) { // F-0596 crit. 7,
 		t.Error("the refusal wrote")
 	}
 	// the same side as the pack is not a contradiction
-	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "a", "--dir", projDir); err != nil || !strings.Contains(out, "ours was A") {
+	if out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--ours", "a", "--dir", projDir); err != nil || !strings.Contains(out, "ours was A") {
 		t.Errorf("matching --ours: %v\n%s", err, out)
 	}
 }
@@ -830,7 +830,7 @@ func TestGauntletRecordOursContradictsThePack(t *testing.T) { // F-0596 crit. 7,
 func TestGauntletRecordOursWithoutPackWritesNoEvent(t *testing.T) { // F-0596 crit. 8
 	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
 	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
-	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil || strings.Contains(out, "judge pack") {
+	if out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil || strings.Contains(out, "judge pack") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if evs := judgeEvents(t, repoDir); len(evs) != 0 {
@@ -885,7 +885,7 @@ func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
 			before, _ := os.ReadFile(res)
 			v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
 			inject(t, res)
-			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err == nil {
+			if out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--dir", projDir); err == nil {
 				t.Fatalf("record did not fail:\n%s", out)
 			}
 			os.Chmod(res, 0o644)
@@ -897,7 +897,7 @@ func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
 			}
 			t.Cleanup(func() {}) // the injected failure is lifted below
 			closeJudgePack = app.CloseJudgePack
-			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err != nil {
+			if out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--dir", projDir); err != nil {
 				t.Fatalf("retry: %v\n%s", err, out)
 			}
 			if b, _ := os.ReadFile(res); strings.Count(string(b), "Rodada ") != 1 {
