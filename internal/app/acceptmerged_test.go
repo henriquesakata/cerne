@@ -271,6 +271,7 @@ func TestAcceptMergedCascadesTasks(t *testing.T) {
 // Under the merge gate the next step of a delivered card is the agent's
 // --merged, with the PR named; without a PR it is the link. No forge call.
 // F-0488 crit. 8
+// F-0607 crit. 4
 func TestNextStepMergeGate(t *testing.T) {
 	old := NewDeliveryForge
 	t.Cleanup(func() { NewDeliveryForge = old })
@@ -291,7 +292,8 @@ func TestNextStepMergeGate(t *testing.T) {
 		}
 	}
 	s, err := NextStep(repo, proj, "F-0001")
-	if err != nil || s.Actor != ActorAgent || s.Command != "cerne feature accept F-0001 --merged" || !strings.Contains(s.Step, prURL("12")) {
+	if err != nil || s.Actor != ActorAgent || s.Command != "cerne feature wait F-0001 --for done" || !strings.Contains(s.Step, prURL("12")) ||
+		!strings.Contains(s.Step, "background") || !strings.Contains(s.Step, "cerne feature accept F-0001 --merged") {
 		t.Fatalf("F-0001 step = %+v, %v", s, err)
 	}
 	s, err = NextStep(repo, proj, "F-0002")
