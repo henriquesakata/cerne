@@ -58,3 +58,20 @@ func TestMaskScan(t *testing.T) { // F-0609 crit. 5
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }
+
+func TestMaskScanReportsAnOccurrenceOnce(t *testing.T) { // F-0609 crit. 6
+	m, _ := ParseMask([]byte("cerne==>X\n"), "cerne")
+	if got := m.Scan("f.md", "a\nb\nCerne here"); len(got) != 1 || got[0] != "f.md:3: Cerne" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestMaskParseStripsBOM(t *testing.T) { // F-0609 crit. 1
+	m, err := ParseMask([]byte("\ufefffoo==>bar\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Apply("foo"); got != "bar" {
+		t.Fatalf("got %q", got)
+	}
+}

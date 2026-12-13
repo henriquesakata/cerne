@@ -1,6 +1,7 @@
 package gauntlet
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"regexp"
@@ -28,6 +29,7 @@ type Mask struct {
 // project joins the terms Scan looks for.
 func ParseMask(b []byte, project string) (*Mask, error) {
 	m := &Mask{}
+	b = bytes.TrimPrefix(b, []byte("\ufeff"))
 	for i, l := range strings.Split(string(b), "\n") {
 		l = strings.TrimSuffix(l, "\r")
 		if strings.TrimSpace(l) == "" {
@@ -88,7 +90,12 @@ func (m *Mask) Scan(name, text string) []string {
 			}
 		}
 		slices.SortStableFunc(hits, func(a, b hit) int { return a.at - b.at })
+		prev := -1
 		for _, h := range hits {
+			if h.at == prev { // the same occurrence found by two terms
+				continue
+			}
+			prev = h.at
 			out = append(out, fmt.Sprintf("%s:%d: %s", name, n+1, h.term))
 		}
 	}
