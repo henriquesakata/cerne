@@ -1,6 +1,7 @@
 package guide
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -32,33 +33,16 @@ func Catalog(root *cobra.Command) string {
 	return b.String()
 }
 
-// Names is the compact list that rides in the session context (F-0605): a
-// COMMANDS: header, one "group: sub sub" line per first-level command that has
-// visible subcommands (second level only), and one "also:" line with the
-// first-level commands that have none. No cerne prefix, no hidden command, no
-// help, no completion.
+// Names is the two-line list that rides in the session context (F-0605): the
+// visible first-level commands in alphabetical order, no subcommand, hidden
+// command, help or completion, then how to learn any of them.
 func Names(root *cobra.Command) string {
-	skip := func(c *cobra.Command) bool { return c.Hidden || c.Name() == "help" || c.Name() == "completion" }
-	lines := []string{"COMMANDS:"}
-	var also []string
-	for _, g := range root.Commands() {
-		if skip(g) {
-			continue
+	var names []string
+	for _, c := range root.Commands() {
+		if !c.Hidden && c.Name() != "help" && c.Name() != "completion" {
+			names = append(names, c.Name())
 		}
-		var subs []string
-		for _, s := range g.Commands() {
-			if !skip(s) {
-				subs = append(subs, s.Name())
-			}
-		}
-		if len(subs) == 0 {
-			also = append(also, g.Name())
-			continue
-		}
-		lines = append(lines, g.Name()+": "+strings.Join(subs, " "))
 	}
-	if len(also) > 0 {
-		lines = append(lines, "also: "+strings.Join(also, " "))
-	}
-	return strings.Join(lines, "\n")
+	sort.Strings(names)
+	return "cerne commands (names only): " + strings.Join(names, ", ") + ".\nRun `cerne guide \"<your question>\"` to learn how to use any of them."
 }

@@ -29,16 +29,15 @@ func TestCatalogGroupsVisibleCommandsFromTheTree(t *testing.T) {
 	}
 }
 
-// F-0605 crit. 1: the compact block names each group with its subcommands, one
-// "also:" line for the commands with none, and leaves hidden ones, help and
-// completion out.
-func TestNamesGroupsAndAlsoLine(t *testing.T) {
+// F-0605 crit. 1: the names line lists the visible top-level commands in
+// alphabetical order, with no subcommand, hidden command, help or completion,
+// then the sentence that points to cerne guide.
+func TestNamesIsTwoLinesOfTopLevelNames(t *testing.T) {
 	root := testTree()
 	root.AddCommand(&cobra.Command{Use: "solo", Short: "alone", Run: func(*cobra.Command, []string) {}})
 	root.AddCommand(&cobra.Command{Use: "completion", Short: "shell completion", Run: func(*cobra.Command, []string) {}})
-	got := Names(root)
-	want := "COMMANDS:\nwidget: frob\nalso: solo"
-	if got != want {
+	want := "cerne commands (names only): solo, widget.\nRun `cerne guide \"<your question>\"` to learn how to use any of them."
+	if got := Names(root); got != want {
 		t.Fatalf("Names =\n%q\nwant\n%q", got, want)
 	}
 }
