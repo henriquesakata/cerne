@@ -95,14 +95,14 @@ func sessionDocsLang(cfg project.Config, projDir string) doclang.Lang {
 	return store.DocsLanguage(repoDir)
 }
 
-// newHookCommandNamesCmd prints the compact COMMANDS: block for Claude Code's
+// newHookCommandNamesCmd prints the two-line "cerne commands (names only)" block for Claude Code's
 // SessionStart script in a project that is not a knowledge project (F-0605);
 // the script cannot build it, the cobra tree is in the binary. No stdin, no
 // project needed.
 func newHookCommandNamesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:    "command-names",
-		Short:  "SessionStart plumbing: the compact list of command names (F-0605)",
+		Short:  "SessionStart plumbing: the two-line list of command names (F-0605)",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -135,13 +135,13 @@ func TestReminder_CommandNames(t *testing.T) {
 		return dir
 	}
 	base := runReminder(t, stub("", 0, ""))
-	if got := runReminder(t, stub("COMMANDS:\ngauntlet: judge-pack", 0, "")); got != base+"COMMANDS:\ngauntlet: judge-pack\n" {
+	if got := runReminder(t, stub("cerne commands (names only): gauntlet.\nRun guide.", 0, "")); got != base+"cerne commands (names only): gauntlet.\nRun guide.\n" {
 		t.Errorf("normal project: names not right after the rules:\n%q", got)
 	}
 	if got := runReminder(t, stub("", 1, "")); got != base {
 		t.Errorf("a failing command-names changed the text:\n%q", got)
 	}
-	if got := runReminder(t, stub("COMMANDS:\nX", 0, "KNOWLEDGE BLOCK\n")); got != "KNOWLEDGE BLOCK\n" {
+	if got := runReminder(t, stub("cerne commands (names only): x.\nRun guide.", 0, "KNOWLEDGE BLOCK\n")); got != "KNOWLEDGE BLOCK\n" {
 		t.Errorf("knowledge project got %q, want only its block", got)
 	}
 }

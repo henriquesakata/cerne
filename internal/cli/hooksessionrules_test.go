@@ -72,7 +72,7 @@ func TestSessionRulesWhenFeatureFlowOff(t *testing.T) {
 	}
 }
 
-// F-0605 crit. 1: the compact COMMANDS: block comes right after the rules, in
+// F-0605 crit. 1: the two-line "cerne commands (names only)" block comes right after the rules, in
 // the full, light and knowledge modes of session-context and in the knowledge
 // session-rules the Claude Code script prints.
 func TestSessionStartCarriesTheCommandNames(t *testing.T) {
@@ -107,7 +107,7 @@ func TestSessionStartCarriesTheCommandNames(t *testing.T) {
 	}
 }
 
-// F-0605 crit. 1: `cerne hook command-names` prints the compact block and
+// F-0605 crit. 1: `cerne hook command-names` prints the names block and
 // nothing else, in a project or outside one, for the Claude Code script.
 func TestHookCommandNames(t *testing.T) {
 	want := guide.Names(Root()) + "\n"
