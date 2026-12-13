@@ -302,7 +302,7 @@ func TestAmendDocArchivesRevisionWithEvent(t *testing.T) {
 // closed states with DocFixPhrase for the document asked. Nothing is written.
 func TestAmendDocRefusesStates(t *testing.T) {
 	repoDir, projDir, origin := newFeatureBackend(t)
-	states := []domain.FeatureState{domain.StateCandidate, domain.StateImplemented, domain.StateDone, domain.StateRejected, domain.StateSuperseded}
+	states := []domain.FeatureState{domain.StateCandidate, domain.StateDone, domain.StateRejected, domain.StateSuperseded}
 	for i, s := range states {
 		seedFeatureInState(t, repoDir, fmt.Sprintf("F-%04d", i+1), s, "spec.md", "plan.md")
 	}

@@ -988,13 +988,14 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 	}
 	filename := doc + ".md"
 	by := docAuthor(projDir)
+	var sentBack bool
 	err = mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
 		var err error
 		if f, err = store.LoadFeature(repoDir, id); err != nil {
 			return "", err
 		}
 		switch f.State {
-		case domain.StateApproved, domain.StateInDevelopment:
+		case domain.StateApproved, domain.StateInDevelopment, domain.StateImplemented:
 		case domain.StateCandidate:
 			return "", fmt.Errorf("%w: %s is candidate — before the approve the spec is a draft: edit it under .docs/ ('cerne pull' + 'cerne push') or with 'cerne feature spec %s'; there is no plan yet", ErrAmendDocState, id, id)
 		default:
@@ -1036,6 +1037,12 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 		if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
 			return "", err
 		}
+		if f.State == domain.StateImplemented {
+			sentBack = true
+			if err := sendBack(repoDir, &f, reason, doc, rev); err != nil {
+				return "", err
+			}
+		}
 		return fmt.Sprintf("cerne: amend %s/%s", id, filename), nil
 	})
 	if errors.Is(err, gitback.ErrNothingToCommit) {
@@ -1043,6 +1050,9 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 	}
 	if err != nil {
 		return store.Feature{}, 0, false, nil, err
+	}
+	if sentBack {
+		notes = append(notes, notifySentBack(repoDir, projDir, id)...)
 	}
 	return f, rev, true, notes, nil
 }
