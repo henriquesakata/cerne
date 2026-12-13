@@ -269,3 +269,24 @@ func TestVerdictLine(t *testing.T) {
 		})
 	}
 }
+
+func TestQuoteSurvivesListMarkers(t *testing.T) { // B-0116
+	for name, c := range map[string]struct{ verdict, want string }{
+		"numbered dot":     {"1. \"Um.\"\n2. \"Frase que decide.\"\nVEREDITO: A\n", "Frase que decide."},
+		"numbered paren":   {"2) \"Frase.\"\nVEREDITO: A\n", "Frase."},
+		"dash":             {"- \"Frase.\"\nVEREDITO: A\n", "Frase."},
+		"star guillemets":  {"* «Frase.»\nVEREDITO: A\n", "Frase."},
+		"fallback marker":  {"1. A resposta B é melhor. Porque sim.\nVEREDITO: A\n", "A resposta B é melhor."},
+		"bare marker line": {"1.\nA resposta B é melhor.\nVEREDITO: A\n", "A resposta B é melhor."},
+		"number no marker": {"3 testes falharam.\nVEREDITO: A\n", "3 testes falharam."},
+		"inside quote":     {"\"1. dentro da aspa.\"\nVEREDITO: A\n", "1. dentro da aspa."},
+	} {
+		out, _, _, err := AddRound(resultBarOnly, doclang.PT, c.verdict, "A", "")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !strings.Contains(out, ": \""+c.want+"\"\n") {
+			t.Errorf("%s: want quote %q in\n%s", name, c.want, out)
+		}
+	}
+}

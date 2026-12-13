@@ -19,6 +19,7 @@ var (
 
 var (
 	quotedLineRe = regexp.MustCompile(`^["“«]\s*(.+?)\s*["”»]\.?$`)
+	itemMarkerRe = regexp.MustCompile(`^(?:\d+[.)]|[-*+])(?:\s+|$)`)
 	sentenceRe   = regexp.MustCompile(`^.*?[.!?](?:\s|$)`)
 	innerQuoteRe = regexp.MustCompile(`["“”«»]`)
 	headingRe    = regexp.MustCompile(`^##[ \t]+(.*?)[ \t]*$`)
@@ -88,8 +89,13 @@ func cleanQuote(s string) string {
 }
 
 func chooseQuote(body []string) string {
+	body = append([]string{}, body...)
+	// The strip also feeds the fallback: a sentence opening with "2024. " loses it (accepted, it reads like a list marker).
+	for i, ln := range body { // a numbered or bulleted judge reply: the marker is not the sentence
+		body[i] = itemMarkerRe.ReplaceAllString(strings.TrimSpace(ln), "")
+	}
 	for i := len(body) - 1; i >= 0; i-- {
-		if m := quotedLineRe.FindStringSubmatch(strings.TrimSpace(body[i])); m != nil {
+		if m := quotedLineRe.FindStringSubmatch(body[i]); m != nil {
 			if q := cleanQuote(m[1]); q != "" {
 				return q
 			}
