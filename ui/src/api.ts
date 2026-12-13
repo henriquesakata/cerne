@@ -1198,11 +1198,12 @@ export async function reportBug(
   context: string,
   steps: string,
   expected: string,
+  level: string,
 ): Promise<CreateOutcome> {
   const r = await fetch(`${base()}/features`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prefix: 'B', title, context, steps, expected }),
+    body: JSON.stringify({ prefix: 'B', title, context, steps, expected, level }),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   return { ok: true, feature: ((await r.json()) as { feature: Feature }).feature }

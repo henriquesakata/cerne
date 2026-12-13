@@ -62,3 +62,38 @@ func TestServerCreatesBug(t *testing.T) {
 		t.Fatalf("empty report status = %d, want 422; body: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// F-0611 crit. 8: the form's optional level goes on top of the report as the
+// level line; no choice writes no line and is no refusal; a value outside the
+// set is 422 and writes no card.
+func TestServerBugLevel(t *testing.T) {
+	repoDir, projDir, _ := newGitBackend(t)
+	post := func(title, level string) (int, store.Feature) {
+		var got struct {
+			Feature store.Feature `json:"feature"`
+		}
+		rec := doJSON(t, New(repoDir, projDir, ""), http.MethodPost, "/api/features",
+			`{"prefix":"B","title":"`+title+`","context":"O salvar falha","level":"`+level+`"}`, &got)
+		return rec.Code, got.Feature
+	}
+	specOf := func(f store.Feature) string {
+		raw, err := os.ReadFile(app.FeatureDocPath(repoDir, f.ID, "spec.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	if code, f := post("Alfa tela de ajustes", "standard"); code != http.StatusCreated || !strings.Contains(specOf(f), "\n**Nível:** padrão\n\n## Contexto") {
+		t.Fatalf("standard: %d\n%s", code, specOf(f))
+	}
+	if code, f := post("Beta exportar planilha", ""); code != http.StatusCreated || strings.Contains(specOf(f), "Nível") {
+		t.Fatalf("no level: %d\n%s", code, specOf(f))
+	}
+	before, _ := store.LoadAllFeatures(repoDir)
+	if code, _ := post("Gama importar contatos", "médio"); code != http.StatusUnprocessableEntity {
+		t.Fatalf("médio: status = %d, want 422", code)
+	}
+	if after, _ := store.LoadAllFeatures(repoDir); len(after) != len(before) {
+		t.Fatal("a refused level wrote a card")
+	}
+}

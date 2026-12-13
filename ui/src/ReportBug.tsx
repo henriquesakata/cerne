@@ -9,6 +9,7 @@ export default function ReportBug() {
   const [context, setContext] = useState('')
   const [steps, setSteps] = useState('')
   const [expected, setExpected] = useState('')
+  const [level, setLevel] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const { t } = useT()
@@ -20,7 +21,7 @@ export default function ReportBug() {
     if (!ready) return
     setBusy(true)
     setError(null)
-    void reportBug(title.trim(), context, steps, expected).then((res) => {
+    void reportBug(title.trim(), context, steps, expected, level).then((res) => {
       setBusy(false)
       if (res.ok) {
         window.location.hash = `#/f/${encodeURIComponent(res.feature.id)}`
@@ -50,6 +51,15 @@ export default function ReportBug() {
         <label>
           {t.reportBug.fieldExpected}
           <textarea rows={3} value={expected} onChange={(e) => setExpected(e.target.value)} />
+        </label>
+        <label>
+          {t.reportBug.fieldLevel}
+          <select value={level} onChange={(e) => setLevel(e.target.value)}>
+            <option value="" />
+            <option value="leve">{t.reportBug.levelLight}</option>
+            <option value="padrão">{t.reportBug.levelStandard}</option>
+            <option value="avançado">{t.reportBug.levelAdvanced}</option>
+          </select>
         </label>
         <button type="submit" disabled={busy || !ready}>
           {t.reportBug.submit}
