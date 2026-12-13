@@ -33,7 +33,8 @@ func TestAcceptMergedEveryPR(t *testing.T) {
 	}{
 		{name: "one open", prs: map[int]forge.PullRequest{11: open, 13: late}, waiting: true, want: prURL("11") + " is still open"},
 		{name: "every one merged", prs: map[int]forge.PullRequest{11: late, 13: early}, accepted: true, want: "(accepted on merge of " + prURL("11") + ")"},
-		{name: "one merged elsewhere", prs: map[int]forge.PullRequest{11: stacked, 13: late}, want: prURL("11") + " merged into feat/a, not into main"},
+		// B-0114: a PR merged elsewhere does not bar one that reached main.
+		{name: "one merged elsewhere", prs: map[int]forge.PullRequest{11: stacked, 13: late}, accepted: true, want: "(accepted on merge of " + prURL("13") + ")"},
 		{name: "one closed unmerged", prs: map[int]forge.PullRequest{11: closed, 13: open}, want: prURL("11") + " was closed without merge"},
 	}
 	for _, tc := range cases {
@@ -52,7 +53,7 @@ func TestAcceptMergedEveryPR(t *testing.T) {
 			want := domain.StateImplemented
 			if tc.accepted {
 				want = domain.StateDone
-				if ev := lastEventOf(t, repoDir, "F-0001"); ev.Payload["pr"] != prURL("11") || ev.Payload["merged_at"] != late.MergedAt {
+				if ev := lastEventOf(t, repoDir, "F-0001"); !strings.Contains(c.Line, ev.Payload["pr"]) || ev.Payload["merged_at"] != late.MergedAt {
 					t.Fatalf("accept event = %v, want the last PR to merge", ev.Payload)
 				}
 			}
