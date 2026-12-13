@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -142,5 +143,24 @@ func TestNextPRStateJSON(t *testing.T) {
 	}
 	if cards["F-0001"].PRs != nil {
 		t.Fatalf("a card without a read PR has no prs: %v", cards["F-0001"].PRs)
+	}
+}
+
+// Under the merge gate a delivered card with a PR is waiting for the merge,
+// not owing a delivery: the background wait is its command, and the tail of a
+// card notice carries it.
+// F-0607 crit. 5
+func TestNextMergeGateCardWaitsForTheMerge(t *testing.T) {
+	projDir, repoDir := mergeGateProject(t, &cliFakeForge{},
+		store.Feature{ID: "F-0002", State: domain.StateImplemented, DeliveryMRURL: "https://github.com/o/r/pull/13"})
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("next: %v\n%s", err, out)
+	}
+	if !strings.Contains(nextBlock(out, "WAITING FOR THE MERGE (1)"), "F-0002") || strings.Contains(out, "FINISH DELIVERY") {
+		t.Fatalf("F-0002 must wait for the merge, not finish a delivery:\n%s", out)
+	}
+	if tail := app.NextStepTail(repoDir, projDir, "F-0002"); !strings.Contains(tail, "(run: cerne feature wait F-0002 --for done)") {
+		t.Fatalf("tail = %q, want the wait command", tail)
 	}
 }
