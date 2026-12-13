@@ -245,3 +245,14 @@ func TestBuildPackMaskLeak(t *testing.T) { // F-0609 crit. 6
 		t.Error("folder created")
 	}
 }
+
+func TestBuildPackWithoutMaskCopiesAndSearchesNothing(t *testing.T) { // F-0609 crit. 7 (pins existing behavior)
+	ours, bar := maskSources(t)
+	out := filepath.Join(t.TempDir(), "o")
+	if err := BuildPack(out, ours, bar, "A", "lado A?", doclang.EN, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(out, "A-1.md")); got != "l1 acme\nl2 acme\n" {
+		t.Errorf("A-1 = %q", got)
+	}
+}
