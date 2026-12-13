@@ -23,6 +23,8 @@ func TestGaps(t *testing.T) {
 	rec(6*h, "mongo", 2)    // found first, missed later: still a gap
 	rec(1*h, "mongo", 0)
 	rec(3*h, "solo", 0)
+	rec(7*24*h-time.Minute, "edgein", 0)  // just inside the window: kept
+	rec(7*24*h+time.Minute, "edgeout", 0) // just outside: dropped
 
 	r := Gaps(dir, now, 7)
 	// F-0604 crit. 1: grouped by the usage screen's normalization, most times first, then most recent.
@@ -30,7 +32,7 @@ func TestGaps(t *testing.T) {
 	for _, g := range r.Gaps {
 		got = append(got, g.Query)
 	}
-	want := []string{"redis", "kubernetes", "mongo", "solo"}
+	want := []string{"redis", "kubernetes", "mongo", "solo", "edgein"}
 	if len(got) != len(want) {
 		t.Fatalf("gaps = %v, want %v", got, want)
 	}

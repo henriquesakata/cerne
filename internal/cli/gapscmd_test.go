@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestGapsText(t *testing.T) {
 		t.Fatalf("gaps: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"2x  kubernetes",         // crit. 1: normalized and counted
+		// crit. 1: normalized and counted
 		"1 query left the list",  // crit. 2
 		"this machine",           // crit. 4
 		"other machines",         // crit. 4
@@ -45,6 +46,10 @@ func TestGapsText(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+	const hour = `\d{4}-\d\d-\d\d \d\d:\d\d`
+	if !regexp.MustCompile(`2x  kubernetes  \(first ` + hour + `, last ` + hour + `\)`).MatchString(out) { // crit. 1: the hours
+		t.Errorf("no first/last hours on the kubernetes line:\n%s", out)
 	}
 	if strings.Contains(out, "redis") && !strings.Contains(out, "left the list") {
 		t.Errorf("filled query listed:\n%s", out)

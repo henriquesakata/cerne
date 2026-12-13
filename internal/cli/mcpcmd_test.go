@@ -15,9 +15,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/mcp"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -892,6 +894,40 @@ func TestCodexChatTurnWritesNothing(t *testing.T) {
 	}
 	if treeDigest(t, repoDir) != clone || gitHead(t, origin) != orig {
 		t.Error("the backend clone or origin changed")
+	}
+}
+
+// F-0604 crit. 7: with a query log present, the gaps tool on a --read-only
+// server answers the list and leaves the cache (log included), the clone, the
+// origin and the project as they were; a write-enabled server logs the call
+// like any command (F-0591), which is the only trace.
+func TestMCPGapsReadOnlyWritesNothing(t *testing.T) {
+	projDir, origin, repoDir := mcpFixture(t)
+	cache := os.Getenv("CERNE_CACHE_DIR")
+	app.RecordQuery(filepath.Dir(repoDir), time.Now().Add(-time.Hour), "search", "mcp", "agent", "kubernetes", 0, nil)
+	proj, cch, clone, orig := treeDigest(t, projDir), treeDigest(t, cache), treeDigest(t, repoDir), gitHead(t, origin)
+
+	cs, _, stop := startMCP(t, projDir, "--read-only")
+	if got := callTool(t, cs, "gaps", map[string]any{"days": 3}); !strings.Contains(got, "kubernetes") {
+		t.Fatalf("gaps = %q, want the logged miss", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if treeDigest(t, projDir) != proj || treeDigest(t, cache) != cch || treeDigest(t, repoDir) != clone || gitHead(t, origin) != orig {
+		t.Error("a read-only gaps call changed the project, the cache, the clone or the origin")
+	}
+	if got := callLog(t, filepath.Dir(repoDir)); len(got) != 0 {
+		t.Errorf("read-only call log = %+v, want none", got)
+	}
+
+	cs, _, stop = startMCP(t, projDir)
+	callTool(t, cs, "gaps", map[string]any{})
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if got := callLog(t, filepath.Dir(repoDir)); len(got) != 1 || got[0].Command != "gaps" || got[0].Channel != "mcp" {
+		t.Errorf("write-enabled call log = %+v, want one gaps line", got)
 	}
 }
 
