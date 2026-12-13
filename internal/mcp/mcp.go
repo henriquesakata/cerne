@@ -121,6 +121,10 @@ type statusArgs struct {
 	Active bool `json:"active,omitempty" jsonschema:"only active work: hides implemented, superseded and rejected features"`
 }
 
+type gapsArgs struct {
+	Days *int `json:"days,omitempty" jsonschema:"window in days, 1 to 365 (default 7)"`
+}
+
 type searchArgs struct {
 	Query string `json:"query" jsonschema:"full-text query over every document, history included"`
 	Limit *int   `json:"limit,omitempty" jsonschema:"maximum number of results, 1 to 50 (default 10)"`
@@ -189,7 +193,7 @@ type runbookNewArgs struct {
 // ToolNames lists the tools NewServer serves, in order: the one list a client
 // config that must name its tools (Copilot's .mcp.json, F-0444) copies. A test
 // keeps it equal to what the server announces.
-var ToolNames = []string{"status", "brief", "next", "search", "show", "context", "ask", "guide", "tags"}
+var ToolNames = []string{"status", "brief", "next", "search", "show", "context", "ask", "guide", "tags", "gaps"}
 
 // WriteToolNames lists the tools NewServer serves after ToolNames when writes
 // are on (F-0530), in order.
@@ -268,6 +272,21 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 	addGuide(s, g, exec)
 	add(s, g, exec, "tags", "The components in use, with how many entities of each kind carry each, plus the closed set of facets (infra, code, data, process, auth). Read it before tagging a note or a reference, and before creating a component.", nil,
 		func(noArgs) ([]string, error) { return []string{"tags", "--json"}, nil })
+	add(s, g, exec, "gaps", "The searches of the last days that found nothing and have not found anything since, grouped by text with how many times and when, from this machine's query log only. Search again before recording an answer with note_new.",
+		func(p map[string]*jsonschema.Schema) {
+			p["days"].Type, p["days"].Types = "integer", nil
+			p["days"].Minimum, p["days"].Maximum = jsonschema.Ptr(1.0), jsonschema.Ptr(365.0)
+		},
+		func(in gapsArgs) ([]string, error) {
+			args := []string{"gaps", "--json"}
+			if in.Days != nil {
+				if *in.Days < 1 || *in.Days > 365 {
+					return nil, fmt.Errorf("days %d is outside 1..365: %w", *in.Days, ErrBadArgument)
+				}
+				args = append(args, "--days", strconv.Itoa(*in.Days))
+			}
+			return args, nil
+		})
 	if write {
 		addWriteTools(s, g, exec)
 	}
