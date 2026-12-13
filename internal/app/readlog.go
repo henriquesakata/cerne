@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -48,4 +49,64 @@ func readReads(cacheDir string) []readRecord {
 		}
 	}
 	return out
+}
+
+// UnreadCount is one search text that found something and led to no read in
+// the usage report: the times in the period, the last, and the ids it
+// returned that last time.
+type UnreadCount struct {
+	QueryCount
+	Top []string `json:"top"`
+}
+
+// readWindow is how long after a search a read of one of its ids counts as
+// following it (F-0602).
+const readWindow = 10 * time.Minute
+
+// unreadSearches is the searches from since on that returned something and
+// whose session opened none of the ids they returned within readWindow, and
+// the most repeated of them; outside is those with no session, left out. Only
+// search counts: an ask already hands the text over. A search whose window is
+// still open at now is neither. top is never nil.
+// ponytail: the log keeps the first three ids, so a read of the fourth result does not count.
+func unreadSearches(cacheDir string, since, now time.Time) (unread, outside int, top []UnreadCount) {
+	reads := map[string][]readRecord{}
+	for _, r := range readReads(cacheDir) {
+		reads[r.Session] = append(reads[r.Session], r)
+	}
+	counts, last := map[string]*QueryCount{}, map[string][]string{}
+	for _, q := range readQueries(cacheDir) {
+		if q.Command != "search" || q.Results == 0 || q.TS.Before(since) {
+			continue
+		}
+		if q.Session == "" {
+			outside++
+			continue
+		}
+		if now.Sub(q.TS) < readWindow || followed(q, reads[q.Session]) {
+			continue
+		}
+		unread++
+		key := normalizeQuery(q.Query)
+		if c := counts[key]; c == nil || !q.TS.Before(c.Last) {
+			last[key] = q.Top
+		}
+		countQuery(counts, key, q.TS)
+	}
+	top = []UnreadCount{}
+	for _, c := range rankQueries(counts) {
+		top = append(top, UnreadCount{c, append([]string{}, last[c.Query]...)})
+	}
+	return unread, outside, top
+}
+
+// followed is whether one of reads opened an id q returned within readWindow
+// after it.
+func followed(q QueryRecord, reads []readRecord) bool {
+	for _, r := range reads {
+		if d := r.TS.Sub(q.TS); d >= 0 && d <= readWindow && slices.Contains(q.Top, r.ID) {
+			return true
+		}
+	}
+	return false
 }

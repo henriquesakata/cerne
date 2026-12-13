@@ -72,6 +72,12 @@ type QueryStats struct {
 	LogSince *time.Time `json:"log_since"`
 	// AgentLast is the newest agent query, in any period; nil without one.
 	AgentLast *time.Time `json:"agent_last"`
+	// Unread is the searches with results that led to no read (F-0602) and
+	// UnreadOutside those with no session, left out of that count; Usage
+	// fills them and TopUnread (readlog.go).
+	Unread        int           `json:"unread"`
+	UnreadOutside int           `json:"unread_outside"`
+	TopUnread     []UnreadCount `json:"top_unread"`
 }
 
 // topQueries is how many queries each list of the report keeps.
