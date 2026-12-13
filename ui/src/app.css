@@ -4785,6 +4785,29 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-gaps li { margin-bottom: 0.6rem; }
 .usage-zero { color: var(--danger); font-weight: 600; }
 .usage-review { margin: 0.4rem 0 0.2rem; color: var(--danger); font-weight: 600; }
-.usage-pair { display: flex; flex-wrap: wrap; gap: 0 2rem; }
-.usage-pair > .usage-block { flex: 1 1 22rem; min-width: 0; }
-.usage-ids { display: inline-flex; flex-wrap: wrap; gap: 0 0.5rem; }
+/* The two lists side by side share their columns, so the halves are equal;
+   under 60rem the pair becomes one column. */
+.usage-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; }
+@media (max-width: 60rem) { .usage-pair { grid-template-columns: minmax(0, 1fr); } }
+/* Usage tables speak like the Costs ones: a quiet header, counts right-aligned
+   in tabular figures, the date on one line; links in Ledger Blue. A link that
+   fills its cell drops the underline; one inside a sentence keeps it. */
+.usage-block a { color: var(--link); }
+.usage-block td a { text-decoration: none; }
+.usage-block td a:hover { text-decoration: underline; }
+.usage-block .manage-table th { padding: 0 0.5rem 0.25rem; text-align: left; font-size: 0.85rem; font-weight: 600; color: var(--muted); vertical-align: bottom; border-bottom: 1px solid var(--border); }
+.usage-block .manage-table .usage-num { width: 1%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.usage-block .manage-table .usage-when { width: 1%; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* On a phone the query needs the room more than the date needs one line. */
+@media (max-width: 720px) { .usage-block .manage-table .usage-when { white-space: normal; } }
+/* A query and the ids it returned are one cell: the other cells sit on the
+   query's line. */
+.usage-unread td { vertical-align: baseline; }
+.usage-returned { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; font-size: 0.85rem; color: var(--muted); }
+.usage-id { font-family: ui-monospace, monospace; font-size: 0.78rem; white-space: nowrap; }
+/* The command hugs its Copy button: the block shrinks to the command instead
+   of spanning 28rem with the button at the far edge. */
+.usage-gaps .harness-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; width: fit-content; max-width: 100%; }
+.usage-gaps .harness-fix pre { min-width: 0; padding-right: 0.6rem; overflow-x: auto; background: var(--surface-2); border-radius: 6px; }
+.usage-gaps .code-copy { position: static; flex: none; }
+.usage-gaps .code-copy-failed { flex-basis: 100%; }

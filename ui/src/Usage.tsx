@@ -29,7 +29,13 @@ const gistCommand = (id: string) => `cerne note gist ${id} "<…>"`
 // has none.
 function IdRef({ id }: { id: string }) {
   const href = entityHref(id)
-  return href ? <a href={href}>{id}</a> : <span>{id}</span>
+  return href ? (
+    <a className="usage-id" href={href}>
+      {id}
+    </a>
+  ) : (
+    <span className="usage-id">{id}</span>
+  )
 }
 
 // REVIEW is how many times an agent error repeats before its guidance is
@@ -339,8 +345,8 @@ function QueryTable({ title, rows }: { title: string; rows: QueryCount[] }) {
           <thead>
             <tr>
               <th>{t.usage.colQuery}</th>
-              <th>{t.usage.colCount}</th>
-              <th>{t.usage.colLast}</th>
+              <th className="usage-num">{t.usage.colCount}</th>
+              <th className="usage-when">{t.usage.colLast}</th>
             </tr>
           </thead>
           <tbody>
@@ -349,8 +355,8 @@ function QueryTable({ title, rows }: { title: string; rows: QueryCount[] }) {
                 <td>
                   <a href={`#/search/${encodeURIComponent(r.query)}`}>{r.query}</a>
                 </td>
-                <td>{r.count}</td>
-                <td>{instant(r.last, 'datetime')}</td>
+                <td className="usage-num">{r.count}</td>
+                <td className="usage-when">{instant(r.last, 'datetime')}</td>
               </tr>
             ))}
           </tbody>
@@ -361,26 +367,29 @@ function QueryTable({ title, rows }: { title: string; rows: QueryCount[] }) {
 }
 
 // UnreadTable (F-0602 crit. 6): as buscas que acharam algo e não levaram a
-// nenhuma leitura, com os ids que devolveram como link para a entidade.
+// nenhuma leitura, com os ids que devolveram como link para a entidade. As
+// colunas são as de "Perguntas sem resposta", ao lado: os ids vão sob a
+// consulta, e a contagem fica embaixo da lista, como no bloco Conhecimento.
 function UnreadTable({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const instant = useInstant()
   const q = rep.queries
   const rows: UnreadCount[] = q.top_unread
+  // The list stops at the server's cap: the searches it leaves out are the
+  // ones the listed queries do not account for.
+  const notListed = q.unread - rows.reduce((n, r) => n + r.count, 0)
   return (
     <section className="usage-block">
       <h2>{t.usage.topUnread}</h2>
-      {q.unread + q.unread_outside > 0 && <p className="muted">{t.usage.unreadTotal(q.unread, q.unread_outside)}</p>}
       {rows.length === 0 ? (
         <p className="muted">{t.usage.none}</p>
       ) : (
-        <table className="manage-table">
+        <table className="manage-table usage-unread">
           <thead>
             <tr>
               <th>{t.usage.colQuery}</th>
-              <th>{t.usage.colReturned}</th>
-              <th>{t.usage.colCount}</th>
-              <th>{t.usage.colLast}</th>
+              <th className="usage-num">{t.usage.colCount}</th>
+              <th className="usage-when">{t.usage.colLast}</th>
             </tr>
           </thead>
           <tbody>
@@ -388,20 +397,30 @@ function UnreadTable({ rep }: { rep: UsageReport }) {
               <tr key={r.query}>
                 <td>
                   <a href={`#/search/${encodeURIComponent(r.query)}`}>{r.query}</a>
-                </td>
-                <td>
-                  <span className="usage-ids">
+                  <div className="usage-returned">
+                    <span>{t.usage.colReturned}</span>
                     {r.top.map((id) => (
                       <IdRef key={id} id={id} />
                     ))}
-                  </span>
+                  </div>
                 </td>
-                <td>{r.count}</td>
-                <td>{instant(r.last, 'datetime')}</td>
+                <td className="usage-num">{r.count}</td>
+                <td className="usage-when">{instant(r.last, 'datetime')}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {q.unread + q.unread_outside > 0 && (
+        <p className="muted">
+          <span>{t.usage.unreadTotal(q.unread, q.unread_outside)}</span>
+          {notListed > 0 && (
+            <>
+              {' '}
+              <span>{t.usage.unreadNotListed(notListed, rows.length)}</span>
+            </>
+          )}
+        </p>
       )}
     </section>
   )
