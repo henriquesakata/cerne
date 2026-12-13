@@ -477,3 +477,38 @@ func TestCostsReadTheErratumAnchor(t *testing.T) {
 		t.Errorf("list = %+v, want F-0001 with the measured effort", r.Features)
 	}
 }
+
+// F-0614 crit. 5: the works route reads the closed works of the period, and
+// /costs/work is not taken for a feature id.
+func TestCostsWorkRouteListsClosedWorks(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	secs := int64(60)
+	for i, w := range []store.Work{
+		{ID: "W-0001", Title: "Investigar falha do push", State: domain.WorkDone, Actor: "agent:x", CreatedAt: costDay(10, 1), UpdatedAt: costDay(10, 2),
+			Cost: &store.WorkCost{Input: 3, Output: 7, Weighted: 40, ActiveSeconds: &secs}},
+		{ID: "W-0002", Title: "Fora do período", State: domain.WorkDone, CreatedAt: costDay(11, 1), UpdatedAt: costDay(11, 2), Cost: &store.WorkCost{Weighted: 1}},
+	} {
+		if err := store.SaveWork(repoDir, w); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	rec := httptest.NewRecorder()
+	New(repoDir, projDir, "proj").ServeHTTP(rec, localRequest(http.MethodGet, "/api/costs/work"+costsPeriod, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/costs/work = %d: %s", rec.Code, rec.Body.String())
+	}
+	var r app.WorkCostsReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Works) != 1 || r.Works[0].ID != "W-0001" || r.Weighted != 40 || r.Tokens != 10 || r.Closed != 1 || r.Measured != 1 {
+		t.Fatalf("report = %+v", r)
+	}
+	for _, q := range []string{"?since=2026-13-01", "?until=ontem", "?since=2026-10-02&until=2026-10-01"} {
+		rec := httptest.NewRecorder()
+		New(repoDir, projDir, "proj").ServeHTTP(rec, localRequest(http.MethodGet, "/api/costs/work"+q, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", q, rec.Code)
+		}
+	}
+}

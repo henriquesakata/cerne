@@ -1,0 +1,72 @@
+package app
+
+import (
+	"slices"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// WorkCostRow is one closed work of the works costs tab (F-0614).
+type WorkCostRow struct {
+	ID            string   `json:"id"`
+	Title         string   `json:"title"`
+	Actor         string   `json:"actor"`
+	StartedAt     string   `json:"started_at"`
+	EndedAt       string   `json:"ended_at"`
+	State         string   `json:"state"`
+	Refs          []string `json:"refs"`
+	ActiveSeconds *int64   `json:"active_seconds"`
+	Weighted      float64  `json:"weighted"`
+	Tokens        int64    `json:"tokens"`
+	Unmeasured    string   `json:"unmeasured,omitempty"`
+}
+
+// WorkCostsReport is what the costs screen's Works tab shows.
+type WorkCostsReport struct {
+	Since         string        `json:"since"`
+	Until         string        `json:"until"`
+	Works         []WorkCostRow `json:"works"`
+	Weighted      float64       `json:"weighted"`
+	Tokens        int64         `json:"tokens"`
+	ActiveSeconds int64         `json:"active_seconds"`
+	Closed        int           `json:"closed"`   // works closed in the period whose cost stays on themselves
+	Measured      int           `json:"measured"` // of those, with a recorded cost
+}
+
+// WorkCosts lists the works closed in [since, until] (UTC days, inclusive), newest first.
+func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) {
+	works, err := store.LoadAllWorks(repoDir)
+	if err != nil {
+		return WorkCostsReport{}, err
+	}
+	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}}
+	to := until.AddDate(0, 0, 1)
+	slices.SortFunc(works, func(a, b store.Work) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	for _, w := range works {
+		closed := w.State == domain.WorkDone || w.State == domain.WorkAbandoned
+		if !closed || w.UpdatedAt.Before(since) || !w.UpdatedAt.Before(to) || !costStaysOnWork(w) {
+			continue
+		}
+		rep.Closed++
+		c := w.Cost
+		if c == nil {
+			continue // closed before the cost was recorded: counted, not listed
+		}
+		row := WorkCostRow{ID: w.ID, Title: w.Title, Actor: w.Actor, State: string(w.State), Refs: append([]string{}, w.Refs...),
+			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: w.UpdatedAt.UTC().Format(time.RFC3339),
+			ActiveSeconds: c.ActiveSeconds, Weighted: c.Weighted, Unmeasured: c.Unmeasured,
+			Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output}
+		if c.Unmeasured == "" {
+			rep.Measured++
+			rep.Weighted += c.Weighted
+			rep.Tokens += row.Tokens
+			if c.ActiveSeconds != nil {
+				rep.ActiveSeconds += *c.ActiveSeconds
+			}
+		}
+		rep.Works = append(rep.Works, row)
+	}
+	return rep, nil
+}

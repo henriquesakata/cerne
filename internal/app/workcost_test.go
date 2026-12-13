@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,5 +142,48 @@ func TestFinishWorkTwiceKeepsTheFirstCost(t *testing.T) {
 	again, _ := store.LoadWork(repoDir, w.ID)
 	if again.Cost == nil || !again.Cost.MeasuredAt.Equal(first.Cost.MeasuredAt) {
 		t.Fatalf("cost rewritten: %+v vs %+v", again.Cost, first.Cost)
+	}
+}
+
+// F-0614 crit. 5
+func TestWorkCostsListsTheClosedWorksOfThePeriod(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 12, 0, 0, 0, time.UTC) }
+	secs := int64(125)
+	save := func(id string, state domain.WorkState, closed time.Time, refs []string, c *store.WorkCost) {
+		t.Helper()
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: "Work " + id, State: state, Actor: "agent:x", Refs: refs,
+			CreatedAt: closed.Add(-time.Hour), UpdatedAt: closed, Cost: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("W-0001", domain.WorkDone, day(3), nil, &store.WorkCost{Input: 1, Output: 9, Weighted: 100, ActiveSeconds: &secs})
+	save("W-0002", domain.WorkAbandoned, day(5), []string{"F-0001", "F-0002"}, &store.WorkCost{Input: 2, Output: 8, Weighted: 50})
+	save("W-0003", domain.WorkDone, day(4), nil, &store.WorkCost{Unmeasured: "no tokens found"})
+	save("W-0004", domain.WorkDone, day(6), nil, nil)                                      // closed before the cost was recorded
+	save("W-0005", domain.WorkDone, day(6), []string{"F-0001"}, nil)                       // counted on a feature
+	save("W-0006", domain.WorkDone, day(20), nil, &store.WorkCost{Weighted: 7, Output: 1}) // outside the period
+	save("W-0007", domain.WorkActive, day(6), nil, nil)                                    // still open
+	rep, err := WorkCosts(repoDir, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, w := range rep.Works {
+		ids = append(ids, w.ID)
+	}
+	if strings.Join(ids, ",") != "W-0002,W-0003,W-0001" {
+		t.Fatalf("works = %v, want newest first W-0002,W-0003,W-0001", ids)
+	}
+	if rep.Closed != 4 || rep.Measured != 2 || rep.Weighted != 150 || rep.Tokens != 20 || rep.ActiveSeconds != 125 {
+		t.Fatalf("totals = %+v", rep)
+	}
+	w := rep.Works[2]
+	if w.Title != "Work W-0001" || w.Actor != "agent:x" || w.State != "done" || w.Tokens != 10 || *w.ActiveSeconds != 125 ||
+		w.StartedAt != day(3).Add(-time.Hour).Format(time.RFC3339) || w.EndedAt != day(3).Format(time.RFC3339) {
+		t.Fatalf("row = %+v", w)
+	}
+	if rep.Works[1].Unmeasured != "no tokens found" || rep.Works[0].State != "abandoned" || len(rep.Works[0].Refs) != 2 {
+		t.Fatalf("rows = %+v", rep.Works[:2])
 	}
 }
