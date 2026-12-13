@@ -141,15 +141,11 @@ func TestProjectPathsIgnoredSurvivesAnUncheckablePath(t *testing.T) {
 	if err := os.Symlink("real", filepath.Join(dir, "link")); err != nil {
 		t.Skip("symlinks unavailable")
 	}
-	// B-0119: a loaded machine makes every git call slow; the budget is the
-	// other test's subject, so this one must not race the wall clock.
-	origRun, origBudget := instrGitRun, instrFallbackBudget
-	defer func() { instrGitRun, instrFallbackBudget = origRun, origBudget }()
-	instrFallbackBudget = time.Hour // pinned: no load can spend it
-	instrGitRun = func(d, stdin string, args ...string) ([]byte, error) {
-		time.Sleep(15 * time.Millisecond)
-		return origRun(d, stdin, args...)
-	}
+	// B-0119: the budgets are the other test's subject; pin them so a loaded
+	// machine cannot spend them here.
+	origBudget, origGit := instrFallbackBudget, instrGitBudget
+	defer func() { instrFallbackBudget, instrGitBudget = origBudget, origGit }()
+	instrFallbackBudget, instrGitBudget = time.Hour, time.Hour
 	ign := ProjectPathsIgnored(dir)([]string{"link/x.md", ".docs/CONTEXT.md", "gone.md", "../out.md"})
 	if !ign[".docs/CONTEXT.md"] {
 		t.Errorf(".docs/CONTEXT.md lost after the failing path: %v", ign)
