@@ -74,7 +74,7 @@ func unreadSearches(cacheDir string, since, now time.Time) (unread, outside int,
 	for _, r := range readReads(cacheDir) {
 		reads[r.Session] = append(reads[r.Session], r)
 	}
-	counts, last := map[string]*QueryCount{}, map[string][]string{}
+	counts, last := map[string]*queryGroup{}, map[string][]string{}
 	for _, q := range readQueries(cacheDir) {
 		if q.Command != "search" || q.Results == 0 || q.TS.Before(since) {
 			continue
@@ -91,11 +91,11 @@ func unreadSearches(cacheDir string, since, now time.Time) (unread, outside int,
 		if c := counts[key]; c == nil || !q.TS.Before(c.Last) {
 			last[key] = q.Top
 		}
-		countQuery(counts, key, q.TS)
+		countQuery(counts, q.Query, q.TS)
 	}
 	top = []UnreadCount{}
 	for _, c := range rankQueries(counts) {
-		top = append(top, UnreadCount{c, append([]string{}, last[c.Query]...)})
+		top = append(top, UnreadCount{c, append([]string{}, last[normalizeQuery(c.Query)]...)})
 	}
 	return unread, outside, top
 }

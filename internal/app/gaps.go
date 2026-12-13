@@ -50,7 +50,7 @@ func Gaps(cacheDir string, now time.Time, days int) GapsReport {
 		}
 		g := byKey[key]
 		if g == nil {
-			g = &Gap{Query: key, First: q.TS, Last: q.TS}
+			g = &Gap{Query: queryVariant(q.Query), First: q.TS, Last: q.TS}
 			byKey[key] = g
 		}
 		g.Count++
