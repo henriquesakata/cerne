@@ -76,6 +76,10 @@ fi
 cat <<'RULES'
 - DUPLICATE GUARD (F-0147): `feature new`/`work start` refuse a title similar to a live feature or active work, listing the matches — someone already registered it; join that work instead. `--force` only when it is genuinely a distinct problem.
 RULES
+# The compact list of command names comes from cerne (F-0605), after the rules
+# of a normal project; a knowledge project's block above already carries it.
+# With no cerne, or a cerne that fails, nothing is added.
+command -v cerne >/dev/null 2>&1 && cerne hook command-names </dev/null 2>/dev/null || true
 fi
 
 command -v cerne >/dev/null 2>&1 || exit 0

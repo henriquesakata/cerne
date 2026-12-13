@@ -106,3 +106,15 @@ func TestSessionStartCarriesTheCommandNames(t *testing.T) {
 		t.Errorf("session-rules: err = %v\n got: %q\nwant: %q", err, out, want)
 	}
 }
+
+// F-0605 crit. 1: `cerne hook command-names` prints the compact block and
+// nothing else, in a project or outside one, for the Claude Code script.
+func TestHookCommandNames(t *testing.T) {
+	want := guide.Names(Root()) + "\n"
+	for name, dir := range map[string]string{"outside a project": t.TempDir(), "in a project": func() string { p, _, _ := setupProjectIn(t, "en"); return p }()} {
+		t.Setenv("CLAUDE_PROJECT_DIR", dir)
+		if out, err := execCerne(t, "hook", "command-names"); err != nil || out != want {
+			t.Errorf("%s: err = %v\n got: %q\nwant: %q", name, err, out, want)
+		}
+	}
+}
