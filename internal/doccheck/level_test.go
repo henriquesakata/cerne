@@ -1,6 +1,10 @@
 package doccheck
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
+)
 
 // TestSpecLevel (F-0390): the level line in both languages, bold or plain,
 // normalized to leve|padrão|avançado; a missing, template or unknown value
@@ -57,5 +61,41 @@ func TestBarNotApplicable(t *testing.T) {
 				t.Fatalf("BarNotApplicable = (%q, %v), want (%q, %v)", got, ok, tc.want, tc.ok)
 			}
 		})
+	}
+}
+
+func TestNormalizeLevel(t *testing.T) {
+	for in, want := range map[string]string{
+		"leve": "leve", "Light": "leve", "padrão": "padrão", "padrao": "padrão", "STANDARD": "padrão",
+		"avançado": "avançado", "advanced": "avançado", " leve ": "leve",
+	} {
+		if got, ok := NormalizeLevel(in); !ok || got != want {
+			t.Errorf("NormalizeLevel(%q) = (%q, %v), want %q", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"", "desconhecido", "leve-padrão", "leve | padrão", "médio"} {
+		if got, ok := NormalizeLevel(in); ok {
+			t.Errorf("NormalizeLevel(%q) = %q, want no level", in, got)
+		}
+	}
+}
+
+func TestLevelLine(t *testing.T) {
+	for _, tc := range []struct {
+		lang      doclang.Lang
+		level, ln string
+	}{
+		{doclang.PT, "padrão", "**Nível:** padrão"},
+		{doclang.EN, "padrão", "**Level:** standard"},
+		{doclang.EN, "avançado", "**Level:** advanced"},
+		{doclang.PT, "leve", "**Nível:** leve"},
+	} {
+		got := LevelLine(tc.lang, tc.level)
+		if got != tc.ln {
+			t.Errorf("LevelLine(%v, %q) = %q, want %q", tc.lang, tc.level, got, tc.ln)
+		}
+		if l, ok := SpecLevel([]byte(got)); !ok || l != tc.level {
+			t.Errorf("SpecLevel(%q) = (%q, %v), want %q", got, l, ok, tc.level)
+		}
 	}
 }

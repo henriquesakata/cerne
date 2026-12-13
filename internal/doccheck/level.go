@@ -41,8 +41,23 @@ func SpecLevel(body []byte) (string, bool) {
 		if strings.HasPrefix(m[2], "-") || strings.HasPrefix(strings.TrimLeft(m[2], " \t*_"), "|") {
 			return "", false
 		}
-		l, ok := levels[foldAccents.Replace(strings.ToLower(m[1]))]
-		return l, ok
+		return NormalizeLevel(m[1])
 	}
 	return "", false
+}
+
+// NormalizeLevel maps a loose level value, in either language, to its pt-BR
+// name (leve, padrão, avançado); anything else is no level (F-0611).
+func NormalizeLevel(value string) (string, bool) {
+	l, ok := levels[foldAccents.Replace(strings.ToLower(strings.TrimSpace(value)))]
+	return l, ok
+}
+
+// LevelLine is the metadata line that writes level (a pt-BR name) in the
+// project's language: "**Nível:** padrão", "**Level:** standard" (F-0611).
+func LevelLine(lang doclang.Lang, level string) string {
+	if lang == doclang.EN {
+		return "**Level:** " + map[string]string{"leve": "light", "padrão": "standard", "avançado": "advanced"}[level]
+	}
+	return "**Nível:** " + level
 }
