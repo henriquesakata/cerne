@@ -18,6 +18,184 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.18.0] - 2026-12-13
+
+### Highlights
+
+- **See how your agents use the knowledge base.** A new Agents usage screen
+  in `cerne ui` shows what the agents searched, what found nothing, what they
+  found but never opened, and which commands they got wrong, with the note or
+  command that fixes each one. `cerne gaps` lists the searches that found
+  nothing, and search now also tries the term a glossary note prefers.
+  ([#351](https://github.com/henriquesakata/cerne/pull/351),
+  [#355](https://github.com/henriquesakata/cerne/pull/355),
+  [#358](https://github.com/henriquesakata/cerne/pull/358),
+  [#359](https://github.com/henriquesakata/cerne/pull/359),
+  [#365](https://github.com/henriquesakata/cerne/pull/365))
+- **A knowledge base without the kanban.** The feature flow can be turned
+  off per project: the card screens and the commands that create cards go
+  away, and nothing is deleted.
+  ([#348](https://github.com/henriquesakata/cerne/pull/348))
+- **Epics close on their proof.** `cerne epic coverage` shows each criterion
+  of an epic against the children and tests that prove it, an epic no longer
+  waits for a delivery PR of its own, and `cerne next` warns when two
+  children of one epic change the same file.
+  ([#363](https://github.com/henriquesakata/cerne/pull/363),
+  [#366](https://github.com/henriquesakata/cerne/pull/366),
+  [#367](https://github.com/henriquesakata/cerne/pull/367))
+- **`cerne next` shows the state of each open PR**: CI, mergeability and how
+  far behind its base it is, read from GitHub, GitLab or Gitea.
+  ([#356](https://github.com/henriquesakata/cerne/pull/356))
+
+### Added
+
+- The feature flow can be turned off: `cerne settings set features.enabled
+  false --scope project`, or the Settings screen of `cerne ui`. Only a person
+  can change it. With it off, the menu drops Kanban, Brainstorming, Pendings,
+  Ideas, Mirror and Manage, the Dashboard drops the gates strip and the
+  feature cards, the session rules are the knowledge project's, and
+  `cerne feature new`, `epic new`, `task new` and `bug new` refuse and write
+  nothing. `cerne search`, `ask` and `show` still find every feature, and
+  turning it back on brings every screen back with the cards you had.
+  ([#348](https://github.com/henriquesakata/cerne/pull/348))
+- Agents usage screen (`#/usage`, under Health) and a Dashboard card with
+  its 7-day counts. It shows the latest queries live, the knowledge created
+  and corrected, the most repeated queries and those with no answer, the
+  notes delivered most and the active notes that never reached an agent, and
+  a "What to do now" list with the command to copy for each gap. The same
+  report is served at `GET /api/usage?days=N`.
+  ([#351](https://github.com/henriquesakata/cerne/pull/351))
+- "Where the agents go wrong" on the usage screen: every cerne command, from
+  the terminal or an MCP tool, is logged with its channel, actor, flag names
+  and, when it failed, the error class (unknown command, unknown flag, bad
+  arguments, human gate, missing gate document). Flag values and arguments
+  are never recorded. The Dashboard card shows the 7-day agent error rate.
+  ([#355](https://github.com/henriquesakata/cerne/pull/355))
+- "Found, but did not help" on the usage screen: searches that returned
+  results the same agent session did not open within 10 minutes, with the
+  ids they returned and, for one left unread twice or more, the
+  `cerne note gist` command to make the note easier to recognize.
+  ([#359](https://github.com/henriquesakata/cerne/pull/359),
+  [#361](https://github.com/henriquesakata/cerne/pull/361))
+- `cerne gaps [--days N] [--json]` and the MCP `gaps` tool (served by
+  `--read-only` too) list the searches and asks that found nothing, grouped
+  by text, leaving out a query that found results later.
+  ([#358](https://github.com/henriquesakata/cerne/pull/358))
+- Glossary synonyms in search. When a word in the query is one an active
+  glossary note forbids, `cerne search`, the MCP `search` tool and the Search
+  screen also search with the note's term and say so in one line
+  (`swaps` in `--json` and the API). The usage screen suggests a new synonym
+  when a search with no result is followed, in the same session, by one whose
+  result was read, with the `cerne note forbid` command to record it.
+  Accents no longer split the same query in the usage counts.
+  ([#365](https://github.com/henriquesakata/cerne/pull/365))
+- `cerne next` shows, under each card with an open delivery PR, one line with
+  its CI, whether it can merge and how many commits it is behind its base, on
+  GitHub, GitLab and Gitea. The reads run in parallel within 5 seconds; a
+  failed read prints one line on stderr and never changes the exit code.
+  `--json` carries `prs` on the card.
+  ([#356](https://github.com/henriquesakata/cerne/pull/356))
+- `cerne next` warns in a `COLLISIONS` block when children of one epic,
+  still unmerged, change the same file on their branches, and suggests the
+  order to merge them. It reads local branches only and never fetches.
+  ([#367](https://github.com/henriquesakata/cerne/pull/367))
+- `cerne next` notes under a feature in development when the critic has
+  converged: the judge's last round is a win or a tie and the last three
+  critic passes found at most one major each. It only informs.
+  ([#364](https://github.com/henriquesakata/cerne/pull/364))
+- `cerne epic coverage <id> [--json]` prints each numbered criterion of an
+  epic with the verdict `cerne lint` gives it (covered or open, and why), the
+  children it cites with their state, delivery PRs, Gauntlet rounds and test
+  marks, and the children no criterion cites. It works offline.
+  `cerne result draft` on an epic writes the Acceptance from this coverage.
+  ([#363](https://github.com/henriquesakata/cerne/pull/363),
+  [#366](https://github.com/henriquesakata/cerne/pull/366))
+- Gauntlet:
+  - `cerne gauntlet critic <id> --pass N --majors M` records a critic pass,
+    with what happened to each major (`--fixed`, `--refuted` with the
+    `file:line`, or `--limit`), and rewrites the critic line of the result.
+    ([#353](https://github.com/henriquesakata/cerne/pull/353))
+  - `cerne gauntlet judge-pack <id>` builds the blind judge's folder: it
+    draws which side holds the delivery, copies the files and writes the
+    question from the spec. The draw is kept in the backend, so
+    `gauntlet record` reads it.
+    ([#353](https://github.com/henriquesakata/cerne/pull/353))
+  - `cerne gauntlet pass` records each critic pass with its notes and the
+    commit it saw; `gauntlet artifact` then carries every pass's notes and a
+    DELTA of what changed since the pass before, and `cerne gauntlet log`
+    lists the passes and the judge's rounds.
+    ([#357](https://github.com/henriquesakata/cerne/pull/357))
+  - `cerne gauntlet artifact --ref <ref>` and `cerne feature complete --ref
+    <ref>` read the diff, test marks and risk measurements of a branch with
+    no checkout.
+    ([#347](https://github.com/henriquesakata/cerne/pull/347))
+- Lint rule `epic-mark-other-child` (advisory): a test of one child marked
+  `E-N crit. K` for an epic criterion that does not cite that child.
+  ([#354](https://github.com/henriquesakata/cerne/pull/354))
+
+### Changed
+
+- `cerne init --knowledge` now also turns the feature flow off.
+  ([#348](https://github.com/henriquesakata/cerne/pull/348))
+- An implemented epic owes no delivery PR: its next step no longer asks for
+  one, and under `accept = "merge"` or `"risk"` it waits in WAITING FOR HUMAN
+  ACCEPT. An epic's learnings go through the same triage as a feature's.
+  ([#363](https://github.com/henriquesakata/cerne/pull/363))
+- The `Agent:` line of the result template and of `cerne result draft` asks
+  only for the model id; the effort comes from `cerne cost --stamp`.
+  ([#350](https://github.com/henriquesakata/cerne/pull/350))
+- A `cerne feature complete` refused because the checkout's commits do not
+  cite the card now says so first.
+  ([#347](https://github.com/henriquesakata/cerne/pull/347))
+
+### Fixed
+
+- `cerne cost` counts a subagent that runs `git commit` as the builder, so
+  its tokens no longer land under "other".
+  ([#350](https://github.com/henriquesakata/cerne/pull/350))
+- `cerne feature accept --merged` accepts a card when one delivery PR was
+  merged outside the default branch and another was merged into it.
+  ([#360](https://github.com/henriquesakata/cerne/pull/360))
+- The `context` tool of `cerne mcp --read-only` no longer records note
+  deliveries.
+  ([#362](https://github.com/henriquesakata/cerne/pull/362))
+- `cerne gauntlet record` no longer takes a list marker such as `1.` as the
+  judge's quote when the judge numbers its lines.
+  ([#368](https://github.com/henriquesakata/cerne/pull/368))
+- A test mark that repeats the label, `crit. 1, crit. 8`, now covers both
+  criteria, like `crit. 1, 8`.
+  ([#369](https://github.com/henriquesakata/cerne/pull/369))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.18.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.18.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start when nobody edited it; if you did, run `cerne skill install`.
+- **A knowledge project made before this version keeps the kanban.** To hide
+  it, run `cerne settings set features.enabled false --scope project`.
+- **New local logs.** Searches, asks, entity reads and command calls are
+  appended to `querylog.ndjson`, `readlog.ndjson` and `calllog.ndjson` in
+  this machine's cerne cache, readable only by you and never sent to the
+  backend. Delete them to start the usage screen over.
+- **Copilot: the `gaps` tool is not added on its own.** `cerne hook install`
+  leaves the `cerne` entry an older version wrote in `.mcp.json` as it is.
+  Add `"gaps"` to its `tools` list by hand.
+
+### Known limitations
+
+- The usage screen and `cerne gaps` see only this machine's logs; the remote
+  `cerne serve` records nothing.
+- The collision map in `cerne next` reads local branches only; fetch first
+  to see a teammate's.
+
+**Full changelog:** [v0.17.6...v0.18.0](https://github.com/henriquesakata/cerne/compare/v0.17.6...v0.18.0)
+
 ## [0.17.6] - 2026-12-07
 
 ### Added
@@ -2066,7 +2244,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.17.6...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/henriquesakata/cerne/compare/v0.17.6...v0.18.0
 [0.17.6]: https://github.com/henriquesakata/cerne/compare/v0.17.5...v0.17.6
 [0.17.5]: https://github.com/henriquesakata/cerne/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/henriquesakata/cerne/compare/v0.17.3...v0.17.4
