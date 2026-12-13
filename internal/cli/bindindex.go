@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 )
@@ -28,7 +30,7 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
 	} else {
 		fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path or a shared component; a body: cerne show <id>):\n", id)
-		recordContextDeliveries(repoDir, id, items[:min(len(items), indexShown)])
+		recordContextDeliveries(nil, repoDir, id, items[:min(len(items), indexShown)])
 		for _, it := range items[:min(len(items), indexShown)] {
 			line := fmt.Sprintf("  [%s] %s  %s", it.Ring, it.ID, it.Title)
 			if it.Gist != "" {
@@ -49,7 +51,14 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 
 // recordContextDeliveries logs the notes among items as delivered by the task
 // package or the binding index (F-0572). The cache is the parent of the clone.
-func recordContextDeliveries(repoDir, task string, items []app.ContextItem) {
+// A nil cmd is a binding point, which only write commands reach; a cmd under a
+// read-only MCP server records nothing (B-0115, as recordRead).
+func recordContextDeliveries(cmd *cobra.Command, repoDir, task string, items []app.ContextItem) {
+	if cmd != nil {
+		if _, _, ok := caller(cmd); !ok {
+			return
+		}
+	}
 	var ids []string
 	for _, it := range items {
 		if it.Kind == "note" {

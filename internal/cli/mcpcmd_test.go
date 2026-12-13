@@ -971,3 +971,36 @@ func TestCodexChatColdIndexRebuildsOnlyTheDerivedCache(t *testing.T) {
 		t.Error("a cold search changed the project, the clone or the origin")
 	}
 }
+
+// B-0115: the context tool of a --read-only server delivers the package and
+// leaves the cache (the note-delivery log included), the clone, the origin and
+// the project as they were; a write-enabled server still records the delivery.
+func TestMCPContextReadOnlyRecordsNoDelivery(t *testing.T) {
+	projDir := contextProject(t)
+	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
+	cache := os.Getenv("CERNE_CACHE_DIR")
+	proj, cch, clone := treeDigest(t, projDir), treeDigest(t, cache), treeDigest(t, repoDir)
+
+	cs, _, stop := startMCP(t, projDir, "--read-only")
+	if got := callTool(t, cs, "context", map[string]any{"id": "F-0001"}); !strings.Contains(got, "N-0001") {
+		t.Fatalf("context = %q, want the linked note", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if n := deliveries(t, repoDir, "N-0001"); n != 0 {
+		t.Errorf("read-only deliveries = %d, want 0", n)
+	}
+	if treeDigest(t, projDir) != proj || treeDigest(t, cache) != cch || treeDigest(t, repoDir) != clone {
+		t.Error("a read-only context call changed the project, the cache or the clone")
+	}
+
+	cs, _, stop = startMCP(t, projDir)
+	callTool(t, cs, "context", map[string]any{"id": "F-0001"})
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if n := deliveries(t, repoDir, "N-0001"); n != 1 {
+		t.Errorf("write-enabled deliveries = %d, want 1", n)
+	}
+}
