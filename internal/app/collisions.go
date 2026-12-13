@@ -29,8 +29,8 @@ type SharedFile struct {
 // EpicCollisions lists, by epic id, the epics whose live children — direct
 // children in development or implemented — change the same files on their
 // branches (gauntlet.FeatureBranchFiles). The order puts implemented first,
-// then the earliest last start, then the id; only the children that share a
-// file are in it. An epic with fewer than two live children asks git nothing;
+// then the earliest first start (a child never started last), then the id;
+// only the children that share a file are in it. An epic with fewer than two live children asks git nothing;
 // any git failure is no collision.
 func EpicCollisions(projDir, pinBranch string, features []store.Feature, events []domain.Event) []Collision {
 	live := map[string][]store.Feature{}
@@ -56,7 +56,7 @@ func EpicCollisions(projDir, pinBranch string, features []store.Feature, events 
 	}
 	start := map[string]time.Time{}
 	for _, e := range events {
-		if e.Type == eventTypes[domain.ActionStart] && e.At.After(start[e.EntityID]) {
+		if t, seen := start[e.EntityID]; e.Type == eventTypes[domain.ActionStart] && (!seen || e.At.Before(t)) {
 			start[e.EntityID] = e.At
 		}
 	}
@@ -65,7 +65,7 @@ func EpicCollisions(projDir, pinBranch string, features []store.Feature, events 
 		slices.SortFunc(kids, func(a, b store.Feature) int {
 			return cmp.Or(
 				cmp.Compare(mergeRank(a.State), mergeRank(b.State)),
-				start[a.ID].Compare(start[b.ID]),
+				compareStart(start[a.ID], start[b.ID]),
 				cmp.Compare(a.ID, b.ID))
 		})
 		byPath := map[string][]string{}
@@ -100,6 +100,18 @@ func EpicCollisions(projDir, pinBranch string, features []store.Feature, events 
 	}
 	slices.SortFunc(out, func(a, b Collision) int { return cmp.Compare(a.Epic, b.Epic) })
 	return out
+}
+
+// compareStart orders two first starts, the earliest first; a child never
+// started (zero) comes after any started one.
+func compareStart(a, b time.Time) int {
+	if a.IsZero() != b.IsZero() {
+		if a.IsZero() {
+			return 1
+		}
+		return -1
+	}
+	return a.Compare(b)
 }
 
 // mergeRank: an implemented child merges before one still in development.

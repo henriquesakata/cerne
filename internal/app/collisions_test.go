@@ -178,3 +178,38 @@ func TestEpicCollisionsSkipsUnreadableRef(t *testing.T) {
 		t.Errorf("collisions = %+v, want F-0071 and F-0072 colliding, F-0073 with no branch", got)
 	}
 }
+
+// F-0600 crit. 4: "the earliest start" is a child's first feature.started, so
+// a restart does not make it newer; a child with no start sorts last within
+// its state.
+func TestEpicCollisionsOrderFirstStartAndNoStart(t *testing.T) {
+	dir := collisionRepo(t, map[string][]string{
+		"F-0081": {"x.ts"},
+		"F-0082": {"x.ts"},
+		"F-0083": {"x.ts"},
+		"F-0084": {"x.ts"},
+		"F-0085": {"x.ts"},
+	})
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	features := []store.Feature{
+		{ID: "E-0008", State: domain.StateInDevelopment},
+		child("F-0081", "E-0008", domain.StateInDevelopment), // no start
+		child("F-0082", "E-0008", domain.StateInDevelopment), // started second
+		child("F-0083", "E-0008", domain.StateInDevelopment), // started first, restarted last
+		child("F-0084", "E-0008", domain.StateImplemented),   // no start
+		child("F-0085", "E-0008", domain.StateImplemented),
+	}
+	events := []domain.Event{
+		started("F-0083", t0),
+		started("F-0082", t0.Add(time.Hour)),
+		started("F-0085", t0.Add(2*time.Hour)),
+		started("F-0083", t0.Add(3*time.Hour)),
+	}
+	got := EpicCollisions(dir, "", features, events)
+	if len(got) != 1 {
+		t.Fatalf("collisions = %+v, want one", got)
+	}
+	if want := []string{"F-0085", "F-0084", "F-0083", "F-0082", "F-0081"}; !reflect.DeepEqual(got[0].Order, want) {
+		t.Errorf("order = %v, want %v", got[0].Order, want)
+	}
+}
