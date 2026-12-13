@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/project"
 )
 
@@ -175,14 +176,41 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	}
 }
 
-// commandNotesBlock lists up to 3 not-yet-shown active notes whose bash:
-// trigger matches command, under a header naming the matched words (suffix
-// marks a command that already ran), or "" (setting off, no index, no match,
-// no usable session, any failure).
+// commandNotesBlock is the project notes of command, then the cerne hints of
+// a long way that has a shortcut (F-0605), each once per session; "" when
+// there is nothing to say.
 func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string) string {
 	if !project.NotesOnBash(projDir) {
 		return ""
 	}
+	return strings.Join(slices.DeleteFunc([]string{
+		projectNotesBlock(cacheDir, repoDir, sess, command, suffix),
+		hintsBlock(cacheDir, sess, command, suffix),
+	}, func(b string) bool { return b == "" }), "\n\n")
+}
+
+// hintsBlock lists the guide hints command matches that the session has not
+// seen, one line each, and marks them seen as hint:<ID> in the notes' set.
+func hintsBlock(cacheDir, sess, command, suffix string) string {
+	seen := app.SeenNotes(cacheDir, sess)
+	var lines, ids []string
+	for _, h := range guide.HintsFor(command) {
+		if id := "hint:" + h.ID; !seen[id] {
+			ids = append(ids, id)
+			lines = append(lines, fmt.Sprintf("cerne hint%s: %s More: `cerne guide \"%s\"`", suffix, h.Text, h.Question))
+		}
+	}
+	if len(ids) == 0 || app.MarkNotesSeen(cacheDir, sess, ids) != nil {
+		return ""
+	}
+	return strings.Join(lines, "\n")
+}
+
+// projectNotesBlock lists up to 3 not-yet-shown active notes whose bash:
+// trigger matches command, under a header naming the matched words (suffix
+// marks a command that already ran), or "" (no index, no match, no usable
+// session, any failure).
+func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string) string {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return ""
 	}

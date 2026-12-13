@@ -220,3 +220,25 @@ func lineWithPrefix(text, prefix string) string {
 	}
 	return ""
 }
+
+// F-0605 crit. 1: the session rules carry no DISCOVER item — the command names
+// line replaced it — in the static rules, the three SessionRules modes and the
+// installed script.
+func TestNoDiscoverItemInAnyRuleText(t *testing.T) {
+	script, err := os.ReadFile("assets/cerne-register-reminder.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := map[string]string{
+		"RegisterRules": RegisterRules,
+		"full":          SessionRules(true, "", false),
+		"light":         SessionRules(false, "", false),
+		"knowledge":     SessionRules(true, "", true),
+		"script":        string(script),
+	}
+	for name, text := range texts {
+		if strings.Contains(text, "DISCOVER") {
+			t.Errorf("%s still has a DISCOVER item", name)
+		}
+	}
+}

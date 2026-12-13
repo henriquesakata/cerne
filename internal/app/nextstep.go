@@ -78,6 +78,13 @@ func DeliveryOwed(f store.Feature, epic bool) string {
 	return "cerne feature deliver " + f.ID + " --mr <url>"
 }
 
+// WaitDoneCommand is the wait that records the acceptance on the merge: the
+// next step of a delivered card under the merge gate, and the line the
+// complete prints, share it so they never diverge (F-0607).
+func WaitDoneCommand(id string) string {
+	return "cerne feature wait " + id + " --for done"
+}
+
 // docRef names the file the agent edits: the materialized copy under .docs/
 // as it is on disk (a title renamed since the pull keeps the old folder), else
 // where the next pull puts it — never the backend path (B-0074).
@@ -244,8 +251,8 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			s.Step = "link the delivery PR: under the " + gates.AcceptGate() + " gate its merge is the acceptance; for a delivery with no PR, a human runs 'cerne feature accept " + id + "'"
 			s.Command = "cerne feature deliver " + id + " --mr <url>"
 		case gates.AcceptsOnMerge() && !epic:
-			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance; after it, record it"
-			s.Command = "cerne feature accept " + id + " --merged"
+			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' running in the background, it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
+			s.Command = WaitDoneCommand(id)
 		case epic:
 			return humanAct(gates.AcceptGate(), "accept", "cost is in and an epic has no PR of its own")
 		default:

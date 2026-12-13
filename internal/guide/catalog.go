@@ -1,6 +1,7 @@
 package guide
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -30,4 +31,18 @@ func Catalog(root *cobra.Command) string {
 	}
 	b.WriteString("ask: cerne guide \"<feature>\" for how to use it\n")
 	return b.String()
+}
+
+// Names is the two-line list that rides in the session context (F-0605): the
+// visible first-level commands in alphabetical order, no subcommand, hidden
+// command, help or completion, then how to learn any of them.
+func Names(root *cobra.Command) string {
+	var names []string
+	for _, c := range root.Commands() {
+		if !c.Hidden && c.Name() != "help" && c.Name() != "completion" {
+			names = append(names, c.Name())
+		}
+	}
+	sort.Strings(names)
+	return "cerne commands (names only): " + strings.Join(names, ", ") + ".\nRun `cerne guide \"<your question>\"` to learn how to use any of them."
 }

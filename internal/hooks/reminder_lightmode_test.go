@@ -120,3 +120,28 @@ func TestReminder_Cursor(t *testing.T) {
 		t.Fatalf("native sessionStart wired: want silence, got %q", got)
 	}
 }
+
+// F-0605 crit. 1: in a normal project the SessionStart script prints, after
+// the static rules, what `cerne hook command-names` prints; with no output or
+// a failure it prints nothing more, and a knowledge project (whose
+// session-rules block already carries the names) does not get them twice.
+func TestReminder_CommandNames(t *testing.T) {
+	stub := func(names string, code int, rules string) string {
+		dir := t.TempDir()
+		script := "#!/bin/sh\ncase \"$2\" in\ncommand-names) [ -n '" + names + "' ] && printf '%s\\n' '" + names + "'; exit " + string(rune('0'+code)) + " ;;\nsession-rules) printf '%s' '" + rules + "' ;;\ngauntlet-rule) exit 1 ;;\nesac\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(dir, "cerne"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	base := runReminder(t, stub("", 0, ""))
+	if got := runReminder(t, stub("cerne commands (names only): gauntlet.\nRun guide.", 0, "")); got != base+"cerne commands (names only): gauntlet.\nRun guide.\n" {
+		t.Errorf("normal project: names not right after the rules:\n%q", got)
+	}
+	if got := runReminder(t, stub("", 1, "")); got != base {
+		t.Errorf("a failing command-names changed the text:\n%q", got)
+	}
+	if got := runReminder(t, stub("cerne commands (names only): x.\nRun guide.", 0, "KNOWLEDGE BLOCK\n")); got != "KNOWLEDGE BLOCK\n" {
+		t.Errorf("knowledge project got %q, want only its block", got)
+	}
+}

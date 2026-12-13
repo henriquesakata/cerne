@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -94,6 +95,23 @@ func sessionDocsLang(cfg project.Config, projDir string) doclang.Lang {
 	return store.DocsLanguage(repoDir)
 }
 
+// newHookCommandNamesCmd prints the two-line "cerne commands (names only)" block for Claude Code's
+// SessionStart script in a project that is not a knowledge project (F-0605);
+// the script cannot build it, the cobra tree is in the binary. No stdin, no
+// project needed.
+func newHookCommandNamesCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "command-names",
+		Short:  "SessionStart plumbing: the two-line list of command names (F-0605)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			fmt.Fprintln(cmd.OutOrStdout(), guide.Names(cmd.Root()))
+			return nil
+		},
+	}
+}
+
 // newHookLangRulesCmd prints, for Claude Code's SessionStart script, the
 // planning item and the DOCS LANGUAGE line in the project's language
 // (F-0475); outside a project, or with the language unresolved, only the
@@ -138,7 +156,7 @@ func newHookSessionRulesCmd() *cobra.Command {
 			if err != nil || !project.KnowledgeMode(projDir) {
 				return nil
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true))
+			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true)+"\n\n"+guide.Names(cmd.Root()))
 			return nil
 		},
 	}
@@ -341,7 +359,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		work = activeWorkLines(cfg.ProjectID)
 	}
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + "\n\n" + guide.Names(cmd.Root()) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
 	if stale != "" {
 		text += "\n\n" + stale
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -20,7 +21,7 @@ func TestHookSessionRules(t *testing.T) {
 	}
 	markKnowledge(t, projDir)
 	out, err = execCerne(t, "hook", "session-rules")
-	want := hooks.SessionRules(true, doclang.EN, true) + "\n"
+	want := hooks.SessionRules(true, doclang.EN, true) + "\n\n" + guide.Names(Root()) + "\n"
 	if err != nil || out != want {
 		t.Fatalf("knowledge project: err = %v\n got: %q\nwant: %q", err, out, want)
 	}
@@ -61,12 +62,59 @@ func TestSessionRulesWhenFeatureFlowOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := execCerne(t, "hook", "session-rules")
-	want := hooks.SessionRules(true, doclang.EN, true) + "\n"
+	want := hooks.SessionRules(true, doclang.EN, true) + "\n\n" + guide.Names(Root()) + "\n"
 	if err != nil || out != want {
 		t.Fatalf("session-rules: err = %v\n got: %q\nwant: %q", err, out, want)
 	}
 	ctxOut, err := execCerneStdin(t, hookJSON(t, "s", projDir, "", nil, nil), "hook", "session-context", "--format", "cursor")
 	if err != nil || !strings.Contains(ctxOut, "KNOWLEDGE") || strings.Contains(ctxOut, "HUMAN GATES") {
 		t.Fatalf("session-context: err = %v, want the knowledge rules\n%s", err, ctxOut)
+	}
+}
+
+// F-0605 crit. 1: the two-line "cerne commands (names only)" block comes right after the rules, in
+// the full, light and knowledge modes of session-context and in the knowledge
+// session-rules the Claude Code script prints.
+func TestSessionStartCarriesTheCommandNames(t *testing.T) {
+	projDir, _, _ := setupProjectIn(t, "en")
+	t.Setenv("CLAUDE_PROJECT_DIR", projDir)
+	names := guide.Names(Root())
+	payload := hookJSON(t, "s", projDir, "", nil, nil)
+	context := func() string {
+		t.Helper()
+		out, err := execCerneStdin(t, payload, "hook", "session-context")
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	}
+	check := func(mode string, gauntlet, knowledge bool) {
+		t.Helper()
+		want := hooks.SessionRules(gauntlet, doclang.EN, knowledge) + "\n\n" + names + "\n\nACTIVE WORK RIGHT NOW"
+		if got := context(); !strings.Contains(got, want) {
+			t.Errorf("%s: names not right after the rules:\n%s", mode, got)
+		}
+	}
+	check("full", true, false)
+	setGauntlet(t, projDir, "off")
+	check("light", false, false)
+	setGauntlet(t, projDir, "")
+	markKnowledge(t, projDir)
+	check("knowledge", true, true)
+	out, err := execCerne(t, "hook", "session-rules")
+	if want := hooks.SessionRules(true, doclang.EN, true) + "\n\n" + names + "\n"; err != nil || out != want {
+		t.Errorf("session-rules: err = %v\n got: %q\nwant: %q", err, out, want)
+	}
+}
+
+// F-0605 crit. 1: `cerne hook command-names` prints the names block and
+// nothing else, in a project or outside one, for the Claude Code script.
+func TestHookCommandNames(t *testing.T) {
+	want := guide.Names(Root()) + "\n"
+	for name, dir := range map[string]string{"outside a project": t.TempDir(), "in a project": func() string { p, _, _ := setupProjectIn(t, "en"); return p }()} {
+		t.Setenv("CLAUDE_PROJECT_DIR", dir)
+		if out, err := execCerne(t, "hook", "command-names"); err != nil || out != want {
+			t.Errorf("%s: err = %v\n got: %q\nwant: %q", name, err, out, want)
+		}
 	}
 }

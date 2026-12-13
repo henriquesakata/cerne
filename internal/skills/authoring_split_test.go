@@ -369,3 +369,20 @@ func TestSentencesDoNotSplitOnAbbreviationsOrFragments(t *testing.T) {
 		t.Errorf("sentences = %q, want 3", got)
 	}
 }
+
+// skillDescriptionBase is the length of the cerne-authoring description before
+// F-0605 added the cerne guide sentence.
+const skillDescriptionBase = 554
+
+// F-0605 crit. 2: the description, the only part of the skill always in the
+// context, names the consult for what the agent does not know how to do, and
+// grows by at most 160 characters.
+func TestSkillDescriptionNamesCerneGuide(t *testing.T) {
+	_, desc, _ := frontmatter(t, All()[0].Content)
+	if !strings.Contains(desc, `cerne guide \"<question>\"`) {
+		t.Errorf("description does not cite cerne guide \"<question>\":\n%s", desc)
+	}
+	if grew := len(desc) - skillDescriptionBase; grew > 160 {
+		t.Errorf("description grew %d characters, the cap is 160", grew)
+	}
+}
