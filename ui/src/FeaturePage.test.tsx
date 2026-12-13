@@ -462,15 +462,26 @@ describe('FeaturePage approve readiness (F-0308)', () => {
   })
 
   // F-0611 crit. 1: o impedimento leve do nível tem rótulo pt-BR e não bloqueia Aprovar.
-  it('impedimento level-missing: rótulo pt-BR com a forma a escrever, Aprovar habilitado', async () => {
+  it('impedimento level-missing: rótulo pt-BR com a forma do servidor, Aprovar habilitado', async () => {
     payload = {
       ...detail('candidate'),
-      approve_readiness: [{ code: 'level-missing', message: 'the spec has no valid level line', hard: false }],
+      approve_readiness: [{ code: 'level-missing', message: 'the spec has no valid level line — add `**Nível:** leve | padrão | avançado` (pick one value)', hard: false }],
       bar: 'Barra: cerne push --dry-run — ensaio com gate',
     }
     render(<FeaturePage id="F-0221" />)
-    expect(await screen.findByText(/Spec sem linha "Nível:" — escreva \*\*Nível:\*\* leve \| padrão \| avançado/)).toBeInTheDocument()
+    expect(await screen.findByText(/Spec sem linha de nível — escreva \*\*Nível:\*\* leve \| padrão \| avançado/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Aprovar' })).toBeEnabled()
+  })
+
+  // F-0611 crit. 1: a forma vem da mensagem do servidor (idioma do projeto), não do idioma de quem olha.
+  it('impedimento level-missing de projeto en visto em pt-BR mostra a forma em inglês', async () => {
+    payload = {
+      ...detail('candidate'),
+      approve_readiness: [{ code: 'level-missing', message: 'the spec has no valid level line — add `**Level:** light | standard | advanced` (pick one value)', hard: false }],
+    }
+    render(<FeaturePage id="F-0221" />)
+    expect(await screen.findByText(/Spec sem linha de nível — escreva \*\*Level:\*\* light \| standard \| advanced/)).toBeInTheDocument()
+    expect(screen.queryByText(/\*\*Nível:\*\*/)).not.toBeInTheDocument()
   })
 
   it('impedimento de barra: mostra as três formas literais aceitas', async () => {

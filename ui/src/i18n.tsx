@@ -1167,7 +1167,7 @@ const ptBR = {
         'judge-question-missing': 'Spec com barra mas sem linha "Pergunta ao juiz:"',
         'judge-question-misplaced': `Pergunta ao juiz fora da seção Verificação (linha ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — mova-a para baixo da barra`,
         'open-clarification': `Esclarecimento aberto: ${message}`,
-        'level-missing': 'Spec sem linha "Nível:" — escreva **Nível:** leve | padrão | avançado',
+        'level-missing': (() => { const form = /`([^`]+)`/.exec(message)?.[1]; return form ? `Spec sem linha de nível — escreva ${form}` : message })(),
       })[code] ?? message,
     epic: 'Épico',
     childrenProgress: (done: number, total: number) =>
@@ -3243,7 +3243,7 @@ const en: Messages = {
         'judge-question-missing': 'Spec has a bar but no "Pergunta ao juiz:" line',
         'judge-question-misplaced': `Judge question outside the Verificação section (line ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — move it under the bar`,
         'open-clarification': `Open clarification: ${message}`,
-        'level-missing': 'Spec with no "Level:" line — write **Level:** light | standard | advanced',
+        'level-missing': (() => { const form = /`([^`]+)`/.exec(message)?.[1]; return form ? `Spec with no level line — write ${form}` : message })(),
       })[code] ?? message,
     epic: 'Epic',
     childrenProgress: (done: number, total: number) =>
