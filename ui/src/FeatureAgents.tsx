@@ -54,10 +54,7 @@ export default function FeatureAgents({ id }: { id: string }) {
 
   // The collapsed line says when the latest session acted and which one it
   // was, so the viewer can tell whether opening is worth it (F-0494 crit. 2).
-  const latest = sessions.reduce<AgentSession | null>(
-    (a, s) => (s.info.last && (!a || Date.parse(s.info.last) > Date.parse(a.info.last ?? '')) ? s : a),
-    null,
-  )
+  const latest = latestSession(sessions)
   const note = latest?.info.last
     ? t.agents.latest(t.notif.age((Date.now() - Date.parse(latest.info.last)) / 60000), sessionTitle(latest, t.agents.untitled))
     : undefined
@@ -114,10 +111,21 @@ function Panel({ count, note, children }: { count?: number; note?: string; child
   )
 }
 
+// latestSession is the session that acted last on the card; with no activity
+// time anywhere, the first listed. The card page sends a change request to it
+// alone (F-0613), so one request is never applied twice.
+export function latestSession(sessions: AgentSession[]): AgentSession | null {
+  const timed = sessions.reduce<AgentSession | null>(
+    (a, s) => (s.info.last && (!a || Date.parse(s.info.last) > Date.parse(a.info.last ?? '')) ? s : a),
+    null,
+  )
+  return timed ?? sessions[0] ?? null
+}
+
 // sessionTitle is the title the Claude Code app shows; a session with none
 // (`claude -p`, another harness) is named by its id's first 8 characters, so
 // two of them never read the same.
-function sessionTitle(s: AgentSession, untitled: (short: string) => string): string {
+export function sessionTitle(s: AgentSession, untitled: (short: string) => string): string {
   return s.info.title || untitled(s.session.slice(0, 8))
 }
 

@@ -6,7 +6,8 @@ import { appendAssistantToFeatureChat } from './useBacklogChats'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import { DeliveryPendings } from './Pendings'
-import FeatureAgents from './FeatureAgents'
+import FeatureAgents, { latestSession, sessionTitle } from './FeatureAgents'
+import QuoteComment from './QuoteComment'
 import Tag from './Tag'
 import GateBadges from './GateBadges'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
@@ -15,10 +16,12 @@ import {
   correctClarification,
   fetchArtifactText,
   fetchFeature,
+  fetchFeatureAgents,
   fetchLLMMode,
   fetchState,
   artifactUrl,
   generateDiagram,
+  postChannel,
   postTransition,
   transitionBody,
   renameFeature,
@@ -617,10 +620,15 @@ function DocEditor({
   const [error, setError] = useState<string | null>(null)
   // F-0556: what the last answer did to the approval, shown by its chip.
   const [outcome, setOutcome] = useState<{ offset: number; approval: ApprovalOutcome } | null>(null)
+  // F-0613: who receives a change request asked on an excerpt. ponytail: the
+  // Agents panel fetches the same list; lift it to the page if two calls weigh.
+  const agents = useLiveLoad(() => fetchFeatureAgents(featureId), [featureId])
+  const [requested, setRequested] = useState<string | null>(null)
 
   useEffect(() => {
     setError(null)
     setOutcome(null)
+    setRequested(null)
   }, [doc])
 
   if (draft) {
@@ -707,6 +715,42 @@ function DocEditor({
       )
     }
 
+  // A change request on an excerpt (F-0613) goes to the card's latest agent
+  // session; with none to reach, it is copied for the person to paste. The
+  // framing is English: an agent reads it.
+  const target =
+    agents.data && !('unavailable' in agents.data) ? latestSession(agents.data.sessions) : null
+  const targetName = target ? sessionTitle(target, t.agents.untitled) : ''
+  const request = (quote: string) => {
+    const message = `Change request on ${featureId} (${doc}):\n${quote.trimEnd()}`
+    if (target) {
+      return postChannel(message, featureId, [target.session]).then(() =>
+        setRequested(t.feature.requestSent(targetName)),
+      )
+    }
+    return Promise.resolve()
+      .then(() => navigator.clipboard.writeText(message))
+      .then(() => setRequested(t.feature.requestCopied))
+  }
+  const article = (
+    <article className="doc">
+      <Markdown
+        onAnswer={saving ? undefined : send(answerClarification)}
+        onCorrect={saving ? undefined : send(correctClarification)}
+        chipNote={
+          outcome
+            ? {
+                offset: outcome.offset,
+                text: outcome.approval === 'kept' ? t.clarify.approvalKept : t.clarify.approvalStale,
+              }
+            : undefined
+        }
+      >
+        {shown.body}
+      </Markdown>
+    </article>
+  )
+
   return (
     <div className="doc-view">
       {!isFrozen(state) && (
@@ -720,28 +764,28 @@ function DocEditor({
         </p>
       )}
       {error && <p className="form-error">{error}</p>}
-      {hasRealContent ? (
-        <article className="doc">
-          <Markdown
-            onAnswer={saving ? undefined : send(answerClarification)}
-            onCorrect={saving ? undefined : send(correctClarification)}
-            chipNote={
-              outcome
-                ? {
-                    offset: outcome.offset,
-                    text: outcome.approval === 'kept' ? t.clarify.approvalKept : t.clarify.approvalStale,
-                  }
-                : undefined
-            }
-          >
-            {shown.body}
-          </Markdown>
-        </article>
-      ) : (
+      {requested && (
+        <p className="status" role="status">
+          {requested}
+        </p>
+      )}
+      {!hasRealContent ? (
         // Stub: só scaffold (títulos + comentários-guia do template) ou vazio.
         // Não renderiza a orientação do template como se fosse conteúdo; o
         // scaffold continua no textarea ao clicar em Editar (guia de autoria).
         <p className="muted">{t.feature.emptyDoc}</p>
+      ) : isFrozen(state) ? (
+        // A concluded card's documents are history: a change goes by errata.
+        article
+      ) : (
+        <QuoteComment
+          onQuote={request}
+          note={target ? t.feature.requestTo(targetName) : t.feature.requestNoAgent}
+          confirmLabel={target ? t.feature.requestSend : t.feature.requestCopy}
+          fromFields={false}
+        >
+          {article}
+        </QuoteComment>
       )}
     </div>
   )

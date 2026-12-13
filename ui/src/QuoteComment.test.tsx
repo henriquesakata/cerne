@@ -153,7 +153,7 @@ describe('QuoteComment (F-0250)', () => {
   it('critério 3: dois comentários acumulam no compositor, na ordem em que foram criados', () => {
     const quotes: string[] = []
     render(
-      <QuoteComment onQuote={(q) => quotes.push(q)}>
+      <QuoteComment onQuote={(q) => void quotes.push(q)}>
         <p>primeiro trecho e segundo trecho</p>
       </QuoteComment>,
     )
