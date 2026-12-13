@@ -350,6 +350,10 @@ func Search(dbPath, query string, limit int) ([]Result, error) {
 // filter, and the uppercase boolean operators.
 var ftsSyntax = regexp.MustCompile(`["*():^+]|\b(AND|OR|NOT|NEAR)\b`)
 
+// UsesFTSSyntax is whether query is written in FTS5 syntax, which the search
+// runs as written: the glossary swap leaves it alone (F-0603).
+func UsesFTSSyntax(query string) bool { return ftsSyntax.MatchString(query) }
+
 // SearchBroad is Search, but when no document has all the terms it retries
 // with the query's keywords OR-joined (bm25 order) and reports broadened=true.
 // It does not retry when the query already uses FTS5 syntax or has fewer than

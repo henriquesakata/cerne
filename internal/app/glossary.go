@@ -58,8 +58,12 @@ func findWords(words, phrase []queryWord) int {
 // ExpandWithGlossary is query with each word an active glossary note forbids
 // replaced by that note's term, and the swaps; "" and nil when none. One
 // direction only: a query that has the term already is left alone for that
-// note, and the term never swaps for a forbidden word.
+// note, and the term never swaps for a forbidden word. A query in FTS5 syntax
+// is searched as written.
 func ExpandWithGlossary(repoDir, query string) (string, []Swap) {
+	if index.UsesFTSSyntax(query) {
+		return "", nil
+	}
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return "", nil

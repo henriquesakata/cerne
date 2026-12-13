@@ -108,3 +108,14 @@ func TestSearchWithGlossary(t *testing.T) {
 		seen[k] = true
 	}
 }
+
+// F-0603 crit. 2: a query in explicit FTS5 syntax is searched as written, with
+// no swap: the swap would rewrite a column filter, a prefix or an operator.
+func TestExpandWithGlossarySkipsFTSSyntax(t *testing.T) {
+	repo := glossaryRepo(t)
+	for _, q := range []string{"title:timezone", "timezone*", "NOT timezone", `"timezone"`, "relatório AND timezone"} {
+		if got, swaps := ExpandWithGlossary(repo, q); got != "" || swaps != nil {
+			t.Errorf("%q: got %q %+v, want no swap", q, got, swaps)
+		}
+	}
+}
