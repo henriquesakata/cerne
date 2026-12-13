@@ -3,6 +3,9 @@ package app
 import (
 	"testing"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // F-0603 crit. 4: a search with no result followed, in the same session and
@@ -63,5 +66,40 @@ func TestUsageSynonymPairs(t *testing.T) {
 	}
 	if p[1].Missed != "tz" || p[1].Found != "fuso horário" || p[1].Count != 1 {
 		t.Errorf("second pair = %+v, want tz → fuso horário once", p[1])
+	}
+	// F-0603 crit. 5, 6: the report carries each pair's command (none here
+	// for the short word).
+	if p[0].Command != `cerne note new "fuso horário" --component glossary --gist "<…>" --forbid "timezone"` || p[1].Command != "" {
+		t.Errorf("commands = %q, %q", p[0].Command, p[1].Command)
+	}
+}
+
+// F-0603 crit. 5, 6: the pair's command adds the word to the forbid list of
+// the glossary note the session read, or of the active glossary note whose
+// term is the word found; with neither, it creates that glossary note; a
+// missed word under 4 letters gets no command.
+func TestSynonymPairCommand(t *testing.T) {
+	notes := []store.Note{
+		{ID: "N-0001", Title: "Fuso horário", State: domain.NoteActive, Components: []string{"glossary"}, Forbid: []string{"time zone", "tmz$"}},
+		{ID: "N-0002", Title: "Relatórios", State: domain.NoteActive},
+		{ID: "N-0003", Title: "Câmbio", State: domain.NoteSuperseded, Components: []string{"glossary"}},
+	}
+	cases := []struct {
+		name string
+		p    SynonymPair
+		want string
+	}{
+		{"read a glossary note", SynonymPair{Missed: "timezone", Found: "relatórios", Read: "N-0001"},
+			`cerne note forbid N-0001 "time zone" "tmz\$" timezone`},
+		{"found the term of one", SynonymPair{Missed: "timezone", Found: "fuso horario", Read: "N-0002"},
+			`cerne note forbid N-0001 "time zone" "tmz\$" timezone`},
+		{"no glossary note", SynonymPair{Missed: "exchange rate", Found: "câmbio", Read: "N-0002"},
+			`cerne note new "câmbio" --component glossary --gist "<…>" --forbid "exchange rate"`},
+		{"short word", SynonymPair{Missed: "tz", Found: "fuso horário", Read: "N-0001"}, ""},
+	}
+	for _, c := range cases {
+		if got := pairCommand(c.p, notes); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
 	}
 }

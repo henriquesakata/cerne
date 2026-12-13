@@ -5,7 +5,10 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -19,7 +22,50 @@ type SynonymPair struct {
 	Count  int       `json:"count"`
 	Last   time.Time `json:"last"`
 	Read   string    `json:"read"`
+	// Command is the note command that makes the search find it: forbid on
+	// the glossary note of the term, or a new glossary note; "" when Missed
+	// is shorter than domain.MinForbidLen.
+	Command string `json:"command"`
 }
+
+// pairCommand is the command of p (see SynonymPair.Command): the glossary
+// note is the one the session read, else the active one whose term is p.Found.
+func pairCommand(p SynonymPair, notes []store.Note) string {
+	if utf8.RuneCountInString(p.Missed) < domain.MinForbidLen {
+		return ""
+	}
+	found := foldedWords(p.Found)
+	var term *store.Note
+	for i, n := range notes {
+		if n.State != domain.NoteActive || !slices.Contains(n.Components, domain.GlossaryComponent) {
+			continue
+		}
+		if n.ID == p.Read {
+			term = &notes[i]
+			break
+		}
+		if t := foldedWords(n.Title); term == nil && len(t) == len(found) && findWords(found, t) == 0 {
+			term = &notes[i]
+		}
+	}
+	if term == nil {
+		return `cerne note new ` + quoteArg(p.Found) + ` --component glossary --gist "<…>" --forbid ` + quoteArg(p.Missed)
+	}
+	args := []string{"cerne note forbid", term.ID}
+	for _, w := range append(slices.Clone(term.Forbid), p.Missed) {
+		if strings.ContainsFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			w = quoteArg(w)
+		}
+		args = append(args, w)
+	}
+	return strings.Join(args, " ")
+}
+
+// shellEscape escapes what still expands inside double quotes.
+var shellEscape = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`")
+
+// quoteArg is s in double quotes for the shell.
+func quoteArg(s string) string { return `"` + shellEscape.Replace(s) + `"` }
 
 // synonymPairs is the pairs from since on, the most repeated first, then the
 // most recent, at most topQueries; never nil. A search with no result pairs
@@ -61,6 +107,7 @@ func synonymPairs(cacheDir string, notes []store.Note, since time.Time) []Synony
 	}
 	out := make([]SynonymPair, 0, len(pairs))
 	for _, p := range pairs {
+		p.Command = pairCommand(*p, notes)
 		out = append(out, *p)
 	}
 	sort.Slice(out, func(i, j int) bool {
