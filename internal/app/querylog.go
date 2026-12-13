@@ -80,6 +80,9 @@ type QueryStats struct {
 	Unread        int           `json:"unread"`
 	UnreadOutside int           `json:"unread_outside"`
 	TopUnread     []UnreadCount `json:"top_unread"`
+	// SynonymPairs is the words a session searched with no result and then
+	// found and read with (F-0603); Usage fills it (synonyms.go).
+	SynonymPairs []SynonymPair `json:"synonym_pairs"`
 }
 
 // topQueries is how many queries each list of the report keeps.

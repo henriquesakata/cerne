@@ -103,10 +103,16 @@ func unreadSearches(cacheDir string, since, now time.Time) (unread, outside int,
 // followed is whether one of reads opened an id q returned within readWindow
 // after it.
 func followed(q QueryRecord, reads []readRecord) bool {
+	return readOf(q, reads) != ""
+}
+
+// readOf is the first id q returned that one of reads opened within
+// readWindow after it; "" for none.
+func readOf(q QueryRecord, reads []readRecord) string {
 	for _, r := range reads {
 		if d := r.TS.Sub(q.TS); d >= 0 && d <= readWindow && slices.Contains(q.Top, r.ID) {
-			return true
+			return r.ID
 		}
 	}
-	return false
+	return ""
 }

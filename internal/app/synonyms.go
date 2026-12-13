@@ -1,0 +1,110 @@
+package app
+
+import (
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// SynonymPair is a word a search found nothing with and the word the same
+// session found and read with right after (F-0603): Missed is the words only
+// the search with no result had, Found those only the one that found had, as
+// typed the last time, with the id the session read then.
+type SynonymPair struct {
+	Missed string    `json:"missed"`
+	Found  string    `json:"found"`
+	Count  int       `json:"count"`
+	Last   time.Time `json:"last"`
+	Read   string    `json:"read"`
+}
+
+// synonymPairs is the pairs from since on, the most repeated first, then the
+// most recent, at most topQueries; never nil. A search with no result pairs
+// with the first search of its session with a result, within readWindow,
+// that the session read (followed); only search counts, as for the unread.
+func synonymPairs(cacheDir string, notes []store.Note, since time.Time) []SynonymPair {
+	reads := map[string][]readRecord{}
+	for _, r := range readReads(cacheDir) {
+		reads[r.Session] = append(reads[r.Session], r)
+	}
+	sessions := map[string][]QueryRecord{}
+	for _, q := range readQueries(cacheDir) {
+		if q.Command == "search" && q.Session != "" {
+			sessions[q.Session] = append(sessions[q.Session], q)
+		}
+	}
+	pairs := map[string]*SynonymPair{}
+	for sess, qs := range sessions {
+		sort.SliceStable(qs, func(i, j int) bool { return qs[i].TS.Before(qs[j].TS) })
+		for i, miss := range qs {
+			if miss.Results != 0 || miss.TS.Before(since) {
+				continue
+			}
+			for _, hit := range qs[i+1:] {
+				if hit.TS.Sub(miss.TS) > readWindow {
+					break
+				}
+				id := readOf(hit, reads[sess])
+				if hit.Results == 0 || id == "" {
+					continue
+				}
+				missed, found := onlyIn(miss.Query, hit.Query), onlyIn(hit.Query, miss.Query)
+				if missed != "" && found != "" {
+					countPair(pairs, missed, found, id, hit.TS)
+				}
+				break
+			}
+		}
+	}
+	out := make([]SynonymPair, 0, len(pairs))
+	for _, p := range pairs {
+		out = append(out, *p)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if !a.Last.Equal(b.Last) {
+			return a.Last.After(b.Last)
+		}
+		return a.Missed < b.Missed
+	})
+	if len(out) > topQueries {
+		out = out[:topQueries]
+	}
+	return out
+}
+
+// onlyIn is the words of a that b does not have, accents and case folded to
+// compare, lower case as typed, in a's order.
+func onlyIn(a, b string) string {
+	var have []string
+	for _, w := range foldedWords(b) {
+		have = append(have, w.fold)
+	}
+	var out []string
+	for _, w := range foldedWords(a) {
+		if !slices.Contains(have, w.fold) {
+			out = append(out, strings.ToLower(a[w.start:w.end]))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// countPair counts one pair, at ts, on its line of m: the newest names it.
+func countPair(m map[string]*SynonymPair, missed, found, read string, ts time.Time) {
+	key := normalizeQuery(missed) + "\x00" + normalizeQuery(found)
+	p := m[key]
+	if p == nil {
+		p = &SynonymPair{}
+		m[key] = p
+	}
+	p.Count++
+	if !ts.Before(p.Last) {
+		p.Missed, p.Found, p.Read, p.Last = missed, found, read, ts
+	}
+}
