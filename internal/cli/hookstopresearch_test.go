@@ -107,6 +107,7 @@ func TestHookStopCheckResearchReminderOff(t *testing.T) {
 // and a transcript that is not there or not readable all stay silent.
 func TestHookStopCheckResearchSilence(t *testing.T) {
 	projDir, _, _ := setupProject(t)
+	offWorkReminder(t, projDir) // F-0614: these unbound sessions made tool calls
 	recorded := stopLine("assistant", []any{map[string]any{"type": "tool_use", "id": "r", "name": "Bash", "input": map[string]any{"command": "cerne research new \"q\" --file b.md"}}})
 	mcp := stopLine("assistant", []any{map[string]any{"type": "tool_use", "id": "m", "name": "mcp__cerne__research_new", "input": map[string]any{"question": "q"}}})
 	three := []string{webCall("a", "WebSearch"), webCall("b", "WebSearch"), webCall("c", "WebFetch")}
