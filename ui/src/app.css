@@ -2826,6 +2826,18 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-models { font-family: ui-monospace, monospace; font-size: 0.78rem; color: var(--muted); }
 .costs-models span { white-space: nowrap; }
 .costs-defeat { font-weight: 600; }
+
+/* Aba Trabalhos (F-0614): a mesma tabela da aba Features; quem e quando ficam
+   numa linha só, calados, e o motivo de um trabalho não medido quebra dentro
+   das duas colunas de tokens que ele explica. */
+.costs-tabs { margin-top: 1rem; }
+.costs-tabs .tab:hover { color: var(--fg); }
+.costs-tabs .tab:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.costs-period { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.costs-works { margin-top: 1.5rem; }
+.costs-meta { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.costs .costs-unmeasured { white-space: normal; }
+.costs-refs .work-ref { white-space: nowrap; }
 .costs-sort {
   display: inline-flex;
   align-items: center;
@@ -2901,6 +2913,12 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   .costs td { padding-left: 0.4rem; padding-right: 0.4rem; }
   .costs-raw { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
   .costs-raw dd { margin-bottom: 0.5rem; }
+  /* Os totais da aba Trabalhos ("695,5 mil") não cabem em três colunas: viram
+     uma coluna de livro-razão, rótulo à esquerda e valor à direita. */
+  .costs .costs-sums { display: block; }
+  .costs .costs-sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0; padding: 0.3rem 0; border-right: 0; border-top: 1px solid var(--border-soft); }
+  .costs .costs-sums > div:first-child { border-top: 0; }
+  .costs .costs-sums dd { margin: 0; }
 }
 
 .dash-stats {

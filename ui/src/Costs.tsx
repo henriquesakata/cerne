@@ -92,14 +92,14 @@ function Tabs({ works, params }: { works: boolean; params: URLSearchParams }) {
     window.location.hash = `#/costs${q ? `?${q}` : ''}`
   }
   return (
-    <div role="tablist" aria-label={t.costs.tabs.label} className="costs-tabs">
+    <div role="tablist" aria-label={t.costs.tabs.label} className="tabs costs-tabs">
       {([false, true] as const).map((isWorks) => (
         <button
           key={String(isWorks)}
           type="button"
           role="tab"
           aria-selected={works === isWorks}
-          className={works === isWorks ? 'filter active' : 'filter'}
+          className={works === isWorks ? 'tab active' : 'tab'}
           onClick={() => go(isWorks)}
         >
           {isWorks ? t.costs.tabs.works : t.costs.tabs.features}

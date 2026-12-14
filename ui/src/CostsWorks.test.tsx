@@ -104,10 +104,19 @@ describe('Custos — aba Trabalhos', () => {
     expect(cells).toContain((3_000_000).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })) // raw tokens
     expect(cells).toContain((2_500_000).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }))
     expect(screen.getByText('abandonado')).toBeInTheDocument()
-    expect(screen.getByText('F-0001, F-0002')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/f/F-0001')
+    expect(screen.getByRole('link', { name: 'F-0002' })).toHaveAttribute('href', '#/f/F-0002')
     expect(screen.getByText('não medido: no session transcript')).toBeInTheDocument()
     expect(screen.getByText('4 trabalho(s) fechado(s) no período, 2 com custo')).toBeInTheDocument()
-    expect(screen.getByText(/Total do período/)).toHaveTextContent('2h 30min')
+    expect(screen.getByRole('group', { name: 'Total do período' })).toHaveTextContent('2h 30min')
+  })
+
+  it('sem nenhum trabalho com refs, a coluna Refs não aparece', async () => {
+    api.fetchWorkCosts.mockResolvedValue(report({ works: [work('W-0001'), work('W-0004')] }))
+    view('#/costs?view=work')
+    const table = await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+    expect(within(table).getByRole('columnheader', { name: 'Título' })).toBeInTheDocument()
+    expect(within(table).queryByRole('columnheader', { name: 'Refs' })).toBeNull()
   })
 
   // F-0614 crit. 6

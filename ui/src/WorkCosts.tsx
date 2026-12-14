@@ -1,6 +1,7 @@
-import { useId } from 'react'
+import { Fragment, useId } from 'react'
 import { fetchWorkCosts, type WorkCostRow } from './api'
 import { fmtDur, fmtTok } from './costFormat'
+import { entityHref } from './entityRoute'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT } from './i18n'
 
@@ -27,14 +28,22 @@ export default function WorkCostsBody({
   const load = useLiveLoad(() => fetchWorkCosts(query), [query])
   const r = load.data
   if (r === null) return <LoadPending load={load} message={t.costs.works.loadError} />
-  const when = (s: string) => instant(s, 'datetime') || s // browser time zone unless the viewer chose another
+  const when = (iso: string) => (
+    // browser time zone unless the viewer chose another; the whole instant on hover
+    <time dateTime={iso} title={instant(iso, 'full')}>
+      {instant(iso, 'datetime') || iso}
+    </time>
+  )
   const dur = (row: WorkCostRow) => (row.active_seconds == null ? '—' : fmtDur(row.active_seconds))
+  // A Refs column empty on every row says nothing: it only appears when some work has one.
+  const refs = r.works.some((w) => w.refs.length > 0)
   return (
     <>
       <LoadNotice load={load} />
       <fieldset className="costs-filters">
         <legend>{t.costs.filters}</legend>
-        <div className="costs-filter-grid">
+        {/* auto-fill: the two dates keep the width and place they have on the Features tab */}
+        <div className="costs-filter-grid costs-period">
           {(['since', 'until'] as const).map((k) => (
             <div key={k} className="costs-field">
               <label htmlFor={`${id}-${k}`}>{t.costs[k]}</label>
@@ -45,49 +54,97 @@ export default function WorkCostsBody({
       </fieldset>
       <div className="costs-context">
         <p>{t.costs.works.coverage(r.closed, r.measured)}</p>
-        {r.works.length > 0 && <p>{t.costs.works.total(fmtTok(r.weighted, lang), fmtTok(r.tokens, lang), fmtDur(r.active_seconds))}</p>}
       </div>
       {r.works.length === 0 ? (
         <p className="muted">{t.costs.works.empty}</p>
       ) : (
-        <div className="dash-process-scroll">
-          <table aria-label={t.costs.works.table}>
-            <thead>
-              <tr>
-                <th>{t.costs.works.cols.title}</th>
-                <th>{t.costs.works.cols.actor}</th>
-                <th>{t.costs.works.cols.start}</th>
-                <th>{t.costs.works.cols.end}</th>
-                <th>{t.costs.works.cols.state}</th>
-                <th className="num">{t.costs.works.cols.active}</th>
-                <th className="num">{t.costs.works.cols.weighted}</th>
-                <th className="num">{t.costs.works.cols.tokens}</th>
-                <th>{t.costs.works.cols.refs}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.works.map((w) => (
-                <tr key={w.id}>
-                  <td>
-                    <code>{w.id}</code> {w.title}
-                  </td>
-                  <td>{w.actor}</td>
-                  <td>{when(w.started_at)}</td>
-                  <td>{when(w.ended_at)}</td>
-                  <td>{t.costs.works.states[w.state] ?? w.state}</td>
-                  <td className="num">{dur(w)}</td>
-                  {w.unmeasured ? (
-                    <td className="num muted">{t.costs.works.unmeasured(w.unmeasured)}</td>
-                  ) : (
-                    <td className="num">{fmtTok(w.weighted, lang)}</td>
-                  )}
-                  <td className="num">{w.unmeasured ? '—' : fmtTok(w.tokens, lang)}</td>
-                  <td>{w.refs.join(', ')}</td>
+        <>
+          <dl className="costs-top costs-sums" role="group" aria-label={t.costs.works.totals}>
+            <div>
+              <dt>{t.costs.works.cols.weighted}</dt>
+              <dd>{fmtTok(r.weighted, lang)}</dd>
+            </div>
+            <div>
+              <dt>{t.costs.works.cols.tokens}</dt>
+              <dd>{fmtTok(r.tokens, lang)}</dd>
+            </div>
+            <div>
+              <dt>{t.costs.works.cols.active}</dt>
+              <dd>{fmtDur(r.active_seconds)}</dd>
+            </div>
+          </dl>
+          {/* The Features tab's ledger table: id, title, then the numbers; who and when last, so a
+              narrow window scrolls past metadata, never past the cost. */}
+          <div className="dash-process-scroll costs-works">
+            <table className="costs-features" aria-label={t.costs.works.table}>
+              <thead>
+                <tr>
+                  <th>{t.costs.works.cols.id}</th>
+                  <th>{t.costs.works.cols.title}</th>
+                  <th>{t.costs.works.cols.state}</th>
+                  <th className="num">{t.costs.works.cols.weighted}</th>
+                  <th className="num">{t.costs.works.cols.tokens}</th>
+                  <th className="num">{t.costs.works.cols.active}</th>
+                  <th>{t.costs.works.cols.actor}</th>
+                  <th>{t.costs.works.cols.start}</th>
+                  <th>{t.costs.works.cols.end}</th>
+                  {refs && <th>{t.costs.works.cols.refs}</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {r.works.map((w) => (
+                  <tr key={w.id}>
+                    <td className="costs-id">{w.id}</td>
+                    <td className="costs-title">{w.title}</td>
+                    <td className="costs-level">
+                      {/* the chip the work wears on Activity: done in green, abandoned struck */}
+                      <span className={w.state === 'done' ? 'chip chip-done' : 'chip chip-obsolete'}>
+                        {t.costs.works.states[w.state] ?? w.state}
+                      </span>
+                    </td>
+                    {w.unmeasured ? (
+                      // the reason covers both token columns it explains, and wraps there
+                      <td className="num muted costs-unmeasured" colSpan={2}>
+                        {t.costs.works.unmeasured(w.unmeasured)}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="num">{fmtTok(w.weighted, lang)}</td>
+                        <td className="num">{fmtTok(w.tokens, lang)}</td>
+                      </>
+                    )}
+                    <td className="num">{dur(w)}</td>
+                    <td className="costs-meta">{w.actor}</td>
+                    <td className="costs-meta">{when(w.started_at)}</td>
+                    <td className="costs-meta">{when(w.ended_at)}</td>
+                    {refs && (
+                      <td className="costs-refs">
+                        {w.refs.length === 0
+                          ? '—'
+                          : w.refs.map((ref, i) => {
+                              // A kind with no page of its own (a W-, say) is text, not a dead link.
+                              const href = entityHref(ref)
+                              return (
+                                <Fragment key={ref}>
+                                  {i > 0 && ', '}
+                                  {href ? (
+                                    <a className="work-ref" href={href}>
+                                      {ref}
+                                    </a>
+                                  ) : (
+                                    <span className="work-ref">{ref}</span>
+                                  )}
+                                </Fragment>
+                              )
+                            })}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </>
   )
