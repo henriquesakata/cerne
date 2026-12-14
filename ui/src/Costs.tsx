@@ -80,7 +80,7 @@ export default function Costs({ hash, features = true }: { hash: string; feature
       <h1>{t.costs.title}</h1>
       <p className="counts">{works ? t.costs.works.subtitle : t.costs.subtitle}</p>
       {features === true && <Tabs works={works} params={params} />}
-      {features === null ? null : works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} /> : <FeaturesTab params={params} />}
+      {features === null ? null : works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} onParams={(patch) => setParams(params, patch)} /> : <FeaturesTab params={params} />}
     </main>
   )
 }
