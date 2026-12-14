@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,6 +156,10 @@ func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, 
 		return "", nil
 	}
 	if _, bound, err := app.CurrentBinding(cacheDir, repoDir, in.SessionID, ""); err != nil || bound {
+		return "", nil
+	}
+	// A session with any bind in the ledger opened a work before, and knows the flow.
+	if binds, err := cost.ReadBinds(cacheDir); err != nil || slices.ContainsFunc(binds, func(b cost.Bind) bool { return b.Session == in.SessionID }) {
 		return "", nil
 	}
 	if calls, err := cost.TurnToolCalls(in.TranscriptPath); err != nil || calls < 1 {

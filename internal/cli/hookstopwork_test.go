@@ -135,3 +135,23 @@ func TestWorkOpenedAfterTheReminderClaimsTheTurn(t *testing.T) {
 		t.Fatalf("W-0001 input tokens = %d, want 110 (the replies since the prompt, not the one before it)", r.Counters.Input)
 	}
 }
+
+// F-0614 crit. 8: a session that already opened a work (and closed it) knows
+// the flow: its turn with tool calls gets no reminder.
+func TestHookStopCheckWorkReminderSilentAfterAClosedWork(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	if out, err := execCerne(t, "work", "start", "Investigar", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	if err := app.BindSessionAgent(filepath.Dir(repoDir), "sess-closed", "", cost.HarnessClaudeCode, "W-0001"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "work", "done", "W-0001", "--dir", projDir); err != nil {
+		t.Fatalf("work done: %v\n%s", err, out)
+	}
+	tr := stopTranscript(t, []string{webCall("a", "Read")}, nil)
+	out, err := execCerneStdin(t, stopWithTranscript(t, "sess-closed", projDir, tr), "hook", "stop-check")
+	if err != nil || strings.TrimSpace(out) != "" {
+		t.Fatalf("closed work: %q, %v; want silence", out, err)
+	}
+}
