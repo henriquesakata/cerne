@@ -385,6 +385,19 @@ const ptBR = {
     no: 'não',
     noMatch: 'Nenhuma feature com custo carimbado passa pelos filtros.',
     empty: 'Nenhuma feature entregue no período tem custo registrado.',
+    tabs: { label: 'Visão dos custos', features: 'Features', works: 'Trabalhos' },
+    works: {
+      subtitle:
+        'O que os trabalhos fora de feature (pesquisa, troubleshooting, perguntas) gastaram, gravado no fechamento com cerne work done — somente leitura.',
+      loadError: (e: string) => `Erro ao carregar os custos dos trabalhos: ${e}`,
+      table: 'Trabalhos fechados no período',
+      coverage: (closed: number, measured: number) => `${closed} trabalho(s) fechado(s) no período, ${measured} com custo`,
+      totals: 'Total do período',
+      empty: 'Nenhum trabalho fechado com custo no período.',
+      cols: { id: 'Id', title: 'Título', actor: 'Quem', start: 'Início', end: 'Fim', state: 'Estado', active: 'Tempo ativo', weighted: 'Tokens ponderados', tokens: 'Tokens', refs: 'Refs' },
+      states: { done: 'concluído', abandoned: 'abandonado' } as Record<string, string>,
+      unmeasured: (why: string) => `não medido: ${why}`,
+    },
     howStamp: 'O custo nasce quando a feature é concluída, antes do accept:',
     changes: 'Mudanças',
     markersHelp:
@@ -2083,6 +2096,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Research reminder': 'Lembrete de pesquisa',
       "On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. Off drops only that reminder; the rest of the stop check stays.":
         'Ligado, lembra o agente, no fim de um turno do Claude Code com 3 ou mais buscas ou leituras na web e nenhuma pesquisa registrada, de registrá-la com cerne research new, uma vez por sessão. Desligado, tira só esse lembrete; o resto da checagem do fim do turno continua.',
+      'Work reminder': 'Lembrete de trabalho',
+      "On reminds the agent, at the end of a Claude Code turn with at least one tool call in a session bound to no work, to open one with cerne work start so the tokens and time are recorded when it closes, once per session. The reminder continues the turn, so it costs one turn continuation per session. Off drops only that reminder; the rest of the stop check stays.":
+        'Ligado, lembra o agente, no fim de um turno do Claude Code com ao menos uma chamada de ferramenta numa sessão sem trabalho aberto, de abrir um com cerne work start para que os tokens e o tempo fiquem gravados ao fechá-lo, uma vez por sessão. O lembrete continua o turno, então gasta uma continuação de turno por sessão. Desligado, tira só esse lembrete; o resto da checagem do fim do turno continua.',
       'Refresh hooks and guide': 'Renovar ganchos e guia',
       "On renews an agent's hooks and authoring guide by themselves, at the session start and in cerne next, when every managed file is one a past cerne release wrote and none was edited; the change applies from the next session. Off leaves them alone and only warns that they are out of date (cerne update renews them).":
         'Ligado, renova sozinho os ganchos e o guia de um agente, no início da sessão e no cerne next, quando todo arquivo gerenciado é um que uma release anterior do cerne gravou e nenhum foi editado; a mudança vale a partir da próxima sessão. Desligado, não mexe em nada e só avisa que estão desatualizados (o cerne update os renova).',
@@ -2505,6 +2521,19 @@ const en: Messages = {
     no: 'no',
     noMatch: 'No feature with a stamped cost passes the filters.',
     empty: 'No feature delivered in the period has a recorded cost.',
+    tabs: { label: 'Cost view', features: 'Features', works: 'Works' },
+    works: {
+      subtitle:
+        'What the works outside a feature (research, troubleshooting, questions) spent, recorded when closed with cerne work done — read-only.',
+      loadError: (e: string) => `Failed to load the works costs: ${e}`,
+      table: 'Works closed in the period',
+      coverage: (closed: number, measured: number) => `${closed} work(s) closed in the period, ${measured} with a cost`,
+      totals: 'Period total',
+      empty: 'No work closed with a cost in the period.',
+      cols: { id: 'Id', title: 'Title', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', tokens: 'Tokens', refs: 'Refs' },
+      states: { done: 'done', abandoned: 'abandoned' } as Record<string, string>,
+      unmeasured: (why: string) => `not measured: ${why}`,
+    },
     howStamp: 'The cost is stamped once the feature is completed, before the accept:',
     changes: 'Changes',
     markersHelp:

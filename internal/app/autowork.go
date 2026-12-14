@@ -177,22 +177,28 @@ func closeWork(repoDir string, w store.Work, workAction domain.Action, note stri
 
 // closeWorkEntity is the explicit close (FinishWork and work start --from):
 // the record of closeWorkRecord plus the end of the work's runbook run
-// (F-0873), if it has one. The automatic closes do not end runs. It returns
-// the new state.
-func closeWorkEntity(repoDir string, w store.Work, workAction domain.Action, note string, payload map[string]string) (domain.WorkState, error) {
+// (F-0873), if it has one, and the cost of a work whose cost stays on itself
+// (F-0614). The automatic closes do neither. It returns the new state and the
+// line saying what cost was recorded ("" when none).
+func closeWorkEntity(repoDir string, w store.Work, workAction domain.Action, note string, payload map[string]string) (domain.WorkState, string, error) {
+	costLine := ""
+	if costStaysOnWork(w) {
+		c := measureWorkCost(repoDir, w.ID, time.Now().UTC())
+		w.Cost, costLine = &c, workCostLine(c)
+	}
 	newState, err := closeWorkRecord(repoDir, w, workAction, note, payload)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if r, err := store.LoadRun(repoDir, w.ID); err == nil {
 		r.State = store.RunClosed
 		if err := store.SaveRun(repoDir, r); err != nil {
-			return "", err
+			return "", "", err
 		}
 	} else if !errors.Is(err, store.ErrNotFound) {
-		return "", err
+		return "", "", err
 	}
-	return newState, nil
+	return newState, costLine, nil
 }
 
 // closeWorkRecord is the transition, the note and the work.done/work.abandoned

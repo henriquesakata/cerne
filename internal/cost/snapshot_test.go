@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 func harvest(t *testing.T, in Inputs, sess, transcript string, now time.Time) {
@@ -325,5 +326,43 @@ func TestHarvestRereadsAfterTurnBind(t *testing.T) { // F-0528 crit. 9
 	}
 	if msgs("F-0001") != 3 || msgs("F-0002") != 1 {
 		t.Fatalf("snapshots: F-0001 %d, F-0002 %d messages, want 3 (m0, m1, m26) and 1", msgs("F-0001"), msgs("F-0002"))
+	}
+}
+
+func saveWork(t *testing.T, repo, id string, state domain.WorkState, refs ...string) {
+	t.Helper()
+	if err := store.SaveWork(repo, store.Work{ID: id, Title: "Work " + id, State: state, Refs: refs, CreatedAt: base, UpdatedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0614 crit. 4: an active work whose cost stays on itself gets a snapshot,
+// a closed one or one counted on a feature does not, and the snapshot is read
+// once the transcript is gone.
+func TestHarvestCoversAnActiveWorkWithItsOwnCost(t *testing.T) {
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0002", domain.StateInDevelopment)
+	saveWork(t, in.RepoDir, "W-0001", domain.WorkActive)
+	saveWork(t, in.RepoDir, "W-0002", domain.WorkDone)
+	saveWork(t, in.RepoDir, "W-0003", domain.WorkActive, "F-0002")
+	for i, id := range []string{"W-0001", "W-0002", "W-0003"} {
+		sess := "s" + string(rune('a'+i))
+		writeSession(t, in.Roots[0], sess, tmsg{ts: at(2), id: "m" + sess, req: "r" + sess, c: cc(1, 2, 3, 4)})
+		bindAt(t, in.CacheDir, sess, "", id, at(1))
+		harvest(t, in, sess, sessDir(in, sess+".jsonl"), time.Now())
+	}
+	entries, _ := os.ReadDir(filepath.Join(in.CacheDir, "cost"))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	// W-0003 counts on F-0002, so it lands in the feature's snapshot.
+	if !reflect.DeepEqual(names, []string{"F-0002.json", "W-0001.json"}) {
+		t.Fatalf("snapshots = %v, want F-0002.json and W-0001.json only", names)
+	}
+	prune(t, in, "sa")
+	r := compute(t, in, "W-0001")
+	if r.Counters != cc(1, 2, 3, 4) || r.SessionsRecovered != 1 {
+		t.Fatalf("after prune: %+v recovered=%d, want the snapshot's counters", r.Counters, r.SessionsRecovered)
 	}
 }

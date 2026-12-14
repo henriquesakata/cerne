@@ -418,6 +418,11 @@ describe('App — passagens (F-0386)', () => {
 // F-0391 crit. 1: a área Custos, com os filtros na hash, e o detalhe por id;
 // o resto do prefixo cai no Dashboard, como na nav.
 describe('App — custos (F-0391)', () => {
+  // F-0614: Costs waits for the project's flag, so the project has to be listed.
+  beforeEach(() => {
+    mockProjects = [{ pid: 'p1', name: 'P1' }]
+  })
+
   it.each(['#/costs', '#/costs?vendor=anthropic'])('%s monta a área de custos', async (hash) => {
     window.location.hash = hash
     render(<App />)

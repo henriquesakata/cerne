@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -107,6 +108,9 @@ func runHookStopCheck(cmd *cobra.Command) {
 	if msg, mark := app.ChannelStopReminder(cacheDir, repoDir, in.SessionID, time.Now().UTC()); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0325
 	}
+	if msg, mark := stopWorkReminder(cacheDir, repoDir, projDir, in); msg != "" {
+		parts, marks = append(parts, msg), append(marks, mark) // F-0614
+	}
 	if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0548
 	}
@@ -131,6 +135,44 @@ func runHookStopCheck(cmd *cobra.Command) {
 	// Marked only once delivered: an undelivered reminder must not count.
 	for _, mark := range marks {
 		mark()
+	}
+}
+
+// stopWorkSubdir holds one marker per session that was reminded to open a work.
+const stopWorkSubdir = "stop-work"
+
+// stopWorkReminder (F-0614) tells a session bound to nothing, whose turn made at
+// least one tool call, to open a work now: the tokens and time of work with no
+// feature are recorded only when a work is closed, and the bind it asks for
+// claims this very turn (F-0528 crit. 9). Claude Code only, at most once per
+// session, local. Any failure is silence (N-0021); mark records the reminder
+// once it is delivered.
+func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
+	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.WorkReminder(projDir) || in.SessionID == "" || strings.ContainsAny(in.SessionID, `/\.`) {
+		return "", nil
+	}
+	marker := filepath.Join(cacheDir, stopWorkSubdir, in.SessionID)
+	if _, err := os.Stat(marker); err == nil {
+		return "", nil
+	}
+	if _, bound, err := app.CurrentBinding(cacheDir, repoDir, in.SessionID, ""); err != nil || bound {
+		return "", nil
+	}
+	// A session with any bind in the ledger opened a work before, and knows the flow.
+	if binds, err := cost.ReadBinds(cacheDir); err != nil || slices.ContainsFunc(binds, func(b cost.Bind) bool { return b.Session == in.SessionID }) {
+		return "", nil
+	}
+	if calls, err := cost.TurnToolCalls(in.TranscriptPath); err != nil || calls < 1 {
+		return "", nil
+	}
+	msg := "cerne: this session did work with tools and has no work open, so its tokens and time are not recorded anywhere. " +
+		"Open one now: `cerne work start \"<summary of what was done>\"` (a title with a verb and an object, like \"Investigate the push failure on the backend\"; add `--ref F-…` if it belongs to a feature) — " +
+		"it takes this turn's tokens — and close it with `cerne work done W-… --note \"<outcome>\"` when you finish, which is what records the cost. " +
+		"Skip it only if this turn was not a task (a greeting, a quick yes/no)."
+	return msg, func() {
+		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
+			_ = os.WriteFile(marker, []byte("1\n"), 0o644)
+		}
 	}
 }
 

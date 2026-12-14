@@ -362,6 +362,11 @@ var settingsRegistry = []Setting{
 		Description: "On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. Off drops only that reminder; the rest of the stop check stays.",
 	},
 	{
+		ID: "hooks.work_reminder", Group: "integrations", Title: "Work reminder", Type: "bool", Default: true,
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "On reminds the agent, at the end of a Claude Code turn with at least one tool call in a session bound to no work, to open one with cerne work start so the tokens and time are recorded when it closes, once per session. The reminder continues the turn, so it costs one turn continuation per session. Off drops only that reminder; the rest of the stop check stays.",
+	},
+	{
 		ID: "hooks.auto_refresh", Group: "integrations", Title: "Refresh hooks and guide", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "On renews an agent's hooks and authoring guide by themselves, at the session start and in cerne next, when every managed file is one a past cerne release wrote and none was edited; the change applies from the next session. Off leaves them alone and only warns that they are out of date (cerne update renews them).",
@@ -504,6 +509,17 @@ func NotesOnEdit(projDir string) bool {
 func ResearchReminder(projDir string) bool {
 	for _, s := range ResolveSettings(projDir).Settings {
 		if s.ID == "hooks.research_reminder" {
+			return s.Value != false
+		}
+	}
+	return true
+}
+
+// WorkReminder is hooks.work_reminder for the project at (or above) projDir
+// (F-0614): false only when it resolves to false.
+func WorkReminder(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "hooks.work_reminder" {
 			return s.Value != false
 		}
 	}

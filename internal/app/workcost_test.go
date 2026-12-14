@@ -1,0 +1,236 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// workCostFixture binds session sess to work id with a two-message transcript
+// (counters 10/20/30/40 in total, one model) under a throwaway Claude root.
+func workCostFixture(t *testing.T, repoDir, id, sess string) {
+	t.Helper()
+	root := t.TempDir()
+	old := CostRoots
+	CostRoots = func() []string { return []string{root} }
+	t.Cleanup(func() { CostRoots = old })
+	t0 := time.Now().UTC().Add(-10 * time.Minute)
+	var lines []string
+	for i, u := range [][4]int64{{4, 8, 12, 16}, {6, 12, 18, 24}} {
+		raw, _ := json.Marshal(map[string]any{
+			"type": "assistant", "timestamp": t0.Add(time.Duration(i) * time.Minute).Format(time.RFC3339Nano), "sessionId": sess,
+			"requestId": fmt.Sprintf("r%d", i),
+			"message": map[string]any{"id": fmt.Sprintf("m%d", i), "model": "claude-opus-5-5", "usage": map[string]any{
+				"input_tokens": u[0], "cache_creation_input_tokens": u[1], "cache_read_input_tokens": u[2], "output_tokens": u[3]}},
+		})
+		lines = append(lines, string(raw))
+	}
+	p := filepath.Join(root, "projects", "-tmp-p", sess+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cost.AppendBind(filepath.Dir(repoDir), cost.Bind{Session: sess, Entity: id, Harness: cost.HarnessClaudeCode, TS: t0.Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0614 crit. 1, 3
+func TestFinishWorkRecordsCostOnTheWork(t *testing.T) {
+	for _, abandon := range []bool{false, true} {
+		repoDir, projDir, _ := newFeatureBackend(t)
+		w, err := StartWork(repoDir, projDir, "Investigar falha do push", nil, "agent:x", false, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		workCostFixture(t, repoDir, w.ID, "sess-1")
+		before := commitCount(t, repoDir)
+		out, err := FinishWork(repoDir, projDir, w.ID, "ok", abandon, "no longer needed")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := commitCount(t, repoDir); got != before+1 {
+			t.Fatalf("abandon=%v: close made %d commits, want 1", abandon, got-before)
+		}
+		got, _ := store.LoadWork(repoDir, w.ID)
+		c := got.Cost
+		if c == nil || c.Unmeasured != "" {
+			t.Fatalf("abandon=%v: cost = %+v, want measured", abandon, c)
+		}
+		if c.Input != 10 || c.CacheCreation != 20 || c.CacheRead != 30 || c.Output != 40 {
+			t.Fatalf("counters = %+v", c)
+		}
+		if c.Weighted <= 0 || c.ByModel["claude-opus-5-5"] != c.Weighted || c.MeasuredAt.IsZero() || c.ActiveSeconds == nil {
+			t.Fatalf("cost incomplete: %+v", c)
+		}
+		if !strings.HasPrefix(out.CostLine, "cost recorded: ") || !strings.Contains(out.CostLine, "tokens") || !strings.Contains(out.CostLine, "active") {
+			t.Fatalf("CostLine = %q", out.CostLine)
+		}
+	}
+}
+
+// F-0614 crit. 1
+func TestFinishWorkOfASingleFeatureWorkRecordsNoCost(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	f, err := CreateFeature(repoDir, projDir, "Feature base", "", "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := StartWork(repoDir, projDir, "Trabalhar na feature", []string{f.ID}, "agent:x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workCostFixture(t, repoDir, w.ID, "sess-1")
+	out, err := FinishWork(repoDir, projDir, w.ID, "", false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.LoadWork(repoDir, w.ID)
+	if got.Cost != nil || out.CostLine != "" {
+		t.Fatalf("a work counted on a feature must not record cost: %+v / %q", got.Cost, out.CostLine)
+	}
+}
+
+// F-0614 crit. 2, 3
+func TestFinishWorkWithoutAMeasureRecordsUnmeasured(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	old := CostRoots
+	CostRoots = func() []string { return []string{t.TempDir()} }
+	t.Cleanup(func() { CostRoots = old })
+	w, err := StartWork(repoDir, projDir, "Pesquisar alternativas", nil, "agent:x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := FinishWork(repoDir, projDir, w.ID, "", false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.LoadWork(repoDir, w.ID)
+	c := got.Cost
+	if c == nil || c.Unmeasured == "" || c.Input+c.CacheCreation+c.CacheRead+c.Output != 0 || c.Weighted != 0 {
+		t.Fatalf("cost = %+v, want an explicit unmeasured", c)
+	}
+	if !strings.HasPrefix(out.CostLine, "cost not measured: ") || !strings.Contains(out.CostLine, c.Unmeasured) {
+		t.Fatalf("CostLine = %q", out.CostLine)
+	}
+}
+
+// B-0057: the idempotent done neither measures nor writes again.
+func TestFinishWorkTwiceKeepsTheFirstCost(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	w, _ := StartWork(repoDir, projDir, "Pesquisar X", nil, "agent:x", false, nil, "")
+	workCostFixture(t, repoDir, w.ID, "sess-1")
+	if _, err := FinishWork(repoDir, projDir, w.ID, "", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := store.LoadWork(repoDir, w.ID)
+	out, err := FinishWork(repoDir, projDir, w.ID, "", false, "")
+	if err != nil || !out.AlreadyDone || out.CostLine != "" {
+		t.Fatalf("second done = %+v, %v", out, err)
+	}
+	again, _ := store.LoadWork(repoDir, w.ID)
+	if again.Cost == nil || !again.Cost.MeasuredAt.Equal(first.Cost.MeasuredAt) {
+		t.Fatalf("cost rewritten: %+v vs %+v", again.Cost, first.Cost)
+	}
+}
+
+// F-0614 crit. 5
+func TestWorkCostsListsTheClosedWorksOfThePeriod(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 12, 0, 0, 0, time.UTC) }
+	secs := int64(125)
+	save := func(id string, state domain.WorkState, closed time.Time, refs []string, c *store.WorkCost) {
+		t.Helper()
+		if c != nil {
+			c.MeasuredAt = closed
+		}
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: "Work " + id, State: state, Actor: "agent:x", Refs: refs,
+			CreatedAt: closed.Add(-time.Hour), UpdatedAt: closed, Cost: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("W-0001", domain.WorkDone, day(3), nil, &store.WorkCost{Input: 1, Output: 9, Weighted: 100, ActiveSeconds: &secs})
+	save("W-0002", domain.WorkAbandoned, day(5), []string{"F-0001", "F-0002"}, &store.WorkCost{Input: 2, Output: 8, Weighted: 50})
+	save("W-0003", domain.WorkDone, day(4), nil, &store.WorkCost{Unmeasured: "no tokens found"})
+	save("W-0004", domain.WorkDone, day(6), nil, nil)                                      // closed before the cost was recorded
+	save("W-0005", domain.WorkDone, day(6), []string{"F-0001"}, nil)                       // counted on a feature
+	save("W-0006", domain.WorkDone, day(20), nil, &store.WorkCost{Weighted: 7, Output: 1}) // outside the period
+	save("W-0007", domain.WorkActive, day(6), nil, nil)                                    // still open
+	rep, err := WorkCosts(repoDir, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, w := range rep.Works {
+		ids = append(ids, w.ID)
+	}
+	if strings.Join(ids, ",") != "W-0002,W-0003,W-0001" {
+		t.Fatalf("works = %v, want newest first W-0002,W-0003,W-0001", ids)
+	}
+	if rep.Closed != 4 || rep.Measured != 2 || rep.Weighted != 150 || rep.Tokens != 20 || rep.ActiveSeconds != 125 {
+		t.Fatalf("totals = %+v", rep)
+	}
+	w := rep.Works[2]
+	if w.Title != "Work W-0001" || w.Actor != "agent:x" || w.State != "done" || w.Tokens != 10 || *w.ActiveSeconds != 125 ||
+		w.StartedAt != day(3).Add(-time.Hour).Format(time.RFC3339) || w.EndedAt != day(3).Format(time.RFC3339) {
+		t.Fatalf("row = %+v", w)
+	}
+	if rep.Works[1].Unmeasured != "no tokens found" || rep.Works[0].State != "abandoned" || len(rep.Works[0].Refs) != 2 {
+		t.Fatalf("rows = %+v", rep.Works[:2])
+	}
+}
+
+// F-0614 crit. 1: the close of a handoff is an explicit close too — the origin
+// work keeps the cost of the session that did its part.
+func TestHandoffCloseRecordsTheOriginsCost(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	a, err := StartWork(repoDir, projDir, "Investigar falha do push", nil, "agent:x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workCostFixture(t, repoDir, a.ID, "sess-a")
+	if _, err := HandoffWork(repoDir, projDir, a.ID, "brief", "rodar a suíte", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartWork(repoDir, projDir, "Investigar falha do push", nil, "agent:y", false, nil, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.LoadWork(repoDir, a.ID)
+	if got.State != domain.WorkDone || got.Cost == nil || got.Cost.Unmeasured != "" || got.Cost.Output != 40 {
+		t.Fatalf("origin = %s, cost %+v; want done with the session's 40 output tokens", got.State, got.Cost)
+	}
+}
+
+// F-0614 crit. 5: a recorded cost dates its work — a later write to the closed
+// work (its UpdatedAt) neither moves its end nor its place in the period.
+func TestWorkCostsDatesAWorkByItsMeasuredAt(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 12, 0, 0, 0, time.UTC) }
+	for id, w := range map[string]struct{ measured, updated time.Time }{
+		"W-0001": {day(5), day(25)}, // touched after the period: still in it, ended day 5
+		"W-0002": {day(25), day(5)}, // measured after the period: out
+	} {
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: id, State: domain.WorkDone, CreatedAt: day(1), UpdatedAt: w.updated,
+			Cost: &store.WorkCost{Output: 1, Weighted: 5, MeasuredAt: w.measured}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := WorkCosts(repoDir, day(1), day(10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Works) != 1 || rep.Works[0].ID != "W-0001" || rep.Works[0].EndedAt != day(5).Format(time.RFC3339) {
+		t.Fatalf("works = %+v, want only W-0001 ended at its MeasuredAt", rep.Works)
+	}
+}

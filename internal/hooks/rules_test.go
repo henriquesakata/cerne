@@ -242,3 +242,29 @@ func TestNoDiscoverItemInAnyRuleText(t *testing.T) {
 		}
 	}
 }
+
+// F-0614 crit. 7: the NON-feature item names research, troubleshooting and a
+// question answered with tools, asks for a verb + object title and says that
+// tokens and time are recorded only by `cerne work done` — in the static
+// rules, the three session modes (knowledge included) and the installed script.
+func TestNonFeatureItemTeachesTheCostRecording(t *testing.T) {
+	body, err := os.ReadFile("assets/cerne-register-reminder.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies := map[string]string{
+		"RegisterRules":              RegisterRules,
+		"full":                       SessionRules(true, "", false),
+		"light":                      SessionRules(false, "", false),
+		"knowledge":                  SessionRules(true, "", true),
+		"cerne-register-reminder.sh": string(body),
+	}
+	for name, text := range copies {
+		nf := lineWithPrefix(text, "- Picking up a NON-feature")
+		for _, want := range []string{"research", "troubleshooting", "question answered with tools", "verb + object", "only by `cerne work done`", "Tokens and active time"} {
+			if !strings.Contains(nf, want) {
+				t.Errorf("%s: the NON-feature item is missing %q:\n%s", name, want, nf)
+			}
+		}
+	}
+}

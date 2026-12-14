@@ -87,6 +87,20 @@ func (s snapshot) save(cacheDir string) error {
 	return os.Rename(tmp.Name(), snapshotPath(cacheDir, s.ID))
 }
 
+// liveForSnapshot: id is a live feature, or an active work whose cost stays on
+// itself (F-0614; the resolver leaves a single-feature work on its feature).
+func liveForSnapshot(repoDir, id string) bool {
+	if domain.IsFeatureID(id) {
+		f, err := store.LoadFeature(repoDir, id)
+		return err == nil && domain.TitleEditable(f.State)
+	}
+	if !strings.HasPrefix(id, "W-") {
+		return false
+	}
+	w, err := store.LoadWork(repoDir, id)
+	return err == nil && w.State == domain.WorkActive
+}
+
 // Harvest refreshes the snapshot of every live feature (candidate, approved or
 // in_development) session sess is bound to, from its transcripts: the main
 // file at transcriptPath when it names the session, else found by index. Only
@@ -124,11 +138,7 @@ func Harvest(in Inputs, sess, transcriptPath string, now time.Time) error {
 	var since time.Time
 	for _, b := range mine {
 		id := res.resolve(b.Entity)
-		if snaps[id] != nil || !domain.IsFeatureID(id) {
-			continue
-		}
-		f, err := store.LoadFeature(in.RepoDir, id)
-		if err != nil || !domain.TitleEditable(f.State) {
+		if snaps[id] != nil || !liveForSnapshot(in.RepoDir, id) {
 			continue
 		}
 		s := loadSnapshot(in.CacheDir, id)

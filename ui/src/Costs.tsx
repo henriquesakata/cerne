@@ -13,6 +13,8 @@ import {
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { ProcessSideCell, processReasonText, unguardedText } from './Dashboard'
 import { useT } from './i18n'
+import { fmtDur, fmtTok } from './costFormat'
+import WorkCostsBody from './WorkCosts'
 
 // Área Custos (F-0391): somente leitura. O servidor (GET /api/costs) já filtra
 // e agrega — média, mediana, semanas, composição, cobertura — a partir dos
@@ -20,9 +22,9 @@ import { useT } from './i18n'
 // valor é calculado sem dado: o que falta aparece como desconhecido.
 
 // Os parâmetros que a hash carrega, na ordem em que vão para a busca.
-const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort'] as const
+const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view'] as const
 type Key = (typeof KEYS)[number]
-type Filter = Exclude<Key, 'since' | 'until'>
+type Filter = Exclude<Key, 'since' | 'until' | 'view'>
 
 const ROLE_ORDER = ['builder', 'critic', 'judge', 'main', 'other', 'unknown']
 const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
@@ -35,7 +37,7 @@ function parseParams(hash: string): URLSearchParams {
   const out = new URLSearchParams()
   for (const k of KEYS) {
     const v = raw.get(k)
-    if (v) out.set(k, v)
+    if (v && (k !== 'view' || v === 'work')) out.set(k, v) // F-0614: `view` has one value, the Works tab
   }
   return out
 }
@@ -48,16 +50,6 @@ function setParam(params: URLSearchParams, key: Key, value: string) {
   window.location.hash = `#/costs${q ? `?${q}` : ''}`
 }
 
-// fmtTok: tokens ponderados, compactos (1,2 mi / 1.2M).
-const fmtTok = (v: number, lang: string) =>
-  new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(v)
-// fmtDur: segundos como "1h 12min" / "45min" / "30s" — a mesma forma do CLI e do carimbo.
-const fmtDur = (sec: number) => {
-  if (sec < 60) return `${sec}s`
-  const m = Math.floor((sec + 30) / 60)
-  if (m < 60) return `${m}min`
-  return m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}min`
-}
 // agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
 // tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
 const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
@@ -68,25 +60,67 @@ const fmtDelta = (a: number, b: number) => {
   return `${d >= 0 ? '+' : '−'}${Math.abs(d)}%`
 }
 
-export default function Costs({ hash }: { hash: string }) {
+// Costs: duas abas, Features (a tela de sempre) e Trabalhos (F-0614), cada uma
+// só com os seus dados. A aba vive na hash (`?view=work`); com o fluxo de
+// features desligado (F-0589) só há trabalhos, sem seletor.
+// features null: the project's flag is not known yet, so neither tab is drawn.
+export default function Costs({ hash, features = true }: { hash: string; features?: boolean | null }) {
   const { t } = useT()
   const params = parseParams(hash)
-  const query = params.toString()
-  const load = useLiveLoad(() => fetchCosts(query), [query])
-  const r = load.data
+  const works = features === false || params.get('view') === 'work'
   return (
     <main className="page costs dash-process">
       <h1>{t.costs.title}</h1>
-      <p className="counts">{t.costs.subtitle}</p>
-      {r === null ? (
-        <LoadPending load={load} message={t.costs.loadError} />
-      ) : (
-        <>
-          <LoadNotice load={load} />
-          <CostsBody r={r} params={params} />
-        </>
-      )}
+      <p className="counts">{works ? t.costs.works.subtitle : t.costs.subtitle}</p>
+      {features === true && <Tabs works={works} params={params} />}
+      {features === null ? null : works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} /> : <FeaturesTab params={params} />}
     </main>
+  )
+}
+
+// Tabs troca de aba mantendo só o período: os filtros são da aba Features.
+function Tabs({ works, params }: { works: boolean; params: URLSearchParams }) {
+  const { t } = useT()
+  const go = (view: boolean) => {
+    const p = new URLSearchParams()
+    for (const k of ['since', 'until'] as const) {
+      const v = params.get(k)
+      if (v) p.set(k, v)
+    }
+    if (view) p.set('view', 'work')
+    const q = p.toString()
+    window.location.hash = `#/costs${q ? `?${q}` : ''}`
+  }
+  return (
+    <div role="tablist" aria-label={t.costs.tabs.label} className="tabs costs-tabs">
+      {([false, true] as const).map((isWorks) => (
+        <button
+          key={String(isWorks)}
+          type="button"
+          role="tab"
+          aria-selected={works === isWorks}
+          className={works === isWorks ? 'tab active' : 'tab'}
+          onClick={() => go(isWorks)}
+        >
+          {isWorks ? t.costs.tabs.works : t.costs.tabs.features}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function FeaturesTab({ params }: { params: URLSearchParams }) {
+  const { t } = useT()
+  const query = params.toString()
+  const load = useLiveLoad(() => fetchCosts(query), [query])
+  const r = load.data
+  return r === null ? (
+    <LoadPending load={load} message={t.costs.loadError} />
+  ) : (
+    <>
+      <LoadNotice load={load} />
+      <CostsBody r={r} params={params} />
+    </>
   )
 }
 

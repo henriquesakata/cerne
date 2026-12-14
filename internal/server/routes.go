@@ -53,6 +53,9 @@ func dataRoutes() []dataRoute {
 		{"GET", "/costs", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleCosts(w, r, repoDir)
 		}},
+		{"GET", "/costs/work", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
+			handleWorkCosts(w, r, repoDir)
+		}},
 		{"GET", "/costs/{id}", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleCostDetail(w, repoDir, r.PathValue("id"))
 		}},

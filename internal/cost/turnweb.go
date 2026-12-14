@@ -57,6 +57,20 @@ var researchNewRe = regexp.MustCompile(`(?:^|[\s;&|(])(?:\S*/)?cerne(?:\s+--?[\w
 // calls are parsed; a transcript that cannot be read is an error and the
 // caller stays silent (a hook never blocks, N-0021).
 func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err error) {
+	webCalls, _, registered, err = scanTurn(transcriptPath)
+	return webCalls, registered, err
+}
+
+// TurnToolCalls is how many tool calls the turn the transcript ends in made,
+// its subagents' included (F-0614): the work reminder's threshold.
+func TurnToolCalls(transcriptPath string) (int, error) {
+	_, calls, _, err := scanTurn(transcriptPath)
+	return calls, err
+}
+
+// scanTurn is the one pass over the turn: its web calls, all its tool calls and
+// whether a research was recorded.
+func scanTurn(transcriptPath string) (webCalls, toolCalls int, registered bool, err error) {
 	var start time.Time // the turn's first instant; zero while no user line was seen
 	seen := map[string]bool{}
 	records := map[string]bool{} // tool_use ids of research records
@@ -82,6 +96,7 @@ func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err 
 				continue
 			}
 			seen[b.ID] = true
+			toolCalls++
 			switch {
 			case b.Name == "WebSearch" || b.Name == "WebFetch":
 				webCalls++
@@ -112,7 +127,7 @@ func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err 
 		if bytes.Contains(line, userMark) {
 			var l turnLine
 			if json.Unmarshal(line, &l) == nil && l.Type == "user" && typedByPerson(l) {
-				webCalls, seen, records, failed = 0, map[string]bool{}, map[string]bool{}, map[string]bool{}
+				webCalls, toolCalls, seen, records, failed = 0, 0, map[string]bool{}, map[string]bool{}, map[string]bool{}
 				start, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
 				return
 			}
@@ -126,7 +141,7 @@ func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err 
 		}
 	})
 	if err != nil {
-		return 0, false, err
+		return 0, 0, false, err
 	}
 	dir := filepath.Dir(transcriptPath)
 	sess := strings.TrimSuffix(filepath.Base(transcriptPath), ".jsonl")
@@ -146,7 +161,7 @@ func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err 
 			registered = true
 		}
 	}
-	return webCalls, registered, nil
+	return webCalls, toolCalls, registered, nil
 }
 
 // typedByPerson reports whether a user line is a message the person typed: its

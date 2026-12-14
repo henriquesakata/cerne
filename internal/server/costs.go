@@ -21,26 +21,53 @@ func handleCosts(w http.ResponseWriter, r *http.Request, repoDir string) {
 	now := time.Now().UTC()
 	v := r.URL.Query()
 	q := app.CostsQuery{Level: v.Get("level"), Model: v.Get("model"), Vendor: v.Get("vendor"), Effort: v.Get("effort")}
-	q.Until = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	q.Since = q.Until.AddDate(0, 0, 1-costsDefaultDays)
+	var ok bool
+	if q.Since, q.Until, ok = parsePeriod(w, r, now); !ok {
+		return
+	}
+	rep, err := app.Costs(repoDir, q, now)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
+// parsePeriod reads ?since=&until= (default the last 8 weeks, today included);
+// a bad date or a reversed period is answered with a 400 and ok false.
+func parsePeriod(w http.ResponseWriter, r *http.Request, now time.Time) (since, until time.Time, ok bool) {
+	v := r.URL.Query()
+	until = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	since = until.AddDate(0, 0, 1-costsDefaultDays)
 	for _, p := range []struct {
 		key string
 		dst *time.Time
-	}{{"since", &q.Since}, {"until", &q.Until}} {
+	}{{"since", &since}, {"until", &until}} {
 		if s := v.Get(p.key); s != "" {
 			d, err := time.Parse(time.DateOnly, s)
 			if err != nil {
 				writeJSON(w, http.StatusBadRequest, errorBody(p.key+": want a date as YYYY-MM-DD, got "+s))
-				return
+				return since, until, false
 			}
 			*p.dst = d
 		}
 	}
-	if q.Since.After(q.Until) {
+	if since.After(until) {
 		writeJSON(w, http.StatusBadRequest, errorBody("since is after until"))
+		return since, until, false
+	}
+	return since, until, true
+}
+
+// handleWorkCosts serves the Works tab of the costs screen (F-0614): the
+// works closed in the period with the cost recorded on them. Read-only, never
+// a transcript.
+func handleWorkCosts(w http.ResponseWriter, r *http.Request, repoDir string) {
+	since, until, ok := parsePeriod(w, r, time.Now().UTC())
+	if !ok {
 		return
 	}
-	rep, err := app.Costs(repoDir, q, now)
+	rep, err := app.WorkCosts(repoDir, since, until)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

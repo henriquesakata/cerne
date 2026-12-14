@@ -1800,6 +1800,41 @@ describe('Settings — hooks.research_reminder (F-0548)', () => {
   })
 })
 
+// F-0614 crit. 10: hooks.work_reminder shows in the integrations group with
+// its title in both languages and the switch writes it.
+describe('Settings — hooks.work_reminder (F-0614)', () => {
+  const reminder = key({
+    id: 'hooks.work_reminder',
+    title: 'Work reminder',
+    group: 'integrations',
+    description:
+      "On reminds the agent, at the end of a Claude Code turn with at least one tool call in a session bound to no work, to open one with cerne work start so the tokens and time are recorded when it closes, once per session. The reminder continues the turn, so it costs one turn continuation per session. Off drops only that reminder; the rest of the stop check stays.",
+  })
+  const view = (k = reminder): SettingsView => ({ files: { project: '/repo/.cernerc', host: '/h/settings.toml' }, settings: [k] })
+
+  it('appears in the integrations group in pt-BR and in English', async () => {
+    fetchSettings.mockResolvedValue(view())
+    render(<Settings group="integrations" />)
+    const item = await screen.findByRole('listitem', { name: 'Lembrete de trabalho' })
+    expect(within(item).getByText(/continuação de turno por sessão/)).toBeInTheDocument()
+    cleanup()
+    render(
+      <I18nProvider>
+        <Settings group="integrations" />
+      </I18nProvider>,
+    )
+    expect(await screen.findByRole('listitem', { name: 'Work reminder' })).toBeInTheDocument()
+  })
+
+  it('toggling it off writes the key to the selected scope', async () => {
+    fetchSettings.mockResolvedValue(view())
+    putSetting.mockResolvedValue(view({ ...reminder, value: false, origin: 'project', stored: { project: false } }))
+    render(<Settings group="integrations" />)
+    fireEvent.click(within(await screen.findByRole('listitem', { name: 'Lembrete de trabalho' })).getByRole('checkbox'))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('hooks.work_reminder', 'project', false))
+  })
+})
+
 // F-0515 crit. 5: os gates de aprovação e de aceite, com rótulo de chave e de
 // valor nos dois idiomas, o selo só-humano e a pergunta ao sair do padrão.
 describe('Settings — gates de aprovação e de aceite (F-0515)', () => {
