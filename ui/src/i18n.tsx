@@ -373,6 +373,7 @@ const ptBR = {
     cols: {
       id: 'Id',
       title: 'Título',
+      delivered: 'Entrega',
       level: 'Nível',
       weighted: 'Custo ponderado',
       active: 'Tempo de agente',
@@ -380,6 +381,13 @@ const ptBR = {
       models: 'Modelos',
       rounds: 'Rodadas',
       defeats: 'Derrota',
+    },
+    pager: {
+      label: 'Páginas da tabela',
+      prev: 'Anterior',
+      next: 'Próxima',
+      page: (n: number) => `Página ${n}`,
+      rows: (from: number, to: number, of: number) => `linhas ${from}–${to} de ${of}`,
     },
     yes: 'sim',
     no: 'não',
@@ -2509,6 +2517,7 @@ const en: Messages = {
     cols: {
       id: 'Id',
       title: 'Title',
+      delivered: 'Delivered',
       level: 'Level',
       weighted: 'Weighted cost',
       active: 'Agent time',
@@ -2516,6 +2525,13 @@ const en: Messages = {
       models: 'Models',
       rounds: 'Rounds',
       defeats: 'Defeat',
+    },
+    pager: {
+      label: 'Table pages',
+      prev: 'Previous',
+      next: 'Next',
+      page: (n: number) => `Page ${n}`,
+      rows: (from: number, to: number, of: number) => `rows ${from}–${to} of ${of}`,
     },
     yes: 'yes',
     no: 'no',

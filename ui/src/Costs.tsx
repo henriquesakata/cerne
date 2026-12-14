@@ -22,9 +22,9 @@ import WorkCostsBody from './WorkCosts'
 // valor é calculado sem dado: o que falta aparece como desconhecido.
 
 // Os parâmetros que a hash carrega, na ordem em que vão para a busca.
-const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view'] as const
+const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page'] as const
 type Key = (typeof KEYS)[number]
-type Filter = Exclude<Key, 'since' | 'until' | 'view'>
+type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page'>
 
 const ROLE_ORDER = ['builder', 'critic', 'judge', 'main', 'other', 'unknown']
 const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
@@ -37,18 +37,25 @@ function parseParams(hash: string): URLSearchParams {
   const out = new URLSearchParams()
   for (const k of KEYS) {
     const v = raw.get(k)
-    if (v && (k !== 'view' || v === 'work')) out.set(k, v) // F-0614: `view` has one value, the Works tab
+    const ok = k === 'view' ? v === 'work' : k === 'dir' ? v === 'asc' || v === 'desc' : k === 'page' ? /^\d+$/.test(v ?? '') && Number(v) > 1 : true // F-0614/F-0616: closed value sets
+    if (v && ok) out.set(k, v)
   }
   return out
 }
 
-function setParam(params: URLSearchParams, key: Key, value: string) {
+// setParams writes a patch ('' deletes a key). Any change but the page itself
+// sends the table back to page 1 (F-0616).
+function setParams(params: URLSearchParams, patch: Partial<Record<Key, string>>) {
   const p = new URLSearchParams(params)
-  if (value) p.set(key, value)
-  else p.delete(key)
+  if (!('page' in patch)) p.delete('page')
+  for (const [k, v] of Object.entries(patch)) {
+    if (v) p.set(k, v)
+    else p.delete(k)
+  }
   const q = parseParams(`?${p.toString()}`).toString()
   window.location.hash = `#/costs${q ? `?${q}` : ''}`
 }
+const setParam = (params: URLSearchParams, key: Key, value: string) => setParams(params, { [key]: value })
 
 // agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
 // tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
