@@ -4,16 +4,33 @@ import { fmtDur, fmtTok } from './costFormat'
 import { entityHref } from './entityRoute'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT } from './i18n'
+import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 
 // Aba Trabalhos da tela de custos (F-0614): os W- fechados no período com o
 // custo que o `work done` gravou. Só lê o gravado — nunca uma transcrição.
 
+type Col = 'id' | 'title' | 'state' | 'weighted' | 'tokens' | 'active' | 'actor' | 'start' | 'end'
+const COLS: { key: Col; num?: boolean; value: (w: WorkCostRow, state: string) => string | number | null }[] = [
+  { key: 'id', value: (w) => w.id },
+  { key: 'title', value: (w) => w.title },
+  { key: 'state', value: (_, state) => state },
+  { key: 'weighted', num: true, value: (w) => (w.unmeasured ? null : w.weighted) },
+  { key: 'tokens', num: true, value: (w) => (w.unmeasured ? null : w.tokens) },
+  { key: 'active', num: true, value: (w) => w.active_seconds },
+  { key: 'start', value: (w) => instantMs(w.started_at) },
+  { key: 'end', value: (w) => instantMs(w.ended_at) },
+  { key: 'actor', value: (w) => w.actor },
+]
+const KEYS = COLS.map((c) => c.key)
+
 export default function WorkCostsBody({
   params,
   onPeriod,
+  onParams,
 }: {
   params: URLSearchParams
   onPeriod: (key: 'since' | 'until', value: string) => void
+  onParams: (patch: Record<string, string>) => void
 }) {
   const { t, lang } = useT()
   const instant = useInstant()
@@ -27,6 +44,7 @@ export default function WorkCostsBody({
   const query = p.toString()
   const load = useLiveLoad(() => fetchWorkCosts(query), [query])
   const r = load.data
+  const { sort, page: want, onSort, onPage, topRef } = useSortPage<Col>(params, onParams, { key: 'end', dir: 'desc' }, KEYS)
   if (r === null) return <LoadPending load={load} message={t.costs.works.loadError} />
   const when = (iso: string) => (
     // browser time zone unless the viewer chose another; the whole instant on hover
@@ -36,6 +54,9 @@ export default function WorkCostsBody({
   )
   const dur = (row: WorkCostRow) => (row.active_seconds == null ? '—' : fmtDur(row.active_seconds))
   // A Refs column empty on every row says nothing: it only appears when some work has one.
+  const col = COLS.find((c) => c.key === sort.key)!
+  const sorted = sortRows(r.works, (w) => col.value(w, t.costs.works.states[w.state] ?? w.state), sort.dir, (w) => w.id)
+  const { rows, page, pages } = pageRows(sorted, want)
   const refs = r.works.some((w) => w.refs.length > 0)
   return (
     <>
@@ -73,26 +94,25 @@ export default function WorkCostsBody({
               <dd>{fmtDur(r.active_seconds)}</dd>
             </div>
           </dl>
-          {/* The Features tab's ledger table: id, title, then the numbers; who and when last, so a
-              narrow window scrolls past metadata, never past the cost. */}
-          <div className="dash-process-scroll costs-works">
+          {/* The Features tab's ledger table: id, title, then the numbers; when and who last, so a
+              narrow window scrolls past metadata, never past the cost. When comes before who: the
+              table opens sorted by Fim, and a long actor would push that column out of view (F-0616). */}
+          <div className="dash-process-scroll costs-works" ref={topRef} tabIndex={-1}>
             <table className="costs-features" aria-label={t.costs.works.table}>
               <thead>
                 <tr>
-                  <th>{t.costs.works.cols.id}</th>
-                  <th>{t.costs.works.cols.title}</th>
-                  <th>{t.costs.works.cols.state}</th>
-                  <th className="num">{t.costs.works.cols.weighted}</th>
-                  <th className="num">{t.costs.works.cols.tokens}</th>
-                  <th className="num">{t.costs.works.cols.active}</th>
-                  <th>{t.costs.works.cols.actor}</th>
-                  <th>{t.costs.works.cols.start}</th>
-                  <th>{t.costs.works.cols.end}</th>
+                  {COLS.map((c) => (
+                    <th key={c.key} className={c.num ? 'num' : undefined} aria-sort={sort.key === c.key ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none'}>
+                      <button type="button" className="costs-sort" onClick={() => onSort(c.key)}>
+                        {t.costs.works.cols[c.key]}
+                      </button>
+                    </th>
+                  ))}
                   {refs && <th>{t.costs.works.cols.refs}</th>}
                 </tr>
               </thead>
               <tbody>
-                {r.works.map((w) => (
+                {rows.map((w) => (
                   <tr key={w.id}>
                     <td className="costs-id">{w.id}</td>
                     <td className="costs-title">{w.title}</td>
@@ -114,9 +134,9 @@ export default function WorkCostsBody({
                       </>
                     )}
                     <td className="num">{dur(w)}</td>
-                    <td className="costs-meta">{w.actor}</td>
                     <td className="costs-meta">{when(w.started_at)}</td>
                     <td className="costs-meta">{when(w.ended_at)}</td>
+                    <td className="costs-meta">{w.actor}</td>
                     {refs && (
                       <td className="costs-refs">
                         {w.refs.length === 0
@@ -144,6 +164,7 @@ export default function WorkCostsBody({
               </tbody>
             </table>
           </div>
+          <Pager page={page} pages={pages} total={sorted.length} onPage={onPage} />
         </>
       )}
     </>

@@ -172,3 +172,132 @@ describe('Custos — fluxo de features ainda desconhecido', () => {
     expect(api.fetchWorkCosts).not.toHaveBeenCalled()
   })
 })
+
+const many = (n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    work(`W-${String(i + 1).padStart(4, '0')}`, {
+      ended_at: new Date(Date.UTC(2026, 9, 1) + i * 3_600_000).toISOString(),
+      weighted: (i + 1) * 10,
+      tokens: (i + 1) * 20,
+    }),
+  )
+const worksTable = () => screen.getByRole('table', { name: 'Trabalhos fechados no período' })
+
+describe('Custos — aba Trabalhos: ordem e páginas (F-0616)', () => {
+  // F-0616 crit. 3
+  it('abre com Fim decrescente', async () => {
+    view('#/costs?view=work')
+    await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+    expect(within(worksTable()).getByRole('columnheader', { name: 'Fim' })).toHaveAttribute('aria-sort', 'descending')
+    expect(rowIds().map((s) => String(s).slice(0, 6))).toEqual(['W-0002', 'W-0001', 'W-0003']) // newest end first, ties by id
+  })
+
+  // F-0616 crit. 1, 3, 4
+  it('Estado e Fim ordenam por valor nas duas direções; o fuso conta', async () => {
+    api.fetchWorkCosts.mockResolvedValue(
+      report({
+        works: [
+          work('W-0001', { state: 'done', ended_at: '2026-10-05T09:00:00-03:00' }), // 12:00Z
+          work('W-0002', { state: 'abandoned', ended_at: '2026-10-05T10:00:00Z' }),
+          work('W-0003', { state: 'done', ended_at: '2026-10-05T10:00:00.5Z' }),
+        ],
+      }),
+    )
+    const ids = () => rowIds().map((s) => String(s).slice(0, 6))
+    for (const [q, want] of [
+      ['sort=end&dir=asc', ['W-0002', 'W-0003', 'W-0001']],
+      ['sort=end&dir=desc', ['W-0001', 'W-0003', 'W-0002']],
+      ['sort=state&dir=asc', ['W-0002', 'W-0001', 'W-0003']], // abandonado < concluído
+      ['sort=state&dir=desc', ['W-0001', 'W-0003', 'W-0002']],
+    ] as const) {
+      cleanup()
+      view(`#/costs?view=work&${q}`)
+      await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+      expect(ids()).toEqual(want)
+    }
+  })
+
+  // F-0616 crit. 1, 4
+  it('cada coluna ordena nas duas direções, Refs não ordena e o não medido fica no fim', async () => {
+    api.fetchWorkCosts.mockResolvedValue(
+      report({
+        works: [
+          work('W-0001', { weighted: 30, tokens: 5, active_seconds: 10 }),
+          work('W-0002', { weighted: 10, tokens: 9, active_seconds: 30, refs: ['F-0001'] }),
+          work('W-0003', { unmeasured: 'no session transcript', weighted: 0, tokens: 0, active_seconds: null }),
+        ],
+      }),
+    )
+    const ids = () => rowIds().map((s) => String(s).slice(0, 6))
+    const open = async (q: string) => {
+      cleanup()
+      view(`#/costs?view=work&${q}`)
+      await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+    }
+    await open('sort=weighted&dir=asc')
+    expect(ids()).toEqual(['W-0002', 'W-0001', 'W-0003'])
+    expect(within(worksTable()).getByRole('columnheader', { name: 'Tokens ponderados' })).toHaveAttribute('aria-sort', 'ascending')
+    expect(within(within(worksTable()).getByRole('columnheader', { name: 'Refs' })).queryByRole('button')).toBeNull()
+    await open('sort=weighted&dir=desc')
+    expect(ids()).toEqual(['W-0001', 'W-0002', 'W-0003'])
+    await open('sort=tokens&dir=asc')
+    expect(ids()).toEqual(['W-0001', 'W-0002', 'W-0003'])
+    await open('sort=active&dir=asc')
+    expect(ids()).toEqual(['W-0001', 'W-0002', 'W-0003'])
+    await open('sort=active&dir=desc')
+    expect(ids()).toEqual(['W-0002', 'W-0001', 'W-0003'])
+    await open('sort=id&dir=desc')
+    expect(ids()).toEqual(['W-0003', 'W-0002', 'W-0001'])
+    for (const name of ['Id', 'Título', 'Estado', 'Tokens ponderados', 'Tokens', 'Tempo ativo', 'Quem', 'Início', 'Fim']) {
+      expect(within(worksTable()).getByRole('button', { name })).toBeInTheDocument()
+    }
+  })
+
+  // F-0616 crit. 1, 6
+  it('o clique grava sort e dir na hash: crescente no primeiro, decrescente no segundo', async () => {
+    view('#/costs?view=work')
+    await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+    fireEvent.click(within(worksTable()).getByRole('button', { name: 'Título' }))
+    expect(window.location.hash).toBe('#/costs?view=work&sort=title&dir=asc')
+    cleanup()
+    view(window.location.hash)
+    await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+    fireEvent.click(within(worksTable()).getByRole('button', { name: 'Título' }))
+    expect(window.location.hash).toBe('#/costs?view=work&sort=title&dir=desc')
+  })
+
+  // F-0616 crit. 5, 6, 7, 8
+  it('250 trabalhos: 100 por página, hash restaura a página, totais contam todos', async () => {
+    api.fetchWorkCosts.mockResolvedValue(report({ works: many(250), closed: 250, measured: 250 }))
+    view('#/costs?view=work&sort=id&dir=asc&page=2')
+    await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+    const ids = rowIds().map((s) => String(s).slice(0, 6))
+    expect(ids).toHaveLength(100)
+    expect([ids[0], ids[99]]).toEqual(['W-0101', 'W-0200'])
+    const nav = screen.getByRole('navigation', { name: 'Páginas da tabela' })
+    expect(nav).toHaveTextContent('linhas 101–200 de 250')
+    expect(within(nav).getByRole('button', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('250 trabalho(s) fechado(s) no período, 250 com custo')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Total do período' })).toHaveTextContent('2h 30min') // the server's totals, not the page's
+    fireEvent.click(within(nav).getByRole('button', { name: 'Próxima' }))
+    expect(window.location.hash).toBe('#/costs?view=work&sort=id&dir=asc&page=3')
+  })
+
+  // F-0616 crit. 6
+  it('mudar o período volta para a página 1; trocar de aba descarta ordem e página', async () => {
+    api.fetchWorkCosts.mockResolvedValue(report({ works: many(250), closed: 250, measured: 250 }))
+    view('#/costs?view=work&since=2026-10-01&until=2026-10-18&sort=id&dir=asc&page=2')
+    fireEvent.change(await screen.findByLabelText('De'), { target: { value: '2026-10-03' } })
+    expect(window.location.hash).toBe('#/costs?since=2026-10-03&until=2026-10-18&view=work&sort=id&dir=asc')
+    fireEvent.click(screen.getByRole('tab', { name: 'Features' }))
+    expect(window.location.hash).toBe('#/costs?since=2026-10-01&until=2026-10-18') // the tab switch reads the hash prop, which this test does not advance
+  })
+
+  // F-0616 crit. 6
+  it('dir e page inválidos na hash são descartados', async () => {
+    view('#/costs?view=work&sort=id&dir=up&page=1')
+    await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+    fireEvent.click(within(worksTable()).getByRole('button', { name: 'Título' }))
+    expect(window.location.hash).toBe('#/costs?view=work&sort=title&dir=asc')
+  })
+})

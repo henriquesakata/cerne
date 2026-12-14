@@ -2868,6 +2868,33 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs th[aria-sort='ascending'] .costs-sort::after { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .costs th[aria-sort='descending'] .costs-sort::after { clip-path: polygon(0 0, 100% 0, 50% 100%); }
 
+/* Páginas das tabelas de custo (F-0616): quebram de linha em vez de forçar rolagem na página. */
+.costs-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.75rem 0 1.25rem; font-size: 0.9rem; }
+.costs-pager ol { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0; margin: 0; list-style: none; }
+.costs-pager button {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border-field);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.costs-pager button:hover:not(:disabled, [aria-current]) { background: var(--surface-2); }
+/* DESIGN.md: disabled is opacity, never a separate grey; the current page is a pressed control, full ink. */
+.costs-pager button:disabled { opacity: 0.5; cursor: default; }
+.costs-pager button[aria-current='page'] { font-weight: 600; color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.costs-pager button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.costs-pager-range { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  /* Anterior and Próxima hold the ends of one line, the numbers wrap between them and the
+     range takes the line below: no button is left alone on a line of its own. */
+  .costs-pager ol { flex: 1 1 0; justify-content: center; }
+  .costs-pager-range { flex-basis: 100%; }
+}
+
 /* Composição: a barra e a legenda; cada cor nomeia um papel ou modelo. */
 /* As cores nomeiam dado: o modo de alto contraste não as apaga. */
 .costs .costs-bar { display: block; width: 100%; min-width: 0; height: 14px; forced-color-adjust: none; }

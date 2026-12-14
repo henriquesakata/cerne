@@ -12,8 +12,9 @@ import {
 } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { ProcessSideCell, processReasonText, unguardedText } from './Dashboard'
-import { useT } from './i18n'
+import { useInstant, useT } from './i18n'
 import { fmtDur, fmtTok } from './costFormat'
+import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 import WorkCostsBody from './WorkCosts'
 
 // Área Custos (F-0391): somente leitura. O servidor (GET /api/costs) já filtra
@@ -22,9 +23,9 @@ import WorkCostsBody from './WorkCosts'
 // valor é calculado sem dado: o que falta aparece como desconhecido.
 
 // Os parâmetros que a hash carrega, na ordem em que vão para a busca.
-const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view'] as const
+const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page'] as const
 type Key = (typeof KEYS)[number]
-type Filter = Exclude<Key, 'since' | 'until' | 'view'>
+type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page'>
 
 const ROLE_ORDER = ['builder', 'critic', 'judge', 'main', 'other', 'unknown']
 const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
@@ -37,18 +38,25 @@ function parseParams(hash: string): URLSearchParams {
   const out = new URLSearchParams()
   for (const k of KEYS) {
     const v = raw.get(k)
-    if (v && (k !== 'view' || v === 'work')) out.set(k, v) // F-0614: `view` has one value, the Works tab
+    const ok = k === 'view' ? v === 'work' : k === 'dir' ? v === 'asc' || v === 'desc' : k === 'page' ? /^\d+$/.test(v ?? '') && Number(v) > 1 : true // F-0614/F-0616: closed value sets
+    if (v && ok) out.set(k, v)
   }
   return out
 }
 
-function setParam(params: URLSearchParams, key: Key, value: string) {
+// setParams writes a patch ('' deletes a key). Any change but the page itself
+// sends the table back to page 1 (F-0616).
+function setParams(params: URLSearchParams, patch: Partial<Record<Key, string>>) {
   const p = new URLSearchParams(params)
-  if (value) p.set(key, value)
-  else p.delete(key)
+  if (!('page' in patch)) p.delete('page')
+  for (const [k, v] of Object.entries(patch)) {
+    if (v) p.set(k, v)
+    else p.delete(k)
+  }
   const q = parseParams(`?${p.toString()}`).toString()
   window.location.hash = `#/costs${q ? `?${q}` : ''}`
 }
+const setParam = (params: URLSearchParams, key: Key, value: string) => setParams(params, { [key]: value })
 
 // agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
 // tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
@@ -73,7 +81,7 @@ export default function Costs({ hash, features = true }: { hash: string; feature
       <h1>{t.costs.title}</h1>
       <p className="counts">{works ? t.costs.works.subtitle : t.costs.subtitle}</p>
       {features === true && <Tabs works={works} params={params} />}
-      {features === null ? null : works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} /> : <FeaturesTab params={params} />}
+      {features === null ? null : works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} onParams={(patch) => setParams(params, patch)} /> : <FeaturesTab params={params} />}
     </main>
   )
 }
@@ -111,7 +119,10 @@ function Tabs({ works, params }: { works: boolean; params: URLSearchParams }) {
 
 function FeaturesTab({ params }: { params: URLSearchParams }) {
   const { t } = useT()
-  const query = params.toString()
+  // the server knows the filters only: sorting and paging happen here, with no refetch (F-0616)
+  const q = new URLSearchParams(params)
+  for (const k of ['sort', 'dir', 'page']) q.delete(k)
+  const query = q.toString()
   const load = useLiveLoad(() => fetchCosts(query), [query])
   const r = load.data
   return r === null ? (
@@ -189,7 +200,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
               </p>
             </section>
           </div>
-          <FeatureTable features={r.features} />
+          <FeatureTable features={r.features} params={params} />
         </>
       )}
       {r.coverage.stamped > 0 && (
@@ -490,7 +501,7 @@ function Stacked({
   )
 }
 
-type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'gauntlet' | 'models' | 'rounds' | 'defeats'
+type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'gauntlet' | 'models' | 'rounds' | 'defeats' | 'delivered'
 
 const modelList = (f: CostFeature) => Object.keys(f.by_model ?? {}).sort()
 
@@ -507,47 +518,52 @@ const modelEfforts = (f: CostFeature) => {
 const models = (f: CostFeature) => modelList(f).join(', ')
 const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'gauntlet', 'rounds'])
 
-const sortValue: Record<SortKey, (f: CostFeature) => string | number> = {
+// null = no value: sorts last in both directions (F-0616). The key order is the
+// column order: the measured numbers right after the title, then the delivery
+// the table opens sorted by — in view from 1024 px — and the process metadata last.
+const sortValue: Record<SortKey, (f: CostFeature) => string | number | null> = {
   id: (f) => f.id,
   title: (f) => f.title,
   level: (f) => f.level,
   weighted: (f) => f.weighted,
-  active: (f) => (f.time ? agentSeconds(f.time) : -1),
-  gauntlet: (f) => f.gauntlet_share ?? -1,
+  active: (f) => (f.time ? agentSeconds(f.time) : null),
+  gauntlet: (f) => f.gauntlet_share,
+  delivered: (f) => instantMs(f.completed_at),
   models,
   rounds: (f) => f.rounds,
   defeats: (f) => f.defeats,
 }
 
-function FeatureTable({ features }: { features: CostFeature[] }) {
+const SORT_KEYS = Object.keys(sortValue) as SortKey[]
+
+function FeatureTable({ features, params }: { features: CostFeature[]; params: URLSearchParams }) {
   const { t, lang } = useT()
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null)
-  const rows = sort
-    ? [...features].sort((a, b) => {
-        const va = sortValue[sort.key](a)
-        const vb = sortValue[sort.key](b)
-        const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))
-        return sort.desc ? -c : c
-      })
-    : features
-  const cols = Object.keys(t.costs.cols) as SortKey[]
+  const instant = useInstant()
+  const { sort, page: want, onSort, onPage, topRef } = useSortPage<SortKey>(
+    params,
+    (patch) => setParams(params, patch),
+    { key: 'delivered', dir: 'desc' },
+    SORT_KEYS,
+  )
+  const sorted = sortRows(features, sortValue[sort.key], sort.dir, (f) => f.id)
+  const { rows, page, pages } = pageRows(sorted, want)
   return (
     <section>
       <h2>{t.costs.table}</h2>
-      <div className="dash-process-scroll">
+      <div className="dash-process-scroll" ref={topRef} tabIndex={-1}>
         <table className="costs-features" aria-label={t.costs.table}>
           <thead>
             <tr>
-              {cols.map((k) => (
+              {SORT_KEYS.map((k) => (
                 <th
                   key={k}
                   className={NUM_COLS.has(k) ? 'num' : undefined}
-                  aria-sort={sort?.key === k ? (sort.desc ? 'descending' : 'ascending') : 'none'}
+                  aria-sort={sort.key === k ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
                 >
                   <button
                     type="button"
                     className="costs-sort"
-                    onClick={() => setSort({ key: k, desc: sort?.key === k ? !sort.desc : false })}
+                    onClick={() => onSort(k)}
                   >
                     {t.costs.cols[k]}
                   </button>
@@ -574,6 +590,15 @@ function FeatureTable({ features }: { features: CostFeature[] }) {
                   )}
                 </td>
                 <td className="num">{f.gauntlet_share === null ? '—' : fmtPct(f.gauntlet_share)}</td>
+                <td className="costs-meta">
+                  {f.completed_at ? (
+                    <time dateTime={f.completed_at} title={instant(f.completed_at, 'full')}>
+                      {instant(f.completed_at, 'date') || f.completed_at}
+                    </time>
+                  ) : (
+                    '—'
+                  )}
+                </td>
                 <td className="costs-models">
                   {modelList(f).length === 0
                     ? '—'
@@ -591,6 +616,7 @@ function FeatureTable({ features }: { features: CostFeature[] }) {
           </tbody>
         </table>
       </div>
+      <Pager page={page} pages={pages} total={sorted.length} onPage={onPage} />
     </section>
   )
 }

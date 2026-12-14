@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Costs, { CostDetailPage } from './Costs'
 import type { CostDetail, CostFeature, CostsReport, ProcessMarker, ProcessSide } from './api'
 import { I18nProvider } from './i18n'
+import { formatInstant, readStored, resolvePrefs } from './datetime'
 
 // Área Custos (F-0391): os números vêm prontos do servidor; a tela filtra
 // pela hash, desenha e nunca inventa um valor.
@@ -259,21 +261,143 @@ describe('Custos — cor da composição (F-0424 crit. 6)', () => {
   })
 })
 
+// Routed follows the hash like App does, so a click that writes the hash re-renders the screen.
+function Routed() {
+  const [h, setH] = useState(window.location.hash)
+  useEffect(() => {
+    const f = () => setH(window.location.hash)
+    window.addEventListener('hashchange', f)
+    return () => window.removeEventListener('hashchange', f)
+  }, [])
+  return <Costs hash={h} />
+}
+
 describe('Custos — tabela (crit. 4)', () => {
+  // F-0616 adjusts the expected order only: the table now opens newest delivery first, not in the API order.
   it('lista as colunas e ordena por qualquer uma; a linha abre o detalhe', async () => {
-    render(<Costs hash="#/costs" />)
+    window.location.hash = '#/costs'
+    render(<Routed />)
     await screen.findByRole('table', { name: 'Features do período' })
-    expect(rowIds()).toEqual(['F-0001', 'F-0002', 'F-0003', 'F-0006'])
-    const first = within(screen.getByRole('table', { name: 'Features do período' })).getAllByRole('row')[1]
+    expect(rowIds()).toEqual(['F-0006', 'F-0003', 'F-0001', 'F-0002'])
+    const first = within(screen.getByRole('table', { name: 'Features do período' })).getAllByRole('row')[3]
     expect(first).toHaveTextContent(/F-0001.*Feature F-0001.*leve.*100.*50%.*claude-opus-5-5.*2.*sim/)
     expect(within(first).getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/costs/F-0001')
     fireEvent.click(screen.getByRole('button', { name: 'Custo ponderado' }))
-    expect(rowIds()).toEqual(['F-0001', 'F-0002', 'F-0003', 'F-0006'])
+    await waitFor(() => expect(rowIds()).toEqual(['F-0001', 'F-0002', 'F-0003', 'F-0006']))
     fireEvent.click(screen.getByRole('button', { name: 'Custo ponderado' }))
-    expect(rowIds()).toEqual(['F-0006', 'F-0003', 'F-0002', 'F-0001'])
+    await waitFor(() => expect(rowIds()).toEqual(['F-0006', 'F-0003', 'F-0002', 'F-0001']))
     expect(screen.getByRole('columnheader', { name: 'Custo ponderado' })).toHaveAttribute('aria-sort', 'descending')
     fireEvent.click(screen.getByRole('button', { name: 'Fração do Gauntlet' }))
-    expect(rowIds()).toEqual(['F-0003', 'F-0002', 'F-0006', 'F-0001'])
+    await waitFor(() => expect(rowIds()).toEqual(['F-0002', 'F-0006', 'F-0001', 'F-0003']))
+  })
+})
+
+const manyFeatures = (n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    feat(`F-${String(i + 1).padStart(4, '0')}`, (i + 1) * 10, {
+      completed_at: new Date(Date.UTC(2026, 8, 1) + i * 3_600_000 * 6).toISOString(),
+    }),
+  )
+const featTable = () => screen.getByRole('table', { name: 'Features do período' })
+
+describe('Custos — ordem, entrega e páginas (F-0616)', () => {
+  // F-0616 crit. 2
+  it('a coluna Entrega mostra a data pela preferência do app e traço sem data', async () => {
+    const f = report().features
+    api.fetchCosts.mockResolvedValue(report({ features: [...f.slice(0, 3), { ...f[3], completed_at: undefined }] }))
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    const prefs = resolvePrefs(readStored(), 'pt-BR')
+    const rows = within(featTable()).getAllByRole('row').slice(1)
+    // Entrega sits right after the cost numbers (impeccable pass): read it under its own header
+    const col = within(featTable()).getAllByRole('columnheader').findIndex((th) => th.textContent === 'Entrega')
+    const delivered = (id: string) => within(rows.find((r) => r.textContent?.startsWith(id))!).getAllByRole('cell')[col].textContent
+    expect(delivered('F-0003')).toBe(formatInstant('2026-10-07T12:00:00Z', 'date', prefs))
+    expect(delivered('F-0003')).not.toMatch(/:/)
+    expect(delivered('F-0006')).toBe('—')
+    expect(within(featTable()).getByRole('columnheader', { name: 'Entrega' })).toBeInTheDocument()
+  })
+
+  // F-0616 crit. 3
+  it('abre com Entrega decrescente', async () => {
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    expect(within(featTable()).getByRole('columnheader', { name: 'Entrega' })).toHaveAttribute('aria-sort', 'descending')
+  })
+
+  // F-0616 crit. 3, 4
+  it('Entrega compara instantes, não texto: fuso e fração contam; vazia fica no fim', async () => {
+    api.fetchCosts.mockResolvedValue(
+      report({
+        features: [
+          feat('F-0001', 1, { completed_at: '2026-10-05T09:00:00-03:00' }), // 12:00Z
+          feat('F-0002', 1, { completed_at: '2026-10-05T10:00:00Z' }),
+          feat('F-0003', 1, { completed_at: '2026-10-05T10:00:00.5Z' }),
+          feat('F-0004', 1, { completed_at: '' }),
+        ],
+      }),
+    )
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    expect(rowIds()).toEqual(['F-0001', 'F-0003', 'F-0002', 'F-0004'])
+    cleanup()
+    render(<Costs hash="#/costs?sort=delivered&dir=asc" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    expect(rowIds()).toEqual(['F-0002', 'F-0003', 'F-0001', 'F-0004'])
+  })
+
+  // F-0616 crit. 4
+  it('tempo e fração do Gauntlet ausentes ficam no fim nas duas direções', async () => {
+    api.fetchCosts.mockResolvedValue(
+      report({
+        features: [
+          feat('F-0001', 1, { time: null, gauntlet_share: 0.1 }),
+          feat('F-0002', 1, { time: { active_seconds: 50, wall_seconds: 0, human_wait_seconds: 0, by_phase: {}, by_activity: {} }, gauntlet_share: null }),
+          feat('F-0003', 1, { time: { active_seconds: 20, wall_seconds: 0, human_wait_seconds: 0, by_phase: {}, by_activity: {} }, gauntlet_share: 0.9 }),
+        ],
+      }),
+    )
+    for (const [q, want] of [
+      ['sort=active&dir=asc', ['F-0003', 'F-0002', 'F-0001']],
+      ['sort=active&dir=desc', ['F-0002', 'F-0003', 'F-0001']],
+      ['sort=gauntlet&dir=asc', ['F-0001', 'F-0003', 'F-0002']],
+      ['sort=gauntlet&dir=desc', ['F-0003', 'F-0001', 'F-0002']],
+    ] as const) {
+      cleanup()
+      render(<Costs hash={`#/costs?${q}`} />)
+      await screen.findByRole('table', { name: 'Features do período' })
+      expect(rowIds()).toEqual(want)
+    }
+  })
+
+  // F-0616 crit. 5, 6, 7, 8
+  it('250 features: 100 por página, hash restaura a página, composição e totais contam todas', async () => {
+    api.fetchCosts.mockResolvedValue(report({ features: manyFeatures(250) }))
+    render(<Costs hash="#/costs?sort=id&dir=asc&page=2" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    const ids = rowIds() as string[]
+    expect(ids).toHaveLength(100)
+    expect([ids[0], ids[99]]).toEqual(['F-0101', 'F-0200'])
+    const nav = screen.getByRole('navigation', { name: 'Páginas da tabela' })
+    expect(nav).toHaveTextContent('linhas 101–200 de 250')
+    expect(within(nav).getByRole('button', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page')
+    expect(within(screen.getByRole('group', { name: 'Resumo' })).getByText('Features').nextSibling).toHaveTextContent(/^250$/) // the count is over all features
+    expect(screen.getByRole('list', { name: 'Composição por papel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^D-0001 · .* · Modelo novo do dev$/ })).toBeInTheDocument()
+    expect(api.fetchCosts).toHaveBeenCalledWith('') // sort and page never reach the server
+    fireEvent.click(within(nav).getByRole('button', { name: 'Anterior' }))
+    expect(window.location.hash).toBe('#/costs?sort=id&dir=asc')
+  })
+
+  // F-0616 crit. 6
+  it('uma hash com ordem e página abre a mesma ordem; trocar o filtro volta à página 1', async () => {
+    api.fetchCosts.mockResolvedValue(report({ features: manyFeatures(250) }))
+    render(<Costs hash="#/costs?sort=weighted&dir=desc&page=3" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    expect(rowIds()).toHaveLength(50)
+    expect(within(featTable()).getByRole('columnheader', { name: 'Custo ponderado' })).toHaveAttribute('aria-sort', 'descending')
+    fireEvent.change(screen.getByLabelText('Vendor'), { target: { value: 'anthropic' } })
+    expect(window.location.hash).toBe('#/costs?vendor=anthropic&sort=weighted&dir=desc')
   })
 })
 
@@ -528,7 +652,8 @@ describe('Custos — tempo ativo (F-0528 crit. 12, 14)', () => {
         ],
       }),
     )
-    render(<Costs hash="#/costs" />)
+    window.location.hash = '#/costs'
+    render(<Routed />)
     await screen.findByRole('table', { name: 'Features do período' })
     const table = within(screen.getByRole('table', { name: 'Features do período' }))
     const rows = table.getAllByRole('row').slice(1)
@@ -536,8 +661,9 @@ describe('Custos — tempo ativo (F-0528 crit. 12, 14)', () => {
     expect(rows[1]).toHaveTextContent(/F-0002.*200.*1h 22min/)
     expect(within(rows[2]).getByTitle('sem medida')).toHaveTextContent('—')
     fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
+    await waitFor(() => expect(rowIds()).toEqual(['F-0001', 'F-0002', 'F-0003']))
     fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
-    expect(rowIds()).toEqual(['F-0002', 'F-0001', 'F-0003'])
+    await waitFor(() => expect(rowIds()).toEqual(['F-0002', 'F-0001', 'F-0003']))
   })
 
   // B-0120
@@ -551,13 +677,14 @@ describe('Custos — tempo ativo (F-0528 crit. 12, 14)', () => {
         ],
       }),
     )
-    render(<Costs hash="#/costs" />)
+    window.location.hash = '#/costs?sort=id&dir=desc' // F-0616: the default order is now by delivery, so pin the API's
+    render(<Routed />)
     await screen.findByRole('table', { name: 'Features do período' })
     const rows = within(screen.getByRole('table', { name: 'Features do período' })).getAllByRole('row').slice(1)
     expect(within(rows[0]).getByTitle('principal 0s · subagentes 1h 46min')).toHaveTextContent('1h 46min')
     expect(within(rows[1]).getByTitle('principal 1min · subagentes 0s')).toHaveTextContent('1min')
     fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
-    expect(rowIds()).toEqual(['F-0002', 'F-0591'])
+    await waitFor(() => expect(rowIds()).toEqual(['F-0002', 'F-0591']))
   })
 
   it('o detalhe mostra o tempo por fase e por atividade, em pt-BR e em inglês', async () => {
