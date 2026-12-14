@@ -64,7 +64,7 @@ const report = (extra: Partial<WorkCostsReport> = {}): WorkCostsReport => ({
   ...extra,
 })
 
-const view = (hash: string, features?: boolean) =>
+const view = (hash: string, features?: boolean | null) =>
   render(<Costs hash={hash} features={features} />)
 
 beforeEach(() => {
@@ -101,6 +101,7 @@ describe('Custos — aba Trabalhos', () => {
     expect(cells).toContain(when('2026-10-05T15:30:00Z'))
     expect(cells).toContain('concluído')
     expect(cells).toContain('1h 15min')
+    expect(cells).toContain((3_000_000).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })) // raw tokens
     expect(cells).toContain((2_500_000).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }))
     expect(screen.getByText('abandonado')).toBeInTheDocument()
     expect(screen.getByText('F-0001, F-0002')).toBeInTheDocument()
@@ -148,5 +149,17 @@ describe('Custos — aba Trabalhos', () => {
     view('#/costs?view=features&level=leve', false)
     expect(await screen.findByRole('table', { name: 'Trabalhos fechados no período' })).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).toBeNull()
+  })
+})
+
+describe('Custos — fluxo de features ainda desconhecido', () => {
+  // F-0614 crit. 12
+  it('sem saber se o fluxo está ligado não mostra seletor de aba nem busca os custos de feature', async () => {
+    view('#/costs', null)
+    expect(screen.getByRole('heading', { name: 'Custos' })).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(api.fetchCosts).not.toHaveBeenCalled()
+    expect(api.fetchWorkCosts).not.toHaveBeenCalled()
   })
 })

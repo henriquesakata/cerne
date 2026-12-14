@@ -395,7 +395,7 @@ const ptBR = {
       total: (weighted: string, tokens: string, active: string) =>
         `Total do período: ${weighted} tokens ponderados (${tokens} tokens) · ${active} de tempo ativo`,
       empty: 'Nenhum trabalho fechado com custo no período.',
-      cols: { title: 'Trabalho', actor: 'Quem', start: 'Início', end: 'Fim', state: 'Estado', active: 'Tempo ativo', weighted: 'Tokens ponderados', refs: 'Refs' },
+      cols: { title: 'Trabalho', actor: 'Quem', start: 'Início', end: 'Fim', state: 'Estado', active: 'Tempo ativo', weighted: 'Tokens ponderados', tokens: 'Tokens', refs: 'Refs' },
       states: { done: 'concluído', abandoned: 'abandonado' } as Record<string, string>,
       unmeasured: (why: string) => `não medido: ${why}`,
     },
@@ -2532,7 +2532,7 @@ const en: Messages = {
       total: (weighted: string, tokens: string, active: string) =>
         `Period total: ${weighted} weighted tokens (${tokens} tokens) · ${active} active time`,
       empty: 'No work closed with a cost in the period.',
-      cols: { title: 'Work', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', refs: 'Refs' },
+      cols: { title: 'Work', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', tokens: 'Tokens', refs: 'Refs' },
       states: { done: 'done', abandoned: 'abandoned' } as Record<string, string>,
       unmeasured: (why: string) => `not measured: ${why}`,
     },

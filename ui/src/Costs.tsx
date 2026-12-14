@@ -63,16 +63,17 @@ const fmtDelta = (a: number, b: number) => {
 // Costs: duas abas, Features (a tela de sempre) e Trabalhos (F-0614), cada uma
 // só com os seus dados. A aba vive na hash (`?view=work`); com o fluxo de
 // features desligado (F-0589) só há trabalhos, sem seletor.
-export default function Costs({ hash, features = true }: { hash: string; features?: boolean }) {
+// features null: the project's flag is not known yet, so neither tab is drawn.
+export default function Costs({ hash, features = true }: { hash: string; features?: boolean | null }) {
   const { t } = useT()
   const params = parseParams(hash)
-  const works = !features || params.get('view') === 'work'
+  const works = features === false || params.get('view') === 'work'
   return (
     <main className="page costs dash-process">
       <h1>{t.costs.title}</h1>
       <p className="counts">{works ? t.costs.works.subtitle : t.costs.subtitle}</p>
-      {features && <Tabs works={works} params={params} />}
-      {works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} /> : <FeaturesTab params={params} />}
+      {features === true && <Tabs works={works} params={params} />}
+      {features === null ? null : works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} /> : <FeaturesTab params={params} />}
     </main>
   )
 }

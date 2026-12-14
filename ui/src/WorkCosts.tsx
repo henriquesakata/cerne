@@ -61,6 +61,7 @@ export default function WorkCostsBody({
                 <th>{t.costs.works.cols.state}</th>
                 <th className="num">{t.costs.works.cols.active}</th>
                 <th className="num">{t.costs.works.cols.weighted}</th>
+                <th className="num">{t.costs.works.cols.tokens}</th>
                 <th>{t.costs.works.cols.refs}</th>
               </tr>
             </thead>
@@ -80,6 +81,7 @@ export default function WorkCostsBody({
                   ) : (
                     <td className="num">{fmtTok(w.weighted, lang)}</td>
                   )}
+                  <td className="num">{w.unmeasured ? '—' : fmtTok(w.tokens, lang)}</td>
                   <td>{w.refs.join(', ')}</td>
                 </tr>
               ))}
