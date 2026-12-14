@@ -694,6 +694,37 @@ export async function fetchCosts(query: string): Promise<CostsReport> {
   return (await r.json()) as CostsReport
 }
 
+// WorkCostsReport: a aba Trabalhos (F-0614) — os W- fechados no período com o custo gravado.
+export type WorkCostRow = {
+  id: string
+  title: string
+  actor: string
+  started_at: string
+  ended_at: string
+  state: string // done | abandoned
+  refs: string[]
+  active_seconds: number | null
+  weighted: number
+  tokens: number
+  unmeasured?: string
+}
+export type WorkCostsReport = {
+  since: string
+  until: string
+  works: WorkCostRow[]
+  weighted: number
+  tokens: number
+  active_seconds: number
+  closed: number
+  measured: number
+}
+
+export async function fetchWorkCosts(query: string): Promise<WorkCostsReport> {
+  const r = await fetch(`${base()}/costs/work${query ? `?${query}` : ''}`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as WorkCostsReport
+}
+
 export async function fetchCostDetail(id: string): Promise<CostDetail> {
   const r = await fetch(`${base()}/costs/${encodeURIComponent(id)}`)
   if (!r.ok) throw new Error(await errorMessage(r))

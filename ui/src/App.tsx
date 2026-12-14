@@ -181,7 +181,7 @@ function Routed({ hash }: { hash: string }) {
   if (hash === '#/usage') return <Usage />
   if (hash === '#/activity') return <Activity />
   if (hash === '#/handoffs' || hash.startsWith('#/handoffs?')) return <Handoffs hash={hash} />
-  if (hash === '#/costs' || hash.startsWith('#/costs?')) return <Costs hash={hash} />
+  if (hash === '#/costs' || hash.startsWith('#/costs?')) return <Costs hash={hash} features={info?.features !== false} />
   if (hash === '#/manage') return <Manage />
   if (hash === '#/settings' || hash.startsWith('#/settings/')) return <Settings group={groupFromHash(hash)} />
   if (hash === '#/new') return <NewFeature />

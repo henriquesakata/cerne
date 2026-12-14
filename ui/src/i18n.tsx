@@ -385,6 +385,20 @@ const ptBR = {
     no: 'não',
     noMatch: 'Nenhuma feature com custo carimbado passa pelos filtros.',
     empty: 'Nenhuma feature entregue no período tem custo registrado.',
+    tabs: { label: 'Visão dos custos', features: 'Features', works: 'Trabalhos' },
+    works: {
+      subtitle:
+        'O que os trabalhos fora de feature (pesquisa, troubleshooting, perguntas) gastaram, gravado no fechamento com cerne work done — somente leitura.',
+      loadError: (e: string) => `Erro ao carregar os custos dos trabalhos: ${e}`,
+      table: 'Trabalhos fechados no período',
+      coverage: (closed: number, measured: number) => `${closed} trabalho(s) fechado(s) no período, ${measured} com custo`,
+      total: (weighted: string, tokens: string, active: string) =>
+        `Total do período: ${weighted} tokens ponderados (${tokens} tokens) · ${active} de tempo ativo`,
+      empty: 'Nenhum trabalho fechado com custo no período.',
+      cols: { title: 'Trabalho', actor: 'Quem', start: 'Início', end: 'Fim', state: 'Estado', active: 'Tempo ativo', weighted: 'Tokens ponderados', refs: 'Refs' },
+      states: { done: 'concluído', abandoned: 'abandonado' } as Record<string, string>,
+      unmeasured: (why: string) => `não medido: ${why}`,
+    },
     howStamp: 'O custo nasce quando a feature é concluída, antes do accept:',
     changes: 'Mudanças',
     markersHelp:
@@ -2505,6 +2519,20 @@ const en: Messages = {
     no: 'no',
     noMatch: 'No feature with a stamped cost passes the filters.',
     empty: 'No feature delivered in the period has a recorded cost.',
+    tabs: { label: 'Cost view', features: 'Features', works: 'Works' },
+    works: {
+      subtitle:
+        'What the works outside a feature (research, troubleshooting, questions) spent, recorded when closed with cerne work done — read-only.',
+      loadError: (e: string) => `Failed to load the works costs: ${e}`,
+      table: 'Works closed in the period',
+      coverage: (closed: number, measured: number) => `${closed} work(s) closed in the period, ${measured} with a cost`,
+      total: (weighted: string, tokens: string, active: string) =>
+        `Period total: ${weighted} weighted tokens (${tokens} tokens) · ${active} active time`,
+      empty: 'No work closed with a cost in the period.',
+      cols: { title: 'Work', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', refs: 'Refs' },
+      states: { done: 'done', abandoned: 'abandoned' } as Record<string, string>,
+      unmeasured: (why: string) => `not measured: ${why}`,
+    },
     howStamp: 'The cost is stamped once the feature is completed, before the accept:',
     changes: 'Changes',
     markersHelp:

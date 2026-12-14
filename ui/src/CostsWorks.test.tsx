@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import Costs from './Costs'
+import type { CostsReport, WorkCostsReport } from './api'
+
+// F-0614: a aba Trabalhos da tela de custos lê só o que o fechamento gravou no W-.
+
+const api = vi.hoisted(() => ({
+  fetchCosts: vi.fn<(q: string) => Promise<CostsReport>>(),
+  fetchWorkCosts: vi.fn<(q: string) => Promise<WorkCostsReport>>(),
+}))
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./api')>()),
+  fetchCosts: api.fetchCosts,
+  fetchWorkCosts: api.fetchWorkCosts,
+}))
+vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
+
+const featuresReport = {
+  since: '2026-10-01',
+  until: '2026-10-18',
+  weights: { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
+  mean: 0,
+  median: 0,
+  features: [],
+  weeks: [],
+  roles: {},
+  markers: [],
+  min_sample: 8,
+  guard_level: 0.975,
+  coverage: { delivered: 0, stamped: 0, epics: 0, level: 0, model: 0, effort: 0, vendor: 0, roles: 0, matched: 0 },
+  options: { levels: [], models: [], vendors: [], efforts: [] },
+} as unknown as CostsReport
+
+const work = (id: string, extra: Partial<WorkCostsReport['works'][number]> = {}): WorkCostsReport['works'][number] => ({
+  id,
+  title: `Investigar ${id}`,
+  actor: 'agent:m-1',
+  started_at: '2026-10-05T14:00:00Z',
+  ended_at: '2026-10-05T15:30:00Z',
+  state: 'done',
+  refs: [],
+  active_seconds: 4500,
+  weighted: 2_500_000,
+  tokens: 3_000_000,
+  ...extra,
+})
+
+const report = (extra: Partial<WorkCostsReport> = {}): WorkCostsReport => ({
+  since: '2026-10-01',
+  until: '2026-10-18',
+  works: [
+    work('W-0002', { state: 'abandoned', refs: ['F-0001', 'F-0002'], ended_at: '2026-10-07T10:00:00Z', started_at: '2026-10-07T09:00:00Z' }),
+    work('W-0001'),
+    work('W-0003', { unmeasured: 'no session transcript', weighted: 0, tokens: 0, active_seconds: null }),
+  ],
+  weighted: 5_000_000,
+  tokens: 6_000_000,
+  active_seconds: 9000,
+  closed: 4,
+  measured: 2,
+  ...extra,
+})
+
+const view = (hash: string, features?: boolean) =>
+  render(<Costs hash={hash} features={features} />)
+
+beforeEach(() => {
+  cleanup()
+  api.fetchCosts.mockReset()
+  api.fetchCosts.mockResolvedValue(featuresReport)
+  api.fetchWorkCosts.mockReset()
+  api.fetchWorkCosts.mockResolvedValue(report())
+  window.location.hash = ''
+})
+afterEach(() => localStorage.clear())
+
+const rowIds = () =>
+  within(screen.getByRole('table', { name: 'Trabalhos fechados no período' }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((tr) => within(tr).getAllByRole('cell')[0].textContent)
+
+describe('Custos — aba Trabalhos', () => {
+  // F-0614 crit. 5
+  it('lista os trabalhos na ordem da resposta, com os campos, o total e a cobertura', async () => {
+    view('#/costs?view=work&since=2026-10-01&until=2026-10-18')
+    expect(await screen.findByRole('table', { name: 'Trabalhos fechados no período' })).toBeInTheDocument()
+    expect(api.fetchWorkCosts).toHaveBeenCalledWith('since=2026-10-01&until=2026-10-18')
+    expect(api.fetchCosts).not.toHaveBeenCalled()
+    expect(screen.getByRole('tab', { name: 'Trabalhos' })).toHaveAttribute('aria-selected', 'true')
+    expect(rowIds()).toEqual(['W-0002 · Investigar W-0002', 'W-0001 · Investigar W-0001', 'W-0003 · Investigar W-0003'].map((s) => expect.stringContaining(s.split(' · ')[0])))
+    const row = within(screen.getByRole('table', { name: 'Trabalhos fechados no período' })).getAllByRole('row')[2]
+    const cells = within(row).getAllByRole('cell').map((c) => c.textContent ?? '')
+    const when = (s: string) => new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    expect(cells.join('|')).toContain('Investigar W-0001')
+    expect(cells).toContain('agent:m-1')
+    expect(cells).toContain(when('2026-10-05T14:00:00Z'))
+    expect(cells).toContain(when('2026-10-05T15:30:00Z'))
+    expect(cells).toContain('concluído')
+    expect(cells).toContain('1h 15min')
+    expect(cells).toContain((2_500_000).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }))
+    expect(screen.getByText('abandonado')).toBeInTheDocument()
+    expect(screen.getByText('F-0001, F-0002')).toBeInTheDocument()
+    expect(screen.getByText('não medido: no session transcript')).toBeInTheDocument()
+    expect(screen.getByText('4 trabalho(s) fechado(s) no período, 2 com custo')).toBeInTheDocument()
+    expect(screen.getByText(/Total do período/)).toHaveTextContent('2h 30min')
+  })
+
+  // F-0614 crit. 6
+  it('período sem trabalho com custo diz isso numa linha, sem tabela', async () => {
+    api.fetchWorkCosts.mockResolvedValue(report({ works: [], closed: 0, measured: 0, weighted: 0, tokens: 0, active_seconds: 0 }))
+    view('#/costs?view=work')
+    expect(await screen.findByText('Nenhum trabalho fechado com custo no período.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  // F-0614 crit. 5
+  it('as abas não misturam os dados e a troca mantém since e until', async () => {
+    view('#/costs?since=2026-10-01&until=2026-10-18&level=leve')
+    await screen.findByRole('group', { name: 'Filtros' }).catch(() => undefined)
+    await waitFor(() => expect(api.fetchCosts).toHaveBeenCalled())
+    expect(api.fetchWorkCosts).not.toHaveBeenCalled()
+    expect(screen.getByRole('tab', { name: 'Features' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Trabalhos' }))
+    expect(window.location.hash).toBe('#/costs?since=2026-10-01&until=2026-10-18&view=work')
+  })
+
+  // F-0614 crit. 5
+  it('mudar o período na aba Trabalhos mantém view=work', async () => {
+    view('#/costs?view=work&since=2026-10-01&until=2026-10-18')
+    const from = await screen.findByLabelText('De')
+    fireEvent.change(from, { target: { value: '2026-10-03' } })
+    expect(window.location.hash).toContain('view=work')
+    expect(window.location.hash).toContain('since=2026-10-03')
+    expect(screen.queryByLabelText('Modelo')).toBeNull()
+  })
+
+  // F-0614 crit. 12
+  it('com o fluxo de features desligado só há trabalhos, sem seletor de aba', async () => {
+    view('#/costs', false)
+    expect(await screen.findByRole('table', { name: 'Trabalhos fechados no período' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(api.fetchCosts).not.toHaveBeenCalled()
+    cleanup()
+    view('#/costs?view=features&level=leve', false)
+    expect(await screen.findByRole('table', { name: 'Trabalhos fechados no período' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).toBeNull()
+  })
+})
