@@ -623,12 +623,10 @@ function DocEditor({
   // F-0613: who receives a change request asked on an excerpt. ponytail: the
   // Agents panel fetches the same list; lift it to the page if two calls weigh.
   const agents = useLiveLoad(() => fetchFeatureAgents(featureId), [featureId])
-  const [requested, setRequested] = useState<string | null>(null)
 
   useEffect(() => {
     setError(null)
     setOutcome(null)
-    setRequested(null)
   }, [doc])
 
   if (draft) {
@@ -717,20 +715,20 @@ function DocEditor({
 
   // A change request on an excerpt (F-0613) goes to the card's latest agent
   // session; with none to reach, it is copied for the person to paste. The
-  // framing is English: an agent reads it.
+  // framing is English (an agent reads it) and labels each part, because a
+  // hook shows the message on one line, where a quote's line breaks are gone.
+  // The outcome resolves as text: the box shows it where the person is.
   const target =
     agents.data && !('unavailable' in agents.data) ? latestSession(agents.data.sessions) : null
   const targetName = target ? sessionTitle(target, t.agents.untitled) : ''
-  const request = (quote: string) => {
-    const message = `Change request on ${featureId} (${doc}):\n${quote.trimEnd()}`
+  const request = (_quote: string, excerpt: string, ask: string) => {
+    const message = `Change request on ${featureId} (${doc})\nExcerpt: "${excerpt}"\nRequest: ${ask}`
     if (target) {
-      return postChannel(message, featureId, [target.session]).then(() =>
-        setRequested(t.feature.requestSent(targetName)),
-      )
+      return postChannel(message, featureId, [target.session]).then(() => t.feature.requestSent(targetName))
     }
     return Promise.resolve()
       .then(() => navigator.clipboard.writeText(message))
-      .then(() => setRequested(t.feature.requestCopied))
+      .then(() => t.feature.requestCopied)
   }
   const article = (
     <article className="doc">
@@ -764,11 +762,6 @@ function DocEditor({
         </p>
       )}
       {error && <p className="form-error">{error}</p>}
-      {requested && (
-        <p className="status" role="status">
-          {requested}
-        </p>
-      )}
       {!hasRealContent ? (
         // Stub: só scaffold (títulos + comentários-guia do template) ou vazio.
         // Não renderiza a orientação do template como se fosse conteúdo; o

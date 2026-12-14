@@ -1946,13 +1946,17 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     ask('dividir em dois')
     await waitFor(() =>
       expect(postChannel).toHaveBeenCalledWith(
-        'Change request on F-0221 (spec):\n> Corpo da spec\n\ndividir em dois',
+        'Change request on F-0221 (spec)\nExcerpt: "Corpo da spec"\nRequest: dividir em dois',
         'F-0221',
         [newer.session],
       ),
     )
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByText(/Pedido enviado para Sessão nova/)).toBeInTheDocument()
+    // The outcome shows where the person is: the form gives way to it, and a
+    // press outside closes it.
+    await waitFor(() => expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Pedido enviado para Sessão nova/)
+    fireEvent.mouseDown(document.body)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   // F-0613 crit. 3
@@ -1969,9 +1973,11 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     expect(screen.queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
     fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Change request on F-0221 (spec):\n> Corpo da spec\n\ndividir'))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith('Change request on F-0221 (spec)\nExcerpt: "Corpo da spec"\nRequest: dividir'),
+    )
     expect(postChannel).not.toHaveBeenCalled()
-    expect(await screen.findByText(/Pedido copiado/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(/Pedido copiado/))
   })
 
   // F-0613 crit. 3
@@ -2022,14 +2028,15 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     select(first.firstChild!, 0, first.lastChild!, 5)
     ask('ok')
     await waitFor(() => expect(postChannel).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(postChannel).mock.calls[0][0]).toContain('> Texto com negrito e código aqui\n')
+    expect(vi.mocked(postChannel).mock.calls[0][0]).toContain('\nExcerpt: "Texto com negrito e código aqui"\n')
+    fireEvent.mouseDown(document.body)
     const long = container.querySelectorAll('.doc p')[1]
     select(long.firstChild!, 0, long.firstChild!, long.textContent!.length)
     ask('ok')
     await waitFor(() => expect(postChannel).toHaveBeenCalledTimes(2))
     const quoted = vi.mocked(postChannel).mock.calls[1][0].split('\n')[1]
-    expect(quoted).toMatch(/^> INICIOx* … x*FIM$/)
-    expect(quoted.length).toBeLessThanOrEqual(282)
+    expect(quoted).toMatch(/^Excerpt: "INICIOx* … x*FIM"$/)
+    expect(quoted.length).toBeLessThanOrEqual(280 + 'Excerpt: ""'.length)
   })
 
   // F-0613 crit. 7

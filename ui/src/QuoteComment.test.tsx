@@ -65,7 +65,7 @@ describe('QuoteComment (F-0250)', () => {
     fireEvent.change(input, { target: { value: 'separar em dois critérios' } })
     fireEvent.click(screen.getByRole('button', { name: /^comentar$/i }))
 
-    expect(onQuote).toHaveBeenCalledWith('> o critério 5\n\nseparar em dois critérios\n\n')
+    expect(onQuote.mock.calls[0][0]).toBe('> o critério 5\n\nseparar em dois critérios\n\n')
     expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument()
   })
 
@@ -85,7 +85,7 @@ describe('QuoteComment (F-0250)', () => {
     fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'ajuste' } })
     fireEvent.click(screen.getByRole('button', { name: /^comentar$/i }))
 
-    expect(onQuote).toHaveBeenCalledWith('> o critério 5 mistura\n\najuste\n\n')
+    expect(onQuote.mock.calls[0][0]).toBe('> o critério 5 mistura\n\najuste\n\n')
   })
 
   it('critério 1: seleção dentro de textarea do card também abre o popover', () => {
@@ -102,7 +102,7 @@ describe('QuoteComment (F-0250)', () => {
     fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'vago' } })
     fireEvent.click(screen.getByRole('button', { name: /^comentar$/i }))
 
-    expect(onQuote).toHaveBeenCalledWith('> Falta exportação.\n\nvago\n\n')
+    expect(onQuote.mock.calls[0][0]).toBe('> Falta exportação.\n\nvago\n\n')
   })
 
   it('critério 9: Esc descarta o popover sem tocar no compositor', () => {
@@ -213,7 +213,7 @@ describe('QuoteComment envio direto (F-0613)', () => {
   // F-0613 crit. 2
   it('fecha só quando o envio volta bem', async () => {
     let done!: () => void
-    const onQuote = vi.fn(() => new Promise<void>((r) => (done = r)))
+    const onQuote = vi.fn((_q: string) => new Promise<void>((r) => (done = r)))
     render(
       <QuoteComment onQuote={onQuote} confirmLabel="Enviar">
         <p>o critério 5 mistura duas coisas</p>
@@ -222,7 +222,7 @@ describe('QuoteComment envio direto (F-0613)', () => {
     open()
     fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-    expect(onQuote).toHaveBeenCalledWith('> o critério 5\n\ndividir\n\n')
+    expect(onQuote.mock.calls[0][0]).toBe('> o critério 5\n\ndividir\n\n')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
     done()
@@ -264,6 +264,24 @@ describe('QuoteComment envio direto (F-0613)', () => {
     open()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // F-0613 crit. 2
+  it('um envio que volta com texto mostra esse texto no lugar do formulário', async () => {
+    const onQuote = vi.fn(async () => 'Pedido enviado para X.')
+    render(
+      <QuoteComment onQuote={onQuote} confirmLabel="Enviar">
+        <p>o critério 5 mistura duas coisas</p>
+      </QuoteComment>,
+    )
+    open()
+    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(onQuote).toHaveBeenCalledWith('> o critério 5\n\ndividir\n\n', 'o critério 5', 'dividir')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pedido enviado para X.'))
+    expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   // F-0613 crit. 4
