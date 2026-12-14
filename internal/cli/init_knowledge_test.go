@@ -87,3 +87,73 @@ func TestInitWithoutKnowledgeClosesAsToday(t *testing.T) {
 		t.Errorf("feature closing changed:\n%s", out)
 	}
 }
+
+// TestInitKnowledgeTurnsFeatureOnlyChecksOff: --knowledge writes the Gauntlet
+// off, criterion tests off and the edit gate on; plain init writes neither
+// criterion_tests nor work_gate.
+// F-0615 crit. 1
+// F-0615 crit. 2
+// F-0615 crit. 5
+func TestInitKnowledgeTurnsFeatureOnlyChecksOff(t *testing.T) {
+	gitignoreEnv(t)
+	localBackendEnv(t)
+	dir := gitRepoDir(t)
+	if out, err := execInit(t, "--name", "know", "--knowledge", "--dir", dir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	rc, _ := os.ReadFile(filepath.Join(dir, ".cernerc"))
+	if !strings.Contains(string(rc), `gauntlet = "off"`) || !strings.Contains(string(rc), `work_gate = "on"`) || !strings.Contains(string(rc), "criterion_tests = false") {
+		t.Errorf(".cernerc lacks the knowledge defaults:\n%s", rc)
+	}
+	if cfg, _, _ := project.LoadConfig(dir); cfg.Gates.GauntletEnabled() || project.CriterionTestsEnabled(dir) {
+		t.Error("gauntlet or criterion tests still on")
+	}
+	plain := gitRepoDir(t)
+	if out, err := execInit(t, "--name", "code", "--dir", plain); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	prc, _ := os.ReadFile(filepath.Join(plain, ".cernerc"))
+	if strings.Contains(string(prc), "work_gate") || strings.Contains(string(prc), "criterion_tests") || !project.CriterionTestsEnabled(plain) {
+		t.Errorf("plain init wrote knowledge-only keys:\n%s", prc)
+	}
+}
+
+// TestInitKnowledgeSaysWhatItTurnedOff: one line names the three changes and
+// how to undo each; the closing without the flag has none.
+// F-0615 crit. 3
+func TestInitKnowledgeSaysWhatItTurnedOff(t *testing.T) {
+	gitignoreEnv(t)
+	localBackendEnv(t)
+	out, err := execInit(t, "--name", "know", "--knowledge", "--dir", gitRepoDir(t))
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	for _, want := range []string{"knowledge project", "cerne settings set gates.gauntlet on --scope project", "cerne settings set lint.criterion_tests true --scope project", "work_gate"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	plain, err := execInit(t, "--name", "code", "--dir", gitRepoDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain, "work_gate") {
+		t.Errorf("plain closing carries the knowledge line:\n%s", plain)
+	}
+}
+
+// TestStatusOfKnowledgeProjectShowsLightMode: a project created with
+// --knowledge prints the light-mode line in status.
+// F-0615 crit. 4
+func TestStatusOfKnowledgeProjectShowsLightMode(t *testing.T) {
+	gitignoreEnv(t)
+	localBackendEnv(t)
+	dir := gitRepoDir(t)
+	if out, err := execInit(t, "--name", "know", "--knowledge", "--dir", dir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	out, err := execCerne(t, "status", "--dir", dir)
+	if err != nil || !strings.Contains(out, "Gauntlet: off (light mode)") {
+		t.Fatalf("status (%v) lacks the light-mode line:\n%s", err, out)
+	}
+}

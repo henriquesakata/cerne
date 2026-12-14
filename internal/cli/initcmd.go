@@ -226,6 +226,9 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	if b, err := gitback.DefaultBranch(targetDir); err == nil && b != "" {
 		cfg.PinBranch, cfg.AutocommitLock = b, true
 	}
+	if knowledge {
+		cfg.Gates.WorkGate = "on" // F-0615: not a registry key, so written here
+	}
 	if err := project.SaveConfig(targetDir, cfg); err != nil {
 		return err
 	}
@@ -237,6 +240,12 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		// F-0589: a knowledge project starts without the feature flow.
 		if err := project.SetSetting(targetDir, "features.enabled", project.ScopeProject, "false"); err != nil {
 			return err
+		}
+		// F-0615: the checks that only serve features start off.
+		for _, kv := range [][2]string{{"gates.gauntlet", "off"}, {"lint.criterion_tests", "false"}} {
+			if err := project.SetSetting(targetDir, kv[0], project.ScopeProject, kv[1]); err != nil {
+				return err
+			}
 		}
 	}
 	lock := project.Lock{Version: 1, Backend: backend, Snapshot: head}
@@ -327,6 +336,9 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 
 	if !joined {
 		fmt.Fprintln(out, `Gauntlet is off (light mode). Turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project`)
+	}
+	if knowledge {
+		fmt.Fprintln(out, "Because this is a knowledge project, the Gauntlet and criterion tests are off and the edit gate is on. Undo: cerne settings set gates.gauntlet on --scope project; cerne settings set lint.criterion_tests true --scope project; remove work_gate under [gates] in .cernerc.")
 	}
 	toCommit := ".cernerc, docs.lock and .gitattributes"
 	if docsIgnored {

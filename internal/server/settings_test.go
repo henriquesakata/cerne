@@ -746,3 +746,16 @@ func TestSettingsPayloadMarksHumanOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestSettingsShowsKnowledgeInitKeysOff: the .cernerc that `init --knowledge`
+// writes reads back as Gauntlet and criterion tests off.
+// F-0615 crit. 4
+func TestSettingsShowsKnowledgeInitKeysOff(t *testing.T) {
+	_, projDir, _ := settingsBackend(t, "[project]\nknowledge = true\n[features]\nenabled = false\n[gates]\ngauntlet = \"off\"\nwork_gate = \"on\"\n[lint]\ncriterion_tests = false\n")
+	by := resolvedByID(project.ResolveSettings(projDir))
+	for _, id := range []string{"gates.gauntlet", "lint.criterion_tests"} {
+		if v := by[id].Value; v != "off" && v != false {
+			t.Errorf("%s = %v, want off", id, v)
+		}
+	}
+}
