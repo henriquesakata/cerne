@@ -113,11 +113,19 @@ func TestWorkOpenedAfterTheReminderClaimsTheTurn(t *testing.T) {
 	if err != nil || !strings.Contains(out, "cerne work start") {
 		t.Fatalf("no reminder: %q, %v", out, err)
 	}
-	if out, err := execCerne(t, "work", "start", "Pesquisar X", "--dir", projDir); err != nil {
-		t.Fatalf("work start: %v\n%s", err, out)
+	// The real path: the agent runs `work start`, and the installed PostToolUse
+	// hook binds the session from that Bash call.
+	t.Setenv("CLAUDECODE", "1")
+	started, err := execCerne(t, "work", "start", "Pesquisar X", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("work start: %v\n%s", err, started)
 	}
-	if err := app.BindSessionAgent(filepath.Dir(repoDir), "sess-claim", "", cost.HarnessClaudeCode, "W-0001"); err != nil {
-		t.Fatal(err)
+	payload := hookJSON(t, "sess-claim", projDir, "Bash", map[string]any{"command": `cerne work start "Pesquisar X"`}, map[string]any{"stdout": started})
+	if o, err := execCerneStdin(t, payload, "hook", "bind-work"); err != nil {
+		t.Fatalf("bind-work: %v\n%s", err, o)
+	}
+	if id, ok, err := app.CurrentBinding(filepath.Dir(repoDir), repoDir, "sess-claim", ""); err != nil || !ok || id != "W-0001" {
+		t.Fatalf("binding = (%q, %v, %v), want W-0001", id, ok, err)
 	}
 	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(repoDir), RepoDir: repoDir, Roots: []string{root}}, "W-0001")
 	if err != nil {
