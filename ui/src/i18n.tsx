@@ -373,7 +373,6 @@ const ptBR = {
     cols: {
       id: 'Id',
       title: 'Título',
-      delivered: 'Entrega',
       level: 'Nível',
       weighted: 'Custo ponderado',
       active: 'Tempo de agente',
@@ -381,6 +380,7 @@ const ptBR = {
       models: 'Modelos',
       rounds: 'Rodadas',
       defeats: 'Derrota',
+      delivered: 'Entrega',
     },
     pager: {
       label: 'Páginas da tabela',
@@ -2517,7 +2517,6 @@ const en: Messages = {
     cols: {
       id: 'Id',
       title: 'Title',
-      delivered: 'Delivered',
       level: 'Level',
       weighted: 'Weighted cost',
       active: 'Agent time',
@@ -2525,6 +2524,7 @@ const en: Messages = {
       models: 'Models',
       rounds: 'Rounds',
       defeats: 'Defeat',
+      delivered: 'Delivered',
     },
     pager: {
       label: 'Table pages',

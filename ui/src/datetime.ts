@@ -8,6 +8,7 @@
 export type InstantStyle =
   | 'short' // day, month, hour, minute: the channel holds 24 h of messages, so the day tells them apart
   | 'datetime' // short date and time, the year included
+  | 'date' // short date, no time of day (a delivery day)
   | 'time' // hour and minute
   | 'full' // whole date and time, with the zone (titles, the preview)
 
@@ -23,6 +24,7 @@ export const TIME_ZONE_KEY = 'cerne-time-zone'
 const OPTIONS: Record<InstantStyle, Intl.DateTimeFormatOptions> = {
   short: { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' },
   datetime: { dateStyle: 'short', timeStyle: 'short' },
+  date: { dateStyle: 'short' },
   time: { hour: '2-digit', minute: '2-digit' },
   full: {
     year: 'numeric',
