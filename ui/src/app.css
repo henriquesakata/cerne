@@ -2882,11 +2882,18 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   border-radius: 6px;
   cursor: pointer;
 }
-.costs-pager button:hover:not(:disabled) { background: var(--surface-2); }
-.costs-pager button:disabled { color: var(--faint); border-color: var(--border); cursor: default; }
-.costs-pager button[aria-current='page'] { font-weight: 600; background: var(--surface-3); border-color: var(--fg); }
-.costs-pager button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-.costs-pager-range { color: var(--muted); }
+.costs-pager button:hover:not(:disabled, [aria-current]) { background: var(--surface-2); }
+/* DESIGN.md: disabled is opacity, never a separate grey; the current page is a pressed control, full ink. */
+.costs-pager button:disabled { opacity: 0.5; cursor: default; }
+.costs-pager button[aria-current='page'] { font-weight: 600; color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.costs-pager button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.costs-pager-range { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  /* Anterior and Próxima hold the ends of one line, the numbers wrap between them and the
+     range takes the line below: no button is left alone on a line of its own. */
+  .costs-pager ol { flex: 1 1 0; justify-content: center; }
+  .costs-pager-range { flex-basis: 100%; }
+}
 
 /* Composição: a barra e a legenda; cada cor nomeia um papel ou modelo. */
 /* As cores nomeiam dado: o modo de alto contraste não as apaga. */

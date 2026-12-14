@@ -28,6 +28,9 @@ export function pageRows<T>(rows: T[], page: number, size = PAGE_SIZE): { rows: 
   return { rows: rows.slice((p - 1) * size, p * size), page: p, pages }
 }
 
+// ponytail: every page number is listed, no elision. One row holds ~15 pages at
+// 1024 px (1500 rows); past that the numbers wrap. Add a window (1 … 4 5 6 … N)
+// when a period gets there, next to the server paging the spec already defers.
 export function Pager({ page, pages, total, onPage, size = PAGE_SIZE }: { page: number; pages: number; total: number; onPage: (p: number) => void; size?: number }) {
   const { t } = useT()
   if (total <= size) return null
@@ -72,7 +75,12 @@ export function useSortPage<K extends string>(
     onSort: (key) => update({ sort: key, dir: sort.key === key && sort.dir === 'asc' ? 'desc' : 'asc', page: '' }),
     onPage: (p) => {
       update({ page: p > 1 ? String(p) : '' })
-      topRef.current?.scrollIntoView?.({ block: 'start' })
+      const el = topRef.current
+      if (!el?.scrollIntoView) return
+      el.scrollIntoView({ block: 'start' })
+      // The sticky nav, while stuck, covers the header row just scrolled to: stop below it.
+      const nav = document.querySelector('.nav')?.getBoundingClientRect().bottom ?? 0
+      window.scrollBy(0, el.getBoundingClientRect().top - Math.max(nav, 0) - 12)
     },
     topRef,
   }
