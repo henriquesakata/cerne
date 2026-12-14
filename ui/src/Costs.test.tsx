@@ -309,10 +309,9 @@ describe('Custos — ordem, entrega e páginas (F-0616)', () => {
     await screen.findByRole('table', { name: 'Features do período' })
     const prefs = resolvePrefs(readStored(), 'pt-BR')
     const rows = within(featTable()).getAllByRole('row').slice(1)
-    const delivered = (id: string) => {
-      const cells = within(rows.find((r) => r.textContent?.startsWith(id))!).getAllByRole('cell')
-      return cells[cells.length - 1].textContent
-    }
+    // Entrega sits right after the cost numbers (impeccable pass): read it under its own header
+    const col = within(featTable()).getAllByRole('columnheader').findIndex((th) => th.textContent === 'Entrega')
+    const delivered = (id: string) => within(rows.find((r) => r.textContent?.startsWith(id))!).getAllByRole('cell')[col].textContent
     expect(delivered('F-0003')).toBe(formatInstant('2026-10-07T12:00:00Z', 'date', prefs))
     expect(delivered('F-0003')).not.toMatch(/:/)
     expect(delivered('F-0006')).toBe('—')

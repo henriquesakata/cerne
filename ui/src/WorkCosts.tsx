@@ -17,9 +17,9 @@ const COLS: { key: Col; num?: boolean; value: (w: WorkCostRow, state: string) =>
   { key: 'weighted', num: true, value: (w) => (w.unmeasured ? null : w.weighted) },
   { key: 'tokens', num: true, value: (w) => (w.unmeasured ? null : w.tokens) },
   { key: 'active', num: true, value: (w) => w.active_seconds },
-  { key: 'actor', value: (w) => w.actor },
   { key: 'start', value: (w) => w.started_at },
   { key: 'end', value: (w) => w.ended_at },
+  { key: 'actor', value: (w) => w.actor },
 ]
 const KEYS = COLS.map((c) => c.key)
 
@@ -94,8 +94,9 @@ export default function WorkCostsBody({
               <dd>{fmtDur(r.active_seconds)}</dd>
             </div>
           </dl>
-          {/* The Features tab's ledger table: id, title, then the numbers; who and when last, so a
-              narrow window scrolls past metadata, never past the cost. */}
+          {/* The Features tab's ledger table: id, title, then the numbers; when and who last, so a
+              narrow window scrolls past metadata, never past the cost. When comes before who: the
+              table opens sorted by Fim, and a long actor would push that column out of view (F-0616). */}
           <div className="dash-process-scroll costs-works" ref={topRef}>
             <table className="costs-features" aria-label={t.costs.works.table}>
               <thead>
@@ -133,9 +134,9 @@ export default function WorkCostsBody({
                       </>
                     )}
                     <td className="num">{dur(w)}</td>
-                    <td className="costs-meta">{w.actor}</td>
                     <td className="costs-meta">{when(w.started_at)}</td>
                     <td className="costs-meta">{when(w.ended_at)}</td>
+                    <td className="costs-meta">{w.actor}</td>
                     {refs && (
                       <td className="costs-refs">
                         {w.refs.length === 0

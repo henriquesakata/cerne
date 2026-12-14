@@ -518,7 +518,9 @@ const modelEfforts = (f: CostFeature) => {
 const models = (f: CostFeature) => modelList(f).join(', ')
 const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'gauntlet', 'rounds'])
 
-// null = no value: sorts last in both directions (F-0616).
+// null = no value: sorts last in both directions (F-0616). The key order is the
+// column order: the measured numbers right after the title, then the delivery
+// the table opens sorted by — in view from 1024 px — and the process metadata last.
 const sortValue: Record<SortKey, (f: CostFeature) => string | number | null> = {
   id: (f) => f.id,
   title: (f) => f.title,
@@ -526,10 +528,10 @@ const sortValue: Record<SortKey, (f: CostFeature) => string | number | null> = {
   weighted: (f) => f.weighted,
   active: (f) => (f.time ? agentSeconds(f.time) : null),
   gauntlet: (f) => f.gauntlet_share,
+  delivered: (f) => f.completed_at ?? null,
   models,
   rounds: (f) => f.rounds,
   defeats: (f) => f.defeats,
-  delivered: (f) => f.completed_at ?? null,
 }
 
 const SORT_KEYS = Object.keys(sortValue) as SortKey[]
@@ -545,7 +547,6 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
   )
   const sorted = sortRows(features, sortValue[sort.key], sort.dir, (f) => f.id)
   const { rows, page, pages } = pageRows(sorted, want)
-  const cols = Object.keys(t.costs.cols) as SortKey[]
   return (
     <section>
       <h2>{t.costs.table}</h2>
@@ -553,7 +554,7 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
         <table className="costs-features" aria-label={t.costs.table}>
           <thead>
             <tr>
-              {cols.map((k) => (
+              {SORT_KEYS.map((k) => (
                 <th
                   key={k}
                   className={NUM_COLS.has(k) ? 'num' : undefined}
@@ -589,6 +590,15 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
                   )}
                 </td>
                 <td className="num">{f.gauntlet_share === null ? '—' : fmtPct(f.gauntlet_share)}</td>
+                <td className="costs-meta">
+                  {f.completed_at ? (
+                    <time dateTime={f.completed_at} title={instant(f.completed_at, 'full')}>
+                      {instant(f.completed_at, 'date') || f.completed_at}
+                    </time>
+                  ) : (
+                    '—'
+                  )}
+                </td>
                 <td className="costs-models">
                   {modelList(f).length === 0
                     ? '—'
@@ -601,15 +611,6 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
                 </td>
                 <td className="num">{f.rounds}</td>
                 <td className={f.defeats > 0 ? 'costs-defeat' : undefined}>{f.defeats > 0 ? t.costs.yes : t.costs.no}</td>
-                <td className="costs-meta">
-                  {f.completed_at ? (
-                    <time dateTime={f.completed_at} title={instant(f.completed_at, 'full')}>
-                      {instant(f.completed_at, 'date') || f.completed_at}
-                    </time>
-                  ) : (
-                    '—'
-                  )}
-                </td>
               </tr>
             ))}
           </tbody>
