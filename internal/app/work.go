@@ -186,7 +186,7 @@ func startWorkTx(repoDir, projDir string, p startParams) (StartedWork, string, s
 		if p.ho != nil {
 			note += " via " + p.ho.ID
 		}
-		if _, err := closeWorkEntity(repoDir, origin, domain.ActionComplete, note, map[string]string{"note": note}); err != nil {
+		if _, _, err := closeWorkEntity(repoDir, origin, domain.ActionComplete, note, map[string]string{"note": note}); err != nil {
 			return StartedWork{}, "", "", err
 		}
 	}
@@ -304,12 +304,7 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 			payload["note"] = closingNote
 		}
 		oldState := w.State
-		costLine := ""
-		if costStaysOnWork(w) {
-			c := measureWorkCost(repoDir, id, time.Now().UTC())
-			w.Cost, costLine = &c, workCostLine(c)
-		}
-		newState, err := closeWorkEntity(repoDir, w, action, closingNote, payload)
+		newState, costLine, err := closeWorkEntity(repoDir, w, action, closingNote, payload)
 		if err != nil {
 			return "", err
 		}

@@ -187,3 +187,24 @@ func TestWorkCostsListsTheClosedWorksOfThePeriod(t *testing.T) {
 		t.Fatalf("rows = %+v", rep.Works[:2])
 	}
 }
+
+// F-0614 crit. 1: the close of a handoff is an explicit close too — the origin
+// work keeps the cost of the session that did its part.
+func TestHandoffCloseRecordsTheOriginsCost(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	a, err := StartWork(repoDir, projDir, "Investigar falha do push", nil, "agent:x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workCostFixture(t, repoDir, a.ID, "sess-a")
+	if _, err := HandoffWork(repoDir, projDir, a.ID, "brief", "rodar a suíte", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartWork(repoDir, projDir, "Investigar falha do push", nil, "agent:y", false, nil, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.LoadWork(repoDir, a.ID)
+	if got.State != domain.WorkDone || got.Cost == nil || got.Cost.Unmeasured != "" || got.Cost.Output != 40 {
+		t.Fatalf("origin = %s, cost %+v; want done with the session's 40 output tokens", got.State, got.Cost)
+	}
+}
