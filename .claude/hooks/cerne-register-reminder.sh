@@ -60,7 +60,7 @@ PLANNING
 fi
 cat <<'RULES'
 - A human REPORTS A BUG (something that should work does not)? First action: `cerne bug new "<what breaks>" --context "<what happens, where>" --steps "<numbered steps>" --expected "<should happen × what happened>" --level <light|standard|advanced> --on-behalf "<their words>"` (B-0113) — a B- card, not a feature and not a work entry, even when you must investigate first. Their report is the approval: `cerne feature start B-NNNN` at once (no plan), a regression test red first marked `// B-NNNN`, then `cerne feature complete B-NNNN` once the PR is open.
-- Picking up a NON-feature task (review, ops, an error investigation with no bug reported)? First action: `cerne work start "<description>" [--ref F-...]`; when finished, `cerne work done W-... [--note "..."]`. BEFORE delegating an error investigation to another agent, run `cerne work list` — someone may already be on it. (Feature implementations need no manual work entry: `cerne feature start`/`complete` auto-register the activity, F-0146.)
+- Picking up a NON-feature task (research, troubleshooting, a question answered with tools, a review, ops, an error investigation with no bug reported)? First action: `cerne work start "<verb + object>" [--ref F-...]` — the title sums up the action, like "Investigate the push failure on the backend"; when finished, `cerne work done W-... [--note "..."]`. Tokens and active time are recorded only by `cerne work done`: a task never closed leaves no cost. BEFORE delegating an error investigation to another agent, run `cerne work list` — someone may already be on it. (Feature implementations need no manual work entry: `cerne feature start`/`complete` auto-register the activity, F-0146.)
 - HANDOFF (F-0368): Passing the baton? `cerne work handoff W-… --next …` and pass only the HO- code. Received an HO-? First action: `cerne handoff take HO-…`. Continuing a card another session started, with no HO- (a fork, an app handoff)? First action: `cerne work start "F-NNNN: <what>" --ref F-NNNN` — it binds your session to the card's cost.
 - HUMAN GATES (F-0131): `cerne feature approve` and `cerne feature accept` are human acts by default — write the spec, ask for approval, STOP. Never run them yourself unless the project's .cernerc [gates] explicitly sets auto. Under [gates] accept = "merge" the human's merge of the PR is the acceptance: record it with `cerne feature accept --merged`, and never merge a PR yourself. To be woken when the human acts (F-0460): if your harness wakes you when a background command ends (interactive Claude Code does), leave `cerne feature wait F-… --for approved` (`--for done` after the complete) running in the background, then stop; otherwise just stop.
 RULES
@@ -75,6 +75,10 @@ fi
 cat <<'RULES'
 - DUPLICATE GUARD (F-0147): `feature new`/`work start` refuse a title similar to a live feature or active work, listing the matches — someone already registered it; join that work instead. `--force` only when it is genuinely a distinct problem.
 RULES
+# The compact list of command names comes from cerne (F-0605), after the rules
+# of a normal project; a knowledge project's block above already carries it.
+# With no cerne, or a cerne that fails, nothing is added.
+command -v cerne >/dev/null 2>&1 && cerne hook command-names </dev/null 2>/dev/null || true
 fi
 
 command -v cerne >/dev/null 2>&1 || exit 0
