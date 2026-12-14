@@ -485,8 +485,8 @@ func TestCostsWorkRouteListsClosedWorks(t *testing.T) {
 	secs := int64(60)
 	for i, w := range []store.Work{
 		{ID: "W-0001", Title: "Investigar falha do push", State: domain.WorkDone, Actor: "agent:x", CreatedAt: costDay(10, 1), UpdatedAt: costDay(10, 2),
-			Cost: &store.WorkCost{Input: 3, Output: 7, Weighted: 40, ActiveSeconds: &secs}},
-		{ID: "W-0002", Title: "Fora do período", State: domain.WorkDone, CreatedAt: costDay(11, 1), UpdatedAt: costDay(11, 2), Cost: &store.WorkCost{Weighted: 1}},
+			Cost: &store.WorkCost{Input: 3, Output: 7, Weighted: 40, ActiveSeconds: &secs, MeasuredAt: costDay(10, 2)}},
+		{ID: "W-0002", Title: "Fora do período", State: domain.WorkDone, CreatedAt: costDay(11, 1), UpdatedAt: costDay(11, 2), Cost: &store.WorkCost{Weighted: 1, MeasuredAt: costDay(11, 2)}},
 	} {
 		if err := store.SaveWork(repoDir, w); err != nil {
 			t.Fatal(i, err)

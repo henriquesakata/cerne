@@ -43,10 +43,17 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 	}
 	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}}
 	to := until.AddDate(0, 0, 1)
-	slices.SortFunc(works, func(a, b store.Work) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	// A recorded cost dates the close; UpdatedAt moves with any later write.
+	endOf := func(w store.Work) time.Time {
+		if w.Cost != nil {
+			return w.Cost.MeasuredAt
+		}
+		return w.UpdatedAt
+	}
+	slices.SortFunc(works, func(a, b store.Work) int { return endOf(b).Compare(endOf(a)) })
 	for _, w := range works {
 		closed := w.State == domain.WorkDone || w.State == domain.WorkAbandoned
-		if !closed || w.UpdatedAt.Before(since) || !w.UpdatedAt.Before(to) || !costStaysOnWork(w) {
+		if end := endOf(w); !closed || end.Before(since) || !end.Before(to) || !costStaysOnWork(w) {
 			continue
 		}
 		rep.Closed++
@@ -55,7 +62,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 			continue // closed before the cost was recorded: counted, not listed
 		}
 		row := WorkCostRow{ID: w.ID, Title: w.Title, Actor: w.Actor, State: string(w.State), Refs: append([]string{}, w.Refs...),
-			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: w.UpdatedAt.UTC().Format(time.RFC3339),
+			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: endOf(w).UTC().Format(time.RFC3339),
 			ActiveSeconds: c.ActiveSeconds, Weighted: c.Weighted, Unmeasured: c.Unmeasured,
 			Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output}
 		if c.Unmeasured == "" {

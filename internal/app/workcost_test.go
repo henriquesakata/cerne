@@ -152,6 +152,9 @@ func TestWorkCostsListsTheClosedWorksOfThePeriod(t *testing.T) {
 	secs := int64(125)
 	save := func(id string, state domain.WorkState, closed time.Time, refs []string, c *store.WorkCost) {
 		t.Helper()
+		if c != nil {
+			c.MeasuredAt = closed
+		}
 		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: "Work " + id, State: state, Actor: "agent:x", Refs: refs,
 			CreatedAt: closed.Add(-time.Hour), UpdatedAt: closed, Cost: c}); err != nil {
 			t.Fatal(err)
@@ -206,5 +209,28 @@ func TestHandoffCloseRecordsTheOriginsCost(t *testing.T) {
 	got, _ := store.LoadWork(repoDir, a.ID)
 	if got.State != domain.WorkDone || got.Cost == nil || got.Cost.Unmeasured != "" || got.Cost.Output != 40 {
 		t.Fatalf("origin = %s, cost %+v; want done with the session's 40 output tokens", got.State, got.Cost)
+	}
+}
+
+// F-0614 crit. 5: a recorded cost dates its work — a later write to the closed
+// work (its UpdatedAt) neither moves its end nor its place in the period.
+func TestWorkCostsDatesAWorkByItsMeasuredAt(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 12, 0, 0, 0, time.UTC) }
+	for id, w := range map[string]struct{ measured, updated time.Time }{
+		"W-0001": {day(5), day(25)}, // touched after the period: still in it, ended day 5
+		"W-0002": {day(25), day(5)}, // measured after the period: out
+	} {
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: id, State: domain.WorkDone, CreatedAt: day(1), UpdatedAt: w.updated,
+			Cost: &store.WorkCost{Output: 1, Weighted: 5, MeasuredAt: w.measured}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := WorkCosts(repoDir, day(1), day(10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Works) != 1 || rep.Works[0].ID != "W-0001" || rep.Works[0].EndedAt != day(5).Format(time.RFC3339) {
+		t.Fatalf("works = %+v, want only W-0001 ended at its MeasuredAt", rep.Works)
 	}
 }
