@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { fetchWorkCosts, type WorkCostRow } from './api'
 import { fmtDur, fmtTok } from './costFormat'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
-import { useT } from './i18n'
+import { useInstant, useT } from './i18n'
 
 // Aba Trabalhos da tela de custos (F-0614): os W- fechados no período com o
 // custo que o `work done` gravou. Só lê o gravado — nunca uma transcrição.
@@ -15,6 +15,7 @@ export default function WorkCostsBody({
   onPeriod: (key: 'since' | 'until', value: string) => void
 }) {
   const { t, lang } = useT()
+  const instant = useInstant()
   const id = useId()
   // O servidor só conhece o período; a aba nunca manda os filtros de feature.
   const p = new URLSearchParams()
@@ -26,7 +27,7 @@ export default function WorkCostsBody({
   const load = useLiveLoad(() => fetchWorkCosts(query), [query])
   const r = load.data
   if (r === null) return <LoadPending load={load} message={t.costs.works.loadError} />
-  const when = (s: string) => new Date(s).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' })
+  const when = (s: string) => instant(s, 'datetime') || s // browser time zone unless the viewer chose another
   const dur = (row: WorkCostRow) => (row.active_seconds == null ? '—' : fmtDur(row.active_seconds))
   return (
     <>

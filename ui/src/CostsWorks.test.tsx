@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Costs from './Costs'
+import { formatInstant, readStored, resolvePrefs } from './datetime'
 import type { CostsReport, WorkCostsReport } from './api'
 
 // F-0614: a aba Trabalhos da tela de custos lê só o que o fechamento gravou no W-.
@@ -93,7 +94,7 @@ describe('Custos — aba Trabalhos', () => {
     expect(rowIds()).toEqual(['W-0002 · Investigar W-0002', 'W-0001 · Investigar W-0001', 'W-0003 · Investigar W-0003'].map((s) => expect.stringContaining(s.split(' · ')[0])))
     const row = within(screen.getByRole('table', { name: 'Trabalhos fechados no período' })).getAllByRole('row')[2]
     const cells = within(row).getAllByRole('cell').map((c) => c.textContent ?? '')
-    const when = (s: string) => new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    const when = (s: string) => formatInstant(s, 'datetime', resolvePrefs(readStored(), 'pt-BR'))
     expect(cells.join('|')).toContain('Investigar W-0001')
     expect(cells).toContain('agent:m-1')
     expect(cells).toContain(when('2026-10-05T14:00:00Z'))
