@@ -869,6 +869,39 @@ func TestResearchReminder(t *testing.T) {
 	t.Error("hooks.research_reminder is not in the registry")
 }
 
+// F-0614 crit. 10: hooks.work_reminder defaults on, the project scope wins over
+// the host, and the registry declares it as a bool of the integrations group in
+// both scopes, saying that it costs a turn continuation.
+func TestWorkReminder(t *testing.T) {
+	for _, tc := range []struct {
+		name, project, host string
+		want                bool
+	}{
+		{"default", "", "", true},
+		{"project off", "[hooks]\nwork_reminder = false\n", "", false},
+		{"host off", "", "[hooks]\nwork_reminder = false\n", false},
+		{"project on over host off", "[hooks]\nwork_reminder = true\n", "[hooks]\nwork_reminder = false\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			projDir, _ := settingsFixture(t, tc.project, tc.host, false)
+			if got := WorkReminder(projDir); got != tc.want {
+				t.Errorf("WorkReminder = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	for _, s := range settingsRegistry {
+		if s.ID != "hooks.work_reminder" {
+			continue
+		}
+		if s.Type != "bool" || s.Default != true || s.Group != "integrations" || !slices.Equal(s.Scopes, []string{ScopeProject, ScopeHost}) || s.Title != "Work reminder" ||
+			!strings.Contains(s.Description, "turn continuation") {
+			t.Errorf("registry entry = %+v", s)
+		}
+		return
+	}
+	t.Error("hooks.work_reminder is not in the registry")
+}
+
 func TestSettingsRegistryGroups(t *testing.T) {
 	want := map[string]string{
 		"channel.human_name":       "general",
