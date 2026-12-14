@@ -189,6 +189,32 @@ describe('Custos — aba Trabalhos: ordem e páginas (F-0616)', () => {
     view('#/costs?view=work')
     await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
     expect(within(worksTable()).getByRole('columnheader', { name: 'Fim' })).toHaveAttribute('aria-sort', 'descending')
+    expect(rowIds().map((s) => String(s).slice(0, 6))).toEqual(['W-0002', 'W-0001', 'W-0003']) // newest end first, ties by id
+  })
+
+  // F-0616 crit. 1, 3, 4
+  it('Estado e Fim ordenam por valor nas duas direções; o fuso conta', async () => {
+    api.fetchWorkCosts.mockResolvedValue(
+      report({
+        works: [
+          work('W-0001', { state: 'done', ended_at: '2026-10-05T09:00:00-03:00' }), // 12:00Z
+          work('W-0002', { state: 'abandoned', ended_at: '2026-10-05T10:00:00Z' }),
+          work('W-0003', { state: 'done', ended_at: '2026-10-05T10:00:00.5Z' }),
+        ],
+      }),
+    )
+    const ids = () => rowIds().map((s) => String(s).slice(0, 6))
+    for (const [q, want] of [
+      ['sort=end&dir=asc', ['W-0002', 'W-0003', 'W-0001']],
+      ['sort=end&dir=desc', ['W-0001', 'W-0003', 'W-0002']],
+      ['sort=state&dir=asc', ['W-0002', 'W-0001', 'W-0003']], // abandonado < concluído
+      ['sort=state&dir=desc', ['W-0001', 'W-0003', 'W-0002']],
+    ] as const) {
+      cleanup()
+      view(`#/costs?view=work&${q}`)
+      await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+      expect(ids()).toEqual(want)
+    }
   })
 
   // F-0616 crit. 1, 4

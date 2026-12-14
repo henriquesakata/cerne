@@ -14,7 +14,7 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { ProcessSideCell, processReasonText, unguardedText } from './Dashboard'
 import { useInstant, useT } from './i18n'
 import { fmtDur, fmtTok } from './costFormat'
-import { pageRows, Pager, sortRows, useSortPage } from './sortPage'
+import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 import WorkCostsBody from './WorkCosts'
 
 // Área Custos (F-0391): somente leitura. O servidor (GET /api/costs) já filtra
@@ -528,7 +528,7 @@ const sortValue: Record<SortKey, (f: CostFeature) => string | number | null> = {
   weighted: (f) => f.weighted,
   active: (f) => (f.time ? agentSeconds(f.time) : null),
   gauntlet: (f) => f.gauntlet_share,
-  delivered: (f) => f.completed_at ?? null,
+  delivered: (f) => instantMs(f.completed_at),
   models,
   rounds: (f) => f.rounds,
   defeats: (f) => f.defeats,
@@ -550,7 +550,7 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
   return (
     <section>
       <h2>{t.costs.table}</h2>
-      <div className="dash-process-scroll" ref={topRef}>
+      <div className="dash-process-scroll" ref={topRef} tabIndex={-1}>
         <table className="costs-features" aria-label={t.costs.table}>
           <thead>
             <tr>

@@ -4,7 +4,7 @@ import { fmtDur, fmtTok } from './costFormat'
 import { entityHref } from './entityRoute'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT } from './i18n'
-import { pageRows, Pager, sortRows, useSortPage } from './sortPage'
+import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 
 // Aba Trabalhos da tela de custos (F-0614): os W- fechados no período com o
 // custo que o `work done` gravou. Só lê o gravado — nunca uma transcrição.
@@ -17,8 +17,8 @@ const COLS: { key: Col; num?: boolean; value: (w: WorkCostRow, state: string) =>
   { key: 'weighted', num: true, value: (w) => (w.unmeasured ? null : w.weighted) },
   { key: 'tokens', num: true, value: (w) => (w.unmeasured ? null : w.tokens) },
   { key: 'active', num: true, value: (w) => w.active_seconds },
-  { key: 'start', value: (w) => w.started_at },
-  { key: 'end', value: (w) => w.ended_at },
+  { key: 'start', value: (w) => instantMs(w.started_at) },
+  { key: 'end', value: (w) => instantMs(w.ended_at) },
   { key: 'actor', value: (w) => w.actor },
 ]
 const KEYS = COLS.map((c) => c.key)
@@ -97,7 +97,7 @@ export default function WorkCostsBody({
           {/* The Features tab's ledger table: id, title, then the numbers; when and who last, so a
               narrow window scrolls past metadata, never past the cost. When comes before who: the
               table opens sorted by Fim, and a long actor would push that column out of view (F-0616). */}
-          <div className="dash-process-scroll costs-works" ref={topRef}>
+          <div className="dash-process-scroll costs-works" ref={topRef} tabIndex={-1}>
             <table className="costs-features" aria-label={t.costs.works.table}>
               <thead>
                 <tr>

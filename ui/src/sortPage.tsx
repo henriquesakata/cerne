@@ -6,16 +6,25 @@ import { useT } from './i18n'
 // vivem na hash (`sort`, `dir`, `page`), ao lado do período.
 
 export const PAGE_SIZE = 100
+
+// instantMs: an ISO instant as epoch ms, so offsets and fractions compare right;
+// empty or invalid is missing (null).
+export function instantMs(iso: string | undefined): number | null {
+  const ms = iso ? Date.parse(iso) : NaN
+  return Number.isNaN(ms) ? null : ms
+}
 export type Dir = 'asc' | 'desc'
 export type SortState<K extends string> = { key: K; dir: Dir }
 
-// Ausente (null) fica no fim nas duas direções; o empate se desfaz pelo id.
+// Ausente (null, undefined ou '') fica no fim nas duas direções; o empate se desfaz pelo id.
 export function sortRows<T>(rows: T[], value: (r: T) => string | number | null, dir: Dir, id: (r: T) => string): T[] {
   const sign = dir === 'desc' ? -1 : 1
   return [...rows].sort((a, b) => {
     const va = value(a)
     const vb = value(b)
-    if (va === null || vb === null) return va === vb ? id(a).localeCompare(id(b)) : va === null ? 1 : -1
+    const ma = va == null || va === ''
+    const mb = vb == null || vb === ''
+    if (ma || mb) return ma && mb ? id(a).localeCompare(id(b)) : ma ? 1 : -1
     const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))
     return c * sign || id(a).localeCompare(id(b))
   })
@@ -76,6 +85,8 @@ export function useSortPage<K extends string>(
     onPage: (p) => {
       update({ page: p > 1 ? String(p) : '' })
       const el = topRef.current
+      // the pressed button may become disabled (last page): keep the focus on the table's top
+      el?.focus({ preventScroll: true })
       if (!el?.scrollIntoView) return
       el.scrollIntoView({ block: 'start' })
       // The sticky nav, while stuck, covers the header row just scrolled to: stop below it.

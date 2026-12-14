@@ -325,6 +325,27 @@ describe('Custos — ordem, entrega e páginas (F-0616)', () => {
     expect(within(featTable()).getByRole('columnheader', { name: 'Entrega' })).toHaveAttribute('aria-sort', 'descending')
   })
 
+  // F-0616 crit. 3, 4
+  it('Entrega compara instantes, não texto: fuso e fração contam; vazia fica no fim', async () => {
+    api.fetchCosts.mockResolvedValue(
+      report({
+        features: [
+          feat('F-0001', 1, { completed_at: '2026-10-05T09:00:00-03:00' }), // 12:00Z
+          feat('F-0002', 1, { completed_at: '2026-10-05T10:00:00Z' }),
+          feat('F-0003', 1, { completed_at: '2026-10-05T10:00:00.5Z' }),
+          feat('F-0004', 1, { completed_at: '' }),
+        ],
+      }),
+    )
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    expect(rowIds()).toEqual(['F-0001', 'F-0003', 'F-0002', 'F-0004'])
+    cleanup()
+    render(<Costs hash="#/costs?sort=delivered&dir=asc" />)
+    await screen.findByRole('table', { name: 'Features do período' })
+    expect(rowIds()).toEqual(['F-0002', 'F-0003', 'F-0001', 'F-0004'])
+  })
+
   // F-0616 crit. 4
   it('tempo e fração do Gauntlet ausentes ficam no fim nas duas direções', async () => {
     api.fetchCosts.mockResolvedValue(
@@ -360,7 +381,7 @@ describe('Custos — ordem, entrega e páginas (F-0616)', () => {
     const nav = screen.getByRole('navigation', { name: 'Páginas da tabela' })
     expect(nav).toHaveTextContent('linhas 101–200 de 250')
     expect(within(nav).getByRole('button', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('group', { name: 'Resumo' })).toHaveTextContent('250') // the count line is over all features
+    expect(within(screen.getByRole('group', { name: 'Resumo' })).getByText('Features').nextSibling).toHaveTextContent(/^250$/) // the count is over all features
     expect(screen.getByRole('list', { name: 'Composição por papel' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^D-0001 · .* · Modelo novo do dev$/ })).toBeInTheDocument()
     expect(api.fetchCosts).toHaveBeenCalledWith('') // sort and page never reach the server

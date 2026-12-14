@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { pageRows, Pager, sortRows } from './sortPage'
+import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 
 afterEach(cleanup)
 
@@ -21,6 +22,24 @@ describe('sortRows', () => {
     const get = (r: R) => r.v
     expect(ids(sortRows(rows, get, 'asc', (r) => r.id))).toEqual(['B', 'A', 'C', 'N1', 'N2'])
     expect(ids(sortRows(rows, get, 'desc', (r) => r.id))).toEqual(['A', 'C', 'B', 'N1', 'N2'])
+  })
+  // F-0616 crit. 4
+  it('undefined e texto vazio também são ausentes', () => {
+    const rs = [
+      { id: 'U', v: undefined },
+      { id: 'E', v: '' },
+      { id: 'X', v: 'b' },
+      { id: 'Y', v: 'a' },
+    ] as unknown as R[]
+    const get = (r: R) => r.v
+    expect(ids(sortRows(rs, get, 'asc', (r) => r.id))).toEqual(['Y', 'X', 'E', 'U'])
+    expect(ids(sortRows(rs, get, 'desc', (r) => r.id))).toEqual(['X', 'Y', 'E', 'U'])
+  })
+  // F-0616 crit. 3, 4
+  it('instantMs compara instantes com fuso e fração, e trata o inválido como ausente', () => {
+    expect(instantMs('2026-10-05T09:00:00-03:00')!).toBeGreaterThan(instantMs('2026-10-05T10:00:00Z')!)
+    expect(instantMs('2026-10-05T10:00:00.5Z')!).toBeGreaterThan(instantMs('2026-10-05T10:00:00Z')!)
+    expect([instantMs(''), instantMs(undefined), instantMs('nope')]).toEqual([null, null, null])
   })
   it('não altera a lista de entrada', () => {
     const copy = [...rows]
@@ -60,5 +79,28 @@ describe('Pager', () => {
     expect(screen.getByRole('navigation')).toHaveTextContent('linhas 201–250 de 250')
     expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeEnabled()
+  })
+})
+
+function Host() {
+  const [p, setP] = useState(1)
+  const { onPage, topRef } = useSortPage<'a'>(new URLSearchParams(), (patch) => setP(Number(patch.page) || 1), { key: 'a', dir: 'asc' }, ['a'])
+  return (
+    <>
+      <div ref={topRef} data-testid="top" tabIndex={-1} />
+      <Pager page={p} pages={2} total={150} onPage={onPage} />
+    </>
+  )
+}
+
+describe('foco do pager', () => {
+  // F-0616 crit. 8
+  it('depois de Próxima o foco vai para o topo da tabela, não se perde no botão desabilitado', () => {
+    render(<Host />)
+    const next = screen.getByRole('button', { name: 'Próxima' })
+    next.focus()
+    fireEvent.click(next)
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
+    expect(document.activeElement).toBe(screen.getByTestId('top'))
   })
 })
