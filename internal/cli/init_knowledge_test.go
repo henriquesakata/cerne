@@ -141,3 +141,19 @@ func TestInitKnowledgeSaysWhatItTurnedOff(t *testing.T) {
 		t.Errorf("plain closing carries the knowledge line:\n%s", plain)
 	}
 }
+
+// TestStatusOfKnowledgeProjectShowsLightMode: a project created with
+// --knowledge prints the light-mode line in status.
+// F-0615 crit. 4
+func TestStatusOfKnowledgeProjectShowsLightMode(t *testing.T) {
+	gitignoreEnv(t)
+	localBackendEnv(t)
+	dir := gitRepoDir(t)
+	if out, err := execInit(t, "--name", "know", "--knowledge", "--dir", dir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	out, err := execCerne(t, "status", "--dir", dir)
+	if err != nil || !strings.Contains(out, "Gauntlet: off (light mode)") {
+		t.Fatalf("status (%v) lacks the light-mode line:\n%s", err, out)
+	}
+}
