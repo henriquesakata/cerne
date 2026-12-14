@@ -1057,10 +1057,21 @@ h2 {
 
 .quote-popover-snippet {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   color: var(--muted);
   border-left: 3px solid var(--border);
   padding-left: 0.5rem;
+}
+
+/* F-0613: who receives the request, under the excerpt — a caption, not body text. */
+.quote-popover-note,
+.quote-popover .form-error {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.quote-popover-note {
+  color: var(--muted);
 }
 
 .quote-popover input {

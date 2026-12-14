@@ -39,14 +39,16 @@ export function buildQuote(snippet: string, comment: string): string {
 // responde por selectionStart/End, e DOM renderizado responde pela Selection
 // API — cujo toString() devolve o texto VISÍVEL, que é o que resolve o
 // critério 5 (seleção atravessando <strong>/<code>/<a> sem markup quebrado).
-function readSelection(root: HTMLElement | null): string {
+// fromFields=false (F-0613) ignores a field: the card page's document holds
+// the [ESCLARECER] answer fields, and selecting inside one is not a request.
+function readSelection(root: HTMLElement | null, fromFields: boolean): string {
   const active = document.activeElement
   if (
     root &&
     (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) &&
     root.contains(active)
   ) {
-    return active.value.slice(active.selectionStart ?? 0, active.selectionEnd ?? 0)
+    return fromFields ? active.value.slice(active.selectionStart ?? 0, active.selectionEnd ?? 0) : ''
   }
   const sel = window.getSelection()
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return ''
@@ -73,40 +75,67 @@ function anchorFor(root: HTMLElement | null): Anchor {
   return { top: rect.bottom - base.top, left: rect.left - base.left }
 }
 
+// F-0613: on the card's page the box sends the request itself. A promise
+// from onQuote keeps the box open until it settles: resolved closes it, or,
+// resolved with a text, shows that text in place of the form (the outcome
+// where the person is) until a press outside or Esc; rejected shows the error
+// and keeps what was typed. The elided excerpt and the comment come apart too,
+// for a caller that frames its own message. note is a line in the box (who
+// receives it) and confirmLabel names the button (Send, Copy).
 type Props = {
-  onQuote: (quote: string) => void
+  onQuote: (quote: string, snippet: string, comment: string) => void | Promise<unknown>
   children: ReactNode
   className?: string
+  note?: string
+  confirmLabel?: string
+  fromFields?: boolean
 }
 
-export default function QuoteComment({ onQuote, children, className }: Props) {
+export default function QuoteComment({
+  onQuote,
+  children,
+  className,
+  note,
+  confirmLabel,
+  fromFields = true,
+}: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [snippet, setSnippet] = useState('')
   const [anchor, setAnchor] = useState<Anchor>({ top: 0, left: 0 })
   const [comment, setComment] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
   const { t } = useT()
 
   const dismiss = () => {
     setSnippet('')
     setComment('')
+    setError(null)
+    setDone(null)
   }
 
   const onMouseUp = () => {
-    const text = readSelection(rootRef.current)
+    if (sending) return
+    const text = readSelection(rootRef.current, fromFields)
     // Clique simples (ou clique dentro do próprio popover) não abre nada —
     // e, crucialmente, não fecha o popover aberto.
     if (text.trim() === '') return
     setAnchor(anchorFor(rootRef.current))
     setSnippet(text)
     setComment('')
+    setError(null)
+    setDone(null)
   }
 
-  // Critério 9: Esc ou clique fora descartam sem tocar no compositor.
+  // Critério 9: Esc ou clique fora descartam sem tocar no compositor. While a
+  // send is in flight (F-0613) nothing dismisses the box: closing it would hide
+  // the outcome, and the request is already on its way.
   useEffect(() => {
-    if (!snippet) return
-    inputRef.current?.focus()
+    if (!snippet || sending) return
+    if (!done) inputRef.current?.focus()
     const onDown = (e: MouseEvent) => {
       if (!popRef.current?.contains(e.target as Node)) dismiss()
     }
@@ -119,12 +148,23 @@ export default function QuoteComment({ onQuote, children, className }: Props) {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [snippet])
+  }, [snippet, sending, done])
 
   const confirm = () => {
-    if (comment.trim() === '') return
-    onQuote(buildQuote(snippet, comment))
-    dismiss()
+    if (comment.trim() === '' || sending) return
+    const sent = onQuote(buildQuote(snippet, comment), elideSnippet(snippet), comment.trim())
+    if (!(sent instanceof Promise)) {
+      dismiss()
+      return
+    }
+    setSending(true)
+    setError(null)
+    sent
+      .then(
+        (outcome) => (typeof outcome === 'string' ? setDone(outcome) : dismiss()),
+        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      )
+      .finally(() => setSending(false))
   }
 
   return (
@@ -139,26 +179,40 @@ export default function QuoteComment({ onQuote, children, className }: Props) {
           style={{ top: anchor.top, left: anchor.left }}
         >
           <p className="quote-popover-snippet">{elideSnippet(snippet, 120)}</p>
-          <input
-            ref={inputRef}
-            value={comment}
-            placeholder={t.quoteComment.placeholder}
-            onChange={(e) => setComment(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                confirm()
-              }
-            }}
-          />
-          <div className="quote-popover-actions">
-            <button type="button" onClick={confirm} disabled={comment.trim() === ''}>
-              {t.quoteComment.confirm}
-            </button>
-            <button type="button" className="quote-popover-cancel" onClick={dismiss}>
-              {t.quoteComment.cancel}
-            </button>
-          </div>
+          {done ? (
+            <p className="quote-popover-note" role="status">
+              {done}
+            </p>
+          ) : (
+            <>
+              {note && <p className="quote-popover-note">{note}</p>}
+              <input
+                ref={inputRef}
+                value={comment}
+                placeholder={t.quoteComment.placeholder}
+                onChange={(e) => setComment(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    confirm()
+                  }
+                }}
+              />
+              <div className="quote-popover-actions">
+                <button type="button" onClick={confirm} disabled={comment.trim() === '' || sending}>
+                  {confirmLabel ?? t.quoteComment.confirm}
+                </button>
+                <button type="button" className="quote-popover-cancel" onClick={dismiss} disabled={sending}>
+                  {t.quoteComment.cancel}
+                </button>
+              </div>
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

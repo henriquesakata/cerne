@@ -263,3 +263,16 @@ describe('Markdown (F-0463): wiki-links id-form', () => {
     expect(container.querySelector('.clarify-chip a, a .clarify-chip')).toBeNull()
   })
 })
+
+// A re-render with new handlers (the card page re-renders on every live reload
+// and load) must not remount the chip: an open answer stays open (F-0613).
+describe('Markdown: chip aberto sobrevive a re-render', () => {
+  it('mantém o chip aberto quando o onAnswer muda', () => {
+    const md = 'Texto [ESCLARECER: qual formato?] fim.'
+    const { rerender } = render(<Markdown onAnswer={() => {}}>{md}</Markdown>)
+    fireEvent.click(screen.getByRole('button', { name: /qual formato\?/ }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    rerender(<Markdown onAnswer={() => {}}>{md}</Markdown>)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+})

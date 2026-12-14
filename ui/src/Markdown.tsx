@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
+import { createContext, useContext, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { markerSpans, parseClarification, type MarkerSpan } from './clarify'
@@ -360,6 +360,42 @@ function CodeBlock({ children, ...rest }: ComponentProps<'pre'>) {
   )
 }
 
+// ChipHandlers reach the link renderer through context, so that renderer can
+// be one stable component: an inline function there is a new component type
+// on every render, and React remounted each chip, closing an open answer
+// whenever the page re-rendered (a live reload, a load landing — F-0613).
+type ChipHandlers = {
+  onAnswer?: AnswerHandler
+  onCorrect?: AnswerHandler
+  chipNote?: { offset: number; text: string }
+}
+const ChipContext = createContext<ChipHandlers>({})
+
+function MarkdownLink({ href, children: label, ...rest }: ComponentProps<'a'>) {
+  const { onAnswer, onCorrect, chipNote } = useContext(ChipContext)
+  if (href?.startsWith('#clarify:')) {
+    const raw = Array.isArray(label) ? label.join('') : String(label ?? '')
+    const offset = Number(href.slice('#clarify:'.length))
+    return (
+      <>
+        <ClarifyChip raw={raw} offset={offset} onAnswer={onAnswer} onCorrect={onCorrect} />
+        {chipNote?.offset === offset && (
+          <span className="clarify-note" role="status">
+            {chipNote.text}
+          </span>
+        )}
+      </>
+    )
+  }
+  return (
+    <a href={href} {...rest}>
+      {label}
+    </a>
+  )
+}
+
+const components = { pre: CodeBlock, a: MarkdownLink }
+
 // Markdown renderiza o conteúdo dos docs (spec/plan/result, decisões e
 // referências). O plugin remark-gfm habilita o GitHub Flavored Markdown —
 // tabelas, listas de tarefas, ~~tachado~~ e autolinks — que os docs do cerne
@@ -389,40 +425,19 @@ export default function Markdown({
   const stripped = stripFrontmatter(children)
   const base = children.length - stripped.length
   return (
-    <ReactMarkdown
-      // remarkWikiLink runs after remarkClarify: the chip reads source offsets
-      // off the text nodes, which the wiki-link split would drop.
-      remarkPlugins={[
-        remarkGfm,
-        [remarkClarify, { base, source: stripped }],
-        [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink }],
-      ]}
-      components={{
-        pre: CodeBlock,
-        a: ({ href, children: label, ...rest }) => {
-          if (href?.startsWith('#clarify:')) {
-            const raw = Array.isArray(label) ? label.join('') : String(label ?? '')
-            const offset = Number(href.slice('#clarify:'.length))
-            return (
-              <>
-                <ClarifyChip raw={raw} offset={offset} onAnswer={onAnswer} onCorrect={onCorrect} />
-                {chipNote?.offset === offset && (
-                  <span className="clarify-note" role="status">
-                    {chipNote.text}
-                  </span>
-                )}
-              </>
-            )
-          }
-          return (
-            <a href={href} {...rest}>
-              {label}
-            </a>
-          )
-        },
-      }}
-    >
-      {stripped}
-    </ReactMarkdown>
+    <ChipContext.Provider value={{ onAnswer, onCorrect, chipNote }}>
+      <ReactMarkdown
+        // remarkWikiLink runs after remarkClarify: the chip reads source offsets
+        // off the text nodes, which the wiki-link split would drop.
+        remarkPlugins={[
+          remarkGfm,
+          [remarkClarify, { base, source: stripped }],
+          [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink }],
+        ]}
+        components={components}
+      >
+        {stripped}
+      </ReactMarkdown>
+    </ChipContext.Provider>
   )
 }

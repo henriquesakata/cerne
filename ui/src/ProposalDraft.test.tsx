@@ -151,7 +151,7 @@ describe('ProposalDraft (F-0255)', () => {
     fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'exportação do quê?' } })
     fireEvent.click(screen.getByRole('button', { name: /^comentar$/i }))
 
-    expect(onQuote).toHaveBeenCalledWith('> Falta exportação.\n\nexportação do quê?\n\n')
+    expect(onQuote.mock.calls[0][0]).toBe('> Falta exportação.\n\nexportação do quê?\n\n')
   })
 
   it('mostra as tags da versão exibida (F-0223)', () => {
