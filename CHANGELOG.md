@@ -18,6 +18,94 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.18.2] - 2026-12-14
+
+### Added
+
+- Both tables of the costs screen in `cerne ui` sort by any column, newest
+  first by default with rows that have no value last, show 100 rows per
+  page, and keep the sort and the page in the URL, so a reload or a shared
+  link opens the same view. The Features table gets a Delivered column.
+  ([#385](https://github.com/henriquesakata/cerne/pull/385))
+- `cerne work done` and `cerne work abandon` record the measured cost of a
+  work entry outside a feature (tokens, weighted total, per model, active
+  time), or say why it was not measured, and print one line. The costs
+  screen gets a Works tab (`#/costs?view=work`), the only tab when the
+  feature flow is off. A Stop reminder (`hooks.work_reminder`, on by
+  default) asks agents to register research, troubleshooting and questions
+  answered with tools.
+  ([#382](https://github.com/henriquesakata/cerne/pull/382))
+- On a card's page in `cerne ui`, selecting text in the Spec, Plan or Result
+  tab opens a box that sends a change request about that excerpt to the
+  card's latest agent session. With no agent session on this machine, the
+  button copies the message instead.
+  ([#381](https://github.com/henriquesakata/cerne/pull/381))
+- Until a human accepts a delivery, a change request sends the same card back
+  to development, as many times as it takes. `cerne feature amend --doc
+  spec|plan` on a Ready card keeps the delivered text as a revision and
+  returns the card in one commit, and an agent may `cerne feature revert` a
+  Ready card. `cerne ui` asks for the reason when a Ready card's spec or plan
+  is saved and shows the return reason and the spec delta between
+  deliveries; `cerne show` prints the delta.
+  ([#380](https://github.com/henriquesakata/cerne/pull/380))
+- `cerne gauntlet judge-pack --mask <file>` replaces `from==>to` terms on
+  both sides and in the question, and refuses the pack, naming the file and
+  line, when a masked term, the project id or a side label is left.
+  ([#374](https://github.com/henriquesakata/cerne/pull/374))
+- Agent sessions get a `DISCOVER` rule that points to `cerne guide`, and a
+  once-per-session hint when an agent takes the long way around
+  `cerne feature deliver --mr` or `cerne feature accept <id> --merged`.
+  ([#375](https://github.com/henriquesakata/cerne/pull/375))
+
+### Changed
+
+- Every new card carries a level. `cerne bug new` needs
+  `--level light|standard|advanced` (or a level line in `--file`) and writes
+  no card without it. `cerne feature approve --check` lists a card with no
+  level, and the CLI approve refuses it unless `--force`. The Report a fix
+  form of `cerne ui` gets a Level field.
+  ([#379](https://github.com/henriquesakata/cerne/pull/379))
+- `cerne init --knowledge` writes the Gauntlet off, the criterion-test lint
+  off and the work gate on, and prints how to undo each.
+  ([#384](https://github.com/henriquesakata/cerne/pull/384))
+- `cerne gauntlet record` pulls the backend before writing the round and
+  pushes only the result after. A pull conflict stops it with nothing
+  recorded; `--no-push` keeps the old behavior.
+  ([#378](https://github.com/henriquesakata/cerne/pull/378))
+- Under the merge gate, `cerne feature complete` and `cerne next <id>` tell
+  the agent to leave `cerne feature wait --for done` running in the
+  background, and `complete` reminds it of `--mr`.
+  ([#377](https://github.com/henriquesakata/cerne/pull/377))
+
+### Fixed
+
+- The time column of the costs screen, now **Agent time**, adds the
+  subagents' active time to the main thread's, the same base as the weighted
+  cost on that row. A feature built by a subagent no longer shows 0s; the
+  cell's tooltip splits the two.
+  ([#376](https://github.com/henriquesakata/cerne/pull/376))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.18.2` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.18.2`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The session-start hook and the authoring guide changed.** They renew on
+  their own at the next agent session start, unless your git tracks them or
+  you edited them: then run `cerne hook install` and `cerne skill install`.
+- **`cerne bug new` needs `--level`.** A script that calls it without the
+  flag, and without a level line in `--file`, now gets a refusal and no card.
+- **A knowledge project made before this version keeps its settings.** To
+  match a new one, run `cerne settings set gates.gauntlet off --scope project`
+  and `cerne settings set lint.criterion_tests false --scope project`, and add
+  `work_gate = "on"` under `[gates]` in `.cernerc`.
+
+**Full changelog:** [v0.18.1...v0.18.2](https://github.com/henriquesakata/cerne/compare/v0.18.1...v0.18.2)
+
 ## [0.18.1] - 2026-12-13
 
 ### Fixed
@@ -2267,7 +2355,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.18.2...HEAD
+[0.18.2]: https://github.com/henriquesakata/cerne/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/henriquesakata/cerne/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/henriquesakata/cerne/compare/v0.17.6...v0.18.0
 [0.17.6]: https://github.com/henriquesakata/cerne/compare/v0.17.5...v0.17.6
