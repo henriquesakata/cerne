@@ -237,6 +237,11 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 			}
 		}
 	}
+	if slices.Contains([]string{"note", "runbook", "decision"}, res.kind) { // F-0621
+		if res.writes, err = app.EntityWrites(ctx.repoDir, id); err != nil {
+			return err
+		}
+	}
 	er, err := store.LoadErrata(ctx.repoDir, id)
 	if err != nil {
 		return err
@@ -731,6 +736,7 @@ func (r showResult) renderText(w io.Writer) {
 		}
 		writeReview(w, e.State == domain.DecisionActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
+		writeWriters(w, r.writes)
 	case store.Reference:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
 		if e.URL != "" {
@@ -767,10 +773,12 @@ func (r showResult) renderText(w io.Writer) {
 		}
 		writeReview(w, e.State == domain.NoteActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
+		writeWriters(w, r.writes)
 	case store.Runbook:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
 		writeReview(w, e.State == domain.RunbookActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
+		writeWriters(w, r.writes)
 	case store.Historical:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Name)
 		if len(e.Aliases) > 0 {
@@ -935,11 +943,25 @@ func writeDocWriters(w io.Writer, writes []app.DocWrite) {
 		if first == nil {
 			continue
 		}
-		line := fmt.Sprintf("%s: written by %s on %s", doc, first.Who(), first.At.Format(time.DateOnly))
-		if last.Who() != first.Who() {
-			line += fmt.Sprintf("; last edit %s on %s", last.Who(), last.At.Format(time.DateOnly))
-		}
-		fmt.Fprintln(w, line)
+		fmt.Fprintf(w, "%s: %s\n", doc, writerLine(first, last))
+	}
+}
+
+// writerLine is "written by <who> on <date>", plus "; last edit …" when the
+// last write is another writer's.
+func writerLine(first, last *app.DocWrite) string {
+	line := fmt.Sprintf("written by %s on %s", first.Who(), first.At.Format(time.DateOnly))
+	if last.Who() != first.Who() {
+		line += fmt.Sprintf("; last edit %s on %s", last.Who(), last.At.Format(time.DateOnly))
+	}
+	return line
+}
+
+// writeWriters prints the writer line of a note, runbook or decision
+// (F-0621); none for an entity with no recorded write.
+func writeWriters(w io.Writer, writes []app.DocWrite) {
+	if len(writes) > 0 {
+		fmt.Fprintln(w, writerLine(&writes[0], &writes[len(writes)-1]))
 	}
 }
 
@@ -977,7 +999,7 @@ type showJSON struct {
 	Content        []showDocJSON        `json:"content,omitempty"`
 	ApprovalStale  *bool                `json:"approval_stale,omitempty"`   // features only (F-0318)
 	Amendments     []amendmentJSON      `json:"amendments,omitempty"`       // features only (F-0338)
-	Writes         []app.DocWrite       `json:"writes,omitempty"`           // features only (F-0375): who wrote each document, oldest first
+	Writes         *[]app.DocWrite      `json:"writes,omitempty"`           // who wrote, oldest first: each feature document (F-0375); a note, runbook or decision always, [] when none (F-0621)
 	OpenErrata     *int                 `json:"open_errata,omitempty"`      // runbooks with open items only (F-0345)
 	SteplessErrata *int                 `json:"stepless_errata,omitempty"`  // idem: those with no step
 	Handoffs       []store.HandoffEntry `json:"handoffs,omitempty"`         // works only: the F-0339 entries, shape kept for existing consumers (MCP show)
@@ -1083,7 +1105,11 @@ func (r showResult) toJSON(handoffs []store.HandoffEntry) showJSON {
 		informedBy, entity = is.InformedBy, is.Idea
 	}
 	from, anchor := importProvenance(r.content)
-	return showJSON{InformedBy: informedBy, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, Amendments: r.amendments, Writes: r.writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}
+	var writes *[]app.DocWrite
+	if r.writes != nil {
+		writes = &r.writes
+	}
+	return showJSON{InformedBy: informedBy, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, Amendments: r.amendments, Writes: writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}
 }
 
 // approvalStaleLine is how show and next flag a stale approval (F-0318): the

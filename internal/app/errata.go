@@ -64,6 +64,10 @@ func AddErrataSteps(repoDir, projDir, id, text, author string, steps []string, s
 		}
 	}
 	steps = uniq
+	var by DocAuthor
+	if kindHasWriter(id) {
+		by = docAuthor(projDir) // outside the backend lock (F-0621)
+	}
 	var ids []string
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		ids = nil
@@ -118,7 +122,7 @@ func AddErrataSteps(repoDir, projDir, id, text, author string, steps []string, s
 			// The author IS the event actor: a human errata records the human actor,
 			// an automatic one (drift-auto, F-0115) is distinguishable in the log.
 			// The excerpt lets notification surfaces say WHAT changed (F-0163).
-			ev := domain.NewEvent(id, "errata.added", map[string]string{"excerpt": errataExcerpt(text)}, author)
+			ev := domain.NewEvent(id, "errata.added", withAuthor(map[string]string{"excerpt": errataExcerpt(text)}, by), author)
 			if err := store.AppendEvent(repoDir, ev); err != nil {
 				return "", err
 			}

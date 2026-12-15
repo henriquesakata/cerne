@@ -129,11 +129,42 @@ func cursorShell() bool {
 	return os.Getenv("CURSOR_AGENT") == "1" && ClaudeSession() == ""
 }
 
+// payload is the author's part of a write event (F-0621): provider, model and
+// source, plus session — the agent session that wrote (CurrentSession), left
+// out for a human and for the chat, which name none. It rides on the event,
+// never in a document body.
+func (a DocAuthor) payload() map[string]string {
+	p := map[string]string{"provider": a.Provider, "model": a.Model, "source": a.Source}
+	if s := CurrentSession(); s != "" && a.Source != "human" && os.Getenv("CERNE_ORIGIN") != "chat" {
+		p["session"] = s
+	}
+	return p
+}
+
+// withAuthor is a write event's payload p plus the author's fields (F-0621).
+// The zero DocAuthor (no author resolved) adds nothing.
+func withAuthor(p map[string]string, a DocAuthor) map[string]string {
+	if a != (DocAuthor{}) {
+		maps.Copy(p, a.payload())
+	}
+	return p
+}
+
+var writerKinds = map[string]bool{"N": true, "RB": true, "D": true}
+
+// kindHasWriter reports an id of a kind whose writes record their author
+// (F-0621): note, runbook, decision.
+func kindHasWriter(id string) bool {
+	prefix, _, _ := strings.Cut(id, "-")
+	return writerKinds[prefix]
+}
+
 // docEdited is the feature.doc_edited event of a write of doc by a: the
 // document, the feature's state at write time, the author, plus extra (an
 // amend's reason and rev).
 func (a DocAuthor) docEdited(id, doc string, state domain.FeatureState, extra map[string]string) domain.Event {
-	p := map[string]string{"doc": doc, "state": string(state), "provider": a.Provider, "model": a.Model, "source": a.Source}
+	p := a.payload()
+	p["doc"], p["state"] = doc, string(state)
 	maps.Copy(p, extra)
 	return domain.NewEvent(id, "feature.doc_edited", p, EventActor())
 }
@@ -199,20 +230,36 @@ func pushedFeatureDoc(ch FileChange) (id, doc string, ok bool) {
 	return id, doc, isFeature && !ch.Deleted && featureDocFilenames[doc] == file
 }
 
+// pushedWriterDoc maps a pushed path to the note, runbook or decision whose
+// body it carries (F-0621): the id and the event type of its edit.
+func pushedWriterDoc(ch FileChange) (id, evType string, ok bool) {
+	if ch.Deleted {
+		return "", "", false
+	}
+	for dir, kind := range map[string]string{"notes": "note", "runbooks": "runbook", "decisions": "decision"} {
+		if f, found := strings.CutPrefix(ch.Path, "content/"+dir+"/"); found && !strings.Contains(f, "/") && strings.HasSuffix(f, ".md") {
+			id = strings.TrimSuffix(f, ".md")
+			return id, kind + ".edited", kindHasWriter(id)
+		}
+	}
+	return "", "", false
+}
+
 // PushAuthor is who writes a push's feature documents, resolved before the
 // push takes the backend lock — the transcript read stays outside it. The
 // zero DocAuthor when changes hold no feature lifecycle document: nothing
 // to record, nothing read.
 func PushAuthor(projDir string, changes []FileChange) DocAuthor {
 	for _, ch := range changes {
-		if _, _, ok := pushedFeatureDoc(ch); ok {
+		_, _, isFeature := pushedFeatureDoc(ch)
+		if _, _, isWriter := pushedWriterDoc(ch); isFeature || isWriter {
 			return docAuthor(projDir)
 		}
 	}
 	return DocAuthor{}
 }
 
-// RecordPushedDocs appends, inside the push's critical section (the mutate of
+// RecordPushedDocs (F-0621: also <kind>.edited for a note, runbook or decision) appends, inside the push's critical section (the mutate of
 // ReconcileCommitPushMutate), one feature.doc_edited per feature lifecycle
 // document among changes, by by (PushAuthor) — with no rev, so it never reads
 // as an amend. A zero by records nothing; so does a document equal to the
@@ -222,6 +269,14 @@ func RecordPushedDocs(repoDir string, changes []FileChange, by DocAuthor) error 
 		return nil
 	}
 	for _, ch := range changes {
+		if id, evType, ok := pushedWriterDoc(ch); ok { // F-0621: only an existing document is an edit
+			if cur, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(ch.Path))); err == nil && !bytes.Equal(cur, ch.Content) {
+				if err := store.AppendEvent(repoDir, domain.NewEvent(id, evType, withAuthor(map[string]string{}, by), EventActor())); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		id, doc, ok := pushedFeatureDoc(ch)
 		if !ok {
 			continue
@@ -253,10 +308,11 @@ func pushedSpec(changes []FileChange, id string) []byte {
 
 // DocWrite is one recorded write of a feature document (F-0375).
 type DocWrite struct {
-	Doc      string    `json:"doc"`
+	Doc      string    `json:"doc,omitempty"` // empty for a note, runbook or decision: it has one body
 	Provider string    `json:"provider"`
 	Model    string    `json:"model"`
 	Source   string    `json:"source"`
+	Session  string    `json:"session,omitempty"` // F-0621: the agent session; none for a human or the chat
 	At       time.Time `json:"at"`
 }
 
@@ -286,7 +342,30 @@ func DocWrites(repoDir, id string) ([]DocWrite, error) {
 	var out []DocWrite
 	for _, ev := range evs {
 		if p := ev.Payload; ev.EntityID == id && ev.Type == "feature.doc_edited" && p["source"] != "" {
-			out = append(out, DocWrite{p["doc"], p["provider"], p["model"], p["source"], ev.At.UTC()})
+			out = append(out, DocWrite{p["doc"], p["provider"], p["model"], p["source"], p["session"], ev.At.UTC()})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b DocWrite) int { return a.At.Compare(b.At) })
+	return out, nil
+}
+
+// EntityWrites lists the recorded writes of a note, runbook or decision
+// (F-0621), oldest first, at in UTC: its created, edited and errata.added
+// events that carry a source. An entity from before the stamp has none, and no
+// writer is invented for it.
+func EntityWrites(repoDir, id string) ([]DocWrite, error) {
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	out := []DocWrite{}
+	for _, ev := range evs {
+		p := ev.Payload
+		if ev.EntityID != id || p["source"] == "" {
+			continue
+		}
+		if t := ev.Type; strings.HasSuffix(t, ".created") || strings.HasSuffix(t, ".edited") || strings.HasSuffix(t, ".content_edited") || t == "errata.added" {
+			out = append(out, DocWrite{"", p["provider"], p["model"], p["source"], p["session"], ev.At.UTC()})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b DocWrite) int { return a.At.Compare(b.At) })

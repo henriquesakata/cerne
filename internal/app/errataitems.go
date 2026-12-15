@@ -90,6 +90,7 @@ type MergeResult struct {
 // by the errata command (N-0380: annotate, never rewrite).
 func MergeErrata(repoDir, projDir, id, actor string) (MergeResult, error) {
 	var res MergeResult
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		res = MergeResult{} // the mutate may run again (F-0356)
 		if err := requireRunbook(repoDir, id); err != nil {
@@ -141,7 +142,7 @@ func MergeErrata(repoDir, projDir, id, actor string) (MergeResult, error) {
 			return "", err
 		}
 		res.Merged = merged
-		ev := domain.NewEvent(id, "errata.merged", map[string]string{"revision": fmt.Sprint(res.Revision), "items": strings.Join(merged, ",")}, actor)
+		ev := domain.NewEvent(id, "errata.merged", withAuthor(map[string]string{"revision": fmt.Sprint(res.Revision), "items": strings.Join(merged, ",")}, by), actor)
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}

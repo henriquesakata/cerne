@@ -238,7 +238,7 @@ func TestPushAuthor(t *testing.T) {
 	t.Setenv("CERNE_ACTOR", "agent")
 	t.Setenv("CERNE_PROVIDER", "openai")
 	others := []FileChange{
-		{Path: "content/decisions/D-0001.md", Content: []byte("x")},
+		{Path: "content/references/R-0001.md", Content: []byte("x")}, // F-0621: a decision body is a write too
 		{Path: "content/features/F-0001/notes.md", Content: []byte("x")},
 		{Path: "content/features/F-0001/spec.md", Deleted: true},
 	}

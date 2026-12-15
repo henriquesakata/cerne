@@ -262,8 +262,10 @@ export type RiskDecision = {
 
 // DocWrite (F-0375): uma escrita de spec, plano ou result — provedor e modelo
 // (vazios para humano e desconhecido) e a origem do valor.
+// F-0621: nota, runbook e decisão têm um corpo só (sem doc) e trazem a sessão.
 export type DocWrite = {
-  doc: 'spec' | 'plan' | 'result'
+  doc?: 'spec' | 'plan' | 'result'
+  session?: string
   provider: string
   model: string
   source: 'transcript' | 'declared' | 'llm-config' | 'human' | 'unknown'
@@ -1009,9 +1011,10 @@ export type DecisionDetail = {
   content_hash?: string // sha256 of doc (F-0464): the If-Match of a save; absent on an older server
   informed_by: Reference[]
   errata: string // correções aditivas (F-0163); "" quando não há
+  writes?: DocWrite[] // F-0621: quem escreveu; ausente em servidor antigo
 }
 export type ReferenceDetail = { reference: Reference; doc: string }
-export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: string; errata: string }
+export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: string; errata: string; writes?: DocWrite[] }
 export type NoteDelivery = { ts: string; channel: string; target: string }
 export type NoteDetail = {
   note: Note
@@ -1020,6 +1023,7 @@ export type NoteDetail = {
   errata: string
   by_channel?: Record<string, number> // F-0577
   recent_deliveries?: NoteDelivery[]
+  writes?: DocWrite[] // F-0621
 }
 
 export async function fetchDecision(id: string): Promise<DecisionDetail> {

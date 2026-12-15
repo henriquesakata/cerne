@@ -326,6 +326,7 @@ func RunDeviations(r store.Run) []RunDeviation {
 // Returns the item ids written, by entry sequence.
 func DraftRunErrata(repoDir, projDir, runID, author string) ([]string, error) {
 	var written []string
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		written = nil // the mutate may run again (F-0356)
 		run, err := store.LoadRun(repoDir, runID)
@@ -358,7 +359,7 @@ func DraftRunErrata(repoDir, projDir, runID, author string) ([]string, error) {
 			}
 			items := store.ParseErrataItems(doc)
 			id := items[len(items)-1].ID
-			ev := domain.NewEvent(run.Runbook, "errata.added", map[string]string{"excerpt": errataExcerpt(strings.TrimPrefix(text, "Altera: "+d.Entry.Step+"\n\n"))}, author)
+			ev := domain.NewEvent(run.Runbook, "errata.added", withAuthor(map[string]string{"excerpt": errataExcerpt(strings.TrimPrefix(text, "Altera: "+d.Entry.Step+"\n\n"))}, by), author)
 			if err := store.AppendEvent(repoDir, ev); err != nil {
 				return "", err
 			}

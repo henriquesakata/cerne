@@ -9,6 +9,7 @@ import { DeliveryPendings } from './Pendings'
 import FeatureAgents, { latestSession, sessionTitle } from './FeatureAgents'
 import QuoteComment from './QuoteComment'
 import Tag from './Tag'
+import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
@@ -33,7 +34,6 @@ import {
   type ApprovalOutcome,
   type ApproveAdvice,
   type ApproveImpediment,
-  type DocWrite,
   type Feature,
   type FeatureDetail,
   type FeatureState,
@@ -180,25 +180,6 @@ function formatUpdatedAt(iso: string, lang: Lang): string {
     if (Math.abs(sec) >= secs) return rtf.format(Math.round(sec / secs), unit)
   }
   return rtf.format(sec, 'second')
-}
-
-// DocAuthors (F-0375): o rodapé do documento — quem o escreveu primeiro e,
-// quando a última escrita é de outro autor, a última alteração. Datas em UTC,
-// as mesmas do `cerne show`. Sem escrita gravada (um documento anterior à
-// F-0375), nada: nenhum autor é inventado.
-function DocAuthors({ writes }: { writes: DocWrite[] }) {
-  const { t, lang } = useT()
-  if (writes.length === 0) return null
-  const who = (w: DocWrite) =>
-    w.model && w.provider
-      ? `${w.provider}/${w.model}`
-      : w.model || w.provider || (w.source === 'human' ? t.feature.writerHuman : t.feature.writerUnknown)
-  const when = (w: DocWrite) => new Date(w.at).toLocaleDateString(lang, { timeZone: 'UTC' })
-  const first = writes[0]
-  const last = writes[writes.length - 1]
-  let line = t.feature.writtenBy(who(first), when(first))
-  if (who(last) !== who(first)) line += ' · ' + t.feature.lastEdit(who(last), when(last))
-  return <p className="doc-authors doc-updated muted">{line}</p>
 }
 
 // OpenDiagram é o diagrama .mmd aberto em tela cheia (só leitura).
