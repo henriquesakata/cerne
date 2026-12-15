@@ -147,6 +147,7 @@ type RawDreamExcerpt struct {
 type RawDreamProposal struct {
 	Kind     string            `json:"kind"`
 	Scope    string            `json:"scope"`
+	Title    string            `json:"title"`
 	Target   string            `json:"target"`
 	Line     string            `json:"line"`
 	Text     string            `json:"text"`
@@ -209,7 +210,7 @@ func FilterDreamProposals(repoDir string, pass DreamPass, instr []lint.Instructi
 }
 
 func checkDreamProposal(repoDir string, digests map[string]string, instr []lint.InstructionFile, r RawDreamProposal) (store.DreamProposal, string, error) {
-	p := store.DreamProposal{Kind: r.Kind, Scope: r.Scope, Target: strings.TrimSpace(r.Target), Line: r.Line,
+	p := store.DreamProposal{Kind: r.Kind, Scope: r.Scope, Title: strings.TrimSpace(r.Title), Target: strings.TrimSpace(r.Target), Line: r.Line,
 		Text: strings.TrimSpace(r.Text), Reason: strings.TrimSpace(r.Reason), Status: store.DreamOpen}
 	switch {
 	case !slices.Contains(dreamKinds, r.Kind):

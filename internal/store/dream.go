@@ -30,6 +30,7 @@ type DreamProposal struct {
 	N            int            `json:"n"`
 	Kind         string         `json:"kind"`
 	Scope        string         `json:"scope"`
+	Title        string         `json:"title,omitempty"`
 	Target       string         `json:"target,omitempty"`
 	Line         string         `json:"line,omitempty"`
 	Text         string         `json:"text"`
