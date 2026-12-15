@@ -795,6 +795,24 @@ func TestNotesOnEdit(t *testing.T) {
 	}
 }
 
+// TestUnreviewedMark: notes.unreviewed_mark is an integrations key, default on.
+func TestUnreviewedMark(t *testing.T) {
+	for _, tc := range []struct {
+		name, project string
+		want          bool
+	}{
+		{"default", "", true},
+		{"project off", "[notes]\nunreviewed_mark = false\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			projDir, _ := settingsFixture(t, tc.project, "", false)
+			if got := UnreviewedMark(projDir); got != tc.want {
+				t.Errorf("UnreviewedMark = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestNotesOnBash (F-0457 crit. 7): hooks.notes_on_bash defaults on and the
 // project scope wins over the host.
 func TestNotesOnBash(t *testing.T) {

@@ -357,6 +357,11 @@ var settingsRegistry = []Setting{
 		Description: "On shows the agent up to 3 active notes or runbooks whose titles match the words of the user's prompt, once per session, through the prompt hook. Off stops showing them.",
 	},
 	{
+		ID: "notes.unreviewed_mark", Group: "integrations", Title: "Mark unreviewed notes", Type: "bool", Default: true,
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "On adds (not reviewed) to a note an agent wrote that no person has kept yet, in the lines the hooks show the agent. Off drops only that mark in the hooks; note list, context --json and the Notes tab keep showing the state.",
+	},
+	{
 		ID: "hooks.research_reminder", Group: "integrations", Title: "Research reminder", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. Off drops only that reminder; the rest of the stop check stays.",
@@ -498,6 +503,17 @@ func UpdateCheck(projDir string) bool {
 func NotesOnEdit(projDir string) bool {
 	for _, s := range ResolveSettings(projDir).Settings {
 		if s.ID == "hooks.notes_on_edit" {
+			return s.Value != false
+		}
+	}
+	return true
+}
+
+// UnreviewedMark is notes.unreviewed_mark for the project at (or above) projDir
+// (F-0622): false only when it resolves to false.
+func UnreviewedMark(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "notes.unreviewed_mark" {
 			return s.Value != false
 		}
 	}
