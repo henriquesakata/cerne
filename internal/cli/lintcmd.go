@@ -49,6 +49,35 @@ func newLintCmd() *cobra.Command {
 	cmd.Flags().StringVar(&parent, "parent", "", "only the findings about this epic and its descendants")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the findings as a JSON array")
 	cmd.MarkFlagsMutuallyExclusive("feature", "parent")
+	cmd.AddCommand(newLintAckCmd())
+	return cmd
+}
+
+func newLintAckCmd() *cobra.Command {
+	var dir, reason string
+	cmd := &cobra.Command{
+		Use:   "ack <id> --reason <why>",
+		Short: "Silence an instruction-in-content finding on a note or reference",
+		Long: "Records that the instruction-in-content finding on a note or reference is a false alarm: the reason, " +
+			"the date, the actor and the hash of the content are stored on the entity (never in its body), and the " +
+			"rule stays quiet for that content. If the content changes, the finding comes back. Only a person can " +
+			"ack: an agent is refused, because the text the finding points at could tell the agent to silence it.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, err := resolveProject(dir)
+			if err != nil {
+				return err
+			}
+			if err := app.AckInstruction(ctx.repoDir, ctx.projDir, args[0], reason); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s acked — instruction-in-content stays quiet until its content changes.\n", args[0])
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+	_ = cmd.Flags().MarkHidden("dir")
+	cmd.Flags().StringVar(&reason, "reason", "", "why the finding is a false alarm (required)")
 	return cmd
 }
 
