@@ -140,8 +140,10 @@ type stateResponse struct {
 	NoteDeliveries map[string]app.DeliveryStat `json:"note_deliveries"`
 	// UndeliveredNotes is what the note-undelivered lint warning names
 	// (F-0573), for the Notes tab filter. Always present, never null.
-	UndeliveredNotes []string           `json:"undelivered_notes"`
-	Capabilities     []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
+	UndeliveredNotes []string `json:"undelivered_notes"`
+	// UnreviewedNotes are the active notes an agent wrote that no person kept (F-0622).
+	UnreviewedNotes []string           `json:"unreviewed_notes"`
+	Capabilities    []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
 	// OpenClarifications counts the open [ESCLARECER]/[CLARIFY] markers per live
 	// entity (F-0195), so the board can flag a card waiting on the human without
 	// opening it. Derived from the docs on every request — never persisted. Only
@@ -283,6 +285,7 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		Notes:              notes,
 		NoteDeliveries:     app.NoteDeliveries(filepath.Dir(repoDir)),
 		UndeliveredNotes:   append([]string{}, app.UndeliveredNoteIDs(filepath.Dir(repoDir), notes)...),
+		UnreviewedNotes:    unreviewedNoteIDs(repoDir, notes),
 		Capabilities:       capabilities,
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
@@ -291,6 +294,17 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		FirstSteps:         firstSteps(repoDir, knowledge),
 		Knowledge:          knowledge,
 	})
+}
+
+// unreviewedNoteIDs lists the notes app.NoteUnreviewed flags; never nil.
+func unreviewedNoteIDs(repoDir string, notes []store.Note) []string {
+	ids := []string{}
+	for _, n := range notes {
+		if app.NoteUnreviewed(repoDir, n) {
+			ids = append(ids, n.ID)
+		}
+	}
+	return ids
 }
 
 // gauntletMode is the project's [gates] gauntlet as the UI reads it: "off" in
@@ -718,6 +732,7 @@ type noteDetailResponse struct {
 	ByChannel   map[string]int       `json:"by_channel,omitempty"`        // F-0577
 	Recent      []app.RecentDelivery `json:"recent_deliveries,omitempty"` // F-0577
 	Writes      []app.DocWrite       `json:"writes"`                      // who wrote it, oldest first; [] when none (F-0621)
+	Unreviewed  bool                 `json:"unreviewed"`                  // F-0622
 }
 
 func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
@@ -746,7 +761,7 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes,
+	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
 		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When)})
 }
 
