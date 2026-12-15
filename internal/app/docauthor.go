@@ -129,11 +129,39 @@ func cursorShell() bool {
 	return os.Getenv("CURSOR_AGENT") == "1" && ClaudeSession() == ""
 }
 
+// payload is the author's part of a write event (F-0621): provider, model and
+// source, plus session — the agent session that wrote (CurrentSession), left
+// out for a human and for the chat, which name none. It rides on the event,
+// never in a document body.
+func (a DocAuthor) payload() map[string]string {
+	p := map[string]string{"provider": a.Provider, "model": a.Model, "source": a.Source}
+	if s := CurrentSession(); s != "" && a.Source != "human" && os.Getenv("CERNE_ORIGIN") != "chat" {
+		p["session"] = s
+	}
+	return p
+}
+
+// withAuthor is a write event's payload p plus the author's fields (F-0621).
+// The zero DocAuthor (no author resolved) adds nothing.
+func withAuthor(p map[string]string, a DocAuthor) map[string]string {
+	if a != (DocAuthor{}) {
+		maps.Copy(p, a.payload())
+	}
+	return p
+}
+
+// kindHasWriter reports an id of a kind whose writes record their author
+// (F-0621): note, runbook, decision.
+func kindHasWriter(id string) bool {
+	return strings.HasPrefix(id, "N-") || strings.HasPrefix(id, "RB-") || strings.HasPrefix(id, "D-")
+}
+
 // docEdited is the feature.doc_edited event of a write of doc by a: the
 // document, the feature's state at write time, the author, plus extra (an
 // amend's reason and rev).
 func (a DocAuthor) docEdited(id, doc string, state domain.FeatureState, extra map[string]string) domain.Event {
-	p := map[string]string{"doc": doc, "state": string(state), "provider": a.Provider, "model": a.Model, "source": a.Source}
+	p := a.payload()
+	p["doc"], p["state"] = doc, string(state)
 	maps.Copy(p, extra)
 	return domain.NewEvent(id, "feature.doc_edited", p, EventActor())
 }

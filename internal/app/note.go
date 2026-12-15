@@ -45,6 +45,7 @@ type NoteOutcome struct {
 // before any side effect.
 func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, durable, force bool) (store.Note, error) {
 	in := noteInput{title: title, body: body, informs: informs, facets: facets, components: components, when: when, gist: gist, forbid: forbid, durable: durable, force: force}
+	in.by = docAuthor(projDir) // outside the backend lock (F-0621)
 	var n store.Note
 	// Reads, id mint and writes run inside the backend lock's critical section
 	// (F-0122): concurrent creations serialize instead of minting the same id.
@@ -68,6 +69,7 @@ type noteInput struct {
 	forbid                            []string
 	fromIdea                          string
 	durable, force                    bool
+	by                                DocAuthor // who writes it, resolved before the lock (F-0621)
 }
 
 // createNoteLocked validates and writes a new note inside the caller's open
@@ -142,7 +144,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 	if forced {
 		payload["guard"] = "forced"
 	}
-	if err := store.AppendEvent(repoDir, domain.NewEvent(id, "note.created", payload, EventActor())); err != nil {
+	if err := store.AppendEvent(repoDir, domain.NewEvent(id, "note.created", withAuthor(payload, in.by), EventActor())); err != nil {
 		return store.Note{}, err
 	}
 	return n, nil
@@ -282,6 +284,7 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 			return nil, store.Note{}, err
 		}
 	}
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	var outs []NoteOutcome
 	var succ store.Note
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
@@ -350,7 +353,7 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 		if err := writeNoteBody(repoDir, newID, t, body); err != nil {
 			return "", err
 		}
-		if err := store.AppendEvent(repoDir, domain.NewEvent(newID, "note.created", map[string]string{"title": t}, EventActor())); err != nil {
+		if err := store.AppendEvent(repoDir, domain.NewEvent(newID, "note.created", withAuthor(map[string]string{"title": t}, by), EventActor())); err != nil {
 			return "", err
 		}
 		for _, old := range olds {

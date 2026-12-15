@@ -27,6 +27,7 @@ type RunbookOutcome struct {
 // the docs.lock snapshot in projDir. A non-empty body makes 'runbook new'
 // one-shot: the runbook is born with real content, no draft+push needed.
 func CreateRunbook(repoDir, projDir, title, body string) (store.Runbook, error) {
+	by := docAuthor(projDir) // outside the backend lock: the transcript read stays out of it (F-0621)
 	// Id mint and writes run inside the backend lock's critical section
 	// (F-0122): concurrent creations serialize instead of minting the same id.
 	var rb store.Runbook
@@ -49,7 +50,7 @@ func CreateRunbook(repoDir, projDir, title, body string) (store.Runbook, error) 
 		if err := writeRunbookBody(repoDir, id, title, body); err != nil {
 			return "", err
 		}
-		ev := domain.NewEvent(id, "runbook.created", map[string]string{"title": title}, EventActor())
+		ev := domain.NewEvent(id, "runbook.created", withAuthor(map[string]string{"title": title}, by), EventActor())
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}

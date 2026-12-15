@@ -29,6 +29,7 @@ func NoteFromIdea(repoDir, projDir, id string, o NoteFromIdeaOptions) (store.Ide
 	if err != nil {
 		return store.Idea{}, store.Note{}, err
 	}
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	var i store.Idea
 	var n store.Note
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
@@ -49,7 +50,7 @@ func NoteFromIdea(repoDir, projDir, id string, o NoteFromIdeaOptions) (store.Ide
 		body := fmt.Sprintf("**Origem:** ideia [[%s]] (capturada em %s)\n\n%s", i.ID, i.CreatedAt.Format(time.DateOnly), text)
 		in := noteInput{
 			title: title, body: body, gist: o.Gist, when: o.When, forbid: o.Forbid, force: o.Force,
-			fromIdea: i.ID, informs: append([]string{i.ID}, o.Informs...), facets: i.Facets, components: i.Components,
+			by: by, fromIdea: i.ID, informs: append([]string{i.ID}, o.Informs...), facets: i.Facets, components: i.Components,
 		}
 		if o.SetFacets {
 			in.facets = o.Facets

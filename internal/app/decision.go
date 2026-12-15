@@ -39,6 +39,7 @@ func CreateDecision(repoDir, projDir, title, body string, informs, facets, compo
 		return store.Decision{}, err
 	}
 	normComponents := domain.NormalizeComponents(components)
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	// Id mint and writes run inside the backend lock's critical section
 	// (F-0122): concurrent creations serialize instead of minting the same id.
 	var d store.Decision
@@ -85,7 +86,7 @@ func CreateDecision(repoDir, projDir, title, body string, informs, facets, compo
 		if len(cleaned) > 0 {
 			payload["informs"] = strings.Join(cleaned, ",")
 		}
-		ev := domain.NewEvent(id, "decision.created", payload, EventActor())
+		ev := domain.NewEvent(id, "decision.created", withAuthor(payload, by), EventActor())
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}
