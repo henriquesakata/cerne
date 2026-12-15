@@ -184,7 +184,7 @@ func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string)
 		return ""
 	}
 	return strings.Join(slices.DeleteFunc([]string{
-		projectNotesBlock(cacheDir, repoDir, sess, command, suffix),
+		projectNotesBlock(cacheDir, repoDir, sess, command, suffix, project.UnreviewedMark(projDir)),
 		hintsBlock(cacheDir, sess, command, suffix),
 	}, func(b string) bool { return b == "" }), "\n\n")
 }
@@ -208,9 +208,9 @@ func hintsBlock(cacheDir, sess, command, suffix string) string {
 
 // projectNotesBlock lists up to 3 not-yet-shown active notes whose bash:
 // trigger matches command, under a header naming the matched words (suffix
-// marks a command that already ran), or "" (no index, no match, no usable
+// marks a command that already ran; mark is notes.unreviewed_mark), or "" (no index, no match, no usable
 // session, any failure).
-func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string) string {
+func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark bool) string {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return ""
 	}
@@ -250,7 +250,7 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", strings.Join(words, ", "), suffix)
 	for _, n := range shown {
-		b.WriteString(noteLine(n.ID, n.Title, n.Gist))
+		b.WriteString(noteLine(n.ID, n.Title, n.Gist, n.Unreviewed && mark))
 	}
 	return b.String()
 }
