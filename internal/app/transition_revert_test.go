@@ -194,9 +194,20 @@ func TestRevertInDevelopmentBackToApproved(t *testing.T) {
 	spec, plan := docBytes(t, repoDir, "F-0001", "spec.md"), docBytes(t, repoDir, "F-0001", "plan.md")
 
 	asActor(t, "agent")
+	before := gitOut(t, repoDir, "rev-list", "--count", "HEAD")
 	out, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionRevert, "", "card errado", nil)
 	if err != nil {
 		t.Fatalf("revert: %v", err)
+	}
+	// One commit carries the state, the event and the closed auto work.
+	if after := gitOut(t, repoDir, "rev-list", "--count", "HEAD"); after == before {
+		t.Fatalf("revert committed nothing (HEAD count %s)", after)
+	}
+	touched := gitOut(t, repoDir, "show", "--name-only", "--format=", "HEAD")
+	for _, want := range []string{"F-0001", "W-"} {
+		if !strings.Contains(touched, want) {
+			t.Fatalf("revert commit touches:\n%s\nwant a path with %q", touched, want)
+		}
 	}
 	if out.From != domain.StateInDevelopment || out.To != domain.StateApproved {
 		t.Fatalf("outcome = %s → %s, want in_development → approved", out.From, out.To)
@@ -230,3 +241,4 @@ func TestRevertInDevelopmentBackToApproved(t *testing.T) {
 		t.Fatalf("start again overwrote the result")
 	}
 }
+

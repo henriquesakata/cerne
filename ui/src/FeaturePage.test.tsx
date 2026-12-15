@@ -215,6 +215,24 @@ describe('FeaturePage revert action (F-0262)', () => {
     )
   })
 
+  // F-0617 crit. 10: em desenvolvimento, o mesmo formulário de razão, ao lado de Concluir e Substituir.
+  it('em desenvolvimento, Reverter pede razão e envia revert; Concluir e Substituir seguem', async () => {
+    payload = detail('in_development')
+    render(<FeaturePage id="F-0221" />)
+    await waitFor(() => expect(screen.getByText('Reverter')).toBeInTheDocument())
+    expect(screen.getByText('Concluir')).toBeInTheDocument()
+    expect(screen.getByText('Substituir')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Reverter'))
+    const confirm = await screen.findByText('Confirmar reverter')
+    expect(confirm).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), { target: { value: 'card errado' } })
+    fireEvent.click(confirm)
+    await waitFor(() =>
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'revert', by: undefined, reason: 'card errado' }),
+    )
+  })
+
   it('avisa quando a spec mudou depois da aprovação', async () => {
     payload = { ...detail('approved'), spec_changed_after_approval: true, approval_delta: { approved: '', current: '' } }
     render(<FeaturePage id="F-0221" />)
