@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/henriquesakata/cerne/internal/promptdata"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -299,13 +300,14 @@ func BuildPagePrompt(l doclang.Lang, p Page) string {
 	// completion endpoint. Say what the answer IS, or it may answer with a
 	// report about having produced it elsewhere.
 	b.WriteString("Return ONLY the page's markdown on standard output, starting with a \"# \" title. ")
-	b.WriteString("Do not write files, do not use tools and do not report what you did.\n\n")
+	b.WriteString("Do not write files, do not use tools and do not report what you did.\n")
+	b.WriteString(promptdata.DataLine + "\n\n")
 	for _, s := range p.Sources {
 		content := s.Content
 		if s.promptContent != "" {
 			content = s.promptContent
 		}
-		fmt.Fprintf(&b, "## %s — %s (%s, %s)\n\n%s\n\n", s.ID, s.Title, s.Kind, s.State, excerpt(strings.TrimSpace(content)))
+		fmt.Fprintf(&b, "## %s — %s (%s, %s)\n\n%s\n\n", s.ID, s.Title, s.Kind, s.State, promptdata.Wrap(s.Kind, s.ID, excerpt(strings.TrimSpace(content))))
 	}
 	b.WriteString(doclang.Reply(l))
 	return b.String()

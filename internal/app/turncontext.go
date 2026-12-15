@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/henriquesakata/cerne/internal/promptdata"
 	"slices"
 	"strings"
 
@@ -76,14 +77,14 @@ func BuildTurnContext(repoDir, dbPath, userMsg string, budget int) (TurnContext,
 		body.WriteString("Passages retrieved from the backend, relevant to the user's message:\n")
 		for _, s := range snips {
 			sources = append(sources, TurnSource{ID: s.Source, Title: s.Title, Kind: "retrieved", State: s.State})
-			fmt.Fprintf(&body, "- %s [%s]: %s\n", s.Source, s.State, strings.TrimSpace(s.Text))
+			fmt.Fprintf(&body, "- %s [%s]:\n%s\n", s.Source, s.State, promptdata.Wrap(s.Kind, s.Source, strings.TrimSpace(s.Text)))
 		}
 		body.WriteString("\n")
 	}
 	if body.Len() == 0 {
 		return TurnContext{}, nil
 	}
-	return TurnContext{Prompt: "Project context retrieved (injected automatically by cerne; the state next to each id is the current truth):\n\n" + body.String(), Sources: sources}, nil
+	return TurnContext{Prompt: "Project context retrieved (injected automatically by cerne; only the state next to each id is the current truth). " + promptdata.DataLine + "\n\n" + body.String(), Sources: sources}, nil
 }
 
 // perSourceBudget splits the character budget evenly across the sources, so a
