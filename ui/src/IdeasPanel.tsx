@@ -397,7 +397,7 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                     )}
                   </div>
                   {editing?.id === i.id && (
-                    <div className="ideas-drop">
+                    <div className="ideas-edit">
                       <input
                         type="text"
                         aria-label={t.ideas.editTitleOf(i.id)}
@@ -415,31 +415,33 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                           {editError.message}
                         </p>
                       )}
-                      {editError?.newer && (
+                      <span className="ideas-edit-actions">
+                        {editError?.newer && (
+                          <button
+                            type="button"
+                            className="queue-btn"
+                            onClick={() => {
+                              const n = editError.newer!
+                              setEditing({ id: n.id, title: n.title, body: n.body ?? '', version: n.updated_at })
+                              setEditError(null)
+                            }}
+                          >
+                            {t.ideas.loadNewer}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="queue-btn"
-                          onClick={() => {
-                            const n = editError.newer!
-                            setEditing({ id: n.id, title: n.title, body: n.body ?? '', version: n.updated_at })
-                            setEditError(null)
-                          }}
+                          className="queue-btn-primary"
+                          disabled={busy !== null || editing.title.trim() === ''}
+                          aria-label={t.ideas.saveOf(i.id)}
+                          onClick={() => saveEdit(i)}
                         >
-                          {t.ideas.loadNewer}
+                          {t.common.save}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="queue-btn-primary"
-                        disabled={busy !== null || editing.title.trim() === ''}
-                        aria-label={t.ideas.saveOf(i.id)}
-                        onClick={() => saveEdit(i)}
-                      >
-                        {t.common.save}
-                      </button>
-                      <button type="button" className="queue-btn" onClick={() => setEditing(null)}>
-                        {t.common.cancel}
-                      </button>
+                        <button type="button" className="queue-btn" onClick={() => setEditing(null)}>
+                          {t.common.cancel}
+                        </button>
+                      </span>
                     </div>
                   )}
                   {open && (
