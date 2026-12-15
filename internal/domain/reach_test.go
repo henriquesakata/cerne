@@ -13,12 +13,12 @@ func TestFeatureReachable(t *testing.T) {
 		{StateCandidate, StateApproved, true},
 		{StateCandidate, StateDone, true},
 		{StateApproved, StateRejected, true}, // revert, then reject
-		{StateInDevelopment, StateRejected, false},
-		{StateInDevelopment, StateApproved, false},
+		{StateInDevelopment, StateRejected, true}, // F-0617: revert twice, then reject
+		{StateInDevelopment, StateApproved, true},
 		{StateImplemented, StateSuperseded, true},
 		{StateDone, StateSuperseded, true}, // F-0499: revert, then supersede
 		{StateDone, StateInDevelopment, true},
-		{StateDone, StateRejected, false},
+		{StateDone, StateRejected, true}, // F-0617: revert down to candidate, then reject
 		{StateRejected, StateApproved, false},
 		{StateSuperseded, StateDone, false},
 		{StateApproved, StateApproved, true},
