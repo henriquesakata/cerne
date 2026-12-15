@@ -131,6 +131,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		Gist:       gist,
 		Durable:    in.durable,
 		FromIdea:   in.fromIdea,
+		ByAgent:    isAgentActor(EventActor()),
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
