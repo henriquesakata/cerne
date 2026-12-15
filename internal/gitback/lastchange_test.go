@@ -50,7 +50,7 @@ func TestLastChangesOneCallPerPaths(t *testing.T) {
 	defer func() { runLog = real }()
 
 	// F-0619 crit. 7
-	got, err := LastChanges(dir, []string{"a/old.go", "a/new.go", "a/gone.go", "a/never.go"})
+	got, err := LastChanges(dir, []string{"a/old.go", "a/new.go", "a/gone.go", "a/never.go", "/releases/tag/v1", "~/.codex/c.toml", "../up/x.go", "u@h.com:o/r.git"})
 	if err != nil {
 		t.Fatal(err)
 	}

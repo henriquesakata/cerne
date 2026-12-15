@@ -3,6 +3,7 @@ package gitback
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,9 +31,14 @@ func LastChanges(repoDir string, paths []string) (map[string]LastChange, error) 
 	if gitBin() == "" {
 		return out, nil
 	}
+	// A path outside the repo (absolute, ~, ..) or not a path at all (a remote
+	// URL) would make git fail the whole call: only repo-relative ones go in.
+	paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool {
+		return strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~") || strings.Contains(p, "..") || strings.Contains(p, ":")
+	})
 	for start := 0; start < len(paths); start += lastChangeBatch {
 		batch := paths[start:min(start+lastChangeBatch, len(paths))]
-		args := append([]string{"log", "--no-renames", "--name-only", "--format=%x00%H %ct", "--"}, batch...)
+		args := append([]string{"--literal-pathspecs", "log", "--no-renames", "--name-only", "--format=%x00%H %ct", "--"}, batch...)
 		raw, err := runLog(repoDir, args...)
 		if err != nil {
 			return nil, err
