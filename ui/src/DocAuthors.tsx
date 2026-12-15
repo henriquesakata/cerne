@@ -5,7 +5,10 @@ import { useT } from './i18n'
 // última escrita é de outro autor, a última alteração. Datas em UTC, as mesmas
 // do `cerne show`. Sem escrita gravada (anterior ao carimbo), nada: nenhum
 // autor é inventado. Usada nas páginas de feature, nota, runbook e decisão.
-export default function DocAuthors({ writes }: { writes: DocWrite[] }) {
+// No cabeçalho de nota, runbook e decisão (inline), a linha é mais uma das
+// linhas de proveniência ao lado da conferência e das fontes: mesmo corpo e
+// mesmo ritmo delas (.feature-note), não o rodapé do documento da feature.
+export default function DocAuthors({ writes, inline = false }: { writes: DocWrite[]; inline?: boolean }) {
   const { t, lang } = useT()
   if (writes.length === 0) return null
   const who = (w: DocWrite) =>
@@ -17,5 +20,5 @@ export default function DocAuthors({ writes }: { writes: DocWrite[] }) {
   const last = writes[writes.length - 1]
   let line = t.feature.writtenBy(who(first), when(first))
   if (who(last) !== who(first)) line += ' · ' + t.feature.lastEdit(who(last), when(last))
-  return <p className="doc-authors doc-updated muted">{line}</p>
+  return <p className={inline ? 'doc-authors feature-note' : 'doc-authors doc-updated muted'}>{line}</p>
 }

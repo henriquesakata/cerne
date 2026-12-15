@@ -211,7 +211,7 @@ export function RunbookDetail({ id }: { id: string }) {
         {rb.superseded_by && <p className="feature-note">{t.runbooks.supersededBy(rb.superseded_by)}</p>}
         {rb.reason && <p className="feature-note">{t.common.reasonLabel} {rb.reason}</p>}
         <ReviewLine kind="runbooks" id={rb.id} review={rb.review} active={rb.state === 'active'} onKept={() => void load.reload()} />
-        <DocAuthors writes={data.writes ?? []} />
+        <DocAuthors writes={data.writes ?? []} inline />
       </header>
       <ErrataSection content={data.errata} />
       <Backlinks id={id} />
