@@ -154,7 +154,7 @@ describe('Kanban drag (F-0388)', () => {
     await screen.findByText('F-0001')
     await drag('F-0001', columnOf('Aprovadas'))
     await waitFor(() => expect(post).toHaveBeenCalled())
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined)
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined, 'candidate')
   })
 
   it('arraste cancelado (dragend sem drop): arraste de card nao arrastavel nao aprova', async () => {
@@ -638,7 +638,7 @@ describe('arrastar para trás (F-0499)', () => {
     await screen.findByText('F-0005')
     await drag('F-0005', columnOf('Prontas'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0005', { action: 'revert', sentinel: true }))
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'aceito por engano')
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'aceito por engano', 'done')
     expect(window.prompt).toHaveBeenCalledTimes(1)
     expect(await findNotice()).toHaveTextContent('Concluída → Pronta')
     // sem mudança otimista: o card só muda quando o servidor muda o estado
@@ -653,7 +653,7 @@ describe('arrastar para trás (F-0499)', () => {
     await screen.findByText('F-0002')
     await drag('F-0002', columnOf('Em desenvolvimento'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0002', { action: 'revert', sentinel: true }))
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'bug no login')
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'bug no login', 'implemented')
   })
 
   // F-0499 crit. 8
@@ -725,11 +725,33 @@ describe('Em desenvolvimento volta para Aprovadas (F-0617)', () => {
     prompt.mockReturnValueOnce('card errado')
     await drag('F-0006', columnOf('Aprovadas'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0006', { action: 'revert', sentinel: true }))
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'card errado')
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'card errado', 'in_development')
     expect(prompt).toHaveBeenCalledTimes(3)
+    // o diálogo diz para onde o card volta
+    expect(prompt).toHaveBeenLastCalledWith(expect.stringContaining('F-0006 volta para Aprovada'))
     expect(await findNotice()).toHaveTextContent('Em desenvolvimento → Aprovada')
     // sem mudança otimista: o card só muda quando o servidor muda o estado
     expect(columnOf('Em desenvolvimento')).toHaveTextContent('F-0006')
+  })
+
+  // F-0617 crit. 7
+  it('motivo em branco avisa que nada mudou; navegador sem diálogo aponta a página', async () => {
+    payload = withDev()
+    const prompt = ask()
+    render(<Kanban />)
+    await screen.findByText('F-0006')
+    prompt.mockReturnValueOnce('  ')
+    await drag('F-0006', columnOf('Aprovadas'))
+    expect(await findNotice()).toHaveTextContent('motivo é obrigatório')
+    expect(noticeEl()).toHaveClass('drag-notice-refused')
+    prompt.mockImplementationOnce(() => {
+      throw new Error('prompt() is not supported.')
+    })
+    await drag('F-0006', columnOf('Aprovadas'))
+    await waitFor(() => expect(noticeEl()).toHaveTextContent('página da feature'))
+    expect(noticeEl()).toHaveClass('drag-notice-refused')
+    expect(noticeEl().querySelector('a')).toHaveAttribute('href', '#/f/F-0006')
+    expect(post).not.toHaveBeenCalled()
   })
 
   // F-0617 crit. 8
@@ -741,7 +763,7 @@ describe('Em desenvolvimento volta para Aprovadas (F-0617)', () => {
     await screen.findByText('F-0006')
     await drag('F-0001', columnOf('Aprovadas'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0001', { action: 'approve', sentinel: true }))
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined)
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined, 'candidate')
     expect(prompt).not.toHaveBeenCalled()
   })
 

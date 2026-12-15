@@ -445,10 +445,25 @@ function Columns({
         // escrever, então o soltar pergunta. Cancelar ou deixar em branco não faz nada.
         let reason: string | undefined
         if (rule.action === 'revert') {
-          reason = window.prompt(t.kanban.drag.revertReason(f.id))?.trim()
-          if (!reason) return
+          let answer: string | null
+          try {
+            answer = window.prompt(t.kanban.drag.revertReason(f.id, t.state[target]))
+          } catch {
+            // F-0617: um navegador embutido (o painel do app do Claude) recusa o
+            // prompt(); o gesto não morre calado, aponta a página da feature.
+            setNotice({ id: f.id, text: t.kanban.drag.noPrompt, refused: true })
+            return
+          }
+          if (answer === null) return // cancelado: nada mudou e não há o que dizer
+          reason = answer.trim()
+          if (!reason) {
+            setNotice({ id: f.id, text: t.kanban.drag.reasonRequired, refused: true })
+            return
+          }
         }
-        void postTransition(f.id, transitionBody(rule.action, undefined, reason))
+        // O estado que a pessoa viu vai junto (F-0617): o servidor recusa se o
+        // card andou enquanto ela escrevia o motivo.
+        void postTransition(f.id, transitionBody(rule.action, undefined, reason, f.state))
           .then((res) =>
             setNotice(
               res.ok

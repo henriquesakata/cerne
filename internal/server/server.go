@@ -1807,6 +1807,10 @@ type transitionRequest struct {
 	Action string `json:"action"`
 	By     string `json:"by"`
 	Reason string `json:"reason"`
+	// From is the state the human saw (F-0617): revert applies to any state,
+	// so a card that moved while the reason was typed is refused, not walked
+	// back from somewhere else.
+	From string `json:"from"`
 }
 
 func handleTransition(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
@@ -1815,11 +1819,19 @@ func handleTransition(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
 		return
 	}
-	if _, err := store.LoadFeature(repoDir, id); errors.Is(err, store.ErrNotFound) {
+	f, err := store.LoadFeature(repoDir, id)
+	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, errorBody("feature not found"))
 		return
 	} else if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	// ponytail: checked on the local clone, outside the transition's lock;
+	// it closes the window of a human typing a reason, not a same-millisecond
+	// race. Move it into the core if that ever matters.
+	if req.From != "" && string(f.State) != req.From {
+		writeJSON(w, http.StatusConflict, errorBody(fmt.Sprintf("%s is now %s, not %s: nothing was changed", id, f.State, req.From)))
 		return
 	}
 	out, err := app.TransitionFeatureFromUI(telemetry.OpFromContext(r.Context()), repoDir, projDir, id, domain.Action(req.Action), req.By, req.Reason, nil)
