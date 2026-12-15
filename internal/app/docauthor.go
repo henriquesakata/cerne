@@ -150,10 +150,13 @@ func withAuthor(p map[string]string, a DocAuthor) map[string]string {
 	return p
 }
 
+var writerKinds = map[string]bool{"N": true, "RB": true, "D": true}
+
 // kindHasWriter reports an id of a kind whose writes record their author
 // (F-0621): note, runbook, decision.
 func kindHasWriter(id string) bool {
-	return strings.HasPrefix(id, "N-") || strings.HasPrefix(id, "RB-") || strings.HasPrefix(id, "D-")
+	prefix, _, _ := strings.Cut(id, "-")
+	return writerKinds[prefix]
 }
 
 // docEdited is the feature.doc_edited event of a write of doc by a: the
