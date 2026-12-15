@@ -12,7 +12,7 @@ func TestFeatureReachable(t *testing.T) {
 	}{
 		{StateCandidate, StateApproved, true},
 		{StateCandidate, StateDone, true},
-		{StateApproved, StateRejected, true}, // revert, then reject
+		{StateApproved, StateRejected, true},      // revert, then reject
 		{StateInDevelopment, StateRejected, true}, // F-0617: revert twice, then reject
 		{StateInDevelopment, StateApproved, true},
 		{StateImplemented, StateSuperseded, true},
