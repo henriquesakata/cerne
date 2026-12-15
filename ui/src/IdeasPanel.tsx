@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { createIdea, dropIdea, fetchIdeas, HTTPError, ideaToNote, promoteIdea, SimilarExists, type DupMatch, type Idea } from './api'
+import { createIdea, dropIdea, editIdea, fetchIdeas, HTTPError, ideaToNote, promoteIdea, restoreIdea, SimilarExists, StaleIdea, type DupMatch, type Idea } from './api'
 import { Chevron, ExpandAll, useExpanded } from './Expand'
 import { useT, type Messages } from './i18n'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -46,6 +46,12 @@ export const CHIP: Record<Exclude<Idea['state'], 'active'>, string> = {
   promoted: 'chip-implemented',
 }
 
+// parseSearch reads #/ideas?…&search=… (F-0620), kept in the address like the state.
+function parseSearch(hash: string): string {
+  const i = hash.indexOf('?')
+  return new URLSearchParams(i < 0 ? '' : hash.slice(i + 1)).get('search') ?? ''
+}
+
 // parseState reads #/ideas?state=…; no state is active, and an unknown one is
 // read as active with `bad` set, so the screen rewrites the hash (as #/pendings, C9).
 function parseState(hash: string): { state: StateFilter; bad: boolean } {
@@ -54,7 +60,10 @@ function parseState(hash: string): { state: StateFilter; bad: boolean } {
   const bad = raw !== null && !(IDEA_STATES as readonly string[]).includes(raw)
   return { state: raw === null || bad ? 'active' : (raw as StateFilter), bad }
 }
-const stateHash = (s: StateFilter) => `#/ideas?state=${s}`
+const stateHash = (s: StateFilter, search = '') => `#/ideas?state=${s}${search ? `&search=${encodeURIComponent(search)}` : ''}`
+
+// SEARCH_DELAY waits for the typing to pause before it asks the server (F-0620).
+const SEARCH_DELAY = 250
 
 // ideaSummary is the row's one-line text: the title (F-0419), 280 chars at
 // most — a legacy idea's title is its whole first line — so a long one neither
@@ -73,9 +82,23 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
   const page = hash !== undefined
   const { state, bad } = parseState(hash ?? '')
   useEffect(() => {
-    if (page && bad) window.location.replace(stateHash('active')) // in place: Back skips the dead link
+    if (page && bad) window.location.replace(stateHash('active', search)) // in place: Back skips the dead link
   }, [page, bad])
-  const load = useLiveLoad(() => fetchIdeas(page ? 'all' : undefined))
+  // F-0620: the page keeps the search in the hash; the Backlog panel keeps it here.
+  const [localSearch, setLocalSearch] = useState('')
+  const search = page ? parseSearch(hash ?? '') : localSearch
+  const [typed, setTyped] = useState(search)
+  useEffect(() => setTyped(search), [search]) // Back, or a pill, moved the address
+  useEffect(() => {
+    if (typed.trim() === search) return
+    const id = setTimeout(() => {
+      const next = typed.trim()
+      if (page) window.location.replace(stateHash(state, next)) // in place: typing adds no history entry
+      else setLocalSearch(next)
+    }, SEARCH_DELAY)
+    return () => clearTimeout(id)
+  }, [typed, search, page, state])
+  const load = useLiveLoad(() => fetchIdeas(page ? 'all' : undefined, search), [search])
   const ofState = (s: StateFilter) => (load.data ?? []).filter((i) => s === 'all' || i.state === s)
   const shown = page ? ofState(state) : (load.data ?? [])
   const x = useExpanded()
@@ -100,6 +123,9 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
   // Virar nota (F-0571): a click asks first; after the act the note's id stays as a link.
   const [noting, setNoting] = useState<string | null>(null)
   const [madeNote, setMadeNote] = useState<{ idea: string; note: string } | null>(null)
+  // F-0620: the editor of one active idea; version is the updated_at it read.
+  const [editing, setEditing] = useState<{ id: string; title: string; body: string; version: string } | null>(null)
+  const [editError, setEditError] = useState<{ message: string; newer?: Idea } | null>(null)
   const needsModule = modules.length >= 2
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang)
 
@@ -162,6 +188,28 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
     promoteAs(i, false)
   }
 
+  const startEdit = (i: Idea) => {
+    setEditing({ id: i.id, title: i.title, body: i.body ?? '', version: i.updated_at })
+    setEditError(null)
+  }
+  const saveEdit = (i: Idea) => {
+    if (!editing) return
+    if (editing.title.trim() === i.title && editing.body.trim() === (i.body ?? '').trim()) {
+      setEditing(null) // nothing to save
+      return
+    }
+    setBusy(i.id)
+    editIdea(i.id, { title: editing.title, body: editing.body }, editing.version)
+      .then(() => {
+        setEditing(null)
+        return load.reload()
+      })
+      .catch((err: unknown) =>
+        setEditError(err instanceof StaleIdea ? { message: t.ideas.newerVersion, newer: err.idea } : { message: refusal(err, t) }),
+      )
+      .finally(() => setBusy(null))
+  }
+
   const makeNote = (i: Idea) =>
     act(i.id, async () => {
       setMadeNote(null)
@@ -206,6 +254,14 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
           </span>
         </details>
       </form>
+      <input
+        type="search"
+        className="ideas-search"
+        aria-label={t.ideas.searchLabel}
+        placeholder={t.ideas.searchPlaceholder}
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+      />
       {/* C12: errors are announced (role="alert"), not only painted. */}
       {failed && (
         <div className="load-notice">
@@ -236,7 +292,7 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
               className={state === s ? 'filter active' : 'filter'}
               aria-pressed={state === s}
               onClick={() => {
-                if (s !== state) window.location.hash = stateHash(s) // the filter in force adds no history entry (C19)
+                if (s !== state) window.location.hash = stateHash(s, search) // the filter in force adds no history entry (C19)
               }}
             >
               {t.ideas.states[s]}
@@ -309,6 +365,9 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                         >
                           {t.ideas.makeNote}
                         </button>
+                        <button type="button" className="queue-btn" disabled={busy !== null} aria-label={t.ideas.editOf(i.id)} onClick={() => startEdit(i)}>
+                          {t.ideas.edit}
+                        </button>
                         <button
                           type="button"
                           className="queue-btn"
@@ -323,7 +382,66 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                         </button>
                       </span>
                     )}
+                    {i.state === 'dropped' && (
+                      <span className="ideas-actions">
+                        <button
+                          type="button"
+                          className="queue-btn"
+                          disabled={busy !== null}
+                          aria-label={t.ideas.restoreOf(i.id)}
+                          onClick={() => act(i.id, () => restoreIdea(i.id))}
+                        >
+                          {t.ideas.restore}
+                        </button>
+                      </span>
+                    )}
                   </div>
+                  {editing?.id === i.id && (
+                    <div className="ideas-drop">
+                      <input
+                        type="text"
+                        aria-label={t.ideas.editTitleOf(i.id)}
+                        value={editing.title}
+                        onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                      />
+                      <textarea
+                        aria-label={t.ideas.editBodyOf(i.id)}
+                        rows={5}
+                        value={editing.body}
+                        onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+                      />
+                      {editError && (
+                        <p className="form-error" role="alert">
+                          {editError.message}
+                        </p>
+                      )}
+                      {editError?.newer && (
+                        <button
+                          type="button"
+                          className="queue-btn"
+                          onClick={() => {
+                            const n = editError.newer!
+                            setEditing({ id: n.id, title: n.title, body: n.body ?? '', version: n.updated_at })
+                            setEditError(null)
+                          }}
+                        >
+                          {t.ideas.loadNewer}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="queue-btn-primary"
+                        disabled={busy !== null || editing.title.trim() === ''}
+                        aria-label={t.ideas.saveOf(i.id)}
+                        onClick={() => saveEdit(i)}
+                      >
+                        {t.common.save}
+                      </button>
+                      <button type="button" className="queue-btn" onClick={() => setEditing(null)}>
+                        {t.common.cancel}
+                      </button>
+                    </div>
+                  )}
                   {open && (
                     <div className="queue-detail" id={detailId}>
                       {/* The title shows whole in the open row (CSS); the body is markdown, as the pending's. */}

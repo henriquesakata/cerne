@@ -2584,8 +2584,13 @@ export type Idea = {
 
 // fetchIdeas lista as ideias ativas, mais novas primeiro; 'all' (F-0416)
 // traz também as promovidas e descartadas, como `cerne idea list --all`.
-export async function fetchIdeas(state?: 'all'): Promise<Idea[]> {
-  const r = await fetch(`${base()}/ideas${state ? `?state=${state}` : ''}`)
+// F-0620: search é o `idea list --search` (todas as palavras, sem acento nem caixa).
+export async function fetchIdeas(state?: 'all', search?: string): Promise<Idea[]> {
+  const q = new URLSearchParams()
+  if (state) q.set('state', state)
+  if (search) q.set('search', search)
+  const qs = q.toString()
+  const r = await fetch(`${base()}/ideas${qs ? '?' + qs : ''}`)
   if (!r.ok) throw new Error(await errorMessage(r))
   return ((await r.json()) as { ideas: Idea[] }).ideas
 }
@@ -2632,6 +2637,16 @@ export class SimilarExists extends Error {
   }
 }
 
+// StaleIdea é uma edição barrada porque a ideia mudou depois da leitura
+// (F-0620, 409): idea é a versão atual, para a tela oferecer recarregar.
+export class StaleIdea extends Error {
+  idea: Idea | undefined
+  constructor(message: string, idea?: Idea) {
+    super(message)
+    this.idea = idea
+  }
+}
+
 async function postIdea<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(`${base()}/ideas${path}`, {
     method: 'POST',
@@ -2639,7 +2654,8 @@ async function postIdea<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   })
   if (r.status === 409) {
-    const b = (await r.json().catch(() => ({}))) as { error?: string; matches?: DupMatch[] }
+    const b = (await r.json().catch(() => ({}))) as { error?: string; matches?: DupMatch[]; idea?: Idea }
+    if (b.idea) throw new StaleIdea(b.error ?? `HTTP ${r.status}`, b.idea)
     throw new SimilarExists(b.error ?? `HTTP ${r.status}`, b.matches ?? [])
   }
   if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
@@ -2656,6 +2672,17 @@ export async function createIdea(title: string, body: string, facets: string[], 
 // dropIdea descarta sem apagar; reason (opcional) aparece no `--all`.
 export async function dropIdea(id: string, reason: string): Promise<Idea> {
   return (await postIdea<{ idea: Idea }>(`/${encodeURIComponent(id)}/drop`, { reason })).idea
+}
+
+// editIdea troca título e/ou corpo da ideia ativa; updatedAt é a versão que a
+// tela leu, e uma ideia mais nova vira StaleIdea (F-0620).
+export async function editIdea(id: string, edit: { title: string; body: string }, updatedAt: string): Promise<Idea> {
+  return (await postIdea<{ idea: Idea }>(`/${encodeURIComponent(id)}/edit`, { ...edit, updated_at: updatedAt })).idea
+}
+
+// restoreIdea traz de volta a ideia descartada (F-0620).
+export async function restoreIdea(id: string): Promise<Idea> {
+  return (await postIdea<{ idea: Idea }>(`/${encodeURIComponent(id)}/restore`, {})).idea
 }
 
 // promoteIdea cria a candidata; module só é exigido com 2+ módulos; force

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import IdeasPanel from './IdeasPanel'
-import { HTTPError, SimilarExists, type Feature, type Idea, type Note } from './api'
+import { HTTPError, SimilarExists, StaleIdea, type Feature, type Idea, type Note } from './api'
 
 const idea = (id: string, title: string, body?: string): Idea => ({
   id,
@@ -15,7 +15,9 @@ const idea = (id: string, title: string, body?: string): Idea => ({
 })
 
 let ideas: Idea[] = []
-const fetchIdeas = vi.fn(async (_state?: 'all') => ideas)
+const fetchIdeas = vi.fn(async (_state?: 'all', _search?: string) => ideas)
+const editIdea = vi.fn<(id: string, edit: { title: string; body: string }, updatedAt: string) => Promise<Idea>>()
+const restoreIdea = vi.fn<(id: string) => Promise<Idea>>()
 const createIdea = vi.fn<(title: string, body: string, facets: string[], components: string[], token: string) => Promise<Idea>>()
 const dropIdea = vi.fn<(id: string, reason: string) => Promise<Idea>>()
 const ideaToNote = vi.fn<(id: string) => Promise<{ idea: Idea; note: Note }>>()
@@ -23,7 +25,9 @@ const promoteIdea = vi.fn<(id: string, module: string, force?: boolean) => Promi
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
-  fetchIdeas: (state?: 'all') => fetchIdeas(state),
+  fetchIdeas: (state?: 'all', search?: string) => (search ? fetchIdeas(state, search) : fetchIdeas(state)),
+  editIdea: (id: string, edit: { title: string; body: string }, updatedAt: string) => editIdea(id, edit, updatedAt),
+  restoreIdea: (id: string) => restoreIdea(id),
   createIdea: (title: string, body: string, facets: string[], components: string[], token: string) =>
     createIdea(title, body, facets, components, token),
   dropIdea: (id: string, reason: string) => dropIdea(id, reason),
@@ -37,6 +41,8 @@ beforeEach(() => {
   fetchIdeas.mockClear()
   createIdea.mockReset()
   dropIdea.mockReset()
+  editIdea.mockReset()
+  restoreIdea.mockReset()
   promoteIdea.mockReset()
   ideaToNote.mockReset()
 })
@@ -534,5 +540,95 @@ describe('IdeasPanel — Virar nota (F-0571)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirmar nota de I-0001' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('não está mais ativa')
     expect(screen.queryByRole('link', { name: /^N-/ })).toBeNull()
+  })
+})
+
+// F-0620: edit in place, restore a dropped idea, search by text.
+describe('IdeasPanel — editar, restaurar e buscar (F-0620)', () => {
+  beforeEach(() => {
+    window.location.hash = ''
+  })
+  const startEdit = async (id: string, title: string) => {
+    await screen.findByText(title)
+    fireEvent.click(row(title).getByRole('button', { name: `Editar ${id}` }))
+    return {
+      title: screen.getByRole('textbox', { name: `Título de ${id}` }) as HTMLInputElement,
+      body: screen.getByRole('textbox', { name: `Corpo de ${id}` }) as HTMLTextAreaElement,
+    }
+  }
+
+  // F-0620 crit. 6
+  it('edita título e corpo no lugar e salva com a versão lida', async () => {
+    ideas = [idea('I-0001', 'velha', 'corpo velho')]
+    editIdea.mockResolvedValue({ ...ideas[0], title: 'nova', body: 'corpo novo' })
+    render(<IdeasPanel modules={[]} onPromoted={() => {}} />)
+    const f = await startEdit('I-0001', 'velha')
+    expect(f.title.value).toBe('velha')
+    expect(f.body.value).toBe('corpo velho')
+    fireEvent.change(f.title, { target: { value: 'nova' } })
+    fireEvent.change(f.body, { target: { value: 'corpo novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar I-0001' }))
+    await waitFor(() => expect(editIdea).toHaveBeenCalledWith('I-0001', { title: 'nova', body: 'corpo novo' }, '2026-11-06T10:00:00Z'))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Título de I-0001' })).toBeNull())
+  })
+
+  // F-0620 crit. 7
+  it('versão mais nova: mantém o texto da pessoa, avisa e deixa carregar a nova', async () => {
+    ideas = [idea('I-0001', 'velha', 'corpo velho')]
+    const newer = { ...ideas[0], title: 'de outro lado', body: 'outro corpo', updated_at: '2026-11-07T10:00:00Z' }
+    editIdea.mockRejectedValueOnce(new StaleIdea('the idea changed since you read it: I-0001', newer))
+    editIdea.mockResolvedValueOnce(newer)
+    render(<IdeasPanel modules={[]} onPromoted={() => {}} />)
+    const f = await startEdit('I-0001', 'velha')
+    fireEvent.change(f.title, { target: { value: 'meu texto' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar I-0001' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('mudou depois')
+    expect((screen.getByRole('textbox', { name: 'Título de I-0001' }) as HTMLInputElement).value).toBe('meu texto')
+    fireEvent.click(screen.getByRole('button', { name: 'Carregar a versão nova' }))
+    expect((screen.getByRole('textbox', { name: 'Título de I-0001' }) as HTMLInputElement).value).toBe('de outro lado')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar I-0001' }))
+    await waitFor(() => expect(editIdea).toHaveBeenLastCalledWith('I-0001', { title: 'de outro lado', body: 'outro corpo' }, '2026-11-07T10:00:00Z'))
+  })
+
+  // F-0620 crit. 8
+  it('a descartada tem Restaurar, a ativa não', async () => {
+    ideas = closed
+    restoreIdea.mockResolvedValue({ ...closed[2], state: 'active' })
+    render(<IdeasPanel modules={[]} onPromoted={() => {}} hash="#/ideas?state=all" />)
+    await screen.findByText('não vale a pena')
+    expect(row('ainda ativa').queryByRole('button', { name: 'Restaurar I-0003' })).toBeNull()
+    expect(row('não vale a pena').queryByRole('button', { name: 'Editar I-0001' })).toBeNull()
+    fireEvent.click(row('não vale a pena').getByRole('button', { name: 'Restaurar I-0001' }))
+    await waitFor(() => expect(restoreIdea).toHaveBeenCalledWith('I-0001'))
+  })
+
+  // F-0620 crit. 9
+  it('a busca vai ao servidor, combina com o estado e fica no hash', async () => {
+    ideas = closed
+    const view = render(<IdeasPanel modules={[]} onPromoted={() => {}} hash="#/ideas?state=dropped" />)
+    await screen.findByText('não vale a pena')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar nas ideias' }), { target: { value: 'vale pena' } })
+    await waitFor(() => expect(window.location.hash).toBe('#/ideas?state=dropped&search=vale%20pena'))
+    // the app shell hands the new address back as the prop
+    view.rerender(<IdeasPanel modules={[]} onPromoted={() => {}} hash={window.location.hash} />)
+    await waitFor(() => expect(fetchIdeas).toHaveBeenCalledWith('all', 'vale pena'))
+    fireEvent.click(pill('Todas'))
+    expect(window.location.hash).toBe('#/ideas?state=all&search=vale%20pena')
+  })
+
+  it('a busca vem do hash', async () => {
+    ideas = closed
+    render(<IdeasPanel modules={[]} onPromoted={() => {}} hash="#/ideas?state=all&search=cache" />)
+    await screen.findByText('não vale a pena')
+    expect(fetchIdeas).toHaveBeenCalledWith('all', 'cache')
+    expect((screen.getByRole('searchbox', { name: 'Buscar nas ideias' }) as HTMLInputElement).value).toBe('cache')
+  })
+
+  // F-0620 crit. 10
+  it('os textos novos existem em inglês e em pt-BR', () => {
+    const src = readFileSync('src/i18n.tsx', 'utf8')
+    for (const key of ['editOf:', 'editTitleOf:', 'editBodyOf:', 'saveOf:', 'newerVersion:', 'loadNewer:', 'restoreOf:', 'searchLabel:', 'searchPlaceholder:']) {
+      expect(src.split(key).length - 1).toBe(2)
+    }
   })
 })
