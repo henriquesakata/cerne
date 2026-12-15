@@ -13,6 +13,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/verbs"
@@ -402,6 +403,12 @@ func runReferenceNew(cmd *cobra.Command, dir string, args []string, url, informs
 	notice()
 	fmt.Fprintf(cmd.OutOrStdout(), "%s registered (external: %s).\n", r.ID, r.URL)
 	untagged(r.ID)
+	if fetch {
+		// F-0623: recorded anyway; the curator decides. The lint lists it.
+		for _, m := range lint.InstructionMatches(content) {
+			fmt.Fprintf(cmd.OutOrStdout(), "warning: the fetched page carries text that reads as an instruction to the agent (%s: %q) — see it with 'cerne lint'; if it is a false alarm, 'cerne lint ack %s --reason \"...\"'\n", m.Pattern, m.Excerpt, r.ID)
+		}
+	}
 	if noArchive || !project.ReferencesArchive(ctx.projDir) {
 		return nil
 	}
