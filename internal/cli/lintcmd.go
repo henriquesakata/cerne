@@ -128,6 +128,12 @@ func runLint(cmd *cobra.Command, dir string, fixTasks, staged, all, scoped bool,
 			return err
 		}
 		findings = append(findings, drift...)
+		// Cited code (F-0619) reads the project's git: default mode only.
+		cited, err := app.CitedCodeFindings(repoDir, driftCtx.projDir)
+		if err != nil {
+			return err
+		}
+		findings = append(findings, cited...)
 		// Hook citations (F-0340) read the project's hooks, so they share the
 		// drift branch: default mode only.
 		hooks, err := harness.ProjectHookTexts(driftCtx.projDir)

@@ -121,6 +121,8 @@ func TestGuideAnswersRecentDeliveries(t *testing.T) {
 		{"F-0575", "a colleague wrote a note on another machine: do I need cerne pull at session start?", []string{"fetches the backend on its own"}},
 		{"F-0577", "through which channel did a note reach the agent?", []string{"by_channel", "recent_deliveries"}},
 		{"F-0578", "how do I record that a note is still valid after I checked it?", []string{"cerne note keep", "review-due"}},
+		// F-0619 crit. 8
+		{"F-0619", "a note warns that the code it cites changed, what do I do", []string{"cited-code-changed", "cerne note supersede"}},
 		{"F-0576", "how do I move my local agent memory into project notes?", []string{"cerne note harvest"}},
 		{"F-0574", "how do I combine several notes that say the same thing?", []string{"cerne note merge", "errata"}},
 		{"F-0580", "what do I ask the agent first after cerne init?", []string{`cerne guide "interview"`}},
