@@ -1,0 +1,60 @@
+package gitback
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// LastChange is the newest commit that touched a path.
+type LastChange struct {
+	SHA    string
+	At     time.Time
+	Exists bool // the path is still in the work tree
+}
+
+// lastChangeBatch bounds the paths of one git log, far below any argv limit.
+const lastChangeBatch = 2000
+
+// runLog is the one place LastChanges spawns git; tests count through it.
+var runLog = gitRun
+
+// LastChanges returns, for each path with history in the repo at repoDir, the
+// commit that last touched it (F-0619). One `git log` answers all the paths;
+// a path git never saw is absent from the map. Without a git binary it
+// answers nothing, never an error: the caller's rule stays inert.
+func LastChanges(repoDir string, paths []string) (map[string]LastChange, error) {
+	out := map[string]LastChange{}
+	if gitBin() == "" {
+		return out, nil
+	}
+	for start := 0; start < len(paths); start += lastChangeBatch {
+		batch := paths[start:min(start+lastChangeBatch, len(paths))]
+		args := append([]string{"log", "--no-renames", "--name-only", "--format=%x00%H %ct", "--"}, batch...)
+		raw, err := runLog(repoDir, args...)
+		if err != nil {
+			return nil, err
+		}
+		// Newest commit first: the first sighting of a path is its last change.
+		for _, block := range strings.Split(raw, "\x00") {
+			head, files, _ := strings.Cut(block, "\n")
+			sha, ts, ok := strings.Cut(strings.TrimSpace(head), " ")
+			secs, err := strconv.ParseInt(ts, 10, 64)
+			if !ok || err != nil {
+				continue
+			}
+			for _, f := range strings.Split(files, "\n") {
+				if f = strings.TrimSpace(f); f == "" {
+					continue
+				}
+				if _, seen := out[f]; !seen {
+					_, statErr := os.Stat(filepath.Join(repoDir, filepath.FromSlash(f)))
+					out[f] = LastChange{SHA: sha, At: time.Unix(secs, 0).UTC(), Exists: statErr == nil}
+				}
+			}
+		}
+	}
+	return out, nil
+}
