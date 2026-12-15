@@ -506,6 +506,42 @@ func TestTransitionRevertAfterDelivery(t *testing.T) {
 	}
 }
 
+// TestAgentRevertsItsOwnStart: a card in development walks back to approved
+// from an agent's shell (undoing the start is the agent's own act), with the
+// reason required and the step named in the output and in the help.
+// F-0617 crit. 2
+// F-0617 crit. 5
+// F-0617 crit. 11
+func TestAgentRevertsItsOwnStart(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.State = domain.StateInDevelopment
+	if err := store.SaveFeature(repoDir, f); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+
+	t.Setenv("CERNE_ACTOR", "agent")
+	if _, err := execCerne(t, "feature", "revert", id, "--dir", projDir); err == nil || !strings.Contains(err.Error(), "--reason") {
+		t.Fatalf("revert without --reason: err = %v, want the reason required", err)
+	}
+	out, err := execCerne(t, "feature", "revert", id, "--reason", "card errado", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "in_development → approved") {
+		t.Fatalf("revert: err = %v, output:\n%s\nwant in_development → approved", err, out)
+	}
+	if got, _ := store.LoadFeature(repoDir, id); got.State != domain.StateApproved {
+		t.Fatalf("state = %s, want approved", got.State)
+	}
+	help, err := execCerne(t, "feature", "revert", "--help")
+	if err != nil || !strings.Contains(help, "in_development → approved") {
+		t.Fatalf("help: err = %v, output:\n%s\nwant the in_development → approved step", err, help)
+	}
+}
+
 // TestAgentRevertsItsOwnReadyCard: undoing the complete is the agent's own act,
 // so a Ready card goes back to development without the human gate; Done and
 // approved keep it.

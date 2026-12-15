@@ -60,3 +60,23 @@ func TestTransitionRevertWrongState(t *testing.T) {
 		t.Fatalf("state after refused revert = %s, want candidate (untouched)", f.State)
 	}
 }
+
+// TestTransitionRevertFromDevelopment: the feature page and the kanban drag
+// walk a card in development back to approved through the same endpoint.
+// F-0617 crit. 6
+func TestTransitionRevertFromDevelopment(t *testing.T) {
+	repoDir, projDir, _ := newGitBackend(t)
+	seedFeature(t, repoDir, "F-0001", "Feature A", domain.StateInDevelopment)
+	commitBackend(t, repoDir)
+	t.Setenv("CERNE_ACTOR", "agent") // the server path carries no gate
+
+	var got map[string]string
+	rec := doJSON(t, New(repoDir, projDir, ""), http.MethodPost, "/api/features/F-0001/transition",
+		`{"action":"revert","reason":"card errado"}`, &got)
+	if rec.Code != http.StatusOK || got["from"] != "in_development" || got["to"] != "approved" {
+		t.Fatalf("status = %d, body = %v, want 200 in_development → approved", rec.Code, got)
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateApproved {
+		t.Fatalf("state = %s, want approved", f.State)
+	}
+}

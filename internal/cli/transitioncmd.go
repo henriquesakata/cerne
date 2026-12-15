@@ -48,10 +48,12 @@ var transitionSpecs = []transitionSpec{
 			"  # and carry a \"## Gauntlet\" record (cited verdict, or the literal exemption)\n" +
 			"  cerne push && cerne feature complete <id>\n" + lifecycleSeq},
 	{"supersede", "Supersede a feature with another (requires --by and --reason)", domain.ActionSupersede, ""},
-	{"revert", "Walk a feature one step back: approved → candidate, implemented → in_development, done → implemented (requires --reason)", domain.ActionRevert,
-		"  # one step back, a human act: the event keeps the why, the documents\n" +
-			"  # and the delivery links stay intact\n" +
+	{"revert", "Walk a feature one step back: approved → candidate, in_development → approved, implemented → in_development, done → implemented (requires --reason)", domain.ActionRevert,
+		"  # one step back: the event keeps the why, the documents and the\n" +
+			"  # delivery links stay intact; undoing an approval or an acceptance is\n" +
+			"  # a human act, undoing a start or a complete is not\n" +
 			"  cerne feature revert <id> --reason \"approved by mistake\"      # approved → candidate\n" +
+			"  cerne feature revert <id> --reason \"picked the wrong card\"    # in_development → approved\n" +
 			"  cerne feature revert <id> --reason \"login fails on Safari\"    # implemented → in_development\n" +
 			"  cerne feature revert <id> --reason \"accepted by mistake\"      # done → implemented\n" + lifecycleSeq},
 }
