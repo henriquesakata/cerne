@@ -223,11 +223,19 @@ describe('FeaturePage revert action (F-0262)', () => {
     expect(screen.getByText('Concluir')).toBeInTheDocument()
     expect(screen.getByText('Substituir')).toBeInTheDocument()
 
+    expect(screen.getByText('Reverter')).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(screen.getByText('Reverter'))
     const confirm = await screen.findByText('Confirmar reverter')
     expect(confirm).toBeDisabled()
+    // o formulário aberto é anunciado e recebe o foco; Cancelar fecha sem enviar
+    expect(screen.getByText('Reverter')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Motivo (obrigatório)')).toHaveFocus()
+    fireEvent.click(screen.getByText('Cancelar'))
+    expect(screen.queryByText('Confirmar reverter')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Reverter'))
     fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), { target: { value: 'card errado' } })
-    fireEvent.click(confirm)
+    fireEvent.click(screen.getByText('Confirmar reverter'))
     await waitFor(() =>
       expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'revert', by: undefined, reason: 'card errado' }),
     )
