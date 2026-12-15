@@ -138,6 +138,17 @@ type Review struct {
 	ContentHash string    `json:"content_hash"`
 }
 
+// InstructionAck records a person's decision that an instruction-in-content
+// finding on a note or reference is a false alarm (F-0623). It lives outside
+// the body, so whoever plants the text cannot plant the silence, and it holds
+// only for the content hash it was made against.
+type InstructionAck struct {
+	At          time.Time `json:"at"`
+	By          string    `json:"by"`
+	Reason      string    `json:"reason"`
+	ContentHash string    `json:"content_hash"`
+}
+
 // Decision is the persisted form of a decision entity.
 type Decision struct {
 	ID           string               `json:"id"`
@@ -176,41 +187,43 @@ type Runbook struct {
 // body is freeform; the lifecycle (active/superseded) is the leanest one that
 // preserves searchable history.
 type Note struct {
-	ID           string           `json:"id"`
-	Title        string           `json:"title"`
-	State        domain.NoteState `json:"state"`
-	SupersededBy string           `json:"superseded_by,omitempty"`
-	Reason       string           `json:"reason,omitempty"`
-	Informs      []string         `json:"informs,omitempty"`    // F-/D- ids this knowledge informs
-	Facets       []string         `json:"facets,omitempty"`     // closed-set axis (D-0002): infra/code/data/process/auth
-	Components   []string         `json:"components,omitempty"` // curated subsystem/tool axis (D-0002): gitea, kpack, …
-	Durable      bool             `json:"durable,omitempty"`    // reviewed as durable: lint's stale-note skips it
-	When         []string         `json:"when,omitempty"`       // declared triggers (F-0457): edit:<path>, bash:<words>
-	Gist         string           `json:"gist,omitempty"`       // the one line an agent needs when the note shows up (F-0459)
-	Forbid       []string         `json:"forbid,omitempty"`     // glossary notes only (F-0550): words the project does not use for this term
-	FromIdea     string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
-	Review       *Review          `json:"review,omitempty"`
-	CreatedAt    time.Time        `json:"created_at"`
-	UpdatedAt    time.Time        `json:"updated_at"`
+	ID             string           `json:"id"`
+	Title          string           `json:"title"`
+	State          domain.NoteState `json:"state"`
+	SupersededBy   string           `json:"superseded_by,omitempty"`
+	Reason         string           `json:"reason,omitempty"`
+	Informs        []string         `json:"informs,omitempty"`    // F-/D- ids this knowledge informs
+	Facets         []string         `json:"facets,omitempty"`     // closed-set axis (D-0002): infra/code/data/process/auth
+	Components     []string         `json:"components,omitempty"` // curated subsystem/tool axis (D-0002): gitea, kpack, …
+	Durable        bool             `json:"durable,omitempty"`    // reviewed as durable: lint's stale-note skips it
+	When           []string         `json:"when,omitempty"`       // declared triggers (F-0457): edit:<path>, bash:<words>
+	Gist           string           `json:"gist,omitempty"`       // the one line an agent needs when the note shows up (F-0459)
+	Forbid         []string         `json:"forbid,omitempty"`     // glossary notes only (F-0550): words the project does not use for this term
+	FromIdea       string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
+	Review         *Review          `json:"review,omitempty"`
+	InstructionAck *InstructionAck  `json:"instruction_ack,omitempty"` // F-0623
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
 }
 
 // Reference is the persisted form of a reference entity. External references
 // (registered, not imported) carry the source URL, the External marker, and an
 // Informs backlink to the features/decisions the source motivated.
 type Reference struct {
-	ID         string                `json:"id"`
-	Title      string                `json:"title"`
-	State      domain.ReferenceState `json:"state"`
-	URL        string                `json:"url,omitempty"`        // external source link
-	External   bool                  `json:"external,omitempty"`   // true for a registered external source
-	Informs    []string              `json:"informs,omitempty"`    // F-/E-/T-/B-/D-/RB-/N-/I-/Q- ids this source motivated
-	Facets     []string              `json:"facets,omitempty"`     // closed-set axis (D-0002): infra/code/data/process/auth
-	Components []string              `json:"components,omitempty"` // curated subsystem/tool axis (D-0002): gitea, kpack, …
-	Check      *ReferenceCheck       `json:"check,omitempty"`      // last valid source check (F-0501)
-	Archive    *ReferenceArchive     `json:"archive,omitempty"`    // last archive attempt (F-0503)
-	NoArchive  bool                  `json:"no_archive,omitempty"` // never sent to an archive service (F-0503)
-	CreatedAt  time.Time             `json:"created_at"`
-	UpdatedAt  time.Time             `json:"updated_at"`
+	ID             string                `json:"id"`
+	Title          string                `json:"title"`
+	State          domain.ReferenceState `json:"state"`
+	URL            string                `json:"url,omitempty"`             // external source link
+	External       bool                  `json:"external,omitempty"`        // true for a registered external source
+	Informs        []string              `json:"informs,omitempty"`         // F-/E-/T-/B-/D-/RB-/N-/I-/Q- ids this source motivated
+	Facets         []string              `json:"facets,omitempty"`          // closed-set axis (D-0002): infra/code/data/process/auth
+	Components     []string              `json:"components,omitempty"`      // curated subsystem/tool axis (D-0002): gitea, kpack, …
+	Check          *ReferenceCheck       `json:"check,omitempty"`           // last valid source check (F-0501)
+	Archive        *ReferenceArchive     `json:"archive,omitempty"`         // last archive attempt (F-0503)
+	NoArchive      bool                  `json:"no_archive,omitempty"`      // never sent to an archive service (F-0503)
+	InstructionAck *InstructionAck       `json:"instruction_ack,omitempty"` // F-0623
+	CreatedAt      time.Time             `json:"created_at"`
+	UpdatedAt      time.Time             `json:"updated_at"`
 }
 
 // ReferenceArchive is the last outcome of archiving a reference's page
