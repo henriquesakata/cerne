@@ -53,6 +53,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
   const [merging, setMerging] = useState(false)
   const [mergedId, setMergedId] = useState('')
   const [onlyUndelivered, setOnlyUndelivered] = useState(onlyAtStart)
+  const [onlyUnreviewed, setOnlyUnreviewed] = useState(false)
   const { t } = useT()
 
   // Filter options are derived from every loaded note (not the filtered set), so
@@ -74,9 +75,11 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
     setSelFacets(new Set())
     setSelComponents(new Set())
     setOnlyUndelivered(false)
+    setOnlyUnreviewed(false)
   }
-  const hasFilter = selFacets.size > 0 || selComponents.size > 0 || onlyUndelivered
+  const hasFilter = selFacets.size > 0 || selComponents.size > 0 || onlyUndelivered || onlyUnreviewed
   const undelivered = new Set(load.data?.undelivered_notes ?? [])
+  const unreviewed = new Set(load.data?.unreviewed_notes ?? [])
   const hasOptions = allFacets.length > 0 || allComponents.length > 0
 
   // AND between axes, OR within an axis (crit. 5): mirrors the CLI's
@@ -84,7 +87,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
   const matches = (n: Note): boolean => {
     const fOk = selFacets.size === 0 || (n.facets ?? []).some((f) => selFacets.has(f))
     const cOk = selComponents.size === 0 || (n.components ?? []).some((c) => selComponents.has(c))
-    return fOk && cOk && (!onlyUndelivered || undelivered.has(n.id))
+    return fOk && cOk && (!onlyUndelivered || undelivered.has(n.id)) && (!onlyUnreviewed || unreviewed.has(n.id))
   }
   const delivered = load.data?.note_deliveries ?? {}
   const countOf = (n: Note) => delivered[n.id]?.deliveries ?? 0
@@ -123,6 +126,14 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
           onChange={(e) => setOnlyUndelivered(e.target.checked)}
         />{' '}
         {t.notes.undeliveredFilter}
+      </label>
+      <label className="note-sort">
+        <input
+          type="checkbox"
+          checked={onlyUnreviewed}
+          onChange={(e) => setOnlyUnreviewed(e.target.checked)}
+        />{' '}
+        {t.notes.unreviewedFilter}
       </label>
       {hasOptions && (
         <div className="note-filter">
@@ -211,6 +222,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
                     <a className="entity-row" href={`#/n/${encodeURIComponent(n.id)}`}>
                       <span className="card-id">{n.id}</span>
                       <span className="entity-title">{n.title}</span>
+                      {unreviewed.has(n.id) && <span className="chip">{t.notes.unreviewedMark}</span>}
                       {n.superseded_by && (
                         <span className="card-superseded-by">→ {n.superseded_by}</span>
                       )}
@@ -449,6 +461,7 @@ export function NoteDetail({ id }: { id: string }) {
         </h1>
         <p className="feature-meta">
           <span className={`chip chip-${n.state}`}>{stateLabel}</span>
+          {data.unreviewed && <span className="chip">{t.notes.unreviewedMark}</span>}
           {n.facets?.map((f) => (
             <Tag key={`f-${f}`} axis="facet" value={f} />
           ))}
