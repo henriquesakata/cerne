@@ -3,17 +3,18 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/henriquesakata/cerne/internal/app"
 	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/harness"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
 func newLintCmd() *cobra.Command {
@@ -49,7 +50,7 @@ func newLintCmd() *cobra.Command {
 	cmd.Flags().StringVar(&parent, "parent", "", "only the findings about this epic and its descendants")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the findings as a JSON array")
 	cmd.MarkFlagsMutuallyExclusive("feature", "parent")
-	cmd.AddCommand(newLintAckCmd())
+	cmd.AddCommand(verbs.MarkLocal(newLintAckCmd())) // a human act, never offered to the chat
 	return cmd
 }
 
