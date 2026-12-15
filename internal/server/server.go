@@ -612,6 +612,7 @@ type decisionDetailResponse struct {
 	ContentHash string            `json:"content_hash"` // app.ContentHash of doc, the If-Match of a write (F-0464)
 	InformedBy  []store.Reference `json:"informed_by"`  // external sources that motivated this decision
 	Errata      string            `json:"errata"`       // additive corrections (F-0163); "" when none
+	Writes      []app.DocWrite    `json:"writes"`       // who wrote it, oldest first; [] when none (F-0621)
 }
 
 func handleDecisionDetail(w http.ResponseWriter, repoDir, id string) {
@@ -639,7 +640,12 @@ func handleDecisionDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, decisionDetailResponse{Decision: d, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), InformedBy: informedBy, Errata: errata})
+	writes, err := app.EntityWrites(repoDir, id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, decisionDetailResponse{Decision: d, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), InformedBy: informedBy, Errata: errata, Writes: writes})
 }
 
 // referenceDetailResponse is the GET /api/references/{id} payload.
@@ -668,10 +674,11 @@ func handleReferenceDetail(w http.ResponseWriter, repoDir, id string) {
 
 // runbookDetailResponse is the GET /api/runbooks/{id} payload.
 type runbookDetailResponse struct {
-	Runbook     store.Runbook `json:"runbook"`
-	Doc         string        `json:"doc"`
-	ContentHash string        `json:"content_hash"` // app.ContentHash of doc, the If-Match of a write (F-0464)
-	Errata      string        `json:"errata"`       // additive corrections (F-0163); "" when none
+	Runbook     store.Runbook  `json:"runbook"`
+	Doc         string         `json:"doc"`
+	ContentHash string         `json:"content_hash"` // app.ContentHash of doc, the If-Match of a write (F-0464)
+	Errata      string         `json:"errata"`       // additive corrections (F-0163); "" when none
+	Writes      []app.DocWrite `json:"writes"`       // who wrote it, oldest first; [] when none (F-0621)
 }
 
 func handleRunbookDetail(w http.ResponseWriter, repoDir, id string) {
@@ -694,7 +701,12 @@ func handleRunbookDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, runbookDetailResponse{Runbook: rb, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata})
+	writes, err := app.EntityWrites(repoDir, id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, runbookDetailResponse{Runbook: rb, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes})
 }
 
 // noteDetailResponse is the GET /api/notes/{id} payload.
@@ -705,6 +717,7 @@ type noteDetailResponse struct {
 	Errata      string               `json:"errata"`                      // additive corrections (F-0163); "" when none
 	ByChannel   map[string]int       `json:"by_channel,omitempty"`        // F-0577
 	Recent      []app.RecentDelivery `json:"recent_deliveries,omitempty"` // F-0577
+	Writes      []app.DocWrite       `json:"writes"`                      // who wrote it, oldest first; [] when none (F-0621)
 }
 
 func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
@@ -728,7 +741,12 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata,
+	writes, err := app.EntityWrites(repoDir, id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes,
 		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When)})
 }
 
