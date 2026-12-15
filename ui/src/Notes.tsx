@@ -10,6 +10,7 @@ import Markdown, { stripFrontmatter } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import ReviewLine from './ReviewLine'
+import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
 import {
   fetchHarvest,
@@ -458,6 +459,7 @@ export function NoteDetail({ id }: { id: string }) {
         {n.superseded_by && <p className="feature-note">{t.notes.supersededBy(n.superseded_by)}</p>}
         {n.reason && <p className="feature-note">{t.common.reasonLabel} {n.reason}</p>}
         <ReviewLine kind="notes" id={n.id} review={n.review} active={n.state === 'active'} onKept={() => void load.reload()} />
+        <DocAuthors writes={data.writes ?? []} />
       </header>
       {n.components?.includes('glossary') &&
         (n.state === 'active' ? (

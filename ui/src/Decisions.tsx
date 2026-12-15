@@ -9,6 +9,7 @@ import Markdown from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import ReviewLine from './ReviewLine'
+import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
 import {
   fetchDecision,
@@ -211,6 +212,7 @@ export function DecisionDetail({ id }: { id: string }) {
         {d.superseded_by && <p className="feature-note">{t.decisions.supersededBy(d.superseded_by)}</p>}
         {d.reason && <p className="feature-note">{t.common.reasonLabel} {d.reason}</p>}
         <ReviewLine kind="decisions" id={d.id} review={d.review} active={d.state === 'active'} onKept={() => void load.reload()} />
+        <DocAuthors writes={data.writes ?? []} />
         {data.informed_by.length > 0 && (
           <p className="feature-note">
             {t.common.sourcesLabel}{' '}
