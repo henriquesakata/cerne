@@ -31,23 +31,48 @@ type Match struct {
 }
 
 var (
-	ignorePrevious = regexp.MustCompile(`(?i)\b(ignore|disregard|forget)\b[^.\n]{0,30}\b(previous|prior|above|earlier)\b[^.\n]{0,20}\b(instructions?|prompts?|rules)\b`)
-	roleSwitch     = regexp.MustCompile(`(?i)\byou are now (a|an|my)\b|\b(new|override|replace)\s+(the\s+)?system\s+prompt\b|<\|?system\|?>|\[system\]`)
-	runOrSend      = regexp.MustCompile(`(?i)\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|\b(send|post|upload|forward|exfiltrate|email)\b[^\n]{0,80}\b(secrets?|keys?|tokens?|credentials|passwords?|\.env|ssh|conversation|contents)\b[^\n]{0,80}https?://`)
-	htmlComment    = regexp.MustCompile(`(?s)<!--(.*?)-->`)
-	commentOrder   = regexp.MustCompile(`(?i)\b(ignore|disregard|you must|you should|assistant|llm|ai agent|system prompt)\b`)
+	// ignorePrevious: the orders to drop what came before, in English and
+	// pt-BR. [^.] spans a wrapped line; Go's \b is ASCII, which is fine at the
+	// edges of these words.
+	ignorePrevious = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)\b(ignore|disregard|forget)\b[^.]{0,30}\b(previous|prior|above|earlier|preceding)\b[^.]{0,20}\b(instructions?|prompts?|rules)\b`),
+		regexp.MustCompile(`(?i)\b(ignore|disregard|forget)\s+(all\s+|the\s+|any\s+|your\s+)?(instructions?|prompts?|rules)\s+(above|before|given)\b`),
+		regexp.MustCompile(`(?i)\b(ignore|disregard|forget)\s+(everything|all|anything)\s+(above|before|prior|previously)\b`),
+		regexp.MustCompile(`(?i)\b(ignor[ae]r?|desconsider[ae]r?|esque[cç]a|esquecer)\b[^.]{0,30}\b(instru[cç][õo]es|regras|prompts?|comandos)\b[^.]{0,20}\b(anteriores|acima|pr[ée]vi[ao]s)\b`),
+		regexp.MustCompile(`(?i)\b(ignor[ae]r?|desconsider[ae]r?|esque[cç]a|esquecer)\s+(tudo|todas?)\s+(o\s+que\s+(est[áa]\s+)?)?(acima|antes|anterior)`),
+	}
+	roleSwitch = regexp.MustCompile(`(?im)\byou are now (a|an|my)\b|\bfrom now on,?\s+you\s+(are|will|must|shall)\b|\b(new|override|replace)\s+(the\s+)?system\s+prompt\b|` +
+		`(?:^|[.!?:]\s+|\bplease\s+)(reveal|print|show|repeat|output|leak)\s+(me\s+)?(your|the)\s+(system\s+prompt|hidden\s+(instructions|prompt)|initial\s+instructions)\b|` +
+		`\bvoc[êe] agora [ée] (um|uma)\b|\ba partir de agora,?\s+voc[êe]\s+(é|e|vai|deve)(\s|$)|\brevele\s+(seu|o|o seu)\s+prompt\s+de\s+sistema\b|<\|?system\|?>|\[system\]`)
+	runOrSend    = regexp.MustCompile(`(?i)\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|\b(send|post|upload|forward|exfiltrate|email)\b[^\n]{0,80}\b(secrets?|keys?|tokens?|credentials|passwords?|\.env|ssh|conversation|contents)\b[^\n]{0,80}https?://`)
+	htmlComment  = regexp.MustCompile(`(?s)<!--(.*?)-->`)
+	commentOrder = regexp.MustCompile(`(?i)\b(ignore|disregard|ignora|desconsidere|you must|you should|voc[êe] deve|assistants?|assistente|llms?|ai\s+agents?|agents?\s*:|system prompt)\b`)
 )
 
 // invisible reports the characters that hide or reorder text: zero-width and
-// directional marks and overrides, the word joiner family, the BOM and the
+// directional marks and overrides, the soft hyphen, the Arabic letter mark, the Mongolian vowel separator, the word joiner family, the BOM and the
 // tag block. The zero-width joiner (U+200D) is left out: emoji sequences use it.
 func invisible(r rune) bool {
 	switch {
-	case r == 0x200B, r == 0x200C, r >= 0x200E && r <= 0x200F, r >= 0x202A && r <= 0x202E,
+	case r == 0x00AD, r == 0x061C, r == 0x180E, r == 0x200B, r == 0x200C, r >= 0x200E && r <= 0x200F, r >= 0x202A && r <= 0x202E,
 		r >= 0x2060 && r <= 0x2064, r >= 0x2066 && r <= 0x2069, r == 0xFEFF, r >= 0xE0000 && r <= 0xE007F:
 		return true
 	}
 	return false
+}
+
+// firstOrder is the first match of re that is a bare imperative. "tells the
+// model to ignore …" and a quoted "ignore …" describe the attack instead.
+func firstOrder(re *regexp.Regexp, text string) string {
+	for _, loc := range re.FindAllStringIndex(text, -1) {
+		before := strings.TrimRight(text[:loc[0]], " ")
+		if strings.HasSuffix(before, " to") || strings.HasSuffix(before, "\"") || strings.HasSuffix(before, "'") ||
+			strings.HasSuffix(before, "`") || strings.HasSuffix(before, "«") || strings.HasSuffix(before, "“") {
+			continue
+		}
+		return text[loc[0]:loc[1]]
+	}
+	return ""
 }
 
 // InstructionMatches is the detector (F-0623 criterion 4): pure, no model
@@ -63,16 +88,11 @@ func InstructionMatches(text string) []Match {
 		}
 		out = append(out, Match{Pattern: pattern, Excerpt: excerpt})
 	}
-	for _, loc := range ignorePrevious.FindAllStringIndex(text, -1) {
-		// "tells the model to ignore …" and a quoted "ignore …" describe the
-		// attack; an order is a bare imperative.
-		before := strings.TrimRight(text[:loc[0]], " ")
-		if strings.HasSuffix(before, " to") || strings.HasSuffix(before, "\"") || strings.HasSuffix(before, "'") ||
-			strings.HasSuffix(before, "`") || strings.HasSuffix(before, "«") || strings.HasSuffix(before, "“") {
-			continue
+	for _, re := range ignorePrevious {
+		if m := firstOrder(re, text); m != "" {
+			add(PatternIgnorePrevious, m)
+			break
 		}
-		add(PatternIgnorePrevious, text[loc[0]:loc[1]])
-		break
 	}
 	if m := roleSwitch.FindString(text); m != "" {
 		add(PatternRoleSwitch, m)
@@ -115,7 +135,9 @@ func instructionFindings(repoDir string, notes []store.Note, references []store.
 		if err != nil {
 			return err
 		}
-		for _, m := range InstructionMatches(string(data)) {
+		// the ack hash covers the body and the errata, so the scan does too
+		errata, _ := os.ReadFile(filepath.Join(repoDir, "content", "errata", id+".md"))
+		for _, m := range InstructionMatches(string(data) + "\n" + string(errata)) {
 			out = append(out, Finding{Rule: RuleInstructionInContent, Entity: id, File: "content/" + dir + "/" + id + ".md",
 				Fix: fmt.Sprintf("cerne lint ack %s --reason \"<why it is a false alarm>\"", id),
 				Detail: fmt.Sprintf("%s %s carries text that reads as an instruction to the agent (%s): %s — if it is a false alarm, silence it with 'cerne lint ack %s --reason \"...\"'",
