@@ -22,7 +22,9 @@ func TestTransitionIdea(t *testing.T) {
 		{"promoted transfer", IdeaPromoted, ActionTransfer, IdeaPromoted, nil},
 		{"promoted drop", IdeaPromoted, ActionDrop, "", ErrInvalidTransition},
 		{"resolved terminal", IdeaResolved, ActionReopen, "", ErrInvalidTransition},
-		{"dropped terminal", IdeaDropped, ActionPromote, "", ErrInvalidTransition},
+		{"dropped promote", IdeaDropped, ActionPromote, "", ErrInvalidTransition},
+		{"dropped reopen", IdeaDropped, ActionReopen, IdeaActive, nil}, // F-0620 crit. 5
+		{"resolved drop", IdeaResolved, ActionDrop, "", ErrInvalidTransition},
 		{"unknown state", IdeaState("x"), ActionDrop, "", ErrUnknownState},
 	}
 	for _, c := range cases {
