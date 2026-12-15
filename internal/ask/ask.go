@@ -4,6 +4,7 @@
 package ask
 
 import (
+	"github.com/henriquesakata/cerne/internal/promptdata"
 	"io"
 	"os"
 	"path/filepath"
@@ -263,6 +264,9 @@ const OneShotRule = "This answer has NO tools: you cannot read files, run comman
 func BuildAskPrompt(l doclang.Lang, query string, snippets []Snippet, preamble bool) string {
 	var b strings.Builder
 	b.WriteString("Question: " + query + "\n\n")
+	// F-0623: the data line is protection, not scaffolding — it stays with
+	// --no-preamble, like the language line below.
+	b.WriteString(promptdata.DataLine + "\n\n")
 	if preamble {
 		b.WriteString("Answer using only the sources below and cite them (IDs/pages). ")
 		b.WriteString("Respect the state of each source: do not treat something superseded/rejected/obsolete as current. ")
@@ -282,7 +286,7 @@ func BuildAskPrompt(l doclang.Lang, query string, snippets []Snippet, preamble b
 			header += ", external reference: " + s.URL
 		}
 		b.WriteString(header + ")\n")
-		b.WriteString(strings.TrimSpace(s.Text) + "\n\n")
+		b.WriteString(promptdata.Wrap(s.Kind, s.Source, strings.TrimSpace(s.Text)) + "\n\n")
 	}
 	// The language line stays without the preamble: it is not scaffolding, it
 	// is what the host agent's answer is written in.

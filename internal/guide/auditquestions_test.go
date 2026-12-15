@@ -103,3 +103,10 @@ func TestMaskQuestionRanksFirst(t *testing.T) { // F-0609 crit. 9
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+func TestInstructionTextQuestionRanksFirst(t *testing.T) { // F-0623 crit. 8
+	got := guide.Search(guide.Corpus(cli.Root()), "how does cerne treat a fetched web reference whose text tries to give orders to the agent", 1)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "instruction-in-content") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}
