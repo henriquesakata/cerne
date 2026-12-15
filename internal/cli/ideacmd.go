@@ -41,6 +41,8 @@ func newIdeaCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkLocal(newIdeaMigrateCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newIdeaPromoteCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newIdeaRetagCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newIdeaEditCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newIdeaRestoreCmd(&dir)))
 	return cmd
 }
 
@@ -422,4 +424,83 @@ func newIdeaRetagCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&component, "component", "", "new components (CSV) — empty clears")
 	cmd.Flags().BoolVar(&force, "force", false, forceComponentHelp)
 	return cmd
+}
+
+func newIdeaEditCmd(dir *string) *cobra.Command {
+	var title, file string
+	cmd := &cobra.Command{
+		Use:   "edit <id>",
+		Short: "Change the title and/or body of an active idea",
+		Long: "Rewrites the title (--title) and/or replaces the whole body (--file, or piped stdin, as in 'idea new') of an " +
+			"ACTIVE idea. The old title stays in the idea.edited event. A promoted idea keeps its text in the feature's " +
+			"spec, a resolved or dropped one is a closed record ('idea restore' a dropped one first). The same text " +
+			"changes nothing. An idea mirrored from an issue is edited here only: the issue is not touched.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			body, err := readOptionalBody(cmd, file)
+			if err != nil {
+				return err
+			}
+			titleSet, bodySet := cmd.Flags().Changed("title"), strings.TrimSpace(body) != ""
+			if !titleSet && !bodySet {
+				return fmt.Errorf("provide --title, or a new body with --file or stdin")
+			}
+			var t, b *string
+			if titleSet {
+				t = &title
+			}
+			if bodySet {
+				b = &body
+			}
+			ctx, err := resolveProject(*dir)
+			if err != nil {
+				return err
+			}
+			old, err := store.LoadIdea(ctx.repoDir, strings.ToUpper(strings.TrimSpace(args[0])))
+			if err != nil {
+				return err
+			}
+			e, err := app.EditIdea(ctx.repoDir, ctx.projDir, args[0], t, b, nil)
+			if errors.Is(err, app.ErrIdeaUnchanged) {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing changed\n", old.ID)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			fmt.Fprintf(out, "%s edited\n", e.ID)
+			if e.Title != old.Title {
+				fmt.Fprintf(out, "  title: %q -> %q\n", old.Title, e.Title)
+			}
+			if e.Body != old.Body {
+				fmt.Fprintln(out, "  body replaced")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&title, "title", "", "the new one-line title")
+	cmd.Flags().StringVar(&file, "file", "", "file with the new body (markdown); otherwise piped stdin")
+	return cmd
+}
+
+func newIdeaRestoreCmd(dir *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "restore <id>",
+		Short: "Bring a dropped idea back to active",
+		Long:  "Reopens a DROPPED idea as active and clears its drop reason. A resolved or promoted idea is refused.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, err := resolveProject(*dir)
+			if err != nil {
+				return err
+			}
+			e, err := app.RestoreIdea(ctx.repoDir, ctx.projDir, args[0])
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s restored — active again\n", e.ID)
+			return nil
+		},
+	}
 }
