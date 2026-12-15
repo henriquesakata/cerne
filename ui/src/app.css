@@ -533,6 +533,41 @@ h2 {
 .ideas-similar > p,
 .ideas-similar > ul { flex-basis: 100%; margin: 0; }
 .ideas-similar > ul { padding-left: 1.1rem; }
+/* F-0620: busca do painel, no mesmo campo da busca de Configurações; editor
+   da ideia em coluna (título, corpo, ações à direita), com os campos da captura. */
+.ideas-search {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.75rem 0 0;
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border-field);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+}
+.ideas-search::placeholder { color: var(--muted); opacity: 1; }
+.ideas-edit { display: grid; gap: 0.4rem; padding: 0.5rem 0.7rem 0.7rem; border-top: 1px solid var(--border-soft); font-size: 0.85rem; }
+.ideas-edit input,
+.ideas-edit textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-field);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+}
+.ideas-edit textarea { resize: vertical; }
+.ideas-edit .form-error { margin: 0; }
+.ideas-edit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
+.ideas-search:focus-visible,
+.ideas-edit input:focus-visible,
+.ideas-edit textarea:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
 
 .backlog-card-refine {
   align-self: flex-start;

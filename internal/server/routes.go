@@ -202,6 +202,12 @@ func dataRoutes() []dataRoute {
 		{"POST", "/ideas/{id}/drop", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleDropIdea(w, r, repoDir, projDir, r.PathValue("id"))
 		}},
+		{"POST", "/ideas/{id}/edit", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleEditIdea(w, r, repoDir, projDir, r.PathValue("id"))
+		}},
+		{"POST", "/ideas/{id}/restore", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleRestoreIdea(w, r, repoDir, projDir, r.PathValue("id"))
+		}},
 		{"POST", "/ideas/{id}/promote", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handlePromoteIdea(w, r, repoDir, projDir, r.PathValue("id"))
 		}},

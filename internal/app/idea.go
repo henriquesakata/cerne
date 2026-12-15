@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +42,18 @@ func CanonicalIdeaID(id string) (string, error) {
 	return c, nil
 }
 
+// checkIdeaTitle trims title and refuses an empty or multi-line one.
+func checkIdeaTitle(title string) (string, error) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return "", ErrIdeaTitleRequired
+	}
+	if strings.ContainsAny(title, "\r\n") {
+		return "", ErrIdeaTitleMultiline
+	}
+	return title, nil
+}
+
 // CreateIdea captures an active idea (I-, F-0312): text and optional tags,
 // nothing else — no project, module, work or duplicate guard is read, so the
 // capture costs nothing (crit. 1). Tags are validated before any write; a
@@ -51,12 +64,10 @@ func CanonicalIdeaID(id string) (string, error) {
 // and writes nothing — so retrying a capture whose push landed but whose tail
 // failed never mints a twin. An empty token always mints.
 func CreateIdea(repoDir, projDir, title, body string, facets, components []string, token string, force bool) (store.Idea, error) {
-	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
-	if title == "" {
-		return store.Idea{}, ErrIdeaTitleRequired
-	}
-	if strings.ContainsAny(title, "\r\n") {
-		return store.Idea{}, ErrIdeaTitleMultiline
+	body = strings.TrimSpace(body)
+	title, err := checkIdeaTitle(title)
+	if err != nil {
+		return store.Idea{}, err
 	}
 	normFacets, err := domain.NormalizeFacets(facets)
 	if err != nil {
@@ -825,6 +836,110 @@ func RetagIdea(repoDir, projDir, id string, facets, components []string, setFace
 			return "", err
 		}
 		return "cerne: retag " + id, nil
+	})
+	if err != nil {
+		return store.Idea{}, err
+	}
+	return i, nil
+}
+
+// ErrIdeaUnchanged: EditIdea was given the text the idea already has.
+var ErrIdeaUnchanged = errors.New("nothing changed")
+
+// ErrIdeaStale: the idea changed after the caller read it.
+var ErrIdeaStale = errors.New("the idea changed since you read it")
+
+// ErrIdeaNotDropped: RestoreIdea on an idea that is not dropped.
+var ErrIdeaNotDropped = errors.New("the idea is not dropped")
+
+// EditIdea replaces the title and/or body of an active idea (F-0620); nil
+// leaves a field alone. The title follows CreateIdea's rules. A non-nil
+// expect is the updated_at the caller read: a different one is ErrIdeaStale,
+// compared inside the lock. The same text is ErrIdeaUnchanged, no commit.
+// Appends idea.edited. The Mirror of an imported issue is kept as is: the
+// issue on the other side does not change.
+func EditIdea(repoDir, projDir, id string, title, body *string, expect *time.Time) (store.Idea, error) {
+	id, err := CanonicalIdeaID(id)
+	if err != nil {
+		return store.Idea{}, err
+	}
+	if title != nil {
+		t, err := checkIdeaTitle(*title)
+		if err != nil {
+			return store.Idea{}, err
+		}
+		title = &t
+	}
+	var i store.Idea
+	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		var err error
+		if i, err = store.LoadIdea(repoDir, id); err != nil {
+			return "", err
+		}
+		if i.State != domain.IdeaActive {
+			err := notActive(i)
+			if i.PromotedTo != "" {
+				err = fmt.Errorf("%w; its text now lives in the spec of %s", err, i.PromotedTo)
+			}
+			return "", err
+		}
+		if expect != nil && !expect.Equal(i.UpdatedAt) {
+			return "", fmt.Errorf("%w: %s", ErrIdeaStale, id)
+		}
+		oldTitle := i.Title
+		bodyChanged := false
+		if title != nil {
+			i.Title = *title
+		}
+		if body != nil {
+			nb := strings.TrimSpace(*body)
+			bodyChanged = nb != i.Body
+			i.Body = nb
+		}
+		if i.Title == oldTitle && !bodyChanged {
+			return "", fmt.Errorf("%w: %s", ErrIdeaUnchanged, id)
+		}
+		i.UpdatedAt = time.Now().UTC()
+		if err := store.SaveIdea(repoDir, i); err != nil {
+			return "", err
+		}
+		ev := domain.NewEvent(id, "idea.edited", map[string]string{
+			"old_title":    oldTitle,
+			"new_title":    i.Title,
+			"body_changed": strconv.FormatBool(bodyChanged),
+		}, EventActor())
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			return "", err
+		}
+		return "cerne: edit " + id, nil
+	})
+	if err != nil {
+		return store.Idea{}, err
+	}
+	return i, nil
+}
+
+// RestoreIdea brings a dropped idea back to active, clearing its reason and
+// closing date (F-0620). Appends idea.reopened.
+func RestoreIdea(repoDir, projDir, id string) (store.Idea, error) {
+	id, err := CanonicalIdeaID(id)
+	if err != nil {
+		return store.Idea{}, err
+	}
+	var i store.Idea
+	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		var err error
+		if i, err = store.LoadIdea(repoDir, id); err != nil {
+			return "", err
+		}
+		if i.State != domain.IdeaDropped {
+			return "", fmt.Errorf("%w: %s is %s", ErrIdeaNotDropped, id, i.State)
+		}
+		i.Reason = ""
+		if err := moveIdea(repoDir, &i, domain.ActionReopen, "", nil); err != nil {
+			return "", err
+		}
+		return "cerne: restore " + id, nil
 	})
 	if err != nil {
 		return store.Idea{}, err

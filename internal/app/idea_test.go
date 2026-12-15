@@ -400,3 +400,99 @@ func TestCreateIdeaRetryAfterPostPushFailureIsIdempotent(t *testing.T) {
 		t.Fatalf("a new token = %+v, %v; want a new idea I-0002", other, err)
 	}
 }
+
+// F-0620 crit. 1, 2, 3, 4: edit rewrites an active idea with an event, refuses
+// a bad title, says nothing changed, and names the state otherwise.
+func TestEditIdea(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	i, err := CreateIdea(repoDir, projDir, "old", "old body", nil, nil, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := func() string { return gitOut(t, repoDir, "rev-parse", "HEAD") }
+
+	got, err := EditIdea(repoDir, projDir, i.ID, ptr(" new "), ptr("new body\n"), nil)
+	if err != nil || got.Title != "new" || got.Body != "new body" {
+		t.Fatalf("EditIdea = %+v, %v", got, err)
+	}
+	types, payloads := ideaEvents(t, repoDir, i.ID)
+	if !slices.Equal(types, []string{"idea.created", "idea.edited"}) ||
+		payloads[1]["old_title"] != "old" || payloads[1]["new_title"] != "new" || payloads[1]["body_changed"] != "true" {
+		t.Fatalf("events = %v %v", types, payloads)
+	}
+
+	// title only keeps the body
+	got, err = EditIdea(repoDir, projDir, i.ID, ptr("newer"), nil, nil)
+	if err != nil || got.Body != "new body" {
+		t.Fatalf("title only = %+v, %v", got, err)
+	}
+
+	before := head()
+	if _, err := EditIdea(repoDir, projDir, i.ID, ptr(" "), nil, nil); !errors.Is(err, ErrIdeaTitleRequired) {
+		t.Fatalf("blank err = %v", err)
+	}
+	if _, err := EditIdea(repoDir, projDir, i.ID, ptr("a\nb"), nil, nil); !errors.Is(err, ErrIdeaTitleMultiline) {
+		t.Fatalf("multiline err = %v", err)
+	}
+	if _, err := EditIdea(repoDir, projDir, i.ID, ptr("newer"), ptr("new body"), nil); !errors.Is(err, ErrIdeaUnchanged) {
+		t.Fatalf("unchanged err = %v", err)
+	}
+	if head() != before {
+		t.Fatal("a refused or unchanged edit made a commit")
+	}
+	if types, _ := ideaEvents(t, repoDir, i.ID); len(types) != 3 {
+		t.Fatalf("events = %v, want 3", types)
+	}
+
+	// state refusals name the state
+	_, _, err = PromoteIdea(repoDir, projDir, i.ID, PromoteOptions{})
+	if err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	_, err = EditIdea(repoDir, projDir, i.ID, ptr("x"), nil, nil)
+	if !errors.Is(err, ErrIdeaNotActive) || !strings.Contains(err.Error(), "promoted") || !strings.Contains(err.Error(), "spec") {
+		t.Fatalf("promoted err = %v", err)
+	}
+	d, _ := CreateIdea(repoDir, projDir, "d", "", nil, nil, "", false)
+	if _, err := DropIdea(repoDir, projDir, d.ID, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EditIdea(repoDir, projDir, d.ID, ptr("x"), nil, nil); !errors.Is(err, ErrIdeaNotActive) || !strings.Contains(err.Error(), "dropped") {
+		t.Fatalf("dropped err = %v", err)
+	}
+}
+
+// F-0620 crit. 7: a stale version is refused, inside the lock.
+func TestEditIdeaStale(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	i, _ := CreateIdea(repoDir, projDir, "a", "", nil, nil, "", false)
+	read := i.UpdatedAt
+	if _, err := EditIdea(repoDir, projDir, i.ID, ptr("b"), nil, &read); err != nil {
+		t.Fatalf("fresh version: %v", err)
+	}
+	if _, err := EditIdea(repoDir, projDir, i.ID, ptr("c"), nil, &read); !errors.Is(err, ErrIdeaStale) {
+		t.Fatalf("stale err = %v, want ErrIdeaStale", err)
+	}
+	if s, _ := store.LoadIdea(repoDir, i.ID); s.Title != "b" {
+		t.Fatalf("title = %q, stale edit wrote", s.Title)
+	}
+}
+
+// F-0620 crit. 5: restore brings a dropped idea back, clearing reason and date.
+func TestRestoreIdea(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	i, _ := CreateIdea(repoDir, projDir, "a", "", nil, nil, "", false)
+	if _, err := RestoreIdea(repoDir, projDir, i.ID); !errors.Is(err, ErrIdeaNotDropped) || !strings.Contains(err.Error(), "active") {
+		t.Fatalf("active restore err = %v", err)
+	}
+	if _, err := DropIdea(repoDir, projDir, i.ID, "oops"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := RestoreIdea(repoDir, projDir, i.ID)
+	if err != nil || got.State != domain.IdeaActive || got.Reason != "" || got.ClosedAt != nil {
+		t.Fatalf("RestoreIdea = %+v, %v", got, err)
+	}
+	if types, _ := ideaEvents(t, repoDir, i.ID); !slices.Equal(types, []string{"idea.created", "idea.dropped", "idea.reopened"}) {
+		t.Fatalf("events = %v", types)
+	}
+}

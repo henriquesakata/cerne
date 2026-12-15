@@ -123,6 +123,9 @@ func TestGuideAnswersRecentDeliveries(t *testing.T) {
 		{"F-0578", "how do I record that a note is still valid after I checked it?", []string{"cerne note keep", "review-due"}},
 		// F-0619 crit. 8
 		{"F-0619", "a note warns that the code it cites changed, what do I do", []string{"cited-code-changed", "cerne note supersede"}},
+		// F-0620 crit. 11
+		{"F-0620", "how do I fix the text of an idea I already captured", []string{"cerne idea edit"}},
+		{"F-0620", "bring back an idea I dropped by mistake", []string{"cerne idea restore"}},
 		{"F-0576", "how do I move my local agent memory into project notes?", []string{"cerne note harvest"}},
 		{"F-0574", "how do I combine several notes that say the same thing?", []string{"cerne note merge", "errata"}},
 		{"F-0580", "what do I ask the agent first after cerne init?", []string{`cerne guide "interview"`}},

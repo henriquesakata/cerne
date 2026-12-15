@@ -170,10 +170,15 @@ func TestShowJSONIncludesErrata(t *testing.T) {
 // the result of an implemented feature (before the accept), so the table below
 // proves it refuses done, rejected and superseded with the file intact.
 func TestNoCommandRewritesConcludedBody(t *testing.T) {
+	// F-0620: `idea edit` rewrites only an active idea, raw material that
+	// never concluded; it refuses resolved, dropped and promoted ones
+	// (internal/app/idea_test.go, F-0620 crit. 4). The exemption names the
+	// command, so a new "edit" anywhere else still fails here.
+	allowed := map[string]bool{"idea edit": true}
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		for _, sub := range c.Commands() {
-			if n := sub.Name(); n == "edit" || n == "rewrite" {
+			if n := sub.Name(); (n == "edit" || n == "rewrite") && !allowed[c.Name()+" "+n] {
 				t.Errorf("found a body-rewriting subcommand %q under %q — corrections must be additive (errata) only", n, c.Name())
 			}
 			walk(sub)

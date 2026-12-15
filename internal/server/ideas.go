@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -87,7 +88,7 @@ func handleDropIdea(w http.ResponseWriter, r *http.Request, repoDir, projDir, id
 	}
 	i, err := app.DropIdea(repoDir, projDir, id, req.Reason)
 	if err != nil {
-		writeIdeaError(w, err)
+		writeIdeaError(w, err, repoDir, id)
 		return
 	}
 	writeJSON(w, http.StatusOK, ideaResponse{i})
@@ -108,7 +109,7 @@ func handlePromoteIdea(w http.ResponseWriter, r *http.Request, repoDir, projDir,
 	}
 	i, f, err := app.PromoteIdea(repoDir, projDir, id, app.PromoteOptions{Module: req.Module, Force: req.Force})
 	if err != nil {
-		writeIdeaError(w, err)
+		writeIdeaError(w, err, repoDir, id)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -126,7 +127,7 @@ func handleIdeaToNote(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 	}
 	i, n, err := app.NoteFromIdea(repoDir, projDir, id, app.NoteFromIdeaOptions{})
 	if err != nil {
-		writeIdeaError(w, err)
+		writeIdeaError(w, err, repoDir, id)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -144,7 +145,7 @@ func handleUnpromoteIdea(w http.ResponseWriter, r *http.Request, repoDir, projDi
 	}
 	i, f, err := app.UnpromoteIdea(repoDir, projDir, id)
 	if err != nil {
-		writeIdeaError(w, err)
+		writeIdeaError(w, err, repoDir, id)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -156,13 +157,56 @@ func handleUnpromoteIdea(w http.ResponseWriter, r *http.Request, repoDir, projDi
 // writeIdeaError maps a drop/promote/unpromote failure: unknown id 404, the created
 // feature's duplicate guard 409 (F-0147 shape), anything else — a closed idea,
 // a missing module — 422 with the message the CLI prints.
-func writeIdeaError(w http.ResponseWriter, err error) {
+func writeIdeaError(w http.ResponseWriter, err error, repoDir, id string) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody(err.Error()))
+	case errors.Is(err, app.ErrIdeaStale):
+		body := map[string]any{"error": err.Error()}
+		if i, lerr := store.LoadIdea(repoDir, id); lerr == nil {
+			body["idea"] = i // the newer version, so the screen can offer to reload it
+		}
+		writeJSON(w, http.StatusConflict, body)
 	case errors.Is(err, app.ErrSimilarExists):
 		writeJSON(w, http.StatusConflict, dupConflictBody(err))
 	default:
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody(err.Error()))
 	}
+}
+
+// handleEditIdea (F-0620): updated_at is the version the screen read; a newer
+// one is a 409 carrying the current idea.
+func handleEditIdea(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
+	if !sameOriginJSON(r) {
+		writeJSON(w, http.StatusForbidden, errorBody("cross-origin or non-JSON request refused"))
+		return
+	}
+	var req struct {
+		Title     *string    `json:"title"`
+		Body      *string    `json:"body"`
+		UpdatedAt *time.Time `json:"updated_at"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
+		return
+	}
+	i, err := app.EditIdea(repoDir, projDir, id, req.Title, req.Body, req.UpdatedAt)
+	if err != nil {
+		writeIdeaError(w, err, repoDir, id)
+		return
+	}
+	writeJSON(w, http.StatusOK, ideaResponse{i})
+}
+
+func handleRestoreIdea(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
+	if !sameOriginJSON(r) {
+		writeJSON(w, http.StatusForbidden, errorBody("cross-origin or non-JSON request refused"))
+		return
+	}
+	i, err := app.RestoreIdea(repoDir, projDir, id)
+	if err != nil {
+		writeIdeaError(w, err, repoDir, id)
+		return
+	}
+	writeJSON(w, http.StatusOK, ideaResponse{i})
 }
