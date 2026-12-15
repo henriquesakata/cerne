@@ -81,8 +81,20 @@ func CitedCodeFindings(repoDir, projDir string) ([]lint.Finding, error) {
 		}
 		add("decision", d.ID, string(data), d.CreatedAt, d.ReviewedAt, rv)
 	}
+	// The git window opens at the oldest reference of any entity: an older
+	// change cannot be reported, and the full history is the slow part.
+	window := time.Time{}
 	var paths []string
 	for _, e := range ents {
+		ref := citedCodeSince
+		for _, t := range []time.Time{e.Created, e.Errata, e.Reviewed} {
+			if t.After(ref) {
+				ref = t
+			}
+		}
+		if window.IsZero() || ref.Before(window) {
+			window = ref
+		}
 		for _, p := range e.Paths {
 			if !slices.Contains(paths, p) {
 				paths = append(paths, p)
@@ -92,7 +104,7 @@ func CitedCodeFindings(repoDir, projDir string) ([]lint.Finding, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
-	last, err := gitback.LastChanges(projDir, paths)
+	last, err := gitback.LastChanges(projDir, paths, window)
 	if err != nil {
 		return nil, nil // fail open: no project git, no warning
 	}

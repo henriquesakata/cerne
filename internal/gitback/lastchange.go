@@ -24,9 +24,11 @@ var runLog = gitRun
 
 // LastChanges returns, for each path with history in the repo at repoDir, the
 // commit that last touched it (F-0619). One `git log` answers all the paths;
-// a path git never saw is absent from the map. Without a git binary it
+// a path git never saw is absent from the map, and so is one whose last change
+// is older than since (zero: no limit) — walking all the history for a path
+// filter costs seconds on a large repo, the window costs milliseconds. Without a git binary it
 // answers nothing, never an error: the caller's rule stays inert.
-func LastChanges(repoDir string, paths []string) (map[string]LastChange, error) {
+func LastChanges(repoDir string, paths []string, since time.Time) (map[string]LastChange, error) {
 	out := map[string]LastChange{}
 	if gitBin() == "" {
 		return out, nil
@@ -38,7 +40,11 @@ func LastChanges(repoDir string, paths []string) (map[string]LastChange, error) 
 	})
 	for start := 0; start < len(paths); start += lastChangeBatch {
 		batch := paths[start:min(start+lastChangeBatch, len(paths))]
-		args := append([]string{"--literal-pathspecs", "log", "--no-renames", "--name-only", "--format=%x00%H %ct", "--"}, batch...)
+		args := []string{"--literal-pathspecs", "log", "--no-renames", "--name-only", "--format=%x00%H %ct"}
+		if !since.IsZero() {
+			args = append(args, "--since="+strconv.FormatInt(since.Unix(), 10))
+		}
+		args = append(append(args, "--"), batch...)
 		raw, err := runLog(repoDir, args...)
 		if err != nil {
 			return nil, err
