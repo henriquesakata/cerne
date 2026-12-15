@@ -29,8 +29,13 @@ func AckInstruction(repoDir, projDir, id, reason string) error {
 	if reason == "" {
 		return fmt.Errorf("%w: say why %s is a false alarm with --reason", ErrAckReason, id)
 	}
-	kind := map[bool]string{true: "note", false: "reference"}[strings.HasPrefix(id, "N-")]
-	if !strings.HasPrefix(id, "N-") && !strings.HasPrefix(id, "R-") {
+	kind := ""
+	switch {
+	case strings.HasPrefix(id, "N-"):
+		kind = "note"
+	case strings.HasPrefix(id, "R-"):
+		kind = "reference"
+	default:
 		return fmt.Errorf("%w: %s is neither", ErrAckTarget, id)
 	}
 	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
