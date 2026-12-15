@@ -1106,7 +1106,7 @@ func (r showResult) toJSON(handoffs []store.HandoffEntry) showJSON {
 	}
 	from, anchor := importProvenance(r.content)
 	var writes *[]app.DocWrite
-	if r.writes != nil || len(r.writes) > 0 {
+	if r.writes != nil {
 		writes = &r.writes
 	}
 	return showJSON{InformedBy: informedBy, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, Amendments: r.amendments, Writes: writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}

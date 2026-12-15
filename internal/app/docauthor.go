@@ -364,7 +364,7 @@ func EntityWrites(repoDir, id string) ([]DocWrite, error) {
 		if ev.EntityID != id || p["source"] == "" {
 			continue
 		}
-		if t := ev.Type; strings.HasSuffix(t, ".created") || strings.HasSuffix(t, ".edited") || t == "errata.added" {
+		if t := ev.Type; strings.HasSuffix(t, ".created") || strings.HasSuffix(t, ".edited") || strings.HasSuffix(t, ".content_edited") || t == "errata.added" {
 			out = append(out, DocWrite{"", p["provider"], p["model"], p["source"], p["session"], ev.At.UTC()})
 		}
 	}
