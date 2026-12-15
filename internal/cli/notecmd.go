@@ -76,7 +76,7 @@ func deliveryJSON(d app.DeliveryStat) deliveryFields {
 }
 
 func newNoteListCmd(dir *string) *cobra.Command {
-	var all, asJSON bool
+	var all, asJSON, unreviewed bool
 	var facet, component, onPath string
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -87,14 +87,16 @@ func newNoteListCmd(dir *string) *cobra.Command {
 			"(durable, informs F-/E-/T-/B-/D-/RB-/N-/I-, facet/component, successor). Filter by --facet and/or --component (logical AND). " +
 			"--component takes a group (a,b,c): the notes with any of them, most matches first and, on a tie, the rarest matched component first; each line adds the gist and what matched. " +
 			"--path <file> lists the active notes that cite that file (full path, then dir suffix, then a unique bare name; newest first), the same rule as the edit hook, without its cap of 3. " +
+			"--unreviewed lists only the notes an agent wrote that no person has kept yet (they carry 'not reviewed' in every listing). " +
 			"--json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteList(cmd, *dir, all, asJSON, facet, component, onPath)
+			return runNoteList(cmd, *dir, all, asJSON, unreviewed, facet, component, onPath)
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded notes (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+	cmd.Flags().BoolVar(&unreviewed, "unreviewed", false, "only the notes an agent wrote that no person has kept")
 	cmd.Flags().StringVar(&facet, "facet", "", "filter by facet (e.g. infra)")
 	cmd.Flags().StringVar(&component, "component", "", "filter by components, any of them (CSV, e.g. gitea,kpack)")
 	cmd.Flags().StringVar(&onPath, "path", "", "only the active notes that cite this file (repo-relative or absolute)")
@@ -130,7 +132,7 @@ func notesCitingPath(ctx projCtx, notes []store.Note, file string) ([]store.Note
 	return out, nil
 }
 
-func runNoteList(cmd *cobra.Command, dir string, all, asJSON bool, facet, component, onPath string) error {
+func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed bool, facet, component, onPath string) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
@@ -152,6 +154,9 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON bool, facet, compon
 		if facetQ != "" && !slices.Contains(n.Facets, facetQ) {
 			continue
 		}
+		if onlyUnreviewed && !app.NoteUnreviewed(ctx.repoDir, n) {
+			continue
+		}
 		shown = append(shown, n)
 	}
 	if onPath != "" {
@@ -170,10 +175,11 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON bool, facet, compon
 		type listed struct {
 			store.Note
 			deliveryFields
+			Unreviewed bool `json:"unreviewed,omitempty"` // F-0622
 		}
 		out := make([]listed, len(shown))
 		for i, n := range shown {
-			out[i] = listed{n, deliveryJSON(delivered[n.ID])}
+			out[i] = listed{n, deliveryJSON(delivered[n.ID]), app.NoteUnreviewed(ctx.repoDir, n)}
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
@@ -197,6 +203,9 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON bool, facet, compon
 		}
 		if n.Durable {
 			tags = append(tags, "durable")
+		}
+		if app.NoteUnreviewed(ctx.repoDir, n) {
+			tags = append(tags, "not reviewed") // F-0622
 		}
 		if len(n.Facets) > 0 {
 			tags = append(tags, "facet "+strings.Join(n.Facets, ","))
