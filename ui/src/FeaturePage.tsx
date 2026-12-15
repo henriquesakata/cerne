@@ -1151,6 +1151,8 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
   in_development: [
     // F-0498: leaving development cannot be walked back from here: confirm.
     { action: 'complete', form: 'confirm' },
+    // F-0617: desfazer o start devolve a Aprovada, com razão registrada.
+    { action: 'revert', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   implemented: [
@@ -1446,6 +1448,7 @@ function ActionsPanel({
                     ? t.feature.recordBaselineTitle
                     : undefined
             }
+            aria-expanded={a.form === 'none' ? undefined : openForm === a.action}
             onClick={() =>
               a.form === 'none' ? submit(a.action) : toggleForm(a.action)
             }
@@ -1496,6 +1499,7 @@ function ActionsPanel({
                 value={by}
                 onChange={(e) => setBy(e.target.value)}
                 placeholder="F-0002"
+                autoFocus
               />
             </label>
           )}
@@ -1505,6 +1509,7 @@ function ActionsPanel({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={3}
+              autoFocus={spec.form !== 'supersede'}
             />
           </label>
           {/* Razão é obrigatória no backend (422); bloquear aqui evita a ida perdida. */}
@@ -1512,6 +1517,9 @@ function ActionsPanel({
             {busy === spec.action
               ? t.feature.busyLabels[spec.action]
               : t.feature.confirmAction(t.feature.actionLabels[spec.action])}
+          </button>
+          <button type="button" disabled={busy !== null} onClick={() => toggleForm(spec.action)}>
+            {t.common.cancel}
           </button>
         </form>
       )}

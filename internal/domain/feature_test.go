@@ -33,7 +33,8 @@ func TestFeatureTransitions(t *testing.T) {
 		// F-0169: revert walks an approval back — and only an approval.
 		{"revert approved", StateApproved, ActionRevert, StateCandidate, false},
 		{"cannot revert candidate", StateCandidate, ActionRevert, "", true},
-		{"cannot revert in-dev", StateInDevelopment, ActionRevert, "", true},
+		// F-0617 crit. 1: development walks back to an approved card.
+		{"revert in-dev", StateInDevelopment, ActionRevert, StateApproved, false},
 		// F-0499 crit. 1, 2, 3: after the delivery, revert walks one step back.
 		{"revert implemented", StateImplemented, ActionRevert, StateInDevelopment, false},
 		{"revert done", StateDone, ActionRevert, StateImplemented, false},

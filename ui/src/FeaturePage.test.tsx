@@ -173,15 +173,16 @@ describe('FeaturePage back link to the previous page (B-0104)', () => {
 // precisa de botão; a spec editada depois de aprovada precisa de aviso.
 describe('FeaturePage revert action (F-0262)', () => {
   // F-0499 crit. 10: também em Pronta e Concluída, um passo para trás.
-  it('oferece Reverter em approved, implemented e done', async () => {
-    for (const state of ['approved', 'implemented', 'done'] as FeatureState[]) {
+  // F-0617 crit. 10: e em Em desenvolvimento, de volta para Aprovada.
+  it('oferece Reverter em approved, in_development, implemented e done', async () => {
+    for (const state of ['approved', 'in_development', 'implemented', 'done'] as FeatureState[]) {
       cleanup()
       payload = detail(state)
       render(<FeaturePage id="F-0221" />)
       await waitFor(() => expect(screen.getByText('Reverter')).toBeInTheDocument())
     }
 
-    for (const state of ['candidate', 'in_development'] as FeatureState[]) {
+    for (const state of ['candidate'] as FeatureState[]) {
       cleanup()
       payload = detail(state)
       render(<FeaturePage id="F-0221" />)
@@ -211,6 +212,32 @@ describe('FeaturePage revert action (F-0262)', () => {
         by: undefined,
         reason: 'spec precisa mudar',
       }),
+    )
+  })
+
+  // F-0617 crit. 10: em desenvolvimento, o mesmo formulário de razão, ao lado de Concluir e Substituir.
+  it('em desenvolvimento, Reverter pede razão e envia revert; Concluir e Substituir seguem', async () => {
+    payload = detail('in_development')
+    render(<FeaturePage id="F-0221" />)
+    await waitFor(() => expect(screen.getByText('Reverter')).toBeInTheDocument())
+    expect(screen.getByText('Concluir')).toBeInTheDocument()
+    expect(screen.getByText('Substituir')).toBeInTheDocument()
+
+    expect(screen.getByText('Reverter')).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByText('Reverter'))
+    const confirm = await screen.findByText('Confirmar reverter')
+    expect(confirm).toBeDisabled()
+    // o formulário aberto é anunciado e recebe o foco; Cancelar fecha sem enviar
+    expect(screen.getByText('Reverter')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Motivo (obrigatório)')).toHaveFocus()
+    fireEvent.click(screen.getByText('Cancelar'))
+    expect(screen.queryByText('Confirmar reverter')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Reverter'))
+    fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), { target: { value: 'card errado' } })
+    fireEvent.click(screen.getByText('Confirmar reverter'))
+    await waitFor(() =>
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'revert', by: undefined, reason: 'card errado' }),
     )
   })
 

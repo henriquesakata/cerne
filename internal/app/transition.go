@@ -305,8 +305,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 
 		// The revert's human gate (F-0169) is judged here, on the state read
 		// under the lock: implemented → in_development undoes the agent's own
-		// complete and carries none (F-0612); done and approved undo a human act.
-		if action == domain.ActionRevert && src == srcCLI && f.State != domain.StateImplemented {
+		// complete (F-0612) and in_development → approved its own start
+		// (F-0617), so they carry none; done and approved undo a human act.
+		if action == domain.ActionRevert && src == srcCLI && f.State != domain.StateImplemented && f.State != domain.StateInDevelopment {
 			if err := CheckHumanGate(projectGates(projDir).RevertGate()); err != nil {
 				return "", err
 			}

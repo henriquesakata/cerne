@@ -18,7 +18,8 @@ const feature = (id: string, state: Feature['state']): Feature => ({
 let payload: StateResponse
 const mkState = (open?: Record<string, number>): StateResponse => ({
   project: { name: 'Demo', modules: [] },
-  features: [feature('F-0001', 'candidate'), feature('F-0002', 'implemented'), feature('F-0003', 'in_development')],
+  // F-0003 é o card sem gesto: Aprovada não é origem de arraste (Em desenvolvimento passou a ser, F-0617).
+  features: [feature('F-0001', 'candidate'), feature('F-0002', 'implemented'), feature('F-0003', 'approved')],
   decisions: [],
   references: [],
   runbooks: [],
@@ -153,7 +154,7 @@ describe('Kanban drag (F-0388)', () => {
     await screen.findByText('F-0001')
     await drag('F-0001', columnOf('Aprovadas'))
     await waitFor(() => expect(post).toHaveBeenCalled())
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined)
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined, 'candidate')
   })
 
   it('arraste cancelado (dragend sem drop): arraste de card nao arrastavel nao aprova', async () => {
@@ -637,7 +638,7 @@ describe('arrastar para trás (F-0499)', () => {
     await screen.findByText('F-0005')
     await drag('F-0005', columnOf('Prontas'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0005', { action: 'revert', sentinel: true }))
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'aceito por engano')
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'aceito por engano', 'done')
     expect(window.prompt).toHaveBeenCalledTimes(1)
     expect(await findNotice()).toHaveTextContent('Concluída → Pronta')
     // sem mudança otimista: o card só muda quando o servidor muda o estado
@@ -652,7 +653,7 @@ describe('arrastar para trás (F-0499)', () => {
     await screen.findByText('F-0002')
     await drag('F-0002', columnOf('Em desenvolvimento'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0002', { action: 'revert', sentinel: true }))
-    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'bug no login')
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'bug no login', 'implemented')
   })
 
   // F-0499 crit. 8
@@ -694,6 +695,105 @@ describe('arrastar para trás (F-0499)', () => {
     expect(columnOf('Em desenvolvimento')).toHaveClass('drop-ready')
     expect(columnOf('Em desenvolvimento')).toHaveTextContent('Solte para devolver')
     expect(columnOf('Conclu')).toHaveTextContent('Solte para aceitar')
+    expect(columnOf('Aprovadas')).toHaveClass('drop-off')
+    fireEvent.dragOver(columnOf('Aprovadas'), { dataTransfer })
+    expect(dataTransfer.dropEffect).toBe('none')
+    fireEvent.dragEnd(cardOf('F-0002'))
+    expect(prompt).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalled()
+  })
+})
+
+// F-0617: um card em desenvolvimento volta para Aprovadas, com a razão pedida no soltar.
+describe('Em desenvolvimento volta para Aprovadas (F-0617)', () => {
+  const ask = () => vi.spyOn(window, 'prompt')
+  afterEach(() => vi.restoreAllMocks())
+  const withDev = () => ({ ...mkState(), features: [...mkState().features, feature('F-0006', 'in_development')] })
+
+  // F-0617 crit. 7
+  it('Em desenvolvimento -> Aprovadas pede a razão e reverte com ela; cancelar não chama', async () => {
+    payload = withDev()
+    const prompt = ask()
+    post.mockResolvedValue({ ok: true, data: { id: 'F-0006', from: 'in_development', to: 'approved' } })
+    render(<Kanban />)
+    await screen.findByText('F-0006')
+    for (const answer of [null, '   ']) {
+      prompt.mockReturnValueOnce(answer)
+      await drag('F-0006', columnOf('Aprovadas'))
+    }
+    expect(post).not.toHaveBeenCalled()
+    prompt.mockReturnValueOnce('card errado')
+    await drag('F-0006', columnOf('Aprovadas'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('F-0006', { action: 'revert', sentinel: true }))
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'card errado', 'in_development')
+    expect(prompt).toHaveBeenCalledTimes(3)
+    // o diálogo diz para onde o card volta
+    expect(prompt).toHaveBeenLastCalledWith(expect.stringContaining('F-0006 volta para Aprovada'))
+    expect(await findNotice()).toHaveTextContent('Em desenvolvimento → Aprovada')
+    // sem mudança otimista: o card só muda quando o servidor muda o estado
+    expect(columnOf('Em desenvolvimento')).toHaveTextContent('F-0006')
+  })
+
+  // F-0617 crit. 7
+  it('motivo em branco avisa que nada mudou; navegador sem diálogo aponta a página', async () => {
+    payload = withDev()
+    const prompt = ask()
+    render(<Kanban />)
+    await screen.findByText('F-0006')
+    prompt.mockReturnValueOnce('  ')
+    await drag('F-0006', columnOf('Aprovadas'))
+    expect(await findNotice()).toHaveTextContent('motivo é obrigatório')
+    expect(noticeEl()).toHaveClass('drag-notice-refused')
+    prompt.mockImplementationOnce(() => {
+      throw new Error('prompt() is not supported.')
+    })
+    await drag('F-0006', columnOf('Aprovadas'))
+    await waitFor(() => expect(noticeEl()).toHaveTextContent('página da feature'))
+    expect(noticeEl()).toHaveClass('drag-notice-refused')
+    expect(noticeEl().querySelector('a')).toHaveAttribute('href', '#/f/F-0006')
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  // F-0617 crit. 8
+  it('Backlog -> Aprovadas continua aprovando, sem pedir razão', async () => {
+    payload = withDev()
+    const prompt = ask()
+    post.mockResolvedValue({ ok: true, data: { id: 'F-0001', from: 'candidate', to: 'approved' } })
+    render(<Kanban />)
+    await screen.findByText('F-0006')
+    await drag('F-0001', columnOf('Aprovadas'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('F-0001', { action: 'approve', sentinel: true }))
+    expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined, 'candidate')
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
+  // F-0617 crit. 9
+  it('durante o arraste, só Aprovadas recebe o card em desenvolvimento; Pronta não ganha Aprovadas', async () => {
+    payload = withDev()
+    const prompt = ask()
+    render(<Kanban />)
+    await screen.findByText('F-0006')
+    expect(cardOf('F-0006')).toHaveAttribute('draggable', 'true')
+    expect(cardOf('F-0006')).toHaveClass('card-draggable')
+
+    let dataTransfer = dt()
+    fireEvent.dragStart(cardOf('F-0006'), { dataTransfer })
+    expect(columnOf('Aprovadas')).toHaveClass('drop-ready')
+    expect(columnOf('Aprovadas')).toHaveTextContent('Solte para devolver')
+    expect(columnOf('Em desenvolvimento')).not.toHaveClass('drop-off')
+    for (const name of ['Prontas', 'Conclu']) {
+      expect(columnOf(name), name).toHaveClass('drop-off')
+      fireEvent.dragOver(columnOf(name), { dataTransfer })
+      expect(dataTransfer.dropEffect, name).toBe('none')
+    }
+    const backlog = screen.getByRole('heading', { name: /Backlog/ }).closest('details') as HTMLElement
+    expect(backlog).toHaveClass('drop-off')
+    fireEvent.dragOver(columnOf('Aprovadas'), { dataTransfer })
+    expect(dataTransfer.dropEffect).toBe('move')
+    fireEvent.dragEnd(cardOf('F-0006'))
+
+    dataTransfer = dt()
+    fireEvent.dragStart(cardOf('F-0002'), { dataTransfer })
     expect(columnOf('Aprovadas')).toHaveClass('drop-off')
     fireEvent.dragOver(columnOf('Aprovadas'), { dataTransfer })
     expect(dataTransfer.dropEffect).toBe('none')

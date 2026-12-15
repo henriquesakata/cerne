@@ -31,8 +31,9 @@ const (
 	ActionAccept    Action = "accept"
 	ActionReject    Action = "reject"
 	ActionSupersede Action = "supersede"
-	// ActionRevert walks one step back (F-0169): approved → candidate, and after
-	// the delivery (F-0499) implemented → in_development (the human rejects the
+	// ActionRevert walks one step back (F-0169): approved → candidate,
+	// in_development → approved (the start undone, F-0617), and after the
+	// delivery (F-0499) implemented → in_development (the human rejects the
 	// delivery or finds a bug) and done → implemented (an acceptance undone).
 	ActionRevert Action = "revert"
 )
@@ -60,6 +61,7 @@ var transitions = map[FeatureState]map[Action]FeatureState{
 	StateInDevelopment: {
 		ActionComplete:  StateImplemented,
 		ActionSupersede: StateSuperseded,
+		ActionRevert:    StateApproved,
 	},
 	StateImplemented: {
 		ActionAccept:    StateDone,

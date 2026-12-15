@@ -982,13 +982,15 @@ export type TransitionOutcome =
 
 // transitionBody monta o corpo do POST de transição; a página da feature e o
 // kanban (F-0388) passam por aqui para que os dois pedidos nunca divirjam.
-export function transitionBody(action: TransitionAction, by?: string, reason?: string) {
-  return { action, by, reason }
+// from (F-0617) is the state the person saw: the server refuses with 409 when
+// the card moved since, instead of walking it back from somewhere else.
+export function transitionBody(action: TransitionAction, by?: string, reason?: string, from?: FeatureState) {
+  return { action, by, reason, from }
 }
 
 export async function postTransition(
   id: string,
-  body: { action: TransitionAction; by?: string; reason?: string },
+  body: { action: TransitionAction; by?: string; reason?: string; from?: FeatureState },
 ): Promise<TransitionOutcome> {
   const r = await fetch(`${base()}/features/${encodeURIComponent(id)}/transition`, {
     method: 'POST',

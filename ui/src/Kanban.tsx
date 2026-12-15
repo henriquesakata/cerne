@@ -358,7 +358,7 @@ function Columns({
   const boardRef = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState<FeatureState | null>(null)
   const measureEdge = (f: Feature) => {
-    const target = (Object.keys(DROPS) as FeatureState[]).find((s) => DROPS[s]!.from === f.state)
+    const target = (Object.keys(DROPS) as FeatureState[]).find((s) => ruleFor(s, f.state))
     const board = boardRef.current
     const col = target && board?.querySelector(`:scope > section[data-state="${target}"]`)
     setEdge(col && offscreenRight(board!.getBoundingClientRect(), col.getBoundingClientRect()) ? target : null)
@@ -389,26 +389,25 @@ function Columns({
   // coluna que não aceita esmaecida, origem intacta (a Backlog é a 'candidate').
   const dragClass = (s: FeatureState) => {
     if (!inFlight) return ''
-    const rule = DROPS[s]
-    if (rule?.from === inFlight.state) {
+    const rule = ruleFor(s, inFlight.state)
+    if (rule) {
       if (rule.action === 'approve' && pendingClarify(inFlight.id) > 0) return 'drop-blocked'
       return over === s ? 'drop-active' : 'drop-ready'
     }
     return s === inFlight.state ? '' : 'drop-off'
   }
   const dropHint = (s: FeatureState) => {
-    const rule = DROPS[s]
-    if (!inFlight || rule?.from !== inFlight.state) return null
+    const rule = inFlight && ruleFor(s, inFlight.state)
+    if (!inFlight || !rule) return null
     if (dragClass(s) === 'drop-blocked') return t.kanban.drag.pending(pendingClarify(inFlight.id))
     return { approve: t.kanban.drag.hintApprove, accept: t.kanban.drag.hintAccept, revert: t.kanban.drag.hintRevert }[rule.action]
   }
   const dropProps = (target: FeatureState) => {
-    const rule = DROPS[target]
-    if (!rule) {
-      // Coluna sem gesto (fechadas, em desenvolvimento, Prontas): cursor "não permitido".
+    if (!DROPS[target]) {
+      // Coluna sem gesto (Backlog, fechadas): cursor "não permitido".
       return { onDragOver: (e: DragEvent) => void (e.dataTransfer.dropEffect = 'none') }
     }
-    const okPair = () => dragging.current?.state === rule.from
+    const okPair = () => ruleFor(target, dragging.current?.state) !== undefined
     return {
       onDragOver: (e: DragEvent) => {
         if (!okPair()) {
@@ -435,7 +434,8 @@ function Columns({
           // payload ausente ou de outra origem
         }
         endGesture()
-        if (!f || f.state !== rule.from || payload.id !== f.id) return
+        const rule = ruleFor(target, f?.state)
+        if (!f || !rule || payload.id !== f.id) return
         const n = pendingClarify(f.id)
         if (rule.action === 'approve' && n > 0) {
           setNotice({ id: f.id, text: t.kanban.drag.pending(n), refused: true })
@@ -445,10 +445,25 @@ function Columns({
         // escrever, então o soltar pergunta. Cancelar ou deixar em branco não faz nada.
         let reason: string | undefined
         if (rule.action === 'revert') {
-          reason = window.prompt(t.kanban.drag.revertReason(f.id))?.trim()
-          if (!reason) return
+          let answer: string | null
+          try {
+            answer = window.prompt(t.kanban.drag.revertReason(f.id, t.state[target]))
+          } catch {
+            // F-0617: um navegador embutido (o painel do app do Claude) recusa o
+            // prompt(); o gesto não morre calado, aponta a página da feature.
+            setNotice({ id: f.id, text: t.kanban.drag.noPrompt, refused: true })
+            return
+          }
+          if (answer === null) return // cancelado: nada mudou e não há o que dizer
+          reason = answer.trim()
+          if (!reason) {
+            setNotice({ id: f.id, text: t.kanban.drag.reasonRequired, refused: true })
+            return
+          }
         }
-        void postTransition(f.id, transitionBody(rule.action, undefined, reason))
+        // O estado que a pessoa viu vai junto (F-0617): o servidor recusa se o
+        // card andou enquanto ela escrevia o motivo.
+        void postTransition(f.id, transitionBody(rule.action, undefined, reason, f.state))
           .then((res) =>
             setNotice(
               res.ok
@@ -573,19 +588,27 @@ function Columns({
   )
 }
 
-// Destinos do arraste (F-0388): cada coluna aceita só o seu par origem→destino.
+// Destinos do arraste (F-0388): cada coluna aceita só os seus pares origem→ação.
 // A ordem conta: a faixa fora da tela (F-0420) aponta o primeiro destino da
 // origem, e o de uma Pronta é Concluída, à direita.
-const DROPS: Partial<Record<FeatureState, { from: FeatureState; action: 'approve' | 'accept' | 'revert' }>> = {
-  approved: { from: 'candidate', action: 'approve' },
-  done: { from: 'implemented', action: 'accept' },
+type DropRule = { from: FeatureState; action: 'approve' | 'accept' | 'revert' }
+const DROPS: Partial<Record<FeatureState, DropRule[]>> = {
+  approved: [
+    { from: 'candidate', action: 'approve' },
+    // F-0617: o start desfeito, de volta para Aprovadas.
+    { from: 'in_development', action: 'revert' },
+  ],
+  done: [{ from: 'implemented', action: 'accept' }],
   // F-0499: um passo para trás depois da entrega.
-  implemented: { from: 'done', action: 'revert' },
-  in_development: { from: 'implemented', action: 'revert' },
+  implemented: [{ from: 'done', action: 'revert' }],
+  in_development: [{ from: 'implemented', action: 'revert' }],
 }
 
+// O par que leva um card do estado from à coluna target, se houver.
+const ruleFor = (target: FeatureState, from: FeatureState | undefined) => DROPS[target]?.find((r) => r.from === from)
+
 // Coluna cujos cards se arrastam: a origem de algum par.
-const isDragSource = (s: FeatureState) => Object.values(DROPS).some((r) => r.from === s)
+const isDragSource = (s: FeatureState) => Object.values(DROPS).some((rs) => rs.some((r) => r.from === s))
 
 // F-0420: o destino está fora da vista, pela direita, quando passa da borda
 // direita do board e menos da metade da largura dele cabe na área visível.
