@@ -30,7 +30,7 @@ var ideaTransitions = map[IdeaState]map[Action]IdeaState{
 		ActionTransfer: IdeaPromoted,
 	},
 	IdeaResolved: {},
-	IdeaDropped:  {},
+	IdeaDropped:  {ActionReopen: IdeaActive},
 }
 
 // TransitionIdea returns the state reached by applying action to from.
