@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import IdeasPanel from './IdeasPanel'
+import { I18nProvider, useT } from './i18n'
 import { HTTPError, SimilarExists, StaleIdea, type Feature, type Idea, type Note } from './api'
 
 const idea = (id: string, title: string, body?: string): Idea => ({
@@ -626,9 +627,25 @@ describe('IdeasPanel — editar, restaurar e buscar (F-0620)', () => {
 
   // F-0620 crit. 10
   it('os textos novos existem em inglês e em pt-BR', () => {
-    const src = readFileSync('src/i18n.tsx', 'utf8')
-    for (const key of ['editOf:', 'editTitleOf:', 'editBodyOf:', 'saveOf:', 'newerVersion:', 'loadNewer:', 'restoreOf:', 'searchLabel:', 'searchPlaceholder:']) {
-      expect(src.split(key).length - 1).toBe(2)
+    const keys = ['edit', 'editOf', 'editTitleOf', 'editBodyOf', 'saveOf', 'newerVersion', 'loadNewer', 'restore', 'restoreOf', 'searchLabel', 'searchPlaceholder'] as const
+    const seen: Record<string, Record<string, string>> = {}
+    const Probe = () => {
+      const { t } = useT()
+      seen[localStorage.getItem('cerne-lang')!] = Object.fromEntries(
+        keys.map((k) => [k, typeof t.ideas[k] === 'function' ? (t.ideas[k] as (id: string) => string)('I-1') : (t.ideas[k] as string)]),
+      )
+      return null
     }
+    for (const lang of ['en', 'pt-BR']) {
+      localStorage.setItem('cerne-lang', lang)
+      render(
+        <I18nProvider>
+          <Probe />
+        </I18nProvider>,
+      )
+    }
+    localStorage.removeItem('cerne-lang')
+    for (const lang of ['en', 'pt-BR']) for (const k of keys) expect(seen[lang][k], `${lang}.${k}`).toBeTruthy()
+    for (const k of keys) expect(seen.en[k], k).not.toBe(seen['pt-BR'][k])
   })
 })
