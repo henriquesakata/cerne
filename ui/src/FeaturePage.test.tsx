@@ -173,15 +173,16 @@ describe('FeaturePage back link to the previous page (B-0104)', () => {
 // precisa de botão; a spec editada depois de aprovada precisa de aviso.
 describe('FeaturePage revert action (F-0262)', () => {
   // F-0499 crit. 10: também em Pronta e Concluída, um passo para trás.
-  it('oferece Reverter em approved, implemented e done', async () => {
-    for (const state of ['approved', 'implemented', 'done'] as FeatureState[]) {
+  // F-0617 crit. 10: e em Em desenvolvimento, de volta para Aprovada.
+  it('oferece Reverter em approved, in_development, implemented e done', async () => {
+    for (const state of ['approved', 'in_development', 'implemented', 'done'] as FeatureState[]) {
       cleanup()
       payload = detail(state)
       render(<FeaturePage id="F-0221" />)
       await waitFor(() => expect(screen.getByText('Reverter')).toBeInTheDocument())
     }
 
-    for (const state of ['candidate', 'in_development'] as FeatureState[]) {
+    for (const state of ['candidate'] as FeatureState[]) {
       cleanup()
       payload = detail(state)
       render(<FeaturePage id="F-0221" />)

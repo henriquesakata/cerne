@@ -1151,6 +1151,8 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
   in_development: [
     // F-0498: leaving development cannot be walked back from here: confirm.
     { action: 'complete', form: 'confirm' },
+    // F-0617: desfazer o start devolve a Aprovada, com razão registrada.
+    { action: 'revert', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   implemented: [
