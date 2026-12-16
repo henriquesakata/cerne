@@ -403,8 +403,13 @@ func KeepNote(repoDir, projDir, id string) (store.Note, error) {
 		}
 		now := time.Now().UTC()
 		n.Durable = true
-		if n.Review, err = newReview(repoDir, "note", id, now); err != nil {
+		rv, err := newReview(repoDir, "note", id, now)
+		if err != nil {
 			return "", err
+		}
+		// F-0622: an agent's keep never undoes a person's review that still holds.
+		if !(rv.Agent && n.Review != nil && !n.Review.Agent && n.Review.ContentHash == rv.ContentHash) {
+			n.Review = rv
 		}
 		n.UpdatedAt = now
 		if err := store.SaveNote(repoDir, n); err != nil {

@@ -155,3 +155,26 @@ func TestContextItemUnreviewed(t *testing.T) {
 		t.Fatalf("json must carry unreviewed once: %s", raw)
 	}
 }
+
+// F-0622 crit. 6: an agent's keep never undoes a person's review that still
+// holds; once the content changes, the person's review stops holding.
+func TestAgentKeepKeepsAPersonsReview(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	t.Setenv("CERNE_ACTOR", "agent")
+	n, err := CreateNote(repoDir, projDir, "Nota", "corpo", nil, nil, nil, nil, "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_ACTOR", "human")
+	if _, err := KeepNote(repoDir, projDir, n.ID); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	kept, err := KeepNote(repoDir, projDir, n.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if NoteUnreviewed(repoDir, kept) {
+		t.Fatal("an agent's keep brought the mark back over a person's review")
+	}
+}
