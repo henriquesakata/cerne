@@ -133,6 +133,7 @@ const (
 	DreamDropExcerpt     = "excerpt-not-in-session"
 	DreamDropTarget      = "bad-target"
 	DreamDropLine        = "instruction-line"
+	DreamDropLineSecret  = "instruction-line-secret"
 )
 
 var ErrDreamReply = errors.New("unreadable dream proposals")
@@ -213,8 +214,15 @@ func FilterDreamProposals(repoDir string, pass DreamPass, instr []lint.Instructi
 }
 
 func checkDreamProposal(repoDir string, digests map[string]string, instr []lint.InstructionFile, r RawDreamProposal) (store.DreamProposal, string, error) {
-	p := store.DreamProposal{Kind: r.Kind, Scope: r.Scope, Title: strings.TrimSpace(r.Title), Target: strings.TrimSpace(r.Target), Line: r.Line,
-		Text: strings.TrimSpace(r.Text), Reason: strings.TrimSpace(r.Reason), Status: store.DreamOpen}
+	// Everything the agent wrote goes to the shared backend and, on accept, into
+	// a note: the free text is redacted like the excerpts (F-0618 crit. 5).
+	p := store.DreamProposal{Kind: r.Kind, Scope: r.Scope, Title: RedactSecrets(strings.TrimSpace(r.Title)), Target: strings.TrimSpace(r.Target), Line: RedactSecrets(r.Line),
+		Text: RedactSecrets(strings.TrimSpace(r.Text)), Reason: RedactSecrets(strings.TrimSpace(r.Reason)), Status: store.DreamOpen}
+	if p.Line != r.Line {
+		// The quoted line must be literally the file's: one that changes when
+		// redacted holds a secret and cannot be quoted.
+		return p, DreamDropLineSecret, nil
+	}
 	switch {
 	case !slices.Contains(dreamKinds, r.Kind):
 		return p, DreamDropKind, nil

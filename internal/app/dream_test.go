@@ -427,3 +427,29 @@ func TestDreamDue(t *testing.T) {
 		})
 	}
 }
+
+// F-0618 crit. 5
+func TestFilterDreamProposals_RedactsTheTextTheAgentWrote(t *testing.T) {
+	repo, _, _ := newFeatureBackend(t)
+	const tok = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+	raw := dreamRaw(func(r *RawDreamProposal) {
+		r.Title, r.Text, r.Reason = "Deploy with "+tok, "Never export GITHUB_TOKEN="+tok, "seen with password=hunter2"
+	})
+	got, dropped, err := FilterDreamProposals(repo, dreamPassOf(), nil, []RawDreamProposal{raw})
+	if err != nil || len(got) != 1 {
+		t.Fatalf("kept %d, dropped %v, %v", len(got), dropped, err)
+	}
+	blob, _ := json.Marshal(got[0])
+	if strings.Contains(string(blob), tok) || strings.Contains(string(blob), "hunter2") || !strings.Contains(got[0].Text, "[redacted]") {
+		t.Fatalf("a secret of the agent's own text reached the proposal: %s", blob)
+	}
+
+	const text = "# Rules\nexport TOKEN=" + tok + "\n"
+	line := dreamRaw(func(r *RawDreamProposal) {
+		r.Kind, r.Target, r.Line, r.Text = "instruction", "AGENTS.md", "export TOKEN="+tok, "export TOKEN=$TOKEN"
+	})
+	got, dropped, err = FilterDreamProposals(repo, dreamPassOf(), dreamInstr(text), []RawDreamProposal{line})
+	if err != nil || len(got) != 0 || dropped[DreamDropLineSecret] != 1 {
+		t.Fatalf("kept %d, dropped %v; want the quoted line that holds a secret refused as %s", len(got), dropped, DreamDropLineSecret)
+	}
+}
