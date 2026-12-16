@@ -78,7 +78,7 @@ func TestDreamDigests_AnUnreadableOrOversizedFileIsLeftOutAndNamed(t *testing.T)
 	_ = os.WriteFile(filepath.Join(dir, "huge.json"), []byte(strings.Repeat("x", DreamDigestMaxBytes+1)), 0o644)
 	got, bad, err := LoadDreamDigests(repo, "", day.AddDate(0, 0, -1), day.AddDate(0, 0, 1))
 	slices.Sort(bad)
-	if err != nil || len(got) != 1 || !slices.Equal(bad, []string{"m-bbbbbbbb/broken.json", "m-bbbbbbbb/huge.json"}) {
+	if err != nil || len(got) != 1 || !(len(bad) == 2 && strings.HasPrefix(bad[0], "m-bbbbbbbb/broken.json (") && strings.HasPrefix(bad[1], "m-bbbbbbbb/huge.json (") && strings.Contains(bad[1], "size cap")) {
 		t.Fatalf("got %+v, bad %v, %v; want ok read and the two others named", got, bad, err)
 	}
 }
@@ -104,5 +104,54 @@ func TestDreamDigests_DeleteOneOrAllOfAMachineAndRefuseAPathAsAnId(t *testing.T)
 	}
 	if err := SaveDreamDigest(repo, digestOf("..", "s", day)); !errors.Is(err, ErrDreamDigestID) {
 		t.Fatalf("'..' as the machine: %v, want ErrDreamDigestID", err)
+	}
+}
+
+// F-0633 crit. 3
+func TestDreamDigests_ASymlinkIsNeverFollowed(t *testing.T) {
+	repo := t.TempDir()
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	secret := filepath.Join(t.TempDir(), "elsewhere.json")
+	if err := os.WriteFile(secret, []byte(`{"machine":"m-bbbbbbbb","session":"link","date":"2026-12-10T12:00:00Z","text":"a local file read through a link"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveDreamDigest(repo, digestOf("m-bbbbbbbb", "ok", day)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(repo, "dream", "digests", "m-bbbbbbbb", "link.json")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	elsewhere := t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(repo, "dream", "digests", "m-cccccccc")); err != nil {
+		t.Fatal(err)
+	}
+	got, bad, err := LoadDreamDigests(repo, "", day.AddDate(0, 0, -1), day.AddDate(0, 0, 1))
+	if err != nil || len(got) != 1 || got[0].Session != "ok" || len(bad) != 2 {
+		t.Fatalf("got %+v, bad %v, %v; want only ok read and the two links named", got, bad, err)
+	}
+	for _, b := range bad {
+		if !strings.Contains(b, "regular") {
+			t.Errorf("left out without its reason: %q", b)
+		}
+	}
+}
+
+// F-0633 crit. 3
+func TestDreamDigests_OnlyTheShapeOfAMachinePseudonymIsRead(t *testing.T) {
+	repo := t.TempDir()
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for _, m := range []string{"m-0a1b2c3d", "ana-macbook", "m-0a1b2c3z", "m-0a1b2c3d4"} {
+		if err := SaveDreamDigest(repo, digestOf(m, "s1", day)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, bad, err := LoadDreamDigests(repo, "", day.AddDate(0, 0, -1), day.AddDate(0, 0, 1))
+	if err != nil || len(got) != 1 || got[0].Machine != "m-0a1b2c3d" || len(bad) != 3 {
+		t.Fatalf("got %+v, bad %v, %v; want only m-0a1b2c3d read and 3 named", got, bad, err)
+	}
+	for _, b := range bad {
+		if !strings.Contains(b, "machine id") {
+			t.Errorf("left out without its reason: %q", b)
+		}
 	}
 }

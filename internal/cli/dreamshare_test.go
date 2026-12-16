@@ -81,8 +81,8 @@ func gitOutCLI(t *testing.T, dir string, args ...string) string {
 // F-0633 crit. 3, 6
 func TestDreamShareOff_WritesNothingButStillReadsWhatOtherMachinesShared(t *testing.T) {
 	projDir, repoDir := dreamPassProject(t, "delegation")
-	plantOtherMachine(t, projDir, repoDir, "m-0ther000", "sess-far", "The person said:\n- always run go test, never make test\n")
-	huge := filepath.Join(repoDir, "dream", "digests", "m-0ther000", "huge.json")
+	plantOtherMachine(t, projDir, repoDir, "m-0a0b0c00", "sess-far", "The person said:\n- always run go test, never make test\n")
+	huge := filepath.Join(repoDir, "dream", "digests", "m-0a0b0c00", "huge.json")
 	if err := os.WriteFile(huge, []byte(strings.Repeat("x", store.DreamDigestMaxBytes+1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestDreamShareOff_WritesNothingButStillReadsWhatOtherMachinesShared(t *test
 		t.Fatalf("the output does not say what was read and left out:\n%s", out)
 	}
 	prompt, _ := os.ReadFile(filepath.Join(projDir, filepath.FromSlash(dreamPromptRel)))
-	if !strings.Contains(string(prompt), "=== Session sess-far (machine m-0ther000) ===") {
+	if !strings.Contains(string(prompt), "=== Session sess-far (machine m-0a0b0c00) ===") {
 		t.Fatalf("the prompt lacks the other machine's session:\n%s", prompt)
 	}
 	for _, d := range dreamShareDigests(t, repoDir) {
@@ -110,7 +110,7 @@ func TestDreamShareOff_WritesNothingButStillReadsWhatOtherMachinesShared(t *test
 // F-0633 crit. 5
 func TestDreamForget_RemovesOneOrAllOfThisMachinesDigestsAndSaysHistoryKeepsThem(t *testing.T) {
 	projDir, repoDir := dreamPassProject(t, "delegation")
-	plantOtherMachine(t, projDir, repoDir, "m-0ther000", "sess-far", "The person said:\n- hi\n")
+	plantOtherMachine(t, projDir, repoDir, "m-0a0b0c00", "sess-far", "The person said:\n- hi\n")
 	if err := project.SetSetting(projDir, "dream.share_digests", project.ScopeProject, "true"); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestDreamForget_RemovesOneOrAllOfThisMachinesDigestsAndSaysHistoryKeepsThem
 	if err != nil || mine() != 0 || !strings.Contains(out, "Removed 2 digest(s)") || !strings.Contains(out, "git history") {
 		t.Fatalf("forget all: %v, %d left\n%s", err, mine(), out)
 	}
-	if !store.HasDreamDigest(repoDir, "m-0ther000", "sess-far") {
+	if !store.HasDreamDigest(repoDir, "m-0a0b0c00", "sess-far") {
 		t.Fatal("forget removed another machine's digest")
 	}
 	if log := gitOutCLI(t, repoDir, "log", "-p", "--all", "--", "dream/digests/"+app.MachineActor()); !strings.Contains(log, "sess-a") {
@@ -152,12 +152,12 @@ func TestDreamForget_RemovesOneOrAllOfThisMachinesDigestsAndSaysHistoryKeepsThem
 func TestDreamPending_NamesTheMachineOfARemoteExcerpt(t *testing.T) {
 	projDir, repoDir, _ := dreamCLIProject(t)
 	list, _ := store.LoadDreamProposals(repoDir)
-	list[0].Excerpts = append(list[0].Excerpts, store.DreamExcerpt{Session: "sess-far", Text: "always go test", Machine: "m-0ther000"})
+	list[0].Excerpts = append(list[0].Excerpts, store.DreamExcerpt{Session: "sess-far", Text: "always go test", Machine: "m-0a0b0c00"})
 	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) { return "q", store.SaveDreamProposals(repoDir, list) }); err != nil {
 		t.Fatal(err)
 	}
 	out, err := execCerne(t, "dream", "pending", "--dir", projDir)
-	if err != nil || !strings.Contains(out, "sess-far") || !strings.Contains(out, "machine m-0ther000") {
+	if err != nil || !strings.Contains(out, "sess-far") || !strings.Contains(out, "machine m-0a0b0c00") {
 		t.Fatalf("pending: %v\n%s", err, out)
 	}
 }

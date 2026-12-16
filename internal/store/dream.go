@@ -154,8 +154,9 @@ func SaveDreamDigest(repoDir string, d DreamDigest) error {
 
 // LoadDreamDigests reads the shared digests of every machine but skip, dated
 // from since to until by the date in the record, never by file time. A file
-// that cannot be read (over the size cap, not JSON, a date out of line with
-// its path) is left out and named in bad.
+// that cannot be read (a link, over the size cap, not JSON, a date out of line
+// with its path, a folder that is not a machine id) is left out and named in
+// bad, with its reason.
 func LoadDreamDigests(repoDir, skip string, since, until time.Time) (out []DreamDigest, bad []string, err error) {
 	root := filepath.Join(repoDir, "dream", "digests")
 	machines, err := os.ReadDir(root)
@@ -166,20 +167,29 @@ func LoadDreamDigests(repoDir, skip string, since, until time.Time) (out []Dream
 		return nil, nil, err
 	}
 	for _, m := range machines {
-		if !m.IsDir() || m.Name() == skip {
+		switch {
+		case m.Name() == skip:
+			continue
+		case !dreamMachineShape.MatchString(m.Name()):
+			bad = append(bad, m.Name()+" (not a machine id)")
+			continue
+		case !m.IsDir():
+			bad = append(bad, m.Name()+" (not a regular folder)")
 			continue
 		}
 		files, err := os.ReadDir(filepath.Join(root, m.Name()))
 		if err != nil {
-			bad = append(bad, m.Name())
+			bad = append(bad, m.Name()+" (unreadable)")
 			continue
 		}
 		for _, f := range files {
 			name := m.Name() + "/" + f.Name()
 			d, err := readDreamDigest(filepath.Join(root, m.Name(), f.Name()))
 			switch {
-			case err != nil || d.Machine != m.Name() || d.Session+".json" != f.Name():
-				bad = append(bad, name)
+			case err != nil:
+				bad = append(bad, name+" ("+dreamDigestWhy(err)+")")
+			case d.Machine != m.Name() || d.Session+".json" != f.Name():
+				bad = append(bad, name+" (does not match its path)")
 			case !d.Date.Before(since) && !d.Date.After(until):
 				out = append(out, d)
 			}
@@ -191,10 +201,29 @@ func LoadDreamDigests(repoDir, skip string, since, until time.Time) (out []Dream
 	return out, bad, nil
 }
 
+// ErrDreamDigestNotRegular: a digest that is a link or anything but a file.
+var ErrDreamDigestNotRegular = errors.New("not a regular file")
+
+// dreamMachineShape is exactly what domain.MachinePseudonym produces.
+var dreamMachineShape = regexp.MustCompile(`^m-[0-9a-f]{8}$`)
+
+func dreamDigestWhy(err error) string {
+	switch {
+	case errors.Is(err, ErrDreamDigestTooBig):
+		return "over the size cap"
+	case errors.Is(err, ErrDreamDigestNotRegular):
+		return "not a regular file"
+	}
+	return "unreadable"
+}
+
 func readDreamDigest(path string) (d DreamDigest, err error) {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err != nil {
 		return d, err
+	}
+	if !info.Mode().IsRegular() {
+		return d, ErrDreamDigestNotRegular
 	}
 	if info.Size() > DreamDigestMaxBytes {
 		return d, ErrDreamDigestTooBig
