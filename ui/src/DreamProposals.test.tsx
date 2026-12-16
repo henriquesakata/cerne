@@ -10,8 +10,8 @@ const base: DreamProposal = {
   count: 3, sessions: ['sess-a', 'sess-b', 'sess-c'], current: 'Run make test.',
   excerpts: [{ session: 'sess-a', text: 'always run go test' }, { session: 'sess-b', text: 'never make test' }],
 }
-const personal: DreamProposal = { ...base, n: 2, kind: 'new', scope: 'personal', target: undefined, text: 'Answer in Portuguese.', current: '', excerpts: [{ session: 'sess-c', text: 'em português' }] }
-const instruction: DreamProposal = { ...base, n: 3, kind: 'instruction', target: 'AGENTS.md', line: 'Run `make test`.', text: 'Run `go test ./...`.', current: 'Run `make test`.' }
+const personal: DreamProposal = { ...base, n: 1, kind: 'new', scope: 'personal', target: undefined, text: 'Answer in Portuguese.', current: '', excerpts: [{ session: 'sess-c', text: 'em português' }] }
+const instruction: DreamProposal = { ...base, n: 2, kind: 'instruction', target: 'AGENTS.md', line: 'Run `make test`.', text: 'Run `go test ./...`.', current: 'Run `make test`.' }
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -58,34 +58,34 @@ describe('DreamProposals', () => {
     expect(within(first).getByText('Run make test.')).toBeInTheDocument() // current
     expect(within(first).getByRole('button', { name: 'Aceitar' })).toBeInTheDocument()
     expect(within(first).getByRole('button', { name: 'Rejeitar' })).toBeInTheDocument()
-    expect(within(screen.getByTestId('dream-2')).getByText(/só desta máquina/i)).toBeInTheDocument()
-    expect(within(screen.getByTestId('dream-3')).getByText('Linha atual do arquivo')).toBeInTheDocument()
-    expect(within(screen.getByTestId('dream-3')).getByText('AGENTS.md')).toBeInTheDocument()
+    expect(within(screen.getByTestId('dream-p1')).getByText(/só desta máquina/i)).toBeInTheDocument()
+    expect(within(screen.getByTestId('dream-2')).getByText('Linha atual do arquivo')).toBeInTheDocument()
+    expect(within(screen.getByTestId('dream-2')).getByText('AGENTS.md')).toBeInTheDocument()
   })
 
   it('in English', async () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue([personal])
     renderIn('en')
     expect(await screen.findByRole('heading', { name: /Proposals from the session pass \(1\)/ })).toBeInTheDocument()
-    const card = screen.getByTestId('dream-2')
+    const card = screen.getByTestId('dream-p1')
     expect(within(card).getByText('in 3 sessions')).toBeInTheDocument()
     expect(within(card).getByText(/this machine only/i)).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Accept' })).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Reject' })).toBeInTheDocument()
   })
 
-  it('accept sends the number, shows what it did and reloads; reject too', async () => {
+  it('accept sends the reference (p1 for the personal queue), shows what it did and reloads; reject too', async () => {
     vi.mocked(fetchDreamProposals).mockResolvedValueOnce([instruction, personal]).mockResolvedValueOnce([personal]).mockResolvedValue([])
     vi.mocked(decideDream)
       .mockResolvedValueOnce({ ok: true, id: '', diff: '-Run `make test`.\n+Run `go test ./...`.', memory_dir: '' })
       .mockResolvedValueOnce({ ok: true, id: '', diff: '', memory_dir: '' })
     renderIn('pt-BR')
-    fireEvent.click(await within(await screen.findByTestId('dream-3')).findByRole('button', { name: 'Aceitar' }))
-    await waitFor(() => expect(decideDream).toHaveBeenCalledWith(3, 'accept'))
+    fireEvent.click(await within(await screen.findByTestId('dream-2')).findByRole('button', { name: 'Aceitar' }))
+    await waitFor(() => expect(decideDream).toHaveBeenCalledWith('2', 'accept'))
     expect(await screen.findByText(/nada foi commitado/i)).toBeInTheDocument()
     expect(screen.getByText(/\+Run `go test \.\/\.\.\.`\./)).toBeInTheDocument()
-    fireEvent.click(within(screen.getByTestId('dream-2')).getByRole('button', { name: 'Rejeitar' }))
-    await waitFor(() => expect(decideDream).toHaveBeenCalledWith(2, 'reject'))
+    fireEvent.click(within(screen.getByTestId('dream-p1')).getByRole('button', { name: 'Rejeitar' }))
+    await waitFor(() => expect(decideDream).toHaveBeenCalledWith('p1', 'reject'))
   })
 
   it('a refusal shows as an alert and keeps the proposal', async () => {
@@ -94,6 +94,6 @@ describe('DreamProposals', () => {
     renderIn('en')
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('the quoted line is no longer')
-    expect(screen.getByTestId('dream-3')).toBeInTheDocument()
+    expect(screen.getByTestId('dream-2')).toBeInTheDocument()
   })
 })

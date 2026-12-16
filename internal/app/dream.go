@@ -338,7 +338,7 @@ func DreamDroppedText(dropped map[string]int) string {
 // backend commit and a dream.ingested event carrying the window, the sessions
 // read and the accepted and dropped proposals. The project ones go to the
 // backend's queue; the personal ones go to the project's local cache and never
-// to the backend. Numbers run through both queues, never reused. No note, no
+// to the backend. Each queue numbers apart, never reusing a number. No note, no
 // instruction file changes (F-0618).
 func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint.InstructionFile, raw []RawDreamProposal, now time.Time) (DreamIngest, error) {
 	var res DreamIngest
@@ -356,19 +356,26 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 		if err != nil {
 			return "", err
 		}
-		n := 0
-		for _, p := range append(slices.Clone(queue), mine...) {
-			n = max(n, p.N)
+		// The two queues number apart: the backend does not know the personal ones.
+		nProj, nPers := 0, 0
+		for _, p := range queue {
+			nProj = max(nProj, p.N)
+		}
+		for _, p := range mine {
+			nPers = max(nPers, p.N)
 		}
 		res = DreamIngest{Received: len(raw), Dropped: dropped}
 		personal = slices.Clone(mine)
 		for _, p := range kept {
-			n++
-			p.N, p.CreatedAt = n, now.UTC()
+			p.CreatedAt = now.UTC()
 			if p.Scope == "personal" {
+				nPers++
+				p.N = nPers
 				res.Personal = append(res.Personal, p)
 				personal = append(personal, p)
 			} else {
+				nProj++
+				p.N = nProj
 				res.Project = append(res.Project, p)
 				queue = append(queue, p)
 			}

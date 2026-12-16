@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -229,7 +228,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				if p.Target != "" {
 					target = "  " + p.Target
 				}
-				fmt.Fprintf(out, "#%d  %s%s%s  %d sessions  %s\n", p.N, p.Kind, target, scope, p.Count, dreamStart(p.Text))
+				fmt.Fprintf(out, "#%s  %s%s%s  %d sessions  %s\n", app.DreamLabel(p), p.Kind, target, scope, p.Count, dreamStart(p.Text))
 			}
 			return nil
 		},
@@ -247,28 +246,18 @@ func dreamStart(text string) string {
 	return string(r)
 }
 
-// dreamNumber reads a proposal number, with or without the leading #.
-func dreamNumber(arg string) (int, error) {
-	n, err := strconv.Atoi(strings.TrimPrefix(arg, "#"))
-	if err != nil {
-		return 0, fmt.Errorf("%q is not a proposal number (see 'cerne dream pending')", arg)
-	}
-	return n, nil
-}
-
 func newDreamAcceptCmd(dir *string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "accept <n>",
+		Use:   "accept <n|pN>",
 		Short: "Accept a dream proposal: apply it by the operation of its kind (a person decides)",
-		Long: "Applies proposal <n> by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge or a retirement. " +
+		Long: "Applies proposal <n> (p<N> for a personal one: the two queues number apart) by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge or a retirement. " +
 			"The note it makes or changes records the proposal and the sessions it came from. A personal proposal creates nothing: " +
 			"it prints the text to keep in your agent's memory and the folder of that memory. An out-of-date instruction proposal replaces " +
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
 			"Only a person runs it.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			n, err := dreamNumber(args[0])
-			if err != nil {
+			if _, _, err := app.ParseDreamRef(args[0]); err != nil {
 				return err
 			}
 			if err := app.CheckHumanDreamDecision(); err != nil {
@@ -282,7 +271,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			got, err := app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, n)
+			got, err := app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, args[0])
 			if err != nil {
 				return err
 			}
@@ -290,7 +279,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			p := got.Proposal
 			switch {
 			case p.Scope == "personal":
-				fmt.Fprintf(out, "#%d accepted (personal): no note was created and nothing was written to the backend.\n", p.N)
+				fmt.Fprintf(out, "#%s accepted (personal): no note was created and nothing was written to the backend.\n", app.DreamLabel(p))
 				fmt.Fprintf(out, "Text for your agent's memory:\n\n%s\n\n", p.Text)
 				if got.MemoryDir != "" {
 					fmt.Fprintf(out, "Memory folder: %s\n", got.MemoryDir)
@@ -298,9 +287,9 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 					fmt.Fprintln(out, "No Claude Code memory folder was found for this project; keep the text in your agent's own memory.")
 				}
 			case p.Kind == "instruction":
-				fmt.Fprintf(out, "#%d accepted: the line was replaced in %s; nothing was committed. Review the change and commit it yourself.\n\n%s", p.N, p.Target, got.Diff)
+				fmt.Fprintf(out, "#%s accepted: the line was replaced in %s; nothing was committed. Review the change and commit it yourself.\n\n%s", app.DreamLabel(p), p.Target, got.Diff)
 			default:
-				fmt.Fprintf(out, "#%d accepted: %s %s\n", p.N, dreamVerb(p.Kind), got.ID)
+				fmt.Fprintf(out, "#%s accepted: %s %s\n", app.DreamLabel(p), dreamVerb(p.Kind), got.ID)
 			}
 			return nil
 		},
@@ -325,12 +314,11 @@ func dreamVerb(kind string) string {
 func newDreamRejectCmd(dir *string) *cobra.Command {
 	var reason string
 	cmd := &cobra.Command{
-		Use:   "reject <n>",
+		Use:   "reject <n|pN>",
 		Short: "Reject a dream proposal: it closes and nothing changes (a person decides)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			n, err := dreamNumber(args[0])
-			if err != nil {
+			if _, _, err := app.ParseDreamRef(args[0]); err != nil {
 				return err
 			}
 			if err := app.CheckHumanDreamDecision(); err != nil {
@@ -340,11 +328,11 @@ func newDreamRejectCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := app.RejectDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), n, reason)
+			p, err := app.RejectDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), args[0], reason)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "#%d rejected: nothing was changed.\n", p.N)
+			fmt.Fprintf(cmd.OutOrStdout(), "#%s rejected: nothing was changed.\n", app.DreamLabel(p))
 			return nil
 		},
 	}

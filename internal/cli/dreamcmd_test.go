@@ -19,7 +19,7 @@ import (
 )
 
 // dreamCLIProject is a project whose backend queue holds a project proposal
-// (#1), a personal one sits in its cache (#2) and an instruction one (#3).
+// (#1) and an instruction one (#2); a personal one sits in its cache (p1).
 func dreamCLIProject(t *testing.T) (projDir, repoDir, cacheDir string) {
 	t.Helper()
 	projDir, _, repoDir = setupProject(t)
@@ -32,8 +32,8 @@ func dreamCLIProject(t *testing.T) (projDir, repoDir, cacheDir string) {
 		Excerpts: []store.DreamExcerpt{{Session: "s1", Text: "always go test"}}}
 	one, two, three := base, base, base
 	one.N, one.Kind, one.Scope, one.Title, one.Text = 1, "new", "project", "Use go test", "Run go test, never make test."
-	two.N, two.Kind, two.Scope, two.Text = 2, "new", "personal", "Answer in Portuguese."
-	three.N, three.Kind, three.Scope, three.Target, three.Line, three.Text = 3, "instruction", "project", "AGENTS.md", "Run `make test` before you push.", "Run `go test ./...` before you push."
+	two.N, two.Kind, two.Scope, two.Text = 1, "new", "personal", "Answer in Portuguese."
+	three.N, three.Kind, three.Scope, three.Target, three.Line, three.Text = 2, "instruction", "project", "AGENTS.md", "Run `make test` before you push.", "Run `go test ./...` before you push."
 	err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{one, three})
 	})
@@ -53,14 +53,14 @@ func TestDreamPending_ListsBothQueuesAndMarksThePersonalOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pending: %v\n%s", err, out)
 	}
-	for _, want := range []string{"#1", "new", "3 sessions", "Run go test, never make test.", "#2", "personal", "this machine only", "#3", "instruction", "AGENTS.md"} {
+	for _, want := range []string{"#1", "new", "3 sessions", "Run go test, never make test.", "#p1", "personal", "this machine only", "#2", "instruction", "AGENTS.md"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("pending lacks %q:\n%s", want, out)
 		}
 	}
 	var list []store.DreamProposal
 	js, err := execCerne(t, "dream", "pending", "--json", "--dir", projDir)
-	if err != nil || json.Unmarshal([]byte(js), &list) != nil || len(list) != 3 || list[1].Scope != "personal" {
+	if err != nil || json.Unmarshal([]byte(js), &list) != nil || len(list) != 3 || list[2].Scope != "personal" {
 		t.Fatalf("pending --json = %v\n%s", err, js)
 	}
 }
@@ -75,7 +75,7 @@ func TestDreamAcceptAndReject_ThroughTheCommand(t *testing.T) {
 	if notes, _ := store.LoadAllNotes(repoDir); len(notes) != 1 || notes[0].Title != "Use go test" {
 		t.Fatalf("notes = %+v; want the one the proposal made", notes)
 	}
-	out, err = execCerne(t, "dream", "accept", "3", "--dir", projDir)
+	out, err = execCerne(t, "dream", "accept", "2", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "-Run `make test` before you push.") || !strings.Contains(out, "+Run `go test ./...` before you push.") || !strings.Contains(out, "nothing was committed") {
 		t.Fatalf("accept instruction: %v\n%s", err, out)
 	}
@@ -88,8 +88,8 @@ func TestDreamAcceptAndReject_ThroughTheCommand(t *testing.T) {
 	if _, err := execCerne(t, "dream", "accept", "x", "--dir", projDir); err == nil {
 		t.Error("accept x: no error")
 	}
-	out, err = execCerne(t, "dream", "reject", "2", "--reason", "too personal to share", "--dir", projDir)
-	if err != nil || !strings.Contains(out, "#2 rejected") {
+	out, err = execCerne(t, "dream", "reject", "p1", "--reason", "too personal to share", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "#p1 rejected") {
 		t.Fatalf("reject: %v\n%s", err, out)
 	}
 	if out, _ := execCerne(t, "dream", "pending", "--dir", projDir); !strings.Contains(out, "No open dream proposals") {
@@ -106,7 +106,7 @@ func TestDreamAccept_PersonalPrintsTheTextAndTheMemoryFolder(t *testing.T) {
 	if err := os.MkdirAll(mem, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, err := execCerne(t, "dream", "accept", "2", "--dir", projDir)
+	out, err := execCerne(t, "dream", "accept", "p1", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "Answer in Portuguese.") || !strings.Contains(out, mem) || !strings.Contains(out, "no note was created") {
 		t.Fatalf("accept personal: %v\n%s", err, out)
 	}

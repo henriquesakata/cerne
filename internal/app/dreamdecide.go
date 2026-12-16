@@ -34,6 +34,29 @@ func CheckHumanDreamDecision() error {
 	return nil
 }
 
+// ParseDreamRef reads a proposal reference: "4" (or "#4") is number 4 of the
+// project's queue, "p4" number 4 of this machine's personal one. The two queues
+// number apart: the backend does not know the personal ones.
+func ParseDreamRef(ref string) (n int, personal bool, err error) {
+	s := strings.TrimPrefix(strings.TrimSpace(ref), "#")
+	if rest, ok := strings.CutPrefix(s, "p"); ok {
+		s, personal = rest, true
+	}
+	if n, err = strconv.Atoi(s); err != nil || n < 1 {
+		return 0, false, fmt.Errorf("%q is not a proposal number: use 4 for the project's queue or p4 for the personal one (see 'cerne dream pending')", ref)
+	}
+	return n, personal, nil
+}
+
+// DreamLabel is the reference of a proposal as `cerne dream pending` prints it:
+// 4 for the project's queue, p4 for the personal one.
+func DreamLabel(p store.DreamProposal) string {
+	if p.Scope == "personal" {
+		return "p" + strconv.Itoa(p.N)
+	}
+	return strconv.Itoa(p.N)
+}
+
 // DreamPending is the open proposals of both queues, by number.
 func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
 	proj, err := store.LoadDreamProposals(repoDir)
@@ -50,7 +73,16 @@ func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
 			open = append(open, p)
 		}
 	}
-	slices.SortFunc(open, func(a, b store.DreamProposal) int { return a.N - b.N })
+	// the project's queue first, then this machine's; each by its own number
+	slices.SortStableFunc(open, func(a, b store.DreamProposal) int {
+		if pa, pb := a.Scope == "personal", b.Scope == "personal"; pa != pb {
+			if pa {
+				return 1
+			}
+			return -1
+		}
+		return a.N - b.N
+	})
 	return open, nil
 }
 
@@ -64,27 +96,30 @@ type DreamAccepted struct {
 
 // findOpenDream is proposal n of either queue; personal says which. A
 // proposal already decided is ErrDreamDecided.
-func findOpenDream(repoDir, cacheDir string, n int) (p store.DreamProposal, personal bool, err error) {
-	proj, err := store.LoadDreamProposals(repoDir)
+func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, personal bool, err error) {
+	n, personal, err := ParseDreamRef(ref)
 	if err != nil {
 		return p, false, err
 	}
-	pers, err := store.LoadPersonalDream(cacheDir)
-	if err != nil {
-		return p, false, err
+	var list []store.DreamProposal
+	if personal {
+		list, err = store.LoadPersonalDream(cacheDir)
+	} else {
+		list, err = store.LoadDreamProposals(repoDir)
 	}
-	for i, list := range [][]store.DreamProposal{proj, pers} {
-		for _, q := range list {
-			if q.N != n {
-				continue
-			}
-			if q.Status != store.DreamOpen {
-				return q, i == 1, fmt.Errorf("%w: #%d is %s", ErrDreamDecided, n, q.Status)
-			}
-			return q, i == 1, nil
+	if err != nil {
+		return p, personal, err
+	}
+	for _, q := range list {
+		if q.N != n {
+			continue
 		}
+		if q.Status != store.DreamOpen {
+			return q, personal, fmt.Errorf("%w: %s is %s", ErrDreamDecided, ref, q.Status)
+		}
+		return q, personal, nil
 	}
-	return p, false, fmt.Errorf("%w: #%d", ErrDreamUnknown, n)
+	return p, personal, fmt.Errorf("%w: %s", ErrDreamUnknown, ref)
 }
 
 // AcceptDream applies proposal n by the operation of its kind and closes it:
@@ -94,13 +129,13 @@ func findOpenDream(repoDir, cacheDir string, n int) (p store.DreamProposal, pers
 // the caller prints with the agent's memory folder (F-0618). The decision is a
 // dream.accepted event on the note it made or changed, carrying the proposal
 // number and the sessions it came from.
-func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, n int) (DreamAccepted, error) {
-	p, personal, err := findOpenDream(repoDir, cacheDir, n)
+func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
+	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
 	if err != nil {
 		return DreamAccepted{}, err
 	}
 	got := DreamAccepted{Proposal: p}
-	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal #%d", p.N))
+	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
 	switch {
 	case personal:
 		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
@@ -138,18 +173,18 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 	default:
-		return got, fmt.Errorf("proposal #%d has the kind %q, which this cerne does not apply", n, p.Kind)
+		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
 	}
 	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID); err != nil {
-		return got, fmt.Errorf("proposal #%d was applied, but closing it failed: %w", n, err)
+		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
 	}
 	got.Proposal.Status = store.DreamAccepted
 	return got, nil
 }
 
 // RejectDream closes proposal n without changing anything.
-func RejectDream(repoDir, projDir, cacheDir string, n int, reason string) (store.DreamProposal, error) {
-	p, personal, err := findOpenDream(repoDir, cacheDir, n)
+func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.DreamProposal, error) {
+	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
 	if err != nil {
 		return p, err
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
-	"strconv"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/harness"
@@ -51,9 +50,8 @@ func dreamDecisionStatus(err error) int {
 // handleDreamAccept is POST /api/dream/proposals/{n}/accept: 200
 // {"proposal","id","diff","memory_dir"}.
 func handleDreamAccept(w http.ResponseWriter, repoDir, projDir, num string) {
-	n, err := strconv.Atoi(num)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody("not a proposal number"))
+	if _, _, err := app.ParseDreamRef(num); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 		return
 	}
 	instr, err := harness.ProjectInstructionFiles(projDir)
@@ -61,7 +59,7 @@ func handleDreamAccept(w http.ResponseWriter, repoDir, projDir, num string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, n)
+	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, num)
 	if err != nil {
 		writeJSON(w, dreamDecisionStatus(err), errorBody(err.Error()))
 		return
@@ -71,16 +69,15 @@ func handleDreamAccept(w http.ResponseWriter, repoDir, projDir, num string) {
 
 // handleDreamReject is POST /api/dream/proposals/{n}/reject, body {"reason"}.
 func handleDreamReject(w http.ResponseWriter, r *http.Request, repoDir, projDir, num string) {
-	n, err := strconv.Atoi(num)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody("not a proposal number"))
+	if _, _, err := app.ParseDreamRef(num); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 		return
 	}
 	var req struct {
 		Reason string `json:"reason"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req) // the reason is optional
-	p, err := app.RejectDream(repoDir, projDir, filepath.Dir(repoDir), n, req.Reason)
+	p, err := app.RejectDream(repoDir, projDir, filepath.Dir(repoDir), num, req.Reason)
 	if err != nil {
 		writeJSON(w, dreamDecisionStatus(err), errorBody(err.Error()))
 		return

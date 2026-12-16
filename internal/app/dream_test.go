@@ -258,16 +258,16 @@ func TestIngestDream_QueuesProjectInTheBackendPersonalInTheCacheAndChangesNoNote
 	}
 
 	queue, _ := store.LoadDreamProposals(repo)
-	if len(queue) != 2 || queue[0].N != 1 || queue[1].N != 3 || queue[0].Status != store.DreamOpen {
-		t.Fatalf("backend queue = %+v; want the two project proposals, numbered 1 and 3", queue)
+	if len(queue) != 2 || queue[0].N != 1 || queue[1].N != 2 || queue[0].Status != store.DreamOpen {
+		t.Fatalf("backend queue = %+v; want the two project proposals, numbered 1 and 2", queue)
 	}
 	for _, p := range queue {
 		if p.Scope != "project" || strings.Contains(p.Text, "Portuguese") {
 			t.Fatalf("a personal proposal reached the backend: %+v", p)
 		}
 	}
-	if pers, _ := store.LoadPersonalDream(cache); len(pers) != 1 || pers[0].N != 2 || pers[0].Scope != "personal" {
-		t.Fatalf("personal queue = %+v; want the one personal proposal, number 2", pers)
+	if pers, _ := store.LoadPersonalDream(cache); len(pers) != 1 || pers[0].N != 1 || pers[0].Scope != "personal" {
+		t.Fatalf("personal queue = %+v; want the one personal proposal, numbered apart as 1", pers)
 	}
 	raws, _ := os.ReadFile(filepath.Join(repo, "dream", "proposals.json"))
 	if strings.Contains(string(raws), "Portuguese") {

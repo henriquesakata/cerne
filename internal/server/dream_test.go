@@ -12,8 +12,7 @@ import (
 )
 
 // dreamServer is a project with one note, an instruction file, a project
-// proposal that supersedes the note (#1), a personal one in the cache (#2) and
-// an instruction one (#3).
+// proposal that supersedes the note (#1), an instruction one (#2) and a personal one in the cache (p1).
 func dreamServer(t *testing.T) (h http.Handler, repoDir, projDir string, note store.Note) {
 	t.Helper()
 	repoDir, projDir, _ = newGitBackend(t)
@@ -31,8 +30,8 @@ func dreamServer(t *testing.T) (h http.Handler, repoDir, projDir string, note st
 		Excerpts: []store.DreamExcerpt{{Session: "s1", Text: "always go test"}}}
 	one, two, three := base, base, base
 	one.N, one.Kind, one.Scope, one.Target, one.Text = 1, "supersede", "project", note.ID, "Run go test."
-	two.N, two.Kind, two.Scope, two.Text = 2, "new", "personal", "Answer in Portuguese."
-	three.N, three.Kind, three.Scope, three.Target, three.Line, three.Text = 3, "instruction", "project", "AGENTS.md", "Run `make test` before you push.", "Run `go test ./...` before you push."
+	two.N, two.Kind, two.Scope, two.Text = 1, "new", "personal", "Answer in Portuguese."
+	three.N, three.Kind, three.Scope, three.Target, three.Line, three.Text = 2, "instruction", "project", "AGENTS.md", "Run `make test` before you push.", "Run `go test ./...` before you push."
 	err = app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{one, three})
 	})
@@ -61,11 +60,11 @@ func TestDreamRoutes_ListShowsWhatEachProposalWouldChange(t *testing.T) {
 	if p[0].Target != note.ID || !strings.Contains(p[0].Current, "Run make test.") || p[0].Count != 3 || len(p[0].Excerpts) != 1 || p[0].Excerpts[0].Session != "s1" {
 		t.Errorf("note proposal = %+v; want the current note body, the count and the excerpt with its session", p[0])
 	}
-	if p[1].Scope != "personal" || p[1].Current != "" {
-		t.Errorf("personal proposal = %+v", p[1])
+	if p[2].Scope != "personal" || p[2].Current != "" {
+		t.Errorf("personal proposal = %+v", p[2])
 	}
-	if p[2].Current != "Run `make test` before you push." {
-		t.Errorf("instruction proposal current = %q; want the line as the file has it", p[2].Current)
+	if p[1].Current != "Run `make test` before you push." {
+		t.Errorf("instruction proposal current = %q; want the line as the file has it", p[1].Current)
 	}
 }
 
@@ -89,13 +88,13 @@ func TestDreamRoutes_AcceptAndReject(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/9/accept", "", &e); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown = %d %s", rec.Code, rec.Body)
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", "", &out); rec.Code != http.StatusOK || !strings.Contains(out.Diff, "+Run `go test ./...` before you push.") {
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/2/accept", "", &out); rec.Code != http.StatusOK || !strings.Contains(out.Diff, "+Run `go test ./...` before you push.") {
 		t.Fatalf("accept instruction = %d %s", rec.Code, rec.Body)
 	}
 	if b, _ := os.ReadFile(filepath.Join(projDir, "AGENTS.md")); !strings.Contains(string(b), "go test ./...") {
 		t.Fatalf("AGENTS.md = %q", b)
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/2/reject", `{"reason":"mine only"}`, &e); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/p1/reject", `{"reason":"mine only"}`, &e); rec.Code != http.StatusOK {
 		t.Fatalf("reject = %d %s", rec.Code, rec.Body)
 	}
 	var left struct {

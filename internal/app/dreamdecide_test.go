@@ -19,15 +19,16 @@ import (
 func dreamQueued(t *testing.T, repo, projDir, cache string, ps ...store.DreamProposal) {
 	t.Helper()
 	var proj, pers []store.DreamProposal
-	for i, p := range ps {
-		p.N, p.Status = i+1, store.DreamOpen
+	for _, p := range ps {
+		p.Status = store.DreamOpen
 		if p.Sessions == nil {
 			p.Sessions, p.Count = []string{"s1", "s2", "s3"}, 3
 		}
 		if p.Scope == "personal" {
+			p.N = len(pers) + 1 // the personal queue numbers apart: accepted as p1, p2…
 			pers = append(pers, p)
 		} else {
-			p.Scope = "project"
+			p.Scope, p.N = "project", len(proj)+1
 			proj = append(proj, p)
 		}
 	}
@@ -74,7 +75,7 @@ func TestAcceptDream_EachKindUsesTheOperationThatExistsAndLeavesItsProvenance(t 
 		store.DreamProposal{Kind: "retire", Target: a.ID, Text: "Not true any more.", Reason: "sessions contradict it"},
 	)
 
-	got, err := AcceptDream(repo, proj, cache, nil, 1)
+	got, err := AcceptDream(repo, proj, cache, nil, "1")
 	if err != nil || got.ID == "" {
 		t.Fatalf("accept new = %+v, %v", got, err)
 	}
@@ -85,14 +86,14 @@ func TestAcceptDream_EachKindUsesTheOperationThatExistsAndLeavesItsProvenance(t 
 		t.Fatalf("provenance event = %+v; want dream_proposal=1 and the sessions on the new note", ev)
 	}
 
-	if _, err := AcceptDream(repo, proj, cache, nil, 2); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "2"); err != nil {
 		t.Fatal(err)
 	}
 	if doc, _ := store.LoadErrata(repo, a.ID); !strings.Contains(doc, "The command changed to go test.") {
 		t.Fatalf("errata of %s = %q", a.ID, doc)
 	}
 
-	got, err = AcceptDream(repo, proj, cache, nil, 3)
+	got, err = AcceptDream(repo, proj, cache, nil, "3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestAcceptDream_EachKindUsesTheOperationThatExistsAndLeavesItsProvenance(t 
 		t.Fatalf("old note = %+v; want it superseded by %s", old, got.ID)
 	}
 
-	got, err = AcceptDream(repo, proj, cache, nil, 4)
+	got, err = AcceptDream(repo, proj, cache, nil, "4")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestAcceptDream_EachKindUsesTheOperationThatExistsAndLeavesItsProvenance(t 
 		}
 	}
 
-	if _, err := AcceptDream(repo, proj, cache, nil, 5); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "5"); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := store.LoadNote(repo, a.ID); n.State != domain.NoteSuperseded || n.SupersededBy != "" {
@@ -123,10 +124,10 @@ func TestAcceptDream_EachKindUsesTheOperationThatExistsAndLeavesItsProvenance(t 
 			t.Fatalf("proposal %d = %+v; want accepted with who and when", p.N, p)
 		}
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, 1); !errors.Is(err, ErrDreamDecided) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, ErrDreamDecided) {
 		t.Fatalf("accept twice: %v, want ErrDreamDecided", err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, 99); !errors.Is(err, ErrDreamUnknown) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "99"); !errors.Is(err, ErrDreamUnknown) {
 		t.Fatalf("unknown number: %v, want ErrDreamUnknown", err)
 	}
 }
@@ -139,17 +140,17 @@ func TestRejectDream_ClosesTheProposalAndChangesNothing(t *testing.T) {
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "new", Text: "x", Reason: "r"})
 	before := dreamTree(t, repo)
 
-	p, err := RejectDream(repo, proj, cache, 1, "not worth a note")
+	p, err := RejectDream(repo, proj, cache, "1", "not worth a note")
 	if err != nil || p.Status != store.DreamRejected || p.RejectReason != "not worth a note" || p.DecidedBy == "" {
 		t.Fatalf("reject = %+v, %v", p, err)
 	}
 	if !reflect.DeepEqual(before, dreamTree(t, repo)) {
 		t.Fatal("rejecting changed something outside the queue and the event log")
 	}
-	if _, err := RejectDream(repo, proj, cache, 1, ""); !errors.Is(err, ErrDreamDecided) {
+	if _, err := RejectDream(repo, proj, cache, "1", ""); !errors.Is(err, ErrDreamDecided) {
 		t.Fatalf("reject twice: %v, want ErrDreamDecided", err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, 1); !errors.Is(err, ErrDreamDecided) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, ErrDreamDecided) {
 		t.Fatalf("accept a rejected one: %v, want ErrDreamDecided", err)
 	}
 	if open, _ := DreamPending(repo, cache); len(open) != 0 {
@@ -179,8 +180,8 @@ func TestDreamPending_JoinsBothQueuesAndMarksNothingElse(t *testing.T) {
 		store.DreamProposal{Kind: "new", Text: "project two"},
 	)
 	open, err := DreamPending(repo, cache)
-	if err != nil || len(open) != 3 || open[0].N != 1 || open[1].N != 2 || open[1].Scope != "personal" || open[2].N != 3 {
-		t.Fatalf("pending = %+v, %v; want 1, 2 (personal), 3", open, err)
+	if err != nil || len(open) != 3 || open[0].N != 1 || open[1].N != 2 || open[2].N != 1 || open[2].Scope != "personal" {
+		t.Fatalf("pending = %+v, %v; want project 1, 2 then personal 1", open, err)
 	}
 }
 
@@ -198,7 +199,7 @@ func TestAcceptDream_PersonalPrintsForTheMemoryAndWritesNothing(t *testing.T) {
 	head, _ := gitback.HeadSHA(repo)
 	before := dreamTree(t, repo)
 
-	got, err := AcceptDream(repo, proj, cache, nil, 1)
+	got, err := AcceptDream(repo, proj, cache, nil, "p1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +230,7 @@ func TestAcceptDream_InstructionReplacesOnlyTheQuotedLineAndPrintsTheDiff(t *tes
 	instr := []lint.InstructionFile{{Path: "AGENTS.md", Text: text}}
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "instruction", Target: "AGENTS.md", Line: "Run `make test` before you push.", Text: "Run `go test ./...` before you push.", Reason: "the sessions use go test"})
 
-	got, err := AcceptDream(repo, proj, cache, instr, 1)
+	got, err := AcceptDream(repo, proj, cache, instr, "1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +257,7 @@ func TestAcceptDream_InstructionRefusesWhenTheLineIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "instruction", Target: "AGENTS.md", Line: "Run `make test` before you push.", Text: "Run `go test ./...`.", Reason: "r"})
-	_, err := AcceptDream(repo, proj, cache, []lint.InstructionFile{{Path: "AGENTS.md", Text: text}}, 1)
+	_, err := AcceptDream(repo, proj, cache, []lint.InstructionFile{{Path: "AGENTS.md", Text: text}}, "1")
 	if !errors.Is(err, ErrDreamLineGone) {
 		t.Fatalf("accept = %v, want ErrDreamLineGone", err)
 	}
@@ -265,5 +266,41 @@ func TestAcceptDream_InstructionRefusesWhenTheLineIsGone(t *testing.T) {
 	}
 	if q, _ := store.LoadDreamProposals(repo); q[0].Status != store.DreamOpen {
 		t.Fatalf("proposal = %+v; want it still open", q[0])
+	}
+}
+
+// F-0618 crit. 14
+func TestAcceptDream_APersonalAndAProjectNumberNeverCollide(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	cache := t.TempDir()
+	// Machine A holds personal #4; machine B's push brought project #4.
+	dreamQueued(t, repo, proj, cache)
+	mk := func(n int, scope, text string) store.DreamProposal {
+		return store.DreamProposal{N: n, Kind: "new", Scope: scope, Text: text, Title: text, Status: store.DreamOpen, Count: 3, Sessions: []string{"s1", "s2", "s3"}}
+	}
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repo, []store.DreamProposal{mk(4, "project", "Shared fact")})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SavePersonalDream(cache, []store.DreamProposal{mk(4, "personal", "My preference")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := AcceptDream(repo, proj, cache, nil, "p4")
+	if err != nil || got.Proposal.Scope != "personal" || got.ID != "" {
+		t.Fatalf("accept p4 = %+v, %v; want the personal one, no note", got, err)
+	}
+	if notes, _ := store.LoadAllNotes(repo); len(notes) != 0 {
+		t.Fatalf("accept p4 made a note: %+v", notes)
+	}
+	got, err = AcceptDream(repo, proj, cache, nil, "4")
+	if err != nil || got.Proposal.Scope != "project" || got.ID == "" {
+		t.Fatalf("accept 4 = %+v, %v; want the project one", got, err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "p9"); !errors.Is(err, ErrDreamUnknown) {
+		t.Fatalf("accept p9: %v, want ErrDreamUnknown", err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "x"); err == nil {
+		t.Fatal("accept x: no error")
 	}
 }

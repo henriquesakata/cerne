@@ -2861,14 +2861,18 @@ export interface DreamDecision {
   memory_dir: string
 }
 
-// decideDream aceita ou rejeita a proposta n (POST /api/dream/proposals/{n}/…);
+// dreamRef é a referência de uma proposta: 4 na fila do projeto, p4 na pessoal
+// (as duas numeram à parte).
+export const dreamRef = (p: Pick<DreamProposal, 'n' | 'scope'>) => (p.scope === 'personal' ? `p${p.n}` : `${p.n}`)
+
+// decideDream aceita ou rejeita a proposta ref (POST /api/dream/proposals/{n}/…);
 // a recusa (linha sumida, já decidida) volta como erro, sem nada gravado.
 export async function decideDream(
-  n: number,
+  ref: string,
   action: 'accept' | 'reject',
   reason = '',
 ): Promise<({ ok: true } & DreamDecision) | { ok: false; error: string }> {
-  const r = await fetch(`${base()}/dream/proposals/${n}/${action}`, {
+  const r = await fetch(`${base()}/dream/proposals/${ref}/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason }),

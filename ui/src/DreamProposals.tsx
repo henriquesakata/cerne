@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { decideDream, fetchDreamProposals, type DreamDecision, type DreamProposal } from './api'
+import { decideDream, dreamRef, fetchDreamProposals, type DreamDecision, type DreamProposal } from './api'
 import { useT } from './i18n'
 
 // DreamProposals is the Notes tab's section of the proposals the pass over the
@@ -8,7 +8,7 @@ import { useT } from './i18n'
 export default function DreamProposals() {
   const { t } = useT()
   const [list, setList] = useState<DreamProposal[]>([])
-  const [done, setDone] = useState<{ n: number; kind: DreamProposal['kind']; personal: boolean; res?: DreamDecision }[]>([])
+  const [done, setDone] = useState<{ ref: string; kind: DreamProposal['kind']; personal: boolean; res?: DreamDecision }[]>([])
   const load = useCallback(
     () => fetchDreamProposals().then(setList, () => setList([])), // a server without the route shows nothing
     [],
@@ -22,8 +22,8 @@ export default function DreamProposals() {
       <h2>{t.dream.title(list.length)}</h2>
       <p className="muted">{t.dream.intro}</p>
       {done.map((d) => (
-        <div key={d.n} className="muted" role="status">
-          #{d.n}{' '}
+        <div key={d.ref} className="muted" role="status">
+          #{d.ref}{' '}
           {!d.res ? (
             t.dream.rejected
           ) : d.personal ? (
@@ -43,8 +43,8 @@ export default function DreamProposals() {
       ))}
       <ul className="entity-list">
         {list.map((p) => (
-          <DreamRow key={p.n} p={p} onDone={(res) => {
-            setDone((d) => [...d, { n: p.n, kind: p.kind, personal: p.scope === 'personal', res }])
+          <DreamRow key={dreamRef(p)} p={p} onDone={(res) => {
+            setDone((d) => [...d, { ref: dreamRef(p), kind: p.kind, personal: p.scope === 'personal', res }])
             void load()
           }} />
         ))}
@@ -59,7 +59,7 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
   const [busy, setBusy] = useState(false)
   const decide = async (action: 'accept' | 'reject') => {
     setBusy(true)
-    const r = await decideDream(p.n, action)
+    const r = await decideDream(dreamRef(p), action)
     setBusy(false)
     if (!r.ok) return setError(r.error)
     setError('')
@@ -68,7 +68,7 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
   const personal = p.scope === 'personal'
   const currentLabel = p.kind === 'instruction' ? t.dream.currentLine : t.dream.current
   return (
-    <li data-testid={`dream-${p.n}`}>
+    <li data-testid={`dream-${dreamRef(p)}`}>
       <p>
         <strong>{t.dream.kind[p.kind]}</strong>{' '}
         <span className="muted">{personal ? t.dream.scopePersonal : t.dream.scopeProject}</span>
