@@ -173,6 +173,49 @@ func copilotInstructionItems(base, label, origin string, outside bool) []Item {
 // has no trace of an enabled plugin. Disabled installs are not "used" and
 // stay out of the inventory.
 func pluginItems(opts Options, ls *layerSet) []Item {
+	return append(claudePluginItems(opts, ls), copilotPluginItems(opts.CopilotHome)...)
+}
+
+// copilotPluginItems lists <copilotHome>/installed-plugins/<marketplace>/<plugin>
+// as "<plugin>@<marketplace>" and installed-plugins/_direct/<id> as "<id>".
+// Only directory names are read (F-0624).
+func copilotPluginItems(copilotHome string) []Item {
+	if copilotHome == "" {
+		return nil
+	}
+	root := filepath.Join(copilotHome, "installed-plugins")
+	var items []Item
+	add := func(name, dir string) {
+		items = append(items, Item{
+			Class: "plugins", Name: name, Path: dir, Origin: OriginPlugin,
+			State: StateConfigured, OutsideRepo: true,
+		})
+	}
+	for _, market := range subdirs(root) {
+		for _, plugin := range subdirs(filepath.Join(root, market)) {
+			if market == "_direct" {
+				add(plugin, filepath.Join(root, market, plugin))
+			} else {
+				add(plugin+"@"+market, filepath.Join(root, market, plugin))
+			}
+		}
+	}
+	return items
+}
+
+// subdirs returns the sorted names of the directories in dir.
+func subdirs(dir string) []string {
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+func claudePluginItems(opts Options, ls *layerSet) []Item {
 	if opts.Home == "" {
 		return nil
 	}
