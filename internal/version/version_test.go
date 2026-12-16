@@ -66,3 +66,22 @@ func TestFromBuildInfo(t *testing.T) {
 		})
 	}
 }
+
+// F-0627 crit. 4
+func TestReleaseTag(t *testing.T) {
+	old := Version
+	t.Cleanup(func() { Version = old })
+	for in, want := range map[string]string{
+		"v0.9.0":                               "v0.9.0",
+		"v1.0.0-rc.1":                          "v1.0.0-rc.1",
+		"dev":                                  "",
+		"v0.19.0-3-gabc1234":                   "",
+		"v0.19.0-dirty":                        "",
+		"v0.9.1-0.20261113210843-d962cf8b5776": "",
+	} {
+		Version = in
+		if got := ReleaseTag(); got != want {
+			t.Errorf("ReleaseTag(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

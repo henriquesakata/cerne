@@ -1,5 +1,14 @@
 package hooks
 
+import (
+	"bytes"
+	"net"
+	"strings"
+	"text/template"
+
+	"github.com/henriquesakata/cerne/internal/gitback"
+)
+
 // Setup-step scripts of the Copilot cloud agent's copilot-setup-steps.yml
 // (F-0627). Each one is the exact text of a step's `run: |` block. Per-backend
 // values arrive through the step's env: (CERNE_VERSION, CERNE_BACKEND_AUTH,
@@ -66,3 +75,86 @@ echo "CERNE_DATA_DIR=$CERNE_DATA_DIR" >> "$GITHUB_ENV"
 cerne pull
 git checkout -- .
 `
+
+const (
+	cloudWorkflowFile = ".github/workflows/copilot-setup-steps.yml"
+	cloudMarker       = "# Managed by cerne hook install --cloud"
+)
+
+// cloudWorkflowTmpl is the workflow. The job must be named copilot-setup-steps
+// and takes only the keys below (R-0227); the scripts are spliced in by
+// indent, never rendered.
+var cloudWorkflowTmpl = template.Must(template.New("cloud").Funcs(template.FuncMap{
+	"indent": func(s string) string {
+		return "          " + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n          ") + "\n"
+	},
+}).Parse(cloudMarker + `
+# Rewritten whole by "cerne hook install --provider copilot --cloud". Remove the marker line to keep your own edits.
+name: Copilot Setup Steps
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ` + cloudWorkflowFile + `
+  pull_request:
+    paths:
+      - ` + cloudWorkflowFile + `
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cerne
+        shell: bash
+{{- if .Tag}}
+        env:
+          CERNE_VERSION: {{.Tag}}
+{{- end}}
+        run: |
+{{indent .Install}}
+      - name: Mount the backend credential
+        shell: bash
+        env:
+          CERNE_BACKEND_AUTH: {{.Auth}}
+{{- if eq .Auth "ssh"}}
+          CERNE_BACKEND_HOST: {{.Host}}
+          CERNE_BACKEND_PORT: "{{.Port}}"
+          CERNE_DOCS_DEPLOY_KEY: ${{"{{"}} secrets.CERNE_DOCS_DEPLOY_KEY {{"}}"}}
+{{- else}}
+          CERNE_GIT_TOKEN: ${{"{{"}} secrets.CERNE_GIT_TOKEN {{"}}"}}
+{{- end}}
+        run: |
+{{indent .Credential}}
+      - name: Materialize .docs/
+        shell: bash
+{{- if ne .Auth "ssh"}}
+        env:
+          CERNE_GIT_TOKEN: ${{"{{"}} secrets.CERNE_GIT_TOKEN {{"}}"}}
+{{- end}}
+        run: |
+{{indent .Pull}}`))
+
+// copilotCloudWorkflow renders the cloud agent's setup-steps workflow for
+// backend. tag, when not empty, pins the cerne release the steps install.
+func copilotCloudWorkflow(backend, tag string) ([]byte, error) {
+	data := map[string]string{
+		"Tag": tag, "Auth": "https",
+		"Install": cloudInstallScript, "Credential": cloudCredentialScript, "Pull": cloudPullScript,
+	}
+	if hp := gitback.SSHHostPort(backend); hp != "" {
+		host, port, err := net.SplitHostPort(hp)
+		if err != nil {
+			return nil, err
+		}
+		data["Auth"], data["Host"], data["Port"] = "ssh", host, port
+	}
+	var b bytes.Buffer
+	if err := cloudWorkflowTmpl.Execute(&b, data); err != nil {
+		return nil, err
+	}
+	b.WriteByte('\n')
+	return b.Bytes(), nil
+}

@@ -163,7 +163,7 @@ func RemoteHost(u string) string {
 	return ""
 }
 
-// sshHostPort is sshHost plus the port, in the "host:port" form the known_hosts
+// SSHHostPort is sshHost plus the port, in the "host:port" form the known_hosts
 // callback is addressed by. Returns "" for non-SSH urls.
 //
 // It exists because sshHost deliberately drops the port, and without it an entry
@@ -174,7 +174,7 @@ func RemoteHost(u string) string {
 // everything after the colon as a path, so "git@host:2222/x.git" is the path
 // "2222/x.git" on port 22, not port 2222. Guessing otherwise would address the
 // callback differently from the tool this package exists to speak for.
-func sshHostPort(u string) string {
+func SSHHostPort(u string) string {
 	host := sshHost(u)
 	if host == "" {
 		return ""
@@ -266,7 +266,7 @@ func sshAuthFor(u string) (transport.AuthMethod, error) {
 		return nil, nil
 	}
 	user := sshUser(u)
-	addr := sshHostPort(u)
+	addr := SSHHostPort(u)
 
 	// 1. SSH agent — but only when it actually holds an identity. A reachable
 	//    yet keyless agent (the macOS launchd default until `ssh-add`) must not
@@ -381,7 +381,7 @@ func noUsableKeyError(dir string, keyErrs []string, agentErr error) error {
 // gives it a name. This comment used to promise the opposite.
 func pinKnownHosts(auth transport.AuthMethod, addr string) error {
 	if addr == "" {
-		// Only reachable if sshHostPort failed on a url isSSHURL accepted — our
+		// Only reachable if SSHHostPort failed on a url isSSHURL accepted — our
 		// bug, not the user's. Returning nil here would quietly skip the pin,
 		// which is the very failure shape this feature removes.
 		return fmt.Errorf("cannot pin host key algorithms: no host in the remote url")
