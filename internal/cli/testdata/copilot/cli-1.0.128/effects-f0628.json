@@ -1,0 +1,5 @@
+{
+ "Document author (CERNE_PROVIDER, F-0375)": {
+  "seen": "session S1 (copilot --interactive, main agent picked with /model claude-opus-5.5; custom subagent probe-writer pinned to gpt-6-luna in its .github/agents profile): the main agent's `cerne note new` wrote N-0002 with writes [{provider copilot, model claude-opus-5.5, source transcript, session S1}]; its `cerne feature spec F-0008` wrote the spec with the same author; the subagent (subagent.started model gpt-6-luna) ran `cerne note new` (N-0003: provider copilot, model gpt-6-luna, source transcript, session S1) and `cerne work start`, bound in sessions/S1.<agent> to W-0006; the main agent's `cerne work start` after the subagent returned bound in sessions/S1 to W-0007, and its next `cerne note new` (N-0004) recorded claude-opus-5.5, not the subagent's model. Claude Code on the same script recorded the same shape (anthropic, its main and subagent models, session S1 and S1.<agent>); the blind judge ruled a tie."
+ }
+}

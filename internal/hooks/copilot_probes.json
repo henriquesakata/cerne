@@ -17,9 +17,9 @@
         "note": "the agent's shell has COPILOT_CLI and COPILOT_AGENT_SESSION_ID, not CERNE_ACTOR (captures/env/tool-shell.env); cerne refuses by COPILOT_CLI (run 2, --add-dir)"
       },
       "Document author (CERNE_PROVIDER, F-0375)": {
-        "state": "degraded",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "CERNE_PROVIDER reaches the hook processes only, so a note written from the agent's shell has an unknown author (F-0628)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0628.json#Document author (CERNE_PROVIDER, F-0375)",
+        "note": "F-0628 run on CLI 1.0.128: the main agent's notes record copilot and its model from events.jsonl, the pinned subagent's note its own model, session = the folder; the subagent's work start binds as <session>.<agent>"
       },
       "Double execution with the .claude hooks": {
         "state": "verified",

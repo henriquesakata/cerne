@@ -222,7 +222,7 @@ var parityTable = []ParityRow{
 		Cursor:     "no declaration — the hooks record each session's model from the hook payload (model_id, else model), and a write from Cursor's agent shell is provider cursor with that model; CURSOR_CONVERSATION_ID in the agent shell attributes the write to that conversation when its cursor-sessions record is fresh (F-0525); no model when the Cursor sessions in play disagree (F-0513)",
 		Codex:      "CERNE_PROVIDER=openai in shell_environment_policy.set; no model exposed",
 		Gemini:     "CERNE_PROVIDER=google in .gemini/.env; no model exposed",
-		Copilot:    degraded + ": CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — no model exposed",
+		Copilot:    "COPILOT_AGENT_SESSION_ID on the agent shell names the session (a subagent's resolves to its parent's); the model is read from the session's events.jsonl (the pending tool call's model) — no declaration (probed live on Copilot CLI 1.0.128, 2026-12-16)",
 		Droid:      degraded + ": Droid exposes neither the model nor its vendor (Factory Router, own keys) — no declaration",
 	},
 	{

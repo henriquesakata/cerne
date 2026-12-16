@@ -2,7 +2,10 @@ package app
 
 import (
 	"os"
+	"strings"
+	"sync"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/hooks"
 )
 
@@ -15,8 +18,8 @@ import (
 // cerne on its PATH) leaves only the second. "" when neither names a session.
 //
 // docAuthor and the write mark (docauthor.go) use it directly, never
-// CurrentSession: Cursor transcripts do not carry the tool_use/usage schema
-// that cost.AuthorModel expects.
+// CurrentSession: Cursor and Copilot sessions do not carry the tool_use/usage
+// schema that cost.AuthorModel expects; each has its own reader.
 func ClaudeSession() string {
 	for _, k := range []string{"CERNE_SESSION", "CLAUDE_CODE_SESSION_ID"} {
 		if s := os.Getenv(k); s != "" && safeSessionID(s) == nil {
@@ -29,7 +32,9 @@ func ClaudeSession() string {
 // CurrentSession resolves the agent session identity for War Room, channel,
 // work/handoff and parallel-guard commands (F-0525): ClaudeSession when it
 // names one (F-0588); in a Cursor agent shell (CURSOR_AGENT=1) without it,
-// CURSOR_CONVERSATION_ID when set and safe; "" otherwise.
+// CURSOR_CONVERSATION_ID when set and safe; in a Copilot agent shell
+// (COPILOT_CLI=1) without either, the session folder COPILOT_AGENT_SESSION_ID
+// names (F-0628); "" otherwise.
 func CurrentSession() string {
 	if s := ClaudeSession(); s != "" {
 		return s
@@ -39,7 +44,47 @@ func CurrentSession() string {
 			return s
 		}
 	}
-	return ""
+	return copilotPlace().Folder
+}
+
+// copilotShell reports a Copilot agent shell with no Claude Code session in it
+// (F-0628): COPILOT_CLI=1 is set in the agent's shell and its hooks (R-0245).
+func copilotShell() bool {
+	return os.Getenv("COPILOT_CLI") == "1" && ClaudeSession() == ""
+}
+
+var (
+	copilotMu    sync.Mutex
+	copilotKey   string
+	copilotFound cost.CopilotPlace
+)
+
+// copilotPlace is where the session of this Copilot agent shell lives
+// (F-0628): COPILOT_AGENT_SESSION_ID, validated before any disk access, is a
+// folder under the Copilot home, or a subagent's native id that cost.CopilotLocate
+// maps to its parent's folder; with no hit the id stands for itself. The zero
+// place when the shell is not Copilot's or names no safe id. Memoized per
+// process, keyed on the id and the homes, which tests change.
+func copilotPlace() cost.CopilotPlace {
+	if !copilotShell() {
+		return cost.CopilotPlace{}
+	}
+	id := os.Getenv("COPILOT_AGENT_SESSION_ID")
+	if safeSessionID(id) != nil {
+		return cost.CopilotPlace{}
+	}
+	roots := cost.CopilotRoots()
+	key := id + "\x00" + strings.Join(roots, "\x00")
+	copilotMu.Lock()
+	defer copilotMu.Unlock()
+	if copilotKey != key {
+		place, ok := cost.CopilotLocate(roots, id)
+		if !ok {
+			place = cost.CopilotPlace{Folder: id, Native: id}
+		}
+		copilotKey, copilotFound = key, place
+	}
+	return copilotFound
 }
 
 // SessionNotice receives MissingSessionNotice's line when an agent's doc
