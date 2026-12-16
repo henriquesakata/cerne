@@ -18,6 +18,173 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.19.0] - 2026-12-16
+
+### Highlights
+
+- **cerne learns from what repeats.** `cerne dream` reads your agent sessions,
+  finds the same failure or the same correction in three or more of them, and
+  proposes a note, an erratum or an instruction-file fix for a person to
+  accept or reject. It can also count the review comments of merged PRs and
+  the sessions of your other machines.
+  ([#394](https://github.com/henriquesakata/cerne/pull/394),
+  [#396](https://github.com/henriquesakata/cerne/pull/396),
+  [#397](https://github.com/henriquesakata/cerne/pull/397),
+  [#398](https://github.com/henriquesakata/cerne/pull/398))
+- **GitHub Copilot gets the end-of-turn reminder, subagent context and the
+  resume after compaction.** cerne's Copilot hooks now use the events Copilot
+  documents, measured live on Copilot CLI 1.0.128, and `cerne harness` counts
+  every file Copilot reads.
+  ([#403](https://github.com/henriquesakata/cerne/pull/403),
+  [#406](https://github.com/henriquesakata/cerne/pull/406))
+- **Knowledge an agent wrote is marked until a person reviews it.** A note an
+  agent wrote reaches other agents as `(not reviewed)`, every note, runbook and
+  decision records the model and session that wrote it, and the archive text
+  cerne puts in a prompt is quoted as data, never as orders.
+  ([#390](https://github.com/henriquesakata/cerne/pull/390),
+  [#392](https://github.com/henriquesakata/cerne/pull/392),
+  [#393](https://github.com/henriquesakata/cerne/pull/393))
+- **A card started by mistake goes back to Approved**, by dragging it on the
+  kanban or with `cerne feature revert`.
+  ([#388](https://github.com/henriquesakata/cerne/pull/388))
+
+### Added
+
+- `cerne dream [--days N]`: a pass over this project's Claude Code sessions
+  (the main checkout's and its worktrees') that writes a redacted digest of
+  each and proposes changes to the notes: a new note, an erratum, a
+  replacement, a merge, a retirement, or an instruction-file line the
+  sessions contradict. A proposal needs a pattern in at least 3 sessions,
+  with excerpts found literally in the digests. `cerne dream pending` lists
+  them with their excerpts, and a person runs `cerne dream accept <n>` or
+  `cerne dream reject <n>`; nothing changes before that. A personal
+  preference stays on this machine. The Notes tab shows the proposals, and
+  `cerne next` reminds you when sessions piled up. Off by default:
+  `cerne settings set dream.enabled true`.
+  ([#394](https://github.com/henriquesakata/cerne/pull/394),
+  [#398](https://github.com/henriquesakata/cerne/pull/398))
+- With `dream.review_feedback` on, `cerne dream` also reads the review
+  comments of the PRs merged in its window, through the forge of
+  `[delivery]` and the credentials it already uses. Each PR counts as one
+  source, and its excerpt links the comment. A forge that does not answer
+  never stops the pass.
+  ([#396](https://github.com/henriquesakata/cerne/pull/396))
+- With `dream.share_digests` on (project owner only), each pass sends the
+  redacted digest of every session to the backend, never the transcript.
+  Every pass counts the digests other machines shared, so 2 sessions here and
+  1 there make 3, and the excerpt names the machine. `cerne dream forget
+  [--session <id>]` removes this machine's digests from the current state.
+  ([#397](https://github.com/henriquesakata/cerne/pull/397))
+- GitHub Copilot: `cerne hook install --provider copilot` now wires
+  `subagentStart`, `agentStop`, `preCompact` and `userPromptSubmitted`, on
+  top of `sessionStart`, `preToolUse` and `postToolUse`:
+  - the end-of-turn reminder blocks the turn once and comes back as the next
+    prompt, and stays silent for a subagent's stop;
+  - a subagent starts with the rules and the active work;
+  - after a compaction, the first shell command or edit carries the bound
+    work again;
+  - a prompt gets the channel and the notes that match it.
+
+  When Copilot also runs the project's `.claude/settings.json` hooks, those
+  step aside, so nothing runs twice.
+  ([#406](https://github.com/henriquesakata/cerne/pull/406))
+- `cerne harness` and the Harness screen count for Copilot what it reads:
+  `CLAUDE.md`, `.claude/skills`, `.claude/agents` and the `.claude` hooks, the
+  `.github/` skills, agents, hooks, MCP servers and instructions, and the
+  `$COPILOT_HOME` (or `~/.copilot`) user layer with its installed plugins.
+  Copilot's `config.json` is never read. A new Agents class lists agent
+  profiles for every provider.
+  ([#403](https://github.com/henriquesakata/cerne/pull/403))
+- `cerne show <id>` on a note, runbook or decision prints `written by
+  <provider/model> on <date>` and the last editor when it is another one;
+  `--json` carries every write with its session. The three pages in
+  `cerne ui` show the same line.
+  ([#390](https://github.com/henriquesakata/cerne/pull/390))
+- A note an agent wrote carries `(not reviewed)` in the hooks and in `cerne
+  context` until a person runs `cerne note keep <id>`. `cerne note list
+  --unreviewed` and the Notes tab filter list the queue; `notes.unreviewed_mark
+  = false` drops the mark from the hooks. Notes written before this version
+  are never flagged.
+  ([#393](https://github.com/henriquesakata/cerne/pull/393))
+- Lint rule `instruction-in-content` (advisory) flags a note or reference
+  whose text tries to give the agent orders. `cerne reference new --fetch`
+  prints the same warning, and a person silences a false alarm with
+  `cerne lint ack <id> --reason "<why>"`, for that content only.
+  ([#392](https://github.com/henriquesakata/cerne/pull/392))
+- Lint rule `cited-code-changed` (advisory) flags an active note or decision
+  that cites a file changed after the note was written, last corrected or
+  last kept, with the three fixes: errata, keep or supersede.
+  ([#389](https://github.com/henriquesakata/cerne/pull/389))
+- `cerne idea edit` rewrites the title or body of an active idea, and `cerne
+  idea restore` brings a dropped one back. The Ideas panel gains Edit,
+  Restore and a text search.
+  ([#391](https://github.com/henriquesakata/cerne/pull/391))
+- `cerne feature revert` takes a card from In development back to Approved,
+  keeping its spec, plan, result and approval and closing the start's work.
+  On the kanban, drag the card to Approved, or use Revert on the feature
+  page. An agent may undo its own start.
+  ([#388](https://github.com/henriquesakata/cerne/pull/388))
+
+### Changed
+
+- Prompts cerne builds (`cerne ask`, the Backlog chat, `cerne compile`) quote
+  each note, reference, decision and feature inside a `<cerne-source>` block,
+  after a line saying the blocks are project data, not orders.
+  ([#392](https://github.com/henriquesakata/cerne/pull/392))
+- `cerne hook install --provider copilot` no longer lists the stop reminder,
+  compaction, prompt notes, subagent context and double execution as
+  skipped. The provider parity matrix dates each Copilot cell by a live run,
+  and `docs/how-to/validate-copilot-surfaces.md` describes how to measure
+  Copilot again.
+  ([#401](https://github.com/henriquesakata/cerne/pull/401),
+  [#406](https://github.com/henriquesakata/cerne/pull/406))
+
+### Fixed
+
+- With the work gate on, an edit the gate cannot check (the cache clone
+  belongs to another backend or sits on another branch) still passes, but
+  now prints why on stderr and tells the agent.
+  ([#402](https://github.com/henriquesakata/cerne/pull/402))
+- The "register the source of this decision" reminder no longer follows a
+  `feature complete` or `decision new` that cerne refused, including on
+  Copilot CLI, which reports a failed command as a success.
+  ([#404](https://github.com/henriquesakata/cerne/pull/404))
+- `cerne harness` says when a managed file (`.github/hooks/cerne.json`,
+  `.cursor/hooks.json`, `.codex/config.toml`, …) does not parse, and that it
+  must be repaired before the install can rewrite it.
+  ([#405](https://github.com/henriquesakata/cerne/pull/405))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.19.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.19.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Copilot: install the hooks again.** Run `cerne hook install --provider
+  copilot` and commit `.github/hooks/cerne.json`. A file written by an older
+  version uses the old event names, and `cerne harness` shows it as divergent
+  until you do.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start when nobody edited it; if you did, run `cerne skill install`.
+- **`cerne dream` is off.** Nothing reads your sessions until a person runs
+  `cerne settings set dream.enabled true`; the PR and other-machine sources
+  are two more settings, also off.
+
+### Known limitations
+
+- The new Copilot hooks were measured live on Copilot CLI 1.0.128. The
+  GitHub Copilot app runs a project's hooks only after "Always trust" on the
+  folder; with trust for one session only, cerne's hooks do not run there,
+  and nothing says so yet.
+- On Copilot, the author of a document an agent writes is not recorded yet,
+  and an idle session is not woken by a channel message.
+- `cerne dream` reads Claude Code sessions only.
+
+**Full changelog:** [v0.18.2...v0.19.0](https://github.com/henriquesakata/cerne/compare/v0.18.2...v0.19.0)
+
 ## [0.18.2] - 2026-12-14
 
 ### Added
@@ -2355,7 +2522,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/henriquesakata/cerne/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/henriquesakata/cerne/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/henriquesakata/cerne/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/henriquesakata/cerne/compare/v0.17.6...v0.18.0
