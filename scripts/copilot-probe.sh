@@ -122,9 +122,18 @@ cmd_run() {
       COPILOT_HOME="$chome" CERNE_CACHE_DIR="$CERNE_CACHE_DIR" CERNE_DATA_DIR="$CERNE_DATA_DIR" CERNE_CONFIG_DIR="$CERNE_CONFIG_DIR" \
       copilot "$@")
   }
-  run_copilot --version >"$fix/surface-version.txt" 2>&1
-  ver=$(sed -n 's/.*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*[0-9A-Za-z.+-]*\).*/\1/p' "$fix/surface-version.txt" | head -n 1 | sed 's/\.$//')
-  echo "cli ${ver:-unknown}"
+  # A copilot that cannot print its version cannot run a prompt either (a
+  # broken in-place update dies in dyld, with digits in a path): stop before
+  # any prompt, and keep the last good surface-version.txt for collect.
+  if ! run_copilot --version >"$fix/runs/version.out" 2>&1; then
+    echo "copilot-probe: copilot --version failed; fix the Copilot CLI before a run:" >&2
+    sed 's/^/  /' "$fix/runs/version.out" >&2
+    exit 1
+  fi
+  ver=$(sed -n 's/.*Copilot CLI \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*[0-9A-Za-z.+-]*\).*/\1/p' "$fix/runs/version.out" | head -n 1 | sed 's/\.$//')
+  [ -n "$ver" ] || { echo "copilot-probe: no Copilot CLI version in: $(head -n 1 "$fix/runs/version.out")" >&2; exit 1; }
+  mv "$fix/runs/version.out" "$fix/surface-version.txt"
+  echo "cli $ver"
   for p in "$probe"/prompts/*.txt; do
     name=$(basename "$p" .txt)
     prompt=$(sed -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$probe|g" "$p")

@@ -43,7 +43,14 @@ echo '[]' >"$work/repo/internal/hooks/copilot_probes.json"
 cat >"$fhome/bin/copilot" <<'FAKE'
 #!/bin/sh
 case ${1:-} in
-  --version) echo "GitHub Copilot CLI 1.0.126-4."; exit 0 ;;
+  --version)
+    # A broken native binary (seen on 1.0.128 after an in-place update) dies
+    # before printing a version, with a path that holds digits.
+    if [ -e "$HOME/.fake-copilot-broken" ]; then
+      echo "dyld[1]: failed to set up thread local variables for '/x/node/v24.14.1/copilot'" >&2
+      exit 1
+    fi
+    echo "GitHub Copilot CLI 1.0.126-4."; exit 0 ;;
 esac
 [ -n "${COPILOT_HOME:-}" ] || exit 3
 # Copilot CLI 1.0.118: --trust-folder takes no value (it trusts the working
@@ -141,6 +148,13 @@ $probe setup cli "$fhome/probe-cli" >/dev/null 2>&1 || bad "setup cli"
 [ ! -e "$fhome/.copilot/hooks" ] && ok "setup cli writes nothing under ~/.copilot" || bad "setup cli wrote under ~/.copilot"
 $probe run cli "$fhome/probe-cli" >"$work/run.out" 2>&1
 [ "$(head -n 1 "$work/run.out")" = "cli 1.0.126-4" ] && ok "run cli starts with the surface and version" || bad "run cli first line: $(head -n 1 "$work/run.out")"
+# A copilot that cannot even print its version: run cli stops before any prompt.
+touch "$fhome/.fake-copilot-broken"
+$probe run cli "$fhome/probe-cli" >"$work/broken.out" 2>&1
+rc=$?
+rm -f "$fhome/.fake-copilot-broken"
+{ [ $rc = 1 ] && ! grep -q '^ran ' "$work/broken.out" && ! grep -q '^cli 4\.14' "$work/broken.out"; } \
+  && ok "run cli stops when copilot --version fails" || bad "run cli with a broken copilot: exit $rc, $(tr '\n' ' ' <"$work/broken.out" | cut -c1-160)"
 nprompts=$(ls "$root"/scripts/copilot-probe/prompts/*.txt | wc -l | tr -d ' ')
 [ "$(grep -c '(exit 0)$' "$work/run.out")" = "$nprompts" ] && ok "run cli: every prompt accepted by copilot" || bad "run cli: a prompt was refused: $(grep -v '(exit 0)$' "$work/run.out" | tail -n +2 | tr '\n' ' ')"
 
