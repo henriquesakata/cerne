@@ -158,6 +158,15 @@ var parityTable = []ParityRow{
 		Droid:      "Stop hook (documented envelope, not validated live)",
 	},
 	{
+		Capability: "Incomplete card reminder (end of turn)",
+		Claude:     "Stop hook (cerne-stop-closeout.sh) → additionalContext; once per set of incomplete cards",
+		Cursor:     "stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only",
+		Codex:      "Stop hook",
+		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout (F-0625); silent on stop_hook_active",
+		Droid:      "Stop hook (documented envelope, not validated live)",
+	},
+	{
 		Capability: "Handoff code through compaction",
 		Claude:     "PreCompact hook (cerne-precompact.sh) + SessionStart source=compact",
 		Cursor:     "preCompact → cerne hook precompact in .cursor/hooks.json (silent, records the compaction) + additional_context resume on the first postToolUse of a shell command or an edit after it (postToolUse Shell|Write, F-0525)",

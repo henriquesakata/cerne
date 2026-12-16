@@ -405,6 +405,30 @@ func TestParityCopilotTrustCellChecksTrustedFolders(t *testing.T) {
 	t.Fatal("no Trust prerequisite row")
 }
 
+// F-0634 crit. 10: the matrix has the end-of-turn incomplete-card reminder
+// right after the Stop closeout, with a cell per provider.
+func TestParityIncompleteCardRow(t *testing.T) {
+	rows := ParityRows()
+	at := -1
+	for i, r := range rows {
+		if r.Capability == "Incomplete card reminder (end of turn)" {
+			at = i
+		}
+	}
+	if at < 1 || rows[at-1].Capability != "Stop closeout" {
+		t.Fatalf("the row must follow the Stop closeout row (found at %d)", at)
+	}
+	r := rows[at]
+	for _, p := range []Provider{ProviderClaude, ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot, ProviderDroid} {
+		if r.For(p) == "" {
+			t.Errorf("%s cell is empty", p)
+		}
+	}
+	if !strings.Contains(r.Cursor, "followup_message") || !strings.Contains(r.Copilot, "decision") {
+		t.Errorf("Cursor = %q, Copilot = %q: want followup_message and the decision block", r.Cursor, r.Copilot)
+	}
+}
+
 // TestParityCopilotDocumentAuthor (F-0628 crit. 14): the Copilot document
 // author is no longer degraded, says where the session and the model come
 // from, and the install stops reporting CERNE_PROVIDER as skipped.
