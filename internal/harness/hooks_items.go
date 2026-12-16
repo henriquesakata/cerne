@@ -105,6 +105,7 @@ func hookItems(opts Options, ls layerSet) []Item {
 
 	// Cursor hook wirings from .cursor/hooks.json and ~/.cursor/hooks.json (F-0526).
 	items = append(items, cursorHookItems(opts.ProjDir, opts.Home)...)
+	items = append(items, copilotHookItems(opts.ProjDir, opts.CopilotHome)...)
 
 	return items
 }
@@ -282,7 +283,7 @@ func cursorHookItems(projDir, home string) []Item {
 					continue
 				}
 				// Extract the cerne invocation or the binary name from the command.
-				name, state, detail := resolveCursorCommand(e.Command, projDir)
+				name, state, detail := resolveAgentCommand(e.Command, projDir)
 				if name == "" || seen[name+":"+event] {
 					continue
 				}
@@ -302,10 +303,10 @@ func cursorHookItems(projDir, home string) []Item {
 	return items
 }
 
-// resolveCursorCommand extracts the name and state of a cursor hook command.
-// Cursor's flat commands are fail-open shell wrappers or bare binaries.
+// resolveAgentCommand extracts the name and state of a Cursor or Copilot hook
+// command. Their flat commands are fail-open shell wrappers or bare binaries.
 // cerne commands are always resolvable (the binary may be managed).
-func resolveCursorCommand(cmd, projDir string) (name, state, detail string) {
+func resolveAgentCommand(cmd, projDir string) (name, state, detail string) {
 	// Extract the cerne invocation from a fail-open wrapper.
 	const marker = "cerne hook"
 	if i := strings.Index(cmd, marker); i >= 0 {
@@ -313,4 +314,59 @@ func resolveCursorCommand(cmd, projDir string) (name, state, detail string) {
 	}
 	// Fall back to the standard resolver.
 	return resolveCommand(cmd, projDir)
+}
+
+// copilotHookItems builds hook items from the Copilot hook files
+// ({"hooks": {"<event>": [{"bash"|"command"|"powershell": "..."}]}}). Events
+// are kept as written — PascalCase or camelCase — and only the event and the
+// command's binary reach the Item: env, matcher and timeoutSec are never read.
+func copilotHookItems(projDir, copilotHome string) []Item {
+	type entry struct {
+		Bash       string `json:"bash"`
+		Command    string `json:"command"`
+		Powershell string `json:"powershell"`
+	}
+	seen := map[string]bool{}
+	var items []Item
+	for _, f := range copilotHookFiles(projDir, copilotHome) {
+		raw, err := os.ReadFile(f.path)
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			Hooks map[string][]entry `json:"hooks"`
+		}
+		if json.Unmarshal(raw, &doc) != nil {
+			continue
+		}
+		events := make([]string, 0, len(doc.Hooks))
+		for ev := range doc.Hooks {
+			events = append(events, ev)
+		}
+		sort.Strings(events)
+		for _, ev := range events {
+			for _, e := range doc.Hooks[ev] {
+				cmd := e.Bash
+				if cmd == "" {
+					cmd = e.Command
+				}
+				if cmd == "" {
+					cmd = e.Powershell
+				}
+				if cmd == "" {
+					continue
+				}
+				name, state, detail := resolveAgentCommand(cmd, projDir)
+				if name == "" || seen[f.origin+":"+name+":"+ev] {
+					continue
+				}
+				seen[f.origin+":"+name+":"+ev] = true
+				items = append(items, Item{
+					Class: "hooks", Name: name, Path: ev, Origin: f.origin,
+					State: state, Detail: detail, OutsideRepo: f.origin == OriginCopilotUser,
+				})
+			}
+		}
+	}
+	return items
 }
