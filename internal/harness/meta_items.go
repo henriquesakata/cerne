@@ -115,13 +115,19 @@ func orDefault(v, def string) string {
 // compare against, so always unmanaged — presence and origin only.
 func contextItems(opts Options) []Item {
 	var items []Item
-	for _, name := range []string{"CLAUDE.md", "AGENTS.md"} {
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
 		if _, err := os.Stat(filepath.Join(opts.ProjDir, name)); err == nil {
 			items = append(items, Item{
 				Class: "context", Name: name, Path: name,
 				Origin: OriginProject, State: StateUnmanaged,
 			})
 		}
+	}
+	// Copilot's instruction files (F-0624). The managed cerne.instructions.md
+	// stays on its "copilot: instructions" provider row.
+	items = append(items, copilotInstructionItems(filepath.Join(opts.ProjDir, ".github"), ".github/", OriginCopilotProject, false)...)
+	if opts.CopilotHome != "" {
+		items = append(items, copilotInstructionItems(opts.CopilotHome, "~/.copilot/", OriginCopilotUser, true)...)
 	}
 	if opts.Home != "" {
 		p := filepath.Join(opts.Home, ".claude", "CLAUDE.md")
@@ -131,6 +137,33 @@ func contextItems(opts Options) []Item {
 				Origin: OriginUser, State: StateUnmanaged, OutsideRepo: true,
 			})
 		}
+	}
+	return items
+}
+
+// copilotInstructionItems lists base/copilot-instructions.md and every
+// base/instructions/**/*.instructions.md except the cerne-managed copy; label
+// prefixes the name.
+func copilotInstructionItems(base, label, origin string, outside bool) []Item {
+	var files []string
+	if fileExists(filepath.Join(base, "copilot-instructions.md")) {
+		files = append(files, "copilot-instructions.md")
+	}
+	root := filepath.Join(base, "instructions")
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".instructions.md") || d.Name() == "cerne.instructions.md" {
+			return nil
+		}
+		rel, _ := filepath.Rel(base, p)
+		files = append(files, filepath.ToSlash(rel))
+		return nil
+	})
+	items := make([]Item, 0, len(files))
+	for _, f := range files {
+		items = append(items, Item{
+			Class: "context", Name: label + f, Path: filepath.Join(base, filepath.FromSlash(f)),
+			Origin: origin, State: StateUnmanaged, OutsideRepo: outside,
+		})
 	}
 	return items
 }
