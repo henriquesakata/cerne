@@ -59,6 +59,10 @@ type share struct {
 	Last         string              `json:"last"`
 	Unattributed Counters            `json:"unattributed"`
 	Timing       *Timing             `json:"time,omitempty"` // additive (F-0528): nil is not measured, never zero
+	// Copilot premium requests (F-0629), additive and apart from the tokens: a
+	// request multiplier, never tokens or money.
+	CopilotPremium        float64            `json:"copilot_premium,omitempty"`
+	CopilotPremiumByModel map[string]float64 `json:"copilot_premium_by_model,omitempty"`
 }
 
 func shareOf(r Report) share {
