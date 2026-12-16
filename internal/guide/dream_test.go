@@ -1,0 +1,25 @@
+package guide_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/cli"
+	"github.com/henriquesakata/cerne/internal/guide"
+)
+
+// F-0618 crit. 12: an agent asking how to make cerne learn from what repeats
+// across sessions, without naming the feature, gets the entry that teaches
+// cerne dream first.
+func TestGuideTeachesDreamFirst(t *testing.T) {
+	for _, q := range []string{
+		"how do I make cerne learn from what repeats across sessions",
+		"a command keeps failing the same way in every session and nobody wrote a note",
+		"how do I find an instruction file that is out of date",
+	} {
+		got := guide.Search(guide.Corpus(cli.Root()), q, 1)
+		if len(got) != 1 || !strings.Contains(got[0].Text, "cerne dream accept") || !strings.Contains(got[0].Text, "dream.enabled") {
+			t.Errorf("%q: rank 1 = %+v, want the dream entry", q, got)
+		}
+	}
+}
