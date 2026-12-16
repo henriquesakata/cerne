@@ -22,6 +22,8 @@ const (
 type DreamExcerpt struct {
 	Session string `json:"session"`
 	Text    string `json:"text"`
+	// URL is the review comment's link when Session is a PR ("pr:<n>", F-0632).
+	URL string `json:"url,omitempty"`
 }
 
 // DreamProposal is one change to the notes that a pass over the session

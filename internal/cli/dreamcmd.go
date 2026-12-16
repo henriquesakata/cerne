@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,7 +42,8 @@ func newDreamCmd() *cobra.Command {
 			"digest per session: what the person typed, the tool calls that failed, the searches that found nothing and the notes the agent was given. " +
 			"Secret-shaped text is redacted before anything leaves the digest. In delegation mode it writes " + dreamPromptRel + " for the host agent to answer into " +
 			dreamAnswerRel + ", then 'cerne dream --ingest' reads it; with a model mode it asks the LLM itself, after showing a token estimate (--yes skips the question). " +
-			"A proposal reaches the queue only if it cites at least 3 sessions and every excerpt is literally in the digest of its session. Nothing changes until a person " +
+			"With dream.review_feedback on it also reads the review comments of the PRs merged in the window, through the [delivery] forge, and counts each PR as one more source (pr:<n>); a forge that does not answer leaves the pass with the sessions and the output says how many PRs were left out. " +
+			"A proposal reaches the queue only if it cites at least 3 sessions or PRs and every excerpt is literally in the digest of its session. Nothing changes until a person " +
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -95,8 +97,20 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 		return err
 	}
 	out := cmd.OutOrStdout()
+	if project.DreamReviewFeedback(ctx.projDir) {
+		bg := cmd.Context()
+		if bg == nil {
+			bg = context.Background()
+		}
+		app.AddDreamPRs(bg, &pass, ctx.cfg, ctx.projDir, ctx.repoDir)
+		fmt.Fprintln(out, dreamPRLine(pass))
+	}
 	if len(pass.Sessions) == 0 {
-		fmt.Fprintf(out, "Nothing to read: %d session(s) of this project in the last %d days, none with anything to digest.\n", pass.Read, days)
+		what := fmt.Sprintf("%d session(s)", pass.Read)
+		if pass.PRs > 0 {
+			what += fmt.Sprintf(" and %d merged PR(s)", pass.PRs)
+		}
+		fmt.Fprintf(out, "Nothing to read: %s of this project in the last %d days, none with anything to digest.\n", what, days)
 		// no event in the backend: the local cache remembers it, so 'cerne next' stops reminding
 		return app.RecordEmptyDreamPass(cacheDir, time.Now())
 	}
@@ -149,6 +163,18 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 		return err
 	}
 	return ingestDream(cmd, ctx, cacheDir, pass, instr, reply)
+}
+
+// dreamPRLine says how many PRs the pass read and, when the forge left some
+// out or was not asked, why (F-0632).
+func dreamPRLine(pass app.DreamPass) string {
+	switch {
+	case pass.PRs == 0 && pass.PRsWhy != "":
+		return fmt.Sprintf("PR reviews: not read (%s).", pass.PRsWhy)
+	case pass.PRsWhy != "":
+		return fmt.Sprintf("PR reviews: %d read, %d left out (%s).", pass.PRs, pass.PRsLeftOut, pass.PRsWhy)
+	}
+	return fmt.Sprintf("PR reviews: %d read, 0 left out.", pass.PRs)
 }
 
 func readDreamAnswer(cmd *cobra.Command, projDir, from string) ([]byte, error) {
@@ -229,13 +255,39 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				if p.Target != "" {
 					target = "  " + p.Target
 				}
-				fmt.Fprintf(out, "#%s  %s%s%s  %d sessions  %s\n", app.DreamLabel(p), p.Kind, target, scope, p.Count, dreamStart(p.Text))
+				fmt.Fprintf(out, "#%s  %s%s%s  %s  %s\n", app.DreamLabel(p), p.Kind, target, scope, dreamSources(p), dreamStart(p.Text))
+				for _, e := range p.Excerpts {
+					if e.URL != "" {
+						fmt.Fprintf(out, "    %s  %s: %q\n", e.Session, e.URL, e.Text)
+					}
+				}
 			}
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the proposals as JSON")
 	return cmd
+}
+
+// dreamSources is "N sessions", or, with PRs among the sources, "N sources
+// (a session(s), b PR(s))" (F-0632).
+func dreamSources(p store.DreamProposal) string {
+	prs := 0
+	for _, id := range p.Sessions {
+		if strings.HasPrefix(id, "pr:") {
+			prs++
+		}
+	}
+	if prs == 0 {
+		return fmt.Sprintf("%d sessions", p.Count)
+	}
+	plural := func(n int, one, many string) string {
+		if n == 1 {
+			return fmt.Sprintf("%d %s", n, one)
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	}
+	return fmt.Sprintf("%d sources (%s, %s)", p.Count, plural(p.Count-prs, "session", "sessions"), plural(prs, "PR", "PRs"))
 }
 
 // dreamStart is the first 80 characters of a text on one line.

@@ -74,7 +74,7 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
         <strong>{t.dream.kind[p.kind]}</strong>{' '}
         <span className="muted">{personal ? t.dream.scopePersonal : t.dream.scopeProject}</span>
         {' · '}
-        <span className="muted">{t.dream.sessions(p.count)}</span>
+        <span className="muted">{t.dream.sessions(p.count, p.sessions.filter((id) => id.startsWith('pr:')).length)}</span>
         {p.target && <> <code>{p.target}</code></>}
       </p>
       {personal && <p className="muted">{t.dream.personalNote}</p>}
@@ -96,8 +96,13 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
       <ul className="dream-excerpts">
         {p.excerpts.map((e, i) => (
           <li key={i}>
-            <span className="muted">{t.dream.session} </span>
-            <code>{e.session}</code>: <q>{e.text}</q>
+            <span className="muted">{e.session.startsWith('pr:') ? 'PR ' : `${t.dream.session} `}</span>
+            {e.url && /^https?:\/\//i.test(e.url) ? (
+              <a href={e.url} target="_blank" rel="noreferrer noopener"><code>{e.session}</code></a>
+            ) : (
+              <code>{e.session}</code>
+            )}
+            : <q>{e.text}</q>
           </li>
         ))}
       </ul>

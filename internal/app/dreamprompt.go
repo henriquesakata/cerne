@@ -70,7 +70,7 @@ func BuildDreamPrompt(l doclang.Lang, pass DreamPass, instr []lint.InstructionFi
 	b.WriteString("- merge: two or more notes say one thing; \"target\" is their ids separated by commas, \"text\" the one body.\n")
 	b.WriteString("- retire: the note in \"target\" is no longer true; \"text\" says why.\n")
 	b.WriteString("- instruction: a line of an instruction file below that the sessions contradict (an outdated command, for one). \"target\" is the file's path, \"line\" the line copied EXACTLY as it is in the file, \"text\" the line that replaces it, on one line.\n\n")
-	b.WriteString("Scope (field \"scope\", required): ask of each proposal whether it would stay true and useful to another person on another machine. If yes, \"project\". If it is a preference of whoever worked in these sessions (style, the language of the answers, a favorite tool), \"personal\": it never leaves this machine. Only kind \"new\" can be personal.\n\n")
+	b.WriteString("A merged PR's review comments below, with an id like pr:12, are a source like a session: a pattern in 2 PRs and 1 session is a pattern in 3 sources. Cite a PR as a session, with its id.\n\nScope (field \"scope\", required): ask of each proposal whether it would stay true and useful to another person on another machine. If yes, \"project\". If it is a preference of whoever worked in these sessions (style, the language of the answers, a favorite tool), \"personal\": it never leaves this machine. Only kind \"new\" can be personal.\n\n")
 	if focus = strings.TrimSpace(focus); focus != "" {
 		fmt.Fprintf(&b, "Focus of this project, from its owner:\n%s\n\n", focus)
 	}
@@ -115,6 +115,10 @@ Give one excerpt for EACH session where the pattern showed up: a session counts 
 
 `, answerPath)
 	for _, s := range pass.Sessions {
+		if strings.HasPrefix(s.ID, "pr:") {
+			fmt.Fprintf(&b, "=== Review comments of merged PR %s ===\n%s\n", s.ID, s.Text)
+			continue
+		}
 		fmt.Fprintf(&b, "=== Session %s ===\n%s\n", s.ID, s.Text)
 	}
 	b.WriteString(doclang.Reply(l)) // the titles, texts and reasons are the project's notes (F-0447)

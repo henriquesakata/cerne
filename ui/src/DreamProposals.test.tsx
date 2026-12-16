@@ -96,4 +96,44 @@ describe('DreamProposals', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('the quoted line is no longer')
     expect(screen.getByTestId('dream-2')).toBeInTheDocument()
   })
+
+  // F-0632 crit. 5
+  it('shows a PR excerpt with the link of its comment, and a session excerpt without one', async () => {
+    const withPR: DreamProposal = {
+      ...base,
+      excerpts: [
+        { session: 'sess-a', text: 'always run go test' },
+        { session: 'pr:12', text: 'wrap the error with %w', url: 'https://github.com/o/r/pull/12#discussion_r1' },
+      ],
+    }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([withPR])
+    renderIn('en')
+    const card = await screen.findByTestId('dream-1')
+    const link = within(card).getByRole('link', { name: 'pr:12' })
+    expect(link).toHaveAttribute('href', 'https://github.com/o/r/pull/12#discussion_r1')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noreferrer'))
+    expect(within(card).getByText('wrap the error with %w')).toBeInTheDocument()
+    expect(within(card).queryByRole('link', { name: 'sess-a' })).not.toBeInTheDocument()
+  })
+
+  // F-0632 crit. 5
+  it('renders a link only for an http or https URL', async () => {
+    const bad: DreamProposal = { ...base, excerpts: [{ session: 'pr:12', text: 'wrap it', url: 'javascript:alert(1)' }] }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([bad])
+    renderIn('en')
+    const card = await screen.findByTestId('dream-1')
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(card).getByText('pr:12')).toBeInTheDocument()
+  })
+
+  // F-0632 crit. 5
+  it('splits the count by kind when PRs are among the sources', async () => {
+    const mixed: DreamProposal = { ...base, count: 3, sessions: ['pr:1', 'pr:2', 'sess-a'] }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([mixed])
+    renderIn('en')
+    expect(await screen.findByText('in 3 sources (1 session, 2 PRs)')).toBeInTheDocument()
+    cleanup()
+    renderIn('pt-BR')
+    expect(await screen.findByText('em 3 fontes (1 sessão, 2 PRs)')).toBeInTheDocument()
+  })
 })

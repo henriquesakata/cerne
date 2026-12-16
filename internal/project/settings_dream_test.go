@@ -56,3 +56,21 @@ func TestDreamSettings_DeclaredAndRead(t *testing.T) {
 		t.Fatalf("interval 0: %v, want ErrInvalidSettingValue", err)
 	}
 }
+
+// F-0632 crit. 8
+func TestDreamReviewFeedbackSetting(t *testing.T) {
+	r := dreamSetting(t, "dream.review_feedback")
+	if r.Group != "ai" || r.Type != "bool" || r.Default != false || r.Description == "" {
+		t.Fatalf("dream.review_feedback = %+v; want group ai, bool, off, described", r)
+	}
+	projDir, _ := settingsFixture(t, "", "", false)
+	if DreamReviewFeedback(projDir) {
+		t.Fatal("default DreamReviewFeedback = true; want false")
+	}
+	if err := SetSetting(projDir, "dream.review_feedback", ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if !DreamReviewFeedback(projDir) {
+		t.Fatal("DreamReviewFeedback = false after set true")
+	}
+}
