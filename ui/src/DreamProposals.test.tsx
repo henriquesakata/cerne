@@ -115,4 +115,14 @@ describe('DreamProposals', () => {
     expect(within(card).getByText('wrap the error with %w')).toBeInTheDocument()
     expect(within(card).queryByRole('link', { name: 'sess-a' })).not.toBeInTheDocument()
   })
+
+  // F-0632 crit. 5
+  it('renders a link only for an http or https URL', async () => {
+    const bad: DreamProposal = { ...base, excerpts: [{ session: 'pr:12', text: 'wrap it', url: 'javascript:alert(1)' }] }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([bad])
+    renderIn('en')
+    const card = await screen.findByTestId('dream-1')
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(card).getByText('pr:12')).toBeInTheDocument()
+  })
 })

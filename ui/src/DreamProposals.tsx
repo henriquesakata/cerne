@@ -96,8 +96,8 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
       <ul className="dream-excerpts">
         {p.excerpts.map((e, i) => (
           <li key={i}>
-            <span className="muted">{e.url ? 'PR ' : `${t.dream.session} `}</span>
-            {e.url ? (
+            <span className="muted">{e.session.startsWith('pr:') ? 'PR ' : `${t.dream.session} `}</span>
+            {e.url && /^https?:\/\//i.test(e.url) ? (
               <a href={e.url} target="_blank" rel="noreferrer noopener"><code>{e.session}</code></a>
             ) : (
               <code>{e.session}</code>
