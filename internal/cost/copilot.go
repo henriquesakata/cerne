@@ -137,3 +137,96 @@ func CopilotLocate(roots []string, id string) (CopilotPlace, bool) {
 	}
 	return CopilotPlace{}, false
 }
+
+// CopilotAuthorModel returns the model of the Copilot agent running cerne with
+// args (this process's os.Args[1:]) right now in the session p names (F-0628):
+// the one whose pending tool.execution_start (no tool.execution_complete of
+// its toolCallId yet) calls cerne with the same verb words (Runs). Only the
+// owner's calls count: a subagent's shell (p.Native is not the folder) owns
+// the calls with its ownerNativeSessionId, the main thread those with no
+// owner and no agentId, so neither lends its model to the other. Pending
+// calls with different models give "" (never a guess); with none pending, the
+// owner's last tool.execution_start or assistant.message, then a subagent's
+// subagent.started, or the main thread's last session.model_change and
+// session.start. found is false when the session has no readable
+// events.jsonl or no model for its owner.
+func CopilotAuthorModel(roots []string, p CopilotPlace, args []string) (model string, found bool) {
+	var path string
+	for _, f := range copilotFiles(roots) {
+		if f.folder == p.Folder {
+			path = f.path
+			break
+		}
+	}
+	if path == "" {
+		return "", false
+	}
+	tail, err := readTail(path, authorTail)
+	if err != nil {
+		return "", false
+	}
+	sub := p.Native != p.Folder
+	owns := func(l copilotLine) bool {
+		if sub {
+			return l.Data.Owner == p.Native || (p.Agent != "" && l.AgentID == p.Agent)
+		}
+		return l.Data.Owner == "" && l.AgentID == ""
+	}
+	var last, started, changed, selected string
+	pending := map[string]string{} // toolCallId → model, while unanswered
+	for line := range bytes.SplitSeq(tail, []byte("\n")) {
+		var l copilotLine
+		if json.Unmarshal(line, &l) != nil {
+			continue
+		}
+		d := l.Data
+		switch l.Type {
+		case "tool.execution_start":
+			if !owns(l) || d.Model == "" {
+				continue
+			}
+			last = d.Model
+			// A subagent's pending call is its own only by ownerNativeSessionId.
+			if d.ToolCallID != "" && (!sub || d.Owner == p.Native) && Runs(l.command(), args) {
+				pending[d.ToolCallID] = d.Model
+			}
+		case "tool.execution_complete":
+			delete(pending, d.ToolCallID)
+		case "assistant.message":
+			if owns(l) && d.Model != "" {
+				last = d.Model
+			}
+		case "subagent.started":
+			if sub && p.Agent != "" && l.AgentID == p.Agent && d.Model != "" {
+				started = d.Model
+			}
+		case "session.model_change":
+			if !sub && l.AgentID == "" && d.NewModel != "" {
+				changed = d.NewModel
+			}
+		case "session.start":
+			if !sub && d.Selected != "" {
+				selected = d.Selected
+			}
+		}
+	}
+	models := map[string]bool{}
+	for _, m := range pending {
+		models[m] = true
+	}
+	switch len(models) {
+	case 1:
+		for m := range models {
+			return m, true
+		}
+	case 0:
+	default:
+		return "", true
+	}
+	for _, m := range []string{last, started, changed, selected} {
+		if m != "" {
+			return m, true
+		}
+	}
+	return "", false
+}
