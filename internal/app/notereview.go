@@ -20,9 +20,9 @@ func NoteUnreviewed(repoDir string, n store.Note) bool {
 	if !n.ByAgent || n.State != domain.NoteActive { // a superseded note is history: keep cannot clear it
 		return false
 	}
-	if n.Review == nil || n.Review.Agent {
+	if n.PersonReviewed == "" {
 		return true
 	}
 	hash, err := store.ReviewContentHash(repoDir, "note", n.ID)
-	return err == nil && hash != n.Review.ContentHash
+	return err == nil && hash != n.PersonReviewed
 }

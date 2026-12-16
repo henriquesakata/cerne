@@ -202,6 +202,7 @@ type Note struct {
 	FromIdea       string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
 	ByAgent        bool             `json:"by_agent,omitempty"`   // created by an agent (F-0622); notes before the rule never carry it
 	Review         *Review          `json:"review,omitempty"`
+	PersonReviewed string           `json:"person_reviewed,omitempty"` // content hash of the last keep by a person (F-0622); an agent's keep leaves it
 	InstructionAck *InstructionAck  `json:"instruction_ack,omitempty"` // F-0623
 	CreatedAt      time.Time        `json:"created_at"`
 	UpdatedAt      time.Time        `json:"updated_at"`

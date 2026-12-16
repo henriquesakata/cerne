@@ -407,9 +407,9 @@ func KeepNote(repoDir, projDir, id string) (store.Note, error) {
 		if err != nil {
 			return "", err
 		}
-		// F-0622: an agent's keep never undoes a person's review that still holds.
-		if !(rv.Agent && n.Review != nil && !n.Review.Agent && n.Review.ContentHash == rv.ContentHash) {
-			n.Review = rv
+		n.Review = rv // the latest keep, person or agent: the review line and its deadline (F-0578)
+		if !rv.Agent {
+			n.PersonReviewed = rv.ContentHash // F-0622: only a person's keep clears the mark
 		}
 		n.UpdatedAt = now
 		if err := store.SaveNote(repoDir, n); err != nil {
