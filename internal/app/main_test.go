@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -24,6 +25,10 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("CERNE_CONFIG_DIR", dir)
+	// F-0628: no test reads the machine's Copilot sessions: its home is empty
+	// and no shell id names a session in it.
+	os.Setenv("COPILOT_HOME", filepath.Join(dir, "copilot"))
+	os.Unsetenv("COPILOT_AGENT_SESSION_ID")
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

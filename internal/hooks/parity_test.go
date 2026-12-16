@@ -410,3 +410,33 @@ func TestParityIncompleteCardRow(t *testing.T) {
 		t.Errorf("Cursor = %q, Copilot = %q: want followup_message and the decision block", r.Cursor, r.Copilot)
 	}
 }
+
+// TestParityCopilotDocumentAuthor (F-0628 crit. 14): the Copilot document
+// author is no longer degraded, says where the session and the model come
+// from, and the install stops reporting CERNE_PROVIDER as skipped.
+func TestParityCopilotDocumentAuthor(t *testing.T) {
+	// F-0628 crit. 14
+	var author ParityRow
+	for _, r := range ParityRows() {
+		if r.Capability == "Document author (CERNE_PROVIDER, F-0375)" {
+			author = r
+		}
+	}
+	if d, _ := author.Degraded(ProviderCopilot); d {
+		t.Fatalf("Copilot document author still degraded: %q", author.Copilot)
+	}
+	for _, want := range []string{"COPILOT_AGENT_SESSION_ID", "events.jsonl"} {
+		if !strings.Contains(author.Copilot, want) {
+			t.Errorf("Copilot cell lacks %q: %s", want, author.Copilot)
+		}
+	}
+	results, err := Install(t.TempDir(), ProviderCopilot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range results {
+		if r.Asset == "copilot: CERNE_PROVIDER" {
+			t.Fatalf("Copilot install still reports %s as %s: %s", r.Asset, r.Status, r.Note)
+		}
+	}
+}
