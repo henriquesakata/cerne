@@ -25,9 +25,9 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
 		{"cursor project hook entry is cursor-only", Item{Class: "hooks", Name: "cerne", Origin: OriginCursorProject}, []string{"cursor"}},
 		{"cursor user hook entry is cursor-only", Item{Class: "hooks", Name: "cerne", Origin: OriginCursorUser}, []string{"cursor"}},
 		// F-0540 crit. 6: the harness still lists the work-gate item, which now carries the Superpowers redirect.
-		{"project hook reads claude and cursor", Item{Class: "hooks", Name: "cerne-work-gate.sh", Origin: OriginProject}, []string{"claude", "cursor"}},
+		{"project hook reads claude, cursor and copilot", Item{Class: "hooks", Name: "cerne-work-gate.sh", Origin: OriginProject}, []string{"claude", "cursor", "copilot"}},
 		// --- skills ---
-		{"claude project skill reads claude and cursor", Item{Class: "skills", Name: "cerne-authoring", Path: ".claude/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"claude", "cursor"}},
+		{"claude project skill reads claude and cursor", Item{Class: "skills", Name: "cerne-authoring", Path: ".claude/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"claude", "cursor", "copilot"}},
 		{"cursor project skill is cursor-only", Item{Class: "skills", Name: "cerne-authoring", Path: ".cursor/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"cursor"}},
 		{"agents project skill reads cursor/codex/gemini/copilot/droid", Item{Class: "skills", Name: "s", Path: ".agents/skills/s/SKILL.md", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot", "droid"}},
 		// A project checked out under ~/.cursor/worktrees/ (Cursor's parallel
@@ -37,7 +37,7 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
 		// --- config ---
 		{".cernerc serves all providers", Item{Class: "config", Name: ".cernerc", Origin: OriginProject}, all},
 		{"cursor hooks.json config is cursor-only", Item{Class: "config", Name: "hooks.json", Path: "/proj/.cursor/hooks.json", Origin: OriginProject}, []string{"cursor"}},
-		{"settings layer reads claude and cursor", Item{Class: "config", Name: "settings.json", Origin: OriginProject}, []string{"claude", "cursor"}},
+		{"settings layer reads claude, cursor and copilot", Item{Class: "config", Name: "settings.json", Origin: OriginProject}, []string{"claude", "cursor", "copilot"}},
 		// Cursor reads neither MCP file (F-0512, R-0147): their config lines
 		// name the readers their servers have.
 		{"project .mcp.json layer is not cursor's", Item{Class: "config", Name: ".mcp.json", Path: "/proj/.mcp.json", Origin: OriginProject}, []string{"claude"}},
@@ -48,9 +48,29 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
 		{"project .mcp.json is claude's when the project has no Copilot", Item{Class: "mcp", Name: "context-mode", Origin: OriginProject}, []string{"claude"}},
 		{"user mcp declaration is claude's", Item{Class: "mcp", Name: "context-mode", Origin: OriginUser}, []string{"claude"}},
 		// --- context ---
-		{"project CLAUDE.md feeds claude, cursor and droid", Item{Class: "context", Name: "CLAUDE.md", Origin: OriginProject}, []string{"claude", "cursor", "droid"}},
+		{"project CLAUDE.md feeds claude, cursor, copilot and droid", Item{Class: "context", Name: "CLAUDE.md", Origin: OriginProject}, []string{"claude", "cursor", "copilot", "droid"}},
 		{"user CLAUDE.md feeds claude only", Item{Class: "context", Name: "~/.claude/CLAUDE.md", Origin: OriginUser}, []string{"claude"}},
 		{"AGENTS.md feeds codex, cursor, copilot and droid", Item{Class: "context", Name: "AGENTS.md"}, []string{"codex", "cursor", "copilot", "droid"}},
+		// --- Copilot (F-0624 crit. 1, 2) ---
+		{"local claude skill feeds copilot", Item{Class: "skills", Name: "s", Path: ".claude/skills/s", Origin: OriginLocal}, []string{"claude", "cursor", "copilot"}},
+		{"user claude skill is not copilot's", Item{Class: "skills", Name: "s", Path: "/home/.claude/skills/s", Origin: OriginUser}, []string{"claude", "cursor"}},
+		{"local settings layer feeds copilot", Item{Class: "config", Name: "settings.local.json", Origin: OriginLocal}, []string{"claude", "cursor", "copilot"}},
+		{"user settings layer is not copilot's", Item{Class: "config", Name: "settings.json", Origin: OriginUser}, []string{"claude", "cursor"}},
+		{"local hook wiring feeds copilot", Item{Class: "hooks", Name: "rtk", Path: "PreToolUse/Bash", Origin: OriginLocal}, []string{"claude", "cursor", "copilot"}},
+		{"user hook wiring is not copilot's", Item{Class: "hooks", Name: "rtk", Path: "PreToolUse/Bash", Origin: OriginUser}, []string{"claude", "cursor"}},
+		{"plugin hook wiring is not copilot's", Item{Class: "hooks", Name: "x", Path: "Stop", Origin: OriginPlugin}, []string{"claude", "cursor"}},
+		{"project SubagentStart wiring stays claude-only", Item{Class: "hooks", Name: "rtk", Path: "SubagentStart", Origin: OriginProject}, []string{"claude"}},
+		{"enabledPlugins plugin is not copilot's", Item{Class: "plugins", Name: "p@m", Path: "/home/.claude/plugins/installed_plugins.json", Origin: OriginPlugin}, []string{"claude", "cursor"}},
+		{"installed copilot plugin is copilot-only", Item{Class: "plugins", Name: "p@m", Path: "/home/.copilot/installed-plugins/m/p", Origin: OriginPlugin}, []string{"copilot"}},
+		{"copilot project skill is copilot-only", Item{Class: "skills", Name: "s", Path: ".github/skills/s/SKILL.md", Origin: OriginCopilotProject}, []string{"copilot"}},
+		{"copilot user hook is copilot-only", Item{Class: "hooks", Name: "cerne", Path: "sessionStart", Origin: OriginCopilotUser}, []string{"copilot"}},
+		{"copilot mcp server is copilot-only", Item{Class: "mcp", Name: "m", Path: "/h/.copilot/mcp-config.json", Origin: OriginCopilotUser}, []string{"copilot"}},
+		{"copilot config layer is copilot-only", Item{Class: "config", Name: "settings.json", Path: "/p/.github/copilot/settings.json", Origin: OriginCopilotProject}, []string{"copilot"}},
+		{"copilot instruction is copilot-only", Item{Class: "context", Name: ".github/copilot-instructions.md", Origin: OriginCopilotProject}, []string{"copilot"}},
+		{"GEMINI.md feeds gemini and copilot", Item{Class: "context", Name: "GEMINI.md", Origin: OriginProject}, []string{"gemini", "copilot"}},
+		{"project claude agent feeds claude and copilot", Item{Class: "agents", Name: "dev", Path: ".claude/agents/dev.md", Origin: OriginProject}, []string{"claude", "copilot"}},
+		{"user claude agent is claude-only", Item{Class: "agents", Name: "dev", Path: "/home/.claude/agents/dev.md", Origin: OriginUser}, []string{"claude"}},
+		{"copilot agent is copilot-only", Item{Class: "agents", Name: "dev", Path: ".github/agents/dev.agent.md", Origin: OriginCopilotProject}, []string{"copilot"}},
 		// --- providers ---
 		{"parity row belongs to its provider", Item{Class: "providers", Name: "cursor: Stop closeout"}, []string{"cursor"}},
 		{"copilot parity row", Item{Class: "providers", Name: "copilot: Work gate"}, []string{"copilot"}},
