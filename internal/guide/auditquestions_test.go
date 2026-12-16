@@ -110,3 +110,14 @@ func TestInstructionTextQuestionRanksFirst(t *testing.T) { // F-0623 crit. 8
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+// F-0632 crit. 9: the question about the review comments of merged PRs gets
+// the entry that teaches dream.review_feedback in first place (the question is
+// also pinned in audit_questions.tsv).
+func TestReviewFeedbackQuestionRanksTheEntryFirst(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "how do I make cerne learn from what repeats in the review comments of merged PRs", 1)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "How do I make cerne learn from what repeats in the review comments of merged PRs?") ||
+		!strings.Contains(got[0].Text, "dream.review_feedback") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}
