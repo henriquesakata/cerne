@@ -28,9 +28,10 @@ func TestGuideShowsDegradedCopilotRows(t *testing.T) {
 		}
 	}
 	// F-0625 crit. 14: the stop, compaction, prompt, subagent and double-run
-	// rows left the degraded list; the author and wake rows remain.
-	if n < 2 {
-		t.Fatalf("expected the author and wake rows degraded, got %d", n)
+	// rows left the degraded list.
+	// F-0628 crit. 14: the author row left; wake remains
+	if n < 1 {
+		t.Fatalf("expected the wake row degraded, got %d", n)
 	}
 	for _, want := range []string{"Copilot CLI 1.0.112", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128"} {
 		if !strings.Contains(text, want) {
@@ -68,4 +69,26 @@ func TestGuideNamesWhatCopilotReads(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestGuideAnswersCopilotAuthor (F-0628 crit. 15): asked which model is
+// recorded when a Copilot agent writes, the guide answers with the Copilot
+// author entry first, and the "Written by unknown" entry names the session
+// variable Copilot sets on its agent shell.
+func TestGuideAnswersCopilotAuthor(t *testing.T) {
+	// F-0628 crit. 15
+	corpus := Corpus(&cobra.Command{Use: "cerne"})
+	got := Search(corpus, "which model is recorded when a Copilot agent writes a spec", 1)
+	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Who is recorded as the author of a document written in GitHub Copilot") {
+		t.Fatalf("rank 1 is not the Copilot author entry: %+v", got)
+	}
+	for _, e := range corpus {
+		if strings.HasPrefix(e.Title, "Why does a document footer say") {
+			if !strings.Contains(e.Text, "COPILOT_AGENT_SESSION_ID") {
+				t.Errorf("the Written by unknown entry lacks COPILOT_AGENT_SESSION_ID:\n%s", e.Text)
+			}
+			return
+		}
+	}
+	t.Fatal("no Written by unknown entry in the corpus")
 }
