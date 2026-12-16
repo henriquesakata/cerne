@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -53,8 +54,18 @@ func mcpFrom(path, origin string, ls *layerSet, direct bool) []Item {
 	}
 	err = json.Unmarshal(raw, &doc)
 	if err == nil && direct && doc.Servers == nil {
-		// Copilot's files may be the server map itself, without mcpServers.
-		err = json.Unmarshal(raw, &doc.Servers)
+		// Copilot's files may be the server map itself, without mcpServers;
+		// a top-level value that is not an object is not a server.
+		var all map[string]json.RawMessage
+		if err = json.Unmarshal(raw, &all); err == nil {
+			doc.Servers = map[string]mcpServer{}
+			for name, v := range all {
+				var s mcpServer
+				if bytes.HasPrefix(bytes.TrimSpace(v), []byte("{")) && json.Unmarshal(v, &s) == nil {
+					doc.Servers[name] = s
+				}
+			}
+		}
 	}
 	if err != nil {
 		ls.layers = append(ls.layers, Layer{Path: path, Readable: false, Error: err.Error()})

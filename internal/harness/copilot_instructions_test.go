@@ -22,9 +22,9 @@ func TestCopilotInstructionItems(t *testing.T) {
 		origin    string
 		consumers []string
 	}{
-		".github/copilot-instructions.md":                {OriginCopilotProject, []string{"copilot"}},
-		".github/instructions/go.instructions.md":        {OriginCopilotProject, []string{"copilot"}},
-		".github/instructions/sub/ui.instructions.md":    {OriginCopilotProject, []string{"copilot"}},
+		".github/copilot-instructions.md":             {OriginCopilotProject, []string{"copilot"}},
+		".github/instructions/go.instructions.md":     {OriginCopilotProject, []string{"copilot"}},
+		".github/instructions/sub/ui.instructions.md": {OriginCopilotProject, []string{"copilot"}},
 		"GEMINI.md":                                      {OriginProject, []string{"gemini", "copilot"}},
 		"~/.copilot/copilot-instructions.md":             {OriginCopilotUser, []string{"copilot"}},
 		"~/.copilot/instructions/deep/x.instructions.md": {OriginCopilotUser, []string{"copilot"}},
