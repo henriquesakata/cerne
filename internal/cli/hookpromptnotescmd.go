@@ -46,6 +46,9 @@ func newHookPromptNotesCmd() *cobra.Command {
 			if err != nil || in.cursor() || in.SessionID == "" {
 				return nil
 			}
+			if copilotPluginYields(in.CWD) { // F-0626
+				return nil
+			}
 			if layerGateAt(in.CWD, in, format) || !deliversContext(format) { // F-0625
 				return nil
 			}

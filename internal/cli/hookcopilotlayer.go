@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 )
 
@@ -110,4 +111,28 @@ func layerGateAt(dir string, in hookInput, format string) bool {
 // where marking anything as delivered would spend it unread.
 func deliversContext(format string) bool {
 	return format == "copilot" || !copilotRunsClaudeHooks()
+}
+
+// fromCopilotPlugin reports a process the Copilot plugin's hooks started
+// (CERNE_PLUGIN=copilot). Its own value keeps it apart from the Claude plugin's
+// CERNE_PLUGIN=1 branches (F-0626).
+func fromCopilotPlugin() bool { return os.Getenv("CERNE_PLUGIN") == "copilot" }
+
+// copilotPluginYields reports a plugin hook call to end before any effect: the
+// directory is no cerne project (the plugin may be installed for every repo),
+// or the project has its own .github/hooks/cerne.json, which then runs the
+// same hooks. dir is the payload's cwd; empty falls back to the host env and
+// the process cwd. Always false outside the plugin.
+func copilotPluginYields(dir string) bool {
+	if !fromCopilotPlugin() {
+		return false
+	}
+	if dir == "" {
+		dir = os.Getenv("COPILOT_PROJECT_DIR")
+	}
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	_, projDir, err := project.LoadConfig(dir)
+	return err != nil || hooks.CopilotHooksState(projDir) != hooks.FileMissing
 }

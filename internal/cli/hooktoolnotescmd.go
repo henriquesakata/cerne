@@ -67,6 +67,9 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if err != nil {
 		return
 	}
+	if copilotPluginYields(in.CWD) { // F-0626
+		return
+	}
 	if !after && denyAgentMerge(cmd, in, format) {
 		return
 	}
