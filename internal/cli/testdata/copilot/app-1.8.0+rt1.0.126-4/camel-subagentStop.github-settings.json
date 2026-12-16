@@ -1,5 +1,5 @@
 {
-  "agentId": "34659398-a46f-4c69-b80a-c38a96dfdc50",
+  "agentId": "__AGENT__",
   "agentName": "explore",
   "agentType": "explore",
   "cwd": "__WORKTREE__",
@@ -9,5 +9,5 @@
   "stopReason": "end_turn",
   "stop_hook_active": false,
   "timestamp": 1797431252402,
-  "transcriptPath": "__SESSION__"
+  "transcriptPath": "__HOME__/.copilot/session-state/__SESSION__/events.jsonl"
 }

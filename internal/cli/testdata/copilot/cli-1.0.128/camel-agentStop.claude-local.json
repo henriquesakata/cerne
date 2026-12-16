@@ -4,5 +4,5 @@
   "stopReason": "end_turn",
   "stop_hook_active": false,
   "timestamp": 1797428334374,
-  "transcriptPath": "__SESSION__"
+  "transcriptPath": "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl"
 }

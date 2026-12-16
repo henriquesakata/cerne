@@ -3,6 +3,6 @@
   "cwd": "__PROJ__",
   "sessionId": "__SESSION__",
   "timestamp": 1797434696817,
-  "transcriptPath": "__SESSION__",
+  "transcriptPath": "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl",
   "trigger": "manual"
 }

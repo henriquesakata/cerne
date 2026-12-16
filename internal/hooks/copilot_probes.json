@@ -106,6 +106,11 @@
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-agentStop",
         "note": "top-level keys: cwd, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
       },
+      "payload:camel-agentStop-subagent": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-agentStop-subagent",
+        "note": "top-level keys: agentId, agentType, cwd, parentAgentId, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
+      },
       "payload:camel-notification": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-notification",
@@ -369,6 +374,11 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#payload:camel-agentStop",
         "note": "top-level keys: cwd, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
+      },
+      "payload:camel-agentStop-subagent": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#payload:camel-agentStop-subagent",
+        "note": "top-level keys: agentId, agentType, cwd, parentAgentId, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
       },
       "payload:camel-notification": {
         "state": "verified",

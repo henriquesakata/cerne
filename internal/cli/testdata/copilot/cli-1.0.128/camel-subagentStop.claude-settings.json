@@ -1,5 +1,5 @@
 {
-  "agentId": "ff0ee86b-4ff7-45d0-988e-daa035825b94",
+  "agentId": "__AGENT__",
   "agentName": "explore",
   "agentType": "explore",
   "cwd": "__PROJ__",
@@ -9,5 +9,5 @@
   "stopReason": "end_turn",
   "stop_hook_active": false,
   "timestamp": 1797428424251,
-  "transcriptPath": "__SESSION__"
+  "transcriptPath": "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl"
 }

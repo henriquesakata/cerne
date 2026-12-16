@@ -4,5 +4,5 @@
   "stopReason": "end_turn",
   "stop_hook_active": false,
   "timestamp": 1797431127741,
-  "transcriptPath": "__SESSION__"
+  "transcriptPath": "__HOME__/.copilot/session-state/__SESSION__/events.jsonl"
 }

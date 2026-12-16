@@ -50,6 +50,9 @@
   "payload:camel-agentStop": {
     "seen": "stdin captured: github-hooks/camel-agentStop-1.json"
   },
+  "payload:camel-agentStop-subagent": {
+    "seen": "stdin captured: github-hooks/camel-agentStop-8.json"
+  },
   "payload:camel-notification": {
     "seen": "stdin captured: github-hooks/camel-notification-1.json"
   },

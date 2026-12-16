@@ -1,0 +1,11 @@
+{
+  "agentId": "__AGENT__",
+  "agentType": "explore",
+  "cwd": "__PROJ__",
+  "parentAgentId": "__SESSION__",
+  "sessionId": "__AGENT__",
+  "stopReason": "end_turn",
+  "stop_hook_active": false,
+  "timestamp": 1797428423735,
+  "transcriptPath": "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl"
+}
