@@ -503,9 +503,9 @@ func copilotTrustResult(projDir string) (Result, bool) {
 	r := Result{Asset: "copilot: folder trust", Status: StatusSkipped}
 	switch state {
 	case TrustUntrusted:
-		r.Note = "the Copilot does not list " + projDir + " in trustedFolders (" + cfg + "), so it skips the hooks installed here until the folder is trusted — " + CopilotTrustFix()
+		r.Note = "Copilot does not list " + projDir + " in trustedFolders (" + cfg + "), so it skips the hooks installed here until the folder is trusted — " + CopilotTrustFix()
 	case TrustUnknown:
-		r.Note = "cannot read trustedFolders from " + cfg + ": the Copilot asks to trust the folder in its first session, and only a permanent trust makes the app run the repository hooks — " + CopilotTrustFix()
+		r.Note = "cannot read trustedFolders from " + cfg + ": Copilot asks to trust the folder in its first session, and only a permanent trust makes the app run the repository hooks — " + CopilotTrustFix()
 	default:
 		return r, false
 	}

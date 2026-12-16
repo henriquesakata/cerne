@@ -81,6 +81,6 @@ func CopilotTrustNotice(projDir string) string {
 	if state, _ := hooks.CopilotTrust(projDir, hooks.CopilotHomeDir(home)); state != hooks.TrustUntrusted {
 		return ""
 	}
-	return "cerne: the Copilot does not list this folder in trustedFolders, so the cerne hooks did not run in this session " +
+	return "cerne: Copilot does not list this folder in trustedFolders, so the cerne hooks did not run in this session " +
 		"(live board, work gate, session binding, end-of-turn reminder). Fix: " + hooks.CopilotTrustFix() + "."
 }

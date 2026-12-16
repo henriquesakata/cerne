@@ -334,10 +334,10 @@ func copilotTrustItem(projDir, copilotHome string) (Item, bool) {
 		it.State = StateConfigured
 	case hooks.TrustUntrusted:
 		it.State, it.Fix = StateBroken, hooks.CopilotTrustFix()
-		it.Detail = "the Copilot does not list this folder in trustedFolders, so it skips the cerne hooks"
+		it.Detail = "Copilot does not list this folder in trustedFolders, so it skips the cerne hooks"
 	default:
 		it.State = StateUnmanaged
-		it.Detail = "cannot read trustedFolders from this file: the Copilot asks to trust the folder in its first session"
+		it.Detail = "cannot read trustedFolders from this file: Copilot asks to trust the folder in its first session"
 	}
 	return it, true
 }
