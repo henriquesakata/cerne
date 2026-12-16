@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // copilotShell sets the environment of a Copilot agent shell in a project with
@@ -111,4 +114,50 @@ func TestCopilotTrustNoticeQuiet(t *testing.T) {
 		markCopilotLayer(cacheDir, "sess-1")
 		quiet(t, projDir, "next")
 	})
+}
+
+func copilotDirState(t *testing.T, cp string) (names []string, cfg []byte, mtime int64) {
+	t.Helper()
+	err := filepath.WalkDir(cp, func(p string, d os.DirEntry, err error) error {
+		if err == nil {
+			names = append(names, p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = os.ReadFile(filepath.Join(cp, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(cp, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names, cfg, info.ModTime().UnixNano()
+}
+
+// F-0638 crit. 3: the install, the harness and a command on the agent shell
+// only read the Copilot folder.
+func TestCopilotTrustReadOnly(t *testing.T) {
+	projDir, cp, _ := copilotShell(t, untrustedCfg)
+	past := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(filepath.Join(cp, "config.json"), past, past); err != nil {
+		t.Fatal(err)
+	}
+	names0, cfg0, mt0 := copilotDirState(t, cp)
+	for _, args := range [][]string{
+		{"hook", "install", "--provider", "copilot", "--dir", projDir},
+		{"harness", "--dir", projDir},
+		{"next", "--dir", projDir},
+	} {
+		if _, stderr, err := execCerneSplit(t, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, stderr)
+		}
+	}
+	names1, cfg1, mt1 := copilotDirState(t, cp)
+	if !reflect.DeepEqual(names0, names1) || !bytes.Equal(cfg0, cfg1) || mt0 != mt1 {
+		t.Fatalf("the Copilot folder changed: %v -> %v, mtime %v -> %v", names0, names1, mt0, mt1)
+	}
 }
