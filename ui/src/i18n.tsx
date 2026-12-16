@@ -54,7 +54,8 @@ const ptBR = {
     scopeProject: 'Projeto',
     scopePersonal: 'Pessoal',
     personalNote: 'Só desta máquina: não vai para o backend. Aceitar mostra o texto para guardar na memória do seu agente.',
-    sessions: (n: number) => `em ${n} sessões`,
+    sessions: (n: number, prs = 0) =>
+      prs === 0 ? `em ${n} sessões` : `em ${n} fontes (${n - prs} ${n - prs === 1 ? 'sessão' : 'sessões'}, ${prs} ${prs === 1 ? 'PR' : 'PRs'})`,
     excerpts: 'Trechos',
     session: 'Sessão',
     proposed: 'Proposta',
@@ -2260,7 +2261,8 @@ const en: Messages = {
     scopeProject: 'Project',
     scopePersonal: 'Personal',
     personalNote: 'This machine only: it never goes to the backend. Accepting shows the text to keep in your agent\'s memory.',
-    sessions: (n: number) => `in ${n} sessions`,
+    sessions: (n: number, prs = 0) =>
+      prs === 0 ? `in ${n} sessions` : `in ${n} sources (${n - prs} ${n - prs === 1 ? 'session' : 'sessions'}, ${prs} ${prs === 1 ? 'PR' : 'PRs'})`,
     excerpts: 'Excerpts',
     session: 'Session',
     proposed: 'Proposed',

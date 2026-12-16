@@ -125,4 +125,15 @@ describe('DreamProposals', () => {
     expect(within(card).queryByRole('link')).not.toBeInTheDocument()
     expect(within(card).getByText('pr:12')).toBeInTheDocument()
   })
+
+  // F-0632 crit. 5
+  it('splits the count by kind when PRs are among the sources', async () => {
+    const mixed: DreamProposal = { ...base, count: 3, sessions: ['pr:1', 'pr:2', 'sess-a'] }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([mixed])
+    renderIn('en')
+    expect(await screen.findByText('in 3 sources (1 session, 2 PRs)')).toBeInTheDocument()
+    cleanup()
+    renderIn('pt-BR')
+    expect(await screen.findByText('em 3 fontes (1 sessão, 2 PRs)')).toBeInTheDocument()
+  })
 })

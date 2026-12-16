@@ -74,7 +74,7 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
         <strong>{t.dream.kind[p.kind]}</strong>{' '}
         <span className="muted">{personal ? t.dream.scopePersonal : t.dream.scopeProject}</span>
         {' · '}
-        <span className="muted">{t.dream.sessions(p.count)}</span>
+        <span className="muted">{t.dream.sessions(p.count, p.sessions.filter((id) => id.startsWith('pr:')).length)}</span>
         {p.target && <> <code>{p.target}</code></>}
       </p>
       {personal && <p className="muted">{t.dream.personalNote}</p>}
