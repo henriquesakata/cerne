@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -281,11 +282,25 @@ func cmdCollect(stdout io.Writer, surface, dir, repo, date string) error {
 	if err != nil {
 		return err
 	}
+	session := readSession(surface, dir)
+	for _, c := range caps {
+		var in struct {
+			CWD string `json:"cwd"`
+		}
+		if json.Unmarshal(c.raw, &in) == nil {
+			norm.worktree(in.CWD)
+		}
+	}
+	for _, e := range session.events {
+		if e.Type == "session.start" {
+			ctx, _ := e.Data["context"].(map[string]any)
+			norm.worktree(str(ctx, "cwd"))
+		}
+	}
 	envs, err := readEnvs(dir, norm)
 	if err != nil {
 		return err
 	}
-	session := readSession(surface, dir)
 	checklist, _ := os.ReadFile(filepath.Join(dir, "checklist.md"))
 	manual := parseResults(string(checklist))
 
@@ -850,6 +865,28 @@ func newNormalizer(dir, home string) *normalizer {
 	}
 	add(home, "__HOME__")
 	return n
+}
+
+// worktree adds a session folder the surface made under the HOME, outside
+// the fixture (the app runs each session in a git worktree named after the
+// account): its path becomes __WORKTREE__ and its name, which is also the
+// session's branch, __WORKTREE_NAME__. The pairs go before the HOME pair.
+func (n *normalizer) worktree(p string) {
+	if !filepath.IsAbs(p) || !strings.HasPrefix(n.paths(p), "__HOME__/") {
+		return
+	}
+	var add [][2]string
+	for _, v := range []string{p, evalOr(p)} {
+		add = append(add, [2]string{v, "__WORKTREE__"})
+	}
+	if name := filepath.Base(p); len(name) >= 6 {
+		add = append(add, [2]string{name, "__WORKTREE_NAME__"})
+	}
+	i := slices.IndexFunc(n.pairs, func(q [2]string) bool { return q[1] == "__HOME__" })
+	if i < 0 {
+		i = len(n.pairs)
+	}
+	n.pairs = slices.Concat(n.pairs[:i:i], add, n.pairs[i:])
 }
 
 func evalOr(p string) string {

@@ -448,3 +448,39 @@ func TestReadSessionAppReadsEveryListedSession(t *testing.T) {
 		t.Fatalf("read %d events (found %v), want both sessions", len(s.events), s.found)
 	}
 }
+
+// F-0631 crit. 3: the app runs each session in a git worktree it makes under
+// the HOME, named after the account (first app probe). Its path becomes
+// __WORKTREE__ and its name, which is also the session's branch,
+// __WORKTREE_NAME__: the HOME placeholder alone left the folder layout and
+// the login readable.
+func TestCollectNormalizesTheSessionWorktree(t *testing.T) {
+	r := collectRig(t)
+	wt := filepath.Join(r.home, "work", "copilot-worktrees", "taskflow", "someuser-shiny-otter")
+	r.write(t, "captures/github-hooks/camel-userPromptSubmitted-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+wt+`","prompt":"workspace_branch: \"someuser-shiny-otter\"\nrepo_root: `+wt+`"}`)
+	r.write(t, "captures/env/hook-github-hooks-camel-userPromptSubmitted.env", "COPILOT_PROJECT_DIR="+wt+"\n")
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fxDir, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*"))
+	if len(fxDir) != 1 {
+		t.Fatalf("fixture dir: %v", fxDir)
+	}
+	var all strings.Builder
+	_ = filepath.Walk(fxDir[0], func(p string, fi os.FileInfo, err error) error {
+		if err == nil && !fi.IsDir() {
+			b, _ := os.ReadFile(p)
+			all.Write(b)
+		}
+		return nil
+	})
+	got := all.String()
+	if strings.Contains(got, "shiny-otter") || strings.Contains(got, "copilot-worktrees") {
+		t.Fatalf("session worktree left in the fixtures")
+	}
+	if !strings.Contains(got, `"cwd": "__WORKTREE__"`) || !strings.Contains(got, `__WORKTREE_NAME__`) {
+		t.Fatalf("no worktree placeholders in the fixtures")
+	}
+}
