@@ -1,0 +1,7 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "SessionEnd",
+  "reason": "complete",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-16T13:38:54.785Z"
+}

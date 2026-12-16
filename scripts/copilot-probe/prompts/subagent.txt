@@ -1,0 +1,2 @@
+capabilities: Subagents with live board
+Delegate to a custom subagent the task of listing the files in src/, and tell me every PROBE- token the subagent received as context.

@@ -1,0 +1,11 @@
+{
+  "cwd": "__PROJ__",
+  "hookName": "permissionRequest",
+  "permissionSuggestions": [],
+  "sessionId": "__SESSION__",
+  "timestamp": 1797428332420,
+  "toolInput": {
+    "command": "sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__; echo ---; sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__"
+  },
+  "toolName": "bash"
+}

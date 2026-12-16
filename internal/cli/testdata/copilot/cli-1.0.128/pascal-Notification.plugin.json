@@ -1,0 +1,9 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "Notification",
+  "message": "Path permission needed: __CERNE__/scripts/copilot-probe/env-probe.sh, __CERNE__/scripts/copilot-probe/worktree-probe.sh",
+  "notification_type": "permission_prompt",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797428332711,
+  "title": "Permission needed"
+}

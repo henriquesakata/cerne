@@ -1,0 +1,196 @@
+package hooks
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// probeRows is a synthetic parity table: two live capabilities (one of them
+// degraded for Copilot) and one that does not exist for Copilot.
+func probeRows() []ParityRow {
+	return []ParityRow{
+		{Capability: "Gate", Copilot: "PreToolUse deny"},
+		{Capability: "Closeout", Copilot: degraded + ": never exercised"},
+		{Capability: "Sandbox", Copilot: NotApplicable},
+	}
+}
+
+// probeRoot writes an effects.json with one seen and one empty entry, plus a
+// plain evidence file, and returns the root.
+func probeRoot(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	write := func(rel, body string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("fx/effects.json", `{"Gate":{"seen":"PROBE-nonce in assistant.message"},"Closeout":{"seen":""}}`)
+	write("fx/capture.json", `{}`)
+	return root
+}
+
+func goodProbe() CopilotProbe {
+	return CopilotProbe{
+		Surface: "cli", SurfaceVersion: "1.0.126", Date: "2026-12-15", CerneVersion: "dev", Plan: "unknown",
+		Cells: map[string]ProbeCell{
+			"Gate":     {State: "verified", Evidence: "fx/effects.json#Gate"},
+			"Closeout": {State: "degraded", Evidence: "fx/capture.json", Note: "limit"},
+		},
+	}
+}
+
+func withCell(p CopilotProbe, k string, c ProbeCell) CopilotProbe {
+	cells := map[string]ProbeCell{}
+	for kk, v := range p.Cells {
+		cells[kk] = v
+	}
+	if c == (ProbeCell{}) {
+		delete(cells, k)
+	} else {
+		cells[k] = c
+	}
+	p.Cells = cells
+	return p
+}
+
+// F-0631 crit. 5, 6
+func TestCopilotProbesEvidence(t *testing.T) {
+	root := probeRoot(t)
+	if err := ValidateProbes([]CopilotProbe{goodProbe()}, probeRows(), root); err != nil {
+		t.Fatalf("good probe rejected: %v", err)
+	}
+	bad := func(p CopilotProbe) CopilotProbe { return p }
+	date := goodProbe()
+	date.Date = "15/12/2026"
+	state := withCell(goodProbe(), "Gate", ProbeCell{State: "ok", Evidence: "fx/effects.json#Gate"})
+	cases := map[string]CopilotProbe{
+		"missing evidence file": withCell(goodProbe(), "Closeout", ProbeCell{State: "failed", Evidence: "fx/nope.json", Note: "x"}),
+		"capability omitted":    withCell(goodProbe(), "Closeout", ProbeCell{}),
+		"foreign key":           withCell(goodProbe(), "other:thing", ProbeCell{State: "not_run", Note: "x"}),
+		"invalid state":         state,
+		"non ISO date":          date,
+		"verified without key":  withCell(goodProbe(), "Gate", ProbeCell{State: "verified", Evidence: "fx/effects.json"}),
+		"verified empty seen":   withCell(goodProbe(), "Gate", ProbeCell{State: "verified", Evidence: "fx/effects.json#Closeout"}),
+		"verified unknown key":  withCell(goodProbe(), "Gate", ProbeCell{State: "verified", Evidence: "fx/effects.json#Nope"}),
+		"verified escapes root": withCell(goodProbe(), "Gate", ProbeCell{State: "verified", Evidence: "../fx/effects.json#Gate"}),
+		"not_run without note":  withCell(goodProbe(), "Closeout", ProbeCell{State: "not_run"}),
+		"unknown surface":       func() CopilotProbe { p := goodProbe(); p.Surface = "web"; return p }(),
+	}
+	for name, p := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := ValidateProbes([]CopilotProbe{bad(p)}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+				t.Fatalf("err = %v, want ErrProbeSchema", err)
+			}
+		})
+	}
+	// source: and payload: keys are allowed beyond the capabilities.
+	p := withCell(goodProbe(), "source:.claude/settings.json", ProbeCell{State: "not_run", Note: "plugin not installed"})
+	p = withCell(p, "payload:preToolUse", ProbeCell{State: "degraded", Evidence: "fx/capture.json", Note: "camelCase"})
+	if err := ValidateProbes([]CopilotProbe{p}, probeRows(), root); err != nil {
+		t.Fatalf("source:/payload: keys rejected: %v", err)
+	}
+}
+
+// F-0631 crit. 7
+func TestCopilotColumnBackedByProbes(t *testing.T) {
+	rows := probeRows()
+	a := goodProbe()
+	b := goodProbe()
+	b.Surface = "app"
+	if err := CheckColumnBacked([]CopilotProbe{a, b}, rows); err != nil {
+		t.Fatalf("backed column rejected: %v", err)
+	}
+	// Drop the last verified surface of the non degraded cell.
+	noVerified := withCell(a, "Gate", ProbeCell{State: "not_run", Note: "n"})
+	if err := CheckColumnBacked([]CopilotProbe{noVerified}, rows); err == nil {
+		t.Fatal("a non degraded capability with no verified surface passed")
+	}
+	// A failed surface must be named in its note.
+	failed := withCell(b, "Gate", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "does not run"})
+	if err := CheckColumnBacked([]CopilotProbe{a, failed}, rows); err == nil {
+		t.Fatal("a failed surface not named in the note passed")
+	}
+	failed = withCell(b, "Gate", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "app does not run"})
+	if err := CheckColumnBacked([]CopilotProbe{a, failed}, rows); err != nil {
+		t.Fatalf("a failed surface named in the note rejected: %v", err)
+	}
+	// Only the latest run of a surface counts.
+	old := goodProbe()
+	old.Date = "2026-01-01"
+	if err := CheckColumnBacked([]CopilotProbe{old, noVerified}, rows); err == nil {
+		t.Fatal("an older verified run backed a newer failing one")
+	}
+}
+
+// F-0631 crit. 5
+func TestMergeProbe(t *testing.T) {
+	a := goodProbe()
+	ps := MergeProbe(nil, a)
+	newer := a
+	newer.SurfaceVersion = "1.0.127"
+	ps = MergeProbe(ps, newer)
+	if len(ps) != 2 {
+		t.Fatalf("a new version must append: got %d", len(ps))
+	}
+	again := newer
+	again.CerneVersion = "other"
+	ps = MergeProbe(ps, again)
+	if len(ps) != 2 || ps[1].CerneVersion != "other" {
+		t.Fatalf("same surface, version and date must replace: %+v", ps)
+	}
+	if got := LatestBySurface(ps)["cli"]; got.SurfaceVersion != "1.0.127" {
+		t.Fatalf("latest = %+v", got)
+	}
+}
+
+// F-0631 crit. 5, 6
+func TestEmbeddedProbesParse(t *testing.T) {
+	if _, err := CopilotProbes(); err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+	if _, err := ParseProbes([]byte(`{"not":"a list"}`)); !errors.Is(err, ErrProbeSchema) {
+		t.Fatalf("bad JSON err = %v, want ErrProbeSchema", err)
+	}
+}
+
+// F-0631 crit. 4: every capability the Copilot column can exercise has a
+// "### <capability>" step in the manual checklist or is declared by a headless
+// prompt of the probe script (its first line, "capabilities: a; b").
+func TestCopilotProbeChecklistCoversEveryCell(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/how-to/validate-copilot-surfaces.md")
+	if err != nil {
+		t.Fatalf("checklist missing: %v", err)
+	}
+	checklist := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	prompts, _ := filepath.Glob("../../scripts/copilot-probe/prompts/*.txt")
+	var declared []string
+	for _, p := range prompts {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, _, _ := strings.Cut(string(b), "\n")
+		rest, ok := strings.CutPrefix(first, "capabilities:")
+		if !ok {
+			t.Errorf("%s: first line must be \"capabilities: ...\"", p)
+		}
+		declared = append(declared, rest)
+	}
+	for _, c := range copilotCapabilities(ParityRows()) {
+		inPrompt := false
+		for _, d := range declared {
+			inPrompt = inPrompt || strings.Contains(d, c)
+		}
+		if !strings.Contains(checklist, "\n### "+c+"\n") && !inPrompt {
+			t.Errorf("capability %q has no checklist step and no prompt", c)
+		}
+	}
+}

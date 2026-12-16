@@ -1,0 +1,2 @@
+capabilities: MCP server (cerne mcp)
+List the tools of the cerne MCP server you have, then call the one that shows the board and quote the first line it returns.

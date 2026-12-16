@@ -1,0 +1,11 @@
+pwd __PROJ__
+toplevel __PROJ__
+worktree __PROJ__
+present .cernerc
+present .docs
+present .claude/settings.json
+present .claude/skills
+present .github/hooks/cerne.json
+present .github/skills
+present .mcp.json
+present docs.lock

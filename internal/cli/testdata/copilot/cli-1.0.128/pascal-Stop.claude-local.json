@@ -1,0 +1,9 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "Stop",
+  "session_id": "__SESSION__",
+  "stop_hook_active": false,
+  "stop_reason": "end_turn",
+  "timestamp": "2026-12-16T13:38:54.374Z",
+  "transcript_path": "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl"
+}

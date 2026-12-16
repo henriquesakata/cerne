@@ -1,0 +1,9 @@
+{
+  "cwd": "__WORKTREE__",
+  "hook_event_name": "Notification",
+  "message": "Information requested",
+  "notification_type": "elicitation_dialog",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797431271380,
+  "title": "Information requested"
+}

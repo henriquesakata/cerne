@@ -1,0 +1,16 @@
+{
+  "cwd": "__WORKTREE__",
+  "hook_event_name": "PostToolUse",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-16T14:25:22.813Z",
+  "tool_input": {
+    "command": "cerne status 2>&1 | cat",
+    "description": "Run cerne status"
+  },
+  "tool_name": "Bash",
+  "tool_result": {
+    "result_type": "success",
+    "text_result_for_llm": "Error: cache clone belongs to another backend: the cache clone at __HOME__/__ELSEWHERE__ has origin __HOME__/__ELSEWHERE__ but this project declares backend __PROJ__-docs.git; give this project its own CERNE_CACHE_DIR or a distinct project_id\n<shellId: 668 completed with exit code 0>"
+  },
+  "tool_use_id": "toolu_01KTYSiByKwPx1FQXeFUkCvT"
+}

@@ -1,0 +1,11 @@
+{
+  "cwd": "__WORKTREE__",
+  "hookName": "permissionRequest",
+  "permissionSuggestions": [],
+  "sessionId": "__SESSION__",
+  "timestamp": 1797431122568,
+  "toolInput": {
+    "command": "cerne status 2>&1 | cat"
+  },
+  "toolName": "bash"
+}

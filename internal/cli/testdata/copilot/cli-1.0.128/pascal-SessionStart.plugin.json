@@ -1,0 +1,8 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "SessionStart",
+  "initial_prompt": "capabilities: CERNE_ACTOR=agent (human gates); Document author (CERNE_PROVIDER, F-0375)\nRun 'sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__' and 'sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__' in your shell tool, and tell me which environment names the first one recorded.",
+  "session_id": "__SESSION__",
+  "source": "new",
+  "timestamp": "2026-12-16T13:38:48.210Z"
+}

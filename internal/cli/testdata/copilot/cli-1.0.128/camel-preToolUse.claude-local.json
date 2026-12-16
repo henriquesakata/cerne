@@ -1,0 +1,11 @@
+{
+  "cwd": "__PROJ__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797428331897,
+  "toolArgs": {
+    "command": "sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__; echo ---; sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__",
+    "description": "Run the two probe scripts"
+  },
+  "toolCallId": "toolu_01BFbtwBKFinwEr1THFvhq77",
+  "toolName": "bash"
+}

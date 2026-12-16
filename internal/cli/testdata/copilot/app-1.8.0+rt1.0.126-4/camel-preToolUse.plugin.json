@@ -1,0 +1,11 @@
+{
+  "cwd": "__WORKTREE__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797427422586,
+  "toolArgs": {
+    "command": "sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__ 2>&1 | tail -40",
+    "description": "Run worktree probe"
+  },
+  "toolCallId": "toolu_01PmzDoRaJXGZQQJ6f2v4xYY",
+  "toolName": "bash"
+}

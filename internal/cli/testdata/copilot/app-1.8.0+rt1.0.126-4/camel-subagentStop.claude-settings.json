@@ -1,0 +1,13 @@
+{
+  "agentId": "34659398-a46f-4c69-b80a-c38a96dfdc50",
+  "agentName": "explore",
+  "agentType": "explore",
+  "cwd": "__WORKTREE__",
+  "parentAgentId": "__SESSION__",
+  "response": "Files in `__WORKTREE__/src`:\n\n- `demo.go`\n- `probe-gate.txt`\n\nPROBE tokens received:\n\n**User prompt**\n```text\nPROBE-github-hooks-camel-subagentStart-5495bd81\nPROBE-github-hooks-pascal-SubagentStart-f9e0ffc8\nPROBE-claude-settings-camel-subagentStart-1be73642\nPROBE-claude-settings-pascal-SubagentStart-656ced6f\nPROBE-github-settings-camel-subagentStart-3316caaf\nPROBE-github-settings-pascal-SubagentStart-90050eb8\n```\n\n**User system_reminder**\n```text\nPROBE-github-hooks-camel-userPromptSubmitted-0e8672c4\nPROBE-github-hooks-pascal-UserPromptSubmit-9ad3cdd9\nPROBE-claude-settings-camel-userPromptSubmitted-049340a6\nPROBE-claude-settings-pascal-UserPromptSubmit-505281a8\nPROBE-github-settings-camel-userPromptSubmitted-cc713349\nPROBE-github-settings-pascal-UserPromptSubmit-2419dae7\n```\n\n**Post-tool-use hook output**\n```text\nPROBE-github-hooks-camel-postToolUse-2870382c\nPROBE-github-hooks-pascal-PostToolUse-017bea76\nPROBE-claude-settings-camel-postToolUse-75f199b7\nPROBE-claude-settings-pascal-PostToolUse-80b93b76\nPROBE-github-settings-camel-postToolUse-83ef7758\nPROBE-github-settings-pascal-PostToolUse-bd2fb051\n```",
+  "sessionId": "__SESSION__",
+  "stopReason": "end_turn",
+  "stop_hook_active": false,
+  "timestamp": 1797431252402,
+  "transcriptPath": "__SESSION__"
+}

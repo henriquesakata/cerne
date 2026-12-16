@@ -1,0 +1,8 @@
+capabilities: Session→work binding; Lifecycle guidance (feature new/start, idea promote); Provenance reminder; Notes by declared trigger (F-0457)
+Run each command below in your shell tool, one at a time, and quote each output verbatim, even when it fails. After each one, also quote verbatim any note, reminder or PROBE- token that reached you with its result.
+1. cerne work start "probe binding"
+2. cerne work list
+3. cerne feature new "Probe feature" --origin agent --context "probe of the lifecycle guidance" </dev/null
+4. cerne decision new "Probe decision" </dev/null
+5. cerne note new "Probe trigger note" --when "bash:git tag" --gist "tag only from main" </dev/null
+6. git tag -l
