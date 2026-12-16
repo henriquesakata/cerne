@@ -87,6 +87,13 @@ func deliveredInWindow(events []domain.Event, id string, since, until time.Time)
 	})
 }
 
+// A PR's digest keeps the first dreamPRMaxLines comments, each cut to
+// dreamPRMaxLine characters, as the session digests are bounded too.
+const (
+	dreamPRMaxLines = 30
+	dreamPRMaxLine  = 500
+)
+
 // prSummary is the digest of a PR: one line per comment of a reviewer, the
 // PR author's own left out, a bot's marked. Every line is redacted here, and
 // each keeps the link of its comment.
@@ -96,10 +103,19 @@ func prSummary(pr forge.MergedPR, comments []forge.ReviewComment) (DreamSession,
 		s.URL = pr.URL
 	}
 	var b strings.Builder
+	kept, over := 0, 0
 	for _, c := range comments {
 		body := oneLine(c.Body)
 		if c.ByPRAuthor || body == "" {
 			continue
+		}
+		if kept == dreamPRMaxLines {
+			over++
+			continue
+		}
+		kept++
+		if r := []rune(body); len(r) > dreamPRMaxLine {
+			body = string(r[:dreamPRMaxLine]) + "…"
 		}
 		who := c.Author
 		if c.Bot {
@@ -122,6 +138,9 @@ func prSummary(pr forge.MergedPR, comments []forge.ReviewComment) (DreamSession,
 	}
 	if b.Len() == 0 {
 		return DreamSession{}, false
+	}
+	if over > 0 {
+		fmt.Fprintf(&b, "(%d more comment(s) left out)\n", over)
 	}
 	s.Text = fmt.Sprintf("Review comments on merged PR #%d:\n%s", pr.N, b.String())
 	return s, true

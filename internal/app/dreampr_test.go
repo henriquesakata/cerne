@@ -199,3 +199,18 @@ func TestAddDreamPRs_ADeliveryOutsideTheWindowCostsNoCall(t *testing.T) {
 		t.Fatalf("%d call(s), pass = %+v", f.calls, pass)
 	}
 }
+
+// F-0632 crit. 3: a PR with hundreds of long comments gives a bounded digest.
+func TestPRSummary_IsBounded(t *testing.T) {
+	var comments []forge.ReviewComment
+	for i := 0; i < 200; i++ {
+		comments = append(comments, forge.ReviewComment{Author: "rev", Body: strings.Repeat("long ", 500), URL: prLink + "1#c"})
+	}
+	s, ok := prSummary(forge.MergedPR{N: 1, URL: prLink + "1"}, comments)
+	if !ok || len(s.Links) != dreamPRMaxLines || strings.Count(s.Text, "\n- ") != dreamPRMaxLines-1+1 || !strings.Contains(s.Text, "170 more comment(s) left out") {
+		t.Fatalf("%d links, %d bytes:\n%.300s", len(s.Links), len(s.Text), s.Text)
+	}
+	if n := len([]rune(s.Text)); n > dreamPRMaxLines*(dreamPRMaxLine+80)+200 {
+		t.Fatalf("digest is %d characters", n)
+	}
+}
