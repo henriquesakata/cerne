@@ -106,7 +106,11 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 		fmt.Fprintln(out, dreamPRLine(pass))
 	}
 	if len(pass.Sessions) == 0 {
-		fmt.Fprintf(out, "Nothing to read: %d session(s) of this project in the last %d days, none with anything to digest.\n", pass.Read, days)
+		what := fmt.Sprintf("%d session(s)", pass.Read)
+		if pass.PRs > 0 {
+			what += fmt.Sprintf(" and %d merged PR(s)", pass.PRs)
+		}
+		fmt.Fprintf(out, "Nothing to read: %s of this project in the last %d days, none with anything to digest.\n", what, days)
 		// no event in the backend: the local cache remembers it, so 'cerne next' stops reminding
 		return app.RecordEmptyDreamPass(cacheDir, time.Now())
 	}

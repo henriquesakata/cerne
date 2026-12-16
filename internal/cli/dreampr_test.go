@@ -137,3 +137,20 @@ func TestDreamPRLineAlwaysCarriesTheReason(t *testing.T) {
 		t.Fatalf("line = %q", got)
 	}
 }
+
+// F-0632 crit. 6: with no session to read, the "nothing to read" line counts
+// the PRs it looked at too.
+func TestDreamNothingToReadCountsThePRs(t *testing.T) {
+	f := &cliFakeForge{
+		merged:  nowMerged(3),
+		reviews: map[int][]forge.ReviewComment{3: {{Author: "me", ByPRAuthor: true, Body: "only me", URL: "https://github.com/o/r/pull/3#c"}}},
+	}
+	projDir := dreamForgeProject(t, f, true)
+	if err := os.RemoveAll(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "dream", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "Nothing to read: 0 session(s) and 1 merged PR(s) of this project in the last 7 days") {
+		t.Fatalf("dream: %v\n%s", err, out)
+	}
+}
