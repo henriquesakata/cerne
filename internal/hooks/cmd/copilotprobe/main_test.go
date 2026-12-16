@@ -308,3 +308,30 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("unknown verb exit %d, want 2", code)
 	}
 }
+
+// F-0631 crit. 1: copilot -p starts one session per prompt, so a cli probe
+// leaves several events.jsonl. A nonce quoted in any of them is seen, not only
+// in the session whose id sorts last.
+func TestReadSessionCLIReadsEverySession(t *testing.T) {
+	dir := t.TempDir()
+	write := func(id, line string) {
+		p := filepath.Join(dir, "copilot-home", "session-state", id)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		start := `{"type":"session.start","data":{"copilotVersion":"1.0.128"}}`
+		if err := os.WriteFile(filepath.Join(p, "events.jsonl"), []byte(start+"\n"+line+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("0aaa", `{"type":"assistant.message","data":{"content":"PROBE-github-hooks-camel-postToolUse-1a2b3c4d"}}`)
+	write("ffff", `{"type":"assistant.message","data":{"content":"nothing to repeat"}}`)
+
+	s := readSession("cli", dir)
+	if got := nonceSeen(s, "postToolUse"); got == "" {
+		t.Fatal("nonce quoted in the first session was not seen: only the last session was read")
+	}
+	if s.version != "1.0.128" {
+		t.Fatalf("version = %q, want 1.0.128", s.version)
+	}
+}

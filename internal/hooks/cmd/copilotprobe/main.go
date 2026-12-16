@@ -491,27 +491,38 @@ type sessionLog struct {
 
 func str(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 
+// readSession reads the session log of a probe run. copilot -p starts one
+// session per prompt, so a cli run reads every events.jsonl, one after the
+// other; the app and VS Code name their one session in session-path.txt.
 func readSession(surface, dir string) sessionLog {
-	var path string
+	var paths []string
 	switch surface {
 	case "cli":
-		g, _ := filepath.Glob(filepath.Join(dir, "copilot-home", "session-state", "*", "events.jsonl"))
-		sort.Strings(g)
-		if len(g) > 0 {
-			path = g[len(g)-1]
-		}
+		paths, _ = filepath.Glob(filepath.Join(dir, "copilot-home", "session-state", "*", "events.jsonl"))
+		sort.Strings(paths)
 	case "app", "vscode":
-		path = readTrim(filepath.Join(dir, "session-path.txt"), "")
+		path := readTrim(filepath.Join(dir, "session-path.txt"), "")
 		if fi, err := os.Stat(path); err == nil && fi.IsDir() {
 			path = filepath.Join(path, "events.jsonl")
 		}
+		if path != "" {
+			paths = []string{path}
+		}
 	}
+	var s sessionLog
+	for _, path := range paths {
+		readEvents(path, &s)
+	}
+	return s
+}
+
+func readEvents(path string, s *sessionLog) {
 	f, err := os.Open(path)
-	if path == "" || err != nil {
-		return sessionLog{}
+	if err != nil {
+		return
 	}
 	defer f.Close()
-	s := sessionLog{found: true}
+	s.found = true
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	for sc.Scan() {
@@ -527,7 +538,6 @@ func readSession(surface, dir string) sessionLog {
 		}
 		s.events = append(s.events, evt{e.Type, e.Data})
 	}
-	return s
 }
 
 func resolveVersion(surface, dir, date, checklist string, s sessionLog) (string, error) {
