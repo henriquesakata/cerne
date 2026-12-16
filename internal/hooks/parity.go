@@ -258,7 +258,7 @@ var parityTable = []ParityRow{
 		Cursor:     "trusted workspaces",
 		Codex:      "projects.<path>.trust_level + per-hook trust review",
 		Gemini:     "trusted folders",
-		Copilot:    "trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none",
+		Copilot:    "trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none; cerne reads trustedFolders in config.json (read-only) and warns at install, in cerne harness and on the agent shell",
 		Droid:      "trusted folder in the TUI; droid exec runs the hooks without asking",
 	},
 	{
