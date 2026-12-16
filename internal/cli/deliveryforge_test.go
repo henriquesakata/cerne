@@ -39,10 +39,12 @@ type cliFakeForge struct {
 }
 
 func (f *cliFakeForge) ReviewComments(_ context.Context, n int) ([]forge.ReviewComment, error) {
+	f.calls++
 	return f.reviews[n], f.reviewErr[n]
 }
 
 func (f *cliFakeForge) MergedSince(context.Context, time.Time) ([]forge.MergedPR, error) {
+	f.calls++
 	return f.merged, f.mergedErr
 }
 
