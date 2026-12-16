@@ -247,3 +247,29 @@ func replaceInstructionLine(projDir string, instr []lint.InstructionFile, p stor
 	}
 	return "", fmt.Errorf("%w: %s no longer has %q", ErrDreamLineGone, p.Target, p.Line)
 }
+
+// DreamCurrent is the text a proposal would change, for a screen to show it
+// beside the proposed one: the body of the note an erratum, a replacement or a
+// retirement targets, the bodies of the notes of a merge, the quoted line of an
+// instruction as the file has it now ("" when it is gone). "" for a new note
+// and for a personal proposal.
+func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamProposal) string {
+	switch p.Kind {
+	case "errata", "supersede", "retire":
+		body, _ := store.LoadNoteContent(repoDir, p.Target)
+		return body
+	case "merge":
+		var parts []string
+		for _, id := range strings.Split(p.Target, ",") {
+			if body, err := store.LoadNoteContent(repoDir, id); err == nil {
+				parts = append(parts, id+"\n"+body)
+			}
+		}
+		return strings.Join(parts, "\n\n---\n\n")
+	case "instruction":
+		if dreamInstructionLine(instr, p.Target, p.Line) {
+			return p.Line
+		}
+	}
+	return ""
+}

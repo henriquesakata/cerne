@@ -9,6 +9,7 @@ import AnswerableDoc from './AnswerableDoc'
 import Markdown, { stripFrontmatter } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
+import DreamProposals from './DreamProposals'
 import ReviewLine from './ReviewLine'
 import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
@@ -111,6 +112,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
         {t.notes.counts(shown.length)}{hasFilter && t.common.ofTotal(notes.length)}
       </p>
       <HarvestPanel />
+      <DreamProposals />
       <label className="note-sort">
         {t.notes.sortLabel}{' '}
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>

@@ -2827,3 +2827,53 @@ export async function decideGateProposal(id: string, decision: 'accepted' | 'dis
   if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
   return (await r.json()) as RiskGateView
 }
+
+// DreamProposal é uma proposta da passada pelas sessões (F-0618): GET
+// /api/dream/proposals. current é o que ela mudaria (o corpo da nota ou a linha
+// do arquivo de instrução); vazio para uma nota nova. scope personal vive só no
+// cache desta máquina.
+export interface DreamProposal {
+  n: number
+  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction'
+  scope: 'project' | 'personal'
+  title?: string
+  target?: string
+  line?: string
+  text: string
+  reason: string
+  count: number
+  sessions: string[]
+  excerpts: { session: string; text: string }[]
+  current: string
+}
+
+export async function fetchDreamProposals(): Promise<DreamProposal[]> {
+  const r = await fetch(`${base()}/dream/proposals`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return ((await r.json()) as { proposals: DreamProposal[] }).proposals
+}
+
+// DreamDecision é o que aceitar devolve: o id da nota feita ou mudada, o diff de
+// uma instrução e a pasta da memória do agente numa proposta pessoal.
+export interface DreamDecision {
+  id: string
+  diff: string
+  memory_dir: string
+}
+
+// decideDream aceita ou rejeita a proposta n (POST /api/dream/proposals/{n}/…);
+// a recusa (linha sumida, já decidida) volta como erro, sem nada gravado.
+export async function decideDream(
+  n: number,
+  action: 'accept' | 'reject',
+  reason = '',
+): Promise<({ ok: true } & DreamDecision) | { ok: false; error: string }> {
+  const r = await fetch(`${base()}/dream/proposals/${n}/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason }),
+  })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  const body = (await r.json()) as Partial<DreamDecision>
+  return { ok: true, id: body.id ?? '', diff: body.diff ?? '', memory_dir: body.memory_dir ?? '' }
+}

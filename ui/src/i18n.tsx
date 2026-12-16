@@ -39,6 +39,36 @@ import type {
 // state DATA stays English ('candidate', …); only labels translate here.
 
 const ptBR = {
+  // F-0618: the proposals of the pass over the sessions, on the Notes tab.
+  dream: {
+    title: (n: number) => `Propostas da passada pelas sessões (${n})`,
+    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas sessões o padrão apareceu e mostra os trechos de onde veio.',
+    kind: {
+      new: 'Nota nova',
+      errata: 'Errata',
+      supersede: 'Substituição',
+      merge: 'Fusão',
+      retire: 'Aposentadoria',
+      instruction: 'Instrução desatualizada',
+    },
+    scopeProject: 'Projeto',
+    scopePersonal: 'Pessoal',
+    personalNote: 'Só desta máquina: não vai para o backend. Aceitar mostra o texto para guardar na memória do seu agente.',
+    sessions: (n: number) => `em ${n} sessões`,
+    excerpts: 'Trechos',
+    session: 'Sessão',
+    proposed: 'Proposta',
+    current: 'Nota atual',
+    currentLine: 'Linha atual do arquivo',
+    reason: 'Motivo',
+    accept: 'Aceitar',
+    reject: 'Rejeitar',
+    appliedNote: (id: string) => `Aceita: ${id}.`,
+    appliedInstruction: 'A linha foi trocada no arquivo; nada foi commitado. Revise a mudança e faça o commit:',
+    appliedPersonal: 'Aceita. Nenhuma nota foi criada. Guarde o texto na memória do seu agente:',
+    memoryDir: (d: string) => `Pasta da memória: ${d}`,
+    rejected: 'Rejeitada.',
+  },
   nav: {
     dashboard: 'Dashboard',
     kanban: 'Kanban',
@@ -2212,6 +2242,36 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
 export type Messages = typeof ptBR
 
 const en: Messages = {
+  // F-0618: the proposals of the pass over the sessions, on the Notes tab.
+  dream: {
+    title: (n: number) => `Proposals from the session pass (${n})`,
+    intro: 'Nothing changes until you accept. Each proposal says in how many sessions the pattern showed up and shows the excerpts it came from.',
+    kind: {
+      new: 'New note',
+      errata: 'Erratum',
+      supersede: 'Replacement',
+      merge: 'Merge',
+      retire: 'Retirement',
+      instruction: 'Out-of-date instruction',
+    },
+    scopeProject: 'Project',
+    scopePersonal: 'Personal',
+    personalNote: 'This machine only: it never goes to the backend. Accepting shows the text to keep in your agent\'s memory.',
+    sessions: (n: number) => `in ${n} sessions`,
+    excerpts: 'Excerpts',
+    session: 'Session',
+    proposed: 'Proposed',
+    current: 'Current note',
+    currentLine: 'Current line of the file',
+    reason: 'Reason',
+    accept: 'Accept',
+    reject: 'Reject',
+    appliedNote: (id: string) => `Accepted: ${id}.`,
+    appliedInstruction: 'The line was replaced in the file; nothing was committed. Review the change and commit it yourself:',
+    appliedPersonal: 'Accepted. No note was created. Keep the text in your agent\'s memory:',
+    memoryDir: (d: string) => `Memory folder: ${d}`,
+    rejected: 'Rejected.',
+  },
   nav: {
     dashboard: 'Dashboard',
     kanban: 'Kanban',
