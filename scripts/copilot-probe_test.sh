@@ -64,6 +64,9 @@ for a in "$@"; do
   prev=$a
 done
 case " $* " in *" --allow-all-tools "*) ;; *) echo "Error: tools denied without --allow-all-tools" >&2; exit 1 ;; esac
+# The first line of a prompt file names the cells it covers, for the checklist
+# test; it is metadata, not part of the prompt.
+case "$*" in *"capabilities:"*) echo "Error: the capabilities line reached the model" >&2; exit 1 ;; esac
 data=@TESTDATA@
 nonces=
 for f in .github/hooks/*.json .claude/settings.json; do

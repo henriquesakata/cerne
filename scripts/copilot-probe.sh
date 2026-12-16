@@ -136,7 +136,8 @@ cmd_run() {
   echo "cli $ver"
   for p in "$probe"/prompts/*.txt; do
     name=$(basename "$p" .txt)
-    prompt=$(sed -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$probe|g" "$p")
+    # Line 1 names the cells the prompt covers (for the checklist test): not sent.
+    prompt=$(sed -e 1d -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$probe|g" "$p")
     # Copilot CLI 1.0.118: --trust-folder takes no value and trusts the working
     # directory (run_copilot cds into the fixture); -p denies every tool that
     # needs approval unless --allow-all-tools is given, and a denied tool would
