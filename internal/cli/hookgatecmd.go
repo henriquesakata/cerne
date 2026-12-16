@@ -175,7 +175,22 @@ func decodeHookInput(r io.Reader) (hookInput, error) {
 		normalizeCursorInput(&in)
 		recordCursorSession(in)
 	}
+	normalizeCopilotSubagent(&in)
 	return in, nil
+}
+
+// normalizeCopilotSubagent gives a Copilot subagent's tool hook the identity
+// Claude Code's carries (F-0628): the hook's sessionId is the subagent's
+// agentId, with no agentId in the payload. When it names no folder but is the
+// agentId of a line of a recent events.jsonl, the payload is the parent's
+// session plus that agent. A miss leaves the payload as it came (N-0021).
+func normalizeCopilotSubagent(in *hookInput) {
+	if in.Cursor != nil || in.AgentID != "" || in.SessionID == "" || !copilotRunsClaudeHooks() {
+		return
+	}
+	if place, ok := cost.CopilotLocate(cost.CopilotRoots(), in.SessionID); ok && place.Agent != "" {
+		in.SessionID, in.AgentID = place.Folder, place.Agent
+	}
 }
 
 // copilotCamel holds the camelCase spellings of the payload Copilot hands a
