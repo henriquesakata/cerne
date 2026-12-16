@@ -274,3 +274,39 @@ func TestDreamProviderModeCallsTheLLMAfterTheEstimate(t *testing.T) {
 		t.Errorf("the provider's prompt lacks the digests or the focus:\n%s", got)
 	}
 }
+
+// F-0618 crit. 10
+func TestNextRemindsToDreamOnlyWhenDue(t *testing.T) {
+	projDir, _ := dreamPassProject(t, "delegation")
+	const hint = "run 'cerne dream'"
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil || !strings.Contains(out, hint) {
+		t.Fatalf("next with sessions and no pass yet: %v\n%s", err, out)
+	}
+	if js, _ := execCerne(t, "next", "--json", "--dir", projDir); strings.Contains(js, hint) {
+		t.Error("the reminder leaked into the JSON")
+	}
+
+	if _, err := execCerne(t, "dream", "--dir", projDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, filepath.FromSlash(dreamAnswerRel)), []byte("[]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "dream", "--ingest", "--dir", projDir); err != nil {
+		t.Fatalf("ingest: %v\n%s", err, out)
+	}
+	if out, _ := execCerne(t, "next", "--dir", projDir); strings.Contains(out, hint) {
+		t.Errorf("next right after a pass still reminds:\n%s", out)
+	}
+
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.SetSetting(projDir, "dream.interval_days", project.ScopeProject, "1"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := execCerne(t, "next", "--dir", projDir); strings.Contains(out, hint) {
+		t.Errorf("next with dream off reminds:\n%s", out)
+	}
+}

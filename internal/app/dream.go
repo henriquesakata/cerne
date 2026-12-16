@@ -392,3 +392,24 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 	}
 	return res, nil
 }
+
+// DreamDue reports whether cerne next should remind to run cerne dream: the
+// switch is on, the last pass (the newest dream.ingested event) is older than
+// intervalDays days or there is none, and the project has a session written
+// since that pass. The sessions are only listed by file time: no transcript is
+// opened, so the reminder costs a few stat calls (F-0618).
+func DreamDue(projDir string, enabled bool, intervalDays int, events []domain.Event, roots []string, now time.Time) bool {
+	if !enabled {
+		return false
+	}
+	var last time.Time
+	for _, e := range events {
+		if e.Type == "dream.ingested" && e.At.After(last) {
+			last = e.At
+		}
+	}
+	if !last.IsZero() && now.Sub(last) <= time.Duration(intervalDays)*24*time.Hour {
+		return false
+	}
+	return len(cost.ProjectSessions(roots, dreamSlug(projDir), last)) > 0
+}

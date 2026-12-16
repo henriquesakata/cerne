@@ -390,3 +390,40 @@ func TestDreamPassSurvivesTheCache(t *testing.T) {
 		t.Fatalf("no pass: %v, want ErrNoDreamPass", err)
 	}
 }
+
+// F-0618 crit. 10
+func TestDreamDue(t *testing.T) {
+	ev := func(at time.Time) domain.Event { return domain.Event{Type: "dream.ingested", At: at} }
+	other := domain.Event{Type: "note.created", At: dreamNow}
+	day := 24 * time.Hour
+	cases := []struct {
+		name    string
+		enabled bool
+		events  []domain.Event
+		session time.Duration // age of the newest session; 0 = no session
+		want    bool
+	}{
+		{"never run, a session", true, nil, day, true},
+		{"never run, no session", true, nil, 0, false},
+		{"off", false, nil, day, false},
+		{"last pass 8 days ago, a session since", true, []domain.Event{ev(dreamNow.Add(-8 * day)), other}, day, true},
+		{"last pass 3 days ago", true, []domain.Event{ev(dreamNow.Add(-3 * day))}, day, false},
+		{"last pass 8 days ago, no session since", true, []domain.Event{ev(dreamNow.Add(-8 * day))}, 9 * day, false},
+		{"the newest pass counts", true, []domain.Event{ev(dreamNow.Add(-30 * day)), ev(dreamNow.Add(-2 * day))}, day, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root, projDir := t.TempDir(), t.TempDir()
+			if c.session > 0 {
+				dreamTranscript(t, root, projDir, "feat-x", "sess-1", c.session, `{"type":"user"}`)
+				// Nothing may read a transcript to decide this.
+				if err := os.Chmod(filepath.Join(root, "projects", dreamSlug(projDir)+"--claude-worktrees-feat-x", "sess-1.jsonl"), 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := DreamDue(projDir, c.enabled, 7, c.events, []string{root}, dreamNow); got != c.want {
+				t.Fatalf("DreamDue = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
