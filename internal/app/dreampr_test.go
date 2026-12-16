@@ -185,3 +185,17 @@ func TestAddDreamPRs_AFailedListIsReportedEvenWhenADeliveredPRWasRead(t *testing
 		t.Fatalf("pass = %+v", pass)
 	}
 }
+// F-0632 crit. 6: a delivery outside the window is neither asked about nor
+// counted as left out, however the forge answers.
+func TestAddDreamPRs_ADeliveryOutsideTheWindowCostsNoCall(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedCards(t, repoDir, store.Feature{ID: "F-0001", State: domain.StateDone, DeliveryMRURL: prURL("7")})
+	dreamFeatureEvent(t, repoDir, "F-0001", "feature.delivered", 30*24*time.Hour)
+	f := &fakeForge{err: errors.New("gh: HTTP 404")}
+	useFakeForge(t, f)
+	pass := dreamPRPass()
+	AddDreamPRs(context.Background(), &pass, forgeCfg("github"), projDir, repoDir)
+	if f.calls != 0 || pass.PRsLeftOut != 0 || pass.PRsWhy != "" {
+		t.Fatalf("%d call(s), pass = %+v", f.calls, pass)
+	}
+}

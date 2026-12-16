@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -41,7 +42,11 @@ func AddDreamPRs(ctx context.Context, pass *DreamPass, cfg project.Config, projD
 	// The PRs the features delivered join the listed ones once, when the forge
 	// says they merged inside the window.
 	features, _ := store.LoadAllFeatures(repoDir)
+	events, _ := store.ReadEvents(repoDir)
 	for _, f := range features {
+		if !deliveredInWindow(events, f.ID, pass.Since, pass.Until) {
+			continue
+		}
 		for _, u := range f.DeliveryMRs() {
 			r, n, ok := forge.ParsePRURL(u)
 			if !ok || r != repo || slices.ContainsFunc(prs, func(p forge.MergedPR) bool { return p.N == n }) {
@@ -71,6 +76,15 @@ func AddDreamPRs(ctx context.Context, pass *DreamPass, cfg project.Config, projD
 			pass.Sessions = append(pass.Sessions, s)
 		}
 	}
+}
+
+// deliveredInWindow reports whether the feature was delivered, completed or
+// accepted between since and until: an older delivery's PR is not asked about.
+func deliveredInWindow(events []domain.Event, id string, since, until time.Time) bool {
+	return slices.ContainsFunc(events, func(e domain.Event) bool {
+		return e.EntityID == id && !e.At.Before(since) && !e.At.After(until) &&
+			slices.Contains([]string{"feature.delivered", "feature.completed", "feature.accepted"}, e.Type)
+	})
 }
 
 // prSummary is the digest of a PR: one line per comment of a reviewer, the
