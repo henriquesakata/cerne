@@ -135,6 +135,10 @@ Ask the agent to list the cerne MCP tools and call the board. For the cloud agen
 
 Set the fixture up with `setup <surface> <dir> --plugin`, so it has no project install, and install the plugin from the worktree (`copilot plugin install <worktree>`). Run `/skills` and check that it lists `cerne-authoring` and `cerne-self-learning`, then `/mcp` and check that it lists the cerne tools. Evidence: the first answer names the fixture's active work, and the `- result: Plugin | …` line.
 
+### Cloud agent environment
+
+Only for the cloud agent, in a session of the GitHub Actions type: generate the workflow with `cerne hook install --provider copilot --cloud`, create the secret it names, and assign a task that runs `command -v cerne` and `ls .docs`. Evidence: the session log shows the cerne binary and a materialized `.docs/`.
+
 ## VS Code
 
 Open the fixture folder in VS Code with Copilot Chat in agent mode, and run the capability steps above. VS Code reads the hook sources of the Copilot harness; write `Version:` and `session-path.txt` as described. Check each source folder under `captures/` as in the app section.
