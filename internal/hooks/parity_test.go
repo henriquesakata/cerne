@@ -386,3 +386,27 @@ func TestParityMatrixHasExits(t *testing.T) {
 		}
 	}
 }
+
+// F-0634 crit. 10: the matrix has the end-of-turn incomplete-card reminder
+// right after the Stop closeout, with a cell per provider.
+func TestParityIncompleteCardRow(t *testing.T) {
+	rows := ParityRows()
+	at := -1
+	for i, r := range rows {
+		if r.Capability == "Incomplete card reminder (end of turn)" {
+			at = i
+		}
+	}
+	if at < 1 || rows[at-1].Capability != "Stop closeout" {
+		t.Fatalf("the row must follow the Stop closeout row (found at %d)", at)
+	}
+	r := rows[at]
+	for _, p := range []Provider{ProviderClaude, ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot, ProviderDroid} {
+		if r.For(p) == "" {
+			t.Errorf("%s cell is empty", p)
+		}
+	}
+	if !strings.Contains(r.Cursor, "followup_message") || !strings.Contains(r.Copilot, "decision") {
+		t.Errorf("Cursor = %q, Copilot = %q: want followup_message and the decision block", r.Cursor, r.Copilot)
+	}
+}
