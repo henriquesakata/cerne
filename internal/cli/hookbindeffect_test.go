@@ -342,3 +342,30 @@ func TestHookBindEffectHappyPaths(t *testing.T) {
 		t.Fatalf("card new marked %v, want %s", got, c)
 	}
 }
+
+// F-0634 crit. 1: every card one shell call creates — in a chain or in a
+// one-line loop — gets the session's opener mark, not only the first; a card
+// the backend holds as created before the call gets none.
+func TestBindWorkMarksEveryCardBornInCall(t *testing.T) {
+	projDir, repoDir, cacheDir := bindEffectProject(t)
+	createdNow(t, repoDir, "F-0901", "F-0902", "F-0903")
+	old, _ := agedCard(t, projDir, repoDir, "Card antigo", 48*time.Hour)
+	three := "F-0901 created (candidate) with its context seeded.\nF-0902 created (candidate) with its context seeded.\nF-0903 created (candidate) with its context seeded."
+	for _, tc := range []struct {
+		name, command, stdout string
+		want                  []string
+	}{
+		{"chain", `cerne feature new "A" --context x && cerne feature new "B" --context x && cerne epic new "C" --context x`, three, []string{"F-0901", "F-0902", "F-0903"}},
+		{"one-line loop", `for t in a b c; do cerne feature new "$t" --context x --origin agent; done`, three, []string{"F-0901", "F-0902", "F-0903"}},
+		{"aged line", `cerne feature new "A" --context x; cerne feature new "B" --context x`, old + " created (candidate) x\nF-0901 created (candidate) x", []string{"F-0901"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sess := "sess-born-" + strings.ReplaceAll(tc.name, " ", "-")
+			runBindWork(t, sess, projDir, tc.command, tc.stdout)
+			got := ledgerOf(t, cacheDir, sess, true)
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("marks = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

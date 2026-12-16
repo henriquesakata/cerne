@@ -363,9 +363,12 @@ var (
 	cerneStartRe        = regexp.MustCompile(cerneRunPrefix + `work\s+start\b`)
 	cerneTakeRe         = regexp.MustCompile(cerneRunPrefix + `handoff\s+take\b`)
 	cerneFeatureStartRe = regexp.MustCompile(cerneRunPrefix + `feature\s+start\b`)
-	cerneCardNewRe      = regexp.MustCompile(cerneRunPrefix + `(?:feature|task|bug|epic)\s+new\b`)
-	cerneAnyRe          = regexp.MustCompile(cerneRunPrefix + `\w`) // any cerne verb (F-0513)
-	helpFlagRe          = regexp.MustCompile(`(^|\s)(-h|--help)(\s|$)`)
+	// A one-line loop or block runs its cerne after `do`, `then`, `else`, `{`
+	// or `(` (F-0634); only the card opener reads it, binding stays as is.
+	// ponytail: `xargs … cerne feature new` stays invisible.
+	cerneCardNewRe = regexp.MustCompile(`^(?:(?:do|then|else|[{(])\s*)?` + strings.TrimPrefix(cerneRunPrefix, "^") + `(?:feature|task|bug|epic)\s+new\b`)
+	cerneAnyRe     = regexp.MustCompile(cerneRunPrefix + `\w`) // any cerne verb (F-0513)
+	helpFlagRe     = regexp.MustCompile(`(^|\s)(-h|--help)(\s|$)`)
 	// heredocRe is a heredoc operator and its delimiter (<<EOF, <<-'EOF'),
 	// never a here-string (<<<).
 	heredocRe = regexp.MustCompile(`(?:^|[^<])<<-?[ \t]*['"]?(\w+)['"]?`)
@@ -538,12 +541,29 @@ func inCall(at time.Time) bool {
 // the backend confirms as created within the call; "" when none (F-0566). A
 // chain may print an older "created" line (a log) before the real one.
 func createdInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) (time.Time, error)) string {
-	for _, m := range re.FindAllSubmatch(resp, -1) {
-		if at, err := createdAt(string(m[1])); err == nil && inCall(at) {
-			return string(m[1])
-		}
+	if ids := createdAllInCall(re, resp, createdAt); len(ids) > 0 {
+		return ids[0]
 	}
 	return ""
+}
+
+// createdAllInCall is every distinct id a created-line re finds in the
+// response that the backend confirms as created within the call, in output
+// order: a loop that creates a batch of cards names them all (F-0634).
+func createdAllInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) (time.Time, error)) []string {
+	var ids []string
+	seen := map[string]bool{}
+	for _, m := range re.FindAllSubmatch(resp, -1) {
+		id := string(m[1])
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if at, err := createdAt(id); err == nil && inCall(at) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // Unbound warnings: the minted id never reached the hook (F-0876; take F-0376).
@@ -647,7 +667,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			f, err := store.LoadFeature(repoDir, id)
 			return f.CreatedAt, err
 		}
-		if c := createdInCall(cardCreatedRe, in.ToolResponse, cardCreated); c != "" {
+		for _, c := range createdAllInCall(cardCreatedRe, in.ToolResponse, cardCreated) {
 			if err := app.RecordMark(cacheDir, in.SessionID, in.AgentID, harness, c, app.RoleOpened); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: card opener not recorded: %v\n", err)
 			}
