@@ -448,9 +448,11 @@ func copilotHooksBytes() ([]byte, error) {
 				copilotEntry("bash", "cerne hook tool-notes --after --format copilot"),           // F-0457
 				copilotEntry(copilotEditTools, "cerne hook tool-notes --after --format copilot"), // F-0457
 			},
-			"agentStop":     []any{copilotEntry("", "cerne hook stop-check --format copilot")},
-			"preCompact":    []any{copilotEntry("", "cerne hook precompact --format copilot")},
-			"subagentStart": []any{copilotEntry("", "cerne hook subagent-context --format copilot")},
+			"agentStop": []any{copilotEntry("", "cerne hook stop-check --format copilot")},
+			// Probed to reach the model on CLI 1.0.128 and app 1.8.0 (2026-12-16, F-0631).
+			"userPromptSubmitted": []any{copilotEntry("", "cerne hook prompt-notes --format copilot")},
+			"preCompact":          []any{copilotEntry("", "cerne hook precompact --format copilot")},
+			"subagentStart":       []any{copilotEntry("", "cerne hook subagent-context --format copilot")},
 		},
 	}
 	out, err := marshalIndentNoHTML(doc, "", "  ")

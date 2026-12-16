@@ -405,3 +405,36 @@ func TestHookPrecompactCopilotResumesOnTheFirstPostToolUse(t *testing.T) {
 		t.Fatalf("second postToolUse: out %q, err %v; want silence", out, err)
 	}
 }
+
+// F-0625 crit. 10: userPromptSubmitted answers with a top-level
+// additionalContext (probed to reach the model on CLI 1.0.128 and app 1.8.0,
+// 2026-12-16): the channel first, then the notes the prompt matches, both
+// consumed, even when the process env says it is the Copilot CLI.
+func TestHookPromptNotesCopilotFormat(t *testing.T) {
+	t.Setenv("COPILOT_CLI", "1")
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{
+		"N-0001": {"Webhook do cliente retorna timeout após deploy", "SECRET BODY raise the proxy timeout"},
+	})
+	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
+	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
+	seedChannel(t, repoDir, b, "build verde")
+	in := `{"sessionId":"sess-a","cwd":` + jsonString(projDir) + `,"prompt":` + jsonString(promptSymptom) + `}`
+
+	out, err := execCerneStdin(t, in, "hook", "prompt-notes", "--format", "copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env map[string]string
+	if err := json.Unmarshal([]byte(out), &env); err != nil || len(env) != 1 {
+		t.Fatalf("want one top-level additionalContext, got %q (%v)", out, err)
+	}
+	ctx := env["additionalContext"]
+	if !strings.HasPrefix(ctx, "cerne channel:") || !strings.Contains(ctx, "build verde") ||
+		!strings.Contains(ctx, "N-0001 — Webhook do cliente retorna timeout após deploy") || strings.Contains(ctx, "SECRET BODY") {
+		t.Fatalf("context = %q", ctx)
+	}
+	if out, err := execCerneStdin(t, in, "hook", "prompt-notes", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("second prompt: out %q, err %v; the channel and the note were consumed", out, err)
+	}
+}
