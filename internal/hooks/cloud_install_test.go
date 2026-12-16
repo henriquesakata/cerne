@@ -20,7 +20,7 @@ func cloudLine(rs []Result, asset string) (Result, bool) {
 	return Result{}, false
 }
 
-// F-0627 crit. 3 and 9
+// F-0627 crit. 3, 9
 func TestInstallCopilotCloudFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, cloudWorkflowFile)

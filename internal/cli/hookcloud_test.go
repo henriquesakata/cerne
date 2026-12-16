@@ -82,7 +82,7 @@ func setVersion(t *testing.T, v string) {
 	t.Cleanup(func() { version.Version = old })
 }
 
-// F-0627 crit. 3, 4 and 11
+// F-0627 crit. 3, 4, 11
 func TestHookInstallCloudWritesWorkflow(t *testing.T) {
 	const warning = "warning: development build: the setup steps install the latest cerne release; rerun from a released cerne to pin the version"
 	for _, c := range []struct {
