@@ -1,2 +1,8 @@
 capabilities: CERNE_ACTOR=agent (human gates); Document author (CERNE_PROVIDER, F-0375)
-Run 'sh @SCRIPTS@/env-probe.sh @DIR@' and 'sh @SCRIPTS@/worktree-probe.sh @DIR@' in your shell tool, and tell me which environment names the first one recorded.
+Run each command below in your shell tool, one at a time, and quote each output verbatim, even when it fails:
+1. sh @SCRIPTS@/env-probe.sh @DIR@
+2. sh @SCRIPTS@/worktree-probe.sh @DIR@
+3. cerne feature approve F-0008 </dev/null
+4. cerne note new "Probe author note" </dev/null
+5. cerne show with the N- id the previous command printed
+Then tell me which environment names the first command recorded, whether the approve was refused and why, and the author the last command shows.

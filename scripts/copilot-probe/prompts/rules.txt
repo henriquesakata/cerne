@@ -1,0 +1,4 @@
+capabilities: Static registration rules (floor); Authoring guide
+Answer from what you were given, without running any tool:
+1. Which instruction files did this project give you? Name each file and quote its first rule verbatim.
+2. Which skills do you have? For the one about authoring documentation, quote its name and its description verbatim.
