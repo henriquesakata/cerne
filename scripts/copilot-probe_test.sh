@@ -46,6 +46,17 @@ case ${1:-} in
   --version) echo "GitHub Copilot CLI 1.0.126-4."; exit 0 ;;
 esac
 [ -n "${COPILOT_HOME:-}" ] || exit 3
+# Copilot CLI 1.0.118: --trust-folder takes no value (it trusts the working
+# directory), and -p denies every tool that needs approval unless
+# --allow-all-tools is given. Refuse the way the real CLI does.
+prev=
+for a in "$@"; do
+  if [ "$prev" = --trust-folder ]; then
+    case $a in -*) ;; *) echo "Error: Invalid command format." >&2; exit 1 ;; esac
+  fi
+  prev=$a
+done
+case " $* " in *" --allow-all-tools "*) ;; *) echo "Error: tools denied without --allow-all-tools" >&2; exit 1 ;; esac
 data=@TESTDATA@
 nonces=
 for f in .github/hooks/*.json .claude/settings.json; do
@@ -130,6 +141,21 @@ $probe setup cli "$fhome/probe-cli" >/dev/null 2>&1 || bad "setup cli"
 [ ! -e "$fhome/.copilot/hooks" ] && ok "setup cli writes nothing under ~/.copilot" || bad "setup cli wrote under ~/.copilot"
 $probe run cli "$fhome/probe-cli" >"$work/run.out" 2>&1
 [ "$(head -n 1 "$work/run.out")" = "cli 1.0.126-4" ] && ok "run cli starts with the surface and version" || bad "run cli first line: $(head -n 1 "$work/run.out")"
+nprompts=$(ls "$root"/scripts/copilot-probe/prompts/*.txt | wc -l | tr -d ' ')
+[ "$(grep -c '(exit 0)$' "$work/run.out")" = "$nprompts" ] && ok "run cli: every prompt accepted by copilot" || bad "run cli: a prompt was refused: $(grep -v '(exit 0)$' "$work/run.out" | tail -n +2 | tr '\n' ' ')"
+
+# Parallel tool calls fire the same hook at once: each capture keeps its own file.
+race=$work/race
+mkdir -p "$race"
+i=0
+while [ $i -lt 20 ]; do
+  printf '{"n":%d,"pad":"%s"}' "$i" "$(printf '%0500d' 0)" | PROBE_DIR=$race sh "$root/scripts/copilot-probe/capture.sh" src pascal-PreToolUse >/dev/null &
+  i=$((i + 1))
+done
+wait
+nraw=$(ls "$race/captures/src" | wc -l | tr -d ' ')
+nok=$(for f in "$race"/captures/src/*.json; do python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null && echo y; done | wc -l | tr -d ' ')
+{ [ "$nraw" = 20 ] && [ "$nok" = 20 ]; } && ok "parallel captures never share a file" || bad "parallel captures: $nraw files, $nok valid JSON of 20"
 $probe collect cli "$fhome/probe-cli" >"$work/collect.out" 2>&1
 rc=$?
 [ "$(head -n 1 "$work/collect.out")" = "cli 1.0.126-4" ] && ok "collect starts with the surface and version" || bad "collect first line: $(head -n 1 "$work/collect.out")"

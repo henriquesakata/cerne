@@ -15,9 +15,14 @@ ev=${2:-}
 d=$dir/captures/$src
 mkdir -p "$d" "$dir/captures/env" 2>/dev/null || exit 0
 
+# Parallel tool calls fire the same hook at once: claim the file name with
+# noclobber (an exclusive create), so two captures never share a file.
 n=1
-while [ -e "$d/$ev-$n.json" ]; do n=$((n + 1)); done
-cat >"$d/$ev-$n.json" 2>/dev/null
+while ! (set -C; : >"$d/$ev-$n.json") 2>/dev/null; do
+  n=$((n + 1))
+  [ $n -le 10000 ] || exit 0
+done
+cat >>"$d/$ev-$n.json" 2>/dev/null
 
 # The closed list of spec criterion 1c, one name at a time.
 {
