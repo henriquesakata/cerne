@@ -43,7 +43,8 @@ func TestGauntletSettingDeclared(t *testing.T) {
 	// F-0518 crit. 6, 12: and so are the risk gate's calibration and its proposal threshold;
 	// F-0557 crit. 11: and so is whose identity signs the backend commits;
 	// F-0618 crit. 11: and so is the dream pass's switch.
-	humanOnly := []string{"ask.embed_model", "ask.embed_url", "ask.semantic", "dream.enabled", "features.enabled", "gates.accept", "gates.approve", "gates.gauntlet", "gates.risk_calibration", "gates.risk_human_facets", "gates.risk_human_paths", "gates.risk_relax_after", "git.commit_as", "links.suggest", "mirror.enabled", "mirror.trackers", "references.archive"}
+	// F-0633 crit. 7: and so is sharing the session digests through the backend.
+	humanOnly := []string{"ask.embed_model", "ask.embed_url", "ask.semantic", "dream.enabled", "dream.share_digests", "features.enabled", "gates.accept", "gates.approve", "gates.gauntlet", "gates.risk_calibration", "gates.risk_human_facets", "gates.risk_human_paths", "gates.risk_relax_after", "git.commit_as", "links.suggest", "mirror.enabled", "mirror.trackers", "references.archive"}
 	for _, r := range settingsRegistry {
 		if r.HumanOnly != slices.Contains(humanOnly, r.ID) {
 			t.Errorf("%s: human-only = %v; want human-only exactly %v", r.ID, r.HumanOnly, humanOnly)
