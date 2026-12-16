@@ -184,6 +184,11 @@ var settingsRegistry = []Setting{
 		Description: "With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.",
 	},
 	{
+		ID: "dream.review_feedback", Group: "ai", Title: "Dream over PR reviews", Type: "bool", Default: false,
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "On lets cerne dream also read the review comments of the PRs merged in the pass's window, through the forge of [delivery] with the credentials it already uses, and count each PR as one more source for a pattern. It costs a few calls to the forge per pass. A forge that does not answer leaves the pass with the sessions alone.",
+	},
+	{
 		ID: "features.enabled", Group: "process", Title: "Feature flow", Type: "bool", Default: true,
 		Scopes: []string{ScopeProject}, HumanOnly: true,
 		Description: "Turns the feature flow on or off for this project. Off hides Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage from the UI, drops the gates strip and the feature cards from the Dashboard, applies the knowledge-project session rules and makes cerne feature new, epic new, task new, bug new, idea promote and pending promote refuse. Nothing is deleted: existing features stay open, searchable and shown, and turning the key on again brings every screen and command back. An agent cannot change this key through cerne settings: it is the project owner's decision.",
@@ -1159,6 +1164,17 @@ func DreamIntervalDays(projDir string) int {
 		}
 	}
 	return 7
+}
+
+// DreamReviewFeedback is dream.review_feedback: whether the pass also reads
+// the review comments of merged PRs (F-0632).
+func DreamReviewFeedback(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "dream.review_feedback" {
+			return s.Value == true
+		}
+	}
+	return false
 }
 
 // DreamFocus is dream.focus: what matters and what does not in this project.

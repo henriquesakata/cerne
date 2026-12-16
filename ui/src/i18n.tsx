@@ -2192,6 +2192,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Days between dream passes': 'Dias entre passadas do dream',
       'With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.':
         'Com dream.enabled ligado, o cerne next lembra de rodar o cerne dream quando a última passada tem mais que esta quantidade de dias e o projeto tem sessões novas desde então.',
+      'Dream over PR reviews': 'Dream sobre as revisões de PR',
+      "On lets cerne dream also read the review comments of the PRs merged in the pass's window, through the forge of [delivery] with the credentials it already uses, and count each PR as one more source for a pattern. It costs a few calls to the forge per pass. A forge that does not answer leaves the pass with the sessions alone.":
+        'Ligado, o cerne dream lê também os comentários de revisão dos PRs mergeados na janela da passada, pelo forge de [delivery] e com as credenciais que ele já usa, e conta cada PR como mais uma fonte de um padrão. Custa algumas chamadas ao forge por passada. Um forge que não responde deixa a passada só com as sessões.',
       'Issue mirror': 'Espelho de issues',
       "On lets a human publish a card to an issue tracker with cerne feature mirror, and keeps each mirrored card's issue in step with the card's state. Off sends nothing to any tracker. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Ligado, um humano publica um card num tracker de issues com cerne feature mirror, e a issue de cada card espelhado acompanha o estado do card. Desligado, nada vai para nenhum tracker. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
