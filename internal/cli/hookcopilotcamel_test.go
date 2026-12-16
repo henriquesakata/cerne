@@ -1,8 +1,13 @@
 package cli
 
 import (
+	"time"
+
 	"bytes"
 	"encoding/json"
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -151,4 +156,127 @@ func TestDecodeHookInput_CopilotSubagentIdentity(t *testing.T) {
 			t.Errorf("%+v", in)
 		}
 	})
+}
+
+// copilotStopIn is the stdin of an agentStop hook, as Copilot spells it.
+func copilotStopIn(t *testing.T, sess, cwd string, extra map[string]any) string {
+	t.Helper()
+	m := map[string]any{"sessionId": sess, "cwd": cwd, "stopReason": "end_turn", "stop_hook_active": false}
+	for k, v := range extra {
+		m[k] = v
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// boundWork opens a work in the project and binds the session to it.
+func bindNewWork(t *testing.T, projDir, cacheDir, sess string) {
+	t.Helper()
+	if out, err := execCerne(t, "work", "start", "Investigar erro X", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	if err := app.BindSession(cacheDir, sess, "W-0001"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0625 crit. 3, 4
+func TestHookStopCheckCopilotBlocksOnceWhenDue(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+
+	if out, err := execCerneStdin(t, copilotStopIn(t, "sess-none", projDir, nil), "hook", "stop-check", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("nothing due: out %q, err %v; want empty and exit 0", out, err)
+	}
+
+	bindNewWork(t, projDir, cacheDir, "sess-cp")
+	stdin := copilotStopIn(t, "sess-cp", projDir, nil)
+	out, err := execCerneStdin(t, stdin, "hook", "stop-check", "--format", "copilot")
+	if err != nil {
+		t.Fatalf("stop-check: %v\n%s", err, out)
+	}
+	if strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, "\n") {
+		t.Fatalf("want exactly one JSON line, got %q", out)
+	}
+	var env map[string]string
+	if err := json.Unmarshal([]byte(out), &env); err != nil || len(env) != 2 || env["decision"] != "block" {
+		t.Fatalf("not a decision envelope: %q (%v)", out, err)
+	}
+	for _, want := range []string{"W-0001", "work done"} {
+		if !strings.Contains(env["reason"], want) {
+			t.Errorf("reason lacks %q: %s", want, env["reason"])
+		}
+	}
+	// Marked once delivered: the next stop of the turn stays silent.
+	if out, err := execCerneStdin(t, stdin, "hook", "stop-check", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("second stop: out %q, err %v; want silence", out, err)
+	}
+}
+
+// F-0625 crit. 5
+func TestHookStopCheckCopilotStopHookActiveKeepsTheRationing(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	bindNewWork(t, projDir, filepath.Dir(repoDir), "sess-loop")
+	active := copilotStopIn(t, "sess-loop", projDir, map[string]any{"stop_hook_active": true})
+	if out, err := execCerneStdin(t, active, "hook", "stop-check", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("stop_hook_active: out %q, err %v; want silence", out, err)
+	}
+	out, err := execCerneStdin(t, copilotStopIn(t, "sess-loop", projDir, nil), "hook", "stop-check", "--format", "copilot")
+	if err != nil || !strings.Contains(out, `"decision":"block"`) || !strings.Contains(out, "W-0001") {
+		t.Fatalf("the next stop without the flag must deliver: %q, %v", out, err)
+	}
+}
+
+// F-0625 crit. 2
+func TestHookStopCheckCopilotSubagentIsSilentAndMarksNothing(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	bindNewWork(t, projDir, filepath.Dir(repoDir), "sess-main")
+	sub := copilotStopIn(t, "sess-sub", projDir, map[string]any{"agentId": "sess-sub", "agentType": "explore", "parentAgentId": "sess-main"})
+	if out, err := execCerneStdin(t, sub, "hook", "stop-check", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("subagent stop: out %q, err %v; want silence", out, err)
+	}
+	// Nothing was marked: the main session's stop still delivers the closeout.
+	out, err := execCerneStdin(t, copilotStopIn(t, "sess-main", projDir, nil), "hook", "stop-check", "--format", "copilot")
+	if err != nil || !strings.Contains(out, `"decision":"block"`) {
+		t.Fatalf("main stop after the subagent's: %q, %v", out, err)
+	}
+}
+
+// F-0625 crit. 6
+func TestHookStopCheckCopilotDoesNotReadTheTranscriptAsClaudes(t *testing.T) {
+	t.Setenv("CLAUDECODE", "1")
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	now := time.Now().UTC()
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0042", Title: "coisa", State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	if err := app.BindSession(cacheDir, "sess-cost", "F-0042"); err != nil {
+		t.Fatal(err)
+	}
+	// A path of the shape Copilot reports, whose content is a Claude transcript
+	// with cost lines, web calls and tool calls.
+	ts := now.Add(time.Minute).Format(time.RFC3339Nano)
+	writeTranscript(t, root, "sess-cost.jsonl", costLine(ts, "m1", "claude-opus-5-5", "", 1, 2, 3, 4))
+	events := filepath.Join(root, "projects", "-tmp-p", "sess-cost.jsonl")
+	out, err := execCerneStdin(t, copilotStopIn(t, "sess-cost", projDir, map[string]any{"transcriptPath": events}), "hook", "stop-check", "--format", "copilot")
+	if err != nil || !strings.Contains(out, "F-0042") {
+		t.Fatalf("closeout lost: %q, %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "cost", "F-0042.json")); err == nil {
+		t.Error("a Copilot transcriptPath was harvested as a Claude transcript")
+	}
+
+	// An unbound session whose transcript has tool calls and web calls gets
+	// neither the work reminder (F-0614) nor the research one (F-0548).
+	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebFetch"), webCall("c", "WebSearch")}, nil)
+	out, err = execCerneStdin(t, copilotStopIn(t, "sess-unbound", projDir, map[string]any{"transcriptPath": tr}), "hook", "stop-check", "--format", "copilot")
+	if err != nil || out != "" {
+		t.Fatalf("unbound session: out %q, err %v; want silence", out, err)
+	}
 }
