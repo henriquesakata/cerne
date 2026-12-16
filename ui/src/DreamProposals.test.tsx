@@ -116,6 +116,22 @@ describe('DreamProposals', () => {
     expect(within(card).queryByRole('link', { name: 'sess-a' })).not.toBeInTheDocument()
   })
 
+  // F-0633 crit. 3
+  it('shows the anonymous id of the machine on an excerpt from another machine, and none on a local one', async () => {
+    const remote: DreamProposal = {
+      ...base,
+      excerpts: [
+        { session: 'sess-a', text: 'always run go test' },
+        { session: 'sess-far', text: 'never make test', machine: 'm-1a2b3c4d' },
+      ],
+    }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([remote])
+    renderIn('en')
+    const card = await screen.findByTestId('dream-1')
+    expect(within(card).getByText('m-1a2b3c4d')).toBeInTheDocument()
+    expect(within(card).getAllByText(/^m-/)).toHaveLength(1)
+  })
+
   // F-0632 crit. 5
   it('renders a link only for an http or https URL', async () => {
     const bad: DreamProposal = { ...base, excerpts: [{ session: 'pr:12', text: 'wrap it', url: 'javascript:alert(1)' }] }
