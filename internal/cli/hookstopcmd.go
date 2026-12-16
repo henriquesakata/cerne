@@ -331,7 +331,7 @@ func incompleteCards(repoDir, projDir string, ids []string) ([]string, error) {
 // It reads only the marks ledger and the clone — no transcript — so it holds
 // in every harness.
 func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
-	if copilotSessionName(in.SessionID) == "" {
+	if copilotSessionName(in.SessionID) == "" || !project.CardBirthReminder(projDir) {
 		return "", nil
 	}
 	marks, err := cost.ReadMarks(cacheDir)

@@ -297,3 +297,39 @@ func TestStopBornIncompleteRationed(t *testing.T) {
 		t.Fatalf("marker = %q, %v; want %q", got, err, b+" "+c)
 	}
 }
+
+// F-0634 crit. 7: hooks.card_birth_reminder = false silences both warnings —
+// the one at birth and the one at the end of the turn — but not the opener
+// mark, which criterion 1 records whatever the key says.
+func TestCardBirthReminderSetting(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	run := func(sess, title string) (bind, stop string, marked []string) {
+		out, err := execCerne(t, "feature", "new", title, "--context", "ctx", "--dir", projDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bind = runBindWork(t, sess, projDir, `cerne feature new "`+title+`" --context ctx`, out)
+		return bind, stopCheck(t, projDir, sess), ledgerOf(t, cacheDir, sess, true)
+	}
+
+	bind, stop, _ := run("sess-on", "Ligado")
+	if !strings.Contains(bind, "was born incomplete") || !strings.Contains(stop, "not complete") {
+		t.Fatalf("key absent: both must warn:\nbind: %s\nstop: %s", bind, stop)
+	}
+
+	cfg, err := os.ReadFile(filepath.Join(projDir, ".cernerc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), append(cfg, []byte("\n[hooks]\ncard_birth_reminder = false\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bind, stop, marked := run("sess-off", "Desligado")
+	if strings.TrimSpace(bind) != "" || strings.TrimSpace(stop) != "" {
+		t.Fatalf("key off: want silence:\nbind: %s\nstop: %s", bind, stop)
+	}
+	if len(marked) != 1 {
+		t.Fatalf("key off: the opener mark is kept, got %v", marked)
+	}
+}

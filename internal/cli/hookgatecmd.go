@@ -676,6 +676,9 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		}
 		// F-0634: a card born with a seed spec, no tag or no capability is
 		// told now, not only at the end of the turn. A read error is silence.
+		if !project.CardBirthReminder(projDir) {
+			born = nil
+		}
 		if lines, err := incompleteCards(repoDir, projDir, born); err == nil {
 			for _, l := range lines {
 				id, codes, _ := strings.Cut(l, " ")
