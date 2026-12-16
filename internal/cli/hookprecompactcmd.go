@@ -55,6 +55,9 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	if dir == "" {
 		dir, _ = os.Getwd()
 	}
+	if layerGateAt(dir, in, format) { // F-0625
+		return
+	}
 	cacheDir, repoDir, workID, ok := boundActiveWork(dir, in.SessionID)
 	if !ok {
 		return

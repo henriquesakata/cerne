@@ -48,6 +48,9 @@ func runHookSubagentContext(cmd *cobra.Command) {
 	if err != nil {
 		return
 	}
+	if layerGateAt(in.CWD, in, "copilot") { // marks the layer live (F-0625)
+		return
+	}
 	var list bytes.Buffer
 	sub := &cobra.Command{}
 	sub.SetOut(&list)

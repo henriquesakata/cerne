@@ -70,7 +70,7 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if !after && denyAgentMerge(cmd, in, format) {
 		return
 	}
-	if !toolNotesEmits(after, format, in.cursor(), os.Getenv("COPILOT_CLI") == "1") {
+	if !toolNotesEmits(after, format, in.cursor(), copilotRunsClaudeHooks()) {
 		return
 	}
 	if in.cursor() {
@@ -118,6 +118,9 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	}
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
+		return
+	}
+	if layerGate(cacheDir, in, format) { // F-0625
 		return
 	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json; a

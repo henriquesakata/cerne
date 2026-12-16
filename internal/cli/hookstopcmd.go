@@ -96,6 +96,9 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	if err != nil {
 		return
 	}
+	if layerGate(cacheDir, in, format) { // F-0625
+		return
+	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
 	if !claimCursorHookCall(cacheDir, "stop-check", in) {
 		return
@@ -111,7 +114,12 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	// F-0309: keep the session's live features' cost snapshot current, so a
 	// pruned transcript does not lose it before the stamp. Silent, fail-open.
 	// ponytail: a changed transcript is re-read whole each Stop (~95 ms for a 30 MB main file); a byte-offset tail if Stop latency shows up.
-	// A Copilot transcriptPath is its own events.jsonl, not a Claude transcript.
+	// A Copilot transcriptPath is its own events.jsonl, not a Claude transcript;
+	// and through the .claude layer under Copilot nothing is delivered, so
+	// nothing is made or marked either.
+	if !deliversContext(format) {
+		return
+	}
 	if !copilot {
 		_ = cost.Harvest(cost.Inputs{CacheDir: cacheDir, RepoDir: repoDir, Roots: claudeRoots()}, in.SessionID, in.TranscriptPath, time.Now().UTC())
 	}

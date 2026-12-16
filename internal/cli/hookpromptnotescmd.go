@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -47,6 +46,9 @@ func newHookPromptNotesCmd() *cobra.Command {
 			if err != nil || in.cursor() || in.SessionID == "" {
 				return nil
 			}
+			if layerGateAt(in.CWD, in, format) || !deliversContext(format) { // F-0625
+				return nil
+			}
 			block := promptChannel(in, promptNotesBlock(in.CWD, in.SessionID, in.Prompt), format == "copilot")
 			if block == "" {
 				return nil
@@ -72,7 +74,7 @@ func newHookPromptNotesCmd() *cobra.Command {
 // ignores its output, so there it consumes nothing — unless this is the
 // Copilot's own prompt hook (copilot), whose output reaches the model.
 func promptChannel(in hookInput, block string, copilot bool) string {
-	if !copilot && os.Getenv("COPILOT_CLI") == "1" {
+	if !copilot && copilotRunsClaudeHooks() {
 		return block
 	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)

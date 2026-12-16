@@ -164,6 +164,11 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	if err != nil {
 		return
 	}
+	// Run by the .claude scripts: a duplicate of a live Copilot layer says
+	// nothing, and one the Copilot ignores consumes nothing (F-0625).
+	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && skipClaudeLayer(cacheDir, in, "claude") {
+		return
+	}
 	if consume {
 		fmt.Fprint(w, staleManagedNotice(projDir, cfg.SyncSkills))
 	}
@@ -173,7 +178,7 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	if consume {
 		fmt.Fprint(w, sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays()))
 	}
-	block := startBlock(cfg.ProjectID, in.SessionID, consume)
+	block := startBlock(cfg.ProjectID, in.SessionID, consume && deliversContext("claude"))
 	if point == "subagent" {
 		if task := sessionTask(cfg.ProjectID, in.SessionID, in.AgentID); task != "" {
 			if block != "" {

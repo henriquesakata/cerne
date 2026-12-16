@@ -597,6 +597,9 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	if err != nil {
 		return // F-0434: fail open, never through a foreign clone
 	}
+	if layerGate(cacheDir, in, format) { // F-0625
+		return
+	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
 	if !claimCursorHookCall(cacheDir, "bind-work", in) {
 		return
@@ -781,6 +784,9 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	if err != nil {
 		return
 	}
+	if layerGate(cacheDir, in, format) { // F-0625
+		return
+	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
 	if !claimCursorHookCall(cacheDir, "work-gate", in) {
 		return
@@ -928,7 +934,7 @@ func injectGateChannel(cmd *cobra.Command, format, cacheDir, repoDir, projDir, s
 	// The Copilot CLI also runs these .claude hooks (COPILOT_CLI=1) and ignores
 	// their output: consuming the channel or marking the notes seen here would
 	// silence its own post-tool hook, the channel it documents (F-0457, B-0054).
-	if format != "claude" && format != "codex" || os.Getenv("COPILOT_CLI") == "1" {
+	if format != "claude" && format != "codex" || copilotRunsClaudeHooks() {
 		return
 	}
 	block := channelThen(cacheDir, repoDir, sess, agent, notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, ""))
