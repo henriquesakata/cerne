@@ -378,9 +378,12 @@ var (
 	cerneStartRe        = regexp.MustCompile(cerneRunPrefix + `work\s+start\b`)
 	cerneTakeRe         = regexp.MustCompile(cerneRunPrefix + `handoff\s+take\b`)
 	cerneFeatureStartRe = regexp.MustCompile(cerneRunPrefix + `feature\s+start\b`)
-	cerneCardNewRe      = regexp.MustCompile(cerneRunPrefix + `(?:feature|task|bug|epic)\s+new\b`)
-	cerneAnyRe          = regexp.MustCompile(cerneRunPrefix + `\w`) // any cerne verb (F-0513)
-	helpFlagRe          = regexp.MustCompile(`(^|\s)(-h|--help)(\s|$)`)
+	// A one-line loop or block runs its cerne after `do`, `then`, `else`, `{`
+	// or `(` (F-0634); only the card opener reads it, binding stays as is.
+	// ponytail: `xargs … cerne feature new` stays invisible.
+	cerneCardNewRe = regexp.MustCompile(`^(?:(?:do|then|else|[{(])\s*)?` + strings.TrimPrefix(cerneRunPrefix, "^") + `(?:feature|task|bug|epic)\s+new\b`)
+	cerneAnyRe     = regexp.MustCompile(cerneRunPrefix + `\w`) // any cerne verb (F-0513)
+	helpFlagRe     = regexp.MustCompile(`(^|\s)(-h|--help)(\s|$)`)
 	// heredocRe is a heredoc operator and its delimiter (<<EOF, <<-'EOF'),
 	// never a here-string (<<<).
 	heredocRe = regexp.MustCompile(`(?:^|[^<])<<-?[ \t]*['"]?(\w+)['"]?`)
@@ -553,12 +556,29 @@ func inCall(at time.Time) bool {
 // the backend confirms as created within the call; "" when none (F-0566). A
 // chain may print an older "created" line (a log) before the real one.
 func createdInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) (time.Time, error)) string {
-	for _, m := range re.FindAllSubmatch(resp, -1) {
-		if at, err := createdAt(string(m[1])); err == nil && inCall(at) {
-			return string(m[1])
-		}
+	if ids := createdAllInCall(re, resp, createdAt); len(ids) > 0 {
+		return ids[0]
 	}
 	return ""
+}
+
+// createdAllInCall is every distinct id a created-line re finds in the
+// response that the backend confirms as created within the call, in output
+// order: a loop that creates a batch of cards names them all (F-0634).
+func createdAllInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) (time.Time, error)) []string {
+	var ids []string
+	seen := map[string]bool{}
+	for _, m := range re.FindAllSubmatch(resp, -1) {
+		id := string(m[1])
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if at, err := createdAt(id); err == nil && inCall(at) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // Unbound warnings: the minted id never reached the hook (F-0876; take F-0376).
@@ -566,12 +586,6 @@ const (
 	unboundWorkStart = "cerne: the work may have been created, but this session is NOT bound to it: the output of `cerne work start` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. Run `cerne work start` alone, without a pipe, redirect or chain, so it binds (check with `cerne work current <session-id>`)."
 	unboundTake      = "cerne: the handoff may have been taken, but this session is NOT bound to the new work: the output of `cerne handoff take` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. The take is done, so do not re-run it: find the new W- in `cerne work list` (it carries the origin's title) and run `cerne work start \"<description>\" --from W-…` alone, without a pipe, redirect or chain, so this session binds."
 )
-
-// warnUnbound tells the agent, through the PostToolUse context channel, that
-// what it just registered could not be bound to this session (F-0876).
-func warnUnbound(cmd *cobra.Command, in hookInput, format, msg string) {
-	_ = writeToolContext(cmd, in, format, msg)
-}
 
 // runHookBindWork inspects a finished Bash call: when it was a successful
 // `cerne work start` / `cerne feature start` / `cerne handoff take`, the
@@ -653,6 +667,13 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		w, err := store.LoadWork(repoDir, id)
 		return w.CreatedAt, err
 	}
+	// Everything the call has to tell the agent leaves in ONE envelope.
+	var notes []string
+	defer func() {
+		if len(notes) > 0 {
+			_ = writeToolContext(cmd, in, format, strings.Join(notes, "\n\n"))
+		}
+	}()
 	// F-0486: a card the session created records it as the card's opener — a
 	// mark of its own, never a binding (a candidate is no live binding, and a
 	// bind would move the session's cost to the new card). A chain that also
@@ -662,9 +683,21 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			f, err := store.LoadFeature(repoDir, id)
 			return f.CreatedAt, err
 		}
-		if c := createdInCall(cardCreatedRe, in.ToolResponse, cardCreated); c != "" {
+		born := createdAllInCall(cardCreatedRe, in.ToolResponse, cardCreated)
+		for _, c := range born {
 			if err := app.RecordMark(cacheDir, in.SessionID, in.AgentID, harness, c, app.RoleOpened); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: card opener not recorded: %v\n", err)
+			}
+		}
+		// F-0634: a card born with a seed spec, no tag or no capability is
+		// told now, not only at the end of the turn. A read error is silence.
+		if !project.CardBirthReminder(projDir) {
+			born = nil
+		}
+		if lines, err := incompleteCards(repoDir, projDir, born); err == nil {
+			for _, l := range lines {
+				id, codes, _ := strings.Cut(l, " ")
+				notes = append(notes, fmt.Sprintf("cerne: %s was born incomplete %s. A card is registered complete in the same act: write its spec now (cerne feature spec %s --file spec.md), tag it, link its capability, and run 'cerne feature approve %s --check' until only open clarifications remain — in this turn, before the next card.", id, codes, id, id))
 			}
 		}
 	}
@@ -684,7 +717,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
 			// Redirected or filtered output: there is no minted id to bind, and
 			// the Edit gate will keep denying. Say so (F-0876).
-			warnUnbound(cmd, in, format, unboundWorkStart)
+			notes = append(notes, unboundWorkStart)
 		}
 	case runsCerne(ti.Command, cerneTakeRe):
 		// The take prints "HO-… taken by … — W-… created (active) — …"; a
@@ -693,7 +726,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			break
 		}
 		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
-			warnUnbound(cmd, in, format, unboundTake)
+			notes = append(notes, unboundTake)
 		}
 	case started != "" && here(cerneFeatureStartRe):
 		// The F-/E-/T- id is the argument of the run; bind only if the clone

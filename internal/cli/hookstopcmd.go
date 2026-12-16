@@ -134,6 +134,9 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	if msg, mark := app.ChannelStopReminder(cacheDir, repoDir, in.SessionID, time.Now().UTC()); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0325
 	}
+	if msg, mark := stopBornIncomplete(cacheDir, repoDir, projDir, in); msg != "" {
+		parts, marks = append(parts, msg), append(marks, mark) // F-0634
+	}
 	if !copilot {
 		if msg, mark := stopWorkReminder(cacheDir, repoDir, projDir, in); msg != "" {
 			parts, marks = append(parts, msg), append(marks, mark) // F-0614
@@ -281,6 +284,82 @@ func stopCloseout(cacheDir, repoDir, sess string) (string, func()) {
 		}
 	}
 	return msg, func() {
+		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
+			_ = os.WriteFile(marker, []byte(key+"\n"), 0o644)
+		}
+	}
+}
+
+// stopBornSubdir holds one marker per session: the cards its last
+// incomplete-card reminder named (F-0634).
+const stopBornSubdir = "stop-born"
+
+// incompleteCards lists, for each of ids that is still a candidate, the line
+// "ID (code, code)" of its approve impediments other than an open
+// clarification — a question for the human, not the agent's failure (F-0634).
+// It loads only the given cards, never the board. Any read error is returned
+// and the caller stays silent (N-0021).
+func incompleteCards(repoDir, projDir string, ids []string) ([]string, error) {
+	var lines []string
+	for _, id := range ids {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil {
+			return nil, err
+		}
+		if f.State != domain.StateCandidate {
+			continue
+		}
+		ims, err := app.ApproveReadiness(repoDir, projDir, id)
+		if err != nil {
+			return nil, err
+		}
+		var codes []string
+		for _, im := range ims {
+			if im.Code != app.ImpedimentOpenClarification {
+				codes = append(codes, im.Code)
+			}
+		}
+		if len(codes) > 0 {
+			lines = append(lines, id+" ("+strings.Join(codes, ", ")+")")
+		}
+	}
+	return lines, nil
+}
+
+// stopBornIncomplete (F-0634) names the cards this session opened that are
+// still not ready for approve, so a batch of seed specs is not left behind.
+// It reads only the marks ledger and the clone — no transcript — so it holds
+// in every harness.
+func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
+	if copilotSessionName(in.SessionID) == "" || !project.CardBirthReminder(projDir) {
+		return "", nil
+	}
+	marks, err := cost.ReadMarks(cacheDir)
+	if err != nil {
+		return "", nil
+	}
+	var ids []string
+	for _, m := range marks {
+		if m.Session == in.SessionID && m.Role == app.RoleOpened && !slices.Contains(ids, m.Entity) {
+			ids = append(ids, m.Entity)
+		}
+	}
+	slices.Sort(ids)
+	lines, err := incompleteCards(repoDir, projDir, ids)
+	if err != nil || len(lines) == 0 {
+		return "", nil
+	}
+	// Rationed (F-0634): the same set of cards reminds once.
+	due := make([]string, len(lines))
+	for i, l := range lines {
+		due[i], _, _ = strings.Cut(l, " ")
+	}
+	key := strings.Join(due, " ")
+	marker := filepath.Join(cacheDir, stopBornSubdir, in.SessionID)
+	if prev, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(prev)) == key {
+		return "", nil
+	}
+	return fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or cerne pull, fill, cerne push), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")), func() {
 		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
 			_ = os.WriteFile(marker, []byte(key+"\n"), 0o644)
 		}
