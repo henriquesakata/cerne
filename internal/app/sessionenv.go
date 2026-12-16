@@ -17,8 +17,8 @@ import (
 // cerne on its PATH) leaves only the second. "" when neither names a session.
 //
 // docAuthor and the write mark (docauthor.go) use it directly, never
-// CurrentSession: Cursor transcripts do not carry the tool_use/usage schema
-// that cost.AuthorModel expects.
+// CurrentSession: Cursor and Copilot sessions do not carry the tool_use/usage
+// schema that cost.AuthorModel expects; each has its own reader.
 func ClaudeSession() string {
 	for _, k := range []string{"CERNE_SESSION", "CLAUDE_CODE_SESSION_ID"} {
 		if s := os.Getenv(k); s != "" && safeSessionID(s) == nil {
