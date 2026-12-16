@@ -93,6 +93,7 @@ func TestInstallCopilotHooksFile(t *testing.T) {
 		{"postToolUse", "bash", "cerne hook provenance --format copilot"},
 		{"agentStop", "", "cerne hook stop-check --format copilot"},
 		{"subagentStart", "", "cerne hook subagent-context --format copilot"}, // F-0625 crit. 7, 8
+		{"preCompact", "", "cerne hook precompact --format copilot"},          // F-0625 crit. 7, 9
 	} {
 		var found map[string]any
 		for _, e := range doc.Hooks[w.event] {

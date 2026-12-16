@@ -369,3 +369,39 @@ func TestHookSubagentContextCopilot(t *testing.T) {
 		t.Fatalf("no project: %q, %v", out, err)
 	}
 }
+
+// F-0625 crit. 9: preCompact records the compaction and prints nothing (the
+// hook is notification-only); the first postToolUse after it carries the
+// resume once.
+func TestHookPrecompactCopilotResumesOnTheFirstPostToolUse(t *testing.T) {
+	const sess = "copilot-cv"
+	projDir, cacheDir, repoDir := boundWork(t, sess)
+	saveHO(t, repoDir, "HO-0002", "W-0001", "run the suite", time.Now().UTC())
+
+	pre := strings.Replace(string(copilotFixture(t, "camel-preCompact.github-hooks.json")), `"__PROJ__"`, jsonString(projDir), 1)
+	pre = strings.Replace(pre, `"__SESSION__"`, jsonString(sess), 1)
+	if out, err := execCerneStdin(t, pre, "hook", "precompact", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("precompact: out %q, err %v; want silence", out, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(cacheDir, compactionsSubdir, sess)); err != nil || !strings.Contains(string(b), "W-0001") {
+		t.Fatalf("compaction not recorded: %q, %v", b, err)
+	}
+
+	post := copilotToolIn(t, sess, projDir, "bash", map[string]any{"command": "ls"})
+	out, err := execCerneStdin(t, post, "hook", "tool-notes", "--after", "--format", "copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env map[string]string
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	for _, want := range []string{"AFTER COMPACTION", "W-0001", "HO-0002", "run the suite"} {
+		if !strings.Contains(env["additionalContext"], want) {
+			t.Errorf("resume lacks %q:\n%s", want, env["additionalContext"])
+		}
+	}
+	if out, err := execCerneStdin(t, post, "hook", "tool-notes", "--after", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("second postToolUse: out %q, err %v; want silence", out, err)
+	}
+}

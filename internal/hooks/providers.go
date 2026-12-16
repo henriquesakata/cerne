@@ -449,6 +449,7 @@ func copilotHooksBytes() ([]byte, error) {
 				copilotEntry(copilotEditTools, "cerne hook tool-notes --after --format copilot"), // F-0457
 			},
 			"agentStop":     []any{copilotEntry("", "cerne hook stop-check --format copilot")},
+			"preCompact":    []any{copilotEntry("", "cerne hook precompact --format copilot")},
 			"subagentStart": []any{copilotEntry("", "cerne hook subagent-context --format copilot")},
 		},
 	}
