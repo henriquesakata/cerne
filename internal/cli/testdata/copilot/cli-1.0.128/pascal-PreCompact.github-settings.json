@@ -1,0 +1,9 @@
+{
+  "custom_instructions": "",
+  "cwd": "__PROJ__",
+  "hook_event_name": "PreCompact",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-16T15:24:56.817Z",
+  "transcript_path": "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl",
+  "trigger": "manual"
+}

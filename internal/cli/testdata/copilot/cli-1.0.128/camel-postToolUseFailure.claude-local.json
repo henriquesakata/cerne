@@ -1,0 +1,11 @@
+{
+  "cwd": "__PROJ__",
+  "error": "Path does not exist",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797434677395,
+  "toolArgs": {
+    "path": "__PROJ__/src/notes.txt"
+  },
+  "toolCallId": "call_c2fbba0b5e254562accd639468f9c169",
+  "toolName": "view"
+}

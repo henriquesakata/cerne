@@ -121,6 +121,16 @@
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-postToolUse",
         "note": "top-level keys: cwd, sessionId, timestamp, toolArgs, toolCallId, toolName, toolResult"
       },
+      "payload:camel-postToolUseFailure": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-postToolUseFailure",
+        "note": "top-level keys: cwd, error, sessionId, timestamp, toolArgs, toolCallId, toolName"
+      },
+      "payload:camel-preCompact": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-preCompact",
+        "note": "top-level keys: customInstructions, cwd, sessionId, timestamp, transcriptPath, trigger"
+      },
       "payload:camel-preMcpToolCall": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-preMcpToolCall",
@@ -175,6 +185,16 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:pascal-PostToolUse",
         "note": "top-level keys: cwd, hook_event_name, session_id, timestamp, tool_input, tool_name, tool_result, tool_use_id"
+      },
+      "payload:pascal-PostToolUseFailure": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:pascal-PostToolUseFailure",
+        "note": "top-level keys: cwd, error, hook_event_name, session_id, timestamp, tool_input, tool_name, tool_use_id"
+      },
+      "payload:pascal-PreCompact": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:pascal-PreCompact",
+        "note": "top-level keys: custom_instructions, cwd, hook_event_name, session_id, timestamp, transcript_path, trigger"
       },
       "payload:pascal-PreMcpToolCall": {
         "state": "verified",
