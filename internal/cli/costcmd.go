@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -255,13 +253,6 @@ func costSources(r cost.Report) string {
 	return strings.Join(parts, " and ")
 }
 
-// premiumNumber prints a premium-request sum without the binary remainder of
-// adding fractions (0.1 + 0.2).
-// ponytail: rounds to 3 decimals; the multipliers seen are 0, 0.33, 1, 3, 15.
-func premiumNumber(v float64) string {
-	return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64)
-}
-
 // renderCopilot prints the Copilot block: premium requests apart from the
 // tokens (a request multiplier, never tokens or money), then what the reader
 // could not vouch for (F-0629).
@@ -270,16 +261,16 @@ func renderCopilot(out io.Writer, r cost.Report) {
 	if c == nil {
 		return
 	}
-	fmt.Fprintf(out, "Premium requests (GitHub Copilot: a request multiplier, not tokens, not money): %s\n", premiumNumber(c.PremiumRequests))
+	fmt.Fprintf(out, "Premium requests (GitHub Copilot: a request multiplier, not tokens, not money): %s\n", cost.FormatPremium(c.PremiumRequests))
 	if len(c.ByModel) > 0 {
 		var parts []string
 		for _, m := range slices.Sorted(maps.Keys(c.ByModel)) {
-			parts = append(parts, m+" "+premiumNumber(c.ByModel[m]))
+			parts = append(parts, m+" "+cost.FormatPremium(c.ByModel[m]))
 		}
 		fmt.Fprintf(out, "  by model: %s\n", strings.Join(parts, " · "))
 	}
 	if c.Unattributed > 0 {
-		fmt.Fprintf(out, "  unattributed: %s\n", premiumNumber(c.Unattributed))
+		fmt.Fprintf(out, "  unattributed: %s\n", cost.FormatPremium(c.Unattributed))
 	}
 	if len(c.UnverifiedVersions) > 0 {
 		fmt.Fprintf(out, "  CLI versions without a fixture, read the same way: %s\n", strings.Join(c.UnverifiedVersions, ", "))
@@ -451,6 +442,9 @@ func renderRollup(out io.Writer, r cost.Report) {
 		return strings.Join(ids, ", ")
 	}
 	fmt.Fprintf(out, "Children, at every depth (sum of their stamped anchors): %s\n", fmtCounters(r.Children.Counters))
+	if r.Children.CopilotPremium > 0 {
+		fmt.Fprintf(out, "  Copilot premium requests (a request multiplier, not tokens, not money): %s\n", cost.FormatPremium(r.Children.CopilotPremium))
+	}
 	fmt.Fprintf(out, "  stamped: %s\n", list(r.Children.Stamped))
 	fmt.Fprintf(out, "  without anchor: %s\n", list(r.Children.Missing))
 	fmt.Fprintf(out, "Total (own + children): %s\n", fmtCounters(*r.Total))

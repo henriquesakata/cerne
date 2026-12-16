@@ -192,6 +192,7 @@ func (r *Report) rollup(repoDir string) error {
 			seen[c.ID] = true
 			if a, ok := readAnchor(repoDir, c.ID); ok {
 				ro.Counters = ro.Counters.add(a.Counters)
+				ro.CopilotPremium += a.CopilotPremium
 				ro.Stamped = append(ro.Stamped, c.ID)
 			} else {
 				ro.Missing = append(ro.Missing, fmt.Sprintf("%s (%s)", c.ID, c.State))

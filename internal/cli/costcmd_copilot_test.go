@@ -139,3 +139,19 @@ func TestCostTextCopilotOnly(t *testing.T) { // F-0629 crit. 11
 		t.Errorf("text names what it did not read:\n%s", out)
 	}
 }
+
+func TestRenderRollupShowsCopilotPremiumOnlyWhenPositive(t *testing.T) { // F-0629 crit. 12
+	total := cost.Counters{Input: 1}
+	r := cost.Report{Children: &cost.Rollup{Stamped: []string{"F-0002"}, CopilotPremium: 2.5}, Total: &total}
+	var b strings.Builder
+	renderRollup(&b, r)
+	if !strings.Contains(b.String(), "Copilot premium requests (a request multiplier, not tokens, not money): 2.5") {
+		t.Errorf("rollup lacks the premium:\n%s", b.String())
+	}
+	r.Children.CopilotPremium = 0
+	b.Reset()
+	renderRollup(&b, r)
+	if strings.Contains(b.String(), "premium") {
+		t.Errorf("premium shown at zero:\n%s", b.String())
+	}
+}
