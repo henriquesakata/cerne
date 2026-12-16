@@ -97,7 +97,11 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 		Command string `json:"command"`
 	}
 	var edited string
-	if paths := editedPaths(in.ToolInput); len(paths) > 0 {
+	paths := editedPaths(in.ToolInput)
+	if format == "copilot" && !copilotMayEdit(in.ToolName) {
+		paths = nil // a view has a path too (F-0625)
+	}
+	if len(paths) > 0 {
 		if !after {
 			return // before an edit, the work gate already speaks (F-0366)
 		}

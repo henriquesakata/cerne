@@ -280,3 +280,56 @@ func TestHookStopCheckCopilotDoesNotReadTheTranscriptAsClaudes(t *testing.T) {
 		t.Fatalf("unbound session: out %q, err %v; want silence", out, err)
 	}
 }
+
+// copilotToolIn is the stdin of a camelCase tool hook.
+func copilotToolIn(t *testing.T, sess, cwd, tool string, args any) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"sessionId": sess, "cwd": cwd, "toolName": tool, "toolArgs": args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// F-0625 crit. 7: Copilot may ignore the matcher of a camelCase entry, so the
+// work gate itself leaves a view (which has a path) alone and gates the edit
+// tools, by the raw toolName.
+func TestHookWorkGateCopilotChecksTheToolName(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	enableWorkGate(t, projDir)
+	patch := "*** Begin Patch\n*** Add File: internal/a.go\n+hi\n*** End Patch\n"
+	for _, c := range []struct {
+		tool string
+		args any
+		deny bool
+	}{
+		{"view", map[string]any{"path": "internal/a.go"}, false},
+		{"bash", map[string]any{"command": "cat internal/a.go"}, false},
+		{"create", map[string]any{"path": "internal/a.go", "file_text": "x"}, true},
+		{"edit", map[string]any{"path": "internal/a.go", "old_str": "a", "new_str": "b"}, true},
+		{"apply_patch", patch, true},
+	} {
+		out, err := execCerneStdin(t, copilotToolIn(t, "sess-name", projDir, c.tool, c.args), "hook", "work-gate", "--format", "copilot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := denied(t, out); got != c.deny {
+			t.Errorf("%s: deny=%v, want %v\n%s", c.tool, got, c.deny, out)
+		}
+	}
+}
+
+// F-0625 crit. 7: the edit side of tool-notes names notes only for an edit
+// tool; a view of the same file says nothing.
+func TestHookToolNotesCopilotChecksTheToolName(t *testing.T) {
+	projDir, _ := afterProject(t)
+	args := map[string]any{"path": filepath.Join(projDir, "ui", "dist", "index.html")}
+	out, err := execCerneStdin(t, copilotToolIn(t, "sess-view", projDir, "view", args), "hook", "tool-notes", "--after", "--format", "copilot")
+	if err != nil || out != "" {
+		t.Fatalf("view: out %q, err %v; want silence", out, err)
+	}
+	out, err = execCerneStdin(t, copilotToolIn(t, "sess-edit", projDir, "edit", args), "hook", "tool-notes", "--after", "--format", "copilot")
+	if err != nil || !strings.Contains(out, "N-0002") {
+		t.Fatalf("edit: out %q, err %v; want the edit note", out, err)
+	}
+}

@@ -87,11 +87,11 @@ func TestInstallCopilotHooksFile(t *testing.T) {
 	}
 	type want struct{ event, matcher, inv string }
 	for _, w := range []want{
-		{"SessionStart", "", "cerne hook session-context --format copilot"},
-		{"PreToolUse", "Edit|Write", "cerne hook work-gate --format copilot"},
-		{"PostToolUse", "Bash", "cerne hook bind-work --format copilot"},
-		{"PostToolUse", "Bash", "cerne hook provenance --format copilot"},
-		{"Stop", "", "cerne hook stop-check"},
+		{"sessionStart", "", "cerne hook session-context --format copilot"},
+		{"preToolUse", "create|edit|apply_patch", "cerne hook work-gate --format copilot"},
+		{"postToolUse", "bash", "cerne hook bind-work --format copilot"},
+		{"postToolUse", "bash", "cerne hook provenance --format copilot"},
+		{"agentStop", "", "cerne hook stop-check --format copilot"},
 	} {
 		var found map[string]any
 		for _, e := range doc.Hooks[w.event] {

@@ -429,20 +429,26 @@ func copilotEntry(matcher, invocation string) map[string]any {
 	return e
 }
 
-// copilotHooksBytes is the exact content of .github/hooks/cerne.json.
+// copilotEditTools is the matcher of Copilot's file edits, by the raw toolName
+// of the camelCase payload: create, edit (Claude models) and apply_patch (GPT
+// models, which edit only by patch). A view has a path too and is not one.
+const copilotEditTools = "create|edit|apply_patch"
+
+// copilotHooksBytes is the exact content of .github/hooks/cerne.json: the
+// camelCase event names the Copilot hook reference documents (F-0625).
 func copilotHooksBytes() ([]byte, error) {
 	doc := map[string]any{
 		"version": 1,
 		"hooks": map[string]any{
-			"SessionStart": []any{copilotEntry("", "cerne hook session-context --format copilot")},
-			"PreToolUse":   []any{copilotEntry("Edit|Write", "cerne hook work-gate --format copilot")},
-			"PostToolUse": []any{
-				copilotEntry("Bash", "cerne hook bind-work --format copilot"),
-				copilotEntry("Bash", "cerne hook provenance --format copilot"),
-				copilotEntry("Bash", "cerne hook tool-notes --after --format copilot"),       // F-0457
-				copilotEntry("Edit|Write", "cerne hook tool-notes --after --format copilot"), // F-0457
+			"sessionStart": []any{copilotEntry("", "cerne hook session-context --format copilot")},
+			"preToolUse":   []any{copilotEntry(copilotEditTools, "cerne hook work-gate --format copilot")},
+			"postToolUse": []any{
+				copilotEntry("bash", "cerne hook bind-work --format copilot"),
+				copilotEntry("bash", "cerne hook provenance --format copilot"),
+				copilotEntry("bash", "cerne hook tool-notes --after --format copilot"),           // F-0457
+				copilotEntry(copilotEditTools, "cerne hook tool-notes --after --format copilot"), // F-0457
 			},
-			"Stop": []any{copilotEntry("", "cerne hook stop-check")},
+			"agentStop": []any{copilotEntry("", "cerne hook stop-check --format copilot")},
 		},
 	}
 	out, err := marshalIndentNoHTML(doc, "", "  ")

@@ -288,6 +288,18 @@ func workspaceDir(cwd string, roots []string) string {
 	return cwd
 }
 
+// copilotMayEdit reports whether a Copilot tool may edit a file: the raw
+// toolName of a camelCase payload (create, edit, apply_patch), the Write the
+// PascalCase alias maps create to, or no name at all. A view or a bash call is
+// not one, whatever its input carries (F-0625).
+func copilotMayEdit(tool string) bool {
+	switch strings.ToLower(tool) {
+	case "", "create", "edit", "write", "apply_patch":
+		return true
+	}
+	return false
+}
+
 // writeToolContext answers a PostToolUse hook with msg as context, in the
 // envelope of the harness that sent in (F-0428); Copilot reads it top-level.
 func writeToolContext(cmd *cobra.Command, in hookInput, format, msg string) error {
@@ -757,6 +769,9 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	}
 	if format == "copilot" && in.CWD == "" { // F-0444: project dir from the host env, then the process cwd
 		in.CWD = os.Getenv("COPILOT_PROJECT_DIR")
+	}
+	if format == "copilot" && !copilotMayEdit(in.ToolName) {
+		return // the matcher of a camelCase entry may be ignored: a view has a path too (F-0625)
 	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
