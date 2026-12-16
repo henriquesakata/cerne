@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -22,11 +23,14 @@ type hubComment struct {
 	HTMLURL string     `json:"html_url"`
 }
 
+// gitlabBot is the name GitLab gives a project or group access-token bot.
+var gitlabBot = regexp.MustCompile(`^(?:project|group)_\d+_bot(?:_|$)`)
+
 // isBot is the forge's word when it gives one (GitHub's user type), else the
 // naming convention bots follow.
 func isBot(login, typ string) bool {
 	l := strings.ToLower(login)
-	return typ == "Bot" || strings.HasSuffix(l, "[bot]") || strings.HasSuffix(l, "-bot") || strings.HasSuffix(l, "_bot")
+	return typ == "Bot" || gitlabBot.MatchString(l) || strings.HasSuffix(l, "[bot]") || strings.HasSuffix(l, "-bot") || strings.HasSuffix(l, "_bot")
 }
 
 func (c hubComment) comment(prAuthor string) (ReviewComment, bool) {

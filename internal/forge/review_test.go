@@ -149,6 +149,19 @@ func TestGiteaReviewComments(t *testing.T) {
 	}
 }
 
+// F-0632 crit. 7: GitLab project and group bots are bots; a person is not.
+func TestIsBot(t *testing.T) {
+	for login, want := range map[string]bool{
+		"project_12_bot_ab12cd34": true, "group_7_bot_ff00": true, "project_12_bot": true,
+		"dependabot[bot]": true, "ci-bot": true, "ci_bot": true,
+		"alice": false, "project_manager": false, "group_leader": false, "robot_fan": false,
+	} {
+		if got := isBot(login, ""); got != want {
+			t.Errorf("isBot(%q) = %v, want %v", login, got, want)
+		}
+	}
+}
+
 func TestGiteaMergedSince(t *testing.T) {
 	giteaServer(t, "tok", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/repos/acme/hub/pulls" || r.URL.Query().Get("state") != "closed" {
