@@ -146,6 +146,11 @@ func runHookChannel(cmd *cobra.Command, point string) {
 	if err != nil {
 		return
 	}
+	writeHookChannel(cmd.OutOrStdout(), in, point)
+}
+
+// writeHookChannel is the contact point's text for the payload in, written to w.
+func writeHookChannel(w io.Writer, in hookInput, point string) {
 	// A subagent shares its parent's session id and a context that will be
 	// discarded: it peeks, so consuming there never steals the parent's
 	// background.
@@ -160,13 +165,13 @@ func runHookChannel(cmd *cobra.Command, point string) {
 		return
 	}
 	if consume {
-		fmt.Fprint(cmd.OutOrStdout(), staleManagedNotice(projDir, cfg.SyncSkills))
+		fmt.Fprint(w, staleManagedNotice(projDir, cfg.SyncSkills))
 	}
 	if !cloneIsOurs(cfg, projDir) { // F-0434
 		return
 	}
 	if consume {
-		fmt.Fprint(cmd.OutOrStdout(), sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays()))
+		fmt.Fprint(w, sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays()))
 	}
 	block := startBlock(cfg.ProjectID, in.SessionID, consume)
 	if point == "subagent" {
@@ -177,7 +182,7 @@ func runHookChannel(cmd *cobra.Command, point string) {
 			block = task + block
 		}
 	}
-	fmt.Fprint(cmd.OutOrStdout(), block)
+	fmt.Fprint(w, block)
 	if consume {
 		// Last, after every read of the clone above: the refresh may reset it (F-0575).
 		fireSessionRefresh(cfg.ProjectID, projDir)

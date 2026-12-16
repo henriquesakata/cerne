@@ -75,6 +75,17 @@
         "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook session-context --format copilot 2>$null }; exit 0",
         "type": "command"
       }
+    ],
+    "subagentStart": [
+      {
+        "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook subagent-context --format copilot 2>/dev/null || true'",
+        "env": {
+          "CERNE_ACTOR": "agent",
+          "CERNE_PROVIDER": "copilot"
+        },
+        "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook subagent-context --format copilot 2>$null }; exit 0",
+        "type": "command"
+      }
     ]
   },
   "version": 1

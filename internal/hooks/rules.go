@@ -113,3 +113,17 @@ const registerHead = `cerne project rules — make in-flight work visible from m
 const GauntletRule = `- GAUNTLET (F-0270): every feature is born with a bar and does not close without the loop — the spec's Verification (pt-BR: Verificação) section carries a literal bar line, ` + "`Bar:`" + ` (pt-BR: ` + "`Barra:`" + `), in the project's documentation language (approve refuses it otherwise) — the line you write is a proposal and the human approve is its acceptance, so run ` + "`cerne feature approve <id> --check`" + ` before asking for it — and ` + "`result.md`" + ` carries ` + "`## Gauntlet`" + ` with the judge's quoted verdict (` + "`cerne lint`" + ` charges it). Protocol details: cerne-authoring skill.`
 
 const registerTail = `- DUPLICATE GUARD (F-0147): ` + "`feature new`/`work start`" + ` refuse a title similar to a live feature or active work — join that work instead; --force only for a genuinely distinct problem.`
+
+// SubagentRules is the condensed rule text a subagent gets at spawn, ahead of
+// the live work list: SessionStart does not fire inside subagents (F-0150).
+// The Claude script (assets/cerne-subagent-context.sh) carries the same text
+// in its heredoc, and a test keeps the two equal.
+func SubagentRules() string { return subagentRules }
+
+const subagentRules = `cerne project rules (subagent context — the main-session rules do not reach subagents):
+- cerne is the documentation source of truth here and its use is MANDATORY.
+- BEFORE acting, read the active work below: if your task overlaps an entry, join or coordinate with that work instead of duplicating it (the duplicate guard, F-0147, refuses similar titles).
+- Picking up a NON-feature task (error investigation, review, ops)? First action: ` + "`cerne work start \"<description>\" [--ref F-...]`" + `; when finished, ` + "`cerne work done W-... [--note \"...\"]`" + `.
+- The feature lifecycle belongs to the parent flow (` + "`cerne feature ...`" + `); NEVER run ` + "`cerne feature approve`/`accept`" + ` yourself — those are human gates (F-0131).
+
+ACTIVE WORK RIGHT NOW (cerne work list):`

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"time"
 
 	"bytes"
@@ -331,5 +332,40 @@ func TestHookToolNotesCopilotChecksTheToolName(t *testing.T) {
 	out, err = execCerneStdin(t, copilotToolIn(t, "sess-edit", projDir, "edit", args), "hook", "tool-notes", "--after", "--format", "copilot")
 	if err != nil || !strings.Contains(out, "N-0002") {
 		t.Fatalf("edit: out %q, err %v; want the edit note", out, err)
+	}
+}
+
+// F-0625 crit. 8
+func TestHookSubagentContextCopilot(t *testing.T) {
+	boardOff(t)
+	t.Setenv("CLAUDE_ENV_FILE", "")
+	projDir, _, repoDir := setupProject(t)
+	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
+	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
+	seedChannel(t, repoDir, b, "build verde")
+	payload := `{"sessionId":"sess-a","cwd":` + jsonString(projDir) + `,"agentId":"sub-1","agentName":"explore","parentAgentId":"sess-a"}`
+
+	for i := range 2 { // a peek: the channel stays pending
+		out, err := execCerneStdin(t, payload, "hook", "subagent-context", "--format", "copilot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env map[string]string
+		if err := json.Unmarshal([]byte(out), &env); err != nil || len(env) != 1 {
+			t.Fatalf("run %d: want one additionalContext key, got %q (%v)", i+1, out, err)
+		}
+		for _, want := range []string{hooks.SubagentRules(), "Mexer no servidor", "Revisar a interface", "build verde"} {
+			if !strings.Contains(env["additionalContext"], want) {
+				t.Errorf("run %d: context lacks %q:\n%s", i+1, want, env["additionalContext"])
+			}
+		}
+	}
+	// The parent session still gets what the subagent only peeked at.
+	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || !strings.Contains(out, "build verde") {
+		t.Fatalf("the peek consumed the channel: %q, %v", out, err)
+	}
+	// No project: silence, exit 0 (N-0021).
+	if out, err := execCerneStdin(t, `{"sessionId":"s","cwd":`+jsonString(t.TempDir())+`}`, "hook", "subagent-context", "--format", "copilot"); err != nil || out != "" {
+		t.Fatalf("no project: %q, %v", out, err)
 	}
 }
