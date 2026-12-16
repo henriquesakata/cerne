@@ -128,7 +128,13 @@ cmd_run() {
   for p in "$probe"/prompts/*.txt; do
     name=$(basename "$p" .txt)
     prompt=$(sed -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$probe|g" "$p")
-    run_copilot -p "$prompt" --trust-folder "$fix" --output-format=json >"$fix/runs/$name.json" 2>"$fix/runs/$name.err"
+    # Copilot CLI 1.0.118: --trust-folder takes no value and trusts the working
+    # directory (run_copilot cds into the fixture); -p denies every tool that
+    # needs approval unless --allow-all-tools is given, and a denied tool would
+    # hide the work gate's own deny. The usage file keeps the premium requests
+    # and tokens of the run, so a later reading needs no second session.
+    run_copilot -p "$prompt" --trust-folder --allow-all-tools --output-format=json \
+      --usage-output-file "$fix/runs/$name.usage.json" >"$fix/runs/$name.json" 2>"$fix/runs/$name.err"
     echo "ran $name (exit $?)"
   done
 }
