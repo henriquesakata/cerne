@@ -25,6 +25,16 @@ import (
 type DreamSession struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	// URL and Links are set on a merged PR's summary (id "pr:<n>", F-0632):
+	// the PR's link and, for each comment line of Text, the comment's link.
+	URL   string      `json:"url,omitempty"`
+	Links []DreamLink `json:"links,omitempty"`
+}
+
+// DreamLink is one line of a PR's summary and the comment it came from.
+type DreamLink struct {
+	Text string `json:"text"`
+	URL  string `json:"url"`
 }
 
 // DreamPass is what one pass read: the window, how many sessions the project
@@ -35,6 +45,11 @@ type DreamPass struct {
 	Until    time.Time      `json:"until"`
 	Read     int            `json:"read"`
 	Sessions []DreamSession `json:"sessions"`
+	// The merged PRs of the window (F-0632): how many had their comments read,
+	// how many the forge left out, and why (the first reason, or why none was asked).
+	PRs        int    `json:"prs,omitempty"`
+	PRsLeftOut int    `json:"prs_left_out,omitempty"`
+	PRsWhy     string `json:"prs_why,omitempty"`
 }
 
 // dreamSlug is the folder name Claude Code gives the project's main checkout
@@ -70,6 +85,17 @@ func BuildDreamPass(cacheDir, projDir string, roots []string, now time.Time, day
 		}
 	}
 	return pass, nil
+}
+
+// linkOf is the link of the comment an excerpt quotes, else the PR's own; ""
+// for a session, which has none.
+func (s DreamSession) linkOf(excerpt string) string {
+	for _, l := range s.Links {
+		if strings.Contains(l.Text, excerpt) {
+			return l.URL
+		}
+	}
+	return s.URL
 }
 
 // oneLine collapses every run of whitespace, so an excerpt is a single line.
@@ -196,9 +222,9 @@ var dreamKinds = []string{"new", "errata", "supersede", "merge", "retire", "inst
 // that holds the quoted line literally (F-0618). The excerpts it keeps are
 // clipped and redacted again. It writes nothing.
 func FilterDreamProposals(repoDir string, pass DreamPass, instr []lint.InstructionFile, raw []RawDreamProposal) ([]store.DreamProposal, map[string]int, error) {
-	digests := map[string]string{}
+	digests := map[string]DreamSession{}
 	for _, s := range pass.Sessions {
-		digests[s.ID] = s.Text
+		digests[s.ID] = s
 	}
 	dropped := map[string]int{}
 	var kept []store.DreamProposal
@@ -216,7 +242,7 @@ func FilterDreamProposals(repoDir string, pass DreamPass, instr []lint.Instructi
 	return kept, dropped, nil
 }
 
-func checkDreamProposal(repoDir string, digests map[string]string, instr []lint.InstructionFile, r RawDreamProposal) (store.DreamProposal, string, error) {
+func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr []lint.InstructionFile, r RawDreamProposal) (store.DreamProposal, string, error) {
 	// Everything the agent wrote goes to the shared backend and, on accept, into
 	// a note: the free text is redacted like the excerpts (F-0618 crit. 5).
 	p := store.DreamProposal{Kind: r.Kind, Scope: r.Scope, Title: RedactSecrets(strings.TrimSpace(r.Title)), Target: strings.TrimSpace(r.Target), Line: RedactSecrets(r.Line),
@@ -245,16 +271,16 @@ func checkDreamProposal(repoDir string, digests map[string]string, instr []lint.
 	var kept []store.DreamExcerpt
 	for _, e := range r.Excerpts[:min(len(r.Excerpts), dreamMaxCited)] {
 		text := strings.TrimSpace(e.Text)
-		digest, ok := digests[e.Session]
+		src, ok := digests[e.Session]
 		switch {
 		case !ok:
 			return p, DreamDropSession, nil
-		case text == "" || !strings.Contains(digest, text):
+		case text == "" || !strings.Contains(src.Text, text):
 			return p, DreamDropExcerpt, nil
 		case !slices.Contains(sessions, e.Session):
 			sessions = append(sessions, e.Session)
 			if len(kept) < dreamMaxExcerpts {
-				kept = append(kept, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text)})
+				kept = append(kept, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text), URL: src.linkOf(text)})
 			}
 		}
 	}
