@@ -37,7 +37,7 @@ func runHarness(cmd *cobra.Command, dir string, asJSON bool) error {
 	if err != nil {
 		home = ""
 	}
-	inv := harness.Inspect(harness.Options{ProjDir: ctx.projDir, RepoDir: ctx.repoDir, Home: home})
+	inv := harness.Inspect(harness.Options{ProjDir: ctx.projDir, RepoDir: ctx.repoDir, Home: home, CopilotHome: harness.CopilotHomeDir(home)})
 
 	out := cmd.OutOrStdout()
 	if asJSON {

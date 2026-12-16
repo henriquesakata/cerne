@@ -49,3 +49,23 @@ func TestGuideAnswersCopilotEndOfTurn(t *testing.T) {
 		t.Fatalf("rank 1 is not the Copilot end-of-turn entry: %+v", got)
 	}
 }
+
+// TestGuideNamesWhatCopilotReads (F-0624 crit. 12): both questions about what
+// Copilot reads land on the new entry at rank 1, and it fits the cut.
+// F-0624 crit. 12
+func TestGuideNamesWhatCopilotReads(t *testing.T) {
+	for _, q := range []string{
+		"which files of my project and home does GitHub Copilot read",
+		"why does harness count a .claude/skills skill for Copilot",
+	} {
+		got := Search(Corpus(&cobra.Command{Use: "cerne"}), q, 1)
+		if len(got) != 1 || !strings.HasPrefix(got[0].Title, "Which files of my project and home does GitHub Copilot read") {
+			t.Fatalf("%q: rank 1 is %+v", q, got)
+		}
+		for _, want := range []string{"COPILOT_HOME", ".claude/skills", "config.json"} {
+			if !strings.Contains(got[0].Text, want) {
+				t.Errorf("%q: answer lacks %q", q, want)
+			}
+		}
+	}
+}

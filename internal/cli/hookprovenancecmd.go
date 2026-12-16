@@ -91,7 +91,7 @@ func runHookProvenance(cmd *cobra.Command, format string) {
 
 	var msg string
 	switch {
-	case runsGateVerb(ti.Command):
+	case runsGateVerb(ti.Command) && !toolFailed(in): // B-0124: a refused gate recorded nothing
 		msg = "cerne provenance (F-0103): you just recorded/advanced a decision. If an external source (article, RFC, vendor doc, spec) SHAPED it, register it now — without being asked — with: cerne reference new \"<title>\" --url <url> --informs <id>. Register only the useful sources (the ones that moved the outcome); dead-ends never become references."
 	case pushRe.MatchString(ti.Command) && strings.Contains(string(in.ToolResponse), "Sent:"):
 		msg = orphanPushMessage(in.CWD)

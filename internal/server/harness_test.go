@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/harness"
@@ -109,4 +110,36 @@ func TestHarnessEndpointCodexSandboxItem(t *testing.T) { // F-0563 crit. 6
 		}
 	}
 	t.Fatal("no codex: sandbox profile item in /api/harness")
+}
+
+// TestHarnessEndpointCopilotHome (F-0624 crit. 3): the endpoint resolves the
+// Copilot user layer the way the CLI does and never serves its config.json.
+// F-0624 crit. 3
+func TestHarnessEndpointCopilotHome(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	fakeHome, cp := t.TempDir(), t.TempDir()
+	t.Setenv("COPILOT_HOME", cp)
+	const sentinel = "SENTINEL-LOGIN-TOKEN"
+	if err := os.WriteFile(filepath.Join(cp, "config.json"), []byte(sentinel), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cp, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cp, "hooks", "mine.json"), []byte(`{"hooks":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	orig := harnessHome
+	harnessHome = func() string { return fakeHome }
+	defer func() { harnessHome = orig }()
+
+	rec := httptest.NewRecorder()
+	New(repoDir, projDir, "proj").ServeHTTP(rec, localRequest(http.MethodGet, "/api/harness", nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "mine.json") {
+		t.Fatalf("status %d, COPILOT_HOME layer absent: %s", rec.Code, body)
+	}
+	if strings.Contains(body, sentinel) {
+		t.Errorf("config.json leaked: %s", body)
+	}
 }
