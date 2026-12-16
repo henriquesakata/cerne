@@ -71,6 +71,22 @@ func TestGuideNamesWhatCopilotReads(t *testing.T) {
 	}
 }
 
+// TestGuideAnswersCopilotFolderTrust (F-0638 crit. 9): asked why cerne's
+// hooks do not run in the Copilot app, the guide answers with the folder
+// trust entry first: the cause, how to check it and the manual step.
+func TestGuideAnswersCopilotFolderTrust(t *testing.T) {
+	// F-0638 crit. 9
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "cerne hooks do not run in the copilot app", 1)
+	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Why does cerne do nothing in the GitHub Copilot app") {
+		t.Fatalf("rank 1 is not the Copilot folder trust entry: %+v", got)
+	}
+	for _, want := range []string{"trustedFolders", "cerne harness", "Always trust"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("answer lacks %q", want)
+		}
+	}
+}
+
 // TestGuideAnswersCopilotAuthor (F-0628 crit. 15): asked which model is
 // recorded when a Copilot agent writes, the guide answers with the Copilot
 // author entry first, and the "Written by unknown" entry names the session

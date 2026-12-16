@@ -387,6 +387,24 @@ func TestParityMatrixHasExits(t *testing.T) {
 	}
 }
 
+// F-0638 crit. 7: the Copilot trust cell says cerne checks trustedFolders in
+// the three places that warn.
+func TestParityCopilotTrustCellChecksTrustedFolders(t *testing.T) {
+	for _, r := range ParityRows() {
+		if r.Capability != "Trust prerequisite" {
+			continue
+		}
+		cell := r.For(ProviderCopilot)
+		for _, want := range []string{"trustedFolders", "install", "harness", "agent shell"} {
+			if !strings.Contains(cell, want) {
+				t.Errorf("Copilot trust cell lacks %q: %s", want, cell)
+			}
+		}
+		return
+	}
+	t.Fatal("no Trust prerequisite row")
+}
+
 // F-0634 crit. 10: the matrix has the end-of-turn incomplete-card reminder
 // right after the Stop closeout, with a cell per provider.
 func TestParityIncompleteCardRow(t *testing.T) {

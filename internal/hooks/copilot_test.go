@@ -425,3 +425,57 @@ func TestCopilotStates(t *testing.T) {
 		t.Fatalf("divergent copilot hooks file not in Stale: %v", Stale(dir))
 	}
 }
+
+// F-0638 crit. 4: the install says an untrusted folder switches the repository
+// hooks off, explains an unknown one, and is silent for a trusted one.
+func TestInstallCopilotFolderTrust(t *testing.T) {
+	t.Setenv("COPILOT_ALLOW_ALL", "")
+	find := func(rs []Result) (Result, bool) {
+		for _, r := range rs {
+			if r.Asset == "copilot: folder trust" {
+				return r, true
+			}
+		}
+		return Result{}, false
+	}
+	proj := t.TempDir()
+	real, _ := filepath.EvalSymlinks(proj)
+	cases := []struct {
+		name, cfg string
+		want      []string // substrings of the note; nil = no line
+	}{
+		{"untrusted", `{"trustedFolders":["/elsewhere"]}`, []string{proj, "config.json", "Always trust"}},
+		{"unknown", "", []string{"first session", "Always trust"}},
+		{"trusted", `{"trustedFolders":["` + real + `"]}`, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cp := t.TempDir()
+			t.Setenv("COPILOT_HOME", cp)
+			if c.cfg != "" {
+				if err := os.WriteFile(filepath.Join(cp, "config.json"), []byte(c.cfg), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rs, err := Install(proj, ProviderCopilot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, ok := find(rs)
+			if c.want == nil {
+				if ok {
+					t.Fatalf("unexpected line: %+v", r)
+				}
+				return
+			}
+			if !ok || r.Status != StatusSkipped {
+				t.Fatalf("line = %+v ok=%v", r, ok)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(r.Note, w) {
+					t.Fatalf("note lacks %q: %s", w, r.Note)
+				}
+			}
+		})
+	}
+}

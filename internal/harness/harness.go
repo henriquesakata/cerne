@@ -221,17 +221,8 @@ func Inspect(opts Options) Inventory {
 	}
 }
 
-// CopilotHomeDir resolves the Copilot user layer: $COPILOT_HOME when set,
-// else <home>/.copilot, else "" (no home to anchor it).
-func CopilotHomeDir(home string) string {
-	if v := os.Getenv("COPILOT_HOME"); v != "" {
-		return v
-	}
-	if home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".copilot")
-}
+// CopilotHomeDir resolves the Copilot user layer (one rule, in hooks).
+func CopilotHomeDir(home string) string { return hooks.CopilotHomeDir(home) }
 
 // copilotHookFiles lists the Copilot hook files present: .github/hooks/*.json,
 // .github/copilot/settings.json, then <copilotHome>/hooks/*.json, each with
