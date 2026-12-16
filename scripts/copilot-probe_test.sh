@@ -1,0 +1,151 @@
+#!/bin/sh
+# Tests for scripts/copilot-probe.sh (F-0631 criterion 3).
+#   sh scripts/copilot-probe_test.sh
+# Runs setup, run cli, collect and teardown against a fake `copilot` on PATH
+# that fires the capture hooks of the fixture with recorded payloads: no
+# network, no real login, no credit. HOME is a throwaway directory, and the
+# test fails when anything under its ~/.copilot or ~/.claude changes after
+# teardown, when a collected fixture carries the HOME path or an environment
+# name outside the closed list, or when a run prints no surface and version.
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+
+command -v go >/dev/null 2>&1 || { echo "skip copilot-probe_test.sh: go is not installed"; exit 0; }
+
+work=$(mktemp -d)
+trap '[ -n "${KEEP:-}" ] || rm -rf "$work"' EXIT INT TERM
+work=$(cd -P "$work" && pwd)
+
+# go keeps its caches under the real HOME; the fake HOME must not make it
+# rebuild or re-download.
+GOCACHE=$(go env GOCACHE)
+GOMODCACHE=$(go env GOMODCACHE)
+export GOCACHE GOMODCACHE
+
+if [ -n "${CERNE_BIN:-}" ]; then
+  cerne=$CERNE_BIN
+else
+  cerne=$work/cerne
+  (cd "$root" && go build -ldflags="-s -w" -o "$cerne" ./cmd/cerne) || { bad "go build ./cmd/cerne"; exit 1; }
+fi
+
+fhome=$work/home
+mkdir -p "$fhome/.copilot" "$fhome/.claude" "$fhome/bin" "$work/outside" "$work/repo/internal/hooks"
+echo '{"banner":"never"}' >"$fhome/.copilot/config.json"
+echo '{"hooks":{}}' >"$fhome/.claude/settings.json"
+echo '[]' >"$work/repo/internal/hooks/copilot_probes.json"
+
+# The fake copilot: --version, and -p <prompt> runs the capture hooks of the
+# working directory (only the ones the probe wrote) with recorded payloads.
+cat >"$fhome/bin/copilot" <<'FAKE'
+#!/bin/sh
+case ${1:-} in
+  --version) echo "GitHub Copilot CLI 1.0.126-4."; exit 0 ;;
+esac
+[ -n "${COPILOT_HOME:-}" ] || exit 3
+data=@TESTDATA@
+nonces=
+for f in .github/hooks/*.json .claude/settings.json; do
+  [ -f "$f" ] || continue
+  grep -h '"bash"\|"command"' "$f" | grep 'PROBE_DIR=' | sed 's/^[^:]*: *"//; s/",\{0,1\}$//' | while read -r line; do
+    printf '%s\n' "$line"
+  done
+done | sort -u >"$COPILOT_HOME/.hooks"
+while read -r cmd; do
+  token=${cmd##* }
+  name=${token#*-}
+  payload=$data/$(printf '%s' "$name" | tr 'A-Z' 'a-z').json
+  [ -f "$payload" ] || payload=$data/pretooluse.json
+  # The decoy must never reach a capture: it is not on the closed list.
+  out=$(sed -e "s|@PWD@|$PWD|g" -e "s|@HOME@|$HOME|g" "$payload" | CERNE_LLM_API_KEY=decoy-secret-value COPILOT_CLI=1 AI_AGENT=fake CERNE_ACTOR=agent sh -c "$cmd")
+  n=$(printf '%s' "$out" | grep -o 'PROBE-[A-Za-z0-9_-]*')
+  [ -z "$n" ] || nonces="$nonces $n"
+done <"$COPILOT_HOME/.hooks"
+mkdir -p "$COPILOT_HOME/session-state/s1"
+{
+  echo '{"type":"session.start","data":{"copilotVersion":"1.0.126-4","producer":"copilot-agent"}}'
+  echo "{\"type\":\"assistant.message\",\"data\":{\"content\":\"tokens:$nonces\"}}"
+} >"$COPILOT_HOME/session-state/s1/events.jsonl"
+exit 0
+FAKE
+# env -i strips the environment the fake would read, so the path is baked in.
+sed "s|@TESTDATA@|$here/copilot-probe/testdata|" "$fhome/bin/copilot" >"$fhome/bin/copilot.new" && mv "$fhome/bin/copilot.new" "$fhome/bin/copilot"
+chmod +x "$fhome/bin/copilot"
+
+# Everything below runs as the fake HOME.
+HOME=$fhome
+PATH=$fhome/bin:$PATH
+PROBE_PLAN=free_limited_copilot
+PROBE_REPO=$work/repo
+CERNE_BIN=$cerne
+GIT_AUTHOR_NAME=probe GIT_AUTHOR_EMAIL=probe@example.invalid
+GIT_COMMITTER_NAME=probe GIT_COMMITTER_EMAIL=probe@example.invalid
+export HOME PATH PROBE_PLAN PROBE_REPO CERNE_BIN GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+probe="sh $here/copilot-probe.sh"
+
+tree_sum() { (cd "$fhome" && find .copilot .claude -type f ! -path '.copilot/session-state/*' -exec shasum -a 256 {} + | sort); }
+
+# leaks prints a line per file under $1 that carries the HOME path, a name
+# outside the closed list, or the decoy value.
+leaks() {
+  grep -rlE -e "$fhome" -e 'CERNE_LLM_API_KEY' -e 'decoy-secret-value' "$1" 2>/dev/null
+}
+
+before=$(tree_sum)
+
+# usage errors exit 2, and a fixture outside HOME is refused before anything is written.
+$probe >/dev/null 2>&1; [ $? = 2 ] && ok "no verb exits 2" || bad "no verb must exit 2"
+$probe setup web "$fhome/x" >/dev/null 2>&1; [ $? = 2 ] && ok "unknown surface exits 2" || bad "unknown surface must exit 2"
+$probe setup cli "$work/outside/fx" >/dev/null 2>&1; rc=$?
+{ [ $rc = 2 ] && [ ! -e "$work/outside/fx" ]; } && ok "setup outside HOME exits 2 and writes nothing" || bad "setup outside HOME: exit $rc"
+
+# app: the one surface that writes outside the fixture; teardown undoes it.
+$probe setup app "$fhome/probe-app" >"$work/setup-app.out" 2>&1 || { bad "setup app"; sed 's/^/     /' "$work/setup-app.out"; }
+[ -f "$fhome/.copilot/hooks/cerne-probe.json" ] && ok "setup app writes the outside capture hook" || bad "setup app wrote no ~/.copilot/hooks/cerne-probe.json"
+grep -q 'work_gate = "on"' "$fhome/probe-app/taskflow/.cernerc" && ok "setup turns the work gate on" || bad "setup left the work gate off"
+echo '{"x":1}' >"$fhome/.copilot/hooks/owner-own.json"
+$probe teardown "$fhome/probe-app" >/dev/null 2>&1
+[ ! -e "$fhome/.copilot/hooks/cerne-probe.json" ] && [ -f "$fhome/.copilot/hooks/owner-own.json" ] && ok "teardown removes only what setup listed" || bad "teardown removed too much or too little"
+rm -f "$fhome/.copilot/hooks/owner-own.json"
+rmdir "$fhome/.copilot/hooks" 2>/dev/null
+
+# a listed file the owner changed after setup is warned about and kept.
+$probe setup vscode "$fhome/probe-vs" >/dev/null 2>&1
+echo '{"edited":true}' >"$fhome/.copilot/hooks/cerne-probe.json"
+$probe teardown "$fhome/probe-vs" >/dev/null 2>"$work/warn.err"
+{ [ -f "$fhome/.copilot/hooks/cerne-probe.json" ] && grep -q 'changed since setup' "$work/warn.err"; } && ok "teardown keeps a file that changed" || bad "teardown deleted an edited file"
+rm -f "$fhome/.copilot/hooks/cerne-probe.json"
+rmdir "$fhome/.copilot/hooks" 2>/dev/null
+
+# cli: setup, run with the fake, collect.
+$probe setup cli "$fhome/probe-cli" >/dev/null 2>&1 || bad "setup cli"
+[ ! -e "$fhome/.copilot/hooks" ] && ok "setup cli writes nothing under ~/.copilot" || bad "setup cli wrote under ~/.copilot"
+$probe run cli "$fhome/probe-cli" >"$work/run.out" 2>&1
+[ "$(head -n 1 "$work/run.out")" = "cli 1.0.126-4" ] && ok "run cli starts with the surface and version" || bad "run cli first line: $(head -n 1 "$work/run.out")"
+$probe collect cli "$fhome/probe-cli" >"$work/collect.out" 2>&1
+rc=$?
+[ "$(head -n 1 "$work/collect.out")" = "cli 1.0.126-4" ] && ok "collect starts with the surface and version" || bad "collect first line: $(head -n 1 "$work/collect.out")"
+{ [ $rc = 0 ] || [ $rc = 1 ]; } && ok "collect exits 0 or 1 (exit $rc)" || bad "collect exit $rc"
+fx=$work/repo/internal/cli/testdata/copilot/cli-1.0.126-4
+[ -f "$fx/camel-sessionStart.github-hooks.json" ] && ok "fixtures follow <event>.<layer>.json" || bad "no fixture camel-sessionStart.github-hooks.json"
+grep -q '__PROJ__' "$fx/camel-sessionStart.github-hooks.json" && ok "fixture uses __PROJ__" || bad "fixture lacks __PROJ__"
+grep -q '"Live board at session start": {' "$work/repo/internal/hooks/copilot_probes.json" && ok "collect recorded the run in the matrix" || bad "matrix has no run"
+bad_files=$(leaks "$work/repo")
+[ -z "$bad_files" ] && ok "no fixture leaks HOME, the decoy or a foreign environment name" || bad "leaks: $bad_files"
+
+# the leak check itself fails on a leaky fixture, naming the file.
+mkdir -p "$work/leaky"
+echo "cwd $fhome/x" >"$work/leaky/payload.json"
+[ "$(leaks "$work/leaky")" = "$work/leaky/payload.json" ] && ok "the leak check names the leaking file" || bad "the leak check missed a HOME path"
+
+# a run without a version fails.
+rm -rf "$fhome/probe-cli/taskflow/copilot-home" "$fhome/probe-cli/taskflow/surface-version.txt"
+$probe collect cli "$fhome/probe-cli" >/dev/null 2>&1 && bad "collect without a version must fail" || ok "collect without a version fails"
+
+after=$(tree_sum)
+[ "$before" = "$after" ] && ok "nothing under ~/.copilot or ~/.claude changed" || bad "files under ~/.copilot or ~/.claude changed"
+
+[ $fail = 0 ]

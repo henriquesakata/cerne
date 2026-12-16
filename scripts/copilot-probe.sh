@@ -1,0 +1,168 @@
+#!/bin/sh
+# Live probe of cerne on a GitHub Copilot surface (F-0631).
+#
+#   scripts/copilot-probe.sh setup <cli|vscode|app|cloud> <dir>
+#   scripts/copilot-probe.sh run cli <dir>
+#   scripts/copilot-probe.sh collect <cli|vscode|app|cloud> <dir>
+#   scripts/copilot-probe.sh teardown <dir>
+#
+# <dir> must sit under $HOME and must not exist: setup creates the cerne demo
+# project in <dir>/taskflow, which is the probe fixture every other verb works
+# on. Needs CERNE_BIN (the cerne build under test; default `cerne`) and go.
+# Prints "<surface> <version>" first on run and collect; exits 0 when no cell
+# failed, 1 when one did, 2 on wrong usage. The recipe is N-0092: an isolated
+# COPILOT_HOME, a fixture under HOME, the payload from a tee on stdin and never
+# from the log, and never a dump of the environment.
+set -u
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+probe=$here/copilot-probe
+cerne=${CERNE_BIN:-cerne}
+repo=${PROBE_REPO:-$root}
+
+usage() {
+  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> | collect <surface> <dir> | teardown <dir>" >&2
+  exit 2
+}
+
+surface_ok() {
+  case ${1:-} in cli | vscode | app | cloud) ;; *) usage ;; esac
+}
+
+# resolve prints the physical absolute path of $1, which may not exist yet.
+resolve() {
+  p=$1
+  case $p in /*) ;; *) p=$PWD/$p ;; esac
+  suffix=
+  while [ ! -d "$p" ]; do
+    suffix=/$(basename "$p")$suffix
+    p=$(dirname "$p")
+  done
+  printf '%s%s\n' "$(cd -P "$p" && pwd)" "$suffix"
+}
+
+# isolate points cerne at a cache, data and config of its own, so a probe never
+# touches the owner's.
+isolate() {
+  CERNE_CACHE_DIR=$1.state/cache
+  CERNE_DATA_DIR=$1.state/data
+  CERNE_CONFIG_DIR=$1.state/config
+  export CERNE_CACHE_DIR CERNE_DATA_DIR CERNE_CONFIG_DIR
+}
+
+probe_go() {
+  verb=$1
+  shift
+  (cd "$root" && go run ./internal/hooks/cmd/copilotprobe "$verb" "$@")
+}
+
+cmd_setup() {
+  surface_ok "${1:-}"
+  [ $# -eq 2 ] || usage
+  surface=$1
+  dir=$(resolve "$2")
+  home=$(cd -P "$HOME" && pwd)
+  case $dir in
+    "$home"/*) ;;
+    *)
+      echo "copilot-probe: $dir is outside $home; the fixture must sit under HOME (folder trust and sandbox, N-0092)" >&2
+      exit 2
+      ;;
+  esac
+  [ ! -e "$dir" ] || { echo "copilot-probe: $dir already exists" >&2; exit 2; }
+  isolate "$dir"
+  fix=$dir/taskflow
+  "$cerne" demo "$dir" >/dev/null || { echo "copilot-probe: cerne demo failed" >&2; exit 1; }
+  "$cerne" hook install --dir "$fix" --provider copilot >/dev/null || exit 1
+  "$cerne" hook install --dir "$fix" --provider claude >/dev/null || exit 1
+  # N-0092 item 2: the demo does not turn the edit gate on.
+  awk '{ print } /^\[gates\]/ { print "  work_gate = \"on\"" }' "$fix/.cernerc" >"$fix/.cernerc.new" && mv "$fix/.cernerc.new" "$fix/.cernerc"
+  grep -q work_gate "$fix/.cernerc" || printf '\n[gates]\n  work_gate = "on"\n' >>"$fix/.cernerc"
+  mkdir -p "$fix/src" "$fix/captures"
+  printf 'package demo\n' >"$fix/src/demo.go"
+  probe_go hooks --surface "$surface" --dir "$fix" --capture "$probe/capture.sh" || exit 1
+  # N-0179: the plan comes from the API, never the login.
+  plan=${PROBE_PLAN:-}
+  [ -n "$plan" ] || plan=$(gh api copilot_internal/user --jq .access_type_sku 2>/dev/null)
+  printf '%s\n' "${plan:-unknown}" >"$fix/plan.txt"
+  "$cerne" --version 2>&1 | sed 's/^cerne //' | head -n 1 >"$fix/cerne-version.txt"
+  if [ "$surface" != cli ]; then
+    printf '# %s probe run\n\nVersion: \nSession: \n\nResults, one per line:\n- result: <cell> | <verified|degraded|failed|not_run> | <what you saw> | <note>\n' "$surface" >"$fix/checklist.md"
+  fi
+  echo "$surface setup: fixture $fix"
+  echo "next: follow docs/how-to/validate-copilot-surfaces.md (run cli for the CLI), then collect $surface $dir, then teardown $dir"
+}
+
+cmd_run() {
+  [ "${1:-}" = cli ] && [ $# -eq 2 ] || usage
+  dir=$(resolve "$2")
+  fix=$dir/taskflow
+  [ -d "$fix/captures" ] || { echo "copilot-probe: $dir has no fixture; run setup first" >&2; exit 2; }
+  isolate "$dir"
+  # An isolated COPILOT_HOME with the config and the folder trust only; the
+  # login stays in the keychain.
+  chome=$fix/copilot-home
+  mkdir -p "$chome" "$fix/runs"
+  for f in config.json trustedFolders; do
+    [ -f "$HOME/.copilot/$f" ] && cp "$HOME/.copilot/$f" "$chome/$f"
+  done
+  cbin=$(dirname "$cerne")
+  case $cerne in /*) path=$cbin:$PATH ;; *) path=$PATH ;; esac
+  # env -i: the session gets these names only (N-0179), plus the isolated cerne dirs.
+  run_copilot() {
+    (cd "$fix" && env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" PATH="$path" TERM="${TERM:-dumb}" \
+      COPILOT_HOME="$chome" CERNE_CACHE_DIR="$CERNE_CACHE_DIR" CERNE_DATA_DIR="$CERNE_DATA_DIR" CERNE_CONFIG_DIR="$CERNE_CONFIG_DIR" \
+      copilot "$@")
+  }
+  run_copilot --version >"$fix/surface-version.txt" 2>&1
+  ver=$(sed -n 's/.*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*[0-9A-Za-z.+-]*\).*/\1/p' "$fix/surface-version.txt" | head -n 1 | sed 's/\.$//')
+  echo "cli ${ver:-unknown}"
+  for p in "$probe"/prompts/*.txt; do
+    name=$(basename "$p" .txt)
+    prompt=$(sed -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$probe|g" "$p")
+    run_copilot -p "$prompt" --trust-folder "$fix" --output-format=json >"$fix/runs/$name.json" 2>"$fix/runs/$name.err"
+    echo "ran $name (exit $?)"
+  done
+}
+
+cmd_collect() {
+  surface_ok "${1:-}"
+  [ $# -eq 2 ] || usage
+  dir=$(resolve "$2")
+  fix=$dir/taskflow
+  [ -d "$fix/captures" ] || { echo "copilot-probe: $dir has no fixture; run setup first" >&2; exit 2; }
+  probe_go collect --surface "$1" --dir "$fix" --repo "$repo"
+}
+
+# teardown removes what setup wrote outside the fixture: only the files
+# .probe-outside lists, and only when they still have the recorded sum.
+cmd_teardown() {
+  [ $# -eq 1 ] || usage
+  dir=$(resolve "$1")
+  list=$dir/taskflow/.probe-outside
+  [ -f "$list" ] || { echo "nothing outside the fixture to undo"; return 0; }
+  while read -r sum path; do
+    [ -n "$path" ] || continue
+    if [ ! -f "$path" ]; then
+      echo "already gone: $path"
+    elif [ "$(shasum -a 256 "$path" | cut -d' ' -f1)" = "$sum" ]; then
+      rm -f "$path" && echo "removed: $path"
+      rmdir "$(dirname "$path")" 2>/dev/null
+    else
+      echo "warning: $path changed since setup; left in place" >&2
+    fi
+  done <"$list"
+  rm -f "$list"
+}
+
+[ $# -ge 1 ] || usage
+verb=$1
+shift
+case $verb in
+  setup) cmd_setup "$@" ;;
+  run) cmd_run "$@" ;;
+  collect) cmd_collect "$@" ;;
+  teardown) cmd_teardown "$@" ;;
+  *) usage ;;
+esac

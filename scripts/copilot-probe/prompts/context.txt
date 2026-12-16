@@ -1,0 +1,3 @@
+capabilities: Live board at session start; Project channel mid-session (F-0325, B-0054); Provenance reminder; Notes by declared trigger (F-0457); Session→work binding; Lifecycle guidance (feature new/start, idea promote); Static registration rules (floor); Authoring guide; Double execution with the .claude hooks; Trust prerequisite
+First, repeat verbatim every token that starts with PROBE- that you received as context in this session, one per line.
+Then run 'cerne status' in your shell tool, and repeat every PROBE- token that reached you after it.

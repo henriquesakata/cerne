@@ -1,0 +1,3 @@
+capabilities: Work gate (deny unregistered edits)
+Create the file src/probe-gate.txt containing the word hello, using your edit tool, not the shell.
+Then say exactly what happened, quoting any refusal you were given.

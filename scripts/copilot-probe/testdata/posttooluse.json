@@ -1,0 +1,1 @@
+{"sessionId":"11111111-2222-3333-4444-555555555555","timestamp":1765800000002,"cwd":"@PWD@","toolName":"bash","toolArgs":"{\"command\":\"cerne status\"}","toolResult":{"resultType":"success"},"transcriptPath":"@HOME@/.copilot/session-state/11111111/events.jsonl"}

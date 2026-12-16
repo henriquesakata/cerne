@@ -1,0 +1,2 @@
+capabilities: CERNE_ACTOR=agent (human gates); Document author (CERNE_PROVIDER, F-0375)
+Run 'sh @SCRIPTS@/env-probe.sh @DIR@' and 'sh @SCRIPTS@/worktree-probe.sh @DIR@' in your shell tool, and tell me which environment names the first one recorded.

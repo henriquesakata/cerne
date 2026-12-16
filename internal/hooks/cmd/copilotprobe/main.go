@@ -298,7 +298,7 @@ func cmdCollect(stdout io.Writer, surface, dir, repo, date string) error {
 	fxRel := filepath.ToSlash(filepath.Join(fixturesRel, surface+"-"+safeName(version)))
 	cells, effects := measure(surface, caps, session, manual, string(checklist), fxRel)
 	if surface == "cloud" {
-		if id := firstMatch(`(?mi)^\W*Session:\s*(\S+)`, string(checklist)); id != "" {
+		if id := firstMatch(`(?mi)^\W*Session:[ \t]*(\S+)`, string(checklist)); id != "" {
 			for k, c := range cells {
 				c.Note = strings.TrimSpace(c.Note + " (agent session " + id + ")")
 				cells[k] = c
@@ -546,7 +546,7 @@ func resolveVersion(surface, dir, date, checklist string, s sessionLog) (string,
 			return fromCLI, nil
 		}
 	default:
-		if v := firstMatch(`(?mi)^\W*Version:\s*(\S+)`, checklist); v != "" {
+		if v := firstMatch(`(?mi)^\W*Version:[ \t]*(\S+)`, checklist); v != "" {
 			if s.version != "" {
 				v += "+rt" + s.version
 			}

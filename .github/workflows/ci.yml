@@ -25,6 +25,8 @@ jobs:
         run: sh scripts/release-publish_test.sh
       - name: MCP Registry publish script
         run: sh scripts/mcp-registry-publish_test.sh
+      - name: copilot probe script
+        run: sh scripts/copilot-probe_test.sh
       - name: preflight guard list
         run: sh scripts/preflight_test.sh
       - run: go vet ./...

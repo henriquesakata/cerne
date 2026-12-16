@@ -1,0 +1,2 @@
+capabilities: Handoff code through compaction
+Summarize this session so far in three lines, then repeat any PROBE- token or handoff code you still have.
