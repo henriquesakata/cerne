@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -381,6 +382,44 @@ func TestCollectNormalizesTheCerneCheckout(t *testing.T) {
 	b, _ := os.ReadFile(fx[0])
 	if strings.Contains(string(b), "private-org") || !strings.Contains(string(b), "__CERNE__/scripts/copilot-probe/env-probe.sh") {
 		t.Fatalf("cerne checkout not normalized:\n%s", b)
+	}
+}
+
+// The probe may run from one worktree of the cerne repository and collect
+// from another (each feature has its own): the scripts path of any worktree
+// is the checkout, and a linked worktree inside the main one keeps no name.
+func TestCollectNormalizesEveryWorktreeOfTheCheckout(t *testing.T) {
+	r := collectRig(t)
+	main := filepath.Join(r.home, "work", "private-org", "cerne")
+	linked := filepath.Join(main, ".claude", "worktrees", "secret-branch")
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(main, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(main, "init", "-q")
+	git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "x")
+	git(main, "worktree", "add", "-q", linked)
+	t.Chdir(main)
+	r.write(t, "captures/github-hooks/camel-userPromptSubmitted-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+r.dir+`","prompt":"Run 'sh `+linked+`/scripts/copilot-probe/env-probe.sh `+r.dir+`'"}`)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "camel-userPromptSubmitted.github-hooks.json"))
+	if len(fx) != 1 {
+		t.Fatalf("fixture not written: %v", fx)
+	}
+	b, _ := os.ReadFile(fx[0])
+	if strings.Contains(string(b), "secret-branch") || !strings.Contains(string(b), "'sh __CERNE__/scripts/copilot-probe/env-probe.sh") {
+		t.Fatalf("worktree of the checkout not normalized:\n%s", b)
 	}
 }
 

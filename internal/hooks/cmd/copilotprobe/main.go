@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -858,13 +859,31 @@ func newNormalizer(dir, home string) *normalizer {
 	add(filepath.Join(dir, "copilot-home"), "__COPILOT_HOME__")
 	add(dir, "__PROJ__")
 	// The prompts hand the agent the probe scripts by absolute path, so the
-	// captures quote the cerne checkout collect runs from; its folder layout
-	// is private, not evidence.
+	// captures quote the cerne checkout that ran the probe: the one collect
+	// runs from or any other worktree of it. Its folder layout is private,
+	// not evidence.
 	if wd, err := os.Getwd(); err == nil {
-		add(wd, "__CERNE__")
+		for _, p := range checkouts(wd) {
+			add(p, "__CERNE__")
+		}
 	}
 	add(home, "__HOME__")
 	return n
+}
+
+// checkouts lists wd and every worktree of its git repository, longest
+// first: a linked worktree may sit inside the main one.
+func checkouts(wd string) []string {
+	ps := []string{wd}
+	if out, err := exec.Command("git", "-C", wd, "worktree", "list", "--porcelain").Output(); err == nil {
+		for _, l := range strings.Split(string(out), "\n") {
+			if p, ok := strings.CutPrefix(l, "worktree "); ok {
+				ps = append(ps, p)
+			}
+		}
+	}
+	slices.SortStableFunc(ps, func(a, b string) int { return len(b) - len(a) })
+	return ps
 }
 
 // worktree adds a session folder the surface made under the HOME, outside
