@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -157,5 +158,39 @@ func TestEmbeddedProbesParse(t *testing.T) {
 	}
 	if _, err := ParseProbes([]byte(`{"not":"a list"}`)); !errors.Is(err, ErrProbeSchema) {
 		t.Fatalf("bad JSON err = %v, want ErrProbeSchema", err)
+	}
+}
+
+// F-0631 crit. 4: every capability the Copilot column can exercise has a
+// "### <capability>" step in the manual checklist or is declared by a headless
+// prompt of the probe script (its first line, "capabilities: a; b").
+func TestCopilotProbeChecklistCoversEveryCell(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/how-to/validate-copilot-surfaces.md")
+	if err != nil {
+		t.Fatalf("checklist missing: %v", err)
+	}
+	checklist := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	prompts, _ := filepath.Glob("../../scripts/copilot-probe/prompts/*.txt")
+	var declared []string
+	for _, p := range prompts {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, _, _ := strings.Cut(string(b), "\n")
+		rest, ok := strings.CutPrefix(first, "capabilities:")
+		if !ok {
+			t.Errorf("%s: first line must be \"capabilities: ...\"", p)
+		}
+		declared = append(declared, rest)
+	}
+	for _, c := range copilotCapabilities(ParityRows()) {
+		inPrompt := false
+		for _, d := range declared {
+			inPrompt = inPrompt || strings.Contains(d, c)
+		}
+		if !strings.Contains(checklist, "\n### "+c+"\n") && !inPrompt {
+			t.Errorf("capability %q has no checklist step and no prompt", c)
+		}
 	}
 }

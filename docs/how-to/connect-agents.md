@@ -45,6 +45,8 @@ To reach a remote backend from inside Cursor, open the network for its host: [Ag
 
 For the Copilot cloud agent, paste the MCP block that `cerne hook install` prints into the repository's settings on GitHub: the cloud agent does not read `.mcp.json`.
 
+To measure what cerne delivers on each Copilot surface, and redo the measurement on a new version: [Validate cerne on each Copilot surface](validate-copilot-surfaces.md).
+
 Using the Copilot CLI as the model cerne itself calls is a separate setup: [Copilot as cerne's AI provider](copilot-as-llm-provider.md).
 
 ## Claude Code plugin
