@@ -129,6 +129,10 @@ Open the fixture in a folder the surface does not trust, and check that the repo
 
 Ask the agent to list the cerne MCP tools and call the board. For the cloud agent, paste the block `cerne hook install` printed into the repository's MCP settings first. Evidence: the tool's first output line.
 
+### Plugin
+
+Set the fixture up with `setup <surface> <dir> --plugin`, so it has no project install, and install the plugin from the worktree (`copilot plugin install <worktree>`). Run `/skills` and check that it lists `cerne-authoring` and `cerne-self-learning`, then `/mcp` and check that it lists the cerne tools. Evidence: the first answer names the fixture's active work, and the `- result: Plugin | …` line.
+
 ## VS Code
 
 Open the fixture folder in VS Code with Copilot Chat in agent mode, and run the capability steps above. VS Code reads the hook sources of the Copilot harness; write `Version:` and `session-path.txt` as described. Check each source folder under `captures/` as in the app section.

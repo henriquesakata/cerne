@@ -288,6 +288,15 @@ var parityTable = []ParityRow{
 		Copilot:    "root .mcp.json mcpServers.cerne with the explicit tools list; the cloud agent needs the block pasted in the repository settings",
 		Droid:      ".factory/mcp.json mcpServers.cerne (cerne mcp, run directly)",
 	},
+	{
+		Capability: "Plugin",
+		Claude:     ".claude-plugin/ (claude plugin install cerne@cerne)",
+		Cursor:     "no plugin shipped",
+		Codex:      "no plugin shipped",
+		Gemini:     "no plugin shipped",
+		Copilot:    "root plugin.json, Agent Plugins 1.0 (copilot plugin install henriquesakata/cerne) — VS Code and the app unverified",
+		Droid:      "no plugin shipped",
+	},
 }
 
 // ParityMatrix renders the provider parity matrix as the markdown document

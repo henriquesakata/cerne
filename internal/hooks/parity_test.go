@@ -9,10 +9,14 @@ import (
 
 // TestParityMatrixGolden (F-0174 crit. 6, F-0527 crit. 5): the committed doc is exactly what
 // the in-code table renders — the published matrix cannot drift from the
-// installer. Regenerate with: go test ./internal/hooks/ -run Golden -update
-// (or copy ParityMatrix() output into docs/provider-parity.md).
+// installer. Regenerate with: go test ./internal/hooks/ -run TestParityMatrixGolden -update
 func TestParityMatrixGolden(t *testing.T) {
 	// F-0527 crit. 5
+	if *update {
+		if err := os.WriteFile("../../docs/provider-parity.md", []byte(ParityMatrix()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	raw, err := os.ReadFile("../../docs/provider-parity.md")
 	if err != nil {
 		t.Fatalf("golden missing (generate it from ParityMatrix()): %v", err)
@@ -384,5 +388,44 @@ func TestParityMatrixHasExits(t *testing.T) {
 		if !strings.Contains(m, want) {
 			t.Errorf("ParityMatrix() lacks %q", want)
 		}
+	}
+}
+
+// TestParityPluginRow (F-0626 crit. 12): the Plugin row names the plugin each
+// agent gets, none is degraded, and the Copilot install still reports only the
+// three skipped lines it had before the plugin existed.
+func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
+	var row *ParityRow
+	for i := range parityTable {
+		if parityTable[i].Capability == "Plugin" {
+			row = &parityTable[i]
+		}
+	}
+	if row == nil {
+		t.Fatal("no Plugin row in the parity matrix")
+	}
+	const none = "no plugin shipped"
+	want := ParityRow{
+		Capability: "Plugin",
+		Claude:     ".claude-plugin/ (claude plugin install cerne@cerne)",
+		Cursor:     none, Codex: none, Gemini: none, Droid: none,
+		Copilot: "root plugin.json, Agent Plugins 1.0 (copilot plugin install henriquesakata/cerne) — VS Code and the app unverified",
+	}
+	if *row != want {
+		t.Errorf("Plugin row = %+v, want %+v", *row, want)
+	}
+	for _, p := range []Provider{ProviderClaude, ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot, ProviderDroid} {
+		if deg, _ := row.Degraded(p); deg {
+			t.Errorf("%s is marked degraded on the Plugin row", p)
+		}
+	}
+	skipped := 0
+	for _, r := range installCopilot(t.TempDir()) {
+		if r.Status == StatusSkipped {
+			skipped++
+		}
+	}
+	if skipped != 3 {
+		t.Errorf("installCopilot reports %d skipped lines, want the same 3", skipped)
 	}
 }

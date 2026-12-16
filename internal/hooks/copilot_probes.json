@@ -56,6 +56,11 @@
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Notes matching the prompt (B-0020)",
         "note": "F-0625 run on CLI 1.0.128: cerne.json wires userPromptSubmitted and the matching note reaches the model"
       },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the cerne plugin did not exist at this run; its CLI run is in F-0626's result, the dated matrix run is F-0631's"
+      },
       "Project channel mid-session (F-0325, B-0054)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#Project channel mid-session (F-0325, B-0054)",
@@ -324,6 +329,11 @@
         "state": "degraded",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/checklist.md",
         "note": "the userPromptSubmitted channel reaches the model in the app; cerne.json wires no prompt event yet (F-0625)"
+      },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the cerne plugin did not exist at this run; its CLI run is in F-0626's result, the dated matrix run is F-0631's"
       },
       "Project channel mid-session (F-0325, B-0054)": {
         "state": "verified",
