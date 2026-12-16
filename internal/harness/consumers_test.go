@@ -8,6 +8,7 @@ import (
 
 // TestConsumersFor: deterministic attribution per class/origin (F-0259 + F-0526
 // crit. 1) — which AI providers can consume each inventory item.
+// F-0624 crit. 1, 2
 func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
 	all := []string{"claude", "cursor", "codex", "gemini", "copilot", "droid"} // F-0569 crit. 7
 	tests := []struct {
