@@ -109,9 +109,8 @@ func BuildDreamPrompt(pass DreamPass, instr []lint.InstructionFile, notes []stor
 	fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element:
 {"kind": "new|errata|supersede|merge|retire|instruction", "scope": "project|personal", "title": "", "target": "", "line": "", "text": "", "reason": "why, in a sentence",
- "sessions": ["every session id where the pattern showed up"],
- "excerpts": [{"session": "a session id", "text": "1 to 3 excerpts, each copied EXACTLY from that session's digest below, 300 characters at most"}]}
-An excerpt that is not literally in the digest of the session it names, a pattern in fewer than 3 sessions, or a missing scope drops the proposal. An empty array [] is a fine answer.
+ "excerpts": [{"session": "a session id", "text": "copied EXACTLY from that session's digest below, 300 characters at most"}]}
+Give one excerpt for EACH session where the pattern showed up: a session counts only through an excerpt that is literally in its digest, and the proposal keeps the first 3 to show the person. An excerpt that is not literally in the digest of the session it names, a pattern proved in fewer than 3 sessions, or a missing scope drops the proposal. An empty array [] is a fine answer.
 
 `, answerPath)
 	for _, s := range pass.Sessions {

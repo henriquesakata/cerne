@@ -102,8 +102,7 @@ func dreamPassOf() DreamPass {
 func dreamRaw(mod func(*RawDreamProposal)) RawDreamProposal {
 	r := RawDreamProposal{
 		Kind: "new", Scope: "project", Text: "Run go test, not make test.", Reason: "repeated",
-		Sessions: []string{"s1", "s2", "s3"},
-		Excerpts: []RawDreamExcerpt{{"s1", "always run go test, never make test (s1)"}, {"s2", "always run go test, never make test (s2)"}},
+		Excerpts: []RawDreamExcerpt{{"s1", "always run go test, never make test (s1)"}, {"s2", "always run go test, never make test (s2)"}, {"s3", "always run go test, never make test (s3)"}},
 	}
 	if mod != nil {
 		mod(&r)
@@ -111,12 +110,22 @@ func dreamRaw(mod func(*RawDreamProposal)) RawDreamProposal {
 	return r
 }
 
+// dreamParsed is the one proposal of an agent's JSON answer.
+func dreamParsed(t *testing.T, reply string) RawDreamProposal {
+	t.Helper()
+	got, err := ParseDreamProposals(reply)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("ParseDreamProposals = %v, %v", got, err)
+	}
+	return got[0]
+}
+
 func dreamInstr(text string) []lint.InstructionFile {
 	return []lint.InstructionFile{{Path: "AGENTS.md", Text: text}}
 }
 
 func TestParseDreamProposals(t *testing.T) {
-	arr := `[{"kind":"new","scope":"project","text":"x","sessions":["s1"],"excerpts":[{"session":"s1","text":"y"}]}]`
+	arr := `[{"kind":"new","scope":"project","text":"x","excerpts":[{"session":"s1","text":"y"}]}]`
 	for name, reply := range map[string]string{"bare": arr, "fenced": "```json\n" + arr + "\n```", "prose": "Here:\n" + arr + "\nDone."} {
 		got, err := ParseDreamProposals(reply)
 		if err != nil || len(got) != 1 || got[0].Kind != "new" || got[0].Excerpts[0].Session != "s1" {
@@ -149,12 +158,13 @@ func TestFilterDreamProposals_KeepsTheGoodAndCountsDropsByReason(t *testing.T) {
 		{"valid instruction", dreamRaw(func(r *RawDreamProposal) {
 			r.Kind, r.Target, r.Line, r.Text = "instruction", "AGENTS.md", "Run `make test` before you push.", "Run `go test ./...` before you push."
 		}), ""},
-		{"two sessions", dreamRaw(func(r *RawDreamProposal) { r.Sessions = []string{"s1", "s2"} }), DreamDropFewSessions},
-		{"a repeated session is one", dreamRaw(func(r *RawDreamProposal) { r.Sessions = []string{"s1", "s1", "s2"} }), DreamDropFewSessions},
-		{"session not read", dreamRaw(func(r *RawDreamProposal) { r.Sessions = []string{"s1", "s2", "zz"} }), DreamDropSession},
-		{"excerpt session not read", dreamRaw(func(r *RawDreamProposal) { r.Excerpts = []RawDreamExcerpt{{"zz", "x"}} }), DreamDropSession},
+		{"two sessions", dreamRaw(func(r *RawDreamProposal) { r.Excerpts = r.Excerpts[:2] }), DreamDropFewSessions},
+		{"a repeated session is one", dreamRaw(func(r *RawDreamProposal) { r.Excerpts[2] = RawDreamExcerpt{"s1", "always run go test, never make test (s1)"} }), DreamDropFewSessions},
+		{"declared sessions are not counted, only the ones an excerpt proves", dreamParsed(t,
+			`[{"kind":"new","scope":"project","text":"x","sessions":["s1","s2","s3","s4"],"excerpts":[{"session":"s1","text":"always run go test, never make test (s1)"}]}]`), DreamDropFewSessions},
+		{"excerpt session not read", dreamRaw(func(r *RawDreamProposal) { r.Excerpts[2] = RawDreamExcerpt{"zz", "x"} }), DreamDropSession},
 		{"excerpt not literal", dreamRaw(func(r *RawDreamProposal) { r.Excerpts[0].Text = "always run go test never make test" }), DreamDropExcerpt},
-		{"excerpt from another session", dreamRaw(func(r *RawDreamProposal) { r.Excerpts[0].Session = "s3" }), DreamDropExcerpt},
+		{"excerpt from another session", dreamRaw(func(r *RawDreamProposal) { r.Excerpts[0].Session = "s4" }), DreamDropExcerpt},
 		{"no excerpt", dreamRaw(func(r *RawDreamProposal) { r.Excerpts = nil }), DreamDropNoExcerpt},
 		{"no scope", dreamRaw(func(r *RawDreamProposal) { r.Scope = "" }), DreamDropScope},
 		{"unknown scope", dreamRaw(func(r *RawDreamProposal) { r.Scope = "team" }), DreamDropScope},
@@ -191,8 +201,8 @@ func TestFilterDreamProposals_KeepsTheGoodAndCountsDropsByReason(t *testing.T) {
 	if len(got) != kept || !reflect.DeepEqual(dropped, want) {
 		t.Fatalf("kept %d (want %d), dropped %v (want %v)", len(got), kept, dropped, want)
 	}
-	if first := got[0]; first.Count != 3 || len(first.Excerpts) != 2 || first.Status != store.DreamOpen || !reflect.DeepEqual(first.Sessions, []string{"s1", "s2", "s3"}) {
-		t.Fatalf("first kept = %+v; want count 3, two excerpts, open, the cited sessions", first)
+	if first := got[0]; first.Count != 3 || len(first.Excerpts) != 3 || first.Status != store.DreamOpen || !reflect.DeepEqual(first.Sessions, []string{"s1", "s2", "s3"}) {
+		t.Fatalf("first kept = %+v; want count 3, three excerpts, open, the cited sessions", first)
 	}
 }
 
@@ -247,7 +257,7 @@ func TestIngestDream_QueuesProjectInTheBackendPersonalInTheCacheAndChangesNoNote
 		dreamRaw(func(r *RawDreamProposal) {
 			r.Kind, r.Target, r.Line, r.Text = "instruction", "AGENTS.md", "Run `make test` before you push.", "Run `go test ./...`."
 		}),
-		dreamRaw(func(r *RawDreamProposal) { r.Sessions = []string{"s1"} }), // dropped
+		dreamRaw(func(r *RawDreamProposal) { r.Excerpts = r.Excerpts[:1] }), // dropped
 	}
 	got, err := IngestDream(repo, proj, cache, dreamPassOf(), dreamInstr(instrText), raw, dreamNow)
 	if err != nil {
@@ -316,9 +326,9 @@ func TestIngestDream_ATokenInATranscriptNeverReachesTheQueue(t *testing.T) {
 		return RawDreamExcerpt{session, "deploy with GITHUB_TOKEN=[redacted] and password=[redacted] again"}
 	}
 	leak := RawDreamProposal{Kind: "new", Scope: "project", Text: "Never deploy with a token on the line.", Reason: "repeated",
-		Sessions: []string{"sa", "sb", "sc"}, Excerpts: []RawDreamExcerpt{quote("sa"), {"sb", "deploy with GITHUB_TOKEN=" + token}}}
+		Excerpts: []RawDreamExcerpt{quote("sa"), quote("sb"), {"sc", "deploy with GITHUB_TOKEN=" + token}}}
 	clean := leak
-	clean.Excerpts = []RawDreamExcerpt{quote("sa"), quote("sb")}
+	clean.Excerpts = []RawDreamExcerpt{quote("sa"), quote("sb"), quote("sc")}
 
 	got, err := IngestDream(repo, proj, cache, pass, nil, []RawDreamProposal{leak, clean}, dreamNow)
 	if err != nil {
@@ -354,7 +364,7 @@ func TestBuildDreamPrompt_HoldsDigestsFocusInstructionsScopeQuestionAndFormat(t 
 		"AGENTS.md", "Run `make test` before you push.", "@AGENTS.md", // the instruction files
 		"stay true and useful to another person on another machine", // the scope question
 		"at least 3 sessions", "one subagent per session",
-		`"excerpts"`, `"sessions"`, `"scope"`, ".docs/dream/.pending/proposals.json",
+		`"excerpts"`, `"scope"`, ".docs/dream/.pending/proposals.json",
 		"N-0007  Billing vocabulary",
 	} {
 		if !strings.Contains(got, want) {

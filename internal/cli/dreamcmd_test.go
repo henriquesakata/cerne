@@ -175,8 +175,8 @@ func dreamPassProject(t *testing.T, mode string) (projDir, repoDir string) {
 }
 
 const dreamGoodAnswer = `[{"kind":"new","scope":"project","title":"Use go test","text":"Run go test, never make test.","reason":"said in 3 sessions",` +
-	`"sessions":["sess-a","sess-b","sess-c"],"excerpts":[{"session":"sess-a","text":"always run go test, never make test"}]},` +
-	`{"kind":"new","scope":"project","text":"a one-session idea","sessions":["sess-a"],"excerpts":[{"session":"sess-a","text":"always run go test, never make test"}]}]`
+	`"excerpts":[{"session":"sess-a","text":"always run go test, never make test"},{"session":"sess-b","text":"always run go test, never make test"},{"session":"sess-c","text":"always run go test, never make test"}]},` +
+	`{"kind":"new","scope":"project","text":"a one-session idea","excerpts":[{"session":"sess-a","text":"always run go test, never make test"}]}]`
 
 // F-0618 crit. 2
 func TestDreamRefusedWhenOff(t *testing.T) {

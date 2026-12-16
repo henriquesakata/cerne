@@ -156,7 +156,6 @@ type RawDreamProposal struct {
 	Line     string            `json:"line"`
 	Text     string            `json:"text"`
 	Reason   string            `json:"reason"`
-	Sessions []string          `json:"sessions"`
 	Excerpts []RawDreamExcerpt `json:"excerpts"`
 }
 
@@ -178,8 +177,12 @@ func ParseDreamProposals(reply string) ([]RawDreamProposal, error) {
 // proposal: with 2 a quiet week already produces one, with 3 only what repeats.
 const dreamMinSessions = 3
 
-// dreamMaxExcerpts is the most excerpts a proposal keeps.
-const dreamMaxExcerpts = 3
+// dreamMaxExcerpts is the most excerpts a proposal keeps; dreamMaxCited the
+// most the ingestion reads from an answer, one per session that shows the pattern.
+const (
+	dreamMaxExcerpts = 3
+	dreamMaxCited    = 30
+)
 
 var dreamNoteID = regexp.MustCompile(`^N-\d+$`)
 
@@ -231,32 +234,35 @@ func checkDreamProposal(repoDir string, digests map[string]string, instr []lint.
 	case p.Text == "":
 		return p, DreamDropText, nil
 	}
+	// A session counts only when an excerpt of it is literally in its digest:
+	// the sessions the agent merely names prove nothing. So the answer carries
+	// an excerpt for each session where the pattern showed up; the proposal
+	// keeps the first dreamMaxExcerpts of them, one per session.
+	if len(r.Excerpts) == 0 {
+		return p, DreamDropNoExcerpt, nil
+	}
 	var sessions []string
-	for _, id := range append(slices.Clone(r.Sessions), excerptSessions(r.Excerpts)...) {
-		if !slices.Contains(sessions, id) {
-			sessions = append(sessions, id)
+	var kept []store.DreamExcerpt
+	for _, e := range r.Excerpts[:min(len(r.Excerpts), dreamMaxCited)] {
+		text := strings.TrimSpace(e.Text)
+		digest, ok := digests[e.Session]
+		switch {
+		case !ok:
+			return p, DreamDropSession, nil
+		case text == "" || !strings.Contains(digest, text):
+			return p, DreamDropExcerpt, nil
+		case !slices.Contains(sessions, e.Session):
+			sessions = append(sessions, e.Session)
+			if len(kept) < dreamMaxExcerpts {
+				kept = append(kept, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text)})
+			}
 		}
 	}
 	if len(sessions) < dreamMinSessions {
 		return p, DreamDropFewSessions, nil
 	}
-	for _, id := range sessions {
-		if _, ok := digests[id]; !ok {
-			return p, DreamDropSession, nil
-		}
-	}
 	slices.Sort(sessions)
-	p.Sessions, p.Count = sessions, len(sessions)
-	if len(r.Excerpts) == 0 {
-		return p, DreamDropNoExcerpt, nil
-	}
-	for _, e := range r.Excerpts[:min(len(r.Excerpts), dreamMaxExcerpts)] {
-		text := strings.TrimSpace(e.Text)
-		if text == "" || !strings.Contains(digests[e.Session], text) {
-			return p, DreamDropExcerpt, nil
-		}
-		p.Excerpts = append(p.Excerpts, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text)})
-	}
+	p.Sessions, p.Count, p.Excerpts = sessions, len(sessions), kept
 	switch r.Kind {
 	case "errata", "supersede", "retire":
 		if !dreamNoteTarget(repoDir, p.Target, r.Kind != "errata") {
@@ -282,14 +288,6 @@ func checkDreamProposal(repoDir string, digests map[string]string, instr []lint.
 		}
 	}
 	return p, "", nil
-}
-
-func excerptSessions(es []RawDreamExcerpt) []string {
-	var out []string
-	for _, e := range es {
-		out = append(out, e.Session)
-	}
-	return out
 }
 
 // dreamNoteTarget reports whether id is a note in the backend, and, when
