@@ -896,11 +896,16 @@ func evalOr(p string) string {
 	return p
 }
 
+// elsewhereRe matches what is left of a HOME path after the known folders
+// got their placeholders; a dot folder (.copilot/…) stays.
+var elsewhereRe = regexp.MustCompile(`__HOME__/[^.\s"'\\<>|:;,()\[\]{}` + "`" + `][^\s"'\\<>|:;,()\[\]{}` + "`" + `]*`)
+
 func (n *normalizer) paths(s string) string {
 	for _, p := range n.pairs {
 		s = strings.ReplaceAll(s, p[0], p[1])
 	}
-	return s
+	// Any other folder under the HOME is someone's layout, not evidence.
+	return elsewhereRe.ReplaceAllString(s, "__HOME__/__ELSEWHERE__")
 }
 
 func (n *normalizer) text(b []byte) []byte { return []byte(n.paths(string(b))) }

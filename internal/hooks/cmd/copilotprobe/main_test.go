@@ -484,3 +484,26 @@ func TestCollectNormalizesTheSessionWorktree(t *testing.T) {
 		t.Fatalf("no worktree placeholders in the fixtures")
 	}
 }
+
+// F-0631 crit. 3: a tool result can name any folder under the HOME (the
+// first app probe quoted another project's backend path in a cerne error).
+// A HOME path that is not the fixture, the cerne checkout, the session
+// worktree or a dot folder becomes __HOME__/__ELSEWHERE__.
+func TestCollectHidesOtherFoldersUnderTheHome(t *testing.T) {
+	r := collectRig(t)
+	other := filepath.Join(r.home, "work", "private-org", "demo", "taskflow-docs.git")
+	r.write(t, "captures/github-hooks/camel-postToolUse-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+r.dir+`","toolName":"bash","toolResult":{"textResultForLlm":"Error: origin `+other+` but `+r.home+`/.copilot/x stays"}}`)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "camel-postToolUse.github-hooks.json"))
+	if len(fx) != 1 {
+		t.Fatalf("fixture: %v", fx)
+	}
+	b, _ := os.ReadFile(fx[0])
+	if strings.Contains(string(b), "private-org") || !strings.Contains(string(b), "origin __HOME__/__ELSEWHERE__ but __HOME__/.copilot/x stays") {
+		t.Fatalf("other folder left in the fixture:\n%s", b)
+	}
+}
