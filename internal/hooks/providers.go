@@ -3,6 +3,7 @@ package hooks
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -417,16 +418,55 @@ const copilotHooksFile = ".github/hooks/cerne.json"
 // fail-open (the cloud agent honors bash only), and the env block declares the
 // agent actor and the document provider.
 func copilotEntry(matcher, invocation string) map[string]any {
+	return copilotEntryFor(false, matcher, invocation)
+}
+
+// copilotEntryFor is copilotEntry for the project file (plugin false) or for
+// the plugin's hooks file (plugin true): the plugin marks its processes with
+// CERNE_PLUGIN=copilot so the hooks can yield to a project install (F-0626).
+func copilotEntryFor(plugin bool, matcher, invocation string) map[string]any {
 	e := map[string]any{
 		"type":       "command",
 		"bash":       failOpenCmd(invocation),
 		"powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { " + invocation + " 2>$null }; exit 0",
 		"env":        map[string]any{"CERNE_ACTOR": "agent", "CERNE_PROVIDER": "copilot"},
 	}
+	if plugin {
+		e["env"].(map[string]any)["CERNE_PLUGIN"] = "copilot"
+	}
 	if matcher != "" {
 		e["matcher"] = matcher
 	}
 	return e
+}
+
+// copilotNoBinaryHint is the SessionStart hint when the cerne CLI is missing;
+// the same text as .claude-plugin/run.sh, which a test keeps in step. It holds
+// no single quote: it is spliced inside sh -c '…'.
+const copilotNoBinaryHint = "cerne plugin: the cerne CLI is not installed. Install it with `brew install henriquesakata/tap/cerne` (macOS/Linux) or, on Windows, `irm https://raw.githubusercontent.com/henriquesakata/cerne/main/install.ps1 | iex`; other ways: https://github.com/henriquesakata/cerne/blob/main/INSTALL.md"
+
+// errFailOpenShape: failOpenCmd no longer ends in the exit the hint replaces.
+var errFailOpenShape = errors.New("fail-open command changed shape")
+
+// copilotHintEntry is the plugin's SessionStart entry: the usual fail-open
+// command, but a missing binary prints the hint as additionalContext, once per
+// session and only in a cerne project (.cernerc).
+func copilotHintEntry(invocation string) (map[string]any, error) {
+	e := copilotEntryFor(true, "", invocation)
+	hint, err := marshalIndentNoHTML(map[string]string{"additionalContext": copilotNoBinaryHint}, "", "")
+	if err != nil {
+		return nil, err
+	}
+	bash := e["bash"].(string)
+	const exit = "|| exit 0; "
+	if strings.Count(bash, exit) != 1 {
+		return nil, errFailOpenShape
+	}
+	// '\'' closes and reopens the sh -c quote, so the JSON and its backticks stay literal.
+	say := `|| { [ -f .cernerc ] && printf '\''%s\n'\'' '\''` + string(hint) + `'\''; exit 0; }; `
+	e["bash"] = strings.Replace(bash, exit, say, 1)
+	e["powershell"] = "if (Get-Command cerne -ErrorAction SilentlyContinue) { " + invocation + " 2>$null } elseif (Test-Path .cernerc) { '" + string(hint) + "' }; exit 0"
+	return e, nil
 }
 
 // copilotEditTools is the matcher of Copilot's file edits, by the raw toolName
@@ -436,11 +476,25 @@ const copilotEditTools = "create|edit|apply_patch"
 
 // copilotHooksBytes is the exact content of .github/hooks/cerne.json: the
 // camelCase event names the Copilot hook reference documents (F-0625).
-func copilotHooksBytes() ([]byte, error) {
+func copilotHooksBytes() ([]byte, error) { return copilotHooksDoc(false) }
+
+// CopilotPluginHooks is the content of com.github.copilot/hooks/hooks.json:
+// the project file's hooks from the same source, in plugin mode (F-0626).
+func CopilotPluginHooks() ([]byte, error) { return copilotHooksDoc(true) }
+
+func copilotHooksDoc(plugin bool) ([]byte, error) {
+	copilotEntry := func(matcher, invocation string) map[string]any { return copilotEntryFor(plugin, matcher, invocation) }
+	start := copilotEntry("", "cerne hook session-context --format copilot")
+	if plugin {
+		var err error
+		if start, err = copilotHintEntry("cerne hook session-context --format copilot"); err != nil {
+			return nil, err
+		}
+	}
 	doc := map[string]any{
 		"version": 1,
 		"hooks": map[string]any{
-			"sessionStart": []any{copilotEntry("", "cerne hook session-context --format copilot")},
+			"sessionStart": []any{start},
 			"preToolUse":   []any{copilotEntry(copilotEditTools, "cerne hook work-gate --format copilot")},
 			"postToolUse": []any{
 				copilotEntry("bash", "cerne hook bind-work --format copilot"),
