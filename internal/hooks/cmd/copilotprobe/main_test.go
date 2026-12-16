@@ -414,3 +414,23 @@ func TestDenySeenCopilotOrder(t *testing.T) {
 		t.Fatalf("denySeen = %q for a tool that completed: a deny the tool ignored is no proof", got)
 	}
 }
+
+// F-0631 crit. 3: the agent's shell carries COPILOT_AGENT_SESSION_ID (first
+// real cli probe); its value is a session id, so the env fixture holds the
+// placeholder, like every captured stdin.
+func TestCollectNormalizesSessionIDsInEnv(t *testing.T) {
+	r := collectRig(t)
+	r.write(t, "captures/env/tool-shell.env", "COPILOT_CLI=1\nCOPILOT_AGENT_SESSION_ID=b22a248e-71a6-494a-9849-7177acb34f7f\n")
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "env", "tool-shell.json"))
+	if len(fx) != 1 {
+		t.Fatalf("env fixture not written: %v", fx)
+	}
+	b, _ := os.ReadFile(fx[0])
+	if strings.Contains(string(b), "b22a248e") || !strings.Contains(string(b), `"COPILOT_AGENT_SESSION_ID": "__SESSION__"`) {
+		t.Fatalf("session id not normalized:\n%s", b)
+	}
+}

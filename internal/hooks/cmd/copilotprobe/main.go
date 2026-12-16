@@ -471,6 +471,9 @@ func readEnvs(dir string, norm *normalizer) (map[string]map[string]string, error
 			if !envAllowed[name] {
 				return nil, fmt.Errorf("%s:%d: environment name %q is not in the closed list", filepath.Base(f), i+1, name)
 			}
+			if sessionKeys[name] {
+				val = "__SESSION__"
+			}
 			kv[name] = string(norm.text([]byte(val)))
 		}
 		out[strings.TrimSuffix(filepath.Base(f), ".env")] = kv
