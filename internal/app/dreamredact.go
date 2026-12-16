@@ -19,7 +19,7 @@ var dreamSecrets = []struct {
 	{regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}`), redacted},
 	{regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})`), redacted},
 	{regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{16,}`), redacted},
-	{regexp.MustCompile(`\bxox[bpas]-[A-Za-z0-9-]{10,}`), redacted},
+	{regexp.MustCompile(`\bxox[bpas][-][A-Za-z0-9-]{10,}`), redacted},
 	{regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), redacted},
 	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+`), redacted},
 	{regexp.MustCompile(`(://[^/\s:@]+:)[^/\s@]+@`), "${1}" + redacted + "@"},
