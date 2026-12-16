@@ -169,6 +169,21 @@ var settingsRegistry = []Setting{
 		Description: "The template that turns --mr #<n> into a link, with an {n} placeholder, for example https://github.com/owner/repo/pull/{n}.",
 	},
 	{
+		ID: "dream.enabled", Group: "ai", Title: "Dream over the sessions", Type: "bool", Default: false,
+		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
+		Description: "On lets cerne dream read the project's recent Claude Code sessions and ask the configured LLM, or the agent running, what repeats across them, to propose changes to the notes; a person accepts or rejects each proposal, and nothing changes before that. Off refuses the command. It spends tokens. An agent cannot change this key through cerne settings: spending tokens is the project owner's decision.",
+	},
+	{
+		ID: "dream.focus", Group: "ai", Title: "What a dream pass looks for", Type: "string", Default: "", MaxLen: 1000,
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "Text that guides the dream pass: what matters and what does not in this project, such as the failures worth a note or the preferences to leave out. It goes to the pass's prompt as written. Empty adds nothing.",
+	},
+	{
+		ID: "dream.interval_days", Group: "ai", Title: "Days between dream passes", Type: "int", Default: int64(7),
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.",
+	},
+	{
 		ID: "features.enabled", Group: "process", Title: "Feature flow", Type: "bool", Default: true,
 		Scopes: []string{ScopeProject}, HumanOnly: true,
 		Description: "Turns the feature flow on or off for this project. Off hides Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage from the UI, drops the gates strip and the feature cards from the Dashboard, applies the knowledge-project session rules and makes cerne feature new, epic new, task new, bug new, idea promote and pending promote refuse. Nothing is deleted: existing features stay open, searchable and shown, and turning the key on again brings every screen and command back. An agent cannot change this key through cerne settings: it is the project owner's decision.",
@@ -1119,4 +1134,39 @@ func KnowledgeProject(projDir string) bool {
 		}
 	}
 	return false
+}
+
+// DreamEnabled is dream.enabled for the project at (or above) projDir
+// (F-0618): true only when it resolves to true.
+func DreamEnabled(projDir string) (bool, error) {
+	view := ResolveSettings(projDir)
+	if len(view.Errors) > 0 {
+		return false, fmt.Errorf("dream.enabled: unreadable in %s scope (%s)", view.Errors[0].Scope, view.Errors[0].File)
+	}
+	for _, s := range view.Settings {
+		if s.ID == "dream.enabled" {
+			return s.Value == true, nil
+		}
+	}
+	return false, nil
+}
+
+// DreamIntervalDays is dream.interval_days: the days between two passes.
+func DreamIntervalDays(projDir string) int {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if n, ok := s.Value.(int64); ok && s.ID == "dream.interval_days" {
+			return int(n)
+		}
+	}
+	return 7
+}
+
+// DreamFocus is dream.focus: what matters and what does not in this project.
+func DreamFocus(projDir string) string {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if v, ok := s.Value.(string); ok && s.ID == "dream.focus" {
+			return v
+		}
+	}
+	return ""
 }

@@ -120,6 +120,16 @@ func dataRoutes() []dataRoute {
 		{"POST", "/notes/harvest/leave", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleHarvestLeave(w, r, repoDir, projDir)
 		}},
+		// The dream proposals (F-0618): local ui only; the screen is a person's act.
+		{"GET", "/dream/proposals", false, func(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
+			handleDreamList(w, repoDir, projDir)
+		}},
+		{"POST", "/dream/proposals/{n}/accept", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleDreamAccept(w, repoDir, projDir, r.PathValue("n"))
+		}},
+		{"POST", "/dream/proposals/{n}/reject", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleDreamReject(w, r, repoDir, projDir, r.PathValue("n"))
+		}},
 		{"POST", "/notes/merge", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleNoteMerge(w, r, repoDir, projDir)
 		}},

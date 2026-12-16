@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -365,6 +366,11 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				fmt.Fprintf(out, "docs.lock is written on every branch here: run 'cerne settings set pin_branch %s --scope project' to write it only on %s (F-0102).\n", b, b)
 			}
 		}
+	}
+	// F-0618: sessions piled up since the last pass; file times only.
+	if on, _ := project.DreamEnabled(ctx.projDir); on && app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), on, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
+		spoke = true
+		fmt.Fprintln(out, "The project has sessions that no dream pass has read: run 'cerne dream' to look for what repeats across them.")
 	}
 	if spoke {
 		fmt.Fprintln(out)

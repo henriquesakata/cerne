@@ -39,6 +39,36 @@ import type {
 // state DATA stays English ('candidate', …); only labels translate here.
 
 const ptBR = {
+  // F-0618: the proposals of the pass over the sessions, on the Notes tab.
+  dream: {
+    title: (n: number) => `Propostas da passada pelas sessões (${n})`,
+    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas sessões o padrão apareceu e mostra os trechos de onde veio.',
+    kind: {
+      new: 'Nota nova',
+      errata: 'Errata',
+      supersede: 'Substituição',
+      merge: 'Fusão',
+      retire: 'Aposentadoria',
+      instruction: 'Instrução desatualizada',
+    },
+    scopeProject: 'Projeto',
+    scopePersonal: 'Pessoal',
+    personalNote: 'Só desta máquina: não vai para o backend. Aceitar mostra o texto para guardar na memória do seu agente.',
+    sessions: (n: number) => `em ${n} sessões`,
+    excerpts: 'Trechos',
+    session: 'Sessão',
+    proposed: 'Proposta',
+    current: 'Nota atual',
+    currentLine: 'Linha atual do arquivo',
+    reason: 'Motivo',
+    accept: 'Aceitar',
+    reject: 'Rejeitar',
+    appliedNote: (id: string) => `Aceita: ${id}.`,
+    appliedInstruction: 'A linha foi trocada no arquivo; nada foi commitado. Revise a mudança e faça o commit:',
+    appliedPersonal: 'Aceita. Nenhuma nota foi criada. Guarde o texto na memória do seu agente:',
+    memoryDir: (d: string) => `Pasta da memória: ${d}`,
+    rejected: 'Rejeitada.',
+  },
   nav: {
     dashboard: 'Dashboard',
     kanban: 'Kanban',
@@ -2153,6 +2183,15 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Suggest links with the LLM': 'Sugerir ligações com o LLM',
       "On lets cerne links suggest ask the configured LLM for relations a document mentions without a link, after showing the documents and a token estimate; a person accepts or rejects each one. Off refuses the command. Nothing else in cerne asks for suggestions. An agent cannot change this key through cerne settings: spending tokens is the project owner's decision.":
         'Ligado, cerne links suggest pede ao LLM configurado as relações que um documento menciona sem link, depois de mostrar os documentos e uma estimativa de tokens; uma pessoa aceita ou recusa cada uma. Desligado, o comando recusa. Nada mais no cerne pede sugestões. Um agente não muda esta chave pelo cerne settings: gastar tokens é decisão do dono do projeto.',
+      'Dream over the sessions': 'Dream sobre as sessões',
+      "On lets cerne dream read the project's recent Claude Code sessions and ask the configured LLM, or the agent running, what repeats across them, to propose changes to the notes; a person accepts or rejects each proposal, and nothing changes before that. Off refuses the command. It spends tokens. An agent cannot change this key through cerne settings: spending tokens is the project owner's decision.":
+        'Ligado, o cerne dream lê as sessões recentes do Claude Code do projeto e pergunta ao LLM configurado, ou ao agente em execução, o que se repete entre elas, para propor mudanças nas notas; uma pessoa aceita ou rejeita cada proposta, e nada muda antes disso. Desligado, o comando recusa. Gasta tokens. Um agente não muda esta chave pelo cerne settings: gastar tokens é decisão do dono do projeto.',
+      'What a dream pass looks for': 'O que a passada do dream procura',
+      "Text that guides the dream pass: what matters and what does not in this project, such as the failures worth a note or the preferences to leave out. It goes to the pass's prompt as written. Empty adds nothing.":
+        'Texto que orienta a passada do dream: o que importa e o que não importa neste projeto, como as falhas que merecem nota ou as preferências a deixar de fora. Vai ao prompt da passada como está escrito. Vazio não acrescenta nada.',
+      'Days between dream passes': 'Dias entre passadas do dream',
+      'With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.':
+        'Com dream.enabled ligado, o cerne next lembra de rodar o cerne dream quando a última passada tem mais que esta quantidade de dias e o projeto tem sessões novas desde então.',
       'Issue mirror': 'Espelho de issues',
       "On lets a human publish a card to an issue tracker with cerne feature mirror, and keeps each mirrored card's issue in step with the card's state. Off sends nothing to any tracker. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Ligado, um humano publica um card num tracker de issues com cerne feature mirror, e a issue de cada card espelhado acompanha o estado do card. Desligado, nada vai para nenhum tracker. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
@@ -2203,6 +2242,36 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
 export type Messages = typeof ptBR
 
 const en: Messages = {
+  // F-0618: the proposals of the pass over the sessions, on the Notes tab.
+  dream: {
+    title: (n: number) => `Proposals from the session pass (${n})`,
+    intro: 'Nothing changes until you accept. Each proposal says in how many sessions the pattern showed up and shows the excerpts it came from.',
+    kind: {
+      new: 'New note',
+      errata: 'Erratum',
+      supersede: 'Replacement',
+      merge: 'Merge',
+      retire: 'Retirement',
+      instruction: 'Out-of-date instruction',
+    },
+    scopeProject: 'Project',
+    scopePersonal: 'Personal',
+    personalNote: 'This machine only: it never goes to the backend. Accepting shows the text to keep in your agent\'s memory.',
+    sessions: (n: number) => `in ${n} sessions`,
+    excerpts: 'Excerpts',
+    session: 'Session',
+    proposed: 'Proposed',
+    current: 'Current note',
+    currentLine: 'Current line of the file',
+    reason: 'Reason',
+    accept: 'Accept',
+    reject: 'Reject',
+    appliedNote: (id: string) => `Accepted: ${id}.`,
+    appliedInstruction: 'The line was replaced in the file; nothing was committed. Review the change and commit it yourself:',
+    appliedPersonal: 'Accepted. No note was created. Keep the text in your agent\'s memory:',
+    memoryDir: (d: string) => `Memory folder: ${d}`,
+    rejected: 'Rejected.',
+  },
   nav: {
     dashboard: 'Dashboard',
     kanban: 'Kanban',

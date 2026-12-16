@@ -1,0 +1,310 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+var (
+	// ErrDreamUnknown: no proposal has that number.
+	ErrDreamUnknown = errors.New("no such dream proposal")
+	// ErrDreamDecided: the proposal was already accepted or rejected.
+	ErrDreamDecided = errors.New("dream proposal already decided")
+	// ErrDreamLineGone: the instruction file no longer holds the quoted line.
+	ErrDreamLineGone = errors.New("the quoted line is no longer in the instruction file")
+)
+
+// CheckHumanDreamDecision refuses an agent actor on accepting or rejecting a
+// dream proposal: changing the notes from what the sessions showed is a
+// person's call (F-0618). Passes when no agent is declared.
+func CheckHumanDreamDecision() error {
+	if isAgentActor(actorEnv()) {
+		return fmt.Errorf("%w: accepting or rejecting a dream proposal is a human act — ask a human to run it in their own terminal%s", ErrHumanGate, humanEscape)
+	}
+	return nil
+}
+
+// ParseDreamRef reads a proposal reference: "4" (or "#4") is number 4 of the
+// project's queue, "p4" number 4 of this machine's personal one. The two queues
+// number apart: the backend does not know the personal ones.
+func ParseDreamRef(ref string) (n int, personal bool, err error) {
+	s := strings.TrimPrefix(strings.TrimSpace(ref), "#")
+	if rest, ok := strings.CutPrefix(s, "p"); ok {
+		s, personal = rest, true
+	}
+	if n, err = strconv.Atoi(s); err != nil || n < 1 {
+		return 0, false, fmt.Errorf("%q is not a proposal number: use 4 for the project's queue or p4 for the personal one (see 'cerne dream pending')", ref)
+	}
+	return n, personal, nil
+}
+
+// DreamLabel is the reference of a proposal as `cerne dream pending` prints it:
+// 4 for the project's queue, p4 for the personal one.
+func DreamLabel(p store.DreamProposal) string {
+	if p.Scope == "personal" {
+		return "p" + strconv.Itoa(p.N)
+	}
+	return strconv.Itoa(p.N)
+}
+
+// DreamPending is the open proposals of both queues, by number.
+func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
+	proj, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	pers, err := store.LoadPersonalDream(cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	var open []store.DreamProposal
+	for _, p := range append(proj, pers...) {
+		if p.Status == store.DreamOpen {
+			open = append(open, p)
+		}
+	}
+	// the project's queue first, then this machine's; each by its own number
+	slices.SortStableFunc(open, func(a, b store.DreamProposal) int {
+		if pa, pb := a.Scope == "personal", b.Scope == "personal"; pa != pb {
+			if pa {
+				return 1
+			}
+			return -1
+		}
+		return a.N - b.N
+	})
+	return open, nil
+}
+
+// DreamAccepted is what accepting a proposal did.
+type DreamAccepted struct {
+	Proposal  store.DreamProposal
+	ID        string // the note created, changed or retired
+	Diff      string // an instruction proposal: the change made to the file
+	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
+}
+
+// findOpenDream is proposal n of either queue; personal says which. A
+// proposal already decided is ErrDreamDecided.
+func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, personal bool, err error) {
+	n, personal, err := ParseDreamRef(ref)
+	if err != nil {
+		return p, false, err
+	}
+	var list []store.DreamProposal
+	if personal {
+		list, err = store.LoadPersonalDream(cacheDir)
+	} else {
+		list, err = store.LoadDreamProposals(repoDir)
+	}
+	if err != nil {
+		return p, personal, err
+	}
+	for _, q := range list {
+		if q.N != n {
+			continue
+		}
+		if q.Status != store.DreamOpen {
+			return q, personal, fmt.Errorf("%w: %s is %s", ErrDreamDecided, ref, q.Status)
+		}
+		return q, personal, nil
+	}
+	return p, personal, fmt.Errorf("%w: %s", ErrDreamUnknown, ref)
+}
+
+// AcceptDream applies proposal n by the operation of its kind and closes it:
+// a new note, an erratum, a replacement, a merge or a retirement for the
+// project's proposals; the quoted line replaced in the working tree, with no
+// commit, for an instruction; nothing written for a personal one, whose text
+// the caller prints with the agent's memory folder (F-0618). The decision is a
+// dream.accepted event on the note it made or changed, carrying the proposal
+// number and the sessions it came from.
+func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
+	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
+	if err != nil {
+		return DreamAccepted{}, err
+	}
+	got := DreamAccepted{Proposal: p}
+	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
+	switch {
+	case personal:
+		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
+	case p.Kind == "new":
+		title := firstNonEmpty(p.Title, dreamTitle(p.Text))
+		note, err := CreateNote(repoDir, projDir, title, p.Text, nil, nil, nil, nil, "", nil, false, false)
+		if err != nil {
+			return got, err
+		}
+		got.ID = note.ID
+	case p.Kind == "errata":
+		if _, err := AddErrata(repoDir, projDir, p.Target, p.Text, EventActor()); err != nil {
+			return got, err
+		}
+		got.ID = p.Target
+	case p.Kind == "supersede":
+		_, succ, err := SupersedeNoteWithContent(repoDir, projDir, p.Target, p.Title, p.Text, "", reason)
+		if err != nil {
+			return got, err
+		}
+		got.ID = succ.ID
+	case p.Kind == "merge":
+		_, succ, err := MergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false)
+		if err != nil {
+			return got, err
+		}
+		got.ID = succ.ID
+	case p.Kind == "retire":
+		if _, err := TransitionNote(repoDir, projDir, p.Target, "", reason); err != nil {
+			return got, err
+		}
+		got.ID = p.Target
+	case p.Kind == "instruction":
+		if got.Diff, err = replaceInstructionLine(projDir, instr, p); err != nil {
+			return got, err
+		}
+	default:
+		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
+	}
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID); err != nil {
+		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
+	}
+	got.Proposal.Status = store.DreamAccepted
+	return got, nil
+}
+
+// RejectDream closes proposal n without changing anything.
+func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.DreamProposal, error) {
+	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
+	if err != nil {
+		return p, err
+	}
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamRejected, strings.TrimSpace(reason), ""); err != nil {
+		return p, err
+	}
+	p.Status, p.RejectReason = store.DreamRejected, strings.TrimSpace(reason)
+	p.DecidedBy = EventActor()
+	return p, nil
+}
+
+// closeDream records the decision: in the cache for a personal proposal, with
+// no backend write; otherwise in the backend's queue and event log.
+func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string) error {
+	decide := func(list []store.DreamProposal) {
+		for i := range list {
+			if list[i].N == p.N {
+				list[i].Status, list[i].DecidedAt, list[i].DecidedBy, list[i].RejectReason = status, time.Now().UTC(), EventActor(), reason
+			}
+		}
+	}
+	if personal {
+		list, err := store.LoadPersonalDream(cacheDir)
+		if err != nil {
+			return err
+		}
+		decide(list)
+		return store.SavePersonalDream(cacheDir, list)
+	}
+	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		list, err := store.LoadDreamProposals(repoDir)
+		if err != nil {
+			return "", err
+		}
+		decide(list)
+		if err := store.SaveDreamProposals(repoDir, list); err != nil {
+			return "", err
+		}
+		payload := map[string]string{"dream_proposal": strconv.Itoa(p.N), "kind": p.Kind}
+		if status == store.DreamAccepted {
+			payload["dream_sessions"] = strings.Join(p.Sessions, ",")
+		} else if reason != "" {
+			payload["reason"] = reason
+		}
+		if p.Target != "" {
+			payload["target"] = p.Target
+		}
+		if entity == "" {
+			entity = "dream"
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(entity, "dream."+status, payload, EventActor())); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("cerne: dream #%d %s", p.N, status), nil
+	})
+}
+
+// dreamTitle is the first line of text, cut to a title's length.
+func dreamTitle(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	r := []rune(strings.TrimSpace(strings.TrimLeft(line, "# ")))
+	if len(r) > 80 {
+		r = r[:80]
+	}
+	return string(r)
+}
+
+// replaceInstructionLine swaps the first line of the instruction file that is
+// the proposal's quoted line for its text, in the working tree and without a
+// commit, and returns the change as a diff. A file the lint does not know, or
+// a line no longer in it, is ErrDreamLineGone and nothing changes.
+func replaceInstructionLine(projDir string, instr []lint.InstructionFile, p store.DreamProposal) (string, error) {
+	if !slices.ContainsFunc(instr, func(f lint.InstructionFile) bool { return f.Path == p.Target && !f.Symlink }) {
+		return "", fmt.Errorf("%w: %s is not an instruction file of this project", ErrDreamLineGone, p.Target)
+	}
+	path := filepath.Join(projDir, filepath.FromSlash(p.Target))
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrDreamLineGone, err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	for i, l := range lines {
+		if strings.TrimSuffix(l, "\r") != p.Line {
+			continue
+		}
+		cr := ""
+		if strings.HasSuffix(l, "\r") {
+			cr = "\r"
+		}
+		lines[i] = p.Text + cr
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("--- %s\n+++ %s\n@@ line %d @@\n-%s\n+%s\n", p.Target, p.Target, i+1, p.Line, p.Text), nil
+	}
+	return "", fmt.Errorf("%w: %s no longer has %q", ErrDreamLineGone, p.Target, p.Line)
+}
+
+// DreamCurrent is the text a proposal would change, for a screen to show it
+// beside the proposed one: the body of the note an erratum, a replacement or a
+// retirement targets, the bodies of the notes of a merge, the quoted line of an
+// instruction as the file has it now ("" when it is gone). "" for a new note
+// and for a personal proposal.
+func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamProposal) string {
+	switch p.Kind {
+	case "errata", "supersede", "retire":
+		body, _ := store.LoadNoteContent(repoDir, p.Target)
+		return body
+	case "merge":
+		var parts []string
+		for _, id := range strings.Split(p.Target, ",") {
+			if body, err := store.LoadNoteContent(repoDir, id); err == nil {
+				parts = append(parts, id+"\n"+body)
+			}
+		}
+		return strings.Join(parts, "\n\n---\n\n")
+	case "instruction":
+		if dreamInstructionLine(instr, p.Target, p.Line) {
+			return p.Line
+		}
+	}
+	return ""
+}

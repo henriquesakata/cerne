@@ -44,3 +44,6 @@ In `cerne feature deliver F-NNNN --mr <url>` the `<url>` is the merge request li
 
 **Learnings triage, the rest (F-0401).** Without an id, `cerne feature learnings` lists the concluded features whose learnings nobody triaged yet. It only reads and names no note: finding the note a learning complements or replaces is the agent's call, and cerne never replaces one by itself.
 
+### Reading one entity (cerne show)
+
+`cerne show` prints the document of its stage — the spec, the plan in development, the result once implemented — and closes with a line naming the others and their sizes; `--doc spec|plan|result` picks another, and `--all` brings them all (`--json` always carries every document).

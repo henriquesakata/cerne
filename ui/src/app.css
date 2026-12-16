@@ -4917,3 +4917,26 @@ a.usage-id { color: var(--link); }
 .usage-gaps li > p { margin: 0.35rem 0 0; }
 
 .costs-tabs { display: flex; gap: 0.5rem; margin: 1rem 0 0; }
+
+/* F-0618: the session pass's proposals, on the Notes tab above the list. Each
+   one is a container like the accept queue's rows (the same kind of decision,
+   a person's, item by item); the proposed and the current text are prose, so
+   they render as a doc, side by side when the column allows and stacked when
+   it does not. */
+.dream { margin: 0 0 1.5rem; }
+.dream > .muted { margin: 0 0 0.7rem; max-width: 75ch; }
+.dream-list > li.dream-item {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-card);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.dream-item > p { margin: 0 0 0.4rem; max-width: 75ch; }
+.dream-item h3 { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.dream-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.25rem; }
+.dream-compare .doc { padding: 0; }
+.dream-excerpts { margin: 0 0 0.5rem; padding-left: 1.25rem; font-size: 0.9rem; }
+.dream-excerpts li { margin: 0.15rem 0; }
+.dream-actions { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0 0; }
+.dream-diff { overflow-x: auto; font-size: 0.78rem; }
