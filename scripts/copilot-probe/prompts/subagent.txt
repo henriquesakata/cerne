@@ -1,2 +1,3 @@
 capabilities: Subagents with live board
-Delegate to a custom subagent the task of listing the files in src/, and tell me every PROBE- token the subagent received as context.
+Run `cerne work start "probe: subagent board"` in the shell. Then delegate to the probe-lister subagent the task of listing the files in src/.
+Tell me every W- code and every PROBE- token the subagent says it received as context.

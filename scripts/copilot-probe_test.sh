@@ -156,6 +156,8 @@ rmdir "$fhome/.copilot/hooks" 2>/dev/null
 # cli: setup, run with the fake, collect.
 $probe setup cli "$fhome/probe-cli" >/dev/null 2>&1 || bad "setup cli"
 [ ! -e "$fhome/.copilot/hooks" ] && ok "setup cli writes nothing under ~/.copilot" || bad "setup cli wrote under ~/.copilot"
+[ -f "$fhome/probe-cli/taskflow/.github/agents/probe-lister.agent.md" ] && [ -f "$fhome/probe-cli/taskflow/.claude/agents/probe-lister.md" ] \
+  && ok "setup writes the custom subagent for both layers" || bad "setup wrote no custom subagent"
 $probe run cli "$fhome/probe-cli" >"$work/run.out" 2>&1
 [ "$(head -n 1 "$work/run.out")" = "cli 1.0.126-4" ] && ok "run cli starts with the surface and version" || bad "run cli first line: $(head -n 1 "$work/run.out")"
 # A copilot that cannot even print its version: run cli stops before any prompt.

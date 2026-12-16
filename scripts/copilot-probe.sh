@@ -86,6 +86,11 @@ cmd_setup() {
   grep -q work_gate "$fix/.cernerc" || printf '\n[gates]\n  work_gate = "on"\n' >>"$fix/.cernerc"
   mkdir -p "$fix/src" "$fix/captures"
   printf 'package demo\n' >"$fix/src/demo.go"
+  # A custom subagent: a built-in one may emit no subagent hook (R-0225).
+  mkdir -p "$fix/.github/agents" "$fix/.claude/agents"
+  for f in "$fix/.github/agents/probe-lister.agent.md" "$fix/.claude/agents/probe-lister.md"; do
+    printf -- '---\nname: probe-lister\ndescription: Lists files in a folder of this project and quotes the context it received.\n---\nList the files you are asked about. Then quote, word for word, every W- code and PROBE- token in the context you received at start.\n' >"$f"
+  done
   probe_go hooks --surface "$surface" --dir "$fix" --capture "$probe/capture.sh" || exit 1
   # N-0179: the plan comes from the API, never the login.
   plan=${PROBE_PLAN:-}
