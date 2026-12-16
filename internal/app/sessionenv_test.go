@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -223,4 +224,102 @@ func TestMissingSessionNotice(t *testing.T) { // F-0588 crit. 4, crit. 6
 			}
 		})
 	}
+}
+
+// Synthetic ids of a Copilot session: its folder, a subagent's agentId and
+// the native id of the subagent's shell.
+const (
+	cpFolder = "11111111-1111-4111-8111-111111111111"
+	cpAgent  = "22222222-2222-4222-8222-222222222222"
+	cpNative = "33333333-3333-4333-8333-333333333333"
+)
+
+// copilotEnv sets up a Copilot agent shell whose home holds one session,
+// folder, with the events lines, and returns the home. The shell's own id is
+// shellID; nothing of the Claude Code or Cursor shells is set.
+func copilotEnv(t *testing.T, folder, shellID string, events ...string) string {
+	t.Helper()
+	home := t.TempDir()
+	dir := filepath.Join(home, "session-state", folder)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(strings.Join(events, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"CERNE_SESSION", "CLAUDE_CODE_SESSION_ID", "CURSOR_AGENT", "CURSOR_CONVERSATION_ID", "CLAUDECODE"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("COPILOT_CLI", "1")
+	t.Setenv("COPILOT_HOME", home)
+	t.Setenv("COPILOT_AGENT_SESSION_ID", shellID)
+	return home
+}
+
+// cpSubCall is the tool.execution_start of cmd by the subagent of cpAgent.
+func cpSubCall(cmd, model string) string {
+	return `{"type":"tool.execution_start","agentId":"` + cpAgent + `","data":{"toolCallId":"s1","toolName":"bash","arguments":{"command":"` + cmd + `"},"model":"` + model + `","ownerNativeSessionId":"` + cpNative + `"}}`
+}
+
+// F-0628 crit. 1, 2, 3, 4
+func TestCurrentSessionCopilot(t *testing.T) {
+	t.Run("a folder the home lists is the session", func(t *testing.T) {
+		copilotEnv(t, cpFolder, cpFolder, `{"type":"session.start","data":{}}`)
+		if got := CurrentSession(); got != cpFolder {
+			t.Fatalf("CurrentSession() = %q, want %q", got, cpFolder)
+		}
+	})
+	t.Run("a subagent's native id resolves to its parent's folder", func(t *testing.T) {
+		copilotEnv(t, cpFolder, cpNative, cpSubCall("cerne push", "model-sub"))
+		if got := CurrentSession(); got != cpFolder {
+			t.Fatalf("CurrentSession() = %q, want %q", got, cpFolder)
+		}
+	})
+	t.Run("a native id found nowhere is its own session", func(t *testing.T) {
+		copilotEnv(t, cpFolder, cpNative, `{"type":"session.start","data":{}}`)
+		if got := CurrentSession(); got != cpNative {
+			t.Fatalf("CurrentSession() = %q, want %q", got, cpNative)
+		}
+	})
+	t.Run("an empty or unsafe id gives nothing and reads no disk", func(t *testing.T) {
+		for _, id := range []string{"", "../x", "a/b", "x.y"} {
+			// x.y has a folder: only the guard before the disk keeps it out.
+			home := copilotEnv(t, "x.y", id, `{"type":"session.start","data":{}}`)
+			if got := CurrentSession(); got != "" {
+				t.Errorf("id %q: CurrentSession() = %q, want empty", id, got)
+			}
+			if err := os.Chmod(filepath.Join(home, "session-state"), 0o000); err != nil {
+				t.Fatal(err)
+			}
+			if got := CurrentSession(); got != "" {
+				t.Errorf("id %q, unreadable home: CurrentSession() = %q, want empty", id, got)
+			}
+			os.Chmod(filepath.Join(home, "session-state"), 0o755)
+		}
+	})
+	t.Run("without COPILOT_CLI=1 there is no session", func(t *testing.T) {
+		copilotEnv(t, cpFolder, cpFolder, `{}`)
+		t.Setenv("COPILOT_CLI", "")
+		if got := CurrentSession(); got != "" {
+			t.Fatalf("CurrentSession() = %q, want empty", got)
+		}
+	})
+	t.Run("Claude Code and Cursor come first", func(t *testing.T) {
+		copilotEnv(t, cpFolder, cpFolder, `{}`)
+		t.Setenv("CERNE_SESSION", "claude-1")
+		if got := CurrentSession(); got != "claude-1" {
+			t.Errorf("CERNE_SESSION: got %q", got)
+		}
+		t.Setenv("CERNE_SESSION", "")
+		t.Setenv("CLAUDE_CODE_SESSION_ID", "claude-2")
+		if got := CurrentSession(); got != "claude-2" {
+			t.Errorf("CLAUDE_CODE_SESSION_ID: got %q", got)
+		}
+		t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+		t.Setenv("CURSOR_AGENT", "1")
+		t.Setenv("CURSOR_CONVERSATION_ID", "cursor-1")
+		if got := CurrentSession(); got != "cursor-1" {
+			t.Errorf("Cursor: got %q", got)
+		}
+	})
 }

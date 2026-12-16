@@ -143,3 +143,36 @@ func TestHarnessEndpointCopilotHome(t *testing.T) {
 		t.Errorf("config.json leaked: %s", body)
 	}
 }
+
+// TestHarnessEndpointCopilotFolderTrust (F-0638 crit. 5): the endpoint carries
+// the folder trust item, broken for a folder the Copilot does not list.
+// F-0638 crit. 5
+func TestHarnessEndpointCopilotFolderTrust(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	cp := t.TempDir()
+	t.Setenv("COPILOT_HOME", cp)
+	t.Setenv("COPILOT_ALLOW_ALL", "")
+	if _, err := hooks.Install(projDir, hooks.ProviderCopilot); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cp, "config.json"), []byte(`{"trustedFolders":["/elsewhere"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	New(repoDir, projDir, "proj").ServeHTTP(rec, localRequest(http.MethodGet, "/api/harness", nil))
+	var inv harness.Inventory
+	if err := json.NewDecoder(rec.Body).Decode(&inv); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	for _, c := range inv.Classes {
+		for _, it := range c.Items {
+			if it.Name == "copilot folder trust" {
+				if c.Name != "providers" || it.State != harness.StateBroken || it.Path != filepath.Join(cp, "config.json") {
+					t.Fatalf("item = class %q %+v", c.Name, it)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no copilot folder trust item in /api/harness")
+}

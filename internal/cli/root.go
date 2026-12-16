@@ -38,6 +38,7 @@ func Root() *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: search index not refreshed: %v; run cerne pull\n", err)
 			}
 			installSessionNotice(cmd)
+			noteCopilotTrust(cmd)
 			if verbose {
 				// Text to stderr: op timings become visible without ever
 				// polluting the command's stdout (F-0149).

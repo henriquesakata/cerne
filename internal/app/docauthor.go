@@ -68,7 +68,9 @@ func LLMAuthorAnswered(c project.LLMConfig, answered string) DocAuthor {
 // human; the Claude Code session (ClaudeSession, F-0588) with a readable
 // transcript gives its model (ambiguous: unknown); in a Cursor agent shell,
 // the one model its hooks recorded (F-0513), then the declaration, then
-// cursor with no model; elsewhere CERNE_PROVIDER/CERNE_MODEL as declared;
+// cursor with no model; in a Copilot agent shell, the model its session's
+// events.jsonl gives the writer (F-0628), then the declaration, then copilot
+// with no model; elsewhere CERNE_PROVIDER/CERNE_MODEL as declared;
 // else unknown — never inferred.
 func docAuthor(projDir string) DocAuthor {
 	unknown := DocAuthor{Source: "unknown"}
@@ -116,6 +118,18 @@ func docAuthor(projDir string) DocAuthor {
 			return DocAuthor{Provider: p, Model: m, Source: "declared"}
 		}
 		return a
+	}
+	if copilotShell() {
+		// As on Cursor: what the session recorded beats a declaration, which
+		// beats the provider alone. Pending calls in two models give "" (the
+		// declaration then speaks): never a guess.
+		if model, _ := cost.CopilotAuthorModel(cost.CopilotRoots(), copilotPlace(), os.Args[min(1, len(os.Args)):]); cleanModel(model) != "" {
+			return DocAuthor{Provider: "copilot", Model: cleanModel(model), Source: "transcript"}
+		}
+		if declared {
+			return DocAuthor{Provider: p, Model: m, Source: "declared"}
+		}
+		return DocAuthor{Provider: "copilot", Source: "env"}
 	}
 	if declared {
 		return DocAuthor{Provider: p, Model: m, Source: "declared"}
@@ -181,12 +195,16 @@ func (a DocAuthor) recordDocEdited(repoDir, id, doc string, state domain.Feature
 	if a.Source == "human" || os.Getenv("CERNE_ORIGIN") == "chat" {
 		return nil
 	}
-	cacheDir, sess, harness := filepath.Dir(repoDir), ClaudeSession(), cost.CurrentHarness()
+	cacheDir, sess, agent, harness := filepath.Dir(repoDir), ClaudeSession(), "", cost.CurrentHarness()
 	if cursorShell() { // F-0513: the shell names no session; its pending command, or the sole one in play, does
 		sess, harness = cursorWriterSession(cacheDir, os.Args[min(1, len(os.Args)):]), "cursor"
 	}
+	if copilotShell() { // F-0628: the session folder, and a subagent's agentId
+		p := copilotPlace()
+		sess, agent = p.Folder, p.Agent
+	}
 	if safeSessionID(sess) == nil {
-		_ = RecordMark(cacheDir, sess, "", harness, id, doc)
+		_ = RecordMark(cacheDir, sess, agent, harness, id, doc)
 	}
 	return nil
 }

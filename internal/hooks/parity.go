@@ -158,6 +158,15 @@ var parityTable = []ParityRow{
 		Droid:      "Stop hook (documented envelope, not validated live)",
 	},
 	{
+		Capability: "Incomplete card reminder (end of turn)",
+		Claude:     "Stop hook (cerne-stop-closeout.sh) → additionalContext; once per set of incomplete cards",
+		Cursor:     "stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only",
+		Codex:      "Stop hook",
+		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout (F-0625); silent on stop_hook_active",
+		Droid:      "Stop hook (documented envelope, not validated live)",
+	},
+	{
 		Capability: "Handoff code through compaction",
 		Claude:     "PreCompact hook (cerne-precompact.sh) + SessionStart source=compact",
 		Cursor:     "preCompact → cerne hook precompact in .cursor/hooks.json (silent, records the compaction) + additional_context resume on the first postToolUse of a shell command or an edit after it (postToolUse Shell|Write, F-0525)",
@@ -222,7 +231,7 @@ var parityTable = []ParityRow{
 		Cursor:     "no declaration — the hooks record each session's model from the hook payload (model_id, else model), and a write from Cursor's agent shell is provider cursor with that model; CURSOR_CONVERSATION_ID in the agent shell attributes the write to that conversation when its cursor-sessions record is fresh (F-0525); no model when the Cursor sessions in play disagree (F-0513)",
 		Codex:      "CERNE_PROVIDER=openai in shell_environment_policy.set; no model exposed",
 		Gemini:     "CERNE_PROVIDER=google in .gemini/.env; no model exposed",
-		Copilot:    degraded + ": CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — no model exposed",
+		Copilot:    "COPILOT_AGENT_SESSION_ID on the agent shell names the session (a subagent's resolves to its parent's); the model is read from the session's events.jsonl (the pending tool call's model) — no declaration (probed live on Copilot CLI 1.0.128, 2026-12-16)",
 		Droid:      degraded + ": Droid exposes neither the model nor its vendor (Factory Router, own keys) — no declaration",
 	},
 	{
@@ -258,7 +267,7 @@ var parityTable = []ParityRow{
 		Cursor:     "trusted workspaces",
 		Codex:      "projects.<path>.trust_level + per-hook trust review",
 		Gemini:     "trusted folders",
-		Copilot:    "trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none",
+		Copilot:    "trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none; cerne reads only its trustedFolders list (read-only) and warns at install, in cerne harness and on the agent shell",
 		Droid:      "trusted folder in the TUI; droid exec runs the hooks without asking",
 	},
 	{

@@ -370,7 +370,7 @@ func installGemini(projDir string) []Result {
 		"# cerne (F-0375): documents record their provider.\nCERNE_PROVIDER=google\n", true))
 
 	results = append(results,
-		Result{Asset: "gemini: stop-closeout", Status: StatusSkipped, Note: "AfterAgent deny+reason forces a retry (stronger than advisory) — deferred pending live validation"},
+		Result{Asset: "gemini: stop-closeout", Status: StatusSkipped, Note: "AfterAgent deny+reason forces a retry (stronger than advisory) — deferred pending live validation; the end-of-turn incomplete card reminder waits with it"},
 		Result{Asset: "gemini: lifecycle/provenance reminders", Status: StatusSkipped, Note: "AfterTool context envelope pending live validation"},
 		Result{Asset: "gemini: subagent-context", Status: StatusSkipped, Note: "subagents are a preview feature — hook reach unvalidated"},
 		Result{Asset: "gemini: prompt-notes", Status: StatusSkipped, Note: "notes matching the prompt are only injected on Claude Code (UserPromptSubmit); no verified equivalent prompt-submit event that adds context is wired here (B-0020)"},
@@ -537,11 +537,32 @@ func installCopilot(projDir string) []Result {
 		r = Result{Asset: asset, Status: StatusSkipped, Note: "cannot write: " + err.Error()}
 	}
 	mcpRes, block := copilotMCP(projDir)
-	return []Result{r, mcpRes,
-		{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "the cloud agent does not read .mcp.json — paste this block in the repository settings (Copilot, coding agent, MCP configuration), and install the cerne binary in its environment (.github/workflows/copilot-setup-steps.yml):\n" + block},
-		{Asset: "copilot: CERNE_PROVIDER", Status: StatusSkipped, Note: "CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — documents written from the shell record their author as unknown unless it is exported there"},
-		{Asset: "copilot: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): no documented way to open a turn in it — the message waits for the next contact point"},
+	res := []Result{r, mcpRes}
+	if t, ok := copilotTrustResult(projDir); ok { // F-0638
+		res = append(res, t)
 	}
+	return append(res,
+		Result{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "the cloud agent does not read .mcp.json — paste this block in the repository settings (Copilot, coding agent, MCP configuration), and install the cerne binary in its environment (.github/workflows/copilot-setup-steps.yml):\n" + block},
+		Result{Asset: "copilot: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): no documented way to open a turn in it — the message waits for the next contact point"},
+	)
+}
+
+// copilotTrustResult is the install line about the folder trust (F-0638): the
+// Copilot skips the repository hooks until it trusts the folder. No line when
+// the folder is trusted. Read-only: the person decides to trust.
+func copilotTrustResult(projDir string) (Result, bool) {
+	home, _ := os.UserHomeDir()
+	state, cfg := CopilotTrust(projDir, CopilotHomeDir(home))
+	r := Result{Asset: "copilot: folder trust", Status: StatusSkipped}
+	switch state {
+	case TrustUntrusted:
+		r.Note = "Copilot does not list " + projDir + " in trustedFolders (" + cfg + "), so it skips the hooks installed here until the folder is trusted — " + CopilotTrustFix()
+	case TrustUnknown:
+		r.Note = "cannot read trustedFolders from " + cfg + ": Copilot asks to trust the folder in its first session, and only a permanent trust makes the app run the repository hooks — " + CopilotTrustFix()
+	default:
+		return r, false
+	}
+	return r, true
 }
 
 // copilotMCPServer is the cerne server as Copilot's .mcp.json wants it: the

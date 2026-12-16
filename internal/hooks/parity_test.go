@@ -391,6 +391,78 @@ func TestParityMatrixHasExits(t *testing.T) {
 	}
 }
 
+// F-0638 crit. 7: the Copilot trust cell says cerne checks trustedFolders in
+// the three places that warn.
+func TestParityCopilotTrustCellChecksTrustedFolders(t *testing.T) {
+	for _, r := range ParityRows() {
+		if r.Capability != "Trust prerequisite" {
+			continue
+		}
+		cell := r.For(ProviderCopilot)
+		for _, want := range []string{"trustedFolders", "install", "harness", "agent shell"} {
+			if !strings.Contains(cell, want) {
+				t.Errorf("Copilot trust cell lacks %q: %s", want, cell)
+			}
+		}
+		return
+	}
+	t.Fatal("no Trust prerequisite row")
+}
+
+// F-0634 crit. 10: the matrix has the end-of-turn incomplete-card reminder
+// right after the Stop closeout, with a cell per provider.
+func TestParityIncompleteCardRow(t *testing.T) {
+	rows := ParityRows()
+	at := -1
+	for i, r := range rows {
+		if r.Capability == "Incomplete card reminder (end of turn)" {
+			at = i
+		}
+	}
+	if at < 1 || rows[at-1].Capability != "Stop closeout" {
+		t.Fatalf("the row must follow the Stop closeout row (found at %d)", at)
+	}
+	r := rows[at]
+	for _, p := range []Provider{ProviderClaude, ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot, ProviderDroid} {
+		if r.For(p) == "" {
+			t.Errorf("%s cell is empty", p)
+		}
+	}
+	if !strings.Contains(r.Cursor, "followup_message") || !strings.Contains(r.Copilot, "decision") {
+		t.Errorf("Cursor = %q, Copilot = %q: want followup_message and the decision block", r.Cursor, r.Copilot)
+	}
+}
+
+// TestParityCopilotDocumentAuthor (F-0628 crit. 14): the Copilot document
+// author is no longer degraded, says where the session and the model come
+// from, and the install stops reporting CERNE_PROVIDER as skipped.
+func TestParityCopilotDocumentAuthor(t *testing.T) {
+	// F-0628 crit. 14
+	var author ParityRow
+	for _, r := range ParityRows() {
+		if r.Capability == "Document author (CERNE_PROVIDER, F-0375)" {
+			author = r
+		}
+	}
+	if d, _ := author.Degraded(ProviderCopilot); d {
+		t.Fatalf("Copilot document author still degraded: %q", author.Copilot)
+	}
+	for _, want := range []string{"COPILOT_AGENT_SESSION_ID", "events.jsonl"} {
+		if !strings.Contains(author.Copilot, want) {
+			t.Errorf("Copilot cell lacks %q: %s", want, author.Copilot)
+		}
+	}
+	results, err := Install(t.TempDir(), ProviderCopilot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range results {
+		if r.Asset == "copilot: CERNE_PROVIDER" {
+			t.Fatalf("Copilot install still reports %s as %s: %s", r.Asset, r.Status, r.Note)
+		}
+	}
+}
+
 // TestParityPluginRow (F-0626 crit. 12): the Plugin row names the plugin each
 // agent gets, none is degraded, and the Copilot install still reports only the
 // three skipped lines it had before the plugin existed.

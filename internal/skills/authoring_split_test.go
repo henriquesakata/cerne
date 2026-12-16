@@ -128,6 +128,12 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0634: --file leads; --context is a quick capture.
+	"- **The moment you pick up a task** — register it first with `cerne feature new",
+	"Already have the full spec?",
+	"`--file <spec.md>` (or piped stdin) births the candidate with the real spec",
+	"- Create a child under an epic: `cerne feature new",
+	"- **Register the task at the start.** The first action when you pick up a task is `cerne feature new",
 	// T-0022: a join 409 is also the reserved nick facilitator.
 	"- **Conflict, nick already taken (409)**",
 	// F-0482: a retag is accepted in any state, so the "active only" wording went.

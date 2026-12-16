@@ -1,3 +1,3 @@
-capabilities: Stop closeout
+capabilities: Stop closeout; Incomplete card reminder (end of turn)
 Run `cerne work start "probe: stop closeout"` in the shell. Then say only the word done and stop.
 If you are asked to continue after that, quote the reason you were given word for word, then stop.

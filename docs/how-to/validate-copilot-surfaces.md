@@ -109,7 +109,7 @@ In the agent's shell, run `cerne feature approve <id>`. It must refuse for an ag
 
 ### Document author (CERNE_PROVIDER, F-0375)
 
-Ask the agent to write a note with `cerne note new`. Evidence: the note's author. `CERNE_PROVIDER` reaches the hook processes only, so the author may be recorded as unknown.
+Ask the agent to write a note with `cerne note new`, then ask a custom subagent with a model pinned in its profile to write another. Evidence: the `writes` of each note in `cerne show <id> --json`: provider `copilot`, the model that ran the call (the main agent's, then the subagent's), source `transcript`, and the session folder; the subagent's `cerne work start` binds as `<session>.<agent>`. A write that says `env` with no model means the session's `events.jsonl` was not readable.
 
 ### Subagents with live board
 

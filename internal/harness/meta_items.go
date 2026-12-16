@@ -292,7 +292,7 @@ func providerItems(opts Options) []Item {
 		}
 		switch p {
 		case hooks.ProviderCopilot:
-			items = append(items, copilotItems(opts.ProjDir)...)
+			items = append(items, copilotItems(opts.ProjDir, opts.CopilotHome)...)
 		case hooks.ProviderCursor:
 			items = append(items, cursorItems(opts.ProjDir)...)
 		case hooks.ProviderCodex:
@@ -306,14 +306,40 @@ func providerItems(opts Options) []Item {
 
 // copilotItems lists what the Copilot install put in the project, each with
 // the same ok / divergent / missing state as the other agents' assets (F-0444).
-func copilotItems(projDir string) []Item {
+func copilotItems(projDir, copilotHome string) []Item {
 	const fixHook, fixSkill = "cerne hook install --provider copilot", "cerne skill install"
-	return stateItems(projDir, []stateRow{
+	items := stateItems(projDir, []stateRow{
 		{"copilot: hooks file", ".github/hooks/cerne.json", hooks.CopilotHooksState(projDir), fixHook},
 		{"copilot: skill", ".github/skills/cerne-authoring/SKILL.md", skills.CopilotSkillState(projDir), fixSkill},
 		{"copilot: instructions", ".github/instructions/cerne.instructions.md", skills.CopilotInstructionsState(projDir), fixSkill},
 		{"copilot: mcp server", ".mcp.json", hooks.CopilotMCPState(projDir), fixHook},
 	})
+	if it, ok := copilotTrustItem(projDir, copilotHome); ok {
+		items = append(items, it)
+	}
+	return items
+}
+
+// copilotTrustItem is the folder trust of the Copilot (F-0638): an untrusted
+// folder makes it skip the hooks the install wrote, so it only counts when
+// .github/hooks/cerne.json is there. Read-only.
+func copilotTrustItem(projDir, copilotHome string) (Item, bool) {
+	if copilotHome == "" || hooks.CopilotHooksState(projDir) == hooks.FileMissing {
+		return Item{}, false
+	}
+	state, path := hooks.CopilotTrust(projDir, copilotHome)
+	it := Item{Class: "providers", Name: "copilot folder trust", Path: path, Origin: OriginUser, OutsideRepo: true}
+	switch state {
+	case hooks.TrustTrusted:
+		it.State = StateConfigured
+	case hooks.TrustUntrusted:
+		it.State, it.Fix = StateBroken, hooks.CopilotTrustFix()
+		it.Detail = "Copilot does not list this folder in trustedFolders, so it skips the cerne hooks"
+	default:
+		it.State = StateUnmanaged
+		it.Detail = "cannot read trustedFolders from this file: Copilot asks to trust the folder in its first session"
+	}
+	return it, true
 }
 
 // droidItems lists what the Droid install put in the project (F-0569): the

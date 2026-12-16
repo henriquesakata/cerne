@@ -45,11 +45,11 @@ type CursorSeen struct {
 // maxCursorModel caps a recorded model name, in bytes.
 const maxCursorModel = 128
 
-// cleanCursorModel is a model name from a Cursor payload as cerne stores and
+// cleanModel is a model name from a Cursor payload as cerne stores and
 // reads it: no control, line-breaking or bidi character — the model rides on
 // the backend event that `cerne show` prints in a teammate's terminal — and
 // at most maxCursorModel bytes, cut on a rune boundary.
-func cleanCursorModel(m string) string {
+func cleanModel(m string) string {
 	m = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if nameBreaking(r) {
 			return -1
@@ -95,7 +95,7 @@ func RecordCursorSession(cacheDir, sess string, seen CursorSeen) error {
 	if raw, err := os.ReadFile(filepath.Join(dir, sess+".json")); err == nil {
 		_ = json.Unmarshal(raw, &rec)
 	}
-	if model := cleanCursorModel(seen.Model); model != "" {
+	if model := cleanModel(seen.Model); model != "" {
 		rec.Model = model
 	}
 	if seen.TranscriptPath != "" {
@@ -142,7 +142,7 @@ func cursorSessions(cacheDir string, now time.Time) map[string]cursorSession {
 		if err != nil || json.Unmarshal(raw, &rec) != nil || now.Sub(rec.UpdatedAt) > cursorRecent || rec.UpdatedAt.After(now.Add(time.Minute)) {
 			continue
 		}
-		rec.Model = cleanCursorModel(rec.Model) // a record written by hand, or by an older build
+		rec.Model = cleanModel(rec.Model) // a record written by hand, or by an older build
 		recent[sess] = rec
 	}
 	return recent
