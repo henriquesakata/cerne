@@ -399,7 +399,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "hooks.card_birth_reminder", Group: "integrations", Title: "Card birth reminder", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "On warns the agent when a card it creates is born incomplete (a seed spec, no tags or no capability): right after the command, and at the end of the turn while the card is still not ready for approve, once per set of cards. The end-of-turn reminder continues the turn. Off drops both warnings; the rest of the hooks stay.",
+		Description: "On warns the agent when a card it creates is born incomplete (a spec stub, no tags or no capability): right after the command, and at the end of the turn while the card is still not ready for approve, once per set of cards. The end-of-turn reminder continues the turn. Off drops both warnings; the rest of the hooks stay.",
 	},
 	{
 		ID: "hooks.auto_refresh", Group: "integrations", Title: "Refresh hooks and guide", Type: "bool", Default: true,
