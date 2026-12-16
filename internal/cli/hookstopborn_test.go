@@ -235,3 +235,65 @@ func TestStopBornIncompleteFailOpen(t *testing.T) {
 		})
 	}
 }
+
+// F-0634 crit. 4: one reminder per set of cards; a changed set reminds once
+// more; a continuation of our own stop never does.
+func TestStopBornIncompleteRationed(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	const sess = "sess-ration"
+	a := bornCard(t, projDir, "Primeiro", false)
+	b := bornCard(t, projDir, "Segundo", false)
+	markOpened(t, cacheDir, sess, "", a)
+	markOpened(t, cacheDir, sess, "", b)
+
+	if out := stopCheck(t, projDir, sess); !strings.Contains(out, a) || !strings.Contains(out, b) {
+		t.Fatalf("first stop must name both cards:\n%s", out)
+	}
+	if out := stopCheck(t, projDir, sess); strings.TrimSpace(out) != "" {
+		t.Fatalf("same set: want silence, got:\n%s", out)
+	}
+
+	// Completing one card shrinks the set: one more reminder, naming what is left.
+	if out, err := execCerne(t, "feature", "spec", a, "--file", writeSpecFile(t, strings.TrimPrefix(realDoc(a, "Problema real descrito aqui."), "---\ncerne_id: "+a+"\n---\n\n")), "--dir", projDir); err != nil {
+		t.Fatalf("feature spec: %v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "feature", "retag", a, "--facet", "code", "--component", "test", "--dir", projDir); err != nil {
+		t.Fatalf("retag: %v\n%s", err, out)
+	}
+	out := stopCheck(t, projDir, sess)
+	if strings.Contains(out, a+" (") || !strings.Contains(out, b+" (") {
+		t.Fatalf("shrunk set must name only %s:\n%s", b, out)
+	}
+	if out := stopCheck(t, projDir, sess); strings.TrimSpace(out) != "" {
+		t.Fatalf("shrunk set repeated: want silence, got:\n%s", out)
+	}
+
+	// A new card changes the set again — but not inside our own continuation.
+	c := bornCard(t, projDir, "Terceiro", false)
+	markOpened(t, cacheDir, sess, "", c)
+	active, _ := json.Marshal(map[string]any{"session_id": sess, "cwd": projDir, "stop_hook_active": true})
+	if out, err := execCerneStdin(t, string(active), "hook", "stop-check"); err != nil || strings.TrimSpace(out) != "" {
+		t.Fatalf("stop_hook_active: want silence, got %q, %v", out, err)
+	}
+	if out := stopCheck(t, projDir, sess); !strings.Contains(out, c+" (") {
+		t.Fatalf("a new card must remind once more:\n%s", out)
+	}
+
+	// The marker is written by mark(), after delivery, with the sorted ids.
+	marker := filepath.Join(cacheDir, "stop-born", "sess-direct")
+	markOpened(t, cacheDir, "sess-direct", "", c)
+	markOpened(t, cacheDir, "sess-direct", "", b)
+	msg, mark := stopBornIncomplete(cacheDir, repoDir, projDir, hookInput{SessionID: "sess-direct"})
+	if msg == "" {
+		t.Fatal("want a reminder")
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("marker exists before the reminder was delivered")
+	}
+	mark()
+	got, err := os.ReadFile(marker)
+	if err != nil || strings.TrimSpace(string(got)) != b+" "+c {
+		t.Fatalf("marker = %q, %v; want %q", got, err, b+" "+c)
+	}
+}

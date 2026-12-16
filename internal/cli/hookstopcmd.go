@@ -290,6 +290,10 @@ func stopCloseout(cacheDir, repoDir, sess string) (string, func()) {
 	}
 }
 
+// stopBornSubdir holds one marker per session: the cards its last
+// incomplete-card reminder named (F-0634).
+const stopBornSubdir = "stop-born"
+
 // incompleteCards lists, for each of ids that is still a candidate, the line
 // "ID (code, code)" of its approve impediments other than an open
 // clarification — a question for the human, not the agent's failure (F-0634).
@@ -345,5 +349,19 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 	if err != nil || len(lines) == 0 {
 		return "", nil
 	}
-	return fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or cerne pull, fill, cerne push), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")), func() {}
+	// Rationed (F-0634): the same set of cards reminds once.
+	due := make([]string, len(lines))
+	for i, l := range lines {
+		due[i], _, _ = strings.Cut(l, " ")
+	}
+	key := strings.Join(due, " ")
+	marker := filepath.Join(cacheDir, stopBornSubdir, in.SessionID)
+	if prev, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(prev)) == key {
+		return "", nil
+	}
+	return fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or cerne pull, fill, cerne push), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")), func() {
+		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
+			_ = os.WriteFile(marker, []byte(key+"\n"), 0o644)
+		}
+	}
 }
