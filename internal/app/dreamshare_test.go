@@ -64,7 +64,7 @@ func TestShareDreamDigests_WritesTheNewOnesInOneCommitWithMachineDateAndWho(t *t
 	pass := dreamLocalPass(t, proj, "always run go test", "sa", "sb")
 	before := strings.Count(gitOut(t, repo, "log", "--oneline"), "\n")
 
-	n, err := ShareDreamDigests(repo, proj, pass)
+	n, err := ShareDreamDigests(repo, proj, t.TempDir(), pass)
 	if err != nil || n != 2 {
 		t.Fatalf("shared %d, %v; want 2", n, err)
 	}
@@ -83,7 +83,7 @@ func TestShareDreamDigests_WritesTheNewOnesInOneCommitWithMachineDateAndWho(t *t
 			t.Errorf("the machine id %q is not anonymous", d.Machine)
 		}
 	}
-	if n, err := ShareDreamDigests(repo, proj, pass); err != nil || n != 0 {
+	if n, err := ShareDreamDigests(repo, proj, t.TempDir(), pass); err != nil || n != 0 {
 		t.Fatalf("second share = %d, %v; want 0: the digests are already there", n, err)
 	}
 	if after := strings.Count(gitOut(t, repo, "log", "--oneline"), "\n"); after != before+1 {
@@ -108,7 +108,7 @@ func TestShareDreamDigests_APlantedTokenReachesNoFileOfTheBackendClone(t *testin
 	if err != nil || len(pass.Sessions) != 2 {
 		t.Fatalf("pass = %+v, %v", pass, err)
 	}
-	if n, err := ShareDreamDigests(repo, proj, pass); err != nil || n != 2 {
+	if n, err := ShareDreamDigests(repo, proj, t.TempDir(), pass); err != nil || n != 2 {
 		t.Fatalf("shared %d, %v", n, err)
 	}
 	secrets := []string{token, slack, "hunter2"}
@@ -146,7 +146,7 @@ func TestShareDreamDigests_ACutDigestStaysUnderTheSizeCap(t *testing.T) {
 	dreamMachineAt(t, "ana", "mac-ana")
 	pass := DreamPass{Since: dreamNow.AddDate(0, 0, -7), Until: dreamNow,
 		Sessions: []DreamSession{{ID: "big", Date: dreamNow.Add(-time.Hour), Text: strings.Repeat("The person said a long line. ", 20000)}}}
-	if n, err := ShareDreamDigests(repo, proj, pass); err != nil || n != 1 {
+	if n, err := ShareDreamDigests(repo, proj, t.TempDir(), pass); err != nil || n != 1 {
 		t.Fatalf("shared %d, %v", n, err)
 	}
 	info, err := os.Stat(filepath.Join(repo, "dream", "digests", MachineActor(), "big.json"))
@@ -168,12 +168,12 @@ func dreamShareFromTwoMachines(t *testing.T, said string) dreamMachines {
 	m := dreamMachines{repoA: repoA, projA: projA, repoB: repoB, projB: projB}
 	m.idA = dreamMachineAt(t, "ana", "mac-ana")
 	t.Setenv("CERNE_ACTOR", "ana")
-	if _, err := ShareDreamDigests(repoA, projA, dreamLocalPass(t, projA, said, "a1", "a2")); err != nil {
+	if _, err := ShareDreamDigests(repoA, projA, t.TempDir(), dreamLocalPass(t, projA, said, "a1", "a2")); err != nil {
 		t.Fatal(err)
 	}
 	m.idB = dreamMachineAt(t, "bia", "pc-bia")
 	t.Setenv("CERNE_ACTOR", "bia")
-	if _, err := ShareDreamDigests(repoB, projB, dreamLocalPass(t, projB, said, "b1", "b2")); err != nil {
+	if _, err := ShareDreamDigests(repoB, projB, t.TempDir(), dreamLocalPass(t, projB, said, "b1", "b2")); err != nil {
 		t.Fatal(err)
 	}
 	return m

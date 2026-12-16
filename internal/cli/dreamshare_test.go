@@ -161,3 +161,38 @@ func TestDreamPending_NamesTheMachineOfARemoteExcerpt(t *testing.T) {
 		t.Fatalf("pending: %v\n%s", err, out)
 	}
 }
+
+// F-0633 crit. 5
+func TestDreamForget_StaysForgottenWhileSharingIsOn(t *testing.T) {
+	projDir, repoDir := dreamPassProject(t, "delegation")
+	if err := project.SetSetting(projDir, "dream.share_digests", project.ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "dream", "--dir", projDir); err != nil {
+		t.Fatalf("dream: %v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "dream", "forget", "--session", "sess-a", "--dir", projDir); err != nil {
+		t.Fatalf("forget: %v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "dream", "--dir", projDir); err != nil {
+		t.Fatalf("dream again: %v\n%s", err, out)
+	}
+	if store.HasDreamDigest(repoDir, app.MachineActor(), "sess-a") {
+		t.Fatal("the next pass shared the forgotten session again")
+	}
+	if !store.HasDreamDigest(repoDir, app.MachineActor(), "sess-b") {
+		t.Fatal("the other sessions were forgotten too")
+	}
+	// forget with no --session records every id it removed
+	if out, err := execCerne(t, "dream", "forget", "--dir", projDir); err != nil {
+		t.Fatalf("forget all: %v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "dream", "--dir", projDir); err != nil {
+		t.Fatalf("dream third: %v\n%s", err, out)
+	}
+	for _, id := range []string{"sess-a", "sess-b", "sess-c"} {
+		if store.HasDreamDigest(repoDir, app.MachineActor(), id) {
+			t.Errorf("%s came back after forget", id)
+		}
+	}
+}

@@ -1,8 +1,12 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -29,11 +33,12 @@ func shareText(text string) string {
 // digest of each local session of the pass that is not there yet, in one
 // commit, and returns how many it wrote. A PR summary and a digest that came
 // from another machine are never written (F-0633).
-func ShareDreamDigests(repoDir, projDir string, pass DreamPass) (int, error) {
+func ShareDreamDigests(repoDir, projDir, cacheDir string, pass DreamPass) (int, error) {
 	machine, ranBy := MachineActor(), EventActor()
+	forgotten := loadForgottenDigests(cacheDir)
 	var fresh []store.DreamDigest
 	for _, s := range pass.Sessions {
-		if s.Machine != "" || strings.HasPrefix(s.ID, "pr:") || store.HasDreamDigest(repoDir, machine, s.ID) {
+		if s.Machine != "" || strings.HasPrefix(s.ID, "pr:") || slices.Contains(forgotten, s.ID) || store.HasDreamDigest(repoDir, machine, s.ID) {
 			continue
 		}
 		fresh = append(fresh, store.DreamDigest{Machine: machine, Session: s.ID, Date: s.Date, RanBy: ranBy, Text: shareText(s.Text)})
@@ -105,7 +110,7 @@ func refreshBackend(repoDir string) error {
 // current state, in one commit: one session's, or all when session is "". It
 // returns the sessions removed; none is no commit. The history of the backend
 // still holds what was removed (F-0633).
-func ForgetDreamDigests(repoDir, projDir, session string) ([]string, error) {
+func ForgetDreamDigests(repoDir, projDir, cacheDir, session string) ([]string, error) {
 	var gone []string
 	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
 		var err error
@@ -115,7 +120,47 @@ func ForgetDreamDigests(repoDir, projDir, session string) ([]string, error) {
 		return fmt.Sprintf("cerne: dream forget %s (%d)", MachineActor(), len(gone)), nil
 	})
 	if errors.Is(err, gitback.ErrNothingToCommit) {
-		return nil, nil
+		err = nil
 	}
-	return gone, err
+	if err != nil {
+		return nil, err
+	}
+	// What was forgotten is not shared again by the next pass: the ids stay in
+	// this machine's cache, never in the backend.
+	ids := gone
+	if session != "" {
+		ids = []string{session}
+	}
+	return gone, rememberForgottenDigests(cacheDir, ids)
+}
+
+const dreamForgottenFile = "dream-forgotten.json"
+
+func loadForgottenDigests(cacheDir string) []string {
+	var ids []string
+	if raw, err := os.ReadFile(filepath.Join(cacheDir, dreamForgottenFile)); err == nil {
+		_ = json.Unmarshal(raw, &ids)
+	}
+	return ids
+}
+
+func rememberForgottenDigests(cacheDir string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	all := loadForgottenDigests(cacheDir)
+	for _, id := range ids {
+		if !slices.Contains(all, id) {
+			all = append(all, id)
+		}
+	}
+	slices.Sort(all)
+	data, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(cacheDir, dreamForgottenFile), data, 0o600)
 }
