@@ -335,3 +335,25 @@ func TestReadSessionCLIReadsEverySession(t *testing.T) {
 		t.Fatalf("version = %q, want 1.0.128", s.version)
 	}
 }
+
+// F-0631 crit. 3: the model's reply can quote a path of the fixture or of the
+// HOME (the first real cli probe did). effects.json carries those replies, so
+// it is normalized like every other file, and collect still succeeds.
+func TestCollectNormalizesEffects(t *testing.T) {
+	r := collectRig(t)
+	r.write(t, "copilot-home/session-state/s0/events.jsonl",
+		`{"type":"session.start","data":{"copilotVersion":"1.0.126-4"}}`+"\n"+
+			`{"type":"assistant.message","data":{"content":"In `+r.dir+` and `+r.home+`/other I saw PROBE-github-hooks-camel-postToolUse-9f9f9f9f"}}`+"\n")
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	ps := cellsOf(t, r.repo)
+	eff, err := os.ReadFile(filepath.Join(r.repo, filepath.Dir(strings.SplitN(ps[0].Cells["Project channel mid-session (F-0325, B-0054)"].Evidence, "#", 2)[0]), "effects.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(eff), r.home) || !strings.Contains(string(eff), "__PROJ__") {
+		t.Fatalf("effects.json not normalized:\n%s", eff)
+	}
+}

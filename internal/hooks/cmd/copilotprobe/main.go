@@ -334,8 +334,10 @@ func cmdCollect(stdout io.Writer, surface, dir, repo, date string) error {
 	if len(checklist) > 0 {
 		files["checklist.md"] = norm.text(checklist)
 	}
+	// effects.json quotes the model's replies, which can name a path of the
+	// fixture or of the HOME: it is normalized like every other file.
 	eff, _ := json.MarshalIndent(effects, "", "  ")
-	files["effects.json"] = append(eff, '\n')
+	files["effects.json"] = norm.text(append(eff, '\n'))
 	for name, b := range files {
 		if err := norm.leak(name, b); err != nil {
 			return err
