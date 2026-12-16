@@ -8,11 +8,34 @@ import (
 	"testing"
 )
 
+// reminderScript writes a copy of the SessionStart script whose F-0428 PATH
+// fallback keeps only its $HOME dirs, which every run points at a temp dir.
+// The real script also looks in /opt/homebrew/bin and /usr/local/bin, where
+// Homebrew installs the released cerne on a maintainer's Mac: a "no cerne on
+// PATH" run found it there and printed its command names (B-0121).
+// TestHookScriptsFindCerneOnBarePath still runs the real fallback.
+func reminderScript(t *testing.T) string {
+	t.Helper()
+	src, err := os.ReadFile("assets/cerne-register-reminder.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const systemDirs = ":/opt/homebrew/bin:/usr/local/bin"
+	if n := strings.Count(string(src), systemDirs); n != 1 {
+		t.Fatalf("the script's PATH fallback holds %q %d times, want once: update reminderScript", systemDirs, n)
+	}
+	path := filepath.Join(t.TempDir(), "cerne-register-reminder.sh")
+	if err := os.WriteFile(path, []byte(strings.Replace(string(src), systemDirs, "", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // runReminder runs the installed SessionStart script with PATH limited to the
 // system dirs plus binDir (where a test may place a fake cerne).
 func runReminder(t *testing.T, binDir string) string {
 	t.Helper()
-	cmd := exec.Command("bash", "assets/cerne-register-reminder.sh")
+	cmd := exec.Command("bash", reminderScript(t))
 	cmd.Env = []string{"PATH=" + binDir + ":/usr/bin:/bin", "HOME=" + t.TempDir()}
 	cmd.Stdin = strings.NewReader("")
 	out, err := cmd.Output()
@@ -43,6 +66,8 @@ func TestReminder_LightMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// B-0121: no cerne on PATH, even on a Mac whose Homebrew put one in the
+	// script's fallback dirs.
 	if got := runReminder(t, t.TempDir()); got != string(golden) {
 		t.Fatalf("no cerne on PATH: text differs from golden\n got: %q\nwant: %q", got, golden)
 	}
@@ -74,7 +99,7 @@ func TestGauntletRuleMatchesGolden(t *testing.T) {
 // CURSOR_VERSION and CURSOR_PROJECT_DIR set, the hook payload on stdin.
 func runReminderUnderCursor(t *testing.T, binDir, projDir, stdin string) string {
 	t.Helper()
-	cmd := exec.Command("bash", "assets/cerne-register-reminder.sh")
+	cmd := exec.Command("bash", reminderScript(t))
 	cmd.Env = []string{"PATH=" + binDir + ":/usr/bin:/bin", "HOME=" + t.TempDir(),
 		"CURSOR_VERSION=3.25.6", "CURSOR_PROJECT_DIR=" + projDir}
 	cmd.Stdin = strings.NewReader(stdin)
@@ -106,6 +131,7 @@ func TestReminder_Cursor(t *testing.T) {
 	if got := runReminderUnderCursor(t, bin, projDir, `{"session_id":"s"}`); !strings.HasPrefix(got, "cerne project rules") {
 		t.Fatalf("non-Cursor payload under Cursor's env: want the plain-text rules, got %q", got)
 	}
+	// B-0121
 	if got := runReminderUnderCursor(t, t.TempDir(), projDir, cursorPayload); got != "" {
 		t.Fatalf("no cerne on PATH: want silence, got %q", got)
 	}
