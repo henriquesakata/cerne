@@ -26,18 +26,24 @@ type mcpServer struct {
 // declarations (Cursor reads only its own files, F-0512).
 func mcpItems(opts Options, ls *layerSet) []Item {
 	var items []Item
-	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".mcp.json"), OriginProject, ls)...)
-	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".cursor", "mcp.json"), OriginProject, ls)...)
+	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".mcp.json"), OriginProject, ls, false)...)
+	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".cursor", "mcp.json"), OriginProject, ls, false)...)
 	if opts.Home != "" {
-		items = append(items, mcpFrom(filepath.Join(opts.Home, ".claude.json"), OriginUser, ls)...)
-		items = append(items, mcpFrom(filepath.Join(opts.Home, ".cursor", "mcp.json"), OriginUser, ls)...)
+		items = append(items, mcpFrom(filepath.Join(opts.Home, ".claude.json"), OriginUser, ls, false)...)
+		items = append(items, mcpFrom(filepath.Join(opts.Home, ".cursor", "mcp.json"), OriginUser, ls, false)...)
+	}
+	// Copilot's own files (F-0624): the repo's .github/mcp.json and the user's
+	// <CopilotHome>/mcp-config.json.
+	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".github", "mcp.json"), OriginCopilotProject, ls, true)...)
+	if opts.CopilotHome != "" {
+		items = append(items, mcpFrom(filepath.Join(opts.CopilotHome, "mcp-config.json"), OriginCopilotUser, ls, true)...)
 	}
 	return items
 }
 
 // mcpFrom reads one declaration file; absent file is silence, malformed file
 // is an unreadable layer (criterion 15).
-func mcpFrom(path, origin string, ls *layerSet) []Item {
+func mcpFrom(path, origin string, ls *layerSet, direct bool) []Item {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil
@@ -45,7 +51,12 @@ func mcpFrom(path, origin string, ls *layerSet) []Item {
 	var doc struct {
 		Servers map[string]mcpServer `json:"mcpServers"`
 	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	err = json.Unmarshal(raw, &doc)
+	if err == nil && direct && doc.Servers == nil {
+		// Copilot's files may be the server map itself, without mcpServers.
+		err = json.Unmarshal(raw, &doc.Servers)
+	}
+	if err != nil {
 		ls.layers = append(ls.layers, Layer{Path: path, Readable: false, Error: err.Error()})
 		return nil
 	}
@@ -66,7 +77,7 @@ func mcpFrom(path, origin string, ls *layerSet) []Item {
 			Path:        path,
 			Origin:      origin,
 			State:       StateConfigured,
-			OutsideRepo: origin == OriginUser,
+			OutsideRepo: origin == OriginUser || origin == OriginCopilotUser,
 		}
 		var details []string
 		details = append(details, "transport: "+mcpTransport(s))
