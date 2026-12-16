@@ -170,11 +170,16 @@ rm -f "$fhome/.fake-copilot-broken"
 nprompts=$(ls "$root"/scripts/copilot-probe/prompts/*.txt | wc -l | tr -d ' ')
 [ "$(grep -c '(exit 0)$' "$work/run.out")" = "$nprompts" ] && ok "run cli: every prompt accepted by copilot" || bad "run cli: a prompt was refused: $(grep -v '(exit 0)$' "$work/run.out" | tail -n +2 | tr '\n' ' ')"
 # The prompts hand the agent the probe scripts, which live outside the trusted
-# fixture: -p refuses a shell command on them unless the folder is added.
+# fixture: -p refuses a shell command on them unless the folder is added. The
+# folder added is a copy outside any repository: Copilot also runs the hooks of
+# an added folder's repository, and the cerne checkout's own hooks would run
+# in the session (seen on CLI 1.0.128, 2026-12-16).
 calls=$fhome/probe-cli/taskflow/copilot-home/.calls
 n_p=$(grep -c -- '^-p ' "$calls")
-n_add=$(grep -c -- "--add-dir $root/scripts/copilot-probe" "$calls")
-{ [ "$n_p" -gt 0 ] && [ "$n_add" = "$n_p" ]; } && ok "run cli adds the probe scripts folder to every prompt" || bad "run cli: $n_add of $n_p prompts add the scripts folder"
+n_add=$(grep -c -- "--add-dir $fhome/probe-cli/probe-scripts " "$calls")
+{ [ "$n_p" -gt 0 ] && [ "$n_add" = "$n_p" ] && ! grep -q -- "--add-dir $root" "$calls" \
+  && [ -f "$fhome/probe-cli/probe-scripts/env-probe.sh" ] && ! git -C "$fhome/probe-cli/probe-scripts" rev-parse 2>/dev/null; } \
+  && ok "run cli adds a copy of the probe scripts, outside any repository, to every prompt" || bad "run cli: $n_add of $n_p prompts add the copied scripts folder"
 # A re-run names the prompts it needs: the others cost no premium request.
 : >"$calls"
 $probe run cli "$fhome/probe-cli" actor gate >"$work/some.out" 2>&1
@@ -187,7 +192,7 @@ $probe run cli "$fhome/probe-cli" nosuch >"$work/nosuch.out" 2>&1
 : >"$calls"
 $probe run cli "$fhome/probe-cli" --interactive </dev/null >"$work/inter.out" 2>&1
 { [ $? = 0 ] && [ "$(wc -l <"$calls" | tr -d ' ')" = 1 ] && ! grep -q -- '^-p ' "$calls" \
-  && grep -q -- "--allow-all-tools --add-dir $root/scripts/copilot-probe" "$calls"; } \
+  && grep -q -- "--allow-all-tools --add-dir $fhome/probe-cli/probe-scripts" "$calls"; } \
   && ok "run cli --interactive opens one session without -p" || bad "run cli --interactive: $(tr '\n' ' ' <"$calls")"
 $probe run cli "$fhome/probe-cli" --interactive actor >/dev/null 2>&1
 [ $? = 2 ] && ok "run cli --interactive takes no prompt names" || bad "run cli --interactive with a prompt name did not exit 2"
