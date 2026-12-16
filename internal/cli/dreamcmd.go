@@ -98,7 +98,8 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 	out := cmd.OutOrStdout()
 	if len(pass.Sessions) == 0 {
 		fmt.Fprintf(out, "Nothing to read: %d session(s) of this project in the last %d days, none with anything to digest.\n", pass.Read, days)
-		return nil
+		// no event in the backend: the local cache remembers it, so 'cerne next' stops reminding
+		return app.RecordEmptyDreamPass(cacheDir, time.Now())
 	}
 	if err := app.SaveDreamPass(cacheDir, pass); err != nil {
 		return err

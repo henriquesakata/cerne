@@ -368,7 +368,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 	}
 	// F-0618: sessions piled up since the last pass; file times only.
-	if on, _ := project.DreamEnabled(ctx.projDir); on && app.DreamDue(ctx.projDir, on, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
+	if on, _ := project.DreamEnabled(ctx.projDir); on && app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), on, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
 		spoke = true
 		fmt.Fprintln(out, "The project has sessions that no dream pass has read: run 'cerne dream' to look for what repeats across them.")
 	}

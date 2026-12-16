@@ -159,7 +159,9 @@ func TestFilterDreamProposals_KeepsTheGoodAndCountsDropsByReason(t *testing.T) {
 			r.Kind, r.Target, r.Line, r.Text = "instruction", "AGENTS.md", "Run `make test` before you push.", "Run `go test ./...` before you push."
 		}), ""},
 		{"two sessions", dreamRaw(func(r *RawDreamProposal) { r.Excerpts = r.Excerpts[:2] }), DreamDropFewSessions},
-		{"a repeated session is one", dreamRaw(func(r *RawDreamProposal) { r.Excerpts[2] = RawDreamExcerpt{"s1", "always run go test, never make test (s1)"} }), DreamDropFewSessions},
+		{"a repeated session is one", dreamRaw(func(r *RawDreamProposal) {
+			r.Excerpts[2] = RawDreamExcerpt{"s1", "always run go test, never make test (s1)"}
+		}), DreamDropFewSessions},
 		{"declared sessions are not counted, only the ones an excerpt proves", dreamParsed(t,
 			`[{"kind":"new","scope":"project","text":"x","sessions":["s1","s2","s3","s4"],"excerpts":[{"session":"s1","text":"always run go test, never make test (s1)"}]}]`), DreamDropFewSessions},
 		{"excerpt session not read", dreamRaw(func(r *RawDreamProposal) { r.Excerpts[2] = RawDreamExcerpt{"zz", "x"} }), DreamDropSession},
@@ -407,23 +409,31 @@ func TestDreamDue(t *testing.T) {
 	other := domain.Event{Type: "note.created", At: dreamNow}
 	day := 24 * time.Hour
 	cases := []struct {
-		name    string
-		enabled bool
-		events  []domain.Event
-		session time.Duration // age of the newest session; 0 = no session
-		want    bool
+		name      string
+		enabled   bool
+		events    []domain.Event
+		session   time.Duration // age of the newest session; 0 = no session
+		want      bool
+		emptyPass time.Duration // age of a pass that found nothing to read; 0 = none
 	}{
-		{"never run, a session", true, nil, day, true},
-		{"never run, no session", true, nil, 0, false},
-		{"off", false, nil, day, false},
-		{"last pass 8 days ago, a session since", true, []domain.Event{ev(dreamNow.Add(-8 * day)), other}, day, true},
-		{"last pass 3 days ago", true, []domain.Event{ev(dreamNow.Add(-3 * day))}, day, false},
-		{"last pass 8 days ago, no session since", true, []domain.Event{ev(dreamNow.Add(-8 * day))}, 9 * day, false},
-		{"the newest pass counts", true, []domain.Event{ev(dreamNow.Add(-30 * day)), ev(dreamNow.Add(-2 * day))}, day, false},
+		{"never run, a session", true, nil, day, true, 0},
+		{"never run, no session", true, nil, 0, false, 0},
+		{"off", false, nil, day, false, 0},
+		{"last pass 8 days ago, a session since", true, []domain.Event{ev(dreamNow.Add(-8 * day)), other}, day, true, 0},
+		{"last pass 3 days ago", true, []domain.Event{ev(dreamNow.Add(-3 * day))}, day, false, 0},
+		{"last pass 8 days ago, no session since", true, []domain.Event{ev(dreamNow.Add(-8 * day))}, 9 * day, false, 0},
+		{"a pass with nothing to read counts as a pass", true, nil, day, false, 2 * day},
+		{"an old empty pass does not hide new sessions", true, nil, day, true, 9 * day},
+		{"the newest pass counts", true, []domain.Event{ev(dreamNow.Add(-30 * day)), ev(dreamNow.Add(-2 * day))}, day, false, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			root, projDir := t.TempDir(), t.TempDir()
+			root, projDir, cache := t.TempDir(), t.TempDir(), t.TempDir()
+			if c.emptyPass > 0 {
+				if err := RecordEmptyDreamPass(cache, dreamNow.Add(-c.emptyPass)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if c.session > 0 {
 				dreamTranscript(t, root, projDir, "feat-x", "sess-1", c.session, `{"type":"user"}`)
 				// Nothing may read a transcript to decide this.
@@ -431,7 +441,7 @@ func TestDreamDue(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := DreamDue(projDir, c.enabled, 7, c.events, []string{root}, dreamNow); got != c.want {
+			if got := DreamDue(projDir, cache, c.enabled, 7, c.events, []string{root}, dreamNow); got != c.want {
 				t.Fatalf("DreamDue = %v, want %v", got, c.want)
 			}
 		})

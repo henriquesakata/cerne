@@ -310,3 +310,26 @@ func TestNextRemindsToDreamOnlyWhenDue(t *testing.T) {
 		t.Errorf("next with dream off reminds:\n%s", out)
 	}
 }
+
+// F-0618 crit. 10
+func TestDream_APassWithNothingToReadSilencesTheReminder(t *testing.T) {
+	projDir, _ := dreamPassProject(t, "delegation")
+	root := os.Getenv("CLAUDE_CONFIG_DIR")
+	files, _ := filepath.Glob(filepath.Join(root, "projects", dreamCLISlug(projDir), "*.jsonl"))
+	for _, f := range files {
+		if err := os.WriteFile(f, []byte(`{"type":"assistant","message":{"content":"ok"}}`+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const hint = "run 'cerne dream'"
+	if out, _ := execCerne(t, "next", "--dir", projDir); !strings.Contains(out, hint) {
+		t.Fatalf("next with unread sessions does not remind:\n%s", out)
+	}
+	out, err := execCerne(t, "dream", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "Nothing to read") {
+		t.Fatalf("dream: %v\n%s", err, out)
+	}
+	if out, _ := execCerne(t, "next", "--dir", projDir); strings.Contains(out, hint) {
+		t.Errorf("next still reminds after a pass that found nothing to read:\n%s", out)
+	}
+}

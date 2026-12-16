@@ -406,12 +406,33 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 	return res, nil
 }
 
+const dreamEmptyFile = "dream-empty-pass"
+
+// RecordEmptyDreamPass remembers, in the project's local cache, that a pass
+// found no session with anything to read. It leaves no event in the backend,
+// but cerne next must not remind again on every call (F-0618).
+func RecordEmptyDreamPass(cacheDir string, now time.Time) error {
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(cacheDir, dreamEmptyFile), []byte(now.UTC().Format(time.RFC3339)), 0o600)
+}
+
+func lastEmptyDreamPass(cacheDir string) time.Time {
+	raw, err := os.ReadFile(filepath.Join(cacheDir, dreamEmptyFile))
+	if err != nil {
+		return time.Time{}
+	}
+	t, _ := time.Parse(time.RFC3339, strings.TrimSpace(string(raw)))
+	return t
+}
+
 // DreamDue reports whether cerne next should remind to run cerne dream: the
 // switch is on, the last pass (the newest dream.ingested event) is older than
 // intervalDays days or there is none, and the project has a session written
 // since that pass. The sessions are only listed by file time: no transcript is
 // opened, so the reminder costs a few stat calls (F-0618).
-func DreamDue(projDir string, enabled bool, intervalDays int, events []domain.Event, roots []string, now time.Time) bool {
+func DreamDue(projDir, cacheDir string, enabled bool, intervalDays int, events []domain.Event, roots []string, now time.Time) bool {
 	if !enabled {
 		return false
 	}
@@ -420,6 +441,9 @@ func DreamDue(projDir string, enabled bool, intervalDays int, events []domain.Ev
 		if e.Type == "dream.ingested" && e.At.After(last) {
 			last = e.At
 		}
+	}
+	if t := lastEmptyDreamPass(cacheDir); t.After(last) {
+		last = t // a pass that found nothing to read counts as a pass
 	}
 	if !last.IsZero() && now.Sub(last) <= time.Duration(intervalDays)*24*time.Hour {
 		return false
