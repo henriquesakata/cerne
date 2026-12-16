@@ -34,16 +34,16 @@ func newCostCmd() *cobra.Command {
 	var asJSON, stamp bool
 	cmd := &cobra.Command{
 		Use:   "cost [<id>]",
-		Short: "Tokens an entity consumed, read from the Claude Code session transcripts",
+		Short: "Tokens an entity consumed, read from the Claude Code transcripts and Copilot CLI session logs",
 		Long: "Reads the four real token counters (input, cache_creation, cache_read, output) of every " +
-			"assistant message in the Claude Code transcripts of the sessions bound to <id>, and attributes " +
+			"assistant message in the Claude Code transcripts and the Copilot CLI session logs (events.jsonl) of the sessions bound to <id>, and attributes " +
 			"each message to the binding in force at its timestamp (the bind hook records one ledger line " +
 			"per 'cerne work start' / 'cerne feature start'). Messages of those sessions outside any binding " +
 			"are reported as unattributed, never dropped; subagent (sidechain) tokens are included and shown " +
 			"apart; a subagent message follows the subagent's own binding when it has one, otherwise the " +
 			"main thread's binding in force at the subagent's first message, unless 'cerne cost attribute' " +
 			"moved it. A binding ends when its work or feature closes. With a role other than the main " +
-			"thread's, a By role block (builder, critic, judge, other, main) follows the per-model one. Without <id>, the project view per entity. Tokens only — no monetary value. Not " +
+			"thread's, a By role block (builder, critic, judge, other, main) follows the per-model one. Without <id>, the project view per entity. Tokens only — no monetary value. Copilot premium requests are shown apart: a request multiplier, never tokens or money. Not " +
 			"'cerne savings', which measures the reading an agent is spared. An id with children (an epic) also " +
 			"sums their stamped anchors and names the children without one. --json for structured output. " +
 			"--stamp, after 'cerne feature complete' and before the human accept, writes the cost into the " +
@@ -394,7 +394,7 @@ func englishTime(m map[string]int64, order []string) string {
 func renderTime(out io.Writer, r cost.Report) {
 	t := r.Timing
 	if t == nil && r.Copilot != nil {
-		fmt.Fprintln(out, "Time: not measured (time is read from Claude Code transcripts only; the Copilot sessions are not timed)")
+		fmt.Fprintln(out, "Time: not measured (time is measured from Claude Code transcripts; the Copilot sessions are not timed)")
 		return
 	}
 	if t == nil {
@@ -415,7 +415,7 @@ func renderTime(out io.Writer, r cost.Report) {
 	}
 	fmt.Fprintf(out, "  waiting (person, another session or notice): %s\n", cost.FormatDuration(t.HumanWaitSeconds))
 	if r.Copilot != nil {
-		fmt.Fprintln(out, "  not measured: the Copilot sessions (time is read from Claude Code transcripts only)")
+		fmt.Fprintln(out, "  not measured: the Copilot sessions (time is measured from Claude Code transcripts)")
 	}
 	if r.ID == "" { // the project total names what it leaves out
 		var missing []string
@@ -764,7 +764,7 @@ func completeStampLine(id string, o stampOutcome, err error, done bool) string {
 		return fmt.Sprintf("warning: cost not stamped: no session on this machine is bound to %s, so the work done here is not counted. A session binds when it starts: 'cerne feature start %s', or 'cerne work start \"%s: <what>\" --ref %s' when it continues another session's work. %s", id, id, id, id, elsewhere)
 	case errors.Is(err, cost.ErrUnsupportedHarness):
 		// --stamp would fail the same way (B-0055): advise no command.
-		return "warning: cost not stamped: this session ran under a harness cerne cost cannot read (Claude Code transcripts only); nothing to run"
+		return "warning: cost not stamped: this session ran under a harness cerne cost cannot read (it reads Claude Code transcripts and Copilot CLI session logs only); nothing to run"
 	case err != nil:
 		return fmt.Sprintf("warning: cost not stamped: %s%s", strings.Join(strings.Fields(err.Error()), " "), rerun)
 	case o.kind == stampLowerRefused:

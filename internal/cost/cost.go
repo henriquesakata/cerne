@@ -19,10 +19,10 @@ import (
 var (
 	// ErrUnsupportedHarness refuses a scope holding a session bound under a
 	// harness other than Claude Code: no partial number (crit. 13).
-	ErrUnsupportedHarness = errors.New("unsupported harness: cerne cost reads Claude Code transcripts only")
+	ErrUnsupportedHarness = errors.New("unsupported harness: cerne cost reads Claude Code transcripts and Copilot CLI session logs only")
 	// ErrTranscriptsUnreadable is a transcript dir or file that exists but
 	// cannot be read.
-	ErrTranscriptsUnreadable = errors.New("cannot read the Claude Code transcripts")
+	ErrTranscriptsUnreadable = errors.New("cannot read the session transcripts")
 )
 
 // Counters are the four token counters of the transcript's usage block.

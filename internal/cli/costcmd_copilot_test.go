@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -79,7 +80,7 @@ func TestCostTextCopilotBlock(t *testing.T) { // F-0629 crit. 11
 		"  CLI versions without a fixture, read the same way: unknown\n",
 		"  totals that disagree with the calls read: cp-1\n",
 		"  sessions with metrics but no usage record, nothing counted: cp-2\n",
-		"  not measured: the Copilot sessions (time is read from Claude Code transcripts only)\n",
+		"  not measured: the Copilot sessions (time is measured from Claude Code transcripts)\n",
 		"Left out (bound under another harness; cost reads Claude Code transcripts and Copilot CLI session logs only): elsewhere",
 	} {
 		if !strings.Contains(out, want) {
@@ -129,7 +130,7 @@ func TestCostTextCopilotOnly(t *testing.T) { // F-0629 crit. 11
 	for _, want := range []string{
 		"F-0001: tokens from the Copilot CLI session logs (events.jsonl) of the sessions recorded in the ledger",
 		"Premium requests (GitHub Copilot: a request multiplier, not tokens, not money): 0.3\n", // never 0.30000000000000004
-		"Time: not measured (time is read from Claude Code transcripts only; the Copilot sessions are not timed)",
+		"Time: not measured (time is measured from Claude Code transcripts; the Copilot sessions are not timed)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("text lacks %q:\n%s", want, out)
@@ -153,5 +154,32 @@ func TestRenderRollupShowsCopilotPremiumOnlyWhenPositive(t *testing.T) { // F-06
 	renderRollup(&b, r)
 	if strings.Contains(b.String(), "premium") {
 		t.Errorf("premium shown at zero:\n%s", b.String())
+	}
+}
+
+func TestCostTextsNameBothHarnesses(t *testing.T) { // F-0629 crit. 14
+	cmd := newCostCmd()
+	line := completeStampLine("F-0001", stampOutcome{}, errors.Join(cost.ErrUnsupportedHarness, errors.New("codex")), false)
+	var left strings.Builder
+	renderCost(&left, cost.Report{ID: "F-0001", Sessions: 1, OtherHarness: []string{"s"}, ByModel: map[string]cost.Counters{}})
+	for name, text := range map[string]string{
+		"ErrUnsupportedHarness": cost.ErrUnsupportedHarness.Error(),
+		"Short":                 cmd.Short,
+		"Long":                  cmd.Long,
+		"Left out":              left.String(),
+		"complete warning":      line,
+	} {
+		if !strings.Contains(text, "Claude Code") || !strings.Contains(text, "Copilot") {
+			t.Errorf("%s does not name both harnesses: %q", name, text)
+		}
+		if strings.Contains(text, "Claude Code transcripts"+" only") {
+			t.Errorf("%s still reads only Claude Code: %q", name, text)
+		}
+	}
+	if !strings.Contains(cmd.Long, "Copilot premium requests are shown apart: a request multiplier, never tokens or money") {
+		t.Errorf("Long does not say the premium is apart: %q", cmd.Long)
+	}
+	if got := cost.ErrTranscriptsUnreadable.Error(); got != "cannot read the session transcripts" {
+		t.Errorf("ErrTranscriptsUnreadable = %q", got)
 	}
 }
