@@ -130,6 +130,7 @@ describe('DreamProposals', () => {
     const card = await screen.findByTestId('dream-1')
     expect(within(card).getByText('m-1a2b3c4d')).toBeInTheDocument()
     expect(within(card).getAllByText(/^m-/)).toHaveLength(1)
+    expect(within(card).getByText('m-1a2b3c4d').closest('li')).toHaveTextContent('Session sess-far · machine m-1a2b3c4d')
   })
 
   // F-0632 crit. 5
