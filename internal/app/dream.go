@@ -29,6 +29,12 @@ type DreamSession struct {
 	// the PR's link and, for each comment line of Text, the comment's link.
 	URL   string      `json:"url,omitempty"`
 	Links []DreamLink `json:"links,omitempty"`
+	// Date is when the session was written. Machine and RanBy are set on a
+	// digest another machine shared (F-0633): the machine's anonymous id and
+	// the actor that ran the pass that shared it. A local session has neither.
+	Date    time.Time `json:"date,omitzero"`
+	Machine string    `json:"machine,omitempty"`
+	RanBy   string    `json:"ran_by,omitempty"`
 }
 
 // DreamLink is one line of a PR's summary and the comment it came from.
@@ -50,6 +56,11 @@ type DreamPass struct {
 	PRs        int    `json:"prs,omitempty"`
 	PRsLeftOut int    `json:"prs_left_out,omitempty"`
 	PRsWhy     string `json:"prs_why,omitempty"`
+	// The digests other machines shared (F-0633): how many were read, how many
+	// were left out (unreadable or over the size cap) and why.
+	Remote        int    `json:"remote,omitempty"`
+	RemoteLeftOut int    `json:"remote_left_out,omitempty"`
+	RemoteWhy     string `json:"remote_why,omitempty"`
 }
 
 // dreamSlug is the folder name Claude Code gives the project's main checkout
@@ -81,7 +92,7 @@ func BuildDreamPass(cacheDir, projDir string, roots []string, now time.Time, day
 			return DreamPass{}, fmt.Errorf("reading session %s: %w", s.ID, err)
 		}
 		if text := renderDreamDigest(d, misses[s.ID], notes[s.ID]); text != "" {
-			pass.Sessions = append(pass.Sessions, DreamSession{ID: s.ID, Text: RedactSecrets(text)})
+			pass.Sessions = append(pass.Sessions, DreamSession{ID: s.ID, Text: RedactSecrets(text), Date: s.Mod.UTC()})
 		}
 	}
 	return pass, nil
@@ -96,6 +107,19 @@ func (s DreamSession) linkOf(excerpt string) string {
 		}
 	}
 	return s.URL
+}
+
+// isMine reports whether the session is its own machine's, or was shared by a
+// pass run by the same named actor. A PR's comments are other people's, and the
+// actor "local" names nobody (F-0633).
+func (s DreamSession) isMine(me string) bool {
+	switch {
+	case strings.HasPrefix(s.ID, "pr:"):
+		return false
+	case s.Machine == "":
+		return true
+	}
+	return s.RanBy != "" && s.RanBy == me && me != "local"
 }
 
 // oneLine collapses every run of whitespace, so an excerpt is a single line.
@@ -269,6 +293,7 @@ func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr [
 	}
 	var sessions []string
 	var kept []store.DreamExcerpt
+	me := EventActor()
 	for _, e := range r.Excerpts[:min(len(r.Excerpts), dreamMaxCited)] {
 		text := strings.TrimSpace(e.Text)
 		src, ok := digests[e.Session]
@@ -277,10 +302,12 @@ func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr [
 			return p, DreamDropSession, nil
 		case text == "" || !strings.Contains(src.Text, text):
 			return p, DreamDropExcerpt, nil
+		case r.Scope == "personal" && !src.isMine(me):
+			// a preference of one person is never shown by the session of another (F-0633)
 		case !slices.Contains(sessions, e.Session):
 			sessions = append(sessions, e.Session)
 			if len(kept) < dreamMaxExcerpts {
-				kept = append(kept, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text), URL: src.linkOf(text)})
+				kept = append(kept, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text), URL: src.linkOf(text), Machine: src.Machine})
 			}
 		}
 	}

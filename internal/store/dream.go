@@ -27,6 +27,9 @@ type DreamExcerpt struct {
 	Text    string `json:"text"`
 	// URL is the review comment's link when Session is a PR ("pr:<n>", F-0632).
 	URL string `json:"url,omitempty"`
+	// Machine is the anonymous id of the machine whose digest the excerpt
+	// quotes, when it is not the one that ran the pass (F-0633).
+	Machine string `json:"machine,omitempty"`
 }
 
 // DreamProposal is one change to the notes that a pass over the session
