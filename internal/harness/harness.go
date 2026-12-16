@@ -201,6 +201,7 @@ func Inspect(opts Options) Inventory {
 		{Name: "cerne", Items: cerne},
 		{Name: "hooks", Items: hookItems(opts, ls)},
 		{Name: "skills", Items: skillItems(opts, ls)},
+		{Name: "agents", Items: agentItems(opts)},
 		{Name: "plugins", Items: plugins},
 		{Name: "mcp", Items: mcp},
 		{Name: "config", Items: configItems(opts, ls)},
