@@ -631,15 +631,33 @@ func hasCapture(caps []capture, kind string) bool {
 // needs the toolCallId in the hook input.
 func denySeen(s sessionLog) string {
 	tools := map[string]string{}
+	calls := map[string]string{} // toolCallId → toolName, from tool.execution_start
 	for i, e := range s.events {
 		switch e.Type {
+		case "tool.execution_start":
+			calls[str(e.Data, "toolCallId")] = str(e.Data, "toolName")
 		case "hook.start":
 			if in, ok := e.Data["input"].(map[string]any); ok {
 				tools[str(e.Data, "hookInvocationId")] = str(in, "toolName")
 			}
 		case "hook.end":
+			if !strings.EqualFold(str(e.Data, "hookType"), "preToolUse") {
+				continue
+			}
+			// Copilot CLI 1.0.128 logs tool.execution_start before the hook, and
+			// the hook's output maps the toolCallId to the denial; the effect is a
+			// tool.execution_complete of that call with success false.
+			if m, ok := e.Data["output"].(map[string]any); ok {
+				for id, v := range m {
+					if r, _ := v.(string); strings.HasPrefix(r, "Denied by preToolUse hook") {
+						if completedFailed(s.events[i+1:], id) {
+							return fmt.Sprintf("preToolUse denied %s (%s) and the call completed with success false: %s", calls[id], id, snippet(r))
+						}
+					}
+				}
+			}
 			out, _ := json.Marshal(e.Data["output"])
-			if !strings.EqualFold(str(e.Data, "hookType"), "preToolUse") || !bytes.Contains(out, []byte(`"deny"`)) {
+			if !bytes.Contains(out, []byte(`"deny"`)) {
 				continue
 			}
 			tool := tools[str(e.Data, "hookInvocationId")]
@@ -657,6 +675,18 @@ func denySeen(s sessionLog) string {
 		}
 	}
 	return ""
+}
+
+// completedFailed reports whether the first tool.execution_complete of the
+// call id failed.
+func completedFailed(events []evt, id string) bool {
+	for _, n := range events {
+		if n.Type == "tool.execution_complete" && str(n.Data, "toolCallId") == id {
+			ok, _ := n.Data["success"].(bool)
+			return !ok
+		}
+	}
+	return false
 }
 
 // blockSeen finds a stop-hook block whose reason shows up in a later user or

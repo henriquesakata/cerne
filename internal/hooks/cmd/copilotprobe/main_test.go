@@ -383,3 +383,34 @@ func TestCollectNormalizesTheCerneCheckout(t *testing.T) {
 		t.Fatalf("cerne checkout not normalized:\n%s", b)
 	}
 }
+
+// F-0631 crit. 6: the event order Copilot CLI 1.0.128 really logs for a
+// denied edit (first real probe): tool.execution_start, then the preToolUse
+// hook whose output maps the toolCallId to "Denied by preToolUse hook: …",
+// then tool.execution_complete with success false. That is the gate's effect.
+func TestDenySeenCopilotOrder(t *testing.T) {
+	ev := func(typ, data string) evt {
+		var d map[string]any
+		if err := json.Unmarshal([]byte(data), &d); err != nil {
+			t.Fatal(err)
+		}
+		return evt{typ, d}
+	}
+	denied := sessionLog{found: true, events: []evt{
+		ev("tool.execution_start", `{"toolName":"create","toolCallId":"t1"}`),
+		ev("hook.start", `{"hookInvocationId":"h1","hookType":"preToolUse","input":{"toolName":"create"}}`),
+		ev("hook.end", `{"hookInvocationId":"h1","hookType":"preToolUse","output":{"t1":"Denied by preToolUse hook: work gate (F-0151): no live cerne registration"},"success":true}`),
+		ev("tool.execution_complete", `{"toolCallId":"t1","success":false}`), // no toolName here, as logged
+	}}
+	if got := denySeen(denied); !strings.Contains(got, "create") {
+		t.Fatalf("denySeen = %q, want the denied create", got)
+	}
+	ran := sessionLog{found: true, events: []evt{
+		ev("tool.execution_start", `{"toolName":"create","toolCallId":"t1"}`),
+		ev("hook.end", `{"hookInvocationId":"h1","hookType":"preToolUse","output":{"t1":"Denied by preToolUse hook: work gate"},"success":true}`),
+		ev("tool.execution_complete", `{"toolName":"create","toolCallId":"t1","success":true}`),
+	}}
+	if got := denySeen(ran); got != "" {
+		t.Fatalf("denySeen = %q for a tool that completed: a deny the tool ignored is no proof", got)
+	}
+}
