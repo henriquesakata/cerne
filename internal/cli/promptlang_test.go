@@ -215,6 +215,10 @@ func promptCases() []promptCase {
 		{name: "link suggestions", covers: []string{"BuildLinkPrompt", "LinkPromptMarker"}, closes: closesNothing, why: "asks for a JSON array of ids and excerpts copied verbatim from the document; it writes no document, so no language directive (F-0502)", render: func(_ *testing.T, _ doclang.Lang) string {
 			return app.BuildLinkPrompt(app.LinkSource{ID: "F-0001", Title: "Sign in", Text: "We keep it in memory."}, []app.LinkTarget{{ID: "D-0001", Title: "Cache ADR"}})
 		}},
+		{name: "dream pass", covers: []string{"BuildDreamPrompt"}, closes: closesReply, render: func(_ *testing.T, l doclang.Lang) string {
+			pass := app.DreamPass{Days: 7, Read: 1, Sessions: []app.DreamSession{{ID: "s1", Text: "the person typed: run the tests"}}}
+			return app.BuildDreamPrompt(l, pass, nil, []store.Note{{ID: "N-0001", Title: "Tests", State: domain.NoteActive}}, "Only build failures matter.", ".docs/dream/.pending/proposals.json")
+		}},
 		{name: "draft output contract", covers: []string{"DraftOutputContract"}, closes: closesNothing, why: "a sentence embedded in every draft prompt, before the directive", render: func(_ *testing.T, _ doclang.Lang) string { return app.DraftOutputContract }},
 	}
 	// Every persona of both roasts, not only the first: each lens is its own text.

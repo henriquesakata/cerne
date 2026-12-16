@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -358,7 +359,7 @@ func TestBuildDreamPrompt_HoldsDigestsFocusInstructionsScopeQuestionAndFormat(t 
 		{Path: "docs/AGENTS.md", Text: "", Symlink: true},
 	}
 	notes := []store.Note{{ID: "N-0007", Title: "Billing vocabulary", State: domain.NoteActive}, {ID: "N-0008", Title: "Old thing", State: domain.NoteSuperseded}}
-	got := BuildDreamPrompt(pass, instr, notes, "Only build failures matter.", ".docs/dream/.pending/proposals.json")
+	got := BuildDreamPrompt(doclang.EN, pass, instr, notes, "Only build failures matter.", ".docs/dream/.pending/proposals.json")
 
 	for _, want := range []string{
 		"s1", "s4", "always run go test, never make test (s3)", // every digest
@@ -382,7 +383,7 @@ func TestBuildDreamPrompt_HoldsDigestsFocusInstructionsScopeQuestionAndFormat(t 
 	if n := strings.Count(got, "Run `make test` before you push."); n != 1 {
 		t.Errorf("an instruction file is in the prompt %d times, want once", n)
 	}
-	if strings.Contains(BuildDreamPrompt(pass, nil, nil, "", "x.json"), "Focus of this project") {
+	if strings.Contains(BuildDreamPrompt(doclang.EN, pass, nil, nil, "", "x.json"), "Focus of this project") {
 		t.Error("an empty focus still prints its heading")
 	}
 }

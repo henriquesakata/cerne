@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -57,7 +58,7 @@ const dreamCatalogMax = 300
 // may target, the format of the answer and, last, one digest per session.
 // Everything it quotes from the sessions was redacted when the pass was built;
 // the instruction files are redacted here.
-func BuildDreamPrompt(pass DreamPass, instr []lint.InstructionFile, notes []store.Note, focus, answerPath string) string {
+func BuildDreamPrompt(l doclang.Lang, pass DreamPass, instr []lint.InstructionFile, notes []store.Note, focus, answerPath string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are reviewing the last %d days of work on one project: %d sessions, %d with something to read below.\n", pass.Days, pass.Read, len(pass.Sessions))
 	b.WriteString("Find what REPEATS across sessions, and propose changes to the project's notes. A note is durable knowledge every agent of the project is shown when it matters.\n\n")
@@ -110,11 +111,12 @@ func BuildDreamPrompt(pass DreamPass, instr []lint.InstructionFile, notes []stor
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element:
 {"kind": "new|errata|supersede|merge|retire|instruction", "scope": "project|personal", "title": "", "target": "", "line": "", "text": "", "reason": "why, in a sentence",
  "excerpts": [{"session": "a session id", "text": "copied EXACTLY from that session's digest below, 300 characters at most"}]}
-Give one excerpt for EACH session where the pattern showed up: a session counts only through an excerpt that is literally in its digest, and the proposal keeps the first 3 to show the person. An excerpt that is not literally in the digest of the session it names, a pattern proved in fewer than 3 sessions, or a missing scope drops the proposal. An empty array [] is a fine answer.
+Give one excerpt for EACH session where the pattern showed up: a session counts only through an excerpt that is literally in its digest, and the proposal keeps the first 3 to show the person. An excerpt that is not literally in the digest of the session it names, a pattern proved in fewer than 3 sessions, or a missing scope drops the proposal. An empty array [] is a fine answer. An excerpt is a quote: keep it in the language of the session, never translated.
 
 `, answerPath)
 	for _, s := range pass.Sessions {
 		fmt.Fprintf(&b, "=== Session %s ===\n%s\n", s.ID, s.Text)
 	}
+	b.WriteString(doclang.Reply(l)) // the titles, texts and reasons are the project's notes (F-0447)
 	return b.String()
 }

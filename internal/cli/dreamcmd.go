@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,7 +107,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 	if err != nil {
 		return err
 	}
-	prompt := app.BuildDreamPrompt(pass, instr, notes, project.DreamFocus(ctx.projDir), dreamAnswerRel)
+	prompt := app.BuildDreamPrompt(store.DocsLanguage(ctx.repoDir), pass, instr, notes, project.DreamFocus(ctx.projDir), dreamAnswerRel)
 	mode := llm.ResolveMode(ctx.cfg.LLM.Mode)
 	if mode == llm.ModeDelegation {
 		path := filepath.Join(ctx.projDir, filepath.FromSlash(dreamPromptRel))
@@ -154,7 +153,8 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 
 func readDreamAnswer(cmd *cobra.Command, projDir, from string) ([]byte, error) {
 	if from == "-" {
-		return io.ReadAll(cmd.InOrStdin())
+		body, err := readOptionalBody(cmd, "") // a terminal or a silent pipe reads as empty (F-0157)
+		return []byte(body), err
 	}
 	path := filepath.Join(projDir, filepath.FromSlash(dreamAnswerRel))
 	if from != "" {
