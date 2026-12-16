@@ -222,7 +222,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
                     <a className="entity-row" href={`#/n/${encodeURIComponent(n.id)}`}>
                       <span className="card-id">{n.id}</span>
                       <span className="entity-title">{n.title}</span>
-                      {unreviewed.has(n.id) && <span className="chip">{t.notes.unreviewedMark}</span>}
+                      {unreviewed.has(n.id) && <span className="chip chip-unreviewed">{t.notes.unreviewedMark}</span>}
                       {n.superseded_by && (
                         <span className="card-superseded-by">→ {n.superseded_by}</span>
                       )}
@@ -461,7 +461,7 @@ export function NoteDetail({ id }: { id: string }) {
         </h1>
         <p className="feature-meta">
           <span className={`chip chip-${n.state}`}>{stateLabel}</span>
-          {data.unreviewed && <span className="chip">{t.notes.unreviewedMark}</span>}
+          {data.unreviewed && <span className="chip chip-unreviewed">{t.notes.unreviewedMark}</span>}
           {n.facets?.map((f) => (
             <Tag key={`f-${f}`} axis="facet" value={f} />
           ))}
