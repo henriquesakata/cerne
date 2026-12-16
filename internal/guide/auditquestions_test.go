@@ -121,3 +121,14 @@ func TestReviewFeedbackQuestionRanksTheEntryFirst(t *testing.T) {
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+// F-0633 crit. 8: the question about patterns across the sessions of several
+// machines gets the entry that teaches dream.share_digests in first place
+// (the question is also pinned in audit_questions.tsv).
+func TestShareDigestsQuestionRanksTheEntryFirst(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "how do I gather the patterns of the sessions of several machines", 1)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "How do I gather the patterns of the sessions of several machines?") ||
+		!strings.Contains(got[0].Text, "dream.share_digests") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}
