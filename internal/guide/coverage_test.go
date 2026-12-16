@@ -104,7 +104,7 @@ func TestEveryCommandIsExplained(t *testing.T) {
 	}
 	for _, path := range cmds {
 		if !cited(path) {
-			t.Errorf("`%s` has only its --help: explain how, when and why to run it in internal/guide/faq.md or in a reference file of internal/skills/cerne-authoring/", path)
+			t.Errorf("`%s` has only its --help: explain how, when and why to run it in internal/guide/faq.md or in a reference file of skills/cerne-authoring/", path)
 		}
 	}
 }

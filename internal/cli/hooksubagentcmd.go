@@ -44,6 +44,9 @@ func runHookSubagentContext(cmd *cobra.Command) {
 	if err != nil {
 		return
 	}
+	if copilotPluginYields(in.CWD) { // F-0626
+		return
+	}
 	_, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
 		return

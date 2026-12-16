@@ -1,6 +1,7 @@
 package guide
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -107,4 +108,30 @@ func TestGuideAnswersCopilotAuthor(t *testing.T) {
 		}
 	}
 	t.Fatal("no Written by unknown entry in the corpus")
+}
+
+// TestGuideAnswersCopilotPlugin (F-0626 crit. 13): asked how to get cerne's
+// hooks and skills in Copilot without a per-repository install, the guide
+// answers with the Copilot plugin entry first, naming both install paths; the
+// how-to and the reference both carry the plugin section.
+func TestGuideAnswersCopilotPlugin(t *testing.T) {
+	// F-0626 crit. 13
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "how do I get cerne's hooks and skills in Copilot without installing them in every repository?", 1)
+	if len(got) == 0 || !strings.Contains(got[0].Title, "Copilot plugin") {
+		t.Fatalf("rank 1 is not the Copilot plugin entry: %+v", got)
+	}
+	for _, want := range []string{"copilot plugin marketplace add", "Chat: Install Plugin from Source"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("answer lacks %q", want)
+		}
+	}
+	for _, doc := range []string{"../../docs/how-to/connect-agents.md", "../../docs/reference/agent-integrations.md"} {
+		b, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), "## GitHub Copilot plugin") {
+			t.Errorf("%s has no GitHub Copilot plugin section", doc)
+		}
+	}
 }

@@ -614,6 +614,9 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	if in.SessionID == "" {
 		return
 	}
+	if copilotPluginYields(in.CWD) { // F-0626
+		return
+	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
 		return
@@ -823,6 +826,9 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	}
 	if format == "copilot" && !copilotMayEdit(in.ToolName) {
 		return // the matcher of a camelCase entry may be ignored: a view has a path too (F-0625)
+	}
+	if copilotPluginYields(in.CWD) { // F-0626
+		return
 	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {

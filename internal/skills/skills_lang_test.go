@@ -96,11 +96,11 @@ func blocks(md string) []string {
 // that names a protocol form in pt-BR names its English form beside it, and
 // the Gauntlet reference no longer claims the forms are pt-BR.
 func TestSkill_ProtocolFormsBilingual(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("cerne-authoring", "reference", "*.md"))
+	files, err := filepath.Glob(filepath.Join("..", "..", "skills", "cerne-authoring", "reference", "*.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range append([]string{filepath.Join("cerne-authoring", "SKILL.md")}, files...) {
+	for _, f := range append([]string{filepath.Join("..", "..", "skills", "cerne-authoring", "SKILL.md")}, files...) {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -120,7 +120,7 @@ func TestSkill_ProtocolFormsBilingual(t *testing.T) {
 			}
 		}
 	}
-	g, err := os.ReadFile(filepath.Join("cerne-authoring", "reference", "gauntlet.md"))
+	g, err := os.ReadFile(filepath.Join("..", "..", "skills", "cerne-authoring", "reference", "gauntlet.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,8 +154,8 @@ func proseFormPairs() []pair {
 // TestSkill_PtBRAsidesClose (F-0475): every "(pt-BR:" aside opened in the
 // guide closes on the same line, so the rule that follows stays outside it.
 func TestSkill_PtBRAsidesClose(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("cerne-authoring", "reference", "*.md"))
-	for _, f := range append([]string{filepath.Join("cerne-authoring", "SKILL.md")}, files...) {
+	files, _ := filepath.Glob(filepath.Join("..", "..", "skills", "cerne-authoring", "reference", "*.md"))
+	for _, f := range append([]string{filepath.Join("..", "..", "skills", "cerne-authoring", "SKILL.md")}, files...) {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -191,7 +191,7 @@ func TestSkill_PtBRAsidesClose(t *testing.T) {
 // form, the skill says how the agent learns the project's documentation
 // language.
 func TestSkill_TopSaysHowToFindTheLanguage(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("cerne-authoring", "SKILL.md"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "skills", "cerne-authoring", "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

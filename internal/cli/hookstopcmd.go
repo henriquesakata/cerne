@@ -88,6 +88,9 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	if in.cursor() && in.Cursor.Status != "completed" {
 		return
 	}
+	if copilotPluginYields(in.CWD) { // F-0626
+		return
+	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
 		return

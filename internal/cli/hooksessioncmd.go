@@ -325,6 +325,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 		dir = wd
 	}
+	if copilotPluginYields(dir) { // F-0626
+		return
+	}
 	cfg, projDir, err := project.LoadConfig(dir)
 	if err != nil {
 		return // not a cerne project: never inject

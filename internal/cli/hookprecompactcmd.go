@@ -55,6 +55,9 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	if dir == "" {
 		dir, _ = os.Getwd()
 	}
+	if copilotPluginYields(dir) { // F-0626
+		return
+	}
 	if layerGateAt(dir, in, format) { // F-0625
 		return
 	}

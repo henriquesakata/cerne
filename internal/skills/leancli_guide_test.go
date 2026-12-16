@@ -10,7 +10,7 @@ import (
 // teaches --capability at card birth (SKILL.md and the lifecycle reference),
 // the batch capability link and cerne next --all.
 func TestCerneAuthoringDocumentsLeanCLI(t *testing.T) { // F-0514 crit. 5
-	skill, err := os.ReadFile("cerne-authoring/SKILL.md")
+	skill, err := os.ReadFile("../../skills/cerne-authoring/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}

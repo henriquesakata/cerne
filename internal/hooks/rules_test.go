@@ -279,7 +279,7 @@ func TestSessionRulesLeadWithFile(t *testing.T) {
 	}
 	texts := map[string]string{"RegisterRules": RegisterRules, "SessionRules(true)": SessionRules(true, "", false), "cerne-register-reminder.sh": string(script)}
 	for _, f := range []string{"SKILL.md", "reference/lifecycle.md", "reference/epics.md"} {
-		b, err := os.ReadFile("../skills/cerne-authoring/" + f)
+		b, err := os.ReadFile("../../skills/cerne-authoring/" + f)
 		if err != nil {
 			t.Fatal(err)
 		}

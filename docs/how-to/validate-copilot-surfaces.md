@@ -18,6 +18,8 @@ sh scripts/copilot-probe.sh setup <cli|vscode|app|cloud> ~/probe-<surface>
 - **CLI:** `sh scripts/copilot-probe.sh run cli ~/probe-cli` runs each prompt of `scripts/copilot-probe/prompts/` with `copilot -p`, in a copy of your Copilot home that holds only `config.json` and `trustedFolders`. Each prompt is one premium request; to redo some, name them: `run cli ~/probe-cli actor rules`. `config.json` lists your installed plugins, so a plugin you installed (the probe plugin of the app step included) loads in these sessions too, and its captures go to the fixture it was installed from: uninstall the probe plugin before a CLI run. `-p` never compacts: `run cli ~/probe-cli --interactive` opens one session with the same isolated home and folders, where you run `/compact` (and any step `-p` cannot reach) by hand.
 - **VS Code, app, cloud:** follow the steps below by hand, in the fixture folder.
 
+`setup <surface> <dir> --plugin` skips both hook installs, so the fixture has no `.github/hooks/cerne.json`, `.claude/hooks`, `.github/skills` or `.mcp.json`: only an installed cerne plugin can act in it. It prints the plugin steps; uninstall the plugin before opening any other Copilot session.
+
 Then collect, and undo what setup wrote outside the fixture:
 
 ```bash
@@ -128,6 +130,10 @@ Open the fixture in a folder the surface does not trust, and check that the repo
 ### MCP server (cerne mcp)
 
 Ask the agent to list the cerne MCP tools and call the board. For the cloud agent, paste the block `cerne hook install` printed into the repository's MCP settings first. Evidence: the tool's first output line.
+
+### Plugin
+
+Set the fixture up with `setup <surface> <dir> --plugin`, so it has no project install, and install the plugin from the worktree (`copilot plugin install <worktree>`). Run `/skills` and check that it lists `cerne-authoring` and `cerne-self-learning`, then `/mcp` and check that it lists the cerne tools. Evidence: the first answer names the fixture's active work, and the `- result: Plugin | …` line.
 
 ## VS Code
 

@@ -27,7 +27,7 @@ func TestPluginLoadsEmbeddedSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	here, err := filepath.Abs(".")
+	here, err := filepath.Abs(filepath.Join(root, "skills")) // F-0626 crit. 3 and 11
 	if err != nil {
 		t.Fatal(err)
 	}

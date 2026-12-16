@@ -10,7 +10,7 @@ import (
 // recording, the route of each answer, the table shown before writing and
 // when to stop. English only; SKILL.md itself does not change.
 func TestSkillTeachesTheInitialInterview(t *testing.T) {
-	doc := readFile(t, "cerne-authoring/reference/notes-and-knowledge.md")
+	doc := readFile(t, "../../skills/cerne-authoring/reference/notes-and-knowledge.md")
 	i := strings.Index(doc, "### Initial interview")
 	if i < 0 {
 		t.Fatal("no Initial interview section")

@@ -203,6 +203,13 @@ var WriteToolNames = []string{"note_new", "note_supersede", "reference_new", "ru
 // tools, then, with write, the ones that record knowledge.
 func NewServer(version string, exec Exec, write bool) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "cerne", Version: version}, nil)
+	addProjectTools(s, exec, write)
+	return s
+}
+
+// addProjectTools registers the reading tools, and with write the recording
+// ones, on s. A tool already there (the guide) is replaced.
+func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 	g := &gate{sem: make(chan struct{}, 1)}
 	add(s, g, exec, "status", "Feature states and the epics rollup: what exists and in which lifecycle state.", nil,
 		func(in statusArgs) ([]string, error) {
@@ -290,7 +297,6 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 	if write {
 		addWriteTools(s, g, exec)
 	}
-	return s
 }
 
 // addWriteTools registers the tools that record knowledge (F-0530). Each runs
@@ -539,6 +545,53 @@ const noProjectInstructions = "cerne keeps a project's living documentation (fea
 func NewGuideServer(version string, exec Exec) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "cerne", Version: version}, &sdk.ServerOptions{Instructions: noProjectInstructions})
 	addGuide(s, &gate{sem: make(chan struct{}, 1)}, exec)
+	return s
+}
+
+// rootsInstructions reach the model at initialize, before the roots are asked:
+// one text for both outcomes of NewRootsServer.
+const rootsInstructions = "cerne keeps a project's living documentation (features and their lifecycle, decisions, notes) " +
+	"as structured data for AI coding agents. The project tools are served for the workspace folder that is a cerne project " +
+	"(it has a .cernerc); when none is, only the guide tool is served: ask it how to use cerne. " +
+	"Running `cerne init` in the project root starts a cerne project; restart this MCP server afterwards to get the project tools."
+
+// NewRootsServer is the server a plugin starts in its own folder (F-0626): it
+// is born serving only the guide, which also makes it announce the tools
+// capability. On the first tools/list or tools/call it asks the client for its
+// roots (roots/list) and hands their URIs to serve; when serve returns an Exec,
+// the project tools join the guide on that Exec. A client with no roots, or no
+// root serve accepts, keeps the guide alone, without error.
+//
+// ponytail: the first resolution holds for the session; a roots/list_changed
+// is ignored (restart the server after changing the workspace).
+func NewRootsServer(version string, guideExec Exec, write bool, serve func(roots []string) (Exec, bool)) *sdk.Server {
+	s := sdk.NewServer(&sdk.Implementation{Name: "cerne", Version: version}, &sdk.ServerOptions{Instructions: rootsInstructions})
+	addGuide(s, &gate{sem: make(chan struct{}, 1)}, guideExec)
+	var once sync.Once
+	s.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
+		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+			if method == "tools/list" || method == "tools/call" {
+				once.Do(func() {
+					ss, ok := req.GetSession().(*sdk.ServerSession)
+					if !ok {
+						return
+					}
+					res, err := ss.ListRoots(ctx, nil)
+					if err != nil {
+						return // a client without roots (or one on protocol 2026-07-28, which forbids it mid-request): the guide only
+					}
+					var uris []string
+					for _, r := range res.Roots {
+						uris = append(uris, r.URI)
+					}
+					if exec, ok := serve(uris); ok {
+						addProjectTools(s, exec, write)
+					}
+				})
+			}
+			return next(ctx, method, req)
+		}
+	})
 	return s
 }
 

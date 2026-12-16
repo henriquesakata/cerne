@@ -22,7 +22,7 @@ func readFile(t *testing.T, p string) string {
 // F-0483 crit. 1, 3, 5: one short English line in "Knowledge routing" routes
 // guidance to a note, the source to a reference, and points to the detail.
 func TestSkillRoutesGuidanceToNoteAndSourceToReference(t *testing.T) {
-	doc := readFile(t, "cerne-authoring/SKILL.md")
+	doc := readFile(t, "../../skills/cerne-authoring/SKILL.md")
 	i := strings.Index(doc, "## Knowledge routing")
 	if i < 0 {
 		t.Fatal("no Knowledge routing section")

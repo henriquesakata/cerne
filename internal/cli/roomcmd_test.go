@@ -1218,8 +1218,8 @@ func TestRoomReadFollowSIGTERMExitsClean(t *testing.T) {
 func TestRoomTextsKeepCredentialOffTheCommandLine(t *testing.T) {
 	texts := map[string]string{}
 	for _, path := range []string{
-		"../skills/cerne-authoring/reference/war-room-channel.md",
-		"../skills/cerne-authoring/SKILL.md",
+		"../../skills/cerne-authoring/reference/war-room-channel.md",
+		"../../skills/cerne-authoring/SKILL.md",
 		"../guide/faq.md",
 	} {
 		data, err := os.ReadFile(path)

@@ -75,6 +75,9 @@ func runHookProvenance(cmd *cobra.Command, format string) {
 		return
 	}
 
+	if copilotPluginYields(in.CWD) { // F-0626
+		return
+	}
 	if layerGateAt(in.CWD, in, format) { // F-0625
 		return
 	}
