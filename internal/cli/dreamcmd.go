@@ -286,6 +286,8 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 						fmt.Fprintf(out, "    %s  %s: %q\n", e.Session, e.URL, e.Text)
 					case e.Machine != "":
 						fmt.Fprintf(out, "    %s  machine %s: %q\n", e.Session, e.Machine, e.Text)
+					default: // a session of this machine (F-0633): its origin is the id alone
+						fmt.Fprintf(out, "    %s: %q\n", e.Session, e.Text)
 					}
 				}
 			}
