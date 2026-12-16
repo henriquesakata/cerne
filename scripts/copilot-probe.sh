@@ -90,6 +90,13 @@ cmd_setup() {
   if [ "$surface" != cli ]; then
     printf '# %s probe run\n\nVersion: \nSession: \n\nResults, one per line:\n- result: <cell> | <verified|degraded|failed|not_run> | <what you saw> | <note>\n' "$surface" >"$fix/checklist.md"
   fi
+  # The app opens each session in a git worktree of the fixture: what is not
+  # committed is absent there, and an absent hook file would read "not loaded".
+  # Ignored files stay out on purpose: a user's worktree lacks them too.
+  git -C "$fix" add -A >/dev/null 2>&1 &&
+    git -C "$fix" -c user.name=copilot-probe -c user.email=copilot-probe@example.invalid \
+      commit -q --no-verify -m "copilot probe fixture" >/dev/null 2>&1 ||
+    { echo "copilot-probe: could not commit the fixture in $fix" >&2; exit 1; }
   echo "$surface setup: fixture $fix"
   echo "next: follow docs/how-to/validate-copilot-surfaces.md (run cli for the CLI), then collect $surface $dir, then teardown $dir"
 }

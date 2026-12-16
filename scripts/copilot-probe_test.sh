@@ -106,6 +106,11 @@ $probe setup cli "$work/outside/fx" >/dev/null 2>&1; rc=$?
 $probe setup app "$fhome/probe-app" >"$work/setup-app.out" 2>&1 || { bad "setup app"; sed 's/^/     /' "$work/setup-app.out"; }
 [ -f "$fhome/.copilot/hooks/cerne-probe.json" ] && ok "setup app writes the outside capture hook" || bad "setup app wrote no ~/.copilot/hooks/cerne-probe.json"
 grep -q 'work_gate = "on"' "$fhome/probe-app/taskflow/.cernerc" && ok "setup turns the work gate on" || bad "setup left the work gate off"
+# The app opens each session in a git worktree of the fixture: a hook file that
+# is not committed is absent there, and the probe would read "not loaded".
+committed=$(git -C "$fhome/probe-app/taskflow" ls-files .github/hooks/probe.json .github/hooks/cerne.json .github/copilot/settings.json .claude/settings.json .cernerc | wc -l | tr -d ' ')
+[ "$committed" = 5 ] && [ -z "$(git -C "$fhome/probe-app/taskflow" status --porcelain -- .github .claude/settings.json .cernerc)" ] \
+  && ok "setup commits the hook sources, so a session worktree has them" || bad "setup left hook sources uncommitted ($committed of 5 tracked)"
 echo '{"x":1}' >"$fhome/.copilot/hooks/owner-own.json"
 $probe teardown "$fhome/probe-app" >/dev/null 2>&1
 [ ! -e "$fhome/.copilot/hooks/cerne-probe.json" ] && [ -f "$fhome/.copilot/hooks/owner-own.json" ] && ok "teardown removes only what setup listed" || bad "teardown removed too much or too little"
