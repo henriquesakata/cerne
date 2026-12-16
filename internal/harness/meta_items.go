@@ -344,6 +344,13 @@ func configItems(opts Options, ls layerSet) []Item {
 		// the user's home is still the project.
 		inProject := strings.HasPrefix(l.Path, opts.ProjDir+string(filepath.Separator))
 		switch {
+		// A Copilot layer: .github/** in the project, or the Copilot home
+		// (checked before Home — COPILOT_HOME may sit anywhere).
+		case inProject && strings.HasPrefix(l.Path, filepath.Join(opts.ProjDir, ".github")+string(filepath.Separator)):
+			origin = OriginCopilotProject
+		case opts.CopilotHome != "" && strings.HasPrefix(l.Path, opts.CopilotHome+string(filepath.Separator)):
+			origin = OriginCopilotUser
+			outside = true
 		case inProject && strings.HasSuffix(name, ".local.json"):
 			origin = OriginLocal
 		case inProject:

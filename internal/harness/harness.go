@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
@@ -80,6 +81,9 @@ type Options struct {
 	ProjDir string
 	RepoDir string // backend clone, for learned-skill reconciliation; may be empty
 	Home    string
+	// CopilotHome is the Copilot user layer (COPILOT_HOME or ~/.copilot),
+	// resolved by the caller; empty skips it (F-0624).
+	CopilotHome string
 }
 
 // wiredHook is one hook command found in the effective settings merge.
@@ -188,6 +192,7 @@ func Inspect(opts Options) Inventory {
 	// they exist so the Claude Code layer count stays stable (F-0526).
 	cursorLayers := readCursorHooksLayers(opts.ProjDir, opts.Home)
 	ls.layers = append(ls.layers, cursorLayers...)
+	ls.layers = append(ls.layers, readCopilotLayers(opts.ProjDir, opts.CopilotHome)...)
 
 	cerne := cerneItems(opts, &ls)
 	mcp := mcpItems(opts, &ls)
@@ -213,4 +218,59 @@ func Inspect(opts Options) Inventory {
 		Layers:   ls.layers,
 		Coverage: coverage(opts.ProjDir, classes),
 	}
+}
+
+// CopilotHomeDir resolves the Copilot user layer: $COPILOT_HOME when set,
+// else <home>/.copilot, else "" (no home to anchor it).
+func CopilotHomeDir(home string) string {
+	if v := os.Getenv("COPILOT_HOME"); v != "" {
+		return v
+	}
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".copilot")
+}
+
+// copilotHookFiles lists the Copilot hook files present: .github/hooks/*.json,
+// .github/copilot/settings.json, then <copilotHome>/hooks/*.json, each with
+// its origin. Absent files are not listed.
+func copilotHookFiles(projDir, copilotHome string) []struct{ path, origin string } {
+	var out []struct{ path, origin string }
+	add := func(paths []string, origin string) {
+		sort.Strings(paths)
+		for _, p := range paths {
+			out = append(out, struct{ path, origin string }{p, origin})
+		}
+	}
+	proj, _ := filepath.Glob(filepath.Join(projDir, ".github", "hooks", "*.json"))
+	add(proj, OriginCopilotProject)
+	if fileExists(filepath.Join(projDir, ".github", "copilot", "settings.json")) {
+		add([]string{filepath.Join(projDir, ".github", "copilot", "settings.json")}, OriginCopilotProject)
+	}
+	if copilotHome != "" {
+		user, _ := filepath.Glob(filepath.Join(copilotHome, "hooks", "*.json"))
+		add(user, OriginCopilotUser)
+	}
+	return out
+}
+
+// readCopilotLayers reports each Copilot hook file present as a layer; one
+// that is not valid JSON is an unreadable layer with the reason. Absent files
+// add nothing, so the Claude layer count stays stable (F-0624).
+func readCopilotLayers(projDir, copilotHome string) []Layer {
+	var out []Layer
+	for _, f := range copilotHookFiles(projDir, copilotHome) {
+		raw, err := os.ReadFile(f.path)
+		if err == nil {
+			var v any
+			err = json.Unmarshal(raw, &v)
+		}
+		if err != nil {
+			out = append(out, Layer{Path: f.path, Readable: false, Error: err.Error()})
+			continue
+		}
+		out = append(out, Layer{Path: f.path, Readable: true})
+	}
+	return out
 }

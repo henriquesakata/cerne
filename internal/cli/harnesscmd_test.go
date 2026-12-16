@@ -121,3 +121,46 @@ func TestHarnessHuskyLayout(t *testing.T) {
 		}
 	}
 }
+
+// TestHarnessReadsCopilotHome (F-0624 crit. 3): COPILOT_HOME names the Copilot
+// user layer; its hook files show up, its config.json never does, and without
+// the variable the layer is <home>/.copilot.
+// F-0624 crit. 3
+func TestHarnessReadsCopilotHome(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	home, cp := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COPILOT_HOME", cp)
+	const sentinel = "SENTINEL-LOGIN-TOKEN"
+	if err := os.WriteFile(filepath.Join(cp, "config.json"), []byte(sentinel), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cp, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cp, "hooks", "mine.json"), []byte(`{"hooks":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "harness", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("harness --json: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "mine.json") || !strings.Contains(out, "copilot-user") {
+		t.Errorf("COPILOT_HOME hook file not listed:\n%s", out)
+	}
+	if strings.Contains(out, sentinel) {
+		t.Errorf("config.json of the Copilot home leaked:\n%s", out)
+	}
+
+	t.Setenv("COPILOT_HOME", "")
+	if err := os.MkdirAll(filepath.Join(home, ".copilot", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".copilot", "hooks", "fallback.json"), []byte(`{"hooks":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = execCerne(t, "harness", "--json", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "fallback.json") {
+		t.Errorf("<home>/.copilot not read without COPILOT_HOME (err %v):\n%s", err, out)
+	}
+}
