@@ -268,3 +268,36 @@ func TestNonFeatureItemTeachesTheCostRecording(t *testing.T) {
 		}
 	}
 }
+
+// F-0634 crit. 8: the first `cerne feature new` a session rule or the
+// authoring skill shows carries --file (the complete card), and each says a
+// batch registers one complete card at a time; --context is a quick capture.
+func TestSessionRulesLeadWithFile(t *testing.T) {
+	script, err := os.ReadFile("assets/cerne-register-reminder.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := map[string]string{"RegisterRules": RegisterRules, "SessionRules(true)": SessionRules(true, "", false), "cerne-register-reminder.sh": string(script)}
+	for _, f := range []string{"SKILL.md", "reference/lifecycle.md", "reference/epics.md"} {
+		b, err := os.ReadFile("../skills/cerne-authoring/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[f] = string(b)
+	}
+	for name, text := range texts {
+		const open = "`cerne feature new "
+		i := strings.Index(text, open)
+		if i < 0 {
+			t.Fatalf("%s: no `cerne feature new example", name)
+		}
+		first := text[i+1:]
+		first = first[:strings.Index(first, "`")]
+		if !strings.Contains(first, "--file") || strings.Contains(first, "--context") {
+			t.Errorf("%s: the first feature new example must lead with --file, got `%s`", name, first)
+		}
+		if !strings.Contains(text, "one complete card at a time") {
+			t.Errorf("%s: must say a batch registers one complete card at a time", name)
+		}
+	}
+}
