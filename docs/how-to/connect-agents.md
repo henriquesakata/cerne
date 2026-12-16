@@ -49,6 +49,16 @@ To measure what cerne delivers on each Copilot surface, and redo the measurement
 
 Using the Copilot CLI as the model cerne itself calls is a separate setup: [Copilot as cerne's AI provider](copilot-as-llm-provider.md).
 
+## GitHub Copilot plugin
+
+This repository is also a GitHub Copilot plugin, in the Agent Plugins format. The plugin brings the authoring skills, the session hooks and the `cerne mcp` server to every repository you open, without `cerne hook install` in each one. It does not bring the binary: [install the `cerne` CLI](../../INSTALL.md) first, from a release newer than v0.19.0. Without the binary, the session start says how to install it. From a shell:
+
+```text
+copilot plugin install henriquesakata/cerne
+```
+
+Or in two steps: `copilot plugin marketplace add henriquesakata/cerne`, then `copilot plugin install cerne@cerne`. In VS Code, run **Chat: Install Plugin from Source** from the command palette and give it the repository URL. `copilot plugin list` shows it installed. How the plugin behaves next to the files `cerne hook install` writes: [Agent integrations](../reference/agent-integrations.md#github-copilot-plugin).
+
 ## Claude Code plugin
 
 This repository is also a Claude Code plugin marketplace. The plugin brings the same skills and hooks that `init` installs, read from the files the binary embeds, plus the `cerne mcp` server, which `init` does not set up for Claude Code. It does not bring the binary: [install the `cerne` CLI](../../INSTALL.md) first. Inside Claude Code:
