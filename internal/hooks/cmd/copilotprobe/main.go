@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -460,10 +461,23 @@ func readCaptures(dir string) ([]capture, error) {
 			}
 			var n int
 			fmt.Sscanf(m[2], "%d", &n)
-			out = append(out, capture{source: id, token: m[1], name: e.Name(), n: n, raw: raw})
+			token := m[1]
+			if token == "camel-agentStop" && hasParentAgent(raw) {
+				token = "camel-agentStop-subagent"
+			}
+			out = append(out, capture{source: id, token: token, name: e.Name(), n: n, raw: raw})
 		}
 	}
 	return out, nil
+}
+
+// hasParentAgent reports whether a camelCase payload came from inside a
+// subagent: only there does parentAgentId carry a value.
+func hasParentAgent(raw []byte) bool {
+	var in struct {
+		Parent string `json:"parentAgentId"`
+	}
+	return json.Unmarshal(raw, &in) == nil && in.Parent != ""
 }
 
 // readEnvs reads captures/env/<where>.env; a name outside envAllowed fails
@@ -844,7 +858,12 @@ type normalizer struct {
 	sessions []string
 }
 
-var sessionKeys = map[string]bool{"sessionId": true, "session_id": true, "COPILOT_AGENT_SESSION_ID": true, "transcriptPath": true, "parentAgentId": true}
+var sessionKeys = map[string]bool{"sessionId": true, "session_id": true, "COPILOT_AGENT_SESSION_ID": true, "parentAgentId": true, "parent_agent_id": true}
+
+// agentKeys carry a subagent's id. It gets a placeholder of its own, and so
+// does a sessionId equal to it (the agentStop fired inside the subagent), so
+// a fixture keeps the subagent and its parent session apart.
+var agentKeys = map[string]bool{"agentId": true, "agent_id": true}
 
 func newNormalizer(dir, home string) *normalizer {
 	n := &normalizer{home: home}
@@ -858,13 +877,31 @@ func newNormalizer(dir, home string) *normalizer {
 	add(filepath.Join(dir, "copilot-home"), "__COPILOT_HOME__")
 	add(dir, "__PROJ__")
 	// The prompts hand the agent the probe scripts by absolute path, so the
-	// captures quote the cerne checkout collect runs from; its folder layout
-	// is private, not evidence.
+	// captures quote the cerne checkout that ran the probe: the one collect
+	// runs from or any other worktree of it. Its folder layout is private,
+	// not evidence.
 	if wd, err := os.Getwd(); err == nil {
-		add(wd, "__CERNE__")
+		for _, p := range checkouts(wd) {
+			add(p, "__CERNE__")
+		}
 	}
 	add(home, "__HOME__")
 	return n
+}
+
+// checkouts lists wd and every worktree of its git repository, longest
+// first: a linked worktree may sit inside the main one.
+func checkouts(wd string) []string {
+	ps := []string{wd}
+	if out, err := exec.Command("git", "-C", wd, "worktree", "list", "--porcelain").Output(); err == nil {
+		for _, l := range strings.Split(string(out), "\n") {
+			if p, ok := strings.CutPrefix(l, "worktree "); ok {
+				ps = append(ps, p)
+			}
+		}
+	}
+	slices.SortStableFunc(ps, func(a, b string) int { return len(b) - len(a) })
+	return ps
 }
 
 // worktree adds a session folder the surface made under the HOME, outside
@@ -902,10 +939,16 @@ var elsewhereRe = regexp.MustCompile(`__HOME__/[^.\s"'\\<>|:;,()\[\]{}` + "`" + 
 
 func (n *normalizer) paths(s string) string {
 	for _, p := range n.pairs {
-		s = strings.ReplaceAll(s, p[0], p[1])
+		s = wholeFolder(p[0]).ReplaceAllString(s, p[1]+"${1}")
 	}
 	// Any other folder under the HOME is someone's layout, not evidence.
 	return elsewhereRe.ReplaceAllString(s, "__HOME__/__ELSEWHERE__")
+}
+
+// wholeFolder matches path p only where its last name ends: <p>-demo is a
+// sibling folder, not p.
+func wholeFolder(p string) *regexp.Regexp {
+	return regexp.MustCompile(regexp.QuoteMeta(p) + `([^A-Za-z0-9._-]|$)`)
 }
 
 func (n *normalizer) text(b []byte) []byte { return []byte(n.paths(string(b))) }
@@ -919,14 +962,18 @@ func (n *normalizer) json(raw []byte) ([]byte, error) {
 	if err := dec.Decode(&v); err != nil {
 		return nil, err
 	}
-	var ids []string
+	var ids, agents []string
 	var collect func(any)
 	collect = func(v any) {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, e := range x {
-				if s, ok := e.(string); ok && sessionKeys[k] && s != "" {
-					ids = append(ids, s)
+				if s, ok := e.(string); ok && s != "" {
+					if agentKeys[k] {
+						agents = append(agents, s)
+					} else if sessionKeys[k] {
+						ids = append(ids, s)
+					}
 				}
 				collect(e)
 			}
@@ -937,14 +984,17 @@ func (n *normalizer) json(raw []byte) ([]byte, error) {
 		}
 	}
 	collect(v)
+	ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(agents, id) })
 	var walk func(any) any
 	walk = func(v any) any {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, e := range x {
-				if s, ok := e.(string); ok && sessionKeys[k] {
+				if s, ok := e.(string); ok && (sessionKeys[k] || agentKeys[k]) {
 					x[k] = "__SESSION__"
-					_ = s
+					if agentKeys[k] || slices.Contains(agents, s) {
+						x[k] = "__AGENT__"
+					}
 					continue
 				}
 				x[k] = walk(e)
@@ -957,6 +1007,9 @@ func (n *normalizer) json(raw []byte) ([]byte, error) {
 			return x
 		case string:
 			s := n.paths(x)
+			for _, id := range agents {
+				s = strings.ReplaceAll(s, id, "__AGENT__")
+			}
 			for _, id := range ids {
 				s = strings.ReplaceAll(s, id, "__SESSION__")
 			}

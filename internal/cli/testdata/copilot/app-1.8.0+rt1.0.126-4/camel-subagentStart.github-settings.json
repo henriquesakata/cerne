@@ -1,10 +1,10 @@
 {
-  "agentId": "34659398-a46f-4c69-b80a-c38a96dfdc50",
+  "agentId": "__AGENT__",
   "agentName": "explore",
   "agentType": "explore",
   "cwd": "__WORKTREE__",
   "parentAgentId": "__SESSION__",
   "sessionId": "__SESSION__",
   "timestamp": 1797431244249,
-  "transcriptPath": "__SESSION__"
+  "transcriptPath": "__HOME__/.copilot/session-state/__SESSION__/events.jsonl"
 }

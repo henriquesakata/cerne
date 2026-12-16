@@ -65,6 +65,8 @@ for a in "$@"; do
   prev=$a
 done
 case " $* " in *" --allow-all-tools "*) ;; *) echo "Error: tools denied without --allow-all-tools" >&2; exit 1 ;; esac
+# 1.0.128: --trust-folder only in a prompt-mode session.
+case " $* " in *" --trust-folder "*) case " $* " in *" -p "*) ;; *) echo "--trust-folder requires a new local prompt-mode session (-p/--prompt or piped stdin)." >&2; exit 1 ;; esac ;; esac
 # The first line of a prompt file names the cells it covers, for the checklist
 # test; it is metadata, not part of the prompt.
 case "$*" in *"capabilities:"*) echo "Error: the capabilities line reached the model" >&2; exit 1 ;; esac
@@ -154,6 +156,8 @@ rmdir "$fhome/.copilot/hooks" 2>/dev/null
 # cli: setup, run with the fake, collect.
 $probe setup cli "$fhome/probe-cli" >/dev/null 2>&1 || bad "setup cli"
 [ ! -e "$fhome/.copilot/hooks" ] && ok "setup cli writes nothing under ~/.copilot" || bad "setup cli wrote under ~/.copilot"
+[ -f "$fhome/probe-cli/taskflow/.github/agents/probe-lister.agent.md" ] && [ -f "$fhome/probe-cli/taskflow/.claude/agents/probe-lister.md" ] \
+  && ok "setup writes the custom subagent for both layers" || bad "setup wrote no custom subagent"
 $probe run cli "$fhome/probe-cli" >"$work/run.out" 2>&1
 [ "$(head -n 1 "$work/run.out")" = "cli 1.0.126-4" ] && ok "run cli starts with the surface and version" || bad "run cli first line: $(head -n 1 "$work/run.out")"
 # A copilot that cannot even print its version: run cli stops before any prompt.
@@ -166,11 +170,16 @@ rm -f "$fhome/.fake-copilot-broken"
 nprompts=$(ls "$root"/scripts/copilot-probe/prompts/*.txt | wc -l | tr -d ' ')
 [ "$(grep -c '(exit 0)$' "$work/run.out")" = "$nprompts" ] && ok "run cli: every prompt accepted by copilot" || bad "run cli: a prompt was refused: $(grep -v '(exit 0)$' "$work/run.out" | tail -n +2 | tr '\n' ' ')"
 # The prompts hand the agent the probe scripts, which live outside the trusted
-# fixture: -p refuses a shell command on them unless the folder is added.
+# fixture: -p refuses a shell command on them unless the folder is added. The
+# folder added is a copy outside any repository: Copilot also runs the hooks of
+# an added folder's repository, and the cerne checkout's own hooks would run
+# in the session (seen on CLI 1.0.128, 2026-12-16).
 calls=$fhome/probe-cli/taskflow/copilot-home/.calls
 n_p=$(grep -c -- '^-p ' "$calls")
-n_add=$(grep -c -- "--add-dir $root/scripts/copilot-probe" "$calls")
-{ [ "$n_p" -gt 0 ] && [ "$n_add" = "$n_p" ]; } && ok "run cli adds the probe scripts folder to every prompt" || bad "run cli: $n_add of $n_p prompts add the scripts folder"
+n_add=$(grep -c -- "--add-dir $fhome/probe-cli/probe-scripts " "$calls")
+{ [ "$n_p" -gt 0 ] && [ "$n_add" = "$n_p" ] && ! grep -q -- "--add-dir $root" "$calls" \
+  && [ -f "$fhome/probe-cli/probe-scripts/env-probe.sh" ] && ! git -C "$fhome/probe-cli/probe-scripts" rev-parse 2>/dev/null; } \
+  && ok "run cli adds a copy of the probe scripts, outside any repository, to every prompt" || bad "run cli: $n_add of $n_p prompts add the copied scripts folder"
 # A re-run names the prompts it needs: the others cost no premium request.
 : >"$calls"
 $probe run cli "$fhome/probe-cli" actor gate >"$work/some.out" 2>&1
@@ -178,6 +187,15 @@ $probe run cli "$fhome/probe-cli" actor gate >"$work/some.out" 2>&1
   && ok "run cli <dir> <name>... runs only the named prompts" || bad "run cli with names: $(tr '\n' ' ' <"$work/some.out")"
 $probe run cli "$fhome/probe-cli" nosuch >"$work/nosuch.out" 2>&1
 { [ $? = 2 ] && ! grep -q '^ran ' "$work/nosuch.out"; } && ok "run cli with an unknown prompt exits 2 before any prompt" || bad "run cli nosuch: $(tr '\n' ' ' <"$work/nosuch.out")"
+
+# --interactive opens one session without -p, with the same folders, for /compact.
+: >"$calls"
+$probe run cli "$fhome/probe-cli" --interactive </dev/null >"$work/inter.out" 2>&1
+{ [ $? = 0 ] && [ "$(wc -l <"$calls" | tr -d ' ')" = 1 ] && ! grep -q -- '^-p ' "$calls" \
+  && grep -q -- "--allow-all-tools --add-dir $fhome/probe-cli/probe-scripts" "$calls"; } \
+  && ok "run cli --interactive opens one session without -p" || bad "run cli --interactive: $(tr '\n' ' ' <"$calls")"
+$probe run cli "$fhome/probe-cli" --interactive actor >/dev/null 2>&1
+[ $? = 2 ] && ok "run cli --interactive takes no prompt names" || bad "run cli --interactive with a prompt name did not exit 2"
 
 # Parallel tool calls fire the same hook at once: each capture keeps its own file.
 race=$work/race

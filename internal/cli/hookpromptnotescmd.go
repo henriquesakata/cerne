@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -34,7 +33,8 @@ const promptTitleMax = 100
 const promptNotesMax = 3
 
 func newHookPromptNotesCmd() *cobra.Command {
-	return &cobra.Command{
+	var format string
+	cmd := &cobra.Command{
 		Use:    "prompt-notes",
 		Short:  "UserPromptSubmit plumbing: remind the active notes and runbooks whose titles the prompt matches (B-0020)",
 		Hidden: true,
@@ -46,8 +46,15 @@ func newHookPromptNotesCmd() *cobra.Command {
 			if err != nil || in.cursor() || in.SessionID == "" {
 				return nil
 			}
-			block := promptChannel(in, promptNotesBlock(in.CWD, in.SessionID, in.Prompt))
+			if layerGateAt(in.CWD, in, format) || !deliversContext(format) { // F-0625
+				return nil
+			}
+			block := promptChannel(in, promptNotesBlock(in.CWD, in.SessionID, in.Prompt), format == "copilot")
 			if block == "" {
+				return nil
+			}
+			if format == "copilot" { // userPromptSubmitted reads it top-level (F-0625)
+				_ = json.NewEncoder(cmd.OutOrStdout()).Encode(copilotContext{AdditionalContext: block})
 				return nil
 			}
 			var c sessionContext
@@ -57,14 +64,17 @@ func newHookPromptNotesCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&format, "format", "claude", "context envelope: claude|copilot")
+	return cmd
 }
 
 // promptChannel puts the session's pending channel messages ahead of block:
 // the user's prompt is a contact point (B-0054), so a session that only
 // converses still hears the channel. The Copilot CLI also runs this hook and
-// ignores its output, so there it consumes nothing.
-func promptChannel(in hookInput, block string) string {
-	if os.Getenv("COPILOT_CLI") == "1" {
+// ignores its output, so there it consumes nothing — unless this is the
+// Copilot's own prompt hook (copilot), whose output reaches the model.
+func promptChannel(in hookInput, block string, copilot bool) string {
+	if !copilot && copilotRunsClaudeHooks() {
 		return block
 	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)

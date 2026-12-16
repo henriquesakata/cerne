@@ -27,13 +27,26 @@ func TestGuideShowsDegradedCopilotRows(t *testing.T) {
 			}
 		}
 	}
-	if n < 4 {
-		t.Fatalf("expected the compaction, author, subagent, stop and double-run rows degraded, got %d", n)
+	// F-0625 crit. 14: the stop, compaction, prompt, subagent and double-run
+	// rows left the degraded list; the author and wake rows remain.
+	if n < 2 {
+		t.Fatalf("expected the author and wake rows degraded, got %d", n)
 	}
-	for _, want := range []string{"Copilot CLI 1.0.112", "VS Code", "rewrit"} {
+	for _, want := range []string{"Copilot CLI 1.0.112", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("answer lacks %q", want)
 		}
+	}
+}
+
+// TestGuideAnswersCopilotEndOfTurn (F-0625 crit. 15): the question an agent
+// asks when Copilot shows no closeout reminder finds the Copilot hooks entry
+// first.
+func TestGuideAnswersCopilotEndOfTurn(t *testing.T) {
+	// F-0625 crit. 15
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "why does my Copilot session not get cerne's end-of-turn reminder?", 1)
+	if len(got) == 0 || !strings.Contains(got[0].Title, "end-of-turn reminder") || !strings.Contains(got[0].Text, "stop_hook_active") {
+		t.Fatalf("rank 1 is not the Copilot end-of-turn entry: %+v", got)
 	}
 }
 

@@ -34,6 +34,7 @@ func newHookCmd() *cobra.Command {
 	cmd.AddCommand(agentHook(newHookCommandNamesCmd()))
 	cmd.AddCommand(agentHook(newHookChannelCmd()))
 	cmd.AddCommand(agentHook(newHookEnvelopeCmd()))
+	cmd.AddCommand(agentHook(newHookSubagentContextCmd()))
 	cmd.AddCommand(agentHook(newHookRefreshCloneCmd()))
 	return cmd
 }

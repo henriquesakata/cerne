@@ -75,6 +75,9 @@ func runHookProvenance(cmd *cobra.Command, format string) {
 		return
 	}
 
+	if layerGateAt(in.CWD, in, format) { // F-0625
+		return
+	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
 	if in.cursor() {
 		if cfg, _, cerr := project.LoadConfig(in.CWD); cerr == nil {

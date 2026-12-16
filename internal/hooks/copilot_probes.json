@@ -22,14 +22,14 @@
         "note": "CERNE_PROVIDER reaches the hook processes only, so a note written from the agent's shell has an unknown author (F-0628)"
       },
       "Double execution with the .claude hooks": {
-        "state": "degraded",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "CLI 1.0.128 runs the hooks of .github/hooks and of .claude/settings.json for one call (F-0625 adds the guard)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Double execution with the .claude hooks",
+        "note": "F-0625 run on CLI 1.0.128: both layers fire, the .claude one exits once the Copilot layer is live, one binding per work start"
       },
       "Handoff code through compaction": {
-        "state": "not_run",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "copilot -p has no /compact, and preCompact never fired"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Handoff code through compaction",
+        "note": "F-0625 run on CLI 1.0.128, interactive /compact: the first postToolUse after preCompact carries the resume text with the W- bound to the session"
       },
       "Lifecycle guidance (feature new/start, idea promote)": {
         "state": "verified",
@@ -52,9 +52,9 @@
         "note": "the note declared --when bash:git tag; the header is the hook's, not the agent's command"
       },
       "Notes matching the prompt (B-0020)": {
-        "state": "degraded",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "the userPromptSubmitted additionalContext reaches the model on CLI 1.0.128; cerne.json wires no prompt event yet (F-0625)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Notes matching the prompt (B-0020)",
+        "note": "F-0625 run on CLI 1.0.128: cerne.json wires userPromptSubmitted and the matching note reaches the model"
       },
       "Project channel mid-session (F-0325, B-0054)": {
         "state": "verified",
@@ -77,14 +77,14 @@
         "note": "the text of .github/instructions/cerne.instructions.md; the agent was not told the file's path"
       },
       "Stop closeout": {
-        "state": "not_run",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "agentStop fired, but nothing was due in the fixture, so there was no block to observe"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Stop closeout",
+        "note": "F-0625 run on CLI 1.0.128: the agentStop block comes back as the next prompt, the stop_hook_active call is silent, a subagent's agentStop is silent"
       },
       "Subagents with live board": {
-        "state": "degraded",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "the subagentStart additionalContext reaches a custom subagent on CLI 1.0.128; cerne.json wires no subagentStart yet (F-0625)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Subagents with live board",
+        "note": "F-0625 run on CLI 1.0.128: cerne.json wires subagentStart and the custom subagent gets the rules and the active work"
       },
       "Trust prerequisite": {
         "state": "not_run",
@@ -106,6 +106,11 @@
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-agentStop",
         "note": "top-level keys: cwd, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
       },
+      "payload:camel-agentStop-subagent": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-agentStop-subagent",
+        "note": "top-level keys: agentId, agentType, cwd, parentAgentId, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
+      },
       "payload:camel-notification": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-notification",
@@ -120,6 +125,16 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-postToolUse",
         "note": "top-level keys: cwd, sessionId, timestamp, toolArgs, toolCallId, toolName, toolResult"
+      },
+      "payload:camel-postToolUseFailure": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-postToolUseFailure",
+        "note": "top-level keys: cwd, error, sessionId, timestamp, toolArgs, toolCallId, toolName"
+      },
+      "payload:camel-preCompact": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:camel-preCompact",
+        "note": "top-level keys: customInstructions, cwd, sessionId, timestamp, transcriptPath, trigger"
       },
       "payload:camel-preMcpToolCall": {
         "state": "verified",
@@ -175,6 +190,16 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:pascal-PostToolUse",
         "note": "top-level keys: cwd, hook_event_name, session_id, timestamp, tool_input, tool_name, tool_result, tool_use_id"
+      },
+      "payload:pascal-PostToolUseFailure": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:pascal-PostToolUseFailure",
+        "note": "top-level keys: cwd, error, hook_event_name, session_id, timestamp, tool_input, tool_name, tool_use_id"
+      },
+      "payload:pascal-PreCompact": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#payload:pascal-PreCompact",
+        "note": "top-level keys: custom_instructions, cwd, hook_event_name, session_id, timestamp, transcript_path, trigger"
       },
       "payload:pascal-PreMcpToolCall": {
         "state": "verified",
@@ -349,6 +374,11 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#payload:camel-agentStop",
         "note": "top-level keys: cwd, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
+      },
+      "payload:camel-agentStop-subagent": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#payload:camel-agentStop-subagent",
+        "note": "top-level keys: agentId, agentType, cwd, parentAgentId, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
       },
       "payload:camel-notification": {
         "state": "verified",

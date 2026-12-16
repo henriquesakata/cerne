@@ -151,3 +151,22 @@ func TestInstall_PreservesExistingSubagentStart(t *testing.T) {
 		t.Fatalf("other=%v ours=%v, want both:\n%s", haveOther, haveOurs, raw)
 	}
 }
+
+// F-0625 crit. 8: the Go text of the subagent rules is the script's heredoc.
+func TestSubagentRulesEqualTheScriptHeredoc(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("assets", subagentScript))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(raw), "<<'RULES'\n")
+	if !ok {
+		t.Fatal("no RULES heredoc in the script")
+	}
+	body, _, ok := strings.Cut(rest, "\nRULES\n")
+	if !ok {
+		t.Fatal("RULES heredoc is not closed")
+	}
+	if got := SubagentRules(); got != body {
+		t.Errorf("SubagentRules differs from the script heredoc:\n%q\nwant\n%q", got, body)
+	}
+}

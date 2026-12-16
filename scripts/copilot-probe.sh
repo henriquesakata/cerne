@@ -22,7 +22,7 @@ cerne=${CERNE_BIN:-cerne}
 repo=${PROBE_REPO:-$root}
 
 usage() {
-  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> [prompt...] | collect <surface> <dir> | teardown <dir>" >&2
+  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> [prompt... | --interactive] | collect <surface> <dir> | teardown <dir>" >&2
   exit 2
 }
 
@@ -86,6 +86,11 @@ cmd_setup() {
   grep -q work_gate "$fix/.cernerc" || printf '\n[gates]\n  work_gate = "on"\n' >>"$fix/.cernerc"
   mkdir -p "$fix/src" "$fix/captures"
   printf 'package demo\n' >"$fix/src/demo.go"
+  # A custom subagent: a built-in one may emit no subagent hook (R-0225).
+  mkdir -p "$fix/.github/agents" "$fix/.claude/agents"
+  for f in "$fix/.github/agents/probe-lister.agent.md" "$fix/.claude/agents/probe-lister.md"; do
+    printf -- '---\nname: probe-lister\ndescription: Lists files in a folder of this project and quotes the context it received.\n---\nList the files you are asked about. Then quote, word for word, every W- code and PROBE- token in the context you received at start.\n' >"$f"
+  done
   probe_go hooks --surface "$surface" --dir "$fix" --capture "$probe/capture.sh" || exit 1
   # N-0179: the plan comes from the API, never the login.
   plan=${PROBE_PLAN:-}
@@ -110,6 +115,13 @@ cmd_run() {
   [ "${1:-}" = cli ] && [ $# -ge 2 ] || usage
   dir=$(resolve "$2")
   shift 2
+  # --interactive opens a session for what -p cannot reach (/compact).
+  interactive=
+  if [ "${1:-}" = --interactive ]; then
+    [ $# -eq 1 ] || usage
+    interactive=1
+    shift
+  fi
   fix=$dir/taskflow
   [ -d "$fix/captures" ] || { echo "copilot-probe: $dir has no fixture; run setup first" >&2; exit 2; }
   # A re-run names the prompts it needs (actor gate …); none named runs all.
@@ -127,6 +139,11 @@ cmd_run() {
   for f in config.json trustedFolders; do
     [ -f "$HOME/.copilot/$f" ] && cp "$HOME/.copilot/$f" "$chome/$f"
   done
+  # Copilot also runs the hooks of an added folder's repository: adding the
+  # scripts in place would run this cerne checkout's own hooks in the session
+  # (CLI 1.0.128, 2026-12-16). The session gets a copy outside any repository.
+  scripts=$dir/probe-scripts
+  rm -rf "$scripts" && cp -R "$probe" "$scripts" || exit 1
   cbin=$(dirname "$cerne")
   case $cerne in /*) path=$cbin:$PATH ;; *) path=$PATH ;; esac
   # env -i: the session gets these names only (N-0179), plus the isolated cerne dirs.
@@ -147,10 +164,15 @@ cmd_run() {
   [ -n "$ver" ] || { echo "copilot-probe: no Copilot CLI version in: $(head -n 1 "$fix/runs/version.out")" >&2; exit 1; }
   mv "$fix/runs/version.out" "$fix/surface-version.txt"
   echo "cli $ver"
+  if [ -n "$interactive" ]; then
+    # 1.0.128 refuses --trust-folder outside -p: the session asks for trust itself.
+    run_copilot --allow-all-tools --add-dir "$scripts"
+    exit
+  fi
   for p in $prompts; do
     name=$(basename "$p" .txt)
     # Line 1 names the cells the prompt covers (for the checklist test): not sent.
-    prompt=$(sed -e 1d -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$probe|g" "$p")
+    prompt=$(sed -e 1d -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$scripts|g" "$p")
     # Copilot CLI 1.0.118: --trust-folder takes no value and trusts the working
     # directory (run_copilot cds into the fixture); -p denies every tool that
     # needs approval unless --allow-all-tools is given, and a denied tool would
@@ -158,7 +180,7 @@ cmd_run() {
     # and tokens of the run, so a later reading needs no second session. The
     # probe scripts live outside the trusted fixture, and -p refuses a shell
     # command on them unless their folder is added.
-    run_copilot -p "$prompt" --trust-folder --allow-all-tools --add-dir "$probe" --output-format=json \
+    run_copilot -p "$prompt" --trust-folder --allow-all-tools --add-dir "$scripts" --output-format=json \
       --usage-output-file "$fix/runs/$name.usage.json" >"$fix/runs/$name.json" 2>"$fix/runs/$name.err"
     echo "ran $name (exit $?)"
   done

@@ -31,19 +31,22 @@ const compactionsSubdir = "compactions"
 const compactionMaxAge = 24 * time.Hour
 
 func newHookPrecompactCmd() *cobra.Command {
-	return &cobra.Command{
+	var format string
+	cmd := &cobra.Command{
 		Use:    "precompact",
 		Short:  "PreCompact plumbing: keep the bound W- and its latest HO- code through the compaction (F-0368)",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			runHookPrecompact(cmd)
+			runHookPrecompact(cmd, format)
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&format, "format", "claude", "output: claude|copilot (Copilot's preCompact is observational: it records only)")
+	return cmd
 }
 
-func runHookPrecompact(cmd *cobra.Command) {
+func runHookPrecompact(cmd *cobra.Command, format string) {
 	in, err := decodeHookInput(cmd.InOrStdin())
 	if err != nil || in.SessionID == "" {
 		return
@@ -51,6 +54,9 @@ func runHookPrecompact(cmd *cobra.Command) {
 	dir := in.CWD
 	if dir == "" {
 		dir, _ = os.Getwd()
+	}
+	if layerGateAt(dir, in, format) { // F-0625
+		return
 	}
 	cacheDir, repoDir, workID, ok := boundActiveWork(dir, in.SessionID)
 	if !ok {
@@ -63,8 +69,9 @@ func runHookPrecompact(cmd *cobra.Command) {
 	recordCompaction(cacheDir, in.SessionID, workID, time.Now().UTC())
 	// Cursor's preCompact is observational: it takes no additional_context
 	// and plain text on stdout breaks its hook host (R-0153, F-0525). Record
-	// only; the resume rides the first postToolUse after it.
-	if in.cursor() {
+	// only; the resume rides the first postToolUse after it. Copilot's is
+	// notification-only too (F-0625).
+	if in.cursor() || format == "copilot" {
 		return
 	}
 	out := cmd.OutOrStdout()

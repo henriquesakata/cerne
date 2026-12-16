@@ -50,22 +50,37 @@ type cursorFollowup struct {
 }
 
 func newHookStopCheckCmd() *cobra.Command {
+	var format string
 	cmd := &cobra.Command{
 		Use:    "stop-check",
 		Short:  "Stop plumbing: end-of-turn closeout reminder for the session's live registration (F-0171)",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			runHookStopCheck(cmd)
+			runHookStopCheck(cmd, format)
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&format, "format", "claude", "stop envelope: claude|copilot (Cursor is told by its payload)")
 	return cmd
 }
 
-func runHookStopCheck(cmd *cobra.Command) {
+// copilotStop is the agentStop answer Copilot acts on: a block whose reason
+// becomes the next turn's prompt (F-0625).
+type copilotStop struct {
+	Decision string `json:"decision"`
+	Reason   string `json:"reason"`
+}
+
+func runHookStopCheck(cmd *cobra.Command, format string) {
 	in, err := decodeHookInput(cmd.InOrStdin())
 	if err != nil || in.SessionID == "" || in.StopHookActive {
+		return
+	}
+	copilot := format == "copilot" && !in.cursor()
+	// The closeout is the main session's: blocking a subagent would make the
+	// reason its next prompt (F-0625).
+	if copilot && in.AgentID != "" {
 		return
 	}
 	// Cursor auto-submits the reminder as the next user message (F-0428):
@@ -79,6 +94,9 @@ func runHookStopCheck(cmd *cobra.Command) {
 	}
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
+		return
+	}
+	if layerGate(cacheDir, in, format) { // F-0625
 		return
 	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
@@ -96,7 +114,15 @@ func runHookStopCheck(cmd *cobra.Command) {
 	// F-0309: keep the session's live features' cost snapshot current, so a
 	// pruned transcript does not lose it before the stamp. Silent, fail-open.
 	// ponytail: a changed transcript is re-read whole each Stop (~95 ms for a 30 MB main file); a byte-offset tail if Stop latency shows up.
-	_ = cost.Harvest(cost.Inputs{CacheDir: cacheDir, RepoDir: repoDir, Roots: claudeRoots()}, in.SessionID, in.TranscriptPath, time.Now().UTC())
+	// A Copilot transcriptPath is its own events.jsonl, not a Claude transcript;
+	// and through the .claude layer under Copilot nothing is delivered, so
+	// nothing is made or marked either.
+	if !deliversContext(format) {
+		return
+	}
+	if !copilot {
+		_ = cost.Harvest(cost.Inputs{CacheDir: cacheDir, RepoDir: repoDir, Roots: claudeRoots()}, in.SessionID, in.TranscriptPath, time.Now().UTC())
+	}
 
 	// Each part decides and rations itself; whatever is due goes out in ONE
 	// envelope — a single continuation of the turn, never two.
@@ -108,18 +134,22 @@ func runHookStopCheck(cmd *cobra.Command) {
 	if msg, mark := app.ChannelStopReminder(cacheDir, repoDir, in.SessionID, time.Now().UTC()); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0325
 	}
-	if msg, mark := stopWorkReminder(cacheDir, repoDir, projDir, in); msg != "" {
-		parts, marks = append(parts, msg), append(marks, mark) // F-0614
-	}
-	if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
-		parts, marks = append(parts, msg), append(marks, mark) // F-0548
+	if !copilot {
+		if msg, mark := stopWorkReminder(cacheDir, repoDir, projDir, in); msg != "" {
+			parts, marks = append(parts, msg), append(marks, mark) // F-0614
+		}
+		if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
+			parts, marks = append(parts, msg), append(marks, mark) // F-0548
+		}
 	}
 	if len(parts) == 0 {
 		return
 	}
 
 	var out any
-	if in.cursor() {
+	if copilot {
+		out = copilotStop{Decision: "block", Reason: strings.Join(parts, "\n\n")}
+	} else if in.cursor() {
 		out = cursorFollowup{FollowupMessage: strings.Join(parts, "\n\n")}
 	} else {
 		var sc stopContext

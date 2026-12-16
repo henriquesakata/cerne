@@ -55,12 +55,12 @@ What lands in the project:
 
 | File | What it is |
 |---|---|
-| `.github/hooks/cerne.json` | The hooks: the work gate (an edit is refused until you have started a unit of work), session context, provenance. Wholly owned by cerne; a teammate's other files in `.github/hooks/` are untouched |
+| `.github/hooks/cerne.json` | The hooks: the work gate (an edit is refused until you have started a unit of work), session context, provenance, the end-of-turn closeout, the board for subagents, the resume after a compaction and the notes that match a prompt. Wholly owned by cerne; a teammate's other files in `.github/hooks/` are untouched |
 | `.github/skills/cerne-authoring/` | The authoring guide, with its references |
 | `.github/instructions/cerne.instructions.md` | A short instructions file that applies to every file (`applyTo: "**"`); `.github/copilot-instructions.md` is never touched |
 | `.mcp.json` | The `cerne mcp` server (the reading tools and the note, reference and runbook writes), merged into your existing file without disturbing other servers |
 
-Where it was verified: the hooks, the skill, the instructions and the MCP server were exercised on the **Copilot CLI** (1.0.112). **VS Code agent mode** and the **Copilot cloud agent** were not verified. The cloud agent does not read `.mcp.json`: its MCP servers are set in the repository's settings on GitHub, and `cerne hook install` prints the block to paste there. To redo that check on a surface: [Validate cerne on each Copilot surface](../how-to/validate-copilot-surfaces.md). Some hooks cannot be hosted by Copilot's extension surface (for example the subagent and compaction ones); the install prints them as `skipped`, and [Provider parity matrix](../provider-parity.md) lists each one.
+Where it was verified: the hooks, the skill, the instructions and the MCP server were exercised on the **Copilot CLI** (1.0.112). **VS Code agent mode** and the **Copilot cloud agent** were not verified. The cloud agent does not read `.mcp.json`: its MCP servers are set in the repository's settings on GitHub, and `cerne hook install` prints the block to paste there. To redo that check on a surface: [Validate cerne on each Copilot surface](../how-to/validate-copilot-surfaces.md). The end-of-turn closeout, the subagent board, the resume after a compaction and the prompt notes were verified live on the Copilot CLI (1.0.128, 2026-12-16). What Copilot still cannot host (waking an idle session, the document author from the agent's shell) the install prints as `skipped`, and [Provider parity matrix](../provider-parity.md) lists each one.
 
 ## Claude Code plugin
 

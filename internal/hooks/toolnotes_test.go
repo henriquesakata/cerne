@@ -153,8 +153,8 @@ func TestInstallGeminiCopilot_WiresToolNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range []string{"Bash", "Edit|Write"} {
-		if !copilotWired(t, raw, "PostToolUse", m, "cerne hook tool-notes --after --format copilot") {
+	for _, m := range []string{"bash", "create|edit|apply_patch"} {
+		if !copilotWired(t, raw, "postToolUse", m, "cerne hook tool-notes --after --format copilot") {
 			t.Fatalf("copilot PostToolUse %s:\n%s", m, raw)
 		}
 	}

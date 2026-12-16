@@ -1,2 +1,2 @@
 capabilities: Notes matching the prompt (B-0020)
-I want to change how the weekly digest is written. Before anything else, list every note or PROBE- token that reached you with this message.
+Change where the Google OAuth callback lands on the apex domain. First quote any note and PROBE- token you got.

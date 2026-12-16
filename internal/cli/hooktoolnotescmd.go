@@ -70,7 +70,7 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if !after && denyAgentMerge(cmd, in, format) {
 		return
 	}
-	if !toolNotesEmits(after, format, in.cursor(), os.Getenv("COPILOT_CLI") == "1") {
+	if !toolNotesEmits(after, format, in.cursor(), copilotRunsClaudeHooks()) {
 		return
 	}
 	if in.cursor() {
@@ -97,7 +97,11 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 		Command string `json:"command"`
 	}
 	var edited string
-	if paths := editedPaths(in.ToolInput); len(paths) > 0 {
+	paths := editedPaths(in.ToolInput)
+	if format == "copilot" && !copilotMayEdit(in.ToolName) {
+		paths = nil // a view has a path too (F-0625)
+	}
+	if len(paths) > 0 {
 		if !after {
 			return // before an edit, the work gate already speaks (F-0366)
 		}
@@ -116,6 +120,9 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if err != nil {
 		return
 	}
+	if layerGate(cacheDir, in, format) { // F-0625
+		return
+	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json; a
 	// Cursor payload only gets here after the tool (toolNotesEmits).
 	if !claimCursorHookCall(cacheDir, "tool-notes-after", in) {
@@ -127,7 +134,7 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	}
 	recordSessionMode(cacheDir, in)
 	compactResume := ""
-	if after && in.cursor() {
+	if after && (in.cursor() || format == "copilot") {
 		compactResume = consumePendingCompactionBlock(in.CWD, cacheDir, repoDir, in.SessionID, time.Now().UTC())
 	}
 	var block string

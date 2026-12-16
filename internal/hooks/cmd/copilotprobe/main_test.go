@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -384,6 +385,70 @@ func TestCollectNormalizesTheCerneCheckout(t *testing.T) {
 	}
 }
 
+// The probe may run from one worktree of the cerne repository and collect
+// from another (each feature has its own): the scripts path of any worktree
+// is the checkout, and a linked worktree inside the main one keeps no name.
+func TestCollectNormalizesEveryWorktreeOfTheCheckout(t *testing.T) {
+	r := collectRig(t)
+	main := filepath.Join(r.home, "work", "private-org", "cerne")
+	linked := filepath.Join(main, ".claude", "worktrees", "secret-branch")
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(main, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(main, "init", "-q")
+	git(main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "x")
+	git(main, "worktree", "add", "-q", linked)
+	t.Chdir(main)
+	r.write(t, "captures/github-hooks/camel-userPromptSubmitted-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+r.dir+`","prompt":"Run 'sh `+linked+`/scripts/copilot-probe/env-probe.sh `+r.dir+`'"}`)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "camel-userPromptSubmitted.github-hooks.json"))
+	if len(fx) != 1 {
+		t.Fatalf("fixture not written: %v", fx)
+	}
+	b, _ := os.ReadFile(fx[0])
+	if strings.Contains(string(b), "secret-branch") || !strings.Contains(string(b), "'sh __CERNE__/scripts/copilot-probe/env-probe.sh") {
+		t.Fatalf("worktree of the checkout not normalized:\n%s", b)
+	}
+}
+
+// A placeholder replaces a whole folder, never the start of a sibling's
+// name: <checkout>-demo is another folder under the HOME, not the checkout.
+func TestCollectReplacesWholeFoldersOnly(t *testing.T) {
+	r := collectRig(t)
+	checkout := filepath.Join(r.home, "work", "cerne")
+	if err := os.MkdirAll(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(checkout)
+	r.write(t, "captures/github-hooks/camel-userPromptSubmitted-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+r.dir+`","prompt":"see `+checkout+`-demo/x.git and `+r.dir+`-docs.git and `+checkout+`/scripts"}`)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "camel-userPromptSubmitted.github-hooks.json"))
+	if len(fx) != 1 {
+		t.Fatalf("fixture not written: %v", fx)
+	}
+	b, _ := os.ReadFile(fx[0])
+	got := string(b)
+	if strings.Contains(got, "__CERNE__-") || strings.Contains(got, "__PROJ__-") || !strings.Contains(got, "__CERNE__/scripts") {
+		t.Fatalf("a placeholder ate the start of a sibling folder:\n%s", got)
+	}
+}
+
 // F-0631 crit. 6: the event order Copilot CLI 1.0.128 really logs for a
 // denied edit (first real probe): tool.execution_start, then the preToolUse
 // hook whose output maps the toolCallId to "Denied by preToolUse hook: …",
@@ -506,4 +571,39 @@ func TestCollectHidesOtherFoldersUnderTheHome(t *testing.T) {
 	if strings.Contains(string(b), "private-org") || !strings.Contains(string(b), "origin __HOME__/__ELSEWHERE__ but __HOME__/.copilot/x stays") {
 		t.Fatalf("other folder left in the fixture:\n%s", b)
 	}
+}
+
+// F-0625: the subagent id is a placeholder of its own, so the fixtures keep
+// sessionId and parentAgentId apart, and transcriptPath keeps its path shape.
+func TestCollectKeepsTheSubagentIDApart(t *testing.T) {
+	r := collectRig(t)
+	const main, sub = "0ecdb89f-aa72-4836-8e99-3becd2fee30f", "ff0ee86b-4ff7-45d0-988e-daa035825b94"
+	tp := r.dir + "/copilot-home/session-state/" + main + "/events.jsonl"
+	r.write(t, "captures/github-hooks/camel-agentStop-1.json", `{"sessionId":"`+main+`","cwd":"`+r.dir+`","transcriptPath":"`+tp+`","stopReason":"end_turn"}`)
+	r.write(t, "captures/github-hooks/camel-agentStop-2.json", `{"sessionId":"`+sub+`","cwd":"`+r.dir+`","transcriptPath":"`+tp+`","agentId":"`+sub+`","agentType":"explore","parentAgentId":"`+main+`"}`)
+	r.write(t, "captures/github-hooks/camel-subagentStart-1.json", `{"sessionId":"`+main+`","cwd":"`+r.dir+`","agentId":"`+sub+`","parentAgentId":"`+main+`"}`)
+	r.write(t, "captures/github-hooks/pascal-Stop-1.json", `{"session_id":"`+sub+`","agent_id":"`+sub+`","parent_agent_id":"`+main+`","transcript_path":"`+tp+`"}`)
+	if code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16"); code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx := filepath.Join(r.repo, "internal/cli/testdata/copilot/cli-1.0.126-4")
+	read := func(name string) map[string]any {
+		var m map[string]any
+		readJSON(t, filepath.Join(fx, name), &m)
+		return m
+	}
+	want := func(name string, kv map[string]string) {
+		t.Helper()
+		m := read(name)
+		for k, v := range kv {
+			if m[k] != v {
+				t.Errorf("%s: %s = %v, want %s", name, k, m[k], v)
+			}
+		}
+	}
+	path := "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl"
+	want("camel-agentStop.github-hooks.json", map[string]string{"sessionId": "__SESSION__", "transcriptPath": path})
+	want("camel-agentStop-subagent.github-hooks.json", map[string]string{"sessionId": "__AGENT__", "agentId": "__AGENT__", "parentAgentId": "__SESSION__", "transcriptPath": path})
+	want("camel-subagentStart.github-hooks.json", map[string]string{"sessionId": "__SESSION__", "agentId": "__AGENT__", "parentAgentId": "__SESSION__"})
+	want("pascal-Stop.github-hooks.json", map[string]string{"session_id": "__AGENT__", "agent_id": "__AGENT__", "parent_agent_id": "__SESSION__", "transcript_path": path})
 }

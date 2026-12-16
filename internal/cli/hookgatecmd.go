@@ -50,6 +50,13 @@ type hookInput struct {
 	// JSONL (F-0309).
 	AgentID        string `json:"agent_id"`
 	TranscriptPath string `json:"transcript_path"`
+	// ParentAgentID is Copilot's: set inside a subagent, it names the main
+	// session. decodeHookInput then makes it the SessionID (F-0625).
+	ParentAgentID string `json:"parent_agent_id"`
+	// StopReason is why a Copilot agentStop fired; Trigger says what started
+	// a preCompact ("manual" or "auto").
+	StopReason string `json:"stop_reason"`
+	Trigger    string `json:"trigger"`
 	// StopHookActive is set on a Stop payload when the stop is itself the
 	// continuation of a Stop hook (F-0294).
 	StopHookActive bool `json:"stop_hook_active"`
@@ -158,6 +165,7 @@ func decodeHookInput(r io.Reader) (hookInput, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return in, err
 	}
+	mergeCopilot(&in, raw)
 	if len(in.ToolResponse) == 0 {
 		in.ToolResponse = in.ToolResult
 	}
@@ -168,6 +176,73 @@ func decodeHookInput(r io.Reader) (hookInput, error) {
 		recordCursorSession(in)
 	}
 	return in, nil
+}
+
+// copilotCamel holds the camelCase spellings of the payload Copilot hands a
+// hook registered under a camelCase event name (F-0625). Decoded in a pass of
+// its own, after the snake_case one, which wins where both are present.
+type copilotCamel struct {
+	SessionID      string          `json:"sessionId"`
+	AgentID        string          `json:"agentId"`
+	ParentAgentID  string          `json:"parentAgentId"`
+	ToolName       string          `json:"toolName"`
+	ToolArgs       json.RawMessage `json:"toolArgs"`
+	ToolResult     json.RawMessage `json:"toolResult"`
+	TranscriptPath string          `json:"transcriptPath"`
+	StopReason     string          `json:"stopReason"`
+	Trigger        string          `json:"trigger"`
+}
+
+// mergeCopilot fills the fields of in that the snake_case pass left empty from
+// the camelCase spellings, then settles who is the session and who the
+// subagent: a payload with a parent agent belongs to the parent's session, and
+// the agent is the id the payload names (agentId, else sessionId). toolArgs
+// that is a JSON string of an object becomes the object; any other string
+// (the apply_patch patch) stays a JSON string. toolResult is rewritten in the
+// snake_case names toolFailed reads. A payload that is not a JSON object is
+// left as the first pass decoded it.
+func mergeCopilot(in *hookInput, raw []byte) {
+	var c copilotCamel
+	if json.Unmarshal(raw, &c) != nil {
+		return
+	}
+	fill := func(dst *string, v string) {
+		if *dst == "" {
+			*dst = v
+		}
+	}
+	fill(&in.SessionID, c.SessionID)
+	fill(&in.AgentID, c.AgentID)
+	fill(&in.ParentAgentID, c.ParentAgentID)
+	fill(&in.ToolName, c.ToolName)
+	fill(&in.TranscriptPath, c.TranscriptPath)
+	fill(&in.StopReason, c.StopReason)
+	fill(&in.Trigger, c.Trigger)
+	if len(in.ToolInput) == 0 && len(c.ToolArgs) > 0 {
+		in.ToolInput = c.ToolArgs
+		var s string
+		if json.Unmarshal(c.ToolArgs, &s) == nil {
+			var obj map[string]json.RawMessage
+			if json.Unmarshal([]byte(s), &obj) == nil && obj != nil {
+				in.ToolInput = json.RawMessage(s)
+			}
+		}
+	}
+	if len(in.ToolResult) == 0 && len(c.ToolResult) > 0 {
+		var r struct {
+			Type string `json:"resultType"`
+			Text string `json:"textResultForLlm"`
+		}
+		if json.Unmarshal(c.ToolResult, &r) == nil {
+			in.ToolResult, _ = json.Marshal(map[string]string{"result_type": r.Type, "text_result_for_llm": r.Text})
+		} else {
+			in.ToolResult = c.ToolResult
+		}
+	}
+	if in.ParentAgentID != "" {
+		fill(&in.AgentID, in.SessionID)
+		in.SessionID = in.ParentAgentID
+	}
 }
 
 // normalizeCursorInput maps a Cursor payload onto the fields every hook reads
@@ -211,6 +286,18 @@ func workspaceDir(cwd string, roots []string) string {
 		return roots[0]
 	}
 	return cwd
+}
+
+// copilotMayEdit reports whether a Copilot tool may edit a file: the raw
+// toolName of a camelCase payload (create, edit, apply_patch), the Write the
+// PascalCase alias maps create to, or no name at all. A view or a bash call is
+// not one, whatever its input carries (F-0625).
+func copilotMayEdit(tool string) bool {
+	switch strings.ToLower(tool) {
+	case "", "create", "edit", "write", "apply_patch":
+		return true
+	}
+	return false
 }
 
 // writeToolContext answers a PostToolUse hook with msg as context, in the
@@ -510,6 +597,9 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	if err != nil {
 		return // F-0434: fail open, never through a foreign clone
 	}
+	if layerGate(cacheDir, in, format) { // F-0625
+		return
+	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
 	if !claimCursorHookCall(cacheDir, "bind-work", in) {
 		return
@@ -683,12 +773,18 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	if format == "copilot" && in.CWD == "" { // F-0444: project dir from the host env, then the process cwd
 		in.CWD = os.Getenv("COPILOT_PROJECT_DIR")
 	}
+	if format == "copilot" && !copilotMayEdit(in.ToolName) {
+		return // the matcher of a camelCase entry may be ignored: a view has a path too (F-0625)
+	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
 		return
 	}
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
+		return
+	}
+	if layerGate(cacheDir, in, format) { // F-0625
 		return
 	}
 	// F-0527: dedup between .cursor/hooks.json and .claude/settings.json.
@@ -856,7 +952,7 @@ func injectGateChannel(cmd *cobra.Command, format, cacheDir, repoDir, projDir, s
 	// The Copilot CLI also runs these .claude hooks (COPILOT_CLI=1) and ignores
 	// their output: consuming the channel or marking the notes seen here would
 	// silence its own post-tool hook, the channel it documents (F-0457, B-0054).
-	if format != "claude" && format != "codex" || os.Getenv("COPILOT_CLI") == "1" {
+	if format != "claude" && format != "codex" || copilotRunsClaudeHooks() {
 		return
 	}
 	block := channelThen(cacheDir, repoDir, sess, agent, notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, ""))

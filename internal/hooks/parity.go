@@ -108,7 +108,7 @@ var parityTable = []ParityRow{
 		Cursor:     "sessionStart hook → additional_context",
 		Codex:      "SessionStart hook → additionalContext",
 		Gemini:     "SessionStart hook → additionalContext",
-		Copilot:    "SessionStart hook → top-level additionalContext (.github/hooks/cerne.json)",
+		Copilot:    "sessionStart hook → top-level additionalContext (.github/hooks/cerne.json)",
 		Droid:      "SessionStart hook → additionalContext (.factory/settings.json)",
 	},
 	{
@@ -117,7 +117,7 @@ var parityTable = []ParityRow{
 		Cursor:     "preToolUse Write → cerne hook work-gate in .cursor/hooks.json (dedup per call when Third-Party Imports also runs .claude hooks)",
 		Codex:      "PreToolUse deny, matcher Edit|Write",
 		Gemini:     "BeforeTool deny, matcher write_file|replace",
-		Copilot:    "PreToolUse deny, matcher Edit|Write → top-level permissionDecision (cloud agent reads bash only and treats ask as deny; the gate only denies)",
+		Copilot:    "preToolUse deny, matcher create|edit|apply_patch → top-level permissionDecision (cloud agent reads bash only and treats ask as deny; the gate only denies)",
 		Droid:      "PreToolUse deny, matcher Edit|Create|ApplyPatch, Claude's envelope; an ApplyPatch names its files in the patch text",
 	},
 	{
@@ -126,7 +126,7 @@ var parityTable = []ParityRow{
 		Cursor:     "postToolUse Shell → cerne hook bind-work in .cursor/hooks.json (dedup when mixed)",
 		Codex:      "PostToolUse, matcher Bash",
 		Gemini:     "AfterTool, matcher run_shell_command (--format gemini)",
-		Copilot:    "PostToolUse, matcher Bash (tool_result, --format copilot)",
+		Copilot:    "postToolUse, matcher bash (toolResult, --format copilot)",
 		Droid:      "PostToolUse, matcher Execute (--format droid)",
 	},
 	{
@@ -145,7 +145,7 @@ var parityTable = []ParityRow{
 		Cursor:     "postToolUse Shell → cerne hook provenance in .cursor/hooks.json",
 		Codex:      "PostToolUse, matcher Bash",
 		Gemini:     degraded + ": AfterTool context envelope pending live validation",
-		Copilot:    "PostToolUse/Bash → top-level additionalContext",
+		Copilot:    "postToolUse/bash → top-level additionalContext",
 		Droid:      "PostToolUse, matcher Execute",
 	},
 	{
@@ -154,7 +154,7 @@ var parityTable = []ParityRow{
 		Cursor:     "stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only",
 		Codex:      "Stop hook",
 		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
-		Copilot:    degraded + ": the Stop block decision was never exercised live (only the payload was captured) — treat the closeout reminder as unverified",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}; the reason comes back as the next prompt, the stop_hook_active call stays silent, a subagent's agentStop is silent (probed live on Copilot CLI 1.0.128, 2026-12-16)",
 		Droid:      "Stop hook (documented envelope, not validated live)",
 	},
 	{
@@ -163,7 +163,7 @@ var parityTable = []ParityRow{
 		Cursor:     "preCompact → cerne hook precompact in .cursor/hooks.json (silent, records the compaction) + additional_context resume on the first postToolUse of a shell command or an edit after it (postToolUse Shell|Write, F-0525)",
 		Codex:      degraded + ": PreCompact not wired yet",
 		Gemini:     degraded + ": no compaction hook",
-		Copilot:    degraded + ": preCompact is notification-only",
+		Copilot:    "preCompact → cerne hook precompact --format copilot (silent, records the compaction); the first postToolUse of a shell command or an edit after it (matchers bash and create|edit|apply_patch) carries the resume text with the W- and the last HO-, and a turn with neither gets the compaction line on its end-of-turn block (probed live on Copilot CLI 1.0.128, 2026-12-16)",
 		Droid:      degraded + ": PreCompact output not validated live — not wired",
 	},
 	{
@@ -172,7 +172,7 @@ var parityTable = []ParityRow{
 		Cursor:     degraded + ": no verified prompt-submit hook that adds context",
 		Codex:      "UserPromptSubmit hook (prompt-notes) → additionalContext (F-0491)",
 		Gemini:     degraded + ": prompt-submit event not verified here — not wired",
-		Copilot:    degraded + ": prompt-submit event not verified here — not wired",
+		Copilot:    "userPromptSubmitted → cerne hook prompt-notes --format copilot → top-level additionalContext, the channel first (the matching note reached the model on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the model, cerne's command not run there)",
 		Droid:      "UserPromptSubmit hook (prompt-notes) → additionalContext",
 	},
 	{
@@ -182,7 +182,7 @@ var parityTable = []ParityRow{
 		Cursor:     "preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json",
 		Codex:      "before the tool: PreToolUse, matcher Bash; edits through the work gate",
 		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",
-		Copilot:    "after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext",
+		Copilot:    "after the tool: postToolUse, matchers bash and create|edit|apply_patch → top-level additionalContext",
 		Droid:      "after the tool: PostToolUse, matcher Execute|Edit|Create|ApplyPatch → additionalContext (a PreToolUse context never reaches Droid's model)",
 	},
 	{
@@ -194,7 +194,7 @@ var parityTable = []ParityRow{
 		Cursor:     "preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json",
 		Codex:      "UserPromptSubmit (prompt-notes) and, before the tool, PreToolUse, matchers Bash (tool-notes) and Edit|Write (work gate) → additionalContext",
 		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",
-		Copilot:    "after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext",
+		Copilot:    "after the tool: postToolUse, matchers bash and create|edit|apply_patch → top-level additionalContext",
 		Droid:      "UserPromptSubmit (prompt-notes) and, after the tool, PostToolUse, matcher Execute|Edit|Create|ApplyPatch (tool-notes) → additionalContext",
 	},
 	{
@@ -231,7 +231,7 @@ var parityTable = []ParityRow{
 		Cursor:     degraded + ": subagentStart has no additional_context",
 		Codex:      degraded + ": SubagentStart envelope pending live validation",
 		Gemini:     degraded + ": subagents are a preview feature",
-		Copilot:    degraded + ": no subagent hook wired",
+		Copilot:    "subagentStart → cerne hook subagent-context --format copilot → top-level additionalContext with the rules and the active work (probed live on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the subagent, cerne's command not run there)",
 		Droid:      degraded + ": no SubagentStart hook",
 	},
 	{
@@ -249,7 +249,7 @@ var parityTable = []ParityRow{
 		Cursor:     "dedup in cerne hook * per Cursor call when .cursor/hooks.json and Third-Party Imports both fire",
 		Codex:      NotApplicable,
 		Gemini:     NotApplicable,
-		Copilot:    degraded + ": Copilot CLI also runs the cerne hooks of .claude/settings.json (probed) — it ignores their Claude-format output, so only side effects repeat (binding, sign of life)",
+		Copilot:    "Copilot also runs the cerne hooks of .claude/settings.json: the first --format copilot call of a session marks its Copilot layer live and the .claude calls then exit before any effect, one binding per work start (probed live on Copilot CLI 1.0.128, 2026-12-16); a surface that never loads .github/hooks keeps the .claude binding and marks nothing delivered",
 		Droid:      "none documented: Droid reads its hooks from .factory/ (R-0184)",
 	},
 	{

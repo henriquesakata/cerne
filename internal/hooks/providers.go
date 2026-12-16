@@ -429,20 +429,30 @@ func copilotEntry(matcher, invocation string) map[string]any {
 	return e
 }
 
-// copilotHooksBytes is the exact content of .github/hooks/cerne.json.
+// copilotEditTools is the matcher of Copilot's file edits, by the raw toolName
+// of the camelCase payload: create, edit (Claude models) and apply_patch (GPT
+// models, which edit only by patch). A view has a path too and is not one.
+const copilotEditTools = "create|edit|apply_patch"
+
+// copilotHooksBytes is the exact content of .github/hooks/cerne.json: the
+// camelCase event names the Copilot hook reference documents (F-0625).
 func copilotHooksBytes() ([]byte, error) {
 	doc := map[string]any{
 		"version": 1,
 		"hooks": map[string]any{
-			"SessionStart": []any{copilotEntry("", "cerne hook session-context --format copilot")},
-			"PreToolUse":   []any{copilotEntry("Edit|Write", "cerne hook work-gate --format copilot")},
-			"PostToolUse": []any{
-				copilotEntry("Bash", "cerne hook bind-work --format copilot"),
-				copilotEntry("Bash", "cerne hook provenance --format copilot"),
-				copilotEntry("Bash", "cerne hook tool-notes --after --format copilot"),       // F-0457
-				copilotEntry("Edit|Write", "cerne hook tool-notes --after --format copilot"), // F-0457
+			"sessionStart": []any{copilotEntry("", "cerne hook session-context --format copilot")},
+			"preToolUse":   []any{copilotEntry(copilotEditTools, "cerne hook work-gate --format copilot")},
+			"postToolUse": []any{
+				copilotEntry("bash", "cerne hook bind-work --format copilot"),
+				copilotEntry("bash", "cerne hook provenance --format copilot"),
+				copilotEntry("bash", "cerne hook tool-notes --after --format copilot"),           // F-0457
+				copilotEntry(copilotEditTools, "cerne hook tool-notes --after --format copilot"), // F-0457
 			},
-			"Stop": []any{copilotEntry("", "cerne hook stop-check")},
+			"agentStop": []any{copilotEntry("", "cerne hook stop-check --format copilot")},
+			// Probed to reach the model on CLI 1.0.128 and app 1.8.0 (2026-12-16, F-0631).
+			"userPromptSubmitted": []any{copilotEntry("", "cerne hook prompt-notes --format copilot")},
+			"preCompact":          []any{copilotEntry("", "cerne hook precompact --format copilot")},
+			"subagentStart":       []any{copilotEntry("", "cerne hook subagent-context --format copilot")},
 		},
 	}
 	out, err := marshalIndentNoHTML(doc, "", "  ")
@@ -475,13 +485,8 @@ func installCopilot(projDir string) []Result {
 	mcpRes, block := copilotMCP(projDir)
 	return []Result{r, mcpRes,
 		{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "the cloud agent does not read .mcp.json — paste this block in the repository settings (Copilot, coding agent, MCP configuration), and install the cerne binary in its environment (.github/workflows/copilot-setup-steps.yml):\n" + block},
-		{Asset: "copilot: double execution", Status: StatusSkipped, Note: "Copilot CLI also runs the cerne hooks of .claude/settings.json when both are installed; it ignores their Claude-format output, so only side effects repeat (session binding, sign of life)"},
-		{Asset: "copilot: stop closeout", Status: StatusSkipped, Note: "the Stop block decision was never exercised live (only the payload was captured) — treat the closeout reminder as unverified"},
-		{Asset: "copilot: precompact", Status: StatusSkipped, Note: "Copilot's preCompact hook is notification-only — the handoff code is not kept through compaction"},
 		{Asset: "copilot: CERNE_PROVIDER", Status: StatusSkipped, Note: "CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — documents written from the shell record their author as unknown unless it is exported there"},
-		{Asset: "copilot: prompt-notes", Status: StatusSkipped, Note: "notes matching the prompt are only injected on Claude Code (UserPromptSubmit); no verified equivalent prompt-submit event that adds context is wired here (B-0020)"},
 		{Asset: "copilot: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): no documented way to open a turn in it — the message waits for the next contact point"},
-		{Asset: "copilot: subagent-context", Status: StatusSkipped, Note: "no subagent hook is wired — subagents start without the live board"},
 	}
 }
 

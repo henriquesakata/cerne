@@ -342,6 +342,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 
 	if in.SessionID != "" {
 		if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
+			if layerGate(cacheDir, in, format) { // F-0625
+				return
+			}
 			_ = app.TouchBinding(cacheDir, in.SessionID, "") // F-0361: sign of life
 		}
 	}
@@ -369,7 +372,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if in.Source == "compact" && ours {
 		if block := compactBlock(dir, in.SessionID); block != "" {
 			text += "\n\n" + block
-			if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
+			if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && deliversContext(format) {
 				at := time.Now().UTC()
 				if _, _, workID, ok := boundActiveWork(dir, in.SessionID); ok {
 					if _, last := sessionCompactions(cacheDir, in.SessionID, workID); !last.IsZero() {
@@ -381,7 +384,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 	if ours {
-		if block := startBlock(cfg.ProjectID, in.SessionID, true); block != "" {
+		if block := startBlock(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
 			text += "\n\n" + block
 		}
 		fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above

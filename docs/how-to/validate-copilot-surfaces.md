@@ -15,7 +15,7 @@ sh scripts/copilot-probe.sh setup <cli|vscode|app|cloud> ~/probe-<surface>
 
 `setup` creates a cerne demo project in `~/probe-<surface>/taskflow` (the fixture), installs the hooks for both layers (`.github/hooks/cerne.json` and `.claude/settings.json`), turns the work gate on, and adds one capture hook per event, in both spellings, to each source Copilot may read hooks from. A capture hook saves the hook's stdin and answers a nonce the agent can quote back. For the app and VS Code it also writes `~/.copilot/hooks/cerne-probe.json`, the one file outside the fixture; `teardown` removes it.
 
-- **CLI:** `sh scripts/copilot-probe.sh run cli ~/probe-cli` runs each prompt of `scripts/copilot-probe/prompts/` with `copilot -p`, in a copy of your Copilot home that holds only `config.json` and `trustedFolders`. Each prompt is one premium request; to redo some, name them: `run cli ~/probe-cli actor rules`. `config.json` lists your installed plugins, so a plugin you installed (the probe plugin of the app step included) loads in these sessions too, and its captures go to the fixture it was installed from: uninstall the probe plugin before a CLI run.
+- **CLI:** `sh scripts/copilot-probe.sh run cli ~/probe-cli` runs each prompt of `scripts/copilot-probe/prompts/` with `copilot -p`, in a copy of your Copilot home that holds only `config.json` and `trustedFolders`. Each prompt is one premium request; to redo some, name them: `run cli ~/probe-cli actor rules`. `config.json` lists your installed plugins, so a plugin you installed (the probe plugin of the app step included) loads in these sessions too, and its captures go to the fixture it was installed from: uninstall the probe plugin before a CLI run. `-p` never compacts: `run cli ~/probe-cli --interactive` opens one session with the same isolated home and folders, where you run `/compact` (and any step `-p` cannot reach) by hand.
 - **VS Code, app, cloud:** follow the steps below by hand, in the fixture folder.
 
 Then collect, and undo what setup wrote outside the fixture:
@@ -83,11 +83,11 @@ End a turn with unanswered notes pending. The `agentStop` hook should block once
 
 ### Handoff code through compaction
 
-Compact the session (`/compact` where the surface has it) and ask for the handoff code. This capability is degraded on Copilot: `preCompact` is notification-only. Record what you saw.
+Start a unit of work and keep it open, compact the session (`/compact` where the surface has it), then have the agent run a tool and name its work code. The first tool call after the compaction should carry cerne's resume text with the W- code. Evidence: the agent quotes it.
 
 ### Notes matching the prompt (B-0020)
 
-Send a prompt that names a topic with a note. Check whether any note reached the agent. This is degraded on Copilot: no prompt event is wired.
+Send a prompt that names the topic of a note. The note's id and title should reach the agent with the prompt. Evidence: the agent quotes the id.
 
 ### Notes by declared trigger (F-0457)
 

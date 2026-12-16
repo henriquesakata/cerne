@@ -1,0 +1,12 @@
+{
+  "cwd": "__PROJ__",
+  "error": "Path does not exist",
+  "hook_event_name": "PostToolUseFailure",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-16T15:24:37.395Z",
+  "tool_input": {
+    "path": "__PROJ__/src/notes.txt"
+  },
+  "tool_name": "Read",
+  "tool_use_id": "call_c2fbba0b5e254562accd639468f9c169"
+}
