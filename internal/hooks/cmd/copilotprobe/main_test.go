@@ -423,6 +423,32 @@ func TestCollectNormalizesEveryWorktreeOfTheCheckout(t *testing.T) {
 	}
 }
 
+// A placeholder replaces a whole folder, never the start of a sibling's
+// name: <checkout>-demo is another folder under the HOME, not the checkout.
+func TestCollectReplacesWholeFoldersOnly(t *testing.T) {
+	r := collectRig(t)
+	checkout := filepath.Join(r.home, "work", "cerne")
+	if err := os.MkdirAll(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(checkout)
+	r.write(t, "captures/github-hooks/camel-userPromptSubmitted-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+r.dir+`","prompt":"see `+checkout+`-demo/x.git and `+r.dir+`-docs.git and `+checkout+`/scripts"}`)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "camel-userPromptSubmitted.github-hooks.json"))
+	if len(fx) != 1 {
+		t.Fatalf("fixture not written: %v", fx)
+	}
+	b, _ := os.ReadFile(fx[0])
+	got := string(b)
+	if strings.Contains(got, "__CERNE__-") || strings.Contains(got, "__PROJ__-") || !strings.Contains(got, "__CERNE__/scripts") {
+		t.Fatalf("a placeholder ate the start of a sibling folder:\n%s", got)
+	}
+}
+
 // F-0631 crit. 6: the event order Copilot CLI 1.0.128 really logs for a
 // denied edit (first real probe): tool.execution_start, then the preToolUse
 // hook whose output maps the toolCallId to "Denied by preToolUse hook: …",

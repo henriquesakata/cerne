@@ -939,10 +939,16 @@ var elsewhereRe = regexp.MustCompile(`__HOME__/[^.\s"'\\<>|:;,()\[\]{}` + "`" + 
 
 func (n *normalizer) paths(s string) string {
 	for _, p := range n.pairs {
-		s = strings.ReplaceAll(s, p[0], p[1])
+		s = wholeFolder(p[0]).ReplaceAllString(s, p[1]+"${1}")
 	}
 	// Any other folder under the HOME is someone's layout, not evidence.
 	return elsewhereRe.ReplaceAllString(s, "__HOME__/__ELSEWHERE__")
+}
+
+// wholeFolder matches path p only where its last name ends: <p>-demo is a
+// sibling folder, not p.
+func wholeFolder(p string) *regexp.Regexp {
+	return regexp.MustCompile(regexp.QuoteMeta(p) + `([^A-Za-z0-9._-]|$)`)
 }
 
 func (n *normalizer) text(b []byte) []byte { return []byte(n.paths(string(b))) }
