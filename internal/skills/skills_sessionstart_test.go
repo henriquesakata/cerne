@@ -15,7 +15,7 @@ import (
 // what is live and of the tags; and
 // (criterion 21) the guide has an existing component picked before a new one.
 func TestGuideStartsFromNextAndPicksAnExistingComponent(t *testing.T) {
-	b, err := os.ReadFile("cerne-authoring/SKILL.md")
+	b, err := os.ReadFile("../../skills/cerne-authoring/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}

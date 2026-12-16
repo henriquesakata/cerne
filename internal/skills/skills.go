@@ -5,7 +5,6 @@ package skills
 
 import (
 	"bytes"
-	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -16,10 +15,10 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
+	skilltree "github.com/henriquesakata/cerne/skills"
 )
 
-//go:embed cerne-authoring/SKILL.md cerne-authoring/reference/*.md cerne-self-learning/SKILL.md superpowers
-var files embed.FS
+var files = skilltree.FS
 
 // Skill is one embedded skill: Name is its directory, RelPath its location
 // relative to .claude/skills/, Content the canonical markdown, References the

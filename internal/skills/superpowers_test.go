@@ -153,17 +153,18 @@ func TestOptionalSkipsAgentWithoutSkillsDir(t *testing.T) { // F-0542 crit. 1, 3
 }
 
 // TestPluginSkipsOptionalSkills: the Claude Code plugin loads every
-// <dir>/SKILL.md one level under internal/skills, so the optional skills sit
+// <dir>/SKILL.md one level under skills/, so the optional skills sit
 // one level deeper, where it does not look: a plugin user without the choice
 // never gets them.
-func TestPluginSkipsOptionalSkills(t *testing.T) { // F-0542 crit. 1
-	entries, err := os.ReadDir(".")
+func TestPluginSkipsOptionalSkills(t *testing.T) { // F-0542 crit. 1; F-0626 crit. 3
+	tree := filepath.Join("..", "..", "skills")
+	entries, err := os.ReadDir(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var loaded []string
 	for _, e := range entries {
-		if _, err := os.Stat(filepath.Join(e.Name(), "SKILL.md")); e.IsDir() && err == nil {
+		if _, err := os.Stat(filepath.Join(tree, e.Name(), "SKILL.md")); e.IsDir() && err == nil {
 			loaded = append(loaded, e.Name())
 		}
 	}

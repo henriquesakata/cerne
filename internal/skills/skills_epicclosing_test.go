@@ -10,7 +10,7 @@ import (
 // the epic's result draft and that the epic owes no PR of its own.
 // F-0598 crit. 10
 func TestEpicsReferenceTeachesTheClosing(t *testing.T) {
-	b, err := os.ReadFile("cerne-authoring/reference/epics.md")
+	b, err := os.ReadFile("../../skills/cerne-authoring/reference/epics.md")
 	if err != nil {
 		t.Fatal(err)
 	}

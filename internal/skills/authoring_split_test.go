@@ -17,7 +17,7 @@ const maxSkillBytes = 30 * 1024
 // minSentence is the shortest unit the sentence check trusts.
 const minSentence = 25
 
-const referenceDir = "cerne-authoring/reference"
+const referenceDir = "../../skills/cerne-authoring/reference"
 
 // references returns the reference files' contents by file name.
 func references(t *testing.T) map[string]string {
@@ -41,7 +41,7 @@ func references(t *testing.T) map[string]string {
 // authoring guide, wherever a passage now lives.
 func fullAuthoring(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile("cerne-authoring/SKILL.md")
+	b, err := os.ReadFile("../../skills/cerne-authoring/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
