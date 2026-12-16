@@ -484,7 +484,7 @@ func TestCompleteNextStepUnderMergeGate(t *testing.T) {
 
 // F-0629 crit. 13: complete stamps a card bound only to a Copilot session,
 // with the premium requests on a line of their own.
-func TestCompleteStampsCopilotCard(t *testing.T) {
+func TestCompleteStampsCopilotCard(t *testing.T) { // F-0629 crit. 13
 	projDir, _, repoDir := setupProject(t)
 	seedResultFeatures(t, repoDir, domain.StateInDevelopment)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())

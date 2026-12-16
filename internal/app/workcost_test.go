@@ -260,7 +260,7 @@ func copilotCostFixture(t *testing.T, repoDir, entity, folder string) {
 }
 
 // F-0629 crit. 13
-func TestMeasureWorkCostRecordsPremium(t *testing.T) {
+func TestMeasureWorkCostRecordsPremium(t *testing.T) { // F-0629 crit. 13
 	repoDir, projDir, _ := newFeatureBackend(t)
 	w, err := StartWork(repoDir, projDir, "Investigar falha no Copilot", nil, "agent:x", false, nil, "")
 	if err != nil {
@@ -296,7 +296,7 @@ func TestMeasureWorkCostRecordsPremium(t *testing.T) {
 }
 
 // F-0629 crit. 13
-func TestImplementedOwesStampsCopilotCard(t *testing.T) {
+func TestImplementedOwesStampsCopilotCard(t *testing.T) { // F-0629 crit. 13
 	repoDir, _, _ := newFeatureBackend(t)
 	old := CostRoots
 	CostRoots = func() []string { return []string{t.TempDir()} }
