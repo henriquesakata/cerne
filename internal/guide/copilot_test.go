@@ -114,6 +114,28 @@ func TestGuideAnswersCopilotAuthor(t *testing.T) {
 // hooks and skills in Copilot without a per-repository install, the guide
 // answers with the Copilot plugin entry first, naming both install paths; the
 // how-to and the reference both carry the plugin section.
+func TestGuideAnswersCopilotCloud(t *testing.T) {
+	// F-0627 crit. 13
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "how do I give the Copilot cloud agent the cerne binary and the project docs?", 1)
+	if len(got) == 0 || !strings.Contains(got[0].Title, "Copilot cloud agent") {
+		t.Fatalf("rank 1 is not the Copilot cloud agent entry: %+v", got)
+	}
+	for _, want := range []string{"--cloud", "copilot-setup-steps.yml", "CERNE_DOCS_DEPLOY_KEY"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("answer lacks %q", want)
+		}
+	}
+	for _, doc := range []string{"../../docs/how-to/connect-agents.md", "../../docs/reference/agent-integrations.md"} {
+		b, err := os.ReadFile(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), "--provider copilot --cloud") {
+			t.Errorf("%s does not give the --cloud flow", doc)
+		}
+	}
+}
+
 func TestGuideAnswersCopilotPlugin(t *testing.T) {
 	// F-0626 crit. 13
 	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "how do I get cerne's hooks and skills in Copilot without installing them in every repository?", 1)

@@ -43,7 +43,13 @@ To reach a remote backend from inside Cursor, open the network for its host: [Ag
 
 `init` detects Copilot only when `.github/` already holds `copilot-instructions.md`, `hooks/`, `skills/` or `agents/`. To connect it anyway, keep `copilot` in the `--provider` list of the commands at the top of this page: the hook install creates `.github/hooks/`, and `cerne skill install` then finds Copilot.
 
-For the Copilot cloud agent, paste the MCP block that `cerne hook install` prints into the repository's settings on GitHub: the cloud agent does not read `.mcp.json`.
+For the Copilot cloud agent, which does not read `.mcp.json` and starts without cerne:
+
+1. Run `cerne hook install --provider copilot --cloud` and commit `.github/workflows/copilot-setup-steps.yml`. GitHub runs it before each cloud agent session: it installs the cerne release that wrote it, mounts the backend credential and runs `cerne pull`.
+2. In the repository's settings, under Secrets and variables → Agents, create `CERNE_DOCS_DEPLOY_KEY` with a deploy key that can write to the backend (or `CERNE_GIT_TOKEN` and `COPILOT_MCP_CERNE_GIT_TOKEN` for an https backend).
+3. Paste the MCP block the command prints into the Copilot cloud agent's MCP configuration, and add the backend host it names to the firewall allowlist.
+
+The setup steps run only in GitHub Actions sessions: a session in the default cloud sandbox starts without cerne.
 
 To measure what cerne delivers on each Copilot surface, and redo the measurement on a new version: [Validate cerne on each Copilot surface](validate-copilot-surfaces.md).
 
