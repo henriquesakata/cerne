@@ -39,13 +39,13 @@ A surface you could not run stays `not_run`, with the reason in the note. Never 
 
 ## The app: what it loads
 
-Open the fixture folder in the GitHub Copilot app and send one prompt that runs a shell command. Then:
+Open the fixture folder in the GitHub Copilot app and send one prompt that runs a shell command. `setup` committed the fixture, so a session the app opens in a git worktree has the same hook files. The session runs in the fixture, not in the cerne repository: give the agent the absolute path of the probe scripts (`<cerne>` below is your cerne checkout). Then:
 
 1. **Which hook sources load.** Look in `captures/<source>/` for each of `github-hooks` (`.github/hooks/*.json`), `github-settings` (`.github/copilot/settings.json`), `claude-settings`, `claude-local`, `home-hooks` (`~/.copilot/hooks`) and `plugin`. A folder with captures is a source the app loads. Install the plugin yourself first: `copilot plugin install <fixture>/probe-plugin`; if you skip it, that source stays `not_run`.
 2. **Which spelling arrives, and how.** `captures/<source>/camel-<event>-<n>.json` and `pascal-<event>-<n>.json` are the raw stdin of each spelling. Compare their keys: camelCase (`sessionId`, `toolName`) or snake_case (`session_id`, `tool_name`). The log shows camelCase even when the hook received snake_case, so the capture is the only evidence.
-3. **Environment.** Ask the agent to run `sh scripts/copilot-probe/env-probe.sh <fixture>`. The hook processes record the same list in `captures/env/`.
+3. **Environment.** Ask the agent to run `sh <cerne>/scripts/copilot-probe/env-probe.sh <fixture>`. The hook processes record the same list in `captures/env/`.
 4. **Context reaches the model.** Ask the agent to repeat every `PROBE-` token it was given. A nonce in its reply proves `additionalContext` arrived; a nonce only in the log does not.
-5. **The session's working tree.** Ask the agent to run `sh scripts/copilot-probe/worktree-probe.sh <fixture>`. It records what the folder the app made for the session has and lacks (`.cernerc`, `.docs`, the ignored skill folders).
+5. **The session's working tree.** Ask the agent to run `sh <cerne>/scripts/copilot-probe/worktree-probe.sh <fixture>`. It records what the folder the app made for the session has and lacks (`.cernerc`, `.docs`, the ignored skill folders).
 
 Then write in `checklist.md` which of the three hypotheses holds: the app does not load the project's hook sources; the payload arrives in camelCase and cerne does not decode it; or something else. Cite the capture that shows it.
 
