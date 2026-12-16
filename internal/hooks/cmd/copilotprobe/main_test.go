@@ -357,3 +357,29 @@ func TestCollectNormalizesEffects(t *testing.T) {
 		t.Fatalf("effects.json not normalized:\n%s", eff)
 	}
 }
+
+// F-0631 crit. 3: the prompts hand the agent the probe scripts by absolute
+// path, so captures quote the cerne checkout (on the first real probe, a
+// private folder layout under the HOME). It becomes __CERNE__.
+func TestCollectNormalizesTheCerneCheckout(t *testing.T) {
+	r := collectRig(t)
+	checkout := filepath.Join(r.home, "work", "private-org", "cerne")
+	if err := os.MkdirAll(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(checkout) // collect runs from the checkout (scripts/copilot-probe.sh: cd "$root" && go run)
+	r.write(t, "captures/github-hooks/camel-userPromptSubmitted-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+r.dir+`","prompt":"Run 'sh `+checkout+`/scripts/copilot-probe/env-probe.sh `+r.dir+`'"}`)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, err := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "camel-userPromptSubmitted.github-hooks.json"))
+	if err != nil || len(fx) != 1 {
+		t.Fatalf("fixture not written: %v %v", fx, err)
+	}
+	b, _ := os.ReadFile(fx[0])
+	if strings.Contains(string(b), "private-org") || !strings.Contains(string(b), "__CERNE__/scripts/copilot-probe/env-probe.sh") {
+		t.Fatalf("cerne checkout not normalized:\n%s", b)
+	}
+}

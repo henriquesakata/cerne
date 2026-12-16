@@ -804,6 +804,12 @@ func newNormalizer(dir, home string) *normalizer {
 	}
 	add(filepath.Join(dir, "copilot-home"), "__COPILOT_HOME__")
 	add(dir, "__PROJ__")
+	// The prompts hand the agent the probe scripts by absolute path, so the
+	// captures quote the cerne checkout collect runs from; its folder layout
+	// is private, not evidence.
+	if wd, err := os.Getwd(); err == nil {
+		add(wd, "__CERNE__")
+	}
 	add(home, "__HOME__")
 	return n
 }
