@@ -174,12 +174,42 @@ func TestCopilotTrustNoticeFixFirst(t *testing.T) {
 	}
 	var line string
 	for _, l := range strings.Split(stderr, "\n") {
-		if strings.Contains(l, "trustedFolders") {
+		if strings.HasPrefix(l, "cerne: Copilot does not trust this folder.") {
 			line = l
 		}
 	}
 	end := strings.Index(line, `"Always trust"`)
 	if end < 0 || end+len(`"Always trust"`) > 80 || !strings.HasPrefix(line, "cerne: Copilot does not trust this folder.") {
 		t.Fatalf("the fix must come first, within 80 characters:\n%s", line)
+	}
+}
+
+// F-0638 crit. 6: no line of the notice is cut in a narrow agent pane, so the
+// list of what is off is read without scrolling (Gauntlet round 2).
+func TestCopilotTrustNoticeShortLines(t *testing.T) {
+	projDir, _, _ := copilotShell(t, untrustedCfg)
+	t.Setenv("COPILOT_CLI", "1")
+	_, stderr, err := execCerneSplit(t, "next", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(stderr, "\n")
+	start := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "cerne: Copilot does not trust this folder.") {
+			start = i
+		}
+	}
+	if start < 0 || start+3 > len(lines) {
+		t.Fatalf("no three-line notice in:\n%s", stderr)
+	}
+	notice := lines[start : start+3]
+	for _, l := range notice {
+		if n := len([]rune(l)); n > 80 {
+			t.Errorf("line of %d characters, over 80: %q", n, l)
+		}
+	}
+	if !strings.Contains(notice[1], "live board, work gate, session binding, end-of-turn reminder") {
+		t.Errorf("the second line must list what is off:\n%s", strings.Join(notice, "\n"))
 	}
 }
