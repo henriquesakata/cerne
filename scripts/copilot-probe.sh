@@ -76,6 +76,11 @@ cmd_setup() {
   "$cerne" demo "$dir" >/dev/null || { echo "copilot-probe: cerne demo failed" >&2; exit 1; }
   "$cerne" hook install --dir "$fix" --provider copilot >/dev/null || exit 1
   "$cerne" hook install --dir "$fix" --provider claude >/dev/null || exit 1
+  # The app and VS Code run the hooks and the shell with the real cerne cache,
+  # keyed by project_id: another "taskflow" demo on the machine would hand
+  # them its clone, and every cerne command would fail on it.
+  pid=taskflow-probe-$surface-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+  sed "s/^project_id = .*/project_id = \"$pid\"/" "$fix/.cernerc" >"$fix/.cernerc.new" && mv "$fix/.cernerc.new" "$fix/.cernerc"
   # N-0092 item 2: the demo does not turn the edit gate on.
   awk '{ print } /^\[gates\]/ { print "  work_gate = \"on\"" }' "$fix/.cernerc" >"$fix/.cernerc.new" && mv "$fix/.cernerc.new" "$fix/.cernerc"
   grep -q work_gate "$fix/.cernerc" || printf '\n[gates]\n  work_gate = "on"\n' >>"$fix/.cernerc"

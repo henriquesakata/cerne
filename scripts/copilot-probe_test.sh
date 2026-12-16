@@ -128,6 +128,10 @@ $probe setup cli "$work/outside/fx" >/dev/null 2>&1; rc=$?
 $probe setup app "$fhome/probe-app" >"$work/setup-app.out" 2>&1 || { bad "setup app"; sed 's/^/     /' "$work/setup-app.out"; }
 [ -f "$fhome/.copilot/hooks/cerne-probe.json" ] && ok "setup app writes the outside capture hook" || bad "setup app wrote no ~/.copilot/hooks/cerne-probe.json"
 grep -q 'work_gate = "on"' "$fhome/probe-app/taskflow/.cernerc" && ok "setup turns the work gate on" || bad "setup left the work gate off"
+# The app's hooks and shell use the real cerne cache, keyed by project_id: a
+# second "taskflow" demo on the machine would hand them its clone (first app run).
+pid=$(sed -n 's/^project_id = "\(.*\)"$/\1/p' "$fhome/probe-app/taskflow/.cernerc")
+case $pid in taskflow-probe-app-?*) ok "setup gives the fixture its own project_id" ;; *) bad "setup left project_id = $pid" ;; esac
 # The app opens each session in a git worktree of the fixture: a hook file that
 # is not committed is absent there, and the probe would read "not loaded".
 committed=$(git -C "$fhome/probe-app/taskflow" ls-files .github/hooks/probe.json .github/hooks/cerne.json .github/copilot/settings.json .claude/settings.json .cernerc | wc -l | tr -d ' ')
