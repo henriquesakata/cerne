@@ -21,6 +21,7 @@ func claudeCursorFixture(t *testing.T) Options {
 	writeFile(t, filepath.Join(proj, ".claude", "settings.local.json"), `{}`)
 	writeFile(t, filepath.Join(proj, ".claude", "hooks", "x.sh"), "#!/bin/sh\n")
 	writeFile(t, filepath.Join(proj, ".claude", "skills", "mine", "SKILL.md"), "# mine\n")
+	writeFile(t, filepath.Join(proj, ".claude", "agents", "reviewer.md"), "---\nname: reviewer\n---\n")
 	writeFile(t, filepath.Join(proj, ".mcp.json"), `{"mcpServers":{"m":{"url":"https://x"}}}`)
 	writeFile(t, filepath.Join(proj, ".cursor", "rules", "cerne.mdc"), "rules\n")
 	writeFile(t, filepath.Join(proj, ".cursor", "hooks.json"), `{"hooks":{"stop":[{"command":"cerne hook stop"}]}}`)
@@ -33,15 +34,44 @@ func claudeCursorFixture(t *testing.T) Options {
 
 // TestClaudeCursorCoverageGolden pins the claude and cursor coverage of a
 // project without Copilot against a golden recorded BEFORE F-0624 touched
-// consumersFor.
+// consumersFor. The amended criterion 11 lets only the new agents class
+// differ: its items and gaps are checked apart, then taken out.
 // F-0624 crit. 11
 func TestClaudeCursorCoverageGolden(t *testing.T) {
 	inv := Inspect(claudeCursorFixture(t))
+	agents := map[string]int{}
+	for _, c := range inv.Classes {
+		if c.Name != "agents" {
+			continue
+		}
+		for _, it := range c.Items {
+			for _, p := range it.Consumers {
+				agents[p]++
+			}
+		}
+	}
+	if agents["claude"] != 1 || agents["copilot"] != 1 || agents["cursor"] != 0 {
+		t.Errorf("agents consumers = %v, want the profile read by claude and copilot only", agents)
+	}
 	got := map[string]ProviderCoverage{}
 	for _, c := range inv.Coverage {
-		if c.Provider == "claude" || c.Provider == "cursor" {
-			got[c.Provider] = c
+		if c.Provider != "claude" && c.Provider != "cursor" {
+			continue
 		}
+		var gaps []Gap
+		agentGaps := 0
+		for _, g := range c.Gaps {
+			if g.Class == "agents" {
+				agentGaps++
+				continue
+			}
+			gaps = append(gaps, g)
+		}
+		if want := map[string]int{"claude": 0, "cursor": 1}[c.Provider]; agentGaps != want {
+			t.Errorf("%s: %d agents gaps, want %d", c.Provider, agentGaps, want)
+		}
+		c.Gaps, c.Total = gaps, c.Total-agents[c.Provider]
+		got[c.Provider] = c
 	}
 	raw, err := json.MarshalIndent(got, "", "  ")
 	if err != nil {
