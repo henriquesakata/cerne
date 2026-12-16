@@ -77,9 +77,10 @@ type agentPlan struct {
 // the paths of the ones it must leave (sorted, once each).
 func classifyAgents(projDir string, withGuide bool) (renewable []agentPlan, leftover []string) {
 	for _, p := range refresh.Connected(projDir) {
-		// The plugin delivers Claude Code's hooks and guide: absent copies are
-		// not stale there, and creating them would run every hook twice.
-		if p == hooks.ProviderClaude && fromPlugin() {
+		// A plugin delivers its agent's hooks and guide: absent copies are not
+		// stale there, and creating them would run every hook twice. A present
+		// copy that diverges is still named by the stale notice (F-0626).
+		if (p == hooks.ProviderClaude && fromPlugin()) || (p == hooks.ProviderCopilot && fromCopilotPlugin()) {
 			continue
 		}
 		switch v := refresh.Classify(projDir, p, withGuide); v.State {
