@@ -1,0 +1,17 @@
+{
+  "Stop closeout": {
+    "seen": "session 5ed68895 (copilot -p, Claude Opus 5.5): agentStop printed {\"decision\":\"block\",\"reason\":\"cerne: work W-0006 is still active as this turn ends. Close it — `cerne work done W-0006 --note \\\"<outcome>\\\"` (or `cerne work abandon W-0006 --reason \\\"...\\\"`) — or leave it open deliberately if the work continues next turn.\"}; the next user.message is that reason, and the agentStop after it came with stop_hook_active true and printed nothing. Session bb2526c4: the subagent's agentStop (agentId de27e8b5, parentAgentId bb2526c4) printed nothing; the main agentStop blocked on W-0007 and the model ran `cerne work done W-0007`."
+  },
+  "Handoff code through compaction": {
+    "seen": "session 77a37308 (interactive): W-0008 left open, /compact fired preCompact and the compaction completed; the first postToolUse after it (ls src) answered additionalContext \"AFTER COMPACTION — this session is bound to W-0008 — probe: compaction, with no handoff yet: `cerne work handoff W-0008 --next \\\"…\\\"` lets the next stretch, or another session, resume by the code.\", and the model quoted it and named W-0008."
+  },
+  "Notes matching the prompt (B-0020)": {
+    "seen": "session 43f550ae: userPromptSubmitted answered additionalContext \"cerne: notes that may apply to this prompt (run `cerne show <id>` to read one):\\n- N-0001 — Google OAuth callback must stay on the apex domain\"; the model quoted N-0001 and read it before touching the callback."
+  },
+  "Subagents with live board": {
+    "seen": "session bb2526c4: subagentStart for the custom agent probe-lister answered additionalContext with the cerne subagent rules and the active work W-0003, W-0005, W-0006 and W-0007; the subagent quoted the four W- codes."
+  },
+  "Double execution with the .claude hooks": {
+    "seen": "sessions 5ed68895, bb2526c4 and 77a37308: the cerne hooks of .github/hooks/cerne.json and of .claude/settings.json (cerne-work-bind.sh, cerne-stop-closeout.sh, …) fired for the same calls; costbind.ndjson holds one line per cerne work start (W-0006, W-0007, W-0008), and each due agentStop blocked once."
+  }
+}

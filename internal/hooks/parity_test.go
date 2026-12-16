@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestParityCopilotColumn(t *testing.T) {
 		}
 	}
 	if deg == 0 {
-		t.Error("expected at least one degraded Copilot row (compaction handoff)")
+		t.Error("expected at least one degraded Copilot row (wake an idle session)")
 	}
 	if GuideCondition(ProviderCopilot) == "" {
 		t.Error("no guide condition for copilot")
@@ -61,18 +62,20 @@ func TestParityCopilotColumn(t *testing.T) {
 	}
 }
 
-// TestParityCopilotStatesTheProbedLimits (F-0444): the matrix carries the
-// double execution, the unverified Stop block and the CLI-only actor marker.
+// TestParityCopilotStatesTheProbedLimits (F-0444, F-0625 crit. 14): the five
+// cells F-0625 wired are no longer degraded and each names the live probe that
+// verified it; the actor marker stays CLI-only.
 func TestParityCopilotStatesTheProbedLimits(t *testing.T) {
+	// F-0625 crit. 14
 	byCap := map[string]ParityRow{}
 	for _, r := range ParityRows() {
 		byCap[r.Capability] = r
 	}
-	if d, reason := byCap["Double execution with the .claude hooks"].Degraded(ProviderCopilot); !d || !strings.Contains(reason, "side effects") {
-		t.Errorf("double execution row: degraded=%v reason=%q", d, reason)
-	}
-	if d, reason := byCap["Stop closeout"].Degraded(ProviderCopilot); !d || !strings.Contains(reason, "never exercised") {
-		t.Errorf("stop row: degraded=%v reason=%q", d, reason)
+	for _, c := range []string{"Stop closeout", "Handoff code through compaction", "Notes matching the prompt (B-0020)", "Subagents with live board", "Double execution with the .claude hooks"} {
+		cell := byCap[c].For(ProviderCopilot)
+		if d, _ := byCap[c].Degraded(ProviderCopilot); d || !strings.Contains(cell, "Copilot CLI 1.0.128") || !strings.Contains(cell, "2026-12-16") {
+			t.Errorf("%s: Copilot cell = %q, want wired and dated by the live probe", c, cell)
+		}
 	}
 	actor := byCap["CERNE_ACTOR=agent (human gates)"].For(ProviderCopilot)
 	for _, want := range []string{"Copilot CLI 1.0.112", "VS Code", "cloud agent", "unverified"} {
@@ -80,6 +83,34 @@ func TestParityCopilotStatesTheProbedLimits(t *testing.T) {
 			t.Errorf("actor cell lacks %q: %s", want, actor)
 		}
 	}
+}
+
+// TestCopilotPromptNotesAgreesWithMatrix (F-0625 crit. 10): cerne.json wires
+// userPromptSubmitted if and only if the matrix says the prompt notes reach
+// Copilot.
+func TestCopilotPromptNotesAgreesWithMatrix(t *testing.T) {
+	// F-0625 crit. 10
+	raw, err := copilotHooksBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Hooks map[string]json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	_, wired := doc.Hooks["userPromptSubmitted"]
+	for _, r := range ParityRows() {
+		if r.Capability != "Notes matching the prompt (B-0020)" {
+			continue
+		}
+		if d, _ := r.Degraded(ProviderCopilot); wired == d {
+			t.Fatalf("install wires userPromptSubmitted = %v, matrix degraded = %v: %s", wired, d, r.Copilot)
+		}
+		return
+	}
+	t.Fatal("no prompt-notes row in the parity matrix")
 }
 
 // TestParityWakeRow (F-0491 crit. 7): the matrix says which harness wakes an
