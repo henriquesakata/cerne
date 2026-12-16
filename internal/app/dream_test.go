@@ -336,3 +336,57 @@ func TestIngestDream_ATokenInATranscriptNeverReachesTheQueue(t *testing.T) {
 		return nil
 	})
 }
+
+// F-0618 crit. 2, 15
+func TestBuildDreamPrompt_HoldsDigestsFocusInstructionsScopeQuestionAndFormat(t *testing.T) {
+	pass := dreamPassOf()
+	instr := []lint.InstructionFile{
+		{Path: "AGENTS.md", Text: "# Rules\nRun `make test` before you push.\nexport TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\n"},
+		{Path: "CLAUDE.md", Text: "@AGENTS.md\n"},
+		{Path: "docs/AGENTS.md", Text: "", Symlink: true},
+	}
+	notes := []store.Note{{ID: "N-0007", Title: "Billing vocabulary", State: domain.NoteActive}, {ID: "N-0008", Title: "Old thing", State: domain.NoteSuperseded}}
+	got := BuildDreamPrompt(pass, instr, notes, "Only build failures matter.", ".docs/dream/.pending/proposals.json")
+
+	for _, want := range []string{
+		"s1", "s4", "always run go test, never make test (s3)", // every digest
+		"Only build failures matter.",                                 // the focus
+		"AGENTS.md", "Run `make test` before you push.", "@AGENTS.md", // the instruction files
+		"stay true and useful to another person on another machine", // the scope question
+		"at least 3 sessions", "one subagent per session",
+		`"excerpts"`, `"sessions"`, `"scope"`, ".docs/dream/.pending/proposals.json",
+		"N-0007  Billing vocabulary",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(got, "N-0008") {
+		t.Error("a superseded note is in the catalog")
+	}
+	if strings.Contains(got, "ghp_abcdefghij") {
+		t.Error("a secret in an instruction file went into the prompt")
+	}
+	if n := strings.Count(got, "Run `make test` before you push."); n != 1 {
+		t.Errorf("an instruction file is in the prompt %d times, want once", n)
+	}
+	if strings.Contains(BuildDreamPrompt(pass, nil, nil, "", "x.json"), "Focus of this project") {
+		t.Error("an empty focus still prints its heading")
+	}
+}
+
+// F-0618 crit. 2
+func TestDreamPassSurvivesTheCache(t *testing.T) {
+	cache := t.TempDir()
+	pass := dreamPassOf()
+	if err := SaveDreamPass(cache, pass); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadDreamPass(cache)
+	if err != nil || !reflect.DeepEqual(got.Sessions, pass.Sessions) || got.Read != 5 || !got.Until.Equal(pass.Until) {
+		t.Fatalf("loaded = %+v, %v", got, err)
+	}
+	if _, err := LoadDreamPass(t.TempDir()); !errors.Is(err, ErrNoDreamPass) {
+		t.Fatalf("no pass: %v, want ErrNoDreamPass", err)
+	}
+}

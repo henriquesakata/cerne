@@ -137,6 +137,9 @@ const (
 
 var ErrDreamReply = errors.New("unreadable dream proposals")
 
+// ErrNoDreamPass: no pass was run on this machine before --ingest.
+var ErrNoDreamPass = errors.New("no dream pass to ingest against")
+
 // RawDreamExcerpt is an excerpt as the agent answered it.
 type RawDreamExcerpt struct {
 	Session string `json:"session"`
