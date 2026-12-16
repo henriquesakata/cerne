@@ -23,10 +23,36 @@ const (
 	OriginCursorUser    = "cursor-user"
 )
 
+// OriginCopilotProject / OriginCopilotUser mark items sourced from Copilot's
+// own surfaces: .github/** (project) or the Copilot home (user, COPILOT_HOME).
+// The origin carries the reader because consumersFor has no Options, and a
+// COPILOT_HOME outside the user's home has no path prefix to recognize.
+const (
+	OriginCopilotProject = "copilot-project"
+	OriginCopilotUser    = "copilot-user"
+)
+
 // consumersFor reports which AI providers can consume one inventory item
 // (F-0259, F-0526). Deterministic on class/origin/name/path — no I/O.
 func consumersFor(it Item, copilot bool) []string {
+	if it.Origin == OriginCopilotProject || it.Origin == OriginCopilotUser {
+		return []string{string(hooks.ProviderCopilot)}
+	}
+	// Project-level .claude surfaces Copilot also reads (R-0103, R-0225,
+	// R-0229); the user-level ~/.claude layer it does not (F-0624).
+	copilotReadsClaude := it.Origin == OriginProject || it.Origin == OriginLocal
+	withCopilot := func(base ...string) []string {
+		if copilotReadsClaude {
+			return append(base, string(hooks.ProviderCopilot))
+		}
+		return base
+	}
 	switch it.Class {
+	case "agents":
+		if it.Origin == OriginProject {
+			return []string{string(hooks.ProviderClaude), string(hooks.ProviderCopilot)}
+		}
+		return []string{string(hooks.ProviderClaude)}
 	case "cerne":
 		// .cernerc, docs.lock, .docs/ — any agent reads the projection.
 		return allProviders()
@@ -45,9 +71,13 @@ func consumersFor(it Item, copilot bool) []string {
 			return []string{string(hooks.ProviderCodex), string(hooks.ProviderCursor), string(hooks.ProviderCopilot), string(hooks.ProviderDroid)}
 		}
 		// Project-root CLAUDE.md: Cursor loads it natively (R-0058, R-0154),
-		// Droid takes it as an AGENTS.md name (R-0185).
+		// Copilot CLI reads it (R-0103), Droid takes it as an AGENTS.md name
+		// (R-0185).
 		if it.Name == "CLAUDE.md" && it.Origin == OriginProject {
-			return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor), string(hooks.ProviderDroid)}
+			return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor), string(hooks.ProviderCopilot), string(hooks.ProviderDroid)}
+		}
+		if it.Name == "GEMINI.md" {
+			return []string{string(hooks.ProviderGemini), string(hooks.ProviderCopilot)}
 		}
 		// ~/.claude/CLAUDE.md (OriginUser) stays claude-only.
 		return []string{string(hooks.ProviderClaude)}
@@ -78,8 +108,12 @@ func consumersFor(it Item, copilot bool) []string {
 		}
 		// Claude Code settings layers: Cursor imports .claude/* by default
 		// (R-0037, "Include Third-Party Plugins, Skills, and Other Configs").
-		return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}
+		return withCopilot(string(hooks.ProviderClaude), string(hooks.ProviderCursor))
 	case "plugins":
+		// Plugins installed in the Copilot home are Copilot's alone (R-0226).
+		if strings.Contains(filepath.ToSlash(it.Path), "/installed-plugins/") {
+			return []string{string(hooks.ProviderCopilot)}
+		}
 		// enabledPlugins: Cursor imports the same plugin set via its
 		// third-party import toggle (R-0037, R-0066, R-0154).
 		return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}
@@ -95,8 +129,9 @@ func consumersFor(it Item, copilot bool) []string {
 		case agents > cursor: // .agents/skills/**: the Agent Skills readers
 			return []string{string(hooks.ProviderCursor), string(hooks.ProviderCodex), string(hooks.ProviderGemini), string(hooks.ProviderCopilot), string(hooks.ProviderDroid)}
 		}
-		// .claude/skills/** (project, local, user): Cursor imports them.
-		return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}
+		// .claude/skills/** (project, local, user): Cursor imports them; Copilot
+		// reads the project ones (R-0229).
+		return withCopilot(string(hooks.ProviderClaude), string(hooks.ProviderCursor))
 	case "hooks":
 		// A PATH binary runs in any agent's shell.
 		if it.Origin == OriginPath {
@@ -115,8 +150,9 @@ func consumersFor(it Item, copilot bool) []string {
 		if it.Name == "cerne-subagent-context.sh" || strings.HasPrefix(it.Path, "SubagentStart") {
 			return []string{string(hooks.ProviderClaude)}
 		}
-		// All other .claude hooks and wirings: Cursor imports them (R-0037).
-		return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}
+		// All other .claude hooks and wirings: Cursor imports them (R-0037);
+		// Copilot runs the project and local ones (R-0225).
+		return withCopilot(string(hooks.ProviderClaude), string(hooks.ProviderCursor))
 	default:
 		if it.Origin == OriginPath {
 			return allProviders()

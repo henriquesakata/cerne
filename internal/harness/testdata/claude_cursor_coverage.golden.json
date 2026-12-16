@@ -1,0 +1,104 @@
+{
+  "claude": {
+    "provider": "claude",
+    "detected": true,
+    "total": 27,
+    "gaps": [
+      {
+        "name": "hooks.json",
+        "class": "config",
+        "kind": "degraded",
+        "detail": "bound to a surface claude does not read"
+      },
+      {
+        "name": "AGENTS.md",
+        "class": "context",
+        "kind": "degraded",
+        "detail": "bound to a surface claude does not read"
+      }
+    ]
+  },
+  "cursor": {
+    "provider": "cursor",
+    "detected": true,
+    "total": 49,
+    "gaps": [
+      {
+        "name": "m",
+        "class": "mcp",
+        "kind": "degraded",
+        "detail": "bound to a surface cursor does not read"
+      },
+      {
+        "name": "u",
+        "class": "mcp",
+        "kind": "degraded",
+        "detail": "bound to a surface cursor does not read"
+      },
+      {
+        "name": ".mcp.json",
+        "class": "config",
+        "kind": "degraded",
+        "detail": "bound to a surface cursor does not read"
+      },
+      {
+        "name": ".claude.json",
+        "class": "config",
+        "kind": "degraded",
+        "detail": "bound to a surface cursor does not read"
+      },
+      {
+        "name": "~/.claude/CLAUDE.md",
+        "class": "context",
+        "kind": "degraded",
+        "detail": "bound to a surface cursor does not read"
+      },
+      {
+        "name": "cursor: rules file",
+        "class": "providers",
+        "kind": "missing",
+        "detail": ".cursor/rules/cerne.mdc is divergent",
+        "fix": "cerne hook install --provider cursor"
+      },
+      {
+        "name": "cursor: hooks file",
+        "class": "providers",
+        "kind": "missing",
+        "detail": ".cursor/hooks.json is divergent",
+        "fix": "cerne hook install --provider cursor"
+      },
+      {
+        "name": "cursor: mcp server",
+        "class": "providers",
+        "kind": "missing",
+        "detail": ".cursor/mcp.json is missing",
+        "fix": "cerne hook install --provider cursor"
+      },
+      {
+        "name": "cursor: skill",
+        "class": "providers",
+        "kind": "missing",
+        "detail": ".cursor/skills/cerne-authoring/SKILL.md is missing",
+        "fix": "cerne skill install"
+      },
+      {
+        "name": "Notes matching the prompt (B-0020)",
+        "class": "providers",
+        "kind": "degraded",
+        "detail": "no verified prompt-submit hook that adds context"
+      },
+      {
+        "name": "Wake an idle session (F-0491)",
+        "class": "providers",
+        "kind": "degraded",
+        "detail": "no documented way to open a turn in an idle session — the message waits for the next contact point"
+      },
+      {
+        "name": "Subagents with live board",
+        "class": "providers",
+        "kind": "degraded",
+        "detail": "subagentStart has no additional_context"
+      }
+    ]
+  }
+}

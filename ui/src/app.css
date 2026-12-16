@@ -4042,6 +4042,9 @@ button.clarify-chip { cursor: pointer; font: inherit; }
   font-size: 0.82rem;
   color: var(--faint);
 }
+/* A path has no break opportunity: a long user-layer path (an agent or a
+   skill under the home) would overflow the row on a narrow screen. */
+.harness-row-detail > * { min-width: 0; overflow-wrap: anywhere; }
 
 /* Estado colore o badge: verde = íntegro, vermelho = exige ação, neutro =
    terceiro sem canônico. */

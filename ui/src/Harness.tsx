@@ -8,7 +8,7 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
 
 // Ordem fixa das classes na tela — espelha o payload do servidor (F-0251).
-const CLASS_ORDER = ['cerne', 'hooks', 'skills', 'plugins', 'mcp', 'config', 'context', 'providers']
+const CLASS_ORDER = ['cerne', 'hooks', 'skills', 'agents', 'plugins', 'mcp', 'config', 'context', 'providers']
 
 // Estados que contam como problema para o filtro "só problemas".
 const PROBLEM_STATES = new Set(['divergent', 'missing', 'broken'])

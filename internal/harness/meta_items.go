@@ -115,13 +115,19 @@ func orDefault(v, def string) string {
 // compare against, so always unmanaged — presence and origin only.
 func contextItems(opts Options) []Item {
 	var items []Item
-	for _, name := range []string{"CLAUDE.md", "AGENTS.md"} {
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
 		if _, err := os.Stat(filepath.Join(opts.ProjDir, name)); err == nil {
 			items = append(items, Item{
 				Class: "context", Name: name, Path: name,
 				Origin: OriginProject, State: StateUnmanaged,
 			})
 		}
+	}
+	// Copilot's instruction files (F-0624). The managed cerne.instructions.md
+	// stays on its "copilot: instructions" provider row.
+	items = append(items, copilotInstructionItems(filepath.Join(opts.ProjDir, ".github"), ".github/", OriginCopilotProject, false)...)
+	if opts.CopilotHome != "" {
+		items = append(items, copilotInstructionItems(opts.CopilotHome, "~/.copilot/", OriginCopilotUser, true)...)
 	}
 	if opts.Home != "" {
 		p := filepath.Join(opts.Home, ".claude", "CLAUDE.md")
@@ -135,11 +141,81 @@ func contextItems(opts Options) []Item {
 	return items
 }
 
+// copilotInstructionItems lists base/copilot-instructions.md and every
+// base/instructions/**/*.instructions.md except the cerne-managed copy; label
+// prefixes the name.
+func copilotInstructionItems(base, label, origin string, outside bool) []Item {
+	var files []string
+	if fileExists(filepath.Join(base, "copilot-instructions.md")) {
+		files = append(files, "copilot-instructions.md")
+	}
+	root := filepath.Join(base, "instructions")
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".instructions.md") || d.Name() == "cerne.instructions.md" {
+			return nil
+		}
+		rel, _ := filepath.Rel(base, p)
+		files = append(files, filepath.ToSlash(rel))
+		return nil
+	})
+	items := make([]Item, 0, len(files))
+	for _, f := range files {
+		items = append(items, Item{
+			Class: "context", Name: label + f, Path: filepath.Join(base, filepath.FromSlash(f)),
+			Origin: origin, State: StateUnmanaged, OutsideRepo: outside,
+		})
+	}
+	return items
+}
+
 // pluginItems lists the marketplace plugins the effective settings enable:
 // version from the local registry when installed, broken when the registry
 // has no trace of an enabled plugin. Disabled installs are not "used" and
 // stay out of the inventory.
 func pluginItems(opts Options, ls *layerSet) []Item {
+	return append(claudePluginItems(opts, ls), copilotPluginItems(opts.CopilotHome)...)
+}
+
+// copilotPluginItems lists <copilotHome>/installed-plugins/<marketplace>/<plugin>
+// as "<plugin>@<marketplace>" and installed-plugins/_direct/<id> as "<id>".
+// Only directory names are read (F-0624).
+func copilotPluginItems(copilotHome string) []Item {
+	if copilotHome == "" {
+		return nil
+	}
+	root := filepath.Join(copilotHome, "installed-plugins")
+	var items []Item
+	add := func(name, dir string) {
+		items = append(items, Item{
+			Class: "plugins", Name: name, Path: dir, Origin: OriginPlugin,
+			State: StateConfigured, OutsideRepo: true,
+		})
+	}
+	for _, market := range subdirs(root) {
+		for _, plugin := range subdirs(filepath.Join(root, market)) {
+			if market == "_direct" {
+				add(plugin, filepath.Join(root, market, plugin))
+			} else {
+				add(plugin+"@"+market, filepath.Join(root, market, plugin))
+			}
+		}
+	}
+	return items
+}
+
+// subdirs returns the sorted names of the directories in dir.
+func subdirs(dir string) []string {
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+func claudePluginItems(opts Options, ls *layerSet) []Item {
 	if opts.Home == "" {
 		return nil
 	}
@@ -344,6 +420,13 @@ func configItems(opts Options, ls layerSet) []Item {
 		// the user's home is still the project.
 		inProject := strings.HasPrefix(l.Path, opts.ProjDir+string(filepath.Separator))
 		switch {
+		// A Copilot layer: .github/** in the project, or the Copilot home
+		// (checked before Home — COPILOT_HOME may sit anywhere).
+		case inProject && strings.HasPrefix(l.Path, filepath.Join(opts.ProjDir, ".github")+string(filepath.Separator)):
+			origin = OriginCopilotProject
+		case opts.CopilotHome != "" && strings.HasPrefix(l.Path, opts.CopilotHome+string(filepath.Separator)):
+			origin = OriginCopilotUser
+			outside = true
 		case inProject && strings.HasSuffix(name, ".local.json"):
 			origin = OriginLocal
 		case inProject:
