@@ -1361,6 +1361,8 @@ const ptBR = {
     sortDeliveries: 'Entregas',
     sortLast: 'Última entrega',
     undeliveredFilter: 'Sem entrega na janela',
+    unreviewedFilter: 'Só as não conferidas',
+    unreviewedMark: 'Não conferida',
     deliveries: (n: number) => `${n} ${n === 1 ? 'entrega' : 'entregas'}`,
     lastDelivery: (d: string) => `última: ${d}`,
     byChannelTitle: 'Entregas por canal',
@@ -2113,6 +2115,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'On shows the agent up to 3 active notes whose bash: trigger matches a shell command it runs: before the command on Claude Code and Codex, right after it on Cursor, Gemini, Copilot and Droid. Off stops showing them.':
         'Ligado, mostra ao agente até 3 notas ativas cujo gatilho bash: casa com um comando do shell que ele roda: antes do comando no Claude Code e no Codex, logo depois no Cursor, no Gemini, no Copilot e no Droid. Desligado, deixa de mostrá-las.',
       'Notes on prompt': 'Notas ao enviar o prompt',
+      'Mark unreviewed notes': 'Marcar notas não conferidas',
+      'On adds (not reviewed) to a note an agent wrote that no person has kept yet, in the lines the hooks show the agent. Off drops only that mark in the hooks; note list, context --json and the Notes tab keep showing the state.':
+        'Ligado, acrescenta (not reviewed) à nota que um agente gravou e que nenhuma pessoa conferiu ainda, nas linhas que os ganchos mostram ao agente. Desligado, tira só essa marca dos ganchos; note list, context --json e a aba Notas continuam mostrando o estado.',
       "On shows the agent up to 3 active notes or runbooks whose titles match the words of the user's prompt, once per session, through the prompt hook. Off stops showing them.":
         'Ligado, o gancho do prompt mostra ao agente até 3 notas ou runbooks ativos cujos títulos casam com as palavras do prompt do usuário, uma vez por sessão. Desligado, deixa de mostrá-los.',
       'Research reminder': 'Lembrete de pesquisa',
@@ -3486,6 +3491,8 @@ const en: Messages = {
     sortDeliveries: 'Deliveries',
     sortLast: 'Last delivery',
     undeliveredFilter: 'No delivery in the window',
+    unreviewedFilter: 'Only the unreviewed',
+    unreviewedMark: 'Not reviewed',
     deliveries: (n: number) => `${n} ${n === 1 ? 'delivery' : 'deliveries'}`,
     lastDelivery: (d: string) => `last: ${d}`,
     byChannelTitle: 'Deliveries by channel',

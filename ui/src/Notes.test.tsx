@@ -231,6 +231,31 @@ describe('Notes — entregas (F-0572)', () => {
   })
 })
 
+// F-0622 crit. 5: the Notes tab marks the notes an agent wrote that no person
+// kept and offers the filter for them.
+describe('Notes — não conferidas (F-0622)', () => {
+  it('F-0622 crit. 5: marca na lista e filtra só as não conferidas', async () => {
+    const mk = (id: string, title: string): Note => ({ ...note, id, title })
+    vi.mocked(fetchState).mockResolvedValue({
+      ...state,
+      notes: [mk('N-0001', 'De agente'), mk('N-0002', 'De pessoa')],
+      unreviewed_notes: ['N-0001'],
+    })
+    render(<Notes />)
+    expect(await screen.findByText('De pessoa')).toBeInTheDocument()
+    expect(screen.getAllByText('Não conferida')).toHaveLength(1)
+    fireEvent.click(screen.getByLabelText('Só as não conferidas'))
+    expect(screen.queryByText('De pessoa')).toBeNull()
+    expect(screen.getByText('De agente')).toBeInTheDocument()
+  })
+
+  it('F-0622 crit. 5: o detalhe marca a nota não conferida', async () => {
+    vi.mocked(fetchNote).mockResolvedValueOnce({ ...detail, unreviewed: true })
+    render(<NoteDetail id="N-0001" />)
+    expect(await screen.findByText('Não conferida')).toBeInTheDocument()
+  })
+})
+
 // F-0590 crit. 7: the usage screen links to #/notes?undelivered, which opens
 // the tab with that filter on.
 describe('Notes opened from the usage screen (F-0590)', () => {

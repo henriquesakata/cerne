@@ -19,6 +19,7 @@ import (
 // cannot be read.
 type CommandNote struct {
 	ID, Title, Words, Gist string
+	Unreviewed             bool // F-0622
 	n                      int
 	updated                time.Time
 }
@@ -54,7 +55,7 @@ func NotesForCommand(ctx context.Context, cacheDir, repoDir, command string) ([]
 		}
 		cn := CommandNote{ID: tr.ID, Title: tr.Title, Words: words, n: n}
 		if note, err := store.LoadNote(repoDir, tr.ID); err == nil {
-			cn.updated, cn.Gist = note.UpdatedAt, note.Gist
+			cn.updated, cn.Gist, cn.Unreviewed = note.UpdatedAt, note.Gist, NoteUnreviewed(repoDir, note)
 		}
 		out = append(out, cn)
 	}

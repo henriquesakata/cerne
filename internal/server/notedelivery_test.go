@@ -57,3 +57,38 @@ func TestState_UndeliveredNotes(t *testing.T) {
 		t.Fatalf("undelivered_notes = %v", got.Undelivered)
 	}
 }
+
+// F-0622 crit. 5, 6: /api/state lists the unreviewed notes and the note detail
+// says it too; a person's keep clears both.
+func TestState_UnreviewedNotes(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	for id, byAgent := range map[string]bool{"N-0001": true, "N-0002": false} {
+		if err := store.SaveNote(repoDir, store.Note{ID: id, Title: id, State: domain.NoteActive, ByAgent: byAgent, CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := New(repoDir, projDir, "")
+	var st struct {
+		Unreviewed []string `json:"unreviewed_notes"`
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/state", "", &st); rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if len(st.Unreviewed) != 1 || st.Unreviewed[0] != "N-0001" {
+		t.Fatalf("unreviewed_notes = %v", st.Unreviewed)
+	}
+	var d struct {
+		Unreviewed bool `json:"unreviewed"`
+	}
+	doJSON(t, h, http.MethodGet, "/api/notes/N-0001", "", &d)
+	if !d.Unreviewed {
+		t.Fatal("detail of an agent note must say unreviewed")
+	}
+	var d2 struct {
+		Unreviewed bool `json:"unreviewed"`
+	}
+	doJSON(t, h, http.MethodGet, "/api/notes/N-0002", "", &d2)
+	if d2.Unreviewed {
+		t.Fatal("detail of a person's note must not")
+	}
+}

@@ -58,18 +58,22 @@ var docSlots = []string{"spec", "plan", "result"}
 // Sources are the current references informing a note. Body is the content
 // of a note or decision in force the author linked (ring a), "" for the rest.
 type ContextItem struct {
-	ID      string   `json:"id"`
-	Kind    string   `json:"kind"`
-	Title   string   `json:"title"`
-	State   string   `json:"state"`
-	Gist    string   `json:"gist,omitempty"`
-	Ring    string   `json:"ring"`
-	Why     string   `json:"why,omitempty"`
-	Sources []string `json:"sources,omitempty"`
-	Body    string   `json:"body,omitempty"`
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"`
+	Title      string   `json:"title"`
+	State      string   `json:"state"`
+	Gist       string   `json:"gist,omitempty"`
+	Unreviewed bool     `json:"unreviewed,omitempty"` // F-0622
+	Ring       string   `json:"ring"`
+	Why        string   `json:"why,omitempty"`
+	Sources    []string `json:"sources,omitempty"`
+	Body       string   `json:"body,omitempty"`
 	// Unreadable: a linked body the package could not read (critic L5).
 	Unreadable bool `json:"unreadable,omitempty"`
 }
+
+// UnreviewedMark ends the line of a note an agent wrote that no person kept (F-0622).
+const UnreviewedMark = " (not reviewed)"
 
 // ContextRef names the epic of the package.
 type ContextRef struct {
@@ -328,6 +332,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 				return
 			}
 			it.Kind, it.Title, it.State, it.Gist, it.Sources = "note", n.Title, string(n.State), n.Gist, sources[id]
+			it.Unreviewed = NoteUnreviewed(repoDir, n)
 		} else if !full {
 			return
 		} else if domain.IsFeatureID(id) {
@@ -815,9 +820,16 @@ func (it ContextItem) line(compact bool) string {
 // head is the item line alone.
 func (it ContextItem) head(compact bool) string {
 	if compact {
-		return fmt.Sprintf("[%s] %s  %s\n", it.Ring, it.ID, it.Title)
+		line := fmt.Sprintf("[%s] %s  %s", it.Ring, it.ID, it.Title)
+		if it.Unreviewed {
+			line += UnreviewedMark
+		}
+		return line + "\n"
 	}
 	s := fmt.Sprintf("[%s] %s  %s  %s", it.Ring, it.ID, it.Kind, it.Title)
+	if it.Unreviewed {
+		s += UnreviewedMark
+	}
 	if it.Gist != "" {
 		s += " — " + it.Gist
 	}

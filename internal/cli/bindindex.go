@@ -33,6 +33,9 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 		recordContextDeliveries(nil, repoDir, id, items[:min(len(items), indexShown)])
 		for _, it := range items[:min(len(items), indexShown)] {
 			line := fmt.Sprintf("  [%s] %s  %s", it.Ring, it.ID, it.Title)
+			if it.Unreviewed {
+				line += app.UnreviewedMark // F-0622
+			}
 			if it.Gist != "" {
 				line += " — " + it.Gist
 			}

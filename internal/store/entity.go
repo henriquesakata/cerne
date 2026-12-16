@@ -200,7 +200,9 @@ type Note struct {
 	Gist           string           `json:"gist,omitempty"`       // the one line an agent needs when the note shows up (F-0459)
 	Forbid         []string         `json:"forbid,omitempty"`     // glossary notes only (F-0550): words the project does not use for this term
 	FromIdea       string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
+	ByAgent        bool             `json:"by_agent,omitempty"`   // created by an agent (F-0622); notes before the rule never carry it
 	Review         *Review          `json:"review,omitempty"`
+	PersonReviewed string           `json:"person_reviewed,omitempty"` // content hash of the last keep by a person (F-0622); an agent's keep leaves it
 	InstructionAck *InstructionAck  `json:"instruction_ack,omitempty"` // F-0623
 	CreatedAt      time.Time        `json:"created_at"`
 	UpdatedAt      time.Time        `json:"updated_at"`

@@ -20,12 +20,13 @@ import (
 // and 4 for a <dir>/** glob. Gist is the note's gist (F-0459), "" when it has
 // none or its entity cannot be read.
 type PathNote struct {
-	ID, Title string
-	Gist      string
-	Score     int
-	inTitle   bool // the cited path is in the title (round 2: prominence)
-	mentions  int  // citations of it in the body
-	updated   time.Time
+	ID, Title  string
+	Gist       string
+	Score      int
+	Unreviewed bool // an agent wrote it and no person kept it (F-0622)
+	inTitle    bool // the cited path is in the title (round 2: prominence)
+	mentions   int  // citations of it in the body
+	updated    time.Time
 }
 
 // NotesForPath lists the active notes citing rel (slash-separated, relative to
@@ -97,7 +98,7 @@ func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName
 		}
 		pn := PathNote{ID: h.ID, Title: h.Title, Score: best, inTitle: inTitle, mentions: mentions}
 		if n, err := store.LoadNote(repoDir, h.ID); err == nil {
-			pn.updated, pn.Gist = n.UpdatedAt, n.Gist
+			pn.updated, pn.Gist, pn.Unreviewed = n.UpdatedAt, n.Gist, NoteUnreviewed(repoDir, n)
 		}
 		out = append(out, pn)
 	}
@@ -122,7 +123,7 @@ func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName
 		}
 		pn := PathNote{ID: tr.ID, Title: tr.Title, Score: sc}
 		if n, err := store.LoadNote(repoDir, tr.ID); err == nil {
-			pn.updated, pn.Gist = n.UpdatedAt, n.Gist
+			pn.updated, pn.Gist, pn.Unreviewed = n.UpdatedAt, n.Gist, NoteUnreviewed(repoDir, n)
 		}
 		out = append(out, pn)
 	}

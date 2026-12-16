@@ -901,10 +901,11 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 		return ""
 	}
 	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, ids)
+	mark := project.UnreviewedMark(projDir)
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", rel, suffix)
 	for _, n := range shown {
-		b.WriteString(noteLine(n.ID, n.Title, n.Gist))
+		b.WriteString(noteLine(n.ID, n.Title, n.Gist, n.Unreviewed && mark))
 	}
 	// Same basis as `note list --path`: every match beyond the ones listed here.
 	if rest := len(notes) - len(shown); rest > 0 {
@@ -925,8 +926,11 @@ func flatTitle(s string) string {
 // noteLine is one note of a hook block: "\n- <id> — <title>", plus, when the
 // note has a gist (F-0459), "\n  <gist>" — flattened and capped again, since
 // the entity may have been edited by hand in the clone.
-func noteLine(id, title, gist string) string {
+func noteLine(id, title, gist string, unreviewed bool) string {
 	line := "\n- " + id + " — " + flatTitle(title)
+	if unreviewed {
+		line += app.UnreviewedMark // F-0622
+	}
 	if g := flatTitle(gist); g != "" {
 		line += "\n  " + capRunes(g, domain.GistMax)
 	}

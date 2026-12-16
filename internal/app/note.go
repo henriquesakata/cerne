@@ -131,6 +131,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		Gist:       gist,
 		Durable:    in.durable,
 		FromIdea:   in.fromIdea,
+		ByAgent:    isAgentActor(EventActor()),
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
@@ -402,8 +403,13 @@ func KeepNote(repoDir, projDir, id string) (store.Note, error) {
 		}
 		now := time.Now().UTC()
 		n.Durable = true
-		if n.Review, err = newReview(repoDir, "note", id, now); err != nil {
+		rv, err := newReview(repoDir, "note", id, now)
+		if err != nil {
 			return "", err
+		}
+		n.Review = rv // the latest keep, person or agent: the review line and its deadline (F-0578)
+		if !rv.Agent {
+			n.PersonReviewed = rv.ContentHash // F-0622: only a person's keep clears the mark
 		}
 		n.UpdatedAt = now
 		if err := store.SaveNote(repoDir, n); err != nil {

@@ -135,6 +135,7 @@ export type StateResponse = {
   // (ausente em servidor antigo; uma nota nunca entregue não tem entrada).
   note_deliveries?: Record<string, { deliveries: number; last_delivery: string }>
   undelivered_notes?: string[]
+  unreviewed_notes?: string[] // F-0622: active notes an agent wrote that no person kept
   capabilities?: Capability[] // F-0188 (ausente em servidor antigo)
   // F-0195: marcadores [ESCLARECER] abertos por entidade viva, derivados dos
   // docs a cada request. Só entidades com pendência; ausente em servidor antigo.
@@ -1024,6 +1025,7 @@ export type NoteDetail = {
   by_channel?: Record<string, number> // F-0577
   recent_deliveries?: NoteDelivery[]
   writes?: DocWrite[] // F-0621
+  unreviewed?: boolean // F-0622
 }
 
 export async function fetchDecision(id: string): Promise<DecisionDetail> {

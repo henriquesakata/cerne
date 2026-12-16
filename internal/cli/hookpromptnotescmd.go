@@ -134,8 +134,13 @@ func promptNotesBlock(dir, sess, prompt string) string {
 	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryReminder, "", sess, ids)
 	var b strings.Builder
 	b.WriteString("cerne: notes that may apply to this prompt (run `cerne show <id>` to read one):")
+	repoDir, err := guardedRepoDir(cacheDir, cfg, projDir)
+	mark := err == nil && project.UnreviewedMark(projDir) // a clone we cannot vouch for is not read
 	for _, h := range fresh {
 		fmt.Fprintf(&b, "\n- %s — %s", h.ID, capRunes(flatTitle(h.Title), promptTitleMax))
+		if mark && app.NoteUnreviewedByID(repoDir, h.ID) {
+			b.WriteString(app.UnreviewedMark)
+		}
 	}
 	return b.String()
 }

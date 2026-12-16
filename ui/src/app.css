@@ -1972,6 +1972,10 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 /* lint não é estado de ciclo de vida, é severidade — âmbar, o mesmo tom que a
    tela de lint usa para aviso (F-0233). */
 .chip-lint { background: var(--amber-bg); color: var(--amber); }
+/* F-0622: a note an agent wrote that no person kept yet. Colourless like a
+   candidate, for the same reason: nobody has committed to it yet. Not a
+   severity, so not amber. */
+.chip-unreviewed { background: var(--surface-3); color: var(--muted); }
 
 .feature-body {
   display: grid;
