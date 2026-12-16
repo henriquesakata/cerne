@@ -92,7 +92,7 @@ func TestDreamReadsMergedPRsAndPendingShowsTheLink(t *testing.T) {
 		t.Fatalf("ingest: %v\n%s", err, out)
 	}
 	out, err = execCerne(t, "dream", "pending", "--dir", projDir)
-	if err != nil || !strings.Contains(out, `pr:3  https://github.com/o/r/pull/3#discussion_r1: "wrap the error with %w"`) || !strings.Contains(out, "pull/4#issuecomment-2") {
+	if err != nil || !strings.Contains(out, `pr:3  https://github.com/o/r/pull/3#discussion_r1: "wrap the error with %w"`) || !strings.Contains(out, "pull/4#issuecomment-2") || !strings.Contains(out, "3 sources (1 session, 2 PRs)") {
 		t.Fatalf("pending: %v\n%s", err, out)
 	}
 	js, _ := execCerne(t, "dream", "pending", "--json", "--dir", projDir)

@@ -255,7 +255,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				if p.Target != "" {
 					target = "  " + p.Target
 				}
-				fmt.Fprintf(out, "#%s  %s%s%s  %d sessions  %s\n", app.DreamLabel(p), p.Kind, target, scope, p.Count, dreamStart(p.Text))
+				fmt.Fprintf(out, "#%s  %s%s%s  %s  %s\n", app.DreamLabel(p), p.Kind, target, scope, dreamSources(p), dreamStart(p.Text))
 				for _, e := range p.Excerpts {
 					if e.URL != "" {
 						fmt.Fprintf(out, "    %s  %s: %q\n", e.Session, e.URL, e.Text)
@@ -267,6 +267,27 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the proposals as JSON")
 	return cmd
+}
+
+// dreamSources is "N sessions", or, with PRs among the sources, "N sources
+// (a session(s), b PR(s))" (F-0632).
+func dreamSources(p store.DreamProposal) string {
+	prs := 0
+	for _, id := range p.Sessions {
+		if strings.HasPrefix(id, "pr:") {
+			prs++
+		}
+	}
+	if prs == 0 {
+		return fmt.Sprintf("%d sessions", p.Count)
+	}
+	plural := func(n int, one, many string) string {
+		if n == 1 {
+			return fmt.Sprintf("%d %s", n, one)
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	}
+	return fmt.Sprintf("%d sources (%s, %s)", p.Count, plural(p.Count-prs, "session", "sessions"), plural(prs, "PR", "PRs"))
 }
 
 // dreamStart is the first 80 characters of a text on one line.
