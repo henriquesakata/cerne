@@ -107,7 +107,11 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 		fmt.Fprintln(out, dreamPRLine(pass))
 	}
 	if project.DreamShareDigests(ctx.projDir) {
-		if n, err := app.ShareDreamDigests(ctx.repoDir, ctx.projDir, cacheDir, pass); err != nil {
+		n, skipped, err := app.ShareDreamDigests(ctx.repoDir, ctx.projDir, cacheDir, pass)
+		if len(skipped) > 0 {
+			fmt.Fprintf(out, "Not shared (the session id cannot be a file name): %s.\n", strings.Join(skipped, ", "))
+		}
+		if err != nil {
 			fmt.Fprintf(out, "Session digests not shared: %s.\n", err)
 		} else if n > 0 {
 			fmt.Fprintf(out, "Shared %d session digest(s) to the backend (dream/digests/%s). 'cerne dream forget' removes them from its current state.\n", n, app.MachineActor())

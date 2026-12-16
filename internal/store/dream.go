@@ -126,6 +126,9 @@ const DreamDigestMaxBytes = 64 * 1024
 
 var dreamDigestID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
+// ValidDreamDigestID reports whether id can be a machine or session file name.
+func ValidDreamDigestID(id string) bool { return dreamDigestID.MatchString(id) }
+
 func dreamDigestPath(repoDir, machine, session string) (string, error) {
 	if !dreamDigestID.MatchString(machine) || !dreamDigestID.MatchString(session) {
 		return "", fmt.Errorf("%w: %q / %q", ErrDreamDigestID, machine, session)

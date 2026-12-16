@@ -36,20 +36,26 @@ func shareText(text string) string {
 
 // ShareDreamDigests writes to the backend, under dream/digests/<machine>/, the
 // digest of each local session of the pass that is not there yet, in one
-// commit, and returns how many it wrote. A PR summary and a digest that came
+// commit, and returns how many it wrote and the ids of the sessions it skipped
+// because the id cannot be a file name. A PR summary and a digest that came
 // from another machine are never written (F-0633).
-func ShareDreamDigests(repoDir, projDir, cacheDir string, pass DreamPass) (int, error) {
+func ShareDreamDigests(repoDir, projDir, cacheDir string, pass DreamPass) (int, []string, error) {
+	var skipped []string
 	machine, ranBy := MachineActor(), EventActor()
 	forgotten := loadForgottenDigests(cacheDir)
 	var fresh []store.DreamDigest
 	for _, s := range pass.Sessions {
+		if !store.ValidDreamDigestID(s.ID) && s.Machine == "" && !strings.HasPrefix(s.ID, "pr:") {
+			skipped = append(skipped, s.ID) // not a file name: the others still go
+			continue
+		}
 		if s.Machine != "" || strings.HasPrefix(s.ID, "pr:") || slices.Contains(forgotten, s.ID) || store.HasDreamDigest(repoDir, machine, s.ID) {
 			continue
 		}
 		fresh = append(fresh, store.DreamDigest{Machine: machine, Session: s.ID, Date: s.Date, RanBy: ranBy, Text: shareText(s.Text)})
 	}
 	if len(fresh) == 0 {
-		return 0, nil
+		return 0, skipped, nil
 	}
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		for _, d := range fresh {
@@ -60,9 +66,9 @@ func ShareDreamDigests(repoDir, projDir, cacheDir string, pass DreamPass) (int, 
 		return fmt.Sprintf("cerne: dream digests of %s (%d)", machine, len(fresh)), nil
 	})
 	if err != nil {
-		return 0, err
+		return 0, skipped, err
 	}
-	return len(fresh), nil
+	return len(fresh), skipped, nil
 }
 
 // AddRemoteDreamDigests adds to the pass the digests other machines shared,
@@ -84,8 +90,13 @@ func AddRemoteDreamDigests(pass *DreamPass, repoDir string) {
 		have[s.ID] = true
 	}
 	for _, d := range got {
-		if have[d.Session] || strings.TrimSpace(d.Text) == "" {
-			continue // a session copied between machines counts once
+		if have[d.Session] {
+			// a session id counts once: the duplicate is left out and said so
+			bad = append(bad, d.Machine+"/"+d.Session+".json (same session id as another source)")
+			continue
+		}
+		if strings.TrimSpace(d.Text) == "" {
+			continue
 		}
 		have[d.Session] = true
 		pass.Remote++
