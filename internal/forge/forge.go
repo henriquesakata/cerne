@@ -35,6 +35,30 @@ type DeliveryForge interface {
 	// PRState reads PR/MR n's CI, mergeability and lag behind its base
 	// (F-0599); a PR that is not open comes back with Open false and nothing else.
 	PRState(ctx context.Context, n int) (PRState, error)
+	// ReviewComments reads what reviewers wrote on PR/MR n: line comments,
+	// general comments and review summaries (F-0632).
+	ReviewComments(ctx context.Context, n int) ([]ReviewComment, error)
+	// MergedSince lists the PRs/MRs merged into the default branch at or
+	// after since, newest activity first, one page of the forge's list (F-0632).
+	MergedSince(ctx context.Context, since time.Time) ([]MergedPR, error)
+}
+
+// ReviewComment is one comment on a PR/MR. Path and Line are set for a line
+// comment only; Bot and ByPRAuthor are the forge's word on the writer.
+type ReviewComment struct {
+	Author     string
+	Bot        bool
+	ByPRAuthor bool
+	Body       string
+	Path       string
+	Line       int
+	URL        string
+}
+
+// MergedPR is a merged PR/MR: its number and link.
+type MergedPR struct {
+	N   int
+	URL string
 }
 
 // PRState is an open PR/MR's state as cerne next shows it (F-0599). CI is

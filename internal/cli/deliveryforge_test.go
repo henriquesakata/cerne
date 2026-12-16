@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -30,6 +31,19 @@ type cliFakeForge struct {
 	state      forge.PRState
 	stateErr   error
 	stateCalls atomic.Int32
+	// F-0632: what the review reads answer.
+	reviews   map[int][]forge.ReviewComment
+	reviewErr map[int]error
+	merged    []forge.MergedPR
+	mergedErr error
+}
+
+func (f *cliFakeForge) ReviewComments(_ context.Context, n int) ([]forge.ReviewComment, error) {
+	return f.reviews[n], f.reviewErr[n]
+}
+
+func (f *cliFakeForge) MergedSince(context.Context, time.Time) ([]forge.MergedPR, error) {
+	return f.merged, f.mergedErr
 }
 
 func (f *cliFakeForge) PRState(context.Context, int) (forge.PRState, error) {

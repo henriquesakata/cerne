@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -30,6 +31,20 @@ type fakeForge struct {
 	stateErr   error
 	hang       bool
 	stateCalls atomic.Int32
+	// F-0632: what the review reads answer, per PR number; a map entry in
+	// reviewErr fails that PR, mergedErr the whole list.
+	reviews   map[int][]forge.ReviewComment
+	reviewErr map[int]error
+	merged    []forge.MergedPR
+	mergedErr error
+}
+
+func (f *fakeForge) ReviewComments(_ context.Context, n int) ([]forge.ReviewComment, error) {
+	return f.reviews[n], f.reviewErr[n]
+}
+
+func (f *fakeForge) MergedSince(context.Context, time.Time) ([]forge.MergedPR, error) {
+	return f.merged, f.mergedErr
 }
 
 func (f *fakeForge) PRState(ctx context.Context, n int) (forge.PRState, error) {
