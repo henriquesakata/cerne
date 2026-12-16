@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Harness from './Harness'
+import { I18nProvider } from './i18n'
 import type { HarnessInventory, HarnessItem } from './api'
 
 const api = vi.hoisted(() => ({
@@ -221,5 +222,36 @@ describe('Harness — fornecedores do inventário (F-0569)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'droid' }))
     expect(screen.getByText('droid: hooks')).toBeInTheDocument()
     expect(screen.queryByText('cerne-work-gate.sh')).not.toBeInTheDocument()
+  })
+
+  // F-0624 crit. 13: a classe agents fica entre Skills e Plugins, com o rótulo nas duas línguas.
+  it('mostra a classe agents entre Skills e Plugins, nas duas línguas', async () => {
+    const inv = inventory()
+    inv.classes = [
+      { name: 'plugins', items: [item({ class: 'plugins', name: 'p@m', origin: 'plugin', state: 'configured' })] },
+      { name: 'agents', items: [item({ class: 'agents', name: 'dev', path: '.claude/agents/dev.md', state: 'configured', consumers: ['claude', 'copilot'] })] },
+      ...inv.classes.filter((c) => c.name === 'skills'),
+    ]
+    api.fetchHarness.mockResolvedValue(inv)
+
+    const headings = () =>
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => (h.textContent ?? '').replace(/\d+$/, '').trim())
+        .filter((h) => ['Skills', 'Agentes', 'Agents', 'Plugins'].includes(h))
+    const { unmount } = render(<Harness />)
+    await waitFor(() => expect(screen.getByText('dev')).toBeInTheDocument())
+    expect(headings()).toEqual(['Skills', 'Agentes', 'Plugins'])
+    unmount()
+
+    localStorage.setItem('cerne-lang', 'en')
+    render(
+      <I18nProvider>
+        <Harness />
+      </I18nProvider>,
+    )
+    await waitFor(() => expect(screen.getByText('dev')).toBeInTheDocument())
+    expect(headings()).toEqual(['Skills', 'Agents', 'Plugins'])
+    localStorage.removeItem('cerne-lang')
   })
 })
