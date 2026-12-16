@@ -36,6 +36,10 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("CERNE_CONFIG_DIR", dir)
+	// F-0628: no test reads the machine's Copilot sessions: its home is empty
+	// and no shell id names a session in it.
+	os.Setenv("COPILOT_HOME", filepath.Join(dir, "copilot"))
+	os.Unsetenv("COPILOT_AGENT_SESSION_ID")
 	// B-0006: never read the machine's Codex model cache (no models_cache.json here).
 	os.Setenv("CODEX_HOME", dir)
 	// F-0491: never read the machine's own Claude Code dirs (its session
