@@ -81,6 +81,9 @@ func CopilotTrustNotice(projDir string) string {
 	if state, _ := hooks.CopilotTrust(projDir, hooks.CopilotHomeDir(home)); state != hooks.TrustUntrusted {
 		return ""
 	}
-	return "cerne: Copilot does not list this folder in trustedFolders, so the cerne hooks did not run in this session " +
-		"(live board, work gate, session binding, end-of-turn reminder). Fix: " + hooks.CopilotTrustFix() + "."
+	// The fix comes first, within 80 characters: a narrow agent pane cuts the
+	// line there (F-0638, Gauntlet round 1).
+	return `cerne: Copilot does not trust this folder. Fix: "Always trust" it in the app. ` +
+		"The cerne hooks did not run in this session (live board, work gate, session binding, end-of-turn reminder): " +
+		"the folder is not in trustedFolders. In the Copilot CLI, pick the option of the trust prompt that remembers the folder for future sessions."
 }

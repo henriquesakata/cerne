@@ -161,3 +161,25 @@ func TestCopilotTrustReadOnly(t *testing.T) {
 		t.Fatalf("the Copilot folder changed: %v -> %v, mtime %v -> %v", names0, names1, mt0, mt1)
 	}
 }
+
+// F-0638 crit. 6: the fix sits in the first 80 characters of the line, where
+// a narrow agent pane still shows it without scrolling sideways (Gauntlet
+// round 1: the Copilot app cut the line before its "Fix:").
+func TestCopilotTrustNoticeFixFirst(t *testing.T) {
+	projDir, _, _ := copilotShell(t, untrustedCfg)
+	t.Setenv("COPILOT_CLI", "1")
+	_, stderr, err := execCerneSplit(t, "next", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var line string
+	for _, l := range strings.Split(stderr, "\n") {
+		if strings.Contains(l, "trustedFolders") {
+			line = l
+		}
+	}
+	end := strings.Index(line, `"Always trust"`)
+	if end < 0 || end+len(`"Always trust"`) > 80 || !strings.HasPrefix(line, "cerne: Copilot does not trust this folder.") {
+		t.Fatalf("the fix must come first, within 80 characters:\n%s", line)
+	}
+}
