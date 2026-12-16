@@ -438,3 +438,79 @@ func TestHookPromptNotesCopilotFormat(t *testing.T) {
 		t.Fatalf("second prompt: out %q, err %v; the channel and the note were consumed", out, err)
 	}
 }
+
+// copilotEventPairs maps each camelCase event to the PascalCase alias Copilot
+// also accepts for it.
+var copilotEventPairs = map[string]string{
+	"sessionStart": "SessionStart", "sessionEnd": "SessionEnd", "userPromptSubmitted": "UserPromptSubmit",
+	"preToolUse": "PreToolUse", "postToolUse": "PostToolUse", "postToolUseFailure": "PostToolUseFailure",
+	"preMcpToolCall": "PreMcpToolCall", "agentStop": "Stop", "subagentStart": "SubagentStart",
+	"subagentStop": "SubagentStop", "preCompact": "PreCompact", "notification": "Notification",
+	"permissionRequest": "PermissionRequest",
+}
+
+// F-0625 crit. 13: every fixture of every captured version decodes with a
+// SessionID; the tool events carry toolName and toolArgs (tool_name and
+// tool_input in the alias), the postToolUse its result; and the layers that
+// fired for one event agree on the session.
+func TestCopilotPayloadContract(t *testing.T) {
+	dirs, _ := filepath.Glob("testdata/copilot/*")
+	if len(dirs) == 0 {
+		t.Fatal("no fixture directory under testdata/copilot")
+	}
+	for _, dir := range dirs {
+		files, _ := filepath.Glob(filepath.Join(dir, "*-*.*.json"))
+		sessions := map[string]map[string]string{} // token → source → SessionID
+		for _, f := range files {
+			base := filepath.Base(f)
+			token, source, ok := strings.Cut(strings.TrimSuffix(base, ".json"), ".")
+			if !ok || !(strings.HasPrefix(token, "camel-") || strings.HasPrefix(token, "pascal-")) {
+				continue
+			}
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in, err := decodeHookInput(bytes.NewReader(raw))
+			if err != nil {
+				t.Errorf("%s: %v", f, err)
+				continue
+			}
+			if in.SessionID == "" {
+				t.Errorf("%s: decoded without a SessionID", f)
+			}
+			event := token[strings.Index(token, "-")+1:]
+			switch strings.ToLower(event) {
+			case "pretooluse", "posttooluse", "posttoolusefailure":
+				if in.ToolName == "" || len(in.ToolInput) == 0 {
+					t.Errorf("%s: tool event without toolName/toolArgs: %+v", f, in)
+				}
+			}
+			if strings.EqualFold(event, "postToolUse") && len(in.ToolResult) == 0 {
+				t.Errorf("%s: postToolUse without toolResult", f)
+			}
+			if sessions[token] == nil {
+				sessions[token] = map[string]string{}
+			}
+			sessions[token][source] = in.SessionID
+		}
+		for token, bySource := range sessions {
+			var first, firstSource string
+			for source, sid := range bySource {
+				if first == "" {
+					first, firstSource = sid, source
+				} else if sid != first {
+					t.Errorf("%s %s: layers disagree on the session (%s=%q, %s=%q)", dir, token, firstSource, first, source, sid)
+				}
+			}
+		}
+		// The alias of an event names the same session as its camelCase form.
+		for camel, pascal := range copilotEventPairs {
+			for source, sid := range sessions["camel-"+camel] {
+				if other, ok := sessions["pascal-"+pascal][source]; ok && other != sid {
+					t.Errorf("%s %s/%s: camelCase %q, alias %q", dir, camel, source, sid, other)
+				}
+			}
+		}
+	}
+}
