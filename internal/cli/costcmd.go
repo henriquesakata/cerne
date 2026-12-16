@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +26,10 @@ import (
 // claudeRoots locates the Claude Code transcripts; TestMain pins it to
 // CLAUDE_CONFIG_DIR alone so no test reads the real ~/.claude.
 var claudeRoots = cost.ClaudeRoots
+
+// copilotRoots locates the Copilot CLI session logs (F-0629); TestMain pins
+// COPILOT_HOME so no test reads the real ~/.copilot.
+var copilotRoots = cost.CopilotRoots
 
 func newCostCmd() *cobra.Command {
 	var dir string
@@ -162,7 +168,7 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
 	if movedToDone && state == domain.StateDone {
 		state, amend = domain.StateImplemented, app.AmendCompletedResult
 	}
-	r, err := cost.PrecheckStamp(cost.Inputs{CacheDir: cacheDir, RepoDir: ctx.repoDir, Roots: claudeRoots()}, state, id)
+	r, err := cost.PrecheckStamp(cost.Inputs{CacheDir: cacheDir, RepoDir: ctx.repoDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, state, id)
 	if err != nil {
 		return stampOutcome{}, err
 	}
@@ -208,7 +214,7 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			return err
 		}
 	}
-	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, Roots: claudeRoots()}, id)
+	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, id)
 	if err != nil {
 		return err
 	}
@@ -235,6 +241,57 @@ func sortedKeys(m map[string]cost.Counters) []string {
 	return keys
 }
 
+// costSources names what a report read: the Claude Code transcripts, the
+// Copilot CLI session logs, or both.
+func costSources(r cost.Report) string {
+	var parts []string
+	for _, h := range r.Harnesses() {
+		if h == cost.HarnessCopilot {
+			parts = append(parts, "the Copilot CLI session logs (events.jsonl)")
+		} else {
+			parts = append(parts, "the Claude Code transcripts")
+		}
+	}
+	return strings.Join(parts, " and ")
+}
+
+// premiumNumber prints a premium-request sum without the binary remainder of
+// adding fractions (0.1 + 0.2).
+// ponytail: rounds to 3 decimals; the multipliers seen are 0, 0.33, 1, 3, 15.
+func premiumNumber(v float64) string {
+	return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64)
+}
+
+// renderCopilot prints the Copilot block: premium requests apart from the
+// tokens (a request multiplier, never tokens or money), then what the reader
+// could not vouch for (F-0629).
+func renderCopilot(out io.Writer, r cost.Report) {
+	c := r.Copilot
+	if c == nil {
+		return
+	}
+	fmt.Fprintf(out, "Premium requests (GitHub Copilot: a request multiplier, not tokens, not money): %s\n", premiumNumber(c.PremiumRequests))
+	if len(c.ByModel) > 0 {
+		var parts []string
+		for _, m := range slices.Sorted(maps.Keys(c.ByModel)) {
+			parts = append(parts, m+" "+premiumNumber(c.ByModel[m]))
+		}
+		fmt.Fprintf(out, "  by model: %s\n", strings.Join(parts, " · "))
+	}
+	if c.Unattributed > 0 {
+		fmt.Fprintf(out, "  unattributed: %s\n", premiumNumber(c.Unattributed))
+	}
+	if len(c.UnverifiedVersions) > 0 {
+		fmt.Fprintf(out, "  CLI versions without a fixture, read the same way: %s\n", strings.Join(c.UnverifiedVersions, ", "))
+	}
+	if len(c.Mismatch) > 0 {
+		fmt.Fprintf(out, "  totals that disagree with the calls read: %s\n", strings.Join(c.Mismatch, ", "))
+	}
+	if len(c.Unread) > 0 {
+		fmt.Fprintf(out, "  sessions with metrics but no usage record, nothing counted: %s\n", strings.Join(c.Unread, ", "))
+	}
+}
+
 func renderCost(out io.Writer, r cost.Report) {
 	name := r.ID
 	if name == "" {
@@ -249,7 +306,7 @@ func renderCost(out io.Writer, r cost.Report) {
 	if r.ID == "" {
 		scope = ", attributed to entities"
 	}
-	fmt.Fprintf(out, "%s: tokens from the Claude Code transcripts of the sessions recorded in the ledger%s (no monetary value)\n", name, scope)
+	fmt.Fprintf(out, "%s: tokens from %s of the sessions recorded in the ledger%s (no monetary value)\n", name, costSources(r), scope)
 	for _, row := range []struct {
 		label string
 		n     int64
@@ -290,6 +347,7 @@ func renderCost(out io.Writer, r cost.Report) {
 			fmt.Fprintf(out, "  %s  %s%s%s\n", e, fmtCounters(r.Entities[e]), active, from)
 		}
 	}
+	renderCopilot(out, r)
 	fmt.Fprintf(out, "Sessions: %d (%d without transcript, %d recovered from snapshot) · messages: %d\n",
 		r.Sessions, r.SessionsWithoutTranscript, r.SessionsRecovered, r.Messages)
 	renderTime(out, r)
@@ -300,7 +358,7 @@ func renderCost(out io.Writer, r cost.Report) {
 	}
 	fmt.Fprintf(out, "Unattributed (messages of these ledger sessions outside any binding): %s\n", fmtCounters(r.Unattributed))
 	if len(r.OtherHarness) > 0 {
-		fmt.Fprintf(out, "Left out (bound under another harness; cost reads Claude Code transcripts only): %s\n", strings.Join(r.OtherHarness, ", "))
+		fmt.Fprintf(out, "Left out (bound under another harness; cost reads Claude Code transcripts and Copilot CLI session logs only): %s\n", strings.Join(r.OtherHarness, ", "))
 	}
 	if r.ID == "" {
 		a, u := r.Counters, r.Unattributed
@@ -344,6 +402,10 @@ func englishTime(m map[string]int64, order []string) string {
 // the wait for a prompt — a person, another session, a task notice (F-0528).
 func renderTime(out io.Writer, r cost.Report) {
 	t := r.Timing
+	if t == nil && r.Copilot != nil {
+		fmt.Fprintln(out, "Time: not measured (time is read from Claude Code transcripts only; the Copilot sessions are not timed)")
+		return
+	}
 	if t == nil {
 		fmt.Fprintln(out, "Time: not measured")
 		return
@@ -361,6 +423,9 @@ func renderTime(out io.Writer, r cost.Report) {
 		fmt.Fprintln(out, "  subagents: —")
 	}
 	fmt.Fprintf(out, "  waiting (person, another session or notice): %s\n", cost.FormatDuration(t.HumanWaitSeconds))
+	if r.Copilot != nil {
+		fmt.Fprintln(out, "  not measured: the Copilot sessions (time is read from Claude Code transcripts only)")
+	}
 	if r.ID == "" { // the project total names what it leaves out
 		var missing []string
 		for _, e := range sortedKeys(r.Entities) {
