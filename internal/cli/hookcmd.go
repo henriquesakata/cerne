@@ -12,6 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/version"
 )
 
 func newHookCmd() *cobra.Command {
@@ -120,12 +121,13 @@ func runHookInstall(cmd *cobra.Command, dir string, providerNames []string, netw
 	if network && !hasCodex && !hasCursor {
 		return ErrNetworkNeedsSandboxProvider
 	}
+	var cfg project.Config
 	if cloud {
 		if !hasCopilot {
 			return ErrCloudNeedsCopilot
 		}
-		cfg, _, err := project.LoadConfig(dir)
-		if err != nil {
+		var err error
+		if cfg, _, err = project.LoadConfig(dir); err != nil {
 			return err
 		}
 		if gitback.IsLocalPath(cfg.Backend) || gitback.RemoteHost(cfg.Backend) == "" {
@@ -135,6 +137,26 @@ func runHookInstall(cmd *cobra.Command, dir string, providerNames []string, netw
 	results, err := hooks.InstallNetwork(dir, network, ps...)
 	if err != nil {
 		return err
+	}
+	if cloud {
+		tag := version.ReleaseTag()
+		cloudRs := hooks.InstallCopilotCloud(dir, cfg.Backend, tag)
+		// The cloud lines carry the MCP block with its env: they replace the
+		// plain one installCopilot printed.
+		replaced := map[string]bool{}
+		for _, r := range cloudRs {
+			replaced[r.Asset] = true
+		}
+		kept := results[:0:0]
+		for _, r := range results {
+			if !replaced[r.Asset] {
+				kept = append(kept, r)
+			}
+		}
+		results = append(kept, cloudRs...)
+		if tag == "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), "warning: development build: the setup steps install the latest cerne release; rerun from a released cerne to pin the version")
+		}
 	}
 	printHookResults(cmd.OutOrStdout(), results)
 	if hasCodex {
