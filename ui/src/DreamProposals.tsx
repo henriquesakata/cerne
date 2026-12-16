@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { decideDream, dreamRef, fetchDreamProposals, type DreamDecision, type DreamProposal } from './api'
 import { useT } from './i18n'
+import Markdown from './Markdown'
 
 // DreamProposals is the Notes tab's section of the proposals the pass over the
 // sessions queued (F-0618). It shows only with an open proposal: nothing here
@@ -34,14 +35,14 @@ export default function DreamProposals() {
           ) : d.kind === 'instruction' ? (
             <>
               {t.dream.appliedInstruction}
-              <pre>{d.res.diff}</pre>
+              <pre className="dream-diff">{d.res.diff}</pre>
             </>
           ) : (
             t.dream.appliedNote(d.res.id)
           )}
         </div>
       ))}
-      <ul className="entity-list">
+      <ul className="entity-list dream-list">
         {list.map((p) => (
           <DreamRow key={dreamRef(p)} p={p} onDone={(res) => {
             setDone((d) => [...d, { ref: dreamRef(p), kind: p.kind, personal: p.scope === 'personal', res }])
@@ -68,8 +69,8 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
   const personal = p.scope === 'personal'
   const currentLabel = p.kind === 'instruction' ? t.dream.currentLine : t.dream.current
   return (
-    <li data-testid={`dream-${dreamRef(p)}`}>
-      <p>
+    <li className="dream-item" data-testid={`dream-${dreamRef(p)}`}>
+      <p className="dream-meta">
         <strong>{t.dream.kind[p.kind]}</strong>{' '}
         <span className="muted">{personal ? t.dream.scopePersonal : t.dream.scopeProject}</span>
         {' · '}
@@ -81,18 +82,18 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
       <div className="dream-compare">
         <div>
           <h3>{t.dream.proposed}</h3>
-          <pre>{p.text}</pre>
+          <div className="doc"><Markdown>{p.text}</Markdown></div>
         </div>
         {p.current && (
           <div>
             <h3>{currentLabel}</h3>
-            <pre>{p.current}</pre>
+            <div className="doc"><Markdown>{p.current}</Markdown></div>
           </div>
         )}
       </div>
       {p.reason && <p><span className="muted">{t.dream.reason}:</span> {p.reason}</p>}
       <h3>{t.dream.excerpts}</h3>
-      <ul>
+      <ul className="dream-excerpts">
         {p.excerpts.map((e, i) => (
           <li key={i}>
             <span className="muted">{t.dream.session} </span>
@@ -101,8 +102,10 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
         ))}
       </ul>
       {error && <p role="alert" className="form-error">{error}</p>}
-      <button type="button" disabled={busy} onClick={() => void decide('accept')}>{t.dream.accept}</button>{' '}
-      <button type="button" disabled={busy} onClick={() => void decide('reject')}>{t.dream.reject}</button>
+      <p className="dream-actions">
+        <button type="button" className="queue-btn-primary" disabled={busy} onClick={() => void decide('accept')}>{t.dream.accept}</button>
+        <button type="button" className="queue-btn" disabled={busy} onClick={() => void decide('reject')}>{t.dream.reject}</button>
+      </p>
     </li>
   )
 }
