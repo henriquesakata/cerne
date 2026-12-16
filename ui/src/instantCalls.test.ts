@@ -106,7 +106,8 @@ describe('instants with a time of day (F-0493 crit. 3)', () => {
 describe('dates pinned to UTC (F-0493 crit. 4)', () => {
   it.each([
     ['Costs.tsx', /toLocaleDateString\(lang, \{ timeZone: 'UTC' \}\)/],
-    ['FeaturePage.tsx', /toLocaleDateString\(lang, \{ timeZone: 'UTC' \}\)/],
+    // F-0621 moved the feature page's "written by … on <date>" line into DocAuthors.
+    ['DocAuthors.tsx', /toLocaleDateString\(lang, \{ timeZone: 'UTC' \}\)/],
     ['Dashboard.tsx', /toLocaleString\(lang, \{ timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' \}\)\} UTC/],
   ])('F-0493 crit. 4: %s keeps its UTC dates and windows', (f, pinned) => {
     expect(source(f)).toMatch(pinned)
