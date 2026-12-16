@@ -74,3 +74,21 @@ func TestDreamReviewFeedbackSetting(t *testing.T) {
 		t.Fatal("DreamReviewFeedback = false after set true")
 	}
 }
+
+// F-0633 crit. 7
+func TestDreamShareDigestsSetting(t *testing.T) {
+	r := dreamSetting(t, "dream.share_digests")
+	if r.Group != "ai" || r.Type != "bool" || r.Default != false || r.Description == "" || !r.HumanOnly || !slices.Equal(r.Scopes, []string{ScopeProject}) {
+		t.Fatalf("dream.share_digests = %+v; want group ai, bool, off, described, human-only, project scope only", r)
+	}
+	projDir, _ := settingsFixture(t, "", "", false)
+	if DreamShareDigests(projDir) {
+		t.Fatal("default DreamShareDigests = true; want false")
+	}
+	if err := SetSetting(projDir, "dream.share_digests", ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if !DreamShareDigests(projDir) {
+		t.Fatal("DreamShareDigests = false after set true")
+	}
+}

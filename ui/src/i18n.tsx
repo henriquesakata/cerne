@@ -58,6 +58,7 @@ const ptBR = {
       prs === 0 ? `em ${n} sessões` : `em ${n} fontes (${n - prs} ${n - prs === 1 ? 'sessão' : 'sessões'}, ${prs} ${prs === 1 ? 'PR' : 'PRs'})`,
     excerpts: 'Trechos',
     session: 'Sessão',
+    machine: 'máquina',
     proposed: 'Proposta',
     current: 'Nota atual',
     currentLine: 'Linha atual do arquivo',
@@ -2196,6 +2197,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Dream over PR reviews': 'Dream sobre as revisões de PR',
       "On lets cerne dream also read the review comments of the PRs merged in the pass's window, through the forge of [delivery] with the credentials it already uses, and count each PR as one more source for a pattern. It costs a few calls to the forge per pass. A forge that does not answer leaves the pass with the sessions alone.":
         'Ligado, o cerne dream lê também os comentários de revisão dos PRs mergeados na janela da passada, pelo forge de [delivery] e com as credenciais que ele já usa, e conta cada PR como mais uma fonte de um padrão. Custa algumas chamadas ao forge por passada. Um forge que não responde deixa a passada só com as sessões.',
+      'Share session digests': 'Compartilhar resumos das sessões',
+      "On makes cerne dream write the clean digest of each session it reads (secrets redacted, never the transcript) to the backend under dream/digests/, with this machine's anonymous id, so the pass of another machine counts those sessions too. Off writes nothing there; the digests other machines shared are still read. The backend is a git repository: cerne dream forget removes the digests from its current state, but its history keeps them. An agent cannot change this key through cerne settings: what leaves the machine is the project owner's decision.":
+        'Ligado, o cerne dream grava no backend, em dream/digests/, o resumo limpo de cada sessão que lê (segredos redigidos, nunca a transcrição), com o id anônimo desta máquina, para que a passada de outra máquina conte essas sessões também. Desligado, não grava nada ali; os resumos que outras máquinas compartilharam continuam sendo lidos. O backend é um repositório git: cerne dream forget tira os resumos do estado atual, mas a história os guarda. Um agente não muda esta chave pelo cerne settings: o que sai da máquina é decisão do dono do projeto.',
       'Issue mirror': 'Espelho de issues',
       "On lets a human publish a card to an issue tracker with cerne feature mirror, and keeps each mirrored card's issue in step with the card's state. Off sends nothing to any tracker. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Ligado, um humano publica um card num tracker de issues com cerne feature mirror, e a issue de cada card espelhado acompanha o estado do card. Desligado, nada vai para nenhum tracker. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
@@ -2265,6 +2269,7 @@ const en: Messages = {
       prs === 0 ? `in ${n} sessions` : `in ${n} sources (${n - prs} ${n - prs === 1 ? 'session' : 'sessions'}, ${prs} ${prs === 1 ? 'PR' : 'PRs'})`,
     excerpts: 'Excerpts',
     session: 'Session',
+    machine: 'machine',
     proposed: 'Proposed',
     current: 'Current note',
     currentLine: 'Current line of the file',

@@ -102,6 +102,7 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
             ) : (
               <code>{e.session}</code>
             )}
+            {e.machine && <><span className="muted"> · {t.dream.machine} </span><code>{e.machine}</code></>}
             : <q>{e.text}</q>
           </li>
         ))}

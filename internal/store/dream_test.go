@@ -1,9 +1,13 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // F-0618 crit. 6, 14
@@ -32,5 +36,122 @@ func TestDreamQueuesRoundTripInTheirOwnPlaces(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cache, "dream-personal.json")); err != nil {
 		t.Fatalf("the personal queue is not at dream-personal.json: %v", err)
+	}
+}
+
+func digestOf(machine, session string, date time.Time) DreamDigest {
+	return DreamDigest{Machine: machine, Session: session, Date: date, RanBy: "agent:" + machine, Text: "The person said:\n- hi\n"}
+}
+
+// F-0633 crit. 1, 3
+func TestDreamDigests_RoundTripByTheDateInTheRecordAndSkipOwnMachine(t *testing.T) {
+	repo := t.TempDir()
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for _, d := range []DreamDigest{digestOf("m-aaaaaaaa", "s1", day), digestOf("m-bbbbbbbb", "s2", day), digestOf("m-bbbbbbbb", "old", day.AddDate(0, 0, -30))} {
+		if err := SaveDreamDigest(repo, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// the file time says "old" is fresh: the window must go by the record
+	now := time.Now()
+	if err := os.Chtimes(filepath.Join(repo, "dream", "digests", "m-bbbbbbbb", "old.json"), now, now); err != nil {
+		t.Fatal(err)
+	}
+	if !HasDreamDigest(repo, "m-aaaaaaaa", "s1") || HasDreamDigest(repo, "m-aaaaaaaa", "nope") {
+		t.Fatal("HasDreamDigest does not follow dream/digests/<machine>/<session>.json")
+	}
+	got, bad, err := LoadDreamDigests(repo, "m-aaaaaaaa", day.AddDate(0, 0, -7), day.AddDate(0, 0, 1))
+	if err != nil || len(bad) != 0 || len(got) != 1 || got[0].Session != "s2" || got[0].RanBy != "agent:m-bbbbbbbb" {
+		t.Fatalf("digests = %+v, bad %v, %v; want only s2 of the other machine", got, bad, err)
+	}
+}
+
+// F-0633 crit. 3
+func TestDreamDigests_AnUnreadableOrOversizedFileIsLeftOutAndNamed(t *testing.T) {
+	repo := t.TempDir()
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	if err := SaveDreamDigest(repo, digestOf("m-bbbbbbbb", "ok", day)); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(repo, "dream", "digests", "m-bbbbbbbb")
+	_ = os.WriteFile(filepath.Join(dir, "broken.json"), []byte("{not json"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "huge.json"), []byte(strings.Repeat("x", DreamDigestMaxBytes+1)), 0o644)
+	got, bad, err := LoadDreamDigests(repo, "", day.AddDate(0, 0, -1), day.AddDate(0, 0, 1))
+	slices.Sort(bad)
+	if err != nil || len(got) != 1 || !(len(bad) == 2 && strings.HasPrefix(bad[0], "m-bbbbbbbb/broken.json (") && strings.HasPrefix(bad[1], "m-bbbbbbbb/huge.json (") && strings.Contains(bad[1], "size cap")) {
+		t.Fatalf("got %+v, bad %v, %v; want ok read and the two others named", got, bad, err)
+	}
+}
+
+// F-0633 crit. 5
+func TestDreamDigests_DeleteOneOrAllOfAMachineAndRefuseAPathAsAnId(t *testing.T) {
+	repo := t.TempDir()
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for _, d := range []DreamDigest{digestOf("m-aaaaaaaa", "s1", day), digestOf("m-aaaaaaaa", "s2", day), digestOf("m-bbbbbbbb", "s3", day)} {
+		_ = SaveDreamDigest(repo, d)
+	}
+	if gone, err := DeleteDreamDigests(repo, "m-aaaaaaaa", "s1"); err != nil || !slices.Equal(gone, []string{"s1"}) {
+		t.Fatalf("delete one = %v, %v", gone, err)
+	}
+	if gone, err := DeleteDreamDigests(repo, "m-aaaaaaaa", ""); err != nil || !slices.Equal(gone, []string{"s2"}) {
+		t.Fatalf("delete all = %v, %v; want the s2 left", gone, err)
+	}
+	if !HasDreamDigest(repo, "m-bbbbbbbb", "s3") {
+		t.Fatal("deleting a machine's digests touched another machine")
+	}
+	if _, err := DeleteDreamDigests(repo, "m-aaaaaaaa", "../../x"); !errors.Is(err, ErrDreamDigestID) {
+		t.Fatalf("a path as the session id: %v, want ErrDreamDigestID", err)
+	}
+	if err := SaveDreamDigest(repo, digestOf("..", "s", day)); !errors.Is(err, ErrDreamDigestID) {
+		t.Fatalf("'..' as the machine: %v, want ErrDreamDigestID", err)
+	}
+}
+
+// F-0633 crit. 3
+func TestDreamDigests_ASymlinkIsNeverFollowed(t *testing.T) {
+	repo := t.TempDir()
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	secret := filepath.Join(t.TempDir(), "elsewhere.json")
+	if err := os.WriteFile(secret, []byte(`{"machine":"m-bbbbbbbb","session":"link","date":"2026-12-10T12:00:00Z","text":"a local file read through a link"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveDreamDigest(repo, digestOf("m-bbbbbbbb", "ok", day)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(repo, "dream", "digests", "m-bbbbbbbb", "link.json")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	elsewhere := t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(repo, "dream", "digests", "m-cccccccc")); err != nil {
+		t.Fatal(err)
+	}
+	got, bad, err := LoadDreamDigests(repo, "", day.AddDate(0, 0, -1), day.AddDate(0, 0, 1))
+	if err != nil || len(got) != 1 || got[0].Session != "ok" || len(bad) != 2 {
+		t.Fatalf("got %+v, bad %v, %v; want only ok read and the two links named", got, bad, err)
+	}
+	for _, b := range bad {
+		if !strings.Contains(b, "regular") {
+			t.Errorf("left out without its reason: %q", b)
+		}
+	}
+}
+
+// F-0633 crit. 3
+func TestDreamDigests_OnlyTheShapeOfAMachinePseudonymIsRead(t *testing.T) {
+	repo := t.TempDir()
+	day := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for _, m := range []string{"m-0a1b2c3d", "ana-macbook", "m-0a1b2c3z", "m-0a1b2c3d4"} {
+		if err := SaveDreamDigest(repo, digestOf(m, "s1", day)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, bad, err := LoadDreamDigests(repo, "", day.AddDate(0, 0, -1), day.AddDate(0, 0, 1))
+	if err != nil || len(got) != 1 || got[0].Machine != "m-0a1b2c3d" || len(bad) != 3 {
+		t.Fatalf("got %+v, bad %v, %v; want only m-0a1b2c3d read and 3 named", got, bad, err)
+	}
+	for _, b := range bad {
+		if !strings.Contains(b, "machine id") {
+			t.Errorf("left out without its reason: %q", b)
+		}
 	}
 }

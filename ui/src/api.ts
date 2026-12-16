@@ -2843,7 +2843,7 @@ export interface DreamProposal {
   reason: string
   count: number
   sessions: string[]
-  excerpts: { session: string; text: string; url?: string }[] // url: the review comment's link, on a PR ("pr:<n>") (F-0632)
+  excerpts: { session: string; text: string; url?: string; machine?: string }[] // url: the review comment's link, on a PR ("pr:<n>") (F-0632)
   current: string
 }
 
