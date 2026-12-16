@@ -96,4 +96,23 @@ describe('DreamProposals', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('the quoted line is no longer')
     expect(screen.getByTestId('dream-2')).toBeInTheDocument()
   })
+
+  // F-0632 crit. 5
+  it('shows a PR excerpt with the link of its comment, and a session excerpt without one', async () => {
+    const withPR: DreamProposal = {
+      ...base,
+      excerpts: [
+        { session: 'sess-a', text: 'always run go test' },
+        { session: 'pr:12', text: 'wrap the error with %w', url: 'https://github.com/o/r/pull/12#discussion_r1' },
+      ],
+    }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([withPR])
+    renderIn('en')
+    const card = await screen.findByTestId('dream-1')
+    const link = within(card).getByRole('link', { name: 'pr:12' })
+    expect(link).toHaveAttribute('href', 'https://github.com/o/r/pull/12#discussion_r1')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noreferrer'))
+    expect(within(card).getByText('wrap the error with %w')).toBeInTheDocument()
+    expect(within(card).queryByRole('link', { name: 'sess-a' })).not.toBeInTheDocument()
+  })
 })
