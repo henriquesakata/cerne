@@ -74,7 +74,7 @@ Where it was verified: the hooks, the skill, the instructions and the MCP server
 
 - **Only in cerne projects.** The plugin's hooks act only where the project root has a `.cernerc`; elsewhere they stay silent. When the CLI is missing, the session start prints how to install it.
 - **The project install wins.** Where `cerne hook install --provider copilot` wrote `.github/hooks/cerne.json`, that file's hooks run and the plugin's step aside, so each hook runs once.
-- **MCP through the client's root.** The plugin's `cerne mcp` serves the cerne project of the folder the Copilot client names as its root. Without a root that holds a cerne project, it serves only the `guide` tool.
+- **MCP through the session's folder.** The plugin's `cerne mcp` serves the cerne project found from the session folder Copilot passes in `COPILOT_SESSION_CWD`, climbing to its `.cernerc`. Without it, it serves the first root the client announces that holds a cerne project. With neither, it serves only the `guide` tool.
 - **No copies under the plugin.** With the plugin in use, the automatic refresh does not write the `.github/` hooks, skills and instructions; `cerne hook install` and `cerne skill install` still write them when a team wants them committed for everyone. Git hooks (the commit trailer and the commit guard) come only from the CLI.
 - **The Claude Code plugin does not change.** Both plugins live in this repository and share its marketplace; each agent reads its own.
 

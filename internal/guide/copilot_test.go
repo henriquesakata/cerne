@@ -81,7 +81,7 @@ func TestGuideAnswersCopilotPlugin(t *testing.T) {
 	if len(got) == 0 || !strings.Contains(got[0].Title, "Copilot plugin") {
 		t.Fatalf("rank 1 is not the Copilot plugin entry: %+v", got)
 	}
-	for _, want := range []string{"copilot plugin install", "Chat: Install Plugin from Source"} {
+	for _, want := range []string{"copilot plugin marketplace add", "Chat: Install Plugin from Source"} {
 		if !strings.Contains(got[0].Text, want) {
 			t.Errorf("answer lacks %q", want)
 		}

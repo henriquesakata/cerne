@@ -409,7 +409,7 @@ func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
 		Capability: "Plugin",
 		Claude:     ".claude-plugin/ (claude plugin install cerne@cerne)",
 		Cursor:     none, Codex: none, Gemini: none, Droid: none,
-		Copilot: "root plugin.json, Agent Plugins 1.0 (copilot plugin install henriquesakata/cerne) — VS Code and the app unverified",
+		Copilot: "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — VS Code and the app unverified",
 	}
 	if *row != want {
 		t.Errorf("Plugin row = %+v, want %+v", *row, want)

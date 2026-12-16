@@ -294,7 +294,7 @@ var parityTable = []ParityRow{
 		Cursor:     "no plugin shipped",
 		Codex:      "no plugin shipped",
 		Gemini:     "no plugin shipped",
-		Copilot:    "root plugin.json, Agent Plugins 1.0 (copilot plugin install henriquesakata/cerne) — VS Code and the app unverified",
+		Copilot:    "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — VS Code and the app unverified",
 		Droid:      "no plugin shipped",
 	},
 }
