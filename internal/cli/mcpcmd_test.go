@@ -64,6 +64,13 @@ func (t teeReadCloser) Close() error { return t.r.Close() }
 // restores the process streams; it returns the command's error.
 func startMCP(t *testing.T, projDir string, flags ...string) (cs *sdk.ClientSession, raw *lockedBuf, stop func() error) {
 	t.Helper()
+	return startMCPRoots(t, nil, "", projDir, flags...)
+}
+
+// startMCPRoots is startMCP with a client that announces the roots (file URIs),
+// negotiating protocol (the SDK's latest when empty).
+func startMCPRoots(t *testing.T, roots []string, protocol, projDir string, flags ...string) (cs *sdk.ClientSession, raw *lockedBuf, stop func() error) {
+	t.Helper()
 	inR, inW, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -93,8 +100,12 @@ func startMCP(t *testing.T, projDir string, flags ...string) (cs *sdk.ClientSess
 		done <- err
 	}()
 	raw = &lockedBuf{}
-	cs, err = sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "v0"}, nil).
-		Connect(context.Background(), &sdk.IOTransport{Reader: teeReadCloser{outR, raw}, Writer: inW}, nil)
+	client := sdk.NewClient(&sdk.Implementation{Name: "test-client", Version: "v0"}, nil)
+	for _, r := range roots {
+		client.AddRoots(&sdk.Root{URI: r})
+	}
+	cs, err = client.
+		Connect(context.Background(), &sdk.IOTransport{Reader: teeReadCloser{outR, raw}, Writer: inW}, &sdk.ClientSessionOptions{ProtocolVersion: protocol})
 	if err != nil {
 		_ = inW.Close()
 		runErr := <-done
@@ -1003,4 +1014,79 @@ func TestMCPContextReadOnlyRecordsNoDelivery(t *testing.T) {
 	if n := deliveries(t, repoDir, "N-0001"); n != 1 {
 		t.Errorf("write-enabled deliveries = %d, want 1", n)
 	}
+}
+
+// TestMCP_PluginRootServesTheClientRoot (F-0626 crit. 9): a server a plugin
+// starts in its own root (PLUGIN_ROOT, no --dir) asks the client for its roots
+// and serves the first one that is a cerne project — never the plugin's own
+// .cernerc, whose backend is not the user's.
+func TestMCP_PluginRootServesTheClientRoot(t *testing.T) { // F-0626 crit. 9
+	projDir, _, _ := mcpFixture(t)
+	t.Setenv("CERNE_ROOT", "")
+	pluginRoot := t.TempDir()
+	if err := os.WriteFile(filepath.Join(pluginRoot, ".cernerc"), []byte("project_id = \"plugin-root-project\"\nbackend = \"/nonexistent/backend.git\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PLUGIN_ROOT", pluginRoot)
+	plain := t.TempDir()
+	want, _, err := execCerneSplit(t, "brief", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toolNames := func(cs *sdk.ClientSession) []string {
+		res, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatalf("tools/list: %v", err)
+		}
+		var names []string
+		for _, tl := range res.Tools {
+			names = append(names, tl.Name)
+		}
+		return names
+	}
+	cases := []struct {
+		name  string
+		cwd   string
+		roots []string
+		proto string
+		tools int
+	}{
+		{"a root with a cerne project", pluginRoot, []string{"file://" + plain, "file://" + projDir}, "2025-11-25", 15},
+		{"no roots", pluginRoot, nil, "2025-11-25", 1},
+		{"no root is a cerne project", pluginRoot, []string{"file://" + plain}, "2025-11-25", 1},
+		// Protocol 2026-07-28 forbids roots/list mid-request (SEP-2322): the guide only, no error.
+		{"a client on protocol 2026-07-28", pluginRoot, []string{"file://" + projDir}, "", 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Chdir(c.cwd)
+			cs, _, stop := startMCPRoots(t, c.roots, c.proto, "")
+			if names := toolNames(cs); len(names) != c.tools {
+				t.Fatalf("tools = %v, want %d", names, c.tools)
+			}
+			if c.tools > 1 {
+				if got := callTool(t, cs, "brief", nil); got != want {
+					t.Errorf("brief is not the client root's:\n--- tool\n%s\n--- cli\n%s", got, want)
+				}
+			}
+			if err := stop(); err != nil {
+				t.Fatalf("cerne mcp: %v", err)
+			}
+		})
+	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "plugin-root-project")); !os.IsNotExist(err) {
+		t.Errorf("the plugin root's project was resolved: cache stat err %v", err)
+	}
+
+	// Control: a cwd outside PLUGIN_ROOT is served as before, roots or not.
+	t.Run("outside the plugin root", func(t *testing.T) {
+		t.Chdir(projDir)
+		cs, _, stop := startMCPRoots(t, []string{"file://" + plain}, "2025-11-25", "")
+		if names := toolNames(cs); len(names) != 15 {
+			t.Fatalf("tools = %v, want the cwd project's 15", names)
+		}
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

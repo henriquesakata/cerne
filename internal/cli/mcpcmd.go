@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -33,7 +36,9 @@ func newMCPCmd() *cobra.Command {
 			"They neither create nor change a golden-path note (it becomes an agent skill: use the CLI), and they record\n" +
 			"an agent as the actor (CERNE_ACTOR=agent) unless the environment sets CERNE_ACTOR.\n" +
 			"--read-only serves only the ten reading tools.\n" +
-			"Outside a cerne project it serves only guide, and its instructions say that cerne init starts a project.",
+			"Outside a cerne project it serves only guide, and its instructions say that cerne init starts a project.\n" +
+			"Started without --dir inside PLUGIN_ROOT (a plugin's own folder), it serves the first root the client announces\n" +
+			"that is a cerne project, never the plugin folder's own .cernerc; with no such root, only guide.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The root --dir gate skips mcp (F-0456): the checks are here, so a
@@ -50,6 +55,9 @@ func newMCPCmd() *cobra.Command {
 					return err
 				}
 				return mcp.NewProjectFileServer(version.Short(), tree).Run(cmd.Context(), &sdk.StdioTransport{})
+			}
+			if dir == "" && inPluginRoot() { // F-0626
+				return mcp.NewRootsServer(version.Short(), jsonExec("", true), !readOnly, clientRootProject(readOnly)).Run(cmd.Context(), &sdk.StdioTransport{})
 			}
 			var err error
 			if dir != "" {
@@ -83,6 +91,59 @@ func newMCPCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&files, "project-files", false, "serve only committed project file lookup and reading")
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "serve only the reading tools: no note, reference or runbook writes")
 	return cmd
+}
+
+// inPluginRoot reports a process started inside PLUGIN_ROOT, the folder an
+// Agent Plugins client runs a plugin's MCP server in (F-0626).
+func inPluginRoot() bool {
+	root := os.Getenv("PLUGIN_ROOT")
+	if root == "" {
+		return false
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return false
+	}
+	for _, p := range []*string{&root, &wd} {
+		if r, err := filepath.EvalSymlinks(*p); err == nil {
+			*p = r
+		}
+	}
+	rel, err := filepath.Rel(root, wd)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// clientRootProject picks, among the roots a client announces (file URIs), the
+// first that holds a .cernerc itself (no climbing, like --dir) and resolves,
+// and returns the Exec that serves it; the actor is the agent, as in cerne mcp.
+func clientRootProject(readOnly bool) func(roots []string) (mcp.Exec, bool) {
+	return func(roots []string) (mcp.Exec, bool) {
+		for _, uri := range roots {
+			u, err := url.Parse(uri)
+			if err != nil || u.Scheme != "file" {
+				continue
+			}
+			path := u.Path
+			if regexp.MustCompile(`^/[A-Za-z]:`).MatchString(path) { // file:///C:/…
+				path = path[1:]
+			}
+			path = filepath.FromSlash(path)
+			if project.RequireConfigAt(path) != nil {
+				continue
+			}
+			ctx, err := resolvePaths(path)
+			if err != nil {
+				continue
+			}
+			if os.Getenv("CERNE_ACTOR") == "" {
+				if os.Setenv("CERNE_ACTOR", "agent") != nil {
+					continue
+				}
+			}
+			return jsonExec(ctx.projDir, readOnly), true
+		}
+		return nil, false
+	}
 }
 
 // jsonExec runs one cerne command line in a fresh Root against projDir (none
