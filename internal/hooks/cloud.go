@@ -3,6 +3,8 @@ package hooks
 import (
 	"bytes"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"text/template"
 
@@ -75,6 +77,8 @@ echo "CERNE_DATA_DIR=$CERNE_DATA_DIR" >> "$GITHUB_ENV"
 cerne pull
 git checkout -- .
 `
+
+const cloudRoot = "/opt/cerne"
 
 const (
 	cloudWorkflowFile = ".github/workflows/copilot-setup-steps.yml"
@@ -157,4 +161,68 @@ func copilotCloudWorkflow(backend, tag string) ([]byte, error) {
 	}
 	b.WriteByte('\n')
 	return b.Bytes(), nil
+}
+
+// InstallCopilotCloud writes the cloud agent's setup-steps workflow and returns
+// the install lines for it: the file's own, the MCP block for the repository
+// settings, the firewall and the sandbox notes. backend and tag come from the
+// caller (the hooks package reads neither .cernerc nor the build version).
+func InstallCopilotCloud(projDir, backend, tag string) []Result {
+	const asset = "copilot: cloud setup steps"
+	dst := filepath.Join(projDir, filepath.FromSlash(cloudWorkflowFile))
+	out, err := copilotCloudWorkflow(backend, tag)
+	var file Result
+	switch raw, rErr := os.ReadFile(dst); {
+	case err != nil:
+		file = Result{Asset: asset, Status: StatusSkipped, Note: "cannot render the workflow: " + err.Error()}
+	case rErr == nil && !bytes.HasPrefix(raw, []byte(cloudMarker+"\n")):
+		steps := string(out)
+		if i := strings.Index(steps, "    steps:\n"); i >= 0 {
+			steps = steps[i:]
+		}
+		file = Result{Asset: asset, Status: StatusSkipped, Note: cloudWorkflowFile + " exists without the cerne marker, so it is left as it is — merge these steps (Install cerne, Mount the backend credential, Materialize .docs/) into its copilot-setup-steps job by hand:\n" + steps}
+	default:
+		st, wErr := writeIfChanged(dst, out)
+		file = Result{Asset: asset, Status: st}
+		if wErr != nil {
+			file = Result{Asset: asset, Status: StatusSkipped, Note: "cannot write: " + wErr.Error()}
+		} else if st == StatusUpdated {
+			file.Note = "cerne-managed file rewritten whole — local edits are not kept; remove its first line to keep your own"
+		}
+	}
+
+	host := gitback.RemoteHost(backend)
+	ssh := gitback.SSHHostPort(backend) != ""
+	secrets := "create the secret CERNE_DOCS_DEPLOY_KEY (a deploy key with write access to the backend, because the agent also writes notes and work) under Settings → Secrets and variables → Agents"
+	if !ssh {
+		secrets = "create the secrets COPILOT_MCP_CERNE_GIT_TOKEN (read by the MCP server) and CERNE_GIT_TOKEN (read by the setup steps) with a token that can write to the backend, under Settings → Secrets and variables → Agents"
+	}
+	firewall := "the cloud agent's firewall does not cover the setup steps or the MCP server, so " + host + " needs the allowlist (Settings → Copilot → Cloud agent → Internet access) only for the cerne commands the agent runs through Bash, such as push and work start."
+	if ssh && host != "github.com" {
+		firewall += " The setup steps read the host key of " + host + " with ssh-keyscan, which trusts the first answer."
+	}
+	return []Result{
+		file,
+		{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "paste this block in the repository settings (Copilot, coding agent, MCP configuration); its env points at the clone the setup steps mount under " + cloudRoot + ". " + secrets + ":\n" + copilotCloudMCPBlock(backend)},
+		{Asset: "copilot: cloud firewall", Status: StatusSkipped, Note: firewall},
+		{Asset: "copilot: cloud sandbox", Status: StatusSkipped, Note: "the setup steps run only in GitHub Actions sessions; a session in the default cloud sandbox starts without cerne"},
+	}
+}
+
+// copilotCloudMCPBlock is the settings block for the cloud agent: the server
+// the .mcp.json carries, as a local one, with the env that finds the clone and
+// the credential the setup steps mount (the cloud passes a secret to the MCP
+// server only as COPILOT_MCP_*, R-0228).
+func copilotCloudMCPBlock(backend string) string {
+	server := copilotMCPServer()
+	server["type"] = "local"
+	env := map[string]any{"CERNE_CACHE_DIR": cloudRoot + "/cache", "CERNE_DATA_DIR": cloudRoot + "/data"}
+	if gitback.SSHHostPort(backend) != "" {
+		env["CERNE_SSH_DIR"] = cloudRoot + "/ssh"
+	} else {
+		env["CERNE_GIT_TOKEN"] = "$COPILOT_MCP_CERNE_GIT_TOKEN"
+	}
+	server["env"] = env
+	raw, _ := marshalIndentNoHTML(map[string]any{"mcpServers": map[string]any{"cerne": server}}, "", "  ")
+	return string(raw)
 }
