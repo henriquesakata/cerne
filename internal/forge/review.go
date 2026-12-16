@@ -192,17 +192,13 @@ func (g gitea) ReviewComments(ctx context.Context, n int) ([]ReviewComment, erro
 	}
 	for _, r := range reviews {
 		add([]hubComment{r.hubComment})
-		var lines []struct {
-			hubComment
-			Position int `json:"position"`
-		}
+		// The line comment's position is an offset in the diff, not a line of
+		// the file: Line stays unset rather than name a wrong one.
+		var lines []hubComment
 		if err := g.get(ctx, &lines, fmt.Sprintf("/pulls/%d/reviews/%d/comments", n, r.ID)); err != nil {
 			return nil, err
 		}
-		for _, l := range lines {
-			l.Line = l.Position
-			add([]hubComment{l.hubComment})
-		}
+		add(lines)
 	}
 	return out, nil
 }

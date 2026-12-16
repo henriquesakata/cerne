@@ -142,7 +142,7 @@ func TestGiteaReviewComments(t *testing.T) {
 	want := []ReviewComment{
 		{Author: "rev", Body: "general", URL: u + "1"},
 		{Author: "rev", Body: "summary", URL: u + "2"},
-		{Author: "henrique", ByPRAuthor: true, Body: "line one", Path: "a.go", Line: 7, URL: u + "3"},
+		{Author: "henrique", ByPRAuthor: true, Body: "line one", Path: "a.go", URL: u + "3"}, // position is a diff offset, not a file line
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
