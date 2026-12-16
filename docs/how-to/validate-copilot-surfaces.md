@@ -18,6 +18,8 @@ sh scripts/copilot-probe.sh setup <cli|vscode|app|cloud> ~/probe-<surface>
 - **CLI:** `sh scripts/copilot-probe.sh run cli ~/probe-cli` runs each prompt of `scripts/copilot-probe/prompts/` with `copilot -p`, in a copy of your Copilot home that holds only `config.json` and `trustedFolders`. Each prompt is one premium request; to redo some, name them: `run cli ~/probe-cli actor rules`. `config.json` lists your installed plugins, so a plugin you installed (the probe plugin of the app step included) loads in these sessions too, and its captures go to the fixture it was installed from: uninstall the probe plugin before a CLI run. `-p` never compacts: `run cli ~/probe-cli --interactive` opens one session with the same isolated home and folders, where you run `/compact` (and any step `-p` cannot reach) by hand.
 - **VS Code, app, cloud:** follow the steps below by hand, in the fixture folder.
 
+`setup <surface> <dir> --plugin` skips both hook installs, so the fixture has no `.github/hooks/cerne.json`, `.claude/hooks`, `.github/skills` or `.mcp.json`: only an installed cerne plugin can act in it. It prints the plugin steps; uninstall the plugin before opening any other Copilot session.
+
 Then collect, and undo what setup wrote outside the fixture:
 
 ```bash

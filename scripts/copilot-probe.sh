@@ -22,7 +22,7 @@ cerne=${CERNE_BIN:-cerne}
 repo=${PROBE_REPO:-$root}
 
 usage() {
-  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> [prompt... | --interactive] | collect <surface> <dir> | teardown <dir>" >&2
+  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> [--plugin] | run cli <dir> [prompt... | --interactive] | collect <surface> <dir> | teardown <dir>" >&2
   exit 2
 }
 
@@ -59,7 +59,10 @@ probe_go() {
 
 cmd_setup() {
   surface_ok "${1:-}"
-  [ $# -eq 2 ] || usage
+  # --plugin: no project install, so only an installed plugin can act (F-0626).
+  plugin=
+  [ $# -eq 3 ] && [ "$3" = --plugin ] && plugin=1
+  [ $# -eq 2 ] || [ -n "$plugin" ] || usage
   surface=$1
   dir=$(resolve "$2")
   home=$(cd -P "$HOME" && pwd)
@@ -74,8 +77,15 @@ cmd_setup() {
   isolate "$dir"
   fix=$dir/taskflow
   "$cerne" demo "$dir" >/dev/null || { echo "copilot-probe: cerne demo failed" >&2; exit 1; }
-  "$cerne" hook install --dir "$fix" --provider copilot >/dev/null || exit 1
-  "$cerne" hook install --dir "$fix" --provider claude >/dev/null || exit 1
+  if [ -z "$plugin" ]; then
+    "$cerne" hook install --dir "$fix" --provider copilot >/dev/null || exit 1
+    "$cerne" hook install --dir "$fix" --provider claude >/dev/null || exit 1
+  else
+    # cerne init (inside demo) already installed the Claude layer, which the
+    # Copilot also runs: drop it, so only the plugin is left to act. The probe's
+    # own capture hooks are written after this.
+    rm -rf "$fix/.claude/hooks" "$fix/.claude/skills" "$fix/.claude/settings.json" "$fix/.claude/settings.local.json"
+  fi
   # The app and VS Code run the hooks and the shell with the real cerne cache,
   # keyed by project_id: another "taskflow" demo on the machine would hand
   # them its clone, and every cerne command would fail on it.
@@ -108,6 +118,7 @@ cmd_setup() {
       commit -q --no-verify -m "copilot probe fixture" >/dev/null 2>&1 ||
     { echo "copilot-probe: could not commit the fixture in $fix" >&2; exit 1; }
   echo "$surface setup: fixture $fix"
+  [ -z "$plugin" ] || echo "plugin only: install the plugin from the worktree (copilot plugin install \"\$PWD\") before the first session, and uninstall it (copilot plugin uninstall cerne) before any other"
   echo "next: follow docs/how-to/validate-copilot-surfaces.md (run cli for the CLI), then collect $surface $dir, then teardown $dir"
 }
 

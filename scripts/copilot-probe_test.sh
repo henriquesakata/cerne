@@ -158,6 +158,17 @@ $probe setup cli "$fhome/probe-cli" >/dev/null 2>&1 || bad "setup cli"
 [ ! -e "$fhome/.copilot/hooks" ] && ok "setup cli writes nothing under ~/.copilot" || bad "setup cli wrote under ~/.copilot"
 [ -f "$fhome/probe-cli/taskflow/.github/agents/probe-lister.agent.md" ] && [ -f "$fhome/probe-cli/taskflow/.claude/agents/probe-lister.md" ] \
   && ok "setup writes the custom subagent for both layers" || bad "setup wrote no custom subagent"
+# --plugin: a fixture with no project install, so only the plugin can act.
+$probe setup cli "$fhome/probe-plugin" --plugin >"$work/setup-plugin.out" 2>&1 || { bad "setup cli --plugin"; sed 's/^/     /' "$work/setup-plugin.out"; }
+pf=$fhome/probe-plugin/taskflow
+{ [ -d "$pf" ] && [ ! -e "$pf/.github/hooks/cerne.json" ] && [ ! -e "$pf/.claude/hooks" ] && [ ! -e "$pf/.github/skills" ] && [ ! -e "$pf/.mcp.json" ]; } \
+  && ok "setup --plugin leaves no project install" || bad "setup --plugin left a project install"
+{ grep -q 'work_gate = "on"' "$pf/.cernerc" && [ -z "$(git -C "$pf" status --porcelain)" ] && git -C "$pf" log -1 --format=%s | grep -q 'copilot probe fixture'; } \
+  && ok "setup --plugin turns the gate on and commits" || bad "setup --plugin: gate off or fixture uncommitted"
+grep -q 'copilot plugin' "$work/setup-plugin.out" && ok "setup --plugin says how to install the plugin" || bad "setup --plugin printed no plugin step"
+$probe setup cli "$fhome/probe-bad" --nope >/dev/null 2>&1; rc1=$?
+$probe setup --plugin cli "$fhome/probe-bad" >/dev/null 2>&1; rc2=$?
+{ [ $rc1 = 2 ] && [ $rc2 = 2 ] && [ ! -e "$fhome/probe-bad" ]; } && ok "a misplaced or unknown setup flag exits 2" || bad "setup flag errors: exit $rc1 and $rc2"
 $probe run cli "$fhome/probe-cli" >"$work/run.out" 2>&1
 [ "$(head -n 1 "$work/run.out")" = "cli 1.0.126-4" ] && ok "run cli starts with the surface and version" || bad "run cli first line: $(head -n 1 "$work/run.out")"
 # A copilot that cannot even print its version: run cli stops before any prompt.
