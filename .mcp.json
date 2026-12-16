@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "cerne": {
+      "args": [
+        "mcp"
+      ],
+      "command": "cerne",
+      "tools": [
+        "status",
+        "brief",
+        "next",
+        "search",
+        "show",
+        "context",
+        "ask",
+        "guide",
+        "tags",
+        "gaps",
+        "note_new",
+        "note_supersede",
+        "reference_new",
+        "runbook_new",
+        "research_new"
+      ],
+      "type": "stdio"
+    }
+  }
+}
