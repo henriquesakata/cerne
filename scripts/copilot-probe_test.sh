@@ -179,6 +179,15 @@ $probe run cli "$fhome/probe-cli" actor gate >"$work/some.out" 2>&1
 $probe run cli "$fhome/probe-cli" nosuch >"$work/nosuch.out" 2>&1
 { [ $? = 2 ] && ! grep -q '^ran ' "$work/nosuch.out"; } && ok "run cli with an unknown prompt exits 2 before any prompt" || bad "run cli nosuch: $(tr '\n' ' ' <"$work/nosuch.out")"
 
+# --interactive opens one session without -p, with the same folders, for /compact.
+: >"$calls"
+$probe run cli "$fhome/probe-cli" --interactive </dev/null >"$work/inter.out" 2>&1
+{ [ $? = 0 ] && [ "$(wc -l <"$calls" | tr -d ' ')" = 1 ] && ! grep -q -- '^-p ' "$calls" \
+  && grep -q -- "--trust-folder --allow-all-tools --add-dir $root/scripts/copilot-probe" "$calls"; } \
+  && ok "run cli --interactive opens one session without -p" || bad "run cli --interactive: $(tr '\n' ' ' <"$calls")"
+$probe run cli "$fhome/probe-cli" --interactive actor >/dev/null 2>&1
+[ $? = 2 ] && ok "run cli --interactive takes no prompt names" || bad "run cli --interactive with a prompt name did not exit 2"
+
 # Parallel tool calls fire the same hook at once: each capture keeps its own file.
 race=$work/race
 mkdir -p "$race"

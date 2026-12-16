@@ -22,7 +22,7 @@ cerne=${CERNE_BIN:-cerne}
 repo=${PROBE_REPO:-$root}
 
 usage() {
-  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> [prompt...] | collect <surface> <dir> | teardown <dir>" >&2
+  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> [prompt... | --interactive] | collect <surface> <dir> | teardown <dir>" >&2
   exit 2
 }
 
@@ -110,6 +110,13 @@ cmd_run() {
   [ "${1:-}" = cli ] && [ $# -ge 2 ] || usage
   dir=$(resolve "$2")
   shift 2
+  # --interactive opens a session for what -p cannot reach (/compact).
+  interactive=
+  if [ "${1:-}" = --interactive ]; then
+    [ $# -eq 1 ] || usage
+    interactive=1
+    shift
+  fi
   fix=$dir/taskflow
   [ -d "$fix/captures" ] || { echo "copilot-probe: $dir has no fixture; run setup first" >&2; exit 2; }
   # A re-run names the prompts it needs (actor gate …); none named runs all.
@@ -147,6 +154,10 @@ cmd_run() {
   [ -n "$ver" ] || { echo "copilot-probe: no Copilot CLI version in: $(head -n 1 "$fix/runs/version.out")" >&2; exit 1; }
   mv "$fix/runs/version.out" "$fix/surface-version.txt"
   echo "cli $ver"
+  if [ -n "$interactive" ]; then
+    run_copilot --trust-folder --allow-all-tools --add-dir "$probe"
+    exit
+  fi
   for p in $prompts; do
     name=$(basename "$p" .txt)
     # Line 1 names the cells the prompt covers (for the checklist test): not sent.
