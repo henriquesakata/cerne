@@ -32,7 +32,7 @@ The first line of `run` and `collect` is the surface and the version measured. T
 For the surfaces you drive by hand, `setup` leaves `checklist.md` in the fixture. Fill it in:
 
 - `Version: <number>`: the version the surface shows (the app's About screen, `code --version` plus the Copilot Chat extension version). For the cloud agent, `Session: <id>` of the agent session.
-- `session-path.txt`: for the app and VS Code, write the path of the session's `events.jsonl` (under `~/.copilot/session-state/<session>/`) in this file, in the fixture folder. `collect` reads the model's replies there, and only there: the hook output echoes the nonce too, so it proves nothing about the model.
+- `session-path.txt`: for the app and VS Code, write the path of the session's `events.jsonl` (under `~/.copilot/session-state/<session>/`) in this file, in the fixture folder. A run that spans sessions (one before you trust the folder, one after) lists each path on its own line. `collect` reads the model's replies there, and only there: the hook output echoes the nonce too, so it proves nothing about the model.
 - One line per cell you judged by hand: `- result: <cell> | <verified|degraded|failed|not_run> | <what you saw> | <note>`. A `verified` cell needs the proof: the nonce quoted in the agent's reply, the tool that did not run, or the next turn with the block's reason.
 
 A surface you could not run stays `not_run`, with the reason in the note. Never paste your environment into the checklist: the probe records only these names, and only when they are set: `COPILOT_CLI`, `COPILOT_HOOK_DIR`, `COPILOT_PROJECT_DIR`, `COPILOT_HOOK_DEPTH`, `COPILOT_AGENT_SESSION_ID`, `AI_AGENT`, `CLAUDECODE`, `CERNE_ACTOR`, `CERNE_PROVIDER`.

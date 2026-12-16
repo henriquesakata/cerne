@@ -498,7 +498,7 @@ func str(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 
 // readSession reads the session log of a probe run. copilot -p starts one
 // session per prompt, so a cli run reads every events.jsonl, one after the
-// other; the app and VS Code name their one session in session-path.txt.
+// other; the app and VS Code name theirs in session-path.txt, one per line.
 func readSession(surface, dir string) sessionLog {
 	var paths []string
 	switch surface {
@@ -506,12 +506,17 @@ func readSession(surface, dir string) sessionLog {
 		paths, _ = filepath.Glob(filepath.Join(dir, "copilot-home", "session-state", "*", "events.jsonl"))
 		sort.Strings(paths)
 	case "app", "vscode":
-		path := readTrim(filepath.Join(dir, "session-path.txt"), "")
-		if fi, err := os.Stat(path); err == nil && fi.IsDir() {
-			path = filepath.Join(path, "events.jsonl")
-		}
-		if path != "" {
-			paths = []string{path}
+		// One events.jsonl (or its session folder) per line: a run can span
+		// sessions, such as one before the folder is trusted and one after.
+		b, _ := os.ReadFile(filepath.Join(dir, "session-path.txt"))
+		for _, path := range strings.Split(string(b), "\n") {
+			if path = strings.TrimSpace(path); path == "" {
+				continue
+			}
+			if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+				path = filepath.Join(path, "events.jsonl")
+			}
+			paths = append(paths, path)
 		}
 	}
 	var s sessionLog

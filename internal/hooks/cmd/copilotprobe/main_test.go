@@ -434,3 +434,17 @@ func TestCollectNormalizesSessionIDsInEnv(t *testing.T) {
 		t.Fatalf("session id not normalized:\n%s", b)
 	}
 }
+
+// F-0631 crit. 1: an app run can span sessions (one before trust, one after,
+// a short re-run): session-path.txt names one events.jsonl per line, and a
+// nonce quoted in any of them is proof.
+func TestReadSessionAppReadsEveryListedSession(t *testing.T) {
+	r := newRig(t)
+	r.write(t, "s1/events.jsonl", `{"type":"session.start","data":{"copilotVersion":"1.0.126-4"}}`+"\n")
+	r.write(t, "s2/events.jsonl", `{"type":"assistant.message","data":{"content":"PROBE-github-hooks-camel-postToolUse-1a2b3c4d"}}`+"\n")
+	r.write(t, "session-path.txt", filepath.Join(r.dir, "s1", "events.jsonl")+"\n\n"+filepath.Join(r.dir, "s2")+"\n")
+	s := readSession("app", r.dir)
+	if !s.found || len(s.events) != 2 {
+		t.Fatalf("read %d events (found %v), want both sessions", len(s.events), s.found)
+	}
+}
