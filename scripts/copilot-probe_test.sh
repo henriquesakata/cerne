@@ -65,6 +65,8 @@ for a in "$@"; do
   prev=$a
 done
 case " $* " in *" --allow-all-tools "*) ;; *) echo "Error: tools denied without --allow-all-tools" >&2; exit 1 ;; esac
+# 1.0.128: --trust-folder only in a prompt-mode session.
+case " $* " in *" --trust-folder "*) case " $* " in *" -p "*) ;; *) echo "--trust-folder requires a new local prompt-mode session (-p/--prompt or piped stdin)." >&2; exit 1 ;; esac ;; esac
 # The first line of a prompt file names the cells it covers, for the checklist
 # test; it is metadata, not part of the prompt.
 case "$*" in *"capabilities:"*) echo "Error: the capabilities line reached the model" >&2; exit 1 ;; esac
@@ -183,7 +185,7 @@ $probe run cli "$fhome/probe-cli" nosuch >"$work/nosuch.out" 2>&1
 : >"$calls"
 $probe run cli "$fhome/probe-cli" --interactive </dev/null >"$work/inter.out" 2>&1
 { [ $? = 0 ] && [ "$(wc -l <"$calls" | tr -d ' ')" = 1 ] && ! grep -q -- '^-p ' "$calls" \
-  && grep -q -- "--trust-folder --allow-all-tools --add-dir $root/scripts/copilot-probe" "$calls"; } \
+  && grep -q -- "--allow-all-tools --add-dir $root/scripts/copilot-probe" "$calls"; } \
   && ok "run cli --interactive opens one session without -p" || bad "run cli --interactive: $(tr '\n' ' ' <"$calls")"
 $probe run cli "$fhome/probe-cli" --interactive actor >/dev/null 2>&1
 [ $? = 2 ] && ok "run cli --interactive takes no prompt names" || bad "run cli --interactive with a prompt name did not exit 2"

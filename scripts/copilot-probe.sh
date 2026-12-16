@@ -155,7 +155,8 @@ cmd_run() {
   mv "$fix/runs/version.out" "$fix/surface-version.txt"
   echo "cli $ver"
   if [ -n "$interactive" ]; then
-    run_copilot --trust-folder --allow-all-tools --add-dir "$probe"
+    # 1.0.128 refuses --trust-folder outside -p: the session asks for trust itself.
+    run_copilot --allow-all-tools --add-dir "$probe"
     exit
   fi
   for p in $prompts; do
