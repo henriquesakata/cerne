@@ -92,6 +92,39 @@ func TestHookProvenanceGateTriggersPreserved(t *testing.T) {
 	}
 }
 
+// B-0124: a gate verb the cerne refused triggers no reminder — the Claude
+// response with an "Error:" line, and the Copilot one that keeps result_type
+// "success" and says the exit code only in its text (F-0444), or carries
+// another result_type. A run that exited 0 still reminds.
+func TestHookProvenanceGateFailedIsSilent(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	cmd := "cerne feature complete F-9999"
+	copilot := func(rt, text string) string {
+		return copilotPayload("sess-p", projDir, "PostToolUse", "Bash", `{"command":`+jsonString(cmd)+`}`,
+			`,"tool_result":{"result_type":`+jsonString(rt)+`,"text_result_for_llm":`+jsonString(text)+`}`)
+	}
+	for name, tc := range map[string]struct {
+		stdin  string
+		format string
+		remind bool
+	}{
+		"claude error": {hookJSON(t, "s", projDir, "Bash", map[string]any{"command": cmd},
+			map[string]any{"stdout": "", "stderr": "Error: feature F-9999 not found"}), "claude", false},
+		"copilot exit code":             {copilot("success", "Error: feature F-9999 not found\n<shellId: 0 completed with exit code 1>"), "copilot", false},
+		"copilot refusal without Error": {copilot("success", "refused\n<shellId: 0 completed with exit code 2>"), "copilot", false},
+		"copilot failure":               {copilot("failure", "tool failed"), "copilot", false},
+		"copilot success":               {copilot("success", "F-0001: in_development → implemented\n<shellId: 0 completed with exit code 0>"), "copilot", true},
+	} {
+		out, err := execCerneStdin(t, tc.stdin, "hook", "provenance", "--format", tc.format)
+		if err != nil {
+			t.Fatalf("%s: errored: %v\n%s", name, err, out)
+		}
+		if got := strings.Contains(out, "reference new"); got != tc.remind {
+			t.Errorf("%s: reminder = %v, want %v:\n%s", name, got, tc.remind, out)
+		}
+	}
+}
+
 // TestHookProvenancePushFailedIsSilent: a push that did not send (error or
 // nothing to send) triggers no scan.
 func TestHookProvenancePushFailedIsSilent(t *testing.T) {
