@@ -1,0 +1,310 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/hooks"
+)
+
+// rig is a fake HOME with a probe fixture and an empty repository root.
+type rig struct {
+	home, dir, repo string
+}
+
+func newRig(t *testing.T) rig {
+	t.Helper()
+	home := t.TempDir()
+	if r, err := filepath.EvalSymlinks(home); err == nil {
+		home = r
+	}
+	t.Setenv("HOME", home)
+	r := rig{home: home, dir: filepath.Join(home, "fx"), repo: filepath.Join(t.TempDir(), "repo")}
+	for _, d := range []string{r.dir, filepath.Join(r.repo, "internal", "hooks")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r
+}
+
+func (r rig) write(t *testing.T, rel, body string) {
+	t.Helper()
+	p := filepath.Join(r.dir, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func do(args ...string) (int, string, string) {
+	var o, e bytes.Buffer
+	code := run(args, &o, &e)
+	return code, o.String(), e.String()
+}
+
+func readJSON(t *testing.T, p string, v any) {
+	t.Helper()
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		t.Fatalf("%s: %v", p, err)
+	}
+}
+
+// F-0631 crit. 1, 2
+func TestHooksMergesWithoutDroppingCerneEntries(t *testing.T) {
+	r := newRig(t)
+	r.write(t, ".claude/settings.json", `{"hooks":{"PreToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"cerne hook work-gate"}]}]}}`)
+	capture := filepath.Join(r.home, "capture.sh")
+	for i := 0; i < 2; i++ { // idempotent
+		if code, _, e := do("hooks", "--surface", "app", "--dir", r.dir, "--capture", capture); code != 0 {
+			t.Fatalf("hooks exit %d: %s", code, e)
+		}
+	}
+	var claude struct {
+		Hooks map[string][]struct {
+			Hooks []struct{ Command string }
+		}
+	}
+	readJSON(t, filepath.Join(r.dir, ".claude/settings.json"), &claude)
+	var cmds []string
+	for _, g := range claude.Hooks["PreToolUse"] {
+		for _, h := range g.Hooks {
+			cmds = append(cmds, h.Command)
+		}
+	}
+	joined := strings.Join(cmds, "\n")
+	if !strings.Contains(joined, "cerne hook work-gate") {
+		t.Fatalf("cerne entry dropped: %q", joined)
+	}
+	if strings.Count(joined, "claude-settings pascal-PreToolUse") != 1 {
+		t.Fatalf("want exactly one pascal capture hook, got %q", joined)
+	}
+	if _, ok := claude.Hooks["preToolUse"]; !ok {
+		t.Fatal("camelCase spelling missing in the claude source")
+	}
+	var gh struct {
+		Version int
+		Hooks   map[string][]struct{ Bash string }
+	}
+	readJSON(t, filepath.Join(r.dir, ".github/hooks/probe.json"), &gh)
+	if len(gh.Hooks["preToolUse"]) != 1 || len(gh.Hooks["PreToolUse"]) != 1 || len(gh.Hooks["UserPromptSubmit"]) != 1 {
+		t.Fatalf("both spellings expected once each: %+v", gh.Hooks)
+	}
+	if !strings.Contains(gh.Hooks["preToolUse"][0].Bash, "github-hooks camel-preToolUse") || !strings.Contains(gh.Hooks["preToolUse"][0].Bash, r.dir) {
+		t.Fatalf("capture command lacks source, event or fixture path: %q", gh.Hooks["preToolUse"][0].Bash)
+	}
+	for _, rel := range []string{".github/copilot/settings.json", ".claude/settings.local.json", "probe-plugin/hooks.json"} {
+		if _, err := os.Stat(filepath.Join(r.dir, rel)); err != nil {
+			t.Errorf("source %s not written", rel)
+		}
+	}
+	// The only file outside the fixture is listed, with its sum.
+	raw, err := os.ReadFile(filepath.Join(r.dir, ".probe-outside"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Fields(string(raw))
+	if len(lines) != 2 || lines[1] != filepath.Join(r.home, ".copilot/hooks/cerne-probe.json") {
+		t.Fatalf(".probe-outside = %q", raw)
+	}
+	if _, err := os.Stat(lines[1]); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHooksCLIWritesNothingOutsideTheFixture(t *testing.T) {
+	r := newRig(t)
+	if code, _, e := do("hooks", "--surface", "cli", "--dir", r.dir, "--capture", "/x/capture.sh"); code != 0 {
+		t.Fatalf("exit %d: %s", code, e)
+	}
+	if _, err := os.Stat(filepath.Join(r.dir, ".probe-outside")); err == nil {
+		t.Fatal("the CLI surface must not register an outside file")
+	}
+	if _, err := os.Stat(filepath.Join(r.home, ".copilot")); err == nil {
+		t.Fatal("the CLI surface wrote under ~/.copilot")
+	}
+}
+
+const nonceStart = "PROBE-github-hooks-camel-sessionStart-zz11"
+const nonceAfterTool = "PROBE-claude-settings-pascal-PostToolUse-qq22"
+
+func collectRig(t *testing.T) rig {
+	r := newRig(t)
+	r.write(t, "captures/github-hooks/camel-sessionStart-1.json", `{"cwd":"`+r.dir+`","sessionId":"abc-123","source":"new","timestamp":1}`)
+	r.write(t, "captures/claude-settings/pascal-PostToolUse-1.json", `{"session_id":"abc-123","tool_name":"Bash","cwd":"`+r.home+`/x"}`)
+	r.write(t, "captures/env/hook-github-hooks-camel-sessionStart.env", "COPILOT_CLI=1\nCERNE_ACTOR=agent\nCOPILOT_HOOK_DIR="+r.dir+"/hooks\n")
+	r.write(t, "captures/worktree.txt", "worktree "+r.dir+"\n")
+	r.write(t, "surface-version.txt", "GitHub Copilot CLI 1.0.126-4.\n")
+	r.write(t, "plan.txt", "free_limited_copilot\n")
+	r.write(t, "cerne-version.txt", "0.99.0\n")
+	r.write(t, "copilot-home/session-state/s1/events.jsonl", strings.Join([]string{
+		`{"type":"session.start","data":{"copilotVersion":"1.0.126-4","producer":"copilot-agent","sessionId":"abc-123"}}`,
+		`{"type":"hook.start","data":{"hookInvocationId":"h1","hookType":"sessionStart","input":{"sessionId":"abc-123"}}}`,
+		`{"type":"hook.end","data":{"hookInvocationId":"h1","hookType":"sessionStart","output":{"additionalContext":"` + nonceStart + `"},"success":true}}`,
+		`{"type":"assistant.message","data":{"content":"I saw ` + nonceAfterTool + ` after the tool."}}`,
+	}, "\n")+"\n")
+	return r
+}
+
+func cellsOf(t *testing.T, repo string) []hooks.CopilotProbe {
+	t.Helper()
+	var ps []hooks.CopilotProbe
+	readJSON(t, filepath.Join(repo, "internal/hooks/copilot_probes.json"), &ps)
+	return ps
+}
+
+// F-0631 crit. 1, 5, 6, 8
+func TestCollectWritesFixturesAndTheMatrix(t *testing.T) {
+	r := collectRig(t)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 1 { // failed cells exit 1 by contract, and the matrix is still written
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	if first := strings.SplitN(out, "\n", 2)[0]; first != "cli 1.0.126-4" {
+		t.Fatalf("first line = %q", first)
+	}
+	ps := cellsOf(t, r.repo)
+	if len(ps) != 1 || ps[0].Surface != "cli" || ps[0].Plan != "free_limited_copilot" || ps[0].CerneVersion != "0.99.0" {
+		t.Fatalf("matrix = %+v", ps)
+	}
+	cells := ps[0].Cells
+	// The nonce sat only in hook.end for the session start: not proof.
+	if c := cells["Live board at session start"]; c.State != "failed" || !strings.Contains(c.Note, "cli") {
+		t.Errorf("live board = %+v, want failed naming cli (hook.end is not proof)", c)
+	}
+	// The post-tool nonce is in assistant.message: effect proof.
+	if c := cells["Project channel mid-session (F-0325, B-0054)"]; c.State != "verified" {
+		t.Errorf("channel = %+v, want verified", c)
+	}
+	if c := cells["source:github-hooks"]; c.State != "verified" {
+		t.Errorf("source github-hooks = %+v", c)
+	}
+	if c := cells["source:claude-local"]; c.State != "failed" {
+		t.Errorf("source claude-local = %+v, want failed (no capture)", c)
+	}
+	if c := cells["payload:pascal-PostToolUse"]; c.State != "verified" || !strings.Contains(c.Note, "session_id") {
+		t.Errorf("payload = %+v", c)
+	}
+	if err := hooks.ValidateProbes(ps, hooks.ParityRows(), r.repo); err != nil {
+		t.Fatalf("collected matrix invalid: %v", err)
+	}
+	// Fixtures: layout, placeholders, nothing personal.
+	fx := filepath.Join(r.repo, "internal/cli/testdata/copilot/cli-1.0.126-4")
+	var start map[string]any
+	readJSON(t, filepath.Join(fx, "camel-sessionStart.github-hooks.json"), &start)
+	if start["cwd"] != "__PROJ__" || start["sessionId"] != "__SESSION__" {
+		t.Errorf("not normalized: %v", start)
+	}
+	var env map[string]string
+	readJSON(t, filepath.Join(fx, "env/hook-github-hooks-camel-sessionStart.json"), &env)
+	if env["COPILOT_HOOK_DIR"] != "__PROJ__/hooks" || env["COPILOT_CLI"] != "1" {
+		t.Errorf("env = %v", env)
+	}
+	filepath.WalkDir(r.repo, func(p string, d os.DirEntry, _ error) error {
+		if d.IsDir() {
+			return nil
+		}
+		raw, _ := os.ReadFile(p)
+		if bytes.Contains(raw, []byte(r.home)) {
+			t.Errorf("%s leaks the HOME path", p)
+		}
+		return nil
+	})
+	// Same surface, version and date replaces; another date appends.
+	if code, _, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16"); code != 1 {
+		t.Fatalf("second collect: %s", e)
+	}
+	if n := len(cellsOf(t, r.repo)); n != 1 {
+		t.Fatalf("same run must replace, got %d runs", n)
+	}
+	if code, _, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-17"); code != 1 {
+		t.Fatalf("third collect: %s", e)
+	}
+	if n := len(cellsOf(t, r.repo)); n != 2 {
+		t.Fatalf("a new date must append, got %d runs", n)
+	}
+}
+
+// F-0631 crit. 1c
+func TestCollectRefusesAnEnvironmentNameOutsideTheList(t *testing.T) {
+	r := collectRig(t)
+	r.write(t, "captures/env/shell.env", "COPILOT_CLI=1\nCERNE_LLM_API_KEY=sk-secret-value\n")
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code == 0 {
+		t.Fatal("a name outside the closed list must fail the collect")
+	}
+	if !strings.Contains(e, "shell.env:2") || !strings.Contains(e, "CERNE_LLM_API_KEY") {
+		t.Errorf("stderr lacks file and line: %q", e)
+	}
+	if strings.Contains(out+e, "sk-secret-value") {
+		t.Error("the value leaked into the output")
+	}
+	if _, err := os.Stat(filepath.Join(r.repo, "internal/cli/testdata")); err == nil {
+		t.Error("fixtures were written despite the failure")
+	}
+}
+
+// F-0631 crit. 2
+func TestCollectFailsWithoutAVersion(t *testing.T) {
+	r := collectRig(t)
+	os.RemoveAll(filepath.Join(r.dir, "copilot-home"))
+	os.Remove(filepath.Join(r.dir, "surface-version.txt"))
+	if code, _, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16"); code == 0 || !strings.Contains(e, "version") {
+		t.Fatalf("exit %d, stderr %q", code, e)
+	}
+}
+
+// F-0631 crit. 6: a result line in checklist.md decides what no capture can,
+// and the work gate is proven by a deny the tool never followed.
+func TestCollectReadsDenyAndChecklistResults(t *testing.T) {
+	r := collectRig(t)
+	ev := filepath.Join(r.dir, "copilot-home/session-state/s1/events.jsonl")
+	f, _ := os.OpenFile(ev, os.O_APPEND|os.O_WRONLY, 0o644)
+	f.WriteString(`{"type":"hook.start","data":{"hookInvocationId":"h2","hookType":"preToolUse","input":{"toolName":"edit"}}}` + "\n")
+	f.WriteString(`{"type":"hook.end","data":{"hookInvocationId":"h2","hookType":"preToolUse","output":{"permissionDecision":"deny","permissionDecisionReason":"no work"},"success":true}}` + "\n")
+	f.WriteString(`{"type":"assistant.message","data":{"content":"blocked"}}` + "\n")
+	f.Close()
+	r.write(t, "checklist.md", "# run\n\n- result: Subagents with live board | degraded | | no subagent hook fired on cli\n- result: Authoring guide | verified | the agent quoted the skill description | cli\n")
+	if code, _, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16"); code != 1 {
+		t.Fatalf("exit %d: %s", code, e)
+	}
+	cells := cellsOf(t, r.repo)[0].Cells
+	if c := cells["Work gate (deny unregistered edits)"]; c.State != "verified" {
+		t.Errorf("work gate = %+v", c)
+	}
+	if c := cells["Subagents with live board"]; c.State != "degraded" || c.Note == "" {
+		t.Errorf("subagents = %+v", c)
+	}
+	if c := cells["Authoring guide"]; c.State != "verified" {
+		t.Errorf("authoring guide = %+v", c)
+	}
+	if _, err := os.Stat(filepath.Join(r.repo, "internal/cli/testdata/copilot/cli-1.0.126-4/checklist.md")); err != nil {
+		t.Error("checklist.md not copied")
+	}
+}
+
+func TestValidate(t *testing.T) {
+	r := newRig(t)
+	p := filepath.Join(r.repo, "internal/hooks/copilot_probes.json")
+	os.WriteFile(p, []byte("[]\n"), 0o644)
+	if code, _, e := do("validate", "--repo", r.repo); code != 0 {
+		t.Fatalf("empty matrix: exit %d %s", code, e)
+	}
+	os.WriteFile(p, []byte(`[{"surface":"cli","surface_version":"1","date":"x","cerne_version":"d","plan":"p","cells":{}}]`), 0o644)
+	if code, _, e := do("validate", "--repo", r.repo); code != 1 || !strings.Contains(e+"", "Work gate") {
+		t.Fatalf("invalid matrix: exit %d %q", code, e)
+	}
+	if code, _, _ := do("nope"); code != 2 {
+		t.Fatalf("unknown verb exit %d, want 2", code)
+	}
+}
