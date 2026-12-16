@@ -114,7 +114,7 @@ func TestDreamWithAFailingForgeGoesOnWithTheSessions(t *testing.T) {
 	f = &cliFakeForge{mergedErr: os.ErrDeadlineExceeded}
 	projDir = dreamForgeProject(t, f, true)
 	out, err = execCerne(t, "dream", "--dir", projDir)
-	if err != nil || !strings.Contains(out, "PR reviews: not read (the forge did not list the merged PRs") || !strings.Contains(out, "3 session(s) read") {
+	if err != nil || !strings.Contains(out, "PR reviews: not read (PR list unavailable") || !strings.Contains(out, "3 session(s) read") {
 		t.Fatalf("forge down: %v\n%s", err, out)
 	}
 }
@@ -127,5 +127,13 @@ func TestDreamWithoutReviewFeedbackNeverAsksTheForge(t *testing.T) {
 	out, err := execCerne(t, "dream", "--dir", projDir)
 	if err != nil || strings.Contains(out, "PR reviews") || f.calls != 0 {
 		t.Fatalf("dream: %v, %d forge call(s)\n%s", err, f.calls, out)
+	}
+}
+
+// F-0632 crit. 6: whatever a PR read, a reason the pass has is on the line.
+func TestDreamPRLineAlwaysCarriesTheReason(t *testing.T) {
+	got := dreamPRLine(app.DreamPass{PRs: 1, PRsWhy: "PR list unavailable: gh: HTTP 502"})
+	if !strings.Contains(got, "1 read") || !strings.Contains(got, "PR list unavailable: gh: HTTP 502") {
+		t.Fatalf("line = %q", got)
 	}
 }

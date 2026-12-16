@@ -167,7 +167,7 @@ func dreamPRLine(pass app.DreamPass) string {
 	switch {
 	case pass.PRs == 0 && pass.PRsWhy != "":
 		return fmt.Sprintf("PR reviews: not read (%s).", pass.PRsWhy)
-	case pass.PRsLeftOut > 0:
+	case pass.PRsWhy != "":
 		return fmt.Sprintf("PR reviews: %d read, %d left out (%s).", pass.PRs, pass.PRsLeftOut, pass.PRsWhy)
 	}
 	return fmt.Sprintf("PR reviews: %d read, 0 left out.", pass.PRs)

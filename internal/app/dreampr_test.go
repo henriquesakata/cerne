@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/forge"
@@ -16,6 +17,16 @@ const (
 	// split in halves in source: a token-shaped literal whole trips the push protection (N-0200)
 	fakeToken = "ghp_abcdefghij" + "0123456789abcdefghij"
 )
+
+// dreamFeatureEvent records an event of a feature, age before dreamNow.
+func dreamFeatureEvent(t *testing.T, repoDir, id, typ string, age time.Duration) {
+	t.Helper()
+	e := domain.NewEvent(id, typ, nil, "test")
+	e.At = dreamNow.Add(-age)
+	if err := store.AppendEvent(repoDir, e); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func dreamPRPass() DreamPass {
 	return DreamPass{Days: 7, Since: dreamNow.AddDate(0, 0, -7), Until: dreamNow}
@@ -37,6 +48,8 @@ func prSession(t *testing.T, pass DreamPass, id string) (DreamSession, bool) {
 func TestAddDreamPRs_SummarizesMergedPRsWithoutTheAuthorsOwnComments(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	seedCards(t, repoDir, store.Feature{ID: "F-0001", State: domain.StateDone, DeliveryMRURL: prURL("9")}, store.Feature{ID: "F-0002", State: domain.StateDone, DeliveryMRURL: prURL("3")})
+	dreamFeatureEvent(t, repoDir, "F-0001", "feature.delivered", 2*24*time.Hour)
+	dreamFeatureEvent(t, repoDir, "F-0002", "feature.accepted", 3*24*time.Hour)
 	f := &fakeForge{
 		merged: []forge.MergedPR{{N: 3, URL: prLink + "3"}, {N: 4, URL: prLink + "4"}},
 		prs:    map[int]forge.PullRequest{9: {Merged: true, Closed: true, MergedAt: "2026-12-12T10:00:00Z", Base: "main", DefaultBranch: "main"}, 3: mergedPR},
@@ -152,5 +165,23 @@ func TestBuildDreamPrompt_NamesThePRSources(t *testing.T) {
 	got := BuildDreamPrompt("", pass, nil, nil, "", "answer.json")
 	if !strings.Contains(got, "pr:3") || !strings.Contains(got, "PRs") {
 		t.Fatalf("prompt does not teach the PR source:\n%s", got)
+	}
+}
+
+// F-0632 crit. 6: a list that fails is itself the reason, even when a delivered
+// PR was still read.
+func TestAddDreamPRs_AFailedListIsReportedEvenWhenADeliveredPRWasRead(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedCards(t, repoDir, store.Feature{ID: "F-0001", State: domain.StateDone, DeliveryMRURL: prURL("9")})
+	dreamFeatureEvent(t, repoDir, "F-0001", "feature.delivered", 24*time.Hour)
+	useFakeForge(t, &fakeForge{
+		mergedErr: errors.New("gh: HTTP 502"),
+		prs:       map[int]forge.PullRequest{9: {Merged: true, Closed: true, MergedAt: "2026-12-12T10:00:00Z", Base: "main", DefaultBranch: "main"}},
+		reviews:   map[int][]forge.ReviewComment{9: {{Author: "rev", Body: "x", URL: prLink + "9#c"}}},
+	})
+	pass := dreamPRPass()
+	AddDreamPRs(context.Background(), &pass, forgeCfg("github"), projDir, repoDir)
+	if pass.PRs != 1 || !strings.Contains(pass.PRsWhy, "PR list unavailable: gh: HTTP 502") {
+		t.Fatalf("pass = %+v", pass)
 	}
 }

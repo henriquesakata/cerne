@@ -36,7 +36,7 @@ func AddDreamPRs(ctx context.Context, pass *DreamPass, cfg project.Config, projD
 	}
 	prs, err := fg.MergedSince(ctx, pass.Since)
 	if err != nil {
-		fail("the forge did not list the merged PRs: " + reasonOf(err))
+		fail("PR list unavailable: " + reasonOf(err))
 	}
 	// The PRs the features delivered join the listed ones once, when the forge
 	// says they merged inside the window.
