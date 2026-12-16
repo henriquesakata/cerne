@@ -20,6 +20,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
 // errDreamOff: dream.enabled is the project owner's switch (F-0618).
@@ -56,7 +57,7 @@ func newDreamCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "send without asking for confirmation (model modes)")
 	cmd.Flags().BoolVar(&ingest, "ingest", false, "queue the agent's answer from "+dreamAnswerRel+" (delegation mode)")
 	cmd.Flags().StringVar(&from, "from", "", "with --ingest, read the answer from this file, or - for stdin")
-	cmd.AddCommand(newDreamPendingCmd(&dir), newDreamAcceptCmd(&dir), newDreamRejectCmd(&dir))
+	cmd.AddCommand(newDreamPendingCmd(&dir), newDreamAcceptCmd(&dir), newDreamRejectCmd(&dir), verbs.MarkLocal(newDreamForgetCmd(&dir)))
 	return cmd
 }
 
@@ -104,6 +105,25 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 		}
 		app.AddDreamPRs(bg, &pass, ctx.cfg, ctx.projDir, ctx.repoDir)
 		fmt.Fprintln(out, dreamPRLine(pass))
+	}
+	if project.DreamShareDigests(ctx.projDir) {
+		if n, err := app.ShareDreamDigests(ctx.repoDir, ctx.projDir, pass); err != nil {
+			fmt.Fprintf(out, "Session digests not shared: %s.\n", err)
+		} else if n > 0 {
+			fmt.Fprintf(out, "Shared %d session digest(s) to the backend (dream/digests/%s). 'cerne dream forget' removes them from its current state.\n", n, app.MachineActor())
+		}
+	}
+	// The digests other machines shared count whether or not this one shares.
+	app.AddRemoteDreamDigests(&pass, ctx.repoDir)
+	if pass.Remote > 0 || pass.RemoteWhy != "" {
+		line := fmt.Sprintf("Other machines: %d digest(s) read", pass.Remote)
+		if pass.RemoteLeftOut > 0 {
+			line += fmt.Sprintf(", %d left out", pass.RemoteLeftOut)
+		}
+		if pass.RemoteWhy != "" {
+			line += " (" + pass.RemoteWhy + ")"
+		}
+		fmt.Fprintln(out, line+".")
 	}
 	if len(pass.Sessions) == 0 {
 		what := fmt.Sprintf("%d session(s)", pass.Read)
@@ -257,8 +277,11 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				}
 				fmt.Fprintf(out, "#%s  %s%s%s  %s  %s\n", app.DreamLabel(p), p.Kind, target, scope, dreamSources(p), dreamStart(p.Text))
 				for _, e := range p.Excerpts {
-					if e.URL != "" {
+					switch {
+					case e.URL != "":
 						fmt.Fprintf(out, "    %s  %s: %q\n", e.Session, e.URL, e.Text)
+					case e.Machine != "":
+						fmt.Fprintf(out, "    %s  machine %s: %q\n", e.Session, e.Machine, e.Text)
 					}
 				}
 			}
@@ -390,5 +413,36 @@ func newDreamRejectCmd(dir *string) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why it is rejected")
+	return cmd
+}
+
+func newDreamForgetCmd(dir *string) *cobra.Command {
+	var session string
+	cmd := &cobra.Command{
+		Use:   "forget",
+		Short: "Remove this machine's shared session digests from the backend (all, or one with --session)",
+		Long: "Removes the digests this machine shared with dream.share_digests from the backend's current state, in one commit: all of them, or one with --session <id>. " +
+			"Other machines' digests are never touched. The backend is a git repository, so its history still holds what was removed; cerne does not rewrite it.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, err := resolvePaths(*dir)
+			if err != nil {
+				return err
+			}
+			gone, err := app.ForgetDreamDigests(ctx.repoDir, ctx.projDir, session)
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if len(gone) == 0 {
+				fmt.Fprintln(out, "No shared digests of this machine to remove.")
+				return nil
+			}
+			fmt.Fprintf(out, "Removed %d digest(s) of this machine (%s) from the backend's current state: the next passes on any machine no longer read them.\n", len(gone), app.MachineActor())
+			fmt.Fprintln(out, "The backend's git history still holds them; cerne cannot rewrite it.")
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&session, "session", "", "remove only the digest of this session id")
 	return cmd
 }

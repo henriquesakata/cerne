@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -98,4 +99,23 @@ func refreshBackend(repoDir string) error {
 		_, err = fastForwardToOrigin(nil, repoDir, base)
 		return err
 	})
+}
+
+// ForgetDreamDigests removes this machine's shared digests from the backend's
+// current state, in one commit: one session's, or all when session is "". It
+// returns the sessions removed; none is no commit. The history of the backend
+// still holds what was removed (F-0633).
+func ForgetDreamDigests(repoDir, projDir, session string) ([]string, error) {
+	var gone []string
+	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+		var err error
+		if gone, err = store.DeleteDreamDigests(repoDir, MachineActor(), session); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("cerne: dream forget %s (%d)", MachineActor(), len(gone)), nil
+	})
+	if errors.Is(err, gitback.ErrNothingToCommit) {
+		return nil, nil
+	}
+	return gone, err
 }
