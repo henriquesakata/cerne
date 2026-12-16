@@ -1,0 +1,11 @@
+{
+  "cwd": "__WORKTREE__",
+  "hookName": "permissionRequest",
+  "permissionSuggestions": [],
+  "sessionId": "__SESSION__",
+  "timestamp": 1797427422775,
+  "toolInput": {
+    "name": "copilot-surface-probe"
+  },
+  "toolName": "rename_branch"
+}

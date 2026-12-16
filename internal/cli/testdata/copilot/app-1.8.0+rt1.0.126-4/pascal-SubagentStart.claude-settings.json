@@ -1,0 +1,10 @@
+{
+  "agentName": "explore",
+  "agent_id": "34659398-a46f-4c69-b80a-c38a96dfdc50",
+  "agent_type": "explore",
+  "cwd": "__WORKTREE__",
+  "parent_agent_id": "__SESSION__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797431244249,
+  "transcriptPath": "__SESSION__"
+}

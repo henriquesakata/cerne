@@ -1,0 +1,12 @@
+{
+  "cwd": "__WORKTREE__",
+  "hook_event_name": "PreToolUse",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-16T13:23:42.586Z",
+  "tool_input": {
+    "command": "sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__ 2>&1 | tail -40",
+    "description": "Run env probe"
+  },
+  "tool_name": "Bash",
+  "tool_use_id": "toolu_01AfykkQbuYVqpuNJn1Tx9pj"
+}

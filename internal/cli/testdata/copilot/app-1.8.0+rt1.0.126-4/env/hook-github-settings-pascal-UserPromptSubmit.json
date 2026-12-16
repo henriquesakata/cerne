@@ -1,0 +1,6 @@
+{
+  "AI_AGENT": "github_copilot_app_agent",
+  "COPILOT_CLI": "1",
+  "COPILOT_HOOK_DEPTH": "1",
+  "COPILOT_PROJECT_DIR": "__WORKTREE__"
+}

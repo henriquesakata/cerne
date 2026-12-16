@@ -1,0 +1,11 @@
+{
+  "cwd": "__WORKTREE__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797431122271,
+  "toolArgs": {
+    "command": "cerne status 2>&1 | cat",
+    "description": "Run cerne status"
+  },
+  "toolCallId": "toolu_01KTYSiByKwPx1FQXeFUkCvT",
+  "toolName": "bash"
+}

@@ -1,0 +1,11 @@
+{
+  "cwd": "__WORKTREE__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797427422586,
+  "toolArgs": {
+    "command": "sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__ 2>&1 | tail -40",
+    "description": "Run env probe"
+  },
+  "toolCallId": "toolu_01AfykkQbuYVqpuNJn1Tx9pj",
+  "toolName": "bash"
+}

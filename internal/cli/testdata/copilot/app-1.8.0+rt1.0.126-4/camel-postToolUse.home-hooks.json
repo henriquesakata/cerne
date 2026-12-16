@@ -1,0 +1,15 @@
+{
+  "cwd": "__WORKTREE__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797427423013,
+  "toolArgs": {
+    "command": "ls",
+    "description": "List files"
+  },
+  "toolCallId": "toolu_01Vmv9FVcV45KFr5ux7XFHks",
+  "toolName": "bash",
+  "toolResult": {
+    "resultType": "success",
+    "textResultForLlm": "cerne-version.txt\nchecklist.md\ndocs.lock\nplan.txt\nprobe-plugin\nsrc\n<shellId: 662 completed with exit code 0>"
+  }
+}
