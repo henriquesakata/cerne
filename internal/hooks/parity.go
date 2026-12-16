@@ -163,7 +163,7 @@ var parityTable = []ParityRow{
 		Cursor:     "preCompact → cerne hook precompact in .cursor/hooks.json (silent, records the compaction) + additional_context resume on the first postToolUse of a shell command or an edit after it (postToolUse Shell|Write, F-0525)",
 		Codex:      degraded + ": PreCompact not wired yet",
 		Gemini:     degraded + ": no compaction hook",
-		Copilot:    "preCompact → cerne hook precompact --format copilot (silent, records the compaction); the first postToolUse after it carries the resume text with the W- and the last HO- (probed live on Copilot CLI 1.0.128, 2026-12-16)",
+		Copilot:    "preCompact → cerne hook precompact --format copilot (silent, records the compaction); the first postToolUse of a shell command or an edit after it (matchers bash and create|edit|apply_patch) carries the resume text with the W- and the last HO-, and a turn with neither gets the compaction line on its end-of-turn block (probed live on Copilot CLI 1.0.128, 2026-12-16)",
 		Droid:      degraded + ": PreCompact output not validated live — not wired",
 	},
 	{
@@ -172,7 +172,7 @@ var parityTable = []ParityRow{
 		Cursor:     degraded + ": no verified prompt-submit hook that adds context",
 		Codex:      "UserPromptSubmit hook (prompt-notes) → additionalContext (F-0491)",
 		Gemini:     degraded + ": prompt-submit event not verified here — not wired",
-		Copilot:    "userPromptSubmitted → cerne hook prompt-notes --format copilot → top-level additionalContext, the channel first (probed live on Copilot CLI 1.0.128 and app 1.8.0, 2026-12-16)",
+		Copilot:    "userPromptSubmitted → cerne hook prompt-notes --format copilot → top-level additionalContext, the channel first (the matching note reached the model on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the model, cerne's command not run there)",
 		Droid:      "UserPromptSubmit hook (prompt-notes) → additionalContext",
 	},
 	{
@@ -231,7 +231,7 @@ var parityTable = []ParityRow{
 		Cursor:     degraded + ": subagentStart has no additional_context",
 		Codex:      degraded + ": SubagentStart envelope pending live validation",
 		Gemini:     degraded + ": subagents are a preview feature",
-		Copilot:    "subagentStart → cerne hook subagent-context --format copilot → top-level additionalContext with the rules and the active work (probed live on Copilot CLI 1.0.128, 2026-12-16; reaches the subagent in app 1.8.0 too)",
+		Copilot:    "subagentStart → cerne hook subagent-context --format copilot → top-level additionalContext with the rules and the active work (probed live on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the subagent, cerne's command not run there)",
 		Droid:      degraded + ": no SubagentStart hook",
 	},
 	{
