@@ -6,6 +6,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -232,5 +233,95 @@ func TestWorkCostsDatesAWorkByItsMeasuredAt(t *testing.T) {
 	}
 	if len(rep.Works) != 1 || rep.Works[0].ID != "W-0001" || rep.Works[0].EndedAt != day(5).Format(time.RFC3339) {
 		t.Fatalf("works = %+v, want only W-0001 ended at its MeasuredAt", rep.Works)
+	}
+}
+
+// copilotCostFixture binds the Copilot session folder to entity with one user
+// call (premium 3) under a throwaway Copilot home.
+func copilotCostFixture(t *testing.T, repoDir, entity, folder string) {
+	t.Helper()
+	home := t.TempDir()
+	old := CopilotCostRoots
+	CopilotCostRoots = func() []string { return []string{home} }
+	t.Cleanup(func() { CopilotCostRoots = old })
+	t0 := time.Now().UTC().Add(-10 * time.Minute)
+	line := fmt.Sprintf(`{"type":"session.usage_record","timestamp":"%s","data":{"usage":{"model":"model-a","initiator":"user","inputTokens":100,"outputTokens":10,"cacheReadTokens":40,"cacheWriteTokens":20,"reasoningTokens":0,"cost":3,"accounting":{"usageId":"u-%s"}}}}`,
+		t0.Format(time.RFC3339Nano), folder)
+	dir := filepath.Join(home, "session-state", folder)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), []byte(line+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cost.AppendBind(filepath.Dir(repoDir), cost.Bind{Session: folder, Entity: entity, Harness: cost.HarnessCopilot, TS: t0.Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0629 crit. 13
+func TestMeasureWorkCostRecordsPremium(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	w, err := StartWork(repoDir, projDir, "Investigar falha no Copilot", nil, "agent:x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	copilotCostFixture(t, repoDir, w.ID, "cp-session")
+	if _, err := FinishWork(repoDir, projDir, w.ID, "ok", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.LoadWork(repoDir, w.ID)
+	c := got.Cost
+	if c == nil || c.Unmeasured != "" || c.PremiumRequests == nil || *c.PremiumRequests != 3 {
+		t.Fatalf("cost = %+v", c)
+	}
+	if c.Input != 40 || c.CacheCreation != 20 || c.CacheRead != 40 || c.Output != 10 {
+		t.Fatalf("counters = %+v", c)
+	}
+
+	// A work with only Claude Code sessions has no premium key at all.
+	w2, err := StartWork(repoDir, projDir, "Investigar outra falha", nil, "agent:x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workCostFixture(t, repoDir, w2.ID, "sess-1")
+	if _, err := FinishWork(repoDir, projDir, w2.ID, "ok", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.LoadWork(repoDir, w2.ID)
+	raw, _ := json.Marshal(got.Cost)
+	if got.Cost == nil || got.Cost.PremiumRequests != nil || strings.Contains(string(raw), "premium") {
+		t.Fatalf("Claude-only cost carries a premium: %s", raw)
+	}
+}
+
+// F-0629 crit. 13
+func TestImplementedOwesStampsCopilotCard(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	old := CostRoots
+	CostRoots = func() []string { return []string{t.TempDir()} }
+	t.Cleanup(func() { CostRoots = old })
+	now := time.Now().UTC()
+	card := func(id string) store.Feature {
+		f := store.Feature{ID: id, Title: id, State: domain.StateImplemented, CreatedAt: now, UpdatedAt: now}
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	f := card("F-0001")
+	copilotCostFixture(t, repoDir, f.ID, "cp-session")
+	cmds, problem := ImplementedOwes(repoDir, f, false)
+	if problem != nil || len(cmds) == 0 || cmds[0] != "cerne cost F-0001 --stamp" {
+		t.Fatalf("cmds = %v, problem %v", cmds, problem)
+	}
+
+	// A card bound under another harness still owes no stamp (B-0053).
+	g := card("F-0002")
+	if err := cost.AppendBind(filepath.Dir(repoDir), cost.Bind{Session: "o", Entity: g.ID, Harness: "other", TS: now.Add(-11 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if cmds, problem := ImplementedOwes(repoDir, g, false); problem != nil || slices.Contains(cmds, "cerne cost F-0002 --stamp") {
+		t.Fatalf("other harness: cmds = %v, problem %v", cmds, problem)
 	}
 }

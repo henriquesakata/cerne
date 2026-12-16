@@ -481,3 +481,27 @@ func TestCompleteNextStepUnderMergeGate(t *testing.T) {
 		}
 	})
 }
+
+// F-0629 crit. 13: complete stamps a card bound only to a Copilot session,
+// with the premium requests on a line of their own.
+func TestCompleteStampsCopilotCard(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateInDevelopment)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	copilotSession(t, repoDir, "cp-1", "F-0001", "2026-11-01T10:01:00Z",
+		copilotCall("2026-11-01T10:02:30Z", "model-a", "user", "u-1", 100, 10, "3"))
+
+	out, err := execCerne(t, "feature", "complete", "F-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("complete: %v\n%s", err, out)
+	}
+	if !stampedLine.MatchString(out) || strings.Contains(out, "warning: cost not stamped") {
+		t.Errorf("no stamped line:\n%s", out)
+	}
+	result := readResult(t, repoDir, "F-0001")
+	for _, want := range []string{"## Custo", "Requisições premium do Copilot (multiplicador de requisição, não tokens nem dinheiro): 3, por modelo: model-a 3."} {
+		if !strings.Contains(result, want) {
+			t.Errorf("result lacks %q:\n%s", want, result)
+		}
+	}
+}
