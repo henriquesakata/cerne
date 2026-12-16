@@ -38,7 +38,8 @@ func newMCPCmd() *cobra.Command {
 			"--read-only serves only the ten reading tools.\n" +
 			"Outside a cerne project it serves only guide, and its instructions say that cerne init starts a project.\n" +
 			"Started without --dir inside PLUGIN_ROOT (a plugin's own folder), it serves the first root the client announces\n" +
-			"that is a cerne project, never the plugin folder's own .cernerc; with no such root, only guide.",
+			"that is a cerne project, never the plugin folder's own .cernerc; with no such root, only guide.\n" +
+			"There, a COPILOT_SESSION_CWD outside the plugin folder comes first: the cerne project found from it, climbing to its .cernerc.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The root --dir gate skips mcp (F-0456): the checks are here, so a
@@ -57,6 +58,18 @@ func newMCPCmd() *cobra.Command {
 				return mcp.NewProjectFileServer(version.Short(), tree).Run(cmd.Context(), &sdk.StdioTransport{})
 			}
 			if dir == "" && inPluginRoot() { // F-0626
+				// Copilot CLI announces no roots (MCP 2026-07-28) but sets the
+				// session directory in the environment: serve its project first.
+				if sc := os.Getenv("COPILOT_SESSION_CWD"); sc != "" && !insidePluginRoot(sc) {
+					if ctx, err := resolvePaths(sc); err == nil {
+						if os.Getenv("CERNE_ACTOR") == "" {
+							if err := os.Setenv("CERNE_ACTOR", "agent"); err != nil {
+								return err
+							}
+						}
+						return mcp.NewServer(version.Short(), jsonExec(ctx.projDir, readOnly), !readOnly).Run(cmd.Context(), &sdk.StdioTransport{})
+					}
+				}
 				return mcp.NewRootsServer(version.Short(), jsonExec("", true), !readOnly, clientRootProject(readOnly)).Run(cmd.Context(), &sdk.StdioTransport{})
 			}
 			var err error
@@ -96,12 +109,14 @@ func newMCPCmd() *cobra.Command {
 // inPluginRoot reports a process started inside PLUGIN_ROOT, the folder an
 // Agent Plugins client runs a plugin's MCP server in (F-0626).
 func inPluginRoot() bool {
+	wd, err := os.Getwd()
+	return err == nil && insidePluginRoot(wd)
+}
+
+// insidePluginRoot reports whether wd is PLUGIN_ROOT or below it.
+func insidePluginRoot(wd string) bool {
 	root := os.Getenv("PLUGIN_ROOT")
 	if root == "" {
-		return false
-	}
-	wd, err := os.Getwd()
-	if err != nil {
 		return false
 	}
 	for _, p := range []*string{&root, &wd} {

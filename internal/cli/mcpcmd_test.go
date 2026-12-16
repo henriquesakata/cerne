@@ -1090,3 +1090,64 @@ func TestMCP_PluginRootServesTheClientRoot(t *testing.T) { // F-0626 crit. 9
 		}
 	})
 }
+
+// TestMCP_PluginRootServesSessionCwd (F-0626 crit. 9): Copilot CLI speaks MCP
+// 2026-07-28 (no initialize, no roots) but puts the session directory in
+// COPILOT_SESSION_CWD; a server a plugin starts in its own root serves the
+// project found from it, never the plugin's own .cernerc.
+func TestMCP_PluginRootServesSessionCwd(t *testing.T) { // F-0626 crit. 9
+	projDir, _, _ := mcpFixture(t)
+	t.Setenv("CERNE_ROOT", "")
+	pluginRoot := t.TempDir()
+	if err := os.WriteFile(filepath.Join(pluginRoot, ".cernerc"), []byte("project_id = \"plugin-root-project\"\nbackend = \"/nonexistent/backend.git\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PLUGIN_ROOT", pluginRoot)
+	sub := filepath.Join(projDir, "deep", "er")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(pluginRoot, "sub")
+	if err := os.MkdirAll(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want, _, err := execCerneSplit(t, "brief", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name  string
+		env   string
+		tools int
+	}{
+		{"the project itself", projDir, 15},
+		{"a subfolder of the project", sub, 15},
+		{"inside the plugin root counts as absent", inside, 1},
+		{"outside any project", t.TempDir(), 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Chdir(pluginRoot)
+			t.Setenv("COPILOT_SESSION_CWD", c.env)
+			cs, _, stop := startMCPRoots(t, nil, "2025-11-25", "")
+			res, err := cs.ListTools(context.Background(), nil)
+			if err != nil {
+				t.Fatalf("tools/list: %v", err)
+			}
+			if len(res.Tools) != c.tools {
+				t.Fatalf("tools = %d, want %d", len(res.Tools), c.tools)
+			}
+			if c.tools > 1 {
+				if got := callTool(t, cs, "brief", nil); got != want {
+					t.Errorf("brief is not the session project's:\n--- tool\n%s\n--- cli\n%s", got, want)
+				}
+			}
+			if err := stop(); err != nil {
+				t.Fatalf("cerne mcp: %v", err)
+			}
+		})
+	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "plugin-root-project")); !os.IsNotExist(err) {
+		t.Errorf("the plugin root's project was resolved: cache stat err %v", err)
+	}
+}
