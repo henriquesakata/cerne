@@ -42,7 +42,7 @@ const ptBR = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     title: (n: number) => `Propostas da passada pelas sessões (${n})`,
-    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas sessões o padrão apareceu e mostra os trechos de onde veio.',
+    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas fontes (sessões e PRs) o padrão apareceu e mostra os trechos de onde veio.',
     kind: {
       new: 'Nota nova',
       errata: 'Errata',
@@ -2249,7 +2249,7 @@ const en: Messages = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     title: (n: number) => `Proposals from the session pass (${n})`,
-    intro: 'Nothing changes until you accept. Each proposal says in how many sessions the pattern showed up and shows the excerpts it came from.',
+    intro: 'Nothing changes until you accept. Each proposal says in how many sources (sessions and PRs) the pattern showed up and shows the excerpts it came from.',
     kind: {
       new: 'New note',
       errata: 'Erratum',

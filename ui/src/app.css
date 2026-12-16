@@ -4938,5 +4938,9 @@ a.usage-id { color: var(--link); }
 .dream-compare .doc { padding: 0; }
 .dream-excerpts { margin: 0 0 0.5rem; padding-left: 1.25rem; font-size: 0.9rem; }
 .dream-excerpts li { margin: 0.15rem 0; }
+/* F-0632: a PR excerpt links to its review comment, in the link colour the
+   docs use, not the UA blue (unreadable on the dark theme). */
+.dream-excerpts a { color: var(--link); text-decoration: none; }
+.dream-excerpts a:hover { text-decoration: underline; }
 .dream-actions { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0 0; }
 .dream-diff { overflow-x: auto; font-size: 0.78rem; }
