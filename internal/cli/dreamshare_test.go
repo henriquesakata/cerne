@@ -162,6 +162,31 @@ func TestDreamPending_NamesTheMachineOfARemoteExcerpt(t *testing.T) {
 	}
 }
 
+// F-0633 crit. 3
+func TestDreamPending_ShowsEveryExcerptWithItsOrigin(t *testing.T) {
+	projDir, repoDir, _ := dreamCLIProject(t)
+	list, _ := store.LoadDreamProposals(repoDir)
+	list[0].Excerpts = append(list[0].Excerpts,
+		store.DreamExcerpt{Session: "sess-far", Text: "make itest needs the schema", Machine: "m-0a0b0c00"},
+		store.DreamExcerpt{Session: "pr:12", Text: "wrap it with %w", URL: "https://example.com/o/r/pull/12#discussion_r1"})
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) { return "q", store.SaveDreamProposals(repoDir, list) }); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "dream", "pending", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("pending: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		`    s1: "always go test"`, // this machine's own session: no machine, no link
+		`    sess-far  machine m-0a0b0c00: "make itest needs the schema"`,
+		`    pr:12  https://example.com/o/r/pull/12#discussion_r1: "wrap it with %w"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("pending lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 // F-0633 crit. 5
 func TestDreamForget_StaysForgottenWhileSharingIsOn(t *testing.T) {
 	projDir, repoDir := dreamPassProject(t, "delegation")
