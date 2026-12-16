@@ -1,13 +1,24 @@
 {
   "hooks": {
-    "PostToolUse": [
+    "agentStop": [
+      {
+        "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook stop-check --format copilot 2>/dev/null || true'",
+        "env": {
+          "CERNE_ACTOR": "agent",
+          "CERNE_PROVIDER": "copilot"
+        },
+        "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook stop-check --format copilot 2>$null }; exit 0",
+        "type": "command"
+      }
+    ],
+    "postToolUse": [
       {
         "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook bind-work --format copilot 2>/dev/null || true'",
         "env": {
           "CERNE_ACTOR": "agent",
           "CERNE_PROVIDER": "copilot"
         },
-        "matcher": "Bash",
+        "matcher": "bash",
         "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook bind-work --format copilot 2>$null }; exit 0",
         "type": "command"
       },
@@ -17,7 +28,7 @@
           "CERNE_ACTOR": "agent",
           "CERNE_PROVIDER": "copilot"
         },
-        "matcher": "Bash",
+        "matcher": "bash",
         "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook provenance --format copilot 2>$null }; exit 0",
         "type": "command"
       },
@@ -27,7 +38,7 @@
           "CERNE_ACTOR": "agent",
           "CERNE_PROVIDER": "copilot"
         },
-        "matcher": "Bash",
+        "matcher": "bash",
         "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook tool-notes --after --format copilot 2>$null }; exit 0",
         "type": "command"
       },
@@ -37,24 +48,35 @@
           "CERNE_ACTOR": "agent",
           "CERNE_PROVIDER": "copilot"
         },
-        "matcher": "Edit|Write",
+        "matcher": "create|edit|apply_patch",
         "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook tool-notes --after --format copilot 2>$null }; exit 0",
         "type": "command"
       }
     ],
-    "PreToolUse": [
+    "preCompact": [
+      {
+        "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook precompact --format copilot 2>/dev/null || true'",
+        "env": {
+          "CERNE_ACTOR": "agent",
+          "CERNE_PROVIDER": "copilot"
+        },
+        "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook precompact --format copilot 2>$null }; exit 0",
+        "type": "command"
+      }
+    ],
+    "preToolUse": [
       {
         "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook work-gate --format copilot 2>/dev/null || true'",
         "env": {
           "CERNE_ACTOR": "agent",
           "CERNE_PROVIDER": "copilot"
         },
-        "matcher": "Edit|Write",
+        "matcher": "create|edit|apply_patch",
         "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook work-gate --format copilot 2>$null }; exit 0",
         "type": "command"
       }
     ],
-    "SessionStart": [
+    "sessionStart": [
       {
         "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook session-context --format copilot 2>/dev/null || true'",
         "env": {
@@ -65,14 +87,25 @@
         "type": "command"
       }
     ],
-    "Stop": [
+    "subagentStart": [
       {
-        "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook stop-check 2>/dev/null || true'",
+        "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook subagent-context --format copilot 2>/dev/null || true'",
         "env": {
           "CERNE_ACTOR": "agent",
           "CERNE_PROVIDER": "copilot"
         },
-        "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook stop-check 2>$null }; exit 0",
+        "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook subagent-context --format copilot 2>$null }; exit 0",
+        "type": "command"
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "bash": "sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook prompt-notes --format copilot 2>/dev/null || true'",
+        "env": {
+          "CERNE_ACTOR": "agent",
+          "CERNE_PROVIDER": "copilot"
+        },
+        "powershell": "if (Get-Command cerne -ErrorAction SilentlyContinue) { cerne hook prompt-notes --format copilot 2>$null }; exit 0",
         "type": "command"
       }
     ]
