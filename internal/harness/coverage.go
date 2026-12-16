@@ -46,9 +46,13 @@ func coverage(projDir string, classes []Class) []ProviderCoverage {
 					// missing or divergent (F-0444, F-0526) is a gap the
 					// command repairs.
 					if c.Name == "providers" && it.Fix != "" && (it.State == StateMissing || it.State == StateDivergent) {
+						detail := it.Path + " is " + it.State
+						if it.Detail != "" {
+							detail += " — " + it.Detail
+						}
 						pc.Gaps = append(pc.Gaps, Gap{
 							Name: it.Name, Class: c.Name, Kind: StateMissing,
-							Detail: it.Path + " is " + it.State, Fix: it.Fix,
+							Detail: detail, Fix: it.Fix,
 						})
 					}
 				} else if c.Name != "providers" && c.Name != "hooks" {
