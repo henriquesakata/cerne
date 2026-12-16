@@ -38,6 +38,7 @@ func TestReminder_KnowledgeRules(t *testing.T) {
 	if got := runReminder(t, fakeRulesCerne(t, block, 1)); got != string(golden) {
 		t.Fatalf("session-rules fails: text differs from golden\n got: %q", got)
 	}
+	// B-0121
 	if got := runReminder(t, t.TempDir()); got != string(golden) {
 		t.Fatalf("no cerne: text differs from golden\n got: %q", got)
 	}
