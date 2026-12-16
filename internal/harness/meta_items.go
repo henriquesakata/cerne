@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -306,7 +308,7 @@ func providerItems(opts Options) []Item {
 // the same ok / divergent / missing state as the other agents' assets (F-0444).
 func copilotItems(projDir string) []Item {
 	const fixHook, fixSkill = "cerne hook install --provider copilot", "cerne skill install"
-	return stateItems([]stateRow{
+	return stateItems(projDir, []stateRow{
 		{"copilot: hooks file", ".github/hooks/cerne.json", hooks.CopilotHooksState(projDir), fixHook},
 		{"copilot: skill", ".github/skills/cerne-authoring/SKILL.md", skills.CopilotSkillState(projDir), fixSkill},
 		{"copilot: instructions", ".github/instructions/cerne.instructions.md", skills.CopilotInstructionsState(projDir), fixSkill},
@@ -318,7 +320,7 @@ func copilotItems(projDir string) []Item {
 // skill and its pointer are the copy Codex reads too.
 func droidItems(projDir string) []Item {
 	const fixHook, fixSkill = "cerne hook install --provider droid", "cerne skill install --provider droid"
-	return stateItems([]stateRow{
+	return stateItems(projDir, []stateRow{
 		{"droid: hooks", ".factory/settings.json", hooks.DroidHooksState(projDir), fixHook},
 		{"droid: skill", ".agents/skills/cerne-authoring/SKILL.md", skills.GuideState(projDir, hooks.ProviderDroid), fixSkill},
 		{"droid: AGENTS.md pointer", "AGENTS.md", skills.PointerState(projDir, hooks.ProviderDroid), fixSkill},
@@ -331,7 +333,7 @@ type stateRow struct{ name, path, state, fix string }
 
 // stateItems turns file states into inventory items, the fix on every
 // divergent or missing one.
-func stateItems(rows []stateRow) []Item {
+func stateItems(projDir string, rows []stateRow) []Item {
 	items := make([]Item, 0, len(rows))
 	for _, r := range rows {
 		it := Item{Class: "providers", Name: r.name, Path: r.path, Origin: OriginProject}
@@ -339,7 +341,7 @@ func stateItems(rows []stateRow) []Item {
 		case hooks.FileOK:
 			it.State = StateOK
 		case hooks.FileDivergent:
-			it.State, it.Fix = StateDivergent, r.fix
+			it.State, it.Fix, it.Detail = StateDivergent, r.fix, unreadableDetail(projDir, r.path)
 		default:
 			it.State, it.Fix = StateMissing, r.fix
 		}
@@ -374,7 +376,7 @@ func cursorItems(projDir string) []Item {
 		case hooks.FileOK:
 			it.State = StateOK
 		case hooks.FileDivergent:
-			it.State, it.Fix = StateDivergent, r.fix
+			it.State, it.Fix, it.Detail = StateDivergent, r.fix, unreadableDetail(projDir, r.path)
 		default: // FileMissing
 			it.State, it.Fix = StateMissing, r.fix
 		}
@@ -396,7 +398,7 @@ func codexItems(projDir string) []Item {
 	it := Item{Class: "providers", Name: "codex: sandbox profile", Path: ".codex/config.toml", Origin: OriginProject, State: StateOK}
 	switch state {
 	case hooks.FileDivergent:
-		it.State, it.Fix = StateDivergent, "cerne hook install --provider codex"
+		it.State, it.Fix, it.Detail = StateDivergent, "cerne hook install --provider codex", unreadableDetail(projDir, it.Path)
 	case hooks.FileMissing:
 		it.State, it.Fix = StateMissing, "cerne hook install --provider codex"
 	}
@@ -449,4 +451,30 @@ func configItems(opts Options, ls layerSet) []Item {
 		items = append(items, it)
 	}
 	return items
+}
+
+// unreadableDetail says why the fix alone cannot repair a divergent file: the
+// install leaves a file it cannot parse untouched (B-0123), so the file has to
+// be repaired first. A file that parses gets no detail.
+func unreadableDetail(projDir, path string) string {
+	raw, err := os.ReadFile(filepath.Join(projDir, filepath.FromSlash(path)))
+	if err != nil {
+		return ""
+	}
+	format := ""
+	switch filepath.Ext(path) {
+	case ".json":
+		if !json.Valid(raw) {
+			format = "JSON"
+		}
+	case ".toml":
+		var v map[string]any
+		if _, err := toml.Decode(string(raw), &v); err != nil {
+			format = "TOML"
+		}
+	}
+	if format == "" {
+		return ""
+	}
+	return "not valid " + format + ": the install leaves it untouched — repair the file, then run the fix"
 }
