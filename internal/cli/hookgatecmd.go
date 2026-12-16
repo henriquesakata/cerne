@@ -572,12 +572,6 @@ const (
 	unboundTake      = "cerne: the handoff may have been taken, but this session is NOT bound to the new work: the output of `cerne handoff take` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. The take is done, so do not re-run it: find the new W- in `cerne work list` (it carries the origin's title) and run `cerne work start \"<description>\" --from W-…` alone, without a pipe, redirect or chain, so this session binds."
 )
 
-// warnUnbound tells the agent, through the PostToolUse context channel, that
-// what it just registered could not be bound to this session (F-0876).
-func warnUnbound(cmd *cobra.Command, in hookInput, format, msg string) {
-	_ = writeToolContext(cmd, in, format, msg)
-}
-
 // runHookBindWork inspects a finished Bash call: when it was a successful
 // `cerne work start` / `cerne feature start` / `cerne handoff take`, the
 // minted (or started) id is bound to the session — to the (session, agent)
@@ -658,6 +652,13 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		w, err := store.LoadWork(repoDir, id)
 		return w.CreatedAt, err
 	}
+	// Everything the call has to tell the agent leaves in ONE envelope.
+	var notes []string
+	defer func() {
+		if len(notes) > 0 {
+			_ = writeToolContext(cmd, in, format, strings.Join(notes, "\n\n"))
+		}
+	}()
 	// F-0486: a card the session created records it as the card's opener — a
 	// mark of its own, never a binding (a candidate is no live binding, and a
 	// bind would move the session's cost to the new card). A chain that also
@@ -667,9 +668,18 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			f, err := store.LoadFeature(repoDir, id)
 			return f.CreatedAt, err
 		}
-		for _, c := range createdAllInCall(cardCreatedRe, in.ToolResponse, cardCreated) {
+		born := createdAllInCall(cardCreatedRe, in.ToolResponse, cardCreated)
+		for _, c := range born {
 			if err := app.RecordMark(cacheDir, in.SessionID, in.AgentID, harness, c, app.RoleOpened); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: card opener not recorded: %v\n", err)
+			}
+		}
+		// F-0634: a card born with a seed spec, no tag or no capability is
+		// told now, not only at the end of the turn. A read error is silence.
+		if lines, err := incompleteCards(repoDir, projDir, born); err == nil {
+			for _, l := range lines {
+				id, codes, _ := strings.Cut(l, " ")
+				notes = append(notes, fmt.Sprintf("cerne: %s was born incomplete %s. A card is registered complete in the same act: write its spec now (cerne feature spec %s --file spec.md), tag it, link its capability, and run 'cerne feature approve %s --check' until only open clarifications remain — in this turn, before the next card.", id, codes, id, id))
 			}
 		}
 	}
@@ -689,7 +699,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
 			// Redirected or filtered output: there is no minted id to bind, and
 			// the Edit gate will keep denying. Say so (F-0876).
-			warnUnbound(cmd, in, format, unboundWorkStart)
+			notes = append(notes, unboundWorkStart)
 		}
 	case runsCerne(ti.Command, cerneTakeRe):
 		// The take prints "HO-… taken by … — W-… created (active) — …"; a
@@ -698,7 +708,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			break
 		}
 		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
-			warnUnbound(cmd, in, format, unboundTake)
+			notes = append(notes, unboundTake)
 		}
 	case started != "" && here(cerneFeatureStartRe):
 		// The F-/E-/T- id is the argument of the run; bind only if the clone
