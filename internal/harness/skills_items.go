@@ -177,6 +177,50 @@ func skillItems(opts Options, ls layerSet) []Item {
 		items = append(items, agentsSkillItems(opts.Home, true)...)
 	}
 
+	// Copilot's own skill roots: .github/skills (project) and
+	// <CopilotHome>/skills (user) (F-0624).
+	items = append(items, copilotSkillItems(filepath.Join(opts.ProjDir, ".github", "skills"), OriginCopilotProject, opts.ProjDir)...)
+	if opts.CopilotHome != "" {
+		items = append(items, copilotSkillItems(filepath.Join(opts.CopilotHome, "skills"), OriginCopilotUser, "")...)
+	}
+
+	return items
+}
+
+// copilotSkillItems lists the skills under dir. With projDir set, the managed
+// cerne-authoring copy takes the state of the "copilot: skill" row; every
+// other skill is configured — no canonical to diff against.
+func copilotSkillItems(dir, origin, projDir string) []Item {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	var items []Item
+	for _, name := range names {
+		it := Item{
+			Class: "skills", Name: name, Path: filepath.Join(dir, name),
+			Origin: origin, State: StateConfigured, OutsideRepo: origin == OriginCopilotUser,
+		}
+		if projDir != "" && name == "cerne-authoring" {
+			switch skills.CopilotSkillState(projDir) {
+			case hooks.FileOK:
+				it.State = StateOK
+			case hooks.FileDivergent:
+				it.State, it.Fix = StateDivergent, fixSkillInstall
+				it.Detail = "differs from the canonical skill of this cerne build"
+			default:
+				it.State, it.Fix = StateMissing, fixSkillInstall
+			}
+		}
+		items = append(items, it)
+	}
 	return items
 }
 
