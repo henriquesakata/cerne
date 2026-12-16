@@ -22,7 +22,7 @@ cerne=${CERNE_BIN:-cerne}
 repo=${PROBE_REPO:-$root}
 
 usage() {
-  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> | collect <surface> <dir> | teardown <dir>" >&2
+  echo "usage: $0 setup <cli|vscode|app|cloud> <dir> | run cli <dir> [prompt...] | collect <surface> <dir> | teardown <dir>" >&2
   exit 2
 }
 
@@ -102,10 +102,18 @@ cmd_setup() {
 }
 
 cmd_run() {
-  [ "${1:-}" = cli ] && [ $# -eq 2 ] || usage
+  [ "${1:-}" = cli ] && [ $# -ge 2 ] || usage
   dir=$(resolve "$2")
+  shift 2
   fix=$dir/taskflow
   [ -d "$fix/captures" ] || { echo "copilot-probe: $dir has no fixture; run setup first" >&2; exit 2; }
+  # A re-run names the prompts it needs (actor gate …); none named runs all.
+  prompts=
+  for n in "$@"; do
+    [ -f "$probe/prompts/$n.txt" ] || { echo "copilot-probe: no prompt $n in $probe/prompts" >&2; exit 2; }
+    prompts="$prompts $probe/prompts/$n.txt"
+  done
+  [ -n "$prompts" ] || prompts=$(ls "$probe"/prompts/*.txt)
   isolate "$dir"
   # An isolated COPILOT_HOME with the config and the folder trust only; the
   # login stays in the keychain.
@@ -134,7 +142,7 @@ cmd_run() {
   [ -n "$ver" ] || { echo "copilot-probe: no Copilot CLI version in: $(head -n 1 "$fix/runs/version.out")" >&2; exit 1; }
   mv "$fix/runs/version.out" "$fix/surface-version.txt"
   echo "cli $ver"
-  for p in "$probe"/prompts/*.txt; do
+  for p in $prompts; do
     name=$(basename "$p" .txt)
     # Line 1 names the cells the prompt covers (for the checklist test): not sent.
     prompt=$(sed -e 1d -e "s|@DIR@|$fix|g" -e "s|@SCRIPTS@|$probe|g" "$p")
@@ -142,8 +150,10 @@ cmd_run() {
     # directory (run_copilot cds into the fixture); -p denies every tool that
     # needs approval unless --allow-all-tools is given, and a denied tool would
     # hide the work gate's own deny. The usage file keeps the premium requests
-    # and tokens of the run, so a later reading needs no second session.
-    run_copilot -p "$prompt" --trust-folder --allow-all-tools --output-format=json \
+    # and tokens of the run, so a later reading needs no second session. The
+    # probe scripts live outside the trusted fixture, and -p refuses a shell
+    # command on them unless their folder is added.
+    run_copilot -p "$prompt" --trust-folder --allow-all-tools --add-dir "$probe" --output-format=json \
       --usage-output-file "$fix/runs/$name.usage.json" >"$fix/runs/$name.json" 2>"$fix/runs/$name.err"
     echo "ran $name (exit $?)"
   done

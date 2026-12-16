@@ -53,6 +53,7 @@ case ${1:-} in
     echo "GitHub Copilot CLI 1.0.126-4."; exit 0 ;;
 esac
 [ -n "${COPILOT_HOME:-}" ] || exit 3
+printf '%s\n' "$*" >>"$COPILOT_HOME/.calls"
 # Copilot CLI 1.0.118: --trust-folder takes no value (it trusts the working
 # directory), and -p denies every tool that needs approval unless
 # --allow-all-tools is given. Refuse the way the real CLI does.
@@ -160,6 +161,19 @@ rm -f "$fhome/.fake-copilot-broken"
   && ok "run cli stops when copilot --version fails" || bad "run cli with a broken copilot: exit $rc, $(tr '\n' ' ' <"$work/broken.out" | cut -c1-160)"
 nprompts=$(ls "$root"/scripts/copilot-probe/prompts/*.txt | wc -l | tr -d ' ')
 [ "$(grep -c '(exit 0)$' "$work/run.out")" = "$nprompts" ] && ok "run cli: every prompt accepted by copilot" || bad "run cli: a prompt was refused: $(grep -v '(exit 0)$' "$work/run.out" | tail -n +2 | tr '\n' ' ')"
+# The prompts hand the agent the probe scripts, which live outside the trusted
+# fixture: -p refuses a shell command on them unless the folder is added.
+calls=$fhome/probe-cli/taskflow/copilot-home/.calls
+n_p=$(grep -c -- '^-p ' "$calls")
+n_add=$(grep -c -- "--add-dir $root/scripts/copilot-probe" "$calls")
+{ [ "$n_p" -gt 0 ] && [ "$n_add" = "$n_p" ]; } && ok "run cli adds the probe scripts folder to every prompt" || bad "run cli: $n_add of $n_p prompts add the scripts folder"
+# A re-run names the prompts it needs: the others cost no premium request.
+: >"$calls"
+$probe run cli "$fhome/probe-cli" actor gate >"$work/some.out" 2>&1
+{ [ "$(grep -c '^ran ' "$work/some.out")" = 2 ] && grep -q '^ran actor ' "$work/some.out" && grep -q '^ran gate ' "$work/some.out" && [ "$(grep -c -- '^-p ' "$calls")" = 2 ]; } \
+  && ok "run cli <dir> <name>... runs only the named prompts" || bad "run cli with names: $(tr '\n' ' ' <"$work/some.out")"
+$probe run cli "$fhome/probe-cli" nosuch >"$work/nosuch.out" 2>&1
+{ [ $? = 2 ] && ! grep -q '^ran ' "$work/nosuch.out"; } && ok "run cli with an unknown prompt exits 2 before any prompt" || bad "run cli nosuch: $(tr '\n' ' ' <"$work/nosuch.out")"
 
 # Parallel tool calls fire the same hook at once: each capture keeps its own file.
 race=$work/race
