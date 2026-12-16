@@ -3,10 +3,14 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
@@ -128,4 +132,145 @@ func TestDreamDecisionsAreHuman(t *testing.T) {
 // dreamCLISlug is the folder name Claude Code gives the project.
 func dreamCLISlug(projDir string) string {
 	return regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(project.MainCheckout(projDir), "-")
+}
+
+// dreamPassProject is a project with dream.enabled on, the given LLM mode and
+// three synthetic Claude Code sessions in which the person says the same thing.
+// HOME and CLAUDE_CONFIG_DIR point at temp dirs: no test reads a real ~/.claude.
+func dreamPassProject(t *testing.T, mode string) (projDir, repoDir string) {
+	t.Helper()
+	projDir, _, repoDir = setupProject(t)
+	t.Setenv("CERNE_ACTOR", "human")
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	cfg, dir, err := project.LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.LLM = project.LLMConfig{Mode: mode}
+	if err := project.SaveConfig(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.SetSetting(projDir, "dream.focus", project.ScopeProject, "Only build failures matter."); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "AGENTS.md"), []byte("# Rules\nRun `make test` before you push.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"sess-a", "sess-b", "sess-c"} {
+		path := filepath.Join(root, "projects", dreamCLISlug(projDir), id+".jsonl")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		line := `{"type":"user","message":{"content":"always run go test, never make test"}}` + "\n"
+		if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return projDir, repoDir
+}
+
+const dreamGoodAnswer = `[{"kind":"new","scope":"project","title":"Use go test","text":"Run go test, never make test.","reason":"said in 3 sessions",` +
+	`"sessions":["sess-a","sess-b","sess-c"],"excerpts":[{"session":"sess-a","text":"always run go test, never make test"}]},` +
+	`{"kind":"new","scope":"project","text":"a one-session idea","sessions":["sess-a"],"excerpts":[{"session":"sess-a","text":"always run go test, never make test"}]}]`
+
+// F-0618 crit. 2
+func TestDreamRefusedWhenOff(t *testing.T) {
+	projDir, _ := dreamPassProject(t, "delegation")
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "dream", "--dir", projDir)
+	if !errors.Is(err, errDreamOff) || !strings.Contains(err.Error(), "cerne settings set dream.enabled true") {
+		t.Fatalf("err = %v, want errDreamOff naming the command that turns it on\n%s", err, out)
+	}
+	if _, statErr := os.Stat(filepath.Join(projDir, filepath.FromSlash(dreamPromptRel))); statErr == nil {
+		t.Error("the prompt was written while the switch was off")
+	}
+}
+
+// F-0618 crit. 1, 2, 4, 6
+func TestDreamDelegationWritesThePromptAndIngestsTheAnswer(t *testing.T) {
+	projDir, repoDir := dreamPassProject(t, "delegation")
+	if _, err := execCerne(t, "dream", "--ingest", "--dir", projDir); !errors.Is(err, app.ErrNoDreamPass) {
+		t.Fatalf("ingest before a pass: %v, want ErrNoDreamPass", err)
+	}
+	out, err := execCerne(t, "dream", "--days", "3", "--dir", projDir)
+	if err != nil || !strings.Contains(out, dreamPromptRel) || !strings.Contains(out, "3 session(s) read") {
+		t.Fatalf("dream: %v\n%s", err, out)
+	}
+	prompt, err := os.ReadFile(filepath.Join(projDir, filepath.FromSlash(dreamPromptRel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"sess-a", "sess-b", "sess-c", "always run go test, never make test", "Only build failures matter.", "Run `make test` before you push.", "another machine"} {
+		if !strings.Contains(string(prompt), want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	if n, _ := store.LoadDreamProposals(repoDir); len(n) != 0 {
+		t.Fatalf("the pass queued %d proposals before any answer", len(n))
+	}
+
+	answer := filepath.Join(projDir, filepath.FromSlash(dreamAnswerRel))
+	if err := os.WriteFile(answer, []byte(dreamGoodAnswer), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = execCerne(t, "dream", "--ingest", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "Queued 1 project and 0 personal proposal(s) from 2 received") || !strings.Contains(out, "too-few-sessions: 1") {
+		t.Fatalf("ingest: %v\n%s", err, out)
+	}
+	if out, _ := execCerne(t, "dream", "pending", "--dir", projDir); !strings.Contains(out, "Run go test, never make test.") {
+		t.Errorf("pending after ingest:\n%s", out)
+	}
+	if _, err := execCerne(t, "dream", "--days", "0", "--dir", projDir); err == nil {
+		t.Error("--days 0: no error")
+	}
+}
+
+// F-0618 crit. 2
+func TestDreamProviderModeCallsTheLLMAfterTheEstimate(t *testing.T) {
+	var calls atomic.Int32
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &req)
+		calls.Add(1)
+		got = req.Messages[0].Content
+		body, _ := json.Marshal(dreamGoodAnswer)
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":`+string(body)+`}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	projDir, _ := dreamPassProject(t, "byo-key")
+	t.Setenv("TEST_BYO_KEY", "sk-byo")
+	enableByoKey(t, projDir, srv.URL, "TEST_BYO_KEY") // rewrites .cernerc: the settings go back in
+	for id, v := range map[string]string{"dream.enabled": "true", "dream.focus": "Only build failures matter."} {
+		if err := project.SetSetting(projDir, id, project.ScopeProject, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := linksInteractive
+	linksInteractive = func(io.Reader) bool { return false }
+	t.Cleanup(func() { linksInteractive = old })
+
+	out, err := execCerne(t, "dream", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "tokens") || !strings.Contains(out, "Nothing sent: add --yes") || calls.Load() != 0 {
+		t.Fatalf("without --yes: %v, %d call(s)\n%s", err, calls.Load(), out)
+	}
+	out, err = execCerne(t, "dream", "--yes", "--dir", projDir)
+	if err != nil || calls.Load() != 1 || !strings.Contains(out, "Queued 1 project and 0 personal proposal(s) from 2 received") {
+		t.Fatalf("with --yes: %v, %d call(s)\n%s", err, calls.Load(), out)
+	}
+	if !strings.Contains(got, "sess-b") || !strings.Contains(got, "Only build failures matter.") {
+		t.Errorf("the provider's prompt lacks the digests or the focus:\n%s", got)
+	}
 }
