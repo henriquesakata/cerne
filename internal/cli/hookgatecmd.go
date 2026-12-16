@@ -696,8 +696,11 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		return
 	}
 	repoDir, err := guardedRepoDir(cacheDir, cfg, projDir)
-	if err != nil {
-		return // F-0434
+	if err != nil { // F-0434: fail-open, but an enabled gate says it did not check (B-0122)
+		if cfg.Gates.WorkGateEnabled() {
+			warnGateUnchecked(cmd, format, err)
+		}
+		return
 	}
 	_ = app.TouchBinding(cacheDir, in.SessionID, in.AgentID) // F-0361: sign of life
 	recordSessionMode(cacheDir, in)
@@ -752,6 +755,21 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	if err := encodeDeny(cmd.OutOrStdout(), format, reason); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
 	}
+}
+
+// warnGateUnchecked tells that the work gate let an edit through without
+// checking it (B-0122): on stderr for the person and, where the harness reads
+// a PreToolUse context (the formats injectGateChannel serves), to the agent.
+func warnGateUnchecked(cmd *cobra.Command, format string, cause error) {
+	msg := "cerne work gate not checked — this edit and the next are allowed until it is fixed: " + cause.Error()
+	fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+msg)
+	if format != "claude" && format != "codex" || os.Getenv("COPILOT_CLI") == "1" {
+		return
+	}
+	var c sessionContext
+	c.HookSpecificOutput.HookEventName = "PreToolUse"
+	c.HookSpecificOutput.AdditionalContext = msg
+	_ = json.NewEncoder(cmd.OutOrStdout()).Encode(c)
 }
 
 // encodeDeny writes the pre-tool deny decision in the envelope of format.

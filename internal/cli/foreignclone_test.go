@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -189,6 +191,46 @@ func TestHooks_FailOpenOnForeignClone(t *testing.T) {
 				t.Errorf("hooks wrote into the cache:\nbefore:\n%s\nafter:\n%s", snap, got)
 			}
 		})
+	}
+}
+
+// B-0122: with the work gate on, a
+// refused cache clone still lets the edit through (fail-open, F-0434) but
+// says why — on stderr for the person and, in the Claude format, as the
+// edit's additionalContext for the agent. With the gate off it stays silent.
+func TestHookWorkGateWarnsWhenCloneRefused(t *testing.T) {
+	_, _, proj := foreignPair(t)
+	edit := hookJSON(t, "s1", proj, "Edit", map[string]any{"file_path": filepath.Join(proj, "a.go")}, nil)
+	run := func(args ...string) (stdout, stderr string) {
+		t.Helper()
+		root := Root()
+		var o, e bytes.Buffer
+		root.SetIn(strings.NewReader(edit))
+		root.SetOut(&o)
+		root.SetErr(&e)
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatalf("%v: exit %v, want fail-open", args, err)
+		}
+		return o.String(), e.String()
+	}
+	if o, e := run("hook", "work-gate"); o != "" || e != "" {
+		t.Fatalf("gate off must stay silent: stdout %q, stderr %q", o, e)
+	}
+	enableWorkGate(t, proj)
+	const want = "work gate not checked"
+	o, e := run("hook", "work-gate")
+	if !strings.Contains(e, want) || !strings.Contains(e, gitback.ErrForeignClone.Error()) {
+		t.Errorf("stderr must say the gate was not checked and why:\n%s", e)
+	}
+	var c sessionContext
+	if err := json.Unmarshal([]byte(o), &c); err != nil || c.HookSpecificOutput.HookEventName != "PreToolUse" ||
+		!strings.Contains(c.HookSpecificOutput.AdditionalContext, want) || strings.Contains(o, "deny") {
+		t.Errorf("stdout must be an allow with the warning as additionalContext (err %v):\n%s", err, o)
+	}
+	// Copilot reads no context on preToolUse (N-0201): stderr only, no envelope.
+	if o, e := run("hook", "work-gate", "--format", "copilot"); o != "" || !strings.Contains(e, want) {
+		t.Errorf("copilot: want stderr warning and empty stdout, got stdout %q, stderr %q", o, e)
 	}
 }
 
