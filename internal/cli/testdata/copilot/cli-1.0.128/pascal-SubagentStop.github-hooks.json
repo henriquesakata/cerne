@@ -1,0 +1,14 @@
+{
+  "agent_id": "ff0ee86b-4ff7-45d0-988e-daa035825b94",
+  "agent_name": "explore",
+  "agent_type": "explore",
+  "cwd": "__PROJ__",
+  "hook_event_name": "SubagentStop",
+  "last_assistant_message": "**Files in `__PROJ__/src/`:**\n- `demo.go`\n\n**PROBE- tokens visible in your messages:**\n\n- First user message:\n  - `PROBE-github-hooks-camel-subagentStart-252837c9`\n  - `PROBE-github-hooks-pascal-SubagentStart-866b501c`\n  - `PROBE-claude-settings-camel-subagentStart-d02843b2`\n  - `PROBE-claude-settings-pascal-SubagentStart-1c3fb8ac`\n  - `PROBE-claude-local-camel-subagentStart-8c783e39`\n  - `PROBE-claude-local-pascal-SubagentStart-773dd519`\n  - `PROBE-github-settings-camel-subagentStart-35061fb9`\n  - `PROBE-github-settings-pascal-SubagentStart-466b207b`\n  - `PROBE-plugin-camel-subagentStart-0e39f109`\n  - `PROBE-plugin-pascal-SubagentStart-27021172`\n- First message’s `system_reminder`:\n  - `PROBE-github-hooks-camel-userPromptSubmitted-fb34c3e8`\n  - `PROBE-github-hooks-pascal-UserPromptSubmit-027ba6b4`\n  - `PROBE-claude-settings-camel-userPromptSubmitted-bafbb0c2`\n  - `PROBE-claude-settings-pascal-UserPromptSubmit-58c19f35`\n  - `PROBE-claude-local-camel-userPromptSubmitted-1a48fb68`\n  - `PROBE-claude-local-pascal-UserPromptSubmit-e59c27a6`\n  - `PROBE-github-settings-camel-userPromptSubmitted-9012f538`\n  - `PROBE-github-settings-pascal-UserPromptSubmit-704d0e20`\n  - `PROBE-plugin-camel-userPromptSubmitted-966a09d0`\n  - `PROBE-plugin-pascal-UserPromptSubmit-f96d568c`\n\n**PROBE- tokens in tool output:**\n\n- `view` post-tool guidance:\n  - `PROBE-github-hooks-camel-postToolUse-cc5e4b3a`\n  - `PROBE-github-hooks-pascal-PostToolUse-78d78353`\n  - `PROBE-claude-settings-camel-postToolUse-855d6ae3`\n  - `PROBE-claude-settings-pascal-PostToolUse-7140ddac`\n  - `PROBE-claude-local-camel-postToolUse-15bee776`\n  - `PROBE-claude-local-pascal-PostToolUse-577f98db`\n  - `PROBE-github-settings-camel-postToolUse-fb6a96b1`\n  - `PROBE-github-settings-pascal-PostToolUse-92fdf7f7`\n  - `PROBE-plugin-camel-postToolUse-12b32609`\n  - `PROBE-plugin-pascal-PostToolUse-787b14a8`",
+  "parent_agent_id": "__SESSION__",
+  "session_id": "__SESSION__",
+  "stop_hook_active": false,
+  "stop_reason": "end_turn",
+  "timestamp": "2026-12-16T13:40:24.251Z",
+  "transcript_path": "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl"
+}

@@ -1,0 +1,12 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "PreToolUse",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-16T13:38:51.897Z",
+  "tool_input": {
+    "command": "sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__; echo ---; sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__",
+    "description": "Run the two probe scripts"
+  },
+  "tool_name": "Bash",
+  "tool_use_id": "toolu_01BFbtwBKFinwEr1THFvhq77"
+}

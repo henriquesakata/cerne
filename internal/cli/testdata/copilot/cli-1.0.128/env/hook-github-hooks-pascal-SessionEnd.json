@@ -1,0 +1,6 @@
+{
+  "COPILOT_CLI": "1",
+  "COPILOT_HOOK_DEPTH": "1",
+  "COPILOT_HOOK_DIR": "__PROJ__/.github/hooks",
+  "COPILOT_PROJECT_DIR": "__PROJ__"
+}

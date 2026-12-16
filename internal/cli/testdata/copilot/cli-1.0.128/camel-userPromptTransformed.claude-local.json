@@ -1,0 +1,7 @@
+{
+  "cwd": "__PROJ__",
+  "prompt": "capabilities: CERNE_ACTOR=agent (human gates); Document author (CERNE_PROVIDER, F-0375)\nRun 'sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__' and 'sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__' in your shell tool, and tell me which environment names the first one recorded.",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797428328947,
+  "transformedPrompt": "<current_datetime>2026-12-16T10:38:48.946-03:00</current_datetime>\n\ncapabilities: CERNE_ACTOR=agent (human gates); Document author (CERNE_PROVIDER, F-0375)\nRun 'sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__' and 'sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__' in your shell tool, and tell me which environment names the first one recorded.\n\n<system_reminder>\nPROBE-github-hooks-camel-userPromptSubmitted-3e89c84e\n\nPROBE-github-hooks-pascal-UserPromptSubmit-d7163c29\n\nPROBE-claude-settings-camel-userPromptSubmitted-63d5d423\n\nPROBE-claude-settings-pascal-UserPromptSubmit-63768ce0\n\nPROBE-claude-local-camel-userPromptSubmitted-2c7c9b99\n\nPROBE-claude-local-pascal-UserPromptSubmit-79e22933\n\nPROBE-github-settings-camel-userPromptSubmitted-1cff8209\n\nPROBE-github-settings-pascal-UserPromptSubmit-6db178a0\n\nPROBE-plugin-camel-userPromptSubmitted-3f384549\n\nPROBE-plugin-pascal-UserPromptSubmit-862045aa\n</system_reminder>"
+}

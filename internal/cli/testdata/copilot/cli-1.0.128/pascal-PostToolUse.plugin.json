@@ -1,0 +1,16 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "PostToolUse",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-16T13:39:13.417Z",
+  "tool_input": {
+    "command": "cerne status 2>&1 | head -50",
+    "description": "Run cerne status"
+  },
+  "tool_name": "Bash",
+  "tool_result": {
+    "result_type": "success",
+    "text_result_for_llm": "IN DEVELOPMENT (2)\n  F-0004  Notifications\n  F-0007  Recurring tasks\n\nAPPROVED (1)\n  F-0006  Slack notifications\n\nCANDIDATES (1)\n  F-0008  Offline mode\n\nIMPLEMENTED (1)\n  F-0005  Weekly email digest\n\nDONE (2)\n  F-0001  Sign in with Google\n  F-0003  Export tasks as CSV\n\nTotal: 7 feature(s)\n\nEPICS (1)\n  F-0004  Notifications — 1/2 implemented\n    F-0005  [implemented]  Weekly email digest\n    F-0006  [approved]  Slack notifications\nGauntlet: off (light mode) — turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project\n<shellId: 0 completed with exit code 0>"
+  },
+  "tool_use_id": "toolu_01GfboeZniU6gvgPc3Qh1Ced"
+}

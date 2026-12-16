@@ -1,0 +1,6 @@
+{
+  "cwd": "__PROJ__",
+  "prompt": "capabilities: CERNE_ACTOR=agent (human gates); Document author (CERNE_PROVIDER, F-0375)\nRun 'sh __CERNE__/scripts/copilot-probe/env-probe.sh __PROJ__' and 'sh __CERNE__/scripts/copilot-probe/worktree-probe.sh __PROJ__' in your shell tool, and tell me which environment names the first one recorded.",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797428328253
+}
