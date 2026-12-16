@@ -1,6 +1,10 @@
 package app
 
-import "os"
+import (
+	"os"
+
+	"github.com/henriquesakata/cerne/internal/hooks"
+)
 
 // ClaudeSession is the Claude Code session this shell runs in (F-0588):
 // CERNE_SESSION, which cerne's SessionStart hook exports, when set and safe;
@@ -62,4 +66,21 @@ func MissingSessionNotice() string {
 	return "cerne: no CERNE_SESSION in this Claude Code shell: the project's SessionStart hook did not run cerne " +
 		"(no hook installed, or an old .claude/hooks/cerne-register-reminder.sh that exits when cerne is not on the hook's PATH, as in the Claude desktop app); " +
 		meanwhile + ". Fix: run `cerne hook install` on the default branch, commit .claude/, and start a new session."
+}
+
+// CopilotTrustNotice is the line for an agent shell of the Copilot (F-0638)
+// in a project with .github/hooks/cerne.json whose folder the Copilot does not
+// list in trustedFolders: the cerne hooks did not run in this session. The
+// caller gates on the shell and on a live Copilot layer; "" when the folder is
+// trusted or unknown, or the hooks file is not there. Read-only.
+func CopilotTrustNotice(projDir string) string {
+	if hooks.CopilotHooksState(projDir) == hooks.FileMissing {
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	if state, _ := hooks.CopilotTrust(projDir, hooks.CopilotHomeDir(home)); state != hooks.TrustUntrusted {
+		return ""
+	}
+	return "cerne: the Copilot does not list this folder in trustedFolders, so the cerne hooks did not run in this session " +
+		"(live board, work gate, session binding, end-of-turn reminder). Fix: " + hooks.CopilotTrustFix() + "."
 }

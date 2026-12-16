@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/spf13/cobra"
 )
 
 // The Copilot also runs the cerne hooks of .claude/settings.json, so a surface
@@ -110,4 +113,39 @@ func layerGateAt(dir string, in hookInput, format string) bool {
 // where marking anything as delivered would spend it unread.
 func deliversContext(format string) bool {
 	return format == "copilot" || !copilotRunsClaudeHooks()
+}
+
+// noteCopilotTrust prints app.CopilotTrustNotice on stderr, once per command,
+// in a Copilot agent shell whose session's Copilot layer is not live (when it
+// is, the hooks ran, whatever trustedFolders says). Not for hook, ui and mcp:
+// a hook's stderr goes to the Copilot, not to the agent (F-0638).
+func noteCopilotTrust(cmd *cobra.Command) {
+	if !copilotRunsClaudeHooks() {
+		return
+	}
+	top := cmd
+	for top.Parent() != nil && top.Parent() != cmd.Root() {
+		top = top.Parent()
+	}
+	switch top.Name() {
+	case "hook", "ui", "mcp":
+		return
+	}
+	start := ""
+	if f := cmd.Flag("dir"); f != nil {
+		start = f.Value.String()
+	}
+	if start == "" {
+		start, _ = os.Getwd()
+	}
+	cfg, projDir, err := project.LoadConfig(start)
+	if err != nil {
+		return
+	}
+	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && copilotLayerLive(cacheDir, os.Getenv("COPILOT_AGENT_SESSION_ID")) {
+		return
+	}
+	if line := app.CopilotTrustNotice(projDir); line != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), line)
+	}
 }
