@@ -1,0 +1,200 @@
+package hooks
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+)
+
+// ErrProbeSchema marks a probe matrix that does not match its schema.
+var ErrProbeSchema = errors.New("copilot probe matrix does not match its schema")
+
+//go:embed copilot_probes.json
+var copilotProbesJSON []byte
+
+// ProbeCell is the measured state of one capability on one surface.
+type ProbeCell struct {
+	State    string `json:"state"`
+	Evidence string `json:"evidence"`
+	Note     string `json:"note"`
+}
+
+// CopilotProbe is one live run of the Copilot probe on one surface.
+type CopilotProbe struct {
+	Surface        string               `json:"surface"`
+	SurfaceVersion string               `json:"surface_version"`
+	Date           string               `json:"date"`
+	CerneVersion   string               `json:"cerne_version"`
+	Plan           string               `json:"plan"`
+	Cells          map[string]ProbeCell `json:"cells"`
+}
+
+// probeStates are the four states a cell can hold.
+var probeStates = []string{"verified", "degraded", "failed", "not_run"}
+
+// probeSurfaces are the Copilot surfaces the matrix covers.
+var probeSurfaces = []string{"cli", "vscode", "app", "cloud"}
+
+// ParseProbes decodes a probe matrix; JSON that is not a list of runs is
+// ErrProbeSchema.
+func ParseProbes(raw []byte) ([]CopilotProbe, error) {
+	var ps []CopilotProbe
+	if err := json.Unmarshal(raw, &ps); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrProbeSchema, err)
+	}
+	return ps, nil
+}
+
+// CopilotProbes returns the embedded matrix.
+func CopilotProbes() ([]CopilotProbe, error) { return ParseProbes(copilotProbesJSON) }
+
+// LatestBySurface keeps, per surface, the run with the most recent date (the
+// later entry wins a tie).
+func LatestBySurface(ps []CopilotProbe) map[string]CopilotProbe {
+	out := map[string]CopilotProbe{}
+	for _, p := range ps {
+		if cur, ok := out[p.Surface]; !ok || p.Date >= cur.Date {
+			out[p.Surface] = p
+		}
+	}
+	return out
+}
+
+// MergeProbe appends a run; only the same surface, version and date replaces.
+func MergeProbe(ps []CopilotProbe, p CopilotProbe) []CopilotProbe {
+	for i, q := range ps {
+		if q.Surface == p.Surface && q.SurfaceVersion == p.SurfaceVersion && q.Date == p.Date {
+			out := slices.Clone(ps)
+			out[i] = p
+			return out
+		}
+	}
+	return append(slices.Clone(ps), p)
+}
+
+// copilotCapabilities lists the capabilities the Copilot column can exercise.
+func copilotCapabilities(rows []ParityRow) []string {
+	var out []string
+	for _, r := range rows {
+		if r.Copilot != NotApplicable {
+			out = append(out, r.Capability)
+		}
+	}
+	return out
+}
+
+// ValidateProbes checks every run against the schema; evidence paths resolve
+// under root. All problems come back joined, each wrapping ErrProbeSchema.
+func ValidateProbes(ps []CopilotProbe, rows []ParityRow, root string) error {
+	var errs []error
+	fail := func(p CopilotProbe, key, format string, a ...any) {
+		errs = append(errs, fmt.Errorf("%w: %s %s %s [%s]: %s", ErrProbeSchema, p.Surface, p.SurfaceVersion, p.Date, key, fmt.Sprintf(format, a...)))
+	}
+	required := copilotCapabilities(rows)
+	for _, p := range ps {
+		if !slices.Contains(probeSurfaces, p.Surface) {
+			fail(p, "surface", "unknown surface")
+		}
+		if _, err := time.Parse("2006-01-02", p.Date); err != nil {
+			fail(p, "date", "not an ISO date")
+		}
+		if p.SurfaceVersion == "" || p.CerneVersion == "" || p.Plan == "" {
+			fail(p, "run", "surface_version, cerne_version and plan are required")
+		}
+		for _, c := range required {
+			if _, ok := p.Cells[c]; !ok {
+				fail(p, c, "capability omitted")
+			}
+		}
+		keys := make([]string, 0, len(p.Cells))
+		for k := range p.Cells {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if !slices.Contains(required, k) && !strings.HasPrefix(k, "source:") && !strings.HasPrefix(k, "payload:") {
+				fail(p, k, "key is neither a Copilot capability nor a source:/payload: key")
+				continue
+			}
+			if msg := checkCell(p.Cells[k], k, root); msg != "" {
+				fail(p, k, "%s", msg)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// checkCell returns what is wrong with one cell ("" when nothing is).
+func checkCell(c ProbeCell, key, root string) string {
+	if !slices.Contains(probeStates, c.State) {
+		return fmt.Sprintf("state %q is not one of %v", c.State, probeStates)
+	}
+	if c.State == "not_run" {
+		if strings.TrimSpace(c.Note) == "" {
+			return "not_run needs a note with the reason"
+		}
+		return ""
+	}
+	path, frag, hasFrag := strings.Cut(c.Evidence, "#")
+	abs := filepath.Join(root, filepath.FromSlash(path))
+	if rel, err := filepath.Rel(root, abs); path == "" || err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Sprintf("evidence %q is not a path under the repository", c.Evidence)
+	}
+	raw, err := os.ReadFile(abs)
+	if err != nil {
+		return fmt.Sprintf("evidence file %q does not exist", path)
+	}
+	if c.State != "verified" {
+		return ""
+	}
+	if !hasFrag || frag == "" {
+		return "verified evidence must be <effects.json>#<key>"
+	}
+	var effects map[string]struct {
+		Seen string `json:"seen"`
+	}
+	if err := json.Unmarshal(raw, &effects); err != nil {
+		return fmt.Sprintf("evidence %q is not an effects file", path)
+	}
+	if strings.TrimSpace(effects[frag].Seen) == "" {
+		return fmt.Sprintf("effects entry %q has no seen proof of the effect on the agent", frag)
+	}
+	return ""
+}
+
+// CheckColumnBacked requires, on the latest run of each surface, at least one
+// verified surface for every Copilot capability not degraded in parity.go, and
+// every failed surface named in its cell's note.
+func CheckColumnBacked(ps []CopilotProbe, rows []ParityRow) error {
+	latest := LatestBySurface(ps)
+	surfaces := make([]string, 0, len(latest))
+	for s := range latest {
+		surfaces = append(surfaces, s)
+	}
+	sort.Strings(surfaces)
+	var errs []error
+	for _, r := range rows {
+		if r.Copilot == NotApplicable {
+			continue
+		}
+		verified := false
+		for _, s := range surfaces {
+			c := latest[s].Cells[r.Capability]
+			verified = verified || c.State == "verified"
+			if c.State == "failed" && !strings.Contains(c.Note, s) {
+				errs = append(errs, fmt.Errorf("%w: %q failed on %s but its note does not name the surface", ErrProbeSchema, r.Capability, s))
+			}
+		}
+		if d, _ := r.Degraded(ProviderCopilot); !d && !verified {
+			errs = append(errs, fmt.Errorf("%w: %q is not degraded for Copilot but no surface verified it", ErrProbeSchema, r.Capability))
+		}
+	}
+	return errors.Join(errs...)
+}
