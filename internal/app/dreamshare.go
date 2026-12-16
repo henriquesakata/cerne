@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -18,11 +19,15 @@ import (
 // (4 bytes a rune at the worst).
 const dreamShareMaxRunes = 12000
 
+// homePath is the start of a path in a home folder, on macOS, Linux and
+// Windows: the login in it is a name, so it leaves as "~".
+var homePath = regexp.MustCompile(`(?i)(?:/Users|/home|[a-z]:[\\/]Users)[\\/][^\\/\s"']+`)
+
 // shareText is what leaves the machine for a session: the digest already
 // redacted when the pass was built, redacted once more and cut. Never the
 // transcript (F-0633).
 func shareText(text string) string {
-	text = RedactSecrets(text)
+	text = homePath.ReplaceAllString(RedactSecrets(text), "~")
 	if r := []rune(text); len(r) > dreamShareMaxRunes {
 		return string(r[:dreamShareMaxRunes]) + "\n[cut]\n"
 	}

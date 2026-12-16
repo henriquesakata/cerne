@@ -287,3 +287,26 @@ func TestFilterDreamProposals_APersonalProposalCountsOnlyTheSessionsOfWhoRunsThe
 		t.Fatalf("personal proposal = %+v; want 3 sessions, Ana's own", got)
 	}
 }
+
+// F-0633 crit. 2
+func TestShareDreamDigests_AHomePathLeavesWithoutTheLogin(t *testing.T) {
+	repo, proj, origin := newFeatureBackend(t)
+	dreamMachineAt(t, "ana", "mac-ana")
+	login := "ana" + "lovelace"
+	text := "The person said:\n- cd /Users/" + login + "/proj && make\n- ls /home/" + login + "/src\n- type C:\\Users\\" + login + "\\proj\\a.go and C:/Users/" + login + "/b\n"
+	pass := DreamPass{Since: dreamNow.AddDate(0, 0, -7), Until: dreamNow, Sessions: []DreamSession{{ID: "p1", Date: dreamNow.Add(-time.Hour), Text: text}}}
+	if n, err := ShareDreamDigests(repo, proj, t.TempDir(), pass); err != nil || n != 1 {
+		t.Fatalf("shared %d, %v", n, err)
+	}
+	for _, dir := range []string{repo, origin} {
+		if log := gitOut(t, dir, "log", "-p", "--all"); strings.Contains(log, login) {
+			t.Fatalf("the login is in the history of %s", dir)
+		}
+	}
+	raw, _ := os.ReadFile(filepath.Join(repo, "dream", "digests", MachineActor(), "p1.json"))
+	for _, want := range []string{"cd ~/proj ", "ls ~/src", "type ~\\\\proj\\\\a.go and ~/b"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("shared record lacks %q:\n%s", want, raw)
+		}
+	}
+}
