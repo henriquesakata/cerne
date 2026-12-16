@@ -143,11 +143,14 @@ cmd_run() {
   done
   [ -n "$prompts" ] || prompts=$(ls "$probe"/prompts/*.txt)
   isolate "$dir"
-  # An isolated COPILOT_HOME with the config and the folder trust only; the
-  # login stays in the keychain.
+  # An isolated COPILOT_HOME with the config, the settings and the folder trust
+  # only; the login stays in the keychain. settings.json is where a plugin
+  # installed from a marketplace is enabled (enabledPlugins,
+  # extraKnownMarketplaces; CLI 1.0.128): without it the session loads no
+  # marketplace plugin (F-0626).
   chome=$fix/copilot-home
   mkdir -p "$chome" "$fix/runs"
-  for f in config.json trustedFolders; do
+  for f in config.json settings.json trustedFolders; do
     [ -f "$HOME/.copilot/$f" ] && cp "$HOME/.copilot/$f" "$chome/$f"
   done
   # Copilot also runs the hooks of an added folder's repository: adding the
