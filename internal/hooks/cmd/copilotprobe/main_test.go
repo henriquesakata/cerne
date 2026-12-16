@@ -546,3 +546,38 @@ func TestCollectHidesOtherFoldersUnderTheHome(t *testing.T) {
 		t.Fatalf("other folder left in the fixture:\n%s", b)
 	}
 }
+
+// F-0625: the subagent id is a placeholder of its own, so the fixtures keep
+// sessionId and parentAgentId apart, and transcriptPath keeps its path shape.
+func TestCollectKeepsTheSubagentIDApart(t *testing.T) {
+	r := collectRig(t)
+	const main, sub = "0ecdb89f-aa72-4836-8e99-3becd2fee30f", "ff0ee86b-4ff7-45d0-988e-daa035825b94"
+	tp := r.dir + "/copilot-home/session-state/" + main + "/events.jsonl"
+	r.write(t, "captures/github-hooks/camel-agentStop-1.json", `{"sessionId":"`+main+`","cwd":"`+r.dir+`","transcriptPath":"`+tp+`","stopReason":"end_turn"}`)
+	r.write(t, "captures/github-hooks/camel-agentStop-2.json", `{"sessionId":"`+sub+`","cwd":"`+r.dir+`","transcriptPath":"`+tp+`","agentId":"`+sub+`","agentType":"explore","parentAgentId":"`+main+`"}`)
+	r.write(t, "captures/github-hooks/camel-subagentStart-1.json", `{"sessionId":"`+main+`","cwd":"`+r.dir+`","agentId":"`+sub+`","parentAgentId":"`+main+`"}`)
+	r.write(t, "captures/github-hooks/pascal-Stop-1.json", `{"session_id":"`+sub+`","agent_id":"`+sub+`","parent_agent_id":"`+main+`","transcript_path":"`+tp+`"}`)
+	if code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16"); code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx := filepath.Join(r.repo, "internal/cli/testdata/copilot/cli-1.0.126-4")
+	read := func(name string) map[string]any {
+		var m map[string]any
+		readJSON(t, filepath.Join(fx, name), &m)
+		return m
+	}
+	want := func(name string, kv map[string]string) {
+		t.Helper()
+		m := read(name)
+		for k, v := range kv {
+			if m[k] != v {
+				t.Errorf("%s: %s = %v, want %s", name, k, m[k], v)
+			}
+		}
+	}
+	path := "__COPILOT_HOME__/session-state/__SESSION__/events.jsonl"
+	want("camel-agentStop.github-hooks.json", map[string]string{"sessionId": "__SESSION__", "transcriptPath": path})
+	want("camel-agentStop-subagent.github-hooks.json", map[string]string{"sessionId": "__AGENT__", "agentId": "__AGENT__", "parentAgentId": "__SESSION__", "transcriptPath": path})
+	want("camel-subagentStart.github-hooks.json", map[string]string{"sessionId": "__SESSION__", "agentId": "__AGENT__", "parentAgentId": "__SESSION__"})
+	want("pascal-Stop.github-hooks.json", map[string]string{"session_id": "__AGENT__", "agent_id": "__AGENT__", "parent_agent_id": "__SESSION__", "transcript_path": path})
+}
