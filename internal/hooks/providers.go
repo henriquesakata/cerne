@@ -542,7 +542,7 @@ func installCopilot(projDir string) []Result {
 		res = append(res, t)
 	}
 	return append(res,
-		Result{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "the cloud agent does not read .mcp.json — paste this block in the repository settings (Copilot, coding agent, MCP configuration), and install the cerne binary in its environment (.github/workflows/copilot-setup-steps.yml):\n" + block},
+		Result{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "the cloud agent does not read .mcp.json and starts without the cerne binary — run 'cerne hook install --provider copilot --cloud' to write .github/workflows/copilot-setup-steps.yml and print this block with the env the cloud needs:\n" + block},
 		installCopilotExtension(projDir),
 	)
 }

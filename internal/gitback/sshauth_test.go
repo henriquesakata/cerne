@@ -291,7 +291,7 @@ func TestAgentHasIdentitiesDoesNotHangOnDeadAgent(t *testing.T) {
 }
 
 // End-to-end proof that the port survives all the way to the pin. Without it,
-// reverting sshHostPort to sshHost would leave every other test green: the unit
+// reverting SSHHostPort to sshHost would leave every other test green: the unit
 // test of the helper would still pass while the thing it exists for silently
 // stopped happening.
 func TestSSHAuthPinsWithTheRemotePort(t *testing.T) {

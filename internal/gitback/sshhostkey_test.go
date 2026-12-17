@@ -37,7 +37,7 @@ func TestSSHHost(t *testing.T) {
 	}
 }
 
-// sshHostPort must keep the port: the known_hosts callback is addressed by
+// SSHHostPort must keep the port: the known_hosts callback is addressed by
 // "host:port", and an entry written as "[host]:2222" can only match if the real
 // port survives. In scp-like remotes the segment after ":" is a PATH unless it
 // is purely numeric, so both readings are pinned here.
@@ -60,8 +60,8 @@ func TestSSHHostPort(t *testing.T) {
 		{`C:\local\path`, ""},
 	}
 	for _, c := range cases {
-		if got := sshHostPort(c.url); got != c.want {
-			t.Errorf("sshHostPort(%q) = %q, want %q", c.url, got, c.want)
+		if got := SSHHostPort(c.url); got != c.want {
+			t.Errorf("SSHHostPort(%q) = %q, want %q", c.url, got, c.want)
 		}
 	}
 }

@@ -64,3 +64,13 @@ func Short() string {
 	}
 	return Version
 }
+
+// ReleaseTag is Version when it is a release tag a user can download, else "".
+// A `git describe` string or a Go pseudo-version names no published release, so
+// a file that pins the version must not carry it (F-0627).
+func ReleaseTag() string {
+	if releaseRe.MatchString(Version) && !describeRe.MatchString(Version) && !pseudoRe.MatchString(Version) {
+		return Version
+	}
+	return ""
+}

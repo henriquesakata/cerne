@@ -294,7 +294,7 @@ var parityTable = []ParityRow{
 		Cursor:     ".cursor/mcp.json mcpServers.cerne (stdio, cerne mcp), written only by an explicit hook install; Cursor does not read the root .mcp.json",
 		Codex:      NotApplicable,
 		Gemini:     NotApplicable,
-		Copilot:    "root .mcp.json mcpServers.cerne with the explicit tools list; the cloud agent needs the block pasted in the repository settings",
+		Copilot:    "root .mcp.json mcpServers.cerne with the explicit tools list; the cloud agent gets the block with its env from cerne hook install --cloud, pasted in the repository settings",
 		Droid:      ".factory/mcp.json mcpServers.cerne (cerne mcp, run directly)",
 	},
 	{
@@ -305,6 +305,15 @@ var parityTable = []ParityRow{
 		Gemini:     "no plugin shipped",
 		Copilot:    "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — VS Code and the app unverified",
 		Droid:      "no plugin shipped",
+	},
+	{
+		Capability: "Cloud agent environment",
+		Claude:     NotApplicable,
+		Cursor:     NotApplicable,
+		Codex:      NotApplicable,
+		Gemini:     NotApplicable,
+		Copilot:    ".github/workflows/copilot-setup-steps.yml from cerne hook install --cloud (Actions sessions only; the cloud sandbox runs no setup steps)",
+		Droid:      NotApplicable,
 	},
 }
 

@@ -9,7 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/version"
 )
 
 func newHookCmd() *cobra.Command {
@@ -59,19 +62,27 @@ func agentHook(c *cobra.Command) *cobra.Command {
 // network profile (codex, cursor) is among the providers.
 var ErrNetworkNeedsSandboxProvider = errors.New("--network applies to the codex and cursor providers only")
 
+// ErrCloudNeedsCopilot refuses --cloud when copilot is not among the providers.
+var ErrCloudNeedsCopilot = errors.New("--cloud applies to the copilot provider only")
+
+// ErrCloudNeedsRemoteBackend refuses --cloud when the backend is a local path:
+// the cloud agent runs on a remote runner and cannot reach it.
+var ErrCloudNeedsRemoteBackend = errors.New("--cloud needs a remote backend")
+
 func newHookInstallCmd() *cobra.Command {
 	var dir string
 	var providers []string
-	var network bool
+	var network, cloud bool
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Install/update cerne's agent hooks (Claude Code natively; Cursor/Codex/Gemini/Copilot/Droid adapters — F-0174)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runHookInstall(cmd, dir, providers, network)
+			return runHookInstall(cmd, dir, providers, network, cloud)
 		},
 	}
 	cmd.Flags().BoolVar(&network, "network", false, "codex: also open the whole network to the agent in this project (the profile has no domain list); cursor: allow only the remote backend's host in .cursor/sandbox.json")
+	cmd.Flags().BoolVar(&cloud, "cloud", false, "copilot: also write .github/workflows/copilot-setup-steps.yml for the cloud agent and print what its settings need")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	cmd.Flags().StringSliceVar(&providers, "provider", nil, "providers to install (claude|cursor|codex|gemini|copilot|droid); default: claude plus any auto-detected by config dir")
 	return cmd
@@ -85,7 +96,7 @@ var hookStatusLabel = map[hooks.Status]string{
 	hooks.StatusSkipped:   "skipped",
 }
 
-func runHookInstall(cmd *cobra.Command, dir string, providerNames []string, network bool) error {
+func runHookInstall(cmd *cobra.Command, dir string, providerNames []string, network, cloud bool) error {
 	if dir == "" {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -101,17 +112,51 @@ func runHookInstall(cmd *cobra.Command, dir string, providerNames []string, netw
 			ps = append(ps, hooks.Provider(name))
 		}
 	}
-	hasCodex, hasCursor := false, false
+	hasCodex, hasCursor, hasCopilot := false, false, false
 	for _, p := range ps {
+		hasCopilot = hasCopilot || p == hooks.ProviderCopilot
 		hasCodex = hasCodex || p == hooks.ProviderCodex
 		hasCursor = hasCursor || p == hooks.ProviderCursor
 	}
 	if network && !hasCodex && !hasCursor {
 		return ErrNetworkNeedsSandboxProvider
 	}
+	var cfg project.Config
+	if cloud {
+		if !hasCopilot {
+			return ErrCloudNeedsCopilot
+		}
+		var err error
+		if cfg, _, err = project.LoadConfig(dir); err != nil {
+			return err
+		}
+		if gitback.IsLocalPath(cfg.Backend) || gitback.RemoteHost(cfg.Backend) == "" {
+			return fmt.Errorf("%w: the cloud agent cannot reach %s", ErrCloudNeedsRemoteBackend, cfg.Backend)
+		}
+	}
 	results, err := hooks.InstallNetwork(dir, network, ps...)
 	if err != nil {
 		return err
+	}
+	if cloud {
+		tag := version.ReleaseTag()
+		cloudRs := hooks.InstallCopilotCloud(dir, cfg.Backend, tag)
+		// The cloud lines carry the MCP block with its env: they replace the
+		// plain one installCopilot printed.
+		replaced := map[string]bool{}
+		for _, r := range cloudRs {
+			replaced[r.Asset] = true
+		}
+		kept := results[:0:0]
+		for _, r := range results {
+			if !replaced[r.Asset] {
+				kept = append(kept, r)
+			}
+		}
+		results = append(kept, cloudRs...)
+		if tag == "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), "warning: development build: the setup steps install the latest cerne release; rerun from a released cerne to pin the version")
+		}
 	}
 	printHookResults(cmd.OutOrStdout(), results)
 	if hasCodex {

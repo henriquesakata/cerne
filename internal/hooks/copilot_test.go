@@ -341,7 +341,8 @@ func TestInstallCopilotMCP(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(note, `"cerne"`) || !strings.Contains(note, "copilot-setup-steps.yml") || !strings.Contains(note, `"tools"`) {
+	if !strings.Contains(note, `"cerne"`) || !strings.Contains(note, "copilot-setup-steps.yml") || !strings.Contains(note, "--cloud") ||
+		!strings.Contains(note, `"tools"`) { // F-0627 crit. 10
 		t.Fatalf("cloud note lacks the block or the setup-steps hint:\n%s", note)
 	}
 

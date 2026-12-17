@@ -505,3 +505,37 @@ func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
 		t.Errorf("installCopilot reports %d skipped lines, want 2", skipped)
 	}
 }
+
+// TestParityCloudAgentRow (F-0627 crit. 13): the Cloud agent environment row
+// names the workflow the Copilot gets, no agent is degraded on it, and the
+// Copilot MCP cell points at --cloud.
+func TestParityCloudAgentRow(t *testing.T) { // F-0627 crit. 13
+	var row, mcp *ParityRow
+	for i := range parityTable {
+		switch parityTable[i].Capability {
+		case "Cloud agent environment":
+			row = &parityTable[i]
+		case "MCP server (cerne mcp)":
+			mcp = &parityTable[i]
+		}
+	}
+	if row == nil || mcp == nil {
+		t.Fatal("rows missing from the parity matrix")
+	}
+	want := ParityRow{
+		Capability: "Cloud agent environment",
+		Claude:     NotApplicable, Cursor: NotApplicable, Codex: NotApplicable, Gemini: NotApplicable, Droid: NotApplicable,
+		Copilot: ".github/workflows/copilot-setup-steps.yml from cerne hook install --cloud (Actions sessions only; the cloud sandbox runs no setup steps)",
+	}
+	if *row != want {
+		t.Errorf("row = %+v, want %+v", *row, want)
+	}
+	for _, p := range []Provider{ProviderClaude, ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot, ProviderDroid} {
+		if deg, _ := row.Degraded(p); deg {
+			t.Errorf("%s is marked degraded on the Cloud agent environment row", p)
+		}
+	}
+	if !strings.Contains(mcp.Copilot, "--cloud") {
+		t.Errorf("Copilot MCP cell does not cite --cloud: %q", mcp.Copilot)
+	}
+}
