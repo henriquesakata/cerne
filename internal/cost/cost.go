@@ -19,10 +19,10 @@ import (
 var (
 	// ErrUnsupportedHarness refuses a scope holding a session bound under a
 	// harness other than Claude Code: no partial number (crit. 13).
-	ErrUnsupportedHarness = errors.New("unsupported harness: cerne cost reads Claude Code transcripts only")
+	ErrUnsupportedHarness = errors.New("unsupported harness: cerne cost reads Claude Code transcripts and Copilot CLI session logs only")
 	// ErrTranscriptsUnreadable is a transcript dir or file that exists but
 	// cannot be read.
-	ErrTranscriptsUnreadable = errors.New("cannot read the Claude Code transcripts")
+	ErrTranscriptsUnreadable = errors.New("cannot read the session transcripts")
 )
 
 // Counters are the four token counters of the transcript's usage block.
@@ -77,6 +77,7 @@ type Report struct {
 	FromStamp                 []string            `json:"from_stamp,omitempty"`            // project view: entities read from their anchor
 	Children                  *Rollup             `json:"children,omitempty"`              // epic: its descendants' anchors
 	Total                     *Counters           `json:"total,omitempty"`                 // epic: own + children
+	Copilot                   *CopilotUsage       `json:"copilot,omitempty"`               // premium requests and checks of the Copilot sessions in scope; nil with none (F-0629)
 	perEntity                 map[string]*share   // project view: each entity's share, for BackfillEffort's single pass
 }
 
@@ -85,6 +86,23 @@ type Inputs struct {
 	CacheDir string   // per-project cerne cache: the ledger and the snapshots
 	RepoDir  string   // backend clone: resolves W- to features
 	Roots    []string // Claude Code config dirs (ClaudeRoots)
+	// CopilotRoots are the Copilot home dirs (CopilotRoots, F-0629); empty
+	// reads no Copilot session.
+	CopilotRoots []string
+}
+
+// CopilotUsage is what the Copilot CLI sessions in scope add to a report
+// (F-0629): the premium requests apart from the tokens — a request count, the
+// sum of the model's multiplier over the calls the user started, never tokens
+// and never money — and what the reader could not vouch for.
+type CopilotUsage struct {
+	PremiumRequests    float64            `json:"premium_requests"`
+	ByModel            map[string]float64 `json:"premium_by_model"`
+	Unattributed       float64            `json:"premium_unattributed"`
+	Sessions           int                `json:"sessions"`
+	UnverifiedVersions []string           `json:"unverified_versions,omitempty"` // CLI versions with no fixture, read the same way; "unknown" when a log names none
+	Mismatch           []string           `json:"mismatch,omitempty"`            // sessions whose own totals disagree with the calls read
+	Unread             []string           `json:"unread,omitempty"`              // sessions with metrics but no usage record: nothing counted
 }
 
 // bucket is the per (model, effort, sidechain, role) aggregate of one
@@ -98,6 +116,7 @@ type bucket struct {
 	First     time.Time `json:"first"`
 	Last      time.Time `json:"last"`
 	Counters  Counters  `json:"counters"`
+	Premium   float64   `json:"premium,omitempty"` // Copilot (F-0629): the user-started calls' multiplier; never tokens
 }
 
 // fileAgg is one transcript file's share of an entity.
@@ -119,6 +138,7 @@ func (f *fileAgg) add(m msg) {
 		if b.Model == m.model && b.Effort == m.effort && b.Sidechain == m.sidechain && b.Role == m.role {
 			b.Messages++
 			b.Counters = b.Counters.add(m.c)
+			b.Premium += m.premium
 			if m.ts.Before(b.First) {
 				b.First = m.ts
 			}
@@ -128,7 +148,7 @@ func (f *fileAgg) add(m msg) {
 			return
 		}
 	}
-	f.Buckets = append(f.Buckets, bucket{Model: m.model, Effort: m.effort, Sidechain: m.sidechain, Role: m.role, Messages: 1, First: m.ts, Last: m.ts, Counters: m.c})
+	f.Buckets = append(f.Buckets, bucket{Model: m.model, Effort: m.effort, Sidechain: m.sidechain, Role: m.role, Messages: 1, First: m.ts, Last: m.ts, Counters: m.c, Premium: m.premium})
 }
 
 // aggKey addresses one (entity, session, transcript file) share.
@@ -172,6 +192,7 @@ func (r *Report) rollup(repoDir string) error {
 			seen[c.ID] = true
 			if a, ok := readAnchor(repoDir, c.ID); ok {
 				ro.Counters = ro.Counters.add(a.Counters)
+				ro.CopilotPremium += a.CopilotPremium
 				ro.Stamped = append(ro.Stamped, c.ID)
 			} else {
 				ro.Missing = append(ro.Missing, fmt.Sprintf("%s (%s)", c.ID, c.State))
@@ -214,18 +235,21 @@ func own(in Inputs, id string) (Report, error) {
 	}
 	var universe, other []string
 	inScope := map[string]bool{}
+	isCopilot := map[string]bool{} // sessions whose bindings are all copilot (F-0629)
 	for sess, bs := range bySess {
-		claude, mine := true, id == ""
+		claude, copilot, mine := true, true, id == ""
 		for _, b := range bs {
 			claude = claude && b.Harness == HarnessClaudeCode
+			copilot = copilot && b.Harness == HarnessCopilot
 			mine = mine || att.res.resolve(b.Entity) == id
 		}
 		switch {
-		case !claude && mine:
+		case !claude && !copilot && mine:
 			other = append(other, sess)
-		case claude:
+		case claude || copilot:
 			universe = append(universe, sess)
 			inScope[sess] = mine
+			isCopilot[sess] = copilot
 		}
 	}
 	sort.Strings(other)
@@ -261,9 +285,24 @@ func own(in Inputs, id string) (Report, error) {
 		return universe[i] < universe[j]
 	})
 
-	files, err := sessionFiles(in.Roots, universe)
+	var claudeSess, copilotSess []string
+	for _, sess := range universe {
+		if isCopilot[sess] {
+			copilotSess = append(copilotSess, sess)
+		} else {
+			claudeSess = append(claudeSess, sess)
+		}
+	}
+	files, err := sessionFiles(in.Roots, claudeSess)
 	if err != nil {
 		return Report{ID: id, ByModel: map[string]Counters{}}, err
+	}
+	copilotFiles, err := copilotSessionFiles(in.CopilotRoots, copilotSess)
+	if err != nil {
+		return Report{ID: id, ByModel: map[string]Counters{}}, err
+	}
+	for sess, tf := range copilotFiles {
+		files[sess] = tf
 	}
 	type owned struct {
 		msg
@@ -280,6 +319,9 @@ func own(in Inputs, id string) (Report, error) {
 	for _, sess := range universe {
 		if inScope[sess] {
 			r.Sessions++
+			if isCopilot[sess] {
+				r.copilot().Sessions++
+			}
 		}
 		if len(files[sess]) == 0 {
 			if inScope[sess] {
@@ -288,13 +330,25 @@ func own(in Inputs, id string) (Report, error) {
 			}
 			continue
 		}
-		msgs, ticks, err := readSession(sess, files[sess])
+		var msgs []msg
+		var ticks []tick
+		if isCopilot[sess] {
+			var check copilotCheck
+			msgs, ticks, check, err = readCopilotSession(sess, files[sess])
+			if err == nil && inScope[sess] {
+				r.copilot().note(sess, check)
+			}
+		} else {
+			msgs, ticks, err = readSession(sess, files[sess])
+		}
 		if err != nil {
 			return Report{ID: id, ByModel: map[string]Counters{}}, err
 		}
 		pullBack(bySess[sess], ticks)
 		spawn := spawnTimes(msgs)
-		read[sess] = timed{ticks, spawn}
+		if !isCopilot[sess] { // the Copilot sessions are not timed (F-0629)
+			read[sess] = timed{ticks, spawn}
+		}
 		for _, m := range msgs {
 			var e string
 			e, m.role = att.entity(bySess[sess], spawn, m)
@@ -318,6 +372,9 @@ func own(in Inputs, id string) (Report, error) {
 		case o.entity == "":
 			if inScope[o.session] {
 				r.Unattributed = r.Unattributed.add(o.c)
+				if o.premium > 0 {
+					r.copilot().Unattributed += o.premium
+				}
 			}
 		case id == "" || o.entity == id:
 			k := aggKey{o.entity, o.session, o.file}
@@ -327,8 +384,8 @@ func own(in Inputs, id string) (Report, error) {
 			agg[k].add(o.msg)
 		}
 	}
-	for _, f := range agg {
-		f.Timed = true // read live, so its time is measured (F-0528)
+	for k, f := range agg {
+		f.Timed = !strings.HasPrefix(k.file, "copilot/") // read live, so its time is measured (F-0528); a Copilot log is not timed
 	}
 	for _, sess := range universe {
 		if t, ok := read[sess]; ok {
@@ -389,6 +446,43 @@ func own(in Inputs, id string) (Report, error) {
 	sort.Strings(r.FromStamp)
 	r.unknownRole()
 	return r, nil
+}
+
+// copilot is the report's Copilot block, allocated on first use.
+func (r *Report) copilot() *CopilotUsage {
+	if r.Copilot == nil {
+		r.Copilot = &CopilotUsage{ByModel: map[string]float64{}}
+	}
+	return r.Copilot
+}
+
+// note records what the reader could not vouch for in session sess.
+func (c *CopilotUsage) note(sess string, k copilotCheck) {
+	if !copilotVersionVerified(k.version) && !slices.Contains(c.UnverifiedVersions, k.version) {
+		c.UnverifiedVersions = append(c.UnverifiedVersions, k.version)
+		sort.Strings(c.UnverifiedVersions)
+	}
+	if k.mismatch {
+		c.Mismatch = append(c.Mismatch, sess)
+		sort.Strings(c.Mismatch)
+	}
+	if k.unread {
+		c.Unread = append(c.Unread, sess)
+		sort.Strings(c.Unread)
+	}
+}
+
+// Harnesses names the harnesses whose logs this report read, in a fixed
+// order: claude-code, then copilot (F-0629).
+func (r Report) Harnesses() []string {
+	if r.Copilot == nil {
+		return []string{HarnessClaudeCode}
+	}
+	var out []string
+	if r.Sessions > r.Copilot.Sessions {
+		out = append(out, HarnessClaudeCode)
+	}
+	return append(out, HarnessCopilot)
 }
 
 // unknownRole names the share of the counters no role covers — buckets
@@ -498,6 +592,13 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 				s.Sidechain = s.Sidechain.add(b.Counters)
 			}
 			s.ByModel[b.Model] = s.ByModel[b.Model].add(b.Counters)
+			if b.Premium > 0 {
+				s.CopilotPremium += b.Premium
+				if s.CopilotPremiumByModel == nil {
+					s.CopilotPremiumByModel = map[string]float64{}
+				}
+				s.CopilotPremiumByModel[b.Model] += b.Premium
+			}
 			if b.Role != "" {
 				if s.ByRole == nil {
 					s.ByRole = map[string]Counters{}
@@ -571,6 +672,13 @@ func (r *Report) addShare(s *share) {
 		r.ModelEfforts = addEfforts(r.ModelEfforts, m, es...)
 	}
 	r.Timing = r.Timing.merge(s.Timing)
+	if s.CopilotPremium > 0 {
+		c := r.copilot()
+		c.PremiumRequests += s.CopilotPremium
+		for m, v := range s.CopilotPremiumByModel {
+			c.ByModel[m] += v
+		}
+	}
 	r.Messages += s.Messages
 	w := share{First: r.First, Last: r.Last}
 	w.widen(s.First, s.Last)

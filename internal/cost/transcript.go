@@ -189,6 +189,7 @@ type msg struct {
 	class     string   // judge, critic or "": what the subagent's transcript says it was (classifyRole, F-0396)
 	cited     []string // the feature ids the subagent's first prompt cites (F-0411)
 	committed bool     // the subagent ran `git commit` in a Bash call: a builder (F-0601)
+	premium   float64  // Copilot: the call's premium-request multiplier when the user initiated it (F-0629); never tokens
 	c         Counters
 }
 

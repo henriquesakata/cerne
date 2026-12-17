@@ -116,3 +116,18 @@ func TestAppendMarkSeparateFile(t *testing.T) {
 		t.Fatalf("ReadMarks = %+v (%v), want s opened F-0001", opened, err)
 	}
 }
+
+func TestCurrentHarnessCopilot(t *testing.T) { // F-0629 crit. 1
+	for _, c := range []struct{ claude, copilot, want string }{
+		{"1", "1", HarnessClaudeCode},
+		{"1", "", HarnessClaudeCode},
+		{"", "1", HarnessCopilot},
+		{"", "", "other"},
+	} {
+		t.Setenv("CLAUDECODE", c.claude)
+		t.Setenv("COPILOT_CLI", c.copilot)
+		if got := CurrentHarness(); got != c.want {
+			t.Errorf("CLAUDECODE=%q COPILOT_CLI=%q: %q, want %q", c.claude, c.copilot, got, c.want)
+		}
+	}
+}

@@ -19,9 +19,13 @@ import (
 	"time"
 )
 
-// HarnessClaudeCode marks a bind made inside Claude Code (CLAUDECODE=1); any
-// other harness is recorded as "other" and refused by cost (F-0309).
-const HarnessClaudeCode = "claude-code"
+// HarnessClaudeCode marks a bind made inside Claude Code (CLAUDECODE=1) and
+// HarnessCopilot one made inside the GitHub Copilot CLI (COPILOT_CLI=1); any
+// other harness is recorded as "other" and left out by cost (F-0309, F-0629).
+const (
+	HarnessClaudeCode = "claude-code"
+	HarnessCopilot    = "copilot"
+)
 
 // ledgerFile lives at the cache root, never inside sessions/ (where every file
 // is read as a binding).
@@ -49,10 +53,14 @@ type Bind struct {
 }
 
 // CurrentHarness names the harness this process runs under: claude-code when
-// Claude Code's CLAUDECODE=1 marker is inherited, "other" otherwise.
+// Claude Code's CLAUDECODE=1 marker is inherited, copilot when only the Copilot
+// CLI's COPILOT_CLI=1 is, "other" otherwise.
 func CurrentHarness() string {
 	if os.Getenv("CLAUDECODE") == "1" {
 		return HarnessClaudeCode
+	}
+	if os.Getenv("COPILOT_CLI") == "1" {
+		return HarnessCopilot
 	}
 	return "other"
 }
