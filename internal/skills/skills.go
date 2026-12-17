@@ -233,16 +233,27 @@ func SyncOptional(projDir string, providers ...hooks.Provider) []Result {
 	if !project.SuperpowersSkills(projDir) {
 		return nil // no readable choice: nothing to follow
 	}
+	root := ProjectSkillsDir(projDir)
+	roots := []string{root}
+	if cd := CopilotDir(projDir); cd != root && slices.Contains(providers, hooks.ProviderCopilot) {
+		roots = append(roots, cd)
+	}
 	var out []Result
-	for _, s := range Optional() {
-		res := Result{Skill: s.Name, Path: ".claude/skills/" + s.Name}
-		st, err := writeSkillFiles(filepath.Join(projDir, ".claude", "skills", filepath.FromSlash(s.RelPath)), s)
-		if err != nil {
-			res.Status, res.Note = StatusSkipped, "could not write "+res.Path+" ("+err.Error()+")"
-		} else {
-			res.Status = st
+	for i, r := range roots {
+		for _, s := range Optional() {
+			rel, _ := filepath.Rel(projDir, filepath.Join(r, s.Name))
+			res := Result{Skill: s.Name, Path: filepath.ToSlash(rel)}
+			if i > 0 {
+				res.Agent = hooks.ProviderCopilot
+			}
+			st, err := writeSkillFiles(filepath.Join(r, filepath.FromSlash(s.RelPath)), s)
+			if err != nil {
+				res.Status, res.Note = StatusSkipped, "could not write "+res.Path+" ("+err.Error()+")"
+			} else {
+				res.Status = st
+			}
+			out = append(out, res)
 		}
-		out = append(out, res)
 	}
 	for _, p := range providers {
 		out = append(out, installOptional(projDir, p)...)
