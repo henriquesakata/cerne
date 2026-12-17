@@ -81,10 +81,12 @@ cmd_setup() {
     "$cerne" hook install --dir "$fix" --provider copilot >/dev/null || exit 1
     "$cerne" hook install --dir "$fix" --provider claude >/dev/null || exit 1
   else
-    # cerne init (inside demo) already installed the Claude layer, which the
-    # Copilot also runs: drop it, so only the plugin is left to act. The probe's
-    # own capture hooks are written after this.
-    rm -rf "$fix/.claude/hooks" "$fix/.claude/skills" "$fix/.claude/settings.json" "$fix/.claude/settings.local.json"
+    # cerne init (inside demo) already connected the agents it found: the
+    # Claude layer, which the Copilot also runs, and the Copilot layer when
+    # copilot is on the PATH. Drop both, so only the plugin is left to act.
+    # The probe's own capture hooks are written after this.
+    rm -rf "$fix/.claude/hooks" "$fix/.claude/skills" "$fix/.claude/settings.json" "$fix/.claude/settings.local.json" \
+      "$fix/.github/hooks/cerne.json" "$fix/.github/skills" "$fix/.github/instructions/cerne.instructions.md" "$fix/.mcp.json"
   fi
   # The app and VS Code run the hooks and the shell with the real cerne cache,
   # keyed by project_id: another "taskflow" demo on the machine would hand
