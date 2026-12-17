@@ -46,11 +46,15 @@ func TestPruneCopilotDuplicates(t *testing.T) {
 	dir := gitRepo(t)
 	writeAt(t, dir, ".claude/settings.json", wiredSettings)
 	writeAt(t, dir, ".github/skills/cerne-authoring/SKILL.md", "old copy")
+	writeAt(t, dir, ".claude/skills/cerne-authoring/SKILL.md", "claude copy")
+	writeAt(t, dir, ".claude/skills/learned-x/SKILL.md", "made "+managedMarker)
 	writeAt(t, dir, ".github/skills/learned-x/SKILL.md", "made "+managedMarker)
 	writeAt(t, dir, ".github/skills/learned-y/SKILL.md", "written by hand")
 	writeAt(t, dir, ".github/skills/minha-skill/SKILL.md", "mine")
 	writeAt(t, dir, ".github/skills/cerne-self-learning/SKILL.md", "tracked copy")
 	gitCommitAll(t, dir, ".github/skills/cerne-self-learning")
+	writeAt(t, dir, ".claude/skills/cerne-self-learning/SKILL.md", "claude copy")
+	writeAt(t, dir, ".claude/skills/cerne-writing-plans/SKILL.md", "claude copy")
 	linkOK := runtime.GOOS != "windows"
 	if linkOK {
 		out := t.TempDir()
@@ -112,6 +116,7 @@ func TestPruneCopilotDuplicatesOutsideGit(t *testing.T) {
 		dir := t.TempDir()
 		writeAt(t, dir, ".claude/settings.json", wiredSettings)
 		writeAt(t, dir, ".github/skills/cerne-authoring/SKILL.md", "old copy")
+		writeAt(t, dir, ".claude/skills/cerne-authoring/SKILL.md", "claude copy")
 		rs := pruneCopilotDuplicates(dir)
 		if r, ok := resultFor(rs, "cerne-authoring"); !ok || r.Status != StatusRemoved || exists(dir, ".github/skills/cerne-authoring") {
 			t.Fatalf("result %+v, %v", r, ok)
@@ -121,6 +126,7 @@ func TestPruneCopilotDuplicatesOutsideGit(t *testing.T) {
 		dir := t.TempDir()
 		writeAt(t, dir, ".claude/settings.json", wiredSettings)
 		writeAt(t, dir, ".github/skills/cerne-authoring/SKILL.md", "old copy")
+		writeAt(t, dir, ".claude/skills/cerne-authoring/SKILL.md", "claude copy")
 		writeAt(t, dir, ".git", "not a git dir") // a .git that cannot be opened
 		rs := pruneCopilotDuplicates(dir)
 		r, ok := resultFor(rs, "cerne-authoring")
@@ -148,5 +154,29 @@ func TestStaleNamesUntrackedCopilotDuplicate(t *testing.T) {
 	}
 	if !named || tracked {
 		t.Fatalf("Stale = %v; want the untracked duplicate named and the tracked one not", got)
+	}
+}
+
+// F-0630 crit. 6: a copy is dropped only once .claude/skills holds one Copilot
+// can read; a skipped delivery there leaves the .github copy as the guide.
+func TestPruneKeepsTheCopyWhenClaudeDeliveryIsSkipped(t *testing.T) {
+	dir := gitRepo(t)
+	writeAt(t, dir, ".claude/settings.json", wiredSettings)
+	writeAt(t, dir, ".github/skills/cerne-authoring/SKILL.md", "the only readable copy")
+	empty := t.TempDir() // a symlink target with no SKILL.md
+	if err := os.MkdirAll(filepath.Join(dir, ".claude", "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(empty, filepath.Join(dir, ".claude", "skills", "cerne-authoring")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	if _, err := InstallProviders(dir, "copilot"); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(dir, ".github/skills/cerne-authoring/SKILL.md") {
+		t.Fatal("the .github copy was deleted although .claude/skills holds none")
+	}
+	if got := Stale(dir); strings.Contains(strings.Join(got, ","), "duplicate") {
+		t.Errorf("Stale names a duplicate that is the only copy: %v", got)
 	}
 }

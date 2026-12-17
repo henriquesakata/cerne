@@ -44,6 +44,11 @@ func copilotDupes(projDir string) []dupe {
 		if !managed[e.Name()] && !(strings.HasPrefix(e.Name(), learnedPrefix) && isManagedLearned(filepath.Join(projDir, filepath.FromSlash(rel)))) {
 			continue
 		}
+		// Only a copy Copilot can read in .claude/skills makes this one a
+		// duplicate: a skipped delivery there leaves it the only guide.
+		if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills", e.Name(), "SKILL.md")); err != nil {
+			continue
+		}
 		d := dupe{name: e.Name(), rel: rel}
 		if link := symlinkOnPath(projDir, rel); link != "" {
 			d.note = link + " is a symlink — not removed through; delete " + rel + " by hand"
