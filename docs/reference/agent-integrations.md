@@ -10,7 +10,7 @@ cerne is built for six agents: Claude Code, Cursor, Codex CLI, Gemini CLI, GitHu
 | **Cursor** | A rule in `.cursor/rules/cerne.mdc`, hooks, the authoring guide in `.cursor/skills/` | **Partially.** Light use; some hooks are degraded or not wired yet |
 | **Codex CLI** | Hooks and `.codex/config.toml`, the guide in `.agents/skills/` plus a pointer in `AGENTS.md` | **Early testing.** Built from Codex's documentation; hands-on testing has only just started |
 | **Gemini CLI** | `.gemini/settings.json` and `.gemini/.env`, the guide in `.gemini/skills/` plus a pointer in `GEMINI.md` | **Not tested.** Built from Gemini's documentation |
-| **GitHub Copilot** | An instructions file in `.github/instructions/cerne.instructions.md`, hooks in `.github/hooks/cerne.json`, the guide in `.github/skills/` | **Early testing.** Hooks probed on Copilot CLI; VS Code agent mode and the cloud agent are not verified |
+| **GitHub Copilot** | An instructions file in `.github/instructions/cerne.instructions.md`, hooks in `.github/hooks/cerne.json`, the guide in `.claude/skills/` when Claude Code is connected, else `.github/skills/` | **Early testing.** Hooks probed on Copilot CLI; VS Code agent mode and the cloud agent are not verified |
 | **Droid (Factory)** | Hooks in `.factory/settings.json`, the MCP server in `.factory/mcp.json`, the guide in `.agents/skills/` plus a pointer in `AGENTS.md` | **Not tested.** Built from Factory's documentation; the session with a real Droid is still pending |
 | **Any MCP client** | `cerne mcp` over stdio: reads, and records notes, references, runbooks and research ([MCP tools](mcp-tools.md); `--read-only` to only read) | Covered by automated tests through the MCP Go SDK client; not validated against specific clients |
 
@@ -22,14 +22,14 @@ cerne is built for six agents: Claude Code, Cursor, Codex CLI, Gemini CLI, GitHu
 | Cursor | `.cursor/rules/cerne.mdc`, `.cursor/hooks.json` | `.cursor/skills/` | documented as loaded automatically; no setting documented |
 | Codex CLI | `.codex/hooks.json`, `.codex/config.toml` | `.agents/skills/`, plus a one-line pointer in `AGENTS.md` | detected automatically; restart Codex if it does not appear |
 | Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | `.gemini/skills/`, plus a one-line pointer in `GEMINI.md` | only while the skill is enabled (`/skills list`, `/skills enable cerne-authoring`); asks your consent on activation |
-| GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.github/skills/`, plus `.github/instructions/cerne.instructions.md` | documented as available to the Copilot CLI, VS Code agent mode and the cloud agent; the agent invokes the skill when its description matches |
+| GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.claude/skills/` with Claude Code connected, else `.github/skills/` (never both), plus `.github/instructions/cerne.instructions.md` pointing at it | documented as available to the Copilot CLI, VS Code agent mode and the cloud agent; the agent invokes the skill when its description matches |
 | Droid (Factory) | `.factory/settings.json`, `.factory/mcp.json` | `.agents/skills/` (the copy Codex reads too), plus a one-line pointer in `AGENTS.md` | documented as a compatibility path for project skills; check `/skills` if it does not appear |
 
 Some hooks cannot be hosted by a given agent's extension surface; the hook install prints them as `skipped`, with the manual step. The full table is in [Provider parity matrix](../provider-parity.md).
 
 ## Which agents are detected
 
-`init` and `cerne skill install` deliver the `cerne-authoring` guide to Claude Code and to every agent whose config folder exists in the project: `.cursor/`, `.codex/`, `.gemini/`, `.factory/`, and for Copilot one of `.github/copilot-instructions.md`, `.github/hooks/`, `.github/skills/` or `.github/agents/`, never `.github/` alone. They print one line per agent, including the ones not detected. `cerne hook install` wires the hooks the same way: Claude Code plus the agents detected, or the ones named in `--provider`.
+`init` connects every agent it detects (its config folder in the project, or its executable on the `PATH`), Claude Code when it detects none, or exactly the ones `--agents` names. `cerne skill install` delivers the `cerne-authoring` guide to Claude Code when `.claude/` exists or no other agent is detected, and to every agent whose config folder exists in the project: `.cursor/`, `.codex/`, `.gemini/`, `.factory/`, and for Copilot one of `.github/copilot-instructions.md`, `.github/hooks/`, `.github/skills/` or `.github/agents/`, never `.github/` alone. They print one line per agent, including the ones not detected. `cerne hook install` wires the hooks the same way: Claude Code plus the agents detected, or the ones named in `--provider`.
 
 ## Codex sandbox profile
 
@@ -56,7 +56,7 @@ What lands in the project:
 | File | What it is |
 |---|---|
 | `.github/hooks/cerne.json` | The hooks: the work gate (an edit is refused until you have started a unit of work), session context, provenance, the end-of-turn closeout, the board for subagents, the resume after a compaction and the notes that match a prompt. Wholly owned by cerne; a teammate's other files in `.github/hooks/` are untouched |
-| `.github/skills/cerne-authoring/` | The authoring guide, with its references |
+| `.github/skills/cerne-authoring/` | The authoring guide, with its references, when Claude Code is not connected; with it, Copilot reads `.claude/skills/` and cerne removes its own copies here |
 | `.github/instructions/cerne.instructions.md` | A short instructions file that applies to every file (`applyTo: "**"`); `.github/copilot-instructions.md` is never touched |
 | `.mcp.json` | The `cerne mcp` server (the reading tools and the note, reference and runbook writes), merged into your existing file without disturbing other servers |
 | `.github/extensions/cerne/extension.mjs` | The wake extension: when a channel message addresses an idle session, cerne writes one line to its socket and it opens a turn with `session.send`. The CLI runs it only with `--experimental`, the app without; both need a trusted folder and "Yes, and always allow" on its launch prompt. A session in allow-all is not woken, and `--allow-all-tools` alone is invisible to it (use `--yolo`). Wholly owned by cerne; commit it so app sessions get it |

@@ -12,13 +12,13 @@ Everything `cerne init` writes in your project, which of it to commit, and what 
 | `docs.lock` | The pin of the backend snapshot your code goes with | Yes |
 | `.gitattributes` | Wires the `docs.lock` merge driver, so parallel branches do not conflict on the pin | Yes |
 | `.gitignore` | `init` adds `.docs/` to it, unless git already ignores that folder | Yes, when `init` changed it |
-| `.claude/settings.json` | Claude Code's hook settings and `CERNE_ACTOR=agent` | Yes, so a teammate's Claude Code gets the same hooks |
+| `.claude/settings.json` | Claude Code's hook settings and `CERNE_ACTOR=agent`, when `init` connects Claude Code | Yes, so a teammate's Claude Code gets the same hooks |
 | `.claude/hooks/` | The hook scripts that settings file runs | Yes, for the same reason |
-| `.claude/skills/` | The `cerne-authoring` and `cerne-self-learning` skills | No need: `cerne skill install` recreates it on each clone, so you can add it to `.gitignore` |
+| `.claude/skills/` | The `cerne-authoring` and `cerne-self-learning` skills, which Copilot also reads when it is connected | No need: `cerne skill install` recreates it on each clone, so you can add it to `.gitignore` |
 | `.docs/` | The projection of the current state, which your agent reads | Never: it is generated, and `init` puts it in `.gitignore` |
 | `.git/hooks/` | `prepare-commit-msg` stamps the `Cerne:` trailer when the project opts in; `commit-msg` refuses a commit that cites a feature id (`F-NNNN`) still in candidate or approved state, or already closed; `post-checkout`, `post-merge` and `post-rewrite` match the Superpowers-based skills to the project's committed `skills.superpowers` setting after a pull or a checkout | Git does not version `.git/` |
 
-For an agent other than Claude Code that `init` detects, it also delivers the authoring guide to that agent's folder; see [Agent integrations](agent-integrations.md#which-agents-are-detected).
+`init` connects the agents it detects (Claude Code when it detects none) or the ones `--agents` names, and delivers the authoring guide to each one's folder. For Copilot that is `.github/hooks/cerne.json`, `.github/instructions/cerne.instructions.md` (commit both) and the skills in `.claude/skills/`, or `.github/skills/` when Claude Code is not connected; see [Agent integrations](agent-integrations.md#which-agents-are-detected).
 
 ## Outside your project
 
