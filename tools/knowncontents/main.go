@@ -63,7 +63,9 @@ func appendCurrent(list *refresh.Contents) error {
 		return errors.New("this build's install read back no managed item")
 	}
 	add(list, items)
-	fmt.Fprintf(os.Stderr, "current build: %d items\n", len(items))
+	copilotOnly := refresh.CurrentCopilotOnly() // F-0630: the guide in .github/skills
+	add(list, copilotOnly)
+	fmt.Fprintf(os.Stderr, "current build: %d items, %d for Copilot without Claude Code\n", len(items), len(copilotOnly))
 	return nil
 }
 
