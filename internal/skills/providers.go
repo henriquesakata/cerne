@@ -43,13 +43,11 @@ const (
 	guideName    = "cerne-authoring"
 )
 
-// claudeConnected reports whether Claude Code is connected to the project: a
-// .claude/ folder (which holds .claude/skills) or committed settings that wire
-// a cerne hook (a new worktree may have the second but not the first; F-0630).
-// The one definition CopilotDir, ProjectSkillsDir and the default agent set
-// share.
+// claudeConnected reports whether Claude Code is connected to the project:
+// .claude/skills exists, or the committed settings wire a cerne hook (a new
+// worktree has the second but not the first; F-0630).
 func claudeConnected(projDir string) bool {
-	if fi, err := os.Stat(filepath.Join(projDir, ".claude")); err == nil && fi.IsDir() {
+	if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills")); err == nil {
 		return true
 	}
 	return hooks.ClaudeWired(projDir)
