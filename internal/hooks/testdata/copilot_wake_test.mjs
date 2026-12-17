@@ -125,4 +125,52 @@ test("a socket path over 103 bytes opens nothing", async () => { // F-0640 crit.
   await ext.stop();
 });
 
+test("a character split across two chunks arrives whole", async () => { // F-0640 crit. 4
+  const { ext, sent, read } = await boot();
+  const raw = Buffer.from(wake("olá, é você?"));
+  const cut = raw.indexOf(Buffer.from("é")) + 1; // inside the two bytes of é
+  await new Promise((resolve) => {
+    const c = net.createConnection(read().socket);
+    c.on("connect", () => { c.write(raw.subarray(0, cut)); setTimeout(() => { c.end(raw.subarray(cut)); }, 30); });
+    c.on("error", resolve);
+    c.on("close", resolve);
+  });
+  await settle();
+  assert.deepEqual(sent, [{ prompt: "olá, é você?", mode: "enqueue" }]);
+  await ext.stop();
+});
+
+test("a line over 64 KiB opens nothing, even with its newline", async () => { // F-0640 crit. 2
+  const { ext, sent, read } = await boot();
+  await talk(read().socket, wake("a".repeat(70 * 1024)));
+  await settle();
+  assert.deepEqual(sent, []);
+  await ext.stop();
+});
+
+test("a connection that never ends its line is dropped", async () => { // F-0640 crit. 2
+  const { ext, read } = await boot();
+  const t0 = Date.now();
+  await talk(read().socket, '{"type":"user"', { end: false });
+  assert.ok(Date.now() - t0 < 8000, "the extension kept a stalled connection open");
+  await ext.stop();
+});
+
+for (const how of ["exit", "SIGHUP"]) {
+  test(`${how} removes the registry and socket folder`, async () => { // F-0640 crit. 2
+    const child = await import("node:child_process");
+    const p = child.spawn(process.execPath, [new URL("./copilot_wake_child.mjs", import.meta.url).pathname, how], {
+      env: { ...process.env, COPILOT_HOME: root }, stdio: ["ignore", "pipe", "inherit"],
+    });
+    let out = "";
+    p.stdout.on("data", (d) => { out += d; if (how === "SIGHUP" && out.includes("\n")) p.kill("SIGHUP"); });
+    await new Promise((resolve) => p.on("close", resolve));
+    const reg = out.trim();
+    assert.ok(reg.endsWith("cerne-wake.json"), out);
+    const sock = JSON.parse(fs.readFileSync(reg + ".seen", "utf8")).socket;
+    assert.equal(fs.existsSync(reg), false);
+    assert.equal(fs.existsSync(path.dirname(sock)), false);
+  });
+}
+
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));

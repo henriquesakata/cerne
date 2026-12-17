@@ -11,6 +11,7 @@ import path from "node:path";
 
 const MAX_LINE = 64 * 1024;
 const MAX_SOCKET_BYTES = 103; // macOS sun_path is 104 with the NUL
+const LINE_WAIT_MS = 5000; // cerne writes its one line at once; a stalled peer is dropped
 
 export async function start(joinSession) {
   if (process.platform === "win32") return { stop() {} };
@@ -43,15 +44,15 @@ export async function start(joinSession) {
   const server = net.createServer((c) => {
     let buf = "";
     let done = false;
+    c.setEncoding("utf8"); // a character split across two chunks stays whole
+    c.setTimeout(LINE_WAIT_MS, () => c.destroy());
     c.on("error", () => {});
     c.on("data", (d) => {
       if (done) return;
       buf += d;
       const i = buf.indexOf("\n");
-      if (i < 0) {
-        if (buf.length > MAX_LINE) { done = true; c.destroy(); }
-        return;
-      }
+      if ((i < 0 ? buf.length : i) > MAX_LINE) { done = true; c.destroy(); return; }
+      if (i < 0) return;
       done = true;
       let m;
       try { m = JSON.parse(buf.slice(0, i)); } catch { m = null; }
@@ -76,10 +77,17 @@ export async function start(joinSession) {
   });
   writeRegistry();
 
+  // Every way out removes the registry and the socket folder: the host's stop,
+  // a signal, or the process exiting on its own.
   const onSignal = () => { stop(); process.exit(0); };
+  let stopped = false;
   function stop() {
+    if (stopped) return;
+    stopped = true;
     process.off("SIGTERM", onSignal);
     process.off("SIGINT", onSignal);
+    process.off("SIGHUP", onSignal);
+    process.off("exit", stop);
     try {
       if (JSON.parse(fs.readFileSync(registry, "utf8")).pid === process.pid) fs.rmSync(registry, { force: true });
     } catch { /* gone or not ours */ }
@@ -88,6 +96,8 @@ export async function start(joinSession) {
   }
   process.once("SIGTERM", onSignal);
   process.once("SIGINT", onSignal);
+  process.once("SIGHUP", onSignal);
+  process.once("exit", stop);
   return { stop };
 }
 

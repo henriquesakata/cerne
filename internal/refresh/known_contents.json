@@ -1409,7 +1409,8 @@
    "ca23f3b5b0f709840afebd204d83ac3435a17313ef496a156d8a0f1bf08f4094"
   ],
   ".github/extensions/cerne/extension.mjs": [
-   "528f3333e5fdd4f2daba62e0c114af390e24541c1b49a19d8d58d1b7c36949e6"
+   "528f3333e5fdd4f2daba62e0c114af390e24541c1b49a19d8d58d1b7c36949e6",
+   "682137dccce44d4a31cd3d769694caa96932f0e05a451f8a91cca36b2bcc646f"
   ],
   ".github/hooks/cerne.json": [
    "07b0495c06b163bb425ef211948a929e45240f43ae0d882da50591d8cbe296ad",
