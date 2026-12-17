@@ -47,9 +47,9 @@ For the Copilot cloud agent, which does not read `.mcp.json` and starts without 
 
 1. Run `cerne hook install --provider copilot --cloud` and commit `.github/workflows/copilot-setup-steps.yml`. GitHub runs it before each cloud agent session: it installs the cerne release that wrote it, mounts the backend credential and runs `cerne pull`.
 2. In the repository's settings, under Secrets and variables → Agents, create `CERNE_DOCS_DEPLOY_KEY` with a deploy key that can write to the backend (or `CERNE_GIT_TOKEN` and `COPILOT_MCP_CERNE_GIT_TOKEN` for an https backend).
-3. Paste the MCP block the command prints into the Copilot cloud agent's MCP configuration, and add the backend host it names to the firewall allowlist.
+3. Paste the MCP block the command prints into Settings → Copilot → MCP servers, and add the backend host it names under Settings → Copilot → Internet access → Custom allowlist (the Copilot in the cloud section).
 
-The setup steps run only in GitHub Actions sessions: a session in the default cloud sandbox starts without cerne.
+The setup steps run only in GitHub Actions sessions: pick Actions, not Cloud, in the environment selector when you start the session. A session in the default cloud sandbox starts without cerne. The pull step also writes cerne's agent guide before the session starts and keeps it out of the agent's commits.
 
 To measure what cerne delivers on each Copilot surface, and redo the measurement on a new version: [Validate cerne on each Copilot surface](validate-copilot-surfaces.md).
 

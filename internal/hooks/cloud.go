@@ -204,15 +204,15 @@ func InstallCopilotCloud(projDir, backend, tag string) []Result {
 	if !ssh {
 		secrets = "create the secrets COPILOT_MCP_CERNE_GIT_TOKEN (read by the MCP server) and CERNE_GIT_TOKEN (read by the setup steps) with a token that can write to the backend, under Settings → Secrets and variables → Agents"
 	}
-	firewall := "the cloud agent's firewall does not cover the setup steps or the MCP server, so " + host + " needs the allowlist (Settings → Copilot → Cloud agent → Internet access) only for the cerne commands the agent runs through Bash, such as push and work start."
+	firewall := "the cloud agent's firewall does not cover the setup steps or the MCP server, so " + host + " needs the allowlist (Settings → Copilot → Internet access → Custom allowlist, under Copilot in the cloud) only for the cerne commands the agent runs through Bash, such as push and work start."
 	if ssh && host != "github.com" {
 		firewall += " The setup steps read the host key of " + host + " with ssh-keyscan, which trusts the first answer."
 	}
 	return []Result{
 		file,
-		{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "paste this block in the repository settings (Copilot, coding agent, MCP configuration); its env points at the clone the setup steps mount under " + cloudRoot + ". " + secrets + ":\n" + copilotCloudMCPBlock(backend)},
+		{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "paste this block in the repository settings (Settings → Copilot → MCP servers); its env points at the clone the setup steps mount under " + cloudRoot + ". " + secrets + ":\n" + copilotCloudMCPBlock(backend)},
 		{Asset: "copilot: cloud firewall", Status: StatusSkipped, Note: firewall},
-		{Asset: "copilot: cloud sandbox", Status: StatusSkipped, Note: "the setup steps run only in GitHub Actions sessions; a session in the default cloud sandbox starts without cerne"},
+		{Asset: "copilot: cloud sandbox", Status: StatusSkipped, Note: "the setup steps run only in GitHub Actions sessions: pick Actions, not Cloud, in the environment selector when you start the session; a session in the default cloud sandbox starts without cerne"},
 	}
 }
 
