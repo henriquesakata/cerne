@@ -71,11 +71,11 @@ describe('ChannelLine — why a target was not woken (F-0491)', () => {
   // F-0640 crit. 7
   it('F-0640 crit. 7: a Copilot session without cerne\'s extension says so, in pt-BR and en', () => {
     expect(line('pt-BR', { work: 'W-0003', state: 'not_delivered', reason: 'no_extension' })).toHaveTextContent(
-      'a extensão do cerne não está rodando nesta sessão do Copilot (modo experimental, aprovação); recebe no próximo ponto de contato',
+      'a extensão do cerne não roda nesta sessão do Copilot (modo experimental no CLI, aprovação); recebe no próximo ponto de contato',
     )
     cleanup()
     expect(line('en', { work: 'W-0003', state: 'not_delivered', reason: 'no_extension' })).toHaveTextContent(
-      "cerne's extension is not running in this Copilot session (experimental mode, approval); it gets it at its next contact point",
+      "cerne's extension is not running in this Copilot session (experimental mode on the CLI, approval); it gets it at its next contact point",
     )
   })
 
