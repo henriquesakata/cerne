@@ -21,7 +21,7 @@ func TestLifecycleTellsThePRCarriesTheCriteria(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "Acceptance criteria") {
+	if !strings.Contains(string(b), "Acceptance criteria") || !strings.Contains(string(b), "card id in its title") {
 		t.Error("SKILL.md does not tell the PR carries an Acceptance criteria section")
 	}
 }

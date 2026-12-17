@@ -42,6 +42,12 @@ func TestCopilotReviewInstructionsText(t *testing.T) {
 		"docs.lock", ".docs/", "cards", "specs", "work registration",
 		"say once", "no acceptance criteria",
 		"These instructions are for reviewing a pull request",
+		// The critic's pass before the live round (F-0639): precedence of the
+		// id, the fallback when show fails, only the spec's criteria, nothing
+		// invented, the documentation exception, where to say it once.
+		"title first", "only in the changed code", "the call fails", "no numbered criteria",
+		"not the plan", "cannot judge from the diff", "unless a numbered criterion is about it",
+		"in the review summary",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("review text lacks %q", want)
