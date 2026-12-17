@@ -148,7 +148,7 @@ func TestCompleteStampLine(t *testing.T) {
 		{"unchanged", stampOutcome{report: rep, kind: stampUnchanged}, nil, "cost already stamped"},
 		{"lower", stampOutcome{kind: stampLowerRefused}, nil, "warning: cost not stamped: the stamped total is higher than this machine's sessions; nothing written"},
 		{"nothing", stampOutcome{}, cost.ErrNothingToStamp, "warning: cost not stamped: no session on this machine is bound to F-0001, so the work done here is not counted. A session binds when it starts: 'cerne feature start F-0001', or 'cerne work start \"F-0001: <what>\" --ref F-0001' when it continues another session's work. Work done on another machine is stamped there: cerne cost F-0001 --stamp"},
-		{"unsupported harness", stampOutcome{}, errors.Join(cost.ErrUnsupportedHarness, errors.New("codex")), "warning: cost not stamped: this session ran under a harness cerne cost cannot read (Claude Code transcripts only); nothing to run"},
+		{"unsupported harness", stampOutcome{}, errors.Join(cost.ErrUnsupportedHarness, errors.New("codex")), "warning: cost not stamped: this session ran under a harness cerne cost cannot read (it reads Claude Code transcripts and Copilot CLI session logs only); nothing to run"},
 		{"other", stampOutcome{}, errors.New("push refused"), "warning: cost not stamped: push refused; run 'cerne cost F-0001 --stamp'"},
 		{"multi-line error", stampOutcome{}, errors.New("push refused:\n  remote: rejected\n"), "warning: cost not stamped: push refused: remote: rejected; run 'cerne cost F-0001 --stamp'"},
 		{"epic: no shares on a mixed base", stampOutcome{report: cost.Report{ID: "E-0001", Counters: cost.Counters{Input: 100}, Total: &cost.Counters{Input: 400}, ByRole: map[string]cost.Counters{"main": {Input: 60}, "critic": {Input: 40}}}, kind: stampWritten}, nil, "cost stamped: 400 weighted tokens"},
@@ -480,4 +480,28 @@ func TestCompleteNextStepUnderMergeGate(t *testing.T) {
 			t.Errorf("task: %v\n%s", err, out)
 		}
 	})
+}
+
+// F-0629 crit. 13: complete stamps a card bound only to a Copilot session,
+// with the premium requests on a line of their own.
+func TestCompleteStampsCopilotCard(t *testing.T) { // F-0629 crit. 13
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateInDevelopment)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	copilotSession(t, repoDir, "cp-1", "F-0001", "2026-11-01T10:01:00Z",
+		copilotCall("2026-11-01T10:02:30Z", "model-a", "user", "u-1", 100, 10, "3"))
+
+	out, err := execCerne(t, "feature", "complete", "F-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("complete: %v\n%s", err, out)
+	}
+	if !stampedLine.MatchString(out) || strings.Contains(out, "warning: cost not stamped") {
+		t.Errorf("no stamped line:\n%s", out)
+	}
+	result := readResult(t, repoDir, "F-0001")
+	for _, want := range []string{"## Custo", "Requisições premium do Copilot (multiplicador de requisição, não tokens nem dinheiro): 3, por modelo: model-a 3."} {
+		if !strings.Contains(result, want) {
+			t.Errorf("result lacks %q:\n%s", want, result)
+		}
+	}
 }

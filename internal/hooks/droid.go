@@ -61,7 +61,7 @@ func installDroid(projDir string) []Result {
 		{Asset: "droid: subagent-context", Status: StatusSkipped, Note: "Droid has no SubagentStart hook — subagents start without the live board"},
 		{Asset: "droid: precompact", Status: StatusSkipped, Note: "PreCompact output is not validated live — the handoff code is not kept through compaction"},
 		{Asset: "droid: CERNE_PROVIDER", Status: StatusSkipped, Note: "Droid exposes neither the model nor its vendor (Factory Router, own keys) — documents written from Droid record no provider"},
-		{Asset: "droid: cost", Status: StatusSkipped, Note: "cerne cost reads Claude Code transcripts only — Droid sessions carry no cost"},
+		{Asset: "droid: cost", Status: StatusSkipped, Note: "cerne cost reads Claude Code transcripts and Copilot CLI session logs only — Droid sessions carry no cost"},
 		{Asset: "droid: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): no documented way to open a turn in it — the message waits for the next contact point"},
 	}
 }

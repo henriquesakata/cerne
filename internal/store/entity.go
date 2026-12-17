@@ -297,8 +297,12 @@ type WorkCost struct {
 	Weighted      float64            `json:"weighted"`
 	ByModel       map[string]float64 `json:"by_model,omitempty"`
 	ActiveSeconds *int64             `json:"active_seconds,omitempty"`
-	MeasuredAt    time.Time          `json:"measured_at"`
-	Unmeasured    string             `json:"unmeasured,omitempty"`
+	// PremiumRequests is the Copilot premium requests of the work, apart from
+	// the tokens (F-0629): a request multiplier, never tokens or money. Absent
+	// without a Copilot session.
+	PremiumRequests *float64  `json:"premium_requests,omitempty"`
+	MeasuredAt      time.Time `json:"measured_at"`
+	Unmeasured      string    `json:"unmeasured,omitempty"`
 }
 
 const (

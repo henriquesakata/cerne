@@ -157,3 +157,23 @@ func TestGuideAnswersCopilotPlugin(t *testing.T) {
 		}
 	}
 }
+
+// TestGuideAnswersCopilotPremium (F-0629 crit. 15): the question about premium
+// requests finds the Copilot cost entry first, and the entry about a missing
+// stamp line names Copilot as read.
+func TestGuideAnswersCopilotPremium(t *testing.T) { // F-0629 crit. 15
+	corpus := Corpus(&cobra.Command{Use: "cerne"})
+	got := Search(corpus, "how many premium requests did a feature use in copilot", 1)
+	if len(got) != 1 || got[0].Title != "How does cerne cost count a session that ran in GitHub Copilot, and what are premium requests?" {
+		t.Fatalf("rank 1 is not the Copilot cost entry: %+v", got)
+	}
+	for _, want := range []string{"session-state/<session>/events.jsonl", "never tokens", "never money", "unverified_versions"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("entry lacks %q:\n%s", want, got[0].Text)
+		}
+	}
+	stuck := Search(corpus, "cerne next shows no cost stamp line for a feature I worked on in Codex or another harness. Is it stuck?", 1)
+	if len(stuck) != 1 || !strings.HasPrefix(stuck[0].Title, "cerne next shows no cost stamp line") || !strings.Contains(stuck[0].Text, "Copilot") {
+		t.Fatalf("the stuck-stamp entry does not name Copilot: %+v", stuck)
+	}
+}
