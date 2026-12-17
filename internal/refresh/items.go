@@ -27,6 +27,7 @@ var wholeFileDirs = []string{
 	".cursor/skills/cerne-self-learning",
 	".agents/skills/cerne-authoring",
 	".gemini/skills/cerne-authoring",
+	".github/extensions/cerne",
 	".github/hooks",
 	".github/skills/cerne-authoring",
 	".github/instructions",

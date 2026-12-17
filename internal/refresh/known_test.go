@@ -9,7 +9,8 @@ import (
 
 // F-0477 crit. 8: what this build writes must be in the committed list, so a
 // managed file changed without `go run ./tools/knowncontents` fails here. It
-// needs no tags, so it never skips in CI.
+// needs no tags, so it never skips in CI. F-0640 crit. 9: the Copilot wake
+// extension is one of those files.
 func TestKnownCoversTheCurrentBuild(t *testing.T) {
 	if len(Current()) == 0 {
 		t.Fatal("this build's install read back no managed item")

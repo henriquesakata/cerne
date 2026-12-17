@@ -440,7 +440,7 @@ var defaultRiskHumanPaths = []string{
 	"**/migrations/**", "**/db/migrate/**",
 	".cernerc",
 	"**/.claude/**", "**/.cursor/**", "**/.codex/**", "**/.gemini/**", ".github/copilot-instructions.md",
-	".github/hooks/**", ".github/instructions/**", ".github/skills/**",
+	".github/extensions/**", ".github/hooks/**", ".github/instructions/**", ".github/skills/**",
 	".mcp.json", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
 }
 

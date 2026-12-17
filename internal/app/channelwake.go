@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/room"
 )
 
@@ -36,6 +37,7 @@ const (
 	WakeBypass            = "bypass"             // bypassPermissions holds a message with no from-mode
 	WakeUnknownMode       = "unknown_mode"       // no recorded mode, plan, or a mode cerne does not know: treated as bypass
 	WakeNoWake            = "no_wake"            // the session's harness cannot open a turn in an idle session
+	WakeNoExtension       = "no_extension"       // Copilot: cerne's extension is not running in the session
 	WakeNoRegistry        = "no_registry"        // Claude Code's session registry has no usable entry: ended, or no cross-session messaging
 	WakeSocketMissing     = "socket_missing"     // ENOENT
 	WakeConnectionRefused = "connection_refused" // ECONNREFUSED
@@ -222,7 +224,13 @@ func wakeTargets(cacheDir, repoDir string, m room.Message) []string {
 func wakeRoute(cacheDir, sess string) (socket, reason string) {
 	mode, known := SessionModeOf(cacheDir, sess)
 	// The Windows inbox demands the auth line, which needs the token: never.
-	if known && mode.Harness != cost.HarnessClaudeCode || runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" {
+		return "", WakeNoWake
+	}
+	if known && mode.Harness == cost.HarnessCopilot {
+		return copilotWakeRoute(sess)
+	}
+	if known && mode.Harness != cost.HarnessClaudeCode {
 		return "", WakeNoWake
 	}
 	reg, ok := registeredSession(sess)
@@ -234,6 +242,56 @@ func wakeRoute(cacheDir, sess string) (socket, reason string) {
 	case mode.Mode == "bypassPermissions":
 		return "", WakeBypass
 	case !slices.Contains(wakeModes, mode.Mode):
+		return "", WakeUnknownMode
+	}
+	if why := socketTrust(reg.Socket); why != "" {
+		return "", why
+	}
+	return reg.Socket, ""
+}
+
+// copilotWakeModes are the permission modes of a Copilot session whose
+// extension may open a turn: allow-all is the bypass (F-0640).
+var copilotWakeModes = []string{"manual", "assisted"}
+
+// copilotWake is the registry cerne's Copilot extension writes in the session's
+// state folder (<COPILOT_HOME>/session-state/<session>/cerne-wake.json).
+type copilotWake struct {
+	SessionID string `json:"session_id"`
+	PID       int    `json:"pid"`
+	Socket    string `json:"socket"`
+	Mode      string `json:"mode"`
+}
+
+// registeredCopilot reads sess's extension registry under every Copilot root.
+// It must name sess itself.
+func registeredCopilot(sess string) (copilotWake, bool) {
+	if sess == "" || strings.ContainsAny(sess, `/\`) || sess == "." || sess == ".." {
+		return copilotWake{}, false
+	}
+	for _, root := range cost.CopilotRoots() {
+		raw, err := os.ReadFile(filepath.Join(root, "session-state", sess, hooks.CopilotWakeRegistry))
+		if err != nil {
+			continue
+		}
+		var reg copilotWake
+		if json.Unmarshal(raw, &reg) == nil && reg.SessionID == sess {
+			return reg, true
+		}
+	}
+	return copilotWake{}, false
+}
+
+// copilotWakeRoute is the extension's socket for a Copilot session, or why not.
+// The extension queues a message for a busy session, so there is no busy state.
+func copilotWakeRoute(sess string) (socket, reason string) {
+	reg, ok := registeredCopilot(sess)
+	switch {
+	case !ok || reg.Socket == "" || !pidAlive(reg.PID):
+		return "", WakeNoExtension
+	case reg.Mode == "allow-all":
+		return "", WakeBypass
+	case !slices.Contains(copilotWakeModes, reg.Mode):
 		return "", WakeUnknownMode
 	}
 	if why := socketTrust(reg.Socket); why != "" {

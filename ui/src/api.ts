@@ -2462,6 +2462,7 @@ export const WAKE_REASONS = [
   'bypass',
   'unknown_mode',
   'no_wake',
+  'no_extension',
   'no_registry',
   'socket_missing',
   'connection_refused',

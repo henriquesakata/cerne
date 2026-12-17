@@ -29,14 +29,30 @@ func TestGuideShowsDegradedCopilotRows(t *testing.T) {
 		}
 	}
 	// F-0625 crit. 14: the stop, compaction, prompt, subagent and double-run
-	// rows left the degraded list.
-	// F-0628 crit. 14: the author row left; wake remains
-	if n < 1 {
-		t.Fatalf("expected the wake row degraded, got %d", n)
+	// rows left the degraded list; F-0628 crit. 14: the author row left.
+	// F-0640 crit. 8: the wake row left too, so no Copilot row is degraded.
+	if n != 0 {
+		t.Fatalf("expected no degraded Copilot row, got %d", n)
 	}
 	for _, want := range []string{"Copilot CLI 1.0.112", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("answer lacks %q", want)
+		}
+	}
+}
+
+// TestGuideAnswersCopilotWake (F-0640 crit. 10): the question an agent asks
+// about waking an idle Copilot session finds the wake entry at rank 1, and it
+// names the file, the gates, the reason code and the cost.
+func TestGuideAnswersCopilotWake(t *testing.T) {
+	// F-0640 crit. 10
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "wake an idle copilot session with a message", 1)
+	if len(got) == 0 || got[0].Title != "How does a channel message wake an idle Copilot session?" {
+		t.Fatalf("rank 1 is not the Copilot wake entry: %+v", got)
+	}
+	for _, want := range []string{"extension.mjs", "--experimental", "Yes, and always allow", "no_extension", "premium request", "--allow-all-tools"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("wake entry lacks %q:\n%s", want, got[0].Text)
 		}
 	}
 }

@@ -101,7 +101,7 @@ After a shell command, ask the agent to repeat every `PROBE-` token that reached
 
 ### Wake an idle session (F-0491)
 
-Leave the session idle and post a channel message to it. Copilot has no way to open a turn in an idle session; record that the message waited for the next contact point.
+Turn experimental features on (the app needs no switch), trust the folder and answer "Yes, and always allow" to cerne's extension (`.github/extensions/cerne/extension.mjs`). Leave the session idle and post a channel message to it with `cerne msg send`, naming the work the session holds. Evidence: a `user.message` with the `cross-session-message` envelope in `events.jsonl`, and the turn that answers it.
 
 ### CERNE_ACTOR=agent (human gates)
 

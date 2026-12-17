@@ -92,7 +92,7 @@ func promptChannel(in hookInput, block string, copilot bool) string {
 	if err != nil {
 		return block // F-0434
 	}
-	recordSessionMode(cacheDir, in)
+	recordSessionMode(cacheDir, in, copilot)
 	// F-0491 crit. 5: a turn a wake opened has the written envelope as its
 	// prompt — what it shows is not repeated here.
 	now := time.Now().UTC()
