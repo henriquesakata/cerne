@@ -68,6 +68,17 @@ describe('ChannelLine — why a target was not woken (F-0491)', () => {
     }
   })
 
+  // F-0640 crit. 7
+  it('F-0640 crit. 7: a Copilot session without cerne\'s extension says so, in pt-BR and en', () => {
+    expect(line('pt-BR', { work: 'W-0003', state: 'not_delivered', reason: 'no_extension' })).toHaveTextContent(
+      'a extensão do cerne não está rodando nesta sessão do Copilot (modo experimental, aprovação); recebe no próximo ponto de contato',
+    )
+    cleanup()
+    expect(line('en', { work: 'W-0003', state: 'not_delivered', reason: 'no_extension' })).toHaveTextContent(
+      "cerne's extension is not running in this Copilot session (experimental mode, approval); it gets it at its next contact point",
+    )
+  })
+
   // F-0491 crit. 9
   it('F-0491 crit. 9: cooldown, cap and chain each say why, and that the message still arrives', () => {
     const want: Record<'cooldown' | 'cap' | 'chain', [string, string]> = {
@@ -109,7 +120,7 @@ describe('i18n — wake reasons (F-0491)', () => {
   it('F-0491 crit. 2/7: pt-BR and en label every wake reason, with different texts', () => {
     const pt = channel('pt-BR')
     const en = channel('en')
-    expect(WAKE_REASONS.length).toBe(11)
+    expect(WAKE_REASONS.length).toBe(12)
     for (const r of WAKE_REASONS) {
       expect(pt.wakeReason[r], r).toMatch(/\S/)
       expect(en.wakeReason[r], r).toMatch(/\S/)
