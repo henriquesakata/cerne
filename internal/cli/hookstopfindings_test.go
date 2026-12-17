@@ -107,3 +107,25 @@ func TestHookStopCheckFindingsReminderSilence(t *testing.T) {
 	offWorkReminder(t, projDir)
 	silent("work_reminder off", "sess-off", enough)
 }
+
+// F-0635 crit. 2: the ration is per (session, W-): a session moved to another
+// empty work is reminded about it, and moved back is not reminded again.
+func TestHookStopCheckFindingsReminderPerSessionAndWork(t *testing.T) {
+	projDir, repoDir := findingsProject(t, "sess-move")
+	if out, err := execCerne(t, "work", "start", "Investigar a fila parada", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	tr := stopTranscript(t, toolCalls(minFindingCalls), nil)
+	for i, step := range []struct {
+		work string
+		want bool
+	}{{"W-0001", true}, {"W-0002", true}, {"W-0001", false}} {
+		if err := app.BindSession(filepath.Dir(repoDir), "sess-move", step.work); err != nil {
+			t.Fatal(err)
+		}
+		out, err := execCerneStdin(t, stopWithTranscript(t, "sess-move", projDir, tr), "hook", "stop-check")
+		if got := strings.Contains(out, "cerne work log "+step.work); err != nil || got != step.want {
+			t.Errorf("step %d (%s): reminded = %v, want %v (%v)\n%s", i, step.work, got, step.want, err, out)
+		}
+	}
+}

@@ -345,10 +345,12 @@ func TestCreateResearchInformsAWork(t *testing.T) {
 	if _, _, err := CreateResearch(repoDir, projDir, in); err == nil || !strings.Contains(err.Error(), "W-0099") || !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing work: err = %v, want a not-found naming W-0099", err)
 	}
-	if _, err := CreateNote(repoDir, projDir, "Nota sobre a investigação", "corpo", []string{w.ID}, nil, nil, nil, "", nil, false, false); err == nil {
-		t.Error("note --informs W-: accepted")
+	// Refused for the prefix itself, not for some other reason.
+	const prefixRefusal = "must be a feature (F-/E-/T-/B-), decision (D-), runbook (RB-), note (N-) or idea (I-)"
+	if _, err := CreateNote(repoDir, projDir, "Nota sobre a investigação", "corpo", []string{w.ID}, nil, nil, nil, "", nil, false, false); err == nil || !strings.Contains(err.Error(), prefixRefusal) {
+		t.Errorf("note --informs W-: err = %v, want the prefix refusal", err)
 	}
-	if _, err := CreateExternalReference(repoDir, projDir, "Fonte", "https://example.com/a", "", []string{w.ID}, nil, nil, false, true); err == nil {
-		t.Error("reference --informs W-: accepted")
+	if _, err := CreateExternalReference(repoDir, projDir, "Fonte", "https://example.com/a", "", []string{w.ID}, nil, nil, false, true); err == nil || !strings.Contains(err.Error(), prefixRefusal) {
+		t.Errorf("reference --informs W-: err = %v, want the prefix refusal", err)
 	}
 }

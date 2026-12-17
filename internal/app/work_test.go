@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -254,5 +255,32 @@ func TestFinishWorkWarnsWhenItLeavesNoTrail(t *testing.T) {
 	}
 	if out, err := FinishWork(repoDir, projDir, abandoned, "", true, "duplicado"); err != nil || out.Warning != "" {
 		t.Errorf("abandon: warning = %q, %v; want none", out.Warning, err)
+	}
+}
+
+// F-0635 crit. 4: the warning is advice; a backend it cannot read (a corrupt
+// research file) never stops the close, it only stays silent.
+func TestFinishWorkClosesWhenTheTrailCannotBeRead(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	w, err := StartWork(repoDir, projDir, "Investigar falta de memória", nil, "", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(repoDir, "entities", "research", "Q-0099.json")
+	if err := os.MkdirAll(filepath.Dir(bad), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitOut(t, repoDir, "add", "-A")
+	gitOut(t, repoDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "corrupt research")
+	gitOut(t, repoDir, "push", "-q", "origin", "HEAD")
+	if _, err := ResearchInforming(repoDir, w.ID); err == nil {
+		t.Fatal("the corrupt research file does not make the read fail; the test proves nothing")
+	}
+	out, err := FinishWork(repoDir, projDir, w.ID, "", false, "")
+	if err != nil || out.To != domain.WorkDone || out.Warning != "" {
+		t.Fatalf("FinishWork = %+v, %v; want done with no warning", out, err)
 	}
 }

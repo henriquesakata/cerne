@@ -315,9 +315,7 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 		actionName = string(action)
 		out = WorkOutcome{ID: id, From: oldState, To: newState, CostLine: costLine}
 		if !abandon && closingNote == "" {
-			if out.Warning, err = noTrailWarning(repoDir, id); err != nil {
-				return "", err
-			}
+			out.Warning = noTrailWarning(repoDir, id)
 		}
 		return fmt.Sprintf("cerne: finish %s", id), nil
 	})
@@ -332,19 +330,18 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 }
 
 // noTrailWarning is the F-0635 warning for a work closed without a note: ""
-// when its log has an entry or a research informs it.
-func noTrailWarning(repoDir, id string) (string, error) {
-	log, err := store.LoadLog(repoDir, id)
-	if err != nil || len(log) > 0 {
-		return "", err
+// when its log has an entry or a research informs it. It is advice, so a
+// backend it cannot read leaves it silent and never stops the close.
+func noTrailWarning(repoDir, id string) string {
+	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 {
+		return ""
 	}
-	research, err := ResearchInforming(repoDir, id)
-	if err != nil || len(research) > 0 {
-		return "", err
+	if research, err := ResearchInforming(repoDir, id); err != nil || len(research) > 0 {
+		return ""
 	}
 	return fmt.Sprintf("warning: %s closed with no note, no log entry and no research informing it, so what it found is lost. "+
 		"If it was an investigation, record the conclusion now: cerne research new \"<question>\" --file <body.md> --informs %s "+
-		"(next time, close with --note \"<conclusion>\").", id, id), nil
+		"(next time, close with --note \"<conclusion>\").", id, id)
 }
 
 // hostname is os.Hostname, replaceable so tests pin the machine.

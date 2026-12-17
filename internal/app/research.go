@@ -94,13 +94,12 @@ func researchSources(repoDir string, ids []string) ([]store.Reference, error) {
 func validateResearchInforms(repoDir string, informs []string) ([]string, error) {
 	var out []string
 	for _, raw := range informs {
-		id := domain.CanonicalID(raw)
-		if !strings.HasPrefix(id, "W-") {
-			one, err := validateInforms(repoDir, []string{raw})
-			if err != nil {
+		ids := []string{domain.CanonicalID(raw)}
+		if id := ids[0]; !strings.HasPrefix(id, "W-") {
+			var err error
+			if ids, err = validateInforms(repoDir, []string{raw}); err != nil {
 				return nil, err
 			}
-			id = strings.Join(one, "")
 		} else if !entityIDRe.MatchString(id) {
 			return nil, fmt.Errorf("--informs: %q is not a work id (W-NNNN)", id)
 		} else if _, err := store.LoadWork(repoDir, id); errors.Is(err, store.ErrNotFound) {
@@ -108,8 +107,10 @@ func validateResearchInforms(repoDir string, informs []string) ([]string, error)
 		} else if err != nil {
 			return nil, err
 		}
-		if id != "" && !slices.Contains(out, id) {
-			out = append(out, id)
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
 		}
 	}
 	return out, nil

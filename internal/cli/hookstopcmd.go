@@ -215,8 +215,8 @@ func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, 
 	}
 }
 
-// stopFindingsSubdir holds one marker per session naming the W- it was last
-// reminded to log findings on.
+// stopFindingsSubdir holds one marker per (session, W-) reminded to log its
+// findings, named "<session> <W->".
 const stopFindingsSubdir = "stop-findings"
 
 // minFindingCalls is how many tool calls make a turn an investigation: a few
@@ -237,8 +237,8 @@ func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func
 	if err != nil || !bound || !strings.HasPrefix(id, "W-") {
 		return "", nil
 	}
-	marker := filepath.Join(cacheDir, stopFindingsSubdir, in.SessionID)
-	if prev, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(prev)) == id {
+	marker := filepath.Join(cacheDir, stopFindingsSubdir, in.SessionID+" "+id)
+	if _, err := os.Stat(marker); err == nil {
 		return "", nil
 	}
 	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 {
@@ -253,7 +253,7 @@ func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func
 		"and close with the conclusion: in `--note`, or in a research with `--informs %s` cited in the note.", calls, id, id, id)
 	return msg, func() {
 		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
-			_ = os.WriteFile(marker, []byte(id+"\n"), 0o644)
+			_ = os.WriteFile(marker, []byte("1\n"), 0o644)
 		}
 	}
 }
