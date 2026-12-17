@@ -58,6 +58,11 @@ if [ "$1" = pull ]; then
   echo dirty >> docs.lock
   mkdir -p .docs && : > .docs/x
 fi
+if [ "$1 $2" = "skill install" ]; then
+  mkdir -p .github/skills/cerne-authoring .github/instructions
+  : > .github/skills/cerne-authoring/SKILL.md
+  : > .github/instructions/cerne.instructions.md
+fi
 `,
 }
 
@@ -311,10 +316,20 @@ func TestCloudPullStep(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo, ".docs", "x")); err != nil {
 		t.Errorf(".docs/x missing: %v", err)
 	}
+	// The guide the skill install writes stays on disk for the agent's first
+	// turn, and out of the agent's commits.
+	if !strings.Contains(log, "cerne skill install CACHE="+filepath.Join(r.root, "cache")) {
+		t.Errorf("skill install not run with the clone's env:\n%s", log)
+	}
+	for _, f := range []string{".github/skills/cerne-authoring/SKILL.md", ".github/instructions/cerne.instructions.md"} {
+		if _, err := os.Stat(filepath.Join(repo, f)); err != nil {
+			t.Errorf("%s missing: %v", f, err)
+		}
+	}
 	cmd := exec.Command("git", "status", "--porcelain")
 	cmd.Dir = repo
 	out, _ := cmd.Output()
 	if strings.TrimSpace(string(out)) != "" {
-		t.Errorf("tracked files left dirty:\n%s", out)
+		t.Errorf("git status not clean after the pull step:\n%s", out)
 	}
 }

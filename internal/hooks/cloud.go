@@ -67,7 +67,10 @@ fi
 
 // cloudPullScript materializes .docs/ and puts back every tracked file the
 // pull touched (docs.lock, renewed copies), so only .docs/ and ignored files
-// change.
+// change. It then writes the agent guide (Copilot's .github/instructions and
+// .github/skills, when the project has not committed them) before the session
+// starts, and excludes what it wrote in this checkout only, so the agent reads
+// the guide from its first turn and its commits never carry it.
 const cloudPullScript = `[ -n "${CERNE_SSH_DIR:-}${CERNE_GIT_TOKEN:-}" ] || exit 0
 root=${CERNE_CLOUD_ROOT:-/opt/cerne}
 export CERNE_CACHE_DIR="$root/cache" CERNE_DATA_DIR="$root/data"
@@ -76,6 +79,10 @@ echo "CERNE_CACHE_DIR=$CERNE_CACHE_DIR" >> "$GITHUB_ENV"
 echo "CERNE_DATA_DIR=$CERNE_DATA_DIR" >> "$GITHUB_ENV"
 cerne pull
 git checkout -- .
+cerne skill install
+exclude=$(git rev-parse --git-path info/exclude)
+mkdir -p "$(dirname "$exclude")"
+git ls-files --others --exclude-standard >> "$exclude"
 `
 
 const cloudRoot = "/opt/cerne"
