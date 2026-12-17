@@ -217,3 +217,25 @@ func TestSessionGuideUnderPlugin(t *testing.T) {
 		})
 	}
 }
+
+// F-0630 crit. 8: a clone that is not the project's own (F-0434) gets no
+// guide written, from either session-start hook.
+func TestSessionGuideSkipsForeignClone(t *testing.T) {
+	_, _, projB := foreignPair(t)
+	for _, d := range []string{".claude/skills", ".github/skills"} {
+		_ = os.RemoveAll(filepath.Join(projB, filepath.FromSlash(d)))
+	}
+	// The renewals own other paths into .claude/skills; only the guide line is under test.
+	setSyncSkills(t, projB, false)
+	if err := project.SetSettingValue(projB, "hooks.auto_refresh", project.ScopeProject, false); err != nil {
+		t.Fatal(err)
+	}
+	runHook(t, sessionStartJSON(t, "sess-guide", projB), "hook", "session-context")
+	if _, err := os.Stat(filepath.Join(projB, ".claude", "skills")); err == nil {
+		t.Fatal("session-context wrote the guide in a foreign clone")
+	}
+	_, _ = execCerneStdin(t, sessionStartJSON(t, "sess-guide", projB), "hook", "channel", "--point", "session-start")
+	if _, err := os.Stat(filepath.Join(projB, ".claude", "skills")); err == nil {
+		t.Fatal("the guide was written in a foreign clone's project")
+	}
+}

@@ -352,7 +352,10 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 
-	guideLine := ensureGuide(cfg, projDir, format) // F-0630
+	guideLine := ""
+	if cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
+		guideLine = ensureGuide(cfg, projDir, format) // F-0630
+	}
 
 	missingDocs := materializeIfMissing(cfg, projDir) // B-0017
 
