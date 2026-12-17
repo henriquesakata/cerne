@@ -59,9 +59,10 @@ if [ "$1" = pull ]; then
   mkdir -p .docs && : > .docs/x
 fi
 if [ "$1 $2" = "skill install" ]; then
-  mkdir -p .github/skills/cerne-authoring .github/instructions
+  mkdir -p .github/skills/cerne-authoring/reference .github/instructions
   : > .github/skills/cerne-authoring/SKILL.md
-  : > .github/instructions/cerne.instructions.md
+  : > ".github/skills/cerne-authoring/reference/ação.md"
+  echo renewed > .github/instructions/cerne.instructions.md
 fi
 `,
 }
@@ -295,6 +296,14 @@ func TestCloudPullStep(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(".docs/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The project committed an older copy of the guide: the renewal must not
+	// reach the agent's commits.
+	if err := os.MkdirAll(filepath.Join(repo, ".github", "instructions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".github", "instructions", "cerne.instructions.md"), []byte("committed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	git("add", ".")
 	git("commit", "-q", "-m", "seed")
 
@@ -321,7 +330,7 @@ func TestCloudPullStep(t *testing.T) {
 	if !strings.Contains(log, "cerne skill install CACHE="+filepath.Join(r.root, "cache")) {
 		t.Errorf("skill install not run with the clone's env:\n%s", log)
 	}
-	for _, f := range []string{".github/skills/cerne-authoring/SKILL.md", ".github/instructions/cerne.instructions.md"} {
+	for _, f := range []string{".github/skills/cerne-authoring/SKILL.md", ".github/skills/cerne-authoring/reference/ação.md", ".github/instructions/cerne.instructions.md"} {
 		if _, err := os.Stat(filepath.Join(repo, f)); err != nil {
 			t.Errorf("%s missing: %v", f, err)
 		}
