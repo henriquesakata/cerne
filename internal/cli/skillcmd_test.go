@@ -175,10 +175,13 @@ func TestSkillInstallDeliversToDetectedAgents(t *testing.T) {
 		t.Fatalf("rerun: %v\n%s", err, out)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 14 { // 8 asset lines + 6 per-agent lines (copilot, droid not detected; F-0569 crit. 4)
-		t.Fatalf("want 14 lines, got %d:\n%s", len(lines), out)
+	// 6 asset lines (no .claude/: Claude Code is not among the project's
+	// agents, F-0630) + 6 per-agent lines (claude, copilot, droid not
+	// detected; F-0569 crit. 4)
+	if len(lines) != 12 {
+		t.Fatalf("want 12 lines, got %d:\n%s", len(lines), out)
 	}
-	for _, l := range lines[:8] {
+	for _, l := range lines[:6] {
 		if !strings.Contains(l, ": up to date in ") {
 			t.Errorf("rerun line not unchanged: %q", l)
 		}
@@ -243,5 +246,103 @@ func TestSkillInstallProviderCursorAlone(t *testing.T) { // F-0527 crit. 3, 5
 	}
 	if got := updateProviders(dir); slices.Contains(got, hooks.ProviderClaude) {
 		t.Errorf("cerne update would renew %v in a Cursor-only project, want no claude", got)
+	}
+}
+
+func copilotOnlyCheckout(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/tmp/b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".github", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".github", "hooks", "cerne.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func instructionsOf(t *testing.T, dir string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, ".github", "instructions", "cerne.instructions.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// F-0630 crit. 4: a plain skill install delivers to the agents the project
+// has, which is also what the cloud setup step relies on.
+func TestSkillInstallDefaultFollowsTheProjectAgents(t *testing.T) {
+	t.Run("copilot only", func(t *testing.T) {
+		dir := copilotOnlyCheckout(t)
+		if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
+			t.Fatalf("skill install: %v\n%s", err, out)
+		}
+		for _, n := range []string{"cerne-authoring", "cerne-self-learning"} {
+			if _, err := os.Stat(filepath.Join(dir, ".github", "skills", n, "SKILL.md")); err != nil {
+				t.Errorf("%s missing in .github/skills: %v", n, err)
+			}
+		}
+		if !strings.Contains(instructionsOf(t, dir), "`.github/skills/cerne-authoring/SKILL.md`") {
+			t.Errorf("instructions do not point to .github/skills")
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".claude")); !os.IsNotExist(err) {
+			t.Errorf(".claude exists (stat err %v)", err)
+		}
+	})
+	t.Run("claude settings and copilot", func(t *testing.T) {
+		dir := copilotOnlyCheckout(t)
+		if _, err := hooks.Install(dir, hooks.ProviderClaude); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
+			t.Fatalf("skill install: %v\n%s", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md")); err != nil {
+			t.Errorf("guide missing in .claude/skills: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".github", "skills", "cerne-authoring")); !os.IsNotExist(err) {
+			t.Errorf(".github/skills/cerne-authoring exists (stat err %v)", err)
+		}
+		if !strings.Contains(instructionsOf(t, dir), "`.claude/skills/cerne-authoring/SKILL.md`") {
+			t.Errorf("instructions do not point to .claude/skills")
+		}
+	})
+}
+
+// F-0630 crit. 4: the pull's skill sync keeps a Copilot-only project out of
+// .claude.
+func TestPullSyncSkillsKeepsCopilotOnlyProject(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	if err := os.RemoveAll(filepath.Join(projDir, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hooks.Install(projDir, hooks.ProviderCopilot); err != nil {
+		t.Fatal(err)
+	}
+	setSyncSkills(t, projDir, true)
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(projDir, ".github", "skills", "cerne-authoring", "SKILL.md")); err != nil {
+		t.Errorf("guide missing in .github/skills: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(projDir, ".claude")); !os.IsNotExist(err) {
+		t.Errorf(".claude exists (stat err %v)", err)
+	}
+}
+
+// F-0630 crit. 2: hook install without --provider connects what the project
+// has, and does not bring Claude Code to a Copilot-only one.
+func TestHookInstallDefaultCopilotOnly(t *testing.T) {
+	dir := copilotOnlyCheckout(t)
+	if out, err := execCerne(t, "hook", "install", "--dir", dir); err != nil {
+		t.Fatalf("hook install: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude")); !os.IsNotExist(err) {
+		t.Errorf(".claude exists (stat err %v)", err)
 	}
 }

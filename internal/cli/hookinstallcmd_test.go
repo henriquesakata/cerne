@@ -17,8 +17,10 @@ func TestHookInstallAutoDetectsProviders(t *testing.T) {
 	if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/tmp/b"}); err != nil { // F-0354: --dir must name a project
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, ".cursor"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, d := range []string{".claude", ".cursor"} { // .claude/: Claude Code is among the project's agents (F-0630)
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	out, err := execCerne(t, "hook", "install", "--dir", dir)
 	if err != nil {

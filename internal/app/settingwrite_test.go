@@ -16,8 +16,9 @@ const superpowersKey = "skills.superpowers"
 
 var superpowersNames = []string{"cerne-brainstorming", "cerne-writing-plans"}
 
-// superpowersSettingProject is a .cernerc folder with Cursor detected and a
-// private host scope.
+// superpowersSettingProject is a .cernerc folder with Claude Code and Cursor
+// detected (the default agent set leaves Claude Code out of a project without
+// .claude/, F-0630) and a private host scope.
 func superpowersSettingProject(t *testing.T) string {
 	t.Helper()
 	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
@@ -25,7 +26,7 @@ func superpowersSettingProject(t *testing.T) string {
 	if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/b"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{".cursor", "sub"} {
+	for _, d := range []string{".claude", ".cursor", "sub"} {
 		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -143,5 +144,29 @@ func TestSuperpowersSettingRefusals(t *testing.T) { // F-0544 crit. 4
 	}
 	if !project.SuperpowersSkills(dir) {
 		t.Error("the choice was removed although a folder is still there")
+	}
+}
+
+// F-0630 crit. 4: in a project with Copilot alone the optional skills go to
+// .github/skills and Claude Code's folder is not born.
+func TestApplySuperpowersCopilotOnly(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	dir := t.TempDir()
+	if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".github", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetSettingValue(dir, superpowersKey, project.ScopeProject, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range superpowersNames {
+		if _, err := os.Stat(filepath.Join(dir, ".github", "skills", name, "SKILL.md")); err != nil {
+			t.Errorf("%s not in .github/skills: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude")); !os.IsNotExist(err) {
+		t.Errorf(".claude was created (stat err %v)", err)
 	}
 }
