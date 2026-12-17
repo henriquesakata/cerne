@@ -147,6 +147,9 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 		if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
 			parts, marks = append(parts, msg), append(marks, mark) // F-0548
 		}
+		if msg, mark := stopFindings(cacheDir, repoDir, projDir, in); msg != "" {
+			parts, marks = append(parts, msg), append(marks, mark) // F-0635
+		}
 	}
 	if len(parts) == 0 {
 		return
@@ -208,6 +211,49 @@ func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, 
 	return msg, func() {
 		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
 			_ = os.WriteFile(marker, []byte("1\n"), 0o644)
+		}
+	}
+}
+
+// stopFindingsSubdir holds one marker per session naming the W- it was last
+// reminded to log findings on.
+const stopFindingsSubdir = "stop-findings"
+
+// minFindingCalls is how many tool calls make a turn an investigation: a few
+// calls are a lookup (F-0635).
+const minFindingCalls = 5
+
+// stopFindings (F-0635) tells a session bound to a W- whose log is still
+// empty, after a turn of at least minFindingCalls tool calls, to log what it
+// found as it goes and close with the conclusion: a work closed with only its
+// title loses the investigation. Claude Code only, at most once per (session,
+// W-), under hooks.work_reminder, local. Any failure is silence (N-0021); mark
+// records the reminder once it is delivered.
+func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
+	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.WorkReminder(projDir) {
+		return "", nil
+	}
+	id, bound, err := app.CurrentBinding(cacheDir, repoDir, in.SessionID, "") // refuses an unsafe session id
+	if err != nil || !bound || !strings.HasPrefix(id, "W-") {
+		return "", nil
+	}
+	marker := filepath.Join(cacheDir, stopFindingsSubdir, in.SessionID)
+	if prev, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(prev)) == id {
+		return "", nil
+	}
+	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 {
+		return "", nil
+	}
+	calls, err := cost.TurnToolCalls(in.TranscriptPath)
+	if err != nil || calls < minFindingCalls {
+		return "", nil
+	}
+	msg := fmt.Sprintf("cerne: this turn made %d tool calls on %s and its log is still empty. If it is an investigation or a troubleshooting, "+
+		"record each finding as it appears — `cerne work log %s \"<finding>\"` — so another session can read what was found without this transcript, "+
+		"and close with the conclusion: in `--note`, or in a research with `--informs %s` cited in the note.", calls, id, id, id)
+	return msg, func() {
+		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
+			_ = os.WriteFile(marker, []byte(id+"\n"), 0o644)
 		}
 	}
 }
