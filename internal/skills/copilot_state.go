@@ -11,9 +11,8 @@ import (
 )
 
 // copilotRel returns the project-relative skill dir and instructions path.
-func copilotRel() (skillDir, instructions string) {
-	t := targets[hooks.ProviderCopilot]
-	return t.skillsDir + "/" + guideName, t.instructions
+func copilotRel(projDir string) (skillDir, instructions string) {
+	return copilotRelDir(projDir) + "/" + guideName, targets[hooks.ProviderCopilot].instructions
 }
 
 // CopilotSkillState compares the authoring skill under .github/skills with the
@@ -67,7 +66,7 @@ func PointerState(projDir string, p hooks.Provider) string {
 // CopilotInstructionsState compares .github/instructions/cerne.instructions.md
 // with its render.
 func CopilotInstructionsState(projDir string) string {
-	rel, ins := copilotRel()
+	rel, ins := copilotRel(projDir)
 	path := filepath.Join(projDir, filepath.FromSlash(ins))
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return hooks.FileMissing

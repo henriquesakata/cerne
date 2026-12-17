@@ -24,7 +24,7 @@ func TestSkillInstallCopilot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".github", "copilot-instructions.md"), team, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rs, err := Install(dir, hooks.ProviderCopilot)
+	rs, err := InstallProviders(dir, hooks.ProviderCopilot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestSkillInstallCopilot(t *testing.T) {
 		t.Fatalf("project copilot-instructions.md touched: %q", got)
 	}
 
-	rs, err = Install(dir, hooks.ProviderCopilot)
+	rs, err = InstallProviders(dir, hooks.ProviderCopilot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestSkillInstallCopilotSymlinkInstructionsSkipped(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, ".github", "instructions", "cerne.instructions.md")); err != nil {
 		t.Skip("symlinks unavailable")
 	}
-	rs, _ := Install(dir, hooks.ProviderCopilot)
+	rs, _ := InstallProviders(dir, hooks.ProviderCopilot)
 	skipped := false
 	for _, r := range rs {
 		if r.Agent == hooks.ProviderCopilot && r.Status == StatusSkipped {
@@ -104,7 +104,7 @@ func TestCopilotStates(t *testing.T) {
 			t.Fatalf("missing copilot install must not be stale: %v", Stale(dir))
 		}
 	}
-	if _, err := Install(dir, hooks.ProviderCopilot); err != nil {
+	if _, err := InstallProviders(dir, hooks.ProviderCopilot); err != nil {
 		t.Fatal(err)
 	}
 	if CopilotSkillState(dir) != hooks.FileOK || CopilotInstructionsState(dir) != hooks.FileOK {

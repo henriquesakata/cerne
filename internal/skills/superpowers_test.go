@@ -36,7 +36,7 @@ func TestInstallOptionalOnlyWithChoice(t *testing.T) { // F-0542 crit. 1, 2
 		t.Fatalf("Optional() = %d skills, want 2", got)
 	}
 	agents := []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot}
-	roots := []string{".claude/skills", ".cursor/skills", ".agents/skills", ".gemini/skills", ".github/skills"}
+	roots := []string{".claude/skills", ".cursor/skills", ".agents/skills", ".gemini/skills"} // Copilot shares .claude/skills when Claude Code is connected (F-0630)
 
 	off := optInProject(t, false)
 	if _, err := Install(off, agents...); err != nil {

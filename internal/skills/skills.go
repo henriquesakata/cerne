@@ -163,7 +163,7 @@ func InstallExcept(projDir string, skip []string, providers ...hooks.Provider) (
 		results = append(results, Result{Skill: s.Name, Status: status, Path: ".claude/skills/" + s.Name})
 	}
 	for _, p := range providers {
-		results = append(results, installProvider(projDir, p)...)
+		results = append(results, installProvider(projDir, p, true)...)
 		results = append(results, installOptional(projDir, p)...)
 	}
 	if project.SuperpowersOff(projDir) {
@@ -274,7 +274,7 @@ func SetSuperpowers(projDir string, on bool) ([]Result, error) {
 func InstallProviders(projDir string, providers ...hooks.Provider) ([]Result, error) {
 	var results []Result
 	for _, p := range providers {
-		results = append(results, installProvider(projDir, p)...)
+		results = append(results, installProvider(projDir, p, false)...)
 		results = append(results, installOptional(projDir, p)...)
 	}
 	return results, nil
