@@ -119,7 +119,7 @@ func TestCopilotStates(t *testing.T) {
 	if CopilotSkillState(dir) != hooks.FileDivergent || CopilotInstructionsState(dir) != hooks.FileDivergent {
 		t.Fatal("edited copies must be divergent")
 	}
-	want := map[string]bool{"cerne-authoring (copilot)": false, "copilot instructions": false}
+	want := map[string]bool{"cerne-authoring": false, "copilot instructions": false} // one folder: no "(copilot)" suffix (F-0630)
 	for _, n := range Stale(dir) {
 		if _, ok := want[n]; ok {
 			want[n] = true

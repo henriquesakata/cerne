@@ -469,7 +469,7 @@ func TestCopilotStaleNoticeSendsToUpdate(t *testing.T) {
 	if _, err := skills.Install(proj, hooks.ProviderCopilot); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(proj, ".github", "skills", "cerne-authoring", "SKILL.md"), "old")
+	mustWrite(t, filepath.Join(proj, ".claude", "skills", "cerne-authoring", "SKILL.md"), "old") // Copilot's copy (F-0630)
 	out := copilotStaleNotice(proj)
 	if !strings.Contains(out, "run `cerne update`") || strings.Contains(out, "install") {
 		t.Fatalf("copilot notice = %q", out)

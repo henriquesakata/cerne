@@ -267,8 +267,9 @@ func TestStaleSyncKeepsOtherProviders(t *testing.T) {
 	}
 	stale := []string{
 		filepath.Join(".cursor", "skills", "cerne-authoring", "SKILL.md"),
-		filepath.Join(".github", "skills", "cerne-authoring", "SKILL.md"),
+		filepath.Join(".claude", "skills", "cerne-authoring", "SKILL.md"),
 	}
+	// Copilot shares .claude/skills here (F-0630): the write below is its copy.
 	for _, p := range stale {
 		if err := os.WriteFile(filepath.Join(proj, p), []byte("old"), 0o644); err != nil {
 			t.Fatal(err)
@@ -284,5 +285,32 @@ func TestStaleSyncKeepsOtherProviders(t *testing.T) {
 		if b, _ := os.ReadFile(filepath.Join(proj, p)); string(b) == "old" {
 			t.Errorf("%s left stale by the sync", p)
 		}
+	}
+}
+
+// F-0630 crit. 7: with Claude Code connected Copilot reads .claude/skills, so
+// the session notice names a missing skill there, and still leaves out the
+// Claude Code hook scripts.
+func TestCopilotStaleNoticeKeepsSharedSkillNames(t *testing.T) {
+	proj := t.TempDir()
+	if _, err := hooks.Install(proj, hooks.ProviderClaude, hooks.ProviderCopilot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := skills.Install(proj, hooks.ProviderCopilot); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(proj, ".claude", "skills", "cerne-authoring")); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(proj, ".claude", "hooks", "cerne-register-reminder.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n# edited\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := copilotStaleNotice(proj)
+	if !strings.Contains(out, "cerne-authoring") {
+		t.Errorf("the missing shared skill is not named:\n%s", out)
+	}
+	if strings.Contains(out, "cerne-register-reminder") {
+		t.Errorf("a Claude Code script leaked into the Copilot notice:\n%s", out)
 	}
 }

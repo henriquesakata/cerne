@@ -310,7 +310,7 @@ func copilotItems(projDir, copilotHome string) []Item {
 	const fixHook, fixSkill = "cerne hook install --provider copilot", "cerne skill install"
 	items := stateItems(projDir, []stateRow{
 		{"copilot: hooks file", ".github/hooks/cerne.json", hooks.CopilotHooksState(projDir), fixHook},
-		{"copilot: skill", ".github/skills/cerne-authoring/SKILL.md", skills.CopilotSkillState(projDir), fixSkill},
+		{"copilot: skill", skills.CopilotGuidePath(projDir), skills.CopilotSkillState(projDir), fixSkill},
 		{"copilot: instructions", ".github/instructions/cerne.instructions.md", skills.CopilotInstructionsState(projDir), fixSkill},
 		{"copilot: mcp server", ".mcp.json", hooks.CopilotMCPState(projDir), fixHook},
 	})

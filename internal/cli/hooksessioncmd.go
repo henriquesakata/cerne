@@ -463,9 +463,17 @@ func compactBlock(dir, sess string) string {
 // project is not told about the Claude Code skills it never installed.
 func copilotStaleNotice(projDir string) string {
 	line, leftover := autoRefresh(projDir)
+	// Copilot reads the project's own skills folder when the two coincide
+	// (F-0630): then a stale skill name needs no "copilot" in it.
+	shared := skills.CopilotDir(projDir) == skills.ProjectSkillsDir(projDir)
 	var names []string
-	for _, n := range append(hooks.Stale(projDir), skills.Stale(projDir)...) {
+	for _, n := range hooks.Stale(projDir) {
 		if strings.Contains(n, "copilot") {
+			names = append(names, n)
+		}
+	}
+	for _, n := range skills.Stale(projDir) {
+		if shared || strings.Contains(n, "copilot") {
 			names = append(names, n)
 		}
 	}

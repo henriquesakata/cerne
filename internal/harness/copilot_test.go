@@ -41,7 +41,7 @@ func TestCopilotItems(t *testing.T) {
 	if _, err := hooks.Install(proj, hooks.ProviderCopilot); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := skills.Install(proj, hooks.ProviderCopilot); err != nil {
+	if _, err := skills.InstallProviders(proj, hooks.ProviderCopilot); err != nil {
 		t.Fatal(err)
 	}
 	check(StateOK)

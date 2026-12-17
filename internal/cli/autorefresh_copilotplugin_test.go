@@ -43,11 +43,12 @@ func TestCopilotPluginRefreshCreatesNoCopilotCopies(t *testing.T) { // F-0626 cr
 		}
 	}
 
-	skill := filepath.Join(projDir, ".github", "skills", "cerne-authoring", "SKILL.md")
+	// Claude Code is connected, so Copilot reads .claude/skills (F-0630).
+	skill := filepath.Join(projDir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	if err := os.WriteFile(skill, []byte("# local edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := copilotSessionContext(t, projDir); !strings.Contains(out, "cerne-authoring (copilot)") {
+	if out := copilotSessionContext(t, projDir); !strings.Contains(out, "cerne-authoring") {
 		t.Errorf("a present diverging copy was not named: %q", out)
 	}
 }

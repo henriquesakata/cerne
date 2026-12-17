@@ -24,9 +24,8 @@ func CopilotSkillState(projDir string) string { return GuideState(projDir, hooks
 // embed: SKILL.md and every reference (hooks.FileOK / FileDivergent /
 // FileMissing).
 func GuideState(projDir string, p hooks.Provider) string {
-	rel := targets[p].skillsDir + "/" + guideName
 	s := authoringSkill()
-	base := filepath.Join(projDir, filepath.FromSlash(rel))
+	base := filepath.Join(GuideDir(projDir, p), guideName)
 	if _, err := os.Stat(filepath.Join(base, "SKILL.md")); errors.Is(err, fs.ErrNotExist) {
 		return hooks.FileMissing
 	}
@@ -39,6 +38,12 @@ func GuideState(projDir string, p hooks.Provider) string {
 		}
 	}
 	return hooks.FileOK
+}
+
+// CopilotGuidePath is the project-relative path of the authoring guide Copilot
+// reads (F-0630).
+func CopilotGuidePath(projDir string) string {
+	return copilotRelDir(projDir) + "/" + guideName + "/SKILL.md"
 }
 
 // PointerState reads agent p's pointer doc (AGENTS.md, GEMINI.md): no file or

@@ -370,16 +370,8 @@ func Stale(projDir string) []string {
 	var out []string
 	root := ProjectSkillsDir(projDir) // .cursor/skills in a Cursor-only project (F-0527)
 	for _, s := range installed(projDir) {
-		dir := filepath.Join(root, s.Name)
-		if !sameFile(filepath.Join(root, filepath.FromSlash(s.RelPath)), s.Content) {
+		if !skillCurrent(root, s) {
 			out = append(out, s.Name)
-			continue
-		}
-		for _, r := range s.References {
-			if !sameFile(filepath.Join(dir, filepath.FromSlash(r.RelPath)), r.Content) {
-				out = append(out, s.Name)
-				break
-			}
 		}
 	}
 	if project.SuperpowersOff(projDir) { // a leftover the next install deletes (F-0544)
@@ -389,9 +381,14 @@ func Stale(projDir string) []string {
 			}
 		}
 	}
-	// Copilot's copies are only checked once installed (F-0444).
-	if CopilotSkillState(projDir) == hooks.FileDivergent {
-		out = append(out, guideName+" (copilot)")
+	// Copilot's own folder, when it is not the project's (F-0630): a skill
+	// absent there counts as stale, since the agent is connected.
+	if cd := CopilotDir(projDir); cd != root && copilotDetected(projDir) {
+		for _, s := range installed(projDir) {
+			if !skillCurrent(cd, s) {
+				out = append(out, s.Name+" (copilot)")
+			}
+		}
 	}
 	for _, n := range copilotDuplicates(projDir) {
 		out = append(out, n+" (copilot: duplicate in .github/skills)")
@@ -400,6 +397,20 @@ func Stale(projDir string) []string {
 		out = append(out, "copilot instructions")
 	}
 	return out
+}
+
+// skillCurrent reports whether skill s under root holds SKILL.md and every
+// reference as the embed has them.
+func skillCurrent(root string, s Skill) bool {
+	if !sameFile(filepath.Join(root, filepath.FromSlash(s.RelPath)), s.Content) {
+		return false
+	}
+	for _, r := range s.References {
+		if !sameFile(filepath.Join(root, s.Name, filepath.FromSlash(r.RelPath)), r.Content) {
+			return false
+		}
+	}
+	return true
 }
 
 // sameFile reports whether path holds content. A read error other than
