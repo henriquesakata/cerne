@@ -54,6 +54,10 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 	if len(want) == 0 { // the scratch install failed: say nothing rather than guess
 		return Verdict{}
 	}
+	// The Copilot-only variant (the guide in .github/skills) is as current as
+	// the main one, but never required: a project with Claude Code has no
+	// .github/skills copy to be missing (F-0630).
+	alt := CurrentCopilotOnly()
 	disk := Collect(projDir)
 	present := false
 	var unknown []string
@@ -63,7 +67,9 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 		if agentOf(slot) != p || (!withGuide && IsGuide(slot)) {
 			continue
 		}
-		cur, expected := want[slot]
+		cur, inWant := want[slot]
+		altSha, inAlt := alt[slot]
+		expected := inWant || inAlt
 		_, tuple := cutHash(slot)
 		// A file nobody expects is the person's own (or a retired one).
 		if !expected && !tuple {
@@ -71,7 +77,7 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 		}
 		present = true
 		switch {
-		case expected && cur == sha:
+		case inWant && cur == sha, inAlt && altSha == sha:
 		case Known(slot, sha):
 			renew = renew || expected
 			if expected {

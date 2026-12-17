@@ -539,3 +539,29 @@ func TestParityCloudAgentRow(t *testing.T) { // F-0627 crit. 13
 		t.Errorf("Copilot MCP cell does not cite --cloud: %q", mcp.Copilot)
 	}
 }
+
+// F-0630 crit. 4: the matrix says Copilot's whole skill set goes to one
+// folder, and the condition names the three folders Copilot reads (R-0231).
+func TestParityCopilotGuideCell(t *testing.T) {
+	var cell string
+	for _, r := range ParityRows() {
+		if r.Capability == "Authoring guide" {
+			cell = r.For(ProviderCopilot)
+		}
+	}
+	for _, want := range []string{
+		"whole skill set",
+		".claude/skills/cerne-authoring/ when Claude Code is connected",
+		".github/skills/cerne-authoring/ when it is not",
+		".github/instructions/cerne.instructions.md",
+	} {
+		if !strings.Contains(cell, want) {
+			t.Errorf("Copilot guide cell lacks %q:\n%s", want, cell)
+		}
+	}
+	for _, folder := range []string{".github/skills", ".claude/skills", ".agents/skills"} {
+		if !strings.Contains(GuideCondition(ProviderCopilot), folder) {
+			t.Errorf("GuideCondition(copilot) lacks %q", folder)
+		}
+	}
+}

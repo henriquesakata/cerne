@@ -22,8 +22,13 @@ func superpowersProject(t *testing.T) (dir string, cernerc []byte) {
 	if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/tmp/b"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(dir, ".cursor"), 0o755); err != nil {
-		t.Fatal(err)
+	// Claude Code and Cursor: without .claude/ the default agent set leaves
+	// Claude Code out, and without .claude/skills the project is Cursor-only
+	// (F-0630, F-0527).
+	for _, d := range []string{".claude/skills", ".cursor"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".cernerc"))
 	if err != nil {

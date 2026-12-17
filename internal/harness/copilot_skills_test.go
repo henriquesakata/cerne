@@ -38,18 +38,19 @@ func TestCopilotSkills(t *testing.T) {
 	}
 	copilotOnly(t, mine)
 
-	// The managed copy shares the state of the "copilot: skill" row.
-	authoring := filepath.Join(proj, ".github", "skills", "cerne-authoring", "SKILL.md")
+	// Claude Code is connected, so Copilot reads the managed copy in
+	// .claude/skills (F-0630): that item shares the state of the
+	// "copilot: skill" row.
+	authoring := filepath.Join(proj, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	check := func(want, fix string) {
 		t.Helper()
 		var found bool
 		for _, it := range Inspect(opts).Classes[2].Items {
-			if it.Name == "cerne-authoring" && it.Origin == OriginCopilotProject {
+			if it.Name == "cerne-authoring" && it.Origin == OriginLocal {
 				found = true
 				if it.State != want || it.Fix != fix {
 					t.Errorf("managed skill state/fix %s/%q, want %s/%q", it.State, it.Fix, want, fix)
 				}
-				copilotOnly(t, it)
 			}
 		}
 		if !found {

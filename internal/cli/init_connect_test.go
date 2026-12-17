@@ -16,7 +16,9 @@ func initWithCLIs(t *testing.T, clis ...string) string {
 	// F-0580: a backend of its own, so init always creates it (never joins
 	// one left in the real data root by an earlier run).
 	localBackendEnv(t)
-	out, err := execInit(t, "--name", "cx", "--dir", gitRepoDir(t))
+	// F-0630: --agents claude, so a CLI found on PATH is one init left out
+	// (without the flag init would connect it and print no Connect step).
+	out, err := execInit(t, "--name", "cx", "--agents", "claude", "--dir", gitRepoDir(t))
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}

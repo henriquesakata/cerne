@@ -47,3 +47,30 @@ func Current() map[string]string {
 	})
 	return currentItems
 }
+
+var (
+	copilotOnlyOnce  sync.Once
+	copilotOnlyItems map[string]string
+)
+
+// CurrentCopilotOnly is what this build writes for Copilot in a project
+// without Claude Code: the guide in .github/skills and the instructions
+// pointing there. Current() has Claude Code, so it holds the other variant
+// (F-0630).
+func CurrentCopilotOnly() map[string]string {
+	copilotOnlyOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "cerne-current-copilot-*")
+		if err != nil {
+			return
+		}
+		defer os.RemoveAll(dir)
+		if _, err := hooks.Install(dir, hooks.ProviderCopilot); err != nil {
+			return
+		}
+		if _, err := skills.InstallProviders(dir, hooks.ProviderCopilot); err != nil {
+			return
+		}
+		copilotOnlyItems = Collect(dir)
+	})
+	return copilotOnlyItems
+}

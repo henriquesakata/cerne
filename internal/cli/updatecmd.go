@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,7 +15,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
-	"github.com/henriquesakata/cerne/internal/refresh"
 	"github.com/henriquesakata/cerne/internal/selfupdate"
 	"github.com/henriquesakata/cerne/internal/server"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -202,24 +200,16 @@ func staleManaged(projDir string) (hookNames, guideNames []string) {
 	return withoutPluginAbsent(projDir, hooks.Stale(projDir)), withoutPluginAbsent(projDir, skills.Stale(projDir))
 }
 
-// updateProviders is what cerne update renews: the default agent set, without
-// Claude Code in a Cursor-only project (.cursor/ and no .claude/, F-0527), so
-// the renewal does not bring back the folder `--provider cursor` left out.
-func updateProviders(projDir string) []hooks.Provider {
-	ps := defaultHookProviders(projDir)
-	if _, err := os.Stat(filepath.Join(projDir, ".claude")); !os.IsNotExist(err) {
-		return ps
-	}
-	if _, err := os.Stat(filepath.Join(projDir, ".cursor")); err != nil {
-		return ps
-	}
-	return slices.DeleteFunc(ps, func(p hooks.Provider) bool { return p == hooks.ProviderClaude })
-}
+// updateProviders is what cerne update renews: the default agent set, which
+// leaves Claude Code out of a project that never had it (F-0527, F-0630), so
+// the renewal does not bring back a folder the install left out.
+func updateProviders(projDir string) []hooks.Provider { return defaultHookProviders(projDir) }
 
-// defaultHookProviders is the agent set `cerne hook install` uses with no
-// --provider: Claude Code plus every provider whose config dir exists.
+// defaultHookProviders is the agent set the commands use with no --provider:
+// every agent the project has, Claude Code when .claude/ is there or when
+// nothing else is (F-0630).
 func defaultHookProviders(dir string) []hooks.Provider {
-	return refresh.Connected(dir)
+	return hooks.DefaultProviders(dir)
 }
 
 // renewAgents is the one renewal of cerne update and of the automatic refresh
@@ -257,21 +247,7 @@ func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide boo
 	if !doGuide {
 		return hookPart, guidePart
 	}
-	var others []hooks.Provider
-	claude := false
-	for _, p := range providers {
-		if p == hooks.ProviderClaude {
-			claude = true
-		} else {
-			others = append(others, p)
-		}
-	}
-	var sres []skills.Result
-	if claude {
-		sres, err = skills.Install(projDir, others...)
-	} else {
-		sres, err = skills.InstallProviders(projDir, others...)
-	}
+	sres, err := skills.InstallAgents(projDir, providers...)
 	if err != nil {
 		return hookPart, part{name: "guide", state: stNotDone, detail: err.Error(), fix: "cerne skill install"}
 	}

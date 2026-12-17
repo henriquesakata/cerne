@@ -352,6 +352,11 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 
+	guideLine := ""
+	if cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
+		guideLine = ensureGuide(cfg, projDir, format) // F-0630
+	}
+
 	missingDocs := materializeIfMissing(cfg, projDir) // B-0017
 
 	stale := ""
@@ -365,7 +370,11 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		work = activeWorkLines(cfg.ProjectID)
 	}
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + "\n\n" + guide.Names(cmd.Root()) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir))
+	if guideLine != "" {
+		text += "\n\n" + guideLine
+	}
+	text += "\n\n" + guide.Names(cmd.Root()) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
 	if stale != "" {
 		text += "\n\n" + stale
 	}
@@ -463,9 +472,17 @@ func compactBlock(dir, sess string) string {
 // project is not told about the Claude Code skills it never installed.
 func copilotStaleNotice(projDir string) string {
 	line, leftover := autoRefresh(projDir)
+	// Copilot reads the project's own skills folder when the two coincide
+	// (F-0630): then a stale skill name needs no "copilot" in it.
+	shared := skills.CopilotDir(projDir) == skills.ProjectSkillsDir(projDir)
 	var names []string
-	for _, n := range append(hooks.Stale(projDir), skills.Stale(projDir)...) {
+	for _, n := range hooks.Stale(projDir) {
 		if strings.Contains(n, "copilot") {
+			names = append(names, n)
+		}
+	}
+	for _, n := range skills.Stale(projDir) {
+		if shared || strings.Contains(n, "copilot") {
 			names = append(names, n)
 		}
 	}

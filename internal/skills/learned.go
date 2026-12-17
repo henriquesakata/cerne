@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/slug"
 )
 
@@ -40,10 +42,33 @@ const managedMarker = "by `cerne skill sync`"
 // under .cursor/skills/ are pruned. When only .cursor exists, learned-* sync
 // to .cursor/skills/ instead (F-0527).
 func SyncLearned(projDir string, items []Learned) ([]Result, error) {
-	skillsDir := ProjectSkillsDir(projDir)
 	want := WantLearned(items)
+	skillsDir := ProjectSkillsDir(projDir)
+	results, err := syncLearnedInto(skillsDir, want, "")
+	if err != nil {
+		return nil, err
+	}
+	// Copilot reads its own folder when it is not the project's (F-0630).
+	if cd := CopilotDir(projDir); cd != skillsDir && copilotDetected(projDir) {
+		more, err := syncLearnedInto(cd, want, hooks.ProviderCopilot)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, more...)
+	}
+	if err := pruneManagedLearnedCursor(projDir); err != nil {
+		return nil, err
+	}
+	return results, nil
+}
 
-	results := make([]Result, 0, len(items))
+func copilotDetected(projDir string) bool {
+	return slices.Contains(hooks.DetectProviders(projDir), hooks.ProviderCopilot)
+}
+
+// syncLearnedInto reconciles the learned-* folders of one skills root with want.
+func syncLearnedInto(skillsDir string, want map[string]string, agent hooks.Provider) ([]Result, error) {
+	results := make([]Result, 0, len(want))
 	names := make([]string, 0, len(want))
 	for name := range want {
 		names = append(names, name)
@@ -54,12 +79,11 @@ func SyncLearned(projDir string, items []Learned) ([]Result, error) {
 		if err != nil {
 			return nil, err
 		}
-		results = append(results, Result{Skill: name, Status: status})
+		results = append(results, Result{Skill: name, Status: status, Agent: agent})
 	}
-
 	entries, err := os.ReadDir(skillsDir)
 	if os.IsNotExist(err) {
-		return results, pruneManagedLearnedCursor(projDir)
+		return results, nil
 	}
 	if err != nil {
 		return nil, err
@@ -74,10 +98,7 @@ func SyncLearned(projDir string, items []Learned) ([]Result, error) {
 		if err := os.RemoveAll(filepath.Join(skillsDir, e.Name())); err != nil {
 			return nil, err
 		}
-		results = append(results, Result{Skill: e.Name(), Status: StatusRemoved})
-	}
-	if err := pruneManagedLearnedCursor(projDir); err != nil {
-		return nil, err
+		results = append(results, Result{Skill: e.Name(), Status: StatusRemoved, Agent: agent})
 	}
 	return results, nil
 }
@@ -93,10 +114,14 @@ func CursorOnly(projDir string) bool {
 }
 
 // ProjectSkillsDir is where the project's canonical and learned-* skills live:
-// .cursor/skills in a Cursor-only project, .claude/skills otherwise (F-0527).
+// .cursor/skills in a Cursor-only project (F-0527), .github/skills in one with
+// Copilot alone (F-0630), .claude/skills otherwise.
 func ProjectSkillsDir(projDir string) string {
 	if CursorOnly(projDir) {
 		return filepath.Join(projDir, ".cursor", "skills")
+	}
+	if !claudeConnected(projDir) && copilotDetected(projDir) {
+		return filepath.Join(projDir, filepath.FromSlash(githubSkills))
 	}
 	return filepath.Join(projDir, ".claude", "skills")
 }
@@ -121,8 +146,7 @@ func pruneManagedLearnedCursor(projDir string) error {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(cursor, e.Name(), "SKILL.md"))
-		if err != nil || !strings.Contains(string(raw), managedMarker) {
+		if !isManagedLearned(filepath.Join(cursor, e.Name())) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(cursor, e.Name())); err != nil {
@@ -130,6 +154,13 @@ func pruneManagedLearnedCursor(projDir string) error {
 		}
 	}
 	return nil
+}
+
+// isManagedLearned reports whether the skill folder carries the provenance
+// line renderLearned writes, that is, cerne generated it.
+func isManagedLearned(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	return err == nil && strings.Contains(string(raw), managedMarker)
 }
 
 // WantLearned returns the target learned-* namespace for items — dir name to

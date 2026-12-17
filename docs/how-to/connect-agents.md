@@ -2,7 +2,7 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-`init` connects Claude Code on its own. To connect the other agents, run these two commands in your project, keeping in `--provider` only the agents you use:
+`init` connects every agent it finds, by its folder in the project or its executable on your `PATH`, and Claude Code when it finds none; `cerne init --agents claude,copilot` picks the list yourself. To connect an agent later, run these two commands in your project, keeping in `--provider` only the agents you use:
 
 <!-- quickstart -->
 ```bash
@@ -41,7 +41,7 @@ To reach a remote backend from inside Cursor, open the network for its host: [Ag
 
 ## GitHub Copilot
 
-`init` detects Copilot only when `.github/` already holds `copilot-instructions.md`, `hooks/`, `skills/` or `agents/`. To connect it anyway, keep `copilot` in the `--provider` list of the commands at the top of this page: the hook install creates `.github/hooks/`, and `cerne skill install` then finds Copilot.
+`init` detects Copilot when `.github/` already holds `copilot-instructions.md`, `hooks/`, `skills/` or `agents/`, or when `copilot` is on your `PATH`; `cerne init --agents copilot,…` connects it either way. Copilot reads the authoring skills from one folder: `.claude/skills/` when Claude Code is connected, else `.github/skills/`, never both. To connect it after `init`, keep `copilot` in the `--provider` list of the commands at the top of this page: the hook install creates `.github/hooks/`, and `cerne skill install` then finds Copilot.
 
 A channel message wakes an idle Copilot session through `.github/extensions/cerne/extension.mjs`, which the hook install writes; commit it so app sessions get it. The CLI runs it only with `--experimental`, the app without, and both need a trusted folder and "Yes, and always allow" on its launch prompt. A session in allow-all is not woken. `--allow-all-tools` alone is invisible to the extension: with the channel, use `--yolo` for allow-all. Each wake costs one premium request.
 

@@ -2,6 +2,7 @@ package skills
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,13 +43,55 @@ const (
 	guideName    = "cerne-authoring"
 )
 
-func installProvider(projDir string, p hooks.Provider) []Result {
+// claudeConnected reports whether Claude Code is connected to the project:
+// .claude/skills exists, or the committed settings wire a cerne hook (a new
+// worktree has the second but not the first; F-0630).
+func claudeConnected(projDir string) bool {
+	if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills")); err == nil {
+		return true
+	}
+	return hooks.ClaudeWired(projDir)
+}
+
+// copilotRelDir is CopilotDir, project-relative and slash-separated.
+func copilotRelDir(projDir string) string {
+	if claudeConnected(projDir) {
+		return ".claude/skills"
+	}
+	return targets[hooks.ProviderCopilot].skillsDir
+}
+
+// CopilotDir is the one folder cerne delivers Copilot's skills to: Copilot
+// reads .claude/skills as well as .github/skills and loads the first copy it
+// finds, so a second copy only shadows the first (F-0630, R-0226).
+func CopilotDir(projDir string) string {
+	return filepath.Join(projDir, filepath.FromSlash(copilotRelDir(projDir)))
+}
+
+// GuideDir is the folder agent p reads its skills from; the empty provider is
+// Claude Code.
+func GuideDir(projDir string, p hooks.Provider) string {
+	switch p {
+	case hooks.ProviderClaude, "":
+		return filepath.Join(projDir, ".claude", "skills")
+	case hooks.ProviderCopilot:
+		return CopilotDir(projDir)
+	}
+	return filepath.Join(projDir, filepath.FromSlash(targets[p].skillsDir))
+}
+
+// installProvider delivers agent p's skills. primaryWritten says the caller
+// has just written .claude/skills, so Copilot's delivery there is done.
+func installProvider(projDir string, p hooks.Provider, primaryWritten bool) []Result {
 	t, ok := targets[p]
 	if !ok { // Claude Code is always installed above; unknown names are ignored
 		return nil
 	}
 	if p == hooks.ProviderCursor {
 		return installCursorSkills(projDir, t)
+	}
+	if p == hooks.ProviderCopilot {
+		return installCopilotSkills(projDir, t, primaryWritten)
 	}
 	rel := t.skillsDir + "/" + guideName
 	res := Result{Skill: guideName, Path: rel, Agent: p}
@@ -100,11 +143,45 @@ func installCursorSkills(projDir string, t target) []Result {
 	return out
 }
 
+// installCopilotSkills delivers the whole skill set to CopilotDir and points
+// the instructions file at it (F-0630). In .claude/skills it creates only
+// what is absent: another agent's copy is never rewritten (F-0477).
+func installCopilotSkills(projDir string, t target, primaryWritten bool) []Result {
+	rel := copilotRelDir(projDir)
+	shared := rel == ".claude/skills"
+	var out []Result
+	for _, s := range installed(projDir) {
+		if shared && primaryWritten {
+			break
+		}
+		skillRel := rel + "/" + s.Name
+		res := Result{Skill: s.Name, Path: skillRel, Agent: hooks.ProviderCopilot}
+		dst := filepath.Join(projDir, filepath.FromSlash(skillRel), "SKILL.md")
+		if link := symlinkOnPath(projDir, skillRel+"/SKILL.md"); link != "" {
+			res.Status, res.Note = StatusSkipped, link+" is a symlink — not written through; replace it with a folder and run `cerne skill install --provider copilot` again"
+		} else if _, err := os.Stat(dst); shared && err == nil {
+			res.Status = StatusUnchanged
+		} else if st, err := writeSkillFiles(dst, s); err != nil {
+			res.Status, res.Note = StatusSkipped, "could not write "+skillRel+"/SKILL.md ("+err.Error()+") — fix the folder and run `cerne skill install --provider copilot` again"
+		} else {
+			res.Status = st
+		}
+		out = append(out, res)
+	}
+	ir := writeInstructions(projDir, t.instructions, rel+"/"+guideName+"/SKILL.md")
+	ir.Agent = hooks.ProviderCopilot
+	out = append(out, ir)
+	if shared {
+		out = append(out, pruneCopilotDuplicates(projDir)...)
+	}
+	return out
+}
+
 // installOptional delivers the optional skills to agent p's skills folder
 // when the project chose them (F-0542); a write it cannot make is skipped.
 func installOptional(projDir string, p hooks.Provider) []Result {
 	t, ok := targets[p]
-	if !ok || t.skillsDir == "" || !project.SuperpowersSkills(projDir) { // "" would be the project root
+	if !ok || t.skillsDir == "" || p == hooks.ProviderCopilot || !project.SuperpowersSkills(projDir) { // "" would be the project root; Copilot's set already has them (F-0630)
 		return nil
 	}
 	var out []Result
@@ -312,17 +389,24 @@ func firstErr(errs ...error) error {
 }
 
 // AgentLines is the per-agent summary `cerne skill install` prints: one line for
-// every agent, detected or not. It says "delivered" plus the documented load
+// every agent, connected or not. It says "delivered" plus the documented load
 // condition — never "loaded", which cerne cannot verify — and keeps the reason
-// and manual step of anything skipped.
-func AgentLines(results []Result, detected []hooks.Provider) []string {
+// and manual step of anything skipped. Claude Code is "delivered" only when
+// results carry its copy, and each agent's path is the folder it reads (F-0630).
+func AgentLines(projDir string, results []Result, detected []hooks.Provider) []string {
 	has := map[hooks.Provider]bool{}
 	for _, p := range detected {
 		has[p] = true
 	}
-	lines := []string{"claude: guide delivered to .claude/skills/" + guideName + "/SKILL.md — " + hooks.GuideCondition(hooks.ProviderClaude)}
+	claude := false
+	for _, r := range results {
+		claude = claude || (r.Agent == "" && strings.HasPrefix(r.Path, ".claude/skills/"))
+	}
+	lines := []string{"claude: not connected (no .claude/) — run 'cerne hook install --provider claude' first, then 'cerne skill install'"}
+	if claude {
+		lines[0] = "claude: guide delivered to .claude/skills/" + guideName + "/SKILL.md — " + hooks.GuideCondition(hooks.ProviderClaude)
+	}
 	for _, p := range hooks.AgentProviders() {
-		t := targets[p]
 		dir := hooks.ConfigDir(p)
 		if !has[p] {
 			if p == hooks.ProviderCopilot {
@@ -331,7 +415,7 @@ func AgentLines(results []Result, detected []hooks.Provider) []string {
 			lines = append(lines, string(p)+": not detected (no "+dir+"/) — run 'cerne hook install --provider "+string(p)+"' first, then 'cerne skill install'")
 			continue
 		}
-		line := string(p) + ": guide delivered to " + t.skillsDir + "/" + guideName + "/SKILL.md — " + hooks.GuideCondition(p) + "; cerne cannot verify the agent loads it"
+		line := string(p) + ": guide delivered to " + GuidePath(projDir, p) + " — " + hooks.GuideCondition(p) + "; cerne cannot verify the agent loads it"
 		for _, r := range results {
 			if r.Agent == p && r.Status == StatusSkipped {
 				line = string(p) + ": skipped (" + r.Path + ") — " + r.Note
@@ -343,14 +427,14 @@ func AgentLines(results []Result, detected []hooks.Provider) []string {
 	return lines
 }
 
-// AgentSummary splits the agents into the connected one (claude: the only
-// agent init wires with guide and hooks) and the ones still to connect (every
-// other agent, detected or not: a detected one got only the guide). A skipped
-// delivery is in neither: AgentLines carries its reason.
-func AgentSummary(results []Result, detected []hooks.Provider) (connected, missing []string) {
-	has := map[hooks.Provider]bool{}
-	for _, p := range detected {
-		has[p] = true
+// AgentSummary splits the known agents into the connected ones (agents, minus
+// a skipped delivery) and the ones still to connect. A skipped delivery is in
+// neither: AgentLines carries its reason. Both come in display order, Claude
+// Code first (F-0630).
+func AgentSummary(results []Result, agents []hooks.Provider) (connected, missing []string) {
+	given := map[hooks.Provider]bool{}
+	for _, p := range agents {
+		given[p] = true
 	}
 	skipped := map[hooks.Provider]bool{}
 	for _, r := range results {
@@ -358,13 +442,52 @@ func AgentSummary(results []Result, detected []hooks.Provider) (connected, missi
 			skipped[r.Agent] = true
 		}
 	}
-	connected = []string{"claude"}
-	for _, p := range hooks.AgentProviders() {
+	for _, p := range append([]hooks.Provider{hooks.ProviderClaude}, hooks.AgentProviders()...) {
 		switch {
-		case has[p] && skipped[p]:
+		case skipped[p]:
+		case given[p]:
+			connected = append(connected, string(p))
 		default:
 			missing = append(missing, string(p))
 		}
 	}
 	return connected, missing
+}
+
+// GuidePath is the project-relative path of the authoring guide agent p reads.
+func GuidePath(projDir string, p hooks.Provider) string {
+	rel, _ := filepath.Rel(projDir, GuideDir(projDir, p))
+	return filepath.ToSlash(rel) + "/" + guideName + "/SKILL.md"
+}
+
+// InstallGuide writes the skills of agent p that are missing from GuideDir and
+// returns the guide's project-relative path (F-0630). It never rewrites a file
+// that is there, nor touches a pointer or instructions file: those are often
+// committed, and a tracked file is not renewed on its own (B-0099).
+func InstallGuide(projDir string, p hooks.Provider) (string, error) {
+	rel := GuidePath(projDir, p)
+	set := installed(projDir)
+	switch p {
+	case hooks.ProviderClaude, "", hooks.ProviderCopilot, hooks.ProviderCursor:
+	default: // Codex, Gemini, Droid: the guide, plus the optional skills the project chose
+		set = []Skill{authoringSkill()}
+		if project.SuperpowersSkills(projDir) {
+			set = append(set, Optional()...)
+		}
+	}
+	root := GuideDir(projDir, p)
+	rootRel := filepath.ToSlash(filepath.Dir(filepath.Dir(rel)))
+	for _, s := range set {
+		dst := filepath.Join(root, filepath.FromSlash(s.RelPath))
+		if _, err := os.Stat(dst); err == nil {
+			continue
+		}
+		if link := symlinkOnPath(projDir, rootRel+"/"+s.RelPath); link != "" {
+			return rel, fmt.Errorf("%s is a symlink — not written through", link)
+		}
+		if _, err := writeSkillFiles(dst, s); err != nil {
+			return rel, err
+		}
+	}
+	return rel, nil
 }

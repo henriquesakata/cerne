@@ -18,7 +18,7 @@ cerne init --name my-project
 cerne ui        # your dashboard, at http://localhost:7717
 ```
 
-`init` creates a local backend for the documentation and connects Claude Code. Commit what it wrote:
+`init` creates a local backend for the documentation and connects the agents it finds (Claude Code when it finds none). Commit what it wrote:
 
 <!-- quickstart -->
 ```bash

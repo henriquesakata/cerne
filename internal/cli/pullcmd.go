@@ -251,9 +251,13 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 // clone the pull just refreshed, printing any change it made.
 func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 	// F-0405: the canonical skills follow the binary that runs the pull (Claude
-	// only; other providers stay with 'cerne skill install --provider').
-	// A failure here warns and the learned-skills sync still runs.
-	if canonical, err := skills.Install(ctx.projDir); err != nil {
+	// Code and Copilot, whichever the project has; the other providers stay
+	// with 'cerne skill install --provider', F-0630). A failure here warns and
+	// the learned-skills sync still runs.
+	pullAgents := slices.DeleteFunc(hooks.DefaultProviders(ctx.projDir), func(p hooks.Provider) bool {
+		return p != hooks.ProviderClaude && p != hooks.ProviderCopilot
+	})
+	if canonical, err := skills.InstallAgents(ctx.projDir, pullAgents...); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: canonical skill sync failed: %v\n", err)
 	} else {
 		printSkillResults(cmd.OutOrStdout(), canonical)

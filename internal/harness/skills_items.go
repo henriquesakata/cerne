@@ -179,7 +179,17 @@ func skillItems(opts Options, ls layerSet) []Item {
 
 	// Copilot's own skill roots: .github/skills (project) and
 	// <CopilotHome>/skills (user) (F-0624).
-	items = append(items, copilotSkillItems(filepath.Join(opts.ProjDir, ".github", "skills"), OriginCopilotProject, opts.ProjDir)...)
+	// The project's own skills dir, when it is .github/skills, is the class
+	// above already; with Copilot sharing .claude/skills, what is left in
+	// .github/skills is not managed (F-0630).
+	ghSkills := filepath.Join(opts.ProjDir, ".github", "skills")
+	switch {
+	case skillsDir == ghSkills:
+	case skills.CopilotDir(opts.ProjDir) != ghSkills:
+		items = append(items, copilotSkillItems(ghSkills, OriginCopilotProject, "")...)
+	default:
+		items = append(items, copilotSkillItems(ghSkills, OriginCopilotProject, opts.ProjDir)...)
+	}
 	if opts.CopilotHome != "" {
 		items = append(items, copilotSkillItems(filepath.Join(opts.CopilotHome, "skills"), OriginCopilotUser, "")...)
 	}

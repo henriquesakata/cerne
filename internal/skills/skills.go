@@ -163,7 +163,7 @@ func InstallExcept(projDir string, skip []string, providers ...hooks.Provider) (
 		results = append(results, Result{Skill: s.Name, Status: status, Path: ".claude/skills/" + s.Name})
 	}
 	for _, p := range providers {
-		results = append(results, installProvider(projDir, p)...)
+		results = append(results, installProvider(projDir, p, true)...)
 		results = append(results, installOptional(projDir, p)...)
 	}
 	if project.SuperpowersOff(projDir) {
@@ -233,16 +233,27 @@ func SyncOptional(projDir string, providers ...hooks.Provider) []Result {
 	if !project.SuperpowersSkills(projDir) {
 		return nil // no readable choice: nothing to follow
 	}
+	root := ProjectSkillsDir(projDir)
+	roots := []string{root}
+	if cd := CopilotDir(projDir); cd != root && slices.Contains(providers, hooks.ProviderCopilot) {
+		roots = append(roots, cd)
+	}
 	var out []Result
-	for _, s := range Optional() {
-		res := Result{Skill: s.Name, Path: ".claude/skills/" + s.Name}
-		st, err := writeSkillFiles(filepath.Join(projDir, ".claude", "skills", filepath.FromSlash(s.RelPath)), s)
-		if err != nil {
-			res.Status, res.Note = StatusSkipped, "could not write "+res.Path+" ("+err.Error()+")"
-		} else {
-			res.Status = st
+	for i, r := range roots {
+		for _, s := range Optional() {
+			rel, _ := filepath.Rel(projDir, filepath.Join(r, s.Name))
+			res := Result{Skill: s.Name, Path: filepath.ToSlash(rel)}
+			if i > 0 {
+				res.Agent = hooks.ProviderCopilot
+			}
+			st, err := writeSkillFiles(filepath.Join(r, filepath.FromSlash(s.RelPath)), s)
+			if err != nil {
+				res.Status, res.Note = StatusSkipped, "could not write "+res.Path+" ("+err.Error()+")"
+			} else {
+				res.Status = st
+			}
+			out = append(out, res)
 		}
-		out = append(out, res)
 	}
 	for _, p := range providers {
 		out = append(out, installOptional(projDir, p)...)
@@ -274,7 +285,7 @@ func SetSuperpowers(projDir string, on bool) ([]Result, error) {
 func InstallProviders(projDir string, providers ...hooks.Provider) ([]Result, error) {
 	var results []Result
 	for _, p := range providers {
-		results = append(results, installProvider(projDir, p)...)
+		results = append(results, installProvider(projDir, p, false)...)
 		results = append(results, installOptional(projDir, p)...)
 	}
 	return results, nil
@@ -359,16 +370,8 @@ func Stale(projDir string) []string {
 	var out []string
 	root := ProjectSkillsDir(projDir) // .cursor/skills in a Cursor-only project (F-0527)
 	for _, s := range installed(projDir) {
-		dir := filepath.Join(root, s.Name)
-		if !sameFile(filepath.Join(root, filepath.FromSlash(s.RelPath)), s.Content) {
+		if !skillCurrent(root, s) {
 			out = append(out, s.Name)
-			continue
-		}
-		for _, r := range s.References {
-			if !sameFile(filepath.Join(dir, filepath.FromSlash(r.RelPath)), r.Content) {
-				out = append(out, s.Name)
-				break
-			}
 		}
 	}
 	if project.SuperpowersOff(projDir) { // a leftover the next install deletes (F-0544)
@@ -378,14 +381,36 @@ func Stale(projDir string) []string {
 			}
 		}
 	}
-	// Copilot's copies are only checked once installed (F-0444).
-	if CopilotSkillState(projDir) == hooks.FileDivergent {
-		out = append(out, guideName+" (copilot)")
+	// Copilot's own folder, when it is not the project's (F-0630): a skill
+	// absent there counts as stale, since the agent is connected.
+	if cd := CopilotDir(projDir); cd != root && copilotDetected(projDir) {
+		for _, s := range installed(projDir) {
+			if !skillCurrent(cd, s) {
+				out = append(out, s.Name+" (copilot)")
+			}
+		}
+	}
+	for _, n := range copilotDuplicates(projDir) {
+		out = append(out, n+" (copilot: duplicate in .github/skills)")
 	}
 	if CopilotInstructionsState(projDir) == hooks.FileDivergent {
 		out = append(out, "copilot instructions")
 	}
 	return out
+}
+
+// skillCurrent reports whether skill s under root holds SKILL.md and every
+// reference as the embed has them.
+func skillCurrent(root string, s Skill) bool {
+	if !sameFile(filepath.Join(root, filepath.FromSlash(s.RelPath)), s.Content) {
+		return false
+	}
+	for _, r := range s.References {
+		if !sameFile(filepath.Join(root, s.Name, filepath.FromSlash(r.RelPath)), r.Content) {
+			return false
+		}
+	}
+	return true
 }
 
 // sameFile reports whether path holds content. A read error other than

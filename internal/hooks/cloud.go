@@ -67,11 +67,13 @@ fi
 
 // cloudPullScript materializes .docs/ and puts back every tracked file the
 // pull touched (docs.lock, renewed copies), so only .docs/ and ignored files
-// change. Before that restore it writes the agent guide (Copilot's
-// .github/instructions and .github/skills), so a renewed copy of a committed
-// guide goes back to the project's version, and it excludes the new files in
-// this checkout only (NUL-separated, so no path comes out quoted, and anchored
-// at the root): the agent reads the guide from its first turn and its commits
+// change. Before that restore it writes the agent guide, so a renewed copy of
+// a committed guide goes back to the project's version: Copilot's
+// .github/instructions, and the skills where the project's agents read them,
+// in .claude/skills when the repository commits Claude Code's settings and in
+// .github/skills when it does not (F-0630). It excludes the new files in this
+// checkout only (NUL-separated, so no path comes out quoted, and anchored at
+// the root): the agent reads the guide from its first turn and its commits
 // never carry it.
 const cloudPullScript = `[ -n "${CERNE_SSH_DIR:-}${CERNE_GIT_TOKEN:-}" ] || exit 0
 root=${CERNE_CLOUD_ROOT:-/opt/cerne}

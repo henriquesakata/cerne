@@ -26,18 +26,18 @@ Next steps:
   2. Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."
   3. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
   4. Approve the spec on the dashboard.
-Agents connected: claude. To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
+Agents connected: claude. Claude Code is the default: no agent was found in this folder or on PATH (choose with --agents). To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
 Commit .cernerc, docs.lock, .gitattributes and .gitignore to your project repository.
 First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 ```
 
 The interview is how the project's knowledge gets in on day one: your agent asks you a few questions at a time (what the project is, the decisions in force and why, the traps, the sources everyone reads, the conventions), shows you a table of what it will record and, on your yes, records each answer as a note, a decision or a reference. Stop it whenever you like. `init` asks for it only when it creates the backend; joining an existing one skips it.
 
-When another agent's CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot, Droid), `init` adds a step to that list, `Connect <agent> (found on your PATH)`, with the command that connects it, before the first request. The output above comes from a machine with none of them. How to connect one later: [Connect your agents](how-to/connect-agents.md).
+`init` connects every agent it finds, by its folder or because its CLI is on your `PATH` (Cursor, Codex, Gemini, Copilot, Droid); `--agents` picks the list yourself, and then an agent found but left out gets a step in that list, `Connect <agent> (found on your PATH)`, with the command that connects it. The output above comes from a machine with none of them. How to connect one later: [Connect your agents](how-to/connect-agents.md).
 
 The first line of that output is about the Gauntlet, an optional quality loop that a new project starts with off: see [The Gauntlet](explanation/the-gauntlet.md).
 
-Commit the four files it names. `init` also wrote `.claude/` for Claude Code: commit `.claude/settings.json` and `.claude/hooks/` too, so a teammate's Claude Code gets the same hooks. `.claude/skills/` can stay out of git (add it to `.gitignore`), because `cerne skill install` recreates it on each clone. What each file is: [What init writes](reference/what-init-writes.md#what-to-commit). Then ask `cerne next` where you are:
+Commit the four files it names. Having connected Claude Code, `init` also wrote `.claude/`: commit `.claude/settings.json` and `.claude/hooks/` too, so a teammate's Claude Code gets the same hooks. `.claude/skills/` can stay out of git (add it to `.gitignore`), because `cerne skill install` recreates it on each clone. What each file is: [What init writes](reference/what-init-writes.md#what-to-commit). Then ask `cerne next` where you are:
 
 ```text
 FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md):

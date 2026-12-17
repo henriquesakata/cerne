@@ -59,9 +59,10 @@ if [ "$1" = pull ]; then
   mkdir -p .docs && : > .docs/x
 fi
 if [ "$1 $2" = "skill install" ]; then
-  mkdir -p .github/skills/cerne-authoring/reference .github/instructions
-  : > .github/skills/cerne-authoring/SKILL.md
-  : > ".github/skills/cerne-authoring/reference/ação.md"
+  skills=${FAKE_SKILLS_DIR:-.github/skills}
+  mkdir -p "$skills/cerne-authoring/reference" .github/instructions
+  : > "$skills/cerne-authoring/SKILL.md"
+  : > "$skills/cerne-authoring/reference/ação.md"
   echo renewed > .github/instructions/cerne.instructions.md
 fi
 `,
@@ -279,7 +280,18 @@ func TestCloudMissingSecretSkips(t *testing.T) {
 }
 
 // F-0627 crit. 8
+// F-0630 crit. 4
 func TestCloudPullStep(t *testing.T) {
+	// F-0630 crit. 4: the guide lands where the project's agents read it.
+	for _, tc := range []struct{ name, skills string }{
+		{"claude settings committed", ".claude/skills"},
+		{"copilot only", ".github/skills"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { cloudPullStep(t, tc.skills) })
+	}
+}
+
+func cloudPullStep(t *testing.T, skillsDir string) {
 	repo := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
@@ -304,10 +316,18 @@ func TestCloudPullStep(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, ".github", "instructions", "cerne.instructions.md"), []byte("committed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if skillsDir == ".claude/skills" {
+		if err := os.MkdirAll(filepath.Join(repo, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, ".claude", "settings.json"), []byte("{}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	git("add", ".")
 	git("commit", "-q", "-m", "seed")
 
-	r := runStep(t, cloudPullScript, repo, map[string]string{"CERNE_SSH_DIR": "/somewhere/ssh"})
+	r := runStep(t, cloudPullScript, repo, map[string]string{"CERNE_SSH_DIR": "/somewhere/ssh", "FAKE_SKILLS_DIR": skillsDir})
 	if r.code != 0 {
 		t.Fatalf("exit %d:\n%s", r.code, r.out)
 	}
@@ -330,7 +350,7 @@ func TestCloudPullStep(t *testing.T) {
 	if !strings.Contains(log, "cerne skill install CACHE="+filepath.Join(r.root, "cache")) {
 		t.Errorf("skill install not run with the clone's env:\n%s", log)
 	}
-	for _, f := range []string{".github/skills/cerne-authoring/SKILL.md", ".github/skills/cerne-authoring/reference/ação.md", ".github/instructions/cerne.instructions.md"} {
+	for _, f := range []string{skillsDir + "/cerne-authoring/SKILL.md", skillsDir + "/cerne-authoring/reference/ação.md", ".github/instructions/cerne.instructions.md"} {
 		if _, err := os.Stat(filepath.Join(repo, f)); err != nil {
 			t.Errorf("%s missing: %v", f, err)
 		}

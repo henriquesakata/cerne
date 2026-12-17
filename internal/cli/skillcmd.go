@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -147,24 +148,20 @@ func runSkillInstall(cmd *cobra.Command, dir string, providerNames []string, sup
 			return err
 		}
 	}
-	det := hooks.DetectProviders(dir)
-	install := skills.Install
+	agents := hooks.DefaultProviders(dir) // F-0630: the agents the project has
 	if len(providerNames) > 0 {
-		det, install = nil, skills.InstallProviders
+		agents = nil
 		for _, name := range providerNames {
-			if p := hooks.Provider(name); p == hooks.ProviderClaude {
-				install = skills.Install
-			} else {
-				det = append(det, p)
-			}
+			agents = append(agents, hooks.Provider(name))
 		}
 	}
-	results, err := install(dir, det...)
+	det := slices.DeleteFunc(slices.Clone(agents), func(p hooks.Provider) bool { return p == hooks.ProviderClaude })
+	results, err := skills.InstallAgents(dir, agents...)
 	if err != nil {
 		return err
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
-	printAgentLines(cmd.OutOrStdout(), results, det)
+	printAgentLines(cmd.OutOrStdout(), dir, results, det)
 	return nil
 }
 
@@ -191,8 +188,8 @@ func printSkillResults(out io.Writer, results []skills.Result) {
 
 // printAgentLines writes the per-agent guide summary (every agent, detected or
 // not). Shared by `cerne skill install` and `cerne init`.
-func printAgentLines(out io.Writer, results []skills.Result, detected []hooks.Provider) {
-	for _, l := range skills.AgentLines(results, detected) {
+func printAgentLines(out io.Writer, projDir string, results []skills.Result, detected []hooks.Provider) {
+	for _, l := range skills.AgentLines(projDir, results, detected) {
 		fmt.Fprintln(out, l)
 	}
 }

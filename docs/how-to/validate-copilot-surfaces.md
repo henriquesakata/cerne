@@ -117,7 +117,7 @@ Ask the agent to delegate to a custom subagent and report the `PROBE-` tokens it
 
 ### Authoring guide
 
-Ask the agent to name the authoring skill in `.github/skills/` and quote its description. Evidence: the quote in the reply.
+Ask the agent to name the authoring skill in `.claude/skills/` or `.github/skills/`, whichever the project uses, and quote its description. Evidence: the quote in the reply.
 
 ### Double execution with the .claude hooks
 

@@ -480,7 +480,7 @@ func TestAgentLines(t *testing.T) {
 	dir := t.TempDir()
 	all := []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini}
 	rs, _ := Install(dir, all...)
-	lines := strings.Join(AgentLines(rs, all), "\n")
+	lines := strings.Join(AgentLines(dir, rs, all), "\n")
 	for p, want := range map[hooks.Provider]string{
 		hooks.ProviderCursor: "cursor: guide delivered to .cursor/skills/cerne-authoring/SKILL.md — Cursor documents project skills as loaded automatically",
 		hooks.ProviderCodex:  "codex: guide delivered to .agents/skills/cerne-authoring/SKILL.md — Codex documents automatic detection of .agents/skills; no setting documented, restart Codex",
@@ -494,7 +494,7 @@ func TestAgentLines(t *testing.T) {
 		}
 	}
 	for _, p := range all {
-		none := strings.Join(AgentLines(nil, nil), "\n")
+		none := strings.Join(AgentLines(dir, nil, nil), "\n")
 		want := string(p) + ": not detected (no " + hooks.ConfigDir(p) + "/) — run 'cerne hook install --provider " + string(p) + "' first, then 'cerne skill install'"
 		if !strings.Contains(none, want) {
 			t.Errorf("not-detected line for %s missing:\n%s", p, none)
@@ -506,29 +506,41 @@ func TestAgentLinesKeepSkipReason(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, ".cursor"), []byte("x"), 0o644)
 	rs, _ := Install(dir, hooks.ProviderCursor)
-	l := strings.Join(AgentLines(rs, []hooks.Provider{hooks.ProviderCursor}), "\n")
+	l := strings.Join(AgentLines(dir, rs, []hooks.Provider{hooks.ProviderCursor}), "\n")
 	if !strings.Contains(l, "cursor: skipped (.cursor/skills/cerne-authoring) — could not write") || strings.Contains(l, "guide delivered to .cursor") {
 		t.Fatalf("%s", l)
 	}
 }
 
-// T-0009/T-0013: init summarizes the agents as connected (claude only: the one
-// init wires with guide and hooks) or still to connect (every other agent).
-func TestAgentSummary(t *testing.T) {
-	dir := t.TempDir()
-	det := []hooks.Provider{hooks.ProviderCodex}
-	rs, _ := Install(dir, det...)
-	connected, missing := AgentSummary(rs, det)
-	if got := strings.Join(connected, ","); got != "claude" {
-		t.Errorf("connected = %q, want claude", got)
+// F-0630 crit. 3: the summary reads the agents init connected, not a fixed
+// Claude Code: connected are the agents given minus the skipped ones, missing
+// the known agents left out.
+func TestAgentSummary(t *testing.T) { // F-0630 crit. 3
+	skip := func(p hooks.Provider) []Result {
+		return []Result{{Skill: guideName, Agent: p, Status: StatusSkipped}}
 	}
-	if got := strings.Join(missing, ","); got != "cursor,codex,gemini,copilot,droid" {
-		t.Errorf("missing = %q, want cursor,codex,gemini,copilot,droid", got)
+	tests := []struct {
+		name               string
+		agents             []hooks.Provider
+		results            []Result
+		connected, missing string
+	}{
+		{"claude alone", []hooks.Provider{hooks.ProviderClaude}, nil, "claude", "cursor,codex,gemini,copilot,droid"},
+		{"claude and copilot", []hooks.Provider{hooks.ProviderClaude, hooks.ProviderCopilot}, nil, "claude,copilot", "cursor,codex,gemini,droid"},
+		{"copilot alone", []hooks.Provider{hooks.ProviderCopilot}, nil, "copilot", "claude,cursor,codex,gemini,droid"},
+		{"given out of order", []hooks.Provider{hooks.ProviderCodex, hooks.ProviderClaude}, nil, "claude,codex", "cursor,gemini,copilot,droid"},
+		{"a skipped delivery is in neither", []hooks.Provider{hooks.ProviderClaude, hooks.ProviderCursor}, skip(hooks.ProviderCursor), "claude", "codex,gemini,copilot,droid"},
 	}
-
-	c2, m2 := AgentSummary(nil, nil)
-	if strings.Join(c2, ",") != "claude" || len(m2) != 5 {
-		t.Errorf("no detection: connected=%v missing=%v", c2, m2)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			connected, missing := AgentSummary(tt.results, tt.agents)
+			if got := strings.Join(connected, ","); got != tt.connected {
+				t.Errorf("connected = %q, want %q", got, tt.connected)
+			}
+			if got := strings.Join(missing, ","); got != tt.missing {
+				t.Errorf("missing = %q, want %q", got, tt.missing)
+			}
+		})
 	}
 }
 
@@ -537,9 +549,40 @@ func TestAgentSummarySkippedIsNeither(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, ".cursor"), []byte("x"), 0o644)
 	det := []hooks.Provider{hooks.ProviderCursor}
 	rs, _ := Install(dir, det...)
-	connected, missing := AgentSummary(rs, det)
+	connected, missing := AgentSummary(rs, append([]hooks.Provider{hooks.ProviderClaude}, det...))
 	if strings.Contains(strings.Join(connected, ","), "cursor") || strings.Contains(strings.Join(missing, ","), "cursor") {
 		t.Fatalf("skipped cursor listed: connected=%v missing=%v", connected, missing)
+	}
+}
+
+// F-0630 crit. 3: the Claude line says delivered only when Claude Code got
+// the guide, and the Copilot line carries the folder it reads.
+func TestAgentLinesClaudeAndCopilot(t *testing.T) { // F-0630 crit. 3
+	dir := t.TempDir()
+	rs, _ := Install(dir, hooks.ProviderCopilot)
+	lines := strings.Join(AgentLines(dir, rs, []hooks.Provider{hooks.ProviderCopilot}), "\n")
+	for _, want := range []string{
+		"claude: guide delivered to .claude/skills/cerne-authoring/SKILL.md",
+		"copilot: guide delivered to .claude/skills/cerne-authoring/SKILL.md",
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("missing %q in:\n%s", want, lines)
+		}
+	}
+
+	only := t.TempDir()
+	rs, _ = InstallProviders(only, hooks.ProviderCopilot)
+	lines = strings.Join(AgentLines(only, rs, []hooks.Provider{hooks.ProviderCopilot}), "\n")
+	for _, want := range []string{
+		"claude: not connected (no .claude/) — run 'cerne hook install --provider claude' first, then 'cerne skill install'",
+		"copilot: guide delivered to .github/skills/cerne-authoring/SKILL.md",
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("missing %q in:\n%s", want, lines)
+		}
+	}
+	if strings.Contains(lines, "claude: guide delivered") {
+		t.Errorf("claude delivered claimed with no Claude result:\n%s", lines)
 	}
 }
 

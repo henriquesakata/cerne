@@ -66,7 +66,7 @@ func GuideCondition(p Provider) string {
 	case ProviderGemini:
 		return "Gemini CLI discovers it at session start only while the skill is enabled (check /skills list, /skills enable cerne-authoring) and asks your consent when the agent activates it"
 	case ProviderCopilot:
-		return "Copilot documents project skills under .github/skills as available to its CLI, VS Code agent mode and cloud agent; the skill is invoked by the agent when its description matches"
+		return "Copilot documents project skills in .github/skills, .claude/skills and .agents/skills as available to its CLI, VS Code agent mode and cloud agent, and loads the first copy it finds; the skill is invoked by the agent when its description matches"
 	case ProviderDroid:
 		return "Droid documents .agents/skills as a compatibility path for project skills and reads AGENTS.md from the working folder up to the git root; check /skills if the skill does not appear"
 	}
@@ -249,7 +249,7 @@ var parityTable = []ParityRow{
 		Cursor:     "delivered to .cursor/skills/ (cerne-authoring + cerne-self-learning; cerne skill install --provider cursor writes nothing under .claude/) — " + GuideCondition(ProviderCursor),
 		Codex:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — " + GuideCondition(ProviderCodex),
 		Gemini:     "delivered to .gemini/skills/cerne-authoring/ + one-line pointer in GEMINI.md — " + GuideCondition(ProviderGemini),
-		Copilot:    "delivered to .github/skills/cerne-authoring/ + .github/instructions/cerne.instructions.md — " + GuideCondition(ProviderCopilot),
+		Copilot:    "delivered, the whole skill set, to one folder only (.claude/skills/cerne-authoring/ when Claude Code is connected, .github/skills/cerne-authoring/ when it is not, never both) + .github/instructions/cerne.instructions.md pointing at it — " + GuideCondition(ProviderCopilot),
 		Droid:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md, the copy Codex reads too — " + GuideCondition(ProviderDroid),
 	},
 	{

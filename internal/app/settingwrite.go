@@ -63,6 +63,6 @@ func applySuperpowers(projDir string, on bool) ([]skills.Result, error) {
 	if err != nil {
 		return res, err
 	}
-	installed, err := skills.Install(root, hooks.DetectProviders(root)...)
+	installed, err := skills.InstallAgents(root, hooks.DefaultProviders(root)...)
 	return append(res, installed...), err
 }
