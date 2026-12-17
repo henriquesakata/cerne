@@ -53,3 +53,54 @@ func TestHooksRecordPermissionMode(t *testing.T) {
 		t.Fatalf("a subagent's hook overwrote the main thread's mode: %+v", got)
 	}
 }
+
+// TestHooksRecordCopilotHarness (F-0640 crit. 3): a hook run for Copilot
+// records the harness copilot, so the channel looks for its extension.
+func TestHooksRecordCopilotHarness(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	run := func(t *testing.T, sess string, payload map[string]any, args ...string) string {
+		t.Helper()
+		raw, _ := json.Marshal(payload)
+		if _, err := execCerneStdin(t, string(raw), args...); err != nil {
+			t.Fatal(err)
+		}
+		got, ok := app.SessionModeOf(cacheDir, sess)
+		if !ok {
+			t.Fatalf("no mode recorded for %s", sess)
+		}
+		return got.Harness
+	}
+	t.Run("format copilot", func(t *testing.T) {
+		t.Setenv("CLAUDECODE", "")
+		t.Setenv("COPILOT_CLI", "")
+		if h := run(t, "sess-c1", map[string]any{"sessionId": "sess-c1", "cwd": projDir, "prompt": "hi"}, "hook", "prompt-notes", "--format", "copilot"); h != "copilot" {
+			t.Fatalf("harness = %q, want copilot", h)
+		}
+	})
+	t.Run("the .claude layer inside Copilot", func(t *testing.T) {
+		t.Setenv("CLAUDECODE", "")
+		t.Setenv("COPILOT_CLI", "1")
+		p := map[string]any{"session_id": "sess-c2", "cwd": projDir, "hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(projDir, "x.go")}}
+		if h := run(t, "sess-c2", p, "hook", "work-gate", "--format", "claude"); h != "copilot" {
+			t.Fatalf("harness = %q, want copilot", h)
+		}
+	})
+	t.Run("Claude Code stays claude-code", func(t *testing.T) {
+		t.Setenv("CLAUDECODE", "1")
+		t.Setenv("COPILOT_CLI", "1")
+		p := map[string]any{"session_id": "sess-c3", "cwd": projDir, "hook_event_name": "UserPromptSubmit", "prompt": "hi"}
+		if h := run(t, "sess-c3", p, "hook", "prompt-notes"); h != "claude-code" {
+			t.Fatalf("harness = %q, want claude-code", h)
+		}
+	})
+	t.Run("Cursor stays cursor", func(t *testing.T) {
+		t.Setenv("CLAUDECODE", "")
+		t.Setenv("COPILOT_CLI", "")
+		p := cursorFixture(t, "pre-tool-use-write.json", projDir)
+		sess := p["session_id"].(string)
+		if h := run(t, sess, p, "hook", "work-gate"); h != "cursor" {
+			t.Fatalf("harness = %q, want cursor", h)
+		}
+	})
+}

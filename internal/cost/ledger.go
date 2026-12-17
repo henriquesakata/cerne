@@ -23,6 +23,9 @@ import (
 // other harness is recorded as "other" and refused by cost (F-0309).
 const HarnessClaudeCode = "claude-code"
 
+// HarnessCopilot marks a bind or a session mode made inside GitHub Copilot.
+const HarnessCopilot = "copilot"
+
 // ledgerFile lives at the cache root, never inside sessions/ (where every file
 // is read as a binding).
 const ledgerFile = "costbind.ndjson"

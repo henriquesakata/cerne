@@ -107,10 +107,13 @@ func (in hookInput) cursor() bool { return in.Cursor != nil }
 // recordSessionMode keeps the session's last permission mode (F-0491): the
 // channel wakes an idle session only in a mode that takes a cross-session
 // message. Fail-open.
-func recordSessionMode(cacheDir string, in hookInput) {
+func recordSessionMode(cacheDir string, in hookInput, copilot bool) {
 	harness := cost.CurrentHarness()
-	if in.cursor() {
+	switch {
+	case in.cursor():
 		harness = "cursor"
+	case copilot || copilotRunsClaudeHooks(): // F-0640: the channel looks for the Copilot extension
+		harness = cost.HarnessCopilot
 	}
 	_ = app.RecordSessionMode(cacheDir, in.SessionID, in.AgentID, harness, in.PermissionMode)
 }
@@ -853,7 +856,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		return
 	}
 	_ = app.TouchBinding(cacheDir, in.SessionID, in.AgentID) // F-0361: sign of life
-	recordSessionMode(cacheDir, in)
+	recordSessionMode(cacheDir, in, format == "copilot")
 	paths := editedPaths(in.ToolInput)
 	for i, p := range paths { // Copilot's patch paths are relative to its cwd
 		if !filepath.IsAbs(p) {
