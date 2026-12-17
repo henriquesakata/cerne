@@ -39,7 +39,7 @@ func registerAs(t *testing.T, home, folder, sessionID, socket, mode string, pid 
 	}
 }
 
-// F-0640 crit. 3 and 4: a Copilot session with a live extension is written one
+// F-0640 crit. 3, 4: a Copilot session with a live extension is written one
 // line in the F-0491 shape, and the delivery is recorded.
 func TestChannelWakeCopilotSession(t *testing.T) {
 	f := newChanFixture(t)
@@ -75,7 +75,7 @@ func TestChannelWakeCopilotSession(t *testing.T) {
 	}
 }
 
-// F-0640 crit. 3 and 6: each way the extension cannot be reached, or must not
+// F-0640 crit. 3, 6: each way the extension cannot be reached, or must not
 // be, leaves the target not delivered with its own reason, and the message is
 // still due at the next contact point.
 func TestChannelWakeCopilotReasons(t *testing.T) {

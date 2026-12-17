@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// F-0640 crit. 2 and 4: the Node tests of the extension run with a fake
+// F-0640 crit. 2, 4: the Node tests of the extension run with a fake
 // joinSession. CI has node; a laptop without it skips.
 func TestCopilotWakeExtensionNode(t *testing.T) {
 	node, err := exec.LookPath("node")
@@ -54,7 +54,7 @@ func copilotWakeResult(t *testing.T, dir string) Result {
 	return Result{}
 }
 
-// F-0640 crit. 1 and 8: the install writes the extension whole, says its gates
+// F-0640 crit. 1, 8: the install writes the extension whole, says its gates
 // and leaves nothing skipped on the wake line.
 func TestInstallCopilotWakeExtension(t *testing.T) {
 	dir := t.TempDir()
