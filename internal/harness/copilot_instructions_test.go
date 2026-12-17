@@ -12,6 +12,8 @@ func TestCopilotInstructionItems(t *testing.T) {
 	writeFile(t, filepath.Join(proj, ".github", "instructions", "go.instructions.md"), "go\n")
 	writeFile(t, filepath.Join(proj, ".github", "instructions", "sub", "ui.instructions.md"), "ui\n")
 	writeFile(t, filepath.Join(proj, ".github", "instructions", "cerne.instructions.md"), "managed\n")
+	// F-0639 crit. 5: managed like cerne.instructions.md, never a context item.
+	writeFile(t, filepath.Join(proj, ".github", "instructions", "cerne-review.instructions.md"), "managed review\n")
 	writeFile(t, filepath.Join(proj, ".github", "instructions", "notes.md"), "not an instruction\n")
 	writeFile(t, filepath.Join(proj, "GEMINI.md"), "gemini\n")
 	writeFile(t, filepath.Join(cp, "copilot-instructions.md"), "mine\n")

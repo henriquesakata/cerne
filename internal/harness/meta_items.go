@@ -126,7 +126,7 @@ func contextItems(opts Options) []Item {
 		}
 	}
 	// Copilot's instruction files (F-0624). The managed cerne.instructions.md
-	// stays on its "copilot: instructions" provider row.
+	// and cerne-review.instructions.md stay on their "copilot: …instructions" provider rows.
 	items = append(items, copilotInstructionItems(filepath.Join(opts.ProjDir, ".github"), ".github/", OriginCopilotProject, false)...)
 	if opts.CopilotHome != "" {
 		items = append(items, copilotInstructionItems(opts.CopilotHome, "~/.copilot/", OriginCopilotUser, true)...)
@@ -144,7 +144,7 @@ func contextItems(opts Options) []Item {
 }
 
 // copilotInstructionItems lists base/copilot-instructions.md and every
-// base/instructions/**/*.instructions.md except the cerne-managed copy; label
+// base/instructions/**/*.instructions.md except the cerne-managed copies; label
 // prefixes the name.
 func copilotInstructionItems(base, label, origin string, outside bool) []Item {
 	var files []string
@@ -153,7 +153,7 @@ func copilotInstructionItems(base, label, origin string, outside bool) []Item {
 	}
 	root := filepath.Join(base, "instructions")
 	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".instructions.md") || d.Name() == "cerne.instructions.md" {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".instructions.md") || d.Name() == "cerne.instructions.md" || d.Name() == "cerne-review.instructions.md" {
 			return nil
 		}
 		rel, _ := filepath.Rel(base, p)
@@ -312,6 +312,7 @@ func copilotItems(projDir, copilotHome string) []Item {
 		{"copilot: hooks file", ".github/hooks/cerne.json", hooks.CopilotHooksState(projDir), fixHook},
 		{"copilot: skill", skills.CopilotGuidePath(projDir), skills.CopilotSkillState(projDir), fixSkill},
 		{"copilot: instructions", ".github/instructions/cerne.instructions.md", skills.CopilotInstructionsState(projDir), fixSkill},
+		{"copilot: review instructions", ".github/instructions/cerne-review.instructions.md", skills.CopilotReviewState(projDir), fixSkill},
 		{"copilot: mcp server", ".mcp.json", hooks.CopilotMCPState(projDir), fixHook},
 	})
 	if it, ok := copilotTrustItem(projDir, copilotHome); ok {

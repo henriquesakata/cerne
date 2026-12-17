@@ -396,6 +396,9 @@ func Stale(projDir string) []string {
 	if CopilotInstructionsState(projDir) == hooks.FileDivergent {
 		out = append(out, "copilot instructions")
 	}
+	if CopilotReviewState(projDir) == hooks.FileDivergent {
+		out = append(out, "copilot review instructions")
+	}
 	return out
 }
 

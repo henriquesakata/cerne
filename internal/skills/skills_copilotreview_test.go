@@ -127,3 +127,31 @@ func TestCopilotReviewWrittenWithInstructions(t *testing.T) {
 		})
 	}
 }
+
+// TestCopilotReviewState: F-0639 crit. 5
+func TestCopilotReviewState(t *testing.T) {
+	dir := t.TempDir()
+	if got := CopilotReviewState(dir); got != hooks.FileMissing {
+		t.Fatalf("empty project: %q", got)
+	}
+	for _, s := range Stale(dir) {
+		if strings.Contains(s, "copilot") {
+			t.Fatalf("stale names copilot in an empty project: %v", s)
+		}
+	}
+	if _, err := Install(dir, hooks.ProviderCopilot); err != nil {
+		t.Fatal(err)
+	}
+	if got := CopilotReviewState(dir); got != hooks.FileOK {
+		t.Fatalf("after install: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(reviewRel)), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := CopilotReviewState(dir); got != hooks.FileDivergent {
+		t.Fatalf("edited: %q", got)
+	}
+	if !strings.Contains(strings.Join(Stale(dir), "|"), "copilot review instructions") {
+		t.Fatalf("Stale = %v", Stale(dir))
+	}
+}

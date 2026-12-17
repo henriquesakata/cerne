@@ -9,10 +9,11 @@ import (
 	"github.com/henriquesakata/cerne/internal/skills"
 )
 
-var copilotItemNames = []string{"copilot: hooks file", "copilot: skill", "copilot: instructions", "copilot: mcp server"}
+// F-0639 crit. 5: the review instructions are a managed row of their own.
+var copilotItemNames = []string{"copilot: hooks file", "copilot: skill", "copilot: instructions", "copilot: review instructions", "copilot: mcp server"}
 
 // TestCopilotItems (F-0444 crit. 5): with Copilot detected, the inventory lists
-// its four install items — absent, divergent, ok — with a fix to run.
+// its five install items — absent, divergent, ok — with a fix to run.
 func TestCopilotItems(t *testing.T) {
 	proj := t.TempDir()
 	writeFile(t, filepath.Join(proj, ".github", "copilot-instructions.md"), "team\n")
@@ -46,7 +47,7 @@ func TestCopilotItems(t *testing.T) {
 	}
 	check(StateOK)
 
-	for _, p := range []string{".github/hooks/cerne.json", ".github/skills/cerne-authoring/SKILL.md", ".github/instructions/cerne.instructions.md", ".mcp.json"} {
+	for _, p := range []string{".github/hooks/cerne.json", ".github/skills/cerne-authoring/SKILL.md", ".github/instructions/cerne.instructions.md", ".github/instructions/cerne-review.instructions.md", ".mcp.json"} {
 		if err := os.WriteFile(filepath.Join(proj, filepath.FromSlash(p)), []byte(`{"mcpServers":{"cerne":{"command":"x"}}}`), 0o644); err != nil {
 			t.Fatal(err)
 		}

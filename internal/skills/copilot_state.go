@@ -72,11 +72,20 @@ func PointerState(projDir string, p hooks.Provider) string {
 // with its render.
 func CopilotInstructionsState(projDir string) string {
 	rel, ins := copilotRel(projDir)
-	path := filepath.Join(projDir, filepath.FromSlash(ins))
+	return instructionsState(filepath.Join(projDir, filepath.FromSlash(ins)), copilotInstructions(rel+"/SKILL.md"))
+}
+
+// CopilotReviewState compares the code-review instructions file with its
+// render (F-0639).
+func CopilotReviewState(projDir string) string {
+	return instructionsState(filepath.Join(projDir, filepath.FromSlash(copilotReviewFile)), copilotReviewInstructions())
+}
+
+func instructionsState(path, content string) string {
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return hooks.FileMissing
 	}
-	if !sameFile(path, copilotInstructions(rel+"/SKILL.md")) {
+	if !sameFile(path, content) {
 		return hooks.FileDivergent
 	}
 	return hooks.FileOK
