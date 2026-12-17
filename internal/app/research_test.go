@@ -316,3 +316,39 @@ func TestCreateResearchWarnsOnSimilarQuestion(t *testing.T) {
 		}
 	}
 }
+
+// F-0635 crit. 3: a research may inform an existing work — the investigation
+// it concludes —; a missing one is refused by its id, and no other kind
+// (note, reference) accepts a work.
+func TestCreateResearchInformsAWork(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	w, err := StartWork(repoDir, projDir, "Investigar falta de memória", nil, "", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := researchIn("Por que falta memória?", researchBodyPT)
+	in.Informs = []string{strings.ToLower(w.ID)}
+	r, _, err := CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatalf("research --informs %s: %v", w.ID, err)
+	}
+	if !slices.Equal(r.Informs, []string{w.ID}) {
+		t.Fatalf("informs = %v, want [%s]", r.Informs, w.ID)
+	}
+	got, err := ResearchInforming(repoDir, w.ID)
+	if err != nil || len(got) != 1 || got[0].ID != r.ID {
+		t.Fatalf("ResearchInforming(%s) = %+v, %v", w.ID, got, err)
+	}
+
+	in = researchIn("Outra pergunta?", researchBodyPT)
+	in.Informs = []string{"W-0099"}
+	if _, _, err := CreateResearch(repoDir, projDir, in); err == nil || !strings.Contains(err.Error(), "W-0099") || !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing work: err = %v, want a not-found naming W-0099", err)
+	}
+	if _, err := CreateNote(repoDir, projDir, "Nota sobre a investigação", "corpo", []string{w.ID}, nil, nil, nil, "", nil, false, false); err == nil {
+		t.Error("note --informs W-: accepted")
+	}
+	if _, err := CreateExternalReference(repoDir, projDir, "Fonte", "https://example.com/a", "", []string{w.ID}, nil, nil, false, true); err == nil {
+		t.Error("reference --informs W-: accepted")
+	}
+}

@@ -41,7 +41,7 @@ func newResearchNewCmd(dir *string) *cobra.Command {
 			"the three sections of the documents' language (Method, Findings, Gaps; \"none\" is a valid gap) and is refused without them, " +
 			"showing the model. --sources R-…,R-… links the references that moved the conclusion (each gains this research in its informs; " +
 			"other pages go as URLs in the body). --follows Q-…:<relation> (repeatable; complements, confirms or contradicts) ties it to an " +
-			"earlier research, which stays untouched. --informs takes the same targets as a note (F-/E-/T-/B-/D-/RB-/N-/I-); --facet and " +
+			"earlier research, which stays untouched. --informs takes the same targets as a note (F-/E-/T-/B-/D-/RB-/N-/I-) plus the work (W-) whose investigation it concludes; --facet and " +
 			"--component tag it like a note. A similar earlier question is only a warning on stderr: redoing a research is legitimate.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -51,7 +51,7 @@ func newResearchNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the research body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&sources, "sources", "", "comma-separated R- ids of the references that are this research's sources")
 	cmd.Flags().StringArrayVar(&follows, "follows", nil, "earlier research this one follows, Q-NNNN:complements|confirms|contradicts (repeatable)")
-	cmd.Flags().StringVar(&informs, "informs", "", "comma-separated F-/E-/T-/B-/D-/RB-/N-/I- ids this research informs")
+	cmd.Flags().StringVar(&informs, "informs", "", "comma-separated F-/E-/T-/B-/D-/RB-/N-/I-/W- ids this research informs (W-: the work it concludes)")
 	cmd.Flags().StringVar(&facet, "facet", "", "facets (comma-separated; closed set: infra,code,data,process,auth)")
 	cmd.Flags().StringVar(&component, "component", "", "components (comma-separated subsystem/tool tags, e.g. gitea,kpack)")
 	return cmd

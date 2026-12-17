@@ -308,6 +308,18 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 		if len(workLog) > 0 {
 			res.content = append(res.content, showDoc{name: "log", body: app.RenderWorkLog(workLog)})
 		}
+		// F-0635: the research that concludes the work.
+		research, err := app.ResearchInforming(ctx.repoDir, id)
+		if err != nil {
+			return err
+		}
+		var qs []string
+		for _, q := range research {
+			qs = append(qs, q.ID+"  "+q.Title)
+		}
+		if len(qs) > 0 {
+			res.content = append(res.content, showDoc{name: "research", body: strings.Join(qs, "\n")})
+		}
 		all, err := store.LoadAllHandoffs(ctx.repoDir)
 		if err != nil {
 			return err

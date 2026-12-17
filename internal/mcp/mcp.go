@@ -182,7 +182,7 @@ type researchNewArgs struct {
 	Follows    []string `json:"follows,omitempty" jsonschema:"earlier research this one follows, each as Q-NNNN:complements, Q-NNNN:confirms or Q-NNNN:contradicts"`
 	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
 	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
-	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the research informs, e.g. F-0363, I-0016"`
+	Informs    []string `json:"informs,omitempty" jsonschema:"ids of the entities the research informs, e.g. F-0363, I-0016, or W-0042 for the work whose investigation it concludes"`
 }
 
 type runbookNewArgs struct {
