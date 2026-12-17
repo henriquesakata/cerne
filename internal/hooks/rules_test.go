@@ -301,3 +301,20 @@ func TestSessionRulesLeadWithFile(t *testing.T) {
 		}
 	}
 }
+
+// F-0635: the session-start rule every agent reads — not only the skill's
+// reference files, which an agent seldom opens — tells an investigation to
+// log each finding and to close with the conclusion and what was left
+// unverified, in both session-start copies.
+func TestRegisterRulesInvestigationLeavesATrail(t *testing.T) {
+	body, err := os.ReadFile("assets/cerne-register-reminder.sh")
+	if err != nil {
+		t.Fatalf("read asset: %v", err)
+	}
+	const want = "In an investigation, log each finding as it appears — `cerne work log W-… \"<finding>\"`, ruled-out hypotheses too — and close with the conclusion and what was left unverified, in the note or a research with `--informs W-…`."
+	for name, text := range map[string]string{"RegisterRules": RegisterRules, "cerne-register-reminder.sh": string(body), "knowledge rules": SessionRules(true, "", true)} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%s lacks the investigation rule", name)
+		}
+	}
+}

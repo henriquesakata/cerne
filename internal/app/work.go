@@ -24,6 +24,9 @@ type WorkOutcome struct {
 	// CostLine says what the close recorded of the work's cost (F-0614); "" when
 	// the cost counts on a feature or the close was a no-op.
 	CostLine string
+	// Warning is one line for stderr when a done work left no trail — no note,
+	// no log entry, no research informing it (F-0635); "" otherwise.
+	Warning string
 }
 
 // StartedWork is what StartWork did: the new work, plus the planning works of
@@ -311,6 +314,9 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 		title = w.Title
 		actionName = string(action)
 		out = WorkOutcome{ID: id, From: oldState, To: newState, CostLine: costLine}
+		if !abandon && closingNote == "" {
+			out.Warning = noTrailWarning(repoDir, id)
+		}
 		return fmt.Sprintf("cerne: finish %s", id), nil
 	})
 	if out.AlreadyDone && errors.Is(err, gitback.ErrNothingToCommit) {
@@ -321,6 +327,21 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 	}
 	dispatchWebhook(projDir, id, "work", actionName, string(out.From), string(out.To), title)
 	return out, nil
+}
+
+// noTrailWarning is the F-0635 warning for a work closed without a note: ""
+// when its log has an entry or a research informs it. It is advice, so a
+// backend it cannot read leaves it silent and never stops the close.
+func noTrailWarning(repoDir, id string) string {
+	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 {
+		return ""
+	}
+	if research, err := ResearchInforming(repoDir, id); err != nil || len(research) > 0 {
+		return ""
+	}
+	return fmt.Sprintf("warning: %s closed with no note, no log entry and no research informing it, so what it found is lost. "+
+		"If it was an investigation, record the conclusion now: cerne research new \"<question>\" --file <body.md> --informs %s "+
+		"(next time, close with --note \"<conclusion>\").", id, id)
 }
 
 // hostname is os.Hostname, replaceable so tests pin the machine.

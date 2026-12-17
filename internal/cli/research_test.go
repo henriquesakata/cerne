@@ -231,3 +231,27 @@ func TestBriefListsResearch(t *testing.T) {
 		t.Fatalf("brief --json: %v\n%s", err, out)
 	}
 }
+
+// F-0635 crit. 3: show W- lists the research that informs the work, in text
+// and in --json.
+func TestShowWorkListsItsResearch(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	if out, err := execCerne(t, "work", "start", "Investigar falta de memória", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	recordResearch(t, projDir, "Por que falta memória?", "--informs", "W-0001")
+	out, err := execCerne(t, "show", "W-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("show: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "## research\nQ-0001  Por que falta memória?") {
+		t.Fatalf("show W-0001 lacks its research:\n%s", out)
+	}
+	js, err := execCerne(t, "show", "W-0001", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(js, "Q-0001  Por que falta memória?") {
+		t.Fatalf("show --json lacks the research:\n%s", js)
+	}
+}

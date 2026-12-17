@@ -88,6 +88,50 @@ func researchSources(repoDir string, ids []string) ([]store.Reference, error) {
 	return out, nil
 }
 
+// validateResearchInforms is validateInforms for a research, which may also
+// point at an existing work (W-): the investigation it concludes (F-0635). No
+// other kind accepts a work.
+func validateResearchInforms(repoDir string, informs []string) ([]string, error) {
+	var out []string
+	for _, raw := range informs {
+		ids := []string{domain.CanonicalID(raw)}
+		if id := ids[0]; !strings.HasPrefix(id, "W-") {
+			var err error
+			if ids, err = validateInforms(repoDir, []string{raw}); err != nil {
+				return nil, err
+			}
+		} else if !entityIDRe.MatchString(id) {
+			return nil, fmt.Errorf("--informs: %q is not a work id (W-NNNN)", id)
+		} else if _, err := store.LoadWork(repoDir, id); errors.Is(err, store.ErrNotFound) {
+			return nil, fmt.Errorf("--informs: work %s not found in backend: %w", id, store.ErrNotFound)
+		} else if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+	}
+	return out, nil
+}
+
+// ResearchInforming returns the research whose informs name entityID, in id
+// order: the conclusions recorded for a work (F-0635).
+func ResearchInforming(repoDir, entityID string) ([]store.Research, error) {
+	all, err := store.LoadAllResearch(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Research
+	for _, r := range all {
+		if slices.Contains(r.Informs, entityID) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 // ResearchDocPath is where a research's markdown lives in the backend.
 func ResearchDocPath(repoDir, id string) string {
 	return filepath.Join(repoDir, "content", "research", id+".md")
@@ -166,7 +210,7 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		similar = nil // the mutation may run again
 		// Everything that can refuse runs before the id mint and any write.
-		cleaned, err := validateInforms(repoDir, in.Informs)
+		cleaned, err := validateResearchInforms(repoDir, in.Informs)
 		if err != nil {
 			return "", err
 		}

@@ -2,6 +2,8 @@
 
 A research is a dated record of something an agent looked up: the question, how it searched, what it found and what it looked for without finding. Without it, only the references survive and the next agent that asks the same thing starts from zero. A research is not a note (a note is current truth, retired when stale) and not a reference (a reference is one source): it stays as it was, as history to compare with.
 
+A research is not only a web search. An investigation without the web — logs, a heap or thread dump, the code, a screenshot of an error — is a research too: its `## Method` names those sources (which log and time window, which command, which `file:line`, which screenshot), its `## Findings` what they showed, its `## Gaps` what was not verified. When it concludes a work, add `--informs W-NNNN`: `cerne show W-NNNN` lists it, and the work's `done --note` cites the Q- (`work-and-handoffs.md`).
+
 **Before researching**, look for what is already there:
 
 ```
@@ -16,7 +18,7 @@ An earlier research does not forbid a new one: a new search can find what the ea
 
 ```
 cerne research new "<the question>" --file <body.md> --sources R-NNNN,R-NNNN \
-    [--follows Q-NNNN:complements|confirms|contradicts] [--informs F-NNNN,I-NNNN] [--facet <f>] [--component <c>]
+    [--follows Q-NNNN:complements|confirms|contradicts] [--informs F-NNNN,I-NNNN,W-NNNN] [--facet <f>] [--component <c>]
 ```
 
 - The question is the title. The body has three sections, in the documents' language (`## Method`, `## Findings`, `## Gaps`; pt-BR `## Método`, `## Achados`, `## Lacunas`). Without real content under all three the command refuses, writes nothing and prints the model.
@@ -28,4 +30,4 @@ cerne research new "<the question>" --file <body.md> --sources R-NNNN,R-NNNN \
 - A research is not materialized in `.docs/` and not in `CONTEXT.md`; it is reached by `search`, `ask`, `brief`, `show` and `list`, and `[[Q-NNNN]]` links to it.
 - An agent without a shell records it with the MCP tool `research_new`.
 
-At the end of a turn with three or more `WebSearch`/`WebFetch` calls and no research recorded, the Claude Code stop hook reminds you once per session.
+At the end of a turn with three or more `WebSearch`/`WebFetch` calls and no research recorded, the Claude Code stop hook reminds you once per session. An investigation bound to a work has its own reminder, about its log (`work-and-handoffs.md`).
