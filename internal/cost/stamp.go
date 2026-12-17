@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"os"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
@@ -33,8 +35,11 @@ var (
 // their state).
 type Rollup struct {
 	Counters Counters `json:"counters"`
-	Stamped  []string `json:"stamped"`
-	Missing  []string `json:"missing"` // "F-0003 (implemented)"
+	// CopilotPremium sums the children's Copilot premium requests, apart from
+	// the tokens (F-0629).
+	CopilotPremium float64  `json:"copilot_premium,omitempty"`
+	Stamped        []string `json:"stamped"`
+	Missing        []string `json:"missing"` // "F-0003 (implemented)"
 }
 
 var (
@@ -59,11 +64,26 @@ type share struct {
 	Last         string              `json:"last"`
 	Unattributed Counters            `json:"unattributed"`
 	Timing       *Timing             `json:"time,omitempty"` // additive (F-0528): nil is not measured, never zero
+	// Copilot premium requests (F-0629), additive and apart from the tokens: a
+	// request multiplier, never tokens or money.
+	CopilotPremium        float64            `json:"copilot_premium,omitempty"`
+	CopilotPremiumByModel map[string]float64 `json:"copilot_premium_by_model,omitempty"`
 }
 
 func shareOf(r Report) share {
-	return share{ID: r.ID, Counters: r.Counters, Sidechain: r.Sidechain, ByModel: r.ByModel, ByRole: r.ByRole, ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, Messages: r.Messages, Timing: r.Timing,
+	s := share{ID: r.ID, Counters: r.Counters, Sidechain: r.Sidechain, ByModel: r.ByModel, ByRole: r.ByRole, ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, Messages: r.Messages, Timing: r.Timing,
 		Sessions: r.Sessions, First: r.First, Last: r.Last, Unattributed: r.Unattributed}
+	if c := r.Copilot; c != nil && c.PremiumRequests > 0 {
+		s.CopilotPremium, s.CopilotPremiumByModel = c.PremiumRequests, c.ByModel
+	}
+	return s
+}
+
+// FormatPremium prints a premium-request sum without the binary remainder of
+// adding fractions (0.1 + 0.2).
+// ponytail: rounds to 3 decimals; the multipliers seen are 0, 0.33, 1, 3, 15.
+func FormatPremium(v float64) string {
+	return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64)
 }
 
 // anchor reads the v1 share a stamped result carries: the last anchor line of
@@ -149,7 +169,7 @@ func block(r Report) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString("## Custo\n\n")
-	fmt.Fprintf(&b, "Tokens lidos dos transcripts do Claude Code (`cerne cost %s --stamp`), atribuídos pela ligação sessão→entidade vigente em cada mensagem. Sem valor monetário.\n\n", r.ID)
+	fmt.Fprintf(&b, "Tokens lidos dos %s (`cerne cost %s --stamp`), atribuídos pela ligação sessão→entidade vigente em cada mensagem. Sem valor monetário.\n\n", stampSources(r), r.ID)
 	b.WriteString("| Parte | Tokens | O que é |\n|---|---:|---|\n")
 	fmt.Fprintf(&b, "| input | %d | entrada nova, cobrada a preço cheio |\n", r.Counters.Input)
 	fmt.Fprintf(&b, "| cache_creation | %d | gravação no cache de prompt |\n", r.Counters.CacheCreation)
@@ -174,6 +194,13 @@ func block(r Report) (string, error) {
 	if r.Roles() != nil {
 		b.WriteString(breakdownLine("Por papel", r.ByRole))
 	}
+	if c := r.Copilot; c != nil && c.PremiumRequests > 0 {
+		var parts []string
+		for _, m := range slices.Sorted(maps.Keys(c.ByModel)) {
+			parts = append(parts, m+" "+FormatPremium(c.ByModel[m]))
+		}
+		fmt.Fprintf(&b, "Requisições premium do Copilot (multiplicador de requisição, não tokens nem dinheiro): %s, por modelo: %s.\n", FormatPremium(c.PremiumRequests), strings.Join(parts, "; "))
+	}
 	window := "—"
 	if r.First != "" {
 		window = r.First + " → " + r.Last
@@ -186,12 +213,30 @@ func block(r Report) (string, error) {
 		fmt.Fprintf(&b, "Atenção: %d sessão(ões) sem transcript nem snapshot; total parcial.\n", lost)
 	}
 	if r.Children != nil && r.Total != nil {
-		fmt.Fprintf(&b, "Filhos, em qualquer profundidade (âncoras somadas): %s; carimbados: %s; sem âncora: %s.\n",
-			countersLine(r.Children.Counters), listOrNone(r.Children.Stamped), listOrNone(r.Children.Missing))
+		premium := ""
+		if r.Children.CopilotPremium > 0 {
+			premium = "; requisições premium do Copilot: " + FormatPremium(r.Children.CopilotPremium)
+		}
+		fmt.Fprintf(&b, "Filhos, em qualquer profundidade (âncoras somadas): %s%s; carimbados: %s; sem âncora: %s.\n",
+			countersLine(r.Children.Counters), premium, listOrNone(r.Children.Stamped), listOrNone(r.Children.Missing))
 		fmt.Fprintf(&b, "Total (próprio + filhos): %s.\n", countersLine(*r.Total))
 	}
 	fmt.Fprintf(&b, "\n<!-- cerne:cost v1 %s -->\n", anchorJSON)
 	return b.String(), nil
+}
+
+// stampSources names what the block's tokens were read from, as the harnesses
+// the report read: the Claude Code transcripts, the Copilot CLI session logs.
+func stampSources(r Report) string {
+	var parts []string
+	for _, h := range r.Harnesses() {
+		if h == HarnessCopilot {
+			parts = append(parts, "logs de sessão do Copilot CLI")
+		} else {
+			parts = append(parts, "transcripts do Claude Code")
+		}
+	}
+	return strings.Join(parts, " e dos ")
 }
 
 // breakdownLine is one "<label>: key (counters); …." line of the block, keys

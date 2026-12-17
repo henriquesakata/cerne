@@ -12,7 +12,7 @@ cerne is young and pre-1.0: commands and file formats can still change between r
 
 - The human gate keeps the configured agent from approving its own work; it is not access control. It refuses a process that carries `CERNE_ACTOR=agent`, which cerne sets up for agent sessions. A process without it, human or not, passes.
 - Outside Claude Code, some hooks are degraded or missing, and which ones depends on the agent. The [parity matrix](../provider-parity.md) lists each one.
-- `cerne cost` reads Claude Code transcripts only.
+- `cerne cost` reads Claude Code transcripts and Copilot CLI session logs only.
 - Token figures in `cerne savings` and the budget of `cerne context` are bytes/4 estimates, not a tokenizer count.
 - Without a `git` executable, the built-in fallback is much slower.
 

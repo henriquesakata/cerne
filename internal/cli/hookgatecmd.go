@@ -650,11 +650,14 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	}
 	// The cost ledger trusts the delivering contract first: only a Claude Code
 	// payload can be a claude-code bind, and only under its CLAUDECODE marker.
-	// A Cursor payload is Cursor's, whatever the process env says (F-0513).
+	// A Cursor payload is Cursor's, whatever the process env says (F-0513),
+	// and a --format copilot payload is the Copilot CLI's (F-0629).
 	harness := cost.CurrentHarness()
 	switch {
 	case in.cursor():
 		harness = "cursor"
+	case format == "copilot":
+		harness = cost.HarnessCopilot
 	case format != "claude":
 		harness = "other"
 	}

@@ -283,6 +283,35 @@ func TestHookBindWorkHarnessFromFormat(t *testing.T) {
 	}
 }
 
+// TestHookBindWorkHarnessCopilot: under COPILOT_CLI=1 a copilot payload, and
+// the .claude layer's claude-format call, record harness copilot; another
+// format stays other.
+func TestHookBindWorkHarnessCopilot(t *testing.T) { // F-0629 crit. 1
+	t.Setenv("CLAUDECODE", "")
+	t.Setenv("COPILOT_CLI", "1")
+	projDir, _, repoDir := setupProject(t)
+	startedNow(t, repoDir, "F-0002")
+	want := map[string]string{"copilot": "copilot", "claude": "copilot", "codex": "other"}
+	for _, format := range []string{"copilot", "claude", "codex"} {
+		stdin := hookJSON(t, "sess-"+format, projDir, "Bash",
+			map[string]any{"command": "cerne feature start F-0002"},
+			map[string]any{"stdout": "F-0002: approved → in_development"})
+		if out, err := execCerneStdin(t, stdin, "hook", "bind-work", "--format", format); err != nil {
+			t.Fatalf("%s: %v\n%s", format, err, out)
+		}
+	}
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "costbind.ndjson"))
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("ledger =\n%s", raw)
+	}
+	for i, format := range []string{"copilot", "claude", "codex"} {
+		if !strings.Contains(lines[i], `"harness":"`+want[format]+`"`) {
+			t.Errorf("%s: %s", format, lines[i])
+		}
+	}
+}
+
 // TestHookWorkGateDenyHint (F-0170 crit. 4): with [gates] work_gate_hint set,
 // the deny reason carries the project's suffix; without it, the reason stays
 // free of any hint separator.
