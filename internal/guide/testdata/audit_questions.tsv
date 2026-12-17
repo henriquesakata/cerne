@@ -67,8 +67,8 @@ How do I exempt an acceptance item in the result from needing a test?	faq	`cerne
 When is it fine to mark a criterion as manually verified instead of naming a test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I define project vocabulary and ban certain words in docs?	faq	How do I keep the project's vocabulary consistent, forbid a
 Why does the linter warn about a word I used in a document?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I record the findings of an investigation so another agent can build on it?	faq	How do I save the findings of an investigation for another a
-When should I save my investigation instead of writing a note?	faq	How do I save the findings of an investigation for another a
+How do I record the findings of an investigation so another agent can build on it?	faq	How do I save the findings of an investigation or a troubles
+When should I save my investigation instead of writing a note?	faq	How do I save the findings of an investigation or a troubles
 How do I get shorter session start rules in a project that only holds notes and references?	faq	Why do the session rules not mention features, specs or appr
 Why does my session start lack the feature workflow rules in the social project?	faq	Why do the session rules not mention features, specs or appr
 How do I make a new project's lock pin only on the default branch at setup?	faq	Why does docs.lock show as modified on every branch or workt
@@ -157,8 +157,8 @@ How do I mark an acceptance criterion in the result as verified by hand so the g
 Why does completing refuse because a criterion has no test when I checked it manually?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I define a domain term and ban its synonyms across the project docs?	faq	How do I keep the project's vocabulary consistent, forbid a
 Why does lint warn about a word I used in my docs?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings of an investigation so another agent can compare or extend it later?	faq	How do I save the findings of an investigation for another a
-When should I record an investigation instead of writing a note?	faq	How do I save the findings of an investigation for another a
+How do I save the findings of an investigation so another agent can compare or extend it later?	faq	How do I save the findings of an investigation or a troubles
+When should I record an investigation instead of writing a note?	faq	How do I save the findings of an investigation or a troubles
 How do I set up a project that only keeps knowledge and has no feature workflow?	faq	How do I start a knowledge-only project, with only notes and
 Why does my session start show no feature rules in a notes-only project?	faq	Why do the session rules not mention features, specs or appr
 How do I set up a new project so the docs.lock pin is only written on the default branch?	faq	Why does docs.lock show as modified on every branch or workt
@@ -245,8 +245,8 @@ How do I excuse an acceptance criterion that has no automated test when I close 
 Why does completing a task refuse a criterion without a test, and when is a manual check enough?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I forbid certain words in the project's documents?	faq	How do I keep the project's vocabulary consistent, forbid a
 Why does lint warn about a word I used in a doc?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings of an investigation so a later one can compare and extend it?	faq	How do I save the findings of an investigation for another a
-When should I record an investigation as its own entry instead of a note?	faq	How do I save the findings of an investigation for another a
+How do I save the findings of an investigation so a later one can compare and extend it?	faq	How do I save the findings of an investigation or a troubles
+When should I record an investigation as its own entry instead of a note?	faq	How do I save the findings of an investigation or a troubles
 How do I set up a project that only holds knowledge and has no feature workflow?	faq	How do I start a knowledge-only project, with only notes and
 Why does my session start show no rules about specs and plans?	faq	Why do the session rules not mention features, specs or appr
 How do I set up a new project so the lock file is committed only on the default branch?	faq	Why does docs.lock show as modified on every branch or workt
@@ -337,7 +337,7 @@ How do I mark an acceptance criterion as verified by hand so lint stops saying i
 When is it fine to leave a criterion without an automated test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I declare a domain term and ban a synonym for it in the project?	faq	How do I keep the project's vocabulary consistent, forbid a
 Why does lint warn that I used a forbidden word in a document?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings of an investigation so another agent can compare and extend it later?	faq	How do I save the findings of an investigation for another a
+How do I save the findings of an investigation so another agent can compare and extend it later?	faq	How do I save the findings of an investigation or a troubles
 How do I make session start rules skip the feature workflow in a project that only holds knowledge?	faq	Why do the session rules not mention features, specs or appr
 Why does my notes-only project get feature approval rules at session start?	faq	Why do the session rules not mention features, specs or appr
 How do I set up a new project so docs.lock is only committed from the default branch?	faq	Why does docs.lock show as modified on every branch or workt
@@ -422,8 +422,8 @@ How do I mark an acceptance criterion as checked by hand so completion does not 
 When does the gate accept a criterion that has no automated test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I make the team stop using a banned word in the docs?	faq	How do I keep the project's vocabulary consistent, forbid a
 When should I define a domain term so every agent uses the same vocabulary?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings of my investigation with its sources so another agent can build on it?	faq	How do I save the findings of an investigation for another a
-When should I record my investigation as its own entry instead of a note?	faq	How do I save the findings of an investigation for another a
+How do I save the findings of my investigation with its sources so another agent can build on it?	faq	How do I save the findings of an investigation or a troubles
+When should I record my investigation as its own entry instead of a note?	faq	How do I save the findings of an investigation or a troubles
 How do I make session start rules skip the feature workflow in a docs-only project?	faq	Why do the session rules not mention features, specs or appr
 Why don't I see approval and spec rules at the start of the session in this project?	faq	Why do the session rules not mention features, specs or appr
 How do I set up a new project so the lock file is only committed on the default branch?	faq	Why does docs.lock show as modified on every branch or workt
@@ -510,8 +510,8 @@ how do I mark an acceptance criterion as checked by hand so completing stops ref
 why does completing refuse saying a criterion has no test	faq	`cerne feature complete` or `cerne lint` complains a criteri
 how do I define a project term and ban a synonym word	faq	How do I keep the project's vocabulary consistent, forbid a
 why does lint warn about a word I used in my document	faq	How do I keep the project's vocabulary consistent, forbid a
-how do I save what I found while investigating a question, with sources and open gaps	faq	How do I save the findings of an investigation for another a
-when should I record an investigation as its own entry instead of a note	faq	How do I save the findings of an investigation for another a
+how do I save what I found while investigating a question, with sources and open gaps	faq	How do I save the findings of an investigation or a troubles
+when should I record an investigation as its own entry instead of a note	faq	How do I save the findings of an investigation or a troubles
 how do I set up a project that only keeps notes and references, without the feature workflow rules at session start	faq	Why do the session rules not mention features, specs or appr
 why do the session start rules not mention features in this project	faq	Why do the session rules not mention features, specs or appr
 how do I set up a brand new project so the lock is pinned to the default branch	faq	Why does docs.lock show as modified on every branch or workt
@@ -576,8 +576,8 @@ How do I tell the completion check that an acceptance criterion was verified by 
 Why does completing a feature refuse saying a criterion has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I define project vocabulary and ban certain words in documents?	faq	How do I keep the project's vocabulary consistent, forbid a
 Why does lint warn about a word I used in a document?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings of an investigation with its sources so others can compare later?	faq	How do I save the findings of an investigation for another a
-When should I save an investigation as its own record instead of a note?	faq	How do I save the findings of an investigation for another a
+How do I save the findings of an investigation with its sources so others can compare later?	faq	How do I save the findings of an investigation or a troubles
+When should I save an investigation as its own record instead of a note?	faq	How do I save the findings of an investigation or a troubles
 How do I make a project that only holds notes and references skip the feature workflow rules?	faq	Why do the session rules not mention features, specs or appr
 Why does my session start show no feature rules in this project?	faq	Why do the session rules not mention features, specs or appr
 How do I make a freshly initialized repository avoid lock file conflicts?	faq	Why does docs.lock show as modified on every branch or workt
@@ -694,7 +694,7 @@ Why is a lesson note flagged as untouched since the feature closed?	faq	A note a
 How do I tell the checker that a criterion in my final report is verified by hand and has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 ~Why does finishing a feature refuse when a criterion has no automated test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I record a project vocabulary and ban certain words?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings of my investigation so another agent can compare later?	faq	How do I save the findings of an investigation for another a
+How do I save the findings of my investigation so another agent can compare later?	faq	How do I save the findings of an investigation or a troubles
 How do I make a notes-only project's session start stop showing the feature workflow rules?	faq	Why do the session rules not mention features, specs or appr
 Why does my session start not mention approvals or specs in this project?	faq	Why do the session rules not mention features, specs or appr
 How do I get the lock file pin set up automatically when initializing in a git repo?	faq	Why does docs.lock show as modified on every branch or workt
@@ -776,8 +776,8 @@ How do I mark an acceptance criterion in the result as verified by hand without 
 Why does completing a feature refuse because a criterion has no test, and when is a manual mark allowed?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I define domain vocabulary and ban certain words in the project?	faq	How do I keep the project's vocabulary consistent, forbid a
 Why does lint warn about a word I used in docs, and when should I declare a term?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings and gaps of an investigation I did as a record?	faq	How do I save the findings of an investigation for another a
-When should I record an investigation instead of a note, and why does a reminder ask me?	faq	How do I save the findings of an investigation for another a
+How do I save the findings and gaps of an investigation I did as a record?	faq	How do I save the findings of an investigation or a troubles
+When should I record an investigation instead of a note, and why does a reminder ask me?	faq	How do I save the findings of an investigation or a troubles
 How do session start rules differ for a project that only holds notes and sources, no features?	faq	Why do the session rules not mention features, specs or appr
 Why does my session start not show the feature workflow in this project?	faq	Why do the session rules not mention features, specs or appr
 How do I configure the docs lock to commit only on the default branch when setting up a project?	faq	Why does docs.lock show as modified on every branch or workt
@@ -860,8 +860,8 @@ How do I tell the completion check that a criterion was verified by hand, in the
 Why does completing a feature refuse a criterion that has no test?	faq	`cerne feature complete` or `cerne lint` complains a criteri
 How do I declare domain vocabulary and ban certain words in the project?	faq	How do I keep the project's vocabulary consistent, forbid a
 Why does lint warn about a word I used and when should I define terms for the team?	faq	How do I keep the project's vocabulary consistent, forbid a
-How do I save the findings of an investigation with its question and gaps so later agents can build on it?	faq	How do I save the findings of an investigation for another a
-When should I record my investigation instead of just replying in chat?	faq	How do I save the findings of an investigation for another a
+How do I save the findings of an investigation with its question and gaps so later agents can build on it?	faq	How do I save the findings of an investigation or a troubles
+When should I record my investigation instead of just replying in chat?	faq	How do I save the findings of an investigation or a troubles
 How do I stop a notes-only project from handing me the feature workflow at session start?	faq	Why do the session rules not mention features, specs or appr
 Why do I get rules about specs and approvals in a project that has no features?	faq	Why do the session rules not mention features, specs or appr
 Why did init write a branch setting and autocommit key into my project config?	faq	Why does docs.lock show as modified on every branch or workt
