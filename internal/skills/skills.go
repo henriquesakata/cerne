@@ -382,6 +382,9 @@ func Stale(projDir string) []string {
 	if CopilotSkillState(projDir) == hooks.FileDivergent {
 		out = append(out, guideName+" (copilot)")
 	}
+	for _, n := range copilotDuplicates(projDir) {
+		out = append(out, n+" (copilot: duplicate in .github/skills)")
+	}
 	if CopilotInstructionsState(projDir) == hooks.FileDivergent {
 		out = append(out, "copilot instructions")
 	}

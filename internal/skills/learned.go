@@ -121,8 +121,7 @@ func pruneManagedLearnedCursor(projDir string) error {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(cursor, e.Name(), "SKILL.md"))
-		if err != nil || !strings.Contains(string(raw), managedMarker) {
+		if !isManagedLearned(filepath.Join(cursor, e.Name())) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(cursor, e.Name())); err != nil {
@@ -130,6 +129,13 @@ func pruneManagedLearnedCursor(projDir string) error {
 		}
 	}
 	return nil
+}
+
+// isManagedLearned reports whether the skill folder carries the provenance
+// line renderLearned writes, that is, cerne generated it.
+func isManagedLearned(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	return err == nil && strings.Contains(string(raw), managedMarker)
 }
 
 // WantLearned returns the target learned-* namespace for items — dir name to

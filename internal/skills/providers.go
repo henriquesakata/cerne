@@ -169,7 +169,11 @@ func installCopilotSkills(projDir string, t target, primaryWritten bool) []Resul
 	}
 	ir := writeInstructions(projDir, t.instructions, rel+"/"+guideName+"/SKILL.md")
 	ir.Agent = hooks.ProviderCopilot
-	return append(out, ir)
+	out = append(out, ir)
+	if shared {
+		out = append(out, pruneCopilotDuplicates(projDir)...)
+	}
+	return out
 }
 
 // installOptional delivers the optional skills to agent p's skills folder
