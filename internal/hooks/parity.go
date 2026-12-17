@@ -99,7 +99,7 @@ var parityTable = []ParityRow{
 		Cursor:     ".cursor/rules/cerne.mdc (alwaysApply)",
 		Codex:      "native AGENTS.md chain — no asset needed",
 		Gemini:     "GEMINI.md/context.fileName — plus SessionStart hook",
-		Copilot:    ".github/instructions/cerne.instructions.md (applyTo **) — own file, copilot-instructions.md untouched",
+		Copilot:    ".github/instructions/cerne.instructions.md (applyTo **, excludeAgent: \"code-review\") — own file, copilot-instructions.md untouched; Copilot code review is left out and gets .github/instructions/cerne-review.instructions.md, which checks the PR against the card's criteria",
 		Droid:      "native AGENTS.md/CLAUDE.md chain — no asset needed",
 	},
 	{
