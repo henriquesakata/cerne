@@ -394,7 +394,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "hooks.work_reminder", Group: "integrations", Title: "Work reminder", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "On reminds the agent at the end of a Claude Code turn, in two cases. In a session bound to no work that made a tool call, to open one with cerne work start, so its tokens and time are recorded when it closes (once per session). On a work whose log is still empty, after a turn of five or more tool calls, to record its findings with cerne work log (once per work). Each reminder continues the turn. Off drops both; the rest of the stop check stays.",
+		Description: "On reminds the agent at the end of a Claude Code turn, in two cases. In a session bound to no work that made a tool call, to open one with cerne work start, so its tokens and time are recorded when it closes (once per session). On a work whose log is still empty, after a turn of five or more tool calls, to record its findings with cerne work log (once per work). Each reminder continues the turn, so it costs one turn continuation. Off drops both; the rest of the stop check stays.",
 	},
 	{
 		ID: "hooks.card_birth_reminder", Group: "integrations", Title: "Card birth reminder", Type: "bool", Default: true,
