@@ -193,3 +193,16 @@ func TestGuideAnswersCopilotPremium(t *testing.T) { // F-0629 crit. 15
 		t.Fatalf("the stuck-stamp entry does not name Copilot: %+v", stuck)
 	}
 }
+
+func TestGuideAnswersCopilotReview(t *testing.T) {
+	// F-0639 crit. 9
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "make copilot review check the pr against the spec criteria", 1)
+	if len(got) == 0 || !strings.Contains(got[0].Title, "Copilot code review") {
+		t.Fatalf("rank 1 is not the Copilot code review entry: %+v", got)
+	}
+	for _, want := range []string{"excludeAgent", "cerne-review.instructions.md", "Acceptance criteria", "cerne show"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("answer lacks %q", want)
+		}
+	}
+}
