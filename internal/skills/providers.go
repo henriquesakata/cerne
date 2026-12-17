@@ -2,6 +2,7 @@ package skills
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -443,4 +444,42 @@ func AgentSummary(results []Result, detected []hooks.Provider) (connected, missi
 		}
 	}
 	return connected, missing
+}
+
+// GuidePath is the project-relative path of the authoring guide agent p reads.
+func GuidePath(projDir string, p hooks.Provider) string {
+	rel, _ := filepath.Rel(projDir, GuideDir(projDir, p))
+	return filepath.ToSlash(rel) + "/" + guideName + "/SKILL.md"
+}
+
+// InstallGuide writes the skills of agent p that are missing from GuideDir and
+// returns the guide's project-relative path (F-0630). It never rewrites a file
+// that is there, nor touches a pointer or instructions file: those are often
+// committed, and a tracked file is not renewed on its own (B-0099).
+func InstallGuide(projDir string, p hooks.Provider) (string, error) {
+	rel := GuidePath(projDir, p)
+	set := installed(projDir)
+	switch p {
+	case hooks.ProviderClaude, "", hooks.ProviderCopilot, hooks.ProviderCursor:
+	default: // Codex, Gemini, Droid: the guide, plus the optional skills the project chose
+		set = []Skill{authoringSkill()}
+		if project.SuperpowersSkills(projDir) {
+			set = append(set, Optional()...)
+		}
+	}
+	root := GuideDir(projDir, p)
+	rootRel := filepath.ToSlash(filepath.Dir(filepath.Dir(rel)))
+	for _, s := range set {
+		dst := filepath.Join(root, filepath.FromSlash(s.RelPath))
+		if _, err := os.Stat(dst); err == nil {
+			continue
+		}
+		if link := symlinkOnPath(projDir, rootRel+"/"+s.RelPath); link != "" {
+			return rel, fmt.Errorf("%s is a symlink — not written through", link)
+		}
+		if _, err := writeSkillFiles(dst, s); err != nil {
+			return rel, err
+		}
+	}
+	return rel, nil
 }
