@@ -21,6 +21,7 @@ func TestProjectSkillsDirFollowsTheAgents(t *testing.T) {
 	}{
 		{"claude connected", map[string]string{".claude/skills/x/SKILL.md": "x", ".github/hooks/cerne.json": "{}"}, ".claude/skills"},
 		{"claude wired by settings", map[string]string{".claude/settings.json": wiredSettings, ".github/hooks/cerne.json": "{}"}, ".claude/skills"},
+		{"claude dir only, not wired", map[string]string{".claude/settings.local.json": "{}", ".github/hooks/cerne.json": "{}"}, ".claude/skills"},
 		{"cursor without claude skills", map[string]string{".cursor/x": "x"}, ".cursor/skills"},
 		{"copilot only", map[string]string{".github/hooks/cerne.json": "{}"}, ".github/skills"},
 		{"nothing", nil, ".claude/skills"},

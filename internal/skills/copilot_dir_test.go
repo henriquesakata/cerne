@@ -40,7 +40,7 @@ func TestCopilotDir(t *testing.T) {
 		{"claude skills present", true, "", false, ".claude/skills"},
 		{"settings wired, no skills", false, wiredSettings, false, ".claude/skills"},
 		{"neither", false, "", false, ".github/skills"},
-		{"empty .claude", false, "", true, ".github/skills"},
+		{"empty .claude: Claude Code is there, not wired yet", false, "", true, ".claude/skills"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
