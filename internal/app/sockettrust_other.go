@@ -33,3 +33,7 @@ func ownedByMe(info fs.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	return ok && int(st.Uid) == os.Getuid()
 }
+
+// pidAlive reports whether a process with pid exists. pid <= 0 never does:
+// kill(0) and kill(-1) address groups.
+func pidAlive(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }

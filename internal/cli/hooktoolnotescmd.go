@@ -135,7 +135,7 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if err != nil {
 		return // F-0434
 	}
-	recordSessionMode(cacheDir, in)
+	recordSessionMode(cacheDir, in, format == "copilot")
 	compactResume := ""
 	if after && (in.cursor() || format == "copilot") {
 		compactResume = consumePendingCompactionBlock(in.CWD, cacheDir, repoDir, in.SessionID, time.Now().UTC())

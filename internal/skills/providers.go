@@ -156,20 +156,8 @@ func authoringSkill() Skill {
 	panic("skills: " + guideName + " not embedded")
 }
 
-// symlinkOnPath returns the first component of rel (slash-separated, under
-// projDir) that exists and is a symlink, or "".
-func symlinkOnPath(projDir, rel string) string {
-	cur := projDir
-	var seen []string
-	for _, c := range strings.Split(rel, "/") {
-		cur = filepath.Join(cur, c)
-		seen = append(seen, c)
-		if fi, err := os.Lstat(cur); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-			return strings.Join(seen, "/")
-		}
-	}
-	return ""
-}
+// symlinkOnPath is hooks.SymlinkOnPath: the first symlink on a managed path.
+var symlinkOnPath = hooks.SymlinkOnPath
 
 // scanBlock finds the managed block by line-anchored markers outside ``` / ~~~
 // fences. It returns the byte range [start,end) of the block (end excludes the

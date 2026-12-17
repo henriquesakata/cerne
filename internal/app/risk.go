@@ -452,7 +452,7 @@ func areaOf(repoDir string, d gauntlet.Delivery, err error, f store.Feature, g p
 var gateOwnPaths = []string{
 	".cernerc",
 	"**/.claude/**", "**/.cursor/**", "**/.codex/**", "**/.gemini/**", "**/.agents/**", ".github/copilot-instructions.md",
-	".github/hooks/**", ".github/instructions/**", ".github/skills/**",
+	".github/extensions/**", ".github/hooks/**", ".github/instructions/**", ".github/skills/**",
 	".mcp.json", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
 }
 

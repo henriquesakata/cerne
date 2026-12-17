@@ -349,3 +349,19 @@ func TestRiskCriteriaTested(t *testing.T) {
 		})
 	}
 }
+
+// F-0640: the Copilot extension runs by itself and wakes sessions, so a change
+// to its folder is the gate's own file and needs a person like the hooks do.
+func TestGateGuardsCopilotExtension(t *testing.T) {
+	ext := []string{".github/extensions/cerne/extension.mjs"}
+	if got := sensitivePaths(ext, gateOwnPaths, ""); !slices.Equal(got, ext) {
+		t.Errorf("gateOwnPaths matches %v, want the extension", got)
+	}
+	if got := sensitivePaths([]string{".github/skills/x"}, gateOwnPaths, ""); len(got) != 1 {
+		t.Fatalf("control: .github/skills/x not guarded: %v", got)
+	}
+	var g project.GatesConfig
+	if !slices.Contains(g.RiskHumanPaths(), ".github/extensions/**") {
+		t.Errorf("default human paths lack .github/extensions/**: %v", g.RiskHumanPaths())
+	}
+}

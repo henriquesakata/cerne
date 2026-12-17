@@ -157,3 +157,23 @@ func TestAgentOfDroid(t *testing.T) {
 		}
 	}
 }
+
+// F-0640 crit. 1: the wake extension is a managed file. Missing, it makes the
+// install renewable; edited, it is nobody's but the person's and is named.
+func TestClassifyCopilotWakeExtension(t *testing.T) {
+	const rel = ".github/extensions/cerne/extension.mjs"
+	dir := currentProject(t)
+	if err := os.Remove(filepath.Join(dir, rel)); err != nil {
+		t.Fatal(err)
+	}
+	if v := Classify(dir, hooks.ProviderCopilot, true); v.State != Renewable {
+		t.Fatalf("without the extension: %v (unknown %v), want renewable", v.State, v.Unknown)
+	}
+	if err := os.WriteFile(filepath.Join(dir, rel), []byte("// mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v := Classify(dir, hooks.ProviderCopilot, true)
+	if v.State != Unrecognized || !slices.Contains(v.Unknown, rel) {
+		t.Fatalf("edited extension: %v (unknown %v), want unrecognized naming %s", v.State, v.Unknown, rel)
+	}
+}
