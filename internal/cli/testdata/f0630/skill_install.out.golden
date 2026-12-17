@@ -1,0 +1,16 @@
+cerne-authoring: created in .claude/skills/cerne-authoring
+cerne-self-learning: created in .claude/skills/cerne-self-learning
+cerne-authoring: created in .cursor/skills/cerne-authoring
+cerne-self-learning: created in .cursor/skills/cerne-self-learning
+cerne-authoring: created in .agents/skills/cerne-authoring
+cerne-authoring pointer: created in AGENTS.md
+cerne-authoring: created in .gemini/skills/cerne-authoring
+cerne-authoring pointer: created in GEMINI.md
+cerne-authoring: up to date in .agents/skills/cerne-authoring
+cerne-authoring pointer: up to date in AGENTS.md
+claude: guide delivered to .claude/skills/cerne-authoring/SKILL.md — Claude Code loads project skills automatically
+cursor: guide delivered to .cursor/skills/cerne-authoring/SKILL.md — Cursor documents project skills as loaded automatically; no setting documented; cerne cannot verify the agent loads it
+codex: guide delivered to .agents/skills/cerne-authoring/SKILL.md — Codex documents automatic detection of .agents/skills; no setting documented, restart Codex if the skill does not appear; cerne cannot verify the agent loads it
+gemini: guide delivered to .gemini/skills/cerne-authoring/SKILL.md — Gemini CLI discovers it at session start only while the skill is enabled (check /skills list, /skills enable cerne-authoring) and asks your consent when the agent activates it; cerne cannot verify the agent loads it
+copilot: not detected (no .github/copilot-instructions.md, hooks/, skills/ or agents/) — run 'cerne hook install --provider copilot' first, then 'cerne skill install'
+droid: guide delivered to .agents/skills/cerne-authoring/SKILL.md — Droid documents .agents/skills as a compatibility path for project skills and reads AGENTS.md from the working folder up to the git root; check /skills if the skill does not appear; cerne cannot verify the agent loads it
