@@ -43,20 +43,15 @@ func TestParityMatrixCoversProviders(t *testing.T) {
 // TestParityCopilotColumn (F-0444 crit. 4): every row states the real Copilot
 // state, the degraded ones carry their reason, and the guide condition exists.
 func TestParityCopilotColumn(t *testing.T) {
-	deg := 0
 	for _, r := range ParityRows() {
 		if r.For(ProviderCopilot) == "" {
 			t.Errorf("row %q has no Copilot cell", r.Capability)
 		}
 		if d, reason := r.Degraded(ProviderCopilot); d {
-			deg++
 			if reason == "" {
 				t.Errorf("row %q: degraded without a reason", r.Capability)
 			}
 		}
-	}
-	if deg == 0 {
-		t.Error("expected at least one degraded Copilot row (wake an idle session)")
 	}
 	if GuideCondition(ProviderCopilot) == "" {
 		t.Error("no guide condition for copilot")
@@ -144,9 +139,18 @@ func TestParityWakeRow(t *testing.T) {
 	if d, _ := wake.Degraded(ProviderClaude); d || !strings.Contains(wake.Claude, "bypassPermissions") || !strings.Contains(wake.Claude, "next contact point") {
 		t.Errorf("Claude Code cell = %q, want the inbox wake with the bypass caveat", wake.Claude)
 	}
-	for _, p := range []Provider{ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot} {
+	for _, p := range []Provider{ProviderCursor, ProviderCodex, ProviderGemini} {
 		if d, reason := wake.Degraded(p); !d || reason == "" {
 			t.Errorf("%s cell = %q, want degraded with a reason", p, wake.For(p))
+		}
+	}
+	// F-0640 crit. 8: Copilot wakes through cerne's extension, with its gates.
+	if d, _ := wake.Degraded(ProviderCopilot); d {
+		t.Errorf("Copilot wake cell is degraded: %q", wake.Copilot)
+	}
+	for _, w := range []string{"extension.mjs", "experimental", "trusted folder", `Yes, and always allow`, "app", "allow-all"} {
+		if !strings.Contains(wake.Copilot, w) {
+			t.Errorf("Copilot wake cell lacks %q: %q", w, wake.Copilot)
 		}
 	}
 	if !strings.Contains(channel.Codex, "UserPromptSubmit") {
