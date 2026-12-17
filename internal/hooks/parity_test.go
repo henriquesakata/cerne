@@ -468,8 +468,8 @@ func TestParityCopilotDocumentAuthor(t *testing.T) {
 }
 
 // TestParityPluginRow (F-0626 crit. 12): the Plugin row names the plugin each
-// agent gets, none is degraded, and the Copilot install still reports only the
-// three skipped lines it had before the plugin existed.
+// agent gets, none is degraded, and the Copilot install reports two skipped lines (three
+// before the wake line left them).
 func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
 	var row *ParityRow
 	for i := range parityTable {
@@ -501,7 +501,7 @@ func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
 			skipped++
 		}
 	}
-	if skipped != 3 {
-		t.Errorf("installCopilot reports %d skipped lines, want the same 3", skipped)
+	if skipped != 2 { // F-0640 crit. 8: the wake line left skipped
+		t.Errorf("installCopilot reports %d skipped lines, want 2", skipped)
 	}
 }

@@ -543,7 +543,7 @@ func installCopilot(projDir string) []Result {
 	}
 	return append(res,
 		Result{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "the cloud agent does not read .mcp.json — paste this block in the repository settings (Copilot, coding agent, MCP configuration), and install the cerne binary in its environment (.github/workflows/copilot-setup-steps.yml):\n" + block},
-		Result{Asset: "copilot: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): no documented way to open a turn in it — the message waits for the next contact point"},
+		installCopilotExtension(projDir),
 	)
 }
 
