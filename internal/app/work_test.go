@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -204,5 +205,54 @@ func TestFinishWorkAbandonedThenDoneRefused(t *testing.T) {
 	_, err = FinishWork(repoDir, projDir, w.ID, "", false, "")
 	if !errors.Is(err, domain.ErrInvalidTransition) {
 		t.Fatalf("err = %v, want ErrInvalidTransition", err)
+	}
+}
+
+// F-0635 crit. 4: a work closed with no note, no log entry and no research
+// informing it closes, with a one-line warning; any of the three silences it,
+// and an abandon never warns.
+func TestFinishWorkWarnsWhenItLeavesNoTrail(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	start := func(title string) string {
+		t.Helper()
+		w, err := StartWork(repoDir, projDir, title, nil, "", false, nil, "")
+		if err != nil {
+			t.Fatalf("StartWork: %v", err)
+		}
+		return w.ID
+	}
+	bare := start("Investigar falta de memória")
+	out, err := FinishWork(repoDir, projDir, bare, "  ", false, "")
+	if err != nil || out.To != domain.WorkDone {
+		t.Fatalf("FinishWork = %+v, %v; want done", out, err)
+	}
+	for _, want := range []string{bare, "--note", "--informs " + bare} {
+		if !strings.Contains(out.Warning, want) {
+			t.Errorf("warning lacks %q: %q", want, out.Warning)
+		}
+	}
+	if strings.Contains(out.Warning, "\n") {
+		t.Errorf("warning is not one line: %q", out.Warning)
+	}
+
+	noted := start("Investigar a fila parada")
+	logged := start("Investigar o push recusado")
+	if _, err := AppendWorkLog(repoDir, projDir, logged, "", "o hook pre-receive recusa o tamanho", 0, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	researched := start("Investigar o cache frio")
+	in := researchIn("Por que o cache esfria?", researchBodyPT)
+	in.Informs = []string{researched}
+	if _, _, err := CreateResearch(repoDir, projDir, in); err != nil {
+		t.Fatal(err)
+	}
+	abandoned := start("Investigar algo que perdeu o sentido")
+	for id, note := range map[string]string{noted: "a fila esperava um lock", logged: "", researched: ""} {
+		if out, err := FinishWork(repoDir, projDir, id, note, false, ""); err != nil || out.Warning != "" {
+			t.Errorf("%s: warning = %q, %v; want none", id, out.Warning, err)
+		}
+	}
+	if out, err := FinishWork(repoDir, projDir, abandoned, "", true, "duplicado"); err != nil || out.Warning != "" {
+		t.Errorf("abandon: warning = %q, %v; want none", out.Warning, err)
 	}
 }

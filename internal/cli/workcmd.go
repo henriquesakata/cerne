@@ -205,6 +205,9 @@ func runWorkFinish(cmd *cobra.Command, dir, id, note string, abandon bool, reaso
 	if out.CostLine != "" {
 		fmt.Fprintln(cmd.OutOrStdout(), out.CostLine)
 	}
+	if out.Warning != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), out.Warning) // F-0635
+	}
 	return nil
 }
 

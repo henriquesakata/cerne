@@ -418,3 +418,22 @@ func TestWorkStartReportsPlanning(t *testing.T) {
 		})
 	}
 }
+
+// F-0635 crit. 4: work done with nothing recorded closes the work and prints
+// the warning on stderr, not stdout.
+func TestWorkDoneWarnsOnStderrWhenNoTrail(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	if out, err := execCerne(t, "work", "start", "Investigar falta de memória", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	stdout, stderr, err := execCerneSplit(t, "work", "done", "W-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("work done: %v\n%s\n%s", err, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "--informs W-0001") || strings.Contains(stdout, "--informs") {
+		t.Fatalf("stdout = %q, stderr = %q; want the warning on stderr only", stdout, stderr)
+	}
+	if w, err := store.LoadWork(repoDir, "W-0001"); err != nil || w.State != domain.WorkDone {
+		t.Fatalf("work = %+v, %v; want done", w, err)
+	}
+}
