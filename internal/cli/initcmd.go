@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -41,6 +42,7 @@ func newInitCmd() *cobra.Command {
 		knowledge bool
 		commitAs  string
 		branch    string
+		agents    []string
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -55,7 +57,7 @@ func newInitCmd() *cobra.Command {
 				}
 				targetDir = wd
 			}
-			return runInit(cmd, targetDir, name, backend, modules, docs, knowledge, project.GitConfig{CommitAs: commitAs, BackendBranch: branch})
+			return runInit(cmd, targetDir, name, backend, modules, docs, knowledge, project.GitConfig{CommitAs: commitAs, BackendBranch: branch}, agents)
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "project name")
@@ -65,13 +67,14 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&knowledge, "knowledge", false, "mark a knowledge-only project: the first steps are notes, references and questions, not features")
 	cmd.Flags().StringVar(&branch, "backend-branch", "", "backend branch cerne clones, fetches and pushes (default main), for a host that forbids pushing to main; saved as git.backend_branch")
 	cmd.Flags().StringVar(&commitAs, "commit-as", "", "whose commits cerne writes in the backend: cerne (default, unsigned) or user (your git identity, signed by git per commit.gpgsign); saved as git.commit_as")
+	cmd.Flags().StringSliceVar(&agents, "agents", nil, "agents to connect (claude|cursor|codex|gemini|copilot|droid); default: every agent found in the project or on PATH, Claude Code when none is")
 	cmd.Flags().StringVar(&dir, "dir", "", "target project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
 }
 
-func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []string, docs string, knowledge bool, git project.GitConfig) (err error) {
+func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []string, docs string, knowledge bool, git project.GitConfig, agentNames []string) (err error) {
 	// Validated before anything is cloned or written.
 	switch git.CommitAs {
 	case "", "cerne":
@@ -88,6 +91,10 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		git.BackendBranch = "" // the default is not written
 	}
 	if err := project.CheckBackendBranch(git.BackendBranch); err != nil {
+		return err
+	}
+	agents, byDefault, err := initAgents(targetDir, agentNames)
+	if err != nil {
 		return err
 	}
 	docsLang := doclang.EN
@@ -276,17 +283,18 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	// skills failure must not fail init — warn and continue.
 	// The per-file detail is for --verbose; the default is one summary line.
 	verbose := cmd.Flag("verbose").Value.String() == "true"
-	det := hooks.DetectProviders(targetDir)
 	var installed []string
 	var connected, missing []string
-	if results, err := skills.Install(targetDir, det...); err != nil {
+	installFailed := false
+	if results, err := skills.InstallAgents(targetDir, agents...); err != nil {
+		installFailed = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's skills: %v\n", err)
 	} else {
 		installed = append(installed, fmt.Sprintf("%d skills", len(results)))
-		connected, missing = skills.AgentSummary(results, det)
+		connected, missing = skills.AgentSummary(results, agents)
 		if verbose {
 			printSkillResults(out, results)
-			printAgentLines(out, results, det)
+			printAgentLines(out, targetDir, results, slices.DeleteFunc(slices.Clone(agents), func(p hooks.Provider) bool { return p == hooks.ProviderClaude }))
 		} else {
 			// A skipped delivery is a warning, not detail: keep its manual step.
 			var skipped []skills.Result
@@ -299,10 +307,11 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		}
 	}
 
-	// Install cerne's Claude Code hooks too (F-0139): the provenance gate and
-	// the SessionStart registration reminder, so a new project is born with the
-	// register-before-implementing rules injected. Same non-fatal stance.
-	if results, err := hooks.Install(targetDir); err != nil {
+	// Install the hooks of every connected agent (F-0139, F-0630): the
+	// provenance gate and the SessionStart registration reminder, so a new
+	// project is born with the register-before-implementing rules injected.
+	// The explicit install `cerne hook install` makes. Same non-fatal stance.
+	if results, err := hooks.InstallNetwork(targetDir, false, agents...); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's hooks: %v\n", err)
 	} else {
 		installed = append(installed, fmt.Sprintf("%d hook files", len(results)))
@@ -366,14 +375,20 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstFeatureAsk)
 		fmt.Fprintf(out, "  %d. Approve the spec on the dashboard.\n", step+1)
 	}
-	agents := "Agents connected: none (skills install failed, see the warning above)."
-	if len(connected) > 0 {
-		agents = "Agents connected: " + strings.Join(connected, ", ") + "."
+	line := "Agents connected: none (see the skipped lines above)."
+	switch {
+	case installFailed:
+		line = "Agents connected: none (skills install failed, see the warning above)."
+	case len(connected) > 0:
+		line = "Agents connected: " + strings.Join(connected, ", ") + "."
+		if byDefault {
+			line += " Claude Code is the default: no agent was found in this folder or on PATH (choose with --agents)."
+		}
 	}
 	if len(missing) > 0 {
-		agents += " To connect " + strings.Join(missing, ", ") + ": cerne hook install --provider <name>, then cerne skill install"
+		line += " To connect " + strings.Join(missing, ", ") + ": cerne hook install --provider <name>, then cerne skill install"
 	}
-	fmt.Fprintln(out, agents)
+	fmt.Fprintln(out, line)
 	fmt.Fprintf(out, "Commit %s to your project repository.\n", toCommit)
 	fmt.Fprintln(out, "First week: "+guide.FirstWeekURL)
 	return nil
@@ -460,4 +475,46 @@ func detectedUnconnected(missing []string) (names []string, flags string) {
 		}
 	}
 	return names, strings.Join(names, ",")
+}
+
+// initAgents is the agents init connects (F-0630): the names given, or every
+// agent found in the project folder or on PATH (Claude Code when .claude/ is a
+// directory or claude is on PATH). With none found it is Claude Code, byDefault.
+// A name outside the known agents is refused before anything is written.
+func initAgents(targetDir string, names []string) (agents []hooks.Provider, byDefault bool, err error) {
+	known := append([]hooks.Provider{hooks.ProviderClaude}, hooks.AgentProviders()...)
+	want := map[hooks.Provider]bool{}
+	for _, n := range names {
+		p := hooks.Provider(n)
+		if !slices.Contains(known, p) {
+			return nil, false, fmt.Errorf("%w: --agents %q", hooks.ErrUnknownProvider, n)
+		}
+		want[p] = true
+	}
+	if len(names) == 0 {
+		onPath := map[string]bool{}
+		for _, c := range project.FoundSubscriptionCLIs() {
+			onPath[c] = true
+		}
+		if fi, err := os.Stat(filepath.Join(targetDir, ".claude")); (err == nil && fi.IsDir()) || onPath["claude"] {
+			want[hooks.ProviderClaude] = true
+		}
+		for _, p := range hooks.DetectProviders(targetDir) {
+			want[p] = true
+		}
+		for name, bin := range agentCLIs {
+			if onPath[bin] || bin == "droid" && project.AgentOnPath(bin) {
+				want[hooks.Provider(name)] = true
+			}
+		}
+		if len(want) == 0 {
+			return []hooks.Provider{hooks.ProviderClaude}, true, nil
+		}
+	}
+	for _, p := range known {
+		if want[p] {
+			agents = append(agents, p)
+		}
+	}
+	return agents, false, nil
 }

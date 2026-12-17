@@ -26,7 +26,7 @@ Next steps:
   2. Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."
   3. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
   4. Approve the spec on the dashboard.
-Agents connected: claude. To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
+Agents connected: claude. Claude Code is the default: no agent was found in this folder or on PATH (choose with --agents). To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
 Commit .cernerc, docs.lock, .gitattributes and .gitignore to your project repository.
 First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
 ```

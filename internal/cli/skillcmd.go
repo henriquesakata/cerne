@@ -161,7 +161,7 @@ func runSkillInstall(cmd *cobra.Command, dir string, providerNames []string, sup
 		return err
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
-	printAgentLines(cmd.OutOrStdout(), results, det)
+	printAgentLines(cmd.OutOrStdout(), dir, results, det)
 	return nil
 }
 
@@ -188,8 +188,8 @@ func printSkillResults(out io.Writer, results []skills.Result) {
 
 // printAgentLines writes the per-agent guide summary (every agent, detected or
 // not). Shared by `cerne skill install` and `cerne init`.
-func printAgentLines(out io.Writer, results []skills.Result, detected []hooks.Provider) {
-	for _, l := range skills.AgentLines(results, detected) {
+func printAgentLines(out io.Writer, projDir string, results []skills.Result, detected []hooks.Provider) {
+	for _, l := range skills.AgentLines(projDir, results, detected) {
 		fmt.Fprintln(out, l)
 	}
 }

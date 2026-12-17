@@ -203,7 +203,8 @@ func TestSkillInstallPrintsOneLinePerAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"claude: guide delivered to .claude/skills/cerne-authoring/SKILL.md",
+		// F-0630: no .claude/ in this project, so Claude Code is not connected
+		"claude: not connected (no .claude/) — run 'cerne hook install --provider claude' first, then 'cerne skill install'",
 		"cursor: guide delivered to .cursor/skills/cerne-authoring/SKILL.md — Cursor documents project skills as loaded automatically",
 		"codex: not detected (no .codex/) — run 'cerne hook install --provider codex' first",
 		"gemini: not detected (no .gemini/) — run 'cerne hook install --provider gemini' first",

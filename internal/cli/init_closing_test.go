@@ -126,7 +126,9 @@ func TestInitAgentsConnectedListsOnlyWhatInitWires(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(proj, ".codex"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, err := execInit(t, "--name", "cdx", "--dir", proj)
+	// F-0630: without --agents init connects the .codex/ it finds; naming
+	// claude keeps the sense: Codex gets nothing init did not wire.
+	out, err := execInit(t, "--name", "cdx", "--dir", proj, "--agents", "claude")
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}

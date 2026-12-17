@@ -389,17 +389,24 @@ func firstErr(errs ...error) error {
 }
 
 // AgentLines is the per-agent summary `cerne skill install` prints: one line for
-// every agent, detected or not. It says "delivered" plus the documented load
+// every agent, connected or not. It says "delivered" plus the documented load
 // condition — never "loaded", which cerne cannot verify — and keeps the reason
-// and manual step of anything skipped.
-func AgentLines(results []Result, detected []hooks.Provider) []string {
+// and manual step of anything skipped. Claude Code is "delivered" only when
+// results carry its copy, and each agent's path is the folder it reads (F-0630).
+func AgentLines(projDir string, results []Result, detected []hooks.Provider) []string {
 	has := map[hooks.Provider]bool{}
 	for _, p := range detected {
 		has[p] = true
 	}
-	lines := []string{"claude: guide delivered to .claude/skills/" + guideName + "/SKILL.md — " + hooks.GuideCondition(hooks.ProviderClaude)}
+	claude := false
+	for _, r := range results {
+		claude = claude || (r.Agent == "" && strings.HasPrefix(r.Path, ".claude/skills/"))
+	}
+	lines := []string{"claude: not connected (no .claude/) — run 'cerne hook install --provider claude' first, then 'cerne skill install'"}
+	if claude {
+		lines[0] = "claude: guide delivered to .claude/skills/" + guideName + "/SKILL.md — " + hooks.GuideCondition(hooks.ProviderClaude)
+	}
 	for _, p := range hooks.AgentProviders() {
-		t := targets[p]
 		dir := hooks.ConfigDir(p)
 		if !has[p] {
 			if p == hooks.ProviderCopilot {
@@ -408,7 +415,7 @@ func AgentLines(results []Result, detected []hooks.Provider) []string {
 			lines = append(lines, string(p)+": not detected (no "+dir+"/) — run 'cerne hook install --provider "+string(p)+"' first, then 'cerne skill install'")
 			continue
 		}
-		line := string(p) + ": guide delivered to " + t.skillsDir + "/" + guideName + "/SKILL.md — " + hooks.GuideCondition(p) + "; cerne cannot verify the agent loads it"
+		line := string(p) + ": guide delivered to " + GuidePath(projDir, p) + " — " + hooks.GuideCondition(p) + "; cerne cannot verify the agent loads it"
 		for _, r := range results {
 			if r.Agent == p && r.Status == StatusSkipped {
 				line = string(p) + ": skipped (" + r.Path + ") — " + r.Note
@@ -420,14 +427,14 @@ func AgentLines(results []Result, detected []hooks.Provider) []string {
 	return lines
 }
 
-// AgentSummary splits the agents into the connected one (claude: the only
-// agent init wires with guide and hooks) and the ones still to connect (every
-// other agent, detected or not: a detected one got only the guide). A skipped
-// delivery is in neither: AgentLines carries its reason.
-func AgentSummary(results []Result, detected []hooks.Provider) (connected, missing []string) {
-	has := map[hooks.Provider]bool{}
-	for _, p := range detected {
-		has[p] = true
+// AgentSummary splits the known agents into the connected ones (agents, minus
+// a skipped delivery) and the ones still to connect. A skipped delivery is in
+// neither: AgentLines carries its reason. Both come in display order, Claude
+// Code first (F-0630).
+func AgentSummary(results []Result, agents []hooks.Provider) (connected, missing []string) {
+	given := map[hooks.Provider]bool{}
+	for _, p := range agents {
+		given[p] = true
 	}
 	skipped := map[hooks.Provider]bool{}
 	for _, r := range results {
@@ -435,10 +442,11 @@ func AgentSummary(results []Result, detected []hooks.Provider) (connected, missi
 			skipped[r.Agent] = true
 		}
 	}
-	connected = []string{"claude"}
-	for _, p := range hooks.AgentProviders() {
+	for _, p := range append([]hooks.Provider{hooks.ProviderClaude}, hooks.AgentProviders()...) {
 		switch {
-		case has[p] && skipped[p]:
+		case skipped[p]:
+		case given[p]:
+			connected = append(connected, string(p))
 		default:
 			missing = append(missing, string(p))
 		}
