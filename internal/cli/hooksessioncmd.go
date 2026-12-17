@@ -352,6 +352,8 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 
+	guideLine := ensureGuide(cfg, projDir, format) // F-0630
+
 	missingDocs := materializeIfMissing(cfg, projDir) // B-0017
 
 	stale := ""
@@ -365,7 +367,11 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		work = activeWorkLines(cfg.ProjectID)
 	}
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + "\n\n" + guide.Names(cmd.Root()) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir))
+	if guideLine != "" {
+		text += "\n\n" + guideLine
+	}
+	text += "\n\n" + guide.Names(cmd.Root()) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
 	if stale != "" {
 		text += "\n\n" + stale
 	}

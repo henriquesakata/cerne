@@ -170,6 +170,9 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 		return
 	}
 	if consume {
+		if line := ensureGuide(cfg, projDir, "claude"); line != "" { // F-0630
+			fmt.Fprintln(w, line)
+		}
 		fmt.Fprint(w, staleManagedNotice(projDir, cfg.SyncSkills))
 	}
 	if !cloneIsOurs(cfg, projDir) { // F-0434
