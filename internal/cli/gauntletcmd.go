@@ -236,6 +236,7 @@ var (
 	errGauntletRecordMode      = errors.New("pass either --verdict <file> --ours A|B, or --critic \"<line>\" (not both)")
 	errGauntletOursContradicts = errors.New("contradicts the judge pack")
 	errGauntletPackAmbiguous   = errors.New("several judge packs are open")
+	errGauntletPairNotOpen     = errors.New("no open judge pack has that label")
 	errGauntletBadID           = errors.New("not a feature id (want F-, E-, T- or B-NNNN)")
 	errGauntletNotMaterialized = errors.New("the feature's result is not in .docs/ (only active features are materialized)")
 )
@@ -396,14 +397,24 @@ func pickJudgePack(packs []app.JudgePack, id, pair string) (app.JudgePack, bool,
 		return app.JudgePack{}, false, nil
 	}
 	var labels []string
+	unlabelled := false
 	for _, p := range packs {
 		if p.Pair == pair && pair != "" {
 			return p, true, nil
 		}
+		unlabelled = unlabelled || p.Pair == ""
 		labels = append(labels, cmp.Or(p.Pair, "(no label)"))
 	}
 	slices.Sort(labels)
-	return app.JudgePack{}, false, fmt.Errorf("%s: %w (%s): pass --pair <label> to say which one the reply is for", id, errGauntletPackAmbiguous, strings.Join(labels, ", "))
+	open := strings.Join(labels, ", ")
+	if pair != "" {
+		return app.JudgePack{}, false, fmt.Errorf("%s: %w: no open judge pack is labelled %q (open: %s)", id, errGauntletPairNotOpen, pair, open)
+	}
+	hint := "pass --pair <label> to say which one the reply is for"
+	if unlabelled {
+		hint = "record the labelled ones with --pair first; the last one closes without --pair"
+	}
+	return app.JudgePack{}, false, fmt.Errorf("%s: %w (%s): %s", id, errGauntletPackAmbiguous, open, hint)
 }
 
 // gauntletResultSlot is the path of id's result in .docs/, where the

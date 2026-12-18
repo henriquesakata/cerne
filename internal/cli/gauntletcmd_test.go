@@ -1079,7 +1079,8 @@ func TestGauntletRecordPerPair(t *testing.T) { // F-0657 crit. 3, 4, 6
 	if _, err := rec(); !errors.Is(err, errGauntletPackAmbiguous) || !strings.Contains(err.Error(), "app, cli") {
 		t.Fatalf("ambiguous: %v", err)
 	}
-	if _, err := rec("--pair", "nope"); !errors.Is(err, errGauntletPackAmbiguous) || !strings.Contains(err.Error(), "app, cli") {
+	if _, err := rec("--pair", "nope"); !errors.Is(err, errGauntletPairNotOpen) || errors.Is(err, errGauntletPackAmbiguous) ||
+		!strings.Contains(err.Error(), `no open judge pack is labelled "nope" (open: app, cli)`) || strings.Contains(err.Error(), "pass --pair") {
 		t.Fatalf("unknown pair: %v", err)
 	}
 	if after, _ := os.ReadFile(res); string(after) != string(before) {
@@ -1116,5 +1117,20 @@ func TestGauntletRecordPairRefusals(t *testing.T) { // F-0657 crit. 3
 	}
 	if _, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--pair", "cli", "--ours", "B", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "--ours B contradicts the judge pack") {
 		t.Errorf("--ours contradicts: %v", err)
+	}
+}
+
+func TestGauntletRecordUnlabelledAmongSeveral(t *testing.T) { // F-0657 crit. 3
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	for _, pair := range []string{"", "cli"} {
+		if out, err := openPair(t, projDir, "A", pair); err != nil {
+			t.Fatalf("pair %q: %v\n%s", pair, err, out)
+		}
+	}
+	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+	_, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--dir", projDir)
+	if !errors.Is(err, errGauntletPackAmbiguous) || !strings.Contains(err.Error(), "(no label), cli") ||
+		!strings.Contains(err.Error(), "record the labelled ones with --pair first; the last one closes without --pair") {
+		t.Fatalf("err = %v", err)
 	}
 }
