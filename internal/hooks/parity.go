@@ -154,7 +154,7 @@ var parityTable = []ParityRow{
 		Cursor:     "stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only",
 		Codex:      "Stop hook",
 		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
-		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}; the reason comes back as the next prompt, the stop_hook_active call stays silent, a subagent's agentStop is silent (probed live on Copilot CLI 1.0.128, 2026-12-16)",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}; the reason comes back as the next prompt, the stop_hook_active call stays silent, a subagent's agentStop is silent (probed live on Copilot CLI 1.0.128, 2026-12-16; the closeout also on app 1.8.0, on 2026-12-18, F-0648)",
 		Droid:      "Stop hook (documented envelope, not validated live)",
 	},
 	{

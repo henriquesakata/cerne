@@ -7,5 +7,8 @@
  },
  "Findings reminder (end of turn)": {
   "seen": "F-0648 live round T5 (app 1.8.0, runtime 1.0.126-4, Claude Sonnet 5.5, 2026-12-18): a turn bound to a W- with an empty log after 10 tool calls, the prompt asking to leave the work open; agentStop answered {\"decision\":\"block\"} once with the closeout and the findings reminder in one reason, reinjected as the next prompt; the second agentStop (stop_hook_active=true) returned {}."
+ },
+ "Stop closeout": {
+  "seen": "F-0648 live round T3 and T5 (app 1.8.0, runtime 1.0.126-4, Claude Sonnet 5.5, 2026-12-18): a W- still active at the end of the turn; agentStop answered {\"decision\":\"block\"} with the closeout once (in T5 together with the findings reminder), the app reinjected the reason as the next prompt, and in T3 the agent closed the W- with a note; the second agentStop (stop_hook_active=true) returned {}."
  }
 }

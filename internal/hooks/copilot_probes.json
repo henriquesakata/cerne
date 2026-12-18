@@ -391,9 +391,9 @@
         "note": "app (runtime 1.0.126-4) did not load .github/instructions/cerne.instructions.md, which CLI 1.0.128 loads; the rules reached the agent only through the sessionStart hook"
       },
       "Stop closeout": {
-        "state": "failed",
-        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/checklist.md",
-        "note": "cerne made the reminder and marked it delivered, but stop-check prints the Claude hookSpecificOutput envelope and the app acts only on decision: block, so the reminder was lost (F-0625)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Stop closeout",
+        "note": "verified live on 2026-12-18 with the decision:block envelope (F-0625, F-0648); the 2026-12-16 run lost it to the Claude envelope"
       },
       "Subagents with live board": {
         "state": "degraded",
