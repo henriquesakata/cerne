@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/gauntlet"
@@ -18,6 +20,72 @@ import (
 // criterion has no marked test or a mark points at a missing criterion
 // (F-0473). Like ErrResultIncomplete it is not bypassed by --force.
 var ErrCriterionTestMissing = errors.New("criteria without a marked test")
+
+// ErrDeliveryBranchAmbiguous is the sentinel for a complete that cannot tell
+// which branch holds the delivery of the card: more than one branch cites it,
+// or a local branch and its origin/ twin diverged (F-0658).
+var ErrDeliveryBranchAmbiguous = errors.New("more than one branch holds the delivery")
+
+// DeliveryRef names the branch whose tree is the delivery of f when the
+// checkout at projDir is not (F-0658). "" means read the checkout: f is an
+// epic, the pin base or the delivery cannot be read, HEAD already cites f, or
+// no branch of f exists. A local branch and its origin/ twin count as one: the
+// tip that contains the other. No fetch: only refs already in the clone.
+func DeliveryRef(repoDir, projDir string, f store.Feature) (string, error) {
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		cfg = project.Config{}
+	}
+	if all, _ := store.LoadAllFeatures(repoDir); lint.IsEpic(f.ID, all) {
+		return "", nil
+	}
+	if d, err := gauntlet.ReadDeliveryAt(projDir, cfg.PinBranch, ""); err != nil || d.Cites(f.ID) {
+		return "", nil
+	}
+	found, _, err := gauntlet.FeatureBranches(projDir, cfg.PinBranch, []string{f.ID})
+	if err != nil {
+		return "", nil
+	}
+	var refs []string // one per branch name, refs are sorted so origin/X follows X only by name
+	byName := map[string][]string{}
+	for _, r := range found[f.ID] {
+		n := strings.TrimPrefix(r, "origin/")
+		if len(byName[n]) == 0 {
+			refs = append(refs, n)
+		}
+		byName[n] = append(byName[n], r)
+	}
+	slices.Sort(refs)
+	tips := make([]string, 0, len(refs))
+	for _, n := range refs {
+		twins := byName[n]
+		if len(twins) == 1 {
+			tips = append(tips, twins[0])
+			continue
+		}
+		local, remote := n, "origin/"+n
+		switch {
+		case isAncestor(projDir, remote, local):
+			tips = append(tips, local)
+		case isAncestor(projDir, local, remote):
+			tips = append(tips, remote)
+		default:
+			return "", fmt.Errorf("%w: %s and %s diverged; pass --ref <branch> to pick one", ErrDeliveryBranchAmbiguous, local, remote)
+		}
+	}
+	switch len(tips) {
+	case 0:
+		return "", nil
+	case 1:
+		return tips[0], nil
+	}
+	return "", fmt.Errorf("%w: %s cites %s; pass --ref <branch> to pick one", ErrDeliveryBranchAmbiguous, strings.Join(tips, ", "), f.ID)
+}
+
+// isAncestor reports whether a is reachable from b.
+func isAncestor(dir, a, b string) bool {
+	return exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", a, b).Run() == nil
+}
 
 // ScanProjectTests reads the test marks of the project at projDir under its
 // .cernerc test_roots / test_patterns (F-0473).
