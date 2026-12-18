@@ -137,7 +137,7 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	// envelope — a single continuation of the turn, never two.
 	var parts []string
 	var marks []func()
-	if msg, mark := stopCloseout(cacheDir, repoDir, in.SessionID); msg != "" {
+	if msg, mark := stopCloseout(cacheDir, repoDir, in.SessionID, in.TranscriptPath); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark)
 	}
 	if msg, mark := app.ChannelStopReminder(cacheDir, repoDir, in.SessionID, time.Now().UTC()); msg != "" {
@@ -309,7 +309,7 @@ func stopResearch(cacheDir, repoDir, projDir string, in hookInput) (string, func
 // binding, at most once per (session, binding) (F-0294) — per (session,
 // binding, compaction count) once the session compacted, when the line asking
 // for a handoff joins it (F-0368); mark records it.
-func stopCloseout(cacheDir, repoDir, sess string) (string, func()) {
+func stopCloseout(cacheDir, repoDir, sess, transcript string) (string, func()) {
 	id, ok, err := app.CurrentBinding(cacheDir, repoDir, sess, "")
 	if err != nil || !ok {
 		return "", nil
@@ -327,6 +327,18 @@ func stopCloseout(cacheDir, repoDir, sess string) (string, func()) {
 			}
 		}
 	case domain.IsFeatureID(id):
+		// A subagent running in the background owns the card for now: stay
+		// silent without a marker, so the reminder comes the turn it finishes.
+		// A transcript that cannot be read does not silence it (F-0651, N-0021).
+		if transcript != "" {
+			if pending, err := cost.BackgroundAgentsPending(transcript); err == nil && pending {
+				return "", nil
+			}
+		}
+		if strings.HasPrefix(id, "B-") { // a bug has no plan.md (F-0651)
+			msg = fmt.Sprintf("cerne: bug %s is in development as this turn ends. Before stopping, accumulate the regression test's evidence in result.md and `cerne sync` — the board should show real progress, not the last session's snapshot.", id)
+			break
+		}
 		msg = fmt.Sprintf("cerne: feature %s is in development as this turn ends. Before stopping, reflect finished tasks in plan.md, accumulate evidence in result.md, and `cerne sync` — the board should show real progress, not the last session's snapshot.", id)
 	default:
 		return "", nil
