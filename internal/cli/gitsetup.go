@@ -40,6 +40,9 @@ func gitSetupGit(dir string, args ...string) (out string, exit int, ok bool) {
 // every OS (B-0125). Outside a repository, or when git cannot say, it is the
 // project folder's own file with the bare line (what a root project gets).
 func attrTarget(projDir string) (top, line string) {
+	if _, err := os.Stat(filepath.Join(projDir, ".git")); err == nil {
+		return projDir, lockMergeAttr // the repository root itself: no process needed
+	}
 	out, _, ok := gitSetupGit(projDir, "rev-parse", "--show-toplevel")
 	if !ok || out == "" {
 		return projDir, lockMergeAttr
