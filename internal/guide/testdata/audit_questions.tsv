@@ -348,6 +348,7 @@ How do I turn on the brainstorming and plan-writing skills for a project?	faq	Ca
 When should I enable the Superpowers-style skills in a project?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
 How do I install the brainstorming and planning skills that save through cerne?	faq	How do I install the Superpowers skills adapted for cerne? W
 Why use a cerne version of the brainstorming skill instead of the upstream one?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+feature complete says no commit cites the card	faq	Why does `cerne feature complete` say no commit from the base
 How do I bring existing spec and plan markdown files from docs/superpowers into the board?	faq	My project has Superpowers docs: how do I bring docs/superpo
 Why did import make features with a state taken from the plan checkboxes?	faq	My project has Superpowers docs: how do I bring docs/superpo
 How do I find paths cited in my project instruction files that no longer exist?	faq	cerne lint flags instruction-broken-path or instruction-file
@@ -905,4 +906,15 @@ a pasta virou repositório git depois do cerne init	faq	My folder became a git r
 I ran cerne work start again and the duplicate guard refused it, but the W- is mine	faq	How do I make sure my session is linked (bound) to the work
 trocar o backend de um projeto existente de um caminho local para uma URL remota	faq	How do I move the local backend to a remote?
 move a local backend to a remote git host	faq	How do I move the local backend to a remote?
-feature complete says no commit cites the card	faq	Why does `cerne feature complete` say no commit from the base
+# F-0653: questions the internal/cli guide tests pin at rank 1
+what can cerne do	faq	What can cerne do? Which features exist?
+what is cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+what does cerne do	faq	What is cerne? What does cerne do? How do I start using cerne?
+how do I start using cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+o que é o cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+how do I mirror cards to a Jira project?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to GitHub?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to GitLab?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to Gitea?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to Trello?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+settings	faq	How do I change a project setting from the CLI?

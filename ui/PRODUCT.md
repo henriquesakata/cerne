@@ -79,9 +79,9 @@ Constraints that future design work must preserve:
 
 - **Local-first, no network identity.** No auth, no accounts, no avatars, no
   presence. Design for a single trusted operator.
-- **Ships as embedded `dist/`.** A UI change lands only if `ui/dist` is rebuilt
-  *and* committed, and the canonical build platform is CI Linux (`node:24`) —
-  a foreign dist fails the drift gate (F-0136). Bundle weight is not free:
+- **Ships as embedded `dist/`.** A UI PR carries only `ui/src`; CI rebuilds and
+  commits `ui/dist` on `main` after the merge, on the canonical platform
+  (Linux `node:24`; F-0136, F-0652). Bundle weight is not free:
   it is inside the distributed binary.
 - **Lifecycle states are English strings in data** (`candidate`, `approved`,
   `in_development`, `implemented`, `rejected`, `superseded`); pt-BR labels exist

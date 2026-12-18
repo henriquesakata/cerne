@@ -36,7 +36,7 @@ The full suite spawns real git processes and takes several minutes; the `-timeou
 
 Two things in this repository will surprise you if nobody warns you:
 
-- **Do not rebuild or commit `ui/dist`.** It is embedded in the binary and must be built on the CI platform to be reproducible; a build from macOS or Windows fails the drift check. If your change touches `ui/src`, say so in the pull request and a maintainer will rebuild it.
+- **Do not rebuild or commit `ui/dist`.** It is embedded in the binary and must be built on the CI platform to be reproducible; CI rebuilds it on `main` after your pull request merges, and a check refuses a pull request that touches it. Change only `ui/src`.
 - **Do not touch `docs.lock`.** A CI check refuses any pull request that changes it.
 
 ## You do not need access to the docs backend
