@@ -280,3 +280,56 @@ func TestPartialProbeRun(t *testing.T) {
 		t.Fatalf("full run omitting a capability: err = %v, want ErrProbeSchema", err)
 	}
 }
+
+// partialRun is a partial cli run of another version carrying only Gate.
+func partialRun(date string, c ProbeCell) CopilotProbe {
+	return CopilotProbe{
+		Surface: "cli", SurfaceVersion: "1.0.125+win", Date: date, CerneVersion: "dev", Plan: "unknown", Partial: true,
+		Cells: map[string]ProbeCell{"Gate": c},
+	}
+}
+
+// F-0654 crit. 2: a cell comes from the latest run that carries it; a partial
+// run does not become the surface's run.
+func TestCurrentCells(t *testing.T) {
+	full := goodProbe()
+	part := partialRun("2026-12-18", ProbeCell{State: "verified", Evidence: "fx/effects.json#Gate", Note: "p"})
+	ps := []CopilotProbe{full, part}
+	if got := LatestBySurface(ps)["cli"]; got.Partial || got.SurfaceVersion != "1.0.126" {
+		t.Fatalf("LatestBySurface picked %+v, want the full run", got)
+	}
+	cur := CurrentCells(ps)["cli"]
+	if g := cur["Gate"]; g.Version != "1.0.125" || g.Date != "2026-12-18" || g.Cell.Note != "p" {
+		t.Errorf("Gate = %+v, want the partial run's cell, version without suffix", g)
+	}
+	if g := cur["Closeout"]; g.Version != "1.0.126" || g.Date != "2026-12-15" {
+		t.Errorf("Closeout = %+v, want the full run's cell", g)
+	}
+	// Only partial runs: the latest of them is the surface's run.
+	if got := LatestBySurface([]CopilotProbe{part})["cli"]; got.SurfaceVersion != "1.0.125+win" {
+		t.Errorf("only-partial surface: got %+v", got)
+	}
+	// Same date: the later entry wins.
+	tie := partialRun("2026-12-15", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "cli t"})
+	if g := CurrentCells([]CopilotProbe{full, tie})["cli"]["Gate"]; g.Cell.State != "failed" {
+		t.Errorf("tie: Gate = %+v, want the later entry", g)
+	}
+	// A newer full run saying not_run wins over an older partial verified.
+	newer := withCell(goodProbe(), "Gate", ProbeCell{State: "not_run", Note: "n"})
+	newer.Date = "2026-12-20"
+	if g := CurrentCells([]CopilotProbe{part, newer})["cli"]["Gate"]; g.Cell.State != "not_run" {
+		t.Errorf("newer full run: Gate = %+v, want not_run", g)
+	}
+}
+
+// F-0654 crit. 2: the column check accepts a capability verified only by a partial run.
+func TestColumnBackedByPartialRun(t *testing.T) {
+	full := withCell(goodProbe(), "Gate", ProbeCell{State: "not_run", Note: "n"})
+	part := partialRun("2026-12-18", ProbeCell{State: "verified", Evidence: "fx/effects.json#Gate"})
+	if err := CheckColumnBacked([]CopilotProbe{full, part}, probeRows()); err != nil {
+		t.Fatalf("capability verified by a partial run rejected: %v", err)
+	}
+	if err := CheckColumnBacked([]CopilotProbe{full}, probeRows()); err == nil {
+		t.Fatal("control: not_run Gate passed")
+	}
+}
