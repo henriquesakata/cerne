@@ -145,6 +145,50 @@ func TestTurnWebResearch(t *testing.T) {
 	}
 }
 
+// F-0646 crit. 4: the turn's edits, a subagent's included once it started in
+// the turn; Bash is never an edit.
+func TestTurnCallsCountsEdits(t *testing.T) {
+	edit := map[string]any{"file_path": "x"}
+	for name, tc := range map[string]struct {
+		main, sub    []string
+		calls, edits int
+	}{
+		"a read and a bash": {
+			main:  []string{twUser(0, "a"), twUse(1, "t1", "Read", edit), twUse(2, "t2", "Bash", map[string]any{"command": "sed -i s/a/b/ x"})},
+			calls: 2,
+		},
+		"each editing tool counts": {
+			main: []string{twUser(0, "a"), twUse(1, "t1", "Edit", edit), twUse(2, "t2", "Write", edit),
+				twUse(3, "t3", "MultiEdit", edit), twUse(4, "t4", "NotebookEdit", edit)},
+			calls: 4, edits: 4,
+		},
+		"a subagent edit in the turn": {
+			main:  []string{twUser(0, "a"), twUse(1, "t1", "Agent", map[string]any{"prompt": "x"})},
+			sub:   []string{twUse(2, "s1", "Edit", edit)},
+			calls: 2, edits: 1,
+		},
+		"a subagent edit before the last prompt is not the turn's": {
+			main:  []string{twUser(0, "a"), twUser(20, "b"), twUse(21, "t1", "Read", edit)},
+			sub:   []string{twUse(5, "s1", "Edit", edit)},
+			calls: 1,
+		},
+		"an earlier turn's edit is not counted": {
+			main:  []string{twUser(0, "a"), twUse(1, "t1", "Edit", edit), twUser(10, "b"), twUse(11, "t2", "Read", edit)},
+			calls: 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls, edits, err := TurnCalls(twSession(t, tc.main, tc.sub))
+			if err != nil || calls != tc.calls || edits != tc.edits {
+				t.Fatalf("TurnCalls = %d, %d, %v; want %d, %d", calls, edits, err, tc.calls, tc.edits)
+			}
+		})
+	}
+	if _, _, err := TurnCalls(filepath.Join(t.TempDir(), "missing.jsonl")); err == nil {
+		t.Error("a missing transcript must be an error")
+	}
+}
+
 // ponytail check: the pass over a large transcript stays cheap (the Stop hook
 // runs it each turn). 30 MB of non-matching lines must read in well under a
 // second.
