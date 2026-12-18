@@ -384,7 +384,7 @@ How to connect an agent: [Connect your agents](how-to/connect-agents.md). What e
 
 // copilotBySurface renders the measured Copilot state per surface (F-0631): one
 // row per Copilot capability, one column per surface, each headed by the
-// surface version and the date of its latest run. The runtime suffix after "+"
+// surface version and the date of its latest full run. The runtime suffix after "+"
 // stays in copilot_probes.json.
 func copilotBySurface() string {
 	ps, err := CopilotProbes()
@@ -408,11 +408,15 @@ func renderCopilotBySurface(ps []CopilotProbe) string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface (a cell proven in another run carries that run's version and date): verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.\n\n" + head + "\n" + sep + "\n")
+	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest full run of each surface (a cell proven in another run carries that run's version and date): verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.\n\n" + head + "\n" + sep + "\n")
 	for _, c := range copilotCapabilities(parityTable) {
 		b.WriteString("| " + c + " |")
 		for _, s := range surfaces {
-			b.WriteString(" " + current[s][c].Cell.State + cellRun(latest[s], current[s][c]) + " |")
+			st := current[s][c].Cell.State
+			if st == "" {
+				st = "not_run" // no run carries this capability
+			}
+			b.WriteString(" " + st + cellRun(latest[s], current[s][c]) + " |")
 		}
 		b.WriteString("\n")
 	}
