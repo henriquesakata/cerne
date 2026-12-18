@@ -62,7 +62,9 @@ func TestIdeasOnDemandCarriesBirthException(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s lost the on-demand sentence", f)
 		}
-		if !strings.HasPrefix(strings.TrimSpace(after), "Exception:") || !strings.Contains(after[:200], "link only what they confirm") {
+		head := after[:min(len(after), 300)]
+		if !strings.HasPrefix(strings.TrimSpace(after), "Exception:") || !strings.Contains(head, "candidate") ||
+			!strings.Contains(head, "same problem") || !strings.Contains(head, "link only what they confirm") {
 			t.Errorf("%s: the exception does not follow the sentence: %.200q", f, after)
 		}
 	}
@@ -70,7 +72,7 @@ func TestIdeasOnDemandCarriesBirthException(t *testing.T) {
 		t.Error("SKILL.md lost the pinned sentence")
 	}
 	lc := read(referenceDir + "/lifecycle.md")
-	if !strings.Contains(lc, "Related ideas and pendings") || !strings.Contains(lc, "--link") {
+	if !strings.Contains(lc, "Candidate ideas and pendings") || !strings.Contains(lc, "--link") {
 		t.Error("lifecycle.md Create step does not show the related block and --link")
 	}
 }
