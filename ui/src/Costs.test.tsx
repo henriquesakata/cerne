@@ -144,11 +144,11 @@ const report = (extra: Partial<CostsReport> = {}): CostsReport => ({
   ...extra,
 })
 
+// B-0131: plain DOM, not a role query per row. Role queries check every
+// match's visibility through getComputedStyle up its ancestors, and over a
+// 100-row page that cost seconds on a loaded machine.
 const rowIds = () =>
-  within(screen.getByRole('table', { name: 'Features do período' }))
-    .getAllByRole('row')
-    .slice(1)
-    .map((tr) => within(tr).getAllByRole('cell')[0].textContent)
+  Array.from((screen.getByRole('table', { name: 'Features do período' }) as HTMLTableElement).tBodies[0].rows, (tr) => tr.cells[0].textContent)
 
 beforeEach(() => {
   cleanup()
