@@ -82,7 +82,7 @@ func TestCheckCriterionTestsAt_HintsWhenNoCommitCitesTheID(t *testing.T) {
 		t.Errorf("no hint on a checkout without the delivery: %v", err)
 	}
 	err = CheckCriterionTestsAt(repoDir, projDir, f, "feat")
-	if want := "no commit from main to feat cites F-9001; if its delivery is on another branch, run complete there or pass --ref <branch>\n"; err == nil || !strings.Contains(err.Error(), want) {
+	if want := "no commit from main to feat cites F-9001; no branch of the card was found; if its delivery is on a branch, pass --ref <branch>\n"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("want the hint for ref feat: %v", err)
 	}
 	if i, j := strings.Index(err.Error(), "no commit from"), strings.Index(err.Error(), "problem(s)"); i < 0 || j < i {

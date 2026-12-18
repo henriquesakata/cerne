@@ -134,7 +134,7 @@ func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string)
 	// (an epic is proven by its children, whose commits cite their own ids).
 	if head := cmp.Or(ref, "HEAD"); !lint.IsEpic(f.ID, all) {
 		if d, err := gauntlet.ReadDeliveryAt(projDir, cfg.PinBranch, ref); err == nil && !d.Cites(f.ID) {
-			fmt.Fprintf(&b, "no commit from %s to %s cites %s; if its delivery is on another branch, run complete there or pass --ref <branch>\n", d.Ref, head, f.ID)
+			fmt.Fprintf(&b, "no commit from %s to %s cites %s; no branch of the card was found; if its delivery is on a branch, pass --ref <branch>\n", d.Ref, head, f.ID)
 		}
 	}
 	fmt.Fprintf(&b, "%d problem(s):", len(findings))
