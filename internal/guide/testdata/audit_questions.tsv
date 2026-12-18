@@ -905,3 +905,15 @@ a pasta virou repositório git depois do cerne init	faq	My folder became a git r
 I ran cerne work start again and the duplicate guard refused it, but the W- is mine	faq	How do I make sure my session is linked (bound) to the work
 trocar o backend de um projeto existente de um caminho local para uma URL remota	faq	How do I move the local backend to a remote?
 move a local backend to a remote git host	faq	How do I move the local backend to a remote?
+# F-0653: questions the internal/cli guide tests pin at rank 1
+what can cerne do	faq	What can cerne do? Which features exist?
+what is cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+what does cerne do	faq	What is cerne? What does cerne do? How do I start using cerne?
+how do I start using cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+o que é o cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+how do I mirror cards to a Jira project?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to GitHub?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to GitLab?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to Gitea?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to Trello?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+settings	faq	How do I change a project setting from the CLI?
