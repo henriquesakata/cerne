@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Settings from './Settings'
@@ -77,8 +77,19 @@ function open(extra?: React.ReactNode, group: 'interface' | 'general' = 'interfa
 }
 
 const section = async () => screen.findByRole('region', { name: 'Data e hora' })
+// B-0135 (N-0208): a test asks for each select once and keeps it. After every
+// change the page renders again, and a role query then recomputes, in jsdom,
+// the style of each match and of its ancestors, next to ~420 time zone options.
 const field = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement
 const chosen = (select: HTMLSelectElement) => select.selectedOptions[0].textContent
+
+// B-0135: the file's first getComputedStyle parses jsdom's default stylesheet
+// (~125 ms idle, ten times that under load), and the first role query of the
+// file pays it. It is the environment's one-time cost, not the screen's: pay it
+// here, so the first test's 5 s cover only what it checks.
+beforeAll(() => {
+  getComputedStyle(document.body)
+})
 
 beforeEach(() => {
   cleanup()
@@ -106,13 +117,14 @@ describe('Settings — Data e hora (F-0493 crit. 6)', () => {
     const selects = within(region).getAllByRole('combobox')
     expect(selects).toHaveLength(2)
     expect(selects.every((s) => s.tagName === 'SELECT')).toBe(true)
-    expect(field('Formato').value).toBe('')
-    expect(chosen(field('Formato'))).toBe('Automático (do computador) — português (Brasil)')
-    expect(field('Fuso horário').value).toBe('')
-    expect(chosen(field('Fuso horário'))).toBe('Automático (do computador) — America/Sao_Paulo')
+    const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
+    expect(format.value).toBe('')
+    expect(chosen(format)).toBe('Automático (do computador) — português (Brasil)')
+    expect(zone.value).toBe('')
+    expect(chosen(zone)).toBe('Automático (do computador) — America/Sao_Paulo')
     // A primeira opção de cada um é o automático.
-    expect(field('Formato').options[0].value).toBe('')
-    expect(field('Fuso horário').options[0].value).toBe('')
+    expect(format.options[0].value).toBe('')
+    expect(zone.options[0].value).toBe('')
   })
 
   // F-0493 crit. 6
@@ -244,15 +256,16 @@ describe('Settings — gravação e aplicação (F-0493 crit. 8)', () => {
     localStorage.setItem('cerne-time-zone', 'Asia/Tokyo')
     const { container } = open(<ChannelLine m={message} />)
     await section()
-    expect(field('Formato').value).toBe('en-US')
-    expect(field('Fuso horário').value).toBe('Asia/Tokyo')
+    const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
+    expect(format.value).toBe('en-US')
+    expect(zone.value).toBe('Asia/Tokyo')
 
-    fireEvent.change(field('Formato'), { target: { value: '' } })
-    fireEvent.change(field('Fuso horário'), { target: { value: '' } })
+    fireEvent.change(format, { target: { value: '' } })
+    fireEvent.change(zone, { target: { value: '' } })
     expect(localStorage.getItem('cerne-date-locale')).toBeNull()
     expect(localStorage.getItem('cerne-time-zone')).toBeNull()
     expect(container.querySelector(`time[datetime="${AT}"]`)).toHaveTextContent('21/11, 14:50')
-    expect(chosen(field('Formato'))).toContain('Automático (do computador)')
+    expect(chosen(format)).toContain('Automático (do computador)')
   })
 })
 
@@ -265,9 +278,10 @@ describe('Settings — valor inválido e storage que falha (F-0493 crit. 9)', ()
     localStorage.setItem('cerne-date-locale', 'xx-INVALID')
     open(<ChannelLine m={message} />)
     await section()
-    expect(field('Formato').value).toBe('')
-    expect(field('Fuso horário').value).toBe('')
-    expect(chosen(field('Fuso horário'))).toContain('Automático (do computador)')
+    const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
+    expect(format.value).toBe('')
+    expect(zone.value).toBe('')
+    expect(chosen(zone)).toContain('Automático (do computador)')
     expect(errors).not.toHaveBeenCalled()
   })
 
@@ -286,11 +300,12 @@ describe('Settings — valor inválido e storage que falha (F-0493 crit. 9)', ()
     })
     open()
     await section()
-    expect(field('Formato').value).toBe('')
-    fireEvent.change(field('Formato'), { target: { value: 'en-GB' } })
-    fireEvent.change(field('Fuso horário'), { target: { value: 'Asia/Tokyo' } })
-    expect(field('Formato').value).toBe('')
-    expect(field('Fuso horário').value).toBe('')
+    const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
+    expect(format.value).toBe('')
+    fireEvent.change(format, { target: { value: 'en-GB' } })
+    fireEvent.change(zone, { target: { value: 'Asia/Tokyo' } })
+    expect(format.value).toBe('')
+    expect(zone.value).toBe('')
     expect(errors).not.toHaveBeenCalled()
   })
 })
@@ -301,18 +316,19 @@ describe('Settings — prévia (F-0493 crit. 10)', () => {
     computer(['pt-BR'], 'UTC')
     open()
     const region = await section()
+    const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
     const preview = () => within(region).getByText(/\d{4}.*\d:\d{2}:\d{2}/, { selector: 'time' })
     expect(preview()).toHaveTextContent('21/11/2026, 14:43:37 UTC')
     expect(preview()).toHaveAttribute('datetime', NOW.toISOString())
 
-    fireEvent.change(field('Formato'), { target: { value: 'en-US' } })
+    fireEvent.change(format, { target: { value: 'en-US' } })
     expect(preview()).toHaveTextContent('11/21/2026, 02:43:37 PM UTC')
 
-    fireEvent.change(field('Fuso horário'), { target: { value: 'Asia/Tokyo' } })
+    fireEvent.change(zone, { target: { value: 'Asia/Tokyo' } })
     expect(preview()).toHaveTextContent('11/21/2026, 11:43:37 PM GMT+9')
 
-    fireEvent.change(field('Formato'), { target: { value: 'en-GB' } })
-    fireEvent.change(field('Fuso horário'), { target: { value: 'Europe/Lisbon' } })
+    fireEvent.change(format, { target: { value: 'en-GB' } })
+    fireEvent.change(zone, { target: { value: 'Europe/Lisbon' } })
     expect(preview()).toHaveTextContent('21/11/2026, 14:43:37 WET')
   })
 })
@@ -401,9 +417,10 @@ describe('Settings — só este navegador (F-0493 crit. 11)', () => {
     computer()
     open()
     await section()
-    fireEvent.change(field('Formato'), { target: { value: 'en-GB' } })
-    fireEvent.change(field('Fuso horário'), { target: { value: 'Europe/Lisbon' } })
-    fireEvent.change(field('Formato'), { target: { value: '' } })
+    const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
+    fireEvent.change(format, { target: { value: 'en-GB' } })
+    fireEvent.change(zone, { target: { value: 'Europe/Lisbon' } })
+    fireEvent.change(format, { target: { value: '' } })
     expect(putSetting).not.toHaveBeenCalled()
     expect(unsetSetting).not.toHaveBeenCalled()
     expect(renameProject).not.toHaveBeenCalled()

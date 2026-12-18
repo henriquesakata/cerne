@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync } from 'react-dom'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
@@ -10,6 +10,14 @@ import { yieldingClock } from './yieldingClock'
 
 // B-0134: every test here runs on a clock that makes React's Scheduler yield.
 yieldingClock()
+
+// B-0135: the file's first getComputedStyle parses jsdom's default stylesheet
+// (~125 ms idle, ten times that under load), and the first role query of the
+// file pays it. It is the environment's one-time cost, not the screen's: pay it
+// here, so the first test's 5 s cover only what it checks.
+beforeAll(() => {
+  getComputedStyle(document.body)
+})
 
 // F-0315: a tela de Settings é derivada do registro de F-0314 — nenhuma chave
 // é conhecida pela tela; título, descrição, tipo e escopos vêm do payload.
@@ -110,6 +118,17 @@ function fixture(over: Partial<SettingsView> = {}): SettingsView {
 
 // row devolve o <li> da chave pelo título exibido.
 const row = (title: string) => screen.getByRole('listitem', { name: title })
+
+// B-0135 (N-0208): the Interface page shows the ~420 time zone <option>s of
+// "Data e hora" before the registry arrives. Each failed try of a findBy*
+// builds its error with prettyDOM of that whole page (16–37 ms idle), on every
+// DOM change, and on the yielding clock under load these waits ran past the
+// 5 s timeout. Wait for the row's title with a query that answers null (the
+// row titles are h3, F-0413), then ask the row's role once.
+async function interfaceRow(title: string) {
+  await waitFor(() => expect(screen.queryByText(title, { selector: 'h3 > span' })).not.toBeNull())
+  return row(title)
+}
 
 beforeEach(() => {
   cleanup()
@@ -1074,7 +1093,7 @@ describe('Settings — grupos (F-0413)', () => {
     cleanup()
     fetchSettings.mockResolvedValue(fixture({ settings: [key({ id: 'graph.enabled', title: 'Graph', group: 'interface' })] }))
     render(<Settings group="interface" />)
-    await screen.findByRole('listitem', { name: 'Grafo' })
+    await interfaceRow('Grafo')
     expect(nav().getAllByRole('link').map((a) => a.textContent)).toEqual(['Geral', 'Interface'])
   })
 
@@ -1120,7 +1139,7 @@ describe('Settings — grupos (F-0413)', () => {
 
   it('c6: o seletor Projeto | Host aparece em toda página de grupo', async () => {
     render(<Settings group="interface" />)
-    await screen.findByRole('listitem', { name: 'Grafo' })
+    await interfaceRow('Grafo')
     expect(screen.getByRole('group', { name: /escopo/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Host/ })).toBeInTheDocument()
   })
@@ -1248,7 +1267,7 @@ describe('Settings — cabeçalho de escopo, busca e confirmação (F-0413)', ()
 
   it('página com chave dos dois escopos mantém o seletor', async () => {
     render(<Settings group="interface" />)
-    await screen.findByRole('listitem', { name: 'Grafo' })
+    await interfaceRow('Grafo')
     expect(screen.getByRole('group', { name: /escopo/i })).toBeInTheDocument()
   })
 
@@ -1274,7 +1293,7 @@ describe('Settings — cabeçalho de escopo, busca e confirmação (F-0413)', ()
   it('escrita com sucesso: confirmação em região aria-live (não role=status: os testes de escrita da F-0315 exigem nenhum status após o sucesso), com o lembrete do .cernerc no escopo Projeto', async () => {
     putSetting.mockResolvedValue(onlyProject())
     render(<Settings group="interface" />)
-    const r = await screen.findByRole('listitem', { name: 'Grafo' })
+    const r = await interfaceRow('Grafo')
     fireEvent.click(within(r).getByRole('checkbox', { name: 'Grafo' }))
     expect(await within(r).findByText('Salvo no .cernerc — lembre de commitar.')).toHaveAttribute('aria-live', 'polite')
   })
@@ -1282,7 +1301,7 @@ describe('Settings — cabeçalho de escopo, busca e confirmação (F-0413)', ()
   it('a confirmação some na próxima interação com a linha', async () => {
     putSetting.mockResolvedValueOnce(onlyProject())
     render(<Settings group="interface" />)
-    const r = await screen.findByRole('listitem', { name: 'Grafo' })
+    const r = await interfaceRow('Grafo')
     const box = within(r).getByRole('checkbox', { name: 'Grafo' })
     fireEvent.click(box)
     await within(r).findByText(/^Salvo/)
