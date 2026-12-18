@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -41,5 +42,35 @@ func TestCerneAuthoringPromoteClassifiesInTheSameAct(t *testing.T) {
 		if !strings.Contains(bullet, sub) {
 			t.Errorf("promote bullet lacks %q:\n%s", sub, bullet)
 		}
+	}
+}
+
+// F-0647 crit. 15: the on-demand rule keeps its sentence and the exception —
+// the related list a card's birth prints — follows it, in SKILL.md and in the
+// ideas reference; the Create step of the lifecycle reference shows --link.
+func TestIdeasOnDemandCarriesBirthException(t *testing.T) {
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for _, f := range []string{"../../skills/cerne-authoring/SKILL.md", referenceDir + "/ideas-pendings.md"} {
+		c := read(f)
+		_, after, ok := strings.Cut(c, "never pull ideas in unasked.")
+		if !ok {
+			t.Fatalf("%s lost the on-demand sentence", f)
+		}
+		if !strings.HasPrefix(strings.TrimSpace(after), "Exception:") || !strings.Contains(after[:200], "link only what they confirm") {
+			t.Errorf("%s: the exception does not follow the sentence: %.200q", f, after)
+		}
+	}
+	if !strings.Contains(read("../../skills/cerne-authoring/SKILL.md"), "Ideas are on demand only: never pull ideas in unasked.") {
+		t.Error("SKILL.md lost the pinned sentence")
+	}
+	lc := read(referenceDir + "/lifecycle.md")
+	if !strings.Contains(lc, "Related ideas and pendings") || !strings.Contains(lc, "--link") {
+		t.Error("lifecycle.md Create step does not show the related block and --link")
 	}
 }
