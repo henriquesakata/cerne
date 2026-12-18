@@ -273,10 +273,18 @@ func TestHookStopCheckCopilotDoesNotReadTheTranscriptAsClaudes(t *testing.T) {
 		t.Error("a Copilot transcriptPath was harvested as a Claude transcript")
 	}
 
-	// An unbound session whose transcript has tool calls and web calls gets
-	// neither the work reminder (F-0614) nor the research one (F-0548).
+	// An unbound session whose events.jsonl is not Copilot's format (here a
+	// Claude transcript with tool and web calls) is read as nothing: silence.
 	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebFetch"), webCall("c", "WebSearch")}, nil)
-	out, err = execCerneStdin(t, copilotStopIn(t, "sess-unbound", projDir, map[string]any{"transcriptPath": tr}), "hook", "stop-check", "--format", "copilot")
+	body, err := os.ReadFile(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events = filepath.Join(filepath.Dir(tr), "events.jsonl")
+	if err := os.WriteFile(events, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = execCerneStdin(t, copilotStopIn(t, "sess-unbound", projDir, map[string]any{"transcriptPath": events}), "hook", "stop-check", "--format", "copilot")
 	if err != nil || out != "" {
 		t.Fatalf("unbound session: out %q, err %v; want silence", out, err)
 	}
