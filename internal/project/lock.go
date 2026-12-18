@@ -20,7 +20,7 @@ const lockFilename = "docs.lock"
 type Lock struct {
 	Version  int    `json:"version"`  // 1
 	Backend  string `json:"backend"`  // git URL or local path
-	Snapshot string `json:"snapshot"` // backend HEAD SHA
+	Snapshot string `json:"snapshot"` // backend commit whose documents are the head's; operational-only writes do not move it (F-0645)
 }
 
 // SaveLock writes <dir>/docs.lock as pretty-printed JSON (2-space indent,

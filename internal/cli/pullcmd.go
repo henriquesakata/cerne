@@ -151,9 +151,12 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 			} else if err != nil {
 				return err
 			}
-			lock.Snapshot = head
-			if err := project.SaveLock(ctx.projDir, lock); err != nil {
-				return err
+			// Operational-only advances leave the pin alone (F-0645).
+			if lock.Snapshot == "" || app.PinAdvances(ctx.repoDir, lock.Snapshot, head) {
+				lock.Snapshot = head
+				if err := project.SaveLock(ctx.projDir, lock); err != nil {
+					return err
+				}
 			}
 		}
 		return project.SaveManifest(ctx.projDir, manifest)

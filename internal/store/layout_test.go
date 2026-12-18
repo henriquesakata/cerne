@@ -292,3 +292,60 @@ func merge(a, b map[string]string) map[string]string {
 	}
 	return out
 }
+
+// F-0645 crit. 1, 2: the path predicate behind the pin rule.
+func TestIsOperationalPath(t *testing.T) {
+	cases := map[string]bool{
+		"entities/works/W-0001.json":      true,
+		"content/works/W-0001/handoff.md": true,
+		"content/worklogs/W-0001/1.json":  true,
+		"content/runs/RB-0001/r.json":     true,
+		"entities/handoffs/HO-0001.json":  true,
+		"content/handoffs/HO-0001.md":     true,
+		"entities/ideas/I-0001.json":      true,
+		"entities/pendings/P-0001.json":   true,
+		"events/2026-12.ndjson":           true,
+		"content/notes/N-0001.md":         false,
+		"entities/notes/N-0001.json":      false,
+		"project.json":                    false,
+		"content/errata/F-0001/1.md":      false,
+		"entities/workshop/x.json":        false,
+		"entities/features/F-0001.json":   false,
+	}
+	for p, want := range cases {
+		if got := IsOperationalPath(p); got != want {
+			t.Errorf("IsOperationalPath(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
+
+// Every operational prefix names a directory the store really creates or
+// writes, so a rename cannot leave an orphan prefix behind (F-0645).
+func TestOperationalPrefixesExistInLayout(t *testing.T) {
+	written := map[string]bool{}
+	for _, d := range layoutSubdirsInit {
+		written[d+"/"] = true
+	}
+	for _, d := range []string{
+		filepath.ToSlash(filepath.Join("content", "works")),
+		filepath.ToSlash(filepath.Join("content", "worklogs")),
+		filepath.ToSlash(filepath.Join("content", "runs")),
+	} {
+		written[d+"/"] = true
+	}
+	for _, p := range OperationalPrefixes {
+		if !written[p] {
+			t.Errorf("operational prefix %q is not a directory the store writes", p)
+		}
+	}
+	// the content dirs above must be the ones the writers use
+	if got := filepath.ToSlash(logDir("", "W")); !strings.HasPrefix(got, "content/worklogs/") {
+		t.Errorf("logDir moved: %s", got)
+	}
+	if got := filepath.ToSlash(runsDir("")); got != "content/runs" {
+		t.Errorf("runsDir moved: %s", got)
+	}
+	if got := filepath.ToSlash(handoffPath("", "W")); !strings.HasPrefix(got, "content/works/") {
+		t.Errorf("handoffPath moved: %s", got)
+	}
+}
