@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,7 +75,15 @@ func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from string
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s created (active) — %s (actor: %s)\n", w.ID, w.Title, w.Actor)
+	if w.Adopted { // F-0642: nothing was written
+		fmt.Fprintf(cmd.OutOrStdout(), "%s adopted (active) — %s (actor: %s)\n", w.ID, w.Title, w.Actor)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s was opened by this session and was not bound to it; nothing new was created.\n", w.ID)
+		if (ref != "" && !slices.Equal(splitInforms(ref), w.Refs)) || (declared != nil && !slices.Equal(declared, w.Paths)) {
+			fmt.Fprintf(cmd.OutOrStdout(), "kept as it is — refs: %s; paths: %s\n", orNone(joinRefs(w.Refs)), orNone(joinRefs(w.Paths)))
+		}
+	} else {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s created (active) — %s (actor: %s)\n", w.ID, w.Title, w.Actor)
+	}
 	if w.Taken.ID != "" { // F-0368 crit. 6: --from took the origin's pending handoff
 		fmt.Fprintf(cmd.OutOrStdout(), "took %s — closed %s (handed off to %s via %s)\n", w.Taken.ID, w.From, w.ID, w.Taken.ID)
 	} else if from != "" {
@@ -103,6 +112,9 @@ func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from string
 		printHandoff(cmd.OutOrStdout(), h)
 	}
 	for _, m := range overlaps {
+		if m.ID == w.ID {
+			continue // the adopted work is not its own conflict (F-0642)
+		}
 		fmt.Fprintf(cmd.OutOrStdout(), "warning: paths overlap active %s (%s) on %s — coordinate before touching shared files\n",
 			m.ID, m.Title, joinRefs(m.Globs))
 	}
@@ -424,4 +436,11 @@ func newWorkLogCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&actor, "actor", "", "who the decision came from: owner or a nickname (default: this session)")
 	cmd.Flags().IntVar(&corrects, "corrects", 0, "the entry number this one corrects")
 	return cmd
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
 }

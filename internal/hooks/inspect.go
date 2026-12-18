@@ -29,6 +29,7 @@ func Assets() []Asset {
 		{Script: registerScript, Command: registerCommand, Event: "SessionStart"},
 		{Script: subagentScript, Command: subagentCommand, Event: "SubagentStart"},
 		{Script: bindScript, Command: bindCommand, Event: "PostToolUse", Matcher: "Bash"},
+		{Script: bindScript, Command: bindCommand, Event: "PostToolUseFailure", Matcher: "Bash"}, // F-0642
 		{Script: gateScript, Command: gateCommand, Event: "PreToolUse", Matcher: gateMatcher},
 		{Script: stopScript, Command: stopCommand, Event: "Stop"},
 		{Script: precompactScript, Command: precompactCommand, Event: "PreCompact", Matcher: precompactMatcher},

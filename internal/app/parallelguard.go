@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -118,6 +119,11 @@ func classifyParallelWorks(works []store.Work, featureID string, mine []string, 
 		}
 	}
 	return foreign, ambiguous
+}
+
+// boundAnywhere reports whether any session holds the binding for work id.
+func boundAnywhere(bindings map[string]string, id string) bool {
+	return slices.Contains(slices.Collect(maps.Values(bindings)), id)
 }
 
 // boundElsewhere reports whether some session other than mySession holds the

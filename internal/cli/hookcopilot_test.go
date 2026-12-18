@@ -229,6 +229,10 @@ func TestHookWorkGateCopilotPatchShapes(t *testing.T) {
 // id still does.
 func TestHookBindWorkCopilotFailureSignal(t *testing.T) {
 	projDir, _, _ := setupProject(t)
+	// F-0642: the warning needs an orphan of this machine to point at.
+	if _, err := execCerne(t, "work", "start", "x orfao", "--dir", projDir); err != nil {
+		t.Fatal(err)
+	}
 	cmdJSON := `{"command":"cerne work start \"x y z\"","description":"x","mode":"sync","initial_wait":30}`
 	result := func(rt, text string) string {
 		return `,"tool_result":{"result_type":` + jsonString(rt) + `,"text_result_for_llm":` + jsonString(text) + `}`

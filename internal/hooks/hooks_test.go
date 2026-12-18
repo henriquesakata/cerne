@@ -287,13 +287,25 @@ func TestInstall_MinimalDiff_AppendsToExistingPostToolUse(t *testing.T) {
         ]
       }
     ]`
+	// The PostToolUseFailure binder (F-0642), appended after UserPromptSubmit.
+	pfBlock := `    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-work-bind.sh\""
+          }
+        ]
+      }
+    ]`
 	// Minimal diff: the Write entry's closing brace gains a comma; the Bash
 	// blocks (provenance + work-bind) are inserted before PostToolUse's closing
 	// bracket; the SessionStart, SubagentStart and PreToolUse members are
 	// appended to the hooks object; the CERNE_ACTOR key is appended inside the
 	// existing inline env object. Nothing else moves.
 	want := strings.Replace(pre, "\n      }\n    ]", "\n      },\n"+bashBlock+",\n"+bindBlock+",\n"+afterBlock+"\n    ]", 1)
-	want = strings.Replace(want, "\n    ]\n  }\n}", "\n    ],\n"+ssBlock+",\n"+sbBlock+",\n"+preBlock+",\n"+stopBlock+",\n"+pcBlock+",\n"+upBlock+"\n  }\n}", 1)
+	want = strings.Replace(want, "\n    ]\n  }\n}", "\n    ],\n"+ssBlock+",\n"+sbBlock+",\n"+preBlock+",\n"+stopBlock+",\n"+pcBlock+",\n"+upBlock+",\n"+pfBlock+"\n  }\n}", 1)
 	want = strings.Replace(want, `"env": {"GREETING": "Olá & tchau"},`,
 		"\"env\": {\"GREETING\": \"Olá & tchau\",\n    \"CERNE_ACTOR\": \"agent\"},", 1)
 
@@ -447,6 +459,17 @@ func TestInstall_MinimalDiff_ScenarioB(t *testing.T) {
           }
         ]
       }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-work-bind.sh\""
+          }
+        ]
+      }
     ]
   },
   "env": {
@@ -585,6 +608,17 @@ func TestInstall_MinimalDiff_ScenarioC(t *testing.T) {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-prompt-notes.sh\"",
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-work-bind.sh\""
           }
         ]
       }
@@ -1249,4 +1283,69 @@ func TestInstall_PromptNotesSplice(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(bad, ".claude", "settings.json")); string(b) != wrong {
 		t.Fatalf("wrong-type settings.json rewritten: %s", b)
 	}
+}
+
+// F-0642 crit. 12: the work binder is wired under PostToolUseFailure too (a
+// Bash call that exits non-zero fires that event, not PostToolUse), once, on a
+// fresh install, on an upgrade of settings that only carry the PostToolUse
+// entry, and idempotently; the harness inventory lists it.
+func TestInstall_WiresBindOnToolFailure(t *testing.T) {
+	failureEntries := func(t *testing.T, b []byte) (n int) {
+		t.Helper()
+		var s struct {
+			Hooks map[string][]struct {
+				Matcher string `json:"matcher"`
+				Hooks   []struct {
+					Command string `json:"command"`
+				} `json:"hooks"`
+			} `json:"hooks"`
+		}
+		if err := json.Unmarshal(b, &s); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range s.Hooks["PostToolUseFailure"] {
+			for _, h := range e.Hooks {
+				if e.Matcher == "Bash" && strings.Contains(h.Command, "cerne-work-bind.sh") {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	t.Run("fresh install, then again", func(t *testing.T) {
+		dir := t.TempDir()
+		for i := 0; i < 2; i++ {
+			if _, err := Install(dir); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := failureEntries(t, b); n != 1 {
+			t.Fatalf("PostToolUseFailure binder entries = %d, want 1\n%s", n, b)
+		}
+	})
+	t.Run("upgrade of a settings with only the PostToolUse entry", func(t *testing.T) {
+		old := `{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-work-bind.sh\""}]}]}}`
+		merged, changed, err := mergeSettings([]byte(old))
+		if err != nil || !changed {
+			t.Fatalf("merge: changed=%v err=%v", changed, err)
+		}
+		if n := failureEntries(t, merged); n != 1 {
+			t.Fatalf("PostToolUseFailure binder entries = %d, want 1\n%s", n, merged)
+		}
+		if _, changed, _ := mergeSettings(merged); changed {
+			t.Fatal("a second merge changed the settings")
+		}
+	})
+	t.Run("the inventory lists it", func(t *testing.T) {
+		for _, a := range Assets() {
+			if a.Script == "cerne-work-bind.sh" && a.Event == "PostToolUseFailure" && a.Matcher == "Bash" {
+				return
+			}
+		}
+		t.Fatal("Assets() does not list the PostToolUseFailure binder")
+	})
 }
