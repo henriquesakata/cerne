@@ -215,7 +215,7 @@ func ensureLockMergeDriver(projDir string) (attrChanged bool, err error) {
 	// EnableDotGitCommonDir resolves a worktree's shared config (.git is a file
 	// there, not a dir) so the driver registers for parallel worktrees too —
 	// exactly the conflict-prone workflow this case targets.
-	repo, err := git.PlainOpenWithOptions(projDir, &git.PlainOpenOptions{EnableDotGitCommonDir: true})
+	repo, err := git.PlainOpenWithOptions(projDir, &git.PlainOpenOptions{EnableDotGitCommonDir: true, DetectDotGit: true})
 	if errors.Is(err, git.ErrRepositoryNotExists) {
 		return false, nil
 	}
@@ -282,9 +282,9 @@ func registerMergeDriverViaGit(projDir string) error {
 
 // hasLockMergeAttr reports whether a .gitattributes body carries the docs.lock
 // merge line.
-func hasLockMergeAttr(data []byte) bool {
+func hasLockMergeAttr(data []byte, attr string) bool {
 	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) == lockMergeAttr {
+		if strings.TrimSpace(line) == attr {
 			return true
 		}
 	}
@@ -294,18 +294,19 @@ func hasLockMergeAttr(data []byte) bool {
 // ensureGitAttributes appends the docs.lock merge line to projDir/.gitattributes
 // unless an identical line is already present; changed says it wrote the file.
 func ensureGitAttributes(projDir string) (changed bool, err error) {
-	path := filepath.Join(projDir, ".gitattributes")
+	top, attr := attrTarget(projDir)
+	path := filepath.Join(top, ".gitattributes")
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	if hasLockMergeAttr(data) {
+	if hasLockMergeAttr(data, attr) {
 		return false, nil
 	}
 	buf := append([]byte{}, data...)
 	if len(buf) > 0 && buf[len(buf)-1] != '\n' {
 		buf = append(buf, '\n')
 	}
-	buf = append(buf, []byte(lockMergeAttr+"\n")...)
+	buf = append(buf, []byte(attr+"\n")...)
 	return true, os.WriteFile(path, buf, 0o644)
 }
