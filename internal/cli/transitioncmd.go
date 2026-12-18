@@ -577,7 +577,7 @@ func printApproveReadiness(w io.Writer, repoDir, projDir, id string) []app.Appro
 // the bar form the agent proposed, in the project's language (F-0418), unless
 // the project runs light mode. Past candidacy (a task is born approved) there
 // is nothing to approve, so it prints nothing.
-func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool, imps []app.ApproveImpediment) {
+func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded, related bool, imps []app.ApproveImpediment) {
 	if f.State != domain.StateCandidate {
 		return
 	}
@@ -591,6 +591,9 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool
 	}
 	if slices.ContainsFunc(imps, func(im app.ApproveImpediment) bool { return im.Code == app.ImpedimentCapabilityMissing }) {
 		fmt.Fprintf(w, "  - link its capability: cerne feature capability %s C-… (pick one in 'cerne capability list --tree')\n", f.ID)
+	}
+	if related {
+		fmt.Fprintln(w, "  - show the related ideas and pendings above to the human and link only the ones they confirm")
 	}
 	fmt.Fprintf(w, "  - run 'cerne feature approve %s --check' and fix every impediment it lists except open clarifications, which go to the human with the approve request\n", f.ID)
 	accepts := ""

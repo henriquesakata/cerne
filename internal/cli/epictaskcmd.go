@@ -161,15 +161,17 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 	if hasBody {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (%s) with spec — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
 		printBirthNotes(cmd.OutOrStdout(), ctx, f)
+		related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, body, false), nil)
 		imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-		printNewCardNextStep(cmd.OutOrStdout(), ctx, f, false, imps)
+		printNewCardNextStep(cmd.OutOrStdout(), ctx, f, false, related, imps)
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (%s) with its context seeded into the spec.\n", f.ID, f.State)
 	printBirthNotes(cmd.OutOrStdout(), ctx, f)
+	related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, specBody, false), nil)
 	// The seeded spec is already a written one for lint and --check (F-0308).
 	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, true, imps)
+	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, true, related, imps)
 	return nil
 }
 

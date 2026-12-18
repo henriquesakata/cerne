@@ -143,12 +143,13 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	}
 	notice()
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (%s) with its report as the spec. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+	related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, specBody, true), nil)
 	if f.State == domain.StateApproved {
 		fmt.Fprintf(cmd.OutOrStdout(), "Next step: the human report is the approval — run 'cerne feature start %s' now, no plan needed.\n", f.ID)
 		return nil
 	}
 	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, hasContext, imps)
+	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, hasContext, related, imps)
 	return nil
 }
 
