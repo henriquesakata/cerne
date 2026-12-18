@@ -41,6 +41,9 @@ type StartedWork struct {
 	From       string        // the canonical id of the --from origin ("" without it)
 	Handoffs   []WorkHandoff // what to read before starting (F-0339): the --from origin's, then the crossing refs'
 	Taken      store.Handoff // the handoff this start took (F-0368); zero ID when none
+	// Adopted: nothing was written — this session had already opened Work and
+	// it was left unbound (F-0642).
+	Adopted bool
 }
 
 // StartWork mints a new active work (agent activity, F-0130) in the backend
@@ -61,6 +64,13 @@ func StartWork(repoDir, projDir, title string, refs []string, agent string, forc
 	actor := domain.ActorLabel(strings.TrimSpace(agent))
 	if actor == "" {
 		actor = resolveActor(defaultWorkActor()) // F-0442: the one actor rule
+	}
+	if sess := CurrentSession(); !force && from == "" && sess != "" { // F-0642
+		if w, ok, err := adoptable(repoDir, title, refs, sess); err != nil {
+			return StartedWork{}, err
+		} else if ok {
+			return StartedWork{Work: w, Adopted: true}, nil
+		}
 	}
 	var out StartedWork
 	var fromTitle string
