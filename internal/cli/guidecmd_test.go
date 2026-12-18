@@ -126,6 +126,7 @@ func TestGuideRefusesLimitBelowOne(t *testing.T) {
 // TestGuideWhatCanCerneDoPointsToTheCatalog: the question an agent asks first
 // is answered by the FAQ, which names the no-question call (F-0399).
 // F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
+// B-0136: a later entry whose title also asks what a session "can" run must not take rank 1.
 func TestGuideWhatCanCerneDoPointsToTheCatalog(t *testing.T) {
 	out, err := execGuide(t, "--limit", "1", "what can cerne do")
 	if err != nil {
