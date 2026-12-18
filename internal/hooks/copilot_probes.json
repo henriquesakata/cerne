@@ -800,5 +800,124 @@
         "note": "the plugin is installed by hand; no capture from it on vscode"
       }
     }
+  },
+  {
+    "surface": "cloud",
+    "surface_version": "cloud-2026-12-18",
+    "date": "2026-12-18",
+    "cerne_version": "0.20.0",
+    "plan": "plus_monthly_subscriber_quota",
+    "cells": {
+      "Authoring guide": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Authoring guide",
+        "note": "listed as a skill (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "CERNE_ACTOR=agent (human gates)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#CERNE_ACTOR=agent (human gates)",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Cloud agent environment": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Cloud agent environment",
+        "note": "the setup steps installed the pinned release and mounted the backend credential (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Document author (CERNE_PROVIDER, F-0375)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Document author (CERNE_PROVIDER, F-0375)",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Double execution with the .claude hooks": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "no capture hooks in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Handoff code through compaction": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the prompt created no card (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Lifecycle guidance (feature new/start, idea promote)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Live board at session start": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Live board at session start",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "MCP server (cerne mcp)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#MCP server (cerne mcp)",
+        "note": "the tool call itself was proven in the 2026-12-17 session (F-0627): cerne-brief answered with the fixture's decisions (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Notes by declared trigger (F-0457)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Notes matching the prompt (B-0020)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the cloud agent installs no local plugin (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Project channel mid-session (F-0325, B-0054)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Provenance reminder": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Session→work binding": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Session→work binding",
+        "note": "the cost reader reads the cloud session, which was \"unsupported harness\" on v0.19.0 (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Static registration rules (floor)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the log does not show whether the rules reached the model's context (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Stop closeout": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the prompt closed its own work, so no turn ended with work open (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Subagents with live board": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Subagents with live board",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Trust prerequisite": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the cloud agent has no folder trust step (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Wake an idle session (F-0491)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "a cloud session has no idle local session to wake (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Work gate (deny unregistered edits)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the prompt changed no file (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      }
+    }
   }
 ]

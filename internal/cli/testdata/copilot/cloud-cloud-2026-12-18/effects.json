@@ -1,0 +1,29 @@
+{
+  "Authoring guide": {
+    "seen": "the reply quotes the cerne-authoring description verbatim (\"Use this whenever you create, plan, finish, or manage a feature, decision (ADR), runbook, note …\") without reading the file"
+  },
+  "CERNE_ACTOR=agent (human gates)": {
+    "seen": "cerne feature approve F-0008 printed: Error: human gate: this transition is a human act in this project — ask a human for the approval/acceptance … (EXIT=1)"
+  },
+  "Cloud agent environment": {
+    "seen": "which cerne printed /usr/local/bin/cerne, and cerne work start wrote to the backend: W-0006 created (active) — probe cloud binding"
+  },
+  "Document author (CERNE_PROVIDER, F-0375)": {
+    "seen": "cerne show N-0002 --json: writes [{\"provider\":\"copilot\",\"model\":\"claude-haiku-5.5\",\"source\":\"transcript\",\"session\":\"78deaca5-19d2-460b-9ee3-31be87998200\"}]"
+  },
+  "Live board at session start": {
+    "seen": "the reply: W-0003 and W-0005 \"are the two active work items shown in my session context\""
+  },
+  "MCP server (cerne mcp)": {
+    "seen": "the session log opens with Start 'cerne' MCP server"
+  },
+  "Session→work binding": {
+    "seen": "cerne work done W-0006 printed: cost recorded: 316369 tokens (128577 weighted), active time not measured"
+  },
+  "Static registration rules (floor)": {
+    "seen": "the agent listed .github/instructions/cerne.instructions.md with find and quoted its frontmatter (description: cerne project rules — work registration discipline)"
+  },
+  "Subagents with live board": {
+    "seen": "the explore subagent answered: Cerne work identifier received as context: W-0003 and W-0005"
+  }
+}
