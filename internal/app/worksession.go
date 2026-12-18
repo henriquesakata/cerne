@@ -111,3 +111,9 @@ func adoptable(repoDir, title string, refs []string, sess string) (store.Work, b
 func BoundToOtherSession(cacheDir, id, sess string) bool {
 	return boundElsewhere(sessionBindingsIn(cacheDir), id, sess)
 }
+
+// BoundAnywhere reports whether any key — a session's, a subagent's — holds
+// the binding of work id: the work is no orphan (F-0642).
+func BoundAnywhere(cacheDir, id string) bool {
+	return boundAnywhere(sessionBindingsIn(cacheDir), id)
+}

@@ -617,16 +617,20 @@ const (
 // session. warn is false where the call is known to have failed on its own
 // (an "Error" in a PostToolUse output). Returns the id to bind (or "") and the
 // note ("" for none); a read error is silence (N-0021).
-func bindLostOutput(cacheDir, repoDir, sess, unbound string, warn bool) (id, note string) {
+func bindLostOutput(cacheDir, repoDir, sess, agent, unbound string, warn bool) (id, note string) {
 	since := time.Now().Add(-bindWindow)
 	mine, err := app.SessionWorks(repoDir, sess, since)
 	if err != nil {
 		return "", ""
 	}
+	// Only an orphan binds: a work any key holds is never moved, and a key that
+	// already holds a live work does not take a second one on a guess.
 	var ids []string
-	for _, w := range mine {
-		if !app.BoundToOtherSession(cacheDir, w.ID, sess) {
-			ids = append(ids, w.ID)
+	if _, held, err := app.CurrentBinding(cacheDir, repoDir, sess, agent); err == nil && !held {
+		for _, w := range mine {
+			if !app.BoundAnywhere(cacheDir, w.ID) {
+				ids = append(ids, w.ID)
+			}
 		}
 	}
 	switch {
@@ -793,7 +797,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		}
 		if id == "" {
 			var note string
-			if id, note = bindLostOutput(cacheDir, repoDir, in.SessionID, unboundWorkStartFmt, warnLost); note != "" {
+			if id, note = bindLostOutput(cacheDir, repoDir, in.SessionID, in.AgentID, unboundWorkStartFmt, warnLost); note != "" {
 				notes = append(notes, note)
 			}
 		}
@@ -805,7 +809,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		}
 		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" {
 			var note string
-			if id, note = bindLostOutput(cacheDir, repoDir, in.SessionID, unboundTake, warnLost); note != "" {
+			if id, note = bindLostOutput(cacheDir, repoDir, in.SessionID, in.AgentID, unboundTake, warnLost); note != "" {
 				notes = append(notes, note)
 			}
 		}

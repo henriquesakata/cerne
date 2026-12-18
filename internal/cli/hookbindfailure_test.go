@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -271,5 +272,43 @@ func TestHookBindMentionsStaySilentOnNewPaths(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// F-0642 crit. 3, 5: the session-proof path binds an ORPHAN only. A work some
+// key (the session's or a subagent's) already holds is never rebound: not by a
+// subagent whose start the guard refused, not by a main session that holds
+// another work and has an older unbound one of its own.
+func TestHookBindLostOutputNeverRebindsAHeldWork(t *testing.T) {
+	for _, event := range []string{"failure", "success"} {
+		t.Run(event+"/failed subagent start", func(t *testing.T) {
+			asSession(t, "s1")
+			projDir, _, repoDir := setupProject(t)
+			x, _ := startOwnWork(t, projDir, "Investigar o vinculo")
+			if err := app.BindSession(filepath.Dir(repoDir), "s1", x); err != nil {
+				t.Fatal(err)
+			}
+			hookOut := bindFailCall(t, event, "s1", "ag1", projDir, `cerne work start "Investigar o vinculo" > /dev/null`, "")
+			// CurrentBinding falls back to the parent's key: look at the file.
+			if raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "sessions", "s1.ag1")); err == nil {
+				t.Fatalf("subagent key took %q, want nothing", raw)
+			}
+			if strings.Contains(hookOut, "NOT bound") {
+				t.Fatalf("warned although the parent holds the only work:\n%s", hookOut)
+			}
+		})
+		t.Run(event+"/held work and an older unbound one", func(t *testing.T) {
+			asSession(t, "s1")
+			projDir, _, repoDir := setupProject(t)
+			x, _ := startOwnWork(t, projDir, "Investigar o vinculo")
+			if err := app.BindSession(filepath.Dir(repoDir), "s1", x); err != nil {
+				t.Fatal(err)
+			}
+			startForced(t, projDir, "Outra coisa bem diferente") // W-y: own, unbound, in the window
+			bindFailCall(t, event, "s1", "", projDir, `cerne work start "Zeta quase igual" > /dev/null`, "")
+			if got := boundWorkOf(t, repoDir, "s1", ""); got != x {
+				t.Fatalf("main key rebound to %q, want to stay on %s", got, x)
+			}
+		})
 	}
 }
