@@ -323,3 +323,14 @@ func TestFeatureLearningsSkipSeveral(t *testing.T) {
 		t.Errorf("cards still pending:\n%s", out)
 	}
 }
+
+// F-0656 crit. 5: the help and the tail of the list say an errata or a link after the conclusion triages.
+func TestLearningsTextsSayErrataAndLinkTriage(t *testing.T) {
+	if tail := learningsTail("F-0001"); !strings.Contains(tail, "'cerne note link N-x --informs F-0001', after the conclusion already takes this card off the list") {
+		t.Errorf("tail = %q", tail)
+	}
+	out, err := execCerne(t, "feature", "learnings", "--help")
+	if err != nil || !strings.Contains(out, "got an errata or was linked to it") {
+		t.Errorf("help lacks the errata/link rule: %v\n%s", err, out)
+	}
+}
