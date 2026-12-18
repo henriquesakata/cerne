@@ -65,8 +65,13 @@ const mk = (id: string, over: Partial<VaultDoc> = {}): VaultDoc => ({
   ...over,
 })
 
+// B-0133: a clock that jumps 10 ms per read makes React's Scheduler yield
+// after each commit, as on a loaded runner, so passive effects run in a later
+// task. A read that waits for neither the data nor the effect fails every run.
 beforeEach(() => {
   window.location.hash = ''
+  let now = performance.now()
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
   loadVaultDoc.mockClear()
   Element.prototype.scrollIntoView = vi.fn()
   docs = {
@@ -79,6 +84,7 @@ beforeEach(() => {
   }
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   // @ts-expect-error restore: jsdom has no matchMedia, a test may have stubbed it
   delete window.matchMedia
