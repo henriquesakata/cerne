@@ -141,3 +141,24 @@ func TestCompleteRefusesCardHeldByOtherSession(t *testing.T) {
 		t.Fatalf("missing feature.completed with guard=forced: %+v", evs)
 	}
 }
+
+// F-0650 crit. 4: work start --ref on a card another session holds still
+// registers the work, and the result carries who holds the card; a card
+// nobody else holds carries nothing.
+func TestStartWorkReportsHoldersOfRefs(t *testing.T) {
+	repoDir, projDir, cacheDir := newHolderBackend(t)
+	seedActiveWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", false)
+	bindOtherSession(t, cacheDir, "fedd3bd2-0000", "W-0001", 48*time.Hour)
+
+	w, err := StartWork(repoDir, projDir, "Retomar o fechamento do cartão", []string{"F-0001"}, "", false, nil, "")
+	if err != nil {
+		t.Fatalf("StartWork: %v", err)
+	}
+	if w.ID != "W-0002" {
+		t.Fatalf("work = %s, want W-0002 registered", w.ID)
+	}
+	hs := w.Holders["F-0001"]
+	if len(hs) != 1 || hs[0].Work != "W-0001" || hs[0].Signal != "2d" {
+		t.Fatalf("holders = %+v, want only W-0001 (not the work just opened)", w.Holders)
+	}
+}
