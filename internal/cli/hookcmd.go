@@ -84,7 +84,7 @@ func newHookInstallCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&network, "network", false, "codex: also open the whole network to the agent in this project (the profile has no domain list); cursor: allow only the remote backend's host in .cursor/sandbox.json")
 	cmd.Flags().BoolVar(&cloud, "cloud", false, "copilot: also write .github/workflows/copilot-setup-steps.yml for the cloud agent and print what its settings need")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
-	cmd.Flags().StringSliceVar(&providers, "provider", nil, "providers to install (claude|cursor|codex|gemini|copilot|droid); default: claude plus any auto-detected by config dir")
+	cmd.Flags().StringSliceVar(&providers, "provider", nil, "providers to install (claude|cursor|codex|gemini|copilot|droid); default: every agent whose folder the project has, plus claude when .claude/ exists, claude is on the PATH or no other agent is found")
 	return cmd
 }
 
