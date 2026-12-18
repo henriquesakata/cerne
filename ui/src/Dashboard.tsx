@@ -107,7 +107,7 @@ export function LocalBackendNotice({ path }: { path?: string }) {
   const { t } = useT()
   if (!path) return null
   return (
-    <p className="dash-light-mode">
+    <p className="notice notice-warning dash-local-backend" role="status">
       {t.dashboard.localBackend(path)} <code>cerne backend move &lt;url&gt;</code>
     </p>
   )

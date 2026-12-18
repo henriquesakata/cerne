@@ -2659,6 +2659,17 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   color: var(--muted);
 }
 
+/* F-0643: a backend only on this machine is a data-loss risk, so it wears the
+   warning notice (amber), as a block band like its neighbours; a long path
+   breaks instead of pushing the page sideways. */
+.dash-local-backend {
+  display: block;
+  margin: 1rem 0 0;
+  overflow-wrap: anywhere;
+}
+/* The command is copied whole: it never breaks across lines. */
+.dash-local-backend code { white-space: nowrap; }
+
 .dash-attention-list {
   list-style: none;
   margin: 0;

@@ -89,6 +89,16 @@ describe('LocalBackendNotice', () => {
     expect(screen.getByText('cerne backend move <url>')).toBeInTheDocument()
   })
 
+  // F-0643 impeccable: data that lives on one machine is a warning, in the
+  // system's warning style (DESIGN.md Warning Amber), not the muted line of a
+  // visible choice like light mode.
+  it('é um aviso, no estilo de aviso do sistema', () => {
+    render(<LocalBackendNotice path="/home/ana/docs.git" />)
+    const note = screen.getByRole('status')
+    expect(note).toHaveClass('notice', 'notice-warning')
+    expect(note).not.toHaveClass('dash-light-mode')
+  })
+
   it('mostra o caminho e o comando em inglês', () => {
     localStorage.setItem('cerne-lang', 'en')
     try {
