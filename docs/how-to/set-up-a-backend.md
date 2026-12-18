@@ -14,4 +14,4 @@ The backend is the git repository where a project's documentation lives (JSON, m
    cerne init --backend git@github.com:you/my-project-docs.git --name my-project
    ```
 
-To move a project that already has a local backend, `init` printed the steps when it created it: push the local backend to the new repository with `git -C <local backend> push --mirror <url>`, set `backend = "<url>"` in `.cernerc`, then delete the cached clone folder it named, which still points at the local one.
+To move a project that already has a local backend, create an empty repository (no README, no license) and run `cerne backend move <url>` in the project: it pushes every branch and tag, points the cache clone, `.cernerc` and `docs.lock` at the URL and keeps the old folder. Then commit `.cernerc` and `docs.lock` ([What init writes](../reference/what-init-writes.md) lists what else a project commits). `cerne next` warns while the backend is a local folder with no remote.

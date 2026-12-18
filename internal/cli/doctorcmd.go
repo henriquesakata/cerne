@@ -21,7 +21,7 @@ func newDoctorCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !timings {
-				return fmt.Errorf("nothing to diagnose — use --timings to list the server's recent operations")
+				return fmt.Errorf("nothing to diagnose — use --timings to list the server's recent operations; for this project's warnings, run 'cerne next'")
 			}
 			return runDoctorTimings(cmd, port)
 		},

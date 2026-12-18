@@ -102,6 +102,22 @@ export function LightModeNotice({ gauntlet }: { gauntlet?: string }) {
   )
 }
 
+// LocalBackendNotice (F-0643): the backend is a local folder with no remote.
+export function LocalBackendNotice({ path }: { path?: string }) {
+  const { t } = useT()
+  if (!path) return null
+  return (
+    <p className="notice notice-warning dash-local-backend" role="status">
+      {t.dashboard.localBackend(path)} <code>cerne backend move &lt;url&gt;</code>
+    </p>
+  )
+}
+
+function LocalBackendBand() {
+  const { data } = useCard(fetchState)
+  return <LocalBackendNotice path={data?.local_backend} />
+}
+
 // AttentionBand (F-0233): a única coisa nesta tela que a CLI não faz sozinha.
 // Fica fora do .dash-grid de propósito — é uma linha de razão, não um nono card.
 function AttentionBand() {
@@ -205,6 +221,7 @@ export default function Dashboard() {
       <h1>{t.dashboard.title}</h1>
       <p className="counts">{t.dashboard.subtitle}</p>
       <FirstStepsBand />
+      <LocalBackendBand />
       {flow && <LightModeBand />}
       {flow && <AttentionBand />}
       {/* Composição (F-0233): a faixa de gates lidera fora do grid — é o único

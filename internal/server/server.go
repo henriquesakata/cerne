@@ -168,6 +168,10 @@ type stateResponse struct {
 	// fixed `cerne ask` line under the steps, which the list cannot say once
 	// it is empty.
 	Knowledge bool `json:"knowledge"`
+	// LocalBackend (F-0643) is the backend folder when it is a local repository
+	// with no remote and the project did not say that is intended; empty
+	// otherwise, so the Dashboard shows its notice only when it is set.
+	LocalBackend string `json:"local_backend"`
 }
 
 type firstStep struct {
@@ -293,7 +297,19 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		Gauntlet:           gauntletMode(projDir),
 		FirstSteps:         firstSteps(repoDir, knowledge),
 		Knowledge:          knowledge,
+		LocalBackend:       localBackend(projDir),
 	})
+}
+
+// localBackend is app.LocalBackendWithoutRemote for the project at projDir; ""
+// when it does not apply or the .cernerc cannot be read (fail open).
+func localBackend(projDir string) string {
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		return ""
+	}
+	p, _ := app.LocalBackendWithoutRemote(cfg, projDir)
+	return p
 }
 
 // unreviewedNoteIDs lists the notes app.NoteUnreviewed flags; never nil.

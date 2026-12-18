@@ -107,7 +107,7 @@ func resolvePaths(startDir string) (projCtx, error) {
 		// The cache is a derived artifact (clone + index), reconstructible from
 		// the committed .cernerc backend. Recreate it instead of dead-ending the
 		// user into 'cerne init', which refuses on an initialized project.
-		if err := recreateCache(cacheDir, repoDir, cfg.Backend, cfg.Git.Branch()); err != nil {
+		if err := recreateCache(cacheDir, repoDir, projDir, cfg.Backend, cfg.Git.Branch()); err != nil {
 			return projCtx{}, err
 		}
 	} else if err != nil {
@@ -158,7 +158,7 @@ func noteCerneRoot(startDir, projDir string) {
 // never pollutes machine-readable stdout (e.g. `status --json`). It is worded
 // as progress: the first use of a project on a machine always lands here
 // (a fresh clone, CI, right after `cerne demo`), and nothing is wrong (F-0412).
-func recreateCache(cacheDir, repoDir, backend, branch string) error {
+func recreateCache(cacheDir, repoDir, projDir, backend, branch string) error {
 	if err := os.RemoveAll(repoDir); err != nil {
 		return err
 	}
@@ -167,6 +167,14 @@ func recreateCache(cacheDir, repoDir, backend, branch string) error {
 	}
 	fmt.Fprintf(os.Stderr, "cerne: cloning the backend from %s into the local cache...\n", backend)
 	if err := gitback.CloneBranch(backend, repoDir, branch); err != nil {
+		// F-0643: a project cloned on another machine carries a .cernerc path
+		// that exists only where the project was created.
+		if p, ok := gitback.LocalBackendPath(backend, projDir); ok {
+			if _, serr := os.Stat(p); errors.Is(serr, os.ErrNotExist) {
+				return fmt.Errorf("the backend %s is a local folder that does not exist on this machine: it belongs to the machine that created the project (another machine), so the documentation is out of reach here; "+
+					"to move a backend to a remote, ask: cerne guide \"move a local backend to a remote\" (%w)", p, err)
+			}
+		}
 		return fmt.Errorf("cloning the backend from %s into the local cache failed: %w", backend, err)
 	}
 	return nil

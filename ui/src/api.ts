@@ -151,6 +151,8 @@ export type StateResponse = {
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
   // F-0529: project.knowledge mark; adds the fixed `cerne ask` line to the steps.
   knowledge?: boolean
+  // F-0643: the backend folder when it is local with no remote; '' otherwise.
+  local_backend?: string
 }
 
 export type FeatureDocs = {

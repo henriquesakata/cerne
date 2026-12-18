@@ -1,5 +1,5 @@
 Initialized project "cx" with backend <backend>.
-Backend is local: <backend>. To move it to a remote: git -C "<backend>" push --mirror <url>, set backend = "<url>" in .cernerc, then delete "<cache>/cx/repo" (the cached clone still points here).
+Backend is local: <backend>. To move it to a remote: cerne backend move <url>.
 Installed 2 skills and 16 hook files (--verbose lists each file).
 docs.lock is pinned to master: other branches and worktrees keep the snapshot in .docs/.snapshot (pin_branch in .cernerc).
 Added .docs/ to .gitignore (the generated projection; never commit it).

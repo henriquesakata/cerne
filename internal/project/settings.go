@@ -247,6 +247,11 @@ var settingsRegistry = []Setting{
 		Description: "Whose commits cerne writes. cerne: every commit is cerne <cerne@local>, unsigned, and no personal email reaches the backend. user: every commit carries the user.name and user.email of your git config, and git signs it when commit.gpgsign is on, with gpg.format and user.signingkey; use it when the host requires verified signatures. It needs the git binary, and a signature that fails stops the write. An agent cannot change this key through cerne settings: it puts the email of a person in the backend history.",
 	},
 	{
+		ID: "git.local_backend_ok", Group: "integrations", Title: "Local backend is intended", Type: "bool", Default: false,
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "Silences the warning that the backend is a local folder with no remote, in cerne next and on the Dashboard. Set it when the backend is meant to stay local, for example a bare repository on a mounted network folder. An agent cannot change this key through cerne settings: it is the project owner's decision about a data-loss warning.",
+	},
+	{
 		ID: "graph.enabled", Group: "interface", Title: "Graph", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "Shows the Graph tab in the UI. Off hides it.",
@@ -1217,4 +1222,15 @@ func DreamFocus(projDir string) string {
 		}
 	}
 	return ""
+}
+
+// SetBackend rewrites the top-level backend of the .cernerc of the project at
+// projDir, keeping its comments and every other key (F-0643).
+func SetBackend(projDir, url string) error {
+	path, err := settingsFile(projDir, ScopeProject)
+	if err != nil {
+		return err
+	}
+	_, err = editTOMLFile(path, "", "backend", url)
+	return err
 }

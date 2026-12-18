@@ -54,6 +54,11 @@ func setupProjectIn(t testing.TB, lang string, modules ...string) (projDir, orig
 	// Gauntlet on: the suite predates light mode (F-0364), which init now
 	// writes; light mode has its own tests.
 	setGauntlet(t, projDir, "")
+	// F-0643: the fixture backend is a bare folder with no remote, which
+	// cerne next warns about; the warning has its own tests (they unset this).
+	if err := project.SetSetting(projDir, "git.local_backend_ok", project.ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
 	return projDir, origin, filepath.Join(cacheRoot, "demo", "repo")
 }
 

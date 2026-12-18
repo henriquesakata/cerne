@@ -158,6 +158,8 @@ const ptBR = {
     attentionClear: 'Nada aguardando você — nenhum gate aberto, nenhum débito.',
     lightMode: 'Modo leve: sem Gauntlet — o approve não cobra barra e o complete não cobra o registro do Gauntlet. Para ligar: na tela de',
     lightModeLink: 'Configurações',
+    localBackend: (path: string) =>
+      `O backend deste projeto é uma pasta local sem remote (${path}): a documentação existe só nesta máquina, e um clone do projeto em outra máquina não a alcança. Para movê-lo a um repositório git vazio, rode:`,
     firstSteps: 'Primeiros passos',
     firstStepsDone: 'feito',
     firstStepsTodo: 'pendente',
@@ -2117,6 +2119,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Backend branch': 'Branch do backend',
       'The branch of the backend repository cerne clones, fetches and pushes. Set it when the host forbids pushing to main, for example to feature/cerne on a repository that only lets you create feature/* branches. It is not the pin branch, which belongs to the project repository. A cache clone on another branch refuses writes until you remove it, and the next command clones the new branch.':
         'O branch do repositório do backend que o cerne clona, busca e publica. Mude quando o servidor proíbe push no main, por exemplo para feature/cerne num repositório que só deixa criar branches feature/*. Não é o branch do pin, que é do repositório do projeto. Um clone de cache em outro branch recusa escritas até você apagá-lo, e o comando seguinte clona o branch novo.',
+      'Local backend is intended': 'Backend local é intencional',
+      "Silences the warning that the backend is a local folder with no remote, in cerne next and on the Dashboard. Set it when the backend is meant to stay local, for example a bare repository on a mounted network folder. An agent cannot change this key through cerne settings: it is the project owner's decision about a data-loss warning.":
+        'Cala o aviso de que o backend é uma pasta local sem remote, no cerne next e no Dashboard. Ligue quando o backend deve mesmo ficar local, por exemplo um repositório bare numa pasta de rede montada. Um agente não muda esta chave pelo cerne settings: é decisão do dono do projeto sobre um aviso de perda de dados.',
       'Backend commit identity': 'Identidade dos commits no backend',
       'Whose commits cerne writes. cerne: every commit is cerne <cerne@local>, unsigned, and no personal email reaches the backend. user: every commit carries the user.name and user.email of your git config, and git signs it when commit.gpgsign is on, with gpg.format and user.signingkey; use it when the host requires verified signatures. It needs the git binary, and a signature that fails stops the write. An agent cannot change this key through cerne settings: it puts the email of a person in the backend history.':
         'Em nome de quem o cerne grava os commits. cerne: todo commit sai como cerne <cerne@local>, sem assinatura, e nenhum e-mail pessoal chega ao backend. user: todo commit leva o user.name e o user.email do seu git config, e o git o assina quando commit.gpgsign está ligado, com gpg.format e user.signingkey; use quando o servidor exige assinatura verificada. Precisa do binário git, e uma assinatura que falha interrompe a escrita. Um agente não muda esta chave pelo cerne settings: ela põe o e-mail de uma pessoa no histórico do backend.',
@@ -2374,6 +2379,8 @@ const en: Messages = {
     attentionClear: 'Nothing waiting on you — no open gate, no debt.',
     lightMode: 'Light mode: no Gauntlet — approve does not charge a bar and complete does not charge the Gauntlet record. To turn it on: the',
     lightModeLink: 'Settings screen',
+    localBackend: (path: string) =>
+      `This project's backend is a local folder with no remote (${path}): the documentation exists only on this machine, and a clone of the project on another machine cannot reach it. To move it to an empty git repository, run:`,
     firstSteps: 'First steps',
     firstStepsDone: 'done',
     firstStepsTodo: 'to do',

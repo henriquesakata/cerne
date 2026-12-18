@@ -101,6 +101,9 @@ type GitConfig struct {
 	// BackendBranch is the backend branch cerne clones, fetches and pushes;
 	// empty is main. It is not pin_branch, which belongs to the project repo.
 	BackendBranch string `toml:"backend_branch,omitempty"`
+	// LocalBackendOK silences the warning that the backend is a local folder
+	// with no remote (F-0643).
+	LocalBackendOK bool `toml:"local_backend_ok,omitempty"`
 }
 
 // AsUser reports whether commits carry the git user's identity and signature.

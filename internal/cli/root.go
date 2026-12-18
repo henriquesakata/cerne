@@ -131,6 +131,7 @@ func Root() *cobra.Command {
 	addIn("agents", verbs.MarkLocal(newHarnessCmd()))
 	addIn("admin", verbs.MarkLocal(newModelsCmd()))
 	addIn("admin", verbs.MarkLocal(newSettingsCmd()))
+	addIn("admin", verbs.MarkLocal(newBackendCmd()))
 	addIn("agents", verbs.MarkLocal(newGuardCmd()))
 	addIn("sync", verbs.MarkLocal(newLockCmd()))
 	addIn("author", verbs.MarkLocal(newLinksCmd()))

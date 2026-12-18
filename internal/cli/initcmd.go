@@ -280,7 +280,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	}
 
 	if localBackend {
-		fmt.Fprintf(out, "Backend is local: %s. To move it to a remote: git -C %q push --mirror <url>, set backend = \"<url>\" in .cernerc, then delete %q (the cached clone still points here).\n", backend, backend, repoDir)
+		fmt.Fprintf(out, "Backend is local: %s. To move it to a remote: cerne backend move <url>.\n", backend)
 	}
 
 	// Install cerne's canonical Claude Code skills so a new project ships with

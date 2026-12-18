@@ -903,3 +903,5 @@ how do I gather the patterns of the sessions of several machines	faq	How do I ga
 my folder became a git repository after cerne init	faq	My folder became a git repository after cerne init
 a pasta virou repositório git depois do cerne init	faq	My folder became a git repository after cerne init
 I ran cerne work start again and the duplicate guard refused it, but the W- is mine	faq	How do I make sure my session is linked (bound) to the work
+trocar o backend de um projeto existente de um caminho local para uma URL remota	faq	How do I move the local backend to a remote?
+move a local backend to a remote git host	faq	How do I move the local backend to a remote?

@@ -439,13 +439,14 @@ func TestInit_NoBackendJoinsExistingLocal(t *testing.T) {
 	}
 }
 
+// F-0643 crit. 18
 func TestInit_NoBackendPrintsHint(t *testing.T) {
 	localBackendEnv(t)
 	out, err := execInit(t, "--name", "solo", "--dir", t.TempDir())
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Backend is local:") || !strings.Contains(out, "push --mirror") || !strings.Contains(out, ".cernerc") || !strings.Contains(out, "then delete") {
+	if !strings.Contains(out, "Backend is local:") || !strings.Contains(out, "cerne backend move <url>") || strings.Contains(out, "push --mirror") {
 		t.Fatalf("missing local-backend hint:\n%s", out)
 	}
 	// An explicit --backend keeps today's output: no hint.
