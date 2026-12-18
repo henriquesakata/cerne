@@ -303,6 +303,27 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			}
 		}
 
+		// The same guard at the end of the card's development (F-0650): closing
+		// a card another session still holds is the damage it exists to
+		// prevent. Session evidence is on, like the amend's: after /clear the
+		// same person counts as another session, and --force passes.
+		if action == domain.ActionComplete {
+			held, err := CardHolders(repoDir, id)
+			if err != nil {
+				return "", err
+			}
+			if hs := held[id]; len(hs) > 0 {
+				lines := make([]string, len(hs))
+				for i, h := range hs {
+					lines[i] = "  " + h.Line()
+				}
+				if !force {
+					return "", fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before completing — an old signal can mean that session ended; use --force to complete anyway", ErrActiveWorkElsewhere, id, strings.Join(lines, "\n"))
+				}
+				guardForced = true
+			}
+		}
+
 		// The revert's human gate (F-0169) is judged here, on the state read
 		// under the lock: implemented → in_development undoes the agent's own
 		// complete (F-0612) and in_development → approved its own start

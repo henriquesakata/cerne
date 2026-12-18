@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ func newHolderBackend(t *testing.T) (repoDir, projDir, cacheDir string) {
 	if _, err := gitback.CommitAndPush(repoDir, "seed"); err != nil {
 		t.Fatal(err)
 	}
-	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment, "spec.md", "plan.md")
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment, "spec.md", "plan.md", "result.md")
 	return repoDir, projDir, cacheDir
 }
 
@@ -99,5 +100,44 @@ func TestCardHoldersSeparatesOtherSessionFromMine(t *testing.T) {
 	}
 	if len(got["F-0002"]) != 0 {
 		t.Fatalf("own session and subagent are holders: %+v", got["F-0002"])
+	}
+}
+
+// F-0650 crit. 5: complete refuses a card another session holds, naming the
+// work, session and signal; --force passes and the event records it.
+func TestCompleteRefusesCardHeldByOtherSession(t *testing.T) {
+	repoDir, projDir, cacheDir := newHolderBackend(t)
+	seedActiveWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", false)
+	bindOtherSession(t, cacheDir, "fedd3bd2-0000", "W-0001", 48*time.Hour)
+
+	_, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil)
+	if !errors.Is(err, ErrActiveWorkElsewhere) {
+		t.Fatalf("complete error = %v, want ErrActiveWorkElsewhere", err)
+	}
+	for _, want := range []string{"W-0001", "fedd3bd2", "signal 2d ago", "--force"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("refusal must name %q: %v", want, err)
+		}
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateInDevelopment {
+		t.Fatalf("state = %s, a refused complete writes nothing", f.State)
+	}
+
+	out, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil, true)
+	if err != nil {
+		t.Fatalf("forced complete: %v", err)
+	}
+	if out.To != domain.StateImplemented {
+		t.Fatalf("state = %s, want implemented", out.To)
+	}
+	evs, _ := store.ReadEvents(repoDir)
+	var forced bool
+	for _, ev := range evs {
+		if ev.Type == "feature.completed" && ev.EntityID == "F-0001" && ev.Payload["guard"] == "forced" {
+			forced = true
+		}
+	}
+	if !forced {
+		t.Fatalf("missing feature.completed with guard=forced: %+v", evs)
 	}
 }
