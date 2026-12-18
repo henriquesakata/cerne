@@ -257,3 +257,38 @@ func TestFlushAutocommitsIdleReturns(t *testing.T) {
 		t.Fatal("FlushAutocommits hung with nothing pending")
 	}
 }
+
+// B-0125: a project in a repository subfolder now reads its pin branch through
+// the repository above, but the pin push still works only for a project at the
+// repository root. On the pin branch it must report "skipped", not "error",
+// and start no fetch of the outer repository.
+func TestPushPinSkipsInRepositorySubfolder(t *testing.T) {
+	base := t.TempDir()
+	origin := filepath.Join(base, "origin.git")
+	if err := gitback.InitBare(origin); err != nil {
+		t.Fatalf("InitBare: %v", err)
+	}
+	top := filepath.Join(base, "repo")
+	if err := gitback.Clone(origin, top); err != nil {
+		t.Fatalf("Clone: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(top, "README"), []byte("x"), 0o644); err != nil {
+		t.Fatalf("write README: %v", err)
+	}
+	if _, err := gitback.CommitAndPush(top, "init"); err != nil {
+		t.Fatalf("CommitAndPush: %v", err)
+	}
+	sub := filepath.Join(top, "app")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := project.SaveConfig(sub, pushPinConfig()); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+	if branch, err := gitback.CurrentBranch(sub); err != nil || branch != "main" {
+		t.Fatalf("CurrentBranch(sub) = %q, %v; want main (the fixture must sit on the pin branch)", branch, err)
+	}
+	if got := pushPin(sub); got != "skipped" {
+		t.Fatalf("pushPin(subfolder) = %q, want skipped", got)
+	}
+}
