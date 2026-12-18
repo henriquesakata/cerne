@@ -282,19 +282,19 @@
         "note": ""
       },
       "Work reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Work reminder (end of turn)",
+        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
       },
       "Research reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Research reminder (end of turn)",
+        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
       },
       "Findings reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Findings reminder (end of turn)",
+        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
       }
     }
   },
@@ -556,19 +556,19 @@
         "note": ""
       },
       "Work reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Work reminder (end of turn)",
+        "note": "verified live on 2026-12-18 (F-0648)"
       },
       "Research reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Research reminder (end of turn)",
+        "note": "verified live on 2026-12-18 (F-0648)"
       },
       "Findings reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Findings reminder (end of turn)",
+        "note": "verified live on 2026-12-18 (F-0648)"
       }
     }
   },
@@ -832,17 +832,17 @@
       "Work reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
       },
       "Research reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
       },
       "Findings reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
       }
     }
   },
@@ -966,17 +966,17 @@
       "Work reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
       },
       "Research reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
       },
       "Findings reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
       }
     }
   }

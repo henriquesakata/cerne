@@ -30,12 +30,12 @@ func TestGuideShowsDegradedCopilotRows(t *testing.T) {
 	}
 	// F-0625 crit. 14: the stop, compaction, prompt, subagent and double-run
 	// rows left the degraded list; F-0628 crit. 14: the author row left.
-	// F-0640 crit. 8: the wake row left too; F-0648 crit. 7 adds the three
-	// end-of-turn reminder rows, degraded until a surface verifies them.
-	if n != 3 {
-		t.Fatalf("expected the 3 end-of-turn reminder rows degraded for Copilot, got %d", n)
+	// F-0640 crit. 8: the wake row left too; F-0648 crit. 7: the three
+	// end-of-turn reminder rows, verified live, leave it, so none is degraded.
+	if n != 0 {
+		t.Fatalf("expected no degraded Copilot row, got %d", n)
 	}
-	for _, want := range []string{"Copilot CLI 1.0.128", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128"} {
+	for _, want := range []string{"Copilot CLI 1.0.128", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128", "end-of-turn work, research and findings reminders were verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("answer lacks %q", want)
 		}

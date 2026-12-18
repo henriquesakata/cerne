@@ -1,0 +1,11 @@
+{
+ "Work reminder (end of turn)": {
+  "seen": "F-0648 live round T2 (app 1.8.0, runtime 1.0.126-4, Claude Sonnet 5.5, 2026-12-18): a turn of 3 web_search calls with no work open; agentStop answered {\"decision\":\"block\"} once with the work and research reminders in one reason, which the app reinjected as the next prompt; the agent declined both as a one-off lookup; the second agentStop (stop_hook_active=true) returned {}."
+ },
+ "Research reminder (end of turn)": {
+  "seen": "F-0648 live round T2 (app 1.8.0, runtime 1.0.126-4, Claude Sonnet 5.5, 2026-12-18): a turn of 3 web_search calls and no research recorded; agentStop answered {\"decision\":\"block\"} once with the work and research reminders in one reason, reinjected as the next prompt; the second agentStop (stop_hook_active=true) returned {}, no loop."
+ },
+ "Findings reminder (end of turn)": {
+  "seen": "F-0648 live round T5 (app 1.8.0, runtime 1.0.126-4, Claude Sonnet 5.5, 2026-12-18): a turn bound to a W- with an empty log after 10 tool calls, the prompt asking to leave the work open; agentStop answered {\"decision\":\"block\"} once with the closeout and the findings reminder in one reason, reinjected as the next prompt; the second agentStop (stop_hook_active=true) returned {}."
+ }
+}

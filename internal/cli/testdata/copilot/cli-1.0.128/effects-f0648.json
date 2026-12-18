@@ -1,0 +1,11 @@
+{
+ "Work reminder (end of turn)": {
+  "seen": "F-0648 live round T6 (Copilot CLI 1.0.127 with --no-auto-update, Claude Sonnet 5.5, 2026-12-18): a turn of 5 tool calls (1 glob, 4 bash) with no work open; agentStop answered {\"decision\":\"block\"} with the work reminder once, Copilot reinjected the reason as the next prompt, and the agent ran cerne work start and cerne work done --note; the second agentStop (stop_hook_active=true) returned nothing."
+ },
+ "Research reminder (end of turn)": {
+  "seen": "F-0648 live round T2 (Copilot CLI 1.0.127 with --no-auto-update, Claude Sonnet 5.5, 2026-12-18): a turn of 3 web_search calls and no research recorded (the agent had opened a work item itself, so the work reminder was not due); agentStop answered {\"decision\":\"block\"} with the research reminder once, reinjected as the next prompt; the agent declined to record it as a one-off lookup; the second agentStop (stop_hook_active=true) returned nothing, no loop."
+ },
+ "Findings reminder (end of turn)": {
+  "seen": "F-0648 live round T4 (Copilot CLI 1.0.127 with --no-auto-update, Claude Sonnet 5.5, 2026-12-18): a turn bound to a W- with an empty log after 10 tool calls; agentStop answered {\"decision\":\"block\"} once with the closeout and the findings reminder in one reason, reinjected as the next prompt; the agent closed the W- with a note; the second agentStop (stop_hook_active=true) returned nothing."
+ }
+}

@@ -172,7 +172,7 @@ var parityTable = []ParityRow{
 		Cursor:     "not delivered: Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload",
 		Codex:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Codex's session file is not proven to have that format, so it may never fire — not validated live",
 		Gemini:     "not delivered: the install wires no end-of-turn hook for Gemini (AfterAgent is deferred, see Stop closeout)",
-		Copilot:    degraded + ": agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; not validated live yet (F-0648)",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
 		Droid:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Droid's transcript format is not proven to match, so it may never fire — not validated live",
 	},
 	{
@@ -181,7 +181,7 @@ var parityTable = []ParityRow{
 		Cursor:     "not delivered: Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload",
 		Codex:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Codex's session file is not proven to have that format, so it may never fire — not validated live",
 		Gemini:     "not delivered: the install wires no end-of-turn hook for Gemini (AfterAgent is deferred, see Stop closeout)",
-		Copilot:    degraded + ": agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; counts web_search/web_fetch in the session's events.jsonl, and the reminder costs one premium request; not validated live yet (F-0648)",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; counts web_search/web_fetch in the session's events.jsonl, and the reminder costs one premium request; verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
 		Droid:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Droid's transcript format is not proven to match, so it may never fire — not validated live",
 	},
 	{
@@ -190,7 +190,7 @@ var parityTable = []ParityRow{
 		Cursor:     "not delivered: Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload",
 		Codex:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Codex's session file is not proven to have that format, so it may never fire — not validated live",
 		Gemini:     "not delivered: the install wires no end-of-turn hook for Gemini (AfterAgent is deferred, see Stop closeout)",
-		Copilot:    degraded + ": agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; not validated live yet (F-0648)",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
 		Droid:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Droid's transcript format is not proven to match, so it may never fire — not validated live",
 	},
 	{
