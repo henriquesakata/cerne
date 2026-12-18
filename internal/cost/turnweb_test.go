@@ -211,3 +211,28 @@ func TestTurnWebResearchLargeTranscript(t *testing.T) {
 	}
 	t.Log(fmt.Sprintf("30 MB transcript read in %v", time.Since(start)))
 }
+
+// B-0127: the desktop app marks the prompt the person typed with
+// origin.kind "human"; it opens a turn. Any other origin is the harness's.
+func TestTurnCallsDesktopPromptOpensTurn(t *testing.T) {
+	edit := map[string]any{"file_path": "x"}
+	earlier := []string{twUser(0, "a"), twUse(1, "t1", "Read", edit), twUse(2, "t2", "Read", edit), twUse(3, "t3", "Read", edit)}
+	for name, tc := range map[string]struct {
+		prompt string
+		calls  int
+	}{
+		"a human origin starts the turn":           {twLine(10, "user", "question", `,"origin":{"kind":"human"}`), 1},
+		"a null origin starts the turn":            {twLine(10, "user", "question", `,"origin":null`), 1},
+		"no origin starts the turn":                {twUser(10, "question"), 1},
+		"a task notification does not":             {twLine(10, "user", "<task-notification>x</task-notification>", `,"origin":{"kind":"task-notification","producer":"session-task","runId":"r"}`), 4},
+		"a human origin on a tool result does not": {twLine(10, "user", []any{map[string]any{"type": "tool_result", "tool_use_id": "t3", "content": "ok"}}, `,"origin":{"kind":"human"}`), 4},
+	} {
+		t.Run(name, func(t *testing.T) { // B-0127
+			main := append(append([]string{}, earlier...), tc.prompt, twUse(11, "t4", "Read", edit))
+			calls, _, err := TurnCalls(twSession(t, main, nil))
+			if err != nil || calls != tc.calls {
+				t.Fatalf("TurnCalls = %d, %v; want %d", calls, err, tc.calls)
+			}
+		})
+	}
+}
