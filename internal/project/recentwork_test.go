@@ -7,15 +7,16 @@ import (
 	"testing"
 )
 
-// TestRecentWorkWindowDays (F-0319 crit. 7, 8): absent or 0 → 14 days; N>0 → N.
+// TestRecentWorkWindowDays (F-0319 crit. 7, 8): absent or 0 → 3 days; N>0 → N.
+// F-0641 crit. 1, 2
 func TestRecentWorkWindowDays(t *testing.T) {
 	cases := []struct {
 		name string
 		toml string
 		want int
 	}{
-		{"absent defaults to 14", "", 14},
-		{"zero defaults to 14", "recent_work_days = 0\n", 14},
+		{"absent defaults to 3", "", 3},
+		{"zero defaults to 3", "recent_work_days = 0\n", 3},
 		{"explicit 7", "recent_work_days = 7\n", 7},
 	}
 	for _, tc := range cases {

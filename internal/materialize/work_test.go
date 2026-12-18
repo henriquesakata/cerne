@@ -215,3 +215,24 @@ func TestMaterializeMalformedEventsKeepsDocs(t *testing.T) {
 		t.Fatalf("pre-existing docs file must survive a failed materialize: %v", err)
 	}
 }
+
+// F-0641 crit. 3, 4: Materialize without a window uses the project default
+// (3 days): a 5-day-old active work folds into the triage line, a 1-day-old
+// one stays listed.
+func TestMaterializeDefaultWindowIsThreeDays(t *testing.T) {
+	backend := seedBackend(t)
+	now := time.Now()
+	addWork(t, backend, "W-0001", "Velho", "ator", domain.WorkActive, now.Add(-5*24*time.Hour))
+	addWork(t, backend, "W-0002", "Novo", "ator", domain.WorkActive, now.Add(-24*time.Hour))
+	docsDir := filepath.Join(t.TempDir(), ".docs")
+	if _, err := Materialize(backend, docsDir, "", false); err != nil {
+		t.Fatal(err)
+	}
+	ctx := readContext(t, docsDir)
+	if strings.Contains(ctx, "- W-0001 —") || !strings.Contains(ctx, "- W-0002 —") {
+		t.Fatalf("board lines wrong:\n%s", ctx)
+	}
+	if !strings.Contains(ctx, "idle for over 3 days") {
+		t.Fatalf("triage line missing:\n%s", ctx)
+	}
+}
