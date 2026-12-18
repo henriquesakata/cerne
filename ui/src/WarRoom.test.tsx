@@ -6,6 +6,10 @@ import WarRoom, { WarRoomDetail } from './WarRoom'
 import { I18nProvider } from './i18n'
 import { LiveProvider, useProjects } from './live'
 import { DraftChangedError, fetchProjects, HTTPError, type FacilitationItem, type Minutes, type ProjectInfo, type Room, type RoomMessage, type RoomSession } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const fetchRooms = vi.fn<() => Promise<Room[]>>()
 const joinRoom = vi.fn<(id: string, nick: string, bio: string) => Promise<{ room: Room; session: RoomSession }>>()
@@ -1069,7 +1073,8 @@ describe('layout e conversa da sala (B-0046)', () => {
     await waitFor(() => expect(screen.getByText('Observing')).toBeInTheDocument())
     expect(screen.getByText('Join to take part')).toBeInTheDocument()
     expect(screen.getByText(/joining is only needed to post/i)).toBeInTheDocument()
-    expect(screen.getByText('ana left')).toBeInTheDocument()
+    // B-0134: the labels render before the transcript arrives; the leave line waits for it.
+    expect(await screen.findByText('ana left')).toBeInTheDocument()
   })
 
   it('o encerramento com ata fica recolhido até ser pedido', async () => {
@@ -1168,11 +1173,17 @@ describe('presença ao vivo no painel (T-0021)', () => {
     expect(readRoomMessages.mock.calls.filter(([, , follow]) => follow).length).toBe(1)
     unmount()
 
+    const minutes = { conclusion: 'reverter', rationale: 'mais rápido', discarded_options: [], owners: [], next_steps: [] }
     readRoomMessages.mockImplementationOnce(() =>
-      Promise.resolve([open, { seq: 2, type: 'close', time: '2026-08-06T00:05:00Z' }]),
+      Promise.resolve([open, { seq: 2, type: 'close', time: '2026-08-06T00:05:00Z', minutes }]),
     )
+    fetchRooms.mockResolvedValue([room({ closed_at: '2026-08-06T00:05:00Z', minutes_note: 'N-0007' })])
     render(<WarRoomDetail id="R1" />)
     await waitFor(() => expect(screen.getByText(/sala fechada/i)).toBeInTheDocument())
+    // B-0134: the closed state stops the timer and re-reads the room in an
+    // effect, after "sala fechada" shows. The minutes link comes from that
+    // read, so once it shows, the timer is gone and no read is in flight.
+    await screen.findByRole('link', { name: 'N-0007' })
     const settled = fetchRooms.mock.calls.length
     await act(async () => vi.advanceTimersByTime(30_000))
     expect(fetchRooms.mock.calls.length).toBe(settled)

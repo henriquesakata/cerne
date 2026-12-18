@@ -5,6 +5,10 @@ import '@testing-library/jest-dom/vitest'
 import IdeasPanel from './IdeasPanel'
 import { I18nProvider, useT } from './i18n'
 import { HTTPError, SimilarExists, StaleIdea, type Feature, type Idea, type Note } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const idea = (id: string, title: string, body?: string): Idea => ({
   id,
@@ -139,6 +143,8 @@ describe('IdeasPanel (F-0312)', () => {
     await waitFor(() => expect(promoteIdea).toHaveBeenCalledWith('I-0001', '', false))
     await waitFor(() => expect(onPromoted).toHaveBeenCalled())
     await waitFor(() => expect(fetchIdeas.mock.calls.length).toBeGreaterThan(loads))
+    // B-0134: the actions stay locked until the reload after the promote settles.
+    await waitFor(() => expect(row('segunda ideia').getByRole('button', { name: 'Descartar I-0002' })).toBeEnabled())
     fireEvent.click(row('segunda ideia').getByRole('button', { name: 'Descartar I-0002' }))
     // C11: one click only asks; the drop goes on confirm, with the reason.
     expect(dropIdea).not.toHaveBeenCalled()

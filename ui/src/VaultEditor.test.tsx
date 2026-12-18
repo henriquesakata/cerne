@@ -44,6 +44,10 @@ import { entriesFrom } from './Palette'
 import Vault from './Vault'
 import VaultEditor, { conflictLines, insertWiki, joinFrontmatter, placeWikiList, splitFrontmatter, wikiQuery } from './VaultEditor'
 import { navAllowed } from './navGuard'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const note = (over: Partial<VaultDoc> = {}): VaultDoc => ({
   id: 'N-0001',
@@ -106,8 +110,13 @@ describe('VaultEditor save (F-0464 critério 4)', () => {
     type('novo')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    // B-0134: the shortcut reads the save of the last render; until the one
+    // after the save commits, it still sees "saving" and does nothing.
+    const saved = async () => expect(await screen.findByRole('button', { name: 'Salvar' })).toBeEnabled()
+    await saved()
     expect(fireEvent.keyDown(window, { key: 's', ctrlKey: true })).toBe(false) // default prevented
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2))
+    await saved()
     expect(fireEvent.keyDown(window, { key: 's', metaKey: true })).toBe(false)
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(3))
     expect(api.saveEntityContent.mock.calls).toEqual(Array(3).fill(['note', 'N-0001', 'novo', 'h1']))
