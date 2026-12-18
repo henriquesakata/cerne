@@ -71,6 +71,7 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 		return LearningsReport{}, err
 	}
 	done, skipped := triageEvents(events)
+	touches := lint.NoteTouches(events)
 	rep := LearningsReport{Features: []LearningFeature{}}
 	for _, f := range feats {
 		if (f.State != domain.StateImplemented && f.State != domain.StateDone) ||
@@ -85,7 +86,7 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 		if err != nil {
 			continue
 		}
-		if learningNoted(notes, f.ID, at, string(raw)) {
+		if learningNoted(notes, f.ID, at, string(raw), touches) {
 			continue
 		}
 		texts := restmpl.LearningItems(string(raw))
@@ -141,10 +142,10 @@ func skippedSince(skipped, done map[string]time.Time, id string) bool {
 // learningNoted reports an active note informing id that is a learning note of
 // it (F-0552): created after at, or cited in the result's learnings. For an
 // imported feature at is its creation date, which never moves.
-func learningNoted(notes []store.Note, id string, at time.Time, result string) bool {
+func learningNoted(notes []store.Note, id string, at time.Time, result string, touches func(noteID, featureID string) time.Time) bool {
 	return slices.ContainsFunc(notes, func(n store.Note) bool {
 		return n.State == domain.NoteActive && slices.ContainsFunc(n.Informs, func(i string) bool { return domain.CanonicalID(i) == id }) &&
-			lint.IsLearningNote(n, at, result)
+			lint.IsLearningNote(n, at, result, touches(n.ID, id))
 	})
 }
 

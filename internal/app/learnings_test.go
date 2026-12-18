@@ -335,3 +335,55 @@ func TestLearningsCutoffBoundaryAndFeaturePath(t *testing.T) {
 		t.Errorf("feature path: %v", listedIDs(r))
 	}
 }
+
+// F-0656 crit. 1, 2, 3: an errata of an informing note, or a link of a note to the
+// card, after the conclusion triages it; anything else leaves it listed.
+func TestLearningsCountsNoteErrataAndLinkAfterConclusion(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	old := t0.Add(-48 * time.Hour)
+	touch := func(note, typ string, at time.Time, informs string) {
+		t.Helper()
+		ev := domain.NewEvent(note, typ, map[string]string{"informs": informs}, "t")
+		ev.At = at
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, id := range []string{"F-0001", "F-0002", "F-0003", "F-0004", "F-0005", "F-0006"} {
+		seedLearnFeature(t, repoDir, id, domain.StateImplemented, withLearnings, t0.Add(time.Duration(i)*time.Minute), "")
+	}
+	after := t0.Add(time.Hour)
+	// F-0001: note created before, errata after (the F-0648 / N-0092 shape).
+	seedInformingNote(t, repoDir, "N-0001", []string{"F-0001"}, domain.NoteActive, old)
+	touch("N-0001", "errata.added", after, "")
+	// F-0002: note created before, linked to it after.
+	seedInformingNote(t, repoDir, "N-0002", []string{"F-0002"}, domain.NoteActive, old)
+	touch("N-0002", "note.linked", after, "F-0002")
+	// F-0003: errata before the conclusion stays pending.
+	seedInformingNote(t, repoDir, "N-0003", []string{"F-0003"}, domain.NoteActive, old)
+	touch("N-0003", "errata.added", t0.Add(-time.Hour), "")
+	// F-0004: the errata is of a note that does not inform it.
+	seedInformingNote(t, repoDir, "N-0004", []string{"F-0099"}, domain.NoteActive, old)
+	touch("N-0004", "errata.added", after, "")
+	// F-0005: the note informs it, but the link after is to another card.
+	seedInformingNote(t, repoDir, "N-0005", []string{"F-0005"}, domain.NoteActive, old)
+	touch("N-0005", "note.linked", after, "F-0006")
+	// F-0006 is pending with no note at all.
+
+	r, err := Learnings(repoDir, LearningsOpts{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := listedIDs(r), []string{"F-0006", "F-0005", "F-0004", "F-0003"}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("features = %v, want %v", got, want)
+	}
+
+	// Completing again reopens: the errata is now older than the conclusion.
+	again := domain.NewEvent("F-0001", "feature.completed", nil, "t")
+	again.At = after.Add(time.Hour)
+	store.AppendEvent(repoDir, again)
+	r, _ = Learnings(repoDir, LearningsOpts{All: true})
+	if !slices.Contains(listedIDs(r), "F-0001") {
+		t.Errorf("a touch older than the latest completion must not count: %v", listedIDs(r))
+	}
+}
