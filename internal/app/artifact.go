@@ -166,7 +166,7 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 	}
 	if head != "" {
 		stop := op.Phase("snapshot")
-		err := updateSnapshot(projDir, head)
+		err := updateSnapshot(repoDir, projDir, head)
 		stop()
 		if err == nil {
 			refreshIndex(repoDir, true)

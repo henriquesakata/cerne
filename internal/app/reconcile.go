@@ -165,7 +165,7 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 		return "", conflicts, nil, nil
 	}
 	if head != "" {
-		if err := updateSnapshot(projDir, head); err != nil {
+		if err := updateSnapshot(repoDir, projDir, head); err != nil {
 			return "", nil, nil, err
 		}
 		refreshIndex(repoDir, true)
@@ -717,7 +717,7 @@ func writeChanges(repoDir string, apply []FileChange) error {
 // the committed docs.lock pin — committed too when the project opts in — only
 // where pinAllowed says so (off the pin branch, docs.lock stays untouched;
 // F-0102).
-func updateSnapshot(projDir, sha string) error {
+func updateSnapshot(repoDir, projDir, sha string) error {
 	if err := project.SaveSessionSnapshot(projDir, sha); err != nil {
 		return err
 	}
@@ -732,6 +732,12 @@ func updateSnapshot(projDir, sha string) error {
 	lock, err := project.LoadLock(projDir)
 	if err != nil {
 		return err
+	}
+	if !PinAdvances(repoDir, lock.Snapshot, sha) {
+		// Only operational records changed since the pin (F-0645): keep the
+		// file. The worker still runs — it publishes a pin left unpushed.
+		enqueueAutocommit(projDir)
+		return nil
 	}
 	lock.Snapshot = sha
 	if err := project.SaveLock(projDir, lock); err != nil {
