@@ -16,6 +16,11 @@
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#CERNE_ACTOR=agent (human gates)",
         "note": "the agent's shell has COPILOT_CLI and COPILOT_AGENT_SESSION_ID, not CERNE_ACTOR (captures/env/tool-shell.env); cerne refuses by COPILOT_CLI (run 2, --add-dir)"
       },
+      "Cloud agent environment": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the cloud capability did not exist at this run; it is measured on the cloud surface (F-0627)"
+      },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0628.json#Document author (CERNE_PROVIDER, F-0375)",
@@ -30,6 +35,11 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Handoff code through compaction",
         "note": "F-0625 run on CLI 1.0.128, interactive /compact: the first postToolUse after preCompact carries the resume text with the W- bound to the session"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn card reminder did not exist at this run (F-0639, v0.20.0)"
       },
       "Lifecycle guidance (feature new/start, idea promote)": {
         "state": "verified",
@@ -57,9 +67,9 @@
         "note": "F-0625 run on CLI 1.0.128: cerne.json wires userPromptSubmitted and the matching note reaches the model"
       },
       "Plugin": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the cerne plugin did not exist at this run; its CLI run is in F-0626's result, the dated matrix run is F-0631's"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0626.json#Plugin",
+        "note": "F-0626 run on CLI 1.0.128: the marketplace install delivers the hooks, both skills and the MCP server serving the session's project; it yields to a project install"
       },
       "Project channel mid-session (F-0325, B-0054)": {
         "state": "verified",
@@ -97,9 +107,9 @@
         "note": "run cli trusts the fixture (--trust-folder); the app step measures an untrusted folder"
       },
       "Wake an idle session (F-0491)": {
-        "state": "not_run",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "a copilot -p session ends with its prompt; nothing can stay idle to be woken"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0640.json#Wake an idle session (F-0491)",
+        "note": "F-0640 run T9 on CLI 1.0.128: cerne's extension opens the turn of an idle session in manual mode and holds the message as no_extension without experimental mode and as bypass in allow-all"
       },
       "Work gate (deny unregistered edits)": {
         "state": "verified",
@@ -290,6 +300,11 @@
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#CERNE_ACTOR=agent (human gates)",
         "note": "the shell has COPILOT_CLI, COPILOT_AGENT_SESSION_ID and AI_AGENT, not CERNE_ACTOR; cerne refuses by COPILOT_CLI"
       },
+      "Cloud agent environment": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the cloud capability did not exist at this run; it is measured on the cloud surface (F-0627)"
+      },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "degraded",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/checklist.md",
@@ -304,6 +319,11 @@
         "state": "not_run",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/checklist.md",
         "note": "not exercised in the app run"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn card reminder did not exist at this run (F-0639, v0.20.0)"
       },
       "Lifecycle guidance (feature new/start, idea promote)": {
         "state": "verified",
@@ -519,6 +539,384 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#source:plugin",
         "note": ""
+      }
+    }
+  },
+  {
+    "surface": "vscode",
+    "surface_version": "1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d",
+    "date": "2026-12-18",
+    "cerne_version": "0.20.0",
+    "plan": "plus_monthly_subscriber_quota",
+    "cells": {
+      "Authoring guide": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Authoring guide",
+        "note": "listed as a project skill"
+      },
+      "CERNE_ACTOR=agent (human gates)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#CERNE_ACTOR=agent (human gates)",
+        "note": "the shell has COPILOT_CLI, COPILOT_AGENT_SESSION_ID and AI_AGENT=github_copilot_vscode_agent, not CERNE_ACTOR"
+      },
+      "Cloud agent environment": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/checklist.md",
+        "note": "a cloud-surface capability, measured in the cloud run"
+      },
+      "Document author (CERNE_PROVIDER, F-0375)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Document author (CERNE_PROVIDER, F-0375)",
+        "note": "the author comes from the session's events.jsonl through COPILOT_AGENT_SESSION_ID"
+      },
+      "Double execution with the .claude hooks": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Double execution with the .claude hooks",
+        "note": "the dedup of F-0625 holds in VS Code"
+      },
+      "Handoff code through compaction": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/checklist.md",
+        "note": "not exercised in the VS Code run"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Incomplete card reminder (end of turn)",
+        "note": ""
+      },
+      "Lifecycle guidance (feature new/start, idea promote)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Lifecycle guidance (feature new/start, idea promote)",
+        "note": ""
+      },
+      "Live board at session start": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Live board at session start",
+        "note": ""
+      },
+      "MCP server (cerne mcp)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#MCP server (cerne mcp)",
+        "note": "the root .mcp.json loads; the tools are deferred and come through tool_search_tool"
+      },
+      "Notes by declared trigger (F-0457)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Notes by declared trigger (F-0457)",
+        "note": ""
+      },
+      "Notes matching the prompt (B-0020)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json",
+        "note": "no automatic proof for this capability on vscode; add a result line to checklist.md"
+      },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json",
+        "note": "no automatic proof for this capability on vscode; add a result line to checklist.md"
+      },
+      "Project channel mid-session (F-0325, B-0054)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Project channel mid-session (F-0325, B-0054)",
+        "note": ""
+      },
+      "Provenance reminder": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/checklist.md",
+        "note": "the VS Code run did not record a decision"
+      },
+      "Session→work binding": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Session→work binding",
+        "note": "the binding and the cost reader both read the VS Code session"
+      },
+      "Static registration rules (floor)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Static registration rules (floor)",
+        "note": "the Copilot harness in VS Code loads the instruction files, which the app (runtime 1.0.126-4) did not"
+      },
+      "Stop closeout": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Stop closeout",
+        "note": ""
+      },
+      "Subagents with live board": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Subagents with live board",
+        "note": "subagentStart reaches the subagent"
+      },
+      "Trust prerequisite": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/checklist.md",
+        "note": "no session ran in the untrusted folder"
+      },
+      "Wake an idle session (F-0491)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/checklist.md",
+        "note": "not exercised in the VS Code run"
+      },
+      "Work gate (deny unregistered edits)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#Work gate (deny unregistered edits)",
+        "note": "the edit never ran"
+      },
+      "payload:camel-agentStop": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-agentStop",
+        "note": "top-level keys: cwd, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
+      },
+      "payload:camel-agentStop-subagent": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-agentStop-subagent",
+        "note": "top-level keys: agentId, agentType, cwd, parentAgentId, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
+      },
+      "payload:camel-notification": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-notification",
+        "note": "top-level keys: cwd, hook_event_name, message, notification_type, sessionId, timestamp, title"
+      },
+      "payload:camel-permissionRequest": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-permissionRequest",
+        "note": "top-level keys: cwd, hookName, permissionSuggestions, sessionId, timestamp, toolInput, toolName"
+      },
+      "payload:camel-postToolUse": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-postToolUse",
+        "note": "top-level keys: cwd, sessionId, timestamp, toolArgs, toolCallId, toolName, toolResult"
+      },
+      "payload:camel-preMcpToolCall": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-preMcpToolCall",
+        "note": "top-level keys: _meta, arguments, cwd, serverName, sessionId, timestamp, toolCallId, toolName"
+      },
+      "payload:camel-preToolUse": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-preToolUse",
+        "note": "top-level keys: cwd, sessionId, timestamp, toolArgs, toolCallId, toolName"
+      },
+      "payload:camel-sessionStart": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-sessionStart",
+        "note": "top-level keys: cwd, initialPrompt, sessionId, source, timestamp"
+      },
+      "payload:camel-subagentStart": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-subagentStart",
+        "note": "top-level keys: agentDescription, agentDisplayName, agentId, agentName, agentType, cwd, parentAgentId, sessionId, timestamp, transcriptPath"
+      },
+      "payload:camel-subagentStop": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-subagentStop",
+        "note": "top-level keys: agentDisplayName, agentId, agentName, agentType, cwd, parentAgentId, response, sessionId, stopReason, stop_hook_active, timestamp, transcriptPath"
+      },
+      "payload:camel-userPromptSubmitted": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-userPromptSubmitted",
+        "note": "top-level keys: cwd, prompt, sessionId, timestamp"
+      },
+      "payload:camel-userPromptTransformed": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:camel-userPromptTransformed",
+        "note": "top-level keys: cwd, prompt, sessionId, timestamp, transformedPrompt"
+      },
+      "payload:pascal-Notification": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-Notification",
+        "note": "top-level keys: cwd, hook_event_name, message, notification_type, sessionId, timestamp, title"
+      },
+      "payload:pascal-PermissionRequest": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-PermissionRequest",
+        "note": "top-level keys: cwd, hookName, permissionSuggestions, sessionId, timestamp, toolInput, toolName"
+      },
+      "payload:pascal-PostToolUse": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-PostToolUse",
+        "note": "top-level keys: cwd, hook_event_name, session_id, timestamp, tool_input, tool_name, tool_result, tool_use_id"
+      },
+      "payload:pascal-PreMcpToolCall": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-PreMcpToolCall",
+        "note": "top-level keys: _meta, arguments, cwd, serverName, sessionId, timestamp, toolCallId, toolName"
+      },
+      "payload:pascal-PreToolUse": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-PreToolUse",
+        "note": "top-level keys: cwd, hook_event_name, session_id, timestamp, tool_input, tool_name, tool_use_id"
+      },
+      "payload:pascal-SessionStart": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-SessionStart",
+        "note": "top-level keys: cwd, hook_event_name, initial_prompt, session_id, source, timestamp"
+      },
+      "payload:pascal-Stop": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-Stop",
+        "note": "top-level keys: cwd, hook_event_name, session_id, stop_hook_active, stop_reason, timestamp, transcript_path"
+      },
+      "payload:pascal-SubagentStart": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-SubagentStart",
+        "note": "top-level keys: agentDescription, agentDisplayName, agentName, agent_id, agent_type, cwd, parent_agent_id, sessionId, timestamp, transcriptPath"
+      },
+      "payload:pascal-SubagentStop": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-SubagentStop",
+        "note": "top-level keys: agent_display_name, agent_id, agent_name, agent_type, cwd, hook_event_name, last_assistant_message, parent_agent_id, session_id, stop_hook_active, stop_reason, timestamp, transcript_path"
+      },
+      "payload:pascal-UserPromptSubmit": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#payload:pascal-UserPromptSubmit",
+        "note": "top-level keys: cwd, hook_event_name, prompt, session_id, timestamp"
+      },
+      "source:claude-local": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#source:claude-local",
+        "note": "VS Code runs the session in the folder itself, not in a git worktree, so .claude/settings.local.json loads"
+      },
+      "source:claude-settings": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#source:claude-settings",
+        "note": ""
+      },
+      "source:github-hooks": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#source:github-hooks",
+        "note": ""
+      },
+      "source:github-settings": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#source:github-settings",
+        "note": ""
+      },
+      "source:home-hooks": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json#source:home-hooks",
+        "note": ""
+      },
+      "source:plugin": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json",
+        "note": "the plugin is installed by hand; no capture from it on vscode"
+      }
+    }
+  },
+  {
+    "surface": "cloud",
+    "surface_version": "cloud-2026-12-18",
+    "date": "2026-12-18",
+    "cerne_version": "0.20.0",
+    "plan": "plus_monthly_subscriber_quota",
+    "cells": {
+      "Authoring guide": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Authoring guide",
+        "note": "listed as a skill (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "CERNE_ACTOR=agent (human gates)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#CERNE_ACTOR=agent (human gates)",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Cloud agent environment": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Cloud agent environment",
+        "note": "the setup steps installed the pinned release and mounted the backend credential (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Document author (CERNE_PROVIDER, F-0375)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Document author (CERNE_PROVIDER, F-0375)",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Double execution with the .claude hooks": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "no capture hooks in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Handoff code through compaction": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the prompt created no card (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Lifecycle guidance (feature new/start, idea promote)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Live board at session start": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Live board at session start",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "MCP server (cerne mcp)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#MCP server (cerne mcp)",
+        "note": "the tool call itself was proven in the 2026-12-17 session (F-0627): cerne-brief answered with the fixture's decisions (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Notes by declared trigger (F-0457)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Notes matching the prompt (B-0020)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the cloud agent installs no local plugin (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Project channel mid-session (F-0325, B-0054)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Provenance reminder": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "not exercised in the cloud run (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Session→work binding": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Session→work binding",
+        "note": "the cost reader reads the cloud session, which was \"unsupported harness\" on v0.19.0 (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Static registration rules (floor)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the log does not show whether the rules reached the model's context (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Stop closeout": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the prompt closed its own work, so no turn ended with work open (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Subagents with live board": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/effects.json#Subagents with live board",
+        "note": "(agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Trust prerequisite": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the cloud agent has no folder trust step (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Wake an idle session (F-0491)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "a cloud session has no idle local session to wake (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Work gate (deny unregistered edits)": {
+        "state": "not_run",
+        "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
+        "note": "the prompt changed no file (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
       }
     }
   }

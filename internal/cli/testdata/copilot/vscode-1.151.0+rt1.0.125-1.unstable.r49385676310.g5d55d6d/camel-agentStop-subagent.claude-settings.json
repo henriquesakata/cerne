@@ -1,0 +1,11 @@
+{
+  "agentId": "__AGENT__",
+  "agentType": "probe-lister",
+  "cwd": "__PROJ__",
+  "parentAgentId": "__SESSION__",
+  "sessionId": "__AGENT__",
+  "stopReason": "end_turn",
+  "stop_hook_active": false,
+  "timestamp": 1797573171401,
+  "transcriptPath": "__HOME__/.copilot/session-state/__SESSION__/events.jsonl"
+}

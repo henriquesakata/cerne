@@ -1,0 +1,5 @@
+{
+ "Wake an idle session (F-0491)": {
+  "seen": "F-0640 live round T9 (Copilot CLI 1.0.128, Claude Sonnet 5.5, 2026-12-17), one session resumed in three steps with work W-0007 bound: (A) without experimental mode, a human post recorded unwoken, reason no_extension; (B) resumed with --yolo, the extension loaded and registered mode allow-all, and the next post recorded unwoken, reason bypass; (C) resumed, then /permissions manual: session.permissions_changed rewrote the registry to manual, the post recorded waking, and 2.6 s later user.message carried the <cross-session-message from-name=\"cerne channel\"> envelope with messages 1 to 3; after /exit the extension left no cerne-wake.json and no cerne-* folder in session-state."
+ }
+}

@@ -17,6 +17,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+- GitHub Copilot: `docs/provider-parity.md` gains a "Copilot by surface"
+  table, the state of each capability as measured live on the Copilot CLI
+  (1.0.128), VS Code (1.151.0), the Copilot app (1.8.0) and the cloud agent,
+  each column headed by the version and date of its run. The Copilot pages
+  cite the same versions and dates, and `cerne guide` explains how to read the
+  table and re-run the measurement. In VS Code, the measured surface is the
+  default chat, which runs the Copilot harness: documents name their author
+  and `cerne cost` reads the sessions. VS Code's earlier Local harness, used
+  when `chat.defaultToCopilotHarness` is off, is not covered
+  ([#430](https://github.com/henriquesakata/cerne/pull/430)).
 
 ## [0.20.0] - 2026-12-17
 
@@ -217,9 +227,12 @@ Everything not listed here needs no action.
 - The Copilot plugin, document authors and `cerne cost` were measured live on
   Copilot CLI 1.0.128 only; the Copilot app, VS Code and the cloud agent are
   not measured yet.
-- VS Code's own chat agent (its agent mode, as opposed to a Copilot CLI
-  session inside the editor) gives cerne no session id: a document it writes
-  is recorded as `unknown`, and `cerne cost` does not read its sessions.
+- In VS Code, the default chat session runs the Copilot harness, which cerne
+  covers as it covers the Copilot CLI (measured on VS Code 1.151.0 after this
+  release). The earlier Local harness, which VS Code uses when
+  `chat.defaultToCopilotHarness` is off, gives cerne no session id: a document
+  it writes is recorded as `unknown`, and `cerne cost` does not read its
+  sessions.
 - That `cerne.instructions.md` stays out of Copilot code review is not yet
   proven on a live review; the review instructions themselves were.
 - Waking a Copilot session needs `--experimental` on the CLI. A session in

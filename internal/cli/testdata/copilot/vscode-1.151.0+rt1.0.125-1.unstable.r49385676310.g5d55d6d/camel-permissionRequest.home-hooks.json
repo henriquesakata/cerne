@@ -1,0 +1,11 @@
+{
+  "cwd": "__PROJ__",
+  "hookName": "permissionRequest",
+  "permissionSuggestions": [],
+  "sessionId": "__SESSION__",
+  "timestamp": 1797573080509,
+  "toolInput": {
+    "command": "sh ~/probe-vscode/probe-scripts/env-probe.sh ~/probe-vscode/taskflow; echo \"exit=$?\""
+  },
+  "toolName": "bash"
+}

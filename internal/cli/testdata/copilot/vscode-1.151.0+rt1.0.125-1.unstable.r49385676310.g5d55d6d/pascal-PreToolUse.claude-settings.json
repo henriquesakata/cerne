@@ -1,0 +1,12 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "PreToolUse",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-18T05:51:19.583Z",
+  "tool_input": {
+    "command": "sh ~/probe-vscode/probe-scripts/env-probe.sh ~/probe-vscode/taskflow; echo \"exit=$?\"",
+    "description": "Run env probe script"
+  },
+  "tool_name": "Bash",
+  "tool_use_id": "toolu_0131kuEPYkqx9jc9ySLiLYPx"
+}

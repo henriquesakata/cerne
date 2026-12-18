@@ -942,8 +942,12 @@ func (n *normalizer) paths(s string) string {
 		s = wholeFolder(p[0]).ReplaceAllString(s, p[1]+"${1}")
 	}
 	// Any other folder under the HOME is someone's layout, not evidence.
-	return elsewhereRe.ReplaceAllString(s, "__HOME__/__ELSEWHERE__")
+	s = elsewhereRe.ReplaceAllString(s, "__HOME__/__ELSEWHERE__")
+	// cerne names the agent actor by its machine pseudonym (F-0442).
+	return machineRe.ReplaceAllString(s, "agent:__MACHINE__")
 }
+
+var machineRe = regexp.MustCompile(`agent:m-[0-9a-f]{8}\b`)
 
 // wholeFolder matches path p only where its last name ends: <p>-demo is a
 // sibling folder, not p.

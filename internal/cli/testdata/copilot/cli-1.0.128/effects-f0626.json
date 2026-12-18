@@ -1,0 +1,5 @@
+{
+ "Plugin": {
+  "seen": "F-0626 live round (Verification 14, Copilot CLI 1.0.128, 2026-12-16), plugin installed from a local marketplace: /skills listed cerne-authoring and cerne-self-learning as Plugin-contributed; /mcp listed cerne From the cerne plugin; the MCP process got PLUGIN_ROOT and COPILOT_SESSION_CWD, tools/list returned 15 tools and brief answered with the fixture's cards; with only the plugin, every hook ran with CERNE_PLUGIN=copilot: board at session start, work gate, one binding per work start, end-of-turn reminder; with the project install too, the plugin's 50 hook runs printed nothing and added no binding."
+ }
+}

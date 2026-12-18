@@ -161,6 +161,61 @@ func TestEmbeddedProbesParse(t *testing.T) {
 	}
 }
 
+// F-0631 crit. 5: the embedded matrix holds to its schema against today's
+// parity rows, so a capability added to the Copilot column without a cell in
+// every stored run fails here, not at the next live collect.
+func TestEmbeddedProbesMatchParityRows(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+	if err := ValidateProbes(ps, ParityRows(), "../.."); err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+}
+
+// F-0631 crit. 9: each of the four surfaces has a run, and a cell that was not
+// run says why.
+func TestEveryCopilotSurfaceRecorded(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+	latest := LatestBySurface(ps)
+	for _, s := range probeSurfaces {
+		p, ok := latest[s]
+		if !ok {
+			t.Errorf("no run recorded for surface %q", s)
+			continue
+		}
+		for k, c := range p.Cells {
+			if c.State == "not_run" && strings.TrimSpace(c.Note) == "" {
+				t.Errorf("%s: %q is not_run without a note", s, k)
+			}
+		}
+	}
+}
+
+// F-0631 crit. 5: a new CLI run merged into the embedded matrix adds a row and
+// keeps the earlier ones.
+func TestMergeProbeKeepsEmbeddedRuns(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := CopilotProbe{Surface: "cli", SurfaceVersion: "9.9.9", Date: "2027-01-01", CerneVersion: "dev", Plan: "x"}
+	merged := MergeProbe(ps, next)
+	if len(merged) != len(ps)+1 {
+		t.Fatalf("merged %d runs, want %d", len(merged), len(ps)+1)
+	}
+	if got := LatestBySurface(merged)["cli"].SurfaceVersion; got != "9.9.9" {
+		t.Fatalf("latest cli = %q", got)
+	}
+	if got := LatestBySurface(ps)["cli"].SurfaceVersion; got == "9.9.9" {
+		t.Fatal("MergeProbe mutated its input")
+	}
+}
+
 // F-0631 crit. 4: every capability the Copilot column can exercise has a
 // "### <capability>" step in the manual checklist or is declared by a headless
 // prompt of the probe script (its first line, "capabilities: a; b").
@@ -192,5 +247,17 @@ func TestCopilotProbeChecklistCoversEveryCell(t *testing.T) {
 		if !strings.Contains(checklist, "\n### "+c+"\n") && !inPrompt {
 			t.Errorf("capability %q has no checklist step and no prompt", c)
 		}
+	}
+}
+
+// F-0631 crit. 7: the embedded matrix backs the Copilot column of today's
+// parity rows.
+func TestEmbeddedProbesBackTheCopilotColumn(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+	if err := CheckColumnBacked(ps, ParityRows()); err != nil {
+		t.Fatalf("Copilot column not backed by the embedded matrix: %v", err)
 	}
 }

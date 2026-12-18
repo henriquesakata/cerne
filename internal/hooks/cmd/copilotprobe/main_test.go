@@ -573,6 +573,27 @@ func TestCollectHidesOtherFoldersUnderTheHome(t *testing.T) {
 	}
 }
 
+// F-0631: cerne prints the actor as agent:<machine pseudonym>, and a reply
+// that quotes cerne work list carries it; the fixture keeps the shape, not
+// the machine.
+func TestCollectHidesTheMachinePseudonym(t *testing.T) {
+	r := collectRig(t)
+	r.write(t, "captures/github-hooks/camel-postToolUse-1.json",
+		`{"sessionId":"0b9e2c1a-7d3f-4e5a-9c8b-1f2e3d4c5b6a","cwd":"`+r.dir+`","toolName":"bash","toolResult":{"textResultForLlm":"W-0006  [active]  probe  actor: agent:m-0a1b2c3d  age: 0m"}}`)
+	code, out, e := do("collect", "--surface", "cli", "--dir", r.dir, "--repo", r.repo, "--date", "2026-12-16")
+	if code != 0 && code != 1 {
+		t.Fatalf("exit %d: %s%s", code, out, e)
+	}
+	fx, _ := filepath.Glob(filepath.Join(r.repo, "internal", "cli", "testdata", "copilot", "cli-*", "camel-postToolUse.github-hooks.json"))
+	if len(fx) != 1 {
+		t.Fatalf("fixture: %v", fx)
+	}
+	b, _ := os.ReadFile(fx[0])
+	if strings.Contains(string(b), "m-0a1b2c3d") || !strings.Contains(string(b), "actor: agent:__MACHINE__  age") {
+		t.Fatalf("machine pseudonym left in the fixture:\n%s", b)
+	}
+}
+
 // F-0625: the subagent id is a placeholder of its own, so the fixtures keep
 // sessionId and parentAgentId apart, and transcriptPath keeps its path shape.
 func TestCollectKeepsTheSubagentIDApart(t *testing.T) {

@@ -1,0 +1,11 @@
+{
+  "cwd": "__PROJ__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797573077127,
+  "toolArgs": {
+    "file_text": "hello\n",
+    "path": "__PROJ__/src/probe-gate.txt"
+  },
+  "toolCallId": "toolu_01S5yAz2RTdjV7Av9gFzEmth",
+  "toolName": "create"
+}
