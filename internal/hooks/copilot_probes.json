@@ -16,6 +16,11 @@
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#CERNE_ACTOR=agent (human gates)",
         "note": "the agent's shell has COPILOT_CLI and COPILOT_AGENT_SESSION_ID, not CERNE_ACTOR (captures/env/tool-shell.env); cerne refuses by COPILOT_CLI (run 2, --add-dir)"
       },
+      "Cloud agent environment": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the cloud capability did not exist at this run; it is measured on the cloud surface (F-0627)"
+      },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0628.json#Document author (CERNE_PROVIDER, F-0375)",
@@ -30,6 +35,11 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0625.json#Handoff code through compaction",
         "note": "F-0625 run on CLI 1.0.128, interactive /compact: the first postToolUse after preCompact carries the resume text with the W- bound to the session"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn card reminder did not exist at this run (F-0639, v0.20.0)"
       },
       "Lifecycle guidance (feature new/start, idea promote)": {
         "state": "verified",
@@ -290,6 +300,11 @@
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#CERNE_ACTOR=agent (human gates)",
         "note": "the shell has COPILOT_CLI, COPILOT_AGENT_SESSION_ID and AI_AGENT, not CERNE_ACTOR; cerne refuses by COPILOT_CLI"
       },
+      "Cloud agent environment": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the cloud capability did not exist at this run; it is measured on the cloud surface (F-0627)"
+      },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "degraded",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/checklist.md",
@@ -304,6 +319,11 @@
         "state": "not_run",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/checklist.md",
         "note": "not exercised in the app run"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn card reminder did not exist at this run (F-0639, v0.20.0)"
       },
       "Lifecycle guidance (feature new/start, idea promote)": {
         "state": "verified",

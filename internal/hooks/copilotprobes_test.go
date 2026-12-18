@@ -161,6 +161,19 @@ func TestEmbeddedProbesParse(t *testing.T) {
 	}
 }
 
+// F-0631 crit. 5: the embedded matrix holds to its schema against today's
+// parity rows, so a capability added to the Copilot column without a cell in
+// every stored run fails here, not at the next live collect.
+func TestEmbeddedProbesMatchParityRows(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+	if err := ValidateProbes(ps, ParityRows(), "../.."); err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+}
+
 // F-0631 crit. 4: every capability the Copilot column can exercise has a
 // "### <capability>" step in the manual checklist or is declared by a headless
 // prompt of the probe script (its first line, "capabilities: a; b").
