@@ -424,6 +424,13 @@ func TestFeatureWaitStaleApprovalCommand(t *testing.T) {
 func TestFeatureWaitSignalCommand(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	id := newFeature(t, projDir, "Feature esperada", 1)
+	// B-0128: on a signal the wait leaves its in-flight pull behind (git has
+	// no context); in this process that pull kept writing into the cache
+	// clone while TempDir removed it ("directory not empty" on CI). This test
+	// is about signals, so its pull does nothing.
+	oldPull := waitPull
+	waitPull = func(string) error { return nil }
+	t.Cleanup(func() { waitPull = oldPull })
 	for sig, want := range map[os.Signal]int{sigTERM: 143, os.Interrupt: 130} {
 		ch := make(chan chan<- os.Signal, 1)
 		old := notifyWaitSignals

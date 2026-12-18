@@ -170,6 +170,11 @@ func waitFeature(ctx context.Context, env waitEnv, target domain.FeatureState, t
 	}
 }
 
+// waitPull is the refresh each round of feature wait runs; a package var so
+// a test that ends the wait mid-round leaves no pull writing into its temp
+// dir after the command returns (B-0128).
+var waitPull = gitback.SafePullNow
+
 // notifyWaitSignals routes SIGINT and SIGTERM to c; a package var so a test
 // can deliver one without signalling its own process.
 var notifyWaitSignals = func(c chan<- os.Signal) { signal.Notify(c, os.Interrupt, sigTERM) }
@@ -232,7 +237,7 @@ func runFeatureWait(cmd *cobra.Command, dir, id, forState string, timeout, inter
 	if err != nil {
 		return err
 	}
-	refresh := refreshInBackground(func() error { return gitback.SafePullNow(ctx.repoDir) })
+	refresh := refreshInBackground(func() error { return waitPull(ctx.repoDir) })
 	// One refresh before the existence check: a feature created on another
 	// machine is found instead of refused. Its error is the loop's to report.
 	_ = refresh(cmd.Context())
