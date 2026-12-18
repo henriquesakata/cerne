@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -151,7 +153,7 @@ func TestSkipLearnings(t *testing.T) {
 	commitBackend(t, repoDir)
 	at := t0.Add(48 * time.Hour)
 
-	if err := SkipLearnings(repoDir, projDir, "F-0001", "all provenance", at); err != nil {
+	if err := SkipLearnings(repoDir, projDir, []string{"F-0001"}, "all provenance", at); err != nil {
 		t.Fatal(err)
 	}
 	evs := eventsOf(t, repoDir, "feature.learnings_triaged")
@@ -167,7 +169,7 @@ func TestSkipLearnings(t *testing.T) {
 		err error
 	}{{"F-0099", ErrNoSuchFeature}, {"F-0002", ErrNoLearnings}, {"F-0001", ErrAlreadyTriaged}} {
 		before := treeDigest(t, filepath.Join(repoDir, "events"))
-		if err := SkipLearnings(repoDir, projDir, tt.id, "", at); !errors.Is(err, tt.err) {
+		if err := SkipLearnings(repoDir, projDir, []string{tt.id}, "", at); !errors.Is(err, tt.err) {
 			t.Errorf("%s: err = %v, want %v", tt.id, err, tt.err)
 		}
 		if treeDigest(t, filepath.Join(repoDir, "events")) != before {
@@ -254,7 +256,7 @@ func TestSkipLearningsFeatureShapedIDs(t *testing.T) {
 	}
 	commitBackend(t, repoDir)
 	for _, id := range []string{"T-0005", "E-0001", "b-0001"} {
-		if err := SkipLearnings(repoDir, projDir, id, "triaged", t0.Add(time.Hour)); err != nil {
+		if err := SkipLearnings(repoDir, projDir, []string{id}, "triaged", t0.Add(time.Hour)); err != nil {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
@@ -272,18 +274,18 @@ func TestSkipLearningsRefusesWhatIsNotSkippable(t *testing.T) {
 		err error
 	}{{"N-0001", ErrNotFeatureID}, {"../F-0002", ErrNotFeatureID}, {"F-0001", ErrNotSkippable}} {
 		before := treeDigest(t, filepath.Join(repoDir, "events"))
-		if err := SkipLearnings(repoDir, projDir, tt.id, "", t0); !errors.Is(err, tt.err) {
+		if err := SkipLearnings(repoDir, projDir, []string{tt.id}, "", t0); !errors.Is(err, tt.err) {
 			t.Errorf("%s: err = %v, want %v", tt.id, err, tt.err)
 		}
 		if treeDigest(t, filepath.Join(repoDir, "events")) != before {
 			t.Errorf("%s: wrote to the backend", tt.id)
 		}
 	}
-	if err := SkipLearnings(repoDir, projDir, " f-0003 ", "", t0.Add(time.Hour)); err != nil {
+	if err := SkipLearnings(repoDir, projDir, []string{" f-0003 "}, "", t0.Add(time.Hour)); err != nil {
 		t.Errorf("a lowercase id is canonicalised: %v", err)
 	}
 	// F-0598 crit. 9: F-0002 is an epic (F-0003's parent): its learnings are skipped too.
-	if err := SkipLearnings(repoDir, projDir, "F-0002", "nothing durable", t0.Add(time.Hour)); err != nil {
+	if err := SkipLearnings(repoDir, projDir, []string{"F-0002"}, "nothing durable", t0.Add(time.Hour)); err != nil {
 		t.Fatalf("skip an epic: %v", err)
 	}
 	if evs := eventsOf(t, repoDir, "feature.learnings_triaged"); !slices.ContainsFunc(evs, func(e domain.Event) bool { return e.EntityID == "F-0002" }) {
@@ -385,5 +387,54 @@ func TestLearningsCountsNoteErrataAndLinkAfterConclusion(t *testing.T) {
 	r, _ = Learnings(repoDir, LearningsOpts{All: true})
 	if !slices.Contains(listedIDs(r), "F-0001") {
 		t.Errorf("a touch older than the latest completion must not count: %v", listedIDs(r))
+	}
+}
+
+func backendCommits(t *testing.T, repoDir string) int {
+	t.Helper()
+	out, err := exec.Command("git", "-C", repoDir, "rev-list", "--count", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	return n
+}
+
+// F-0656 crit. 4: several cards are skipped in one backend commit; a repeated id counts once.
+func TestSkipLearningsBatchIsOneCommit(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "tester")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	for _, id := range []string{"F-0001", "F-0002", "F-0003"} {
+		seedLearnFeature(t, repoDir, id, domain.StateImplemented, withLearnings, t0, "")
+	}
+	commitBackend(t, repoDir)
+	before := backendCommits(t, repoDir)
+	if err := SkipLearnings(repoDir, projDir, []string{"F-0001", "f-0002", "F-0003", "F-0001"}, "provenance", t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := backendCommits(t, repoDir) - before; got != 1 {
+		t.Errorf("backend commits = %d, want 1", got)
+	}
+	if evs := eventsOf(t, repoDir, eventLearningsTriaged); len(evs) != 3 {
+		t.Errorf("events = %d, want 3 (a repeated id counts once)", len(evs))
+	}
+}
+
+// F-0656 crit. 4: one refusal writes nothing and every refusal is listed, errors.Is intact.
+func TestSkipLearningsBatchRefusesAllOrNothing(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedLearnFeature(t, repoDir, "F-0001", domain.StateImplemented, withLearnings, t0, "")
+	seedLearnFeature(t, repoDir, "F-0002", domain.StateImplemented, "## Aprendizados e desvios\nN/A\n", t0, "")
+	commitBackend(t, repoDir)
+	before := backendCommits(t, repoDir)
+	err := SkipLearnings(repoDir, projDir, []string{"F-0001", "F-0002", "F-0099"}, "", t0.Add(time.Hour))
+	if !errors.Is(err, ErrNoLearnings) || !errors.Is(err, ErrNoSuchFeature) {
+		t.Fatalf("err = %v, want both ErrNoLearnings and ErrNoSuchFeature", err)
+	}
+	if !strings.Contains(err.Error(), "F-0002") || !strings.Contains(err.Error(), "F-0099") {
+		t.Errorf("refusals not listed: %v", err)
+	}
+	if backendCommits(t, repoDir) != before || len(eventsOf(t, repoDir, eventLearningsTriaged)) != 0 {
+		t.Error("a refused batch wrote to the backend")
 	}
 }

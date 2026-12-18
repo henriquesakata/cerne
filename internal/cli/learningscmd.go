@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,9 +32,10 @@ const learningsDay = "2006-01-02"
 
 func newFeatureLearningsCmd(dir *string) *cobra.Command {
 	var (
-		featureID, since, skip, reason string
-		limit                          int
-		all, asJSON                    bool
+		featureID, since, reason string
+		skip                     []string
+		limit                    int
+		all, asJSON              bool
 	)
 	cmd := &cobra.Command{
 		Use:   "learnings",
@@ -61,13 +63,13 @@ func newFeatureLearningsCmd(dir *string) *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 10, "how many features to list")
 	cmd.Flags().BoolVar(&all, "all", false, "list every pending feature (ignores --limit)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
-	cmd.Flags().StringVar(&skip, "skip", "", "record that nothing in this feature's learnings is durable (F-NNNN)")
+	cmd.Flags().StringSliceVar(&skip, "skip", nil, "record that nothing in these features' learnings is durable (F-NNNN, comma-separated or repeated)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why nothing is durable (with --skip)")
 	return verbs.MarkLocal(cmd)
 }
 
-func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since, skip, reason string, limit int, all, asJSON bool) error {
-	if reason != "" && skip == "" {
+func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since string, skip []string, reason string, limit int, all, asJSON bool) error {
+	if reason != "" && len(skip) == 0 {
 		return errors.New("--reason only applies with --skip")
 	}
 	if limit < 1 {
@@ -87,12 +89,19 @@ func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since, skip, reason
 	if err != nil {
 		return err
 	}
-	if skip != "" {
-		id := strings.ToUpper(strings.TrimSpace(skip))
-		if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, id, reason, time.Now()); err != nil {
+	if len(skip) > 0 {
+		var ids []string
+		for _, id := range skip {
+			if id = strings.ToUpper(strings.TrimSpace(id)); !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+		if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, ids, reason, time.Now()); err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s learnings marked as triaged (recorded in the backend)\n", id)
+		for _, id := range ids {
+			fmt.Fprintf(cmd.OutOrStdout(), "%s learnings marked as triaged (recorded in the backend)\n", id)
+		}
 		return nil
 	}
 	rep, err := app.Learnings(ctx.repoDir, opts)
