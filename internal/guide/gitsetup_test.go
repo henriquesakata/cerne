@@ -30,7 +30,7 @@ func TestGuideAnswersAFolderThatBecameARepository(t *testing.T) {
 // and the reference covers a folder that is not a repository yet.
 func TestInitDocsCoverAFolderOutsideGit(t *testing.T) {
 	got := guide.Search(guide.Corpus(cli.Root()), "Which files from cerne init do I commit?", 1)
-	if len(got) != 1 || !strings.Contains(got[0].Text, "Outside git") || strings.HasPrefix(got[0].Text, "Commit the four files") {
+	if len(got) != 1 || !strings.Contains(got[0].Text, "Outside git") || strings.Contains(got[0].Text, "four files") {
 		t.Fatalf("rank 1 = %+v", got)
 	}
 	raw, err := os.ReadFile("../../docs/reference/what-init-writes.md")
