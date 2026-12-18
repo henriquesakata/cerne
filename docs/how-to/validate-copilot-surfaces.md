@@ -83,6 +83,18 @@ After a shell command that registers an external source, the `postToolUse` hook 
 
 End a turn with unanswered notes pending. The `agentStop` hook should block once and ask the agent to continue. Evidence: the next turn quotes the block's reason. If the surface never blocks, mark `failed` and name the surface in the note.
 
+### Work reminder (end of turn)
+
+In a fixture with no work open, ask for a turn of more than two tool calls (list three folders, one call each). When the turn ends, the `agentStop` hook should block once with "has no work open"; the next turn quotes the reason. Evidence: the quoted reason, and the `events.jsonl` with its `agentStop` `hook.end` carrying `decision: block`. A turn of two calls or fewer, or a second turn of the session, must stay silent.
+
+### Research reminder (end of turn)
+
+Ask for a turn of three web searches or fetches with no `cerne research new`. The `agentStop` hook should block once with "recorded no research". Evidence: the quoted reason and the `events.jsonl` with three `web_search`/`web_fetch` requests.
+
+### Findings reminder (end of turn)
+
+With a work open and bound (`cerne work start`), ask for a turn of five tool calls and no `cerne work log`. The `agentStop` hook should block with "its log is still empty", once per work. Evidence: the quoted reason and the `events.jsonl`.
+
 ### Handoff code through compaction
 
 Start a unit of work and keep it open, compact the session (`/compact` where the surface has it), then have the agent run a tool and name its work code. The first tool call after the compaction should carry cerne's resume text with the W- code. Evidence: the agent quotes it.

@@ -280,6 +280,21 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#source:plugin",
         "note": ""
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
       }
     }
   },
@@ -539,6 +554,21 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects.json#source:plugin",
         "note": ""
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
       }
     }
   },
@@ -798,6 +828,21 @@
         "state": "not_run",
         "evidence": "internal/cli/testdata/copilot/vscode-1.151.0+rt1.0.125-1.unstable.r49385676310.g5d55d6d/effects.json",
         "note": "the plugin is installed by hand; no capture from it on vscode"
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
       }
     }
   },
@@ -917,6 +962,21 @@
         "state": "not_run",
         "evidence": "internal/cli/testdata/copilot/cloud-cloud-2026-12-18/checklist.md",
         "note": "the prompt changed no file (agent session 78deaca5-19d2-460b-9ee3-31be87998200)"
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
       }
     }
   }
