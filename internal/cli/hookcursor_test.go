@@ -193,6 +193,10 @@ func TestHookCursorConversationIDAsSession(t *testing.T) {
 // reaches Cursor as additional_context, not Claude Code's hookSpecificOutput.
 func TestHookCursorUnboundWarningEnvelope(t *testing.T) {
 	projDir, _, _ := setupProject(t)
+	// F-0642 crit. 6: the warning needs a recent unbound work of this machine.
+	if out, err := execCerne(t, "work", "start", "X orfao", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
 	p := cursorFixture(t, "post-tool-use-feature-start.json", projDir)
 	p["tool_input"] = map[string]any{"command": `cerne work start "X" > /dev/null`, "cwd": ""}
 	p["tool_output"] = cursorShellOutput(t, "")

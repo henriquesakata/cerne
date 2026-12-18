@@ -192,11 +192,14 @@ func TestHookBindEffectWorkConfirmedByBackend(t *testing.T) {
 	projDir, repoDir, cacheDir := bindEffectProject(t)
 	old, _ := agedWork(t, projDir, repoDir, "Trabalho antigo", 48*time.Hour)
 	fresh, _ := agedWork(t, projDir, repoDir, "Trabalho recem criado", 0)
-	for name, tc := range map[string]struct{ command, stdout, want string }{
-		"old work in the output": {`cat antigo.log; cerne work start "x" > /dev/null`, old + " created (active) — Trabalho antigo", ""},
-		"unknown work":           {`cerne work start "x"`, "W-9999 created (active) — x", ""},
-		"old then fresh":         {`cat antigo.log; cerne work start "y"`, old + " created (active) — antigo\n" + fresh + " created (active) — y", fresh},
+	// F-0642 crit. 6: the warning needs an orphan of this machine in the window,
+	// so the case that binds `fresh` runs last (it takes the orphan away).
+	for _, tc := range []struct{ name, command, stdout, want string }{
+		{"old work in the output", `cat antigo.log; cerne work start "x" > /dev/null`, old + " created (active) — Trabalho antigo", ""},
+		{"unknown work", `cerne work start "x"`, "W-9999 created (active) — x", ""},
+		{"old then fresh", `cat antigo.log; cerne work start "y"`, old + " created (active) — antigo\n" + fresh + " created (active) — y", fresh},
 	} {
+		name := tc.name
 		t.Run(name, func(t *testing.T) {
 			sess := "sess-work-" + strings.ReplaceAll(name, " ", "-")
 			out := runBindWork(t, sess, projDir, tc.command, tc.stdout)
