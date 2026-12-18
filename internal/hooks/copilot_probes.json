@@ -308,17 +308,17 @@
     "cells": {
       "Work reminder (end of turn)": {
         "state": "verified",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Work reminder (end of turn)",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.127/effects-f0648.json#Work reminder (end of turn)",
         "note": "live round of F-0648"
       },
       "Research reminder (end of turn)": {
         "state": "verified",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Research reminder (end of turn)",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.127/effects-f0648.json#Research reminder (end of turn)",
         "note": "live round of F-0648"
       },
       "Findings reminder (end of turn)": {
         "state": "verified",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Findings reminder (end of turn)",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.127/effects-f0648.json#Findings reminder (end of turn)",
         "note": "live round of F-0648"
       }
     }
