@@ -420,7 +420,7 @@ func ensureDocsIgnored(dir string) (changed bool, err error) {
 	if out != "true" {
 		return false, nil // bare repository or inside .git: no work tree
 	}
-	switch _, stderr, err := git("check-ignore", "-q", ".docs/"); {
+	switch _, stderr, err := git("check-ignore", "--no-index", "-q", ".docs/"); {
 	case err == nil:
 		return false, nil // already ignored
 	case isExit(err, 1):

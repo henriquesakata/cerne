@@ -13,7 +13,7 @@ import (
 type gitSetup struct {
 	Root        bool // projDir holds .git (a directory, or a linked worktree's file)
 	WorkTree    bool // git says projDir is inside a work tree
-	DocsIgnored bool // git check-ignore -q .docs/ succeeds
+	DocsIgnored bool // git check-ignore --no-index -q .docs/ succeeds (a tracked file does not hide the pattern)
 	Attr        bool // projDir/.gitattributes has the lockMergeAttr line
 	Driver      bool // git config --get merge.cerne-lock.driver answers
 	DocsTracked bool // git ls-files -- .docs lists at least one file
@@ -64,7 +64,7 @@ func inspectGitSetup(projDir string) gitSetup {
 	if !s.WorkTree {
 		return s
 	}
-	if _, code, ok := gitSetupGit(projDir, "check-ignore", "-q", ".docs/"); ok && code == 1 {
+	if _, code, ok := gitSetupGit(projDir, "check-ignore", "--no-index", "-q", ".docs/"); ok && code == 1 {
 		s.DocsIgnored = false
 	}
 	if out, _, ok := gitSetupGit(projDir, "ls-files", "--", ".docs"); ok && out != "" {
@@ -117,3 +117,7 @@ func installGitSetup(projDir string) (wrote []string, err error) {
 	}
 	return wrote, errors.Join(derr, ierr)
 }
+
+// docsTrackedLine is what pull and next say when git tracks .docs/; the index
+// is the user's, so cerne gives the command and never runs it.
+const docsTrackedLine = "git tracks .docs/, the generated projection: run 'git rm -r --cached .docs/' and commit."

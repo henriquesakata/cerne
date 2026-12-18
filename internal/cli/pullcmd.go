@@ -165,10 +165,27 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 		return cacheRefreshError("syncing the cache clone", ctx.repoDir, ctx.cfg.Backend, lockErr)
 	}
 
-	// Self-heal the merge driver: .git/config never travels in a clone, so the
-	// routine sync point re-registers it. Non-fatal.
-	if _, err := ensureLockMergeDriver(ctx.projDir); err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not register the docs.lock merge driver: %v\n", err)
+	// Self-heal the git integration (F-0644): .git/config never travels in a
+	// clone and a folder may become a repository after init, so the routine
+	// sync point installs what is missing and says which versioned files it
+	// wrote. Non-fatal.
+	wrote, err := installGitSetup(ctx.projDir)
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's git integration: %v\n", err)
+	}
+	if len(wrote) > 0 {
+		var did []string
+		for _, f := range wrote {
+			if f == ".gitignore" {
+				did = append(did, "added .docs/ to .gitignore")
+			} else {
+				did = append(did, `added "`+lockMergeAttr+`" to .gitattributes`)
+			}
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed cerne's git integration here (%s): commit %s.\n", strings.Join(did, ", "), strings.Join(wrote, " and "))
+	}
+	if inspectGitSetup(ctx.projDir).DocsTracked {
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: %s\n", docsTrackedLine)
 	}
 	// F-0545: nor does .git/hooks, so the pull heals the hooks that sync the
 	// Superpowers skills at git pull/checkout. A skip (core.hooksPath, not a
