@@ -284,6 +284,40 @@ describe('QuoteComment envio direto (F-0613)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  // B-0130: React commits the outcome, then runs useEffect in a Scheduler task
+  // of its own. When the commit outlasts the Scheduler's 5 ms slice (a loaded
+  // CI runner), an Esc lands before the effect attaches its listener. A clock
+  // that jumps 10 ms per read makes React yield there every time; the Esc is
+  // pressed as the outcome reaches the DOM.
+  it('Esc pressionado assim que o resultado aparece fecha a caixa', async () => {
+    let resolve!: (outcome: string) => void
+    render(
+      <QuoteComment onQuote={() => new Promise<string>((r) => (resolve = r))} confirmLabel="Enviar">
+        <p>o critério 5 mistura duas coisas</p>
+      </QuoteComment>,
+    )
+    open()
+    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
+    let pressed = false
+    const watch = new MutationObserver(() => {
+      if (pressed || !screen.queryByRole('status')) return
+      pressed = true
+      fireEvent.keyDown(document, { key: 'Escape' })
+    })
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+    try {
+      resolve('Pedido enviado para X.')
+      await waitFor(() => expect(pressed).toBe(true))
+    } finally {
+      watch.disconnect()
+      clock.mockRestore()
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   // F-0613 crit. 4
   it('falha no envio mantém a caixa com o pedido e mostra o erro', async () => {
     const onQuote = vi.fn(async () => {
