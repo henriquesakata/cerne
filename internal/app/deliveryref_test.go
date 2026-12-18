@@ -53,7 +53,7 @@ const dBranch = "feat/F-9001-x"
 func TestDeliveryRefNoBranchIsEmpty(t *testing.T) {
 	work := deliveryClone(t)
 	_, _, f := gateFixture(t, "")
-	if ref, err := DeliveryRef(t.TempDir(), work, f); ref != "" || err != nil {
+	if ref, _, err := DeliveryRef(t.TempDir(), work, f); ref != "" || err != nil {
 		t.Errorf("DeliveryRef = %q, %v; want empty", ref, err)
 	}
 }
@@ -93,7 +93,7 @@ func TestDeliveryRefFindsTheOnlyBranch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			work := deliveryClone(t)
 			tc.setup(t, work)
-			if ref, err := DeliveryRef(t.TempDir(), work, f); ref != tc.want || err != nil {
+			if ref, _, err := DeliveryRef(t.TempDir(), work, f); ref != tc.want || err != nil {
 				t.Errorf("DeliveryRef = %q, %v; want %q", ref, err, tc.want)
 			}
 		})
@@ -109,7 +109,7 @@ func TestDeliveryRefDivergedTwinsAsk(t *testing.T) {
 	riskGit(t, work, "push", "-q", "origin", dBranch)
 	riskGit(t, work, "branch", "-q", "-f", dBranch, dBranch+"~1")
 	deliveryCommit(t, work, dBranch, "c.txt")
-	ref, err := DeliveryRef(t.TempDir(), work, f)
+	ref, _, err := DeliveryRef(t.TempDir(), work, f)
 	if !errors.Is(err, ErrDeliveryBranchAmbiguous) || ref != "" {
 		t.Fatalf("DeliveryRef = %q, %v; want ErrDeliveryBranchAmbiguous", ref, err)
 	}
@@ -126,7 +126,7 @@ func TestDeliveryRefTwoBranchesAsk(t *testing.T) {
 	_, _, f := gateFixture(t, "")
 	deliveryCommit(t, work, dBranch, "a.txt")
 	deliveryCommit(t, work, "work/other", "b.txt")
-	ref, err := DeliveryRef(t.TempDir(), work, f)
+	ref, _, err := DeliveryRef(t.TempDir(), work, f)
 	if !errors.Is(err, ErrDeliveryBranchAmbiguous) || ref != "" {
 		t.Fatalf("DeliveryRef = %q, %v; want ErrDeliveryBranchAmbiguous", ref, err)
 	}
@@ -143,13 +143,13 @@ func TestDeliveryRefLeavesTheCheckoutWhenHeadCitesOrEpic(t *testing.T) {
 	work := deliveryClone(t)
 	deliveryCommit(t, work, dBranch, "a.txt")
 	riskGit(t, work, "checkout", "-q", dBranch) // HEAD cites the card
-	if ref, err := DeliveryRef(t.TempDir(), work, f); ref != "" || err != nil {
+	if ref, _, err := DeliveryRef(t.TempDir(), work, f); ref != "" || err != nil {
 		t.Errorf("HEAD citing: DeliveryRef = %q, %v; want empty", ref, err)
 	}
 	riskGit(t, work, "checkout", "-q", "main")
 	repoDir, _, epic := epicGateFixture(t, "")
 	deliveryCommitFor(t, work, epic.ID, "feat/E-9100-x", "e.txt") // a branch that cites the epic
-	if ref, err := DeliveryRef(repoDir, work, epic); ref != "" || err != nil {
+	if ref, _, err := DeliveryRef(repoDir, work, epic); ref != "" || err != nil {
 		t.Errorf("epic: DeliveryRef = %q, %v; want empty", ref, err)
 	}
 }

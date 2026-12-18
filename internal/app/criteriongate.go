@@ -31,20 +31,21 @@ var ErrDeliveryBranchAmbiguous = errors.New("more than one branch holds the deli
 // epic, the pin base or the delivery cannot be read, HEAD already cites f, or
 // no branch of f exists. A local branch and its origin/ twin count as one: the
 // tip that contains the other. No fetch: only refs already in the clone.
-func DeliveryRef(repoDir, projDir string, f store.Feature) (string, error) {
-	cfg, _, err := project.LoadConfig(projDir)
-	if err != nil {
+func DeliveryRef(repoDir, projDir string, f store.Feature) (ref, base string, err error) {
+	cfg, _, lerr := project.LoadConfig(projDir)
+	if lerr != nil {
 		cfg = project.Config{}
 	}
 	if all, _ := store.LoadAllFeatures(repoDir); lint.IsEpic(f.ID, all) {
-		return "", nil
+		return "", "", nil
 	}
-	if d, err := gauntlet.ReadDeliveryAt(projDir, cfg.PinBranch, ""); err != nil || d.Cites(f.ID) {
-		return "", nil
+	d, derr := gauntlet.ReadDeliveryAt(projDir, cfg.PinBranch, "")
+	if derr != nil || d.Cites(f.ID) {
+		return "", "", nil
 	}
 	found, _, err := gauntlet.FeatureBranches(projDir, cfg.PinBranch, []string{f.ID})
 	if err != nil {
-		return "", nil
+		return "", "", nil
 	}
 	var refs []string // one per branch name, refs are sorted so origin/X follows X only by name
 	byName := map[string][]string{}
@@ -70,16 +71,16 @@ func DeliveryRef(repoDir, projDir string, f store.Feature) (string, error) {
 		case isAncestor(projDir, local, remote):
 			tips = append(tips, remote)
 		default:
-			return "", fmt.Errorf("%w: %s and %s diverged; pass --ref <branch> to pick one", ErrDeliveryBranchAmbiguous, local, remote)
+			return "", "", fmt.Errorf("%w: %s and %s diverged; pass --ref <branch> to pick one", ErrDeliveryBranchAmbiguous, local, remote)
 		}
 	}
 	switch len(tips) {
 	case 0:
-		return "", nil
+		return "", "", nil
 	case 1:
-		return tips[0], nil
+		return tips[0], d.Ref, nil
 	}
-	return "", fmt.Errorf("%w: %s cites %s; pass --ref <branch> to pick one", ErrDeliveryBranchAmbiguous, strings.Join(tips, ", "), f.ID)
+	return "", "", fmt.Errorf("%w: %s cites %s; pass --ref <branch> to pick one", ErrDeliveryBranchAmbiguous, strings.Join(tips, ", "), f.ID)
 }
 
 // isAncestor reports whether a is reachable from b.
