@@ -43,7 +43,7 @@ step, in the install output. Research provenance: R-0035 (Codex), R-0036
 
 ## Copilot by surface
 
-The state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface (a cell proven in another run carries that run's version and date): verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.
+The state measured by the live probe (`scripts/copilot-probe.sh`), from the latest full run of each surface (a cell proven in another run carries that run's version and date): verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.
 
 | Capability | cli 1.0.128 (2026-12-16) | vscode 1.151.0 (2026-12-18) | app 1.8.0 (2026-12-16) | cloud cloud-2026-12-18 (2026-12-18) |
 |---|---|---|---|---|
