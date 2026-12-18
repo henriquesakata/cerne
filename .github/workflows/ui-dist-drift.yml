@@ -1,28 +1,20 @@
 name: ui-dist-drift
 
-# ui/dist is go:embed-ed, so the committed dist is what ships (F-0136). Rebuild
-# it on the canonical platform (node:24 Linux) and fail if it differs from the
-# committed copy — the guard against a stale embedded UI.
+# ui/dist is go:embed-ed and maintained only by the main-branch writer
+# (ui-dist-build.yml, F-0652), as docs.lock is by pin.yml. Two PRs that each
+# carried a dist always conflicted on the hashed asset names.
 on:
-  push:
-    branches: [main]
-    paths: ['ui/**', '.github/workflows/ui-dist-drift.yml']
   pull_request:
-    paths: ['ui/**', '.github/workflows/ui-dist-drift.yml']
+    paths: ['ui/dist/**']
 
 permissions:
   contents: read
 
 jobs:
-  drift:
+  refuse:
     runs-on: ubuntu-latest
-    container: node:24
     steps:
-      - uses: actions/checkout@v4
-      - run: cd ui && npm ci && npm run build
-      # The node:24 container runs as root over a workspace owned by the runner
-      # user, so git refuses it as "dubious ownership" (exit 128) without this.
       - run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git add -A ui/dist
-          git diff --cached --exit-code -- ui/dist
+          echo "ui/dist is maintained only by the main-branch writer (ui-dist-build.yml); remove it from this pull request"
+          echo "(drop its dist commits, keep only ui/src: the dist reaches main by CI after the merge)"
+          exit 1
