@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/lint"
 )
 
 // Sentinels of the record verb: each one refuses before anything is written.
@@ -158,19 +159,11 @@ func isRecordLine(ln string) bool {
 	return ok
 }
 
+// lastRound is the highest round number that carries a verdict, read by the
+// lint's own parser so the record and the lint never disagree on what a round
+// is: a prep note that merely starts with "Rodada N" does not count (F-0649).
 func lastRound(result string) int {
-	lines := strings.Split(maskComments(strings.ReplaceAll(result, "\r\n", "\n")), "\n")
-	start, end := gauntletSpan(lines)
-	if start < 0 {
-		return 0
-	}
-	max := 0
-	for _, ln := range lines[start+1 : end] {
-		if n, _, ok := doclang.RoundAnchor(markersRe.ReplaceAllString(ln, "")); ok && n > max {
-			max = n
-		}
-	}
-	return max
+	return lint.LastVerdictRound([]byte(result))
 }
 
 // insert puts line after the section's last round, critic, header or bar

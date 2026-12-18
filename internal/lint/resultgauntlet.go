@@ -203,6 +203,9 @@ func gauntletFinding(repoDir string, f store.Feature, features []store.Feature, 
 			rec.exempt = false // the spec names a bar: the round is owed (T-0007)
 		}
 		p := rec.problem(lang)
+		if strings.HasSuffix(p, " has no verdict") {
+			p += fmt.Sprintf(`; if it is a note, start it with another word, e.g. "%s N"`, doclang.Display(doclang.PrepNote, lang))
+		}
 		if p != "" && exemptInResult {
 			p = "the spec names a bar, so an exemption written in the result does not count — " + p
 		}
@@ -365,6 +368,19 @@ func GauntletRounds(result []byte) (hasGauntlet bool, derrotas int) {
 		return false, 0
 	}
 	return true, 0
+}
+
+// LastVerdictRound is the highest "Rodada N" of a result's Gauntlet record whose
+// block carries a verdict, 0 when none does: prose that only starts with
+// "Rodada N" is no round (F-0649).
+func LastVerdictRound(result []byte) int {
+	max := 0
+	for _, r := range readRounds(result) {
+		if r.verdict && r.n > max {
+			max = r.n
+		}
+	}
+	return max
 }
 
 // outcomeOf maps an outcome word to a round outcome: 2 a loss, 1 a win or a

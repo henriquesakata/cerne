@@ -30,6 +30,7 @@ func TestResultGauntletFindings(t *testing.T) {
 		{"exemption recorded is clean", domain.StateImplemented, after, exempt, ""},
 		{"nfd verdict is clean", domain.StateDone, after, "## Gauntlet\nBarra: x\nRodada 1 \u2014 vito\u0301ria: \u201ccita\u00e7a\u0303o\u201d\n", ""},
 		{"quote on another line does not vouch", domain.StateImplemented, after, "## Gauntlet\nBarra: \"refer\u00eancia\"\nRodada 1 \u2014 vit\u00f3ria\n", "\"Rodada 1\" has no judge quote"},
+		{"round without verdict teaches the prep-note form", domain.StateImplemented, after, "## Gauntlet\nBarra: x\nRodada 1 (2026-12-18). Preparador fresco: \"nota\"\n", `if it is a note, start it with another word, e.g. "Preparação da rodada N"`}, // F-0649 crit. 4
 		{"no section flags", domain.StateImplemented, after, "## Resultado\n\nfeito\n", `no "## Gauntlet" section`},
 		{"section without cited verdict flags", domain.StateImplemented, after, emptySection, "no \"Barra:\" line"},
 		{"verdict without quote flags", domain.StateImplemented, after, "## Gauntlet\nBarra: x\nRodada 1 — vitória\n", "\"Rodada 1\" has no judge quote"},

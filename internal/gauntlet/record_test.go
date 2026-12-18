@@ -290,3 +290,33 @@ func TestQuoteSurvivesListMarkers(t *testing.T) { // B-0116
 		}
 	}
 }
+
+// f0646Section is the "## Gauntlet" section of F-0646 as it stood before the
+// manual fix: the preparer's note starts with "Rodada 1" and has no verdict
+// (text shortened from the backend history).
+const f0646Section = "# R\n\n## Gauntlet\n\nBarra: o `stopWorkReminder` da `main`.\nMétodo:\n- Montar um corpus de 20 turnos reais.\nSaída: vencer ou empatar no total de turnos.\nPergunta ao juiz: Em cada turno, qual decisão acerta?\n\nRodada 1 (2026-12-18). Preparador fresco (`gauntlet-prep`): barra = binário do `origin/main`; o corpus tem 20 turnos. Juiz cego e fresco, com o mapeamento A = barra e B = nosso.\n"
+
+func TestPrepNoteStartingWithRodadaDoesNotBumpTheRound(t *testing.T) { // F-0649 crit. 1, 5
+	out, n, _, err := AddRound(f0646Section, doclang.PT, "Frase.\nVEREDITO: B\n", "B", "")
+	if err != nil || n != 1 || !strings.Contains(out, "Rodada 1 — vitória") {
+		t.Fatalf("n=%d err=%v\n%s", n, err, out)
+	}
+}
+
+func TestRoundsWithVerdictKeepTheNumbering(t *testing.T) { // F-0649 crit. 2, 3
+	for l, r := range map[doclang.Lang]string{
+		doclang.PT: "## Gauntlet\n\nBarra: x\nRodada 1 (rápida) — derrota: \"a\"\nRodada 2 — vitória: \"b\"\nRodada 3 (2026-12-18). Preparação sem veredito.\n",
+		doclang.EN: "## Gauntlet\n\nBar: x\nRound 1 (quick) — loss: \"a\"\nRound 2 — win: \"b\"\nRound 3 (prep). Preparation without a verdict.\n",
+	} {
+		if _, n, _, err := AddRound(r, l, "F.\nVEREDITO: A\n", "A", ""); err != nil || n != 3 {
+			t.Errorf("%v: n=%d err=%v", l, n, err)
+		}
+	}
+}
+
+func TestPrepNoteIsNotARoundInEnglish(t *testing.T) { // F-0649 crit. 3
+	r := "## Gauntlet\n\nBar: x\nRound 1 (2026-12-18). Prep note, no verdict.\n"
+	if _, n, _, err := AddRound(r, doclang.EN, "F.\nVERDICT: A\n", "A", ""); err != nil || n != 1 {
+		t.Errorf("n=%d err=%v", n, err)
+	}
+}
