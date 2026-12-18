@@ -52,7 +52,10 @@ func attrTarget(projDir string) (top, line string) {
 		return projDir, lockMergeAttr
 	}
 	rel, err := filepath.Rel(out, real)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return projDir, lockMergeAttr // git and the folder disagree: the project's own file
+	}
+	if rel == "." {
 		return out, lockMergeAttr
 	}
 	return out, filepath.ToSlash(rel) + "/" + lockMergeAttr
