@@ -17,6 +17,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # The UI's vitest suite must fail a required check (B-0126).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: ui vitest
+        working-directory: ui
+        run: |
+          npm ci
+          npx vitest run
       - name: release notes extractor
         run: sh scripts/release-notes_test.sh
       - name: release body script
