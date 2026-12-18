@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from './i18n'
 
 // QuoteComment (F-0250) ancora feedback num trecho exato da proposta: o
@@ -132,8 +132,10 @@ export default function QuoteComment({
 
   // Critério 9: Esc ou clique fora descartam sem tocar no compositor. While a
   // send is in flight (F-0613) nothing dismisses the box: closing it would hide
-  // the outcome, and the request is already on its way.
-  useEffect(() => {
+  // the outcome, and the request is already on its way. A layout effect, not
+  // useEffect (B-0130): it runs inside the commit, so no frame shows the outcome
+  // without the listener that closes it.
+  useLayoutEffect(() => {
     if (!snippet || sending) return
     if (!done) inputRef.current?.focus()
     const onDown = (e: MouseEvent) => {
