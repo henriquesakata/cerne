@@ -38,6 +38,35 @@ step, in the install output. Research provenance: R-0035 (Codex), R-0036
 | Plugin | .claude-plugin/ (claude plugin install cerne@cerne) | no plugin shipped | no plugin shipped | no plugin shipped | root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — VS Code and the app unverified | no plugin shipped |
 | Cloud agent environment | n/a | n/a | n/a | n/a | .github/workflows/copilot-setup-steps.yml from cerne hook install --cloud (Actions sessions only; the cloud sandbox runs no setup steps) | n/a |
 
+## Copilot by surface
+
+The state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface: verified, degraded, failed, or not_run (not exercised there).
+
+| Capability | cli 1.0.128 (2026-12-16) | vscode 1.151.0 (2026-12-18) | app 1.8.0 (2026-12-16) | cloud cloud-2026-12-18 (2026-12-18) |
+|---|---|---|---|---|
+| Static registration rules (floor) | verified | verified | failed | not_run |
+| Live board at session start | verified | verified | verified | verified |
+| Work gate (deny unregistered edits) | verified | verified | verified | not_run |
+| Session→work binding | verified | verified | verified | verified |
+| Lifecycle guidance (feature new/start, idea promote) | verified | verified | verified | not_run |
+| Provenance reminder | verified | not_run | verified | not_run |
+| Stop closeout | verified | verified | failed | not_run |
+| Incomplete card reminder (end of turn) | not_run | verified | not_run | not_run |
+| Handoff code through compaction | verified | not_run | not_run | not_run |
+| Notes matching the prompt (B-0020) | verified | not_run | degraded | not_run |
+| Notes by declared trigger (F-0457) | verified | verified | verified | not_run |
+| Project channel mid-session (F-0325, B-0054) | verified | verified | verified | not_run |
+| Wake an idle session (F-0491) | not_run | not_run | not_run | not_run |
+| CERNE_ACTOR=agent (human gates) | verified | verified | verified | verified |
+| Document author (CERNE_PROVIDER, F-0375) | verified | verified | degraded | verified |
+| Subagents with live board | verified | verified | degraded | verified |
+| Authoring guide | verified | verified | verified | verified |
+| Double execution with the .claude hooks | verified | verified | degraded | not_run |
+| Trust prerequisite | not_run | not_run | verified | not_run |
+| MCP server (cerne mcp) | verified | verified | failed | verified |
+| Plugin | not_run | not_run | not_run | not_run |
+| Cloud agent environment | not_run | not_run | not_run | verified |
+
 "Delivered" means the file is in place; cerne cannot verify that the agent loads it,
 so the row states the load condition from the agent's own docs. An agent whose config
 folder is absent gets a `not detected` line from `cerne skill install`, with the

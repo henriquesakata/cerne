@@ -341,6 +341,7 @@ step, in the install output. Research provenance: R-0035 (Codex), R-0036
 		b.WriteString("| " + r.Capability + " | " + r.Claude + " | " + r.Cursor + " | " + r.Codex + " | " + r.Gemini + " | " + r.Copilot + " | " + r.Droid + " |\n")
 	}
 	b.WriteString(`
+` + copilotBySurface() + `
 "Delivered" means the file is in place; cerne cannot verify that the agent loads it,
 so the row states the load condition from the agent's own docs. An agent whose config
 folder is absent gets a ` + "`not detected`" + ` line from ` + "`cerne skill install`" + `, with the
@@ -351,5 +352,37 @@ config dir) or ` + "`cerne hook install --provider cursor,codex,gemini,copilot,d
 
 How to connect an agent: [Connect your agents](how-to/connect-agents.md). What each agent receives, in short, and how it has been tested: [Agent integrations](reference/agent-integrations.md).
 `)
+	return b.String()
+}
+
+// copilotBySurface renders the measured Copilot state per surface (F-0631): one
+// row per Copilot capability, one column per surface, each headed by the
+// surface version and the date of its latest run. The runtime suffix after "+"
+// stays in copilot_probes.json.
+func copilotBySurface() string {
+	ps, err := CopilotProbes()
+	if err != nil {
+		return ""
+	}
+	latest := LatestBySurface(ps)
+	var surfaces []string
+	head, sep := "| Capability |", "|---|"
+	for _, s := range probeSurfaces {
+		if p, ok := latest[s]; ok {
+			v, _, _ := strings.Cut(p.SurfaceVersion, "+")
+			surfaces = append(surfaces, s)
+			head += " " + s + " " + v + " (" + p.Date + ") |"
+			sep += "---|"
+		}
+	}
+	var b strings.Builder
+	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface: verified, degraded, failed, or not_run (not exercised there).\n\n" + head + "\n" + sep + "\n")
+	for _, c := range copilotCapabilities(parityTable) {
+		b.WriteString("| " + c + " |")
+		for _, s := range surfaces {
+			b.WriteString(" " + latest[s].Cells[c].State + " |")
+		}
+		b.WriteString("\n")
+	}
 	return b.String()
 }

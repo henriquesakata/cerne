@@ -40,6 +40,26 @@ func TestParityMatrixCoversProviders(t *testing.T) {
 	}
 }
 
+// TestParityMatrixShowsCopilotBySurface (F-0631 crit. 7): the rendered matrix
+// carries the measured Copilot state per surface, with each run's version and date.
+func TestParityMatrixShowsCopilotBySurface(t *testing.T) {
+	// F-0631 crit. 7
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ParityMatrix()
+	if !strings.Contains(m, "Copilot by surface") {
+		t.Fatal("matrix lacks the Copilot by surface section")
+	}
+	for s, p := range LatestBySurface(ps) {
+		v, _, _ := strings.Cut(p.SurfaceVersion, "+")
+		if !strings.Contains(m, s+" "+v+" ("+p.Date+")") {
+			t.Errorf("section lacks the %s run header", s)
+		}
+	}
+}
+
 // TestParityCopilotColumn (F-0444 crit. 4): every row states the real Copilot
 // state, the degraded ones carry their reason, and the guide condition exists.
 func TestParityCopilotColumn(t *testing.T) {
