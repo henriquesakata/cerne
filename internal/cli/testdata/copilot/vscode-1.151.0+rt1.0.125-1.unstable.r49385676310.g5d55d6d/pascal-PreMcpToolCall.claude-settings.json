@@ -1,0 +1,12 @@
+{
+  "_meta": {
+    "com.github.copilot/toolCallId": "toolu_016HukdGapnSiVRZGrR1JRWG"
+  },
+  "arguments": {},
+  "cwd": "__PROJ__",
+  "serverName": "cerne",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797573182239,
+  "toolCallId": "toolu_016HukdGapnSiVRZGrR1JRWG",
+  "toolName": "status"
+}

@@ -1,0 +1,7 @@
+{
+  "AI_AGENT": "github_copilot_vscode_agent",
+  "COPILOT_CLI": "1",
+  "COPILOT_HOOK_DEPTH": "1",
+  "COPILOT_HOOK_DIR": "__HOME__/.copilot/hooks",
+  "COPILOT_PROJECT_DIR": "__PROJ__"
+}

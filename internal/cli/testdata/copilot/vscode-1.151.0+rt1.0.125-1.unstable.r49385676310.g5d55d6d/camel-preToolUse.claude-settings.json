@@ -1,0 +1,11 @@
+{
+  "cwd": "__PROJ__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797573079583,
+  "toolArgs": {
+    "command": "sh ~/probe-vscode/probe-scripts/env-probe.sh ~/probe-vscode/taskflow; echo \"exit=$?\"",
+    "description": "Run env probe script"
+  },
+  "toolCallId": "toolu_0131kuEPYkqx9jc9ySLiLYPx",
+  "toolName": "bash"
+}

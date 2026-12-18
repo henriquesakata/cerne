@@ -1,0 +1,12 @@
+{
+  "agentDescription": "Lists files in a folder of this project and quotes the context it received.",
+  "agentDisplayName": "probe-lister",
+  "agentId": "__AGENT__",
+  "agentName": "probe-lister",
+  "agentType": "probe-lister",
+  "cwd": "__PROJ__",
+  "parentAgentId": "__SESSION__",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797573153994,
+  "transcriptPath": "__HOME__/.copilot/session-state/__SESSION__/events.jsonl"
+}

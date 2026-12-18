@@ -1,0 +1,9 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "Notification",
+  "message": "Path permission needed: __HOME__/__ELSEWHERE__",
+  "notification_type": "permission_prompt",
+  "sessionId": "__SESSION__",
+  "timestamp": 1797573081092,
+  "title": "Permission needed"
+}

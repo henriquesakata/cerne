@@ -1,0 +1,12 @@
+{
+  "cwd": "__PROJ__",
+  "hook_event_name": "PreToolUse",
+  "session_id": "__SESSION__",
+  "timestamp": "2026-12-18T05:51:17.127Z",
+  "tool_input": {
+    "file_text": "hello\n",
+    "path": "__PROJ__/src/probe-gate.txt"
+  },
+  "tool_name": "Write",
+  "tool_use_id": "toolu_01S5yAz2RTdjV7Av9gFzEmth"
+}
