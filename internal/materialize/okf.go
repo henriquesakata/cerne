@@ -139,37 +139,13 @@ func firstProseParagraph(body []byte, limit int) string {
 // the section is absent or empty.
 func specDescription(body []byte, limit int) string {
 	for _, heading := range doclang.ProblemHeadings() { // any language (F-0359)
-		if sec := sectionBody(body, "## "+heading); len(sec) > 0 {
+		if sec := doccheck.SectionBody(body, "## "+heading); len(sec) > 0 {
 			if d := firstProseParagraph(sec, limit); d != "" {
 				return d
 			}
 		}
 	}
 	return firstProseParagraph(body, limit)
-}
-
-// sectionBody returns the lines after the heading line (exact match, trimmed)
-// up to the next markdown heading; nil when the heading is absent.
-func sectionBody(body []byte, heading string) []byte {
-	lines := strings.Split(string(body), "\n")
-	start := -1
-	for i, l := range lines {
-		if strings.TrimSpace(l) == heading {
-			start = i + 1
-			break
-		}
-	}
-	if start < 0 {
-		return nil
-	}
-	end := len(lines)
-	for i := start; i < len(lines); i++ {
-		if strings.HasPrefix(strings.TrimSpace(lines[i]), "#") {
-			end = i
-			break
-		}
-	}
-	return []byte(strings.Join(lines[start:end], "\n"))
 }
 
 // clipRunes truncates s at limit runes, appending … when it actually cut.

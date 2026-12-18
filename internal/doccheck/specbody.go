@@ -78,3 +78,27 @@ func ProposalSpecBody(inner string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// SectionBody returns the lines after the heading line (exact match, trimmed)
+// up to the next markdown heading; nil when the heading is absent.
+func SectionBody(body []byte, heading string) []byte {
+	lines := strings.Split(string(body), "\n")
+	start := -1
+	for i, l := range lines {
+		if strings.TrimSpace(l) == heading {
+			start = i + 1
+			break
+		}
+	}
+	if start < 0 {
+		return nil
+	}
+	end := len(lines)
+	for i := start; i < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "#") {
+			end = i
+			break
+		}
+	}
+	return []byte(strings.Join(lines[start:end], "\n"))
+}
