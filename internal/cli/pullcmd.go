@@ -167,7 +167,7 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 
 	// Self-heal the merge driver: .git/config never travels in a clone, so the
 	// routine sync point re-registers it. Non-fatal.
-	if err := ensureLockMergeDriver(ctx.projDir); err != nil {
+	if _, err := ensureLockMergeDriver(ctx.projDir); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not register the docs.lock merge driver: %v\n", err)
 	}
 	// F-0545: nor does .git/hooks, so the pull heals the hooks that sync the

@@ -325,7 +325,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 
 	// Wire docs.lock to the merge driver so concurrent branches don't conflict
 	// on the snapshot pin. Non-fatal: the project is already provisioned.
-	if err := ensureLockMergeDriver(targetDir); err != nil {
+	if _, err := ensureLockMergeDriver(targetDir); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not register the docs.lock merge driver: %v\n", err)
 	}
 
