@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import FeaturePage from './FeaturePage'
 import { I18nProvider } from './i18n'
@@ -1351,12 +1351,7 @@ describe('FeaturePage gate safety (F-0498)', () => {
   ] as [FeatureState, string, string][])('%s: %s só envia na confirmação, e Cancelar volta', async (state, label, confirm) => {
     payload = detail(state)
     render(<FeaturePage id="F-0221" />)
-    const opener = await screen.findByRole('button', { name: label })
-    // B-0126: ActionsPanel resets its form in a mount effect. On a loaded CI
-    // runner that passive effect can still be pending when the click lands and
-    // would close the form the click just opened; flush it first.
-    await act(async () => {})
-    fireEvent.click(opener)
+    fireEvent.click(await screen.findByRole('button', { name: label }))
     expect(postTransition).not.toHaveBeenCalled()
     // One filled control at a time: the confirmation, not its opener.
     expect(screen.getByRole('button', { name: label })).not.toHaveClass('queue-btn-primary')
@@ -2093,5 +2088,28 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     ta.setSelectionRange(0, 5)
     fireEvent.mouseUp(ta)
     expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument()
+  })
+})
+
+// B-0128: um clique que chega antes de o React rodar os efeitos da montagem do
+// painel de ações não pode ser desfeito por eles. O observador clica no mesmo
+// instante em que o botão entra no DOM, antes dos efeitos passivos, que é o
+// momento em que a CI carregada derrubava os testes F-0262 e F-0498.
+describe('FeaturePage: clique logo depois de montar a ação (B-0128)', () => {
+  it('o formulário aberto pelo primeiro clique continua aberto', async () => {
+    payload = detail('in_development')
+    const clicked = new Promise<void>((resolve) => {
+      const obs = new MutationObserver(() => {
+        const b = screen.queryByRole('button', { name: 'Reverter' })
+        if (!b) return
+        obs.disconnect()
+        fireEvent.click(b)
+        resolve()
+      })
+      obs.observe(document.body, { subtree: true, childList: true })
+    })
+    render(<FeaturePage id="F-0221" />)
+    await clicked
+    expect(await screen.findByText('Confirmar reverter')).toBeInTheDocument()
   })
 })

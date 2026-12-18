@@ -1338,10 +1338,13 @@ function ActionsPanel({
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<TransitionAction | null>(null)
   // A form opened for another state (complete open when the card moved on)
-  // closes with it.
-  useEffect(() => {
+  // closes with it. Reset during render, not in an effect (B-0128): a pending
+  // effect would also run on mount and undo a click that lands before it.
+  const [formState, setFormState] = useState(state)
+  if (formState !== state) {
+    setFormState(state)
     setOpenForm(null)
-  }, [state])
+  }
 
   // F-0318: em approved, o approve é o Reaprovar (aprovação vencida) ou o
   // Gravar linha de base (aprovação anterior à versão aprovada, crit. 14).

@@ -180,10 +180,12 @@ describe('Usage screen (F-0590)', () => {
     reports[7] = report({ agent_last: null }, { notes: { top_delivered: [], undelivered: 1 } })
     render(<Usage />, { wrapper: I18nProvider })
     expect(await screen.findByRole('heading', { name: 'Agents usage' })).toBeInTheDocument()
+    // B-0128: the title renders before the report arrives, so every section
+    // waits for the data; with getBy a loaded CI runner found only "Loading…".
     for (const h of ['Knowledge recorded', 'Queries', 'Most searched questions', 'Questions with no answer', 'Latest queries'])
-      expect(screen.getByRole('heading', { name: h })).toBeInTheDocument()
-    expect(screen.getByText('1 active note never reached an agent.')).toBeInTheDocument()
-    expect(screen.getByText(/No agent query recorded in the last 7 days/)).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: h })).toBeInTheDocument()
+    expect(await screen.findByText('1 active note never reached an agent.')).toBeInTheDocument()
+    expect(await screen.findByText(/No agent query recorded in the last 7 days/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '30 days' })).toBeInTheDocument()
   })
 
