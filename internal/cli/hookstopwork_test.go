@@ -181,7 +181,8 @@ func TestWorkOpenedAfterTheReminderClaimsTheTurn(t *testing.T) {
 		return string(raw)
 	}
 	user, _ := json.Marshal(map[string]any{"type": "user", "timestamp": now.Add(time.Minute).Format(time.RFC3339Nano), "sessionId": "sess-claim", "message": map[string]any{"role": "user", "content": "pesquise X"}})
-	lines := []string{assistant(0, 1), string(user), assistant(2, 10), assistant(3, 100)}
+	// Three calls: above maxLookupCalls, so the turn is not a quick lookup (F-0646).
+	lines := []string{assistant(0, 1), string(user), assistant(2, 10), assistant(3, 100), assistant(4, 1000)}
 	path := filepath.Join(root, "projects", "-tmp-p", "sess-claim.jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -211,8 +212,8 @@ func TestWorkOpenedAfterTheReminderClaimsTheTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Counters.Input != 110 {
-		t.Fatalf("W-0001 input tokens = %d, want 110 (the replies since the prompt, not the one before it)", r.Counters.Input)
+	if r.Counters.Input != 1110 {
+		t.Fatalf("W-0001 input tokens = %d, want 1110 (the replies since the prompt, not the one before it)", r.Counters.Input)
 	}
 }
 
