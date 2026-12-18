@@ -282,3 +282,24 @@ func NextID(backendDir, prefix string) (string, error) {
 	}
 	return fmt.Sprintf("%s-%04d", prefix, maxNum+1), nil
 }
+
+// OperationalPrefixes are the backend paths whose change alone never moves the
+// docs.lock pin (F-0645): agent activity, handoffs, ideas, pendings, runbook
+// runs and the event log. Any other path is a document and moves it.
+var OperationalPrefixes = []string{
+	worksSubdir + "/", "content/works/", "content/worklogs/", "content/runs/",
+	handoffsSubdir + "/", "content/handoffs/",
+	ideasSubdir + "/", pendingsSubdir + "/",
+	eventsSubdir + "/",
+}
+
+// IsOperationalPath reports whether a slash backend path sits under one of
+// OperationalPrefixes.
+func IsOperationalPath(p string) bool {
+	for _, pre := range OperationalPrefixes {
+		if strings.HasPrefix(p, pre) {
+			return true
+		}
+	}
+	return false
+}
