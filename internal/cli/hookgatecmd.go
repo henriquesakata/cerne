@@ -50,8 +50,10 @@ type hookInput struct {
 	// HookEventName names the event Claude Code fired; on PostToolUseFailure
 	// the call's output arrives in Error, a string "Exit code N\n<stdout>"
 	// (R-0257, F-0642), and there is no tool_response.
-	HookEventName string          `json:"hook_event_name"`
-	Error         json.RawMessage `json:"error"`
+	// Both are filled by decodeHookInput's own pass, so a payload that spells
+	// them another way (Copilot's camelCase mapping) never decodes differently.
+	ToolFailure bool            `json:"-"`
+	Error       json.RawMessage `json:"-"`
 	// ToolResult is Copilot's name for the tool response (F-0444).
 	ToolResult json.RawMessage `json:"tool_result"`
 	// AgentID is present only when the hook fires inside a subagent (whose
@@ -177,11 +179,18 @@ func decodeHookInput(r io.Reader) (hookInput, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return in, err
 	}
+	var ev struct {
+		Name  string          `json:"hook_event_name"`
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(raw, &ev) == nil && ev.Name == eventToolFailure {
+		in.ToolFailure, in.Error = true, ev.Error
+	}
 	mergeCopilot(&in, raw)
 	if len(in.ToolResponse) == 0 {
 		in.ToolResponse = in.ToolResult
 	}
-	if len(in.ToolResponse) == 0 && in.HookEventName == eventToolFailure {
+	if len(in.ToolResponse) == 0 && in.ToolFailure {
 		in.ToolResponse = in.Error // the regexes read the raw JSON either way
 	}
 	var c cursorInput
@@ -342,7 +351,7 @@ func writeToolContext(cmd *cobra.Command, in hookInput, format, msg string) erro
 	}
 	var out postToolContext
 	out.HookSpecificOutput.HookEventName = "PostToolUse"
-	if in.HookEventName == eventToolFailure {
+	if in.ToolFailure {
 		out.HookSpecificOutput.HookEventName = eventToolFailure
 	}
 	out.HookSpecificOutput.AdditionalContext = msg
@@ -775,7 +784,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	// A failed call that reaches PostToolUse (Copilot, others) says "Error" and
 	// is not told off; PostToolUseFailure is the failure itself, and the
 	// backend decides (F-0642).
-	warnLost := in.HookEventName == eventToolFailure || !toolFailed(in)
+	warnLost := in.ToolFailure || !toolFailed(in)
 	started := startedIDRe.FindString(cerneRun(ti.Command, cerneFeatureStartRe))
 	switch {
 	case runsCerne(ti.Command, cerneStartRe):
