@@ -53,11 +53,11 @@ The state measured by the live probe (`scripts/copilot-probe.sh`), from the late
 | Session→work binding | verified | verified | verified | verified |
 | Lifecycle guidance (feature new/start, idea promote) | verified | verified | verified | not_run |
 | Provenance reminder | verified | not_run | verified | not_run |
-| Stop closeout | verified | verified | verified | not_run |
+| Stop closeout | verified | verified | verified (1.8.0, 2026-12-18) | not_run |
 | Incomplete card reminder (end of turn) | not_run | verified | not_run | not_run |
-| Work reminder (end of turn) | verified (1.0.127, 2026-12-18) | not_run | verified | not_run |
-| Research reminder (end of turn) | verified (1.0.127, 2026-12-18) | not_run | verified | not_run |
-| Findings reminder (end of turn) | verified (1.0.127, 2026-12-18) | not_run | verified | not_run |
+| Work reminder (end of turn) | verified (1.0.127, 2026-12-18) | not_run | verified (1.8.0, 2026-12-18) | not_run |
+| Research reminder (end of turn) | verified (1.0.127, 2026-12-18) | not_run | verified (1.8.0, 2026-12-18) | not_run |
+| Findings reminder (end of turn) | verified (1.0.127, 2026-12-18) | not_run | verified (1.8.0, 2026-12-18) | not_run |
 | Handoff code through compaction | verified | not_run | not_run | not_run |
 | Notes matching the prompt (B-0020) | verified | not_run | degraded | not_run |
 | Notes by declared trigger (F-0457) | verified | verified | verified | not_run |

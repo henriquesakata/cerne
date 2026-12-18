@@ -763,3 +763,21 @@ func TestEndOfTurnRemindersComeFromThePartialRun(t *testing.T) {
 		}
 	}
 }
+
+// F-0654 crit. 4: the app cells of the F-0648 round come from a partial run of
+// 2026-12-18; the surface's own run stays the full one of 2026-12-16.
+func TestAppCellsOfTheF0648RoundComeFromThePartialRun(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := LatestBySurface(ps)["app"]; got.Partial || got.Date != "2026-12-16" {
+		t.Errorf("app surface run = %s %s partial=%v, want the full run of 2026-12-16", got.SurfaceVersion, got.Date, got.Partial)
+	}
+	for _, k := range []string{"Stop closeout", "Work reminder (end of turn)", "Research reminder (end of turn)", "Findings reminder (end of turn)"} {
+		c := currentCells(ps)["app"][k]
+		if c.Version != "1.8.0" || c.Date != "2026-12-18" || c.Cell.State != "verified" || !strings.Contains(c.Cell.Evidence, "effects-f0648.json#"+k) {
+			t.Errorf("%s = %+v, want verified by the partial app run of 2026-12-18", k, c)
+		}
+	}
+}
