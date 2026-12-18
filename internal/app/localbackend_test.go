@@ -79,7 +79,7 @@ func mustEval(t *testing.T, p string) string {
 func TestLocalBackendWithoutRemoteStaysQuietAndOffline(t *testing.T) {
 	var calls atomic.Int32
 	for _, proto := range []string{"ssh", "http", "https", "file"} {
-		client.InstallProtocol(proto, failingTransport{&calls})
+		installFailingTransport(t, proto, failingTransport{&calls})
 	}
 	proj := t.TempDir()
 	withRemote := bareBackend(t)
@@ -117,5 +117,40 @@ func TestLocalBackendWithoutRemoteSilencedByTheKey(t *testing.T) {
 func TestLocalBackendWithoutRemoteFailsOpen(t *testing.T) {
 	if _, ok := LocalBackendWithoutRemote(project.Config{Backend: "/nonexistent/x.git"}, t.TempDir()); ok {
 		t.Fatal("a missing folder was reported")
+	}
+}
+
+// installFailingTransport swaps go-git's transport for proto and puts the
+// original back when the test ends. client.Protocols is process-wide: a
+// transport left installed made every later clone of the package fail with
+// "permission denied" (CI of PR #429).
+func installFailingTransport(t *testing.T, proto string, tr transport.Transport) {
+	t.Helper()
+	orig, had := client.Protocols[proto]
+	client.InstallProtocol(proto, tr)
+	t.Cleanup(func() {
+		if had {
+			client.InstallProtocol(proto, orig)
+		} else {
+			client.InstallProtocol(proto, nil)
+		}
+	})
+}
+
+// The offline test leaves go-git's transports as it found them: a clone after
+// it still works.
+func TestLocalBackendOfflineTestRestoresTransports(t *testing.T) {
+	before := map[string]transport.Transport{}
+	for k, v := range client.Protocols {
+		before[k] = v
+	}
+	t.Run("offline", TestLocalBackendWithoutRemoteStaysQuietAndOffline)
+	for k, v := range before {
+		if client.Protocols[k] != v {
+			t.Errorf("transport %q not restored", k)
+		}
+	}
+	if err := gitback.Clone(bareBackend(t), filepath.Join(t.TempDir(), "c")); err != nil {
+		t.Fatalf("a clone after the offline test: %v", err)
 	}
 }
