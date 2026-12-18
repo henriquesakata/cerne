@@ -283,7 +283,20 @@ func TestStoredLegacyWorkIsTheHouses(t *testing.T) {
 				if err := BindSession(cacheDir, "sess-me", "W-0001"); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil); err != nil {
+				_, err = TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil)
+				if !tc.mine { // F-0650 crit. 5: another actor's work on the card refuses the complete
+					if !errors.Is(err, ErrActiveWorkElsewhere) {
+						t.Fatalf("complete = %v, want ErrActiveWorkElsewhere", err)
+					}
+					if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateInDevelopment {
+						t.Errorf("state = %s, want in_development", f.State)
+					}
+					if after, _ := store.LoadWork(repoDir, "W-0001"); after.State != domain.WorkActive {
+						t.Errorf("W-0001 = %s, want active", after.State)
+					}
+					return
+				}
+				if err != nil {
 					t.Fatalf("complete: %v", err)
 				}
 				after, _ := store.LoadWork(repoDir, "W-0001")

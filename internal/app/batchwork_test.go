@@ -17,7 +17,7 @@ import (
 func seedWork(t *testing.T, repoDir, id string, auto bool, refs ...string) {
 	t.Helper()
 	now := time.Now().UTC()
-	w := store.Work{ID: id, Title: "Lote " + id, State: domain.WorkActive, Actor: "outro@host", Refs: refs, Auto: auto, CreatedAt: now, UpdatedAt: now}
+	w := store.Work{ID: id, Title: "Lote " + id, State: domain.WorkActive, Actor: defaultWorkActor(), Refs: refs, Auto: auto, CreatedAt: now, UpdatedAt: now}
 	if err := store.SaveWork(repoDir, w); err != nil {
 		t.Fatalf("SaveWork: %v", err)
 	}

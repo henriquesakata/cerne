@@ -521,7 +521,8 @@ func TestWorkOutlivedFeatureAfterRealTransitions(t *testing.T) {
 		{"F-0003", domain.ActionSupersede, "F-0005", "substituída"},
 		{"F-0004", domain.ActionAccept, "", "validado"},
 	} {
-		if _, err := TransitionFeature(repoDir, projDir, tr.id, tr.action, tr.by, tr.reason, nil); err != nil {
+		// F-0650 crit. 5: the works are another actor's, so the complete needs --force.
+		if _, err := TransitionFeatureForce(repoDir, projDir, tr.id, tr.action, tr.by, tr.reason, nil, true); err != nil {
 			t.Fatalf("%s %s: %v", tr.action, tr.id, err)
 		}
 	}
