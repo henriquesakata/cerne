@@ -468,14 +468,15 @@ describe('BacklogChat (F-0218/F-0219: componente controlado)', () => {
     fireEvent.click(screen.getByRole('button', { name: /enviar/i }))
     await waitFor(() => expect(screen.getByText('Entendido.')).toBeInTheDocument())
 
-    expect(onUpdate).toHaveBeenLastCalledWith({
+    // B-0134: onUpdate runs in an effect, after the reply shows.
+    await waitFor(() => expect(onUpdate).toHaveBeenLastCalledWith({
       messages: [
         { role: 'user', content: 'Preciso de X.' },
         { role: 'assistant', content: 'Entendido.' },
       ],
       model: '',
       effort: '',
-    })
+    }))
   })
 
   it('F-0240 critério 1: o texto parcial aparece na tela conforme os deltas chegam, antes do terminal', async () => {
@@ -914,7 +915,10 @@ describe('BacklogChat (F-0230: resposta em voo sobrevive à navegação)', () =>
       fireEvent.change(screen.getByPlaceholderText(/descreva/i), { target: { value: 'Oi' } })
       fireEvent.click(screen.getByRole('button', { name: /enviar/i }))
 
-      await vi.advanceTimersByTimeAsync(83_000)
+      // B-0134: inside act, so React renders each tick in the advance. The
+      // Scheduler keeps the real setImmediate and performance it captured at
+      // load, which the fake clock does not move.
+      await act(async () => vi.advanceTimersByTimeAsync(83_000))
       expect(screen.getByText(/1m23s/)).toBeInTheDocument()
       // F-0311: o indicador nomeia o modelo pelo rótulo do catálogo
       expect(screen.getByText(/Claude Opus 5\/medium/)).toBeInTheDocument()

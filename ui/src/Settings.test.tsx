@@ -231,7 +231,8 @@ describe('Settings — leitura derivada do registro (F-0315)', () => {
       </I18nProvider>,
     )
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
-    expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeInTheDocument()
+    // B-0134: the title renders before the registry arrives; the search box comes with it.
+    expect(await screen.findByRole('searchbox', { name: 'Search settings' })).toBeInTheDocument()
     const graph = row('Graph')
     expect(within(graph).getByText('Shows the Graph tab in the UI. Off hides it.')).toBeInTheDocument()
     expect(within(graph).getByText('Effective: off, from Project')).toBeInTheDocument()

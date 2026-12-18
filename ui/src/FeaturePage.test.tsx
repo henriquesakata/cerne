@@ -1653,7 +1653,8 @@ describe('FeaturePage — o dono responde ao gate de risco (F-0518)', () => {
       fireEvent.click(screen.getByRole('button', { name: no }))
       fireEvent.click(screen.getByRole('button', { name: lang === 'en' ? 'Send' : 'Enviar' }))
       await waitFor(() => expect(vi.mocked(postRiskFeedback)).toHaveBeenCalledWith('F-0221', 'not_needed', '', [], []))
-      expect(screen.queryByText(yes)).not.toBeNull()
+      // B-0134: the form gives way to the question once the answer resolves, after the call.
+      expect(await screen.findByText(yes)).toBeInTheDocument()
     })
   }
 
@@ -2060,6 +2061,8 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     ask('ok')
     await waitFor(() => expect(postChannel).toHaveBeenCalledTimes(1))
     expect(vi.mocked(postChannel).mock.calls[0][0]).toContain('\nExcerpt: "Texto com negrito e código aqui"\n')
+    // B-0134: nothing dismisses the box while the send is in flight; press outside once its outcome shows.
+    await waitFor(() => expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument())
     fireEvent.mouseDown(document.body)
     const long = container.querySelectorAll('.doc p')[1]
     select(long.firstChild!, 0, long.firstChild!, long.textContent!.length)

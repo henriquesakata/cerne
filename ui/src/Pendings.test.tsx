@@ -142,7 +142,8 @@ describe('Pendings — filtros no endereço (F-0334 crit. 2)', () => {
     expect(window.location.hash).toBe('#/pendings?state=open&from=F-0331')
     rerender(<Pendings hash={window.location.hash} />)
     await waitFor(() => expect(lastCall()).toEqual({ state: 'all', from: 'F-0331', component: '' }))
-    fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'lint' }))
+    // B-0134: the filtered list lands after the fetch is issued.
+    fireEvent.click(within((await screen.findAllByRole('listitem'))[0]).getByRole('button', { name: 'lint' }))
     expect(window.location.hash).toBe('#/pendings?state=open&from=F-0331&component=lint')
     rerender(<Pendings hash={window.location.hash} />)
     await waitFor(() => expect(lastCall()).toEqual({ state: 'all', from: 'F-0331', component: 'lint' }))

@@ -505,7 +505,8 @@ describe('Mindmap', () => {
     await screen.findByText('Feature avulsa')
     fireEvent.click(screen.getByRole('button', { name: 'Só entregues' }))
     expect(await screen.findByText(/2 features visíveis/)).toBeInTheDocument()
-    expect(screen.queryByText('Feature avulsa')).not.toBeInTheDocument()
+    // B-0134: the count follows the filter at once; the nodes wait for the layout, run in an effect.
+    await waitFor(() => expect(screen.queryByText('Feature avulsa')).not.toBeInTheDocument())
   })
 })
 

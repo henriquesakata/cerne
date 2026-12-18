@@ -109,15 +109,21 @@ describe('Usage screen (F-0590)', () => {
   // F-0590 crit. 5
   it('F-0590 crit. 5: shows every block, the period choice and since when queries count', async () => {
     render(<Usage />)
-    expect(await screen.findByRole('heading', { name: 'Conhecimento registrado' })).toBeInTheDocument()
+    // B-0134 (N-0208): a role query checks the visibility of every match in
+    // jsdom, and a findByRole repeats it on each DOM change while it waits; this
+    // test took 470 ms idle and hit the 5 s timeout under load. Wait for the
+    // report by text, then ask each role once.
+    expect(await screen.findByText('9 consultas no período, 3 sem resultado.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Conhecimento registrado' })).toBeInTheDocument()
     for (const h of ['Consultas', 'Dúvidas mais pesquisadas', 'Perguntas sem resposta', 'Notas mais entregues a agentes', 'Últimas consultas'])
       expect(screen.getByRole('heading', { name: h })).toBeInTheDocument()
     expect(screen.getByText(/Consultas contadas nesta máquina desde/)).toBeInTheDocument()
-    expect(screen.getByText('9 consultas no período, 3 sem resultado.')).toBeInTheDocument()
     expect(screen.getByText('2 correções e 1 conferências no período.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /N-0007/ })).toHaveAttribute('href', '#/n/N-0007')
-    const notes = screen.getByRole('row', { name: /Notas/ })
-    expect(within(notes).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Notas', '3', '1'])
+    // The row's cells by the DOM: a row's name is the text of all its cells,
+    // computed for every row of every table.
+    const notes = screen.getByText('Notas', { selector: 'td' }).closest('tr')!
+    expect(Array.from(notes.cells, (c) => c.textContent)).toEqual(['Notas', '3', '1'])
     expect(screen.getByRole('button', { name: '7 dias' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: '30 dias' }))
     expect(await screen.findByText('42 consultas no período, 3 sem resultado.')).toBeInTheDocument()

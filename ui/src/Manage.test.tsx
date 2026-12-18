@@ -93,7 +93,8 @@ describe('Manage quick-action refusal (F-0296)', () => {
     fireEvent.click(approve[1])
     // Settled, not just clicked: the success path reloads the list.
     await waitFor(() => expect(fetchState).toHaveBeenCalledTimes(2))
-    expect(screen.queryByRole('alert')).toBeNull()
+    // B-0134: the refusal clears in the render after the success, which may follow the reload call.
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
   it('reports a network failure and frees the row', async () => {

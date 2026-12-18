@@ -143,6 +143,8 @@ describe('IdeasPanel (F-0312)', () => {
     await waitFor(() => expect(promoteIdea).toHaveBeenCalledWith('I-0001', '', false))
     await waitFor(() => expect(onPromoted).toHaveBeenCalled())
     await waitFor(() => expect(fetchIdeas.mock.calls.length).toBeGreaterThan(loads))
+    // B-0134: the actions stay locked until the reload after the promote settles.
+    await waitFor(() => expect(row('segunda ideia').getByRole('button', { name: 'Descartar I-0002' })).toBeEnabled())
     fireEvent.click(row('segunda ideia').getByRole('button', { name: 'Descartar I-0002' }))
     // C11: one click only asks; the drop goes on confirm, with the reason.
     expect(dropIdea).not.toHaveBeenCalled()
