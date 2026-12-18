@@ -1808,7 +1808,7 @@ describe('Settings — hooks.work_reminder (F-0614)', () => {
     title: 'Work reminder',
     group: 'integrations',
     description:
-      "On reminds the agent, at the end of a Claude Code turn with at least one tool call in a session bound to no work, to open one with cerne work start so the tokens and time are recorded when it closes, once per session. The reminder continues the turn, so it costs one turn continuation per session. Off drops only that reminder; the rest of the stop check stays.",
+      "On reminds the agent at the end of a Claude Code turn, in two cases. In a session bound to no work, after a turn of more than two tool calls or with a file edit, to open one with cerne work start, so its tokens and time are recorded when it closes (once per session). On a work whose log is still empty, after a turn of five or more tool calls, to record its findings with cerne work log (once per session and work). Each reminder continues the turn, so it costs one turn continuation. Off drops both; the rest of the stop check stays.",
   })
   const view = (k = reminder): SettingsView => ({ files: { project: '/repo/.cernerc', host: '/h/settings.toml' }, settings: [k] })
 
@@ -1816,7 +1816,8 @@ describe('Settings — hooks.work_reminder (F-0614)', () => {
     fetchSettings.mockResolvedValue(view())
     render(<Settings group="integrations" />)
     const item = await screen.findByRole('listitem', { name: 'Lembrete de trabalho' })
-    expect(within(item).getByText(/continuação de turno por sessão/)).toBeInTheDocument()
+    // F-0646 crit. 7: the registry's description, translated.
+    expect(within(item).getByText(/mais de duas chamadas de ferramenta ou com edição de arquivo/)).toBeInTheDocument()
     cleanup()
     render(
       <I18nProvider>
