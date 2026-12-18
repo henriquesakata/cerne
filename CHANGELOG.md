@@ -17,6 +17,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+- GitHub Copilot: `docs/provider-parity.md` gains a "Copilot by surface"
+  table, the state of each capability as measured live on the Copilot CLI
+  (1.0.128), VS Code (1.151.0), the Copilot app (1.8.0) and the cloud agent,
+  each column headed by the version and date of its run. The Copilot pages
+  cite the same versions and dates, and `cerne guide` explains how to read the
+  table and re-run the measurement. In VS Code, the measured surface is the
+  default chat, which runs the Copilot harness: documents name their author
+  and `cerne cost` reads the sessions. VS Code's earlier Local harness, used
+  when `chat.defaultToCopilotHarness` is off, is not covered.
 
 ## [0.20.0] - 2026-12-17
 
