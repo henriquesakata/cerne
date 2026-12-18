@@ -6,6 +6,10 @@ import Costs, { CostDetailPage } from './Costs'
 import type { CostDetail, CostFeature, CostsReport, ProcessMarker, ProcessSide } from './api'
 import { I18nProvider } from './i18n'
 import { formatInstant, readStored, resolvePrefs } from './datetime'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 // Área Custos (F-0391): os números vêm prontos do servidor; a tela filtra
 // pela hash, desenha e nunca inventa um valor.
@@ -452,7 +456,8 @@ describe('Custos — filtros (crit. 7)', () => {
     expect(window.location.hash).toBe('#/costs?since=2026-09-01')
     rerender(<Costs hash="#/costs?since=2026-09-01&vendor=openai&effort=high&bogus=1" />)
     await waitFor(() => expect(api.fetchCosts).toHaveBeenLastCalledWith('since=2026-09-01&vendor=openai&effort=high'))
-    expect(screen.getByLabelText('Vendor')).toHaveValue('openai')
+    // B-0134: the new filters are a new subject; the form comes back with its data.
+    expect(await screen.findByLabelText('Vendor')).toHaveValue('openai')
   })
 
   it('nada passa pelos filtros: diz isso, sem número inventado', async () => {
@@ -497,7 +502,8 @@ describe('Custos — inglês (crit. 9)', () => {
     )
     expect(await screen.findByRole('heading', { level: 1, name: 'Costs' })).toBeInTheDocument()
     expect(screen.getByText(/read from the Custo sections of the results; read-only\.$/)).toBeInTheDocument()
-    expect(screen.getByText(/4 of 6 delivered in the period with a stamped cost/)).toBeInTheDocument()
+    // B-0134: the title renders before the report arrives; the coverage waits for it.
+    expect(await screen.findByText(/4 of 6 delivered in the period with a stamped cost/)).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Features in the period' })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Composition by role' })).toHaveTextContent('builder 45% · 850')
     expect(within(screen.getByLabelText('Feature level')).getAllByRole('option').map((o) => o.textContent)).toEqual([

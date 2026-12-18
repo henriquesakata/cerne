@@ -2,12 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, act, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { LiveProvider, pageReload, useLiveVersion, useProjects } from './live'
-import { fetchProjects, fetchUpdate, HTTPError, renameProject, restartPanel, startUpdate, subscribeLive } from './api'
+import { fetchProjects, fetchUpdate, fetchVersion, HTTPError, renameProject, restartPanel, startUpdate, subscribeLive } from './api'
 import type { UpdateState } from './api'
 import type { ProjectInfo } from './api'
 import Nav from './Nav'
 import { navAllowed, setNavGuard } from './navGuard'
 import Settings from './Settings'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 // F-0209: trocar de projeto pelo seletor sempre aterrissa no dashboard —
 // nenhuma rota de detalhe sobrevive à troca.
@@ -318,12 +322,18 @@ describe('LiveProvider — gate do Grafo ao vivo (F-0315)', () => {
     })
     const gate = (graph: boolean) => async () => ({ projects: [{ pid: 'p1', name: 'P1', graph }], default: 'p1' })
     vi.mocked(fetchProjects).mockImplementation(gate(true))
+    vi.mocked(fetchVersion).mockClear()
     render(
       <LiveProvider>
         <Nav hash="#/" />
       </LiveProvider>,
     )
-    fireEvent.click(await screen.findByRole('button', { name: /Explorar/ }))
+    const explore = await screen.findByRole('button', { name: /Explorar/ })
+    // B-0134: the nav mounts when the projects land, outside act, and its
+    // close-on-navigation effect runs a task later: it would shut a menu opened
+    // before it. NavVersion's fetch runs in the same mount effects.
+    await waitFor(() => expect(fetchVersion).toHaveBeenCalled())
+    fireEvent.click(explore)
     expect((await screen.findAllByText('Grafo')).length).toBeGreaterThan(0)
     const brand = screen.getByText('cerne')
 

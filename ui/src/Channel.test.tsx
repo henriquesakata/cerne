@@ -5,6 +5,10 @@ import Channel from './Channel'
 import { I18nProvider } from './i18n'
 import { LiveProvider, useProjects } from './live'
 import { fetchProjects, type ChannelMessage, type ChannelSnapshot, type ProjectInfo } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const readChannel = vi.fn<(follow: boolean, version: number, signal?: AbortSignal) => Promise<ChannelSnapshot>>()
 const postChannel = vi.fn<(body: string) => Promise<ChannelMessage>>()
@@ -108,8 +112,10 @@ describe('Channel (F-0325)', () => {
     fireEvent.change(screen.getByPlaceholderText(/mensagem para os agentes/i), { target: { value: 'segura o deploy' } })
     fireEvent.click(screen.getByRole('button', { name: /enviar/i }))
     await waitFor(() => expect(postChannel).toHaveBeenCalledWith('segura o deploy'))
-    await waitFor(() => expect(screen.getByText('segura o deploy')).toBeInTheDocument())
-    expect(screen.getByText(/Henrique \(humano\)/)).toBeInTheDocument()
+    // B-0134: React mirrors the controlled composer into its text, so a text
+    // query also finds the draft there; wait for the message in the transcript.
+    expect(await screen.findByText('segura o deploy', { ignore: 'textarea' })).toBeInTheDocument()
+    expect(await screen.findByText(/Henrique \(humano\)/)).toBeInTheDocument()
     expect((screen.getByPlaceholderText(/mensagem para os agentes/i) as HTMLTextAreaElement).value).toBe('')
   })
 
@@ -319,7 +325,8 @@ describe('Channel (F-0325)', () => {
     expect(postChannel).not.toHaveBeenCalled()
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => expect(postChannel).toHaveBeenCalledWith('oi'))
-    expect(screen.getByRole('button', { name: /enviar/i }).closest('.backlog-chat-composer')).not.toBeNull()
+    // B-0134: the button reads "Enviando…" until the send settles, after the call.
+    expect((await screen.findByRole('button', { name: /enviar/i })).closest('.backlog-chat-composer')).not.toBeNull()
     expect(screen.getByText('Enter envia · Shift+Enter quebra linha')).toHaveClass('room-composer-hint')
   })
 })
@@ -403,7 +410,8 @@ describe('auto-scroll do canal (F-0489)', () => {
     })
     fireEvent.change(screen.getByPlaceholderText(/mensagem para os agentes/i), { target: { value: 'minha' } })
     fireEvent.keyDown(screen.getByPlaceholderText(/mensagem para os agentes/i), { key: 'Enter' })
-    await waitFor(() => expect(screen.getByText('minha')).toBeInTheDocument())
+    // B-0134: the draft is in the composer's text too; wait for the message in the transcript.
+    await waitFor(() => expect(screen.getByText('minha', { ignore: 'textarea' })).toBeInTheDocument())
     expect(history().scrollTop).toBe(SCROLL_HEIGHT)
   })
 })

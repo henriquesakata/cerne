@@ -5,6 +5,10 @@ import type { ReactNode } from 'react'
 import Mindmap from './Mindmap'
 import { fetchState, type StateResponse } from './api'
 import { I18nProvider } from './i18n'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 // React Flow e ELK são canvas/worker pesados — mockados. O stub de ReactFlow
 // renderiza o label JSX de cada nó, o suficiente para asserções de DOM reais
@@ -501,7 +505,8 @@ describe('Mindmap', () => {
     await screen.findByText('Feature avulsa')
     fireEvent.click(screen.getByRole('button', { name: 'Só entregues' }))
     expect(await screen.findByText(/2 features visíveis/)).toBeInTheDocument()
-    expect(screen.queryByText('Feature avulsa')).not.toBeInTheDocument()
+    // B-0134: the count follows the filter at once; the nodes wait for the layout, run in an effect.
+    await waitFor(() => expect(screen.queryByText('Feature avulsa')).not.toBeInTheDocument())
   })
 })
 
