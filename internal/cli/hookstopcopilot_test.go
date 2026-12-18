@@ -206,3 +206,21 @@ func TestStopCheckCopilotFailOpen(t *testing.T) {
 		}
 	}
 }
+
+// F-0648 crit. 5: a Claude transcript that happens to be named events.jsonl is
+// not Copilot's format: silence.
+func TestStopCheckCopilotForeignEventsFile(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebFetch"), webCall("c", "WebSearch")}, nil)
+	body, err := os.ReadFile(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := filepath.Join(filepath.Dir(tr), "events.jsonl")
+	if err := os.WriteFile(events, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := stopReason(t, projDir, "sess-foreign", events, nil); r != "" {
+		t.Errorf("foreign events.jsonl: %q; want silence", r)
+	}
+}

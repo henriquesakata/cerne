@@ -127,6 +127,12 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 		_ = cost.Harvest(cost.Inputs{CacheDir: cacheDir, RepoDir: repoDir, Roots: claudeRoots()}, in.SessionID, in.TranscriptPath, time.Now().UTC())
 	}
 
+	// A Copilot turn is read from its own events.jsonl only; any other path is
+	// no transcript for the reminders (never read as a Claude Code one).
+	if copilot && !strings.HasSuffix(in.TranscriptPath, "events.jsonl") {
+		in.TranscriptPath = ""
+	}
+
 	// Each part decides and rations itself; whatever is due goes out in ONE
 	// envelope — a single continuation of the turn, never two.
 	var parts []string
