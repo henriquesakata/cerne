@@ -491,7 +491,7 @@ func newGauntletJudgePackCmd() *cobra.Command {
 			"'cerne gauntlet record <id> --verdict <reply>' reads it, so --ours is no longer needed. " +
 			"Refuses, writing nothing, when the counts differ, a file cannot be read, --out is not empty or the spec has no question for the judge. " +
 			"--mask <file> applies a list of literal 'from==>to' lines (one per line, in order, exact case) to every file and to the question, " +
-			"then refuses, writing nothing, when a 'from' term, the project_id or a side label ('lado A', 'Side-B') is left in any of them (case-insensitive, whole words), " +
+			"then refuses, writing nothing, when a 'from' term or a side label ('lado A', 'Side-B') is left in any of them, or the project_id in one file of a pair and not the other (case-insensitive, whole words), " +
 			"naming '<source file>:<line>: <term>'; every file must then be text. Without --mask the files are copied as they are and neutralizing them stays with you.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
