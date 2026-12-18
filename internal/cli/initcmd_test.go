@@ -98,7 +98,7 @@ func TestInitFresh(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(projDir, ".docs", ".gitkeep")); err != nil {
 		t.Fatalf(".docs/.gitkeep: %v", err)
 	}
-	if !strings.Contains(out, "Commit .cernerc, docs.lock") {
+	if !strings.Contains(out, "commit .cernerc, docs.lock") {
 		t.Fatalf("output missing the commit next step:\n%s", out)
 	}
 }
@@ -809,7 +809,7 @@ func TestInit_NextStepsNamesGitignoreOnlyWhenChanged(t *testing.T) {
 		t.Fatalf("changed case:\n%s", out)
 	}
 	out, _ = execInit(t, "--name", "ns2", "--dir", t.TempDir())
-	if strings.Contains(out, ".gitignore to your") || !strings.Contains(out, "Commit .cernerc, docs.lock and .gitattributes") {
+	if strings.Contains(out, "to your project repository") || !strings.Contains(out, "then commit .cernerc, docs.lock, .gitattributes and .gitignore") { // F-0644 crit. 8
 		t.Fatalf("unchanged case:\n%s", out)
 	}
 }
