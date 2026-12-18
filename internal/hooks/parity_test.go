@@ -3,7 +3,9 @@ package hooks
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -522,8 +524,8 @@ func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
 			skipped++
 		}
 	}
-	if skipped != 2 { // F-0640 crit. 8: the wake line left skipped
-		t.Errorf("installCopilot reports %d skipped lines, want 2", skipped)
+	if skipped != 3 { // F-0640 crit. 8: the wake line left skipped; F-0648 adds the end-of-turn reminders line until a surface verifies them
+		t.Errorf("installCopilot reports %d skipped lines, want 3", skipped)
 	}
 }
 
@@ -640,6 +642,58 @@ func TestCopilotDocsMatchProbes(t *testing.T) {
 			if m[3] != "" && m[3] != p.Date {
 				t.Errorf("%s cites %q: the latest %s run is dated %s", name, m[0], p.Surface, p.Date)
 			}
+		}
+	}
+}
+
+// F-0648 crit. 7: the three end-of-turn reminders have a row each, after the
+// incomplete-card one; Copilot delivers them by the agentStop block and says
+// where the turn is read from.
+func TestParityEndOfTurnReminderRows(t *testing.T) {
+	rows := ParityRows()
+	at := slices.IndexFunc(rows, func(r ParityRow) bool { return r.Capability == "Incomplete card reminder (end of turn)" })
+	if at < 0 {
+		t.Fatal("no Incomplete card reminder row")
+	}
+	for i, name := range []string{"Work reminder (end of turn)", "Research reminder (end of turn)", "Findings reminder (end of turn)"} {
+		r := rows[at+1+i]
+		if r.Capability != name {
+			t.Fatalf("row %d after the incomplete-card one = %q, want %q", i+1, r.Capability, name)
+		}
+		for _, p := range []Provider{ProviderClaude, ProviderCursor, ProviderCodex, ProviderGemini, ProviderCopilot, ProviderDroid} {
+			if r.For(p) == "" {
+				t.Errorf("%s: %s cell is empty", name, p)
+			}
+		}
+		if !strings.Contains(r.Copilot, "agentStop") || !strings.Contains(r.Copilot, "events.jsonl") {
+			t.Errorf("%s Copilot = %q: want the agentStop block and events.jsonl", name, r.Copilot)
+		}
+	}
+}
+
+// F-0648 crit. 9: the end-of-turn wiring of the other harnesses is what the
+// parity cells say: Codex and Droid run `cerne hook stop-check` (default
+// format) on Stop, Gemini wires no end-of-turn hook, Cursor's stop is its own.
+func TestEndOfTurnWiringOfTheOtherHarnessesUnchanged(t *testing.T) {
+	for _, c := range []struct {
+		p    Provider
+		file string
+		want bool
+	}{
+		{ProviderCodex, ".codex/hooks.json", true},
+		{ProviderDroid, ".factory/settings.json", true},
+		{ProviderGemini, ".gemini/settings.json", false},
+	} {
+		dir := t.TempDir()
+		if _, err := Install(dir, c.p); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, c.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(raw), "hook stop-check"); got != c.want {
+			t.Errorf("%s: stop-check wired = %v, want %v\n%s", c.p, got, c.want, raw)
 		}
 	}
 }

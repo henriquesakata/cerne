@@ -1,0 +1,19 @@
+{"type": "synthetic.note", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"note": "SYNTHETIC: hand-built in the shape of the real events.jsonl; no real session has web tools or a failed research new"}}
+{"type": "session.start", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"copilotVersion": "1.0.128", "producer": "copilot-agent"}}
+{"type": "user.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "research the topic"}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_0", "name": "web_search", "arguments": {"query": "a"}}]}}
+{"type": "tool.execution_start", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_0", "toolName": "web_search"}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_0", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_1", "name": "web_fetch", "arguments": {"url": "https://x.test"}}]}}
+{"type": "tool.execution_start", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_1", "toolName": "web_fetch"}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_1", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_2", "name": "web_search", "arguments": {"query": "b"}}]}}
+{"type": "tool.execution_start", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_2", "toolName": "web_search"}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_2", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_3", "name": "cerne-research_new", "arguments": {"question": "Q"}}]}}
+{"type": "tool.execution_start", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_3", "toolName": "cerne-research_new"}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_3", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}

@@ -127,6 +127,12 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 		_ = cost.Harvest(cost.Inputs{CacheDir: cacheDir, RepoDir: repoDir, Roots: claudeRoots()}, in.SessionID, in.TranscriptPath, time.Now().UTC())
 	}
 
+	// A Copilot turn is read from its own events.jsonl only; any other path is
+	// no transcript for the reminders (never read as a Claude Code one).
+	if copilot && !strings.HasSuffix(in.TranscriptPath, "events.jsonl") {
+		in.TranscriptPath = ""
+	}
+
 	// Each part decides and rations itself; whatever is due goes out in ONE
 	// envelope — a single continuation of the turn, never two.
 	var parts []string
@@ -140,16 +146,14 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	if msg, mark := stopBornIncomplete(cacheDir, repoDir, projDir, in); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0634
 	}
-	if !copilot {
-		if msg, mark := stopWorkReminder(cacheDir, repoDir, projDir, in); msg != "" {
-			parts, marks = append(parts, msg), append(marks, mark) // F-0614
-		}
-		if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
-			parts, marks = append(parts, msg), append(marks, mark) // F-0548
-		}
-		if msg, mark := stopFindings(cacheDir, repoDir, projDir, in); msg != "" {
-			parts, marks = append(parts, msg), append(marks, mark) // F-0635
-		}
+	if msg, mark := stopWorkReminder(cacheDir, repoDir, projDir, in); msg != "" {
+		parts, marks = append(parts, msg), append(marks, mark) // F-0614
+	}
+	if msg, mark := stopResearch(cacheDir, repoDir, projDir, in); msg != "" {
+		parts, marks = append(parts, msg), append(marks, mark) // F-0548
+	}
+	if msg, mark := stopFindings(cacheDir, repoDir, projDir, in); msg != "" {
+		parts, marks = append(parts, msg), append(marks, mark) // F-0635
 	}
 	if len(parts) == 0 {
 		return
@@ -188,8 +192,8 @@ const stopWorkSubdir = "stop-work"
 // stopWorkReminder (F-0614) tells a session bound to nothing, whose turn made more
 // than maxLookupCalls tool calls or edited a file, to open a work now: the tokens and time of work with no
 // feature are recorded only when a work is closed, and the bind it asks for
-// claims this very turn (F-0528 crit. 9). Claude Code only, at most once per
-// session, local. Any failure is silence (N-0021); mark records the reminder
+// claims this very turn (F-0528 crit. 9). Claude Code and Copilot (F-0648: the
+// turn is read from either transcript), at most once per session, local. Any failure is silence (N-0021); mark records the reminder
 // once it is delivered.
 func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
 	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.WorkReminder(projDir) || in.SessionID == "" || strings.ContainsAny(in.SessionID, `/\.`) {
@@ -231,7 +235,7 @@ const minFindingCalls = 5
 // stopFindings (F-0635) tells a session bound to a W- whose log is still
 // empty, after a turn of at least minFindingCalls tool calls, to log what it
 // found as it goes and close with the conclusion: a work closed with only its
-// title loses the investigation. Claude Code only, at most once per (session,
+// title loses the investigation. Claude Code and Copilot (F-0648), at most once per (session,
 // W-), under hooks.work_reminder, local. Any failure is silence (N-0021); mark
 // records the reminder once it is delivered.
 func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
@@ -273,7 +277,7 @@ const minWebCalls = 3
 
 // stopResearch is the F-0548 reminder to record a research: the turn that
 // ends had at least minWebCalls web calls (its subagents' included) and no
-// `cerne research new` or research_new. Claude Code only (Cursor, Codex and
+// `cerne research new` or research_new. Claude Code and Copilot (F-0648; Cursor, Codex and
 // Gemini name their search tools otherwise), at most once per session, local
 // (it reads the transcript, never the network). Any failure is silence
 // (N-0021); mark records the reminder once it is delivered.

@@ -30,9 +30,10 @@ func TestGuideShowsDegradedCopilotRows(t *testing.T) {
 	}
 	// F-0625 crit. 14: the stop, compaction, prompt, subagent and double-run
 	// rows left the degraded list; F-0628 crit. 14: the author row left.
-	// F-0640 crit. 8: the wake row left too, so no Copilot row is degraded.
-	if n != 0 {
-		t.Fatalf("expected no degraded Copilot row, got %d", n)
+	// F-0640 crit. 8: the wake row left too; F-0648 crit. 7 adds the three
+	// end-of-turn reminder rows, degraded until a surface verifies them.
+	if n != 3 {
+		t.Fatalf("expected the 3 end-of-turn reminder rows degraded for Copilot, got %d", n)
 	}
 	for _, want := range []string{"Copilot CLI 1.0.128", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128"} {
 		if !strings.Contains(text, want) {
@@ -203,6 +204,30 @@ func TestGuideAnswersCopilotReview(t *testing.T) {
 	for _, want := range []string{"excludeAgent", "cerne-review.instructions.md", "Acceptance criteria", "cerne show"} {
 		if !strings.Contains(got[0].Text, want) {
 			t.Errorf("answer lacks %q", want)
+		}
+	}
+}
+
+// TestGuideAnswersCopilotWorkReminder (F-0648 crit. 8): the question an agent
+// asks about the end-of-turn work reminder in Copilot finds the work entry at
+// rank 1, and the work and research entries say they apply in Copilot and
+// that a reminder costs a premium request there.
+func TestGuideAnswersCopilotWorkReminder(t *testing.T) {
+	// F-0648 crit. 8
+	corpus := Corpus(&cobra.Command{Use: "cerne"})
+	got := Search(corpus, "does cerne remind a Copilot session to open a work at the end of the turn?", 1)
+	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "How do I record the token cost of a research or troubleshooting") {
+		t.Fatalf("rank 1 is not the work entry: %+v", got)
+	}
+	research := Search(corpus, "I am about to do a web research, is there an earlier research to compare with", 1)
+	if len(research) == 0 {
+		t.Fatal("no research entry")
+	}
+	for _, e := range []Section{got[0], research[0]} {
+		for _, want := range []string{"Copilot", "premium request"} {
+			if !strings.Contains(e.Text, want) {
+				t.Errorf("%q lacks %q", e.Title, want)
+			}
 		}
 	}
 }

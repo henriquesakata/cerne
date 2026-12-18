@@ -80,7 +80,7 @@ func TurnCalls(transcriptPath string) (calls, edits int, err error) {
 
 // scanTurn is the one pass over the turn: its web calls, all its tool calls, its edits and
 // whether a research was recorded.
-func scanTurn(transcriptPath string) (webCalls, toolCalls, edits int, registered bool, err error) {
+func scanClaudeTurn(transcriptPath string) (webCalls, toolCalls, edits int, registered bool, err error) {
 	var start time.Time // the turn's first instant; zero while no user line was seen
 	seen := map[string]bool{}
 	records := map[string]bool{} // tool_use ids of research records
@@ -210,4 +210,13 @@ func harnessOrigin(raw json.RawMessage) bool {
 		Kind string `json:"kind"`
 	}
 	return json.Unmarshal(raw, &o) != nil || o.Kind != "human"
+}
+
+// scanTurn picks the reader by the file: a Copilot session's events.jsonl has
+// its own format (F-0648); anything else is a Claude Code transcript.
+func scanTurn(transcriptPath string) (webCalls, toolCalls, edits int, registered bool, err error) {
+	if strings.HasSuffix(transcriptPath, "events.jsonl") {
+		return scanCopilotTurn(transcriptPath)
+	}
+	return scanClaudeTurn(transcriptPath)
 }
