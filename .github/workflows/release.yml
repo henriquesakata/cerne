@@ -14,7 +14,25 @@ permissions:
   attestations: write
 
 jobs:
+  # The committed ui/dist is what the binary embeds (F-0136) and ui-dist-build
+  # on main writes it after the merge (F-0652): a tag cut in that window would
+  # ship the previous UI. Refuse it.
+  ui-dist:
+    runs-on: ubuntu-latest
+    container: node:24
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd ui && npm ci && npm run build
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git add -A ui/dist
+          if ! git diff --cached --exit-code -- ui/dist; then
+            echo "::error::the tag's ui/dist differs from a fresh build of its ui/src; wait for ui-dist-build on main and tag its commit"
+            exit 1
+          fi
+
   release:
+    needs: ui-dist
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

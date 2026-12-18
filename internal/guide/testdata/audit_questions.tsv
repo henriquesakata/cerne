@@ -648,6 +648,7 @@ how do I mark a runbook as still valid after I checked it	faq	How do I record th
 why does lint warn that a decision was not checked for a long time	faq	How do I record that a note, a runbook or a decision is stil
 how should the agent save what the human tells it when a project starts	faq	How do I get the agent to ask me what it must remember, at t
 when should the agent show a table before writing the first answers	faq	How do I get the agent to ask me what it must remember, at t
+why does the provenance reminder show after feature complete	faq	Why does the provenance reminder show after feature complete?
 how do I move knowledge from my local agent memory into the project notes	faq	How do I move or import my local agent memory (private memor
 when should I import my private memory files into shared notes	faq	How do I move or import my local agent memory (private memor
 why does lint say a note is never shown to agents and what should I do	faq	Why does `cerne lint` warn note-undelivered about a note nob
@@ -905,4 +906,15 @@ a pasta virou repositório git depois do cerne init	faq	My folder became a git r
 I ran cerne work start again and the duplicate guard refused it, but the W- is mine	faq	How do I make sure my session is linked (bound) to the work
 trocar o backend de um projeto existente de um caminho local para uma URL remota	faq	How do I move the local backend to a remote?
 move a local backend to a remote git host	faq	How do I move the local backend to a remote?
-why does the provenance reminder show after feature complete	faq	Why does the provenance reminder show after feature complete?
+# F-0653: questions the internal/cli guide tests pin at rank 1
+what can cerne do	faq	What can cerne do? Which features exist?
+what is cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+what does cerne do	faq	What is cerne? What does cerne do? How do I start using cerne?
+how do I start using cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+o que é o cerne	faq	What is cerne? What does cerne do? How do I start using cerne?
+how do I mirror cards to a Jira project?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to GitHub?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to GitLab?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to Gitea?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+how do I mirror cards to Trello?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+settings	faq	How do I change a project setting from the CLI?
