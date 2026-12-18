@@ -197,6 +197,11 @@ type nextJSON struct {
 	PRStateNote string `json:"pr_state_note,omitempty"`
 	// Collisions (F-0600): the epics whose live children change the same files.
 	Collisions []app.Collision `json:"collisions,omitempty"`
+	// GitSetupMissing (F-0644): the pieces of cerne's git integration a
+	// repository lacks; 'cerne pull' installs them.
+	GitSetupMissing []string `json:"git_setup_missing,omitempty"`
+	// DocsTracked (F-0644): git tracks files of the generated .docs/.
+	DocsTracked bool `json:"docs_tracked,omitempty"`
 	riskGate    app.RiskGateView
 }
 
@@ -334,6 +339,8 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		q.RiskQuestions, q.GateProposals = q.riskGate.Questions, q.riskGate.Proposals
 	}
 
+	gs := inspectGitSetup(ctx.projDir)
+	q.GitSetupMissing, q.DocsTracked = gs.missing(), gs.DocsTracked
 	out := cmd.OutOrStdout()
 	// F-0477: the automatic refresh runs for the text and the JSON alike; the
 	// line shows what is left (text) or comes as "refreshed" (JSON).
@@ -366,6 +373,15 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				fmt.Fprintf(out, "docs.lock is written on every branch here: run 'cerne settings set pin_branch %s --scope project' to write it only on %s (F-0102).\n", b, b)
 			}
 		}
+	}
+	// F-0644: a repository that lacks cerne's git integration, or tracks .docs/.
+	if m := gs.missing(); len(m) > 0 {
+		spoke = true
+		fmt.Fprintf(out, "This repository lacks cerne's git integration (%s): run 'cerne pull' to install it, then commit .gitattributes and .gitignore.\n", strings.Join(m, ", "))
+	}
+	if gs.DocsTracked {
+		spoke = true
+		fmt.Fprintln(out, docsTrackedLine)
 	}
 	// F-0618: sessions piled up since the last pass; file times only.
 	if on, _ := project.DreamEnabled(ctx.projDir); on && app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), on, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
