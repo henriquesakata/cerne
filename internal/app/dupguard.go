@@ -201,7 +201,9 @@ func guardRegistration(repoDir, title string, force bool, ignore ...string) (had
 	}
 	// F-0642 crit. 9: the only match is a work of this machine that no session
 	// holds — the one-step way to take it over is --from.
-	if len(matches.Live) == 1 && workID != "" && otherActor == "" && !boundAnywhere(sessionBindingsIn(filepath.Dir(repoDir)), workID) {
+	// A work recorded to another session is that session's, never offered.
+	if owner, err := StartedSession(repoDir, workID); err == nil && owner == "" &&
+		len(matches.Live) == 1 && workID != "" && otherActor == "" && !boundAnywhere(sessionBindingsIn(filepath.Dir(repoDir)), workID) {
 		tail += fmt.Sprintf("\nto replace it in one step: cerne work start \"<description>\" --from %s", workID)
 	}
 	// F-0339 crit. 7: a listed work that left a handoff says what it left.

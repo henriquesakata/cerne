@@ -56,8 +56,13 @@ func SessionWorks(repoDir, sess string, since time.Time) ([]store.Work, error) {
 
 // UnclaimedRecent lists the active works that one of this machine's actors
 // created from since on and that no session of this machine has bound — the
-// orphan a lost output leaves behind (F-0642).
-func UnclaimedRecent(cacheDir, repoDir string, since time.Time) ([]string, error) {
+// orphan a lost output leaves behind (F-0642). A work recorded to a session
+// other than sess is that session's: it is no orphan of this call.
+func UnclaimedRecent(cacheDir, repoDir, sess string, since time.Time) ([]string, error) {
+	owners, err := startedSessions(repoDir)
+	if err != nil {
+		return nil, err
+	}
 	works, err := store.LoadAllWorks(repoDir)
 	if err != nil {
 		return nil, err
@@ -69,7 +74,7 @@ func UnclaimedRecent(cacheDir, repoDir string, since time.Time) ([]string, error
 	mine := myActors()
 	var ids []string
 	for _, w := range works {
-		if w.State == domain.WorkActive && !w.CreatedAt.Before(since) && slices.Contains(mine, w.Actor) && !bound[w.ID] {
+		if w.State == domain.WorkActive && !w.CreatedAt.Before(since) && slices.Contains(mine, w.Actor) && !bound[w.ID] && (owners[w.ID] == "" || owners[w.ID] == sess) {
 			ids = append(ids, w.ID)
 		}
 	}

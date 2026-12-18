@@ -312,3 +312,27 @@ func TestHookBindLostOutputNeverRebindsAHeldWork(t *testing.T) {
 		})
 	}
 }
+
+// F-0642 crit. 5, 6, 9: session s2's work, left unbound, is s2's: s1 repeating
+// the title is refused by the guard and its failed start gets no bind and no
+// "NOT bound" — neither points s1 at --from on s2's work. A recent unbound work
+// with no recorded session still warns with both remedies (see
+// TestHookBindWarnsWithBothRemedies).
+func TestHookBindOtherSessionsOrphanIsNotOurs(t *testing.T) {
+	for _, event := range []string{"failure", "success"} {
+		t.Run(event, func(t *testing.T) {
+			asSession(t, "s2")
+			projDir, _, repoDir := setupProject(t)
+			startOwnWork(t, projDir, "Atualizar glossario") // s2's hook was lost: unbound
+			asSession(t, "s1")
+			out, err := execCerne(t, "work", "start", "Atualizar glossario", "--dir", projDir)
+			if err == nil || strings.Contains(out, "--from") {
+				t.Fatalf("s1's start must be refused without --from (err=%v):\n%s", err, out)
+			}
+			hookOut := bindFailCall(t, event, "s1", "", projDir, `cerne work start "Atualizar glossario"`, "")
+			if got := boundWorkOf(t, repoDir, "s1", ""); got != "" || strings.TrimSpace(hookOut) != "" {
+				t.Fatalf("bound %q, hook output:\n%s", got, hookOut)
+			}
+		})
+	}
+}

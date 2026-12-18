@@ -605,7 +605,7 @@ func createdAllInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) 
 
 // Unbound warnings: the minted id never reached the hook (F-0876; take F-0376).
 const (
-	unboundWorkStartFmt = "cerne: the work may have been created, but this session is NOT bound to it (%s): the output of `cerne work start` did not reach the hook intact (redirected or filtered). The Edit gate keeps denying until it is bound. Run the same `cerne work start \"<description>\"` again, alone as the whole Bash call (no pipe, redirect or chain): if this session opened that work it adopts it and creates nothing. When that refuses, `cerne work start \"<description>\" --from W-…` takes the unbound work over in one step (check with `cerne work current <session-id>`)."
+	unboundWorkStartFmt = "cerne: the work may have been created, but this session is NOT bound to it (%s): the output of `cerne work start` did not reach the hook intact (redirected or filtered). The Edit gate keeps denying until it is bound. Run the same `cerne work start \"<description>\"` again, alone as the whole Bash call (no pipe, redirect or chain): if this session opened that work it adopts it and creates nothing. When that refuses because the work has no recorded session, `cerne work start \"<description>\" --from W-…` takes the unbound work over in one step (check with `cerne work current <session-id>`)."
 	ambiguousWorkStart  = "cerne: this session is NOT bound: the call may have opened more than one of its works (%s) and the hook cannot tell which one this call made. Run `cerne work start \"<description>\"` alone as the whole Bash call to bind one (it adopts the work of the same title), and close the extra ones with `cerne work done`."
 	unboundTake         = "cerne: the handoff may have been taken, but this session is NOT bound to the new work (%s): the output of `cerne handoff take` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. The take is done, so do not re-run it: find the new W- in `cerne work list` (it carries the origin's title) and run `cerne work start \"<description>\" --from W-…` alone, without a pipe, redirect or chain, so this session binds."
 )
@@ -641,7 +641,7 @@ func bindLostOutput(cacheDir, repoDir, sess, agent, unbound string, warn bool) (
 	case len(ids) > 1:
 		return "", fmt.Sprintf(ambiguousWorkStart, strings.Join(ids, ", "))
 	}
-	if orphans, err := app.UnclaimedRecent(cacheDir, repoDir, since); err == nil && len(orphans) > 0 {
+	if orphans, err := app.UnclaimedRecent(cacheDir, repoDir, sess, since); err == nil && len(orphans) > 0 {
 		return "", fmt.Sprintf(unbound, strings.Join(orphans, ", "))
 	}
 	return "", ""

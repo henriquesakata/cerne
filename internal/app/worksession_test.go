@@ -107,7 +107,7 @@ func TestWorkStartAdoptsTheSessionsOwnUnboundWork(t *testing.T) {
 	}
 }
 
-// F-0642 crit. 9: whatever cannot be proven to be this session's own is
+// F-0642 crit. 5, 6, 9: whatever cannot be proven to be this session's own is
 // refused as before — another session's work, one with no recorded session,
 // one bound to another session, and more than one live entity.
 func TestWorkStartAdoptionRefusals(t *testing.T) {
@@ -118,8 +118,8 @@ func TestWorkStartAdoptionRefusals(t *testing.T) {
 		if !errors.Is(err, ErrSimilarExists) {
 			t.Fatalf("err = %v, want ErrSimilarExists", err)
 		}
-		if !strings.Contains(err.Error(), "--from "+id) {
-			t.Fatalf("an unbound work of this machine's actor must point at --from, got:\n%v", err)
+		if strings.Contains(err.Error(), "--from") {
+			t.Fatalf("a work recorded to another session must not be offered for --from (%s), got:\n%v", id, err)
 		}
 	})
 	t.Run("work with no recorded session", func(t *testing.T) {
