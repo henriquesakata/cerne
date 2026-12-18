@@ -660,13 +660,14 @@ func TestCopilotDocsMatchProbes(t *testing.T) {
 func TestCheckCopilotCitations(t *testing.T) {
 	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
 	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"B": {State: "verified"}}}
-	cur := currentCells([]CopilotProbe{full, part})
+	old := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.126", Date: "2026-12-10", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
+	cur := currentCells([]CopilotProbe{old, full, part})
 	for _, ok := range []string{"on Copilot CLI 1.0.127, 2026-12-18", "Copilot CLI 1.0.128, 2026-12-16", "Copilot CLI 1.0.128"} {
 		if got := checkCopilotCitations("t", ok, cur); len(got) != 0 {
 			t.Errorf("%q refused: %v", ok, got)
 		}
 	}
-	for _, bad := range []string{"Copilot CLI 1.0.99, 2026-12-18", "Copilot CLI 1.0.127, 2026-12-16", "Copilot CLI 1.0.9"} {
+	for _, bad := range []string{"Copilot CLI 1.0.99, 2026-12-18", "Copilot CLI 1.0.127, 2026-12-16", "Copilot CLI 1.0.9", "Copilot CLI 1.0.126, 2026-12-10", "Copilot CLI 1.0.126"} {
 		if got := checkCopilotCitations("t", bad, cur); len(got) != 1 {
 			t.Errorf("%q accepted", bad)
 		}
