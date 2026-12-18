@@ -57,6 +57,7 @@ func stopWithTranscript(t *testing.T, sess, cwd, transcript string) string {
 // F-0548 crit. 12: a turn with 3 or more web calls (a subagent's included) and
 // no research recorded gets one reminder, with the command and the flags, and
 // in the documents' language for the sections.
+// F-0648 crit. 9: unchanged for Claude Code.
 func TestHookStopCheckRemindsToRecordResearch(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebFetch")}, []string{webCall("c", "WebSearch")})

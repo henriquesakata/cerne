@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -666,6 +667,33 @@ func TestParityEndOfTurnReminderRows(t *testing.T) {
 		}
 		if !strings.Contains(r.Copilot, "agentStop") || !strings.Contains(r.Copilot, "events.jsonl") {
 			t.Errorf("%s Copilot = %q: want the agentStop block and events.jsonl", name, r.Copilot)
+		}
+	}
+}
+
+// F-0648 crit. 9: the end-of-turn wiring of the other harnesses is what the
+// parity cells say: Codex and Droid run `cerne hook stop-check` (default
+// format) on Stop, Gemini wires no end-of-turn hook, Cursor's stop is its own.
+func TestEndOfTurnWiringOfTheOtherHarnessesUnchanged(t *testing.T) {
+	for _, c := range []struct {
+		p    Provider
+		file string
+		want bool
+	}{
+		{ProviderCodex, ".codex/hooks.json", true},
+		{ProviderDroid, ".factory/settings.json", true},
+		{ProviderGemini, ".gemini/settings.json", false},
+	} {
+		dir := t.TempDir()
+		if _, err := Install(dir, c.p); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, c.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(raw), "hook stop-check"); got != c.want {
+			t.Errorf("%s: stop-check wired = %v, want %v\n%s", c.p, got, c.want, raw)
 		}
 	}
 }

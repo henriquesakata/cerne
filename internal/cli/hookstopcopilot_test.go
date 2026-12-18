@@ -106,6 +106,7 @@ func TestStopWorkReminderCopilot(t *testing.T) {
 		t.Errorf("an edit turn was not reminded: %q", r)
 	}
 	r := stopReason(t, projDir, "sess-a", ev, nil)
+	// F-0648 crit. 1
 	if !strings.Contains(r, want) || !strings.Contains(r, "cerne work start") {
 		t.Fatalf("reminder lacks the work text: %q", r)
 	}
@@ -209,6 +210,7 @@ func TestStopCheckCopilotFailOpen(t *testing.T) {
 
 // F-0648 crit. 5: a Claude transcript that happens to be named events.jsonl is
 // not Copilot's format: silence.
+// F-0648 crit. 9: a Copilot payload never reaches the Claude Code reader.
 func TestStopCheckCopilotForeignEventsFile(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebFetch"), webCall("c", "WebSearch")}, nil)

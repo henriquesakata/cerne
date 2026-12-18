@@ -29,6 +29,7 @@ func offWorkReminder(t *testing.T, projDir string) {
 
 // F-0614 crit. 8: an unbound session whose turn made a tool call is told to
 // open a work now and close it with work done; once per session.
+// F-0648 crit. 9: unchanged for Claude Code.
 func TestHookStopCheckRemindsToOpenAWork(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	tr := stopTranscript(t, readCalls(maxLookupCalls+1), nil)
