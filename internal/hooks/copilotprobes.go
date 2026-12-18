@@ -77,9 +77,9 @@ type CellAt struct {
 	Version, Date string
 }
 
-// CurrentCells keeps, per surface and key, the cell of the most recent run
+// currentCells keeps, per surface and key, the cell of the most recent run
 // that carries it, in any state (the later entry wins a date tie).
-func CurrentCells(ps []CopilotProbe) map[string]map[string]CellAt {
+func currentCells(ps []CopilotProbe) map[string]map[string]CellAt {
 	out := map[string]map[string]CellAt{}
 	for _, p := range ps {
 		if out[p.Surface] == nil {
@@ -207,7 +207,7 @@ func checkCell(c ProbeCell, key, root string) string {
 // verified surface for every Copilot capability not degraded in parity.go, and
 // every failed surface named in its cell's note.
 func CheckColumnBacked(ps []CopilotProbe, rows []ParityRow) error {
-	latest := CurrentCells(ps)
+	latest := currentCells(ps)
 	surfaces := make([]string, 0, len(latest))
 	for s := range latest {
 		surfaces = append(surfaces, s)

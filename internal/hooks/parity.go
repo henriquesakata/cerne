@@ -396,7 +396,7 @@ func copilotBySurface() string {
 
 func renderCopilotBySurface(ps []CopilotProbe) string {
 	latest := LatestBySurface(ps)
-	current := CurrentCells(ps)
+	current := currentCells(ps)
 	var surfaces []string
 	head, sep := "| Capability |", "|---|"
 	for _, s := range probeSurfaces {

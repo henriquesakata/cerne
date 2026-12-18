@@ -637,7 +637,7 @@ func TestCopilotDocsMatchProbes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := CurrentCells(ps)
+	current := currentCells(ps)
 	texts := map[string]string{"ParityRows": ""}
 	for _, r := range ParityRows() {
 		texts["ParityRows"] += r.Copilot + "\n"
@@ -660,7 +660,7 @@ func TestCopilotDocsMatchProbes(t *testing.T) {
 func TestCheckCopilotCitations(t *testing.T) {
 	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
 	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"B": {State: "verified"}}}
-	cur := CurrentCells([]CopilotProbe{full, part})
+	cur := currentCells([]CopilotProbe{full, part})
 	for _, ok := range []string{"on Copilot CLI 1.0.127, 2026-12-18", "Copilot CLI 1.0.128, 2026-12-16", "Copilot CLI 1.0.128"} {
 		if got := checkCopilotCitations("t", ok, cur); len(got) != 0 {
 			t.Errorf("%q refused: %v", ok, got)
@@ -756,7 +756,7 @@ func TestEndOfTurnRemindersComeFromThePartialRun(t *testing.T) {
 		t.Errorf("cli surface run = %s partial=%v, want the full 1.0.128 run", got.SurfaceVersion, got.Partial)
 	}
 	for _, k := range []string{"Work reminder (end of turn)", "Research reminder (end of turn)", "Findings reminder (end of turn)"} {
-		c := CurrentCells(ps)["cli"][k]
+		c := currentCells(ps)["cli"][k]
 		if c.Version != "1.0.127" || c.Date != "2026-12-18" || c.Cell.State != "verified" || !strings.Contains(c.Cell.Evidence, "effects-f0648.json#"+k) {
 			t.Errorf("%s = %+v, want verified by the partial 1.0.127 run", k, c)
 		}

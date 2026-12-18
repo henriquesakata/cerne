@@ -291,14 +291,14 @@ func partialRun(date string, c ProbeCell) CopilotProbe {
 
 // F-0654 crit. 2: a cell comes from the latest run that carries it; a partial
 // run does not become the surface's run.
-func TestCurrentCells(t *testing.T) {
+func TestcurrentCells(t *testing.T) {
 	full := goodProbe()
 	part := partialRun("2026-12-18", ProbeCell{State: "verified", Evidence: "fx/effects.json#Gate", Note: "p"})
 	ps := []CopilotProbe{full, part}
 	if got := LatestBySurface(ps)["cli"]; got.Partial || got.SurfaceVersion != "1.0.126" {
 		t.Fatalf("LatestBySurface picked %+v, want the full run", got)
 	}
-	cur := CurrentCells(ps)["cli"]
+	cur := currentCells(ps)["cli"]
 	if g := cur["Gate"]; g.Version != "1.0.125" || g.Date != "2026-12-18" || g.Cell.Note != "p" {
 		t.Errorf("Gate = %+v, want the partial run's cell, version without suffix", g)
 	}
@@ -311,13 +311,13 @@ func TestCurrentCells(t *testing.T) {
 	}
 	// Same date: the later entry wins.
 	tie := partialRun("2026-12-15", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "cli t"})
-	if g := CurrentCells([]CopilotProbe{full, tie})["cli"]["Gate"]; g.Cell.State != "failed" {
+	if g := currentCells([]CopilotProbe{full, tie})["cli"]["Gate"]; g.Cell.State != "failed" {
 		t.Errorf("tie: Gate = %+v, want the later entry", g)
 	}
 	// A newer full run saying not_run wins over an older partial verified.
 	newer := withCell(goodProbe(), "Gate", ProbeCell{State: "not_run", Note: "n"})
 	newer.Date = "2026-12-20"
-	if g := CurrentCells([]CopilotProbe{part, newer})["cli"]["Gate"]; g.Cell.State != "not_run" {
+	if g := currentCells([]CopilotProbe{part, newer})["cli"]["Gate"]; g.Cell.State != "not_run" {
 		t.Errorf("newer full run: Gate = %+v, want not_run", g)
 	}
 }
