@@ -367,6 +367,19 @@ func GauntletRounds(result []byte) (hasGauntlet bool, derrotas int) {
 	return true, 0
 }
 
+// LastVerdictRound is the highest "Rodada N" of a result's Gauntlet record whose
+// block carries a verdict, 0 when none does: prose that only starts with
+// "Rodada N" is no round (F-0649).
+func LastVerdictRound(result []byte) int {
+	max := 0
+	for _, r := range readRounds(result) {
+		if r.verdict && r.n > max {
+			max = r.n
+		}
+	}
+	return max
+}
+
 // outcomeOf maps an outcome word to a round outcome: 2 a loss, 1 a win or a
 // tie, 0 no word. The catalog classifies it, in any language.
 func outcomeOf(word string) int8 {
