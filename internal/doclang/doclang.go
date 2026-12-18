@@ -277,6 +277,9 @@ const (
 	ExitLabel
 	// Round anchors a Gauntlet round: "Rodada 2 — …".
 	Round
+	// PrepNote is how a note about a round starts, so it is not read as one:
+	// "Preparação da rodada 2" (F-0649). Shown in messages only.
+	PrepNote
 	// CriticFindings opens the critic's line.
 	CriticFindings
 	// The words of the critic line cerne assembles from the passes (F-0593):
@@ -353,6 +356,7 @@ var terms = map[Term]map[Lang]form{
 	MethodLabel:         {PT: {`M(?:é|e\x{0301}|e)todo`, "Método"}, EN: {`Method`, "Method"}},
 	ExitLabel:           {PT: {`Sa(?:í|i\x{0301}|i)da`, "Saída"}, EN: {`Exit`, "Exit"}},
 	Round:               {PT: {`Rodada`, "Rodada"}, EN: {`Round`, "Round"}},
+	PrepNote:            {PT: {`Prepara(?:ç|c\x{0327}|c)(?:ã|a\x{0303}|a)o\s+da\s+rodada`, "Preparação da rodada"}, EN: {`Preparation\s+of\s+round`, "Preparation of round"}},
 	CriticFindings:      {PT: {`Achados? do cr(?:í|i\x{0301}|i)tico`, "Achados do crítico"}, EN: {`Critic(?:['’]s)? findings?`, "Critic findings"}},
 	Major:               {PT: {`grave`, "grave"}, EN: {`major`, "major"}},
 	Majors:              {PT: {`graves`, "graves"}, EN: {`majors`, "majors"}},

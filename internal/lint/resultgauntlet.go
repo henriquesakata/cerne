@@ -203,6 +203,9 @@ func gauntletFinding(repoDir string, f store.Feature, features []store.Feature, 
 			rec.exempt = false // the spec names a bar: the round is owed (T-0007)
 		}
 		p := rec.problem(lang)
+		if strings.HasSuffix(p, " has no verdict") {
+			p += fmt.Sprintf(`; if it is a note, start it with another word, e.g. "%s N"`, doclang.Display(doclang.PrepNote, lang))
+		}
 		if p != "" && exemptInResult {
 			p = "the spec names a bar, so an exemption written in the result does not count — " + p
 		}
