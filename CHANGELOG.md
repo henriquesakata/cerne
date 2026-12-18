@@ -25,7 +25,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   table and re-run the measurement. In VS Code, the measured surface is the
   default chat, which runs the Copilot harness: documents name their author
   and `cerne cost` reads the sessions. VS Code's earlier Local harness, used
-  when `chat.defaultToCopilotHarness` is off, is not covered.
+  when `chat.defaultToCopilotHarness` is off, is not covered
+  ([#430](https://github.com/henriquesakata/cerne/pull/430)).
 
 ## [0.20.0] - 2026-12-17
 
