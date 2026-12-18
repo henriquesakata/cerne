@@ -2,6 +2,7 @@ package e2e_test
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -44,6 +45,11 @@ func TestUIDistBuildWorkflowRunsOnMain(t *testing.T) {
 		"secrets.CERNE_DIST_PUSH_KEY", "ssh-key:", "ref: main",
 		"cancel-in-progress: false", "safe.directory",
 		"sh .github/scripts/ui-dist-push.sh", "exit 0")
+	// F-0652 crit. 1: the exclusion must come after the include (GitHub applies patterns in order).
+	if inc, exc := strings.Index(y, "'ui/**'"), strings.Index(y, "'!ui/dist/**'"); inc < 0 || exc < inc {
+		t.Error("ui-dist-build.yml: '!ui/dist/**' must come after 'ui/**' in on.push.paths")
+	}
+	wantAll(t, f, y, "workflow_dispatch:")
 	s := workflowText(t, "scripts/ui-dist-push.sh")
 	wantAll(t, "ui-dist-push.sh", s, "reset --hard origin/main", "UI_DIST_ATTEMPTS", "fetch first|non-fast-forward")
 }
@@ -70,8 +76,10 @@ func TestReleaseRefusesStaleUIDist(t *testing.T) {
 		job = job[:len("  ui-dist:\n")+j]
 	}
 	wantAll(t, f, job, "container: node:24", "npm ci", "npm run build", "git diff --cached --exit-code -- ui/dist", "wait for ui-dist-build on main")
-	r := y[strings.Index(y, "\n  release:\n"):]
-	rel := r[:min(len(r), 400)]
+	rel := y[strings.Index(y, "\n  release:\n")+1:]
+	if m := regexp.MustCompile(`\n  [\w-]+:\n`).FindStringIndex(rel[len("  release:\n"):]); m != nil {
+		rel = rel[:len("  release:\n")+m[0]]
+	}
 	wantAll(t, f, rel, "needs: ui-dist")
 }
 

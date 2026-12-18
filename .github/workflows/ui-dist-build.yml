@@ -6,6 +6,7 @@ name: ui-dist-build
 # F-0136) and commit the dist. The dist commit is pushed with a deploy key,
 # not the default job token (its pushes trigger no workflows), so the CI runs on it, and the commit carries no skip-ci marker (N-0095).
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     # The dist commit changes only ui/dist/**, so it does not retrigger this.
