@@ -524,8 +524,8 @@ func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
 			skipped++
 		}
 	}
-	if skipped != 3 { // F-0640 crit. 8: the wake line left skipped; F-0648 adds the end-of-turn reminders line until a surface verifies them
-		t.Errorf("installCopilot reports %d skipped lines, want 3", skipped)
+	if skipped != 2 { // F-0640 crit. 8: the wake line left skipped; F-0648 crit. 7: the end-of-turn reminders, verified live, report none
+		t.Errorf("installCopilot reports %d skipped lines, want 2", skipped)
 	}
 }
 
@@ -667,6 +667,10 @@ func TestParityEndOfTurnReminderRows(t *testing.T) {
 		}
 		if !strings.Contains(r.Copilot, "agentStop") || !strings.Contains(r.Copilot, "events.jsonl") {
 			t.Errorf("%s Copilot = %q: want the agentStop block and events.jsonl", name, r.Copilot)
+		}
+		// F-0648 crit. 7: the live round verified the three on the CLI and the app.
+		if d, _ := r.Degraded(ProviderCopilot); d || !strings.Contains(r.Copilot, "verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0") {
+			t.Errorf("%s Copilot = %q: want it not degraded, verified live with versions and date", name, r.Copilot)
 		}
 	}
 }
