@@ -129,3 +129,29 @@ func TestBackendBranchMustBeABranchName(t *testing.T) {
 		t.Errorf("set feature/cerne: %v", err)
 	}
 }
+
+// TestLocalBackendOKSetting: git.local_backend_ok is a project-scope, human-only
+// bool, false by default, and reads back through Config.Git.
+// F-0643 crit. 3
+func TestLocalBackendOKSetting(t *testing.T) {
+	i := slices.IndexFunc(settingsRegistry, func(s Setting) bool { return s.ID == "git.local_backend_ok" })
+	if i < 0 {
+		t.Fatal("registry lacks git.local_backend_ok")
+	}
+	s := settingsRegistry[i]
+	if s.Type != "bool" || s.Default != false || !s.HumanOnly || !slices.Equal(s.Scopes, []string{ScopeProject}) ||
+		s.Group != "integrations" || s.Title == "" || s.Description == "" {
+		t.Errorf("git.local_backend_ok = %+v", s)
+	}
+	projDir, _ := settingsFixture(t, "", "", false)
+	if cfg, _, err := LoadConfig(projDir); err != nil || cfg.Git.LocalBackendOK {
+		t.Fatalf("default: %+v, %v", cfg.Git, err)
+	}
+	if err := SetSetting(projDir, "git.local_backend_ok", ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := LoadConfig(projDir)
+	if err != nil || !cfg.Git.LocalBackendOK {
+		t.Fatalf("after set: %+v, %v", cfg.Git, err)
+	}
+}
