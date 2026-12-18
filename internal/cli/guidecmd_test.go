@@ -127,6 +127,7 @@ func TestGuideRefusesLimitBelowOne(t *testing.T) {
 // is answered by the FAQ, which names the no-question call (F-0399).
 // F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
 // B-0136: a later entry whose title also asks what a session "can" run must not take rank 1.
+// F-0653 crit. 3: its rank-1 questions are also pinned in the audit file.
 func TestGuideWhatCanCerneDoPointsToTheCatalog(t *testing.T) {
 	out, err := execGuide(t, "--limit", "1", "what can cerne do")
 	if err != nil {
@@ -145,6 +146,7 @@ func TestGuideWhatCanCerneDoPointsToTheCatalog(t *testing.T) {
 // normalization decides, by about 1%: when a new entry overtakes it, keep this
 // entry's text short rather than longer.
 // F-0584 crit. 7: unchanged assertion, green under the rarity ranking.
+// F-0653 crit. 3: its rank-1 questions are also pinned in the audit file.
 func TestGuideDefinesCerneFirst(t *testing.T) {
 	const want = "What is cerne? What does cerne do? How do I start using cerne?"
 	for _, q := range []string{"what is cerne", "what does cerne do", "how do I start using cerne", "o que é o cerne"} {
@@ -167,6 +169,7 @@ func TestGuideDefinesCerneFirst(t *testing.T) {
 // F-0468 crit. 1 and 2: asked how to mirror cards to any of the five
 // trackers, the guide answers first with the mirror FAQ, and its text (cut
 // at maxText) names that tracker's kind and where its credential lives.
+// F-0653 crit. 3: its rank-1 questions are also pinned in the audit file.
 func TestGuideMirrorNamesEachTrackerCredential(t *testing.T) {
 	const want = "How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello? Which credential does each tracker use?"
 	for _, c := range []struct {

@@ -51,6 +51,7 @@ func readAuditQuestions(t *testing.T) []auditQuestion {
 // at rank 1, so an FAQ edit (or a ranking change) that takes another question's
 // place fails here, naming the question, the entry it expects and the one that
 // took its place. Known losses ("~") are not charged.
+// F-0653 crit. 1, 2
 func TestAuditQuestionsKeepRankOne(t *testing.T) {
 	qs := readAuditQuestions(t)
 	if len(qs) < 800 {
