@@ -696,7 +696,7 @@ func TestParityEndOfTurnReminderRows(t *testing.T) {
 			t.Errorf("%s Copilot = %q: want the agentStop block and events.jsonl", name, r.Copilot)
 		}
 		// F-0648 crit. 7: the live round verified the three on the CLI and the app.
-		if d, _ := r.Degraded(ProviderCopilot); d || !strings.Contains(r.Copilot, "verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0") {
+		if d, _ := r.Degraded(ProviderCopilot); d || !strings.Contains(r.Copilot, "verified live on Copilot CLI 1.0.127, 2026-12-18 and app 1.8.0") {
 			t.Errorf("%s Copilot = %q: want it not degraded, verified live with versions and date", name, r.Copilot)
 		}
 	}

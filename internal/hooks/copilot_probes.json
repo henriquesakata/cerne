@@ -280,21 +280,31 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#source:plugin",
         "note": ""
-      },
+      }
+    }
+  },
+  {
+    "surface": "cli",
+    "surface_version": "1.0.127",
+    "date": "2026-12-18",
+    "cerne_version": "0.20.0",
+    "plan": "plus_monthly_subscriber_quota",
+    "partial": true,
+    "cells": {
       "Work reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Work reminder (end of turn)",
-        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
+        "note": "live round of F-0648"
       },
       "Research reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Research reminder (end of turn)",
-        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
+        "note": "live round of F-0648"
       },
       "Findings reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Findings reminder (end of turn)",
-        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
+        "note": "live round of F-0648"
       }
     }
   },
