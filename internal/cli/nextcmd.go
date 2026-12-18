@@ -202,7 +202,16 @@ type nextJSON struct {
 	GitSetupMissing []string `json:"git_setup_missing,omitempty"`
 	// DocsTracked (F-0644): git tracks files of the generated .docs/.
 	DocsTracked bool `json:"docs_tracked,omitempty"`
-	riskGate    app.RiskGateView
+	// LocalBackend (F-0643): the backend is a local folder with no remote.
+	LocalBackend *nextLocalBackend `json:"local_backend,omitempty"`
+	riskGate     app.RiskGateView
+}
+
+// nextLocalBackend is the F-0643 warning as data: where the backend lives and
+// the command that moves it to a remote.
+type nextLocalBackend struct {
+	Path    string `json:"path"`
+	Command string `json:"command"`
 }
 
 // runNext consolidates `status --active` and `lint` into one agent-facing work
@@ -339,6 +348,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		q.RiskQuestions, q.GateProposals = q.riskGate.Questions, q.riskGate.Proposals
 	}
 
+	if p, ok := app.LocalBackendWithoutRemote(ctx.cfg, ctx.projDir); ok {
+		q.LocalBackend = &nextLocalBackend{Path: p, Command: "cerne backend move <url>"}
+	}
 	gs := inspectGitSetup(ctx.projDir)
 	q.GitSetupMissing, q.DocsTracked = gs.missing(), gs.DocsTracked
 	out := cmd.OutOrStdout()
@@ -373,6 +385,11 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				fmt.Fprintf(out, "docs.lock is written on every branch here: run 'cerne settings set pin_branch %s --scope project' to write it only on %s (F-0102).\n", b, b)
 			}
 		}
+	}
+	// F-0643: the backend is a local folder nobody else can reach.
+	if lb := q.LocalBackend; lb != nil {
+		spoke = true
+		fmt.Fprintf(out, "The backend is a local folder with no remote (%s): the documentation exists only on this machine, and a clone of this project elsewhere cannot reach it. Move it to an empty git repository: %s — see cerne guide \"move a local backend to a remote\". Local on purpose: cerne settings set git.local_backend_ok true --scope project.\n", lb.Path, lb.Command)
 	}
 	// F-0644: a repository that lacks cerne's git integration, or tracks .docs/.
 	if m := gs.missing(); len(m) > 0 {

@@ -344,6 +344,13 @@ func runDemo(w io.Writer, dest string) (err error) {
 		return d.err
 	}
 
+	// F-0643: the demo's backend is a local folder on purpose. SetSetting
+	// directly: the human-only guard of `cerne settings set` would refuse a
+	// demo run by an agent. Before the .cernerc is read below, so the gates
+	// rewrite keeps the key.
+	if err := project.SetSetting(proj, "git.local_backend_ok", project.ScopeProject, "true"); err != nil {
+		return err
+	}
 	// In a real project, approving a spec and accepting a delivery are human
 	// acts: an AI agent cannot sign off its own work. While building, the
 	// gates are open so it runs unattended (even under an agent), and the
