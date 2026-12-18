@@ -408,7 +408,7 @@ func pickJudgePack(packs []app.JudgePack, id, pair string) (app.JudgePack, bool,
 	slices.Sort(labels)
 	open := strings.Join(labels, ", ")
 	if pair != "" {
-		return app.JudgePack{}, false, fmt.Errorf("%s: %w: no open judge pack is labelled %q (open: %s)", id, errGauntletPairNotOpen, pair, open)
+		return app.JudgePack{}, false, fmt.Errorf("%s: %w: %q (open: %s)", id, errGauntletPairNotOpen, pair, open)
 	}
 	hint := "pass --pair <label> to say which one the reply is for"
 	if unlabelled {

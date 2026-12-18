@@ -1080,7 +1080,7 @@ func TestGauntletRecordPerPair(t *testing.T) { // F-0657 crit. 3, 4, 6
 		t.Fatalf("ambiguous: %v", err)
 	}
 	if _, err := rec("--pair", "nope"); !errors.Is(err, errGauntletPairNotOpen) || errors.Is(err, errGauntletPackAmbiguous) ||
-		!strings.Contains(err.Error(), `no open judge pack is labelled "nope" (open: app, cli)`) || strings.Contains(err.Error(), "pass --pair") {
+		!strings.Contains(err.Error(), `no open judge pack has that label: "nope" (open: app, cli)`) || strings.Contains(err.Error(), "pass --pair") {
 		t.Fatalf("unknown pair: %v", err)
 	}
 	if after, _ := os.ReadFile(res); string(after) != string(before) {
