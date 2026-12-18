@@ -839,3 +839,26 @@ func TestTypedToolOptionalTitle(t *testing.T) {
 		t.Fatalf("call = %+v", call)
 	}
 }
+
+// F-0647 crit. 12: the typed tool of a creation verb never offers link —
+// linking an idea or a pending is a local verb, so the chat cannot do it.
+func TestChatToolsOmitLink(t *testing.T) {
+	tools := chatTools(func() *cobra.Command {
+		root := typedTree()
+		newRef, _, _ := root.Find([]string{"reference", "new"})
+		newRef.Flags().String("link", "", "ideas and pendings this card carries")
+		newRef.Flags().String("capability", "", "capability nodes")
+		return root
+	})
+	tool := toolByName(tools, "cerne_reference_new")
+	if tool == nil {
+		t.Fatalf("tools = %+v", tools)
+	}
+	props := tool.Schema["properties"].(map[string]any)
+	if _, ok := props["link"]; ok {
+		t.Fatalf("link offered to the chat: %v", props)
+	}
+	if _, ok := props["capability"]; !ok {
+		t.Fatalf("the other flags must stay: %v", props)
+	}
+}

@@ -70,7 +70,7 @@ func chatTools(tree func() *cobra.Command) []llm.Tool {
 }
 
 // typedTool generates a verb's typed schema from its definition: positionals
-// from Use (required strings), every visible flag but --file and --fetch (the chat process does not download) with its JSON
+// from Use (required strings), every visible flag but --file, --fetch (the chat process does not download) and --link (linking an idea or a pending is a local verb, F-0647) with its JSON
 // type, and stdin for the content --file would carry.
 func typedTool(v verbs.Verb) (llm.Tool, bool) {
 	pos, err := v.Positionals()
@@ -86,7 +86,7 @@ func typedTool(v verbs.Verb) (llm.Tool, bool) {
 		}
 	}
 	for name, typ := range v.Flags {
-		if name != "file" && name != "fetch" {
+		if name != "file" && name != "fetch" && name != "link" {
 			props[name] = jsonType(typ)
 		}
 	}
