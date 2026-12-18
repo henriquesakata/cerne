@@ -2,7 +2,7 @@
   "claude": {
     "provider": "claude",
     "detected": true,
-    "total": 27,
+    "total": 28,
     "gaps": [
       {
         "name": "hooks.json",
@@ -21,7 +21,7 @@
   "cursor": {
     "provider": "cursor",
     "detected": true,
-    "total": 52,
+    "total": 53,
     "gaps": [
       {
         "name": "m",

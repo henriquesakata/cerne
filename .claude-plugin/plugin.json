@@ -69,6 +69,12 @@
       {
         "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/run.sh\" hook cerne-prompt-notes.sh", "timeout": 5 }]
       }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/run.sh\" hook cerne-work-bind.sh" }]
+      }
     ]
   },
   "mcpServers": {

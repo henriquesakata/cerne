@@ -902,3 +902,4 @@ how do I make cerne learn from what repeats in the review comments of merged PRs
 how do I gather the patterns of the sessions of several machines	faq	How do I gather the patterns of the sessions of several machines?
 my folder became a git repository after cerne init	faq	My folder became a git repository after cerne init
 a pasta virou repositório git depois do cerne init	faq	My folder became a git repository after cerne init
+I ran cerne work start again and the duplicate guard refused it, but the W- is mine	faq	How do I make sure my session is linked (bound) to the work

@@ -59,6 +59,11 @@ func TestBindWorkBirthHint(t *testing.T) {
 		}
 	})
 	t.Run("one envelope with the unbound warning", func(t *testing.T) {
+		// F-0642: the warning is the backend's call — an orphan of this
+		// machine, created in the window, that no session holds.
+		if _, err := execCerne(t, "work", "start", "Z orfao", "--dir", projDir); err != nil {
+			t.Fatal(err)
+		}
 		out := runBindWork(t, "sess-birth-both", projDir, seedCmd+` && cerne work start "Z" > /dev/null`, seedOut)
 		if n := strings.Count(strings.TrimSpace(out), "\n"); n != 0 {
 			t.Fatalf("want ONE JSON line, got:\n%s", out)

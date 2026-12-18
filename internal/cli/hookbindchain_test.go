@@ -82,7 +82,7 @@ func TestHookBindWorkWarnsWhenItCannotBind(t *testing.T) {
 			if got != "" {
 				t.Fatalf("nothing to bind from, got %q", got)
 			}
-			for _, want := range []string{`"hookEventName":"PostToolUse"`, "NOT bound", "Edit gate", "without a pipe"} {
+			for _, want := range []string{`"hookEventName":"PostToolUse"`, "NOT bound", "Edit gate", "alone as the whole Bash call"} {
 				if !strings.Contains(hookOut, want) {
 					t.Fatalf("hook output missing %q:\n%s", want, hookOut)
 				}

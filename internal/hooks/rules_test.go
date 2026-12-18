@@ -318,3 +318,20 @@ func TestRegisterRulesInvestigationLeavesATrail(t *testing.T) {
 		}
 	}
 }
+
+// F-0642 crit. 13: the session rules (default and knowledge variants) and the
+// subagent rules tell the agent to run the verbs that bind alone, as the whole
+// Bash call, and say why in a clause.
+func TestRules_StartVerbsRunAlone(t *testing.T) {
+	for name, text := range map[string]string{
+		"SessionRules":           SessionRules(false, "", false),
+		"SessionRules knowledge": SessionRules(false, "", true),
+		"SubagentRules":          SubagentRules(),
+	} {
+		for _, want := range []string{"alone, as the whole Bash call", "the hook binds your session from that call", "feature start", "handoff take"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+	}
+}
