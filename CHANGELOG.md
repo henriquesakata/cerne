@@ -217,9 +217,12 @@ Everything not listed here needs no action.
 - The Copilot plugin, document authors and `cerne cost` were measured live on
   Copilot CLI 1.0.128 only; the Copilot app, VS Code and the cloud agent are
   not measured yet.
-- VS Code's own chat agent (its agent mode, as opposed to a Copilot CLI
-  session inside the editor) gives cerne no session id: a document it writes
-  is recorded as `unknown`, and `cerne cost` does not read its sessions.
+- In VS Code, the default chat session runs the Copilot harness, which cerne
+  covers as it covers the Copilot CLI (measured on VS Code 1.151.0 after this
+  release). The earlier Local harness, which VS Code uses when
+  `chat.defaultToCopilotHarness` is off, gives cerne no session id: a document
+  it writes is recorded as `unknown`, and `cerne cost` does not read its
+  sessions.
 - That `cerne.instructions.md` stays out of Copilot code review is not yet
   proven on a live review; the review instructions themselves were.
 - Waking a Copilot session needs `--experimental` on the CLI. A session in
