@@ -391,7 +391,12 @@ func copilotBySurface() string {
 	if err != nil {
 		return ""
 	}
+	return renderCopilotBySurface(ps)
+}
+
+func renderCopilotBySurface(ps []CopilotProbe) string {
 	latest := LatestBySurface(ps)
+	current := CurrentCells(ps)
 	var surfaces []string
 	head, sep := "| Capability |", "|---|"
 	for _, s := range probeSurfaces {
@@ -403,13 +408,22 @@ func copilotBySurface() string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface: verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.\n\n" + head + "\n" + sep + "\n")
+	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface (a cell proven in another run carries that run's version and date): verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.\n\n" + head + "\n" + sep + "\n")
 	for _, c := range copilotCapabilities(parityTable) {
 		b.WriteString("| " + c + " |")
 		for _, s := range surfaces {
-			b.WriteString(" " + latest[s].Cells[c].State + " |")
+			b.WriteString(" " + current[s][c].Cell.State + cellRun(latest[s], current[s][c]) + " |")
 		}
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// cellRun is the " (version, date)" a cell shows when it was proven in a run
+// other than the surface's own; "" otherwise.
+func cellRun(run CopilotProbe, c CellAt) string {
+	if v, _, _ := strings.Cut(run.SurfaceVersion, "+"); c.Version == "" || (c.Version == v && c.Date == run.Date) {
+		return ""
+	}
+	return " (" + c.Version + ", " + c.Date + ")"
 }

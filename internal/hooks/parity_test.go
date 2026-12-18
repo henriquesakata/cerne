@@ -701,3 +701,19 @@ func TestEndOfTurnWiringOfTheOtherHarnessesUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// F-0654 crit. 5: a cell proven in a run other than the surface's own shows
+// that run's version and date; the header stays the full run's.
+func TestCopilotBySurfaceShowsTheCellRun(t *testing.T) {
+	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "not_run"}, "Findings reminder (end of turn)": {State: "degraded"}}}
+	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "verified"}}}
+	got := renderCopilotBySurface([]CopilotProbe{full, part})
+	for _, want := range []string{"| cli 1.0.128 (2026-12-16) |", "| verified (1.0.127, 2026-12-18) |", "| degraded |"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("table lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "degraded (") {
+		t.Errorf("a cell of the surface's own run carries a version:\n%s", got)
+	}
+}
