@@ -57,7 +57,8 @@ What lands in the project:
 |---|---|
 | `.github/hooks/cerne.json` | The hooks: the work gate (an edit is refused until you have started a unit of work), session context, provenance, the end-of-turn closeout, the board for subagents, the resume after a compaction and the notes that match a prompt. Wholly owned by cerne; a teammate's other files in `.github/hooks/` are untouched |
 | `.github/skills/cerne-authoring/` | The authoring guide, with its references, when Claude Code is not connected; with it, Copilot reads `.claude/skills/` and cerne removes its own copies here |
-| `.github/instructions/cerne.instructions.md` | A short instructions file that applies to every file (`applyTo: "**"`); `.github/copilot-instructions.md` is never touched |
+| `.github/instructions/cerne.instructions.md` | A short instructions file that applies to every file (`applyTo: "**"`) and skips code review (`excludeAgent: "code-review"`); `.github/copilot-instructions.md` is never touched |
+| `.github/instructions/cerne-review.instructions.md` | What Copilot code review reads instead (`excludeAgent: "cloud-agent"`): find the PR's card, check the diff against its numbered criteria (through `cerne mcp` or the description's `Acceptance criteria` section) and leave cerne's documentation process alone |
 | `.mcp.json` | The `cerne mcp` server (the reading tools and the note, reference and runbook writes), merged into your existing file without disturbing other servers |
 | `.github/extensions/cerne/extension.mjs` | The wake extension: when a channel message addresses an idle session, cerne writes one line to its socket and it opens a turn with `session.send`. The CLI runs it only with `--experimental`, the app without; both need a trusted folder and "Yes, and always allow" on its launch prompt. A session in allow-all is not woken, and `--allow-all-tools` alone is invisible to it (use `--yolo`). Wholly owned by cerne; commit it so app sessions get it |
 

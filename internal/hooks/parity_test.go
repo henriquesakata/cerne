@@ -565,3 +565,22 @@ func TestParityCopilotGuideCell(t *testing.T) {
 		}
 	}
 }
+
+// TestParityStaticRulesCopilotReview: F-0639 crit. 7
+func TestParityStaticRulesCopilotReview(t *testing.T) {
+	for _, r := range ParityRows() {
+		if r.Capability != "Static registration rules (floor)" {
+			continue
+		}
+		if d, _ := r.Degraded(ProviderCopilot); d {
+			t.Errorf("Copilot cell is degraded: %q", r.Copilot)
+		}
+		for _, w := range []string{`excludeAgent: "code-review"`, "code review", "cerne-review.instructions.md"} {
+			if !strings.Contains(r.Copilot, w) {
+				t.Errorf("Copilot cell lacks %q: %q", w, r.Copilot)
+			}
+		}
+		return
+	}
+	t.Fatal("no static rules row")
+}

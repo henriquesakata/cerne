@@ -177,3 +177,23 @@ func TestClassifyCopilotWakeExtension(t *testing.T) {
 		t.Fatalf("edited extension: %v (unknown %v), want unrecognized naming %s", v.State, v.Unknown, rel)
 	}
 }
+
+// F-0639 crit. 2: the review instructions are a managed file. Missing, it makes
+// the install renewable; edited, it is nobody's but the person's and is named.
+func TestClassifyCopilotReviewInstructions(t *testing.T) {
+	const rel = ".github/instructions/cerne-review.instructions.md"
+	dir := currentProject(t)
+	if err := os.Remove(filepath.Join(dir, rel)); err != nil {
+		t.Fatal(err)
+	}
+	if v := Classify(dir, hooks.ProviderCopilot, true); v.State != Renewable {
+		t.Fatalf("without the review file: %v (unknown %v), want renewable", v.State, v.Unknown)
+	}
+	if err := os.WriteFile(filepath.Join(dir, rel), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v := Classify(dir, hooks.ProviderCopilot, true)
+	if v.State != Unrecognized || !slices.Contains(v.Unknown, rel) {
+		t.Fatalf("edited review file: %v (unknown %v), want unrecognized naming %s", v.State, v.Unknown, rel)
+	}
+}
