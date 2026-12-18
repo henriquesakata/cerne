@@ -56,7 +56,7 @@ func RemoteRefs(url string) (map[string]string, error) {
 			return nil
 		})
 		if err != nil {
-			return nil, wrapAuthHint(err, url)
+			return nil, redactErr(wrapAuthHint(err, url), url)
 		}
 		for _, line := range strings.Split(out, "\n") {
 			if sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok {
@@ -80,7 +80,7 @@ func RemoteRefs(url string) (map[string]string, error) {
 		return refs, nil
 	}
 	if err != nil {
-		return nil, wrapAuthHint(err, url)
+		return nil, redactErr(wrapAuthHint(err, url), url)
 	}
 	for _, r := range list {
 		refs[r.Name().String()] = r.Hash().String()
@@ -100,7 +100,7 @@ func PushAllTo(srcRepo, url string) error {
 		if err != nil {
 			err = withPushRuleHint(err, remoteText(err.Error()))
 		}
-		return err
+		return redactErr(err, url)
 	}
 	repo, err := openRepo(srcRepo)
 	if err != nil {
@@ -126,7 +126,7 @@ func PushAllTo(srcRepo, url string) error {
 	if errors.Is(err, git.NoErrAlreadyUpToDate) {
 		err = nil
 	}
-	return wrapAuthHint(err, url)
+	return redactErr(wrapAuthHint(err, url), url)
 }
 
 // SetOriginURL points the origin remote of the clone at workdir to url.
@@ -174,3 +174,29 @@ func LocalRefs(repoPath string) (map[string]string, error) {
 
 // RedactURL drops the credentials of a backend URL, for anything printed.
 func RedactURL(u string) string { return redactURL(u) }
+
+// redactedError is err with the credentials of one URL taken out of its text;
+// Unwrap keeps errors.Is and errors.As working on the cause.
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e redactedError) Error() string { return e.msg }
+func (e redactedError) Unwrap() error { return e.err }
+
+// redactErr drops the credentials of url from err's message: git and go-git
+// both echo the URL they were given, token included (F-0643).
+func redactErr(err error, url string) error {
+	if err == nil {
+		return nil
+	}
+	msg := strings.ReplaceAll(err.Error(), url, redactURL(url))
+	if _, rest, ok := strings.Cut(url, "://"); ok {
+		if auth, _, _ := strings.Cut(rest, "/"); strings.Contains(auth, "@") {
+			info := auth[:strings.LastIndex(auth, "@")+1]
+			msg = strings.ReplaceAll(msg, info, "")
+		}
+	}
+	return redactedError{msg, err}
+}
