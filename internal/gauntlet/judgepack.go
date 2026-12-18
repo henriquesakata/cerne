@@ -61,7 +61,9 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 	var leaks []string
 	for i := range ours {
 		var pair [2]string
-		for _, c := range []struct{ side, path string }{{side, ours[i]}, {other, bar[i]}} {
+		var texts []string
+		cs := []struct{ side, path string }{{side, ours[i]}, {other, bar[i]}}
+		for _, c := range cs {
 			b, err := os.ReadFile(c.path)
 			if err != nil {
 				return fmt.Errorf("%w: %w", ErrPackUnread, err)
@@ -71,7 +73,7 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 					return fmt.Errorf("%s: %w", c.path, ErrMaskBinary)
 				}
 				masked := m.Apply(string(b))
-				leaks = append(leaks, m.Scan(c.path, masked)...)
+				texts = append(texts, masked)
 				b = []byte(masked)
 			}
 			name := fmt.Sprintf("%s-%d%s", c.side, i+1, filepath.Ext(c.path))
@@ -81,6 +83,13 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 		if eo, eb := filepath.Ext(ours[i]), filepath.Ext(bar[i]); eo != eb {
 			return fmt.Errorf("pair %d (%q and %q): %w", i+1, eo, eb, ErrPackExt)
 		}
+		if m != nil {
+			// the project name in both files of a pair tells no side apart (B-0129)
+			apart := !m.names(texts[0]) || !m.names(texts[1])
+			for j, c := range cs {
+				leaks = append(leaks, m.Scan(c.path, texts[j], apart)...)
+			}
+		}
 		pairs = append(pairs, pair)
 	}
 	if m != nil {
@@ -88,7 +97,8 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 	}
 	req := Request(question, pairs, l)
 	if m != nil {
-		for _, h := range m.Scan("request.md", req) { // the line of request.md is no use to the TL
+		// request.md is the same for both sides: the project name there tells no side apart (B-0129)
+		for _, h := range m.Scan("request.md", req, false) { // the line of request.md is no use to the TL
 			_, term, _ := strings.Cut(h, ": ")
 			leaks = append(leaks, "request.md: "+term)
 		}

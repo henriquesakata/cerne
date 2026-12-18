@@ -52,7 +52,7 @@ func TestMaskScan(t *testing.T) { // F-0609 crit. 5
 		"## # Resposta here",       // 7 term starting with #
 		"inside A is fine",         // 8
 	}, "\n")
-	got := m.Scan("src.md", text)
+	got := m.Scan("src.md", text, true)
 	want := []string{"src.md:2: Cerne", "src.md:3: /Users/me/run", "src.md:5: lado A", "src.md:5: Side-B", "src.md:5: lado_A", "src.md:6: acme", "src.md:7: # Resposta"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q\nwant %q", got, want)
@@ -61,7 +61,7 @@ func TestMaskScan(t *testing.T) { // F-0609 crit. 5
 
 func TestMaskScanReportsAnOccurrenceOnce(t *testing.T) { // F-0609 crit. 6
 	m, _ := ParseMask([]byte("cerne==>X\n"), "cerne")
-	if got := m.Scan("f.md", "a\nb\nCerne here"); len(got) != 1 || got[0] != "f.md:3: Cerne" {
+	if got := m.Scan("f.md", "a\nb\nCerne here", true); len(got) != 1 || got[0] != "f.md:3: Cerne" {
 		t.Fatalf("got %q", got)
 	}
 }
