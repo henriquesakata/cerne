@@ -1,0 +1,8 @@
+{
+ "id": "P-0086",
+ "title": "Refresh do índice após escrita roda fora da trava e pode carimbar HEAD novo com conteúdo antigo",
+ "from": "F-0575",
+ "state": "resolved",
+ "created_at": "2026-12-05T16:39:05.763537Z",
+ "updated_at": "2026-12-05T16:39:05.763537Z"
+}

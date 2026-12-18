@@ -1,0 +1,7 @@
+{
+ "id": "I-0009",
+ "text": "Guarda de duplicidade (F-0147) dá falso positivo: recusa 'cerne work start \"…\" --ref F-X' quando o título lembra o da própria F-X (visto na F-0387). O ref para a própria feature não deveria contar como duplicata.",
+ "state": "active",
+ "created_at": "2026-11-13T04:59:45.607528Z",
+ "updated_at": "2026-11-13T04:59:45.607528Z"
+}

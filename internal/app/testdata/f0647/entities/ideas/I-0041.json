@@ -1,0 +1,7 @@
+{
+ "id": "I-0041",
+ "title": "Codex: todo comando do cerne falha no sandbox padrão, porque cache e backend ficam fora da pasta do projeto, e nada avisa o usuário",
+ "state": "resolved",
+ "created_at": "2026-11-20T12:12:58.804556Z",
+ "updated_at": "2026-11-20T12:12:58.804556Z"
+}

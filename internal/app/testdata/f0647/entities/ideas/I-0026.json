@@ -1,0 +1,7 @@
+{
+ "id": "I-0026",
+ "text": "stale-note com os defeitos que a stale-decision (F-0385) evitou: acusa nota que só informa trabalho ENTREGUE (done/implemented) igual a abandonado; reprova o cerne lint em vez de ser consultiva; e o 'note keep' silencia para sempre (sem sinal novo, nem nota mais nova contraditória). Alinhar com a F-0385: só abandono conta, consultiva, keep vale até sinal novo, saída com comandos completos. Visto no Gauntlet da F-0385.",
+ "state": "active",
+ "created_at": "2026-11-13T13:11:51.264696Z",
+ "updated_at": "2026-11-13T13:11:51.264696Z"
+}

@@ -1,0 +1,7 @@
+{
+ "id": "I-0020",
+ "title": "Integração com trackers externos (GitHub Issues, Jira, Linear): espelhar estado e link da feature, sem trocar a fonte de verdade. O Spec Kit não tem, e ela é pedida pela comunidade (field guide da Manorrock, 2026).",
+ "state": "resolved",
+ "created_at": "2026-11-13T05:01:41.416904Z",
+ "updated_at": "2026-11-13T05:01:41.416904Z"
+}

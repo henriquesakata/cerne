@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -10,91 +11,98 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
-	"github.com/henriquesakata/cerne/internal/dupmatch"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // RelatedItem is an active idea or an open pending a new card may carry (F-0647).
 type RelatedItem struct {
-	ID, Kind, Title string // Kind: "idea" | "pending"
-	From            string // the pending's origin; "" for an idea
-	ByTitle         bool   // the F-0147 title guard matched
-	Found, Total    int    // significant words of the item's title found in the text / in the title
+	ID, Kind, Title string  // Kind: "idea" | "pending"
+	From            string  // the pending's origin; "" for an idea
+	Score           float64 // TF-IDF cosine between the card's text and the item's title
 }
 
-// maxRelated is how many related items a card's birth lists.
+// maxRelated is how many candidates a card's birth lists.
 const maxRelated = 5
 
-// RelatedToCard lists the active ideas and open pendings related to a card:
-// by the F-0147 title guard or by the F-0576 content rule (at least two
-// significant words of the item's title, and half of them, in text). At most
-// maxRelated come back, ordered guard > ratio > words > id, and more counts the
-// rest. It reads only entities/ideas and entities/pendings: no index, no
+// RelatedToCard ranks the active ideas and open pendings against a card's
+// comparison text and returns the maxRelated closest with a score above zero:
+// candidates for the agent to filter, not a verdict.
+//
+// The score is the cosine of two TF-IDF vectors over the F-0576 words (the
+// same stopwords and stems, occurrences counted): the card's text and the
+// item's title. The weight of a word is count x ln((N+1)/(df+1)), N being every
+// idea and pending of the backend in any state and df how many have the word in
+// the title. It reads only entities/ideas and entities/pendings: no index, no
 // network, no LLM. except are ids left out (the ones a promotion linked).
-func RelatedToCard(repoDir, title, text string, except []string) (shown []RelatedItem, more int, err error) {
+func RelatedToCard(repoDir, text string, except []string) ([]RelatedItem, error) {
 	ideas, err := store.LoadAllIdeas(repoDir)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	pendings, err := store.LoadAllPendings(repoDir)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
+	type entry struct {
+		RelatedItem
+		words map[string]int
+		open  bool
+	}
+	var all []entry
+	df := map[string]int{}
+	add := func(e entry) {
+		e.words = wordCounts(e.Title)
+		for w := range e.words {
+			df[w]++
+		}
+		all = append(all, e)
+	}
+	for _, i := range ideas {
+		add(entry{RelatedItem{ID: i.ID, Kind: "idea", Title: i.Title}, nil, i.State == domain.IdeaActive})
+	}
+	for _, p := range pendings {
+		add(entry{RelatedItem{ID: p.ID, Kind: "pending", Title: p.Title, From: p.From}, nil, p.State == domain.PendingOpen})
+	}
+	n := float64(len(all))
+	weigh := func(counts map[string]int) (w map[string]float64, norm float64) {
+		w = make(map[string]float64, len(counts))
+		for t, c := range counts {
+			v := float64(c) * math.Log((n+1)/float64(df[t]+1))
+			w[t] = v
+			norm += v * v
+		}
+		return w, math.Sqrt(norm)
+	}
+	q, qNorm := weigh(wordCounts(text))
 	skip := map[string]bool{}
 	for _, id := range except {
 		skip[id] = true
 	}
-	have := significantWords(text)
 	var hits []RelatedItem
-	consider := func(id, kind, itemTitle, from string) {
-		if skip[id] {
-			return
+	for _, e := range all {
+		if !e.open || skip[e.ID] {
+			continue
 		}
-		it := RelatedItem{ID: id, Kind: kind, Title: itemTitle, From: from, ByTitle: dupmatch.SimilarTitles(title, itemTitle)}
-		for w := range significantWords(itemTitle) {
-			it.Total++
-			if have[w] {
-				it.Found++
-			}
+		d, dNorm := weigh(e.words)
+		dot := 0.0
+		for t, v := range d {
+			dot += v * q[t]
 		}
-		if it.ByTitle || (it.Found >= 2 && it.Found*2 >= it.Total) {
-			hits = append(hits, it)
-		}
-	}
-	for _, i := range ideas {
-		if i.State == domain.IdeaActive {
-			consider(i.ID, "idea", i.Title, "")
-		}
-	}
-	for _, p := range pendings {
-		if p.State == domain.PendingOpen {
-			consider(p.ID, "pending", p.Title, p.From)
+		if dot > 0 && qNorm > 0 && dNorm > 0 {
+			e.Score = dot / (qNorm * dNorm)
+			hits = append(hits, e.RelatedItem)
 		}
 	}
 	sort.SliceStable(hits, func(a, b int) bool {
-		x, y := hits[a], hits[b]
-		if x.ByTitle != y.ByTitle {
-			return x.ByTitle
+		if hits[a].Score != hits[b].Score {
+			return hits[a].Score > hits[b].Score
 		}
-		if rx, ry := ratio(x), ratio(y); rx != ry {
-			return rx > ry
-		}
-		if x.Found != y.Found {
-			return x.Found > y.Found
-		}
-		return x.ID < y.ID
+		return hits[a].ID < hits[b].ID
 	})
 	if len(hits) > maxRelated {
-		return hits[:maxRelated], len(hits) - maxRelated, nil
+		hits = hits[:maxRelated]
 	}
-	return hits, 0, nil
-}
-
-func ratio(it RelatedItem) float64 {
-	if it.Total == 0 {
-		return 0
-	}
-	return float64(it.Found) / float64(it.Total)
+	return hits, nil
 }
 
 // ComparisonText is the card's title plus the Problem section of its spec

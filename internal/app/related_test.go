@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,39 +34,62 @@ func relatedIDs(items []RelatedItem) []string {
 	return out
 }
 
-// F-0647 crit. 2: 2 of 3 significant words pass; 1 of 2 does not; a title of
-// one word passes only through the F-0147 title guard; the real F-0642 case
-// lists I-0009 (and not I-0025, which says the same with other words).
-func TestRelatedToCardThreshold(t *testing.T) {
+// F-0647 crit. 2: the score is a TF-IDF cosine between the card's text and the
+// item's title; an item with no significant word in common is never listed.
+func TestRelatedToCardScore(t *testing.T) {
+	ids := func(items []RelatedItem) string { return strings.Join(relatedIDs(items), ",") }
 	dir := t.TempDir()
-	seedIdea(t, dir, "I-0001", "migration restart scheduler", domain.IdeaActive) // 2 of 3 in the text
-	seedIdea(t, dir, "I-0002", "migration kubernetes", domain.IdeaActive)        // 1 of 2
-	seedIdea(t, dir, "I-0003", "indexing", domain.IdeaActive)                    // one word, not in the title either
-	seedPending(t, dir, "P-0001", "caching layer", "F-0001", domain.PendingOpen)
-	text := "Card about migrations and restarting the planner"
-	got, more, err := RelatedToCard(dir, "Card about migrations", text, nil)
-	if err != nil || more != 0 {
-		t.Fatalf("err=%v more=%d", err, more)
+	seedIdea(t, dir, "I-0001", "cache", domain.IdeaActive)
+	seedIdea(t, dir, "I-0002", "indices", domain.IdeaActive)
+	seedIdea(t, dir, "I-0003", "kubernetes", domain.IdeaActive) // nothing in common
+	// the term frequency of the card's text counts: cache x3 outweighs indices x1
+	got, err := RelatedToCard(dir, "cache cache cache indices", nil)
+	if err != nil || ids(got) != "I-0001,I-0002" || got[0].Score <= got[1].Score || got[1].Score <= 0 {
+		t.Fatalf("tf: %+v err=%v", got, err)
 	}
-	if ids := relatedIDs(got); len(ids) != 1 || ids[0] != "I-0001" {
-		t.Fatalf("listed %v, want only I-0001", ids)
+	// a rare word outweighs a common one, and the df counts every state
+	dir = t.TempDir()
+	seedIdea(t, dir, "I-0001", "alpha", domain.IdeaActive)
+	seedIdea(t, dir, "I-0002", "beta", domain.IdeaActive)
+	for i := 3; i < 13; i++ {
+		seedIdea(t, dir, fmt.Sprintf("I-%04d", i), "alpha closed", domain.IdeaDropped)
 	}
-	// a one-word title passes through the title guard alone
-	seedIdea(t, dir, "I-0004", "Caching", domain.IdeaActive)
-	got, _, _ = RelatedToCard(dir, "caching", "caching", nil)
-	if ids := relatedIDs(got); len(ids) != 1 || ids[0] != "I-0004" || !got[0].ByTitle {
-		t.Fatalf("one-word guard: %v", got)
+	got, _ = RelatedToCard(dir, "alpha beta", nil)
+	if ids(got) != "I-0002,I-0001" {
+		t.Fatalf("idf over closed items too: %+v", got)
 	}
+	// an item scores by its title only: its body never counts
+	if err := store.SaveIdea(dir, store.Idea{ID: "I-0100", Title: "gamma", Body: "alpha beta", State: domain.IdeaActive}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = RelatedToCard(dir, "alpha beta", nil)
+	if strings.Contains(ids(got), "I-0100") {
+		t.Fatalf("body counted: %+v", got)
+	}
+}
 
-	// the case that motivated the card (2026-12-18), the context as it was written
-	real := t.TempDir()
-	seedIdea(t, real, "I-0009", `Guarda de duplicidade (F-0147) dá falso positivo: recusa 'cerne work start "…" --ref F-X' quando o título lembra o da própria F-X`, domain.IdeaActive)
-	seedIdea(t, real, "I-0025", "O gancho bind-work dá falso positivo de 'NOT bound' quando o texto de um comando só menciona 'cerne work start' (heredoc, documento sendo escrito)", domain.IdeaActive)
+// F-0647 crit. 2: the case that lost round 1 — F-0642 as born, against the
+// ideas and pendings of the backend right before I-0025 and I-0009 were
+// linked by hand (testdata/f0647, titles and states as they were). Both are
+// among the five candidates, so the agent can show them.
+func TestRelatedToCardF0642(t *testing.T) {
+	problem, err := os.ReadFile("testdata/f0647/problema.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	title := "work start adota um W- próprio que ficou sem vínculo com a sessão"
-	ctxText := "O cerne work start recusa quando a guarda de duplicidade vê um título parecido, um falso positivo; o título da própria F-X lembra o do W-."
-	got, _, _ = RelatedToCard(real, title, ComparisonText(title, "## Problema\n\n"+ctxText+"\n", false), nil)
-	if ids := relatedIDs(got); len(ids) != 1 || ids[0] != "I-0009" {
-		t.Fatalf("F-0642 case listed %v, want only I-0009", ids)
+	text := ComparisonText(title, "## Problema\n\n"+string(problem)+"\n", false)
+	got, err := RelatedToCard("testdata/f0647", text, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rank := map[string]int{}
+	for i, it := range got {
+		rank[it.ID] = i + 1
+		t.Logf("%d. %s %s %.3f", i+1, it.ID, it.Kind, it.Score)
+	}
+	if len(got) != maxRelated || rank["I-0025"] == 0 || rank["I-0009"] == 0 {
+		t.Fatalf("I-0025 / I-0009 not both among the %d: %v", maxRelated, rank)
 	}
 }
 
@@ -75,9 +99,10 @@ const specPT = "# T\n\n## Problema\n\nfalha no gancho de sessão\n\n## Desenho\n
 func TestComparisonTextUsesProblemSection(t *testing.T) {
 	dir := t.TempDir()
 	seedIdea(t, dir, "I-0001", "cache persistente de índices", domain.IdeaActive)
+	seedIdea(t, dir, "I-0002", "tradução da interface", domain.IdeaActive) // a title with no word of the card keeps idf above zero
 	check := func(name, body string, bug, want bool) {
 		t.Helper()
-		got, _, err := RelatedToCard(dir, "Título qualquer", ComparisonText("Título qualquer", body, bug), nil)
+		got, err := RelatedToCard(dir, ComparisonText("Título qualquer", body, bug), nil)
 		if err != nil || (len(got) == 1) != want {
 			t.Fatalf("%s: listed %v err=%v, want listed=%v", name, got, err, want)
 		}
@@ -104,41 +129,50 @@ func TestRelatedSkipsClosed(t *testing.T) {
 		seedPending(t, dir, fmt.Sprintf("P-000%d", i+1), "Guarda de duplicidade da criação", "F-0001", st)
 	}
 	title := "Guarda de duplicidade da criação"
-	got, more, err := RelatedToCard(dir, title, title, nil)
-	if err != nil || len(got) != 0 || more != 0 {
-		t.Fatalf("got %v more=%d err=%v, want nothing", got, more, err)
+	got, err := RelatedToCard(dir, title, nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %v err=%v, want nothing", got, err)
 	}
 }
 
-// F-0647 crit. 5: 8 pass, 5 show in the order guard > ratio > words > id, 3 more.
+// F-0647 crit. 5: 8 items pass, the 5 of highest score show, ties by id.
 func TestRelatedCapAndOrder(t *testing.T) {
 	dir := t.TempDir()
-	text := "alpha bravo charlie delta echo foxtrot golf hotel"
-	title := "Guarda alpha bravo"
-	seedIdea(t, dir, "I-0001", "alpha bravo charlie xxxx", domain.IdeaActive)                          // 3/4
-	seedIdea(t, dir, "I-0002", "alpha bravo", domain.IdeaActive)                                       // 2/2
-	seedIdea(t, dir, "I-0003", "alpha bravo charlie delta xxxx yyyy", domain.IdeaActive)               // 4/6
-	seedIdea(t, dir, "I-0004", "alpha bravo xxxx yyyy", domain.IdeaActive)                             // 2/4
-	seedPending(t, dir, "P-0001", "alpha bravo", "F-0001", domain.PendingOpen)                         // 2/2, after I-0002 by id
-	seedPending(t, dir, "P-0002", "Guarda alpha bravo", "F-0001", domain.PendingOpen)                  // the guard: first
-	seedPending(t, dir, "P-0003", "alpha bravo charlie delta echo xxxx", "F-0001", domain.PendingOpen) // 5/6
-	seedPending(t, dir, "P-0004", "alpha bravo xxxx yyyy zzzz", "F-0001", domain.PendingOpen)
-	seedPending(t, dir, "P-0005", "alpha bravo charlie delta xxxx", "F-0001", domain.PendingOpen) // 4/5          // 2/5
-	got, more, err := RelatedToCard(dir, title, title+"\n"+text, nil)
-	if err != nil {
-		t.Fatal(err)
+	text := "alpha bravo charlie"
+	seedIdea(t, dir, "I-0003", "alpha bravo charlie", domain.IdeaActive)
+	seedIdea(t, dir, "I-0001", "alpha bravo", domain.IdeaActive)
+	seedPending(t, dir, "P-0001", "alpha bravo", "F-0001", domain.PendingOpen) // ties I-0001: id order
+	seedIdea(t, dir, "I-0002", "alpha", domain.IdeaActive)
+	seedIdea(t, dir, "I-0004", "bravo", domain.IdeaActive)
+	seedIdea(t, dir, "I-0005", "charlie", domain.IdeaActive)
+	seedPending(t, dir, "P-0002", "alpha charlie zulu", "F-0001", domain.PendingOpen)
+	seedPending(t, dir, "P-0003", "alpha zulu yankee xray", "F-0001", domain.PendingOpen)
+	got, err := RelatedToCard(dir, text, nil)
+	if err != nil || len(got) != maxRelated {
+		t.Fatalf("got %d items, err=%v", len(got), err)
 	}
-	want := []string{"P-0002", "I-0002", "P-0001", "P-0003", "P-0005"}
-	if ids := relatedIDs(got); strings.Join(ids, ",") != strings.Join(want, ",") || more != 3 {
-		t.Fatalf("got %v more=%d, want %v more=3", ids, more, want)
+	if got[0].ID != "I-0003" {
+		t.Fatalf("order = %v, want the identical title first", relatedIDs(got))
 	}
-	if !got[0].ByTitle || got[0].From != "F-0001" || got[0].Kind != "pending" {
-		t.Fatalf("first = %+v", got[0])
+	tied := false
+	for i := 1; i < len(got); i++ {
+		if got[i].Score > got[i-1].Score {
+			t.Fatalf("scores not descending: %v", got)
+		}
+		if got[i].Score == got[i-1].Score {
+			tied = true
+			if got[i].ID < got[i-1].ID {
+				t.Fatalf("a tie must go by id: %v", got)
+			}
+		}
+	}
+	if !tied {
+		t.Fatalf("the fixture must tie I-0001 and P-0001: %v", got)
 	}
 	// except drops an item
-	got, more, _ = RelatedToCard(dir, title, title+"\n"+text, []string{"P-0002", "I-0002", "P-0001"})
-	if len(got) != 5 || more != 0 {
-		t.Fatalf("except: %d shown, more=%d", len(got), more)
+	got, _ = RelatedToCard(dir, text, []string{"I-0003"})
+	if slices.Contains(relatedIDs(got), "I-0003") {
+		t.Fatalf("except: %v", relatedIDs(got))
 	}
 }
 
@@ -149,7 +183,7 @@ func TestRelatedToCardReadError(t *testing.T) {
 	if err := os.WriteFile(dir+"/entities/ideas/I-0001.json", []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := RelatedToCard(dir, "t", "t", nil); err == nil {
+	if _, err := RelatedToCard(dir, "t", nil); err == nil {
 		t.Fatal("want an error for an unreadable idea")
 	}
 }
@@ -173,11 +207,11 @@ func seedMany(tb testing.TB, dir string, n int) {
 func TestRelatedToCardIsFast(t *testing.T) {
 	dir := t.TempDir()
 	seedMany(t, dir, 2000)
-	got, more, err := RelatedToCard(dir, "Card about topic5 and subject3", "Card about topic5 and subject3", nil)
+	got, err := RelatedToCard(dir, "Card about topic5 and subject3", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got)+more == 0 {
+	if len(got) == 0 {
 		t.Fatal("the fixture should relate to something")
 	}
 	entries, _ := os.ReadDir(dir)
@@ -193,7 +227,7 @@ func BenchmarkRelatedToCard(b *testing.B) {
 	seedMany(b, dir, 2000)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, _, err := RelatedToCard(dir, "Card about topic5 and subject3", "Card about topic5 and subject3", nil); err != nil {
+		if _, err := RelatedToCard(dir, "Card about topic5 and subject3", nil); err != nil {
 			b.Fatal(err)
 		}
 	}

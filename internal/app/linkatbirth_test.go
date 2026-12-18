@@ -55,9 +55,9 @@ func TestLinkAtBirth(t *testing.T) {
 		t.Fatalf("reference informs %v, want %s carried", r.Informs, f.ID)
 	}
 	// the linked items are out of the related list
-	items, more, err := RelatedToCard(repoDir, "Uma ideia", "Uma ideia uma pendência corpo", nil)
-	if err != nil || len(items) != 0 || more != 0 {
-		t.Fatalf("related after link: %v %d %v", items, more, err)
+	items, err := RelatedToCard(repoDir, "Uma ideia uma pendência corpo", nil)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("related after link: %v %v", items, err)
 	}
 }
 

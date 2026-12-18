@@ -1,0 +1,7 @@
+{
+ "id": "I-0014",
+ "text": "Perfis de agente embutidos (TL, dev, code-reviewer) instaláveis pelo cerne, como a skill: os que este lote validou em .claude/agents/ (TDD, testes focados, pacotes alimentados, artefato e veredito do Gauntlet). Ver o caminho do hub (N-0550, F-0810).",
+ "state": "active",
+ "created_at": "2026-11-13T04:59:55.382691Z",
+ "updated_at": "2026-11-13T04:59:55.382691Z"
+}

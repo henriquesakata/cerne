@@ -1,0 +1,7 @@
+{
+ "id": "I-0081",
+ "title": "Perfil do revisor lê a entrega por git diff e git show, sem checkout no diretório onde foi aberto",
+ "state": "resolved",
+ "created_at": "2026-12-13T13:33:34.385672Z",
+ "updated_at": "2026-12-13T13:33:34.385672Z"
+}

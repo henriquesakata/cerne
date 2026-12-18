@@ -1,0 +1,8 @@
+{
+ "id": "P-0048",
+ "title": "seed do exemplo depende da configuração git do usuário (commit.gpgsign pode pedir senha sem aparecer)",
+ "from": "F-0358",
+ "state": "open",
+ "created_at": "2026-11-12T16:43:58.027352Z",
+ "updated_at": "2026-11-12T16:43:58.027352Z"
+}

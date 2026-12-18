@@ -19,6 +19,17 @@ const (
 	relCtx     = "Hoje o cache persistente de índices em disco é refeito a cada execução."
 )
 
+// fillIdeas adds ideas about other subjects: a word in every title weighs
+// nothing (idf zero), so a fixture needs a backend with other topics in it.
+func fillIdeas(t *testing.T, projDir string) {
+	t.Helper()
+	for _, title := range []string{"Tradução da interface para espanhol", "Exportar o quadro em PDF", "Atalhos de teclado no editor", "Modo escuro para a tela"} {
+		if out, err := execCerne(t, "idea", "new", title, "--dir", projDir); err != nil {
+			t.Fatalf("idea new: %v\n%s", err, out)
+		}
+	}
+}
+
 // relatedProject is a project with the origin F-0001, the active idea I-0001
 // and the open pending P-0001, both about the same subject.
 func relatedProject(t *testing.T) (projDir, repoDir string) {
@@ -29,6 +40,7 @@ func relatedProject(t *testing.T) (projDir, repoDir string) {
 		t.Fatalf("idea new: %v\n%s", err, out)
 	}
 	pendingNew(t, projDir, relPending, "--from", "F-0001")
+	fillIdeas(t, projDir)
 	return projDir, repoDir
 }
 
@@ -63,7 +75,7 @@ func TestNewPrintsRelatedBlock(t *testing.T) {
 				t.Fatalf("%s new: %v\n%s", kind, err, out)
 			}
 			created := nth(t, out, " created (")
-			block := nth(t, out, "Related ideas and pendings")
+			block := nth(t, out, "Candidate ideas and pendings")
 			if block < created {
 				t.Fatalf("block before the creation line:\n%s", out)
 			}
@@ -86,7 +98,7 @@ func TestNewPrintsRelatedBlock(t *testing.T) {
 	}
 }
 
-// F-0647 crit. 5: past five items a line says how many more.
+// F-0647 crit. 5: past five items only the five closest show, with no line counting the rest.
 func TestNewPrintsAndMore(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	for _, n := range []string{"um", "dois", "tres", "quatro", "cinco", "seis", "sete", "oito"} {
@@ -94,12 +106,13 @@ func TestNewPrintsAndMore(t *testing.T) {
 			t.Fatalf("idea new: %v\n%s", err, out)
 		}
 	}
+	fillIdeas(t, projDir)
 	out, err := execCerne(t, "feature", "new", "Persistir o cache de índices", "--context", relCtx, "--dir", projDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(out, "cerne idea link I-"); n != 5 || !strings.Contains(out, "… and 3 more") {
-		t.Fatalf("want 5 lines and '… and 3 more':\n%s", out)
+	if n := strings.Count(out, "cerne idea link I-"); n != 5 || strings.Contains(out, " more") {
+		t.Fatalf("want 5 lines and no count of the rest:\n%s", out)
 	}
 }
 
@@ -111,7 +124,7 @@ func TestNewSilentWithoutRelated(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, bad := range []string{"Related ideas and pendings", " I-0", " P-0", "show the related ideas"} {
+		for _, bad := range []string{"Candidate ideas and pendings", " I-0", " P-0", "read the candidate ideas"} {
 			if strings.Contains(out, bad) {
 				t.Fatalf("output has %q:\n%s", bad, out)
 			}
@@ -138,6 +151,7 @@ func TestRelatedPendingLine(t *testing.T) {
 	if out, err := execCerne(t, "idea", "new", relIdea, "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	fillIdeas(t, projDir)
 	out, err = execCerne(t, "feature", "new", "Persistir o cache de índices", "--context", relCtx, "--dir", projDir)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +162,7 @@ func TestRelatedPendingLine(t *testing.T) {
 	}
 }
 
-const nextStepRelated = "show the related ideas and pendings above to the human and link only the ones they confirm"
+const nextStepRelated = "read the candidate ideas and pendings above: show the human only the ones about this same problem, and link only the ones they confirm"
 
 // F-0647 crit. 8: the Next step line, before the approve --check line, only on a candidate with a block.
 func TestNextStepRelatedLine(t *testing.T) {
@@ -167,7 +181,7 @@ func TestNextStepRelatedLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nth(t, out, "Related ideas and pendings")
+	nth(t, out, "Candidate ideas and pendings")
 	if strings.Contains(out, nextStepRelated) {
 		t.Fatalf("line on a task:\n%s", out)
 	}
@@ -195,14 +209,14 @@ func TestPromotePrintsRelated(t *testing.T) {
 	if out, err := execCerne(t, "idea", "new", "Tradução do cache persistente de índices em disco, refeito a cada execução do cerne", "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	out, err := execCerne(t, "idea", "promote", "I-0002", "--facet", "code", "--component", "cli", "--dir", projDir)
+	out, err := execCerne(t, "idea", "promote", "I-0006", "--facet", "code", "--component", "cli", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("idea promote: %v\n%s", err, out)
 	}
-	nth(t, out, "Related ideas and pendings")
+	nth(t, out, "Candidate ideas and pendings")
 	nth(t, out, "I-0001  idea")
 	nth(t, out, "P-0001  pending")
-	if strings.Contains(out, "cerne idea link I-0002") {
+	if strings.Contains(out, "cerne idea link I-0006") {
 		t.Fatalf("the promoted idea is listed:\n%s", out)
 	}
 	pendingNew(t, projDir, "Medir o cache persistente de índices em disco", "--from", "F-0001")
@@ -210,7 +224,7 @@ func TestPromotePrintsRelated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pending promote: %v\n%s", err, out)
 	}
-	nth(t, out, "Related ideas and pendings")
+	nth(t, out, "Candidate ideas and pendings")
 	nth(t, out, "P-0001  pending")
 	if strings.Contains(out, "cerne pending link P-0002") {
 		t.Fatalf("the promoted pending is listed:\n%s", out)
@@ -231,7 +245,7 @@ func TestRelatedFailOpen(t *testing.T) {
 		t.Fatalf("a failed search failed the creation: %v\n%s", err, out)
 	}
 	nth(t, out, "F-0002 created (candidate)")
-	nth(t, out, "Related ideas and pendings: unavailable (")
+	nth(t, out, "Candidate ideas and pendings: unavailable (")
 	if _, err := store.LoadFeature(repoDir, "F-0002"); err != nil {
 		t.Fatalf("card lost: %v", err)
 	}
@@ -245,7 +259,7 @@ func TestNewLinkFlag(t *testing.T) {
 		t.Fatalf("bug new --link: %v\n%s", err, out)
 	}
 	nth(t, out, "Linked at birth: I-0001, P-0001")
-	if strings.Contains(out, "Related ideas and pendings") {
+	if strings.Contains(out, "Candidate ideas and pendings") {
 		t.Fatalf("linked items still listed:\n%s", out)
 	}
 	if i, _ := store.LoadIdea(repoDir, "I-0001"); i.PromotedTo != "B-0001" {
@@ -273,7 +287,7 @@ func TestRelatedInChat(t *testing.T) {
 			if err != nil {
 				t.Fatalf("feature new: %v\n%s", err, out)
 			}
-			if strings.Contains(out, "Related ideas and pendings") || strings.Contains(out, nextStepRelated) {
+			if strings.Contains(out, "Candidate ideas and pendings") || strings.Contains(out, nextStepRelated) {
 				t.Fatalf("block in the chat:\n%s", out)
 			}
 			for _, args := range [][]string{

@@ -1,0 +1,7 @@
+{
+ "id": "I-0019",
+ "text": "Feature que atravessa vários repositórios: uma feature com refs a mais de um repo/PR e o backend mostrando o estado em cada um. Pedido aberto no Spec Kit (discussão #746: onde mora a spec quando a feature cruza repos).",
+ "state": "active",
+ "created_at": "2026-11-13T05:01:39.351405Z",
+ "updated_at": "2026-11-13T05:01:39.351405Z"
+}

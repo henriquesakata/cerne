@@ -1,0 +1,8 @@
+{
+ "id": "P-0026",
+ "title": "guard commit-msg: mensagens de bloqueio em pt-BR e a guarda F-0124 não vê fmt.Sprintf",
+ "from": "F-0225",
+ "state": "open",
+ "created_at": "2026-11-07T23:33:26.8783Z",
+ "updated_at": "2026-11-07T23:33:26.8783Z"
+}

@@ -1,0 +1,7 @@
+{
+ "id": "I-0049",
+ "title": "Codex: a camada de IA do cerne chama a CLI do Claude dentro do sandbox e falha com 'Not logged in'",
+ "state": "resolved",
+ "created_at": "2026-11-20T14:57:53.472671Z",
+ "updated_at": "2026-11-20T14:57:53.472671Z"
+}

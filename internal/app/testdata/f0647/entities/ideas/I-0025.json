@@ -1,0 +1,7 @@
+{
+ "id": "I-0025",
+ "text": "O gancho bind-work dá falso positivo de 'NOT bound' quando o texto de um comando só menciona 'cerne work start' (heredoc, documento sendo escrito); visto ao gravar o roteiro de demo. Detectar só invocação real no início de um segmento de comando, como a F-0375 fez com o verbo da invocação.",
+ "state": "active",
+ "created_at": "2026-11-13T12:58:46.643492Z",
+ "updated_at": "2026-11-13T12:58:46.643492Z"
+}

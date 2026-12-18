@@ -1,0 +1,8 @@
+{
+ "id": "P-0043",
+ "title": "Harness dá ok a gancho que não roda: husky sem .husky/_ e variável no env do settings",
+ "from": "F-0360",
+ "state": "open",
+ "created_at": "2026-11-12T16:10:02.888402Z",
+ "updated_at": "2026-11-12T16:10:02.888402Z"
+}

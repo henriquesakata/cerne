@@ -1,0 +1,7 @@
+{
+ "id": "I-0003",
+ "text": "Saída mais limpa: a linha 'cerne: wrote to project \"…\" (<caminho do backend>) — .cernerc at <caminho>' sai em toda escrita e polui a saída para quem está começando (os juízes do Gauntlet apontaram como ruído). Mostrar só com --verbose, ou uma vez por sessão.",
+ "state": "active",
+ "created_at": "2026-11-13T04:59:33.982969Z",
+ "updated_at": "2026-11-13T04:59:33.982969Z"
+}

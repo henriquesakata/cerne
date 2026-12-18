@@ -1,0 +1,7 @@
+{
+ "id": "I-0010",
+ "text": "approve --check não acusa seção de template faltando na spec; só o 'cerne lint' acusa. O autor descobre depois do approve, e editar a spec aprovada vence a aprovação (visto nas F-0378..F-0381).",
+ "state": "active",
+ "created_at": "2026-11-13T04:59:47.177297Z",
+ "updated_at": "2026-11-13T04:59:47.177297Z"
+}

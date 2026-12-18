@@ -1,0 +1,8 @@
+{
+ "id": "P-0010",
+ "title": "Hub: confirm do chat precisa enviar conversation_id e confirm_turn (422 desde a F-0323)",
+ "from": "F-0323",
+ "state": "open",
+ "created_at": "2026-11-06T18:59:51.920095Z",
+ "updated_at": "2026-11-06T18:59:51.920095Z"
+}

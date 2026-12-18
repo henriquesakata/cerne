@@ -1,0 +1,7 @@
+{
+ "id": "I-0052",
+ "title": "Lint component-note-only: acusar a nota sem componente de feature, e não o componente; golden-path fica de fora",
+ "state": "resolved",
+ "created_at": "2026-11-21T03:54:14.284741Z",
+ "updated_at": "2026-11-21T03:54:14.284741Z"
+}

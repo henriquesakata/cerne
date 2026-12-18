@@ -1,0 +1,7 @@
+{
+ "id": "I-0031",
+ "text": "cerne work start --from W-… numa máquina com o clone atrás do backend falha na primeira tentativa com 'conflict in 1 document(s): entities/works/W-….json' (o mesmo comando de novo passa): a outra máquina acabou de gravar a passagem no mesmo W-. O --from deveria trazer o backend antes de gravar, ou refazer sozinho como o re-mint faz nos documentos que criou",
+ "state": "active",
+ "created_at": "2026-11-13T18:42:30.304599Z",
+ "updated_at": "2026-11-13T18:42:30.304599Z"
+}

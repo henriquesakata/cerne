@@ -1,0 +1,8 @@
+{
+ "id": "P-0068",
+ "title": "Datas sem hora no fuso local ainda usam o idioma da UI como locale (Dashboard, Ideias, Pendências)",
+ "from": "F-0493",
+ "state": "open",
+ "created_at": "2026-11-21T18:49:15.076322Z",
+ "updated_at": "2026-11-21T18:49:15.076322Z"
+}

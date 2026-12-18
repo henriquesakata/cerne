@@ -1,0 +1,7 @@
+{
+ "id": "I-0007",
+ "text": "cerne sandbox (ou 'cerne demo --empty'): projeto descartável com backend bare local, para experimentar sem risco. Em toda rodada do Gauntlet os devs montaram esse fixture à mão (.cernerc próprio, CERNE_CACHE_DIR, bare local); o usuário novo ganharia o mesmo atalho.",
+ "state": "active",
+ "created_at": "2026-11-13T04:59:42.298849Z",
+ "updated_at": "2026-11-13T04:59:42.298849Z"
+}

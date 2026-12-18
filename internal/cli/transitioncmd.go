@@ -593,7 +593,7 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded, rel
 		fmt.Fprintf(w, "  - link its capability: cerne feature capability %s C-… (pick one in 'cerne capability list --tree')\n", f.ID)
 	}
 	if related {
-		fmt.Fprintln(w, "  - show the related ideas and pendings above to the human and link only the ones they confirm")
+		fmt.Fprintln(w, "  - read the candidate ideas and pendings above: show the human only the ones about this same problem, and link only the ones they confirm")
 	}
 	fmt.Fprintf(w, "  - run 'cerne feature approve %s --check' and fix every impediment it lists except open clarifications, which go to the human with the approve request\n", f.ID)
 	accepts := ""

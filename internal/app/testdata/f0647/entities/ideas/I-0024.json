@@ -1,0 +1,7 @@
+{
+ "id": "I-0024",
+ "text": "Gancho de vínculo resolve o projeto pelo cwd da sessão, não pelo diretório do comando: um 'cerne work start'/'feature start' rodado num projeto de teste (fixture) vinculou o agente ao W-0001/F-0001 do cache REAL e poluiu o razão de custo (visto na F-0384). Resolver o projeto a partir do diretório (ou do --dir/.cernerc) do comando que o gancho observou, ou ignorar comandos cujo projeto difere do da sessão.",
+ "state": "active",
+ "created_at": "2026-11-13T05:45:41.331673Z",
+ "updated_at": "2026-11-13T05:45:41.331673Z"
+}
