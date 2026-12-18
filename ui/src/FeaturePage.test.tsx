@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import FeaturePage from './FeaturePage'
 import { I18nProvider } from './i18n'
@@ -1351,7 +1351,12 @@ describe('FeaturePage gate safety (F-0498)', () => {
   ] as [FeatureState, string, string][])('%s: %s só envia na confirmação, e Cancelar volta', async (state, label, confirm) => {
     payload = detail(state)
     render(<FeaturePage id="F-0221" />)
-    fireEvent.click(await screen.findByRole('button', { name: label }))
+    const opener = await screen.findByRole('button', { name: label })
+    // B-0126: ActionsPanel resets its form in a mount effect. On a loaded CI
+    // runner that passive effect can still be pending when the click lands and
+    // would close the form the click just opened; flush it first.
+    await act(async () => {})
+    fireEvent.click(opener)
     expect(postTransition).not.toHaveBeenCalled()
     // One filled control at a time: the confirmation, not its opener.
     expect(screen.getByRole('button', { name: label })).not.toHaveClass('queue-btn-primary')
