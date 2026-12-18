@@ -196,3 +196,20 @@ func commonDirFS(fs billy.Filesystem) (billy.Filesystem, error) {
 	}
 	return common, nil
 }
+
+// openProjectRepo opens the repository a project folder lives in, climbing to
+// the nearest ancestor holding .git (B-0125: a .cernerc may sit in a subfolder
+// of the repository). Only project-side readers use it; openRepo stays exact,
+// so a backend cache clone never resolves to a parent repository.
+func openProjectRepo(dir string) (*git.Repository, error) {
+	for d := dir; ; {
+		if _, err := os.Stat(filepath.Join(d, gitDirName)); err == nil {
+			return openRepo(d)
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			return openRepo(dir) // none found: the usual ErrRepositoryNotExists
+		}
+		d = up
+	}
+}
