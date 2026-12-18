@@ -42,7 +42,7 @@ func newFeatureLearningsCmd(dir *string) *cobra.Command {
 		Short: "List the learnings of concluded features that nobody triaged yet (--skip F-NNNN records that none is durable)",
 		Long: "Lists, read-only, the implemented or done features whose result has learnings items " +
 			"(\"Aprendizados e desvios\") and that are not triaged yet, newest first. A feature " +
-			"is triaged by an active note that informs it and is newer than its conclusion, or that got an errata or was linked to it ('cerne note link N-x --informs F-NNNN') after it, or by --skip. " +
+			"is triaged by an active note that informs it and is newer than its conclusion, or that got an erratum or was linked to it ('cerne note link N-x --informs F-NNNN') after it, or by --skip. " +
 			"Epics, rejected and superseded features are left out. For each durable item record a note " +
 			"('cerne note new --informs F-NNNN'); find the existing note it may complement (cerne note list --path <file>, cerne search) " +
 			"and use 'cerne note errata', or replace it with 'cerne note supersede'. --skip F-NNNN[,F-NNNN...] [--reason \"...\"] records that nothing in " +
@@ -161,7 +161,7 @@ func cutRunes(s string, n int) string {
 func learningsTail(id string) string {
 	return fmt.Sprintf("durable for the next agent? record it: cerne note new \"<title>\" --informs %s --component <topic> (add golden-path for a procedure); nothing durable: cerne feature learnings --skip %s\n", id, id) +
 		"complements or replaces an existing note? find it with 'cerne note list --path <file>' or 'cerne search \"<terms>\"', then 'cerne note errata N-x ...' or record the new note and 'cerne note supersede N-x --by <new id> --reason \"...\"'\n" +
-		"an errata of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list"
+		"an erratum of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list"
 }
 
 // printCompleteLearnings is the read-only prompt after a complete (F-0401):
