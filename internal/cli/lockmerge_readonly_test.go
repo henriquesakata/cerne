@@ -32,7 +32,7 @@ func lockGitDir(t *testing.T, projDir string) {
 func TestEnsureLockMergeDriverSkipsWriteWhenRegistered(t *testing.T) {
 	projDir, _, _ := setupGitProject(t)
 	lockGitDir(t, projDir)
-	if err := ensureLockMergeDriver(projDir); err != nil {
+	if _, err := ensureLockMergeDriver(projDir); err != nil {
 		t.Fatalf("already registered, want nil without a write: %v", err)
 	}
 }
@@ -44,7 +44,7 @@ func TestEnsureLockMergeDriverSkipsWriteWhenRegisteredViaGitBinary(t *testing.T)
 	projDir, _, _ := setupGitProject(t)
 	runGit(t, projDir, "config", "extensions.worktreeConfig", "true")
 	lockGitDir(t, projDir)
-	if err := ensureLockMergeDriver(projDir); err != nil {
+	if _, err := ensureLockMergeDriver(projDir); err != nil {
 		t.Fatalf("already registered (git binary path), want nil: %v", err)
 	}
 }
@@ -53,7 +53,7 @@ func TestEnsureLockMergeDriverStillWritesWhenMissing(t *testing.T) {
 	projDir, _, _ := setupGitProject(t)
 	runGit(t, projDir, "config", "--remove-section", "merge.cerne-lock")
 	lockGitDir(t, projDir)
-	if err := ensureLockMergeDriver(projDir); err == nil {
+	if _, err := ensureLockMergeDriver(projDir); err == nil {
 		t.Fatal("driver missing and .git unwritable: want the write error as before")
 	}
 }

@@ -211,13 +211,13 @@ func lockMergeDriverCommand() string {
 // and pull both call this to self-heal fresh clones). Idempotent. When projDir
 // is not a git repository yet it is a graceful no-op — a later pull, once the
 // repo exists, registers it.
-func ensureLockMergeDriver(projDir string) error {
+func ensureLockMergeDriver(projDir string) (attrChanged bool, err error) {
 	// EnableDotGitCommonDir resolves a worktree's shared config (.git is a file
 	// there, not a dir) so the driver registers for parallel worktrees too —
 	// exactly the conflict-prone workflow this case targets.
 	repo, err := git.PlainOpenWithOptions(projDir, &git.PlainOpenOptions{EnableDotGitCommonDir: true})
 	if errors.Is(err, git.ErrRepositoryNotExists) {
-		return nil
+		return false, nil
 	}
 	// go-git validates extensions when opening and refuses any repo whose config
 	// declares extensions.worktreeConfig (it doesn't implement that extension).
@@ -227,30 +227,32 @@ func ensureLockMergeDriver(projDir string) error {
 	// merge.* keys to the shared config: precisely where a merge driver must live
 	// to be visible from every worktree.
 	if gitback.IsUnsupportedExtension(err) {
-		if err := ensureGitAttributes(projDir); err != nil {
-			return err
+		attrChanged, err := ensureGitAttributes(projDir)
+		if err != nil {
+			return false, err
 		}
-		return registerMergeDriverViaGit(projDir)
+		return attrChanged, registerMergeDriverViaGit(projDir)
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
-	if err := ensureGitAttributes(projDir); err != nil {
-		return err
+	attrChanged, err = ensureGitAttributes(projDir)
+	if err != nil {
+		return false, err
 	}
 	cfg, err := repo.Config()
 	if err != nil {
-		return err
+		return attrChanged, err
 	}
 	sec := cfg.Raw.Section("merge").Subsection("cerne-lock")
 	// F-0474: already registered with these values → no write, so a sandbox that
 	// protects .git raises no warning on every run.
 	if sec.Option("name") == lockMergeName && sec.Option("driver") == lockMergeDriverCommand() {
-		return nil
+		return attrChanged, nil
 	}
 	sec.SetOption("name", lockMergeName)
 	sec.SetOption("driver", lockMergeDriverCommand())
-	return repo.SetConfig(cfg)
+	return attrChanged, repo.SetConfig(cfg)
 }
 
 // registerMergeDriverViaGit registers the cerne-lock merge driver with the git
@@ -278,23 +280,32 @@ func registerMergeDriverViaGit(projDir string) error {
 	return nil
 }
 
+// hasLockMergeAttr reports whether a .gitattributes body carries the docs.lock
+// merge line.
+func hasLockMergeAttr(data []byte) bool {
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == lockMergeAttr {
+			return true
+		}
+	}
+	return false
+}
+
 // ensureGitAttributes appends the docs.lock merge line to projDir/.gitattributes
-// unless an identical line is already present.
-func ensureGitAttributes(projDir string) error {
+// unless an identical line is already present; changed says it wrote the file.
+func ensureGitAttributes(projDir string) (changed bool, err error) {
 	path := filepath.Join(projDir, ".gitattributes")
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) == lockMergeAttr {
-			return nil
-		}
+	if hasLockMergeAttr(data) {
+		return false, nil
 	}
 	buf := append([]byte{}, data...)
 	if len(buf) > 0 && buf[len(buf)-1] != '\n' {
 		buf = append(buf, '\n')
 	}
 	buf = append(buf, []byte(lockMergeAttr+"\n")...)
-	return os.WriteFile(path, buf, 0o644)
+	return true, os.WriteFile(path, buf, 0o644)
 }

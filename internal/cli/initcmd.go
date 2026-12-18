@@ -125,7 +125,12 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		}
 	}
 	if _, foundDir, err := project.LoadConfig(targetDir); err == nil {
-		return fmt.Errorf("project already initialized: .cernerc found in %s", foundDir)
+		msg := "project already initialized: .cernerc found in " + foundDir
+		// F-0644: a repository that lacks cerne's git integration gets the command.
+		if gs := inspectGitSetup(foundDir); len(gs.missing()) > 0 {
+			msg += "; to install cerne's git integration in this repository, run 'cerne pull'"
+		}
+		return errors.New(msg)
 	} else if !errors.Is(err, project.ErrNoProject) {
 		return err
 	}
@@ -325,7 +330,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 
 	// Wire docs.lock to the merge driver so concurrent branches don't conflict
 	// on the snapshot pin. Non-fatal: the project is already provisioned.
-	if err := ensureLockMergeDriver(targetDir); err != nil {
+	if _, err := ensureLockMergeDriver(targetDir); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not register the docs.lock merge driver: %v\n", err)
 	}
 
@@ -389,7 +394,12 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		line += " To connect " + strings.Join(missing, ", ") + ": cerne hook install --provider <name>, then cerne skill install"
 	}
 	fmt.Fprintln(out, line)
-	fmt.Fprintf(out, "Commit %s to your project repository.\n", toCommit)
+	if insideWorkTree(targetDir) {
+		fmt.Fprintf(out, "Commit %s to your project repository.\n", toCommit)
+	} else {
+		// F-0644: init wrote none of the git files here; the pull installs them later.
+		fmt.Fprintln(out, "This folder is not a git repository yet: after 'git init', run 'cerne pull' to ignore .docs/, write .gitattributes and register the docs.lock merge driver, then commit .cernerc, docs.lock, .gitattributes and .gitignore.")
+	}
 	fmt.Fprintln(out, "First week: "+guide.FirstWeekURL)
 	return nil
 }
@@ -420,7 +430,7 @@ func ensureDocsIgnored(dir string) (changed bool, err error) {
 	if out != "true" {
 		return false, nil // bare repository or inside .git: no work tree
 	}
-	switch _, stderr, err := git("check-ignore", "-q", ".docs/"); {
+	switch _, stderr, err := git("check-ignore", "--no-index", "-q", ".docs/"); {
 	case err == nil:
 		return false, nil // already ignored
 	case isExit(err, 1):
