@@ -225,3 +225,30 @@ func BenchmarkCheckOrigin(b *testing.B) {
 		}
 	}
 }
+
+// F-0643 crit. 21: the refusal names the moved-backend case first (a checkout
+// whose .cernerc still names the backend from before 'cerne backend move'),
+// then the shared project_id cause, and cites the guide question.
+func TestCheckOrigin_NamesTheMovedBackendFirst(t *testing.T) {
+	a := filepath.Join(t.TempDir(), "a.git")
+	b := filepath.Join(t.TempDir(), "b.git")
+	for _, p := range []string{a, b} {
+		if err := InitBare(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := CheckOrigin(cloneOf(t, a), b)
+	if !errors.Is(err, ErrForeignClone) {
+		t.Fatalf("err = %v, want ErrForeignClone", err)
+	}
+	msg := err.Error()
+	moved, shared := strings.Index(msg, "cerne backend move"), strings.Index(msg, "distinct project_id")
+	if moved < 0 || shared < 0 || moved > shared {
+		t.Fatalf("the moved-backend case must come before the project_id advice:\n%s", msg)
+	}
+	for _, want := range []string{".cernerc and docs.lock", "git pull or merge", `cerne guide "move a local backend to a remote"`, "CERNE_CACHE_DIR"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q:\n%s", want, msg)
+		}
+	}
+}

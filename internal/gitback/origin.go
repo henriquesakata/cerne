@@ -31,8 +31,9 @@ func CheckOrigin(repoDir, backend string) error {
 	if sameBackend(origin, backend) {
 		return nil
 	}
-	return fmt.Errorf("%w: the cache clone at %s has origin %s but this project declares backend %s; "+
-		"give this project its own CERNE_CACHE_DIR or a distinct project_id",
+	return fmt.Errorf("%w: the cache clone at %s has origin %s but this project declares backend %s. "+
+		"If this checkout's .cernerc still names the backend from before a 'cerne backend move', bring in the commit that changed .cernerc and docs.lock (git pull or merge): see cerne guide \"move a local backend to a remote\". "+
+		"Otherwise two projects share one project_id: give this project its own CERNE_CACHE_DIR or a distinct project_id",
 		ErrForeignClone, repoDir, redactURL(origin), redactURL(backend))
 }
 
