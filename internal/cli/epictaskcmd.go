@@ -61,6 +61,7 @@ func newEpicNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&priority, "priority", "", "priority (closed set: p0,p1,p2,p3, F-0204)")
 	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", onBehalfHelp)
 	addOriginFlag(cmd)
+	addLinkFlag(cmd)
 	cmd.Flags().StringVar(&capability, "capability", "", "capability nodes to link at birth (CSV of C- ids; validated before anything is written, one commit)")
 	return cmd
 }
@@ -106,6 +107,7 @@ func newTaskNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&priority, "priority", "", "priority (closed set: p0,p1,p2,p3, F-0204)")
 	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", onBehalfHelp)
 	addOriginFlag(cmd)
+	addLinkFlag(cmd)
 	cmd.Flags().StringVar(&capability, "capability", "", "capability nodes to link at birth (CSV of C- ids; validated before anything is written, one commit)")
 	return cmd
 }
@@ -122,6 +124,9 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 	}
 	onBehalf, err := checkOriginChoice(cmd, onBehalf)
 	if err != nil {
+		return err
+	}
+	if err := checkChatLink(cmd); err != nil {
 		return err
 	}
 	body, err := readOptionalBody(cmd, file)
@@ -149,8 +154,9 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 		specBody = spectmpl.StubWithContextIn(store.DocsLanguage(ctx.repoDir), title, context)
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
+	links, _ := cmd.Flags().GetString("link")
 	f, err := app.CreateLike(ctx.repoDir, ctx.projDir, prefix, title, module, parent, fixes,
-		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, onBehalf)
+		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, onBehalf, splitInforms(links))
 	if err != nil {
 		return err
 	}
@@ -161,6 +167,7 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 	if hasBody {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (%s) with spec — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
 		printBirthNotes(cmd.OutOrStdout(), ctx, f)
+		printLinked(cmd.OutOrStdout(), links)
 		related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, body, false), nil)
 		imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
 		printNewCardNextStep(cmd.OutOrStdout(), ctx, f, false, related, imps)
@@ -168,6 +175,7 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (%s) with its context seeded into the spec.\n", f.ID, f.State)
 	printBirthNotes(cmd.OutOrStdout(), ctx, f)
+	printLinked(cmd.OutOrStdout(), links)
 	related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, specBody, false), nil)
 	// The seeded spec is already a written one for lint and --check (F-0308).
 	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)

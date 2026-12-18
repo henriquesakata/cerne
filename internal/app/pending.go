@@ -464,7 +464,7 @@ func LinkPending(repoDir, projDir, id, featureID string) (store.Pending, error) 
 		if p, err = store.LoadPending(repoDir, id); err != nil {
 			return "", err
 		}
-		if p, err = movePending(repoDir, p, domain.ActionPromote, f.ID, map[string]string{"promoted_to": f.ID, "via": "link"}); err != nil {
+		if p, err = linkPendingLocked(repoDir, f, p); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: link %s -> %s", id, f.ID), nil
@@ -473,6 +473,12 @@ func LinkPending(repoDir, projDir, id, featureID string) (store.Pending, error) 
 		return store.Pending{}, err
 	}
 	return p, nil
+}
+
+// linkPendingLocked is the body of LinkPending, for a caller already holding
+// the backend lock (a card's creation links at birth, F-0647).
+func linkPendingLocked(repoDir string, f store.Feature, p store.Pending) (store.Pending, error) {
+	return movePending(repoDir, p, domain.ActionPromote, f.ID, map[string]string{"promoted_to": f.ID, "via": "link"})
 }
 
 // UnlinkPending hands a promoted pending back to open (F-0885): promoted_to

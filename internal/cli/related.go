@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -18,6 +19,9 @@ const relatedTitleRunes = 80
 // related, and a failing search never fails the creation. It reports whether a
 // block was printed, which the Next step reads.
 func printRelated(w io.Writer, ctx projCtx, f store.Feature, text string, except []string) bool {
+	if inChat() {
+		return false // the Backlog chat never carries ideas in (F-0312 crit. 9)
+	}
 	items, more, err := app.RelatedToCard(ctx.repoDir, f.Title, text, except)
 	if err != nil {
 		fmt.Fprintf(w, "Related ideas and pendings: unavailable (%v)\n", err)
@@ -47,4 +51,11 @@ func printRelated(w io.Writer, ctx projCtx, f store.Feature, text string, except
 		fmt.Fprintf(w, "  A linked pending is paid by %s: its complete refuses a result that does not cite it, and its accept resolves it.\n", f.ID)
 	}
 	return true
+}
+
+// printLinked confirms the ids a creation linked at birth (--link).
+func printLinked(w io.Writer, links string) {
+	if ids := splitInforms(links); len(ids) > 0 {
+		fmt.Fprintf(w, "Linked at birth: %s\n", strings.Join(ids, ", "))
+	}
 }

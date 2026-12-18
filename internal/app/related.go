@@ -1,6 +1,9 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -108,4 +111,78 @@ func ComparisonText(title, specBody string, bug bool) string {
 		}
 	}
 	return title
+}
+
+// ErrBirthLink refuses a --link id a card cannot carry at birth.
+var ErrBirthLink = errors.New("cannot link at birth")
+
+// linkableAtBirth normalizes the ids a creation links at birth (upper case,
+// no repeats) and refuses the first that is not an existing active idea (I-)
+// or open pending (P-), naming the id and its state. It runs before the id is
+// spent, so a bad id mints nothing.
+func linkableAtBirth(repoDir string, links []string) ([]string, error) {
+	var out []string
+	for _, raw := range links {
+		id := strings.ToUpper(strings.TrimSpace(raw))
+		if id == "" || slices.Contains(out, id) {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(id, "I-"):
+			if _, err := CanonicalIdeaID(id); err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrBirthLink, err)
+			}
+			i, err := store.LoadIdea(repoDir, id)
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, fmt.Errorf("%w: %s does not exist", ErrBirthLink, id)
+			} else if err != nil {
+				return nil, err
+			}
+			if i.State != domain.IdeaActive {
+				return nil, fmt.Errorf("%w: %s is %s (only an active idea links)", ErrBirthLink, id, i.State)
+			}
+		case strings.HasPrefix(id, "P-"):
+			if _, err := canonPendingID(id); err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrBirthLink, err)
+			}
+			p, err := store.LoadPending(repoDir, id)
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, fmt.Errorf("%w: %s does not exist", ErrBirthLink, id)
+			} else if err != nil {
+				return nil, err
+			}
+			if p.State != domain.PendingOpen {
+				return nil, fmt.Errorf("%w: %s is %s (only an open pending links)", ErrBirthLink, id, p.State)
+			}
+		default:
+			return nil, fmt.Errorf("%w: %q is neither an idea (I-NNNN) nor a pending (P-NNNN) id", ErrBirthLink, raw)
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// linkAtBirth links the validated ids to the card just written, in the
+// creation's own commit.
+func linkAtBirth(repoDir string, f *store.Feature, links []string) error {
+	for _, id := range links {
+		if strings.HasPrefix(id, "I-") {
+			i, err := store.LoadIdea(repoDir, id)
+			if err != nil {
+				return err
+			}
+			if err := linkIdeaLocked(repoDir, f, &i); err != nil {
+				return err
+			}
+			continue
+		}
+		p, err := store.LoadPending(repoDir, id)
+		if err != nil {
+			return err
+		}
+		if _, err := linkPendingLocked(repoDir, *f, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -144,13 +144,13 @@ func CreateFeature(repoDir, projDir, title, module, parent string, facets, compo
 // duplicate-registration guard (F-0147) for a consciously distinct problem —
 // the exact-title guard (F-0121) is never bypassed.
 func CreateFeatureWithSpec(repoDir, projDir, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority string) (store.Feature, error) {
-	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, "")
+	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, "", nil, nil)
 }
 
 // CreateFeatureWithSpecBy is the chat's CreateFeatureWithSpec (F-0375): the
 // spec's writer is the [llm] config the chat called, named by the caller.
 func CreateFeatureWithSpecBy(repoDir, projDir, title, module, parent string, facets, components []string, specBody string, by DocAuthor) (store.Feature, error) {
-	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, false, "", "", "", by, "")
+	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, false, "", "", "", by, "", nil, nil)
 }
 
 // CreateTaskWithSpec creates a task (T-, F-0203): an execution unit of a
@@ -161,7 +161,7 @@ func CreateTaskWithSpec(repoDir, projDir, title, module, parent string, facets, 
 	if strings.TrimSpace(parent) == "" {
 		return store.Feature{}, ErrParentRequired
 	}
-	return createFeatureCore(repoDir, projDir, "T", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, onBehalf)
+	return createFeatureCore(repoDir, projDir, "T", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, onBehalf, nil, nil)
 }
 
 // createFeatureCore is the shared creation flow behind F-/E-/T- (F-0203). The
@@ -169,23 +169,23 @@ func CreateTaskWithSpec(repoDir, projDir, title, module, parent string, facets, 
 // committed-parent required. Everything else — guards, stub, event, sync — is
 // identical across the three. A spec body is recorded as written by by — the
 // zero DocAuthor resolves this process's (F-0375); cerne's stub by nobody.
-func createFeatureCore(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, onBehalf string, capabilities ...string) (store.Feature, error) {
+func createFeatureCore(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, onBehalf string, capabilities, links []string) (store.Feature, error) {
 	origin, quote, err := resolveOrigin(onBehalf)
 	if err != nil {
 		return store.Feature{}, err
 	}
-	return createFeatureOrigin(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, fixes, by, origin, quote, capabilities...)
+	return createFeatureOrigin(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, fixes, by, origin, quote, capabilities, links)
 }
 
 // createFeatureOrigin is createFeatureCore with the origin already resolved
 // (T-0006: the UI form is human by construction, whatever CERNE_ACTOR says).
-func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, origin, quote string, capabilities ...string) (store.Feature, error) {
+func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, origin, quote string, capabilities, links []string) (store.Feature, error) {
 	n, err := prepareFeature(prefix, title, module, parent, facets, components, specBody, force, owner, priority)
 	n.fixes = fixes
 	if err != nil {
 		return store.Feature{}, err
 	}
-	n.capabilities = capabilities
+	n.capabilities, n.links = capabilities, links
 	n.origin, n.onBehalf = origin, quote
 	if strings.TrimSpace(specBody) != "" {
 		if by == (DocAuthor{}) {
@@ -217,6 +217,7 @@ type newFeature struct {
 	prefix, title, module, parent, specBody, owner, priority string
 	facets, components                                       []string
 	capabilities                                             []string // F-0510: validated C- ids a promote links at birth
+	links                                                    []string // F-0647: I-/P- ids a creation links at birth, validated before the id is spent
 	force                                                    bool
 	fromIdea                                                 string    // F-0312: the idea a promote mints it from
 	fixes                                                    string    // F-0321: the feature this one corrects
@@ -268,6 +269,9 @@ func (n newFeature) mint(repoDir string) (store.Feature, string, error) {
 		}
 		if n.capabilities, err = activeCapabilities(repoDir, n.capabilities); err != nil {
 			return err // before NextID: a bad C- id mints nothing (F-0514)
+		}
+		if n.links, err = linkableAtBirth(repoDir, n.links); err != nil {
+			return err // before NextID too: a bad I-/P- id mints nothing (F-0647)
 		}
 		id, err := store.NextID(repoDir, prefix)
 		if err != nil {
@@ -388,6 +392,9 @@ func (n newFeature) mint(repoDir string) (store.Feature, string, error) {
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return err
 		}
+		if err := linkAtBirth(repoDir, &f, n.links); err != nil {
+			return err
+		}
 		if n.author == (DocAuthor{}) {
 			return nil
 		}
@@ -396,7 +403,11 @@ func (n newFeature) mint(repoDir string) (store.Feature, string, error) {
 	if err != nil {
 		return store.Feature{}, "", err
 	}
-	return f, fmt.Sprintf("cerne: create %s (%s)", f.ID, title), nil
+	msg := fmt.Sprintf("cerne: create %s (%s)", f.ID, title)
+	if len(n.links) > 0 {
+		msg += "; link " + strings.Join(n.links, ", ")
+	}
+	return f, msg, nil
 }
 
 // RetagFeature sets the tag axes of a feature in the backend clone at repoDir.
@@ -1485,9 +1496,9 @@ func resolveOrigin(onBehalf string) (origin, quote string, err error) {
 // creation flow for F-/E-/T- (the fixes link, the task parent rule), plus
 // the C- ids linked at birth — validated inside the creation's own mutation, so
 // a bad id mints nothing.
-func CreateLike(repoDir, projDir, prefix, title, module, parent, fixes string, facets, components, capabilities []string, specBody string, force bool, owner, priority, onBehalf string) (store.Feature, error) {
+func CreateLike(repoDir, projDir, prefix, title, module, parent, fixes string, facets, components, capabilities []string, specBody string, force bool, owner, priority, onBehalf string, links []string) (store.Feature, error) {
 	if prefix == "T" && strings.TrimSpace(parent) == "" {
 		return store.Feature{}, ErrParentRequired
 	}
-	return createFeatureCore(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, strings.TrimSpace(fixes), DocAuthor{}, onBehalf, capabilities...)
+	return createFeatureCore(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, strings.TrimSpace(fixes), DocAuthor{}, onBehalf, capabilities, links)
 }

@@ -652,16 +652,7 @@ func LinkIdea(repoDir, projDir, id, featureID string) (store.Idea, error) {
 		if i, err = loadActiveIdea(repoDir, id); err != nil { // the sentinel resolve/drop/promote use (critic #6)
 			return "", err
 		}
-		if err := moveIdea(repoDir, &i, domain.ActionPromote, f.ID, map[string]string{"promoted_to": f.ID, "via": "link"}); err != nil {
-			return "", err
-		}
-		if f.FromIdea == "" {
-			f.FromIdea = i.ID
-			if err := store.SaveFeature(repoDir, f); err != nil {
-				return "", err
-			}
-		}
-		if err := carryReferenceLinks(repoDir, i.ID, f.ID); err != nil {
+		if err := linkIdeaLocked(repoDir, &f, &i); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: link %s -> %s", id, f.ID), nil
@@ -670,6 +661,23 @@ func LinkIdea(repoDir, projDir, id, featureID string) (store.Idea, error) {
 		return store.Idea{}, err
 	}
 	return i, nil
+}
+
+// linkIdeaLocked is the body of LinkIdea, for a caller already holding the
+// backend lock (a card's creation links at birth, F-0647): the idea moves to
+// promoted via the link, the feature takes from_idea when it has none, and
+// the idea's references follow it.
+func linkIdeaLocked(repoDir string, f *store.Feature, i *store.Idea) error {
+	if err := moveIdea(repoDir, i, domain.ActionPromote, f.ID, map[string]string{"promoted_to": f.ID, "via": "link"}); err != nil {
+		return err
+	}
+	if f.FromIdea == "" {
+		f.FromIdea = i.ID
+		if err := store.SaveFeature(repoDir, *f); err != nil {
+			return err
+		}
+	}
+	return carryReferenceLinks(repoDir, i.ID, f.ID)
 }
 
 // UnlinkIdea hands a promoted idea back to active: promoted_to and closed_at

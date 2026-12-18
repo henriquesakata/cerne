@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -232,5 +234,59 @@ func TestRelatedFailOpen(t *testing.T) {
 	nth(t, out, "Related ideas and pendings: unavailable (")
 	if _, err := store.LoadFeature(repoDir, "F-0002"); err != nil {
 		t.Fatalf("card lost: %v", err)
+	}
+}
+
+// F-0647 crit. 9, 10: --link at the CLI links in the creation and refuses a bad id before spending one.
+func TestNewLinkFlag(t *testing.T) {
+	projDir, repoDir := relatedProject(t)
+	out, err := execCerne(t, "bug", "new", "Defeito do cache", "--context", relCtx, "--level", "leve", "--link", "I-0001,P-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("bug new --link: %v\n%s", err, out)
+	}
+	nth(t, out, "Linked at birth: I-0001, P-0001")
+	if strings.Contains(out, "Related ideas and pendings") {
+		t.Fatalf("linked items still listed:\n%s", out)
+	}
+	if i, _ := store.LoadIdea(repoDir, "I-0001"); i.PromotedTo != "B-0001" {
+		t.Fatalf("idea = %+v", i)
+	}
+	out, err = execCerne(t, "feature", "new", "Outro cartão", "--context", "ctx", "--link", "I-0001", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "I-0001 is promoted") {
+		t.Fatalf("err = %v, want the id and state\n%s", err, out)
+	}
+	if _, lerr := store.LoadFeature(repoDir, "F-0002"); lerr == nil {
+		t.Fatal("a refused --link spent an id")
+	}
+}
+
+// F-0647 crit. 12: in the Backlog chat the block stays out and --link is refused.
+func TestRelatedInChat(t *testing.T) {
+	for name, env := range map[string][2]string{
+		"origin chat":    {"CERNE_ORIGIN", "chat"},
+		"deny lifecycle": {llm.DenyLifecycleEnv, "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projDir, repoDir := relatedProject(t)
+			t.Setenv(env[0], env[1])
+			out, err := execCerne(t, "feature", "new", "Persistir o cache de índices", "--context", relCtx, "--dir", projDir)
+			if err != nil {
+				t.Fatalf("feature new: %v\n%s", err, out)
+			}
+			if strings.Contains(out, "Related ideas and pendings") || strings.Contains(out, nextStepRelated) {
+				t.Fatalf("block in the chat:\n%s", out)
+			}
+			for _, args := range [][]string{
+				{"feature", "new", "Outro"}, {"epic", "new", "Outro"}, {"task", "new", "Outro", "--parent", "F-0001"}, {"bug", "new", "Outro", "--level", "leve"},
+			} {
+				_, err := execCerne(t, append(args, "--context", "ctx", "--link", "I-0001", "--dir", projDir)...)
+				if !errors.Is(err, errChatLink) {
+					t.Fatalf("%v: err = %v, want errChatLink", args, err)
+				}
+			}
+			if i, _ := store.LoadIdea(repoDir, "I-0001"); i.State != "active" {
+				t.Fatalf("idea moved: %+v", i)
+			}
+		})
 	}
 }
