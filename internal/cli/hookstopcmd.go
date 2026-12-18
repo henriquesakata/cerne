@@ -177,11 +177,16 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	}
 }
 
+// maxLookupCalls is how many tool calls, with no edit, a turn may make and still
+// be a quick lookup: it gets no work reminder (F-0646). Below minWebCalls, so a
+// short research is still reminded.
+const maxLookupCalls = 2
+
 // stopWorkSubdir holds one marker per session that was reminded to open a work.
 const stopWorkSubdir = "stop-work"
 
-// stopWorkReminder (F-0614) tells a session bound to nothing, whose turn made at
-// least one tool call, to open a work now: the tokens and time of work with no
+// stopWorkReminder (F-0614) tells a session bound to nothing, whose turn made more
+// than maxLookupCalls tool calls or edited a file, to open a work now: the tokens and time of work with no
 // feature are recorded only when a work is closed, and the bind it asks for
 // claims this very turn (F-0528 crit. 9). Claude Code only, at most once per
 // session, local. Any failure is silence (N-0021); mark records the reminder
@@ -201,7 +206,7 @@ func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, 
 	if binds, err := cost.ReadBinds(cacheDir); err != nil || slices.ContainsFunc(binds, func(b cost.Bind) bool { return b.Session == in.SessionID }) {
 		return "", nil
 	}
-	if calls, err := cost.TurnToolCalls(in.TranscriptPath); err != nil || calls < 1 {
+	if calls, edits, err := cost.TurnCalls(in.TranscriptPath); err != nil || calls < 1 || edits == 0 && calls <= maxLookupCalls {
 		return "", nil
 	}
 	msg := "cerne: this session did work with tools and has no work open, so its tokens and time are not recorded anywhere. " +

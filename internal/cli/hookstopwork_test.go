@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func offWorkReminder(t *testing.T, projDir string) {
 // open a work now and close it with work done; once per session.
 func TestHookStopCheckRemindsToOpenAWork(t *testing.T) {
 	projDir, _, _ := setupProject(t)
-	tr := stopTranscript(t, []string{webCall("a", "Read")}, nil)
+	tr := stopTranscript(t, readCalls(maxLookupCalls+1), nil)
 	out, err := execCerneStdin(t, stopWithTranscript(t, "sess-work", projDir, tr), "hook", "stop-check")
 	if err != nil {
 		t.Fatalf("hook stop-check: %v\n%s", err, out)
@@ -47,6 +48,68 @@ func TestHookStopCheckRemindsToOpenAWork(t *testing.T) {
 	out, err = execCerneStdin(t, stopWithTranscript(t, "sess-work", projDir, tr), "hook", "stop-check")
 	if err != nil || strings.TrimSpace(out) != "" {
 		t.Fatalf("second stop of the session = %q, %v; want silence", out, err)
+	}
+}
+
+// readCalls is n Read tool calls, ids r0, r1, …
+func readCalls(n int) []string {
+	var out []string
+	for i := 0; i < n; i++ {
+		out = append(out, webCall(fmt.Sprintf("r%d", i), "Read"))
+	}
+	return out
+}
+
+func stopSilent(t *testing.T, sess, projDir, tr string) bool {
+	t.Helper()
+	out, err := execCerneStdin(t, stopWithTranscript(t, sess, projDir, tr), "hook", "stop-check")
+	if err != nil {
+		t.Fatalf("hook stop-check: %v\n%s", err, out)
+	}
+	return strings.TrimSpace(out) == ""
+}
+
+// F-0646 crit. 1: a turn of up to maxLookupCalls calls and no edit ends with no
+// reminder and no marker.
+func TestHookStopCheckQuickLookupIsSilent(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	tr := stopTranscript(t, readCalls(maxLookupCalls), nil)
+	if !stopSilent(t, "sess-lookup", projDir, tr) {
+		t.Fatal("a quick lookup got the work reminder")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(repoDir), stopWorkSubdir, "sess-lookup")); err == nil {
+		t.Error("the quiet turn wrote the stop-work marker")
+	}
+}
+
+// F-0646 crit. 2: the quiet turn does not spend the session's reminder.
+func TestHookStopCheckRemindsAfterAQuietLookup(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	if !stopSilent(t, "sess-after", projDir, stopTranscript(t, readCalls(maxLookupCalls), nil)) {
+		t.Fatal("first turn: want silence")
+	}
+	if stopSilent(t, "sess-after", projDir, stopTranscript(t, readCalls(maxLookupCalls+1), nil)) {
+		t.Fatal("second turn, over the limit: want the reminder")
+	}
+	if !stopSilent(t, "sess-after", projDir, stopTranscript(t, readCalls(maxLookupCalls+1), nil)) {
+		t.Fatal("third turn: want silence, the session was reminded")
+	}
+}
+
+// F-0646 crit. 3: one edit makes the turn a task.
+func TestHookStopCheckRemindsOnAnEdit(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	if stopSilent(t, "sess-edit", projDir, stopTranscript(t, []string{webCall("e1", "Edit")}, nil)) {
+		t.Fatal("a turn with an edit got no reminder")
+	}
+}
+
+// F-0646 crit. 4: a subagent's edit, started in the turn, is the turn's.
+func TestHookStopCheckCountsSubagentEdits(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	tr := stopTranscript(t, []string{webCall("a1", "Agent")}, []string{webCall("s1", "Edit")})
+	if stopSilent(t, "sess-subedit", projDir, tr) {
+		t.Fatal("a subagent edit got no reminder")
 	}
 }
 
@@ -97,7 +160,7 @@ func TestWorkOpenedAfterTheReminderClaimsTheTurn(t *testing.T) {
 	assistant := func(i int, in int64) string {
 		raw, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": now.Add(time.Duration(i) * time.Minute).Format(time.RFC3339Nano), "sessionId": "sess-claim",
 			"requestId": "r" + string(rune('a'+i)),
-			"message": map[string]any{"id": "m" + string(rune('a'+i)), "model": "claude-opus-5-5", "usage": map[string]any{"input_tokens": in}, "content": []any{map[string]any{"type": "tool_use", "id": "t" + string(rune('a'+i)), "name": "Read", "input": map[string]any{}}}}})
+			"message":   map[string]any{"id": "m" + string(rune('a'+i)), "model": "claude-opus-5-5", "usage": map[string]any{"input_tokens": in}, "content": []any{map[string]any{"type": "tool_use", "id": "t" + string(rune('a'+i)), "name": "Read", "input": map[string]any{}}}}})
 		return string(raw)
 	}
 	user, _ := json.Marshal(map[string]any{"type": "user", "timestamp": now.Add(time.Minute).Format(time.RFC3339Nano), "sessionId": "sess-claim", "message": map[string]any{"role": "user", "content": "pesquise X"}})
