@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import Dashboard, { gateCounts, LightModeNotice, FirstStepsBlock } from './Dashboard'
+import Dashboard, { gateCounts, LightModeNotice, LocalBackendNotice, FirstStepsBlock } from './Dashboard'
 import type { Feature } from './api'
 import { I18nProvider } from './i18n'
 
@@ -75,6 +75,39 @@ describe('LightModeNotice', () => {
     const { container, rerender } = render(<LightModeNotice gauntlet="on" />)
     expect(container).toBeEmptyDOMElement()
     rerender(<LightModeNotice />)
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+// F-0643 crit. 6: a faixa do backend local mostra o caminho e o comando que o
+// move, em pt-BR e em inglês, e some sem o campo.
+describe('LocalBackendNotice', () => {
+  it('mostra o caminho e o comando em pt-BR', () => {
+    render(<LocalBackendNotice path="/home/ana/docs.git" />)
+    expect(screen.getByText(/\/home\/ana\/docs\.git/)).toBeInTheDocument()
+    expect(screen.getByText(/só nesta máquina/)).toBeInTheDocument()
+    expect(screen.getByText('cerne backend move <url>')).toBeInTheDocument()
+  })
+
+  it('mostra o caminho e o comando em inglês', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    try {
+      render(
+        <I18nProvider>
+          <LocalBackendNotice path="/home/ana/docs.git" />
+        </I18nProvider>,
+      )
+      expect(screen.getByText(/only on this machine/)).toBeInTheDocument()
+      expect(screen.getByText('cerne backend move <url>')).toBeInTheDocument()
+    } finally {
+      localStorage.removeItem('cerne-lang')
+    }
+  })
+
+  it('não aparece sem o caminho', () => {
+    const { container, rerender } = render(<LocalBackendNotice path="" />)
+    expect(container).toBeEmptyDOMElement()
+    rerender(<LocalBackendNotice />)
     expect(container).toBeEmptyDOMElement()
   })
 })
