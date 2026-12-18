@@ -22,6 +22,10 @@ import {
   saveFeatureDoc,
   unpromoteIdea,
 } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const detail = (state: FeatureState): FeatureDetail => ({
   feature: {

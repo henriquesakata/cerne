@@ -5,6 +5,10 @@ import '@testing-library/jest-dom/vitest'
 import BacklogChat, { AnsweredByLine, parseCommands, parseNote, providerName, TurnContextDisclosure } from './BacklogChat'
 import { ChatRunsError, setApiProject, type ChatAnswer, type ChatOverride, type ChatTitle, type CreateOutcome, type Feature, type FeatureDetail, type LLMOptions, type ModelEntry, type Note } from './api'
 import { getConversation, useBacklogChats, writeChats, type Conversation } from './useBacklogChats'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const streamChat = vi.fn<
   (messages: unknown, override: ChatOverride | undefined, onDelta: (d: string) => void) => Promise<ChatAnswer>

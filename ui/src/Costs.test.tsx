@@ -6,6 +6,10 @@ import Costs, { CostDetailPage } from './Costs'
 import type { CostDetail, CostFeature, CostsReport, ProcessMarker, ProcessSide } from './api'
 import { I18nProvider } from './i18n'
 import { formatInstant, readStored, resolvePrefs } from './datetime'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 // Área Custos (F-0391): os números vêm prontos do servidor; a tela filtra
 // pela hash, desenha e nunca inventa um valor.

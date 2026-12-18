@@ -6,6 +6,10 @@ import WarRoom, { WarRoomDetail } from './WarRoom'
 import { I18nProvider } from './i18n'
 import { LiveProvider, useProjects } from './live'
 import { DraftChangedError, fetchProjects, HTTPError, type FacilitationItem, type Minutes, type ProjectInfo, type Room, type RoomMessage, type RoomSession } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const fetchRooms = vi.fn<() => Promise<Room[]>>()
 const joinRoom = vi.fn<(id: string, nick: string, bio: string) => Promise<{ room: Room; session: RoomSession }>>()

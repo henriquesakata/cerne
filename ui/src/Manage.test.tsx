@@ -5,6 +5,10 @@ import { StrictMode } from 'react'
 import Manage from './Manage'
 import type { Feature, TransitionOutcome } from './api'
 import { fetchState, postTransition } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const feature = (id: string, title: string): Feature =>
   ({

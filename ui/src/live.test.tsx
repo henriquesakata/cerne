@@ -8,6 +8,10 @@ import type { ProjectInfo } from './api'
 import Nav from './Nav'
 import { navAllowed, setNavGuard } from './navGuard'
 import Settings from './Settings'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 // F-0209: trocar de projeto pelo seletor sempre aterrissa no dashboard —
 // nenhuma rota de detalhe sobrevive à troca.

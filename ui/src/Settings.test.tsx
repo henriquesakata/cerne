@@ -6,6 +6,10 @@ import '@testing-library/jest-dom/vitest'
 import Settings from './Settings'
 import { I18nProvider } from './i18n'
 import { HTTPError, type ResolvedSetting, type RiskGateView, type SettingScope, type SettingsView } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 // F-0315: a tela de Settings é derivada do registro de F-0314 — nenhuma chave
 // é conhecida pela tela; título, descrição, tipo e escopos vêm do payload.

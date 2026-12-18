@@ -44,6 +44,10 @@ import { entriesFrom } from './Palette'
 import Vault from './Vault'
 import VaultEditor, { conflictLines, insertWiki, joinFrontmatter, placeWikiList, splitFrontmatter, wikiQuery } from './VaultEditor'
 import { navAllowed } from './navGuard'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const note = (over: Partial<VaultDoc> = {}): VaultDoc => ({
   id: 'N-0001',

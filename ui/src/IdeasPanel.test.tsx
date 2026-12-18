@@ -5,6 +5,10 @@ import '@testing-library/jest-dom/vitest'
 import IdeasPanel from './IdeasPanel'
 import { I18nProvider, useT } from './i18n'
 import { HTTPError, SimilarExists, StaleIdea, type Feature, type Idea, type Note } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const idea = (id: string, title: string, body?: string): Idea => ({
   id,

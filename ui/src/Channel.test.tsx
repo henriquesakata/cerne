@@ -5,6 +5,10 @@ import Channel from './Channel'
 import { I18nProvider } from './i18n'
 import { LiveProvider, useProjects } from './live'
 import { fetchProjects, type ChannelMessage, type ChannelSnapshot, type ProjectInfo } from './api'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const readChannel = vi.fn<(follow: boolean, version: number, signal?: AbortSignal) => Promise<ChannelSnapshot>>()
 const postChannel = vi.fn<(body: string) => Promise<ChannelMessage>>()

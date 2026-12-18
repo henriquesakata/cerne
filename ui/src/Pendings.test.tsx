@@ -5,6 +5,10 @@ import '@testing-library/jest-dom/vitest'
 import Pendings from './Pendings'
 import type { Pending } from './api'
 import { I18nProvider } from './i18n'
+import { yieldingClock } from './yieldingClock'
+
+// B-0134: every test here runs on a clock that makes React's Scheduler yield.
+yieldingClock()
 
 const api = vi.hoisted(() => ({
   fetchPendings: vi.fn<(f?: { state?: string; from?: string; component?: string }) => Promise<Pending[]>>(),
