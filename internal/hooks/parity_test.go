@@ -612,15 +612,32 @@ func TestParityStaticRulesCopilotReview(t *testing.T) {
 // a surface name, its version, and the date when one follows.
 var copilotCitation = regexp.MustCompile(`(Copilot CLI|app|VS Code)\**\)? \(?(\d+\.\d+\.\d+)(?:\)?,? (\d{4}-\d{2}-\d{2}))?`)
 
-// TestCopilotDocsMatchProbes (F-0631 crit. 9, 10, 11): a Copilot version or date the docs, the
-// parity cells and the FAQ cite is the one of the latest run of that surface in the embedded matrix.
+// checkCopilotCitations returns what is wrong with the Copilot citations in
+// text: a version (and date, when cited) that no current cell of that surface
+// was proven on.
+func checkCopilotCitations(name, text string, current map[string]map[string]CellAt) []string {
+	surface := map[string]string{"Copilot CLI": "cli", "app": "app", "VS Code": "vscode"}
+	var out []string
+	for _, m := range copilotCitation.FindAllStringSubmatch(text, -1) {
+		ok := false
+		for _, c := range current[surface[m[1]]] {
+			ok = ok || (c.Version == m[2] && (m[3] == "" || c.Date == m[3]))
+		}
+		if !ok {
+			out = append(out, name+" cites "+m[0]+": no current "+surface[m[1]]+" cell was proven then")
+		}
+	}
+	return out
+}
+
+// TestCopilotDocsMatchProbes (F-0631 crit. 9, 10, 11; F-0654 crit. 3): a Copilot version or date the docs, the
+// parity cells and the FAQ cite is the version and date of the run of some current cell of that surface.
 func TestCopilotDocsMatchProbes(t *testing.T) {
 	ps, err := CopilotProbes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	latest := LatestBySurface(ps)
-	surface := map[string]string{"Copilot CLI": "cli", "app": "app", "VS Code": "vscode"}
+	current := CurrentCells(ps)
 	texts := map[string]string{"ParityRows": ""}
 	for _, r := range ParityRows() {
 		texts["ParityRows"] += r.Copilot + "\n"
@@ -633,15 +650,25 @@ func TestCopilotDocsMatchProbes(t *testing.T) {
 		texts[f] = string(raw)
 	}
 	for name, text := range texts {
-		for _, m := range copilotCitation.FindAllStringSubmatch(text, -1) {
-			p := latest[surface[m[1]]]
-			version, _, _ := strings.Cut(p.SurfaceVersion, "+")
-			if m[2] != version {
-				t.Errorf("%s cites %q: the latest %s run is %s", name, m[0], p.Surface, version)
-			}
-			if m[3] != "" && m[3] != p.Date {
-				t.Errorf("%s cites %q: the latest %s run is dated %s", name, m[0], p.Surface, p.Date)
-			}
+		for _, msg := range checkCopilotCitations(name, text, current) {
+			t.Error(msg)
+		}
+	}
+}
+
+// F-0654 crit. 3: the check accepts the run of any current cell and refuses an invented one.
+func TestCheckCopilotCitations(t *testing.T) {
+	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
+	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"B": {State: "verified"}}}
+	cur := CurrentCells([]CopilotProbe{full, part})
+	for _, ok := range []string{"on Copilot CLI 1.0.127, 2026-12-18", "Copilot CLI 1.0.128, 2026-12-16", "Copilot CLI 1.0.128"} {
+		if got := checkCopilotCitations("t", ok, cur); len(got) != 0 {
+			t.Errorf("%q refused: %v", ok, got)
+		}
+	}
+	for _, bad := range []string{"Copilot CLI 1.0.99, 2026-12-18", "Copilot CLI 1.0.127, 2026-12-16", "Copilot CLI 1.0.9"} {
+		if got := checkCopilotCitations("t", bad, cur); len(got) != 1 {
+			t.Errorf("%q accepted", bad)
 		}
 	}
 }
