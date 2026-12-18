@@ -33,6 +33,7 @@ type CopilotProbe struct {
 	Date           string               `json:"date"`
 	CerneVersion   string               `json:"cerne_version"`
 	Plan           string               `json:"plan"`
+	Partial        bool                 `json:"partial,omitempty"`
 	Cells          map[string]ProbeCell `json:"cells"`
 }
 
@@ -108,9 +109,15 @@ func ValidateProbes(ps []CopilotProbe, rows []ParityRow, root string) error {
 		if p.SurfaceVersion == "" || p.CerneVersion == "" || p.Plan == "" {
 			fail(p, "run", "surface_version, cerne_version and plan are required")
 		}
-		for _, c := range required {
-			if _, ok := p.Cells[c]; !ok {
-				fail(p, c, "capability omitted")
+		if p.Partial {
+			if len(p.Cells) == 0 {
+				fail(p, "cells", "partial run with no cell")
+			}
+		} else {
+			for _, c := range required {
+				if _, ok := p.Cells[c]; !ok {
+					fail(p, c, "capability omitted")
+				}
 			}
 		}
 		keys := make([]string, 0, len(p.Cells))

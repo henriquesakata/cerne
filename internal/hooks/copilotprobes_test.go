@@ -261,3 +261,22 @@ func TestEmbeddedProbesBackTheCopilotColumn(t *testing.T) {
 		t.Fatalf("Copilot column not backed by the embedded matrix: %v", err)
 	}
 }
+
+// F-0654 crit. 1: a partial run may omit capabilities but not every cell.
+func TestPartialProbeRun(t *testing.T) {
+	root := probeRoot(t)
+	part := withCell(goodProbe(), "Closeout", ProbeCell{})
+	part.Partial = true
+	if err := ValidateProbes([]CopilotProbe{part}, probeRows(), root); err != nil {
+		t.Fatalf("partial run with one cell rejected: %v", err)
+	}
+	empty := part
+	empty.Cells = map[string]ProbeCell{}
+	if err := ValidateProbes([]CopilotProbe{empty}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+		t.Fatalf("partial run with no cell: err = %v, want ErrProbeSchema", err)
+	}
+	full := withCell(goodProbe(), "Closeout", ProbeCell{})
+	if err := ValidateProbes([]CopilotProbe{full}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+		t.Fatalf("full run omitting a capability: err = %v, want ErrProbeSchema", err)
+	}
+}
