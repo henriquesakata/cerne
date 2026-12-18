@@ -57,20 +57,30 @@ var researchNewRe = regexp.MustCompile(`(?:^|[\s;&|(])(?:\S*/)?cerne(?:\s+--?[\w
 // calls are parsed; a transcript that cannot be read is an error and the
 // caller stays silent (a hook never blocks, N-0021).
 func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err error) {
-	webCalls, _, registered, err = scanTurn(transcriptPath)
+	webCalls, _, _, registered, err = scanTurn(transcriptPath)
 	return webCalls, registered, err
 }
 
 // TurnToolCalls is how many tool calls the turn the transcript ends in made,
 // its subagents' included (F-0614): the work reminder's threshold.
 func TurnToolCalls(transcriptPath string) (int, error) {
-	_, calls, _, err := scanTurn(transcriptPath)
+	_, calls, _, _, err := scanTurn(transcriptPath)
 	return calls, err
 }
 
-// scanTurn is the one pass over the turn: its web calls, all its tool calls and
+// editTools are the tools that edit a file; Bash is never one (F-0646).
+var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
+
+// TurnCalls is how many tool calls the turn made and how many of them edit a
+// file (Edit, Write, MultiEdit, NotebookEdit), subagents' included (F-0646).
+func TurnCalls(transcriptPath string) (calls, edits int, err error) {
+	_, calls, edits, _, err = scanTurn(transcriptPath)
+	return calls, edits, err
+}
+
+// scanTurn is the one pass over the turn: its web calls, all its tool calls, its edits and
 // whether a research was recorded.
-func scanTurn(transcriptPath string) (webCalls, toolCalls int, registered bool, err error) {
+func scanTurn(transcriptPath string) (webCalls, toolCalls, edits int, registered bool, err error) {
 	var start time.Time // the turn's first instant; zero while no user line was seen
 	seen := map[string]bool{}
 	records := map[string]bool{} // tool_use ids of research records
@@ -98,6 +108,8 @@ func scanTurn(transcriptPath string) (webCalls, toolCalls int, registered bool, 
 			seen[b.ID] = true
 			toolCalls++
 			switch {
+			case editTools[b.Name]:
+				edits++
 			case b.Name == "WebSearch" || b.Name == "WebFetch":
 				webCalls++
 			case strings.HasSuffix(b.Name, "research_new"):
@@ -127,7 +139,7 @@ func scanTurn(transcriptPath string) (webCalls, toolCalls int, registered bool, 
 		if bytes.Contains(line, userMark) {
 			var l turnLine
 			if json.Unmarshal(line, &l) == nil && l.Type == "user" && typedByPerson(l) {
-				webCalls, toolCalls, seen, records, failed = 0, 0, map[string]bool{}, map[string]bool{}, map[string]bool{}
+				webCalls, toolCalls, edits, seen, records, failed = 0, 0, 0, map[string]bool{}, map[string]bool{}, map[string]bool{}
 				start, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
 				return
 			}
@@ -141,7 +153,7 @@ func scanTurn(transcriptPath string) (webCalls, toolCalls int, registered bool, 
 		}
 	})
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, 0, false, err
 	}
 	dir := filepath.Dir(transcriptPath)
 	sess := strings.TrimSuffix(filepath.Base(transcriptPath), ".jsonl")
@@ -161,7 +173,7 @@ func scanTurn(transcriptPath string) (webCalls, toolCalls int, registered bool, 
 			registered = true
 		}
 	}
-	return webCalls, toolCalls, registered, nil
+	return webCalls, toolCalls, edits, registered, nil
 }
 
 // typedByPerson reports whether a user line is a message the person typed: its
