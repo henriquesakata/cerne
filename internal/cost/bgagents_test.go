@@ -10,7 +10,11 @@ import (
 const (
 	bgLaunchBool = `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_A","name":"Agent","input":{"prompt":"x","run_in_background":true}}]}}`
 	bgLaunchStr  = `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_A","name":"Agent","input":{"prompt":"x","run_in_background":"true"}}]}}`
-	bgForeground = `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_A","name":"Agent","input":{"prompt":"x"}}]}}`
+	bgNoFlag     = `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_A","name":"Agent","input":{"prompt":"x"}}]}}`
+	bgAsyncRes   = `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_A","content":[{"type":"text","text":"Async agent launched successfully.\nagentId: a1"}]}]}}`
+	bgFinalRes   = `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_A","content":[{"type":"text","text":"All done, here is the report."}]}]}}`
+	bgQueued     = `{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":"<task-notification>\n<tool-use-id>toolu_A</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
+	bgQueueOp    = `{"type":"queue-operation","operation":"enqueue","content":"<task-notification>\n<tool-use-id>toolu_A</tool-use-id>\n<status>completed</status>\n</task-notification>"}`
 	bgSidechain  = `{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"tool_use","id":"toolu_S","name":"Agent","input":{"run_in_background":true}}]}}`
 	bgNotifyA    = `{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>\n<task-id>t1</task-id>\n<tool-use-id>toolu_A</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
 	bgNotifyB    = `{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"<task-notification><tool-use-id>toolu_B</tool-use-id><status>completed</status></task-notification>"}}`
@@ -36,7 +40,11 @@ func TestBackgroundAgentsPending(t *testing.T) {
 		{"launched, no notification (string)", []string{bgLaunchStr}, true},
 		{"launched then finished", []string{bgLaunchBool, bgNotifyA}, false},
 		{"another agent's notification does not end it", []string{bgLaunchBool, bgNotifyB}, true},
-		{"foreground agent", []string{bgForeground}, false},
+		{"no flag, async result", []string{bgNoFlag, bgAsyncRes}, true},
+		{"no flag, async result, then finished", []string{bgNoFlag, bgAsyncRes, bgNotifyA}, false},
+		{"no flag, final report is foreground", []string{bgNoFlag, bgFinalRes}, false},
+		{"notification only as queued_command attachment", []string{bgLaunchBool, bgQueued}, false},
+		{"notification only as queue-operation", []string{bgLaunchBool, bgQueueOp}, false},
 		{"sidechain launch is not the session's", []string{bgSidechain}, false},
 		{"no agents", []string{`{"type":"user","message":{"content":"hi"}}`}, false},
 	}

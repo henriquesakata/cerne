@@ -92,8 +92,15 @@ func TestStopCloseoutTextByCardKind(t *testing.T) {
 	if strings.Contains(out, "plan") {
 		t.Errorf("bug reminder mentions the plan:\n%s", out)
 	}
-	run, _ = closeoutStop(t, "F-0042", "sess-f")
-	want := "cerne: feature F-0042 is in development as this turn ends. Before stopping, reflect finished tasks in plan.md, accumulate evidence in result.md, and `cerne sync` — the board should show real progress, not the last session's snapshot."
+	for _, id := range []string{"F-0042", "T-0042"} {
+		checkFeatureText(t, id)
+	}
+}
+
+func checkFeatureText(t *testing.T, id string) {
+	t.Helper()
+	run, _ := closeoutStop(t, id, "sess-"+id)
+	want := "cerne: feature " + id + " is in development as this turn ends. Before stopping, reflect finished tasks in plan.md, accumulate evidence in result.md, and `cerne sync` — the board should show real progress, not the last session's snapshot."
 	if out := run(""); !strings.Contains(out, strconv.Quote(want)[1:len(strconv.Quote(want))-1]) {
 		t.Errorf("feature reminder changed:\n%s", out)
 	}
