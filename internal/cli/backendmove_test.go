@@ -258,3 +258,11 @@ func TestMoveBackendIsOpenToAnAgent(t *testing.T) {
 		t.Errorf("destination refs %v", got)
 	}
 }
+
+// F-0643 crit. 18: the how-to cites the command, not the three manual steps.
+func TestSetUpABackendHowToCitesTheMove(t *testing.T) {
+	doc := readFile(t, filepath.Join("..", "..", "docs", "how-to", "set-up-a-backend.md"))
+	if !strings.Contains(doc, "cerne backend move <url>") || strings.Contains(doc, "push --mirror") {
+		t.Errorf("docs/how-to/set-up-a-backend.md must cite 'cerne backend move <url>' and drop 'push --mirror'")
+	}
+}
