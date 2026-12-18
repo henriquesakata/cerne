@@ -79,9 +79,14 @@ const useClock12h = () => {
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
 }
 
+// B-0133: a clock that jumps 10 ms per read makes React's Scheduler yield
+// after each commit, as on a loaded runner, so passive effects run in a later
+// task. A read that waits for neither the data nor the effect fails every run.
 beforeEach(() => {
   cleanup()
   localStorage.clear()
+  let now = performance.now()
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
   // F-0493 crit. 1: the check's clock follows the browser's locale, not the
   // PT/EN switch; a 24h one keeps the HH:MM the tests read.
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB'])
@@ -481,7 +486,8 @@ describe('Mirror — both languages (F-0465 crit. 6)', () => {
     useClock12h()
     renderMirror('pt-BR')
     expect(await screen.findByRole('heading', { level: 1, name: 'Espelho' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Conferir agora' })).toBeInTheDocument()
+    // B-0133: the title renders before the overview arrives; the button waits for it.
+    expect(await screen.findByRole('button', { name: 'Conferir agora' })).toBeInTheDocument()
     expect(screen.getByText(/Último sync neste computador:/)).toBeInTheDocument()
     expect(screen.getByText('2 cards espelhados')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Abrir a issue #12 em alpha' })).toBeInTheDocument()
@@ -495,7 +501,8 @@ describe('Mirror — both languages (F-0465 crit. 6)', () => {
   it('renders in English', async () => {
     renderMirror('en')
     expect(await screen.findByRole('heading', { level: 1, name: 'Mirror' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Check now' })).toBeInTheDocument()
+    // B-0133: the title renders before the overview arrives; the button waits for it.
+    expect(await screen.findByRole('button', { name: 'Check now' })).toBeInTheDocument()
   })
 
   it('pt-BR empty states', async () => {

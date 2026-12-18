@@ -55,12 +55,20 @@ async function drag(id: string, target: HTMLElement) {
   return dataTransfer
 }
 
+// B-0133: a clock that jumps 10 ms per read makes React's Scheduler yield
+// after each commit, as on a loaded runner, so passive effects run in a later
+// task. A read that waits for neither the data nor the effect fails every run.
 beforeEach(() => {
   localStorage.clear()
   payload = mkState()
+  let now = performance.now()
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
   post.mockReset()
 })
-afterEach(cleanup)
+afterEach(() => {
+  vi.restoreAllMocks()
+  cleanup()
+})
 
 describe('Kanban drag (F-0388)', () => {
   it('Backlog -> Aprovadas aprova com o mesmo pedido da pagina', async () => {
@@ -431,7 +439,8 @@ describe('destaque de destino (F-0415)', () => {
     live.version = 1
     rerender(<Kanban />)
     await waitFor(() => expect(columnOf('Aprovadas')).toHaveTextContent('F-0001'))
-    expect(document.querySelectorAll(MARKS)).toHaveLength(0)
+    // B-0133: the gesture ends in an effect, after the card shows in its new column.
+    await waitFor(() => expect(document.querySelectorAll(MARKS)).toHaveLength(0))
     live.version = 0
   })
 
@@ -607,7 +616,8 @@ describe('destino fora da tela (F-0420)', () => {
     live.version = 1
     rerender(<Kanban />)
     await waitFor(() => expect(columnOf('Conclu')).toHaveTextContent('F-0002'))
-    expect(edge()).toBeNull()
+    // B-0133: the gesture ends in an effect, after the card shows in its new column.
+    await waitFor(() => expect(edge()).toBeNull())
     live.version = 0
   })
 
