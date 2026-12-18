@@ -18,6 +18,228 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.20.0] - 2026-12-17
+
+### Highlights
+
+- **GitHub Copilot sessions record their author and their cost.** A note,
+  spec, plan or result an agent writes from Copilot's shell names the model
+  and the session, and `cerne cost` reads Copilot CLI sessions, with premium
+  requests counted apart from the tokens.
+  ([#409](https://github.com/henriquesakata/cerne/pull/409),
+  [#413](https://github.com/henriquesakata/cerne/pull/413))
+- **A channel message wakes an idle Copilot session**, through an extension
+  that `cerne hook install --provider copilot` writes. And when Copilot skips
+  the project's hooks because it does not trust the folder, cerne now says so
+  and names the fix.
+  ([#411](https://github.com/henriquesakata/cerne/pull/411),
+  [#414](https://github.com/henriquesakata/cerne/pull/414))
+- **cerne as a Copilot plugin, and in the Copilot cloud agent.**
+  `copilot plugin install cerne@cerne` brings the hooks, the skills and the
+  MCP server with nothing installed in the project, and `cerne hook install
+  --provider copilot --cloud` gives the cloud agent the cerne binary and the
+  project docs.
+  ([#412](https://github.com/henriquesakata/cerne/pull/412),
+  [#415](https://github.com/henriquesakata/cerne/pull/415))
+- **Copilot code review checks a pull request against its card's acceptance
+  criteria**, and no longer receives cerne's rules about registering cards
+  and work.
+  ([#417](https://github.com/henriquesakata/cerne/pull/417))
+- **`cerne init` connects the agents you use**: every agent it finds by its
+  folder in the project or its executable on the PATH, or exactly the ones
+  `--agents` names.
+  ([#416](https://github.com/henriquesakata/cerne/pull/416))
+
+### Added
+
+- GitHub Copilot: a note, spec, plan or result written from Copilot's agent
+  shell records provider `copilot`, the model of the call that ran the cerne
+  command and the session. cerne reads the model from the session's
+  `events.jsonl`, never the conversation. A subagent's write records its own
+  model, and its `cerne work start` binds as `<session>.<agent>`. Before,
+  these writes came out as `unknown`; `cerne show <id> --json` lists every
+  write.
+  ([#409](https://github.com/henriquesakata/cerne/pull/409))
+- `cerne cost` reads GitHub Copilot CLI sessions: tokens per model and per
+  role (main agent and subagent), attributed as for Claude Code, so `cerne
+  cost <id> --stamp`, `cerne next`, `cerne feature complete` and `cerne work
+  done` measure a card worked in Copilot too. Premium requests come in a
+  separate block (and the `copilot` JSON key), never added to the tokens.
+  Copilot time is not measured, and sessions bound before this release,
+  recorded as `other`, stay out and are named.
+  ([#413](https://github.com/henriquesakata/cerne/pull/413))
+- A channel message addressed to an idle Copilot session wakes it. `cerne
+  hook install --provider copilot` writes
+  `.github/extensions/cerne/extension.mjs`, which opens a turn with the
+  message, and the automatic renewal keeps it current. Each wake costs one
+  premium request. The Copilot CLI loads the extension only with
+  `--experimental`; the app loads it without. Both need a trusted folder and
+  "Yes, and always allow" on the extension's launch prompt. When no
+  extension runs in the session, the channel says so and the message waits
+  for its next contact point.
+  ([#414](https://github.com/henriquesakata/cerne/pull/414))
+- cerne says when GitHub Copilot does not trust the project folder, the case
+  where Copilot skips the project's hooks without a word. It reads Copilot's
+  `trustedFolders` and never writes Copilot's config. `cerne hook install
+  --provider copilot` prints a `copilot: folder trust` line, `cerne harness`
+  and the Harness screen show a `copilot folder trust` item, and a cerne
+  command the agent runs in a Copilot shell prints a three-line notice on
+  stderr when the session's hooks did not run. The fix: "Always trust" for
+  the folder in the Copilot app, or the trust prompt option that remembers
+  the folder in the Copilot CLI.
+  ([#411](https://github.com/henriquesakata/cerne/pull/411))
+- GitHub Copilot plugin: `copilot plugin marketplace add henriquesakata/cerne`,
+  then `copilot plugin install cerne@cerne`, gives the agent cerne's hooks,
+  the `cerne-authoring` and `cerne-self-learning` skills and the cerne MCP
+  server, with nothing installed in the project. Install the cerne binary
+  first, this release or newer. The hooks act only in a cerne project and
+  step aside where the project has its own `.github/hooks/cerne.json`, so
+  each hook runs once. The MCP server serves the project of the Copilot
+  session's folder.
+  ([#412](https://github.com/henriquesakata/cerne/pull/412))
+- `cerne hook install --provider copilot --cloud` prepares the Copilot cloud
+  agent. It writes `.github/workflows/copilot-setup-steps.yml`, which, before
+  each session, installs the cerne release that wrote it, mounts the backend
+  credential and runs `cerne pull` and `cerne skill install` (the guide stays
+  out of the agent's commits). It then prints what the repository settings
+  need: the `CERNE_DOCS_DEPLOY_KEY` secret (or `CERNE_GIT_TOKEN` and
+  `COPILOT_MCP_CERNE_GIT_TOKEN` for an https backend), the MCP block to paste
+  and the backend host for the firewall allowlist. It needs a remote backend,
+  and the setup steps run only in sessions started on GitHub Actions. After
+  a cerne upgrade, run it again to pin the new release.
+  ([#415](https://github.com/henriquesakata/cerne/pull/415))
+- Copilot code review: `cerne skill install` writes
+  `.github/instructions/cerne-review.instructions.md`, which only code review
+  reads. It tells the review to find the pull request's card (title, then
+  branch, then description), read its numbered criteria through the cerne
+  MCP `show` tool or the description's `Acceptance criteria` section, and
+  comment on each criterion the diff fails as "criterion N", never on cards,
+  specs, `.docs/` or `docs.lock`. The authoring guide tells whoever opens a
+  card's pull request to put the card id in the title and that section in
+  the body.
+  ([#417](https://github.com/henriquesakata/cerne/pull/417))
+- `cerne init --agents claude,copilot` connects exactly the agents named
+  (`claude`, `cursor`, `codex`, `gemini`, `copilot`, `droid`). An unknown
+  name is refused before anything is written, and without `claude` nothing
+  goes under `.claude/`.
+  ([#416](https://github.com/henriquesakata/cerne/pull/416))
+- A card an agent creates without its spec, tags or capability is flagged
+  right after the command and again at the end of the turn, which is held
+  once and names the cards, in Claude Code, Cursor and Copilot. An open
+  clarification does not count. `cerne settings set hooks.card_birth_reminder
+  false --scope project`, or Settings, Integrations, in `cerne ui`, turns
+  both off.
+  ([#410](https://github.com/henriquesakata/cerne/pull/410))
+- For an investigation recorded as a work: `cerne research new --informs W-…`
+  records the research that concludes it, and `cerne show W-…` lists that
+  research. `cerne work done` on a work with no note, no log entry and no
+  research still closes it, then prints a warning on stderr. In Claude Code,
+  a turn of five or more tool calls on a bound work whose log is empty gets
+  one reminder to log the findings with `cerne work log`, under
+  `hooks.work_reminder`.
+  ([#418](https://github.com/henriquesakata/cerne/pull/418))
+
+### Changed
+
+- `cerne init` without `--agents` connects every agent it finds, by its
+  folder in the project or its executable on the PATH, each with its hooks
+  and the authoring guide; finding none, it connects Claude Code and says
+  that was the default. Before, it connected Claude Code and only delivered
+  the guide to the others.
+  ([#416](https://github.com/henriquesakata/cerne/pull/416))
+- `cerne hook install`, `cerne skill install`, `cerne pull` and `cerne update`
+  include Claude Code by default only when the project has `.claude/`,
+  `claude` is on the PATH, or no other agent is found. A project that never
+  had Claude Code no longer gets `.claude/`.
+  ([#416](https://github.com/henriquesakata/cerne/pull/416))
+- GitHub Copilot gets the whole skill set, `cerne-self-learning` and the
+  learned and optional skills included, in one folder: `.claude/skills` when
+  Claude Code is connected, else `.github/skills`. Copilot loads skills from
+  both folders, so `cerne skill install` and `cerne update` remove cerne's
+  own copies from `.github/skills` when the guide is in `.claude/skills`;
+  they never touch a folder your git tracks, a link or another skill.
+  ([#416](https://github.com/henriquesakata/cerne/pull/416))
+- `.github/instructions/cerne.instructions.md` carries `excludeAgent:
+  "code-review"`, so Copilot code review no longer gets the rules about cards
+  and work.
+  ([#417](https://github.com/henriquesakata/cerne/pull/417))
+- The session rules and the authoring guide lead with `cerne feature new
+  "<title>" --file spec.md …`, a card registered complete in one act, and
+  tell an investigation to log each finding with `cerne work log W-…
+  "<finding>"` and close with its conclusion.
+  ([#410](https://github.com/henriquesakata/cerne/pull/410),
+  [#418](https://github.com/henriquesakata/cerne/pull/418))
+- `cerne hook install --provider copilot` no longer lists the document author
+  and the wake as skipped.
+  ([#409](https://github.com/henriquesakata/cerne/pull/409),
+  [#414](https://github.com/henriquesakata/cerne/pull/414))
+
+### Fixed
+
+- A new `git worktree` starts without the gitignored skill folders, so an
+  agent there could register a card without having read the authoring guide.
+  At session start, cerne now installs the guide where that agent reads it
+  and gives the path in the session context, for every agent. Under the
+  Claude Code or Copilot plugin, which deliver the guide, it installs
+  nothing.
+  ([#416](https://github.com/henriquesakata/cerne/pull/416))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.20.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.20.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Copilot: write the new files and commit them.** `cerne update` in a
+  project writes them; after `brew upgrade` or the install script, run
+  `cerne hook install --provider copilot` and `cerne skill install`. Commit
+  and push `.github/extensions/cerne/` (the wake extension) and
+  `.github/instructions/` (the review instructions, and the rules now kept
+  from code review): the Copilot app and code review read them from the
+  repository, and the automatic renewal leaves files your git tracks as they
+  are. In a project that also has Claude Code, a copy of cerne's skills in
+  `.github/skills` that your git tracks stays until you remove it.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start when nobody edited it; if you did, run `cerne skill install`.
+- **Two reminders are on by default.** An agent that creates a card without
+  its spec, tags or capability is told so after the command and once at the
+  end of the turn; in Claude Code, a long turn on a work with an empty log
+  gets one reminder to log its findings. Each end-of-turn reminder continues
+  the turn once. To turn them off: `cerne settings set
+  hooks.card_birth_reminder false --scope project`, and the same for
+  `hooks.work_reminder`.
+
+### Known limitations
+
+- The Copilot plugin, document authors and `cerne cost` were measured live on
+  Copilot CLI 1.0.128 only; the Copilot app, VS Code and the cloud agent are
+  not measured yet.
+- VS Code's own chat agent (its agent mode, as opposed to a Copilot CLI
+  session inside the editor) gives cerne no session id: a document it writes
+  is recorded as `unknown`, and `cerne cost` does not read its sessions.
+- That `cerne.instructions.md` stays out of Copilot code review is not yet
+  proven on a live review; the review instructions themselves were.
+- Waking a Copilot session needs `--experimental` on the CLI. A session in
+  allow-all (`--yolo`; the app turns it on at the first message) gets the
+  message at its next contact point, and there is no wake on Windows, in the
+  cloud agent or in `copilot -p`. cerne looks for the extension under its own
+  `COPILOT_HOME` (else `~/.copilot`), so a Copilot started with another one
+  shows as having no extension.
+- The Copilot app builds each session from the repository's `origin/main`:
+  cerne files committed but not pushed do not reach it, and nothing says so.
+- The cloud agent setup was proven live with an SSH backend on github.com;
+  an https backend (`CERNE_GIT_TOKEN`) is covered by tests only.
+- The reminder to log an investigation's findings runs in Claude Code only.
+- With the Claude Code plugin and `cerne skill install` in the same project,
+  Claude Code lists each cerne skill twice: the plugin's hooks step aside,
+  its skills do not.
+- `cerne dream` reads Claude Code sessions only.
+
+**Full changelog:** [v0.19.0...v0.20.0](https://github.com/henriquesakata/cerne/compare/v0.19.0...v0.20.0)
+
 ## [0.19.0] - 2026-12-16
 
 ### Highlights
@@ -2522,7 +2744,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/henriquesakata/cerne/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/henriquesakata/cerne/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/henriquesakata/cerne/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/henriquesakata/cerne/compare/v0.18.0...v0.18.1
