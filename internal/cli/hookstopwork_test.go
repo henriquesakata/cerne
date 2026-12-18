@@ -113,6 +113,23 @@ func TestHookStopCheckCountsSubagentEdits(t *testing.T) {
 	}
 }
 
+// F-0646 crit. 5: the quiet turn records nothing: no bind in the ledger.
+func TestHookStopCheckQuickLookupCost(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	if !stopSilent(t, "sess-cost", projDir, stopTranscript(t, readCalls(1), nil)) {
+		t.Fatal("want silence")
+	}
+	binds, err := cost.ReadBinds(filepath.Dir(repoDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range binds {
+		if b.Session == "sess-cost" {
+			t.Errorf("the quiet turn left a bind: %+v", b)
+		}
+	}
+}
+
 // F-0614 crit. 8: no reminder with a binding, with no tool call in the turn,
 // on our own continuation, with the key off, without a project or a transcript.
 func TestHookStopCheckWorkReminderSilence(t *testing.T) {
