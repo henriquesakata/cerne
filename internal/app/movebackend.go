@@ -20,6 +20,10 @@ var (
 	ErrDestinationNotEmpty = errors.New("the destination repository is not empty")
 )
 
+// ErrCredentialsInURL: the destination URL carries a password, which would be
+// written into the committed .cernerc.
+var ErrCredentialsInURL = errors.New("the backend URL carries a password")
+
 // MoveResult says what a backend move did.
 type MoveResult struct {
 	OldPath string   // the old backend folder, kept intact
@@ -38,11 +42,17 @@ func MoveBackend(startDir, url string) (MoveResult, error) {
 	if url == "" {
 		return MoveResult{}, errors.New("backend move needs the url of an empty git repository")
 	}
+	shown := gitback.RedactURL(url)
+	if _, rest, ok := strings.Cut(url, "://"); ok {
+		auth, _, _ := strings.Cut(rest, "/")
+		if info, _, hasAt := strings.Cut(auth, "@"); hasAt && strings.Contains(info, ":") {
+			return MoveResult{}, fmt.Errorf("%w (%s): the URL goes into the committed .cernerc; use an SSH URL or an https URL without the password and let a git credential helper (or CERNE_GIT_TOKEN) supply it", ErrCredentialsInURL, shown)
+		}
+	}
 	cfg, projDir, err := project.LoadConfig(startDir)
 	if err != nil {
 		return MoveResult{}, err
 	}
-	shown := gitback.RedactURL(url)
 	// The writes run in order, so an interrupted run leaves some of them done:
 	// when the .cernerc already names url, the docs.lock still names the old one.
 	lock, lockErr := project.LoadLock(projDir)

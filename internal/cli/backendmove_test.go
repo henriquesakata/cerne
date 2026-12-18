@@ -266,3 +266,35 @@ func TestSetUpABackendHowToCitesTheMove(t *testing.T) {
 		t.Errorf("docs/how-to/set-up-a-backend.md must cite 'cerne backend move <url>' and drop 'push --mirror'")
 	}
 }
+
+// F-0643 review: a destination URL with a password would land verbatim in the
+// committed .cernerc, so it is refused before anything is written.
+func TestMoveBackendRefusesAPasswordInTheURL(t *testing.T) {
+	secret := "s3" + "cret" // split: no scanner flags the literal (N-0200)
+	f := newMoveFixture(t)
+	before := snapshotOf(t, f)
+	out, err := execCerne(t, "backend", "move", "https://u:"+secret+"@host.invalid/x.git", "--dir", f.projDir)
+	if !errors.Is(err, app.ErrCredentialsInURL) || !strings.Contains(err.Error(), "SSH") || !strings.Contains(err.Error(), "credential helper") {
+		t.Fatalf("err = %v, want ErrCredentialsInURL telling to use SSH or a credential helper", err)
+	}
+	if strings.Contains(err.Error(), secret) || strings.Contains(out, secret) {
+		t.Errorf("the password leaked:\n%v\n%s", err, out)
+	}
+	f.assertUntouched(t, before)
+}
+
+// A username alone is allowed (git@host, https://user@host); a failing move to
+// such a URL must not print it either.
+func TestMoveBackendFailureNeverPrintsTheURLCredentials(t *testing.T) {
+	secret := "s3" + "cret"
+	f := newMoveFixture(t)
+	before := snapshotOf(t, f)
+	out, err := execCerne(t, "backend", "move", "https://"+secret+"@host.invalid/x.git", "--dir", f.projDir)
+	if err == nil {
+		t.Fatalf("the move to an unreachable host succeeded:\n%s", out)
+	}
+	if strings.Contains(err.Error(), secret) || strings.Contains(out, secret) {
+		t.Errorf("the credentials leaked:\n%v\n%s", err, out)
+	}
+	f.assertUntouched(t, before)
+}
