@@ -691,6 +691,20 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	}
 	needPC := !scriptWired(pcArr, precompactScript)
 
+	var pfArr []any
+	hasPF := false
+	if hooksMap != nil {
+		if sv, ok := hooksMap["PostToolUseFailure"]; ok {
+			arr, ok := sv.([]any)
+			if !ok {
+				return nil, false, errors.New(`hooks: settings.json has "PostToolUseFailure" with an unexpected type`)
+			}
+			pfArr = arr
+			hasPF = true
+		}
+	}
+	needBindFailure := !scriptWired(pfArr, bindScript) // F-0642
+
 	var upArr []any
 	hasUP := false
 	if hooksMap != nil {
@@ -716,7 +730,7 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	}
 	needActor := !actorPresent(envMap)
 
-	if !needHook && !needBind && !needAfterNotes && !needGate && !needToolNotes && !needRegister && !needSubagent && !needStop && !needPC && !needPN && !needActor {
+	if !needHook && !needBind && !needAfterNotes && !needGate && !needToolNotes && !needRegister && !needSubagent && !needStop && !needPC && !needPN && !needBindFailure && !needActor {
 		return nil, false, nil
 	}
 
@@ -754,6 +768,9 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 		}
 		if needPN {
 			fresh = withTimedEventEntry(fresh, "UserPromptSubmit", promptNotesCommand, promptNotesTimeout)
+		}
+		if needBindFailure {
+			fresh = withMatcherEntry(fresh, "PostToolUseFailure", "Bash", bindCommand)
 		}
 		if needActor {
 			fresh = withActorEntry(fresh)
@@ -802,6 +819,9 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	}
 	if needPN {
 		expected = withTimedEventEntry(expected, "UserPromptSubmit", promptNotesCommand, promptNotesTimeout)
+	}
+	if needBindFailure {
+		expected = withMatcherEntry(expected, "PostToolUseFailure", "Bash", bindCommand)
 	}
 	if needActor {
 		expected = withActorEntry(expected)
@@ -894,6 +914,15 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	if ok && needPN {
 		curHasHooks, curHasUP := reDetectEvent(cur, "UserPromptSubmit", hasHooks, hasUP)
 		spliced, spliceOK := spliceEventEntry(cur, "UserPromptSubmit", newTimedEventEntry(promptNotesCommand, promptNotesTimeout), curHasHooks, curHasUP, detectNewline(cur), unit)
+		if !spliceOK {
+			ok = false
+		} else {
+			cur = spliced
+		}
+	}
+	if ok && needBindFailure {
+		curHasHooks, curHasPF := reDetectEvent(cur, "PostToolUseFailure", hasHooks, hasPF)
+		spliced, spliceOK := spliceMatcherEntry(cur, "PostToolUseFailure", newMatcherEntry("Bash", bindCommand), curHasHooks, curHasPF, detectNewline(cur), unit)
 		if !spliceOK {
 			ok = false
 		} else {

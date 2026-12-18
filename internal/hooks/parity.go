@@ -122,7 +122,7 @@ var parityTable = []ParityRow{
 	},
 	{
 		Capability: "Session→work binding",
-		Claude:     "PostToolUse/Bash (cerne-work-bind.sh)",
+		Claude:     "PostToolUse + PostToolUseFailure, matcher Bash (cerne-work-bind.sh)",
 		Cursor:     "postToolUse Shell → cerne hook bind-work in .cursor/hooks.json (dedup when mixed)",
 		Codex:      "PostToolUse, matcher Bash",
 		Gemini:     "AfterTool, matcher run_shell_command (--format gemini)",
