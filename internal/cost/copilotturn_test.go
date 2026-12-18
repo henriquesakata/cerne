@@ -22,6 +22,8 @@ func TestScanCopilotTurn(t *testing.T) {
 		{"cli-1.0.128-aborted-then-work.events.jsonl", 0, 20, 7, false},
 		// The reinjected reason is not a new turn, nor is a subagent's prompt: its calls count.
 		{"cli-block-reinjected.events.jsonl", 0, 16, 1, false},
+		// A source:memory message in the middle of a turn, after 6 calls, is not a prompt: all 8 calls stay.
+		{"synthetic-memory-mid-turn.events.jsonl", 0, 8, 0, false},
 		{"synthetic-web-unrecorded.events.jsonl", 3, 3, 0, false},
 		{"synthetic-web-recorded.events.jsonl", 3, 4, 0, true},
 		{"synthetic-web-recorded-mcp.events.jsonl", 3, 4, 0, true},

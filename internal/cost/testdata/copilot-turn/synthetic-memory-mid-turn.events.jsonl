@@ -1,0 +1,28 @@
+{"type": "synthetic.note", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"note": "SYNTHETIC: hand-built; a source:memory user.message injected in the middle of a turn, after 6 calls, as the harness does on a memory refresh"}}
+{"type": "session.start", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"copilotVersion": "1.0.128", "producer": "copilot-agent"}}
+{"type": "user.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "investigate the thing"}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_0", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_0", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_1", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_1", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_2", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_2", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_3", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_3", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_4", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_4", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_5", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_5", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "user.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "remembered: the user prefers short answers", "source": "memory"}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_6", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_6", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
+{"type": "assistant.message", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"content": "", "toolRequests": [{"toolCallId": "toolu_7", "name": "view", "arguments": {"path": "/x"}}]}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-18T10:00:00.000Z", "data": {"toolCallId": "toolu_7", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-18T10:00:00.000Z", "data": {}}
