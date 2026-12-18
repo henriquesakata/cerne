@@ -6,9 +6,10 @@ cerne via `go:embed` (`ui/embed.go` embute `ui/dist/`).
 ## Rebuild
 
 `ui/dist/` é **commitado** de propósito: assim `go build ./...` gera o binário
-completo a partir de um clone limpo, sem toolchain Node. Sempre que alterar
-qualquer arquivo em `ui/src/` (ou `index.html`), refaça o build e commite o
-`dist/` junto:
+completo a partir de um clone limpo, sem toolchain Node. Quem o escreve é o
+workflow `ui-dist-build.yml`, no `main`, depois de cada merge que muda `ui/`
+(F-0652): o PR leva só `ui/src` e **não** commita o `dist/`. Para ver uma tela,
+rode o build abaixo e descarte o `dist/` gerado:
 
 ```bash
 cd ui
