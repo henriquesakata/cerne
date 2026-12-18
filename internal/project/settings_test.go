@@ -912,7 +912,8 @@ func TestWorkReminder(t *testing.T) {
 			continue
 		}
 		if s.Type != "bool" || s.Default != true || s.Group != "integrations" || !slices.Equal(s.Scopes, []string{ScopeProject, ScopeHost}) || s.Title != "Work reminder" ||
-			!strings.Contains(s.Description, "turn continuation") {
+			!strings.Contains(s.Description, "turn continuation") ||
+			!strings.Contains(s.Description, "more than two tool calls or with a file edit") { // F-0646 crit. 7
 			t.Errorf("registry entry = %+v", s)
 		}
 		return

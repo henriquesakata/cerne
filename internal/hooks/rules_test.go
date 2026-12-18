@@ -244,9 +244,10 @@ func TestNoDiscoverItemInAnyRuleText(t *testing.T) {
 }
 
 // F-0614 crit. 7: the NON-feature item names research, troubleshooting and a
-// question answered with tools, asks for a verb + object title and says that
+// question that needs more than a quick lookup, asks for a verb + object title and says that
 // tokens and time are recorded only by `cerne work done` — in the static
 // rules, the three session modes (knowledge included) and the installed script.
+// F-0646 crit. 6: a quick lookup is not a task; script and Go carry the same text.
 func TestNonFeatureItemTeachesTheCostRecording(t *testing.T) {
 	body, err := os.ReadFile("assets/cerne-register-reminder.sh")
 	if err != nil {
@@ -261,7 +262,10 @@ func TestNonFeatureItemTeachesTheCostRecording(t *testing.T) {
 	}
 	for name, text := range copies {
 		nf := lineWithPrefix(text, "- Picking up a NON-feature")
-		for _, want := range []string{"research", "troubleshooting", "question answered with tools", "verb + object", "only by `cerne work done`", "Tokens and active time"} {
+		if strings.Contains(nf, "answered with tools") {
+			t.Errorf("%s: the NON-feature item still calls a question answered with tools a task", name)
+		}
+		for _, want := range []string{"research", "troubleshooting", "a question that needs more than a quick lookup", "A quick lookup (up to two tool calls, no edit) needs no work.", "verb + object", "only by `cerne work done`", "Tokens and active time"} {
 			if !strings.Contains(nf, want) {
 				t.Errorf("%s: the NON-feature item is missing %q:\n%s", name, want, nf)
 			}
