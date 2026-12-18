@@ -302,7 +302,7 @@
     "surface": "cli",
     "surface_version": "1.0.127",
     "date": "2026-12-18",
-    "cerne_version": "0.20.0",
+    "cerne_version": "dev",
     "plan": "plus_monthly_subscriber_quota",
     "partial": true,
     "cells": {
