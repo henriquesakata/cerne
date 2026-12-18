@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -97,7 +98,7 @@ func TestParityCopilotStatesTheProbedLimits(t *testing.T) {
 		}
 	}
 	actor := byCap["CERNE_ACTOR=agent (human gates)"].For(ProviderCopilot)
-	for _, want := range []string{"Copilot CLI 1.0.112", "VS Code", "cloud agent", "unverified"} {
+	for _, want := range []string{"Copilot CLI 1.0.128", "VS Code 1.151.0", "app 1.8.0", "cloud agent"} {
 		if !strings.Contains(actor, want) {
 			t.Errorf("actor cell lacks %q: %s", want, actor)
 		}
@@ -505,7 +506,7 @@ func TestParityPluginRow(t *testing.T) { // F-0626 crit. 12
 		Capability: "Plugin",
 		Claude:     ".claude-plugin/ (claude plugin install cerne@cerne)",
 		Cursor:     none, Codex: none, Gemini: none, Droid: none,
-		Copilot: "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — VS Code and the app unverified",
+		Copilot: "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — verified on Copilot CLI 1.0.128 (2026-12-16); not run on VS Code 1.151.0 or app 1.8.0",
 	}
 	if *row != want {
 		t.Errorf("Plugin row = %+v, want %+v", *row, want)
@@ -603,4 +604,42 @@ func TestParityStaticRulesCopilotReview(t *testing.T) {
 		return
 	}
 	t.Fatal("no static rules row")
+}
+
+// copilotCitation matches "Copilot CLI 1.0.128", "app (1.8.0, 2026-12-16)", "VS Code 1.151.0":
+// a surface name, its version, and the date when one follows.
+var copilotCitation = regexp.MustCompile(`(Copilot CLI|app|VS Code)\**\)? \(?(\d+\.\d+\.\d+)(?:\)?,? (\d{4}-\d{2}-\d{2}))?`)
+
+// TestCopilotDocsMatchProbes (F-0631 crit. 9, 10, 11): a Copilot version or date the docs, the
+// parity cells and the FAQ cite is the one of the latest run of that surface in the embedded matrix.
+func TestCopilotDocsMatchProbes(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest := LatestBySurface(ps)
+	surface := map[string]string{"Copilot CLI": "cli", "app": "app", "VS Code": "vscode"}
+	texts := map[string]string{"ParityRows": ""}
+	for _, r := range ParityRows() {
+		texts["ParityRows"] += r.Copilot + "\n"
+	}
+	for _, f := range []string{"docs/reference/agent-integrations.md", "docs/reference/what-you-need.md", "internal/guide/faq.md"} {
+		raw, err := os.ReadFile("../../" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[f] = string(raw)
+	}
+	for name, text := range texts {
+		for _, m := range copilotCitation.FindAllStringSubmatch(text, -1) {
+			p := latest[surface[m[1]]]
+			version, _, _ := strings.Cut(p.SurfaceVersion, "+")
+			if m[2] != version {
+				t.Errorf("%s cites %q: the latest %s run is %s", name, m[0], p.Surface, version)
+			}
+			if m[3] != "" && m[3] != p.Date {
+				t.Errorf("%s cites %q: the latest %s run is dated %s", name, m[0], p.Surface, p.Date)
+			}
+		}
+	}
 }

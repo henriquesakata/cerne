@@ -213,7 +213,7 @@ var parityTable = []ParityRow{
 		Cursor:     degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
 		Codex:      degraded + ": only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point",
 		Gemini:     degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
-		Copilot:    "after a post, one line to the socket of cerne's extension (.github/extensions/cerne/extension.mjs, written by the install), which opens the turn with session.send (enqueue): Copilot CLI (with experimental features on) and app, in a trusted folder and after \"Yes, and always allow\" on its launch prompt; a session in allow-all (in the app, from its first message), or whose mode the extension cannot read, gets it at its next contact point (verified live on Copilot CLI 1.0.128 and app 1.8.0, 2026-12-16); not on Windows",
+		Copilot:    "after a post, one line to the socket of cerne's extension (.github/extensions/cerne/extension.mjs, written by the install), which opens the turn with session.send (enqueue): Copilot CLI (with experimental features on) and app, in a trusted folder and after \"Yes, and always allow\" on its launch prompt; a session in allow-all (in the app, from its first message), or whose mode the extension cannot read, gets it at its next contact point (verified end to end on Copilot CLI 1.0.128, 2026-12-16; on app 1.8.0 only the mechanism was probed, cerne's extension not run); not on Windows",
 		Droid:      degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
 	},
 	{
@@ -222,7 +222,7 @@ var parityTable = []ParityRow{
 		Cursor:     "CURSOR_AGENT=1 on Cursor's agent shells (seen in 3.25.6, undocumented) — no install",
 		Codex:      "shell_environment_policy.set in .codex/config.toml, or CODEX_THREAD_ID (non-empty) on Codex's tool shells — no install (B-0051)",
 		Gemini:     ".gemini/.env",
-		Copilot:    "env block on each hook + COPILOT_CLI=1 on the bash tool shell — verified on Copilot CLI 1.0.112 only; VS Code agent mode and the cloud agent unverified — no install",
+		Copilot:    "env block on each hook + COPILOT_CLI=1 on the bash tool shell — measured on Copilot CLI 1.0.128 (2026-12-16), VS Code 1.151.0 (2026-12-18), app 1.8.0 (2026-12-16) and the cloud agent (2026-12-18) — no install",
 		Droid:      "SessionStart hook writes export CERNE_ACTOR=agent to CLAUDE_ENV_FILE (session-context --format droid), which Droid sources before each Execute",
 	},
 	{
@@ -303,7 +303,7 @@ var parityTable = []ParityRow{
 		Cursor:     "no plugin shipped",
 		Codex:      "no plugin shipped",
 		Gemini:     "no plugin shipped",
-		Copilot:    "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — VS Code and the app unverified",
+		Copilot:    "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — verified on Copilot CLI 1.0.128 (2026-12-16); not run on VS Code 1.151.0 or app 1.8.0",
 		Droid:      "no plugin shipped",
 	},
 	{
@@ -376,7 +376,7 @@ func copilotBySurface() string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface: verified, degraded, failed, or not_run (not exercised there).\n\n" + head + "\n" + sep + "\n")
+	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface: verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.\n\n" + head + "\n" + sep + "\n")
 	for _, c := range copilotCapabilities(parityTable) {
 		b.WriteString("| " + c + " |")
 		for _, s := range surfaces {
