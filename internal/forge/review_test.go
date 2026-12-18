@@ -56,7 +56,7 @@ func TestGitHubReviewComments(t *testing.T) {
 func TestGitHubMergedSince(t *testing.T) {
 	f := &fakeCLI{reply: answerByPath(map[string]string{
 		"/pulls?state=closed&sort=updated&direction=desc&per_page=100": `[
-		 {"number":3,"html_url":"https://github.com/o/r/pull/3","merged_at":"2026-12-10T10:00:00Z","base":{"ref":"main","repo":{"default_branch":"main"}}},
+		 {"number":3,"html_url":"https://github.com/o/r/pull/3","merged_at":"2026-12-10T10:00:00Z","head":{"ref":"feat/f-0618-x"},"base":{"ref":"main","repo":{"default_branch":"main"}}},
 		 {"number":2,"html_url":"https://github.com/o/r/pull/2","merged_at":"2026-12-01T10:00:00Z","base":{"ref":"main","repo":{"default_branch":"main"}}},
 		 {"number":4,"html_url":"https://github.com/o/r/pull/4","merged_at":null,"base":{"ref":"main","repo":{"default_branch":"main"}}},
 		 {"number":5,"html_url":"https://github.com/o/r/pull/5","merged_at":"2026-12-10T10:00:00Z","base":{"ref":"feat/x","repo":{"default_branch":"main"}}}]`,
@@ -64,7 +64,7 @@ func TestGitHubMergedSince(t *testing.T) {
 	f.install(t)
 	g, _ := New("github", "https://github.com/o/r/commit/{sha}")
 	got, err := g.MergedSince(context.Background(), since)
-	if err != nil || fmt.Sprint(got) != fmt.Sprint([]MergedPR{{3, "https://github.com/o/r/pull/3"}}) {
+	if err != nil || fmt.Sprint(got) != fmt.Sprint([]MergedPR{{3, "https://github.com/o/r/pull/3", "feat/f-0618-x"}}) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 }
@@ -102,7 +102,7 @@ func TestGitLabMergedSince(t *testing.T) {
 		if p := args[len(args)-1]; strings.HasSuffix(p, "g%2Fp") {
 			return `{"default_branch":"main"}`, nil
 		} else if strings.Contains(p, "/merge_requests?state=merged&updated_after=2026-12-08T00%3A00%3A00Z") {
-			return `[{"iid":9,"web_url":"https://gitlab.com/g/p/-/merge_requests/9","merged_at":"2026-12-10T10:00:00Z","target_branch":"main"},
+			return `[{"iid":9,"web_url":"https://gitlab.com/g/p/-/merge_requests/9","merged_at":"2026-12-10T10:00:00Z","target_branch":"main","source_branch":"feat/f-0633-y"},
 			 {"iid":8,"web_url":"https://gitlab.com/g/p/-/merge_requests/8","merged_at":"2026-12-09T10:00:00Z","target_branch":"feat/x"},
 			 {"iid":7,"web_url":"https://gitlab.com/g/p/-/merge_requests/7","merged_at":"2026-12-01T10:00:00Z","target_branch":"main"}]`, nil
 		}
@@ -111,7 +111,7 @@ func TestGitLabMergedSince(t *testing.T) {
 	f.install(t)
 	g, _ := New("gitlab", "https://gitlab.com/g/p/-/commit/{sha}")
 	got, err := g.MergedSince(context.Background(), since)
-	if err != nil || fmt.Sprint(got) != fmt.Sprint([]MergedPR{{9, "https://gitlab.com/g/p/-/merge_requests/9"}}) {
+	if err != nil || fmt.Sprint(got) != fmt.Sprint([]MergedPR{{9, "https://gitlab.com/g/p/-/merge_requests/9", "feat/f-0633-y"}}) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 }
@@ -169,13 +169,13 @@ func TestGiteaMergedSince(t *testing.T) {
 			return
 		}
 		fmt.Fprint(w, `[
-		 {"number":6,"html_url":"https://git.example.com/acme/hub/pulls/6","merged":true,"merged_at":"2026-12-10T10:00:00Z","base":{"ref":"main","repo":{"default_branch":"main"}}},
+		 {"number":6,"html_url":"https://git.example.com/acme/hub/pulls/6","merged":true,"merged_at":"2026-12-10T10:00:00Z","head":{"ref":"feat/f-0640-z"},"base":{"ref":"main","repo":{"default_branch":"main"}}},
 		 {"number":5,"html_url":"https://git.example.com/acme/hub/pulls/5","merged":false,"merged_at":null,"base":{"ref":"main","repo":{"default_branch":"main"}}},
 		 {"number":4,"html_url":"https://git.example.com/acme/hub/pulls/4","merged":true,"merged_at":"2026-12-01T10:00:00Z","base":{"ref":"main","repo":{"default_branch":"main"}}}]`)
 	})
 	g, _ := New("gitea", "https://git.example.com/acme/hub/commit/{sha}")
 	got, err := g.MergedSince(context.Background(), since)
-	if err != nil || fmt.Sprint(got) != fmt.Sprint([]MergedPR{{6, "https://git.example.com/acme/hub/pulls/6"}}) {
+	if err != nil || fmt.Sprint(got) != fmt.Sprint([]MergedPR{{6, "https://git.example.com/acme/hub/pulls/6", "feat/f-0640-z"}}) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 }

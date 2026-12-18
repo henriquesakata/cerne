@@ -10,6 +10,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -134,5 +135,52 @@ func TestHoldersInJSON(t *testing.T) {
 	}
 	if len(show.Holders) != 1 || show.Holders[0] != want {
 		t.Fatalf("show --json holders = %+v, want [%+v]", show.Holders, want)
+	}
+}
+
+// F-0650 crit. 7: a card still in development whose PR the forge lists as
+// merged (head branch cites the id as a whole word, any case) says so in next
+// and in --json; a branch that only contains the digits does not count, and a
+// forge that fails leaves the card alone with one stderr note.
+func TestNextFlagsMergedPROnACardInDevelopment(t *testing.T) {
+	f := &cliFakeForge{merged: []forge.MergedPR{
+		{N: 7, URL: "https://github.com/o/r/pull/7", Branch: "feat/F-0001-card-holder"},
+		{N: 8, URL: "https://github.com/o/r/pull/8", Branch: "feat/f-00020-other"},
+	}}
+	projDir, repoDir := forgeProject(t, "github", f)
+	putFeature(t, repoDir, "F-0001", domain.StateInDevelopment)
+	putFeature(t, repoDir, "F-0002", domain.StateInDevelopment)
+	if _, err := gitback.CommitAndPush(repoDir, "seed cards"); err != nil {
+		t.Fatal(err)
+	}
+
+	out := mustCerne(t, "next", "--dir", projDir)
+	want := "    merged PR: complete and accept are missing (https://github.com/o/r/pull/7)"
+	if strings.Count(out, "merged PR:") != 1 || !strings.Contains(out, want) {
+		t.Fatalf("next must flag only F-0001, with %q:\n%s", want, out)
+	}
+	var j struct {
+		Groups []struct {
+			Features []struct {
+				ID       string `json:"id"`
+				MergedPR string `json:"merged_pr"`
+			} `json:"features"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal([]byte(mustCerne(t, "next", "--json", "--dir", projDir)), &j); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, ft := range j.Groups[0].Features {
+		got[ft.ID] = ft.MergedPR
+	}
+	if got["F-0001"] != "https://github.com/o/r/pull/7" || got["F-0002"] != "" {
+		t.Fatalf("merged_pr = %v", got)
+	}
+
+	f.mergedErr = errTestForge
+	stdout, stderr, err := execCerneSplit(t, "next", "--dir", projDir)
+	if err != nil || strings.Contains(stdout, "merged PR:") || !strings.Contains(stderr, "merged PRs not read") {
+		t.Fatalf("failing forge: err=%v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
 	}
 }
