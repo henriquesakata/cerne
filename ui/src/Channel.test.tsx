@@ -28,11 +28,16 @@ const msg = (over: Partial<ChannelMessage> = {}): ChannelMessage => ({
   ...over,
 })
 
-// A long-poll that only settles when the test says so.
+// A long-poll that only settles when the test says so. Like the server
+// (internal/server/rooms.go:148), a follow on a version that is not the
+// current one answers at once: a message released before the component
+// starts to follow is not lost (B-0132).
 function parkedFollow() {
   let release: (snap: ChannelSnapshot) => void = () => {}
-  readChannel.mockImplementation((follow) =>
-    follow ? new Promise<ChannelSnapshot>((resolve) => (release = resolve)) : Promise.resolve(snapshot),
+  readChannel.mockImplementation((follow, version) =>
+    follow && version === snapshot.version
+      ? new Promise<ChannelSnapshot>((resolve) => (release = resolve))
+      : Promise.resolve(snapshot),
   )
   return (snap: ChannelSnapshot) => {
     snapshot = snap
