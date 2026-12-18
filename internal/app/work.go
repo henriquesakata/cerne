@@ -178,6 +178,9 @@ func startWorkTx(repoDir, projDir string, p startParams) (StartedWork, string, s
 	if forced {
 		payload["guard"] = "forced"
 	}
+	if p.sess != "" { // F-0642: the proof that this session opened the work
+		payload["session"] = p.sess
+	}
 	ev := domain.NewEvent(id, "work.started", payload, EventActor())
 	if err := store.AppendEvent(repoDir, ev); err != nil {
 		return StartedWork{}, "", "", err
