@@ -169,9 +169,10 @@ func installCopilotSkills(projDir string, t target, primaryWritten bool) []Resul
 		}
 		out = append(out, res)
 	}
-	ir := writeInstructions(projDir, t.instructions, rel+"/"+guideName+"/SKILL.md")
-	ir.Agent = hooks.ProviderCopilot
-	out = append(out, ir)
+	for _, ir := range writeInstructions(projDir, t.instructions, rel+"/"+guideName+"/SKILL.md") {
+		ir.Agent = hooks.ProviderCopilot
+		out = append(out, ir)
+	}
 	if shared {
 		out = append(out, pruneCopilotDuplicates(projDir)...)
 	}
