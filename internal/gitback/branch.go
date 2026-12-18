@@ -12,11 +12,12 @@ import (
 // CurrentBranch returns the branch checked out in workdir, or "" when HEAD is
 // detached — so it never equals a configured pin branch (F-0102). It reads
 // HEAD unresolved, so an unborn branch (fresh init, no commits yet) still
-// reports its name. Linked worktrees resolve their own per-worktree HEAD via
+// reports its name. A subfolder of a repository resolves to that repository
+// (B-0125). Linked worktrees resolve their own per-worktree HEAD via
 // openRepo's commondir handling. ErrNotRepo when workdir is not a git
 // repository.
 func CurrentBranch(workdir string) (string, error) {
-	repo, err := openRepo(workdir)
+	repo, err := openProjectRepo(workdir)
 	if errors.Is(err, git.ErrRepositoryNotExists) {
 		return "", fmt.Errorf("%w: %s", ErrNotRepo, workdir)
 	}
@@ -38,7 +39,7 @@ func CurrentBranch(workdir string) (string, error) {
 // (F-0546). "" when HEAD is detached and no origin/HEAD exists; ErrNotRepo
 // when workdir is not a git repository.
 func DefaultBranch(workdir string) (string, error) {
-	repo, err := openRepo(workdir)
+	repo, err := openProjectRepo(workdir)
 	if errors.Is(err, git.ErrRepositoryNotExists) {
 		return "", fmt.Errorf("%w: %s", ErrNotRepo, workdir)
 	}

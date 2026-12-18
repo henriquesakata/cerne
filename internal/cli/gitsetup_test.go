@@ -159,9 +159,12 @@ func TestInspectGitSetupStartsFewProcesses(t *testing.T) {
 	outside := t.TempDir()
 	before := callCount(log)
 	inspectGitSetup(outside)
-	inspectGitSetup(sub)
 	if n := callCount(log) - before; n != 0 {
-		t.Fatalf("outside git and subfolder started %d git processes", n)
+		t.Fatalf("outside git started %d git processes", n)
+	}
+	// B-0125: a subfolder is inspected, at the cost of a few processes.
+	if s := inspectGitSetup(sub); !s.Root {
+		t.Fatal("a subfolder of a repository is not inspected")
 	}
 	if _, err := installGitSetup(repo); err != nil {
 		t.Fatal(err)

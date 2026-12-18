@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"sync"
 
@@ -104,6 +105,13 @@ func pushPin(projDir string) string {
 	}
 	branch, err := gitback.CurrentBranch(projDir)
 	if err != nil || branch != cfg.PinBranch {
+		return "skipped"
+	}
+	// CurrentBranch reads a subfolder project's branch from the repository
+	// above it (B-0125), but Fetch, AheadTouchesOnly and PushBranch open only
+	// projDir. The pin push stays a root-project feature: a subfolder skips
+	// before any fetch.
+	if _, err := os.Stat(filepath.Join(projDir, ".git")); err != nil {
 		return "skipped"
 	}
 	// Refresh the tracking ref so the pin-only guard judges against the

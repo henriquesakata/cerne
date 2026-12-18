@@ -179,7 +179,8 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 			if f == ".gitignore" {
 				did = append(did, "added .docs/ to .gitignore")
 			} else {
-				did = append(did, `added "`+lockMergeAttr+`" to .gitattributes`)
+				_, attr := attrTarget(ctx.projDir)
+				did = append(did, `added "`+attr+`" to .gitattributes`)
 			}
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed cerne's git integration here (%s): commit %s.\n", strings.Join(did, ", "), strings.Join(wrote, " and "))

@@ -164,3 +164,22 @@ func TestNoRawPlainOpen(t *testing.T) {
 		}
 	}
 }
+
+// B-0125: a project folder inside a repository reads that repository's branch,
+// while openRepo itself stays exact (a backend cache must never climb).
+func TestProjectReadersClimbToTheRepository(t *testing.T) {
+	top := t.TempDir()
+	if out, err := exec.Command("git", "-C", top, "init", "-q", "-b", "main").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	sub := filepath.Join(top, "app")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := CurrentBranch(sub); err != nil || b != "main" {
+		t.Fatalf("CurrentBranch(sub) = %q, %v", b, err)
+	}
+	if _, err := openRepo(sub); err == nil {
+		t.Fatal("openRepo climbed to the parent repository")
+	}
+}
