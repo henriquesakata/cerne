@@ -36,7 +36,7 @@ func TestCreateLikeWithCapabilitiesOneCommit(t *testing.T) {
 	repoDir, projDir, origin := newFeatureBackend(t)
 	cid := mkCap(t, repoDir, projDir, "Cap")
 	before := originCommits(t, origin)
-	e, err := CreateLike(repoDir, projDir, "E", "Épico", "", "", "", nil, nil, []string{strings.ToLower(cid), cid}, "", false, "", "", "")
+	e, err := CreateLike(repoDir, projDir, "E", "Épico", "", "", "", nil, nil, []string{strings.ToLower(cid), cid}, "", false, "", "", "", nil)
 	if err != nil {
 		t.Fatalf("CreateLike: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestCreateLikeWithCapabilitiesOneCommit(t *testing.T) {
 		t.Fatalf("capabilities = %v, want [%s]", e.Capabilities, cid)
 	}
 	setFeatureState(t, repoDir, e, domain.StateApproved)
-	tk, err := CreateLike(repoDir, projDir, "T", "Passo", "", e.ID, "", nil, nil, []string{cid}, "", false, "", "", "")
+	tk, err := CreateLike(repoDir, projDir, "T", "Passo", "", e.ID, "", nil, nil, []string{cid}, "", false, "", "", "", nil)
 	if err != nil {
 		t.Fatalf("task CreateLike: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestCreateLikeBadCapabilityCreatesNothing(t *testing.T) {
 	}
 	before := originCommits(t, origin)
 	for _, bad := range []string{"C-9999", old} {
-		_, err := CreateLike(repoDir, projDir, "F", "Nasce", "", "", "", nil, nil, []string{cid, bad}, "", false, "", "", "")
+		_, err := CreateLike(repoDir, projDir, "F", "Nasce", "", "", "", nil, nil, []string{cid, bad}, "", false, "", "", "", nil)
 		if !errors.Is(err, ErrUnknownCapability) {
 			t.Fatalf("%s: err = %v, want ErrUnknownCapability", bad, err)
 		}
@@ -75,7 +75,7 @@ func TestCreateLikeBadCapabilityCreatesNothing(t *testing.T) {
 		t.Fatalf("commits moved %d -> %d on a refused creation", before, got)
 	}
 	// NextID did not advance and a retry with the same title is not a duplicate.
-	f, err := CreateLike(repoDir, projDir, "F", "Nasce", "", "", "", nil, nil, []string{cid}, "", false, "", "", "")
+	f, err := CreateLike(repoDir, projDir, "F", "Nasce", "", "", "", nil, nil, []string{cid}, "", false, "", "", "", nil)
 	if err != nil {
 		t.Fatalf("retry: %v", err)
 	}

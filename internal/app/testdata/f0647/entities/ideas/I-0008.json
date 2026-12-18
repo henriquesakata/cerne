@@ -1,0 +1,7 @@
+{
+ "id": "I-0008",
+ "text": "cerne gauntlet judge: monta o arquivo do juiz cego (pedido + pergunta da spec + lados A/B com posição sorteada) e guarda o mapeamento para o 'record --ours'. Fecha o ciclo artifact → judge → record; hoje o TL monta o pedido à mão em cada rodada.",
+ "state": "active",
+ "created_at": "2026-11-13T04:59:43.836593Z",
+ "updated_at": "2026-11-13T04:59:43.836593Z"
+}

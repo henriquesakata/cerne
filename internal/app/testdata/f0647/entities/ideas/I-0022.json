@@ -1,0 +1,7 @@
+{
+ "id": "I-0022",
+ "text": "Requisitos de segurança na spec: features com faceta auth/data pedem uma seção ou checklist de segurança, e o approve --check acusa a falta. As análises de SDD apontam que a spec não carrega segurança sozinha.",
+ "state": "active",
+ "created_at": "2026-11-13T05:01:45.368745Z",
+ "updated_at": "2026-11-13T05:01:45.368745Z"
+}

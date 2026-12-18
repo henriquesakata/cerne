@@ -1,0 +1,7 @@
+{
+ "id": "I-0027",
+ "text": "Marco de processo (decisão facet process + component metric) com data efetiva própria: hoje o antes × depois usa a data de criação da decisão, e uma mudança registrada um dia depois de entrar em vigor (D-0008: agentes tipados em 12/11, registrada em 13/11) põe no lado 'antes' as entregas já feitas do jeito novo e subestima o efeito",
+ "state": "active",
+ "created_at": "2026-11-13T15:29:51.642736Z",
+ "updated_at": "2026-11-13T15:29:51.642736Z"
+}

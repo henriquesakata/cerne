@@ -230,6 +230,12 @@ func newPendingPromoteCmd(dir *string) *cobra.Command {
 			for _, p := range ps {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s: %s -> %s (%s)\n", p.ID, domain.PendingOpen, p.State, f.ID)
 			}
+			text, ids := f.Title, make([]string, len(ps))
+			for n, p := range ps {
+				text += "\n" + p.Body
+				ids[n] = p.ID
+			}
+			printRelated(cmd.OutOrStdout(), ctx, f, text, ids)
 			return nil
 		},
 	}

@@ -1,0 +1,8 @@
+{
+ "id": "P-0006",
+ "title": "Servidor local sem guarda de Origin/CSRF nas rotas de escrita",
+ "from": "F-0316",
+ "state": "resolved",
+ "created_at": "2026-11-06T03:37:47.798853Z",
+ "updated_at": "2026-11-06T03:37:47.798853Z"
+}

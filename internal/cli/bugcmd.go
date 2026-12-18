@@ -73,6 +73,7 @@ func newBugNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&priority, "priority", "", "priority (closed set: p0,p1,p2,p3, F-0204)")
 	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", onBehalfHelp)
 	addOriginFlag(cmd)
+	addLinkFlag(cmd)
 	return cmd
 }
 
@@ -85,6 +86,9 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	}
 	onBehalf, err := checkOriginChoice(cmd, onBehalf)
 	if err != nil {
+		return err
+	}
+	if err := checkChatLink(cmd); err != nil {
 		return err
 	}
 	body, err := readOptionalBody(cmd, file)
@@ -136,19 +140,22 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 		specBody = insertBeforeFirstSection(specBody, doccheck.LevelLine(lang, level))
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
+	links, _ := cmd.Flags().GetString("link")
 	f, err := app.CreateBugWithSpec(ctx.repoDir, ctx.projDir, title, module, strings.TrimSpace(fixes),
-		splitInforms(facet), splitInforms(component), specBody, force, owner, priority, onBehalf, app.DocAuthor{})
+		splitInforms(facet), splitInforms(component), specBody, force, owner, priority, onBehalf, app.DocAuthor{}, splitInforms(links))
 	if err != nil {
 		return err
 	}
 	notice()
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (%s) with its report as the spec. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+	printLinked(cmd.OutOrStdout(), links)
+	related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, specBody, true), nil)
 	if f.State == domain.StateApproved {
 		fmt.Fprintf(cmd.OutOrStdout(), "Next step: the human report is the approval — run 'cerne feature start %s' now, no plan needed.\n", f.ID)
 		return nil
 	}
 	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, hasContext, imps)
+	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, hasContext, related, imps)
 	return nil
 }
 

@@ -1,0 +1,8 @@
+{
+ "id": "P-0076",
+ "title": "War room: say sem teto de tamanho pode gravar linha acima de 1 MiB e derrubar o replay de todas as salas",
+ "from": "T-0022",
+ "state": "resolved",
+ "created_at": "2026-11-26T00:13:57.467164Z",
+ "updated_at": "2026-11-26T00:13:57.467164Z"
+}

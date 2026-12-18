@@ -1,0 +1,7 @@
+{
+ "id": "I-0004",
+ "title": "cerne ui que não fica velho: depois de um upgrade, o processo antigo na 7717 continua servindo a UI anterior (N-0022, recorrente nesta sessão). Detectar binário diferente e oferecer reinício, ou o próprio 'cerne ui' substituir o processo velho.",
+ "state": "resolved",
+ "created_at": "2026-11-13T04:59:36.81437Z",
+ "updated_at": "2026-11-13T04:59:36.81437Z"
+}

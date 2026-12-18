@@ -1,0 +1,8 @@
+{
+ "id": "P-0037",
+ "title": "runbook merge anexa a errata como bloco sob o passo em vez de reescrever o passo",
+ "from": "F-0351",
+ "state": "open",
+ "created_at": "2026-11-12T06:43:38.143301Z",
+ "updated_at": "2026-11-12T06:43:38.143301Z"
+}

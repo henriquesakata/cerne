@@ -1,0 +1,7 @@
+{
+ "id": "I-0013",
+ "text": "Zerar a dívida de lint do próprio backend do cerne antes do lançamento: ~38 achados antigos. Quem visitar o dogfood público vê lint vermelho; também serve de prova do 'lint --staged' antes × depois.",
+ "state": "active",
+ "created_at": "2026-11-13T04:59:53.286492Z",
+ "updated_at": "2026-11-13T04:59:53.286492Z"
+}

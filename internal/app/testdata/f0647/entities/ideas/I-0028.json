@@ -1,0 +1,7 @@
+{
+ "id": "I-0028",
+ "text": "Fechamento em um passo: hoje o TL roda complete, depois cost --stamp, depois tira o PR de rascunho, e depois do merge remove o worktree e reinstala o binário, com ~15 passos manuais por feature. Um 'cerne feature complete --stamp' (ou o complete carimbando sozinho quando o ledger tem dado) corta dois deles; o resto pede um runbook de entrega do TL",
+ "state": "promoted",
+ "created_at": "2026-11-13T16:30:18.624327Z",
+ "updated_at": "2026-11-13T16:30:18.624327Z"
+}

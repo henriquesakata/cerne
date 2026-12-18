@@ -1,0 +1,7 @@
+{
+ "id": "I-0032",
+ "text": "cerne feature learnings --skip aceitar vários ids (F-0393,F-0394 ou repetível) numa gravação só: triar os 20 da leva de 2026-11-13 custou 20 commits e 20 pushes no backend, um por feature",
+ "state": "active",
+ "created_at": "2026-11-13T19:55:25.911186Z",
+ "updated_at": "2026-11-13T19:55:25.911186Z"
+}

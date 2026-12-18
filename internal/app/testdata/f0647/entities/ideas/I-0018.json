@@ -1,0 +1,7 @@
+{
+ "id": "I-0018",
+ "title": "Onboarding brownfield: 'cerne init' num código que já existe gera o mapa inicial (módulos, capacidades, convenções como notas) a partir do código e do git, em vez de templates genéricos. É a lacuna mais pedida no Spec Kit (issues #1436 e #2510, discussão #746).",
+ "state": "active",
+ "created_at": "2026-11-13T05:01:37.387477Z",
+ "updated_at": "2026-11-13T05:01:37.387477Z"
+}

@@ -1,0 +1,7 @@
+{
+ "id": "I-0017",
+ "text": "Spec proporcional à mudança: um caminho rápido para bug pequeno (spec de 5 linhas, sem plano obrigatório no nível leve) e uma visão de revisão em 1 minuto (critérios + diff resumido). Fowler, sobre Spec Kit/Kiro: 'prefiro revisar código a todos esses markdowns'; um bug pequeno virou um monte de user stories.",
+ "state": "active",
+ "created_at": "2026-11-13T05:01:34.670086Z",
+ "updated_at": "2026-11-13T05:01:34.670086Z"
+}

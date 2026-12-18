@@ -1,0 +1,8 @@
+{
+ "id": "P-0013",
+ "title": "Painel de processo: peso de cache_creation ignora TTL (5 min vs 1 h) e a justificativa da spec está errada",
+ "from": "F-0321",
+ "state": "open",
+ "created_at": "2026-11-06T22:42:51.231619Z",
+ "updated_at": "2026-11-06T22:42:51.231619Z"
+}

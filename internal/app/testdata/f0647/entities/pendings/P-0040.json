@@ -1,0 +1,8 @@
+{
+ "id": "P-0040",
+ "title": "install.sh: SHA256SUMS vem da mesma origem do binário (integridade, não autenticidade)",
+ "from": "F-0357",
+ "state": "open",
+ "created_at": "2026-11-12T13:27:01.353305Z",
+ "updated_at": "2026-11-12T13:27:01.353305Z"
+}

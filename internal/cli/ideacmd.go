@@ -375,8 +375,9 @@ func newIdeaPromoteCmd(dir *string) *cobra.Command {
 			notice()
 			fmt.Fprintf(cmd.OutOrStdout(), "%s: %s -> %s (%s)\n", i.ID, domain.IdeaActive, i.State, f.ID)
 			// The candidate is a stub (N-0028): same block as feature new (F-0426).
+			related := printRelated(cmd.OutOrStdout(), ctx, f, f.Title+"\n"+i.Body, []string{i.ID})
 			imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-			printNewCardNextStep(cmd.OutOrStdout(), ctx, f, true, imps)
+			printNewCardNextStep(cmd.OutOrStdout(), ctx, f, true, related, imps)
 			return nil
 		},
 	}

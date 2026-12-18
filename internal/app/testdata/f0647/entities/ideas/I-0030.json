@@ -1,0 +1,7 @@
+{
+ "id": "I-0030",
+ "text": "cerne work start --from W-… exige a descrição como argumento (sem ela: 'accepts 1 arg(s), received 0'), e o --help não diz isso; quem assume um trabalho por passagem espera rodar só '--from W-…'. Herdar o título do trabalho de origem quando a descrição falta, ou dizer no help que ela é obrigatória",
+ "state": "active",
+ "created_at": "2026-11-13T18:42:28.185549Z",
+ "updated_at": "2026-11-13T18:42:28.185549Z"
+}

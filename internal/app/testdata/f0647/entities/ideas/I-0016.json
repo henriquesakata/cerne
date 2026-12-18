@@ -1,0 +1,7 @@
+{
+ "id": "I-0016",
+ "text": "Rastreio critério → teste: cada critério numerado da spec ligado aos testes que o provam (tag no nome ou comentário 'F-NNNN crit. N'); o lint acusa critério sem teste e teste guardando critério removido. Pesquisa SDD 2026: a queixa nº 1 é o agente ignorar a spec, e a resposta recorrente é criterion-ID + teste + CI falhando (TestMu AI, Visure).",
+ "state": "active",
+ "created_at": "2026-11-13T05:01:32.826227Z",
+ "updated_at": "2026-11-13T05:01:32.826227Z"
+}

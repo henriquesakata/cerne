@@ -40,9 +40,19 @@ func stem(w string) string {
 // significantWords are the stems of the words of text that carry a subject.
 func significantWords(text string) map[string]bool {
 	out := map[string]bool{}
+	for w := range wordCounts(text) {
+		out[w] = true
+	}
+	return out
+}
+
+// wordCounts is significantWords with the occurrences counted (F-0647: the
+// term frequency of a card's text weighs in the ranking of related items).
+func wordCounts(text string) map[string]int {
+	out := map[string]int{}
 	for _, w := range nonWord.Split(strings.ToLower(text), -1) {
 		if len([]rune(w)) >= 3 && !stopwords[w] {
-			out[stem(w)] = true
+			out[stem(w)]++
 		}
 	}
 	return out

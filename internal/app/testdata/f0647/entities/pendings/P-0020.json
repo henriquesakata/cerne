@@ -1,0 +1,8 @@
+{
+ "id": "P-0020",
+ "title": "push: work automático do F-0208 minta id sobre o snapshot antigo e entra em conflito em loop",
+ "from": "F-0208",
+ "state": "resolved",
+ "created_at": "2026-11-07T15:32:18.615751Z",
+ "updated_at": "2026-11-07T15:32:18.615751Z"
+}

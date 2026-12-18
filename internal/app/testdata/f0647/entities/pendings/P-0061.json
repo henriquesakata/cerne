@@ -1,0 +1,8 @@
+{
+ "id": "P-0061",
+ "title": "Avaliar grafo inferido, como o do graphify, para o agente achar só o que a tarefa precisa",
+ "from": "E-0005",
+ "state": "open",
+ "created_at": "2026-11-20T14:31:56.776096Z",
+ "updated_at": "2026-11-20T14:31:56.776096Z"
+}
