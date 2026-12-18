@@ -1001,3 +1001,30 @@ func TestGauntletJudgePackMaskQuestion(t *testing.T) { // F-0609 crit. 3, 6
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestGauntletJudgePackMaskProjectOnBothSidesAndQuestion(t *testing.T) { // B-0129
+	fixDraw(t, "A")
+	// the question of the approved spec names the project, as in the E-0011 round
+	projDir, _, _, _ := judgeFixture(t, strings.Replace(judgeSpecPT, "qual dos dois", "qual dos dois recebeu do demo", 1))
+	cfg, _ := os.ReadFile(filepath.Join(projDir, ".cernerc"))
+	if id := regexp.MustCompile(`(?m)^project_id\s*=\s*"([^"]+)"`).FindStringSubmatch(string(cfg))[1]; id != "demo" {
+		t.Fatalf("fixture project_id = %q, the question names demo", id)
+	}
+	d := t.TempDir()
+	o, b, mask := filepath.Join(d, "o.md"), filepath.Join(d, "b.md"), filepath.Join(d, "m.txt")
+	os.WriteFile(o, []byte("o agente recebeu do demo o contexto\n"), 0o644)
+	os.WriteFile(b, []byte("x\no agente leu o Demo\n"), 0o644)
+	os.WriteFile(mask, []byte("Zeta==>svc\n"), 0o644)
+	pack := func() error {
+		_, err := execCerne(t, "gauntlet", "judge-pack", "F-0001", "--ours", o, "--bar", b, "--out", filepath.Join(t.TempDir(), "judge"), "--mask", mask, "--dir", projDir)
+		return err
+	}
+	if err := pack(); err != nil {
+		t.Fatalf("project on both sides and in the question refused: %v", err)
+	}
+	// a mask term left on one side is still refused, and the project is not named
+	os.WriteFile(b, []byte("x\no agente leu o Demo e o ZETA\n"), 0o644)
+	if err := pack(); err == nil || !strings.Contains(err.Error(), b+":2: ZETA") || strings.Contains(err.Error(), ": Demo") || strings.Contains(err.Error(), ": demo") {
+		t.Errorf("err = %v", err)
+	}
+}

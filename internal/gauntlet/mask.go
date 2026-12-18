@@ -21,12 +21,13 @@ var sideMark = regexp.MustCompile(`(?i:lado|side)[ _-][AB]`)
 // Mask is the TL's list of literal replacements plus the terms that must not
 // survive them.
 type Mask struct {
-	pairs [][2]string
-	scans []*regexp.Regexp
+	pairs   [][2]string
+	scans   []*regexp.Regexp // the from terms
+	project *regexp.Regexp   // nil without a project
 }
 
 // ParseMask reads "from==>to" lines (blank lines skipped, no comments);
-// project joins the terms Scan looks for.
+// project is the name Scan looks for where it tells the sides apart.
 func ParseMask(b []byte, project string) (*Mask, error) {
 	m := &Mask{}
 	b = bytes.TrimPrefix(b, []byte("\ufeff"))
@@ -46,9 +47,8 @@ func ParseMask(b []byte, project string) (*Mask, error) {
 		return nil, fmt.Errorf("no pair in the file: %w", ErrMaskLine)
 	}
 	if project != "" {
-		m.scans = append(m.scans, regexp.MustCompile("(?i)"+regexp.QuoteMeta(project)))
+		m.project = regexp.MustCompile("(?i)" + regexp.QuoteMeta(project))
 	}
-	m.scans = append(m.scans, sideMark)
 	return m, nil
 }
 
@@ -65,30 +65,48 @@ func (m *Mask) Apply(s string) string {
 
 func isWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// Scan lists "name:line: term" for every term left in text, case-insensitive;
-// a match counts as a whole word on each edge that is a letter, digit or "_".
-func (m *Mask) Scan(name, text string) []string {
+type hit struct {
+	at   int
+	term string
+}
+
+// find lists the matches of res in text, in res order, that are whole words
+// on each edge that is a letter, digit or "_".
+func find(text string, res ...*regexp.Regexp) []hit {
+	var hits []hit
+	for _, re := range res {
+		for _, ix := range re.FindAllStringIndex(text, -1) {
+			s, e := ix[0], ix[1]
+			first, _ := utf8.DecodeRuneInString(text[s:e])
+			last, _ := utf8.DecodeLastRuneInString(text[s:e])
+			if prev, _ := utf8.DecodeLastRuneInString(text[:s]); isWord(first) && isWord(prev) && s > 0 {
+				continue
+			}
+			if next, _ := utf8.DecodeRuneInString(text[e:]); isWord(last) && isWord(next) && e < len(text) {
+				continue
+			}
+			hits = append(hits, hit{s, text[s:e]})
+		}
+	}
+	return hits
+}
+
+// names reports whether text holds the project name as a whole word.
+func (m *Mask) names(text string) bool {
+	return m.project != nil && len(find(text, m.project)) > 0
+}
+
+// Scan lists "name:line: term" for every term left in text, case-insensitive:
+// the from terms, the side marks and, with project, the project name.
+func (m *Mask) Scan(name, text string, project bool) []string {
+	res := slices.Clone(m.scans)
+	if project && m.project != nil {
+		res = append(res, m.project)
+	}
+	res = append(res, sideMark)
 	var out []string
 	for n, line := range strings.Split(text, "\n") {
-		type hit struct {
-			at   int
-			term string
-		}
-		var hits []hit
-		for _, re := range m.scans {
-			for _, ix := range re.FindAllStringIndex(line, -1) {
-				s, e := ix[0], ix[1]
-				first, _ := utf8.DecodeRuneInString(line[s:e])
-				last, _ := utf8.DecodeLastRuneInString(line[s:e])
-				if prev, _ := utf8.DecodeLastRuneInString(line[:s]); isWord(first) && isWord(prev) && s > 0 {
-					continue
-				}
-				if next, _ := utf8.DecodeRuneInString(line[e:]); isWord(last) && isWord(next) && e < len(line) {
-					continue
-				}
-				hits = append(hits, hit{s, line[s:e]})
-			}
-		}
+		hits := find(line, res...)
 		slices.SortStableFunc(hits, func(a, b hit) int { return a.at - b.at })
 		prev := -1
 		for _, h := range hits {

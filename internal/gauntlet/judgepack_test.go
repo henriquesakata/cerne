@@ -229,11 +229,11 @@ func TestBuildPackMaskLeak(t *testing.T) { // F-0609 crit. 6
 	ours, bar := maskSources(t)
 	m, _ := ParseMask([]byte("acme==>X\n"), "other")
 	out := filepath.Join(t.TempDir(), "o")
-	err := BuildPack(out, ours, bar, "B", "q about other?", doclang.EN, m)
+	err := BuildPack(out, ours, bar, "B", "q about ACME?", doclang.EN, m)
 	if !errors.Is(err, ErrPackLeak) {
 		t.Fatalf("err = %v", err)
 	}
-	for _, want := range []string{bar[0] + ":2: other", "request.md: other"} {
+	for _, want := range []string{bar[0] + ":2: other", "request.md: ACME"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %v", want, err)
 		}
@@ -254,5 +254,31 @@ func TestBuildPackWithoutMaskCopiesAndSearchesNothing(t *testing.T) { // F-0609 
 	}
 	if got := read(t, filepath.Join(out, "A-1.md")); got != "l1 acme\nl2 acme\n" {
 		t.Errorf("A-1 = %q", got)
+	}
+}
+
+// B-0129: the project name tells the sides apart only when one file of a pair
+// has it and the other does not; request.md is the same for both sides.
+func TestBuildPackMaskProjectOnlyWhereItTellsTheSidesApart(t *testing.T) {
+	d := t.TempDir()
+	w := func(n, s string) string {
+		p := filepath.Join(d, n)
+		os.WriteFile(p, []byte(s), 0o644)
+		return p
+	}
+	m, _ := ParseMask([]byte("zeta==>X\n"), "acme")
+	build := func(o, b string) error {
+		return BuildPack(filepath.Join(t.TempDir(), "o"), []string{w("o.md", o)}, []string{w("b.md", b)}, "A", "what did acme give?", doclang.EN, m)
+	}
+	if err := build("acme ran zeta\n", "l1\nAcme tool\n"); err != nil {
+		t.Fatalf("project on both sides and in the question: %v", err)
+	}
+	err := build("acme ran zeta\n", "l1\ntool\n")
+	if !errors.Is(err, ErrPackLeak) || !strings.Contains(err.Error(), filepath.Join(d, "o.md")+":1: acme") || strings.Contains(err.Error(), "request.md") {
+		t.Errorf("project on one side: err = %v", err)
+	}
+	err = build("acme ran Zeta\n", "Zeta and acme\n")
+	if !errors.Is(err, ErrPackLeak) || !strings.Contains(err.Error(), filepath.Join(d, "o.md")+":1: Zeta") || !strings.Contains(err.Error(), filepath.Join(d, "b.md")+":1: Zeta") {
+		t.Errorf("mask term left on both sides: err = %v", err)
 	}
 }
