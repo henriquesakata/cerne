@@ -36,6 +36,10 @@ type postToolContext struct {
 	} `json:"hookSpecificOutput"`
 }
 
+// eventToolFailure is the event Claude Code fires, instead of PostToolUse,
+// after a tool call that failed (R-0257).
+const eventToolFailure = "PostToolUseFailure"
+
 // hookInput is the common envelope of a PreToolUse/PostToolUse hook payload.
 type hookInput struct {
 	SessionID    string          `json:"session_id"`
@@ -43,6 +47,11 @@ type hookInput struct {
 	ToolName     string          `json:"tool_name"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	ToolResponse json.RawMessage `json:"tool_response"`
+	// HookEventName names the event Claude Code fired; on PostToolUseFailure
+	// the call's output arrives in Error, a string "Exit code N\n<stdout>"
+	// (R-0257, F-0642), and there is no tool_response.
+	HookEventName string          `json:"hook_event_name"`
+	Error         json.RawMessage `json:"error"`
 	// ToolResult is Copilot's name for the tool response (F-0444).
 	ToolResult json.RawMessage `json:"tool_result"`
 	// AgentID is present only when the hook fires inside a subagent (whose
@@ -171,6 +180,9 @@ func decodeHookInput(r io.Reader) (hookInput, error) {
 	mergeCopilot(&in, raw)
 	if len(in.ToolResponse) == 0 {
 		in.ToolResponse = in.ToolResult
+	}
+	if len(in.ToolResponse) == 0 && in.HookEventName == eventToolFailure {
+		in.ToolResponse = in.Error // the regexes read the raw JSON either way
 	}
 	var c cursorInput
 	if json.Unmarshal(raw, &c) == nil && c.CursorVersion != "" {
@@ -330,6 +342,9 @@ func writeToolContext(cmd *cobra.Command, in hookInput, format, msg string) erro
 	}
 	var out postToolContext
 	out.HookSpecificOutput.HookEventName = "PostToolUse"
+	if in.HookEventName == eventToolFailure {
+		out.HookSpecificOutput.HookEventName = eventToolFailure
+	}
 	out.HookSpecificOutput.AdditionalContext = msg
 	return enc.Encode(out)
 }
@@ -358,6 +373,10 @@ var (
 	// `\n`, so an id on a later line follows a word character.
 	workIDRe      = regexp.MustCompile(`\bW-\d{4,}\b`)
 	workCreatedRe = regexp.MustCompile(`(W-\d{4,}) [^\s()]+ \(active\)`)
+	// workAdoptedRe is the line a repeated `work start` prints for the work it
+	// adopted (F-0642). workCreatedRe matches it too, so the created path
+	// strips it first: an adopted id binds only by the session's proof.
+	workAdoptedRe = regexp.MustCompile(`(W-\d{4,}) adopted \(active\)`)
 	// startedIDRe is the id a confirmed `feature start` binds: a feature-family id,
 	// the same kinds bindingLive accepts (F-0309).
 	startedIDRe = regexp.MustCompile(`\b` + domain.FeatureIDPrefix() + `-\d{4,}\b`)
@@ -586,9 +605,43 @@ func createdAllInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) 
 
 // Unbound warnings: the minted id never reached the hook (F-0876; take F-0376).
 const (
-	unboundWorkStart = "cerne: the work may have been created, but this session is NOT bound to it: the output of `cerne work start` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. Run `cerne work start` alone, without a pipe, redirect or chain, so it binds (check with `cerne work current <session-id>`)."
-	unboundTake      = "cerne: the handoff may have been taken, but this session is NOT bound to the new work: the output of `cerne handoff take` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. The take is done, so do not re-run it: find the new W- in `cerne work list` (it carries the origin's title) and run `cerne work start \"<description>\" --from W-…` alone, without a pipe, redirect or chain, so this session binds."
+	unboundWorkStartFmt = "cerne: the work may have been created, but this session is NOT bound to it (%s): the output of `cerne work start` did not reach the hook intact (redirected or filtered). The Edit gate keeps denying until it is bound. Run the same `cerne work start \"<description>\"` again, alone as the whole Bash call (no pipe, redirect or chain): if this session opened that work it adopts it and creates nothing. When that refuses, `cerne work start \"<description>\" --from W-…` takes the unbound work over in one step (check with `cerne work current <session-id>`)."
+	ambiguousWorkStart  = "cerne: this session is NOT bound: the call may have opened more than one of its works (%s) and the hook cannot tell which one this call made. Run `cerne work start \"<description>\"` alone as the whole Bash call to bind one (it adopts the work of the same title), and close the extra ones with `cerne work done`."
+	unboundTake         = "cerne: the handoff may have been taken, but this session is NOT bound to the new work (%s): the output of `cerne handoff take` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. The take is done, so do not re-run it: find the new W- in `cerne work list` (it carries the origin's title) and run `cerne work start \"<description>\" --from W-…` alone, without a pipe, redirect or chain, so this session binds."
 )
+
+// bindLostOutput is the work a `work start`/`handoff take` call left whose
+// created line never reached the hook (F-0642): the session's own work opened
+// in the call that no other session holds, when exactly one; else a warning —
+// the ids when several, the orphans of this machine when none belongs to the
+// session. warn is false where the call is known to have failed on its own
+// (an "Error" in a PostToolUse output). Returns the id to bind (or "") and the
+// note ("" for none); a read error is silence (N-0021).
+func bindLostOutput(cacheDir, repoDir, sess, unbound string, warn bool) (id, note string) {
+	since := time.Now().Add(-bindWindow)
+	mine, err := app.SessionWorks(repoDir, sess, since)
+	if err != nil {
+		return "", ""
+	}
+	var ids []string
+	for _, w := range mine {
+		if !app.BoundToOtherSession(cacheDir, w.ID, sess) {
+			ids = append(ids, w.ID)
+		}
+	}
+	switch {
+	case len(ids) == 1:
+		return ids[0], ""
+	case !warn:
+		return "", ""
+	case len(ids) > 1:
+		return "", fmt.Sprintf(ambiguousWorkStart, strings.Join(ids, ", "))
+	}
+	if orphans, err := app.UnclaimedRecent(cacheDir, repoDir, since); err == nil && len(orphans) > 0 {
+		return "", fmt.Sprintf(unbound, strings.Join(orphans, ", "))
+	}
+	return "", ""
+}
 
 // runHookBindWork inspects a finished Bash call: when it was a successful
 // `cerne work start` / `cerne feature start` / `cerne handoff take`, the
@@ -715,18 +768,34 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	// prints what a start would ("in_development", "W-… created (active)";
 	// B-0094).
 	var id string
+	// A failed call that reaches PostToolUse (Copilot, others) says "Error" and
+	// is not told off; PostToolUseFailure is the failure itself, and the
+	// backend decides (F-0642).
+	warnLost := in.HookEventName == eventToolFailure || !toolFailed(in)
 	started := startedIDRe.FindString(cerneRun(ti.Command, cerneFeatureStartRe))
 	switch {
 	case runsCerne(ti.Command, cerneStartRe):
 		// The W- id is minted by the command; it appears in the response, and
-		// the backend holds it created within the call (F-0566).
+		// the backend holds it created within the call (F-0566). A call that
+		// failed reaches here as PostToolUseFailure with the output in error
+		// (F-0642); a lost output binds by the session's proof instead.
 		if !here(cerneStartRe) {
 			break
 		}
-		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
-			// Redirected or filtered output: there is no minted id to bind, and
-			// the Edit gate will keep denying. Say so (F-0876).
-			notes = append(notes, unboundWorkStart)
+		id = createdInCall(workCreatedRe, workAdoptedRe.ReplaceAll(in.ToolResponse, nil), workCreated)
+		if id == "" {
+			for _, m := range workAdoptedRe.FindAllSubmatch(in.ToolResponse, -1) {
+				if adoptedBySession(cacheDir, repoDir, in.SessionID, string(m[1])) {
+					id = string(m[1])
+					break
+				}
+			}
+		}
+		if id == "" {
+			var note string
+			if id, note = bindLostOutput(cacheDir, repoDir, in.SessionID, unboundWorkStartFmt, warnLost); note != "" {
+				notes = append(notes, note)
+			}
 		}
 	case runsCerne(ti.Command, cerneTakeRe):
 		// The take prints "HO-… taken by … — W-… created (active) — …"; a
@@ -734,8 +803,11 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 		if !here(cerneTakeRe) {
 			break
 		}
-		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" && !toolFailed(in) {
-			notes = append(notes, unboundTake)
+		if id = createdInCall(workCreatedRe, in.ToolResponse, workCreated); id == "" {
+			var note string
+			if id, note = bindLostOutput(cacheDir, repoDir, in.SessionID, unboundTake, warnLost); note != "" {
+				notes = append(notes, note)
+			}
 		}
 	case started != "" && here(cerneFeatureStartRe):
 		// The F-/E-/T- id is the argument of the run; bind only if the clone
@@ -1130,4 +1202,16 @@ func realPath(p string) string {
 		return filepath.Join(realPath(d), filepath.Base(p))
 	}
 	return p
+}
+
+// adoptedBySession confirms the line "W-… adopted (active)" of a `work start`
+// that ran: the work is active, its work.started names this session, and no
+// other session holds it (F-0642 crit. 8).
+func adoptedBySession(cacheDir, repoDir, sess, id string) bool {
+	w, err := store.LoadWork(repoDir, id)
+	if err != nil || w.State != domain.WorkActive {
+		return false
+	}
+	owner, err := app.StartedSession(repoDir, id)
+	return err == nil && owner == sess && !app.BoundToOtherSession(cacheDir, id, sess)
 }
