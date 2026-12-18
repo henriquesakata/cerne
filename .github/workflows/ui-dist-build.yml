@@ -1,0 +1,50 @@
+name: ui-dist-build
+
+# The only writer of the committed ui/dist (F-0652). A PR carries only ui/src
+# (ui-dist-drift.yml refuses one that touches the dist); after each merge to
+# main that changes ui/**, rebuild on the canonical platform (node:24 Linux,
+# F-0136) and commit the dist. The dist commit is pushed with a deploy key,
+# not the default job token (its pushes trigger no workflows), so the CI runs on it, and the commit carries no skip-ci marker (N-0095).
+on:
+  push:
+    branches: [main]
+    # The dist commit changes only ui/dist/**, so it does not retrigger this.
+    paths:
+      - 'ui/**'
+      - '!ui/dist/**'
+      - '.github/workflows/ui-dist-build.yml'
+      - '.github/scripts/ui-dist-push.sh'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ui-dist-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: node:24
+    # Restricted to main in the repo settings: a PR workflow cannot read the key.
+    environment: dist
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          ssh-key: ${{ secrets.CERNE_DIST_PUSH_KEY }}
+      - name: rebuild and push ui/dist
+        env:
+          CERNE_DIST_PUSH_KEY: ${{ secrets.CERNE_DIST_PUSH_KEY }}
+        run: |
+          set -eu
+          if [ -z "${CERNE_DIST_PUSH_KEY:-}" ]; then
+            echo "skipping the ui/dist rebuild: CERNE_DIST_PUSH_KEY is not set."
+            echo "Add a write deploy key for this repository and store its private half"
+            echo "as a secret named CERNE_DIST_PUSH_KEY in the dist environment."
+            exit 0
+          fi
+          # The node:24 container runs as root over a workspace owned by the
+          # runner user, so git refuses it as "dubious ownership" without this.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh .github/scripts/ui-dist-push.sh

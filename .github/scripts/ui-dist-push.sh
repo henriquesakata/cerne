@@ -5,7 +5,7 @@
 # (ui/src), so a retry after a rejected push cannot just re-run the command: it
 # resets to the new origin/main and rebuilds before committing again.
 #
-# The commit carries no [skip ci]: the CI must run on the commit a tag may land
+# The commit carries no skip-ci marker: the CI must run on the commit a tag may land
 # on (N-0095). It does not retrigger ui-dist-build.yml, whose paths exclude
 # ui/dist/**.
 set -eu
