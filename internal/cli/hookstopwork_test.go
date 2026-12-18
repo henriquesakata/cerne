@@ -236,3 +236,14 @@ func TestHookStopCheckWorkReminderSilentAfterAClosedWork(t *testing.T) {
 		t.Fatalf("closed work: %q, %v; want silence", out, err)
 	}
 }
+
+// B-0127: a prompt typed in the desktop app carries origin.kind "human"; it
+// opens the turn, so a 1-call lookup after a long turn is quiet.
+func TestHookStopCheckDesktopPromptLookupIsSilent(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	prompt := strings.TrimSuffix(stopLine("user", "e agora?"), "}") + `,"origin":{"kind":"human"}}`
+	lines := append(readCalls(maxLookupCalls+3), prompt, webCall("last", "Read"))
+	if !stopSilent(t, "sess-desktop", projDir, stopTranscript(t, lines, nil)) {
+		t.Fatal("a 1-call desktop turn got the work reminder")
+	}
+}

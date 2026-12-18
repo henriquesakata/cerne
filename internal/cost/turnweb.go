@@ -178,9 +178,10 @@ func scanTurn(transcriptPath string) (webCalls, toolCalls, edits int, registered
 
 // typedByPerson reports whether a user line is a message the person typed: its
 // content is a string, or a block that is not a tool_result, and nothing marks
-// it as written by the harness.
+// it as written by the harness. The desktop app marks a typed prompt with
+// origin {"kind":"human"} (B-0127); any other origin is the harness's.
 func typedByPerson(l turnLine) bool {
-	if l.IsMeta || l.IsSidechain || l.IsCompactSummary || (len(l.Origin) > 0 && string(l.Origin) != "null") {
+	if l.IsMeta || l.IsSidechain || l.IsCompactSummary || harnessOrigin(l.Origin) {
 		return false
 	}
 	var s string
@@ -197,4 +198,16 @@ func typedByPerson(l turnLine) bool {
 		}
 	}
 	return false
+}
+
+// harnessOrigin reports whether a line's origin marks it as injected by the
+// harness: present, not null and not the person's own.
+func harnessOrigin(raw json.RawMessage) bool {
+	if len(raw) == 0 || string(raw) == "null" {
+		return false
+	}
+	var o struct {
+		Kind string `json:"kind"`
+	}
+	return json.Unmarshal(raw, &o) != nil || o.Kind != "human"
 }
