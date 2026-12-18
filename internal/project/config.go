@@ -77,7 +77,7 @@ type Config struct {
 	StaleDecisionDays int `toml:"stale_decision_days,omitzero"`
 	// RecentWorkDays is the activity window (days) the CONTEXT.md "In progress"
 	// board uses: older active works fold into one triage line (F-0319).
-	// 0 (absent) means the 14-day default — read it via RecentWorkWindowDays.
+	// 0 (absent) means the 3-day default — read it via RecentWorkWindowDays.
 	RecentWorkDays int             `toml:"recent_work_days,omitzero"`
 	Gates          GatesConfig     `toml:"gates"`     // F-0131: who may cross the human gates
 	Activity       ActivityConfig  `toml:"activity"`  // F-0146: auto-registered activity on feature transitions
@@ -505,13 +505,17 @@ func (c Config) StaleReadyWindowDays() int {
 	return 14
 }
 
-// RecentWorkWindowDays returns the configured recent_work_days or the 14-day
-// default when absent/zero (F-0319).
+// DefaultRecentWorkDays is the session-board window when recent_work_days is
+// absent/zero (F-0641): agent work is short, so a work idle longer is folded.
+const DefaultRecentWorkDays = 3
+
+// RecentWorkWindowDays returns the configured recent_work_days or
+// DefaultRecentWorkDays (3) when absent/zero (F-0319, F-0641).
 func (c Config) RecentWorkWindowDays() int {
 	if c.RecentWorkDays > 0 {
 		return c.RecentWorkDays
 	}
-	return 14
+	return DefaultRecentWorkDays
 }
 
 // StaleWorkWindowHours returns the configured stale_work_hours or the 8-hour

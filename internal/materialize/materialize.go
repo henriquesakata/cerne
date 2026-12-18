@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/slug"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -239,7 +240,7 @@ type epicChild struct {
 // written files: rel slash path -> sha256 hex (CONTEXT.md included,
 // .gitkeep excluded).
 func Materialize(repoDir, docsDir, scope string, okf bool) (map[string]string, error) {
-	return MaterializeAt(repoDir, docsDir, scope, okf, 14, time.Now())
+	return MaterializeAt(repoDir, docsDir, scope, okf, project.DefaultRecentWorkDays, time.Now())
 }
 
 // MaterializeAt is Materialize with an explicit session-board window: active
