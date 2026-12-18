@@ -744,3 +744,21 @@ func TestCopilotBySurfaceShowsTheCellRun(t *testing.T) {
 		t.Errorf("a cell of the surface's own run carries a version:\n%s", got)
 	}
 }
+
+// F-0654 crit. 4: the three end-of-turn reminders on the CLI come from the
+// partial 1.0.127 run of 2026-12-18; the surface's own run stays 1.0.128.
+func TestEndOfTurnRemindersComeFromThePartialRun(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := LatestBySurface(ps)["cli"]; got.SurfaceVersion != "1.0.128" || got.Partial {
+		t.Errorf("cli surface run = %s partial=%v, want the full 1.0.128 run", got.SurfaceVersion, got.Partial)
+	}
+	for _, k := range []string{"Work reminder (end of turn)", "Research reminder (end of turn)", "Findings reminder (end of turn)"} {
+		c := CurrentCells(ps)["cli"][k]
+		if c.Version != "1.0.127" || c.Date != "2026-12-18" || c.Cell.State != "verified" || !strings.Contains(c.Cell.Evidence, "effects-f0648.json#"+k) {
+			t.Errorf("%s = %+v, want verified by the partial 1.0.127 run", k, c)
+		}
+	}
+}

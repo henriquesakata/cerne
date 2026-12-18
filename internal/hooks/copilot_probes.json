@@ -280,6 +280,21 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects.json#source:plugin",
         "note": ""
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised on 1.0.128; probed in the partial cli 1.0.127 run of 2026-12-18 (F-0648)"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised on 1.0.128; probed in the partial cli 1.0.127 run of 2026-12-18 (F-0648)"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised on 1.0.128; probed in the partial cli 1.0.127 run of 2026-12-18 (F-0648)"
       }
     }
   },
