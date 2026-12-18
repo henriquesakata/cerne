@@ -892,7 +892,7 @@ func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
 			if after, _ := os.ReadFile(res); string(after) != string(before) {
 				t.Errorf("a failed record left the result changed:\n%s", after)
 			}
-			if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
+			if _, open, _ := onlyOpenPack(repoDir, "F-0001"); !open {
 				t.Error("the pack was closed by a failed record")
 			}
 			t.Cleanup(func() {}) // the injected failure is lifted below
@@ -912,7 +912,7 @@ func TestGauntletJudgePackCleansUpOnFailure(t *testing.T) { // F-0596 crit. 4, r
 	fixDraw(t, "A")
 	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
 	prev := recordJudgePack
-	recordJudgePack = func(string, string, string, string, int) error { return errors.New("backend down") }
+	recordJudgePack = func(string, string, string, string, int, string) error { return errors.New("backend down") }
 	t.Cleanup(func() { recordJudgePack = prev })
 	files, _, _ := judgeFiles(t, 1)
 	existing, fresh := t.TempDir(), filepath.Join(t.TempDir(), "new")

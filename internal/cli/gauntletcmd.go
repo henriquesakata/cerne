@@ -313,9 +313,14 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 	var out, what, fromPack, reason string
 	var closePack func() error
 	if round {
-		pack, open, err := app.OpenJudgePack(ctx.repoDir, id)
+		packs, err := app.OpenJudgePacks(ctx.repoDir, id)
 		if err != nil {
 			return err
+		}
+		var pack app.JudgePack
+		open := len(packs) > 0
+		if open {
+			pack = packs[len(packs)-1]
 		}
 		switch {
 		case !open && ours == "":
@@ -538,7 +543,7 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out, maskFile string, our
 	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir), mask); err != nil {
 		return err
 	}
-	if err := recordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours)); err != nil {
+	if err := recordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours), ""); err != nil {
 		if statErr != nil {
 			_ = os.RemoveAll(out) // the folder was ours to make: no draw, no pack
 		} else if es, _ := os.ReadDir(out); len(es) > 0 { // it was empty when we found it
