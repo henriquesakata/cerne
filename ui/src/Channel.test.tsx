@@ -132,6 +132,33 @@ describe('Channel (F-0325)', () => {
     expect(screen.getByText('ok, seguro')).toBeInTheDocument()
   })
 
+  // B-0132: the follow starts in a useEffect after the commit that shows the
+  // first load, so a message can land before it asks. The server answers a
+  // follow on an old version at once (internal/server/rooms.go:148). A clock
+  // that jumps 10 ms per read makes React yield between that commit and its
+  // effects every time, and the message is released as 'primeira' reaches the DOM.
+  it('mensagem que chega antes de o follow começar aparece', async () => {
+    snapshot = { messages: [msg({ seq: 1, body: 'primeira' })], version: 1 }
+    const advance = parkedFollow()
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
+    let released = false
+    const watch = new MutationObserver(() => {
+      if (released || !screen.queryByText('primeira')) return
+      released = true
+      advance({ messages: [msg({ seq: 1, body: 'primeira' }), msg({ seq: 2, body: 'segunda' })], version: 2 })
+    })
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+    try {
+      render(<Channel />)
+      await waitFor(() => expect(released).toBe(true))
+    } finally {
+      watch.disconnect()
+      clock.mockRestore()
+    }
+    await waitFor(() => expect(screen.getByText('segunda')).toBeInTheDocument())
+  })
+
   it('reconhecimento e work encerrado têm rótulos próprios (crítico C17)', async () => {
     snapshot = {
       messages: [
