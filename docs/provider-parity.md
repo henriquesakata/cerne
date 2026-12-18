@@ -56,7 +56,7 @@ The state measured by the live probe (`scripts/copilot-probe.sh`), from the late
 | Notes matching the prompt (B-0020) | verified | not_run | degraded | not_run |
 | Notes by declared trigger (F-0457) | verified | verified | verified | not_run |
 | Project channel mid-session (F-0325, B-0054) | verified | verified | verified | not_run |
-| Wake an idle session (F-0491) | not_run | not_run | not_run | not_run |
+| Wake an idle session (F-0491) | verified | not_run | not_run | not_run |
 | CERNE_ACTOR=agent (human gates) | verified | verified | verified | verified |
 | Document author (CERNE_PROVIDER, F-0375) | verified | verified | degraded | verified |
 | Subagents with live board | verified | verified | degraded | verified |
@@ -64,7 +64,7 @@ The state measured by the live probe (`scripts/copilot-probe.sh`), from the late
 | Double execution with the .claude hooks | verified | verified | degraded | not_run |
 | Trust prerequisite | not_run | not_run | verified | not_run |
 | MCP server (cerne mcp) | verified | verified | failed | verified |
-| Plugin | not_run | not_run | not_run | not_run |
+| Plugin | verified | not_run | not_run | not_run |
 | Cloud agent environment | not_run | not_run | not_run | verified |
 
 "Delivered" means the file is in place; cerne cannot verify that the agent loads it,

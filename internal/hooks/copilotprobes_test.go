@@ -249,3 +249,15 @@ func TestCopilotProbeChecklistCoversEveryCell(t *testing.T) {
 		}
 	}
 }
+
+// F-0631 crit. 7: the embedded matrix backs the Copilot column of today's
+// parity rows.
+func TestEmbeddedProbesBackTheCopilotColumn(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatalf("embedded matrix: %v", err)
+	}
+	if err := CheckColumnBacked(ps, ParityRows()); err != nil {
+		t.Fatalf("Copilot column not backed by the embedded matrix: %v", err)
+	}
+}

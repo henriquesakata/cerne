@@ -67,9 +67,9 @@
         "note": "F-0625 run on CLI 1.0.128: cerne.json wires userPromptSubmitted and the matching note reaches the model"
       },
       "Plugin": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the cerne plugin did not exist at this run; its CLI run is in F-0626's result, the dated matrix run is F-0631's"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0626.json#Plugin",
+        "note": "F-0626 run on CLI 1.0.128: the marketplace install delivers the hooks, both skills and the MCP server serving the session's project; it yields to a project install"
       },
       "Project channel mid-session (F-0325, B-0054)": {
         "state": "verified",
@@ -107,9 +107,9 @@
         "note": "run cli trusts the fixture (--trust-folder); the app step measures an untrusted folder"
       },
       "Wake an idle session (F-0491)": {
-        "state": "not_run",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/checklist.md",
-        "note": "a copilot -p session ends with its prompt; nothing can stay idle to be woken"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0640.json#Wake an idle session (F-0491)",
+        "note": "F-0640 run T9 on CLI 1.0.128: cerne's extension opens the turn of an idle session in manual mode and holds the message as no_extension without experimental mode and as bypass in allow-all"
       },
       "Work gate (deny unregistered edits)": {
         "state": "verified",
