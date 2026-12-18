@@ -82,38 +82,60 @@ func MoveBackend(startDir, url string) (MoveResult, error) {
 		return MoveResult{}, err
 	}
 	repoDir := filepath.Join(cacheDir, "repo")
-	hasClone := false
-	if _, err := os.Stat(filepath.Join(repoDir, ".git")); err == nil {
-		hasClone = true
-		if err := checkCloneReady(repoDir, old, url, branch, local[headRef]); err != nil {
-			return MoveResult{}, err
+	_, statErr := os.Stat(filepath.Join(repoDir, ".git"))
+	hasClone := statErr == nil
+	var res MoveResult
+	run := func() error {
+		// Read again under the lock: a push may have landed since the first read.
+		var err error
+		if local, err = gitback.LocalRefs(old); err != nil {
+			return fmt.Errorf("reading the local backend %s: %w", old, err)
 		}
-	}
-	if err := checkDestination(old, url, shown, local); err != nil {
-		return MoveResult{}, err
-	}
+		if hasClone {
+			if err := checkCloneReady(repoDir, old, url, branch, local[headRef]); err != nil {
+				return err
+			}
+		}
+		if err := checkDestination(old, url, shown, local); err != nil {
+			return err
+		}
 
-	if err := gitback.PushAllTo(old, url); err != nil {
-		return MoveResult{}, fmt.Errorf("pushing the backend to %s: %w", shown, err)
+		if err := gitback.PushAllTo(old, url); err != nil {
+			return fmt.Errorf("pushing the backend to %s: %w", shown, err)
+		}
+		if got, err := gitback.RemoteRefs(url); err != nil || got[headRef] != local[headRef] {
+			return fmt.Errorf("after the push, %s has %s at %q, want %q (err: %v): the project was not switched; run the command again", shown, headRef, got[headRef], local[headRef], err)
+		}
+		if hasClone {
+			if err := gitback.SetOriginURL(repoDir, url); err != nil {
+				return err
+			}
+		}
+		if err := project.SetBackend(projDir, url); err != nil {
+			return err
+		}
+		if lockErr == nil {
+			lock.Backend = url
+			if err := project.SaveLock(projDir, lock); err != nil {
+				return err
+			}
+		}
+		res = MoveResult{OldPath: old, URL: shown, Files: []string{".cernerc", "docs.lock"}}
+		return nil
 	}
-	if got, err := gitback.RemoteRefs(url); err != nil || got[headRef] != local[headRef] {
-		return MoveResult{}, fmt.Errorf("after the push, %s has %s at %q, want %q (err: %v): the project was not switched; run the command again", shown, headRef, got[headRef], local[headRef], err)
-	}
-	if hasClone {
-		if err := gitback.SetOriginURL(repoDir, url); err != nil {
+	if !hasClone {
+		if err := run(); err != nil {
 			return MoveResult{}, err
 		}
+		return res, nil
 	}
-	if err := project.SetBackend(projDir, url); err != nil {
+	// The lock cerne push and sync take on the shared clone: a push that lands
+	// on the old backend between the unpublished-work check and the origin
+	// switch would be left behind.
+	if err := gitback.WithLock(gitback.LockPath(repoDir), run); err != nil {
 		return MoveResult{}, err
 	}
-	if lockErr == nil {
-		lock.Backend = url
-		if err := project.SaveLock(projDir, lock); err != nil {
-			return MoveResult{}, err
-		}
-	}
-	return MoveResult{OldPath: old, URL: shown, Files: []string{".cernerc", "docs.lock"}}, nil
+	return res, nil
 }
 
 // checkCloneReady refuses a cache clone that is another backend's, or that
