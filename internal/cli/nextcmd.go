@@ -148,6 +148,9 @@ type nextFeature struct {
 	Commands []string `json:"commands,omitempty"`
 	// PRs (F-0599): the state of each open delivery PR, as the forge reports it.
 	PRs []app.PRStatus `json:"prs,omitempty"`
+	// Holders (F-0650): the works of another session or actor on an
+	// in-development card.
+	Holders []app.Holder `json:"holders,omitempty"`
 	// CriticConvergence (F-0595): the last three critic passes when they found
 	// at most one major each after the judge's win.
 	CriticConvergence []gauntlet.PassMajors `json:"critic_convergence,omitempty"`
@@ -250,6 +253,13 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		i := slices.IndexFunc(groups, func(g nextGroup) bool { return g.queue == "awaiting_accept" })
 		groups = slices.Insert(slices.Clone(groups), i, awaitingMerge)
 	}
+	var inDev []string
+	for _, f := range features {
+		if f.State == domain.StateInDevelopment {
+			inDev = append(inDev, f.ID)
+		}
+	}
+	holders, _ := app.CardHolders(ctx.repoDir, inDev...) // fail open: a missing line is not worth a failed next (F-0650)
 	q := nextJSON{Groups: []nextGroupJSON{}, EpicsReadyToClose: []store.Feature{}, OpenPendings: []store.Pending{}, Debts: []nextFinding{}}
 	for _, g := range groups {
 		var fs []nextFeature
@@ -264,7 +274,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				continue
 			}
 			if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale == g.stale {
-				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale, CriticConvergence: criticConvergence(ctx.repoDir, f)})
+				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale, CriticConvergence: criticConvergence(ctx.repoDir, f), Holders: holders[f.ID]})
 			}
 		}
 		if len(fs) > 0 {
@@ -439,6 +449,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			}
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
+			}
+			for _, h := range f.Holders {
+				fmt.Fprintln(out, "    held by "+h.Line())
 			}
 			printPRLines(out, f, g.Queue == awaitingMerge.queue)
 			for _, c := range f.Commands {
