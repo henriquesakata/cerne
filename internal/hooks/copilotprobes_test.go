@@ -275,6 +275,11 @@ func TestPartialProbeRun(t *testing.T) {
 	if err := ValidateProbes([]CopilotProbe{empty}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
 		t.Fatalf("partial run with no cell: err = %v, want ErrProbeSchema", err)
 	}
+	typo := part
+	typo.Cells = map[string]ProbeCell{"Gaet": {State: "not_run", Note: "x"}}
+	if err := ValidateProbes([]CopilotProbe{typo}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+		t.Fatalf("partial run with a mistyped key: err = %v, want ErrProbeSchema", err)
+	}
 	full := withCell(goodProbe(), "Closeout", ProbeCell{})
 	if err := ValidateProbes([]CopilotProbe{full}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
 		t.Fatalf("full run omitting a capability: err = %v, want ErrProbeSchema", err)
@@ -291,7 +296,7 @@ func partialRun(date string, c ProbeCell) CopilotProbe {
 
 // F-0654 crit. 2: a cell comes from the latest run that carries it; a partial
 // run does not become the surface's run.
-func TestcurrentCells(t *testing.T) {
+func TestCurrentCellsPerRun(t *testing.T) {
 	full := goodProbe()
 	part := partialRun("2026-12-18", ProbeCell{State: "verified", Evidence: "fx/effects.json#Gate", Note: "p"})
 	ps := []CopilotProbe{full, part}
@@ -331,5 +336,32 @@ func TestColumnBackedByPartialRun(t *testing.T) {
 	}
 	if err := CheckColumnBacked([]CopilotProbe{full}, probeRows()); err == nil {
 		t.Fatal("control: not_run Gate passed")
+	}
+}
+
+// F-0654 crit. 2: ties. Two full runs of one date: the later entry is the
+// surface's run; a partial listed before a full run of the same date loses.
+func TestRunTies(t *testing.T) {
+	a, b := goodProbe(), goodProbe()
+	b.SurfaceVersion = "1.0.130"
+	if got := LatestBySurface([]CopilotProbe{a, b})["cli"]; got.SurfaceVersion != "1.0.130" {
+		t.Errorf("full tie: got %s, want the later entry", got.SurfaceVersion)
+	}
+	part := partialRun("2026-12-15", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "cli t"})
+	if g := currentCells([]CopilotProbe{part, a})["cli"]["Gate"]; g.Cell.State != "verified" || g.Version != "1.0.126" {
+		t.Errorf("partial listed first, same date: Gate = %+v, want the later full run", g)
+	}
+}
+
+// F-0654 crit. 2: a surface with only partial runs shows not_run for a
+// capability no run carries, and the column check does not count it verified.
+func TestRenderMissingCellIsNotRun(t *testing.T) {
+	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "verified"}}}
+	got := renderCopilotBySurface([]CopilotProbe{part})
+	if !strings.Contains(got, "| Research reminder (end of turn) | not_run |") || strings.Contains(got, "|  |") {
+		t.Errorf("missing cell not rendered as not_run:\n%s", got)
+	}
+	if err := CheckColumnBacked([]CopilotProbe{part}, []ParityRow{{Capability: "Gate", Copilot: "x"}}); err == nil {
+		t.Error("a capability no run carries counted as verified")
 	}
 }
