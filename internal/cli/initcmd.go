@@ -394,7 +394,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		line += " To connect " + strings.Join(missing, ", ") + ": cerne hook install --provider <name>, then cerne skill install"
 	}
 	fmt.Fprintln(out, line)
-	if inspectGitSetup(targetDir).WorkTree {
+	if insideWorkTree(targetDir) {
 		fmt.Fprintf(out, "Commit %s to your project repository.\n", toCommit)
 	} else {
 		// F-0644: init wrote none of the git files here; the pull installs them later.

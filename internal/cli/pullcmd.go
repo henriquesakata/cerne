@@ -184,7 +184,7 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed cerne's git integration here (%s): commit %s.\n", strings.Join(did, ", "), strings.Join(wrote, " and "))
 	}
-	if inspectGitSetup(ctx.projDir).DocsTracked {
+	if docsTracked(ctx.projDir) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: %s\n", docsTrackedLine)
 	}
 	// F-0545: nor does .git/hooks, so the pull heals the hooks that sync the

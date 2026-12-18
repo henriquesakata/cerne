@@ -19,7 +19,7 @@ func TestInspectGitSetup(t *testing.T) {
 	t.Run("outside git nothing is missing", func(t *testing.T) {
 		gitignoreEnv(t)
 		s := inspectGitSetup(t.TempDir())
-		if s.Root || s.WorkTree || len(s.missing()) != 0 {
+		if s.Root || len(s.missing()) != 0 {
 			t.Fatalf("got %+v missing=%v", s, s.missing())
 		}
 	})
@@ -27,7 +27,7 @@ func TestInspectGitSetup(t *testing.T) {
 		gitignoreEnv(t)
 		dir := gitRepoDir(t)
 		s := inspectGitSetup(dir)
-		if !s.Root || !s.WorkTree || !reflect.DeepEqual(s.missing(), allMissing) {
+		if !s.Root || !reflect.DeepEqual(s.missing(), allMissing) {
 			t.Fatalf("got %+v missing=%v", s, s.missing())
 		}
 	})
@@ -124,5 +124,53 @@ func TestInspectGitSetupDocsTracked(t *testing.T) {
 	}
 	if !strings.Contains(runGit(t, dir, "ls-files"), ".docs/x.md") {
 		t.Fatal("fixture")
+	}
+}
+
+// gitCalls puts a counting git first on PATH and returns the log path.
+func gitCalls(t *testing.T) string {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not available")
+	}
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	script := "#!/bin/sh\necho \"$@\" >> " + log + "\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+func callCount(log string) int {
+	b, _ := os.ReadFile(log)
+	return strings.Count(string(b), "\n")
+}
+
+// F-0644 (N-0165): next runs on every session, so the inspection starts as few
+// git processes as it can: none without a .git in the project folder.
+func TestInspectGitSetupStartsFewProcesses(t *testing.T) {
+	gitignoreEnv(t)
+	log := gitCalls(t)
+	repo := gitRepoDir(t)
+	sub := filepath.Join(repo, "sub")
+	os.Mkdir(sub, 0o755)
+	outside := t.TempDir()
+	before := callCount(log)
+	inspectGitSetup(outside)
+	inspectGitSetup(sub)
+	if n := callCount(log) - before; n != 0 {
+		t.Fatalf("outside git and subfolder started %d git processes", n)
+	}
+	if _, err := installGitSetup(repo); err != nil {
+		t.Fatal(err)
+	}
+	before = callCount(log)
+	if s := inspectGitSetup(repo); len(s.missing()) != 0 {
+		t.Fatalf("missing %v", s.missing())
+	}
+	if n := callCount(log) - before; n > 2 {
+		t.Fatalf("a complete repository started %d git processes, want at most 2", n)
 	}
 }
