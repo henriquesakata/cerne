@@ -209,17 +209,25 @@ func TestGuideAnswersCopilotReview(t *testing.T) {
 }
 
 // TestGuideAnswersCopilotWorkReminder (F-0648 crit. 8): the question an agent
-// asks about the end-of-turn work reminder in Copilot finds the entry that
-// says it applies there and what it costs, at rank 1.
+// asks about the end-of-turn work reminder in Copilot finds the work entry at
+// rank 1, and the work and research entries say they apply in Copilot and
+// that a reminder costs a premium request there.
 func TestGuideAnswersCopilotWorkReminder(t *testing.T) {
 	// F-0648 crit. 8
-	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "does cerne remind a Copilot session to open a work at the end of the turn?", 1)
-	if len(got) == 0 {
-		t.Fatal("no answer")
+	corpus := Corpus(&cobra.Command{Use: "cerne"})
+	got := Search(corpus, "does cerne remind a Copilot session to open a work at the end of the turn?", 1)
+	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "How do I record the token cost of a research or troubleshooting") {
+		t.Fatalf("rank 1 is not the work entry: %+v", got)
 	}
-	for _, want := range []string{"open a work", "record a research", "log findings", "premium request", "events.jsonl"} {
-		if !strings.Contains(got[0].Text, want) {
-			t.Errorf("rank 1 %q lacks %q", got[0].Title, want)
+	research := Search(corpus, "I am about to do a web research, is there an earlier research to compare with", 1)
+	if len(research) == 0 {
+		t.Fatal("no research entry")
+	}
+	for _, e := range []Section{got[0], research[0]} {
+		for _, want := range []string{"Copilot", "premium request"} {
+			if !strings.Contains(e.Text, want) {
+				t.Errorf("%q lacks %q", e.Title, want)
+			}
 		}
 	}
 }
