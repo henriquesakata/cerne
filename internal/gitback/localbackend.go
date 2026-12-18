@@ -146,3 +146,31 @@ func SetOriginURL(workdir, url string) error {
 	rem.URLs = []string{url}
 	return repo.SetConfig(cfg)
 }
+
+// SameBackend reports whether a and b name the same backend (the spellings of
+// one remote, or one folder).
+func SameBackend(a, b string) bool { return sameBackend(a, b) }
+
+// LocalRefs lists the branches and tags of the repository at repoPath (name ->
+// commit hex) from its own files: no process, no network.
+func LocalRefs(repoPath string) (map[string]string, error) {
+	repo, err := openRepo(repoPath)
+	if err != nil {
+		return nil, err
+	}
+	it, err := repo.References()
+	if err != nil {
+		return nil, err
+	}
+	refs := map[string]string{}
+	err = it.ForEach(func(r *plumbing.Reference) error {
+		if n := r.Name(); r.Type() == plumbing.HashReference && (n.IsBranch() || n.IsTag()) {
+			refs[n.String()] = r.Hash().String()
+		}
+		return nil
+	})
+	return refs, err
+}
+
+// RedactURL drops the credentials of a backend URL, for anything printed.
+func RedactURL(u string) string { return redactURL(u) }

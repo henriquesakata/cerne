@@ -1223,3 +1223,14 @@ func DreamFocus(projDir string) string {
 	}
 	return ""
 }
+
+// SetBackend rewrites the top-level backend of the .cernerc of the project at
+// projDir, keeping its comments and every other key (F-0643).
+func SetBackend(projDir, url string) error {
+	path, err := settingsFile(projDir, ScopeProject)
+	if err != nil {
+		return err
+	}
+	_, err = editTOMLFile(path, "", "backend", url)
+	return err
+}

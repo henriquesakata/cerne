@@ -139,3 +139,20 @@ func TestSetOriginURL(t *testing.T) {
 		t.Fatalf("OriginURL = %q, %v", got, err)
 	}
 }
+
+func TestLocalRefsAndSameBackend(t *testing.T) {
+	src := backendWithBranchesAndTag(t)
+	refs, err := LocalRefs(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := RemoteRefs("file://" + src)
+	for _, ref := range []string{"refs/heads/main", "refs/heads/side", "refs/tags/v1"} {
+		if refs[ref] == "" || refs[ref] != want[ref] {
+			t.Errorf("%s: local %q, ls-remote %q", ref, refs[ref], want[ref])
+		}
+	}
+	if !SameBackend(src, "file://"+src) || SameBackend(src, src+"x") {
+		t.Error("SameBackend must fold file:// and tell two folders apart")
+	}
+}
