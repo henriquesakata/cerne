@@ -486,7 +486,8 @@ describe('Mirror — both languages (F-0465 crit. 6)', () => {
     useClock12h()
     renderMirror('pt-BR')
     expect(await screen.findByRole('heading', { level: 1, name: 'Espelho' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Conferir agora' })).toBeInTheDocument()
+    // B-0133: the title renders before the overview arrives; the button waits for it.
+    expect(await screen.findByRole('button', { name: 'Conferir agora' })).toBeInTheDocument()
     expect(screen.getByText(/Último sync neste computador:/)).toBeInTheDocument()
     expect(screen.getByText('2 cards espelhados')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Abrir a issue #12 em alpha' })).toBeInTheDocument()
@@ -500,7 +501,8 @@ describe('Mirror — both languages (F-0465 crit. 6)', () => {
   it('renders in English', async () => {
     renderMirror('en')
     expect(await screen.findByRole('heading', { level: 1, name: 'Mirror' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Check now' })).toBeInTheDocument()
+    // B-0133: the title renders before the overview arrives; the button waits for it.
+    expect(await screen.findByRole('button', { name: 'Check now' })).toBeInTheDocument()
   })
 
   it('pt-BR empty states', async () => {

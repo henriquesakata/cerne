@@ -439,7 +439,8 @@ describe('destaque de destino (F-0415)', () => {
     live.version = 1
     rerender(<Kanban />)
     await waitFor(() => expect(columnOf('Aprovadas')).toHaveTextContent('F-0001'))
-    expect(document.querySelectorAll(MARKS)).toHaveLength(0)
+    // B-0133: the gesture ends in an effect, after the card shows in its new column.
+    await waitFor(() => expect(document.querySelectorAll(MARKS)).toHaveLength(0))
     live.version = 0
   })
 
@@ -615,7 +616,8 @@ describe('destino fora da tela (F-0420)', () => {
     live.version = 1
     rerender(<Kanban />)
     await waitFor(() => expect(columnOf('Conclu')).toHaveTextContent('F-0002'))
-    expect(edge()).toBeNull()
+    // B-0133: the gesture ends in an effect, after the card shows in its new column.
+    await waitFor(() => expect(edge()).toBeNull())
     live.version = 0
   })
 

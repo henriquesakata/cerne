@@ -146,7 +146,8 @@ describe('Vault (F-0463)', () => {
     await open('#/vault/F-0001/plan')
     expect(await screen.findByText('o plano')).toBeInTheDocument()
     expect(loadVaultDoc).toHaveBeenCalledWith('F-0001', 'plan')
-    const link = within(tree()).getByRole('link', { name: 'Plano' })
+    // B-0133: the tree opens to the selection in an effect, after the doc shows.
+    const link = await within(tree()).findByRole('link', { name: 'Plano' })
     expect(link).toHaveAttribute('aria-current', 'page')
     // B3: o nó selecionado é trazido à vista, sem rolagem suave
     await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }))
@@ -156,14 +157,16 @@ describe('Vault (F-0463)', () => {
     await open('#/vault/F-0001')
     expect(await screen.findByText('o plano')).toBeInTheDocument()
     expect(loadVaultDoc).toHaveBeenCalledWith('F-0001', undefined)
-    expect(within(tree()).getByRole('link', { name: 'Plano' })).toHaveAttribute('aria-current', 'page')
+    // B-0133: the tree opens to the selection in an effect, after the doc shows.
+    expect(await within(tree()).findByRole('link', { name: 'Plano' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('doc fora da família feature é ignorado: #/vault/D-0001/spec marca a linha da decisão', async () => {
     await open('#/vault/D-0001/spec')
     await screen.findByRole('heading', { name: /D-0001/ })
     expect(loadVaultDoc).toHaveBeenCalledWith('D-0001', undefined)
-    expect(within(tree()).getByRole('link', { name: /D-0001/ })).toHaveAttribute('aria-current', 'page')
+    // B-0133: the tree opens to the selection in an effect, after the doc shows.
+    expect(await within(tree()).findByRole('link', { name: /D-0001/ })).toHaveAttribute('aria-current', 'page')
   })
 
   it('A4: #/vault/d-0001 abre D-0001', async () => {
