@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Settings from './Settings'
@@ -44,14 +44,6 @@ beforeEach(() => {
   putSetting.mockReset()
   fetchSettings.mockResolvedValue(view())
   putSetting.mockResolvedValue(view())
-})
-
-// B-0126: the save leaves React work queued on the scheduler's setImmediate; it
-// must run before the jsdom environment goes away, or vitest reports
-// "window is not defined" as an unhandled error (seen on CI, in the next file).
-afterEach(async () => {
-  cleanup()
-  await new Promise((resolve) => setImmediate(resolve))
 })
 
 describe('Settings — pin_branch (F-0551)', () => {
