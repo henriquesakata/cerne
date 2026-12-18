@@ -178,7 +178,7 @@ func writeVerdict(t *testing.T, body string) string {
 	return p
 }
 
-func TestGauntletRecordRound(t *testing.T) {
+func TestGauntletRecordRound(t *testing.T) { // F-0649 crit. 5 (pins the existing "recorded round N" output)
 	projDir, _ := gauntletFixture(t)
 	res := materializeResult(t, projDir, recordResultPT)
 	v := writeVerdict(t, "Análise.\n\n\"B grava sem prosa.\"\n\nVEREDITO: B\n")
