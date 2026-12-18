@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -95,6 +97,9 @@ func runHookProvenance(cmd *cobra.Command, format string) {
 	var msg string
 	switch {
 	case runsGateVerb(ti.Command) && !toolFailed(in): // B-0124: a refused gate recorded nothing
+		if !sessionUsedWeb(in, ti.Command) { // F-0655
+			return
+		}
 		msg = "cerne provenance (F-0103): you just recorded/advanced a decision. If an external source (article, RFC, vendor doc, spec) SHAPED it, register it now — without being asked — with: cerne reference new \"<title>\" --url <url> --informs <id>. Register only the useful sources (the ones that moved the outcome); dead-ends never become references."
 	case pushRe.MatchString(ti.Command) && strings.Contains(string(in.ToolResponse), "Sent:"):
 		msg = orphanPushMessage(in.CWD)
@@ -108,6 +113,61 @@ func runHookProvenance(cmd *cobra.Command, format string) {
 	if err := writeToolContext(cmd, in, format, msg); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
 	}
+}
+
+var completeCardRe = regexp.MustCompile(`feature\s+complete\b[^;&|\n]*?\b([A-Z]-\d{4})\b`)
+
+// sessionUsedWeb reports whether the session's transcript shows a web call in
+// the window of the gate command (F-0655): for `feature complete <card>`, from
+// the first time this session bound the card (directly or through a work with
+// the card in its refs); for a decision, the whole session. Only a clean zero
+// is false: a transcript or a count that cannot be read reminds (N-0021).
+func sessionUsedWeb(in hookInput, command string) bool {
+	var since time.Time
+	if cost.Runs(command, []string{"feature", "complete"}) {
+		if m := completeCardRe.FindStringSubmatch(command); m != nil {
+			since = cardWindowStart(in, m[1])
+		}
+	}
+	n, err := cost.WebCallsSince(in.TranscriptPath, since)
+	return err != nil || n > 0
+}
+
+// cardWindowStart is the first ledger entry of this session on the card, or
+// zero (the whole session) when there is none or the ledger cannot be read.
+func cardWindowStart(in hookInput, card string) time.Time {
+	cfg, projDir, err := project.LoadConfig(in.CWD)
+	if err != nil {
+		return time.Time{}
+	}
+	cacheDir, err := project.CacheDir(cfg.ProjectID)
+	if err != nil {
+		return time.Time{}
+	}
+	binds, err := cost.ReadBinds(cacheDir)
+	if err != nil {
+		return time.Time{}
+	}
+	var repoDir string
+	var first time.Time
+	for _, b := range binds {
+		if b.Session != in.SessionID || (!first.IsZero() && !b.TS.Before(first)) {
+			continue
+		}
+		hit := b.Entity == card
+		if !hit && strings.HasPrefix(b.Entity, "W-") {
+			if repoDir == "" {
+				repoDir, _ = guardedRepoDir(cacheDir, cfg, projDir)
+			}
+			if w, err := store.LoadWork(repoDir, b.Entity); err == nil {
+				hit = slices.Contains(w.Refs, card)
+			}
+		}
+		if hit {
+			first = b.TS
+		}
+	}
+	return first
 }
 
 // orphanPushMessage scans the project's authored docs (feature spec/plan/result
