@@ -993,3 +993,40 @@ func TestPullSyncSkillsCanonicalUpToDateLine(t *testing.T) {
 		}
 	}
 }
+
+// F-0645 crit. 6: a backend that advanced only in operational records leaves
+// the docs.lock pin byte-identical on the pin branch; the session snapshot
+// still follows the head.
+func TestPullHoldsPinOnOperationalAdvance(t *testing.T) {
+	projDir, origin, repoDir := setupProject(t)
+	gitProjectOnBranch(t, projDir, "main")
+	setPinBranch(t, projDir, "main")
+	before, err := os.ReadFile(filepath.Join(projDir, "docs.lock"))
+	if err != nil {
+		t.Fatalf("read docs.lock before: %v", err)
+	}
+	opPath := filepath.Join(repoDir, "entities", "works", "W-0001.json")
+	if err := os.MkdirAll(filepath.Dir(opPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(opPath, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	head, err := gitback.CommitAndPush(repoDir, "operational advance")
+	if err != nil {
+		t.Fatalf("CommitAndPush: %v", err)
+	}
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\noutput: %s", err, out)
+	}
+	after, err := os.ReadFile(filepath.Join(projDir, "docs.lock"))
+	if err != nil {
+		t.Fatalf("read docs.lock after: %v", err)
+	}
+	if string(before) != string(after) {
+		t.Fatalf("docs.lock moved on an operational advance:\nbefore: %s\nafter: %s", before, after)
+	}
+	if snap, _ := project.LoadSessionSnapshot(projDir); snap != head {
+		t.Fatalf("session snapshot = %q, want %q (origin %s)", snap, head, origin)
+	}
+}

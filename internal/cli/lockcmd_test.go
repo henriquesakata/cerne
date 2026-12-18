@@ -535,3 +535,35 @@ func TestLockMergeDivergent(t *testing.T) {
 		t.Fatalf("ours snapshot = %s, want untouched %s", got, b)
 	}
 }
+
+// F-0645 crit. 9: a backend that advanced only in operational records is
+// "already pinned" and the file is left byte-identical.
+func TestLockPinHoldsWithoutDocumentChange(t *testing.T) {
+	projDir, _, repoDir := setupGitProject(t)
+	lockPath := filepath.Join(projDir, "docs.lock")
+	before, err := os.ReadFile(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opPath := filepath.Join(repoDir, "entities", "ideas", "I-0001.json")
+	if err := os.MkdirAll(filepath.Dir(opPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(opPath, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "operational advance"); err != nil {
+		t.Fatalf("CommitAndPush: %v", err)
+	}
+	out, err := execCerne(t, "lock", "pin", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("lock pin: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "already pinned") || !strings.Contains(out, "no document changed since") {
+		t.Fatalf("output = %q, want the already-pinned answer", out)
+	}
+	after, _ := os.ReadFile(lockPath)
+	if string(after) != string(before) {
+		t.Fatalf("docs.lock rewritten:\n%s\nwas:\n%s", after, before)
+	}
+}

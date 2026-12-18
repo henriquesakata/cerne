@@ -12,6 +12,7 @@ import (
 	git "github.com/go-git/go-git/v5"
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -58,6 +59,10 @@ func runLockPin(cmd *cobra.Command, dir string) error {
 	}
 	if lock.Snapshot == head {
 		fmt.Fprintf(cmd.OutOrStdout(), "docs.lock already pinned at %s.\n", shortSHA(head))
+		return nil
+	}
+	if !app.PinAdvances(ctx.repoDir, lock.Snapshot, head) {
+		fmt.Fprintf(cmd.OutOrStdout(), "docs.lock already pinned at %s (no document changed since).\n", shortSHA(lock.Snapshot))
 		return nil
 	}
 	lock.Snapshot = head
