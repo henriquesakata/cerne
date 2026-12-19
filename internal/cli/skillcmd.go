@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -21,6 +22,8 @@ func newSkillCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newSkillInstallCmd())
 	cmd.AddCommand(newSkillSyncCmd())
+	cmd.AddCommand(newSkillPromoteCmd())
+	cmd.AddCommand(newSkillDemoteCmd())
 	cmd.AddCommand(newSkillSyncOptionalCmd())
 	return cmd
 }
@@ -92,8 +95,8 @@ func newSkillSyncCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "sync",
-		Short: "Materialize golden-path notes/runbooks as generated agent skills",
-		Long:  "Reconciles the learned-* namespace under .claude/skills/ against the active notes and runbooks tagged with the 'golden-path' component: one generated skill per entity, orphans removed. Generated skills are tool-managed — edit the entity in the backend and re-run the sync, never the generated file.",
+		Short: "Materialize promoted notes/runbooks as generated agent skills",
+		Long:  "Reconciles the learned-* namespace under .claude/skills/ against the active notes and runbooks a person promoted with 'cerne skill promote': one generated skill per entity, everything else under learned-* removed. Generated skills are tool-managed — edit the entity in the backend and re-run the sync, never the generated file.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSkillSync(cmd, dir)
@@ -108,20 +111,123 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 	if err != nil {
 		return err
 	}
-	items, err := skills.LoadGoldenPaths(ctx.repoDir)
+	off := !project.LearnedSkills(ctx.projDir)
+	results, err := syncLearned(ctx, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
-	results, err := skills.SyncLearned(ctx.projDir, items)
-	if err != nil {
-		return err
+	if off {
+		printSkillResults(cmd.OutOrStdout(), results)
+		fmt.Fprintln(cmd.OutOrStdout(), learnedOffNote)
+		return nil
 	}
 	if len(results) == 0 {
-		fmt.Fprintln(cmd.OutOrStdout(), "No golden-path entities to materialize (tag a note/runbook with the 'golden-path' component).")
+		fmt.Fprintln(cmd.OutOrStdout(), "No promoted entities to materialize (a person runs 'cerne skill promote <id> --name \"<what it does>\"').")
 		return nil
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
+	printMigrationNote(cmd.OutOrStdout(), results)
 	return nil
+}
+
+// learnedOffNote is what a sync says when skills.learned is off.
+const learnedOffNote = "Learned skills are turned off (skills.learned = false), so no learned-* folder is written. Turn them back on with 'cerne settings set skills.learned true --scope project'."
+
+// syncLearned reconciles the learned-* folders with the promoted entities, or
+// removes them all when skills.learned is off. Two entities on one folder:
+// the lower id keeps it and a warning goes to errOut.
+func syncLearned(ctx projCtx, errOut io.Writer) ([]skills.Result, error) {
+	if !project.LearnedSkills(ctx.projDir) {
+		// skills.learned is off, in a .cernerc another clone may have committed:
+		// the generated folders go and nothing is written (F-0663).
+		return skills.RemoveLearned(ctx.projDir)
+	}
+	items, err := skills.LoadPromoted(ctx.repoDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range skills.LearnedCollisions(items) {
+		fmt.Fprintf(errOut, "warning: %s\n", w)
+	}
+	return skills.SyncLearned(ctx.projDir, items)
+}
+
+func newSkillPromoteCmd() *cobra.Command {
+	var dir, name string
+	cmd := &cobra.Command{
+		Use:   "promote <id>",
+		Short: "Turn an active note or runbook into an agent skill under a short name (a person's call)",
+		Long:  "Records the short name on the note or runbook and creates its learned-<name> folder at once. The name says what the skill does, in a few words; it becomes the folder and the skill name (64 characters at most with the learned- prefix, no two entities share one). Only a person promotes: an agent is refused and gets the command to hand over. 'cerne skill demote <id>' undoes it.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runSkillSet(cmd, dir, args[0], &name)
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+	cmd.Flags().StringVar(&name, "name", "", "short name of the skill, what it does")
+	_ = cmd.MarkFlagRequired("name")
+	return cmd
+}
+
+func newSkillDemoteCmd() *cobra.Command {
+	var dir string
+	cmd := &cobra.Command{
+		Use:   "demote <id>",
+		Short: "Take a promoted note or runbook out of the agent skills (the note stays)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runSkillSet(cmd, dir, args[0], nil)
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+	return cmd
+}
+
+// runSkillSet promotes id under *name, or demotes it when name is nil, and
+// reconciles the folders right away.
+func runSkillSet(cmd *cobra.Command, dir, id string, name *string) error {
+	ctx, err := resolvePaths(dir)
+	if err != nil {
+		return err
+	}
+	if name != nil {
+		err = app.PromoteEntitySkill(ctx.repoDir, ctx.projDir, id, *name)
+	} else {
+		err = app.DemoteEntitySkill(ctx.repoDir, ctx.projDir, id)
+	}
+	if err != nil {
+		return err
+	}
+	if !project.LearnedSkills(ctx.projDir) {
+		fmt.Fprintln(cmd.OutOrStdout(), learnedOffNote)
+		return nil
+	}
+	results, err := syncLearned(ctx, cmd.ErrOrStderr())
+	if err != nil {
+		return err
+	}
+	printSkillResults(cmd.OutOrStdout(), results)
+	printMigrationNote(cmd.OutOrStdout(), results)
+	return nil
+}
+
+// printMigrationNote says how many learned-* folders a sync dropped because no
+// promoted entity backs them, and how to promote one (F-0663).
+func printMigrationNote(out io.Writer, results []skills.Result) {
+	seen := map[string]bool{}
+	for _, r := range results {
+		if r.Status == skills.StatusRemoved {
+			seen[r.Skill] = true
+		}
+	}
+	if len(seen) == 0 {
+		return
+	}
+	noun := "skill"
+	if len(seen) > 1 {
+		noun = "skills"
+	}
+	fmt.Fprintf(out, "Removed %d learned %s whose note or runbook is no longer promoted; promote one with: cerne skill promote <id> --name \"<what it does>\"\n", len(seen), noun)
 }
 
 // skillStatusLabel maps an install outcome to its label.

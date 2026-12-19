@@ -49,6 +49,27 @@ three:
 Missing any of the three? It's a note, or a skip. Never harvest a confident
 guess.
 
+## Skill promotion (the default is: do not propose)
+
+A runbook or a note never becomes an agent skill by itself, and the `golden-path`
+component alone creates none: it only marks a procedure. A skill puts a name and
+a description in the prompt of **every** session, so only a person promotes one
+(`cerne skill promote <id> --name "<what it does>"`; `cerne skill demote <id>`
+undoes it). **You never run it.** You may propose the command in your report,
+and only when all three hold together:
+
+1. the task type already came up in **at least two sessions or cards** of this
+   project, and it does not hang on one card, one Gauntlet round or one outside
+   tool;
+2. the person's request already makes clear it is the moment to use it, and no
+   other path (an edit trigger, the card's `cerne context`) delivers the
+   procedure then;
+3. getting it wrong costs real rework (a broken main, a lost release, an erased
+   edit), not just convenience.
+
+Missing any one: do not propose. The note stays reachable through
+`cerne context`, `cerne note list` and the edit triggers.
+
 ## Triage: where each lesson goes
 
 | Lesson | Destination |

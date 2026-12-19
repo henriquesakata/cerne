@@ -37,7 +37,7 @@ type Config struct {
 	Backend        string `toml:"backend"`                   // git URL or local path
 	DefaultScope   string `toml:"default_scope"`             // optional module filter
 	OKF            bool   `toml:"okf,omitempty"`             // emit OKF-compatible frontmatter in .docs/ (cerne pull); flag --okf overrides
-	SyncSkills     bool   `toml:"sync_skills,omitempty"`     // F-0178: cerne pull also reconciles golden-path entities into .claude/skills/learned-*; flag --sync-skills overrides
+	SyncSkills     bool   `toml:"sync_skills,omitempty"`     // F-0178: cerne pull also reconciles promoted entities into .claude/skills/learned-*; flag --sync-skills overrides
 	AutocommitLock bool   `toml:"autocommit_lock,omitempty"` // F-0060: cerne commits the project-side docs.lock after a backend mutation (opt-in, default off)
 	PinBranch      string `toml:"pin_branch,omitempty"`      // F-0102: docs.lock is written/committed only on this branch; empty = every branch (pre-0102 behavior)
 	PushPin        bool   `toml:"push_pin,omitempty"`        // F-0180: publish the docs.lock pin to origin right after the deferred commit, when only pin commits are ahead (opt-in, default off)
@@ -138,6 +138,17 @@ type SkillsConfig struct {
 	// Superpowers: cerne-brainstorming and cerne-writing-plans, adapted from
 	// obra/superpowers, are installed and renewed in this project.
 	Superpowers bool `toml:"superpowers,omitempty"`
+}
+
+// LearnedSkills is skills.learned for the project at (or above) projDir
+// (F-0663): false only when it resolves to false.
+func LearnedSkills(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "skills.learned" {
+			return s.Value != false
+		}
+	}
+	return true
 }
 
 // AgentConfig is the optional [agent] block of .cernerc (F-0210): the domain

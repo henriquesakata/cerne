@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,19 +14,20 @@ import (
 )
 
 // StatusRemoved reports a generated skill deleted because its source entity is
-// no longer active or no longer marked golden-path.
+// no longer active or no longer promoted.
 const StatusRemoved Status = "removed"
 
 // learnedPrefix namespaces the generated-skill directories SyncLearned owns
 // under .claude/skills/. Everything else in the tree is out of bounds.
 const learnedPrefix = "learned-"
 
-// Learned is one golden-path entity to materialize as a generated agent skill.
+// Learned is one promoted entity to materialize as a generated agent skill.
 type Learned struct {
 	ID         string // cerne id (N-NNNN / RB-NNNN), the provenance anchor
 	Title      string
 	Body       string // full entity markdown body
 	Components []string
+	Skill      string // short name a person promoted it under (F-0663)
 }
 
 // managedMarker is the provenance line renderLearned writes — only directories
@@ -167,57 +169,63 @@ func isManagedLearned(dir string) bool {
 // rendered SKILL.md content, exactly what SyncLearned writes. The harness
 // inspection (F-0251) diffs the disk against this without writing.
 func WantLearned(items []Learned) map[string]string {
-	want := make(map[string]string, len(items))
-	for _, it := range items {
-		name := learnedPrefix + slug.Make(it.ID+" "+it.Title)
+	held, _ := claimLearned(items)
+	want := make(map[string]string, len(held))
+	for name, it := range held {
 		want[name] = renderLearned(name, it)
 	}
 	return want
+}
+
+// claimLearned gives each folder to the lowest id that maps to it and lists a
+// warning for every other one.
+func claimLearned(items []Learned) (map[string]Learned, []string) {
+	sorted := slices.Clone(items)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	held := make(map[string]Learned, len(sorted))
+	var warns []string
+	for _, it := range sorted {
+		name, err := LearnedName(it.Skill)
+		if err != nil {
+			continue // an invalid name never reaches here through promote; skip, never crash a pull
+		}
+		if first, taken := held[name]; taken {
+			warns = append(warns, fmt.Sprintf("%s is left out: %s already holds %s", it.ID, first.ID, name))
+			continue
+		}
+		held[name] = it
+	}
+	return held, warns
+}
+
+// LearnedCollisions reports the promoted entities left out of the namespace
+// because a lower id already holds their folder.
+func LearnedCollisions(items []Learned) []string {
+	_, warns := claimLearned(items)
+	return warns
 }
 
 // LearnedPrefix exposes the namespace prefix generated skills live under.
 const LearnedPrefix = learnedPrefix
 
 // renderLearned builds the generated SKILL.md: deterministic frontmatter (the
-// description is what makes the skill fire, so it carries the title, the first
-// paragraph of the body, and the components) plus the entity body under a
+// description is the entity title alone, F-0663) plus the entity body under a
 // provenance banner.
 func renderLearned(name string, it Learned) string {
-	desc := it.Title + ". " + firstParagraph(it.Body)
-	if len(it.Components) > 0 {
-		desc += " Applies to: " + strings.Join(it.Components, ", ") + "."
+	title := strings.TrimSpace(it.Title)
+	if title == "" {
+		title = name // never an empty description
 	}
-	desc += fmt.Sprintf(" Golden path harvested from the cerne backend (%s).", it.ID)
-
 	var b strings.Builder
 	b.WriteString("---\n")
 	b.WriteString("name: " + name + "\n")
-	b.WriteString("description: " + strconvQuote(desc) + "\n")
+	b.WriteString("description: " + strconvQuote(title) + "\n")
 	b.WriteString("---\n\n")
-	b.WriteString("# " + it.Title + "\n\n")
+	b.WriteString("# " + title + "\n\n")
 	b.WriteString(fmt.Sprintf("> Generated from %s by `cerne skill sync` — do not edit; update the entity (`cerne show %s`) and re-sync.\n\n", it.ID, it.ID))
 	b.WriteString(strings.TrimRight(it.Body, "\n"))
 	b.WriteString("\n")
 	return b.String()
-}
-
-// firstParagraph flattens the body's first paragraph to one line, truncated so
-// the description stays a trigger, not a dump.
-func firstParagraph(body string) string {
-	para := strings.TrimSpace(body)
-	if i := strings.Index(para, "\n\n"); i >= 0 {
-		para = para[:i]
-	}
-	para = strings.Join(strings.Fields(para), " ")
-	const max = 300
-	if len(para) > max {
-		cut := para[:max]
-		if i := strings.LastIndex(cut, " "); i > 0 {
-			cut = cut[:i]
-		}
-		para = cut + "…"
-	}
-	return para
 }
 
 // strconvQuote wraps s in double quotes with YAML-safe escaping of quotes and
@@ -226,4 +234,54 @@ func strconvQuote(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
 	return `"` + s + `"`
+}
+
+// ErrSkillNameEmpty and ErrSkillNameTooLong refuse a promotion name that would
+// not make a valid Agent Skills name (F-0663, R-0260).
+var (
+	ErrSkillNameEmpty   = errors.New("skill name is empty after normalizing")
+	ErrSkillNameTooLong = errors.New("skill name is longer than 64 characters with the learned- prefix")
+)
+
+// LearnedName is the folder (and skill) name for a promoted entity's short name:
+// learned- plus the slug, with no doubled or edge hyphens, at most 64 characters.
+func LearnedName(name string) (string, error) {
+	parts := strings.FieldsFunc(slug.Make(name), func(r rune) bool { return r == '-' })
+	if len(parts) == 0 {
+		return "", ErrSkillNameEmpty
+	}
+	full := learnedPrefix + strings.Join(parts, "-")
+	if len(full) > 64 {
+		return "", ErrSkillNameTooLong
+	}
+	return full, nil
+}
+
+// RemoveLearned deletes every cerne-generated learned-* folder under the three
+// skills trees (.claude, .cursor, .github), whatever the project's agents:
+// skills.learned off leaves none behind (F-0663). A folder without the
+// provenance marker is somebody else's and stays.
+func RemoveLearned(projDir string) ([]Result, error) {
+	var results []Result
+	for _, rel := range []string{".claude/skills", ".cursor/skills", githubSkills} {
+		root := filepath.Join(projDir, filepath.FromSlash(rel))
+		entries, err := os.ReadDir(root)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return results, err
+		}
+		for _, e := range entries {
+			dir := filepath.Join(root, e.Name())
+			if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) || !isManagedLearned(dir) {
+				continue
+			}
+			if err := os.RemoveAll(dir); err != nil {
+				return results, err
+			}
+			results = append(results, Result{Skill: e.Name(), Status: StatusRemoved, Path: rel + "/" + e.Name()})
+		}
+	}
+	return results, nil
 }
