@@ -446,7 +446,7 @@ export async function fetchSavings(): Promise<Stats> {
 
 export type QueryRecord = {
   ts: string
-  cmd: 'search' | 'ask'
+  cmd: 'search' | 'ask' | 'guide'
   channel: 'cli' | 'mcp' | 'ui'
   actor: 'agent' | 'human'
   query: string
@@ -485,6 +485,7 @@ export type UsageReport = {
     unread_outside: number
     top_unread: UnreadCount[]
     synonym_pairs: SynonymPair[]
+    guide_no_section: QueryCount[]
   }
   notes: { top_delivered: { id: string; title: string; count: number }[]; undelivered: number }
   calls: CallStats
@@ -503,6 +504,9 @@ export type CallSessions = {
   started_right: number
   other_starts: CallCount[]
 }
+// GuideMiss (F-0666): espelho de app.GuideMiss, uma pergunta ao guide seguida de
+// uma falha de comando na mesma sessão; first vazio quando nenhuma seção voltou.
+export type GuideMiss = { query: string; first: string; cmd: string; word?: string; class: CallClass; count: number; last: string }
 export type CallStats = {
   total: number
   by_command: Record<string, { agent: number; human: number }>
@@ -515,6 +519,7 @@ export type CallStats = {
   human_gate: CallError[]
   log_since: string | null
   sessions: CallSessions
+  guide_unhelpful: GuideMiss[]
 }
 
 export async function fetchUsage(days: number): Promise<UsageReport> {

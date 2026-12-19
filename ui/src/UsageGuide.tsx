@@ -1,0 +1,84 @@
+import type { UsageReport } from './api'
+import { FixBlock } from './Harness'
+import { useInstant, useT } from './i18n'
+import { shellQuote, tried } from './Usage'
+import { withCode } from './withCode'
+
+// As perguntas ao cerne guide (F-0666): as que não acharam seção e as que
+// foram seguidas de uma falha de comando na mesma sessão. A resposta de uma
+// pergunta sem seção é uma entrada da FAQ do cerne, nunca uma nota do projeto.
+
+// guideGaps são as perguntas sem seção repetidas duas vezes ou mais.
+export const guideGaps = (rep: UsageReport) => (rep.queries.guide_no_section ?? []).filter((g) => g.count >= 2)
+
+// GuideGaps é o item de "O que fazer agora": escrever a entrada da FAQ.
+export function GuideGaps({ rep }: { rep: UsageReport }) {
+  const { t } = useT()
+  const m = t.usage.guide
+  const gaps = guideGaps(rep)
+  if (gaps.length === 0) return null
+  return (
+    <div>
+      <p>{withCode(m.gaps)}</p>
+      <ul className="usage-gaps">
+        {gaps.map((g) => (
+          <li key={g.query}>
+            <span className="muted">{m.gapCount(g.count)}</span> <span>{g.query}</span>
+            <FixBlock command={`cerne guide ${shellQuote(g.query)}`} label={t.usage.calls.copyGuide(g.query)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export default function GuideBlock({ rep }: { rep: UsageReport }) {
+  const { t } = useT()
+  const instant = useInstant()
+  const m = t.usage.guide
+  const none = rep.queries.guide_no_section ?? []
+  const unhelpful = rep.calls.guide_unhelpful ?? []
+  return (
+    <section className="usage-block">
+      <h2>{m.title}</h2>
+      <div>
+        <h3>{m.noSection}</h3>
+        {none.length === 0 ? (
+          <p className="muted">{t.usage.none}</p>
+        ) : (
+          <ul className="dash-list">
+            {none.map((g) => (
+              <li key={g.query}>
+                <span>{g.query}</span>
+                <span className="dash-num">
+                  {g.count} · {instant(g.last, 'datetime')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {unhelpful.length > 0 && (
+        <div>
+          <h3>{m.unhelpful}</h3>
+          <ul className="usage-gaps">
+            {unhelpful.map((e) => (
+              <li key={`${e.query}|${e.cmd}|${e.word ?? ''}|${e.class}`}>
+                <span>
+                  {m.unhelpfulText(
+                    e.query,
+                    e.first ? <code>{e.first}</code> : m.noFirst,
+                    <code>{`cerne ${tried(e)}`}</code>,
+                    t.usage.calls.cls[e.class] ?? e.class,
+                    e.count,
+                  )}
+                </span>
+                <FixBlock command={`cerne guide ${shellQuote(e.query)}`} label={t.usage.calls.copyGuide(e.query)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}

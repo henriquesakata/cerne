@@ -50,6 +50,7 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       unread_outside: 0,
       top_unread: [],
       synonym_pairs: [],
+      guide_no_section: [],
       ...over,
     },
     notes: { top_delivered: [{ id: 'N-0007', title: 'Commit the dist', count: 5 }], undelivered: 0 },
@@ -78,6 +79,7 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
         started_right: 1,
         other_starts: [{ cmd: 'status', count: 2 }],
       },
+      guide_unhelpful: [],
     },
     ...rest,
   }
@@ -578,6 +580,85 @@ describe('Usage — synonym pairs (F-0603)', () => {
     render(<Usage />, { wrapper: I18nProvider })
     expect(await screen.findByText('No command: the glossary only forbids words of 4 letters or more.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy the synonym command for "timezone"' })).toBeInTheDocument()
+  })
+})
+
+describe('Questions to cerne guide (F-0666)', () => {
+  const noSection = [
+    { query: 'zzqx helm', count: 3, last: iso(day) },
+    { query: 'plugh', count: 1, last: iso(2 * day) },
+  ]
+  const miss = [
+    { query: 'como mudo o estado de um card', first: 'faq:How do I move a card…', cmd: 'feature', word: 'move', class: 'unknown-command' as const, count: 2, last: iso(day) },
+    { query: 'zzqx', first: '', cmd: 'show', class: 'not-found' as const, count: 1, last: iso(2 * day) },
+  ]
+  const withMiss = (guide_unhelpful: typeof miss) => {
+    reports[7] = report({ guide_no_section: noSection }, { calls: { ...report().calls, guide_unhelpful } })
+  }
+  const guideBlock = async () => (await screen.findByRole('heading', { name: 'Perguntas ao cerne guide' })).closest('section')!
+  const next = async () => (await screen.findByRole('heading', { name: 'O que fazer agora' })).closest('section')!
+
+  // F-0666 crit. 2
+  it('F-0666 crit. 2: guide counts by command and its questions are among the most repeated', async () => {
+    reports[7] = report({ by_command: { search: 6, ask: 3, guide: 5 }, top: [{ query: 'como abrir um pr', count: 5, last: iso(day) }] })
+    render(<Usage />)
+    const split = (await screen.findByRole('heading', { name: 'Por comando' })).parentElement!
+    expect(within(split).getByText('guide').nextElementSibling).toHaveTextContent('5')
+    const top = screen.getByRole('heading', { name: 'Dúvidas mais pesquisadas' }).closest('section')!
+    expect(within(top).getByText('como abrir um pr')).toBeInTheDocument()
+  })
+
+  // F-0666 crit. 2
+  it('F-0666 crit. 2: a guide question with no section twice or more goes to What to do now with the FAQ advice and the guide command', async () => {
+    reports[7] = report({ top_no_result: [], guide_no_section: noSection })
+    render(<Usage />)
+    const n = await next()
+    expect(within(n).getByText(/internal\/guide\/faq\.md/)).toBeInTheDocument()
+    expect(within(n).getByText('cerne guide "zzqx helm"')).toBeInTheDocument()
+    expect(within(n).getByRole('button', { name: 'Copiar o comando do guia para "zzqx helm"' })).toBeInTheDocument()
+    expect(within(n).queryByText(/cerne note new/)).toBeNull()
+    expect(within(n).queryByText('cerne guide "plugh"')).toBeNull()
+    expect(within(n).queryByText(/Nada a fazer agora/)).toBeNull()
+    const g = await guideBlock()
+    expect(within(g).getByRole('heading', { name: 'Sem nenhuma seção' })).toBeInTheDocument()
+    expect(within(g).getByText('zzqx helm')).toBeInTheDocument()
+    expect(within(g).getByText('plugh')).toBeInTheDocument()
+  })
+
+  // F-0666 crit. 3
+  it('F-0666 crit. 3: Guide that did not help shows the question, the first section, the failed command and the guide command to copy', async () => {
+    withMiss(miss)
+    render(<Usage />)
+    const g = await guideBlock()
+    expect(within(g).getByRole('heading', { name: 'Guide que não serviu' })).toBeInTheDocument()
+    const first = within(g).getByText(/"como mudo o estado de um card" devolveu primeiro/)
+    expect(within(first).getByText('faq:How do I move a card…').tagName).toBe('CODE')
+    expect(within(first).getByText('cerne feature move').tagName).toBe('CODE')
+    expect(first).toHaveTextContent('comando inexistente')
+    expect(first).toHaveTextContent('2 vezes')
+    expect(within(g).getByText('cerne guide "como mudo o estado de um card"')).toBeInTheDocument()
+    expect(within(g).getByText(/"zzqx" devolveu primeiro/)).toHaveTextContent('nenhuma seção')
+    expect(within(g).queryByRole('table')).toBeNull()
+  })
+
+  // F-0666 crit. 3
+  it('F-0666 crit. 3: with no pair the item does not show', async () => {
+    reports[7] = report({ guide_no_section: noSection })
+    render(<Usage />)
+    const g = await guideBlock()
+    expect(within(g).queryByRole('heading', { name: 'Guide que não serviu' })).toBeNull()
+  })
+
+  // F-0666 crit. 2, 3
+  it('F-0666 crit. 2, 3: the guide items speak English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    withMiss(miss)
+    render(<Usage />, { wrapper: I18nProvider })
+    const g = (await screen.findByRole('heading', { name: 'Questions to cerne guide' })).closest('section')!
+    expect(within(g).getByRole('heading', { name: 'No section found' })).toBeInTheDocument()
+    expect(within(g).getByRole('heading', { name: 'Guide that did not help' })).toBeInTheDocument()
+    expect(within(g).getByText(/"zzqx" returned/)).toHaveTextContent('no section')
+    expect(screen.getByRole('button', { name: 'Copy the guide command for "zzqx helm"' })).toBeInTheDocument()
   })
 })
 

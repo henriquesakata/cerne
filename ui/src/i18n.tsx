@@ -640,6 +640,20 @@ const ptBR = {
         'stale-approval': 'peça a uma pessoa que aprove de novo',
       } as Record<string, string>,
     },
+    // F-0666: as perguntas ao cerne guide.
+    guide: {
+      title: 'Perguntas ao cerne guide',
+      noSection: 'Sem nenhuma seção',
+      gaps: 'Perguntas ao `cerne guide` sem nenhuma seção, repetidas: escreva a entrada da FAQ do cerne (`internal/guide/faq.md`) que responde a cada uma e confira com o comando que ela vem em primeiro:',
+      gapCount: (n: number) => `${n} vezes sem seção`,
+      unhelpful: 'Guide que não serviu',
+      unhelpfulText: (q: string, first: ReactNode, failed: ReactNode, cls: string, n: number) => (
+        <>
+          "{q}" devolveu primeiro {first}; depois, {failed} falhou ({cls}), {n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão.
+        </>
+      ),
+      noFirst: 'nenhuma seção',
+    },
     // F-0603: o par de sinônimo em "O que fazer agora".
     synonyms: {
       intro:
@@ -2900,6 +2914,19 @@ const en: Messages = {
         'not-found': 'check the id with `cerne search`',
         'stale-approval': 'ask a person to approve again',
       } as Record<string, string>,
+    },
+    guide: {
+      title: 'Questions to cerne guide',
+      noSection: 'No section found',
+      gaps: 'Questions to `cerne guide` with no section, repeated: write the cerne FAQ entry (`internal/guide/faq.md`) that answers each one and check with the command that it comes first:',
+      gapCount: (n: number) => `${n} times with no section`,
+      unhelpful: 'Guide that did not help',
+      unhelpfulText: (q: string, first: ReactNode, failed: ReactNode, cls: string, n: number) => (
+        <>
+          "{q}" returned {first} first; then {failed} failed ({cls}), {n === 1 ? '1 time' : `${n} times`} in the same session.
+        </>
+      ),
+      noFirst: 'no section',
     },
     synonyms: {
       intro:
