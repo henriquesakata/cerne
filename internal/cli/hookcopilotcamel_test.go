@@ -410,7 +410,7 @@ func TestHookPrecompactCopilotResumesOnTheFirstPostToolUse(t *testing.T) {
 // additionalContext (probed to reach the model on CLI 1.0.128 and app 1.8.0,
 // 2026-12-16): the channel first, then the notes the prompt matches, both
 // consumed, even when the process env says it is the Copilot CLI.
-func TestHookRequestNotesCopilotFormat(t *testing.T) {
+func TestHookPromptNotesCopilotFormat(t *testing.T) {
 	t.Setenv("COPILOT_CLI", "1")
 	projDir, _, repoDir := setupProject(t)
 	seedEditNotes(t, repoDir, map[string][2]string{
