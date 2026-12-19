@@ -40,8 +40,10 @@ var movedFromSkill = []struct{ from, file, title, question string }{
 		"why must a machine-specific memory never be pushed to the notes"},
 	{"## Hard rules", "validate-and-settings.md", "The code-docs pin: .gitattributes and pin_branch",
 		"why did the pin not change after a push on a branch that is not the pin branch and what does gitattributes wire"},
-	{"## Hard rules", "external-sources.md", "What lint flags",
-		"what does lint flag as unregistered source or stale candidate"},
+	{"## Hard rules", "external-sources.md", "Unregistered source findings",
+		"which sources does lint flag as unregistered"},
+	{"## Hard rules", "lifecycle.md", "When lint flags a stale candidate",
+		"how long can a candidate stay without a real spec before lint flags it as stale"},
 	{"## Hard rules", "drift.md", "Why drift needs a review",
 		"why must someone review the pending automatic updates"},
 	{"## Hard rules", "housekeeping.md", "Bulk-importing a doc tree",
@@ -50,12 +52,8 @@ var movedFromSkill = []struct{ from, file, title, question string }{
 		"which commands cover the rest of the state and reach the history of superseded and rejected entities"},
 	{"## The Gauntlet", "gauntlet.md", "Phases, verdict, dispositions and pass cap",
 		"phases: the spec names the bar, the implementation runs the loop, the result proves it ran"},
-	{"## Hard rules", "external-sources.md", "What lint flags",
-		"how long can a candidate stay without a real spec before lint flags it as stale"},
 	{"### Human gates", "lifecycle.md", "The note a learning complements",
 		"when a learning passes the bar how do I record it as a note and when is it a golden-path"},
-	{"## Feature loop", "lifecycle.md", "Facets and components at card birth",
-		"which flag marks a new card as the correction of a defect in a delivered feature"},
 }
 
 // movedAnsweredByFAQ are moved passages the FAQ already carried: the guide
