@@ -438,6 +438,11 @@ func TestRetagResearch(t *testing.T) {
 	if docAfter, _ := os.ReadFile(ResearchDocPath(repoDir, q.ID)); string(docAfter) != string(docBefore) {
 		t.Fatal("the body changed")
 	}
+	// The document carries only cerne_id as frontmatter, so there are no tags
+	// in it to keep in sync (unlike a note's, which RetagNote leaves alone too).
+	if strings.Contains(string(docBefore), "components") || strings.Contains(string(docBefore), "facets") {
+		t.Fatalf("a research body carries tags: %q", docBefore)
+	}
 	// A facet only: the components stay.
 	if got, err = RetagResearch(repoDir, projDir, q.ID, []string{"code"}, nil, true, false, false); err != nil || !slices.Equal(got.Components, []string{"sdd"}) {
 		t.Fatalf("facet-only retag = %+v (%v)", got, err)

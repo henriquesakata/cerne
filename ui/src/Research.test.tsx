@@ -240,6 +240,7 @@ describe('ResearchDetail — autoria', () => {
     vi.mocked(fetchResearch).mockResolvedValue({ ...detail, writes: [] })
     render(<ResearchDetail id="Q-0001" />)
     await screen.findByRole('heading', { name: /Como funciona o cache\?/ })
+    expect(screen.queryByText(/Escrito por|Written by/)).toBeNull()
     expect(document.querySelector('.doc-authors')).toBeNull()
   })
 })
