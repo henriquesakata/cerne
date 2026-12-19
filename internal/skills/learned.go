@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -226,4 +227,25 @@ func strconvQuote(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
 	return `"` + s + `"`
+}
+
+// ErrSkillNameEmpty and ErrSkillNameTooLong refuse a promotion name that would
+// not make a valid Agent Skills name (F-0663, R-0260).
+var (
+	ErrSkillNameEmpty   = errors.New("skill name is empty after normalizing")
+	ErrSkillNameTooLong = errors.New("skill name is longer than 64 characters with the learned- prefix")
+)
+
+// LearnedName is the folder (and skill) name for a promoted entity's short name:
+// learned- plus the slug, with no doubled or edge hyphens, at most 64 characters.
+func LearnedName(name string) (string, error) {
+	parts := strings.FieldsFunc(slug.Make(name), func(r rune) bool { return r == '-' })
+	if len(parts) == 0 {
+		return "", ErrSkillNameEmpty
+	}
+	full := learnedPrefix + strings.Join(parts, "-")
+	if len(full) > 64 {
+		return "", ErrSkillNameTooLong
+	}
+	return full, nil
 }
