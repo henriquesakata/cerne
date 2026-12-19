@@ -203,6 +203,59 @@ func TestHookBindWorkQuotedStartIsNotARun(t *testing.T) {
 	}
 }
 
+// TestHookBindWorkStartInsideSubstitution (B-0139): a cerne verb run inside
+// $( ) or backticks — bare, after an assignment, or inside double quotes,
+// where the shell still runs it — is a run. On 2026-12-19
+// `W=$(cerne work start "…"); echo "$W"` printed "W-1225 created (active)"
+// and the hook took it for a mention: no binding and no unbound warning, so
+// the work closed with "cost not measured: no session bound". Single quotes
+// keep it a mention (B-0094), and so does text around a substitution.
+func TestHookBindWorkStartInsideSubstitution(t *testing.T) { // B-0139
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	seedResultFeatures(t, repoDir, domain.StateInDevelopment, domain.StateInDevelopment) // F-0001, F-0002
+	startedNow(t, repoDir, "F-0001", "F-0002")
+	started := "F-0001: approved → in_development"
+	work := mustCerne(t, "work", "start", "Avaliar o e-mail de prospecção", "--dir", projDir) // W-0001
+	for i, tc := range []struct{ command, stdout, want string }{
+		{`W=$(cerne work start "Avaliar o e-mail de prospecção"); echo "$W"`, work, "W-0001"},
+		{`S=$(cerne feature start F-0001); echo "$S"`, started, "F-0001"},
+		{`echo "$(cerne feature start F-0001)"`, started, "F-0001"},
+		{`S="$(cerne feature start F-0001)"`, started, "F-0001"},
+		{"S=`cerne feature start F-0001`; echo $S", started, "F-0001"},
+		{`echo "$(cd ` + projDir + ` && cerne feature start F-0001)"`, started, "F-0001"},
+		{`echo '$(cerne feature start F-0001)' && cerne show F-0001`, started, ""},
+		{`echo "hoje $(date) rode cerne feature start F-0002" && cerne show F-0002`, started, ""},
+	} {
+		sess := fmt.Sprintf("sess-%d", i)
+		payload := hookJSON(t, sess, projDir, "Bash", map[string]any{"command": tc.command}, map[string]any{"stdout": tc.stdout})
+		if out, err := execCerneStdin(t, payload, "hook", "bind-work"); err != nil {
+			t.Fatalf("%s: %v\n%s", tc.command, err, out)
+		}
+		raw, _ := os.ReadFile(filepath.Join(cacheDir, "sessions", sess))
+		if got := strings.TrimSpace(string(raw)); got != tc.want {
+			t.Errorf("%s: bound to %q, want %q", tc.command, got, tc.want)
+		}
+	}
+	// The card opener reads the same runs.
+	if c := `ID=$(cerne bug new "x" --origin agent)`; !runsCerne(c, cerneCardNewRe) {
+		t.Errorf("%s: not seen as a cerne run", c)
+	}
+}
+
+// B-0139: a start inside a substitution whose output never reaches the hook
+// (captured and not echoed) warns like a bare one (F-0876), never in silence.
+func TestHookBindWorkWarnsInsideSubstitution(t *testing.T) { // B-0139
+	got, _, hookOut := bindFromBash(t, `W=$(cerne work start "Trabalho recem criado")`,
+		func(_, _ string) string { return "" })
+	if got != "" {
+		t.Fatalf("nothing to bind from, got %q", got)
+	}
+	if !strings.Contains(hookOut, "NOT bound") {
+		t.Fatalf("hook output has no NOT bound warning:\n%s", hookOut)
+	}
+}
+
 // TestHookBindWorkBindsHandoffTake (F-0376 task 1: Claude Code exposes no
 // subagent id to Bash, so the take binds through the hook, like work start):
 // the real `cerne handoff take` output binds the main thread's key from the
