@@ -19,6 +19,8 @@ import (
 const (
 	dropFilesSQL   = `DROP TABLE IF EXISTS feature_files`
 	createFilesSQL = `CREATE TABLE feature_files (entity_id TEXT, path TEXT)`
+	// covers the one query of the task package, grouped by path
+	createFilesIndexSQL = `CREATE INDEX feature_files_path ON feature_files (path, entity_id)`
 )
 
 // errNoFilesTable makes Update fail on an index built before F-0672, so the
@@ -85,28 +87,26 @@ func ChangedFiles(dbPath string) (cites map[string][]string, n int, err error) {
 		return nil, 0, err
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT entity_id, path FROM feature_files ORDER BY entity_id`)
-	if err != nil {
+	if err := db.QueryRow(`SELECT count(DISTINCT entity_id) FROM feature_files`).Scan(&n); err != nil {
 		if strings.Contains(err.Error(), "no such table") {
 			return nil, 0, nil
 		}
 		return nil, 0, wrapBusy(err)
 	}
+	rows, err := db.Query(`SELECT path, group_concat(entity_id) FROM feature_files WHERE path != '' GROUP BY path`)
+	if err != nil {
+		return nil, 0, wrapBusy(err)
+	}
 	defer rows.Close()
 	cites = map[string][]string{}
-	seen := map[string]bool{}
 	for rows.Next() {
-		var id, p string
-		if err := rows.Scan(&id, &p); err != nil {
+		var p, ids string
+		if err := rows.Scan(&p, &ids); err != nil {
 			return nil, 0, wrapBusy(err)
 		}
-		if !seen[id] {
-			seen[id] = true
-			n++
-		}
-		if p != "" {
-			cites[p] = append(cites[p], id)
-		}
+		list := strings.Split(ids, ",")
+		slices.Sort(list)
+		cites[p] = list
 	}
 	return cites, n, wrapBusy(rows.Err())
 }

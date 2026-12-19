@@ -134,6 +134,9 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if _, err := tx.Exec(createFilesSQL); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(createFilesIndexSQL); err != nil {
+		return err
+	}
 	if !syncedAt.IsZero() {
 		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('synced_at', ?)`, syncedAt.UTC().Format(time.RFC3339)); err != nil {
 			return err
