@@ -617,7 +617,7 @@ func TestMCP_WritesCarryAnAgentActor(t *testing.T) {
 // TestMCP_WriteRefusals: F-0530 crit. 6 and 7 — a refused write reaches the
 // client as a tool error with the command's or the boundary's message, and
 // leaves the origin and the cached clone as they were. Golden-path notes, which
-// become agent skills, are neither created nor changed through MCP.
+// can be promoted to a skill only through the CLI, are neither created nor changed through MCP.
 func TestMCP_WriteRefusals(t *testing.T) {
 	projDir, origin, repoDir := mcpFixture(t)
 	golden := filepath.Join(t.TempDir(), "golden.md")
@@ -646,12 +646,12 @@ func TestMCP_WriteRefusals(t *testing.T) {
 		// A blank title trims to none and the command takes the heading.
 		{"blank title over a broken heading", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "title": " ", "body": "# Corrigida\r## Injetada\n\ntexto"}, "must be one line"},
 		{"NBSP title over a broken heading", "note_supersede", map[string]any{"id": "N-0003", "reason": "r", "title": " ", "body": "# Corrigida\r## Injetada\n\ntexto"}, "must be one line"},
-		{"new golden-path note", "note_new", map[string]any{"title": "Nova instrução de agente", "body": "x", "components": []any{"golden-path"}}, "golden-path notes become agent skills"},
-		{"golden-path with a trailing space", "note_new", map[string]any{"title": "Instrução com espaço depois", "body": "x", "components": []any{"golden-path "}}, "golden-path notes become agent skills"},
-		{"golden-path with a leading space", "note_new", map[string]any{"title": "Instrução com espaço antes", "body": "x", "components": []any{" golden-path"}}, "golden-path notes become agent skills"},
-		{"golden-path reference", "reference_new", map[string]any{"title": "Fonte marcada", "url": "https://example.org/b", "body": "x", "components": []any{"golden-path"}}, "golden-path notes become agent skills"},
-		{"retire a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r"}, "golden-path notes become agent skills"},
-		{"correct a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "body": "Instrução trocada."}, "golden-path notes become agent skills"},
+		{"new golden-path note", "note_new", map[string]any{"title": "Nova instrução de agente", "body": "x", "components": []any{"golden-path"}}, "a golden-path note can be promoted to an agent skill only through the CLI"},
+		{"golden-path with a trailing space", "note_new", map[string]any{"title": "Instrução com espaço depois", "body": "x", "components": []any{"golden-path "}}, "a golden-path note can be promoted to an agent skill only through the CLI"},
+		{"golden-path with a leading space", "note_new", map[string]any{"title": "Instrução com espaço antes", "body": "x", "components": []any{" golden-path"}}, "a golden-path note can be promoted to an agent skill only through the CLI"},
+		{"golden-path reference", "reference_new", map[string]any{"title": "Fonte marcada", "url": "https://example.org/b", "body": "x", "components": []any{"golden-path"}}, "a golden-path note can be promoted to an agent skill only through the CLI"},
+		{"retire a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r"}, "a golden-path note can be promoted to an agent skill only through the CLI"},
+		{"correct a golden-path note", "note_supersede", map[string]any{"id": "N-0002", "reason": "r", "body": "Instrução trocada."}, "a golden-path note can be promoted to an agent skill only through the CLI"},
 	} {
 		text, isErr := mcpCall(t, cs, c.tool, c.args)
 		if !isErr || !strings.Contains(text, c.want) {

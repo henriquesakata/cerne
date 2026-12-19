@@ -38,7 +38,7 @@ var ErrBadArgument = errors.New("invalid argument")
 // ErrGoldenPath refuses an MCP write that would create or change a golden-path
 // note (F-0530): a person may promote those to agent skills (F-0663), so a write
 // with no human in the loop must not reach them. The CLI keeps writing them.
-var ErrGoldenPath = errors.New("golden-path notes become agent skills; change them from the CLI")
+var ErrGoldenPath = errors.New("golden-path notes are not changed through MCP; a golden-path note can be promoted to an agent skill only through the CLI")
 
 // ErrBusy refuses a call while an earlier one that timed out is still running.
 var ErrBusy = errors.New("busy: an earlier call is still running; retry later")
