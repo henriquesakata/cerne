@@ -75,6 +75,8 @@ Cost per role (F-0384, F-0396): `cerne cost F-NNNN` and its `--stamp` recognise 
 
 A critic-only pass (no judge) goes on the `Critic findings` line, never on a `Round N` line — a `Round N` line must carry the judge's quoted verdict (pt-BR: `Achados do crítico`, `Rodada N`).
 
-### Verdict, dispositions and pass cap
+### Phases, verdict, dispositions and pass cap
 
 The judge ends with `VERDICT: A|B|TIE` (pt-BR: `VEREDITO: A|B|EMPATE`); each critic finding gets a disposition (corrected, refuted with evidence, or accepted as a documented limit); the exit is win or tie, a defeat opens another round with a new judge. On `critic converging` in `cerne next`, ask the owner for a pass cap; the rest is a documented limit.
+
+Three phases: the spec names the bar, the implementation runs the loop, the result proves it ran.

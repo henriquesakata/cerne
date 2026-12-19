@@ -16,8 +16,10 @@ References carry the **same two tag axes as notes** — `--facet` (the closed `i
 
 A reference keeps the source, not the project's guidance. When a note rests on the source, link them (`--informs N-NNNN`, or `cerne reference link R-NNNN --informs N-NNNN`); see `notes-and-knowledge.md`. Mistake: guidance written in a reference. Its summary says what the source claims; what to do here goes in a note.
 
-### What lint flags in an unregistered source
+### What lint flags
 
 `cerne lint` backs this up — a **decision or feature** doc that cites an external URL with no backing registered reference is flagged **`unregistered-source`** (register the source, or drop the bare URL); internal/local hosts and any `unregistered_source_ignore` substrings in `.cernerc` are skipped. Install the proactive gate reminder with `cerne hook install`.
 
 - **Register the sources that shaped a decision.** When an external source (article, RFC, vendor/API doc, spec) informs a feature/decision/fix, register it as you use it — `cerne reference new "<title>" --url <url> --informs <ids>` — not only when a human asks for it.
+
+Candidates left without a real spec past the grace window are flagged by `cerne lint` (`stale-candidate`).

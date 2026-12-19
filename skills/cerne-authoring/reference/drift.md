@@ -12,6 +12,6 @@ An `implemented` feature's docs are frozen history — but the code under them k
 
 Adjacent freshness knob: with `compile_on_push = true` in `.cernerc` (a top-level key: write it above the first `[table]` — `cerne init` ends the file with `[gates]`, and a key below it is read as a gates key; `cerne` warns when that happens) (and a callable `[llm]` mode), every successful `cerne push` incrementally resynthesizes only the **dirty** wiki pages (F-0117) — a failed compile never fails the push. No config → recompile stays manual (`cerne compile`).
 
-### Why pending drift updates need a review
+### Why drift needs a review
 
 - **Review pending automatic updates.** When `cerne next` reports drift updates awaiting review, handle them (`cerne drift pending` → `ack` or correct) as part of the session's work — apply-then-notify (D-0005) only stays honest if someone actually reviews.

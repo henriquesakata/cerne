@@ -33,7 +33,7 @@ Terminal transitions when work is dropped or replaced: `cerne feature reject F-N
 
 ## Syncing when the backend may have advanced (parallel agents)
 
-- `cerne sync` (pull with merge + push) is the one forward command when another agent may have advanced the backend; a same-document conflict stops non-destructively and names the file. `cerne push` and `cerne pull` reconcile per document. Details: `reference/lifecycle.md`.
+- `cerne sync` (pull with merge + push) is the one forward command when another agent may have advanced the backend; a same-document conflict stops non-destructively and names the file. `cerne push` and `cerne pull` reconcile per document.
 
 Reconciliation is **per document**, so disjoint edits never collide:
 
@@ -51,7 +51,9 @@ In `cerne feature deliver F-NNNN --mr <url>` the `<url>` is the merge request li
 
 `cerne show` prints the document of its stage — the spec, the plan in development, the result once implemented — and closes with a line naming the others and their sizes; `--doc spec|plan|result` picks another, and `--all` brings them all (`--json` always carries every document).
 
-### Reading state: what context, brief and show print
+### Reading state: context, brief and show
+
+`cerne status` and `cerne brief` cover the rest; reach superseded/rejected history with `cerne search "<q>"` / `cerne ask "<q>"`.
 
 Start a session with `cerne next` (what to do now and the lint debts), then a task with its package, `cerne context <id>` (its stage document, its epic and the notes, decisions and sources that inform it, within a token budget; the linked notes and decisions with their body, other bodies via `cerne show`), not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live and of the note components. `cerne status` and `cerne brief` cover the rest (`cerne brief` is the cheapest whole-project map — every id + state + title, no paths; `--json` too — ideal to prime, then `cerne show` only the ids you need); reach superseded/rejected history with `cerne search "<q>"` / `cerne ask "<q>"`. To open **one entity by its id** — any kind: feature, decision, reference, note, runbook, historical — run **`cerne show <id>`** (`--json` for machine output). It reads straight from the backend store, so it works even for implemented features that are not materialized in `.docs/` — use it instead of guessing a command like `cerne feature show`, which does not exist. Reading a feature (F-0338): the real state is line 1 of `cerne show` — a status line in the body is history (`cerne lint` warns `status-in-body` while the feature is open).
 
@@ -59,27 +61,29 @@ Start a session with `cerne next` (what to do now and the lint debts), then a ta
 
 - **Complete card at birth:** the spec, the tags (`--facet`, closed set `infra`, `code`, `data`, `process`, `auth`, an unknown one is rejected; `--component`: pick an existing component (`cerne tags`) before creating one; a new name of the same root as an existing one, or a few characters from it, is refused unless `--force`) and, when the project curates a capability taxonomy, its capability (`--capability C-…`).
 
-### Editing a spec after it was approved: stale approval and plan-older-than-spec
+- `--parent F-NNNN` decomposes an epic (`reference/epics.md`); `--fixes F-NNNN` marks the correction of a delivered feature's defect.
+
+### Editing an approved spec
 
 - An approved spec stays editable (F-0318): `cerne pull`, edit, `cerne push`. A spec whose content differs from the approved one stales the approval: `cerne feature start` refuses until a human re-approves; `cerne show` prints `approval: stale` and `cerne next` lists it as waiting for re-approval.
 - Rewrote the spec? Update the plan and push it (F-0377): `cerne lint` warns `plan-older-than-spec`.
 
-### Waiting for a human gate: be woken in the background, or read the card notice
+### Waiting for a human gate
 
 To be woken when the human acts (F-0460): if your harness runs background commands and wakes you when they end, leave `cerne feature wait F-NNNN --for approved` running in the background, then stop; it exits with the transition and the next step. After the complete, the same with `--for done`. Otherwise stop. Without the wait, the move reaches you as a card notice at your next turn (F-0504): read it, don't ask the human the state.
 
-### What the project queue lists after the complete
+### What the queue lists after the complete
 
 At any point of the cycle, `cerne next F-NNNN` is the source of the next step: who acts (agent or human), what, and the exact command — it calls the checks the transitions run, so it never sends you to a command they refuse. An edit step has no command: it names the `.docs/` file to edit, then `cerne push`. Without an id, `cerne next` is the project queue: after the complete, FINISH DELIVERY lists the exact `cerne cost F-NNNN --stamp` / `cerne feature deliver F-NNNN --mr <url>` still missing, and WAITING FOR HUMAN ACCEPT lists what only a human can move on.
 
-### Looking for an existing note before recording a learning: complement or supersede it
+### The note a learning complements
 
-Before recording, look for a note that already covers the subject: `cerne note list --path <file>` or `cerne search "<terms>"`. If one does, complement it with `cerne note errata N-old ...`; if the new learning contradicts it, record the new note and then `cerne note supersede N-old --by N-new --reason "..."`.
+What passes becomes a note: `cerne note new "<title>" --informs F-NNNN --component <topic>`, plus `golden-path` when it is a procedure. Before recording, look for a note that already covers the subject: `cerne note list --path <file>` or `cerne search "<terms>"`. If one does, complement it with `cerne note errata N-old ...`; if the new learning contradicts it, record the new note and then `cerne note supersede N-old --by N-new --reason "..."`.
 
-### The cost stamp at the complete
+### The cost stamp
 
 The same command stamps the `## Custo` block (F-0402; `--no-stamp` skips it); on a `cost not stamped` warning the work ran on another machine, so run `cerne cost F-NNNN --stamp` there before the human accept.
 
-### A feature stuck on Ready: the stale-ready window
+### A feature stuck on Ready
 
 `cerne lint` flags a feature stuck on `implemented` past the project's stale-ready window (`stale-ready` rule) — that is your cue to ask a human to accept it, not to accept it yourself.

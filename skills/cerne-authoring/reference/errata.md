@@ -39,6 +39,6 @@ Use single quotes: inside double quotes an interactive zsh expands the marker's 
 
 A marker in a later entry covers every mention of X in the entries **before** it. It never covers a later entry, and inside its own entry the same-line rule holds: keep any mention of X in the new entry on the marker's line. If the old entry is wrong rather than dated, say what is current on that same line.
 
-### Editing an implemented result and retagging a concluded entity
+### Editing an implemented result, retagging
 
 Until the human `accept`, the result of an `implemented` feature is edited in `.docs/` and sent by `cerne push --reason "<why>"`. Only its **tags** are open: `cerne <kind> retag <id> --facet/--component` works in any state, closed ones included, and changes nothing else.
