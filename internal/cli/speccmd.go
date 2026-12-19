@@ -282,18 +282,20 @@ func specCheckTitleJSON(ctx projCtx, title, body string, issues []doccheck.Issue
 		}
 		return out
 	}
+	var unavailable []string
+	note := func(part string, err error) { unavailable = append(unavailable, part+": "+err.Error()) }
 	m, err := app.FindSimilar(ctx.repoDir, title)
 	if err != nil {
-		return nil, err
+		note("similar", err)
 	}
 	text := app.ComparisonText(title, body, false)
 	rel, err := app.RelatedToCard(ctx.repoDir, text, nil)
 	if err != nil {
-		return nil, err
+		note("related", err)
 	}
 	left, err := app.LeftOutNear(ctx.repoDir, text, nil)
 	if err != nil {
-		return nil, err
+		note("left_out", err)
 	}
 	related := []map[string]string{}
 	for _, r := range rel {
@@ -303,10 +305,14 @@ func specCheckTitleJSON(ctx projCtx, title, body string, issues []doccheck.Issue
 	for _, l := range left {
 		leftOut = append(leftOut, map[string]string{"feature_id": l.FeatureID, "feature_title": l.FeatureTitle, "text": l.Text})
 	}
-	return map[string]any{
+	payload := map[string]any{
 		"issues":   issues,
 		"similar":  map[string]any{"live": conv(m.Live), "ready": conv(m.Ready)},
 		"related":  related,
 		"left_out": leftOut,
-	}, nil
+	}
+	if len(unavailable) > 0 {
+		payload["unavailable"] = unavailable
+	}
+	return payload, nil
 }

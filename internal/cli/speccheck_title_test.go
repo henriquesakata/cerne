@@ -92,6 +92,19 @@ func TestSpecCheckWithoutTitleUnchanged(t *testing.T) {
 	if err != nil || out != "[]\n" {
 		t.Fatalf("json: %v %q", err, out)
 	}
+	// a spec with format issues: main's literal output, text, JSON and exit code
+	bad := filepath.Join(t.TempDir(), "bad.md")
+	if err := os.WriteFile(bad, []byte("## Problema\n\ntexto\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = execCerne(t, "spec", "check", "--file", bad, "--dir", projDir)
+	if !errors.Is(err, errSpecCheckFailed) || !strings.HasPrefix(out, "error: incomplete-spec: ") || strings.Contains(out, "Duplicate guard") || !strings.Contains(out, "bar-missing") {
+		t.Fatalf("bad text: %v %q", err, out)
+	}
+	jout, jerr := execCerne(t, "spec", "check", "--json", "--file", bad, "--dir", projDir)
+	if !errors.Is(jerr, errSpecCheckFailed) || !strings.HasPrefix(jout, `[{"code":"incomplete-spec"`) || strings.Contains(jout, "similar") {
+		t.Fatalf("bad json: %v %q", jerr, jout)
+	}
 }
 
 // F-0673 crit. 5: a format error fails the check even with a live match.
@@ -157,5 +170,64 @@ func TestSpecCheckTitleJSON(t *testing.T) {
 		if !strings.Contains(out, empty) {
 			t.Fatalf("want %s (never null):\n%s", empty, out)
 		}
+	}
+}
+
+// F-0673 crit. 7: an empty related and an empty similar.live are [] too.
+func TestSpecCheckTitleJSONEmptyLists(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	out, err := execCerne(t, "spec", "check", "--json", "--file", titleSpec(t), "--title", titleCheck, "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, empty := range []string{`"related":[]`, `"live":[]`, `"ready":[]`, `"left_out":[]`} {
+		if !strings.Contains(out, empty) {
+			t.Fatalf("want %s:\n%s", empty, out)
+		}
+	}
+	if strings.Contains(out, "null") || strings.Contains(out, "unavailable") {
+		t.Fatalf("null or unavailable:\n%s", out)
+	}
+}
+
+// F-0673 crit. 3: the check lists a research with 'cerne show', no link advice.
+func TestSpecCheckTitleListsResearch(t *testing.T) {
+	projDir, _ := relatedProject(t)
+	recordResearch(t, projDir, "Como o cache persistente de índices em disco se comporta")
+	out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--title", titleCheck, "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	nth(t, out, "Q-0001  research")
+	nth(t, out, "→ cerne show Q-0001")
+	if strings.Contains(out, "--link Q-0001") || strings.Contains(out, "link Q-0001") {
+		t.Fatalf("a research has no link advice:\n%s", out)
+	}
+}
+
+// F-0673 crit. 5: a failed read keeps the issues, leaves its list [] and names
+// the part in "unavailable"; the exit code stays with the format issues.
+func TestSpecCheckTitleJSONUnavailable(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	if err := os.MkdirAll(filepath.Join(repoDir, "entities", "ideas"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repoDir, "entities", "ideas", "I-0001.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "corrupt idea"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "spec", "check", "--json", "--file", titleSpec(t), "--title", titleCheck, "--dir", projDir)
+	if err != nil {
+		t.Fatalf("a read failure must not fail the check: %v\n%s", err, out)
+	}
+	var got struct {
+		Issues      []json.RawMessage `json:"issues"`
+		Related     []any             `json:"related"`
+		Unavailable []string          `json:"unavailable"`
+	}
+	if jerr := json.Unmarshal([]byte(out), &got); jerr != nil || got.Issues == nil || got.Related == nil || len(got.Unavailable) == 0 || !strings.HasPrefix(got.Unavailable[0], "related: ") {
+		t.Fatalf("shape: %v\n%s", jerr, out)
 	}
 }
