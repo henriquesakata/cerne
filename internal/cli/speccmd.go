@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,17 +162,19 @@ func BuildSpecDraftPrompt(l doclang.Lang, f store.Feature, currentContent string
 var errSpecCheckFailed = errors.New("the spec has errors")
 
 func newSpecCheckCmd() *cobra.Command {
-	var dir, file string
+	var dir, file, title string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "check",
 		Short: "Check a draft spec body without writing anything",
 		Long: "Reads a spec body (--file or stdin) and lists what the approve would flag: " +
 			"missing template sections, a missing or malformed Gauntlet bar line (skipped in light mode) " +
-			"and open clarifications (warnings). Exits 1 on an error, 0 otherwise.",
+			"and open clarifications (warnings). Exits 1 on an error, 0 otherwise. With --title it also shows, " +
+			"before the card exists, what feature new would refuse (similar live registrations), the ideas, pendings and " +
+			"researches close by words, and what earlier features left out on purpose; those never change the exit code.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			err := runSpecCheck(cmd, dir, file, asJSON)
+			err := runSpecCheck(cmd, dir, file, title, asJSON)
 			if asJSON && err != nil && !errors.Is(err, errSpecCheckFailed) {
 				data, _ := json.Marshal(map[string]string{"error": err.Error()})
 				fmt.Fprintln(cmd.OutOrStdout(), string(data))
@@ -182,11 +185,12 @@ func newSpecCheckCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().StringVar(&file, "file", "", "file with the spec body (defaults to stdin)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issues as JSON")
+	cmd.Flags().StringVar(&title, "title", "", "the title the card will be born with: also show the duplicate guard's result and the candidates")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issues as JSON (an object with similar, related and left_out when --title is given)")
 	return cmd
 }
 
-func runSpecCheck(cmd *cobra.Command, dir, file string, asJSON bool) error {
+func runSpecCheck(cmd *cobra.Command, dir, file, title string, asJSON bool) error {
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
 		return err
@@ -208,7 +212,13 @@ func runSpecCheck(cmd *cobra.Command, dir, file string, asJSON bool) error {
 		if issues == nil {
 			issues = []doccheck.Issue{}
 		}
-		data, err := json.Marshal(issues)
+		var payload any = issues
+		if title != "" {
+			if payload, err = specCheckTitleJSON(ctx, title, body, issues); err != nil {
+				return err
+			}
+		}
+		data, err := json.Marshal(payload)
 		if err != nil {
 			return err
 		}
@@ -224,9 +234,79 @@ func runSpecCheck(cmd *cobra.Command, dir, file string, asJSON bool) error {
 		for _, a := range app.ClarifyAdvices([]byte(doccheck.ProposalSpecBody(body)), store.DocsLanguage(ctx.repoDir)) {
 			fmt.Fprintf(out, "advice: %s: %s\n", a.Code, a.Message)
 		}
+		if title != "" {
+			printBeforeBirth(out, ctx, title, body)
+		}
 	}
 	if failed {
 		return errSpecCheckFailed
 	}
 	return nil
+}
+
+// printBeforeBirth is what the birth would say about title, shown before the
+// card exists (F-0673): the duplicate guard's result without its refusal, then
+// the candidates and the exclusions with --link advice. Never fails the check.
+func printBeforeBirth(w io.Writer, ctx projCtx, title, body string) {
+	m, err := app.FindSimilar(ctx.repoDir, title)
+	switch {
+	case err != nil:
+		fmt.Fprintf(w, "Duplicate guard: unavailable (%v)\n", err)
+	case len(m.Live) == 0 && len(m.Ready) == 0:
+		fmt.Fprintln(w, "Duplicate guard: no live or ready registration with a similar title.")
+	}
+	if len(m.Live) > 0 {
+		fmt.Fprintln(w, "Duplicate guard: feature new would refuse this title (similar live registrations):")
+		for _, x := range m.Live {
+			fmt.Fprintf(w, "  %s  [%s]  %s\n", x.ID, x.State, x.Title)
+		}
+	}
+	if len(m.Ready) > 0 {
+		fmt.Fprintln(w, "Already delivered, awaiting acceptance (warning only):")
+		for _, x := range m.Ready {
+			fmt.Fprintf(w, "  %s  [%s]  %s\n", x.ID, x.State, x.Title)
+		}
+	}
+	text := app.ComparisonText(title, body, false)
+	printCandidates(w, ctx, "", text, nil)
+	printExclusions(w, ctx, "", text)
+}
+
+// specCheckTitleJSON is the --json shape with --title: the same facts as the
+// text, every list [] when empty.
+func specCheckTitleJSON(ctx projCtx, title, body string, issues []doccheck.Issue) (any, error) {
+	conv := func(in []app.SimilarMatch) []map[string]string {
+		out := []map[string]string{}
+		for _, x := range in {
+			out = append(out, map[string]string{"id": x.ID, "state": x.State, "title": x.Title})
+		}
+		return out
+	}
+	m, err := app.FindSimilar(ctx.repoDir, title)
+	if err != nil {
+		return nil, err
+	}
+	text := app.ComparisonText(title, body, false)
+	rel, err := app.RelatedToCard(ctx.repoDir, text, nil)
+	if err != nil {
+		return nil, err
+	}
+	left, err := app.LeftOutNear(ctx.repoDir, text, nil)
+	if err != nil {
+		return nil, err
+	}
+	related := []map[string]string{}
+	for _, r := range rel {
+		related = append(related, map[string]string{"id": r.ID, "kind": r.Kind, "title": r.Title, "from": r.From})
+	}
+	leftOut := []map[string]string{}
+	for _, l := range left {
+		leftOut = append(leftOut, map[string]string{"feature_id": l.FeatureID, "feature_title": l.FeatureTitle, "text": l.Text})
+	}
+	return map[string]any{
+		"issues":   issues,
+		"similar":  map[string]any{"live": conv(m.Live), "ready": conv(m.Ready)},
+		"related":  related,
+		"left_out": leftOut,
+	}, nil
 }
