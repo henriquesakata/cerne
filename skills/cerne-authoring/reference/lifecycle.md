@@ -87,3 +87,7 @@ The same command stamps the `## Custo` block (F-0402; `--no-stamp` skips it); on
 ### A feature stuck on Ready
 
 `cerne lint` flags a feature stuck on `implemented` past the project's stale-ready window (`stale-ready` rule) — that is your cue to ask a human to accept it, not to accept it yourself.
+
+### When lint flags a stale candidate
+
+Candidates left without a real spec past the grace window are flagged by `cerne lint` (`stale-candidate`).
