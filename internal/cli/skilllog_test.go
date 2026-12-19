@@ -120,3 +120,101 @@ func TestSessionStartListingFailOpen(t *testing.T) {
 		t.Errorf("a failed write changed the hook output:\n%q\n%q", good, bad)
 	}
 }
+
+func skillLogLines(t *testing.T, path string) int {
+	t.Helper()
+	raw, _ := os.ReadFile(path)
+	return strings.Count(string(raw), "\n")
+}
+
+// F-0667 crit. 2: a foreign clone (F-0434) and a session of another agent
+// (Cursor, Copilot through the .claude layer) record no listing.
+func TestSessionStartListingOnlyForClaudeCodeInOurClone(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	projA, _, projB := foreignPair(t)
+	logPath := filepath.Join(cacheRootEnv(t), "demo", "skilllog.ndjson")
+	skillFixture(t, projB, "alpha", "aa")
+	if _, err := execCerneStdin(t, sessionStartJSON(t, "sess-foreign", projB), "hook", "channel", "--point", "session-start"); err != nil {
+		t.Fatal(err)
+	}
+	if n := skillLogLines(t, logPath); n != 0 {
+		t.Errorf("a foreign clone logged %d lines", n)
+	}
+
+	skillFixture(t, projA, "alpha", "aa")
+	cursor := strings.Replace(sessionStartJSON(t, "sess-cur", projA), `{`, `{"cursor_version":"3.25.6","conversation_id":"sess-cur",`, 1)
+	if _, err := execCerneStdin(t, cursor, "hook", "channel", "--point", "session-start"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COPILOT_CLI", "1")
+	t.Setenv("CLAUDECODE", "")
+	if _, err := execCerneStdin(t, sessionStartJSON(t, "sess-cop", projA), "hook", "channel", "--point", "session-start"); err != nil {
+		t.Fatal(err)
+	}
+	if n := skillLogLines(t, logPath); n != 0 {
+		t.Errorf("Cursor or Copilot logged %d lines", n)
+	}
+
+	t.Setenv("COPILOT_CLI", "")
+	if _, err := execCerneStdin(t, sessionStartJSON(t, "sess-cc", projA), "hook", "channel", "--point", "session-start"); err != nil {
+		t.Fatal(err)
+	}
+	if n := skillLogLines(t, logPath); n != 1 {
+		t.Errorf("Claude Code in our clone logged %d lines, want 1", n)
+	}
+}
+
+// F-0667 crit. 2: the listing is what Claude Code read, taken before the guide
+// install adds cerne-authoring; and no HOME still lists the project's skills.
+func TestSessionStartListingBeforeGuideInstallWithoutHome(t *testing.T) {
+	t.Setenv("HOME", "")
+	if err := os.Unsetenv("HOME"); err != nil {
+		t.Fatal(err)
+	}
+	projDir, _, repoDir := setupProject(t)
+	if err := os.RemoveAll(filepath.Join(projDir, ".claude", "skills")); err != nil {
+		t.Fatal(err)
+	}
+	skillFixture(t, projDir, "alpha", "aa")
+	if _, err := execCerneStdin(t, sessionStartJSON(t, "sess-fresh", projDir), "hook", "channel", "--point", "session-start"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills", "cerne-authoring")); err != nil {
+		t.Skipf("the session start did not install the guide here: %v", err)
+	}
+	raw, _ := os.ReadFile(skillLogPath(repoDir))
+	if !strings.Contains(string(raw), `"name":"alpha"`) || strings.Contains(string(raw), "cerne-authoring") {
+		t.Errorf("listing = %q", raw)
+	}
+}
+
+// F-0667 crit. 1: one Skill call counts once: a Cursor call that both layers
+// deliver, and a Copilot plugin call whose project has its own hooks.
+func TestSkillCallCountsOnce(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cur := `{"cursor_version":"3.25.6","conversation_id":"sess-d","session_id":"sess-d","hook_event_name":"postToolUse","tool_use_id":"tu-1","cwd":"` + projDir + `","tool_name":"Skill","tool_input":{"skill":"learned-x"}}`
+	for i := 0; i < 2; i++ {
+		if _, err := execCerneStdin(t, cur, "hook", "tool-notes", "--after"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := skillLogLines(t, skillLogPath(repoDir)); n != 1 {
+		t.Errorf("a Cursor call delivered twice logged %d lines", n)
+	}
+
+	hooksFile := filepath.Join(projDir, ".github", "hooks", "cerne.json")
+	if err := os.MkdirAll(filepath.Dir(hooksFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hooksFile, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_PLUGIN", "copilot")
+	plain := hookJSON(t, "sess-p", projDir, "Skill", map[string]any{"skill": "learned-y"}, nil)
+	if _, err := execCerneStdin(t, plain, "hook", "tool-notes", "--after"); err != nil {
+		t.Fatal(err)
+	}
+	if n := skillLogLines(t, skillLogPath(repoDir)); n != 1 {
+		t.Errorf("a plugin call that yields to the project hooks logged (%d lines)", n)
+	}
+}

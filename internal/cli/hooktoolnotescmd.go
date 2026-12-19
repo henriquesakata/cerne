@@ -67,11 +67,11 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if err != nil {
 		return
 	}
-	if after && in.ToolName == "Skill" { // F-0667
-		recordSkillCall(in)
+	if copilotPluginYields(in.CWD) { // F-0626
 		return
 	}
-	if copilotPluginYields(in.CWD) { // F-0626
+	if after && in.ToolName == "Skill" { // F-0667: after the dedup of the plugin layer
+		recordSkillCall(in)
 		return
 	}
 	if !after && denyAgentMerge(cmd, in, format) {

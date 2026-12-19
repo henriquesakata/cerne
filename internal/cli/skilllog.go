@@ -28,6 +28,9 @@ func recordSkillCall(in hookInput) {
 	if err != nil {
 		return
 	}
+	if !claimCursorHookCall(cacheDir, "skill-call", in) { // F-0527: the other layer of the same call
+		return
+	}
 	app.RecordSkillCall(cacheDir, time.Now(), in.SessionID, ti.Skill)
 }
 
