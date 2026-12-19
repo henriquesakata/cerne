@@ -5,7 +5,7 @@ import { withCode } from './withCode'
 
 // O bloco Skills de #/usage (F-0667): por skill, em quantas sessões esteve
 // listada, quantas vezes foi chamada e quanto ocupa na listagem. A listada e
-// nunca chamada vem primeiro e em destaque; numa learned-* o comando que tira
+// nunca chamada vem primeiro e em destaque; num skill com id o comando que tira
 // a promoção só aparece quando o cerne desta máquina o tem (skills.demote).
 
 const never = (s: SkillCount) => s.sessions > 0 && s.calls === 0
@@ -46,7 +46,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
                         <span className="usage-never-tag">{m.never}</span>
                       </>
                     )}
-                    {never(s) && st.demote && s.id && s.name.startsWith('learned-') && (
+                    {never(s) && st.demote && s.id && (
                       <FixBlock command={`cerne skill demote ${s.id}`} label={m.copyDemote(s.name)} />
                     )}
                   </td>

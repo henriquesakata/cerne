@@ -530,6 +530,16 @@ describe('Usage — Skills block (F-0667)', () => {
     expect(screen.getAllByText(/cerne skill demote/)).toHaveLength(1)
   })
 
+  it('F-0667 crit. 4: the demote command follows the listing id, not the name prefix', async () => {
+    reports[7] = report({}, { skills: skillStats({ demote: true, skills: [
+      { name: 'deploy-helper', scope: 'project', id: 'N-0030', sessions: 2, calls: 0, bytes: 90 },
+      { name: 'learned-lookalike', scope: 'project', id: '', sessions: 2, calls: 0, bytes: 80 },
+    ] }) })
+    render(<Usage />)
+    expect(await screen.findByText('cerne skill demote N-0030')).toBeInTheDocument()
+    expect(screen.getAllByText(/cerne skill demote/)).toHaveLength(1)
+  })
+
   it('F-0667 crit. 4: without the command, only the counts', async () => {
     reports[7] = report({}, { skills: skillStats({ demote: false }) })
     render(<Usage />)
