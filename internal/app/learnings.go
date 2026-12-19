@@ -71,6 +71,7 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 		return LearningsReport{}, err
 	}
 	done, skipped := triageEvents(events)
+	touches := lint.NoteTouches(events)
 	rep := LearningsReport{Features: []LearningFeature{}}
 	for _, f := range feats {
 		if (f.State != domain.StateImplemented && f.State != domain.StateDone) ||
@@ -85,7 +86,7 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 		if err != nil {
 			continue
 		}
-		if learningNoted(notes, f.ID, at, string(raw)) {
+		if learningNoted(notes, f.ID, at, string(raw), touches) {
 			continue
 		}
 		texts := restmpl.LearningItems(string(raw))
@@ -141,10 +142,10 @@ func skippedSince(skipped, done map[string]time.Time, id string) bool {
 // learningNoted reports an active note informing id that is a learning note of
 // it (F-0552): created after at, or cited in the result's learnings. For an
 // imported feature at is its creation date, which never moves.
-func learningNoted(notes []store.Note, id string, at time.Time, result string) bool {
+func learningNoted(notes []store.Note, id string, at time.Time, result string, touches func(noteID, featureID string) time.Time) bool {
 	return slices.ContainsFunc(notes, func(n store.Note) bool {
 		return n.State == domain.NoteActive && slices.ContainsFunc(n.Informs, func(i string) bool { return domain.CanonicalID(i) == id }) &&
-			lint.IsLearningNote(n, at, result)
+			lint.IsLearningNote(n, at, result, touches(n.ID, id))
 	})
 }
 
@@ -163,40 +164,63 @@ var (
 	ErrNotSkippable = errors.New("only a concluded feature has learnings to skip")
 )
 
-// SkipLearnings records that nothing in a feature's learnings is durable: the
-// feature.learnings_triaged event takes it off Learnings' list (F-0401).
-func SkipLearnings(repoDir, projDir, id, reason string, now time.Time) error {
-	id = domain.CanonicalID(id)
-	if !featureIDRe.MatchString(id) {
-		return fmt.Errorf("%w: %q", ErrNotFeatureID, id)
+// SkipLearnings records that nothing in the learnings of ids is durable: one
+// feature.learnings_triaged event each takes it off Learnings' list (F-0401), all
+// in one backend commit. Any refusal writes nothing and every one is reported
+// (errors.Join keeps errors.Is working); a repeated id counts once (F-0656).
+func SkipLearnings(repoDir, projDir string, ids []string, reason string, now time.Time) error {
+	var uniq []string
+	for _, id := range ids {
+		if id = domain.CanonicalID(id); !slices.Contains(uniq, id) {
+			uniq = append(uniq, id)
+		}
 	}
 	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		f, err := store.LoadFeature(repoDir, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Errorf("%w: %s", ErrNoSuchFeature, id)
-		} else if err != nil {
-			return "", err
-		}
-		if f.State != domain.StateImplemented && f.State != domain.StateDone {
-			return "", fmt.Errorf("%w: %s is %s", ErrNotSkippable, id, f.State)
-		}
-		raw, _ := os.ReadFile(FeatureDocPath(repoDir, id, "result.md"))
-		if len(restmpl.LearningItems(string(raw))) == 0 {
-			return "", fmt.Errorf("%w: %s", ErrNoLearnings, id)
-		}
 		events, err := store.ReadEvents(repoDir)
 		if err != nil {
 			return "", err
 		}
 		done, skipped := triageEvents(events)
-		if skippedSince(skipped, done, id) {
-			return "", fmt.Errorf("%w: %s", ErrAlreadyTriaged, id)
+		var refusals []error
+		for _, id := range uniq {
+			if err := checkSkippable(repoDir, id, done, skipped); err != nil {
+				refusals = append(refusals, err)
+			}
 		}
-		ev := domain.NewEvent(id, eventLearningsTriaged, map[string]string{"reason": reason}, EventActor())
-		ev.At = now.UTC()
-		if err := store.AppendEvent(repoDir, ev); err != nil {
-			return "", err
+		if len(refusals) > 0 {
+			return "", errors.Join(refusals...)
 		}
-		return "cerne: learnings of " + id + " triaged", nil
+		for _, id := range uniq {
+			ev := domain.NewEvent(id, eventLearningsTriaged, map[string]string{"reason": reason}, EventActor())
+			ev.At = now.UTC()
+			if err := store.AppendEvent(repoDir, ev); err != nil {
+				return "", err
+			}
+		}
+		return "cerne: learnings of " + strings.Join(uniq, ", ") + " triaged", nil
 	})
+}
+
+// checkSkippable returns the sentinel that refuses a --skip of id, or nil.
+func checkSkippable(repoDir, id string, done, skipped map[string]time.Time) error {
+	if !featureIDRe.MatchString(id) {
+		return fmt.Errorf("%w: %q", ErrNotFeatureID, id)
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("%w: %s", ErrNoSuchFeature, id)
+	} else if err != nil {
+		return err
+	}
+	if f.State != domain.StateImplemented && f.State != domain.StateDone {
+		return fmt.Errorf("%w: %s is %s", ErrNotSkippable, id, f.State)
+	}
+	raw, _ := os.ReadFile(FeatureDocPath(repoDir, id, "result.md"))
+	if len(restmpl.LearningItems(string(raw))) == 0 {
+		return fmt.Errorf("%w: %s", ErrNoLearnings, id)
+	}
+	if skippedSince(skipped, done, id) {
+		return fmt.Errorf("%w: %s", ErrAlreadyTriaged, id)
+	}
+	return nil
 }

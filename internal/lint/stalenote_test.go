@@ -131,3 +131,40 @@ func TestStaleNoteSparesLearningNotes(t *testing.T) {
 		t.Errorf("stale notes spared: %v", got)
 	}
 }
+
+// F-0656 crit. 3: the stale-note rule spares a note errata'd or linked after the
+// conclusion (the F-0648 / N-0092 shape: created before, touched after).
+func TestStaleNoteSparesNotesTouchedAfterConclusion(t *testing.T) {
+	done := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+	features := []store.Feature{{ID: "F-0001", State: domain.StateImplemented}, {ID: "F-0002", State: domain.StateImplemented}}
+	mkEv := func(id, typ string, at time.Time, informs string) domain.Event {
+		e := domain.NewEvent(id, typ, map[string]string{"informs": informs}, "t")
+		e.At = at
+		return e
+	}
+	events := []domain.Event{
+		mkEv("F-0001", "feature.completed", done, ""),
+		mkEv("F-0002", "feature.completed", done, ""),
+		mkEv("N-0001", "errata.added", done.Add(time.Hour), ""),
+		mkEv("N-0002", "note.linked", done.Add(time.Hour), "F-0001"),
+		mkEv("N-0003", "errata.added", done.Add(-time.Hour), ""),
+		mkEv("N-0004", "note.linked", done.Add(time.Hour), "F-0002"), // another card
+	}
+	old := done.Add(-24 * time.Hour)
+	notes := []store.Note{
+		{ID: "N-0001", State: domain.NoteActive, Informs: []string{"F-0001"}, CreatedAt: old},
+		{ID: "N-0002", State: domain.NoteActive, Informs: []string{"F-0001"}, CreatedAt: old},
+		{ID: "N-0003", State: domain.NoteActive, Informs: []string{"F-0001"}, CreatedAt: old},
+		{ID: "N-0004", State: domain.NoteActive, Informs: []string{"F-0001"}, CreatedAt: old},
+	}
+	got := map[string]bool{}
+	for _, f := range staleNoteFindings(t.TempDir(), features, nil, notes, events) {
+		got[f.Entity] = true
+	}
+	if got["N-0001"] || got["N-0002"] {
+		t.Errorf("touched notes flagged: %v", got)
+	}
+	if !got["N-0003"] || !got["N-0004"] {
+		t.Errorf("untouched notes spared: %v", got)
+	}
+}

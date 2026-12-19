@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,20 +32,21 @@ const learningsDay = "2006-01-02"
 
 func newFeatureLearningsCmd(dir *string) *cobra.Command {
 	var (
-		featureID, since, skip, reason string
-		limit                          int
-		all, asJSON                    bool
+		featureID, since, reason string
+		skip                     []string
+		limit                    int
+		all, asJSON              bool
 	)
 	cmd := &cobra.Command{
 		Use:   "learnings",
 		Short: "List the learnings of concluded features that nobody triaged yet (--skip F-NNNN records that none is durable)",
 		Long: "Lists, read-only, the implemented or done features whose result has learnings items " +
 			"(\"Aprendizados e desvios\") and that are not triaged yet, newest first. A feature " +
-			"is triaged by an active note that informs it and is newer than its conclusion, or by --skip. " +
+			"is triaged by an active note that informs it and is newer than its conclusion, or that got an erratum or was linked to it ('cerne note link N-x --informs F-NNNN') after it, or by --skip. " +
 			"Epics, rejected and superseded features are left out. For each durable item record a note " +
 			"('cerne note new --informs F-NNNN'); find the existing note it may complement (cerne note list --path <file>, cerne search) " +
-			"and use 'cerne note errata', or replace it with 'cerne note supersede'. --skip F-NNNN [--reason \"...\"] records that nothing in " +
-			"that feature's learnings is durable. " +
+			"and use 'cerne note errata', or replace it with 'cerne note supersede'. --skip F-NNNN[,F-NNNN...] [--reason \"...\"] records that nothing in " +
+			"those features' learnings is durable, all in one commit. " +
 			"Without --since or --feature only features concluded since " + learningsTriageSince.Format(learningsDay) + " are listed and the older ones are counted; --since " + learningsHistoryHint.Format(learningsDay) + " lists them.",
 		Example: "  cerne feature learnings                       # the 10 newest pending features\n" +
 			"  cerne feature learnings --all --json          # everything pending, machine-readable\n" +
@@ -61,13 +63,13 @@ func newFeatureLearningsCmd(dir *string) *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 10, "how many features to list")
 	cmd.Flags().BoolVar(&all, "all", false, "list every pending feature (ignores --limit)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
-	cmd.Flags().StringVar(&skip, "skip", "", "record that nothing in this feature's learnings is durable (F-NNNN)")
+	cmd.Flags().StringSliceVar(&skip, "skip", nil, "record that nothing in these features' learnings is durable (F-NNNN, comma-separated or repeated)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why nothing is durable (with --skip)")
 	return verbs.MarkLocal(cmd)
 }
 
-func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since, skip, reason string, limit int, all, asJSON bool) error {
-	if reason != "" && skip == "" {
+func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since string, skip []string, reason string, limit int, all, asJSON bool) error {
+	if reason != "" && len(skip) == 0 {
 		return errors.New("--reason only applies with --skip")
 	}
 	if limit < 1 {
@@ -87,12 +89,19 @@ func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since, skip, reason
 	if err != nil {
 		return err
 	}
-	if skip != "" {
-		id := strings.ToUpper(strings.TrimSpace(skip))
-		if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, id, reason, time.Now()); err != nil {
+	if len(skip) > 0 {
+		var ids []string
+		for _, id := range skip {
+			if id = strings.ToUpper(strings.TrimSpace(id)); !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+		if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, ids, reason, time.Now()); err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s learnings marked as triaged (recorded in the backend)\n", id)
+		for _, id := range ids {
+			fmt.Fprintf(cmd.OutOrStdout(), "%s learnings marked as triaged (recorded in the backend)\n", id)
+		}
 		return nil
 	}
 	rep, err := app.Learnings(ctx.repoDir, opts)
@@ -151,7 +160,8 @@ func cutRunes(s string, n int) string {
 // finds it (F-0401).
 func learningsTail(id string) string {
 	return fmt.Sprintf("durable for the next agent? record it: cerne note new \"<title>\" --informs %s --component <topic> (add golden-path for a procedure); nothing durable: cerne feature learnings --skip %s\n", id, id) +
-		"complements or replaces an existing note? find it with 'cerne note list --path <file>' or 'cerne search \"<terms>\"', then 'cerne note errata N-x ...' or record the new note and 'cerne note supersede N-x --by <new id> --reason \"...\"'"
+		"complements or replaces an existing note? find it with 'cerne note list --path <file>' or 'cerne search \"<terms>\"', then 'cerne note errata N-x ...' or record the new note and 'cerne note supersede N-x --by <new id> --reason \"...\"'\n" +
+		"an erratum of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list"
 }
 
 // printCompleteLearnings is the read-only prompt after a complete (F-0401):

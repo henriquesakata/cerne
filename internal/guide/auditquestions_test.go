@@ -133,3 +133,14 @@ func TestShareDigestsQuestionRanksTheEntryFirst(t *testing.T) {
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+// F-0654 crit. 6: the question about probing only some Copilot capabilities
+// gets the entry that teaches the partial run in first place (the question is
+// also pinned in audit_questions.tsv).
+func TestPartialProbeQuestionRanksFirst(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "how do I record a Copilot probe of only some capabilities, on another version", 1)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "How do I record a Copilot probe of only some capabilities") ||
+		!strings.Contains(got[0].Text, `"partial": true`) {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}

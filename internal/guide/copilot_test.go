@@ -35,7 +35,7 @@ func TestGuideShowsDegradedCopilotRows(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("expected no degraded Copilot row, got %d", n)
 	}
-	for _, want := range []string{"Copilot CLI 1.0.128", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128", "end-of-turn work, research and findings reminders were verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0"} {
+	for _, want := range []string{"Copilot CLI 1.0.128", "VS Code", "rewrit", "verified live on Copilot CLI 1.0.128", "end-of-turn work, research and findings reminders were verified live on Copilot CLI 1.0.127, 2026-12-18 and app 1.8.0"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("answer lacks %q", want)
 		}

@@ -13,9 +13,10 @@ import (
 var ErrCopilotNoEvents = errors.New("no Copilot event of a known type")
 
 type copilotEvent struct {
-	Type    string `json:"type"`
-	AgentID string `json:"agentId"`
-	Data    struct {
+	Type      string `json:"type"`
+	Timestamp string `json:"timestamp"`
+	AgentID   string `json:"agentId"`
+	Data      struct {
 		Content      string `json:"content"`
 		Source       string `json:"source"`
 		HookType     string `json:"hookType"`
