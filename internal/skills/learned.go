@@ -27,6 +27,7 @@ type Learned struct {
 	Title      string
 	Body       string // full entity markdown body
 	Components []string
+	Skill      string // short name a person promoted it under (F-0663)
 }
 
 // managedMarker is the provenance line renderLearned writes — only directories
