@@ -210,6 +210,7 @@ func TestTaskContextRings(t *testing.T) {
 		{What: "references", Count: 1, Listed: 1, Command: "cerne reference list --component cli,hooks"},
 		{What: "runbooks", Count: 1, Command: "cerne show RB-0002"},
 		{What: "rejected or superseded proposals", Count: 2, Command: "cerne show <id>: F-0011, F-0012"},
+		{What: "research"},
 	}
 	if !reflect.DeepEqual(p.OnDemand, wantOnDemand) {
 		t.Fatalf("on demand:\n got %+v\nwant %+v", p.OnDemand, wantOnDemand)
@@ -577,5 +578,41 @@ func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
 	}
 	if !strings.Contains(tiny.Text(), "\n"+line+"\n") || !reflect.DeepEqual(tiny.OtherDocs, p.OtherDocs) {
 		t.Fatalf("budget 1 dropped the line:\n%s", tiny.Text())
+	}
+}
+
+// F-0670 crit. 7: research that shares a component with the task is counted
+// on demand — no lifecycle, so every one counts — with the command that lists
+// it; a task with no component counts nothing, and --json carries the kind.
+func TestTaskContextCountsResearch(t *testing.T) {
+	repo := contextFixture(t)
+	for i, comps := range [][]string{{"hooks"}, {"cli", "x"}, {"elsewhere"}, nil} {
+		id := fmt.Sprintf("Q-%04d", i+1)
+		if err := store.SaveResearch(repo, store.Research{ID: id, Title: "Pergunta " + id, Components: comps, CreatedAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := OnDemand{What: "research", Count: 2, Command: "cerne research list --component cli,hooks"}
+	if len(p.OnDemand) != 5 || p.OnDemand[4] != want {
+		t.Fatalf("on demand = %+v, want the fifth %+v", p.OnDemand, want)
+	}
+	if !strings.Contains(p.Text(), "research: 2 — cerne research list --component cli,hooks\n") {
+		t.Fatalf("the close lacks the research line:\n%s", p.Text())
+	}
+	if raw, _ := json.Marshal(p); !strings.Contains(string(raw), `"what":"research","count":2`) {
+		t.Fatalf("json lacks the research kind: %s", raw)
+	}
+	lone, err := TaskContext(repo, "F-0020", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range lone.OnDemand {
+		if o.Count != 0 {
+			t.Fatalf("a task with no component counts %+v", o)
+		}
 	}
 }

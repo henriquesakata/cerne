@@ -138,7 +138,7 @@ func TestContextCmdJSON(t *testing.T) {
 		t.Fatalf("context --json: %v\n%s", err, js)
 	}
 	if p.ID != "F-0001" || p.Doc.Name != "spec" || len(p.Items) != 2 || p.Items[0].ID != "N-0001" || p.Items[0].Ring != "a" ||
-		p.Items[1].Ring != "c" || p.Budget != app.DefaultContextBudget || len(p.OnDemand) != 4 {
+		p.Items[1].Ring != "c" || p.Budget != app.DefaultContextBudget || len(p.OnDemand) != 5 {
 		t.Fatalf("context --json = %+v", p)
 	}
 	text, err := execCerne(t, "context", "F-0001", "--dir", projDir)

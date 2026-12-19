@@ -620,15 +620,15 @@ const shownIDs = 10
 
 // onDemandSet is what shares a component with the task and may stay on
 // demand (criterion 19), by kind in close order — decisions, references and
-// runbooks in force, rejected or superseded proposals — with the components
+// runbooks in force, rejected or superseded proposals, research — with the components
 // the list commands take.
 type onDemandSet struct {
 	comps string
-	ids   [4][]string
+	ids   [5][]string
 }
 
 // onDemandKinds name the kinds of an onDemandSet, in order.
-var onDemandKinds = [4]string{"decisions", "references", "runbooks", "rejected or superseded proposals"}
+var onDemandKinds = [5]string{"decisions", "references", "runbooks", "rejected or superseded proposals", "research"}
 
 // onDemand gathers the onDemandSet of a task with components comps.
 func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store.Decision) (onDemandSet, error) {
@@ -667,6 +667,15 @@ func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store
 			set.ids[3] = append(set.ids[3], f.ID)
 		}
 	}
+	all, err := store.LoadAllResearch(repoDir) // F-0670: no lifecycle, so every one counts
+	if err != nil {
+		return set, err
+	}
+	for _, q := range all {
+		if shares(q.Components) {
+			set.ids[4] = append(set.ids[4], q.ID)
+		}
+	}
 	return set, nil
 }
 
@@ -697,7 +706,9 @@ func (s onDemandSet) counts(items []ContextItem) []OnDemand {
 			o.Command = "cerne decision list --component " + s.comps
 		case k == 1 && o.Count > 0:
 			o.Command = "cerne reference list --component " + s.comps
-		case k >= 2:
+		case k == 4 && o.Count > 0:
+			o.Command = "cerne research list --component " + s.comps
+		case k == 2 || k == 3:
 			o.Command = showIDs(rest)
 		}
 		out[k] = o
