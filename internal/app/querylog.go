@@ -33,7 +33,9 @@ type QueryRecord struct {
 
 // RecordQuery appends one line for a search or ask that answered: cmd is
 // search or ask, channel cli, mcp or ui, actor agent or human, n the number of
-// results and top their first ids (three kept). It swallows every error: the
+// results and top their first ids (three kept). The text goes through
+// ClipExcerpt: secrets redacted, cut at 300 characters (F-0666), because the
+// guide is where an agent pastes an error. It swallows every error: the
 // log never changes the answer nor the exit code.
 // ponytail: the file grows without bound, like notedelivery.ndjson; rotate if it ever matters.
 func RecordQuery(cacheDir string, now time.Time, cmd, channel, actor, text string, n int, top []string) {
@@ -46,6 +48,7 @@ func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, a
 	if len(top) > 3 {
 		top = top[:3]
 	}
+	text = ClipExcerpt(text)
 	line, err := json.Marshal(QueryRecord{now.UTC(), cmd, channel, actor, text, n, top, session})
 	if err != nil {
 		return
