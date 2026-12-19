@@ -593,13 +593,24 @@ const ptBR = {
         noSession: (n: number) =>
           n === 1 ? '1 chamada de agente sem sessão fica fora destes itens.' : `${n} chamadas de agente sem sessão ficam fora destes itens.`,
         repeated: 'Erro repetido',
-        repeatedText: (what: string, cls: string, n: number) =>
-          `cerne ${what}: ${cls}, falhou de novo ${n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão`,
+        repeatedText: (what: ReactNode, cls: string, n: number) => (
+          <>
+            {what}: {cls}, falhou de novo {n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão
+          </>
+        ),
         afterRefusal: 'Depois de uma recusa',
-        afterText: (cmd: string, next: string) => `cerne ${cmd} → ${next ? `cerne ${next}` : 'nenhuma chamada depois'}`,
+        afterText: (cmd: ReactNode, next: ReactNode | null) => (
+          <>
+            {cmd} → {next ?? 'nenhuma chamada depois'}
+          </>
+        ),
         starts: 'Começo das sessões',
-        startsText: (right: number, total: number) =>
-          `${right} de ${total} sessões de agente (${Math.round((right / total) * 100)}%) começaram por cerne next ou cerne context.`,
+        startsText: (right: number, total: number) => (
+          <>
+            {right} de {total} sessões de agente ({Math.round((right / total) * 100)}%) começaram por <code>cerne next</code> ou{' '}
+            <code>cerne context</code>.
+          </>
+        ),
         others: 'Primeira chamada das outras sessões:',
       },
       cls: {
@@ -2822,13 +2833,24 @@ const en: Messages = {
       sessions: {
         noSession: (n: number) => `${n} agent ${n === 1 ? 'call' : 'calls'} with no session stay out of these items.`,
         repeated: 'Repeated error',
-        repeatedText: (what: string, cls: string, n: number) =>
-          `cerne ${what}: ${cls}, failed again ${n === 1 ? '1 time' : `${n} times`} in the same session`,
+        repeatedText: (what: ReactNode, cls: string, n: number) => (
+          <>
+            {what}: {cls}, failed again {n === 1 ? '1 time' : `${n} times`} in the same session
+          </>
+        ),
         afterRefusal: 'After a refusal',
-        afterText: (cmd: string, next: string) => `cerne ${cmd} → ${next ? `cerne ${next}` : 'no call after'}`,
+        afterText: (cmd: ReactNode, next: ReactNode | null) => (
+          <>
+            {cmd} → {next ?? 'no call after'}
+          </>
+        ),
         starts: 'How sessions start',
-        startsText: (right: number, total: number) =>
-          `${right} of ${total} agent sessions (${Math.round((right / total) * 100)}%) started with cerne next or cerne context.`,
+        startsText: (right: number, total: number) => (
+          <>
+            {right} of {total} agent sessions ({Math.round((right / total) * 100)}%) started with <code>cerne next</code> or{' '}
+            <code>cerne context</code>.
+          </>
+        ),
         others: 'First call of the other sessions:',
       },
       cls: {

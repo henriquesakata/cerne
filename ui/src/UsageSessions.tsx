@@ -22,7 +22,7 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
               const what = tried(e)
               return (
                 <li key={`${e.cmd}|${e.class}|${e.word ?? ''}`}>
-                  {m.repeatedText(what, t.usage.calls.cls[e.class] ?? e.class, e.count)}
+                  <span>{m.repeatedText(<code>{`cerne ${what}`}</code>, t.usage.calls.cls[e.class] ?? e.class, e.count)}</span>
                   <FixBlock command={`cerne guide ${shellQuote(what)}`} label={t.usage.calls.copyGuide(what)} />
                 </li>
               )
@@ -36,7 +36,7 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
           <ul className="dash-list">
             {s.after_refusal.map((a) => (
               <li key={`${a.cmd}|${a.class}|${a.next}`}>
-                {m.afterText(a.cmd, a.next)}
+                <span>{m.afterText(<code>{`cerne ${a.cmd}`}</code>, a.next ? <code>{`cerne ${a.next}`}</code> : null)}</span>
                 <span className="dash-num">{a.count}</span>
               </li>
             ))}
@@ -53,7 +53,7 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
               <ul className="dash-list">
                 {s.other_starts.map((o) => (
                   <li key={o.cmd}>
-                    {`cerne ${o.cmd}`}
+                    <code>{`cerne ${o.cmd}`}</code>
                     <span className="dash-num">{o.count}</span>
                   </li>
                 ))}

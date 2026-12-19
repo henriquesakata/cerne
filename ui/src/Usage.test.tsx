@@ -313,13 +313,16 @@ describe('Where the agents go wrong (F-0591)', () => {
 describe('Where the agents go wrong: sessions (F-0664)', () => {
   const block = async () => (await screen.findByRole('heading', { name: 'Onde os agentes erram' })).closest('section')!
   const none = { no_session: 0, repeated: [], after_refusal: [], sessions: 0, started_right: 0, other_starts: [] }
+  // whole matches the element whose own text, across its <code> parts, is s.
+  const whole = (s: string) => (_: string, el: Element | null) =>
+    el?.textContent === s && ![...el.children].some((c) => c.textContent === s)
 
   // F-0664 crit. 2
   it('F-0664 crit. 2: a command that failed again in the same session, with the times and the guide command to copy', async () => {
     render(<Usage />)
     const b = await block()
     const sec = within(b).getByRole('heading', { name: 'Erro repetido' }).parentElement!
-    const item = within(sec).getByText('cerne feature show: comando inexistente, falhou de novo 2 vezes na mesma sessão').closest('li')!
+    const item = within(sec).getByText(whole('cerne feature show: comando inexistente, falhou de novo 2 vezes na mesma sessão')).closest('li')!
     expect(within(item).getByText('cerne guide "feature show"')).toBeInTheDocument()
     expect(within(item).getByRole('button', { name: 'Copiar o comando do guia para "feature show"' })).toBeInTheDocument()
   })
@@ -329,8 +332,8 @@ describe('Where the agents go wrong: sessions (F-0664)', () => {
     render(<Usage />)
     const b = await block()
     const sec = within(b).getByRole('heading', { name: 'Depois de uma recusa' }).parentElement!
-    expect(within(sec).getByText('cerne feature approve → cerne feature spec').closest('li')).toHaveTextContent('2')
-    expect(within(sec).getByText('cerne feature approve → nenhuma chamada depois').closest('li')).toHaveTextContent('1')
+    expect(within(sec).getByText(whole('cerne feature approve → cerne feature spec')).closest('li')).toHaveTextContent('2')
+    expect(within(sec).getByText(whole('cerne feature approve → nenhuma chamada depois')).closest('li')).toHaveTextContent('1')
   })
 
   // F-0664 crit. 4
@@ -338,7 +341,7 @@ describe('Where the agents go wrong: sessions (F-0664)', () => {
     render(<Usage />)
     const b = await block()
     const sec = within(b).getByRole('heading', { name: 'Começo das sessões' }).parentElement!
-    expect(within(sec).getByText('1 de 3 sessões de agente (33%) começaram por cerne next ou cerne context.')).toBeInTheDocument()
+    expect(within(sec).getByText(whole('1 de 3 sessões de agente (33%) começaram por cerne next ou cerne context.'))).toBeInTheDocument()
     expect(within(sec).getByText('cerne status').closest('li')).toHaveTextContent('2')
   })
 
@@ -363,10 +366,10 @@ describe('Where the agents go wrong: sessions (F-0664)', () => {
     render(<Usage />, { wrapper: I18nProvider })
     const b = (await screen.findByRole('heading', { name: 'Where the agents go wrong' })).closest('section')!
     expect(within(b).getByText('4 agent calls with no session stay out of these items.')).toBeInTheDocument()
-    expect(within(b).getByText('cerne feature show: unknown command, failed again 2 times in the same session')).toBeInTheDocument()
+    expect(within(b).getByText(whole('cerne feature show: unknown command, failed again 2 times in the same session'))).toBeInTheDocument()
     expect(within(b).getByRole('heading', { name: 'After a refusal' })).toBeInTheDocument()
-    expect(within(b).getByText('cerne feature approve → no call after')).toBeInTheDocument()
-    expect(within(b).getByText('1 of 3 agent sessions (33%) started with cerne next or cerne context.')).toBeInTheDocument()
+    expect(within(b).getByText(whole('cerne feature approve → no call after'))).toBeInTheDocument()
+    expect(within(b).getByText(whole('1 of 3 agent sessions (33%) started with cerne next or cerne context.'))).toBeInTheDocument()
   })
 })
 
