@@ -18,11 +18,44 @@ const relatedTitleRunes = 80
 // links what they confirm. text is the comparison text, except
 // the ids a promotion already linked. It prints nothing when no item is
 // close, and a failing search never fails the creation. It reports whether a
-// block was printed, which the Next step reads.
-func printRelated(w io.Writer, ctx projCtx, f store.Feature, text string, except []string) bool {
+// block was printed, which the Next step reads. After the ideas block it
+// prints the exclusions earlier features left out on purpose (F-0671).
+func printRelated(w io.Writer, ctx projCtx, f store.Feature, text string, except []string) relatedShown {
 	if inChat() {
-		return false // the Backlog chat never carries ideas in (F-0312 crit. 9)
+		return relatedShown{} // the Backlog chat never carries ideas in (F-0312 crit. 9)
 	}
+	return relatedShown{printCandidates(w, ctx, f, text, except), printExclusions(w, ctx, f, text)}
+}
+
+// relatedShown tells the Next step which blocks the birth printed.
+type relatedShown struct{ ideas, leftOut bool }
+
+// leftOutItemRunes is how much of an exclusion the block shows.
+const leftOutItemRunes = 160
+
+// printExclusions lists the out-of-scope items of earlier features closest by
+// words to the card f just born (F-0671); it reports whether it printed any.
+func printExclusions(w io.Writer, ctx projCtx, f store.Feature, text string) bool {
+	items, err := app.LeftOutNear(ctx.repoDir, text, []string{f.ID})
+	if err != nil {
+		fmt.Fprintf(w, "Left out on purpose by earlier features: unavailable (%v)\n", err)
+		return false
+	}
+	if len(items) == 0 {
+		return false
+	}
+	fmt.Fprintln(w, "Left out on purpose by earlier features (closest by words; read before scoping):")
+	for _, it := range items {
+		t := []rune(it.Text)
+		if len(t) > leftOutItemRunes {
+			t = append(t[:leftOutItemRunes], '…')
+		}
+		fmt.Fprintf(w, "  %s  %s: %s  → cerne show %s --doc spec\n", it.FeatureID, it.FeatureTitle, string(t), it.FeatureID)
+	}
+	return true
+}
+
+func printCandidates(w io.Writer, ctx projCtx, f store.Feature, text string, except []string) bool {
 	items, err := app.RelatedToCard(ctx.repoDir, text, except)
 	if err != nil {
 		fmt.Fprintf(w, "Candidate ideas and pendings: unavailable (%v)\n", err)
