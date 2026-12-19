@@ -1,6 +1,7 @@
 import type { SkillCount, UsageReport } from './api'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
+import { withCode } from './Mirror'
 
 // O bloco Skills de #/usage (F-0667): por skill, em quantas sessões esteve
 // listada, quantas vezes foi chamada e quanto ocupa na listagem. A listada e
@@ -18,8 +19,8 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
   return (
     <section className="usage-block">
       <h2 id="usage-skills">{m.title}</h2>
-      <p className="muted">{st.log_since === null ? m.noLog : m.since(instant(st.log_since, 'datetime'))}</p>
-      {st.log_since !== null && st.skills.length === 0 && <p>{m.empty(rep.days)}</p>}
+      <p className="muted">{st.log_since === null ? withCode(m.noLog) : m.since(instant(st.log_since, 'datetime'))}</p>
+      {st.log_since !== null && st.skills.length === 0 && <p className="muted">{m.empty(rep.days)}</p>}
       {st.unused > 0 && <p className="usage-review">{m.unused(st.unused, rep.days, num(st.unused_bytes))}</p>}
       {st.skills.length > 0 && (
         <div className="usage-scroll">
@@ -58,7 +59,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
           </table>
         </div>
       )}
-      <p className="muted">{m.limit}</p>
+      <p className="muted">{withCode(m.limit)}</p>
     </section>
   )
 }

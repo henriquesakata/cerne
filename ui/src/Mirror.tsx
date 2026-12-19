@@ -24,7 +24,7 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 type CommitsState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'done'; data: MirrorCommits }
 
 // withCode renders `text` with the backticked spans as <code>.
-function withCode(text: string): ReactNode {
+export function withCode(text: string): ReactNode {
   return text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : <Fragment key={i}>{part}</Fragment>))
 }
 

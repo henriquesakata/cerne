@@ -4896,6 +4896,8 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-gaps li { margin-bottom: 0.6rem; }
 .usage-zero { color: var(--danger); font-weight: 600; }
 .usage-review { margin: 0.4rem 0 0.2rem; color: var(--danger); font-weight: 600; }
+/* As the block's own summary line it keeps a paragraph's room above the table. */
+.usage-block > .usage-review { margin: 1rem 0; }
 .usage-never { background: var(--surface-2); }
 /* The tinted rows sit together at the top; the line above them carries the
    signal colour, so the tag only names why the row is tinted (F-0667). */

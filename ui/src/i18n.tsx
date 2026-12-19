@@ -623,7 +623,7 @@ const ptBR = {
       scope: { project: 'projeto', user: 'usuário' } as Record<string, string>,
       copyDemote: (n: string) => `Copiar o comando para tirar a promoção de ${n}`,
       limit:
-        'Bytes são o nome mais a descrição de cada skill das pastas .claude/skills do projeto e do usuário. As skills de plugin e as embutidas do Claude Code não entram na listagem.',
+        'Bytes são o nome mais a descrição de cada skill das pastas `.claude/skills` do projeto e do usuário. As skills de plugin e as embutidas do Claude Code não entram na listagem.',
     },
   },
   state: {
@@ -2856,7 +2856,7 @@ const en: Messages = {
       scope: { project: 'project', user: 'user' } as Record<string, string>,
       copyDemote: (n: string) => `Copy the command to demote ${n}`,
       limit:
-        'Bytes are the name plus the description of each skill in the project and user .claude/skills folders. The plugin and built-in Claude Code skills are not in the listing.',
+        'Bytes are the name plus the description of each skill in the project and user `.claude/skills` folders. The plugin and built-in Claude Code skills are not in the listing.',
     },
   },
   state: {
