@@ -139,6 +139,17 @@ var hookLogCases = []hookLogCase{
 			return out
 		}
 	}},
+	{"stop", func(t *testing.T) (string, func(string) string) {
+		projDir, cacheDir, _ := boundWork(t, "s-ok")
+		app.BindSession(cacheDir, "s-broken", "W-0001")
+		return cacheDir, func(sess string) string {
+			out, err := execCerneStdin(t, stopPayload(t, sess, projDir), "hook", "stop-check")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
 }
 
 // F-0668 crit. 4: with the log unwritable, a hook answers byte for byte as
@@ -432,6 +443,29 @@ func TestHookWorkGateRecordsDenyAndNotes(t *testing.T) {
 		t.Fatalf("notes: %s", raw)
 	}
 	if strings.Contains(raw, "Release script") {
+		t.Fatalf("the log carries text: %s", raw)
+	}
+}
+
+// F-0668 crit. 1: the end-of-turn reminders are logged, sized like the text.
+func TestHookStopRecordsHookLine(t *testing.T) {
+	projDir, cacheDir, _ := boundWork(t, "sess-stop")
+	out, err := execCerneStdin(t, stopPayload(t, "sess-stop", projDir), "hook", "stop-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sc stopContext
+	if err := json.Unmarshal([]byte(out), &sc); err != nil {
+		t.Fatal(err)
+	}
+	raw, recs := readHookLog(t, cacheDir)
+	if len(recs) != 1 {
+		t.Fatalf("lines = %s", raw)
+	}
+	if r := recs[0]; r.Hook != "stop" || r.Event != "Stop" || r.Session != "sess-stop" || r.Bytes != len(sc.HookSpecificOutput.AdditionalContext) {
+		t.Fatalf("rec = %+v", r)
+	}
+	if strings.Contains(raw, "work done") {
 		t.Fatalf("the log carries text: %s", raw)
 	}
 }
