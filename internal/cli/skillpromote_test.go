@@ -245,8 +245,9 @@ func TestOffInCernercSyncAndPullRemoveMarkedFolders(t *testing.T) {
 		projDir, _, _ := setupProject(t)
 		marked := filepath.Join(learnedDir(projDir, "learned-old"), "SKILL.md")
 		cursor := filepath.Join(projDir, ".cursor", "skills", "learned-old", "SKILL.md")
+		github := filepath.Join(projDir, ".github", "skills", "learned-old", "SKILL.md")
 		foreign := filepath.Join(learnedDir(projDir, "learned-x"), "SKILL.md")
-		for f, body := range map[string]string{marked: "by `cerne skill sync`\n", cursor: "by `cerne skill sync`\n", foreign: "mine\n"} {
+		for f, body := range map[string]string{marked: "by `cerne skill sync`\n", cursor: "by `cerne skill sync`\n", github: "by `cerne skill sync`\n", foreign: "mine\n"} {
 			if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -265,7 +266,7 @@ func TestOffInCernercSyncAndPullRemoveMarkedFolders(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v\n%s", via, err, out)
 		}
-		for _, gone := range []string{marked, cursor} {
+		for _, gone := range []string{marked, cursor, github} {
 			if _, err := os.Stat(filepath.Dir(gone)); !os.IsNotExist(err) {
 				t.Errorf("%s: %s survived: %v", via, gone, err)
 			}

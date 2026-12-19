@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -147,5 +148,32 @@ func TestCanonicalSkillHarnessMatchesStale(t *testing.T) {
 	}
 	if got := skills.Stale(proj); len(got) != 1 || got[0] != "cerne-authoring" {
 		t.Errorf("Stale = %v", got)
+	}
+}
+
+// F-0663 crit. 7: with skills.learned off, a leftover generated folder is
+// flagged before RemoveLearned and the harness is clean after it.
+func TestLearnedOffHarnessAgreesAfterSync(t *testing.T) {
+	proj := t.TempDir()
+	repo := t.TempDir()
+	seedGoldenNote(t, repo)
+	if err := os.WriteFile(filepath.Join(proj, ".cernerc"), []byte("project_id = \"demo\"\nbackend = \"git@example.com:x/y.git\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.SetSetting(proj, "skills.learned", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(proj, ".claude", "skills", "learned-atalho-de-teste", "SKILL.md"), "by `cerne skill sync`\n")
+	inv := Inspect(Options{ProjDir: proj, RepoDir: repo})
+	it, ok := findItem(inv, "skills", "learned-atalho-de-teste")
+	if !ok || it.State != StateDivergent || it.Fix != "cerne skill sync" {
+		t.Fatalf("before = %+v (found %v), want divergent + cerne skill sync", it, ok)
+	}
+	if _, err := skills.RemoveLearned(proj); err != nil {
+		t.Fatal(err)
+	}
+	inv = Inspect(Options{ProjDir: proj, RepoDir: repo})
+	if it, ok := findItem(inv, "skills", "learned-atalho-de-teste"); ok {
+		t.Fatalf("after = %+v, want absent", it)
 	}
 }
