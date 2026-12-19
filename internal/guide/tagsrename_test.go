@@ -12,6 +12,7 @@ import (
 // TestGuideAnswersRenameEverywhere (F-0482 criterion 8, the batch part): the
 // question an agent asks lands first on the FAQ, which teaches the dry run
 // before the write; the authoring skill names the command too.
+// F-0675 crit. 3: the rename passage this test pins stays in SKILL.md.
 func TestGuideAnswersRenameEverywhere(t *testing.T) {
 	corpus := guide.Corpus(cli.Root())
 	for _, q := range []string{"how do I rename a tag everywhere", "rename a component on every entity"} {

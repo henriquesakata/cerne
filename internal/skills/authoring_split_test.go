@@ -81,6 +81,7 @@ func TestSkillMdFitsTheBudget(t *testing.T) {
 // forget stays, as a whole sentence, in the file every session loads. Loose
 // tokens would not do: the catalog names every command, so a deleted rule
 // would still match.
+// F-0675 crit. 3: the passages this test pins stay in SKILL.md.
 func TestSkillMdKeepsTheRules(t *testing.T) {
 	c := All()[0].Content
 	rules := map[string][]string{
