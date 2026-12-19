@@ -132,7 +132,7 @@ func TestLeftOutReadFailureWarns(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b strings.Builder
-	if printExclusions(&b, projCtx{repoDir: dir}, store.Feature{ID: "F-0001"}, "cache") {
+	if printExclusions(&b, projCtx{repoDir: dir}, "F-0001", "cache") {
 		t.Fatal("reported a block")
 	}
 	if out := b.String(); !strings.HasPrefix(out, "Left out on purpose by earlier features: unavailable (") || strings.Count(out, "\n") != 1 {
@@ -206,7 +206,7 @@ func TestLeftOutNeverListsTheBornCard(t *testing.T) {
 	seedApprovedState(t, repoDir, f)
 	var b strings.Builder
 	card := store.Feature{ID: "F-0900", Title: "x"} // F-0900 is a done feature that scores
-	printExclusions(&b, projCtx{repoDir: repoDir}, card, leftOutCtx)
+	printExclusions(&b, projCtx{repoDir: repoDir}, card.ID, leftOutCtx)
 	if strings.Contains(b.String(), "F-0900") {
 		t.Fatalf("the card listed itself:\n%s", b.String())
 	}

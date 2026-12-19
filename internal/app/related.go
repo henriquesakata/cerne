@@ -14,9 +14,9 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// RelatedItem is an active idea or an open pending a new card may carry (F-0647).
+// RelatedItem is an active idea, an open pending or a research a new card may carry (F-0647, F-0673).
 type RelatedItem struct {
-	ID, Kind, Title string  // Kind: "idea" | "pending"
+	ID, Kind, Title string  // Kind: "idea" | "pending" | "research"
 	From            string  // the pending's origin; "" for an idea
 	Score           float64 // TF-IDF cosine between the card's text and the item's title
 }
@@ -43,6 +43,10 @@ func RelatedToCard(repoDir, text string, except []string) ([]RelatedItem, error)
 	if err != nil {
 		return nil, err
 	}
+	research, err := store.LoadAllResearch(repoDir)
+	if err != nil {
+		return nil, err
+	}
 	type entry struct {
 		RelatedItem
 		open bool
@@ -56,6 +60,10 @@ func RelatedToCard(repoDir, text string, except []string) ([]RelatedItem, error)
 	for _, p := range pendings {
 		all = append(all, entry{RelatedItem{ID: p.ID, Kind: "pending", Title: p.Title, From: p.From}, p.State == domain.PendingOpen})
 		docs = append(docs, wordCounts(p.Title))
+	}
+	for _, q := range research { // no lifecycle: every research counts (F-0673)
+		all = append(all, entry{RelatedItem{ID: q.ID, Kind: "research", Title: q.Title}, true})
+		docs = append(docs, wordCounts(q.Title))
 	}
 	scores := tfidfCosine(docs, wordCounts(text))
 	skip := map[string]bool{}

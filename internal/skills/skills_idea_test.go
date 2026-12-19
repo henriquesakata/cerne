@@ -76,3 +76,20 @@ func TestIdeasOnDemandCarriesBirthException(t *testing.T) {
 		t.Error("lifecycle.md Create step does not show the related block and --link")
 	}
 }
+
+// F-0673 crit. 8: the authoring guide sends the agent to 'spec check --title'
+// before the feature new, and the ideas exception names it.
+func TestAuthoringGuideNamesSpecCheckTitle(t *testing.T) {
+	const cmd = `cerne spec check --file spec.md --title "<title>"`
+	for _, f := range []string{"../../skills/cerne-authoring/SKILL.md", referenceDir + "/ideas-pendings.md", referenceDir + "/lifecycle.md"} {
+		b, err := os.ReadFile(f)
+		if err != nil || !strings.Contains(string(b), cmd) {
+			t.Errorf("%s does not name %s (%v)", f, cmd, err)
+		}
+	}
+	b, _ := os.ReadFile("../../skills/cerne-authoring/SKILL.md")
+	_, after, _ := strings.Cut(string(b), "never pull ideas in unasked.")
+	if !strings.Contains(after[:min(len(after), 300)], "spec check") {
+		t.Errorf("the ideas exception does not name spec check: %.300q", after)
+	}
+}
