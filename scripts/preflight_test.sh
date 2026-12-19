@@ -3,6 +3,8 @@
 #   sh scripts/preflight_test.sh
 # Every guard test of internal/cli and internal/app that has failed a PR's CI
 # must be one the preflight runs; a rename that drops one out fails here.
+# B-0137: the two f0630 goldens pin the hash of every installed skill file,
+# so a PR that edits skills/ without -update-regression fails them.
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 fail=0
@@ -19,7 +21,9 @@ for name in \
   TestHookSessionOtherSourcesGolden \
   TestRefusalQuotedCommandsRun \
   TestNewCardNextStep_HarnessIndependent \
-  TestRuntimeOutputIsEnglish; do
+  TestRuntimeOutputIsEnglish \
+  TestSkillInstallKeepsTodaysDelivery \
+  TestInitEmptyDirKeepsTodaysOutput; do
   grep -q "^func $name(" "$root"/internal/cli/*_test.go "$root"/internal/app/*_test.go \
     || { bad "$name: no such test in internal/cli or internal/app"; continue; }
   [ -n "$guards" ] && echo "$name" | grep -qE -- "$guards" && ok "$name" || bad "$name: GUARDS does not run it"
