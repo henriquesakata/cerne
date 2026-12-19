@@ -142,3 +142,37 @@ func TestSkillSyncSaysLearnedIsOff(t *testing.T) {
 		t.Fatalf("not restored on: %v", err)
 	}
 }
+
+// F-0663 crit. 8, 9: the first sync drops the learned-* folders of entities
+// nobody promoted, says how many and how to promote one, and leaves every
+// folder outside the prefix alone; the harness then agrees with the disk.
+func TestFirstSyncRemovesUnpromotedAndSaysHow(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	old := filepath.Join(learnedDir(projDir, "learned-n-0001-deploy-gotcha"), "SKILL.md")
+	mine := filepath.Join(learnedDir(projDir, "mine"), "SKILL.md")
+	for _, f := range []string{old, mine} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("Generated from N-0001 by `cerne skill sync`\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := execCerne(t, "skill", "sync", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Removed 1 learned skill") || !strings.Contains(out, `cerne skill promote <id> --name "<what it does>"`) {
+		t.Fatalf("sync output lacks the count and the command:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Dir(old)); !os.IsNotExist(err) {
+		t.Fatalf("old folder survived: %v", err)
+	}
+	if _, err := os.Stat(mine); err != nil {
+		t.Fatalf("a folder outside the prefix was touched: %v", err)
+	}
+	h, err := execCerne(t, "harness", "--dir", projDir)
+	if err != nil || strings.Contains(h, "learned-") {
+		t.Fatalf("harness still sees learned folders: %v\n%s", err, h)
+	}
+}

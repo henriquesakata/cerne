@@ -288,6 +288,7 @@ func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 		return err
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
+	printMigrationNote(cmd.OutOrStdout(), results)
 	return nil
 }
 

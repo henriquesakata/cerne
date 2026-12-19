@@ -124,6 +124,7 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 		return nil
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
+	printMigrationNote(cmd.OutOrStdout(), results)
 	return nil
 }
 
@@ -193,6 +194,25 @@ func runSkillSet(cmd *cobra.Command, dir, id, name string) error {
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
 	return nil
+}
+
+// printMigrationNote says how many learned-* folders a sync dropped because no
+// promoted entity backs them, and how to promote one (F-0663).
+func printMigrationNote(out io.Writer, results []skills.Result) {
+	seen := map[string]bool{}
+	for _, r := range results {
+		if r.Status == skills.StatusRemoved {
+			seen[r.Skill] = true
+		}
+	}
+	if len(seen) == 0 {
+		return
+	}
+	noun := "skill"
+	if len(seen) > 1 {
+		noun = "skills"
+	}
+	fmt.Fprintf(out, "Removed %d learned %s no promoted note or runbook backs. Only a person promotes one: cerne skill promote <id> --name \"<what it does>\".\n", len(seen), noun)
 }
 
 // skillStatusLabel maps an install outcome to its label.
