@@ -46,3 +46,19 @@ func TestCallUsageFindingsApart(t *testing.T) {
 		t.Fatalf("json lacks agent_findings: %s", raw)
 	}
 }
+
+// F-0665 crit. 4: a findings line can be the call that followed a gate
+// refusal, but it never counts as a repeated error.
+func TestCallSessionsFindingsAfterRefusal(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.rec("s1", 50*minute, "feature approve", CallHumanGate, "")
+	l.rec("s1", 49*minute, "lint", CallFindings, "")
+	l.rec("s1", 48*minute, "lint", CallFindings, "")
+	got := l.get()
+	if want := []AfterRefusal{{"feature approve", CallHumanGate, "lint", 1, sessNow.Add(-50 * minute)}}; !reflect.DeepEqual(got.AfterRefusal, want) {
+		t.Fatalf("after refusal = %+v, want %+v", got.AfterRefusal, want)
+	}
+	if len(got.Repeated) != 0 {
+		t.Fatalf("repeated = %+v, want none", got.Repeated)
+	}
+}
