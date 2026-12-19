@@ -179,27 +179,33 @@ func TestSessionStartListingBeforeGuideInstallWithoutHome(t *testing.T) {
 	if _, err := execCerneStdin(t, sessionStartJSON(t, "sess-fresh", projDir), "hook", "channel", "--point", "session-start"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(projDir, ".claude", "skills", "cerne-authoring")); err != nil {
-		t.Skipf("the session start did not install the guide here: %v", err)
-	}
 	raw, _ := os.ReadFile(skillLogPath(repoDir))
 	if !strings.Contains(string(raw), `"name":"alpha"`) || strings.Contains(string(raw), "cerne-authoring") {
 		t.Errorf("listing = %q", raw)
 	}
 }
 
-// F-0667 crit. 1: one Skill call counts once: a Cursor call that both layers
-// deliver, and a Copilot plugin call whose project has its own hooks.
+// F-0667 crit. 1, 3: one Skill call counts once: a Claude Code call that both
+// the project hook and the plugin deliver (same tool_use_id), and a Copilot
+// plugin call whose project has its own hooks. Cursor is not counted at all.
 func TestSkillCallCountsOnce(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
-	cur := `{"cursor_version":"3.25.6","conversation_id":"sess-d","session_id":"sess-d","hook_event_name":"postToolUse","tool_use_id":"tu-1","cwd":"` + projDir + `","tool_name":"Skill","tool_input":{"skill":"learned-x"}}`
+	cc := `{"session_id":"sess-d","hook_event_name":"PostToolUse","tool_use_id":"toolu_1","cwd":"` + projDir + `","tool_name":"Skill","tool_input":{"skill":"learned-x"}}`
 	for i := 0; i < 2; i++ {
-		if _, err := execCerneStdin(t, cur, "hook", "tool-notes", "--after"); err != nil {
+		if _, err := execCerneStdin(t, cc, "hook", "tool-notes", "--after"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if n := skillLogLines(t, skillLogPath(repoDir)); n != 1 {
-		t.Errorf("a Cursor call delivered twice logged %d lines", n)
+		t.Errorf("a Claude Code call delivered twice logged %d lines", n)
+	}
+	// Without a tool_use_id there is no identity: each delivery counts.
+	bare := hookJSON(t, "sess-e", projDir, "Skill", map[string]any{"skill": "learned-z"}, nil)
+	for i := 0; i < 2; i++ {
+		_, _ = execCerneStdin(t, bare, "hook", "tool-notes", "--after")
+	}
+	if n := skillLogLines(t, skillLogPath(repoDir)); n != 3 {
+		t.Errorf("two calls without tool_use_id: %d lines, want 3 in all", n)
 	}
 
 	hooksFile := filepath.Join(projDir, ".github", "hooks", "cerne.json")
@@ -214,7 +220,30 @@ func TestSkillCallCountsOnce(t *testing.T) {
 	if _, err := execCerneStdin(t, plain, "hook", "tool-notes", "--after"); err != nil {
 		t.Fatal(err)
 	}
-	if n := skillLogLines(t, skillLogPath(repoDir)); n != 1 {
-		t.Errorf("a plugin call that yields to the project hooks logged (%d lines)", n)
+	if n := skillLogLines(t, skillLogPath(repoDir)); n != 3 {
+		t.Errorf("a plugin call that yields to the project hooks logged (%d lines in all)", n)
+	}
+}
+
+// F-0667 crit. 1: Cursor's Skill call is not counted (the FAQ says other
+// agents are not), and neither is one in a foreign clone (F-0434).
+func TestSkillCallOnlyForClaudeCodeInOurClone(t *testing.T) {
+	projA, _, projB := foreignPair(t)
+	logPath := filepath.Join(cacheRootEnv(t), "demo", "skilllog.ndjson")
+	cursor := `{"cursor_version":"3.25.6","conversation_id":"sess-c","session_id":"sess-c","hook_event_name":"postToolUse","tool_use_id":"tu-9","cwd":"` + projA + `","tool_name":"Skill","tool_input":{"skill":"learned-x"}}`
+	if _, err := execCerneStdin(t, cursor, "hook", "tool-notes", "--after"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execCerneStdin(t, hookJSON(t, "sess-f", projB, "Skill", map[string]any{"skill": "learned-x"}, nil), "hook", "tool-notes", "--after"); err != nil {
+		t.Fatal(err)
+	}
+	if n := skillLogLines(t, logPath); n != 0 {
+		t.Errorf("Cursor or a foreign clone logged %d lines", n)
+	}
+	if _, err := execCerneStdin(t, hookJSON(t, "sess-g", projA, "Skill", map[string]any{"skill": "learned-x"}, nil), "hook", "tool-notes", "--after"); err != nil {
+		t.Fatal(err)
+	}
+	if n := skillLogLines(t, logPath); n != 1 {
+		t.Errorf("Claude Code in our clone logged %d lines, want 1", n)
 	}
 }

@@ -20,15 +20,15 @@ func recordSkillCall(in hookInput) {
 	if json.Unmarshal(in.ToolInput, &ti) != nil || ti.Skill == "" {
 		return
 	}
-	cfg, _, err := project.LoadConfig(in.CWD)
-	if err != nil {
+	cfg, projDir, err := project.LoadConfig(in.CWD)
+	if err != nil || !cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
 		return
 	}
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
 		return
 	}
-	if !claimCursorHookCall(cacheDir, "skill-call", in) { // F-0527: the other layer of the same call
+	if !claimToolUse(cacheDir, "skill-call", in) { // the plugin layer of the same call
 		return
 	}
 	app.RecordSkillCall(cacheDir, time.Now(), in.SessionID, ti.Skill)

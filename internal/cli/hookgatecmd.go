@@ -67,6 +67,8 @@ type hookInput struct {
 	// StopReason is why a Copilot agentStop fired; Trigger says what started
 	// a preCompact ("manual" or "auto").
 	StopReason string `json:"stop_reason"`
+	// ToolUseID names one tool call; Claude Code sends it (F-0667 dedups on it).
+	ToolUseID string `json:"tool_use_id"`
 	Trigger    string `json:"trigger"`
 	// StopHookActive is set on a Stop payload when the stop is itself the
 	// continuation of a Stop hook (F-0294).
