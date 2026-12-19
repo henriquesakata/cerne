@@ -121,7 +121,7 @@ func TestGauntletRecordKeepsBothEdits(t *testing.T) { // F-0610 crit. 3
 // A conflict stops the record before the line and before the pack closes.
 func TestGauntletRecordStopsOnPullConflict(t *testing.T) { // F-0610 crit. 2
 	projDir, origin, repoDir, res := judgeFixture(t, judgeSpecPT)
-	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1); err != nil {
+	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, ""); err != nil {
 		t.Fatal(err)
 	}
 	pushFromSecondClone(t, origin, remoteResult(strings.Replace(recordResultPT, "ok\n", "texto remoto\n", 1)))
@@ -136,7 +136,7 @@ func TestGauntletRecordStopsOnPullConflict(t *testing.T) { // F-0610 crit. 2
 	if b, _ := os.ReadFile(res); string(b) != local {
 		t.Errorf("the result changed:\n%s", b)
 	}
-	if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
+	if _, open, _ := onlyOpenPack(repoDir, "F-0001"); !open {
 		t.Error("the pack was closed")
 	}
 }
@@ -227,7 +227,7 @@ func TestGauntletRecordReportsASendThatSentNothing(t *testing.T) { // F-0610 cri
 // A pull that fails for a reason other than a conflict stops the same way.
 func TestGauntletRecordStopsWhenThePullFails(t *testing.T) { // F-0610 crit. 2
 	projDir, origin, repoDir, res := judgeFixture(t, judgeSpecPT)
-	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1); err != nil {
+	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, ""); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(res)
@@ -242,7 +242,7 @@ func TestGauntletRecordStopsWhenThePullFails(t *testing.T) { // F-0610 crit. 2
 	if after, _ := os.ReadFile(res); string(after) != string(before) {
 		t.Errorf("the result changed:\n%s", after)
 	}
-	if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
+	if _, open, _ := onlyOpenPack(repoDir, "F-0001"); !open {
 		t.Error("the pack was closed")
 	}
 }
@@ -250,7 +250,7 @@ func TestGauntletRecordStopsWhenThePullFails(t *testing.T) { // F-0610 crit. 2
 // A failed send leaves the line in .docs/ and the pack closed, and says so.
 func TestGauntletRecordSendFailure(t *testing.T) { // F-0610 crit. 6
 	projDir, _, repoDir, res := judgeFixture(t, judgeSpecPT)
-	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1); err != nil {
+	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, ""); err != nil {
 		t.Fatal(err)
 	}
 	failGauntletPush(t)
@@ -262,7 +262,7 @@ func TestGauntletRecordSendFailure(t *testing.T) { // F-0610 crit. 6
 	if b, _ := os.ReadFile(res); !strings.Contains(string(b), "Rodada 1 — vitória") {
 		t.Errorf("the line is not in .docs/:\n%s", b)
 	}
-	if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); open {
+	if _, open, _ := onlyOpenPack(repoDir, "F-0001"); open {
 		t.Error("the pack is still open")
 	}
 }
@@ -302,4 +302,13 @@ func TestGauntletRecordNoPush(t *testing.T) { // F-0610 crit. 8
 	if got := originResult(t, origin); strings.Contains(got, "Achados") {
 		t.Error("--no-push sent the line")
 	}
+}
+
+// onlyOpenPack is the latest open pack of id, false when none.
+func onlyOpenPack(repoDir, id string) (app.JudgePack, bool, error) {
+	open, err := app.OpenJudgePacks(repoDir, id)
+	if err != nil || len(open) == 0 {
+		return app.JudgePack{}, false, err
+	}
+	return open[len(open)-1], true, nil
 }

@@ -802,6 +802,7 @@ how do I fill the vector cache faster without one-window requests?	faq	`cerne as
 why is precomputing embeddings slow, and how does it size its batches?	faq	`cerne ask` is slow or times out on my machine: how do I spe
 how do I compute every missing embedding in one command?	faq	`cerne ask` is slow or times out on my machine: how do I spe
 why does my semantic question time out after 20 seconds on a slow machine?	faq	`cerne ask` is slow or times out on my machine: how do I spe
+how do I judge two Gauntlet pairs at the same time	faq	How do I judge two Gauntlet pairs at the same time, each in its own judge folder?
 how do I complete an epic whose criteria are covered by its child features?	faq	How does an epic criterion count as tested? Why does `cerne
 why does completing an epic refuse with criterion-without-test?	faq	How does an epic criterion count as tested? Why does `cerne
 how can an agent without a shell see the allowed tag vocabulary before writing a note?	faq	Through MCP, how do I see the tags (components and facets) t

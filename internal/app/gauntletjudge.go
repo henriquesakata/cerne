@@ -11,12 +11,14 @@ import (
 
 // The judge pack of a Gauntlet round (F-0596) is two events of the feature in
 // the backend's event log, in the style of criticPassEvent. A pack is open
-// from its judgePackEvent until the next judgeVerdictEvent of the same
-// feature in the log; the latest pack counts.
+// from its judgePackEvent until the judgeVerdictEvent that cites it; packs of
+// different pair labels (F-0657) are open at once, and the latest pack of
+// each label counts.
 //
 //	gauntlet.judge_pack   entity_id  the feature id
 //	                      payload    ours   the side of the delivery, "A" or "B"
 //	                                 pairs  the pairs in the folder, in decimal
+//	                                 pair   the label of the pair, absent when none
 //	gauntlet.verdict      entity_id  the feature id
 //	                      payload    pack     the id of the judge_pack event it closes
 //	                                 round    the round number recorded, in decimal
@@ -36,6 +38,7 @@ var ErrNoJudgeQuestion = errors.New("the spec has no judge question to ask (bar 
 type JudgePack struct {
 	ID   string
 	Ours string
+	Pair string // the label of the pair, empty for the pack without one
 	At   string
 }
 
@@ -57,16 +60,29 @@ func JudgeQuestion(repoDir, id string) (string, error) {
 }
 
 // RecordJudgePack appends the pack's draw to the backend's event log and
-// syncs it at once.
-func RecordJudgePack(repoDir, projDir, id, ours string, pairs int) error {
-	return appendGauntletEvent(repoDir, projDir, id, judgePackEvent,
-		map[string]string{"ours": ours, "pairs": strconv.Itoa(pairs)}, "cerne: judge pack of "+id,
+// syncs it at once. pair labels the pack (F-0657): an empty label refuses
+// while any pack is open, a label refuses only while a pack with the same
+// label is.
+func RecordJudgePack(repoDir, projDir, id, ours string, pairs int, pair string) error {
+	payload := map[string]string{"ours": ours, "pairs": strconv.Itoa(pairs)}
+	if pair != "" {
+		payload["pair"] = pair
+	}
+	return appendGauntletEvent(repoDir, projDir, id, judgePackEvent, payload, "cerne: judge pack of "+id,
 		func() error {
-			if p, open, err := OpenJudgePack(repoDir, id); err != nil || open {
-				if err != nil {
-					return err
+			open, err := OpenJudgePacks(repoDir, id)
+			if err != nil {
+				return err
+			}
+			for _, p := range open {
+				if pair != "" && p.Pair != pair {
+					continue
 				}
-				return fmt.Errorf("%s: %w (drawn at %s): record its round first with 'cerne gauntlet record %s --verdict <reply>'", id, ErrJudgePackOpen, p.At, id)
+				flag := ""
+				if p.Pair != "" {
+					flag = " --pair " + p.Pair
+				}
+				return fmt.Errorf("%s: %w (drawn at %s): record its round first with 'cerne gauntlet record %s%s --verdict <reply>'", id, ErrJudgePackOpen, p.At, id, flag)
 			}
 			return nil
 		})
@@ -96,27 +112,43 @@ func appendGauntletEvent(repoDir, projDir, id, typ string, payload map[string]st
 	})
 }
 
-// OpenJudgePack is the latest pack of feature id with no verdict after it,
-// read from the local clone of the backend.
-func OpenJudgePack(repoDir, id string) (JudgePack, bool, error) {
+// OpenJudgePacks are the packs of feature id with no verdict after them, in
+// the order they were drawn, read from the local clone of the backend: the
+// latest pack of each label counts, and a verdict closes the pack it cites (one
+// that cites none closes the pack without a label).
+func OpenJudgePacks(repoDir, id string) ([]JudgePack, error) {
 	evs, err := store.ReadEvents(repoDir)
 	if err != nil {
-		return JudgePack{}, false, err
+		return nil, err
 	}
-	var p JudgePack
-	open := false
+	var open []JudgePack
+	drop := func(keep func(JudgePack) bool) {
+		kept := open[:0]
+		for _, p := range open {
+			if keep(p) {
+				kept = append(kept, p)
+			}
+		}
+		open = kept
+	}
 	for _, ev := range evs {
 		if ev.EntityID != id {
 			continue
 		}
 		switch ev.Type {
 		case judgePackEvent:
-			p, open = JudgePack{ID: ev.ID, Ours: ev.Payload["ours"], At: ev.At.UTC().Format("2006-01-02 15:04:05 UTC")}, true
+			pair := ev.Payload["pair"]
+			drop(func(p JudgePack) bool { return p.Pair != pair })
+			open = append(open, JudgePack{ID: ev.ID, Ours: ev.Payload["ours"], Pair: pair, At: ev.At.UTC().Format("2006-01-02 15:04:05 UTC")})
 		case judgeVerdictEvent:
-			open = false
+			if pk := ev.Payload["pack"]; pk != "" {
+				drop(func(p JudgePack) bool { return p.ID != pk })
+			} else {
+				drop(func(p JudgePack) bool { return p.Pair != "" })
+			}
 		}
 	}
-	return p, open, nil
+	return open, nil
 }
 
 // ErrJudgePackOpen refuses a second pack while one has no verdict: a reply

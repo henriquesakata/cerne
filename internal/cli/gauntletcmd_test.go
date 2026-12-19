@@ -892,7 +892,7 @@ func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
 			if after, _ := os.ReadFile(res); string(after) != string(before) {
 				t.Errorf("a failed record left the result changed:\n%s", after)
 			}
-			if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
+			if _, open, _ := onlyOpenPack(repoDir, "F-0001"); !open {
 				t.Error("the pack was closed by a failed record")
 			}
 			t.Cleanup(func() {}) // the injected failure is lifted below
@@ -912,7 +912,7 @@ func TestGauntletJudgePackCleansUpOnFailure(t *testing.T) { // F-0596 crit. 4, r
 	fixDraw(t, "A")
 	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
 	prev := recordJudgePack
-	recordJudgePack = func(string, string, string, string, int) error { return errors.New("backend down") }
+	recordJudgePack = func(string, string, string, string, int, string) error { return errors.New("backend down") }
 	t.Cleanup(func() { recordJudgePack = prev })
 	files, _, _ := judgeFiles(t, 1)
 	existing, fresh := t.TempDir(), filepath.Join(t.TempDir(), "new")
@@ -1026,5 +1026,111 @@ func TestGauntletJudgePackMaskProjectOnBothSidesAndQuestion(t *testing.T) { // B
 	os.WriteFile(b, []byte("x\no agente leu o Demo e o ZETA\n"), 0o644)
 	if err := pack(); err == nil || !strings.Contains(err.Error(), b+":2: ZETA") || strings.Contains(err.Error(), ": Demo") || strings.Contains(err.Error(), ": demo") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// openPair builds a judge pack labelled pair, with the draw fixed to side.
+func openPair(t *testing.T, projDir, side, pair string) (string, error) {
+	t.Helper()
+	fixDraw(t, side)
+	files, _, _ := judgeFiles(t, 1)
+	args := []string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j-"+pair), "--dir", projDir}
+	if pair != "" {
+		args = append(args, "--pair", pair)
+	}
+	return execCerne(t, append(args, files...)...)
+}
+
+func TestGauntletJudgePackPerPair(t *testing.T) { // F-0657 crit. 1, 2, 5
+	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+	for pair, side := range map[string]string{"cli": "A", "app": "B"} {
+		if out, err := openPair(t, projDir, side, pair); err != nil || !strings.Contains(out, "cerne gauntlet record F-0001 --pair "+pair+" --verdict") {
+			t.Fatalf("pair %s: %v\n%s", pair, err, out)
+		}
+	}
+	if open, _ := app.OpenJudgePacks(repoDir, "F-0001"); len(open) != 2 {
+		t.Fatalf("open: %+v", open)
+	}
+	// a label of only spaces is no label: refused while packs are open
+	if _, err := openPair(t, projDir, "A", " "); !errors.Is(err, app.ErrJudgePackOpen) {
+		t.Errorf("blank label: %v", err)
+	}
+	if _, err := openPair(t, projDir, "A", "cli"); !errors.Is(err, app.ErrJudgePackOpen) || !strings.Contains(err.Error(), "record F-0001 --pair cli --verdict") {
+		t.Errorf("same label: %v", err)
+	}
+	if _, err := openPair(t, projDir, "A", ""); !errors.Is(err, app.ErrJudgePackOpen) {
+		t.Errorf("no label: %v", err)
+	}
+}
+
+func TestGauntletRecordPerPair(t *testing.T) { // F-0657 crit. 3, 4, 6
+	projDir, _, repoDir, res := judgeFixture(t, judgeSpecPT)
+	for pair, side := range map[string]string{"cli": "A", "app": "B"} {
+		if out, err := openPair(t, projDir, side, pair); err != nil {
+			t.Fatalf("pair %s: %v\n%s", pair, err, out)
+		}
+	}
+	v := writeVerdict(t, "Análise.\n\"A frase decide.\"\nVEREDITO: A\n")
+	rec := func(args ...string) (string, error) {
+		return execCerne(t, append([]string{"gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--dir", projDir}, args...)...)
+	}
+	// without --pair and two open: refused, listing the labels, nothing written
+	before, _ := os.ReadFile(res)
+	if _, err := rec(); !errors.Is(err, errGauntletPackAmbiguous) || !strings.Contains(err.Error(), "app, cli") {
+		t.Fatalf("ambiguous: %v", err)
+	}
+	if _, err := rec("--pair", "nope"); !errors.Is(err, errGauntletPairNotOpen) || errors.Is(err, errGauntletPackAmbiguous) ||
+		!strings.Contains(err.Error(), `no open judge pack has that label: "nope" (open: app, cli)`) || strings.Contains(err.Error(), "pass --pair") {
+		t.Fatalf("unknown pair: %v", err)
+	}
+	if after, _ := os.ReadFile(res); string(after) != string(before) {
+		t.Error("a refusal wrote")
+	}
+	// the order of recording is the order of the rounds, each with its own draw
+	if out, err := rec("--pair", "app"); err != nil || !strings.Contains(out, "recorded round 1 — derrota") || !strings.Contains(out, "ours was B") {
+		t.Fatalf("app: %v\n%s", err, out)
+	}
+	if open, _ := app.OpenJudgePacks(repoDir, "F-0001"); len(open) != 1 || open[0].Pair != "cli" {
+		t.Fatalf("open after app: %+v", open)
+	}
+	// one pack left: record without --pair closes it, as before
+	if out, err := rec(); err != nil || !strings.Contains(out, "recorded round 2 — vitória") || !strings.Contains(out, "ours was A") {
+		t.Fatalf("cli: %v\n%s", err, out)
+	}
+	b, _ := os.ReadFile(res)
+	if !strings.Contains(string(b), "Rodada 1 — derrota: \"A frase decide.\"\nRodada 2 — vitória: \"A frase decide.\"\n") {
+		t.Errorf("result:\n%s", b)
+	}
+	if open, _ := app.OpenJudgePacks(repoDir, "F-0001"); len(open) != 0 {
+		t.Errorf("still open: %+v", open)
+	}
+}
+
+func TestGauntletRecordPairRefusals(t *testing.T) { // F-0657 crit. 3
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	if out, err := openPair(t, projDir, "A", "cli"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+	if _, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--critic", "x", "--pair", "cli", "--dir", projDir); !errors.Is(err, errGauntletRecordMode) {
+		t.Errorf("--pair with --critic: %v", err)
+	}
+	if _, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--pair", "cli", "--ours", "B", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "--ours B contradicts the judge pack") {
+		t.Errorf("--ours contradicts: %v", err)
+	}
+}
+
+func TestGauntletRecordUnlabelledAmongSeveral(t *testing.T) { // F-0657 crit. 3
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	for _, pair := range []string{"", "cli"} {
+		if out, err := openPair(t, projDir, "A", pair); err != nil {
+			t.Fatalf("pair %q: %v\n%s", pair, err, out)
+		}
+	}
+	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+	_, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", v, "--dir", projDir)
+	if !errors.Is(err, errGauntletPackAmbiguous) || !strings.Contains(err.Error(), "(no label), cli") ||
+		!strings.Contains(err.Error(), "record the labelled ones with --pair first; the last one closes without --pair") {
+		t.Fatalf("err = %v", err)
 	}
 }

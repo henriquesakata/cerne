@@ -60,10 +60,10 @@ func TestJudgePackLifecycle(t *testing.T) { // F-0596 crit. 3, 6
 		t.Error("an unknown feature has a question")
 	}
 	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment)
-	if _, ok, err := OpenJudgePack(repoDir, "F-0001"); ok || err != nil {
+	if _, ok, err := onlyOpenPack(repoDir, "F-0001"); ok || err != nil {
 		t.Fatalf("open before any pack: %v %v", ok, err)
 	}
-	if err := RecordJudgePack(repoDir, projDir, "F-0001", "B", 2); err != nil {
+	if err := RecordJudgePack(repoDir, projDir, "F-0001", "B", 2, ""); err != nil {
 		t.Fatal(err)
 	}
 	fresh := filepath.Join(t.TempDir(), "fresh")
@@ -73,17 +73,17 @@ func TestJudgePackLifecycle(t *testing.T) { // F-0596 crit. 3, 6
 	if evs := judgeEvents(t, fresh); len(evs) != 1 || evs[0].EntityID != "F-0001" || evs[0].Payload["ours"] != "B" || evs[0].Payload["pairs"] != "2" {
 		t.Errorf("event on the origin: %+v", evs)
 	}
-	p, ok, err := OpenJudgePack(repoDir, "F-0001")
+	p, ok, err := onlyOpenPack(repoDir, "F-0001")
 	if err != nil || !ok || p.Ours != "B" || p.ID == "" || p.At == "" {
 		t.Fatalf("open: %+v %v %v", p, ok, err)
 	}
-	if _, ok, _ := OpenJudgePack(repoDir, "F-0002"); ok {
+	if _, ok, _ := onlyOpenPack(repoDir, "F-0002"); ok {
 		t.Error("another feature reads the pack")
 	}
 	if err := CloseJudgePack(repoDir, projDir, "F-0001", p.ID, 1, "A", "derrota"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := OpenJudgePack(repoDir, "F-0001"); ok {
+	if _, ok, _ := onlyOpenPack(repoDir, "F-0001"); ok {
 		t.Error("the pack is still open after the verdict")
 	}
 	evs := judgeEvents(t, repoDir)
@@ -92,13 +92,13 @@ func TestJudgePackLifecycle(t *testing.T) { // F-0596 crit. 3, 6
 		t.Errorf("verdict event: %+v", v)
 	}
 	// a newer pack opens again, and is the one that counts
-	if err := RecordJudgePack(repoDir, projDir, "F-0001", "A", 1); err != nil {
+	if err := RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, ""); err != nil {
 		t.Fatal(err)
 	}
-	if p2, ok, _ := OpenJudgePack(repoDir, "F-0001"); !ok || p2.Ours != "A" || p2.ID == p.ID {
+	if p2, ok, _ := onlyOpenPack(repoDir, "F-0001"); !ok || p2.Ours != "A" || p2.ID == p.ID {
 		t.Errorf("second pack: %+v %v", p2, ok)
 	}
-	if err := RecordJudgePack(repoDir, projDir, "F-0099", "A", 1); err == nil {
+	if err := RecordJudgePack(repoDir, projDir, "F-0099", "A", 1, ""); err == nil {
 		t.Error("an unknown feature wrote an event")
 	}
 }
@@ -108,14 +108,95 @@ func TestJudgePackLifecycle(t *testing.T) { // F-0596 crit. 3, 6
 func TestRecordJudgePackRefusesWhileOneIsOpen(t *testing.T) { // F-0596 crit. 3, review 1
 	repoDir, projDir, _ := newFeatureBackend(t)
 	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment)
-	if err := RecordJudgePack(repoDir, projDir, "F-0001", "A", 1); err != nil {
+	if err := RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, ""); err != nil {
 		t.Fatal(err)
 	}
-	err := RecordJudgePack(repoDir, projDir, "F-0001", "B", 1)
+	err := RecordJudgePack(repoDir, projDir, "F-0001", "B", 1, "")
 	if !errors.Is(err, ErrJudgePackOpen) || !strings.Contains(err.Error(), "record") {
 		t.Fatalf("err = %v, want ErrJudgePackOpen naming how to proceed", err)
 	}
 	if evs := judgeEvents(t, repoDir); len(evs) != 1 {
 		t.Errorf("events: %+v", evs)
 	}
+}
+
+// onlyOpenPack is the one open pack of id, false when none.
+func onlyOpenPack(repoDir, id string) (JudgePack, bool, error) {
+	open, err := OpenJudgePacks(repoDir, id)
+	if err != nil || len(open) == 0 {
+		return JudgePack{}, false, err
+	}
+	return open[len(open)-1], true, nil
+}
+
+func TestJudgePacksPerPair(t *testing.T) { // F-0657 crit. 1, 2, 5
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment)
+	for _, c := range []struct{ ours, pair string }{{"A", "cli"}, {"B", "app"}} {
+		if err := RecordJudgePack(repoDir, projDir, "F-0001", c.ours, 1, c.pair); err != nil {
+			t.Fatalf("pair %s: %v", c.pair, err)
+		}
+	}
+	open, err := OpenJudgePacks(repoDir, "F-0001")
+	if err != nil || len(open) != 2 || open[0].Pair != "cli" || open[0].Ours != "A" || open[1].Pair != "app" || open[1].Ours != "B" {
+		t.Fatalf("open: %+v %v", open, err)
+	}
+	// the same label is refused, with the way to close it; nothing is written
+	err = RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, "cli")
+	if !errors.Is(err, ErrJudgePackOpen) || !strings.Contains(err.Error(), "record F-0001 --pair cli --verdict") {
+		t.Errorf("same label: %v", err)
+	}
+	// no label while any pack is open is refused as before
+	if err := RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, ""); !errors.Is(err, ErrJudgePackOpen) {
+		t.Errorf("no label: %v", err)
+	}
+	if evs := judgeEvents(t, repoDir); len(evs) != 2 {
+		t.Errorf("events: %+v", evs)
+	}
+}
+
+func TestJudgeVerdictClosesOnlyItsPack(t *testing.T) { // F-0657 crit. 3
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment)
+	for _, pair := range []string{"cli", "app"} {
+		if err := RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, pair); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open, _ := OpenJudgePacks(repoDir, "F-0001")
+	if err := CloseJudgePack(repoDir, projDir, "F-0001", open[1].ID, 1, "A", "derrota"); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := OpenJudgePacks(repoDir, "F-0001")
+	if len(left) != 1 || left[0].Pair != "cli" {
+		t.Fatalf("left: %+v", left)
+	}
+	// the label is free again
+	if err := RecordJudgePack(repoDir, projDir, "F-0001", "B", 1, "app"); err != nil {
+		t.Errorf("reopen: %v", err)
+	}
+}
+
+func TestJudgePacksOldEventsHaveNoLabel(t *testing.T) { // F-0657 crit. 5
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment)
+	for _, ours := range []string{"A", "B"} { // an old pack was never closed: the latest counts
+		ev := domain.NewEvent("F-0001", "gauntlet.judge_pack", map[string]string{"ours": ours, "pairs": "1"}, "t")
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open, _ := OpenJudgePacks(repoDir, "F-0001")
+	if len(open) != 1 || open[0].Ours != "B" || open[0].Pair != "" {
+		t.Fatalf("open: %+v", open)
+	}
+	// an old verdict with no pack id closes the pack without a label
+	ev := domain.NewEvent("F-0001", "gauntlet.verdict", map[string]string{"round": "1"}, "t")
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	if open, _ := OpenJudgePacks(repoDir, "F-0001"); len(open) != 0 {
+		t.Errorf("still open: %+v", open)
+	}
+	_ = projDir
 }
