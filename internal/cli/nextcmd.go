@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
@@ -148,6 +150,12 @@ type nextFeature struct {
 	Commands []string `json:"commands,omitempty"`
 	// PRs (F-0599): the state of each open delivery PR, as the forge reports it.
 	PRs []app.PRStatus `json:"prs,omitempty"`
+	// Holders (F-0650): the works of another session or actor on an
+	// in-development card.
+	Holders []app.Holder `json:"holders,omitempty"`
+	// MergedPR (F-0650): the merged PR whose branch cites an in-development
+	// card, which then misses only complete and the accept.
+	MergedPR string `json:"merged_pr,omitempty"`
 	// CriticConvergence (F-0595): the last three critic passes when they found
 	// at most one major each after the judge's win.
 	CriticConvergence []gauntlet.PassMajors `json:"critic_convergence,omitempty"`
@@ -250,6 +258,13 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		i := slices.IndexFunc(groups, func(g nextGroup) bool { return g.queue == "awaiting_accept" })
 		groups = slices.Insert(slices.Clone(groups), i, awaitingMerge)
 	}
+	var inDev []string
+	for _, f := range features {
+		if f.State == domain.StateInDevelopment {
+			inDev = append(inDev, f.ID)
+		}
+	}
+	holders, _ := app.CardHolders(ctx.repoDir, inDev...) // fail open: a missing line is not worth a failed next (F-0650)
 	q := nextJSON{Groups: []nextGroupJSON{}, EpicsReadyToClose: []store.Feature{}, OpenPendings: []store.Pending{}, Debts: []nextFinding{}}
 	for _, g := range groups {
 		var fs []nextFeature
@@ -264,7 +279,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				continue
 			}
 			if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale == g.stale {
-				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale, CriticConvergence: criticConvergence(ctx.repoDir, f)})
+				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale, CriticConvergence: criticConvergence(ctx.repoDir, f), Holders: holders[f.ID]})
 			}
 		}
 		if len(fs) > 0 {
@@ -440,6 +455,12 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
 			}
+			for _, h := range f.Holders {
+				fmt.Fprintln(out, "    held by "+h.Line())
+			}
+			if f.MergedPR != "" {
+				fmt.Fprintf(out, "    merged PR: complete and accept are missing (%s)\n", f.MergedPR)
+			}
 			printPRLines(out, f, g.Queue == awaitingMerge.queue)
 			for _, c := range f.Commands {
 				fmt.Fprintln(out, "    "+c)
@@ -535,37 +556,56 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	return nil
 }
 
+// prReads is what startPRStates read: the open delivery PRs by card
+// (F-0599), the merged PR citing each in-development card (F-0650) and the
+// stderr line of a failed read.
+type prReads struct {
+	states map[string][]app.PRStatus
+	merged map[string]forge.MergedPR
+	note   string
+}
+
 // startPRStates reads the open delivery PRs of the queue's cards once
 // (F-0599) while runNext builds the rest: the queue holds exactly the
-// features in a next state. The func it returns waits for the read, which
-// app.PRStateBudget bounds.
-func startPRStates(cfg project.Config, projDir string, features []store.Feature) func() (map[string][]app.PRStatus, string) {
+// features in a next state. The merged-PR read (F-0650) runs beside it. The
+// func it returns waits for both, which app.PRStateBudget bounds.
+func startPRStates(cfg project.Config, projDir string, features []store.Feature) func() prReads {
 	cards := slices.DeleteFunc(slices.Clone(features), func(f store.Feature) bool { return !isNextState(f.State) })
-	done := make(chan struct{})
-	var states map[string][]app.PRStatus
-	var note string
+	var wg sync.WaitGroup
+	var r prReads
+	var mergedNote string
+	wg.Add(2)
 	go func() {
-		defer close(done)
-		states, note = app.ReadPRStates(cfg, projDir, cards)
+		defer wg.Done()
+		r.states, r.note = app.ReadPRStates(cfg, projDir, cards)
 	}()
-	return func() (map[string][]app.PRStatus, string) {
-		<-done
-		return states, note
+	go func() {
+		defer wg.Done()
+		r.merged, mergedNote = app.ReadMergedPRs(cfg, projDir, cards)
+	}()
+	return func() prReads {
+		wg.Wait()
+		r.note = strings.Join(slices.DeleteFunc([]string{r.note, mergedNote}, func(n string) bool { return n == "" }), "\n")
+		return r
 	}
 }
 
-// addPRStates hangs each open PR's state on its card; a failed read is one
-// stderr line, also kept for --json.
-func addPRStates(cmd *cobra.Command, q *nextJSON, read func() (map[string][]app.PRStatus, string)) {
-	states, note := read()
+// addPRStates hangs each open PR's state, and the merged PR of an
+// in-development card, on its card; a failed read is one stderr line, also
+// kept for --json.
+func addPRStates(cmd *cobra.Command, q *nextJSON, read func() prReads) {
+	r := read()
 	for _, g := range q.Groups {
 		for i := range g.Features {
-			g.Features[i].PRs = states[g.Features[i].ID]
+			g.Features[i].PRs = r.states[g.Features[i].ID]
+			if g.State == domain.StateInDevelopment {
+				g.Features[i].MergedPR = r.merged[g.Features[i].ID].URL
+			}
 		}
 	}
-	if note != "" {
-		q.PRStateNote = note
-		fmt.Fprintln(cmd.ErrOrStderr(), note)
+	if r.note != "" {
+		q.PRStateNote = r.note
+		fmt.Fprintln(cmd.ErrOrStderr(), r.note)
 	}
 }
 

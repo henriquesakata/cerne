@@ -92,7 +92,7 @@ func TestBatchWorkClosedOnLastExit(t *testing.T) {
 				seedWork(t, repoDir, "W-0001", tc.auto, tc.refs...)
 			}
 			if tc.other != "" {
-				if _, err := TransitionFeature(repoDir, projDir, "F-0002", tc.other, otherBy, otherReason, nil); err != nil {
+				if _, err := TransitionFeatureForce(repoDir, projDir, "F-0002", tc.other, otherBy, otherReason, nil, true); err != nil {
 					t.Fatalf("F-0002 %s: %v", tc.other, err)
 				}
 			}
@@ -107,7 +107,7 @@ func TestBatchWorkClosedOnLastExit(t *testing.T) {
 				t.Fatalf("HeadSHA: %v", err)
 			}
 
-			if _, err := TransitionFeature(repoDir, projDir, "F-0001", tc.action, by, reason, nil); err != nil {
+			if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", tc.action, by, reason, nil, true); err != nil {
 				t.Fatalf("F-0001 %s: %v", tc.action, err)
 			}
 			if tc.want == domain.WorkActive {

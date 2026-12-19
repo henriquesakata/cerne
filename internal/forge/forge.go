@@ -55,10 +55,11 @@ type ReviewComment struct {
 	URL        string
 }
 
-// MergedPR is a merged PR/MR: its number and link.
+// MergedPR is a merged PR/MR: its number, link and the branch it came from.
 type MergedPR struct {
-	N   int
-	URL string
+	N      int
+	URL    string
+	Branch string
 }
 
 // PRState is an open PR/MR's state as cerne next shows it (F-0599). CI is

@@ -308,3 +308,51 @@ func boundHere(bindings map[string]string, id, sess string) bool {
 	}
 	return false
 }
+
+// Holder is one active work of another session or actor on a card, as `next`,
+// `show` and the complete/work-start guards report it (F-0650). Session is ""
+// when no session bound to the work is known on this machine (an actor and an
+// age is all another machine leaves).
+type Holder struct {
+	Work    string `json:"work"`
+	Actor   string `json:"actor"`
+	Age     string `json:"age"`
+	Session string `json:"session,omitempty"`
+	Signal  string `json:"signal,omitempty"`
+}
+
+// Line renders the holder the way `cerne work list` does.
+func (h Holder) Line() string {
+	s := fmt.Sprintf("%s  actor: %s  age: %s", h.Work, h.Actor, h.Age)
+	if h.Session != "" {
+		s += fmt.Sprintf("  session: %s signal %s ago", h.Session, h.Signal)
+	}
+	return s
+}
+
+// CardHolders returns, per card, the active works another session or another
+// actor holds on it (F-0650), read through the same classification as the
+// start and amend guards but with session evidence on, like the amend: this
+// session and its subagents never appear. One read of works and bindings
+// serves every card.
+func CardHolders(repoDir string, cards ...string) (map[string][]Holder, error) {
+	works, err := store.LoadAllWorks(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	sess := CurrentSession()
+	sessions := WorkSessions(works, SessionSignals(filepath.Dir(repoDir)))
+	now := time.Now().UTC()
+	out := map[string][]Holder{}
+	for _, card := range cards {
+		foreign, _ := classifyParallelWorks(works, card, myActors(), sess, sessions, now)
+		for _, p := range foreign {
+			h := Holder{Work: p.ID, Actor: p.Actor, Age: shortAge(p.Age), Session: p.Session}
+			if p.Session != "" {
+				h.Signal = shortAge(p.Signal)
+			}
+			out[card] = append(out[card], h)
+		}
+	}
+	return out, nil
+}

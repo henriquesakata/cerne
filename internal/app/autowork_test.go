@@ -156,7 +156,7 @@ func TestAutoWorkLeavesManualOpen(t *testing.T) {
 	seedStartEvent(t, repoDir, "F-0001", time.Now().UTC().Add(-time.Hour))
 	seedActiveWork(t, repoDir, "W-0001", "outro@host", "F-0001", false)
 
-	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil); err != nil {
+	if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil, true); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
 	ws := loadWorks(t, repoDir)

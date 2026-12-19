@@ -257,7 +257,7 @@ func TestPlanningClosedOnExit(t *testing.T) {
 			case domain.ActionReject:
 				reason = "fora de escopo"
 			}
-			if _, err := TransitionFeature(repoDir, projDir, "F-0001", tc.action, by, reason, nil); err != nil {
+			if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", tc.action, by, reason, nil, true); err != nil {
 				t.Fatalf("%s: %v", tc.action, err)
 			}
 			if tc.want == domain.WorkActive {
@@ -288,7 +288,7 @@ func TestPlanningLegacyWithoutStart(t *testing.T) {
 			if action == domain.ActionSupersede {
 				by, reason = "F-0002", "substituída"
 			}
-			if _, err := TransitionFeature(repoDir, projDir, "F-0001", action, by, reason, nil); err != nil {
+			if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", action, by, reason, nil, true); err != nil {
 				t.Fatalf("%s: %v", action, err)
 			}
 			assertActive(t, repoDir, "W-0001")
@@ -350,7 +350,7 @@ func TestAutoWorkAdoptionSparesBoundWork(t *testing.T) {
 				}
 			}
 
-			if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil); err != nil {
+			if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil, true); err != nil {
 				t.Fatalf("complete: %v", err)
 			}
 			if tc.held {
@@ -521,7 +521,8 @@ func TestWorkOutlivedFeatureAfterRealTransitions(t *testing.T) {
 		{"F-0003", domain.ActionSupersede, "F-0005", "substituída"},
 		{"F-0004", domain.ActionAccept, "", "validado"},
 	} {
-		if _, err := TransitionFeature(repoDir, projDir, tr.id, tr.action, tr.by, tr.reason, nil); err != nil {
+		// F-0650 crit. 5: the works are another actor's, so the complete needs --force.
+		if _, err := TransitionFeatureForce(repoDir, projDir, tr.id, tr.action, tr.by, tr.reason, nil, true); err != nil {
 			t.Fatalf("%s %s: %v", tr.action, tr.id, err)
 		}
 	}

@@ -45,8 +45,8 @@ func TestNextPRStateLines(t *testing.T) {
 	if strings.Contains(merge+"\n", "    https://github.com/o/r/pull/13\n") {
 		t.Fatalf("the state line must take the place of the URL-only line:\n%s", merge)
 	}
-	if n := f.stateCalls.Load(); n != 2 || f.calls != 0 {
-		t.Fatalf("PRState asked %d times, other forge calls %d; want 2 and 0", n, f.calls)
+	if n := f.stateCalls.Load(); n != 2 || f.calls != 1 { // F-0650: the one list of merged PRs, for the card in development
+		t.Fatalf("PRState asked %d times, other forge calls %d; want 2 and 1 (the merged-PR list)", n, f.calls)
 	}
 
 	f.state = forge.PRState{} // merged or closed

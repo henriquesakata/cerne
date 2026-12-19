@@ -81,7 +81,7 @@ func newTransitionCmds(dir *string) []*cobra.Command {
 			cmd.Flags().StringVar(&reason, "reason", "", "reason for the transition (reject, supersede and revert)")
 			cmd.Flags().StringVar(&commit, "commit", "", "delivery commit: full URL, or bare SHA resolved via [delivery] commit_url (complete only)")
 			cmd.Flags().StringVar(&mr, "mr", "", "delivery MR/PR: full URL, or #<n>/!<n> via [delivery] pr_url (complete only)")
-			cmd.Flags().BoolVar(&force, "force", false, "approve with open [CLARIFY]/[ESCLARECER] clarifications (approve), or start despite another session's active work (start)")
+			cmd.Flags().BoolVar(&force, "force", false, "approve with open [CLARIFY]/[ESCLARECER] clarifications (approve), or start or complete despite another session's active work (start, complete)")
 			if ts.action == domain.ActionComplete {
 				cmd.Flags().StringVar(&ref, "ref", "", "branch or commit holding the delivery: read the test marks and the risk measurements from it, not from the checkout (F-0592)")
 				cmd.Flags().BoolVar(&noStamp, "no-stamp", false, "complete without stamping the cost; run 'cerne cost <id> --stamp' later (F-0402)")

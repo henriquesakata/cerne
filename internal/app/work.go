@@ -44,6 +44,9 @@ type StartedWork struct {
 	// Adopted: nothing was written — this session had already opened Work and
 	// it was left unbound (F-0642).
 	Adopted bool
+	// Holders: per ref card, the active works of another session or actor
+	// on it (F-0650); the work just opened is never one.
+	Holders map[string][]Holder
 }
 
 // StartWork mints a new active work (agent activity, F-0130) in the backend
@@ -83,6 +86,18 @@ func StartWork(repoDir, projDir, title string, refs []string, agent string, forc
 	})
 	if err != nil {
 		return StartedWork{}, err
+	}
+	// Warning data only (F-0650): a failed read must not undo the registration.
+	if held, err := CardHolders(repoDir, out.Refs...); err == nil {
+		for card, hs := range held {
+			hs = slices.DeleteFunc(hs, func(h Holder) bool { return h.Work == out.ID })
+			if len(hs) == 0 {
+				delete(held, card)
+			} else {
+				held[card] = hs
+			}
+		}
+		out.Holders = held
 	}
 	dispatchStarted(projDir, out, fromTitle)
 	return out, nil

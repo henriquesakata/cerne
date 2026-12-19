@@ -45,7 +45,10 @@ type hubListed struct {
 	Number   int    `json:"number"`
 	HTMLURL  string `json:"html_url"`
 	MergedAt string `json:"merged_at"`
-	Base     struct {
+	Head     struct {
+		Ref string `json:"ref"`
+	} `json:"head"`
+	Base struct {
 		Ref  string `json:"ref"`
 		Repo struct {
 			DefaultBranch string `json:"default_branch"`
@@ -63,7 +66,7 @@ func hubMerged(list []hubListed, since time.Time) []MergedPR {
 	var out []MergedPR
 	for _, p := range list {
 		if mergedAfter(p.MergedAt, since) && p.Base.Ref == p.Base.Repo.DefaultBranch {
-			out = append(out, MergedPR{p.Number, p.HTMLURL})
+			out = append(out, MergedPR{p.Number, p.HTMLURL, p.Head.Ref})
 		}
 	}
 	return out
@@ -151,6 +154,7 @@ func (g gitlab) MergedSince(ctx context.Context, since time.Time) ([]MergedPR, e
 		WebURL       string `json:"web_url"`
 		MergedAt     string `json:"merged_at"`
 		TargetBranch string `json:"target_branch"`
+		SourceBranch string `json:"source_branch"`
 	}
 	q := "/merge_requests?state=merged&updated_after=" + url.QueryEscape(since.UTC().Format(time.RFC3339)) + "&per_page=100"
 	if err := g.api(ctx, &list, q); err != nil {
@@ -159,7 +163,7 @@ func (g gitlab) MergedSince(ctx context.Context, since time.Time) ([]MergedPR, e
 	var out []MergedPR
 	for _, m := range list {
 		if mergedAfter(m.MergedAt, since) && m.TargetBranch == r.DefaultBranch {
-			out = append(out, MergedPR{m.IID, m.WebURL})
+			out = append(out, MergedPR{m.IID, m.WebURL, m.SourceBranch})
 		}
 	}
 	return out, nil

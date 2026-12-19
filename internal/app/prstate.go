@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -157,4 +160,46 @@ drain:
 		note = fmt.Sprintf("cerne: PR state not read for %d PR(s): %s", failed, first)
 	}
 	return states, note
+}
+
+// mergedPRWindow is how far back cerne next looks for a merged PR that cites
+// a card still in development (F-0650).
+const mergedPRWindow = 30 * 24 * time.Hour
+
+// ReadMergedPRs finds, for each in-development card, the PR the [delivery]
+// forge lists as merged recently whose head branch cites the card's id as a
+// whole word, case-insensitive: such a card has its delivery on the default
+// branch and misses only complete and the accept (F-0650). One forge call per
+// project, under PRStateBudget. No forge, or one the credential guard refuses,
+// is silence; a failed read is the stderr line.
+func ReadMergedPRs(cfg project.Config, projDir string, cards []store.Feature) (map[string]forge.MergedPR, string) {
+	if cfg.Delivery.Forge == "" {
+		return nil, ""
+	}
+	cards = slices.DeleteFunc(slices.Clone(cards), func(c store.Feature) bool { return c.State != domain.StateInDevelopment })
+	repo, _, ok := forge.ParseCommitURL(cfg.Delivery.CommitURL)
+	if len(cards) == 0 || !ok {
+		return nil, ""
+	}
+	f, _ := forgeOnOrigin(cfg, projDir, repo, "the PR")
+	if f == nil {
+		return nil, ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), PRStateBudget)
+	defer cancel()
+	prs, err := f.MergedSince(ctx, time.Now().Add(-mergedPRWindow))
+	if err != nil {
+		return nil, "cerne: merged PRs not read: " + reasonOf(err)
+	}
+	out := map[string]forge.MergedPR{}
+	for _, c := range cards {
+		cites := regexp.MustCompile(`(?i)(?:^|[^a-z0-9])` + regexp.QuoteMeta(c.ID) + `(?:[^a-z0-9]|$)`)
+		for _, pr := range prs {
+			if cites.MatchString(pr.Branch) {
+				out[c.ID] = pr
+				break
+			}
+		}
+	}
+	return out, ""
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -106,6 +107,13 @@ func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from string
 	}
 	for _, id := range w.Held {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s left active: another session holds it\n", id)
+	}
+	// F-0650: a ref that another session holds is a warning, never a refusal —
+	// work start --ref is the documented way to resume a card.
+	for _, card := range slices.Sorted(maps.Keys(w.Holders)) {
+		for _, h := range w.Holders[card] {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s is held by %s — confirm with whoever holds it before going on\n", card, h.Line())
+		}
 	}
 	// F-0339 crit. 6 and 8: what the session before left, read before starting.
 	for _, h := range w.Handoffs {
