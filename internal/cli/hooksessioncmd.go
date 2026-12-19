@@ -370,11 +370,18 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		work = activeWorkLines(cfg.ProjectID)
 	}
+	var parts app.HookParts // F-0668: what each piece weighs, before they are joined
 	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir))
+	parts.Rules = len(text)
 	if guideLine != "" {
 		text += "\n\n" + guideLine
+		parts.Guide = len(guideLine)
 	}
-	text += "\n\n" + guide.Names(cmd.Root()) + "\n\nACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	names := guide.Names(cmd.Root())
+	activeWork := "ACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	text += "\n\n" + names + "\n\n" + activeWork
+	parts.Rules += len(names)
+	parts.Work = len(activeWork)
 	if stale != "" {
 		text += "\n\n" + stale
 	}
@@ -398,6 +405,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if ours {
 		if block := startBlock(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
 			text += "\n\n" + block
+			parts.Channel = len(block)
 		}
 		fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
 	}
@@ -416,7 +424,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	}
 	if err := enc.Encode(payload); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
+		return
 	}
+	recordHook(dir, in, format, app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: len(text), Parts: &parts})
 }
 
 // activeWorkLines renders the live activity roster from the local backend

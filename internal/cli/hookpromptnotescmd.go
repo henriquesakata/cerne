@@ -52,18 +52,21 @@ func newHookPromptNotesCmd() *cobra.Command {
 			if layerGateAt(in.CWD, in, format) || !deliversContext(format) { // F-0625
 				return nil
 			}
-			block := promptChannel(in, promptNotesBlock(in.CWD, in.SessionID, in.Prompt), format == "copilot")
+			notes, ids := promptNotesBlock(in.CWD, in.SessionID, in.Prompt)
+			block := promptChannel(in, notes, format == "copilot")
 			if block == "" {
 				return nil
 			}
-			if format == "copilot" { // userPromptSubmitted reads it top-level (F-0625)
-				_ = json.NewEncoder(cmd.OutOrStdout()).Encode(copilotContext{AdditionalContext: block})
-				return nil
+			var payload any = copilotContext{AdditionalContext: block} // userPromptSubmitted reads it top-level (F-0625)
+			if format != "copilot" {
+				var c sessionContext
+				c.HookSpecificOutput.HookEventName = "UserPromptSubmit"
+				c.HookSpecificOutput.AdditionalContext = block
+				payload = c
 			}
-			var c sessionContext
-			c.HookSpecificOutput.HookEventName = "UserPromptSubmit"
-			c.HookSpecificOutput.AdditionalContext = block
-			_ = json.NewEncoder(cmd.OutOrStdout()).Encode(c)
+			if json.NewEncoder(cmd.OutOrStdout()).Encode(payload) == nil {
+				recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookRequestNotes, Event: "UserPromptSubmit", Bytes: len(block), Notes: ids})
+			}
 			return nil
 		},
 	}
@@ -101,23 +104,23 @@ func promptChannel(in hookInput, block string, copilot bool) string {
 }
 
 // promptNotesBlock is the reminder for prompt in the project at dir, or "".
-func promptNotesBlock(dir, sess, prompt string) string {
+func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	if strings.TrimSpace(prompt) == "" {
-		return ""
+		return "", nil
 	}
 	cfg, projDir, err := project.LoadConfig(dir)
 	if err != nil || !project.PromptNotes(projDir) || !cloneIsOurs(cfg, projDir) {
-		return ""
+		return "", nil
 	}
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), promptNotesBudget)
 	defer cancel()
 	hits, err := index.PromptTitles(ctx, filepath.Join(cacheDir, "index.db"), prompt, 20)
 	if err != nil || ctx.Err() != nil {
-		return ""
+		return "", nil
 	}
 	// Read both lists (what the edit block showed is not repeated), write only
 	// the prompt's own: a reminder the agent may ignore must never silence the
@@ -133,7 +136,7 @@ func promptNotesBlock(dir, sess, prompt string) string {
 		}
 	}
 	if len(fresh) == 0 {
-		return ""
+		return "", nil
 	}
 	var ids []string
 	for _, h := range fresh {
@@ -142,7 +145,7 @@ func promptNotesBlock(dir, sess, prompt string) string {
 	// No usable session id: dedup is impossible, and the same lines on every
 	// prompt are worse than silence.
 	if app.MarkPromptNotesSeen(cacheDir, sess, ids) != nil {
-		return ""
+		return "", nil
 	}
 	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryReminder, "", sess, ids)
 	var b strings.Builder
@@ -155,5 +158,5 @@ func promptNotesBlock(dir, sess, prompt string) string {
 			b.WriteString(app.UnreviewedMark)
 		}
 	}
-	return b.String()
+	return b.String(), ids
 }
