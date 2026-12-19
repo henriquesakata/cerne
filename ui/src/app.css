@@ -4890,6 +4890,9 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 /* A part inside a block takes the Title step, under the quiet h2 instead of
    over it, with more room above than below (F-0664 brought three more). */
 .usage-block h3 { margin: 1.25rem 0 0.4rem; font-size: 1rem; font-weight: 600; }
+/* A command in a list line breaks around it, never inside it: on a phone
+   "cerne feature approve → cerne feature spec" wraps at the arrow. */
+.usage-block li code { white-space: nowrap; }
 .usage-period { display: inline-flex; gap: 0.25rem; margin: 0.5rem 0; }
 .usage-period button { font: inherit; padding: 0.3rem 0.7rem; border: 1px solid var(--border-strong); background: transparent; color: var(--fg); border-radius: 4px; cursor: pointer; }
 .usage-period button.active { background: var(--fg); color: var(--bg); }
