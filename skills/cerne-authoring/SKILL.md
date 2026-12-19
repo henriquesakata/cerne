@@ -17,7 +17,7 @@ This skill is the **mechanics and lifecycle**. The *content* of each document (t
 
 ## When to use
 
-- **The moment you pick up a task** — register it first with `cerne feature new "<title>" --file spec.md` so in-flight work shows on the board from the start, not after it is done. Also for new decisions (ADRs) or registering an external source that informed your work.
+- **The moment you pick up a task** — register it first with `cerne feature new "<title>" --file spec.md` so in-flight work shows on the board from the start. Also for new decisions (ADRs) or registering an external source that informed your work.
 - Moving a feature through its lifecycle (approve / start / complete).
 - Any moment you would otherwise hand-create a tracked "case" or "feature" doc folder — don't; use this loop.
 
@@ -99,13 +99,13 @@ The moment an external source (article, RFC, vendor/API doc, spec) **shapes** a 
 
 - **Language** (`reference/language.md`): Write every document in the project's language: check the headings of the stub you are filling.
 - **Non-feature work:** The moment you pick up a non-feature task, register it with `cerne work start "<description>" [--ref F-NNNN]`; run `cerne work list` before delegating an investigation so nobody duplicates it. Investigating? `cerne work log W-… "<finding>"` each finding; close with the conclusion (`--note` or research `--informs W-…`) (`reference/work-and-handoffs.md`).
-- **Ideas** (`reference/ideas-pendings.md`): Ideas are on demand only: never pull ideas in unasked. Exception: of the candidates a card's birth prints, show the human only those on the same problem; link only what they confirm.
+- **Ideas** (`reference/ideas-pendings.md`): Ideas are on demand only: never pull ideas in unasked. Exception: run `cerne spec check --file spec.md --title "<title>"` before `feature new`; of the candidates it or the birth prints, show the human only those on the same problem; link only what they confirm.
 - **Research** (`reference/research.md`): Before a research, look for earlier ones (`cerne search`, `cerne research list`); then record it with `cerne research new` (sources, gaps).
 - **Pendings:** `cerne feature complete` refuses a result that does not cite every pending the feature pays, and a promoted pending is never closed by hand: its feature's accept resolves it (`reference/ideas-pendings.md`).
 
 ## Hard rules
 
-- **Register the task at the start.** The first action when you pick up a task is `cerne feature new "<title>" --file spec.md` (it lands as a candidate on the kanban, bare creation is refused) — not something you do after the work is finished. Advance it as you go (spec → `approve`, plan → `start`, result → `complete`); if it is abandoned, `cerne feature reject <id> --reason "…"` so the board stays honest. Candidates left without a real spec past the grace window are flagged by `cerne lint` (`stale-candidate`).
+- **Register the task at the start.** The first action when you pick up a task is `cerne feature new "<title>" --file spec.md` (it lands as a candidate on the kanban, bare creation is refused). Advance it as you go (spec → `approve`, plan → `start`, result → `complete`); if it is abandoned, `cerne feature reject <id> --reason "…"` so the board stays honest. Candidates left without a real spec past the grace window are flagged by `cerne lint` (`stale-candidate`).
 - **Register the sources that shaped a decision.** When an external source (article, RFC, vendor/API doc, spec) informs a feature/decision/fix, register it as you use it — `cerne reference new "<title>" --url <url> --informs <ids>` — not only when a human asks for it. `cerne lint` backs this up — a **decision or feature** doc that cites an external URL with no backing registered reference is flagged **`unregistered-source`** (register the source, or drop the bare URL); internal/local hosts and any `unregistered_source_ignore` substrings in `.cernerc` are skipped. Install the proactive gate reminder with `cerne hook install`.
 - **Author through cerne**, not as loose markdown folders for tracked features/decisions — loose markdown is authoring input, not authority.
 - **Never hand-edit generated outputs:** `.docs/CONTEXT.md` and the compiled wiki regenerate (`cerne pull` / `cerne compile`).
