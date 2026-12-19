@@ -9,7 +9,7 @@ import (
 )
 
 func twoLearned() []Learned {
-	return append(learnedItems(), Learned{ID: "N-0023", Title: "another golden path", Body: "Body.\n"})
+	return append(learnedItems(), Learned{ID: "N-0023", Title: "another golden path", Body: "Body.\n", Skill: "Another path"})
 }
 
 // F-0630 crit. 5

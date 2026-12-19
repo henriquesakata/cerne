@@ -40,7 +40,7 @@ func newPullCmd() *cobra.Command {
 	cmd.Flags().StringVar(&scope, "scope", "", "materialize only features of this module")
 	cmd.Flags().BoolVar(&okf, "okf", false, "emit Open Knowledge Format-compatible frontmatter in .docs/")
 	cmd.Flags().BoolVar(&force, "force", false, "discard unpushed local edits in .docs/ (overrides the guard)")
-	cmd.Flags().BoolVar(&syncSkills, "sync-skills", false, "also reconcile golden-path notes/runbooks into .claude/skills/learned-*")
+	cmd.Flags().BoolVar(&syncSkills, "sync-skills", false, "also reconcile promoted notes/runbooks into .claude/skills/learned-*")
 	return cmd
 }
 
@@ -283,15 +283,14 @@ func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 	} else {
 		printSkillResults(cmd.OutOrStdout(), canonical)
 	}
-	items, err := skills.LoadGoldenPaths(ctx.repoDir)
-	if err != nil {
-		return err
-	}
-	results, err := skills.SyncLearned(ctx.projDir, items)
+	results, err := syncLearned(ctx, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
+	if project.LearnedSkills(ctx.projDir) {
+		printMigrationNote(cmd.OutOrStdout(), results)
+	}
 	return nil
 }
 
