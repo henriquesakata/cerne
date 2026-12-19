@@ -21,6 +21,9 @@ func TestGuideSaysFindingsAreNotAgentErrors(t *testing.T) {
 			t.Fatalf("rank 1 lacks %q: %s", w, got[0].Text)
 		}
 	}
+	if !strings.Contains(got[0].Text, "ran and answered") {
+		t.Fatalf("rank 1 does not say findings are not an agent error: %s", got[0].Text)
+	}
 	old := guide.Search(corpus, "como vejo quais comandos do cerne os agentes erram", 1)
 	if len(old) != 1 || !strings.Contains(old[0].Text, "calllog.ndjson") || !strings.Contains(old[0].Text, "not-found") {
 		t.Fatalf("the call-errors question lost its entry or lacks not-found: %+v", old)
