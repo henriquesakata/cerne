@@ -585,6 +585,7 @@ describe('Usage — synonym pairs (F-0603)', () => {
   })
 })
 
+// F-0676 crit. 5
 describe('Questions to cerne guide (F-0666)', () => {
   const noSection = [
     { query: 'zzqx helm', count: 3, last: iso(day) },
@@ -678,6 +679,76 @@ describe('Questions to cerne guide (F-0666)', () => {
     expect(within(g).getByRole('heading', { name: 'Guide that did not help' })).toBeInTheDocument()
     expect(within(g).getByText(/"zzqx" returned/)).toHaveTextContent('no section')
     expect(screen.getByRole('button', { name: 'Copy the guide command for "zzqx helm"' })).toBeInTheDocument()
+  })
+})
+
+describe('What to do now starts with the guide answers that did not help (F-0676)', () => {
+  const noSection = [{ query: 'zzqx helm', count: 3, last: iso(day) }]
+  const miss = [
+    { query: 'como mudo o estado de um card', first: 'faq:How do I move a card…', cmd: 'feature', word: 'move', class: 'unknown-command' as const, count: 1, last: iso(day) },
+    { query: 'abrir pelo id', first: 'help:cerne search', cmd: 'show', class: 'not-found' as const, count: 1, last: iso(2 * day) },
+  ]
+  const setup = (guide_unhelpful: typeof miss, guide_no_section = noSection) => {
+    reports[7] = report({ top_no_result: [], guide_no_section }, { calls: { ...report().calls, guide_unhelpful } })
+  }
+  const next = async () => (await screen.findByRole('heading', { name: 'O que fazer agora' })).closest('section')!
+
+  // F-0676 crit. 1
+  it('F-0676 crit. 1: an answer that did not help once goes first in What to do now, with section, failed command, class and the guide command', async () => {
+    setup(miss)
+    render(<Usage />)
+    const n = await next()
+    const item = within(n).getByText(/"como mudo o estado de um card" devolveu primeiro/)
+    expect(item).toHaveTextContent('devolveu primeiro a entrada da FAQ How do I move a card…; depois')
+    expect(within(item).getByText('cerne feature move').tagName).toBe('CODE')
+    expect(item).toHaveTextContent('comando inexistente')
+    expect(within(n).getByText('cerne guide "como mudo o estado de um card"')).toBeInTheDocument()
+    expect(within(n).getByRole('button', { name: 'Copiar o comando do guia para "como mudo o estado de um card"' })).toBeInTheDocument()
+    expect(within(n).getByText(/corrija a seção que voltou primeiro/i)).toBeInTheDocument()
+    const order = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(order(item, within(n).getByText('cerne guide "zzqx helm"'))).toBeTruthy()
+    // the report's order is kept
+    expect(order(item, within(n).getByText(/"abrir pelo id" devolveu primeiro/))).toBeTruthy()
+  })
+
+  // F-0676 crit. 3
+  it('F-0676 crit. 3: Nothing to do now only shows with no item of either kind', async () => {
+    setup(miss, [])
+    const { unmount } = render(<Usage />)
+    const n = await next()
+    expect(within(n).queryByText(/Nada a fazer agora/)).toBeNull()
+    unmount()
+    setup([], [])
+    render(<Usage />)
+    expect(within(await next()).getByText(/Nada a fazer agora/)).toBeInTheDocument()
+  })
+
+  // F-0676 crit. 4
+  it('F-0676 crit. 4: the new items speak English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    setup(miss)
+    render(<Usage />, { wrapper: I18nProvider })
+    const n = (await screen.findByRole('heading', { name: 'What to do now' })).closest('section')!
+    expect(within(n).getByText(/"como mudo o estado de um card" returned/)).toHaveTextContent('returned the FAQ entry How do I move a card…')
+    expect(within(n).getByText(/fix the section that came first/i)).toBeInTheDocument()
+    expect(within(n).getByRole('button', { name: 'Copy the guide command for "como mudo o estado de um card"' })).toBeInTheDocument()
+  })
+
+  // F-0676 crit. 2, 4
+  it('F-0676 crit. 2, 4: a question with no section says what it is and gives both paths, in both languages', async () => {
+    setup([])
+    const { unmount } = render(<Usage />)
+    const n = await next()
+    expect(within(n).getByText(/nenhuma palavra delas aparece na documentação do cerne \(FAQ, skill e ajuda\)/)).toBeInTheDocument()
+    expect(within(n).getByText(/cerne search/)).toBeInTheDocument()
+    expect(within(n).getByText(/internal\/guide\/faq\.md/)).toBeInTheDocument()
+    expect(within(n).getByText('cerne guide "zzqx helm"')).toBeInTheDocument()
+    unmount()
+    localStorage.setItem('cerne-lang', 'en')
+    render(<Usage />, { wrapper: I18nProvider })
+    const e = (await screen.findByRole('heading', { name: 'What to do now' })).closest('section')!
+    expect(within(e).getByText(/no word of it appears in the cerne documentation \(FAQ, skill and help\)/)).toBeInTheDocument()
+    expect(within(e).getByText(/cerne search/)).toBeInTheDocument()
   })
 })
 
