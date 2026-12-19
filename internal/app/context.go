@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -629,11 +630,11 @@ func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []C
 	if err != nil || len(cites) == 0 {
 		return out
 	}
-	shared := map[string]bool{}
+	shared := map[string]time.Time{} // the delivered features of the same components, by when they last changed
 	for _, g := range feats {
 		if g.ID != f.ID && (g.State == domain.StateImplemented || g.State == domain.StateDone) &&
 			slices.ContainsFunc(g.Components, func(c string) bool { return slices.Contains(f.Components, c) }) {
-			shared[g.ID] = true
+			shared[g.ID] = g.UpdatedAt
 		}
 	}
 	type cand struct {
@@ -645,13 +646,19 @@ func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []C
 	for p, ids := range cites {
 		var mine []string
 		for _, id := range ids {
-			if shared[id] {
+			if _, ok := shared[id]; ok {
 				mine = append(mine, id)
 			}
 		}
-		if len(mine) > 0 {
-			slices.SortFunc(mine, func(a, b string) int { return strings.Compare(b, a) })
-			cands = append(cands, cand{p, mine, float64(len(mine)) * math.Log(float64(n+1)/float64(len(ids)+1))})
+		// A file every result cites weighs ln(1) = 0: it says nothing of this task.
+		if score := float64(len(mine)) * math.Log(float64(n+1)/float64(len(ids)+1)); score > 0 {
+			slices.SortFunc(mine, func(a, b string) int {
+				if c := shared[b].Compare(shared[a]); c != 0 {
+					return c
+				}
+				return strings.Compare(b, a)
+			})
+			cands = append(cands, cand{p, mine, score})
 		}
 	}
 	slices.SortFunc(cands, func(a, b cand) int {
@@ -663,6 +670,12 @@ func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []C
 		}
 		return strings.Compare(a.path, b.path)
 	})
+	// A path counts when it resolves, links followed, to a regular file inside
+	// the project: a symlink out of the tree never sends the agent elsewhere.
+	top, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return out
+	}
 	for _, c := range cands {
 		if len(out) == filesShown {
 			break
@@ -670,7 +683,14 @@ func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []C
 		if !filepath.IsLocal(filepath.FromSlash(c.path)) {
 			continue
 		}
-		if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(c.path))); err != nil || !st.Mode().IsRegular() {
+		at, err := filepath.EvalSymlinks(filepath.Join(top, filepath.FromSlash(c.path)))
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(top, at); err != nil || !filepath.IsLocal(rel) {
+			continue
+		}
+		if st, err := os.Stat(at); err != nil || !st.Mode().IsRegular() {
 			continue
 		}
 		out = append(out, ContextFile{Path: c.path, Features: c.ids[:min(len(c.ids), fileFeatures)], Total: len(c.ids)})

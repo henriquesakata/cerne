@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -138,7 +139,7 @@ func TestContextFilesLeaveBeforeAnyRing(t *testing.T) {
 	}
 	bare := full
 	bare.Files, bare.OmittedFiles = nil, len(full.Files) // what is left once they are cut, with the line saying so
-	budget := len(bare.Text())/4 + 1 // the text without the block fits, with it does not
+	budget := len(bare.Text())/4 + 1                     // the text without the block fits, with it does not
 	p, err := TaskContext(fx.repo, fx.root, "T-0001", budget)
 	if err != nil {
 		t.Fatal(err)
@@ -151,6 +152,116 @@ func TestContextFilesLeaveBeforeAnyRing(t *testing.T) {
 	}
 	if !strings.Contains(p.Text(), "left out the 3 files to start reading") {
 		t.Fatalf("text does not say the files were cut:\n%s", p.Text())
+	}
+}
+
+// saveDelivered adds a delivered feature of component comp whose result cites
+// files, updated at upd.
+func saveDelivered(t *testing.T, fx filesFixture, id string, comp, result string, upd time.Time) {
+	t.Helper()
+	if err := store.SaveFeature(fx.repo, store.Feature{ID: id, Title: "Feature " + id, State: domain.StateDone, Components: []string{comp}, CreatedAt: upd, UpdatedAt: upd}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(fx.repo, "content", "features", id, "result.md"), "## What changed\n\n"+result+"\n")
+}
+
+// F-0672 crit. 2
+func TestContextFilesNameTheNewestFeaturesFirst(t *testing.T) {
+	fx := newFilesFixture(t)
+	writeFile(t, filepath.Join(fx.root, "internal", "n.go"), "package internal\n")
+	base := time.Now().UTC().Add(time.Hour) // after the fixture's own features
+	// The id order (T < F < B reversed) is not the delivery order.
+	saveDelivered(t, fx, "T-0040", "x", "`internal/n.go`", base.Add(3*time.Hour))
+	saveDelivered(t, fx, "F-0060", "x", "`internal/n.go`", base.Add(time.Hour))
+	saveDelivered(t, fx, "B-0005", "x", "`internal/n.go`", base.Add(4*time.Hour))
+	saveDelivered(t, fx, "F-0061", "x", "`internal/n.go`", base.Add(2*time.Hour))
+	if err := index.Rebuild(fx.repo, fx.db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := TaskContext(fx.repo, fx.root, "T-0001", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range p.Files {
+		if f.Path == "internal/n.go" {
+			if want := []string{"B-0005", "T-0040", "F-0061"}; !reflect.DeepEqual(f.Features, want) || f.Total != 4 {
+				t.Fatalf("features = %v total %d, want %v total 4", f.Features, f.Total, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("internal/n.go not listed: %+v", p.Files)
+}
+
+// F-0672 crit. 2
+func TestContextFilesNeverListAFileEveryResultCites(t *testing.T) {
+	fx := newFilesFixture(t)
+	// Every result with the section cites all.go, so its weight is ln(1) = 0.
+	all := filepath.Join(fx.repo, "content", "features")
+	entries, err := os.ReadDir(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		r := filepath.Join(all, e.Name(), "result.md")
+		if body, err := os.ReadFile(r); err == nil {
+			writeFile(t, r, string(body)+"`internal/all.go`\n")
+		}
+	}
+	writeFile(t, filepath.Join(fx.root, "internal", "all.go"), "package internal\n")
+	if err := index.Rebuild(fx.repo, fx.db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := TaskContext(fx.repo, fx.root, "T-0001", DefaultContextBudget)
+	if err != nil || len(p.Files) == 0 {
+		t.Fatalf("package: %v, files %+v", err, p.Files)
+	}
+	for _, f := range p.Files {
+		if f.Path == "internal/all.go" {
+			t.Fatalf("a file every result cites was listed: %+v", f)
+		}
+	}
+}
+
+// F-0672 crit. 3
+func TestContextFilesResolveSymlinksInsideTheRoot(t *testing.T) {
+	fx := newFilesFixture(t)
+	outside := filepath.Join(filepath.Dir(fx.root), "outside")
+	writeFile(t, filepath.Join(outside, "o.go"), "package o\n")
+	writeFile(t, filepath.Join(outside, "dir", "z.go"), "package z\n")
+	for link, target := range map[string]string{
+		"internal/outlink.go": filepath.Join(outside, "o.go"),             // a file outside the root
+		"internal/outdir":     filepath.Join(outside, "dir"),              // a directory outside the root
+		"internal/inlink.go":  filepath.Join(fx.root, "internal", "a.go"), // a file inside it
+	} {
+		if err := os.Symlink(target, filepath.Join(fx.root, filepath.FromSlash(link))); err != nil {
+			t.Skipf("no symlinks here: %v", err)
+		}
+	}
+	saveDelivered(t, fx, "F-0070", "x", "`internal/outlink.go` `internal/outdir/z.go` `internal/inlink.go`", time.Now().UTC())
+	if err := index.Rebuild(fx.repo, fx.db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	// The project is reached through a symlinked root too.
+	via := filepath.Join(t.TempDir(), "root-link")
+	if err := os.Symlink(fx.root, via); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	for _, root := range []string{fx.root, via} {
+		p, err := TaskContext(fx.repo, root, "T-0001", DefaultContextBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range p.Files {
+			got = append(got, f.Path)
+		}
+		if slices.Contains(got, "internal/outlink.go") || slices.Contains(got, "internal/outdir/z.go") {
+			t.Fatalf("root %s: a path resolving outside the project was listed: %v", root, got)
+		}
+		if !slices.Contains(got, "internal/inlink.go") {
+			t.Fatalf("root %s: a symlink to a file inside the project is missing: %v", root, got)
+		}
 	}
 }
 
