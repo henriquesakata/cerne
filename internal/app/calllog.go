@@ -51,6 +51,10 @@ type CallRecord struct {
 	Session string `json:"session,omitempty"`
 }
 
+// failed is a call that went wrong: a findings exit ran and answered, so it is
+// not one (F-0665).
+func (c CallRecord) failed() bool { return !c.OK && c.Class != CallFindings }
+
 // RecordCall appends one line for a command that ended. It swallows every
 // error: the log never changes the command's output nor its exit code.
 // ponytail: the file grows without bound, like querylog.ndjson; rotate if it ever matters.
@@ -82,6 +86,9 @@ type CallStats struct {
 	// AgentErrors over ByActor.Agent is AgentErrorRate (0 with no agent call).
 	AgentErrors    int     `json:"agent_errors"`
 	AgentErrorRate float64 `json:"agent_error_rate"`
+	// AgentFindings is the agent calls that found problems (F-0665): out of
+	// AgentErrors, the rate and the lists.
+	AgentFindings int `json:"agent_findings"`
 	// TopAgentErrors is the most repeated agent errors, a human gate apart.
 	TopAgentErrors []CallError `json:"top_agent_errors"`
 	HumanGateHits  int         `json:"human_gate_hits"`
@@ -129,6 +136,10 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 		}
 		st.ByCommand[c.Command] = n
 		if !agent || c.OK {
+			continue
+		}
+		if c.Class == CallFindings {
+			st.AgentFindings++
 			continue
 		}
 		st.AgentErrors++
