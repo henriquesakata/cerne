@@ -109,7 +109,7 @@ The moment an external source (article, RFC, vendor/API doc, spec) **shapes** a 
 - **Author through cerne**, not as loose markdown folders for tracked features/decisions — loose markdown is authoring input, not authority.
 - **Never hand-edit generated outputs:** `.docs/CONTEXT.md` and the compiled wiki regenerate (`cerne pull` / `cerne compile`).
 - **Review pending automatic updates.** When `cerne next` reports drift updates awaiting review, handle them (`cerne drift pending` → `ack` or correct) as part of the session's work; why: reference/drift.md, *Why drift needs a review*.
-- After a `cerne push` that changes the backend, commit the updated `docs.lock` alongside your code change — **unless the project sets `pin_branch` in `.cernerc` and you are on another branch** (F-0102): there cerne leaves `docs.lock` untouched on purpose. Don't "fix" an unchanged `docs.lock` by hand.
+- After a `cerne push` that changes the backend, commit the updated `docs.lock` alongside your code change — **unless the project sets `pin_branch` in `.cernerc` and you are on another branch** (F-0102): there cerne leaves `docs.lock` untouched on purpose (the live snapshot lives in the gitignored `.docs/.snapshot`), the pin advances on the first cerne operation on the pin branch after merge, and MRs stop conflicting on it. Don't "fix" an unchanged `docs.lock` by hand.
 - `.docs/` is gitignored; commit `.cernerc`, `docs.lock` **and `.gitattributes`** in your project repo. Why: reference/validate-and-settings.md, *The code-docs pin: .gitattributes and pin_branch*.
 - **Bulk-importing an existing doc tree:** `cerne import` (bootstrap only, not for registering a single new case); forms: reference/housekeeping.md, *Bulk-importing a doc tree*.
 
