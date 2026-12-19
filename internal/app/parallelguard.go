@@ -232,7 +232,7 @@ func guardParallelStart(repoDir, projDir, featureID string, force bool) (forced 
 			return false, nil, nil, err
 		}
 		for i := range foreign {
-			foreign[i].Handoff = hos[foreign[i].ID]
+			foreign[i].Handoff = hos[foreign[i].ID].ID
 		}
 	}
 	for _, p := range ambiguous {
@@ -461,7 +461,7 @@ func CardHolders(repoDir string, cards ...string) (map[string][]Holder, error) {
 	for _, card := range cards {
 		foreign, _ := classifyParallelWorks(works, card, myActors(), sess, sessions, now, signals...)
 		for _, p := range foreign {
-			h := Holder{Work: p.ID, Actor: p.Actor, Age: shortAge(p.Age), Session: p.Session, Handoff: hos[p.ID]}
+			h := Holder{Work: p.ID, Actor: p.Actor, Age: shortAge(p.Age), Session: p.Session, Handoff: hos[p.ID].ID}
 			if p.Session != "" && !p.NoSignal {
 				h.Signal = shortAge(p.Signal)
 			}

@@ -700,7 +700,11 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
   // B-0140: o W- que segura o card foi passado (HO- pendente) e ninguém o tomou.
   // A marca vira um anel e a legenda diz que o card espera quem tome a passagem,
   // distinta de um card que uma sessão está segurando.
-  const handed: ActiveWorkItem = { id: 'W-1192', actor: 'agent:m-9994a981', handoff: 'HO-0034' }
+  const handed: ActiveWorkItem = {
+    id: 'W-1192',
+    actor: 'agent:m-9994a981',
+    handoff: { id: 'HO-0034', at: hoursAgo(17), next: 'implementar F-0659' },
+  }
   const dotOf = (id: string) =>
     waitFor(() => {
       const el = cardOf(id)?.querySelector('.planned-dot')
@@ -715,10 +719,12 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     expect(dot).toHaveClass('planned-dot-waiting')
     expect(await dotOf('F-0002')).not.toHaveClass('planned-dot-waiting')
     const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
-    for (const want of ['Planejado, esperando quem tome a passagem', 'W-1192', 'passagem pendente HO-0034']) {
+    for (const want of ['Aguardando agente', 'passagem HO-0034 de agent:m-9994a981 há 17 horas, ninguém pegou ainda']) {
       expect(tip).toHaveTextContent(want)
       expect(dot.getAttribute('title')).toContain(want)
     }
+    // O próximo passo da passagem vai no title; a linha do card fica curta.
+    expect(dot.getAttribute('title')).toContain('Próximo passo: implementar F-0659')
     expect(tip).not.toHaveTextContent('Planejado por agente')
   })
 
@@ -727,7 +733,7 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     withApproved('en', { 'F-0001': [handed] })
     const dot = await dotOf('F-0001')
     const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
-    for (const want of ['Planned, waiting for someone to take the handoff', 'pending handoff HO-0034']) {
+    for (const want of ['Waiting for an agent', 'handoff HO-0034 from agent:m-9994a981 17 hours ago, nobody has taken it yet']) {
       expect(tip).toHaveTextContent(want)
       expect(dot.getAttribute('title')).toContain(want)
     }
@@ -740,6 +746,7 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     expect(dot).not.toHaveClass('planned-dot-waiting')
     const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
     expect(tip).toHaveTextContent('Planejado por agente')
-    expect(tip).toHaveTextContent('passagem pendente HO-0034')
+    expect(tip).toHaveTextContent('W-1204')
+    expect(tip).toHaveTextContent('passagem HO-0034 de agent:m-9994a981')
   })
 })

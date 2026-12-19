@@ -1453,7 +1453,7 @@ func TestStateActiveWorkCarriesSessionAndSignal(t *testing.T) {
 func TestStateActiveWorkCarriesPendingHandoff(t *testing.T) {
 	repoDir, projDir := newBackend(t)
 	seedFeature(t, repoDir, "F-0001", "Feature A", domain.StateApproved)
-	now := time.Now().UTC()
+	now := time.Now().UTC().Truncate(time.Second)
 	for _, w := range []store.Work{
 		{ID: "W-0001", Title: "Planejar", State: domain.WorkActive, Actor: "alice@host", Refs: []string{"F-0001"}, HandoffAt: &now, CreatedAt: now, UpdatedAt: now},
 		{ID: "W-0002", Title: "Outro", State: domain.WorkActive, Actor: "bob@host", Refs: []string{"F-0001"}, CreatedAt: now, UpdatedAt: now},
@@ -1472,12 +1472,13 @@ func TestStateActiveWorkCarriesPendingHandoff(t *testing.T) {
 	}
 	check := func(items []activeWorkItem) {
 		t.Helper()
-		got := map[string]string{}
+		got := map[string]*pendingHandoff{}
 		for _, it := range items {
 			got[it.ID] = it.Handoff
 		}
-		if len(got) != 2 || got["W-0001"] != "HO-0001" || got["W-0002"] != "" {
-			t.Fatalf("handoffs = %v, want W-0001 HO-0001 and W-0002 none", got)
+		h := got["W-0001"]
+		if len(got) != 2 || h == nil || h.ID != "HO-0001" || h.Next != "implementar" || h.At != now.Format(time.RFC3339) || got["W-0002"] != nil {
+			t.Fatalf("handoffs = %+v (W-0001 %+v), want W-0001 HO-0001 with next and time, W-0002 none", got, h)
 		}
 	}
 	var state struct {

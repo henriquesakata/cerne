@@ -198,7 +198,8 @@ export type ActiveWorkItem = {
   actor: string
   session?: string
   last_signal?: string
-  handoff?: string // B-0140: HO- pendente do W-; o card espera quem o tome
+  // B-0140: passagem pendente do W- (ninguém a tomou): o card espera um agente.
+  handoff?: { id: string; at: string; next?: string }
 }
 
 export type FeatureDetail = {

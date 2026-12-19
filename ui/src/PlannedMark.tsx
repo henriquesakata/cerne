@@ -17,10 +17,12 @@ import { useT } from './i18n'
 // legend of the kanban's symbol, and the data are written out, machine ids in
 // <code> like the Agents panel (crit. 13).
 //
-// B-0140: when every work on the card was handed off and nobody took the HO-,
-// nobody is on the card: the dot becomes a ring, the label says the card waits
-// for someone to take the handoff, and each such work names its pending HO-
-// (a link to the handoff's page on the feature page).
+// B-0140 (the owner's choice): a filled dot means an agent holds the card; when
+// every work on it was handed off and nobody took the HO-, the dot becomes a
+// ring and the label reads "Waiting for an agent". Such a work is written as its
+// handoff (id, who passed it, how long ago, nobody took it); the hover title and
+// the feature page add the handoff's next step, the card's line stays short. On
+// the feature page the HO- links to its page.
 export default function PlannedMark({
   works,
   detailed = false,
@@ -65,9 +67,16 @@ export default function PlannedMark({
         {label}
       </span>
       {works.map((w) => (
-        <span key={w.id} className="planned-detail">
-          <WorkDetail w={w} link />
-        </span>
+        <Fragment key={w.id}>
+          <span className="planned-detail">
+            <WorkDetail w={w} link />
+          </span>
+          {w.handoff?.next && (
+            <span className="planned-detail">
+              {t.kanban.plannedNext}: {w.handoff.next}
+            </span>
+          )}
+        </Fragment>
       ))}
     </>
   )
@@ -78,6 +87,16 @@ export default function PlannedMark({
 // pending HO- a link to its page (not inside the kanban card, itself a link).
 function WorkDetail({ w, link = false }: { w: ActiveWorkItem; link?: boolean }) {
   const { t } = useT()
+  if (w.handoff) {
+    const ho = <code>{w.handoff.id}</code>
+    return (
+      <>
+        {t.kanban.plannedHandoff} {link ? <a href={`#/handoffs/${w.handoff.id}`}>{ho}</a> : ho}{' '}
+        {t.kanban.plannedHandoffBy} <code>{w.actor}</code> {t.kanban.plannedHandoffAge(w.handoff.at)},{' '}
+        {t.kanban.plannedHandoffNobody}
+      </>
+    )
+  }
   return (
     <>
       <code>{w.id}</code> · <code>{w.actor}</code>
@@ -85,19 +104,6 @@ function WorkDetail({ w, link = false }: { w: ActiveWorkItem; link?: boolean }) 
         <>
           {' · '}
           {t.kanban.plannedSession} <code>{w.session}</code> · {t.kanban.plannedSignal(w.last_signal)}
-        </>
-      )}
-      {w.handoff && (
-        <>
-          {' · '}
-          {t.kanban.plannedHandoff}{' '}
-          {link ? (
-            <a href={`#/handoffs/${w.handoff}`}>
-              <code>{w.handoff}</code>
-            </a>
-          ) : (
-            <code>{w.handoff}</code>
-          )}
         </>
       )}
     </>
