@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -113,4 +114,41 @@ func TestFindingsExitsKeepMessageAndCode(t *testing.T) {
 		}
 		lastCall(t, repoDir, "spec check")
 	})
+}
+
+// F-0665 crit. 2, 4: the failures a Gauntlet script plans (a duplicate title,
+// ids that do not exist, a document conflict on push and on pull, a push over
+// an unreconciled copy) each land in their class, none in other, with the
+// messages unchanged.
+func TestGauntletFailuresHaveTheirClass(t *testing.T) {
+	projDir, origin, repoDir, specPath := pulledProject(t)
+	t.Setenv("CERNE_ACTOR", "agent")
+	step := func(want, msg string, args ...string) {
+		t.Helper()
+		_, _, err := execRecorded(t, append(args, "--dir", projDir)...)
+		if err == nil || (msg != "" && err.Error() != msg) {
+			t.Fatalf("%v: err = %v, want message %q", args, err, msg)
+		}
+		got := callLog(t, filepath.Dir(repoDir))
+		if c := got[len(got)-1]; c.OK || c.Class != want {
+			t.Fatalf("%v: logged %+v (err %v), want class %q", args, c, err, want)
+		}
+	}
+	step(app.CallDuplicate, "", "feature", "new", "Parcelamento", "--context", "x", "--component", "test", "--origin", "agent")
+	step(app.CallNotFound, "", "show", "F-9999")
+	step(app.CallNotFound, "", "show", "N-9999")
+	step(app.CallNotFound, "", "show", "X-0001")
+
+	clone2 := filepath.Join(t.TempDir(), "clone2")
+	if err := gitback.Clone(origin, clone2); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(clone2, "content", "features", "F-0001", "spec.md"), realDoc("F-0001", "Versão do outro agente."))
+	if _, err := gitback.CommitAndPush(clone2, "their spec edit"); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, specPath, realDoc("F-0001", "Minha versão divergente."))
+	step(app.CallConflict, "1 document(s) in conflict", "push")
+	step(app.CallConflict, "1 document(s) in conflict on pull", "pull")
+	step(app.CallConflict, "", "push")
 }
