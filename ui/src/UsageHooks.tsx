@@ -9,8 +9,10 @@ export default function HooksBlock({ rep }: { rep: UsageReport }) {
   const instant = useInstant()
   const h = rep.hooks
   const m = t.usage.hooks
-  // Bytes below 1000, kB (base 1000) above, like the cost screen's numbers.
-  const size = (n: number) => (n < 1000 ? `${n} B` : `${(n / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} kB`)
+  // Bytes below 1000, kB (base 1000) above with one decimal always, so a
+  // column of kB lines up on the decimal mark.
+  const kB = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const size = (n: number) => (n < 1000 ? `${n} B` : `${kB.format(n / 1000)} kB`)
   const row = (s: HookStat, label: string, part = false) => (
     <tr key={(part ? 'part-' : '') + s.name} className={part ? 'usage-part' : undefined}>
       <td>{label}</td>
@@ -29,23 +31,25 @@ export default function HooksBlock({ rep }: { rep: UsageReport }) {
       ) : (
         <>
           <p>{m.summary(h.sessions, size(h.median), size(h.max), size(h.total))}</p>
-          <table className="manage-table" aria-labelledby="usage-hooks">
-            <thead>
-              <tr>
-                <th>{m.colHook}</th>
-                <th className="usage-num">{m.colSessions}</th>
-                <th className="usage-num">{m.colMedian}</th>
-                <th className="usage-num">{m.colMax}</th>
-                <th className="usage-num">{m.colTotal}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {h.hooks.flatMap((s) => [
-                row(s, m.names[s.name] ?? s.name),
-                ...(s.name === 'session-start' ? h.parts.map((p) => row(p, m.parts[p.name] ?? p.name, true)) : []),
-              ])}
-            </tbody>
-          </table>
+          <div className="usage-scroll">
+            <table className="manage-table" aria-labelledby="usage-hooks">
+              <thead>
+                <tr>
+                  <th>{m.colHook}</th>
+                  <th className="usage-num">{m.colSessions}</th>
+                  <th className="usage-num">{m.colMedian}</th>
+                  <th className="usage-num">{m.colMax}</th>
+                  <th className="usage-num">{m.colTotal}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {h.hooks.flatMap((s) => [
+                  row(s, m.names[s.name] ?? s.name),
+                  ...(s.name === 'session-start' ? h.parts.map((p) => row(p, m.parts[p.name] ?? p.name, true)) : []),
+                ])}
+              </tbody>
+            </table>
+          </div>
           {h.no_session > 0 && <p className="muted">{m.noSession(h.no_session)}</p>}
         </>
       )}

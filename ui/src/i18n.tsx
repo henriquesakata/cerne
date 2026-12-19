@@ -606,7 +606,7 @@ const ptBR = {
         other: 'Outros avisos',
       } as Record<string, string>,
       noSession: (n: number) =>
-        `${n === 1 ? '1 fala de hook sem sessão conta' : `${n} falas de hooks sem sessão contam`} no total do período, e em nenhuma sessão.`,
+        `${n === 1 ? '1 entrega de hook sem sessão entra' : `${n} entregas de hook sem sessão entram`} no total do período, mas em nenhuma sessão.`,
       limit: 'É tamanho em bytes, não tokens nem custo. O texto não é guardado: só o tamanho e os ids das notas.',
     },
     // F-0591: o bloco "Onde os agentes erram", do log de chamadas ao cerne.
@@ -2859,7 +2859,7 @@ const en: Messages = {
         other: 'Other notices',
       } as Record<string, string>,
       noSession: (n: number) =>
-        `${n === 1 ? '1 hook line with no session counts' : `${n} hook lines with no session count`} in the period's total, and in no session.`,
+        `${n === 1 ? '1 hook delivery with no session counts' : `${n} hook deliveries with no session count`} in the period's total, but in no session.`,
       limit: 'This is size in bytes, not tokens or cost. The text is not stored: only its size and the note ids.',
     },
     calls: {

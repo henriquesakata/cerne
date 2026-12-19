@@ -4910,7 +4910,7 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-block .manage-table .usage-num { width: 1%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .usage-block .manage-table .usage-when { width: 1%; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* On a phone the query needs the room more than the date needs one line. */
-@media (max-width: 720px) { .usage-block .manage-table .usage-when { white-space: normal; } }
+@media (max-width: 720px) { .usage-block .manage-table .usage-when, .usage-block .manage-table th.usage-num { white-space: normal; } }
 /* A query and the ids it returned are one cell: the other cells sit on the
    query's line. */
 .usage-unread td { vertical-align: baseline; }
@@ -4932,6 +4932,8 @@ a.usage-id { color: var(--link); }
 /* F-0668: the start block's parts sit under their hook, set in and muted. */
 .usage-block .manage-table .usage-part td { color: var(--muted); }
 .usage-block .manage-table .usage-part td:first-child { padding-left: 1.5rem; }
+/* A narrow screen scrolls the table, not the page. */
+.usage-scroll { overflow-x: auto; }
 
 .costs-tabs { display: flex; gap: 0.5rem; margin: 1rem 0 0; }
 
