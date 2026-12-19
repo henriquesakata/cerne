@@ -960,6 +960,8 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	if reason := superpowersRedirect(projDir, paths); reason != "" {
 		if err := encodeDeny(cmd.OutOrStdout(), format, reason); err != nil {
 			fmt.Fprintln(cmd.ErrOrStderr(), err)
+		} else {
+			recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(reason)}) // F-0668
 		}
 		return
 	}
@@ -968,7 +970,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		first = paths[0]
 	}
 	if !cfg.Gates.WorkGateEnabled() || first == "" {
-		injectGateChannel(cmd, format, cacheDir, repoDir, projDir, in.SessionID, in.AgentID, first)
+		injectGateChannel(cmd, in, format, cacheDir, repoDir, projDir, first)
 		return
 	}
 	allow, reason := true, ""
@@ -985,7 +987,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		if reason != "" { // allowed by fail-open: say why on stderr (F-0376)
 			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+reason)
 		}
-		injectGateChannel(cmd, format, cacheDir, repoDir, projDir, in.SessionID, in.AgentID, first)
+		injectGateChannel(cmd, in, format, cacheDir, repoDir, projDir, first)
 		return
 	}
 	// F-0170: the deny message is also a teaching moment — append the
@@ -995,6 +997,8 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	}
 	if err := encodeDeny(cmd.OutOrStdout(), format, reason); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
+	} else {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(reason)}) // F-0668
 	}
 }
 
@@ -1093,22 +1097,24 @@ func isPatch(text string) bool {
 // documented for Claude Code (R-0034) and Codex shares the envelope (R-0035);
 // Cursor and Gemini document no context on an allowed preToolUse, so they get
 // none. Fail-open: any error is silence.
-func injectGateChannel(cmd *cobra.Command, format, cacheDir, repoDir, projDir, sess, agent, filePath string) {
+func injectGateChannel(cmd *cobra.Command, in hookInput, format, cacheDir, repoDir, projDir, filePath string) {
 	// The Copilot CLI also runs these .claude hooks (COPILOT_CLI=1) and ignores
 	// their output: consuming the channel or marking the notes seen here would
 	// silence its own post-tool hook, the channel it documents (F-0457, B-0054).
 	if format != "claude" && format != "codex" || copilotRunsClaudeHooks() {
 		return
 	}
-	notes, _ := notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, "")
-	block := channelThen(cacheDir, repoDir, sess, agent, notes)
+	notes, ids := notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, filePath, "")
+	block := channelThen(cacheDir, repoDir, in.SessionID, in.AgentID, notes)
 	if block == "" {
 		return
 	}
 	var c sessionContext
 	c.HookSpecificOutput.HookEventName = "PreToolUse"
 	c.HookSpecificOutput.AdditionalContext = block
-	_ = json.NewEncoder(cmd.OutOrStdout()).Encode(c)
+	if json.NewEncoder(cmd.OutOrStdout()).Encode(c) == nil {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(block), Notes: ids}) // F-0668
+	}
 }
 
 // notesBudget is the hard deadline of the notes lookup: a busy index or a slow

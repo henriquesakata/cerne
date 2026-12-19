@@ -128,6 +128,17 @@ var hookLogCases = []hookLogCase{
 			return out
 		}
 	}},
+	{"gate refusal", func(t *testing.T) (string, func(string) string) {
+		projDir, _, repoDir := setupProject(t)
+		enableWorkGate(t, projDir)
+		return filepath.Dir(repoDir), func(sess string) string {
+			out, err := execCerneStdin(t, editJSON(t, sess, projDir, "internal/a.go"), "hook", "work-gate")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
 }
 
 // F-0668 crit. 4: with the log unwritable, a hook answers byte for byte as
@@ -382,5 +393,45 @@ func TestPromptNotesRecordsHookLine(t *testing.T) {
 	}
 	if _, recs = readHookLog(t, filepath.Dir(repoDir)); len(recs) != 1 {
 		t.Fatalf("a silent run logged: %+v", recs)
+	}
+}
+
+// F-0668 crit. 1: the gate logs a refusal (sized by its reason) and, with the
+// gate off, the notes it injects on an edit (with their ids).
+func TestHookWorkGateRecordsDenyAndNotes(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	enableWorkGate(t, projDir)
+	out, err := execCerneStdin(t, editJSON(t, "sess-g", projDir, "internal/a.go"), "hook", "work-gate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d gateDeny
+	if err := json.Unmarshal([]byte(out), &d); err != nil {
+		t.Fatal(err)
+	}
+	_, recs := readHookLog(t, cacheDir)
+	if len(recs) != 1 || recs[0].Hook != "gate" || recs[0].Event != "PreToolUse" || recs[0].Session != "sess-g" ||
+		recs[0].Bytes != len(d.HookSpecificOutput.PermissionDecisionReason) || len(recs[0].Notes) != 0 {
+		t.Fatalf("deny: %+v", recs)
+	}
+
+	cfg, _, _ := project.LoadConfig(projDir)
+	cfg.Gates.WorkGate = "off"
+	if err := project.SaveConfig(projDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Release script", "run infra/release.sh"}})
+	out, err = execCerneStdin(t, editJSON(t, "sess-g", projDir, "infra/release.sh"), "hook", "work-gate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	raw, recs := readHookLog(t, cacheDir)
+	if len(recs) != 2 || recs[1].Hook != "gate" || recs[1].Bytes != len(ctx) || strings.Join(recs[1].Notes, ",") != "N-0001" {
+		t.Fatalf("notes: %s", raw)
+	}
+	if strings.Contains(raw, "Release script") {
+		t.Fatalf("the log carries text: %s", raw)
 	}
 }
