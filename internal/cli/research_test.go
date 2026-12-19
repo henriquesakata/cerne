@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -253,5 +255,52 @@ func TestShowWorkListsItsResearch(t *testing.T) {
 	}
 	if !strings.Contains(js, "Q-0001  Por que falta memória?") {
 		t.Fatalf("show --json lacks the research:\n%s", js)
+	}
+}
+
+// F-0670 crit. 4, 5: show prints who made a research, with the effort when
+// there is one; --json carries writes with effort and session; a research
+// from before the stamp has no line and "writes": [].
+func TestShowResearchWriter(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	for _, id := range []string{"Q-0001", "Q-0002", "Q-0003"} { // entities seeded bare: no stamp but the events below
+		if err := store.SaveResearch(repoDir, store.Research{ID: id, Title: "Pesquisa " + id, CreatedAt: time.Now().UTC(), CreatedBy: "agent:m"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
+	for _, ev := range []domain.Event{
+		{ID: "w1", At: day, EntityID: "Q-0001", Type: "research.created", Payload: map[string]string{"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high", "source": "transcript", "session": "sess-1"}},
+		{ID: "w2", At: day, EntityID: "Q-0002", Type: "research.created", Payload: map[string]string{"provider": "openai", "model": "gpt-x", "source": "declared"}},
+	} {
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitBackend(t, repoDir)
+	for id, want := range map[string]string{
+		"Q-0001": "written by anthropic/claude-opus-5-5 (effort high) on 2026-11-02\n",
+		"Q-0002": "written by openai/gpt-x on 2026-11-02\n",
+	} {
+		out, err := execCerne(t, "show", id, "--dir", projDir)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("show %s lacks %q (%v):\n%s", id, want, err, out)
+		}
+	}
+	if out, _ := execCerne(t, "show", "Q-0003", "--dir", projDir); strings.Contains(out, "written by") {
+		t.Errorf("an old research got a writer:\n%s", out)
+	}
+	js, err := execCerne(t, "show", "Q-0001", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Writes []struct{ Effort, Session string }
+	}
+	if err := json.Unmarshal([]byte(js), &got); err != nil || len(got.Writes) != 1 || got.Writes[0].Effort != "high" || got.Writes[0].Session != "sess-1" {
+		t.Errorf("json writes = %+v (%v)\n%s", got.Writes, err, js)
+	}
+	if js, _ := execCerne(t, "show", "Q-0003", "--json", "--dir", projDir); !strings.Contains(js, `"writes": []`) && !strings.Contains(js, `"writes":[]`) {
+		t.Errorf("old research json lacks \"writes\": []:\n%s", js)
 	}
 }
