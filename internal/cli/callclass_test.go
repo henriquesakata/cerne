@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
@@ -48,7 +47,7 @@ func TestClassifyCallReasons(t *testing.T) {
 	}
 }
 
-// F-0665 crit. 1: the four exits that found problems keep their message and
+// F-0665 crit. 1, 2: the four exits that found problems keep their message and
 // exit code, and the call log reads them as findings, not as an agent error.
 func TestFindingsExitsKeepMessageAndCode(t *testing.T) {
 	lastCall := func(t *testing.T, repoDir, cmd string) app.CallRecord {
@@ -65,8 +64,8 @@ func TestFindingsExitsKeepMessageAndCode(t *testing.T) {
 	}
 	check := func(t *testing.T, err error, msg string) {
 		t.Helper()
-		if err == nil || !strings.HasPrefix(err.Error(), msg) {
-			t.Fatalf("err = %v, want message starting %q", err, msg)
+		if err == nil || err.Error() != msg {
+			t.Fatalf("err = %v, want message %q", err, msg)
 		}
 		if ExitCode(err) != 1 || !errors.Is(err, app.ErrFindings) {
 			t.Fatalf("exit %d, Is(ErrFindings) %v", ExitCode(err), errors.Is(err, app.ErrFindings))
@@ -96,7 +95,7 @@ func TestFindingsExitsKeepMessageAndCode(t *testing.T) {
 		commitBackend(t, repoDir)
 		t.Setenv("CERNE_ACTOR", "agent")
 		_, _, err := execRecorded(t, "feature", "approve", id, "--check", "--dir", projDir)
-		check(t, err, "approve check found impediments: ")
+		check(t, err, "approve check found impediments: F-0001 has 2 (1 hard)")
 		if !errors.Is(err, errCheckImpediments) {
 			t.Fatalf("err = %v, want errCheckImpediments", err)
 		}
@@ -118,15 +117,15 @@ func TestFindingsExitsKeepMessageAndCode(t *testing.T) {
 
 // F-0665 crit. 2, 4: the failures a Gauntlet script plans (a duplicate title,
 // ids that do not exist, a document conflict on push and on pull, a push over
-// an unreconciled copy) each land in their class, none in other, with the
-// messages unchanged.
+// an unreconciled copy) each land in their class, none in other, with each
+// message byte for byte what main printed before F-0665.
 func TestGauntletFailuresHaveTheirClass(t *testing.T) {
 	projDir, origin, repoDir, specPath := pulledProject(t)
 	t.Setenv("CERNE_ACTOR", "agent")
 	step := func(want, msg string, args ...string) {
 		t.Helper()
 		_, _, err := execRecorded(t, append(args, "--dir", projDir)...)
-		if err == nil || (msg != "" && err.Error() != msg) {
+		if err == nil || err.Error() != msg {
 			t.Fatalf("%v: err = %v, want message %q", args, err, msg)
 		}
 		got := callLog(t, filepath.Dir(repoDir))
@@ -134,10 +133,10 @@ func TestGauntletFailuresHaveTheirClass(t *testing.T) {
 			t.Fatalf("%v: logged %+v (err %v), want class %q", args, c, err, want)
 		}
 	}
-	step(app.CallDuplicate, "", "feature", "new", "Parcelamento", "--context", "x", "--component", "test", "--origin", "agent")
-	step(app.CallNotFound, "", "show", "F-9999")
-	step(app.CallNotFound, "", "show", "N-9999")
-	step(app.CallNotFound, "", "show", "X-0001")
+	step(app.CallDuplicate, "a live feature with this title already exists: F-0001 (candidate) — if this is a retry of a failed creation, the feature is already in the backend; advance the existing one or use a different title", "feature", "new", "Parcelamento", "--context", "x", "--component", "test", "--origin", "agent")
+	step(app.CallNotFound, "feature F-9999: entity not found: F-9999", "show", "F-9999")
+	step(app.CallNotFound, "note N-9999: entity not found: N-9999", "show", "N-9999")
+	step(app.CallNotFound, "\"X-0001\": unknown cerne_id prefix", "show", "X-0001")
 
 	clone2 := filepath.Join(t.TempDir(), "clone2")
 	if err := gitback.Clone(origin, clone2); err != nil {
@@ -150,5 +149,35 @@ func TestGauntletFailuresHaveTheirClass(t *testing.T) {
 	mustWrite(t, specPath, realDoc("F-0001", "Minha versão divergente."))
 	step(app.CallConflict, "1 document(s) in conflict", "push")
 	step(app.CallConflict, "1 document(s) in conflict on pull", "pull")
-	step(app.CallConflict, "", "push")
+	step(app.CallConflict, "unreconciled conflict in 1 document(s), nothing sent:\n  current/features/F-0001-parcelamento/spec.md — the remote version is in .docs/.conflicts/current/features/F-0001-parcelamento/spec.md\nFold the remote changes you want to keep into your file, delete its copy under .docs/.conflicts/, and run 'cerne push' again; 'cerne push --force' sends your version over the remote one", "push")
+}
+
+// F-0665 crit. 1, 2: the sentinels the unit test only classes by value reach
+// the call log through the real command path: a start over a stale approval,
+// and a new feature whose --parent or --fixes id does not exist.
+func TestStaleApprovalAndMissingRefsHaveTheirClass(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	newFeature(t, projDir, "Feature aprovada", 1)
+	writeDoc(t, repoDir, "F-0001", "spec.md", realDoc("F-0001", "Problema real, versão aprovada."))
+	commitBackend(t, repoDir)
+	if out, err := execCerne(t, "feature", "approve", "F-0001", "--dir", projDir); err != nil {
+		t.Fatalf("approve: %v\n%s", err, out)
+	}
+	writeDoc(t, repoDir, "F-0001", "spec.md", realDoc("F-0001", "Problema real, com um critério novo."))
+	commitBackend(t, repoDir)
+	t.Setenv("CERNE_ACTOR", "agent")
+	step := func(want string, args ...string) {
+		t.Helper()
+		_, _, err := execRecorded(t, append(args, "--dir", projDir)...)
+		if err == nil {
+			t.Fatalf("%v: no error", args)
+		}
+		got := callLog(t, filepath.Dir(repoDir))
+		if c := got[len(got)-1]; c.OK || c.Class != want {
+			t.Fatalf("%v: logged %+v (err %v), want class %q", args, c, err, want)
+		}
+	}
+	step(app.CallStaleApproval, "feature", "start", "F-0001")
+	step(app.CallNotFound, "feature", "new", "Filha órfã", "--context", "x", "--component", "test", "--origin", "agent", "--parent", "F-9999")
+	step(app.CallNotFound, "feature", "new", "Corrige nada", "--context", "x", "--component", "test", "--origin", "agent", "--fixes", "F-9999")
 }
