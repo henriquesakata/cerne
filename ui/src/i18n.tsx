@@ -649,7 +649,7 @@ const ptBR = {
       unhelpful: 'Guide que não serviu',
       unhelpfulText: (q: string, first: ReactNode, failed: ReactNode, cls: string, n: number) => (
         <>
-          "{q}" devolveu primeiro {first}; depois, {failed} falhou ({cls}), {n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão.
+          "{q}" devolveu primeiro {first}; depois, na mesma sessão, {failed} falhou ({cls}): {n === 1 ? '1 vez' : `${n} vezes`}.
         </>
       ),
       noFirst: 'nenhuma seção',
@@ -2924,7 +2924,7 @@ const en: Messages = {
       unhelpful: 'Guide that did not help',
       unhelpfulText: (q: string, first: ReactNode, failed: ReactNode, cls: string, n: number) => (
         <>
-          "{q}" returned {first} first; then {failed} failed ({cls}), {n === 1 ? '1 time' : `${n} times`} in the same session.
+          "{q}" returned {first} first; then, in the same session, {failed} failed ({cls}): {n === 1 ? '1 time' : `${n} times`}.
         </>
       ),
       noFirst: 'no section',

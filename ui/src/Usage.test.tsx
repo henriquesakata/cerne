@@ -636,7 +636,7 @@ describe('Questions to cerne guide (F-0666)', () => {
     expect(within(first).getByText('How do I move a card…').tagName).toBe('Q')
     expect(within(first).getByText('cerne feature move').tagName).toBe('CODE')
     expect(first).toHaveTextContent('comando inexistente')
-    expect(first).toHaveTextContent('2 vezes')
+    expect(first).toHaveTextContent('depois, na mesma sessão, cerne feature move falhou (comando inexistente): 2 vezes.')
     expect(within(g).getByText('cerne guide "como mudo o estado de um card"')).toBeInTheDocument()
     expect(within(g).getByText(/"zzqx" devolveu primeiro/)).toHaveTextContent('nenhuma seção')
     expect(within(g).queryByRole('table')).toBeNull()
