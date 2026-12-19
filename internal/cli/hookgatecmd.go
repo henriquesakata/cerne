@@ -69,7 +69,7 @@ type hookInput struct {
 	StopReason string `json:"stop_reason"`
 	// ToolUseID names one tool call; Claude Code sends it (F-0667 dedups on it).
 	ToolUseID string `json:"tool_use_id"`
-	Trigger    string `json:"trigger"`
+	Trigger   string `json:"trigger"`
 	// StopHookActive is set on a Stop payload when the stop is itself the
 	// continuation of a Stop hook (F-0294).
 	StopHookActive bool `json:"stop_hook_active"`

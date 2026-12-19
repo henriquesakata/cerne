@@ -34,7 +34,7 @@ func TestRecordSkillListingWritesOneLine(t *testing.T) {
 	dir := t.TempDir()
 	RecordSkillListing(dir, skillT0, "s", []skills.ListedSkill{{Name: "a", Bytes: 5, Scope: "project", ID: "N-1"}})
 	RecordSkillListing(dir, skillT0, "s2", nil)
-	rs := readSkillLog(dir)
+	_, rs := readSkillLog(dir, time.Time{})
 	if len(rs) != 2 || rs[0].Kind != "list" || len(rs[0].Listed) != 1 || rs[0].Listed[0].ID != "N-1" {
 		t.Fatalf("records = %+v", rs)
 	}
@@ -59,7 +59,7 @@ func TestSkillLogFailOpen(t *testing.T) {
 	if ents, _ := os.ReadDir(filepath.Join(dir, "skilllog.ndjson")); len(ents) != 0 {
 		t.Errorf("a log that is a folder got files: %v", ents)
 	}
-	if rs := readSkillLog(dir); len(rs) != 0 {
+	if _, rs := readSkillLog(dir, time.Time{}); len(rs) != 0 {
 		t.Errorf("an unreadable log read as %+v", rs)
 	}
 
@@ -77,7 +77,7 @@ func TestSkillLogFailOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	RecordSkillCall(dir, skillT0, "s", "b")
-	rs := readSkillLog(dir)
+	_, rs := readSkillLog(dir, time.Time{})
 	if len(rs) != 2 || rs[1].Skill != "b" {
 		t.Fatalf("records = %+v", rs)
 	}
@@ -162,5 +162,28 @@ func TestReadSkillLogDropsEmptyNames(t *testing.T) {
 	st := SkillUsage(dir, skillT0.Add(-time.Hour))
 	if len(st.Skills) != 1 || st.Skills[0].Name != "ok" || st.Sessions != 1 {
 		t.Errorf("stats = %+v", st)
+	}
+}
+
+// F-0667 crit. 3, 5: a skill name past maxSkillName bytes is dropped at write,
+// and the read skips old lines before decoding them while the first line of
+// the log still gives LogSince.
+func TestSkillLogCapsNamesAndSkipsOldLines(t *testing.T) {
+	dir := t.TempDir()
+	RecordSkillCall(dir, skillT0, "s", strings.Repeat("n", 201))
+	if _, err := os.Stat(filepath.Join(dir, "skilllog.ndjson")); err == nil {
+		t.Error("a 201-byte name was written")
+	}
+	RecordSkillCall(dir, skillT0.Add(-40*24*time.Hour), "s", "old")
+	RecordSkillCall(dir, skillT0, "s", strings.Repeat("n", 200))
+	st := SkillUsage(dir, skillT0.Add(-30*24*time.Hour))
+	if len(st.Skills) != 1 || st.Skills[0].Calls != 1 {
+		t.Errorf("skills = %+v", st.Skills)
+	}
+	if st.LogSince == nil || !st.LogSince.Equal(skillT0.Add(-40*24*time.Hour)) {
+		t.Errorf("LogSince = %v", st.LogSince)
+	}
+	if first, rs := readSkillLog(dir, skillT0.Add(-time.Hour)); len(rs) != 1 || first == nil {
+		t.Errorf("read kept %d records, first %v", len(rs), first)
 	}
 }

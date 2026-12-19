@@ -16,6 +16,11 @@ import (
 // (F-0667): it stays on this machine, never in the backend.
 const skillLogFile = "skilllog.ndjson"
 
+// maxSkillName bounds a name at write: a longer one is not a skill's name
+// (Claude Code caps them far lower) and is dropped, not truncated into a
+// different skill.
+const maxSkillName = 200
+
 // skillRecord is one line of the log: a Skill tool call ("call", with the
 // skill name only, never its arguments, N-0191) or the skills a session was
 // started with ("list").
@@ -32,7 +37,7 @@ type skillRecord struct {
 // swallowed so the hook never changes its answer (N-0021).
 // ponytail: the file grows without bound, like readlog.ndjson; rotate if it ever matters.
 func RecordSkillCall(cacheDir string, now time.Time, session, skill string) {
-	if skill == "" || safeSessionID(session) != nil {
+	if skill == "" || len(skill) > maxSkillName || safeSessionID(session) != nil {
 		return
 	}
 	appendSkillRecord(cacheDir, skillRecord{TS: now.UTC(), Session: session, Kind: "call", Skill: skill})
@@ -57,17 +62,34 @@ func appendSkillRecord(cacheDir string, r skillRecord) {
 	appendNDJSON(filepath.Join(cacheDir, skillLogFile), append(line, '\n'))
 }
 
-// readSkillLog is every valid line in file order; a torn line is skipped and a
-// missing or unreadable log reads as empty.
-func readSkillLog(cacheDir string) []skillRecord {
+// readSkillLog is every valid line from since on in file order, plus the time
+// of the first valid line of the log (the report's LogSince); a torn line is
+// skipped and a missing or unreadable log reads as empty. A line older than
+// since is not decoded past its time, so a long log costs one cheap pass.
+// ponytail: still a full scan of the file; an index or rotation if it ever matters.
+func readSkillLog(cacheDir string, since time.Time) (first *time.Time, out []skillRecord) {
 	raw, err := os.ReadFile(filepath.Join(cacheDir, skillLogFile))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	var out []skillRecord
 	for _, l := range bytes.Split(raw, []byte("\n")) {
+		if first != nil {
+			var h struct {
+				TS time.Time `json:"ts"`
+			}
+			if json.Unmarshal(l, &h) == nil && h.TS.Before(since) {
+				continue
+			}
+		}
 		var r skillRecord
 		if json.Unmarshal(l, &r) != nil || r.TS.IsZero() || (r.Kind != "call" && r.Kind != "list") || (r.Kind == "call" && r.Skill == "") {
+			continue
+		}
+		if first == nil {
+			ts := r.TS
+			first = &ts
+		}
+		if r.TS.Before(since) {
 			continue
 		}
 		r.Listed = slices.DeleteFunc(r.Listed, func(l skills.ListedSkill) bool { return l.Name == "" })
@@ -76,7 +98,7 @@ func readSkillLog(cacheDir string) []skillRecord {
 		}
 		out = append(out, r)
 	}
-	return out
+	return first, out
 }
 
 // SkillCount is one skill in the usage report: the sessions that listed it in
@@ -121,14 +143,9 @@ func SkillUsage(cacheDir string, since time.Time) SkillStats {
 		}
 		return by[name]
 	}
-	for _, r := range readSkillLog(cacheDir) {
-		if st.LogSince == nil {
-			ts := r.TS
-			st.LogSince = &ts
-		}
-		if r.TS.Before(since) {
-			continue
-		}
+	first, recs := readSkillLog(cacheDir, since)
+	st.LogSince = first
+	for _, r := range recs {
 		if r.Kind == "call" {
 			get(r.Skill).Calls++
 			continue
