@@ -589,6 +589,30 @@ const ptBR = {
       humanGate: 'Gates humanos',
       humanGateText: (n: number) =>
         `Um agente tentou cruzar um gate humano ${n === 1 ? '1 vez' : `${n} vezes`}: é o agente tentando aprovar ou aceitar o próprio trabalho, não um comando mal digitado.`,
+      sessions: {
+        noSession: (n: number) =>
+          n === 1 ? '1 chamada de agente sem sessão fica fora destes itens.' : `${n} chamadas de agente sem sessão ficam fora destes itens.`,
+        repeated: 'Erro repetido',
+        repeatedText: (what: ReactNode, cls: string, n: number) => (
+          <>
+            {what}: {cls}, falhou {n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão
+          </>
+        ),
+        afterRefusal: 'Depois de uma recusa de gate',
+        afterText: (cmd: ReactNode, next: ReactNode | null) => (
+          <>
+            {cmd} → {next ?? 'nenhuma chamada depois'}
+          </>
+        ),
+        starts: 'Começo das sessões',
+        startsText: (right: number, total: number) => (
+          <>
+            {right} de {total} sessões de agente ({Math.round((right / total) * 100)}%) começaram por <code>cerne next</code> ou{' '}
+            <code>cerne context</code>.
+          </>
+        ),
+        others: 'Primeira chamada das outras sessões:',
+      },
       cls: {
         'unknown-command': 'comando inexistente',
         'unknown-flag': 'flag inexistente',
@@ -2806,6 +2830,29 @@ const en: Messages = {
       humanGate: 'Human gates',
       humanGateText: (n: number) =>
         `An agent tried to cross a human gate ${n === 1 ? '1 time' : `${n} times`}: that is the agent trying to approve or accept its own work, not a mistyped command.`,
+      sessions: {
+        noSession: (n: number) => `${n} agent ${n === 1 ? 'call' : 'calls'} with no session stay out of these items.`,
+        repeated: 'Repeated error',
+        repeatedText: (what: ReactNode, cls: string, n: number) => (
+          <>
+            {what}: {cls}, failed {n === 1 ? '1 time' : `${n} times`} in the same session
+          </>
+        ),
+        afterRefusal: 'After a gate refusal',
+        afterText: (cmd: ReactNode, next: ReactNode | null) => (
+          <>
+            {cmd} → {next ?? 'no call after'}
+          </>
+        ),
+        starts: 'How sessions start',
+        startsText: (right: number, total: number) => (
+          <>
+            {right} of {total} agent sessions ({Math.round((right / total) * 100)}%) started with <code>cerne next</code> or{' '}
+            <code>cerne context</code>.
+          </>
+        ),
+        others: 'First call of the other sessions:',
+      },
       cls: {
         'unknown-command': 'unknown command',
         'unknown-flag': 'unknown flag',
