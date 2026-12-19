@@ -1874,6 +1874,11 @@ h2 {
   font-size: 0.75rem; line-height: 1.35; color: var(--muted);
 }
 .planned-tip code { white-space: nowrap; }
+/* B-0140: o W- foi passado (HO- pendente) e ninguém o tomou. O anel diz que o
+   card espera quem o tome, distinto da bolinha cheia de quem o segura. */
+.planned-dot.planned-dot-waiting::after, .planned-glyph.planned-glyph-waiting {
+  background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg);
+}
 .planned-detail { font-size: 0.85rem; color: var(--muted); }
 /* F-0318: aprovação vencida — bloqueia o Iniciar, então tem a cor de erro,
    distinta de todo aviso informativo do card. */

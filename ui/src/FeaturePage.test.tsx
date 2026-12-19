@@ -2176,4 +2176,19 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
     await waitFor(() => expect(document.querySelector('.feature-meta')).toBeInTheDocument())
     expect(document.querySelector('.badge-planned')).toBeNull()
   })
+
+  // B-0140
+  it('com a passagem pendente, o rótulo diz que espera quem a tome e a passagem é um link', async () => {
+    open('pt-BR', 'approved', [{ id: 'W-1192', actor: 'agent:m-9994a981', handoff: 'HO-0034' }])
+    const mark = await waitFor(() => {
+      const el = document.querySelector('.feature-meta .badge-planned')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    expect(mark).toHaveTextContent('Planejado, esperando quem tome a passagem')
+    expect(mark.firstElementChild).toHaveClass('planned-glyph-waiting')
+    const link = screen.getByRole('link', { name: 'HO-0034' })
+    expect(link).toHaveAttribute('href', '#/handoffs/HO-0034')
+    expect(document.querySelector('.feature-meta')).toHaveTextContent('passagem pendente HO-0034')
+  })
 })

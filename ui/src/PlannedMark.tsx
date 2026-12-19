@@ -16,6 +16,11 @@ import { useT } from './i18n'
 // feature page (detailed) the same dot opens the written label, which is the
 // legend of the kanban's symbol, and the data are written out, machine ids in
 // <code> like the Agents panel (crit. 13).
+//
+// B-0140: when every work on the card was handed off and nobody took the HO-,
+// nobody is on the card: the dot becomes a ring, the label says the card waits
+// for someone to take the handoff, and each such work names its pending HO-
+// (a link to the handoff's page on the feature page).
 export default function PlannedMark({
   works,
   detailed = false,
@@ -25,14 +30,16 @@ export default function PlannedMark({
 }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
+  const waiting = works.every((w) => w.handoff)
+  const label = waiting ? t.kanban.plannedWaiting : t.kanban.plannedMark
   if (!detailed) {
     const details = works.map(t.kanban.plannedDetail)
     return (
       <>
         <span
-          className="planned-dot"
+          className={`planned-dot${waiting ? ' planned-dot-waiting' : ''}`}
           aria-hidden="true"
-          title={[t.kanban.plannedMark, ...details].join('\n')}
+          title={[label, ...details].join('\n')}
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -40,7 +47,7 @@ export default function PlannedMark({
           }}
         />
         <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
-          {t.kanban.plannedMark}:{' '}
+          {label}:{' '}
           {works.map((w, i) => (
             <Fragment key={w.id}>
               {i > 0 && '; '}
@@ -54,12 +61,12 @@ export default function PlannedMark({
   return (
     <>
       <span className="badge badge-planned">
-        <span className="planned-glyph" aria-hidden="true" />
-        {t.kanban.plannedMark}
+        <span className={`planned-glyph${waiting ? ' planned-glyph-waiting' : ''}`} aria-hidden="true" />
+        {label}
       </span>
       {works.map((w) => (
         <span key={w.id} className="planned-detail">
-          <WorkDetail w={w} />
+          <WorkDetail w={w} link />
         </span>
       ))}
     </>
@@ -67,8 +74,9 @@ export default function PlannedMark({
 }
 
 // WorkDetail writes one work as the page and the card's focus line show it:
-// machine ids in <code>, which never break inside a narrow card.
-function WorkDetail({ w }: { w: ActiveWorkItem }) {
+// machine ids in <code>, which never break inside a narrow card. link makes the
+// pending HO- a link to its page (not inside the kanban card, itself a link).
+function WorkDetail({ w, link = false }: { w: ActiveWorkItem; link?: boolean }) {
   const { t } = useT()
   return (
     <>
@@ -77,6 +85,19 @@ function WorkDetail({ w }: { w: ActiveWorkItem }) {
         <>
           {' · '}
           {t.kanban.plannedSession} <code>{w.session}</code> · {t.kanban.plannedSignal(w.last_signal)}
+        </>
+      )}
+      {w.handoff && (
+        <>
+          {' · '}
+          {t.kanban.plannedHandoff}{' '}
+          {link ? (
+            <a href={`#/handoffs/${w.handoff}`}>
+              <code>{w.handoff}</code>
+            </a>
+          ) : (
+            <code>{w.handoff}</code>
+          )}
         </>
       )}
     </>

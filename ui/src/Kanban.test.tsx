@@ -696,4 +696,50 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     expect(cardOf('F-0001')?.querySelector('.badge-work')).toBeNull()
     expect(cardOf('F-0003')?.querySelector('.badge-work')).toBeInTheDocument()
   })
+
+  // B-0140: o W- que segura o card foi passado (HO- pendente) e ninguém o tomou.
+  // A marca vira um anel e a legenda diz que o card espera quem tome a passagem,
+  // distinta de um card que uma sessão está segurando.
+  const handed: ActiveWorkItem = { id: 'W-1192', actor: 'agent:m-9994a981', handoff: 'HO-0034' }
+  const dotOf = (id: string) =>
+    waitFor(() => {
+      const el = cardOf(id)?.querySelector('.planned-dot')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+
+  // B-0140
+  it('card com passagem pendente mostra um anel e diz que espera quem a tome (pt-BR)', async () => {
+    withApproved('pt-BR', { 'F-0001': [handed], 'F-0002': [work] })
+    const dot = await dotOf('F-0001')
+    expect(dot).toHaveClass('planned-dot-waiting')
+    expect(await dotOf('F-0002')).not.toHaveClass('planned-dot-waiting')
+    const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
+    for (const want of ['Planejado, esperando quem tome a passagem', 'W-1192', 'passagem pendente HO-0034']) {
+      expect(tip).toHaveTextContent(want)
+      expect(dot.getAttribute('title')).toContain(want)
+    }
+    expect(tip).not.toHaveTextContent('Planejado por agente')
+  })
+
+  // B-0140
+  it('card com passagem pendente diz o mesmo em inglês', async () => {
+    withApproved('en', { 'F-0001': [handed] })
+    const dot = await dotOf('F-0001')
+    const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
+    for (const want of ['Planned, waiting for someone to take the handoff', 'pending handoff HO-0034']) {
+      expect(tip).toHaveTextContent(want)
+      expect(dot.getAttribute('title')).toContain(want)
+    }
+  })
+
+  // B-0140
+  it('com uma sessão ainda no card, a bolinha fica cheia e a passagem aparece só no W- passado', async () => {
+    withApproved('pt-BR', { 'F-0001': [handed, work] })
+    const dot = await dotOf('F-0001')
+    expect(dot).not.toHaveClass('planned-dot-waiting')
+    const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
+    expect(tip).toHaveTextContent('Planejado por agente')
+    expect(tip).toHaveTextContent('passagem pendente HO-0034')
+  })
 })
