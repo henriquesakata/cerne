@@ -177,6 +177,7 @@ type Runbook struct {
 	Reason       string              `json:"reason,omitempty"`
 	Facets       []string            `json:"facets,omitempty"`     // closed-set axis (D-0002): infra/code/data/process/auth
 	Components   []string            `json:"components,omitempty"` // curated subsystem/tool axis (D-0002): gitback, materialize, …
+	Skill        string              `json:"skill,omitempty"`      // short agent-skill name once a person promotes it (F-0663)
 	Review       *Review             `json:"review,omitempty"`
 	CreatedAt    time.Time           `json:"created_at"`
 	UpdatedAt    time.Time           `json:"updated_at"`
@@ -201,6 +202,7 @@ type Note struct {
 	Forbid         []string         `json:"forbid,omitempty"`     // glossary notes only (F-0550): words the project does not use for this term
 	FromIdea       string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
 	ByAgent        bool             `json:"by_agent,omitempty"`   // created by an agent (F-0622); notes before the rule never carry it
+	Skill          string           `json:"skill,omitempty"`      // short agent-skill name once a person promotes it (F-0663)
 	Review         *Review          `json:"review,omitempty"`
 	PersonReviewed string           `json:"person_reviewed,omitempty"` // content hash of the last keep by a person (F-0622); an agent's keep leaves it
 	InstructionAck *InstructionAck  `json:"instruction_ack,omitempty"` // F-0623
