@@ -18,12 +18,21 @@
 [ -n "${CERNE_NO_AGENT_HOOKS:-}" ] && exit 0
 payload=""
 if [ -z "${CURSOR_VERSION:-}" ]; then
-  payload=$(cat)
-  # Only the head decides: tool_name comes early, and a Bash output can be megabytes.
-  case "${payload:0:2048}" in
+  # Only the head decides: tool_name comes early, and a Bash output can be
+  # megabytes, so the rest of stdin stays unread for any other tool. read -n
+  # takes bytes one at a time off a pipe (no over-read) and works on bash 3.2.
+  IFS= read -r -d '' -n 2048 head
+  case "$head" in
     *'"tool_name":"Skill"'* | *'"tool_name": "Skill"'*) ;;
-    *) exit 0 ;;
+    *'"tool_name"'*) exit 0 ;;
+    *) # tool_name past the head (a long path before it): rare, match the whole
+      head="$head$(cat)"
+      case "$head" in
+        *'"tool_name":"Skill"'* | *'"tool_name": "Skill"'*) ;;
+        *) exit 0 ;;
+      esac ;;
   esac
+  payload="$head$(cat)"
 fi
 # A GUI host (Cursor, an IDE opened from the Dock) can run hooks with the
 # bare system PATH; look where cerne installs to as well (F-0428).

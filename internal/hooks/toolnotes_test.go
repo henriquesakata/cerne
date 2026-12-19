@@ -2,12 +2,14 @@ package hooks
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type settingsHooks struct {
@@ -369,5 +371,74 @@ func TestAfterNotesSkillMatchesOnlyThePayloadHead(t *testing.T) {
 	big := `{"session_id":"s","tool_name":"Skill","tool_input":{"skill":"x","args":"` + strings.Repeat("y", 5000) + `"}}`
 	if out, _, called := runAssetStdin(t, proj, afterNotesScript, big, "CURSOR_VERSION="); !called || strings.TrimSpace(out) != big {
 		t.Errorf("a big Skill payload did not arrive whole (called=%v, %d bytes)", called, len(out))
+	}
+}
+
+// countingReader serves n bytes of fill and counts what the script consumed.
+type countingReader struct {
+	left int
+	read *int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	if c.left == 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), c.left)
+	for i := range p[:n] {
+		p[i] = 'z'
+	}
+	c.left -= n
+	*c.read += n
+	return n, nil
+}
+
+// F-0667 crit. 1, 5: a Bash call with a multi-MB payload is decided on its
+// head: the script leaves the rest of stdin unread and starts no cerne.
+func TestAfterNotesBigBashPayloadIsNotSlurped(t *testing.T) {
+	proj := installedProject(t)
+	head := `{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"},"tool_response":{"stdout":"`
+	const total = 8 << 20
+	for _, sh := range []string{"bash", "/bin/bash"} {
+		bin := t.TempDir()
+		logPath := filepath.Join(t.TempDir(), "calls")
+		fake := "#!/bin/sh\necho \"$*\" >> " + logPath + "\ncat >/dev/null\n"
+		if err := os.WriteFile(filepath.Join(bin, "cerne"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var read int
+		cmd := exec.Command(sh, filepath.Join(proj, ".claude", "hooks", afterNotesScript))
+		cmd.Dir = t.TempDir()
+		cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + t.TempDir(), "CERNE_CACHE_DIR=" + t.TempDir(), "CERNE_CONFIG_DIR=" + t.TempDir()}
+		cmd.Stdin = io.MultiReader(strings.NewReader(head), &countingReader{left: total, read: &read})
+		start := time.Now()
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%s: %v", sh, err)
+		}
+		t.Logf("%s: %v, %d bytes consumed", sh, time.Since(start), read)
+		if read > 1<<20 {
+			t.Errorf("%s: the script consumed %d of %d bytes of a Bash payload", sh, read, total)
+		}
+		if _, err := os.Stat(logPath); err == nil {
+			t.Errorf("%s: a Bash payload started cerne", sh)
+		}
+	}
+}
+
+// F-0667 crit. 1, 5: a Skill payload beyond the head reaches cerne whole, on
+// bash 3.2 too, and one whose tool_name sits past 2048 bytes is still matched.
+func TestAfterNotesSkillBeyondHeadReachesCerneWhole(t *testing.T) {
+	proj := installedProject(t)
+	big := `{"session_id":"s","tool_name":"Skill","tool_input":{"skill":"x","args":"` + strings.Repeat("y", 70000) + `"}}`
+	late := `{"transcript_path":"` + strings.Repeat("p", 3000) + `","tool_name":"Skill","tool_input":{"skill":"x"}}`
+	lateBash := `{"transcript_path":"` + strings.Repeat("p", 3000) + `","tool_name":"Bash","tool_input":{"command":"ls"}}`
+	for name, c := range map[string]struct {
+		p      string
+		called bool
+	}{"big": {big, true}, "late tool_name": {late, true}, "late Bash": {lateBash, false}} {
+		out, _, called := runAssetStdin(t, proj, afterNotesScript, c.p, "CURSOR_VERSION=")
+		if called != c.called || (c.called && strings.TrimSpace(out) != c.p) {
+			t.Errorf("%s: called=%v, %d bytes back of %d", name, called, len(out), len(c.p))
+		}
 	}
 }
