@@ -65,3 +65,66 @@ func TestRecordHookFailsSilently(t *testing.T) {
 		t.Fatalf("dir = %v", es)
 	}
 }
+
+var hlT0 = time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+
+func hl(dir, sess, hook string, bytes int, parts *HookParts, at time.Time) {
+	RecordHook(dir, HookRecord{TS: at, Session: sess, Hook: hook, Event: "X", Bytes: bytes, Parts: parts})
+}
+
+// F-0668 crit. 2: bytes are summed per (hook, session); the median and the
+// maximum run over the sessions the hook spoke in, the total over every line.
+func TestHookUsagePerSession(t *testing.T) {
+	dir := t.TempDir()
+	hl(dir, "s0", HookSessionStart, 999, nil, hlT0.Add(-40*24*time.Hour)) // before since, but starts the log
+	hl(dir, "s1", HookSessionStart, 100, nil, hlT0)
+	hl(dir, "s1", HookSessionStart, 50, nil, hlT0) // a compaction: a second start in the same session
+	hl(dir, "s2", HookSessionStart, 300, nil, hlT0)
+	hl(dir, "s3", HookSessionStart, 200, nil, hlT0)
+	hl(dir, "s1", HookToolNotes, 10, nil, hlT0)
+	hl(dir, "s2", HookToolNotes, 30, nil, hlT0)
+	hl(dir, "", HookToolNotes, 40, nil, hlT0)
+	got := HookUsage(dir, hlT0.Add(-7*24*time.Hour))
+	want := []HookStat{
+		{Name: HookSessionStart, Sessions: 3, Median: 200, Max: 300, Total: 650},
+		{Name: HookToolNotes, Sessions: 2, Median: 20, Max: 30, Total: 80, NoSession: 1},
+	}
+	if len(got.Hooks) != 2 || got.Hooks[0] != want[0] || got.Hooks[1] != want[1] {
+		t.Fatalf("hooks = %+v, want %+v", got.Hooks, want)
+	}
+	if got.Sessions != 3 || got.Median != 200 || got.Max != 330 || got.Total != 730 || got.NoSession != 1 {
+		t.Fatalf("top = %+v", got)
+	}
+	if got.LogSince == nil || !got.LogSince.Equal(hlT0.Add(-40*24*time.Hour)) {
+		t.Fatalf("log since = %v", got.LogSince)
+	}
+}
+
+// F-0668 crit. 3: the start block is split by part, in a fixed order, a part
+// with nothing is left out; with no log the lists are [] and not null.
+func TestHookUsageSessionStartParts(t *testing.T) {
+	dir := t.TempDir()
+	hl(dir, "s1", HookSessionStart, 150, &HookParts{Rules: 100, Work: 30, Other: 20}, hlT0)
+	hl(dir, "s1", HookSessionStart, 60, &HookParts{Work: 40, Other: 20}, hlT0)
+	hl(dir, "s2", HookSessionStart, 210, &HookParts{Rules: 200, Guide: 10}, hlT0)
+	hl(dir, "s3", HookToolNotes, 5, &HookParts{Rules: 5}, hlT0) // parts only count on session-start
+	got := HookUsage(dir, hlT0.Add(-time.Hour)).Parts
+	want := []HookStat{
+		{Name: "rules", Sessions: 2, Median: 150, Max: 200, Total: 300},
+		{Name: "work", Sessions: 1, Median: 70, Max: 70, Total: 70},
+		{Name: "guide", Sessions: 1, Median: 10, Max: 10, Total: 10},
+		{Name: "other", Sessions: 1, Median: 40, Max: 40, Total: 40},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("parts = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("parts[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	empty, err := json.Marshal(HookUsage(t.TempDir(), hlT0))
+	if err != nil || !strings.Contains(string(empty), `"hooks":[]`) || !strings.Contains(string(empty), `"parts":[]`) || !strings.Contains(string(empty), `"log_since":null`) {
+		t.Fatalf("empty = %s (%v)", empty, err)
+	}
+}
