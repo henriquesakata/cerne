@@ -17,6 +17,16 @@ import (
 	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
+// classed is an exit whose text stays msg and that matches is by errors.Is:
+// the command keeps what it prints and gains its call class (F-0665).
+type classed struct {
+	msg string
+	is  error
+}
+
+func (e classed) Error() string { return e.msg }
+func (e classed) Unwrap() error { return e.is }
+
 // classifyCall is the class of a failed command (F-0591) and, for an unknown
 // command or flag, the word cerne did not recognize and the suggestion it gave.
 // It reads the error cobra or cerne returned, never its text; since F-0665 a
