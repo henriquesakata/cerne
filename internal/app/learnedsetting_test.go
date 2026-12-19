@@ -131,8 +131,13 @@ func TestLearnedSkillsSettingRefusalsLeaveDisk(t *testing.T) {
 	f := filepath.Join(dir, ".claude", "skills", "learned-keep", "SKILL.md")
 	_ = os.MkdirAll(filepath.Dir(f), 0o755)
 	_ = os.WriteFile(f, []byte("by `cerne skill sync`"), 0o644)
+	cernerc := filepath.Join(dir, ".cernerc")
+	rawBefore, _ := os.ReadFile(cernerc)
 	if _, err := SetSetting(dir, "skills.learned", project.ScopeProject, "true"); err == nil {
 		t.Fatal("on with an unreadable backend succeeded")
+	}
+	if rawAfter, _ := os.ReadFile(cernerc); string(rawAfter) != string(rawBefore) {
+		t.Fatalf("the key was written although the on failed:\n%s", rawAfter)
 	}
 	if _, err := os.Stat(f); err != nil {
 		t.Fatalf("folder deleted by an on with no backend: %v", err)

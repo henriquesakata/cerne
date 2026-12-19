@@ -82,7 +82,7 @@ func applySuperpowers(projDir string, on bool) ([]skills.Result, error) {
 }
 
 // writeLearned applies skills.learned (F-0663): it stores the choice first, so
-// a refused write leaves the disk as it was, then makes the learned-* folders
+// a refused write leaves the disk as it was, an on whose backend cannot be read puts the key back, then makes the learned-* folders
 // follow the value now stored (off deletes the generated ones, on syncs the
 // promoted entities). The backend clone is the cache's repo folder, the one
 // every command resolves. When it cannot be read the error is returned and no
@@ -92,18 +92,20 @@ func writeLearned(projDir string, write func() error) ([]skills.Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	cernerc := filepath.Join(root, ".cernerc")
+	prev, readErr := os.ReadFile(cernerc)
 	if err := write(); err != nil {
 		return nil, err
 	}
 	if !project.LearnedSkills(root) {
 		return skills.RemoveLearned(root)
 	}
-	cache, err := project.CacheDir(cfg.ProjectID)
+	// On: the backend must be readable, or the key goes back as it was.
+	repo, err := learnedRepo(cfg.ProjectID)
 	if err != nil {
-		return nil, err
-	}
-	repo := filepath.Join(cache, "repo")
-	if _, err := os.Stat(repo); err != nil {
+		if readErr == nil {
+			_ = os.WriteFile(cernerc, prev, 0o644)
+		}
 		return nil, err
 	}
 	items, err := skills.LoadPromoted(repo)
@@ -111,4 +113,17 @@ func writeLearned(projDir string, write func() error) ([]skills.Result, error) {
 		return nil, err
 	}
 	return skills.SyncLearned(root, items)
+}
+
+// learnedRepo is the readable backend clone of the project.
+func learnedRepo(projectID string) (string, error) {
+	cache, err := project.CacheDir(projectID)
+	if err != nil {
+		return "", err
+	}
+	repo := filepath.Join(cache, "repo")
+	if _, err := os.Stat(repo); err != nil {
+		return "", err
+	}
+	return repo, nil
 }
