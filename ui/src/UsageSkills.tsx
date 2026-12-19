@@ -22,39 +22,41 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
       {st.log_since !== null && st.skills.length === 0 && <p>{m.empty(rep.days)}</p>}
       {st.unused > 0 && <p className="usage-review">{m.unused(st.unused, rep.days, num(st.unused_bytes))}</p>}
       {st.skills.length > 0 && (
-        <table className="manage-table usage-skills" aria-labelledby="usage-skills">
-          <thead>
-            <tr>
-              <th>{m.colSkill}</th>
-              <th>{m.colScope}</th>
-              <th className="usage-num">{m.colSessions}</th>
-              <th className="usage-num">{m.colCalls}</th>
-              <th className="usage-num">{m.colBytes}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {st.skills.map((s) => (
-              <tr key={`${s.scope}|${s.name}`} className={never(s) ? 'usage-never' : undefined}>
-                <td>
-                  <code>{s.name}</code>
-                  {never(s) && (
-                    <>
-                      {' '}
-                      <span className="usage-never-tag">{m.never}</span>
-                    </>
-                  )}
-                  {never(s) && st.demote && s.id && s.name.startsWith('learned-') && (
-                    <FixBlock command={`cerne skill demote ${s.id}`} label={m.copyDemote(s.name)} />
-                  )}
-                </td>
-                <td>{m.scope[s.scope] ?? '—'}</td>
-                <td className="usage-num">{s.sessions}</td>
-                <td className="usage-num">{s.calls}</td>
-                <td className="usage-num">{s.sessions === 0 ? '—' : num(s.bytes)}</td>
+        <div className="usage-scroll">
+          <table className="manage-table usage-skills" aria-labelledby="usage-skills">
+            <thead>
+              <tr>
+                <th>{m.colSkill}</th>
+                <th>{m.colScope}</th>
+                <th className="usage-num">{m.colSessions}</th>
+                <th className="usage-num">{m.colCalls}</th>
+                <th className="usage-num">{m.colBytes}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {st.skills.map((s) => (
+                <tr key={`${s.scope}|${s.name}`} className={never(s) ? 'usage-never' : undefined}>
+                  <td>
+                    <code>{s.name}</code>
+                    {never(s) && (
+                      <>
+                        {' '}
+                        <span className="usage-never-tag">{m.never}</span>
+                      </>
+                    )}
+                    {never(s) && st.demote && s.id && s.name.startsWith('learned-') && (
+                      <FixBlock command={`cerne skill demote ${s.id}`} label={m.copyDemote(s.name)} />
+                    )}
+                  </td>
+                  <td>{m.scope[s.scope] ?? '—'}</td>
+                  <td className="usage-num">{s.sessions}</td>
+                  <td className="usage-num">{s.calls}</td>
+                  <td className="usage-num">{s.sessions === 0 ? '—' : num(s.bytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <p className="muted">{m.limit}</p>
     </section>
