@@ -79,7 +79,7 @@ type showResult struct {
 	// went stale (lint.SpecChangedAfterApproval).
 	approvalStale *bool
 	// holders are the works of another session or actor on an in-development
-	// feature (F-0650).
+	// or approved feature (F-0650, F-0674).
 	holders []app.Holder
 	// amendments are a feature's spec/plan amends, newest first (F-0338).
 	amendments []amendmentJSON
@@ -352,7 +352,7 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 	if f, ok := res.entity.(store.Feature); ok {
 		stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f)
 		res.approvalStale = &stale
-		if f.State == domain.StateInDevelopment { // F-0650: fail open, a header line is not worth a refusal
+		if f.State == domain.StateInDevelopment || f.State == domain.StateApproved { // F-0650, F-0674: fail open, a header line is not worth a refusal
 			if held, err := app.CardHolders(ctx.repoDir, f.ID); err == nil {
 				res.holders = held[f.ID]
 			}
@@ -1024,7 +1024,7 @@ type showJSON struct {
 	Entity         any                  `json:"entity"`
 	Content        []showDocJSON        `json:"content,omitempty"`
 	ApprovalStale  *bool                `json:"approval_stale,omitempty"`   // features only (F-0318)
-	Holders        []app.Holder         `json:"holders,omitempty"`          // in-development features only: who holds it (F-0650)
+	Holders        []app.Holder         `json:"holders,omitempty"`          // in-development and approved features only: who holds it (F-0650, F-0674)
 	Amendments     []amendmentJSON      `json:"amendments,omitempty"`       // features only (F-0338)
 	Writes         *[]app.DocWrite      `json:"writes,omitempty"`           // who wrote, oldest first: each feature document (F-0375); a note, runbook or decision always, [] when none (F-0621)
 	OpenErrata     *int                 `json:"open_errata,omitempty"`      // runbooks with open items only (F-0345)
