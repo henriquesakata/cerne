@@ -345,21 +345,28 @@ func copilotMayEdit(tool string) bool {
 
 // writeToolContext answers a PostToolUse hook with msg as context, in the
 // envelope of the harness that sent in (F-0428); Copilot reads it top-level.
-func writeToolContext(cmd *cobra.Command, in hookInput, format, msg string) error {
+func writeToolContext(cmd *cobra.Command, in hookInput, format, hook, msg string) error {
 	enc := json.NewEncoder(cmd.OutOrStdout())
-	if in.cursor() {
-		return enc.Encode(cursorContext{AdditionalContext: msg})
+	event := "PostToolUse"
+	var err error
+	switch {
+	case in.cursor():
+		err = enc.Encode(cursorContext{AdditionalContext: msg})
+	case format == "copilot":
+		err = enc.Encode(copilotContext{AdditionalContext: msg})
+	default:
+		var out postToolContext
+		if in.ToolFailure {
+			event = eventToolFailure
+		}
+		out.HookSpecificOutput.HookEventName = event
+		out.HookSpecificOutput.AdditionalContext = msg
+		err = enc.Encode(out)
 	}
-	if format == "copilot" {
-		return enc.Encode(copilotContext{AdditionalContext: msg})
+	if err == nil {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: hook, Event: event, Bytes: len(msg)}) // F-0668
 	}
-	var out postToolContext
-	out.HookSpecificOutput.HookEventName = "PostToolUse"
-	if in.ToolFailure {
-		out.HookSpecificOutput.HookEventName = eventToolFailure
-	}
-	out.HookSpecificOutput.AdditionalContext = msg
-	return enc.Encode(out)
+	return err
 }
 
 func newHookBindWorkCmd() *cobra.Command {
@@ -750,7 +757,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	var notes []string
 	defer func() {
 		if len(notes) > 0 {
-			_ = writeToolContext(cmd, in, format, strings.Join(notes, "\n\n"))
+			_ = writeToolContext(cmd, in, format, app.HookBind, strings.Join(notes, "\n\n"))
 		}
 	}()
 	// F-0486: a card the session created records it as the card's opener — a
@@ -964,6 +971,8 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	if reason := superpowersRedirect(projDir, paths); reason != "" {
 		if err := encodeDeny(cmd.OutOrStdout(), format, reason); err != nil {
 			fmt.Fprintln(cmd.ErrOrStderr(), err)
+		} else {
+			recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(reason)}) // F-0668
 		}
 		return
 	}
@@ -972,7 +981,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		first = paths[0]
 	}
 	if !cfg.Gates.WorkGateEnabled() || first == "" {
-		injectGateChannel(cmd, format, cacheDir, repoDir, projDir, in.SessionID, in.AgentID, first)
+		injectGateChannel(cmd, in, format, cacheDir, repoDir, projDir, first)
 		return
 	}
 	allow, reason := true, ""
@@ -989,7 +998,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		if reason != "" { // allowed by fail-open: say why on stderr (F-0376)
 			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+reason)
 		}
-		injectGateChannel(cmd, format, cacheDir, repoDir, projDir, in.SessionID, in.AgentID, first)
+		injectGateChannel(cmd, in, format, cacheDir, repoDir, projDir, first)
 		return
 	}
 	// F-0170: the deny message is also a teaching moment — append the
@@ -999,6 +1008,8 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 	}
 	if err := encodeDeny(cmd.OutOrStdout(), format, reason); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
+	} else {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(reason)}) // F-0668
 	}
 }
 
@@ -1097,21 +1108,24 @@ func isPatch(text string) bool {
 // documented for Claude Code (R-0034) and Codex shares the envelope (R-0035);
 // Cursor and Gemini document no context on an allowed preToolUse, so they get
 // none. Fail-open: any error is silence.
-func injectGateChannel(cmd *cobra.Command, format, cacheDir, repoDir, projDir, sess, agent, filePath string) {
+func injectGateChannel(cmd *cobra.Command, in hookInput, format, cacheDir, repoDir, projDir, filePath string) {
 	// The Copilot CLI also runs these .claude hooks (COPILOT_CLI=1) and ignores
 	// their output: consuming the channel or marking the notes seen here would
 	// silence its own post-tool hook, the channel it documents (F-0457, B-0054).
 	if format != "claude" && format != "codex" || copilotRunsClaudeHooks() {
 		return
 	}
-	block := channelThen(cacheDir, repoDir, sess, agent, notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, ""))
+	notes, ids := notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, filePath, "")
+	block := channelThen(cacheDir, repoDir, in.SessionID, in.AgentID, notes)
 	if block == "" {
 		return
 	}
 	var c sessionContext
 	c.HookSpecificOutput.HookEventName = "PreToolUse"
 	c.HookSpecificOutput.AdditionalContext = block
-	_ = json.NewEncoder(cmd.OutOrStdout()).Encode(c)
+	if json.NewEncoder(cmd.OutOrStdout()).Encode(c) == nil {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(block), Notes: ids}) // F-0668
+	}
 }
 
 // notesBudget is the hard deadline of the notes lookup: a busy index or a slow
@@ -1121,9 +1135,9 @@ const notesBudget = 150 * time.Millisecond
 // notesOnEditBlock lists up to 3 not-yet-shown active notes citing or
 // declaring filePath (suffix marks an edit already made, F-0457), or "" (no
 // setting, no file inside the repo, no index, no match, any failure).
-func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string) string {
+func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string) (string, []string) {
 	if filePath == "" || !project.NotesOnEdit(projDir) {
-		return ""
+		return "", nil
 	}
 	abs := filePath
 	if !filepath.IsAbs(abs) {
@@ -1131,17 +1145,17 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 	}
 	rel, err := filepath.Rel(realPath(projDir), realPath(abs))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return ""
+		return "", nil
 	}
 	rel = filepath.ToSlash(rel)
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
-		return ""
+		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), notesBudget)
 	defer cancel()
 	notes, err := app.NotesForPath(ctx, cacheDir, repoDir, rel, app.UniqueNames(ctx, projDir))
 	if err != nil || ctx.Err() != nil {
-		return ""
+		return "", nil
 	}
 	seen := app.SeenNotes(cacheDir, sess)
 	var fresh []app.PathNote
@@ -1151,7 +1165,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 		}
 	}
 	if len(fresh) == 0 {
-		return ""
+		return "", nil
 	}
 	shown := fresh[:min(3, len(fresh))]
 	var ids []string
@@ -1161,7 +1175,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 	// No usable session id: dedup is impossible, and the same notes on every
 	// edit are worse than silence.
 	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
-		return ""
+		return "", nil
 	}
 	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, ids)
 	mark := project.UnreviewedMark(projDir)
@@ -1178,7 +1192,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 		}
 		fmt.Fprintf(&b, "\n(+%d: cerne note list --path %s)", rest, hint)
 	}
-	return b.String()
+	return b.String(), ids
 }
 
 // flatTitle flattens a title so it cannot break the block's line structure.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -66,5 +67,7 @@ func runHookSubagentContext(cmd *cobra.Command) {
 	if c := strings.TrimSuffix(channel.String(), "\n"); c != "" {
 		ctx += "\n\n" + c
 	}
-	_ = json.NewEncoder(cmd.OutOrStdout()).Encode(subagentContext{AdditionalContext: ctx})
+	if json.NewEncoder(cmd.OutOrStdout()).Encode(subagentContext{AdditionalContext: ctx}) == nil {
+		recordHook(in.CWD, in, "copilot", app.HookRecord{Hook: app.HookSubagent, Event: "SubagentStart", Bytes: len(ctx)})
+	}
 }
