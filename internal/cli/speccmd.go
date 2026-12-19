@@ -159,7 +159,7 @@ func BuildSpecDraftPrompt(l doclang.Lang, f store.Feature, currentContent string
 	return b.String()
 }
 
-var errSpecCheckFailed = errors.New("the spec has errors")
+var errSpecCheckFailed error = classed{"the spec has errors", app.ErrFindings}
 
 func newSpecCheckCmd() *cobra.Command {
 	var dir, file, title string

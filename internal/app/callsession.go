@@ -80,7 +80,7 @@ func callSessions(calls []CallRecord, since time.Time) CallSessions {
 				continue
 			}
 			inPeriod = true
-			if c.OK {
+			if !c.failed() {
 				continue
 			}
 			key := CallError{Command: c.Command, Class: c.Class, Word: c.Word}

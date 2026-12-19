@@ -51,7 +51,7 @@ var errPushNeedsReason = errors.New("a push that amends the result of an impleme
 
 // errUnreconciledConflict refuses a push of a document whose remote version a
 // pull stashed under .docs/.conflicts/ and nobody has reconciled yet (B-0041).
-var errUnreconciledConflict = errors.New("unreconciled conflict")
+var errUnreconciledConflict error = classed{"unreconciled conflict", app.ErrConflict}
 
 // errPushOnlyNotChanged is runPush with a document filter that matches no changed document (F-0610).
 var errPushOnlyNotChanged = errors.New("the document to send has no local change")
@@ -309,7 +309,7 @@ func reportPushConflicts(cmd *cobra.Command, conflicts []app.Conflict) error {
 		}
 	}
 	fmt.Fprintln(out, "\nThe same document changed in the backend since your copy. Run 'cerne pull': it merges the remote edit into yours when they touch different lines, or keeps yours and stashes the remote one in .docs/.conflicts/. Then run 'cerne push'.")
-	return fmt.Errorf("%d document(s) in conflict", len(conflicts))
+	return classed{fmt.Sprintf("%d document(s) in conflict", len(conflicts)), app.ErrConflict}
 }
 
 // reportDryRun validates a push without performing it: it lists the documents

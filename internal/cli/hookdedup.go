@@ -39,7 +39,25 @@ func claimCursorHookCall(cacheDir, hookName string, in hookInput) bool {
 		return true
 	}
 
-	key := dedupKey(hookName, in.SessionID, c.HookEventName, c)
+	return claimMarker(cacheDir, dedupKey(hookName, in.SessionID, c.HookEventName, c))
+}
+
+// claimToolUse is claimCursorHookCall for any provider that names the call:
+// two layers of one Claude Code call (the project hook and the plugin's, whose
+// command strings differ) carry the same tool_use_id. Without one it claims
+// (true), as the Cursor claim does without identity.
+func claimToolUse(cacheDir, hookName string, in hookInput) bool {
+	if in.ToolUseID == "" || in.SessionID == "" {
+		return true
+	}
+	raw := fmt.Sprintf("%s\x00%s\x00%s", hookName, in.SessionID, in.ToolUseID)
+	sum := sha256.Sum256([]byte(raw))
+	return claimMarker(cacheDir, hex.EncodeToString(sum[:]))
+}
+
+// claimMarker creates the marker of key atomically: true for the first
+// claimant, false for the other layer of the same call; fail-open (N-0021).
+func claimMarker(cacheDir, key string) bool {
 	dir := filepath.Join(cacheDir, hookDedupDir)
 	path := filepath.Join(dir, key)
 

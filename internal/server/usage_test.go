@@ -13,9 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/skills"
 )
 
 // uiQueryLog reads the query log beside the clone repoDir.
@@ -251,6 +254,56 @@ func TestUsageReportsCalls(t *testing.T) {
 		len(c.TopAgentErrors) != 1 || c.TopAgentErrors[0].Word != "show" || c.TopAgentErrors[0].Suggestion != "cerne show" ||
 		len(c.HumanGate) != 1 || c.HumanGate[0].Command != "feature approve" || c.LogSince == nil {
 		t.Fatalf("calls = %+v", c)
+	}
+}
+
+// F-0667 crit. 3
+func TestUsageEndpointSkills(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	cache, now := filepath.Dir(repoDir), time.Now()
+	app.RecordSkillListing(cache, now, "s1", []skills.ListedSkill{{Name: "a", Bytes: 30, Scope: "project"}, {Name: "b", Bytes: 5, Scope: "user"}})
+	app.RecordSkillCall(cache, now, "s1", "b")
+	var got app.UsageReport
+	if rec := doJSON(t, New(repoDir, projDir, "proj-skills"), http.MethodGet, "/api/usage", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	s := got.Skills
+	if s.Sessions != 1 || s.Unused != 1 || s.UnusedBytes != 30 || len(s.Skills) != 2 || s.Skills[0].Name != "a" || s.Skills[1].Calls != 1 || s.LogSince == nil {
+		t.Fatalf("skills = %+v", s)
+	}
+}
+
+// F-0667 crit. 4
+func TestUsageSkillsDemoteFollowsTheCommandTree(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	demote := func() bool {
+		var got app.UsageReport
+		if rec := doJSON(t, New(repoDir, projDir, "proj-demote"), http.MethodGet, "/api/usage", "", &got); rec.Code != http.StatusOK {
+			t.Fatalf("status %d", rec.Code)
+		}
+		return got.Skills.Demote
+	}
+	noop := func(*cobra.Command, []string) error { return nil }
+	skillWith := func(sub string) func() *cobra.Command {
+		return func() *cobra.Command {
+			root := &cobra.Command{Use: "cerne"}
+			sk := &cobra.Command{Use: "skill"}
+			sk.AddCommand(&cobra.Command{Use: sub, RunE: noop})
+			root.AddCommand(sk)
+			return root
+		}
+	}
+	setTree(t, nil)
+	if demote() {
+		t.Error("nil tree: demote must be false")
+	}
+	setTree(t, skillWith("sync"))
+	if demote() {
+		t.Error("tree without skill demote: false expected")
+	}
+	setTree(t, skillWith("demote <id>"))
+	if !demote() {
+		t.Error("tree with skill demote: true expected")
 	}
 }
 
