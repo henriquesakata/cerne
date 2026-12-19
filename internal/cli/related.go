@@ -85,7 +85,7 @@ func printCandidates(w io.Writer, ctx projCtx, cardID, text string, except []str
 		case cardID == "":
 			cmd = "add --link " + it.ID + " to the feature new"
 		}
-		fmt.Fprintf(w, "  %s  %-8s  %s%s  → %s\n", it.ID, it.Kind, string(title), from, cmd)
+		fmt.Fprintf(w, "  %s  %-7s  %s%s  → %s\n", it.ID, it.Kind, string(title), from, cmd)
 		paid = paid || it.Kind == "pending"
 	}
 	if paid {
