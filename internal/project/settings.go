@@ -357,6 +357,13 @@ var settingsRegistry = []Setting{
 		Description: "On installs cerne-brainstorming and cerne-writing-plans, the versions of the Superpowers brainstorming and writing-plans skills that write through cerne, in .claude/skills and in every connected agent's skills folder, and renews them with the other skills (the installed cerne-authoring is renewed too). Off deletes the folders of those two skills only, and the next renewal on another clone deletes them there too; no other skill is touched. Changing it here does the install or the deletion right away.",
 	},
 	{
+		// F-0663: written only through app's setting writes, which move the
+		// learned-* folders with the value.
+		ID: "skills.learned", Group: "integrations", Title: "Learned skills", Type: "bool", Default: true,
+		Scopes:      []string{ScopeProject},
+		Description: "On lets cerne skill sync and cerne pull write a learned-* skill folder for each note or runbook a person promoted with cerne skill promote; none is promoted until someone does it. Off deletes every learned-* folder cerne generated, in .claude/skills, .cursor/skills and .github/skills, and cerne skill sync and cerne pull stop writing them; no other skill is touched. Changing it here does the deletion, or the writing of the promoted ones, right away.",
+	},
+	{
 		ID: "ui.update_check", Group: "interface", Title: "Check for a new release", Type: "bool", Default: true,
 		Scopes:      []string{ScopeHost},
 		Description: "On, the cerne ui panel asks GitHub for the latest release when it starts and every 24 hours while it is open, and shows an Update button when a newer one exists. Off, the panel never asks; cerne update still checks when you run it. It applies to every project on this machine.",

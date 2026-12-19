@@ -283,11 +283,7 @@ func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 	} else {
 		printSkillResults(cmd.OutOrStdout(), canonical)
 	}
-	items, err := skills.LoadPromoted(ctx.repoDir)
-	if err != nil {
-		return err
-	}
-	results, err := skills.SyncLearned(ctx.projDir, items)
+	results, err := syncLearned(ctx)
 	if err != nil {
 		return err
 	}

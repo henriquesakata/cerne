@@ -107,3 +107,38 @@ func TestSkillDemoteRemovesFolder(t *testing.T) {
 		t.Fatalf("folder survived demote: %v", err)
 	}
 }
+
+// F-0663 crit. 7: with skills.learned off, sync and pull write nothing, and
+// the sync says it is off and how to turn it back on.
+func TestSkillSyncSaysLearnedIsOff(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	projDir, _, _ := setupProject(t)
+	if out, err := execCerne(t, "note", "new", "Release tag", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "skill", "promote", "N-0001", "--name", "Tag a release", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "settings", "set", "skills.learned", "false", "--scope", "project", "--dir", projDir); err != nil {
+		t.Fatalf("settings set: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(learnedDir(projDir, "learned-tag-a-release")); !os.IsNotExist(err) {
+		t.Fatalf("folder survived the off: %v", err)
+	}
+	out, err := execCerne(t, "skill", "sync", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "turned off") || !strings.Contains(out, "cerne settings set skills.learned true --scope project") {
+		t.Fatalf("sync = %v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "pull", "--sync-skills", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(learnedDir(projDir, "learned-tag-a-release")); !os.IsNotExist(err) {
+		t.Fatalf("pull recreated it: %v", err)
+	}
+	if out, err := execCerne(t, "settings", "set", "skills.learned", "true", "--scope", "project", "--dir", projDir); err != nil {
+		t.Fatalf("settings set on: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(learnedDir(projDir, "learned-tag-a-release")); err != nil {
+		t.Fatalf("not restored on: %v", err)
+	}
+}

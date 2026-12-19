@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 )
 
@@ -62,7 +63,8 @@ func skillItems(opts Options, ls layerSet) []Item {
 	// Learned skills: what SyncLearned would write vs what is on disk.
 	want := map[string]string{}
 	learnedKnown := opts.RepoDir != ""
-	if learnedKnown {
+	// skills.learned off: no learned-* is expected (F-0663).
+	if learnedKnown && project.LearnedSkills(opts.ProjDir) {
 		if learned, err := skills.LoadPromoted(opts.RepoDir); err == nil {
 			want = skills.WantLearned(learned)
 		} else {

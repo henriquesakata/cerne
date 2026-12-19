@@ -111,6 +111,10 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 	if err != nil {
 		return err
 	}
+	if !project.LearnedSkills(ctx.projDir) {
+		fmt.Fprintln(cmd.OutOrStdout(), learnedOffNote)
+		return nil
+	}
 	results, err := syncLearned(ctx)
 	if err != nil {
 		return err
@@ -123,8 +127,14 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 	return nil
 }
 
+// learnedOffNote is what a sync says when skills.learned is off.
+const learnedOffNote = "Learned skills are turned off (skills.learned = false), so no learned-* folder is written. Turn them back on with 'cerne settings set skills.learned true --scope project'."
+
 // syncLearned reconciles the learned-* folders with the promoted entities.
 func syncLearned(ctx projCtx) ([]skills.Result, error) {
+	if !project.LearnedSkills(ctx.projDir) {
+		return nil, nil // skills.learned is off: nothing is written (F-0663)
+	}
 	items, err := skills.LoadPromoted(ctx.repoDir)
 	if err != nil {
 		return nil, err
@@ -172,6 +182,10 @@ func runSkillSet(cmd *cobra.Command, dir, id, name string) error {
 	}
 	if err := app.SetEntitySkill(ctx.repoDir, ctx.projDir, id, name); err != nil {
 		return err
+	}
+	if !project.LearnedSkills(ctx.projDir) {
+		fmt.Fprintln(cmd.OutOrStdout(), learnedOffNote)
+		return nil
 	}
 	results, err := syncLearned(ctx)
 	if err != nil {

@@ -227,3 +227,32 @@ func LearnedName(name string) (string, error) {
 	}
 	return full, nil
 }
+
+// RemoveLearned deletes every cerne-generated learned-* folder under the three
+// skills trees (.claude, .cursor, .github), whatever the project's agents:
+// skills.learned off leaves none behind (F-0663). A folder without the
+// provenance marker is somebody else's and stays.
+func RemoveLearned(projDir string) ([]Result, error) {
+	var results []Result
+	for _, rel := range []string{".claude/skills", ".cursor/skills", githubSkills} {
+		root := filepath.Join(projDir, filepath.FromSlash(rel))
+		entries, err := os.ReadDir(root)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return results, err
+		}
+		for _, e := range entries {
+			dir := filepath.Join(root, e.Name())
+			if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) || !isManagedLearned(dir) {
+				continue
+			}
+			if err := os.RemoveAll(dir); err != nil {
+				return results, err
+			}
+			results = append(results, Result{Skill: e.Name(), Status: StatusRemoved, Path: rel + "/" + e.Name()})
+		}
+	}
+	return results, nil
+}

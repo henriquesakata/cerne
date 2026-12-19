@@ -140,6 +140,17 @@ type SkillsConfig struct {
 	Superpowers bool `toml:"superpowers,omitempty"`
 }
 
+// LearnedSkills is skills.learned for the project at (or above) projDir
+// (F-0663): false only when it resolves to false.
+func LearnedSkills(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "skills.learned" {
+			return s.Value != false
+		}
+	}
+	return true
+}
+
 // AgentConfig is the optional [agent] block of .cernerc (F-0210): the domain
 // persona the Backlog chat assumes (e.g. a finance analyst on a finance
 // project). Profile is inline text; ProfileFile is a path, relative to the
