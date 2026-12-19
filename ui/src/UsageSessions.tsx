@@ -6,14 +6,14 @@ import { shellQuote, tried } from './Usage'
 // What only the order of an agent's calls shows (F-0664), inside "Onde os
 // agentes erram": the same failure again, the call after a gate refusal, how
 // sessions begin. Each part appears only with data; no table, so the counts
-// of the F-0591 table stay the only ones there.
+// of the F-0591 table stay the only ones there. The calls with no session
+// close the parts: placed first, the note read as part of Human gates.
 export default function CallSessions({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const m = t.usage.calls.sessions
   const s = rep.calls.sessions
   return (
     <>
-      {s.no_session > 0 && <p className="muted">{m.noSession(s.no_session)}</p>}
       {s.repeated.length > 0 && (
         <div>
           <h3>{m.repeated}</h3>
@@ -62,6 +62,7 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
           )}
         </div>
       )}
+      {s.no_session > 0 && <p className="muted">{m.noSession(s.no_session)}</p>}
     </>
   )
 }
