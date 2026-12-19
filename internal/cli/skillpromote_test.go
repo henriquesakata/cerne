@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -227,5 +228,68 @@ func TestFirstSyncRemovesUnpromotedAndSaysHow(t *testing.T) {
 	h, err := execCerne(t, "harness", "--dir", projDir)
 	if err != nil || strings.Contains(h, "learned-") {
 		t.Fatalf("harness still sees learned folders: %v\n%s", err, h)
+	}
+}
+
+// F-0663 crit. 7: skills.learned off in a .cernerc another clone committed:
+// sync and pull remove the marked learned-* folders in the three trees, keep a
+// folder without the marker, and the harness agrees afterwards.
+func TestOffInCernercSyncAndPullRemoveMarkedFolders(t *testing.T) {
+	for _, via := range []string{"sync", "pull"} {
+		projDir, _, _ := setupProject(t)
+		marked := filepath.Join(learnedDir(projDir, "learned-old"), "SKILL.md")
+		cursor := filepath.Join(projDir, ".cursor", "skills", "learned-old", "SKILL.md")
+		foreign := filepath.Join(learnedDir(projDir, "learned-x"), "SKILL.md")
+		for f, body := range map[string]string{marked: "by `cerne skill sync`\n", cursor: "by `cerne skill sync`\n", foreign: "mine\n"} {
+			if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(f, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := project.SetSetting(projDir, "skills.learned", project.ScopeProject, "false"); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"skill", "sync", "--dir", projDir}
+		if via == "pull" {
+			args = []string{"pull", "--sync-skills", "--dir", projDir}
+		}
+		out, err := execCerne(t, args...)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", via, err, out)
+		}
+		for _, gone := range []string{marked, cursor} {
+			if _, err := os.Stat(filepath.Dir(gone)); !os.IsNotExist(err) {
+				t.Errorf("%s: %s survived: %v", via, gone, err)
+			}
+		}
+		if _, err := os.Stat(foreign); err != nil {
+			t.Errorf("%s: a folder without the marker was removed: %v", via, err)
+		}
+		if strings.Contains(out, "promote one with") {
+			t.Errorf("%s: off prints the promote advice:\n%s", via, out)
+		}
+		h, err := execCerne(t, "harness", "--dir", projDir)
+		if err != nil || strings.Contains(h, "learned-old") {
+			t.Errorf("%s: harness diverges: %v\n%s", via, err, h)
+		}
+	}
+}
+
+// F-0663 crit. 8: the pull path prints the neutral removal note.
+func TestPullSyncSkillsPrintsRemovalNote(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	f := filepath.Join(learnedDir(projDir, "learned-old"), "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f, []byte("by `cerne skill sync`\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "pull", "--sync-skills", "--dir", projDir)
+	want := `Removed 1 learned skill whose note or runbook is no longer promoted; promote one with: cerne skill promote <id> --name "<what it does>"`
+	if err != nil || !strings.Contains(out, want) {
+		t.Fatalf("pull: %v\n%s", err, out)
 	}
 }

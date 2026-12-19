@@ -111,13 +111,15 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 	if err != nil {
 		return err
 	}
-	if !project.LearnedSkills(ctx.projDir) {
-		fmt.Fprintln(cmd.OutOrStdout(), learnedOffNote)
-		return nil
-	}
+	off := !project.LearnedSkills(ctx.projDir)
 	results, err := syncLearned(ctx)
 	if err != nil {
 		return err
+	}
+	if off {
+		printSkillResults(cmd.OutOrStdout(), results)
+		fmt.Fprintln(cmd.OutOrStdout(), learnedOffNote)
+		return nil
 	}
 	if len(results) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "No promoted entities to materialize (a person runs 'cerne skill promote <id> --name \"<what it does>\"').")
@@ -131,10 +133,13 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 // learnedOffNote is what a sync says when skills.learned is off.
 const learnedOffNote = "Learned skills are turned off (skills.learned = false), so no learned-* folder is written. Turn them back on with 'cerne settings set skills.learned true --scope project'."
 
-// syncLearned reconciles the learned-* folders with the promoted entities.
+// syncLearned reconciles the learned-* folders with the promoted entities, or
+// removes them all when skills.learned is off.
 func syncLearned(ctx projCtx) ([]skills.Result, error) {
 	if !project.LearnedSkills(ctx.projDir) {
-		return nil, nil // skills.learned is off: nothing is written (F-0663)
+		// skills.learned is off, in a .cernerc another clone may have committed:
+		// the generated folders go and nothing is written (F-0663).
+		return skills.RemoveLearned(ctx.projDir)
 	}
 	items, err := skills.LoadPromoted(ctx.repoDir)
 	if err != nil {
@@ -217,7 +222,7 @@ func printMigrationNote(out io.Writer, results []skills.Result) {
 	if len(seen) > 1 {
 		noun = "skills"
 	}
-	fmt.Fprintf(out, "Removed %d learned %s no promoted note or runbook backs. Only a person promotes one: cerne skill promote <id> --name \"<what it does>\".\n", len(seen), noun)
+	fmt.Fprintf(out, "Removed %d learned %s whose note or runbook is no longer promoted; promote one with: cerne skill promote <id> --name \"<what it does>\"\n", len(seen), noun)
 }
 
 // skillStatusLabel maps an install outcome to its label.
