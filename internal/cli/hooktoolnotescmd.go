@@ -67,6 +67,10 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if err != nil {
 		return
 	}
+	if after && in.ToolName == "Skill" { // F-0667
+		recordSkillCall(in)
+		return
+	}
 	if copilotPluginYields(in.CWD) { // F-0626
 		return
 	}
