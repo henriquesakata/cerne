@@ -12,29 +12,35 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const m = t.usage.calls.sessions
   const s = rep.calls.sessions
+  // A log read without call stats serializes null lists.
+  const repeated = s.repeated ?? []
+  const afterRefusal = s.after_refusal ?? []
+  const otherStarts = s.other_starts ?? []
   return (
     <>
-      {s.repeated.length > 0 && (
+      {repeated.length > 0 && (
         <div>
           <h3>{m.repeated}</h3>
-          <ul className="usage-gaps">
-            {s.repeated.map((e) => {
+          <ul className="usage-gaps usage-sessions">
+            {repeated.map((e) => {
               const what = tried(e)
               return (
                 <li key={`${e.cmd}|${e.class}|${e.word ?? ''}`}>
                   <span>{m.repeatedText(<code>{`cerne ${what}`}</code>, t.usage.calls.cls[e.class] ?? e.class, e.count)}</span>
-                  <FixBlock command={`cerne guide ${shellQuote(what)}`} label={t.usage.calls.copyGuide(what)} />
+                  {e.class !== 'human-gate' && (
+                    <FixBlock command={`cerne guide ${shellQuote(what)}`} label={t.usage.calls.copyGuide(what)} />
+                  )}
                 </li>
               )
             })}
           </ul>
         </div>
       )}
-      {s.after_refusal.length > 0 && (
+      {afterRefusal.length > 0 && (
         <div>
           <h3>{m.afterRefusal}</h3>
-          <ul className="dash-list">
-            {s.after_refusal.map((a) => (
+          <ul className="dash-list usage-sessions">
+            {afterRefusal.map((a) => (
               <li key={`${a.cmd}|${a.class}|${a.next}`}>
                 <span>{m.afterText(<code>{`cerne ${a.cmd}`}</code>, a.next ? <code>{`cerne ${a.next}`}</code> : null)}</span>
                 <span className="dash-num">{a.count}</span>
@@ -47,11 +53,11 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
         <div>
           <h3>{m.starts}</h3>
           <p>{m.startsText(s.started_right, s.sessions)}</p>
-          {s.other_starts.length > 0 && (
+          {otherStarts.length > 0 && (
             <>
               <p className="muted">{m.others}</p>
-              <ul className="dash-list">
-                {s.other_starts.map((o) => (
+              <ul className="dash-list usage-sessions">
+                {otherStarts.map((o) => (
                   <li key={o.cmd}>
                     <code>{`cerne ${o.cmd}`}</code>
                     <span className="dash-num">{o.count}</span>

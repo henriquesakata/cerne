@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import Usage from './Usage'
 import { I18nProvider } from './i18n'
 import type { QueryRecord, UsageReport } from './api'
@@ -325,6 +327,56 @@ describe('Where the agents go wrong: sessions (F-0664)', () => {
     const item = within(sec).getByText(whole('cerne feature show: comando inexistente, falhou de novo 2 vezes na mesma sessão')).closest('li')!
     expect(within(item).getByText('cerne guide "feature show"')).toBeInTheDocument()
     expect(within(item).getByRole('button', { name: 'Copiar o comando do guia para "feature show"' })).toBeInTheDocument()
+  })
+
+  // F-0664 crit. 2
+  it('F-0664 crit. 2: a repeated human-gate refusal shows its count and no guide command; a gate-document one keeps it', async () => {
+    reports[7] = report({}, {
+      calls: {
+        ...report().calls,
+        sessions: {
+          ...none,
+          repeated: [
+            { cmd: 'feature approve', class: 'human-gate', count: 4, last: iso(day) },
+            { cmd: 'feature start', class: 'gate-document', count: 2, last: iso(day) },
+          ],
+        },
+      },
+    })
+    render(<Usage />)
+    const b = await block()
+    const sec = within(b).getByRole('heading', { name: 'Erro repetido' }).parentElement!
+    const gate = within(sec).getByText(/cerne feature approve/).closest('li')!
+    expect(gate).toHaveTextContent('4')
+    expect(within(gate).queryByText(/cerne guide/)).toBeNull()
+    expect(within(gate).queryByRole('button')).toBeNull()
+    const doc = within(sec).getByText(/cerne feature start/).closest('li')!
+    expect(within(doc).getByText('cerne guide "feature start"')).toBeInTheDocument()
+  })
+
+  // F-0664 crit. 2, 3, 4
+  it('F-0664 crit. 2, 3, 4: null lists in the sessions object still render the screen', async () => {
+    reports[7] = report({}, {
+      calls: {
+        ...report().calls,
+        sessions: { no_session: 2, repeated: null, after_refusal: null, sessions: 1, started_right: 0, other_starts: null } as never,
+      },
+    })
+    render(<Usage />)
+    const b = await block()
+    expect(within(b).getByText('2 chamadas de agente sem sessão ficam fora destes itens.')).toBeInTheDocument()
+    expect(within(b).queryByRole('heading', { name: 'Erro repetido' })).toBeNull()
+  })
+
+  // F-0664 crit. 2, 3, 4
+  it('F-0664 crit. 2: the no-wrap on commands is scoped to the session lists, not to every usage list', async () => {
+    const css = readFileSync(resolve(__dirname, 'app.css'), 'utf8')
+    expect(css).not.toMatch(/\.usage-block li code\s*\{[^}]*nowrap/)
+    expect(css).toMatch(/\.usage-sessions li code\s*\{[^}]*nowrap/)
+    render(<Usage />)
+    const b = await block()
+    const sec = within(b).getByRole('heading', { name: 'Depois de uma recusa' }).parentElement!
+    expect(sec.querySelector('ul')).toHaveClass('usage-sessions')
   })
 
   // F-0664 crit. 3
