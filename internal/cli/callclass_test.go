@@ -128,6 +128,9 @@ func TestGauntletFailuresHaveTheirClass(t *testing.T) {
 		if err == nil || err.Error() != msg {
 			t.Fatalf("%v: err = %v, want message %q", args, err, msg)
 		}
+		if ExitCode(err) != 1 { // what main returned before the sentinel
+			t.Fatalf("%v: exit code %d, want 1", args, ExitCode(err))
+		}
 		got := callLog(t, filepath.Dir(repoDir))
 		if c := got[len(got)-1]; c.OK || c.Class != want {
 			t.Fatalf("%v: logged %+v (err %v), want class %q", args, c, err, want)
@@ -180,4 +183,34 @@ func TestStaleApprovalAndMissingRefsHaveTheirClass(t *testing.T) {
 	step(app.CallStaleApproval, "feature", "start", "F-0001")
 	step(app.CallNotFound, "feature", "new", "Filha órfã", "--context", "x", "--component", "test", "--origin", "agent", "--parent", "F-9999")
 	step(app.CallNotFound, "feature", "new", "Corrige nada", "--context", "x", "--component", "test", "--origin", "agent", "--fixes", "F-9999")
+}
+
+// F-0665 crit. 2: a title close to a live card's, refused by the similarity
+// guard, is a duplicate and not other.
+func TestSimilarTitleHasItsClass(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	newFeature(t, projDir, "Parcelamento de compras no cartão", 1)
+	t.Setenv("CERNE_ACTOR", "agent")
+	_, _, err := execRecorded(t, "feature", "new", "Parcelamento de compras no cartão de crédito", "--context", "x", "--component", "test", "--origin", "agent", "--dir", projDir)
+	if !errors.Is(err, app.ErrSimilarExists) {
+		t.Fatalf("err = %v, want ErrSimilarExists", err)
+	}
+	got := callLog(t, filepath.Dir(repoDir))
+	if c := got[len(got)-1]; c.OK || c.Class != app.CallDuplicate {
+		t.Fatalf("logged %+v, want a failed call of class duplicate", c)
+	}
+}
+
+// F-0665 crit. 2: a log entry on a work that does not exist is not-found.
+func TestLogOnMissingWorkHasItsClass(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	t.Setenv("CERNE_ACTOR", "agent")
+	_, _, err := execRecorded(t, "work", "log", "W-9999", "uma decisão", "--dir", projDir)
+	if !errors.Is(err, app.ErrLogWorkNotFound) {
+		t.Fatalf("err = %v, want ErrLogWorkNotFound", err)
+	}
+	got := callLog(t, filepath.Dir(repoDir))
+	if c := got[len(got)-1]; c.OK || c.Class != app.CallNotFound {
+		t.Fatalf("logged %+v, want a failed call of class not-found", c)
+	}
 }
