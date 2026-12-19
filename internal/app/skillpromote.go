@@ -3,8 +3,10 @@ package app
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -19,21 +21,41 @@ var (
 	ErrSkillEntity = errors.New("only an active note or runbook can become a skill")
 )
 
-// SetEntitySkill promotes the active note or runbook id to an agent skill under
-// the short name (F-0663), or demotes it when name is empty. The name is checked
-// as a skill folder name and against every other promoted entity before any
-// write; repeating the current name writes nothing.
-func SetEntitySkill(repoDir, projDir, id, name string) error {
-	name = strings.TrimSpace(name)
-	if name != "" && isAgentActor(actorEnv()) {
-		return fmt.Errorf("%w: promoting a note to a skill is a person's call — ask them to run 'cerne skill promote %s --name %q'%s", ErrHumanGate, id, name, humanEscape)
+// ErrSkillName: a promotion name with a control character or a newline.
+var ErrSkillName = errors.New("skill name has a control character")
+
+var skillEntityID = regexp.MustCompile(`^(N|RB)-[0-9]+$`)
+
+// PromoteEntitySkill promotes the active note or runbook id to an agent skill
+// under the short name (F-0663). The name is checked as a skill folder name
+// and against every other promoted entity before any write; an empty one is
+// refused, never read as a demotion; repeating the current name writes
+// nothing. An agent is refused with the command a person runs, built from the
+// normalized name alone.
+func PromoteEntitySkill(repoDir, projDir, id, name string) error {
+	if strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return fmt.Errorf("%w: use letters, digits and spaces", ErrSkillName)
 	}
-	var folder string
-	if name != "" {
-		var err error
-		if folder, err = skills.LearnedName(name); err != nil {
-			return err
-		}
+	name = strings.TrimSpace(name)
+	folder, err := skills.LearnedName(name)
+	if err != nil {
+		return err
+	}
+	if isAgentActor(actorEnv()) {
+		return fmt.Errorf("%w: promoting a note to a skill is a person's call — ask them to run: cerne skill promote %s --name '%s'%s", ErrHumanGate, id, strings.TrimPrefix(folder, skills.LearnedPrefix), humanEscape)
+	}
+	return setEntitySkill(repoDir, projDir, id, name, folder)
+}
+
+// DemoteEntitySkill clears the skill name of id; the entity stays.
+func DemoteEntitySkill(repoDir, projDir, id string) error {
+	return setEntitySkill(repoDir, projDir, id, "", "")
+}
+
+// setEntitySkill records name (empty: demote) on id; folder is name's folder.
+func setEntitySkill(repoDir, projDir, id, name, folder string) error {
+	if !skillEntityID.MatchString(id) {
+		return fmt.Errorf("%w: %s", ErrSkillEntity, id)
 	}
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		cur, err := promotableSkill(repoDir, id)

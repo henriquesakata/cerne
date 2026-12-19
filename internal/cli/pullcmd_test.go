@@ -779,7 +779,7 @@ func markedNoteProject(t *testing.T) (projDir, learnedSkill string) {
 	if out, err := execCerne(t, "note", "new", "Deploy gotcha", "--component", "golden-path", "--dir", projDir); err != nil {
 		t.Fatalf("note new: %v\noutput: %s", err, out)
 	}
-	if err := app.SetEntitySkill(repoDir, projDir, "N-0001", "Deploy gotcha"); err != nil {
+	if err := app.PromoteEntitySkill(repoDir, projDir, "N-0001", "Deploy gotcha"); err != nil {
 		t.Fatal(err)
 	}
 	return projDir, filepath.Join(projDir, ".claude", "skills", "learned-deploy-gotcha", "SKILL.md")

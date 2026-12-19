@@ -63,7 +63,7 @@ func TestSkillSyncMaterializesGoldenPaths(t *testing.T) {
 		t.Fatalf("note new unmarked: %v\noutput: %s", err, out)
 	}
 	// Both carry golden-path; only the promoted one becomes a skill.
-	if err := app.SetEntitySkill(repoDir, projDir, "N-0001", "Deploy gotcha"); err != nil {
+	if err := app.PromoteEntitySkill(repoDir, projDir, "N-0001", "Deploy gotcha"); err != nil {
 		t.Fatal(err)
 	}
 	syncNoteBody(t, repoDir, "N-0001", "# Deploy gotcha\n\nRoute that worked.\n")
@@ -99,7 +99,7 @@ func TestSkillSyncMaterializesGoldenPaths(t *testing.T) {
 	}
 
 	// Demote the note → next sync removes its generated skill.
-	if err := app.SetEntitySkill(repoDir, projDir, "N-0001", ""); err != nil {
+	if err := app.DemoteEntitySkill(repoDir, projDir, "N-0001"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = execCerne(t, "skill", "sync", "--dir", projDir)

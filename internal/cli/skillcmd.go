@@ -151,7 +151,7 @@ func newSkillPromoteCmd() *cobra.Command {
 		Long:  "Records the short name on the note or runbook and creates its learned-<name> folder at once. The name says what the skill does, in a few words; it becomes the folder and the skill name (64 characters at most with the learned- prefix, no two entities share one). Only a person promotes: an agent is refused and gets the command to hand over. 'cerne skill demote <id>' undoes it.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSkillSet(cmd, dir, args[0], name)
+			return runSkillSet(cmd, dir, args[0], &name)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -167,21 +167,26 @@ func newSkillDemoteCmd() *cobra.Command {
 		Short: "Take a promoted note or runbook out of the agent skills (the note stays)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSkillSet(cmd, dir, args[0], "")
+			return runSkillSet(cmd, dir, args[0], nil)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	return cmd
 }
 
-// runSkillSet records (or clears, with an empty name) the skill name of id and
+// runSkillSet promotes id under *name, or demotes it when name is nil, and
 // reconciles the folders right away.
-func runSkillSet(cmd *cobra.Command, dir, id, name string) error {
+func runSkillSet(cmd *cobra.Command, dir, id string, name *string) error {
 	ctx, err := resolvePaths(dir)
 	if err != nil {
 		return err
 	}
-	if err := app.SetEntitySkill(ctx.repoDir, ctx.projDir, id, name); err != nil {
+	if name != nil {
+		err = app.PromoteEntitySkill(ctx.repoDir, ctx.projDir, id, *name)
+	} else {
+		err = app.DemoteEntitySkill(ctx.repoDir, ctx.projDir, id)
+	}
+	if err != nil {
 		return err
 	}
 	if !project.LearnedSkills(ctx.projDir) {
