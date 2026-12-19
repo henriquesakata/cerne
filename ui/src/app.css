@@ -1848,13 +1848,13 @@ h2 {
    ênfase sem matiz (No Brand Accent), sem inventar cor sem campo de estado
    (Signal Rule). O verde do badge-work diz "em andamento", que não vale na
    coluna Aprovado. A bolinha (0.45rem) fica no meio da linha do id e encosta
-   na borda do conteúdo; a caixa de 1rem em volta é o alvo do title. O
+   na borda do conteúdo; a caixa de 1rem em volta é o alvo do title e do clique. O
    padding-right da faixa de metadados guarda o canto para ela. */
 .card:has(.planned-dot) { position: relative; }
 .card:has(.planned-dot) .card-meta { padding-right: 0.8rem; }
 .planned-dot {
   position: absolute; top: 0.62rem; right: 0.43rem; width: 1rem; height: 1rem;
-  display: grid; place-items: center; cursor: help;
+  display: grid; place-items: center; cursor: pointer;
 }
 .planned-dot::after, .planned-glyph {
   content: ''; width: 0.45rem; height: 0.45rem; border-radius: 999px; background: var(--fg);
@@ -1866,8 +1866,9 @@ h2 {
 /* O que a bolinha quer dizer, com W-, ator, sessão e último sinal, fica no nome
    do link e no title, que só abre com o mouse. Com o foco do teclado no card
    (a marca não pode ser focável dentro do <a>), aparece escrito numa linha
-   própria no fim da faixa de metadados (F-0674 crit. 12). */
-.card:focus-visible .planned-tip {
+   própria no fim da faixa de metadados (F-0674 crit. 12). Um clique na
+   bolinha abre a mesma linha (.planned-tip-open) e outro a recolhe. */
+.card:focus-visible .planned-tip, .planned-tip.planned-tip-open {
   position: static; order: 1; flex-basis: 100%; width: auto; height: auto; margin: 0;
   overflow: visible; clip: auto; white-space: normal; overflow-wrap: break-word;
   font-size: 0.75rem; line-height: 1.35; color: var(--muted);

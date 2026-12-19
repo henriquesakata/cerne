@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import type { ActiveWorkItem } from './api'
 import { useT } from './i18n'
 
@@ -8,7 +8,11 @@ import { useT } from './i18n'
 // card is a link, so the dot is not focusable (no interactive content inside an
 // <a>): what it means, with the work, actor, session and last signal, rides in
 // its hover title and in a line of the card that is part of the link's
-// accessible name and shows when the card has keyboard focus (crit. 12). On the
+// accessible name and shows when the card has keyboard focus (crit. 12). A
+// click on the dot opens that line in the card and another click closes it; the
+// click does not follow the card's link. The dot stays out of the tab order and
+// of the accessibility tree: keyboard and screen reader already get the line
+// through the focus and the link's name. On the
 // feature page (detailed) the same dot opens the written label, which is the
 // legend of the kanban's symbol, and the data are written out, machine ids in
 // <code> like the Agents panel (crit. 13).
@@ -20,6 +24,7 @@ export default function PlannedMark({
   detailed?: boolean
 }) {
   const { t } = useT()
+  const [open, setOpen] = useState(false)
   if (!detailed) {
     const details = works.map(t.kanban.plannedDetail)
     return (
@@ -28,8 +33,13 @@ export default function PlannedMark({
           className="planned-dot"
           aria-hidden="true"
           title={[t.kanban.plannedMark, ...details].join('\n')}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setOpen((o) => !o)
+          }}
         />
-        <span className="sr-only planned-tip">
+        <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
           {t.kanban.plannedMark}:{' '}
           {works.map((w, i) => (
             <Fragment key={w.id}>
