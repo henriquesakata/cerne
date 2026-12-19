@@ -44,9 +44,16 @@ func TestAssetsGuardIsFirstExecutableLine(t *testing.T) {
 // `hook envelope`. It returns the combined output and whether cerne was called.
 func runAsset(t *testing.T, proj, script string, env ...string) (stdout, stderr string, called bool) {
 	t.Helper()
+	return runAssetStdin(t, proj, script, `{"session_id":"s","cwd":"`+proj+`","tool_name":"Bash","tool_input":{"command":"ls"}}`, env...)
+}
+
+// runAssetStdin is runAsset with the hook payload the caller chooses; the fake
+// cerne also echoes stdin for `hook tool-notes`, so a test sees what arrived.
+func runAssetStdin(t *testing.T, proj, script, stdin string, env ...string) (stdout, stderr string, called bool) {
+	t.Helper()
 	bin := t.TempDir()
 	logPath := filepath.Join(t.TempDir(), "calls")
-	fake := "#!/bin/sh\necho \"$*\" >> \"$CERNE_FAKE_LOG\"\n[ \"$1 $2\" = \"hook envelope\" ] && cat\nexit 0\n"
+	fake := "#!/bin/sh\necho \"$*\" >> \"$CERNE_FAKE_LOG\"\n[ \"$1 $2\" = \"hook envelope\" ] || [ \"$1 $2\" = \"hook tool-notes\" ] && cat\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(bin, "cerne"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +65,7 @@ func runAsset(t *testing.T, proj, script string, env ...string) (stdout, stderr 
 		"CERNE_FAKE_LOG=" + logPath,
 		"CLAUDE_PROJECT_DIR=" + proj,
 	}, env...)
-	cmd.Stdin = strings.NewReader(`{"session_id":"s","cwd":"` + proj + `","tool_name":"Bash","tool_input":{"command":"ls"}}`)
+	cmd.Stdin = strings.NewReader(stdin)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {

@@ -1,5 +1,5 @@
 .cernerc
-.claude/hooks/cerne-after-tool-notes.sh 0b87d93acfcd88eaf8fd58e8d141380cc3e56663fb4b2935815286789ee1ba35
+.claude/hooks/cerne-after-tool-notes.sh 0291dbfe81526d45b9301aa6e953144aa35235b2574370a90347ac1e43cb2b30
 .claude/hooks/cerne-precompact.sh 0364cca5e23562fdff89a2361e3a325c42aa7b194be9c7c162c30d5e92364ce8
 .claude/hooks/cerne-prompt-notes.sh eb0c5f201ed0746b32c24110e13f22d74c92c949177ecaf373fbb570e3da01d0
 .claude/hooks/cerne-register-reminder.sh 5710023408939a24aa784ac4ac31f91cf24baa7b3878ae838ae2e74142534d9c
@@ -9,7 +9,7 @@
 .claude/hooks/cerne-work-bind.sh e204e05accbe3e6c0503c90b9538e765d401bb75162e45f2b6b538d46f969050
 .claude/hooks/cerne-work-gate.sh 0e77f565d1d3d43e00b3a1df6628f2ca58ce402eeb8708a34bc64421756a157c
 .claude/hooks/register-reference-reminder.sh de4828bbe209c5ab27e1f4f55e8e884997fcdfb318ee97c9c2e950aca8c41a2b
-.claude/settings.json dc9d7285802dc5a535be0b1e1f191a78c2ea1e888f84862156ca76378293c68d
+.claude/settings.json 8cb9ae1b4a7099dd9cf65972e04cb1ff7306ac1ee0646621a2433f3bad913e2e
 .claude/skills/cerne-authoring/SKILL.md 3562b4607fd8f0d61acbc01c42b28c226d93cf36d55dee1f22920a4a9c4ee307
 .claude/skills/cerne-authoring/reference/decisions-runbooks.md c25c4b2698dde731d343dd26fff9fc157c72604397ed4c2c49ace4d3f6880747
 .claude/skills/cerne-authoring/reference/drift.md 495a60dcf8efad92171163a5778e6ceaf0c9fd6d19eb92622b627c880663c230

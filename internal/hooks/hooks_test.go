@@ -200,7 +200,7 @@ func TestInstall_MinimalDiff_AppendsToExistingPostToolUse(t *testing.T) {
       }`
 	// The Cursor-only after-tool notes block (F-0457), after work-bind.
 	afterBlock := `      {
-        "matcher": "Bash|Edit|Write",
+        "matcher": "Bash|Edit|Write|Skill",
         "hooks": [
           {
             "type": "command",
@@ -399,7 +399,7 @@ func TestInstall_MinimalDiff_ScenarioB(t *testing.T) {
         ]
       },
       {
-        "matcher": "Bash|Edit|Write",
+        "matcher": "Bash|Edit|Write|Skill",
         "hooks": [
           {
             "type": "command",
@@ -531,7 +531,7 @@ func TestInstall_MinimalDiff_ScenarioC(t *testing.T) {
         ]
       },
       {
-        "matcher": "Bash|Edit|Write",
+        "matcher": "Bash|Edit|Write|Skill",
         "hooks": [
           {
             "type": "command",
