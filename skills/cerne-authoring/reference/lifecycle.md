@@ -52,3 +52,12 @@ In `cerne feature deliver F-NNNN --mr <url>` the `<url>` is the merge request li
 ### Reading state: what context, brief and show print
 
 Start a session with `cerne next` (what to do now and the lint debts), then a task with its package, `cerne context <id>` (its stage document, its epic and the notes, decisions and sources that inform it, within a token budget; the linked notes and decisions with their body, other bodies via `cerne show`), not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live and of the note components. `cerne status` and `cerne brief` cover the rest (`cerne brief` is the cheapest whole-project map — every id + state + title, no paths; `--json` too — ideal to prime, then `cerne show` only the ids you need); reach superseded/rejected history with `cerne search "<q>"` / `cerne ask "<q>"`. To open **one entity by its id** — any kind: feature, decision, reference, note, runbook, historical — run **`cerne show <id>`** (`--json` for machine output). It reads straight from the backend store, so it works even for implemented features that are not materialized in `.docs/` — use it instead of guessing a command like `cerne feature show`, which does not exist. Reading a feature (F-0338): the real state is line 1 of `cerne show` — a status line in the body is history (`cerne lint` warns `status-in-body` while the feature is open).
+
+### Facets and components at card birth
+
+- **Complete card at birth:** the spec, the tags (`--facet`, closed set `infra`, `code`, `data`, `process`, `auth`, an unknown one is rejected; `--component`: pick an existing component (`cerne tags`) before creating one; a new name of the same root as an existing one, or a few characters from it, is refused unless `--force`) and, when the project curates a capability taxonomy, its capability (`--capability C-…`).
+
+### Editing a spec after it was approved
+
+- An approved spec stays editable (F-0318): `cerne pull`, edit, `cerne push`. A spec whose content differs from the approved one stales the approval: `cerne feature start` refuses until a human re-approves; `cerne show` prints `approval: stale` and `cerne next` lists it as waiting for re-approval.
+- Rewrote the spec? Update the plan and push it (F-0377): `cerne lint` warns `plan-older-than-spec`.
