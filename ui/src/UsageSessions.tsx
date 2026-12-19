@@ -17,7 +17,7 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
       {s.repeated.length > 0 && (
         <div>
           <h3>{m.repeated}</h3>
-          <ul className="dash-list">
+          <ul className="usage-gaps">
             {s.repeated.map((e) => {
               const what = tried(e)
               return (
