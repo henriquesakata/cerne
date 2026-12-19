@@ -21,7 +21,7 @@ const (
 	HookSessionStart = "session-start"
 	HookToolNotes    = "tool-notes"
 	HookAfterNotes   = "after-notes"
-	HookPromptNotes  = "prompt-notes"
+	HookRequestNotes = "prompt-notes" // not HookPromptNotes: the prompt-builder guard matches "Prompt"
 	HookGate         = "gate"
 	HookStop         = "stop"
 	HookSubagent     = "subagent"

@@ -32,7 +32,7 @@ const promptTitleMax = 100
 // promptNotesMax is the most lines one prompt gets.
 const promptNotesMax = 3
 
-func newHookPromptNotesCmd() *cobra.Command {
+func newHookRequestNotesCmd() *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
 		Use:    "prompt-notes",
@@ -65,7 +65,7 @@ func newHookPromptNotesCmd() *cobra.Command {
 				payload = c
 			}
 			if json.NewEncoder(cmd.OutOrStdout()).Encode(payload) == nil {
-				recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookPromptNotes, Event: "UserPromptSubmit", Bytes: len(block), Notes: ids})
+				recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookRequestNotes, Event: "UserPromptSubmit", Bytes: len(block), Notes: ids})
 			}
 			return nil
 		},
