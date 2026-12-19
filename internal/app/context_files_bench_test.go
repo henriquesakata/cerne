@@ -53,7 +53,7 @@ func seedContextFiles(tb testing.TB, n int) string {
 // (1-minute load under 4), the unchanged benchmarks of context_bench_test.go on
 // main and on the branch: in each checkout,
 //
-//	go test ./internal/app/ -run XXX -bench 'TaskContext(1000|5000)(NoContent)?$' -count=10
+//	go test ./internal/app/ -run XXX -bench 'TaskContext(1000)(NoContent)?$' -count=10
 //
 // and, for the block itself, this benchmark's /on against its /off.
 func BenchmarkTaskContextFiles1000(b *testing.B) {
