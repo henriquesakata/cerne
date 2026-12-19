@@ -169,15 +169,40 @@ func isManagedLearned(dir string) bool {
 // rendered SKILL.md content, exactly what SyncLearned writes. The harness
 // inspection (F-0251) diffs the disk against this without writing.
 func WantLearned(items []Learned) map[string]string {
-	want := make(map[string]string, len(items))
-	for _, it := range items {
+	held, _ := claimLearned(items)
+	want := make(map[string]string, len(held))
+	for name, it := range held {
+		want[name] = renderLearned(name, it)
+	}
+	return want
+}
+
+// claimLearned gives each folder to the lowest id that maps to it and lists a
+// warning for every other one.
+func claimLearned(items []Learned) (map[string]Learned, []string) {
+	sorted := slices.Clone(items)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	held := make(map[string]Learned, len(sorted))
+	var warns []string
+	for _, it := range sorted {
 		name, err := LearnedName(it.Skill)
 		if err != nil {
 			continue // an invalid name never reaches here through promote; skip, never crash a pull
 		}
-		want[name] = renderLearned(name, it)
+		if first, taken := held[name]; taken {
+			warns = append(warns, fmt.Sprintf("%s is left out: %s already holds %s", it.ID, first.ID, name))
+			continue
+		}
+		held[name] = it
 	}
-	return want
+	return held, warns
+}
+
+// LearnedCollisions reports the promoted entities left out of the namespace
+// because a lower id already holds their folder.
+func LearnedCollisions(items []Learned) []string {
+	_, warns := claimLearned(items)
+	return warns
 }
 
 // LearnedPrefix exposes the namespace prefix generated skills live under.
@@ -187,12 +212,16 @@ const LearnedPrefix = learnedPrefix
 // description is the entity title alone, F-0663) plus the entity body under a
 // provenance banner.
 func renderLearned(name string, it Learned) string {
+	title := strings.TrimSpace(it.Title)
+	if title == "" {
+		title = name // never an empty description
+	}
 	var b strings.Builder
 	b.WriteString("---\n")
 	b.WriteString("name: " + name + "\n")
-	b.WriteString("description: " + strconvQuote(it.Title) + "\n")
+	b.WriteString("description: " + strconvQuote(title) + "\n")
 	b.WriteString("---\n\n")
-	b.WriteString("# " + it.Title + "\n\n")
+	b.WriteString("# " + title + "\n\n")
 	b.WriteString(fmt.Sprintf("> Generated from %s by `cerne skill sync` — do not edit; update the entity (`cerne show %s`) and re-sync.\n\n", it.ID, it.ID))
 	b.WriteString(strings.TrimRight(it.Body, "\n"))
 	b.WriteString("\n")

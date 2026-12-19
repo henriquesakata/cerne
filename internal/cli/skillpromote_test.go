@@ -299,3 +299,33 @@ func TestPullSyncSkillsPrintsRemovalNote(t *testing.T) {
 		t.Fatalf("pull: %v\n%s", err, out)
 	}
 }
+
+// F-0663 crit. 3: two entities that reach one folder (promoted in two clones)
+// do not overwrite each other: the lower id keeps it and the sync warns.
+func TestSkillSyncWarnsOnFolderCollision(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	for _, title := range []string{"One", "Two"} {
+		if out, err := execCerne(t, "note", "new", title, "--dir", projDir); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	for i, skill := range []string{"Tag a release", "tag-a-release"} {
+		id := []string{"N-0001", "N-0002"}[i]
+		n, err := store.LoadNote(repoDir, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.Skill = skill
+		if err := store.SaveNote(repoDir, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := execCerne(t, "skill", "sync", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "N-0002 is left out: N-0001 already holds learned-tag-a-release") {
+		t.Fatalf("sync = %v\n%s", err, out)
+	}
+	raw, err := os.ReadFile(filepath.Join(learnedDir(projDir, "learned-tag-a-release"), "SKILL.md"))
+	if err != nil || !strings.Contains(string(raw), "Generated from N-0001") {
+		t.Fatalf("folder = %v\n%s", err, raw)
+	}
+}

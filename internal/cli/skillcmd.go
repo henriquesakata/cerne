@@ -112,7 +112,7 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 		return err
 	}
 	off := !project.LearnedSkills(ctx.projDir)
-	results, err := syncLearned(ctx)
+	results, err := syncLearned(ctx, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
@@ -134,8 +134,9 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 const learnedOffNote = "Learned skills are turned off (skills.learned = false), so no learned-* folder is written. Turn them back on with 'cerne settings set skills.learned true --scope project'."
 
 // syncLearned reconciles the learned-* folders with the promoted entities, or
-// removes them all when skills.learned is off.
-func syncLearned(ctx projCtx) ([]skills.Result, error) {
+// removes them all when skills.learned is off. Two entities on one folder:
+// the lower id keeps it and a warning goes to errOut.
+func syncLearned(ctx projCtx, errOut io.Writer) ([]skills.Result, error) {
 	if !project.LearnedSkills(ctx.projDir) {
 		// skills.learned is off, in a .cernerc another clone may have committed:
 		// the generated folders go and nothing is written (F-0663).
@@ -144,6 +145,9 @@ func syncLearned(ctx projCtx) ([]skills.Result, error) {
 	items, err := skills.LoadPromoted(ctx.repoDir)
 	if err != nil {
 		return nil, err
+	}
+	for _, w := range skills.LearnedCollisions(items) {
+		fmt.Fprintf(errOut, "warning: %s\n", w)
 	}
 	return skills.SyncLearned(ctx.projDir, items)
 }
@@ -198,7 +202,7 @@ func runSkillSet(cmd *cobra.Command, dir, id string, name *string) error {
 		fmt.Fprintln(cmd.OutOrStdout(), learnedOffNote)
 		return nil
 	}
-	results, err := syncLearned(ctx)
+	results, err := syncLearned(ctx, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

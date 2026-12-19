@@ -283,7 +283,7 @@ func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 	} else {
 		printSkillResults(cmd.OutOrStdout(), canonical)
 	}
-	results, err := syncLearned(ctx)
+	results, err := syncLearned(ctx, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

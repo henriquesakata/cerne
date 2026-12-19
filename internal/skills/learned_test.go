@@ -212,3 +212,31 @@ func TestGoldenPathAloneIsNoSkill(t *testing.T) {
 		t.Fatalf("want = %v, want none", got)
 	}
 }
+
+// F-0663 crit. 3: two promoted entities that map to one folder do not
+// overwrite each other: the lower id keeps it and the other is reported.
+func TestWantLearnedKeepsLowerIDOnCollision(t *testing.T) {
+	items := []Learned{
+		{ID: "N-0009", Title: "Nine", Body: "b9", Skill: "Tag a release"},
+		{ID: "N-0002", Title: "Two", Body: "b2", Skill: "tag-a-release"},
+	}
+	want := WantLearned(items)
+	if len(want) != 1 || !strings.Contains(want["learned-tag-a-release"], "N-0002") {
+		t.Fatalf("want = %v, want the folder held by N-0002", want)
+	}
+	warns := LearnedCollisions(items)
+	if len(warns) != 1 || !strings.Contains(warns[0], "N-0009") || !strings.Contains(warns[0], "N-0002") {
+		t.Fatalf("warnings = %v", warns)
+	}
+	if len(LearnedCollisions(items[:1])) != 0 {
+		t.Fatal("a lone entity was reported")
+	}
+}
+
+// F-0663 crit. 6: an entity with an empty title never renders description: "".
+func TestRenderLearnedFallsBackToNameOnEmptyTitle(t *testing.T) {
+	got := WantLearned([]Learned{{ID: "N-0001", Title: "  ", Body: "b", Skill: "Tag a release"}})["learned-tag-a-release"]
+	if strings.Contains(got, `description: ""`) || !strings.Contains(got, `description: "learned-tag-a-release"`) {
+		t.Fatalf("render = %s", got)
+	}
+}
