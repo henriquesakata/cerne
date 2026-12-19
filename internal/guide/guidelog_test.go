@@ -30,7 +30,7 @@ func TestGuideExplainsWhatToFixFirst(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0].Title, "What do the agents ask cerne guide?") {
 		t.Fatalf("rank 1 = %+v", got)
 	}
-	for _, w := range []string{"did not help first", "cerne search", "no word of it"} {
+	for _, w := range []string{"did not help first", "cerne search", "no word of them"} {
 		if !strings.Contains(got[0].Text, w) {
 			t.Fatalf("rank 1 lacks %q: %.300s", w, got[0].Text)
 		}

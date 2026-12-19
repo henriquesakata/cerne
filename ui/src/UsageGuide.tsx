@@ -1,4 +1,4 @@
-import type { UsageReport } from './api'
+import type { GuideMiss, UsageReport } from './api'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { shellQuote, tried } from './Usage'
@@ -28,22 +28,7 @@ export function GuideGaps({ rep }: { rep: UsageReport }) {
       {misses.length > 0 && (
         <div>
           <p>{withCode(m.misses)}</p>
-          <ul className="usage-gaps">
-            {misses.map((e) => (
-              <li key={`${e.query}|${e.cmd}|${e.word ?? ''}|${e.class}`}>
-                <span>
-                  {m.unhelpfulText(
-                    e.query,
-                    e.first ? <Section ref_={e.first} /> : m.noFirst,
-                    <code>{`cerne ${tried(e)}`}</code>,
-                    t.usage.calls.cls[e.class] ?? e.class,
-                    e.count,
-                  )}
-                </span>
-                <FixBlock command={`cerne guide ${shellQuote(e.query)}`} label={t.usage.calls.copyGuide(e.query)} />
-              </li>
-            ))}
-          </ul>
+          <MissList misses={misses} />
         </div>
       )}
       {gaps.length > 0 && (
@@ -80,6 +65,31 @@ function Section({ ref_ }: { ref_: string }) {
   )
 }
 
+// MissList lists the answers that did not help, each with the guide command
+// to copy: the same items in "O que fazer agora" and in the guide block.
+function MissList({ misses }: { misses: GuideMiss[] }) {
+  const { t } = useT()
+  const m = t.usage.guide
+  return (
+    <ul className="usage-gaps">
+      {misses.map((e) => (
+        <li key={`${e.query}|${e.cmd}|${e.word ?? ''}|${e.class}`}>
+          <span>
+            {m.unhelpfulText(
+              e.query,
+              e.first ? <Section ref_={e.first} /> : m.noFirst,
+              <code>{`cerne ${tried(e)}`}</code>,
+              t.usage.calls.cls[e.class] ?? e.class,
+              e.count,
+            )}
+          </span>
+          <FixBlock command={`cerne guide ${shellQuote(e.query)}`} label={t.usage.calls.copyGuide(e.query)} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default function GuideBlock({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const instant = useInstant()
@@ -109,22 +119,7 @@ export default function GuideBlock({ rep }: { rep: UsageReport }) {
       {unhelpful.length > 0 && (
         <div>
           <h3>{m.unhelpful}</h3>
-          <ul className="usage-gaps">
-            {unhelpful.map((e) => (
-              <li key={`${e.query}|${e.cmd}|${e.word ?? ''}|${e.class}`}>
-                <span>
-                  {m.unhelpfulText(
-                    e.query,
-                    e.first ? <Section ref_={e.first} /> : m.noFirst,
-                    <code>{`cerne ${tried(e)}`}</code>,
-                    t.usage.calls.cls[e.class] ?? e.class,
-                    e.count,
-                  )}
-                </span>
-                <FixBlock command={`cerne guide ${shellQuote(e.query)}`} label={t.usage.calls.copyGuide(e.query)} />
-              </li>
-            ))}
-          </ul>
+          <MissList misses={unhelpful} />
         </div>
       )}
     </section>

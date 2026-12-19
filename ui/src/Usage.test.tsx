@@ -739,7 +739,7 @@ describe('What to do now starts with the guide answers that did not help (F-0676
     setup([])
     const { unmount } = render(<Usage />)
     const n = await next()
-    expect(within(n).getByText(/nenhuma palavra delas aparece na documentação do cerne \(FAQ, skill e ajuda\)/)).toBeInTheDocument()
+    expect(within(n).getByText(/Nenhuma palavra delas aparece na documentação do cerne \(FAQ, skill e ajuda\)/)).toBeInTheDocument()
     expect(within(n).getByText(/cerne search/)).toBeInTheDocument()
     expect(within(n).getByText(/internal\/guide\/faq\.md/)).toBeInTheDocument()
     expect(within(n).getByText('cerne guide "zzqx helm"')).toBeInTheDocument()
@@ -747,7 +747,7 @@ describe('What to do now starts with the guide answers that did not help (F-0676
     localStorage.setItem('cerne-lang', 'en')
     render(<Usage />, { wrapper: I18nProvider })
     const e = (await screen.findByRole('heading', { name: 'What to do now' })).closest('section')!
-    expect(within(e).getByText(/no word of it appears in the cerne documentation \(FAQ, skill and help\)/)).toBeInTheDocument()
+    expect(within(e).getByText(/No word of them appears in the cerne documentation \(FAQ, skill and help\)/)).toBeInTheDocument()
     expect(within(e).getByText(/cerne search/)).toBeInTheDocument()
   })
 })

@@ -683,7 +683,7 @@ const ptBR = {
       noSection: 'Sem nenhuma seção',
       misses:
         'Respostas do `cerne guide` que não serviram: a pergunta devolveu uma seção e, logo depois, na mesma sessão, um comando falhou. Corrija a seção que voltou primeiro ou escreva a entrada que deveria vencer, e confira com o comando que ela vem em primeiro:',
-      gaps: 'Perguntas ao `cerne guide` sem nenhuma seção, repetidas: nenhuma palavra delas aparece na documentação do cerne (FAQ, skill e ajuda). Confira o assunto de cada uma. Se é sobre o cerne, escreva a entrada da FAQ (`internal/guide/faq.md`) que responde e confira com o comando que ela vem em primeiro. Se é sobre o projeto, a pergunta era para `cerne search`: o guide só responde sobre o cerne.',
+      gaps: 'Perguntas ao `cerne guide` sem nenhuma seção, repetidas. Nenhuma palavra delas aparece na documentação do cerne (FAQ, skill e ajuda): se a pergunta é sobre o cerne, escreva a entrada da FAQ (`internal/guide/faq.md`) que a responde e confira com o comando que ela vem em primeiro; se é sobre o projeto, ela era para `cerne search`, porque o guide só responde sobre o cerne:',
       gapCount: (n: number) => `${n} vezes sem seção`,
       unhelpful: 'Guide que não serviu',
       unhelpfulText: (q: string, first: ReactNode, failed: ReactNode, cls: string, n: number) => (
@@ -3035,7 +3035,7 @@ const en: Messages = {
       noSection: 'No section found',
       misses:
         'Answers from `cerne guide` that did not help: the question returned a section and, right after, in the same session, a command failed. Fix the section that came first or write the entry that should win, and check with the command that it comes first:',
-      gaps: 'Questions to `cerne guide` with no section, repeated: no word of it appears in the cerne documentation (FAQ, skill and help). Check the subject of each one. If it is about cerne, write the FAQ entry (`internal/guide/faq.md`) that answers it and check with the command that it comes first. If it is about the project, the question was for `cerne search`: the guide only answers about cerne.',
+      gaps: 'Questions to `cerne guide` with no section, repeated. No word of them appears in the cerne documentation (FAQ, skill and help): if a question is about cerne, write the FAQ entry (`internal/guide/faq.md`) that answers it and check with the command that it comes first; if it is about the project, it was for `cerne search`, because the guide only answers about cerne:',
       gapCount: (n: number) => `${n} times with no section`,
       unhelpful: 'Guide that did not help',
       unhelpfulText: (q: string, first: ReactNode, failed: ReactNode, cls: string, n: number) => (
