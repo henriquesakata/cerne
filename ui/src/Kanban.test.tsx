@@ -616,14 +616,17 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
   }
 
   // F-0674 crit. 12, 15
-  it('troca o selo por uma marca com texto, legível sem hover, com os dados no rótulo (pt-BR)', async () => {
+  it('troca o selo por uma bolinha no canto, sem texto no card, com os dados no title e no foco (pt-BR)', async () => {
     withApproved('pt-BR', { 'F-0001': [work] })
     const mark = await waitFor(() => {
-      const el = cardOf('F-0001')?.querySelector('.badge-planned')
+      const el = cardOf('F-0001')?.querySelector('.planned-dot')
       expect(el).toBeInTheDocument()
       return el as HTMLElement
     })
-    expect(mark).toHaveTextContent('Planejado por agente')
+    // A bolinha não tem texto nem é lida (o leitor de tela lê a .planned-tip).
+    expect(mark).toBeEmptyDOMElement()
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    expect(cardOf('F-0001')?.querySelector('.badge-planned')).toBeNull()
     // O card inteiro é um link: a marca não é focável (nada interativo dentro
     // de um <a>). Os dados vão no title (mouse) e numa linha do card que entra
     // no nome acessível do link e aparece com o foco do teclado (.planned-tip,
@@ -632,7 +635,7 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     const card = cardOf('F-0001') as HTMLElement
     const tip = card.querySelector('.planned-tip') as HTMLElement
     expect(mark).not.toContainElement(tip)
-    for (const want of ['W-1204', 'm-9994a981', 'fedd3bd2', 'último sinal há 3 horas']) {
+    for (const want of ['Planejado por agente', 'W-1204', 'm-9994a981', 'fedd3bd2', 'último sinal há 3 horas']) {
       expect(card).toHaveAccessibleName(expect.stringContaining(want))
       expect(mark.getAttribute('title')).toContain(want)
       expect(tip).toHaveTextContent(want)
@@ -644,11 +647,12 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
   it('tem os mesmos dados em inglês', async () => {
     withApproved('en', { 'F-0001': [work] })
     const mark = await waitFor(() => {
-      const el = cardOf('F-0001')?.querySelector('.badge-planned')
+      const el = cardOf('F-0001')?.querySelector('.planned-dot')
       expect(el).toBeInTheDocument()
       return el as HTMLElement
     })
-    expect(mark).toHaveTextContent('Planned by an agent')
+    expect(mark.getAttribute('title')).toContain('Planned by an agent')
+    expect(cardOf('F-0001')?.querySelector('.planned-tip')).toHaveTextContent('Planned by an agent')
     expect(cardOf('F-0001')?.querySelector('.planned-tip')).toHaveTextContent('last signal 3 hours ago')
     expect(mark.getAttribute('title')).toContain('last signal 3 hours ago')
   })
@@ -657,7 +661,7 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
   it('sem sinal conhecido, o rótulo diz que não há sinal nesta máquina', async () => {
     withApproved('en', { 'F-0001': [{ id: 'W-1204', actor: 'm-9994a981', session: 'fedd3bd2' }] })
     const mark = await waitFor(() => {
-      const el = cardOf('F-0001')?.querySelector('.badge-planned')
+      const el = cardOf('F-0001')?.querySelector('.planned-dot')
       expect(el).toBeInTheDocument()
       return el as HTMLElement
     })
@@ -669,7 +673,7 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
   it('aprovado sem W- fica como hoje; em desenvolvimento mantém o selo', async () => {
     withApproved('pt-BR', { 'F-0003': [{ id: 'W-0001', actor: 'alice@host' }] })
     await waitFor(() => expect(cardOf('F-0001')).toBeInTheDocument())
-    expect(document.querySelectorAll('.badge-planned')).toHaveLength(0)
+    expect(document.querySelectorAll('.planned-dot, .badge-planned')).toHaveLength(0)
     expect(cardOf('F-0001')?.querySelector('.badge-work')).toBeNull()
     expect(cardOf('F-0003')?.querySelector('.badge-work')).toBeInTheDocument()
   })

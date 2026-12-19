@@ -2148,6 +2148,9 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
       return el as HTMLElement
     })
     expect(mark).toHaveTextContent('Planejado por agente')
+    // A mesma bolinha do kanban abre o rótulo: a página é a legenda do símbolo.
+    expect(mark.firstElementChild).toHaveClass('planned-glyph')
+    expect(mark.firstElementChild).toHaveAttribute('aria-hidden', 'true')
     const meta = document.querySelector('.feature-meta') as HTMLElement
     for (const want of ['W-1204', 'm-9994a981', 'fedd3bd2', 'último sinal há 3 horas']) {
       expect(meta).toHaveTextContent(want)
