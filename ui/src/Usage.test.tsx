@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import '@testing-library/jest-dom/vitest'
 import Usage from './Usage'
 import { I18nProvider } from './i18n'
-import type { QueryRecord, UsageReport } from './api'
+import type { QueryRecord, SkillStats, UsageReport } from './api'
 
 let mockQueries = 0
 vi.mock('./live', () => ({
@@ -65,6 +65,7 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       human_gate: [{ cmd: 'feature approve', class: 'human-gate', count: 2, last: iso(day) }],
       log_since: iso(20 * day),
     },
+    skills: { sessions: 0, skills: [], unused: 0, unused_bytes: 0, log_since: null, demote: false },
     ...rest,
   }
 }
@@ -455,5 +456,78 @@ describe('Usage — synonym pairs (F-0603)', () => {
     render(<Usage />, { wrapper: I18nProvider })
     expect(await screen.findByText('No command: the glossary only forbids words of 4 letters or more.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy the synonym command for "timezone"' })).toBeInTheDocument()
+  })
+})
+
+describe('Usage — Skills block (F-0667)', () => {
+  const skillStats = (over: Partial<SkillStats> = {}): SkillStats => ({
+    sessions: 4,
+    skills: [
+      { name: 'learned-deploy', scope: 'project', id: 'N-0022', sessions: 4, calls: 0, bytes: 600 },
+      { name: 'cerne-authoring', scope: 'project', id: '', sessions: 4, calls: 0, bytes: 400 },
+      { name: 'cerne-self-learning', scope: 'user', id: '', sessions: 4, calls: 7, bytes: 300 },
+      { name: 'plugin-skill', scope: '', id: '', sessions: 0, calls: 2, bytes: 0 },
+    ],
+    unused: 2,
+    unused_bytes: 1000,
+    log_since: iso(3 * day),
+    demote: false,
+    ...over,
+  })
+
+  it('F-0667 crit. 3: the block lists each skill with sessions listed, calls and bytes, the never-called first and highlighted with their bytes summed', async () => {
+    reports[7] = report({}, { skills: skillStats() })
+    render(<Usage />)
+    expect(await screen.findByRole('heading', { name: 'Skills' })).toBeInTheDocument()
+    expect(screen.getByText('2 listadas e nunca chamadas em 7 dias: 1000 bytes na listagem de cada sessão.')).toBeInTheDocument()
+    const rows = screen.getByRole('table', { name: 'Skills' }).querySelectorAll('tbody tr')
+    const cells = Array.from(rows, (r) => Array.from((r as HTMLTableRowElement).cells, (c) => c.textContent))
+    expect(cells[0]).toEqual(['learned-deploynunca chamada', 'projeto', '4', '0', '600'])
+    expect(cells[1][0]).toBe('cerne-authoringnunca chamada')
+    expect(cells[2]).toEqual(['cerne-self-learning', 'usuário', '4', '7', '300'])
+    expect(cells[3]).toEqual(['plugin-skill', '—', '0', '2', '—'])
+    expect(rows[0]).toHaveClass('usage-never')
+    expect(rows[2]).not.toHaveClass('usage-never')
+  })
+
+  it('F-0667 crit. 3: no log yet, and nothing in the period', async () => {
+    reports[7] = report({}, { skills: skillStats({ skills: [], unused: 0, unused_bytes: 0, sessions: 0, log_since: null }) })
+    reports[30] = report({}, { days: 30, skills: skillStats({ skills: [], unused: 0, unused_bytes: 0, sessions: 0 }) })
+    render(<Usage />)
+    expect(await screen.findByText(/Nenhuma skill registrada ainda.*cerne update/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '30 dias' }))
+    expect(await screen.findByText('Nenhuma skill listada ou chamada em 30 dias.')).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Skills' })).toBeNull()
+  })
+
+  it('F-0667 crit. 3: the plugin and built-in limit is stated', async () => {
+    reports[7] = report({}, { skills: skillStats() })
+    render(<Usage />)
+    expect(await screen.findByText(/skills de plugin e as embutidas do Claude Code não entram na listagem/)).toBeInTheDocument()
+  })
+
+  it('F-0667 crit. 4: a never-called learned skill shows cerne skill demote <id> when the command exists', async () => {
+    reports[7] = report({}, { skills: skillStats({ demote: true }) })
+    render(<Usage />)
+    expect(await screen.findByText('cerne skill demote N-0022')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copiar o comando para tirar a promoção de learned-deploy' })).toBeInTheDocument()
+    // a skill that is not learned, or was called, gets none
+    expect(screen.getAllByText(/cerne skill demote/)).toHaveLength(1)
+  })
+
+  it('F-0667 crit. 4: without the command, only the counts', async () => {
+    reports[7] = report({}, { skills: skillStats({ demote: false }) })
+    render(<Usage />)
+    expect(await screen.findByText('2 listadas e nunca chamadas em 7 dias: 1000 bytes na listagem de cada sessão.')).toBeInTheDocument()
+    expect(screen.queryByText(/cerne skill demote/)).toBeNull()
+  })
+
+  it('F-0667 crit. 3: the block speaks English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({}, { skills: skillStats({ demote: true }) })
+    render(<Usage />, { wrapper: I18nProvider })
+    expect(await screen.findByText('2 listed and never called in 7 days: 1000 bytes in every session listing.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy the command to demote learned-deploy' })).toBeInTheDocument()
+    expect(screen.getByText(/plugin and built-in Claude Code skills are not in the listing/)).toBeInTheDocument()
   })
 })

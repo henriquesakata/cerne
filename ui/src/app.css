@@ -4896,6 +4896,8 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-gaps li { margin-bottom: 0.6rem; }
 .usage-zero { color: var(--danger); font-weight: 600; }
 .usage-review { margin: 0.4rem 0 0.2rem; color: var(--danger); font-weight: 600; }
+.usage-never { background: var(--surface-2); }
+.usage-never-tag { margin-left: 0.5rem; color: var(--danger); font-weight: 600; }
 /* The two lists side by side share their columns, so the halves are equal;
    under 60rem the pair becomes one column. */
 .usage-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; }
