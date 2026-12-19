@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,5 +113,79 @@ func TestLegacyWorkClassifiedAsBefore(t *testing.T) {
 	foreign, amb := classifyParallelWorks([]store.Work{w("W-1", "eu@maquina"), w("W-2", "outro")}, "F-0001", []string{"eu@maquina"}, "sessionBBBB", nil, now)
 	if len(foreign) != 1 || foreign[0].ID != "W-2" || foreign[0].Session != "" || len(amb) != 1 || amb[0].ID != "W-1" {
 		t.Fatalf("foreign = %+v ambiguous = %+v", foreign, amb)
+	}
+}
+
+// F-0674 crit. 6: session B starting a card session A planned is refused with
+// ErrActiveWorkElsewhere, the refusal names the work, session and the two ways
+// forward, and nothing is written.
+func TestStartRefusesCardPlannedByAnotherSession(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "sessionBBBB")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
+	seedSessionWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", "sessionAAAA-long", true)
+	bindSession(t, repoDir, "sessionAAAA-long", "W-0002", 3*time.Hour)
+
+	_, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionStart, "", "", nil)
+	if !errors.Is(err, ErrActiveWorkElsewhere) {
+		t.Fatalf("start error = %v, want ErrActiveWorkElsewhere", err)
+	}
+	for _, want := range []string{"W-0001", "session: sessionA", "signal 3h ago", "cerne work handoff", "--force"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("refusal lacks %q: %v", want, err)
+		}
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateApproved {
+		t.Fatalf("state = %s, refused start must write nothing", f.State)
+	}
+	if ws := loadWorks(t, repoDir); len(ws) != 1 {
+		t.Fatalf("works = %d, want 1", len(ws))
+	}
+}
+
+// F-0674 crit. 6: --force passes, the event records guard and the crossed works,
+// and the crossed auto work now carries the starter's session — so it is not
+// duplicated and the starter's complete guard no longer sees a holder.
+func TestStartForceTakesTheCardPlannedByAnotherSession(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "sessionBBBB")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
+	seedSessionWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", "sessionAAAA-long", true)
+
+	if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionStart, "", "", nil, true); err != nil {
+		t.Fatalf("forced start: %v", err)
+	}
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen bool
+	for _, ev := range evs {
+		if ev.Type == "feature.started" && ev.EntityID == "F-0001" && ev.Payload["guard"] == "forced" && ev.Payload["works"] == "W-0001" {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Fatalf("no feature.started with guard=forced works=W-0001: %+v", evs)
+	}
+	ws := loadWorks(t, repoDir)
+	if len(ws) != 1 || ws[0].Session != "sessionBBBB" {
+		t.Fatalf("works = %+v, want the one auto work now carrying sessionBBBB", ws)
+	}
+	if held, _ := CardHolders(repoDir, "F-0001"); len(held["F-0001"]) != 0 {
+		t.Fatalf("the complete guard would still see a holder: %+v", held)
+	}
+}
+
+// F-0674 crit. 6: the planning session itself (and its subagent, same id) starts
+// without refusal.
+func TestStartByThePlanningSessionIsNotRefused(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "sessionAAAA-long")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
+	seedSessionWork(t, repoDir, "W-0001", "agent:m-other", "F-0001", "sessionAAAA-long", true)
+
+	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionStart, "", "", nil); err != nil {
+		t.Fatalf("start by the planning session: %v", err)
 	}
 }

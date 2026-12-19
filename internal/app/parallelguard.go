@@ -194,29 +194,59 @@ func toParallelWork(w store.Work, now time.Time) parallelWork {
 
 // guardParallelStart enforces the guard for a feature entering development:
 // without force a foreign active work refuses the transition (nothing is
-// written); with force it passes reporting forced, so the caller marks the
-// override on the event. Ambiguous matches come back as warnings.
-func guardParallelStart(repoDir, projDir, featureID string, force bool) (forced bool, warnings []string, err error) {
+// written); with force it passes reporting forced and the crossed works' ids,
+// so the caller marks the override on the event. Ambiguous matches come back
+// as warnings.
+func guardParallelStart(repoDir, projDir, featureID string, force bool) (forced bool, crossed, warnings []string, err error) {
 	works, err := store.LoadAllWorks(repoDir)
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
-	// ponytail: session evidence stays off. Since F-0325 every agent session
-	// exports CERNE_SESSION, and a binding file outlives its session — the
-	// same person after /clear or a restart has a new id, so feeding the
-	// evidence would turn the F-0208 ambiguous warning into a hard refusal
-	// (critic C14). Turn it back on when sessions carry liveness.
-	foreign, ambiguous := classifyParallelWorks(works, featureID, myActors(), "", nil, time.Now().UTC())
+	// ponytail: cache-binding evidence stays off (sessions nil). Since F-0325
+	// every agent session exports CERNE_SESSION, and a binding file outlives
+	// its session — the same person after /clear or a restart has a new id, so
+	// feeding it would turn the F-0208 ambiguous warning into a hard refusal
+	// (critic C14). Only the session recorded on the work (F-0674) decides:
+	// it is the proof of who opened it. Turn the cache evidence back on when
+	// sessions carry liveness.
+	signals := SessionSignals(filepath.Dir(repoDir))
+	foreign, ambiguous := classifyParallelWorks(works, featureID, myActors(), CurrentSession(), nil, time.Now().UTC(), signals...)
 	for _, p := range ambiguous {
 		warnings = append(warnings, fmt.Sprintf("warning: %s is active on %s (same actor, session unknown) — confirm nobody else is implementing it", p.ID, featureID))
 	}
 	if len(foreign) == 0 {
-		return false, warnings, nil
+		return false, nil, warnings, nil
 	}
 	if force {
-		return true, warnings, nil
+		for _, p := range foreign {
+			crossed = append(crossed, p.ID)
+		}
+		return true, crossed, warnings, nil
 	}
-	return false, nil, fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before implementing; use --force only if you are taking it over", ErrActiveWorkElsewhere, featureID, workLines(foreign))
+	return false, nil, nil, fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before implementing; the holding session hands it over with 'cerne work handoff', or use --force to take it over", ErrActiveWorkElsewhere, featureID, workLines(foreign))
+}
+
+// takeOverAutoWorks gives the starter's session to the crossed auto works that
+// are only about featureID (F-0674): the forced start takes the card, so its
+// pickup work is no longer another session's — the start does not open a
+// duplicate and the starter's complete does not refuse. Other crossed works
+// stay as they are (F-0257).
+func takeOverAutoWorks(repoDir, featureID string, crossed []string) error {
+	sess := CurrentSession()
+	for _, id := range crossed {
+		w, err := store.LoadWork(repoDir, id)
+		if err != nil {
+			return err
+		}
+		if !w.Auto || len(w.Refs) != 1 || w.Refs[0] != featureID || w.State != domain.WorkActive {
+			continue
+		}
+		w.Session, w.UpdatedAt = sess, time.Now().UTC()
+		if err := store.SaveWork(repoDir, w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // liveChildren is id's direct children still in flight (candidate, approved,
