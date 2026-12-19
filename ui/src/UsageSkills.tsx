@@ -10,25 +10,26 @@ import { useInstant, useT } from './i18n'
 const never = (s: SkillCount) => s.sessions > 0 && s.calls === 0
 
 export default function SkillsBlock({ rep }: { rep: UsageReport }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const instant = useInstant()
   const m = t.usage.skills
   const st = rep.skills
+  const num = (n: number) => n.toLocaleString(lang)
   return (
     <section className="usage-block">
       <h2 id="usage-skills">{m.title}</h2>
       <p className="muted">{st.log_since === null ? m.noLog : m.since(instant(st.log_since, 'datetime'))}</p>
       {st.log_since !== null && st.skills.length === 0 && <p>{m.empty(rep.days)}</p>}
-      {st.unused > 0 && <p className="usage-review">{m.unused(st.unused, rep.days, st.unused_bytes)}</p>}
+      {st.unused > 0 && <p className="usage-review">{m.unused(st.unused, rep.days, num(st.unused_bytes))}</p>}
       {st.skills.length > 0 && (
         <table className="manage-table" aria-labelledby="usage-skills">
           <thead>
             <tr>
               <th>{m.colSkill}</th>
               <th>{m.colScope}</th>
-              <th>{m.colSessions}</th>
-              <th>{m.colCalls}</th>
-              <th>{m.colBytes}</th>
+              <th className="usage-num">{m.colSessions}</th>
+              <th className="usage-num">{m.colCalls}</th>
+              <th className="usage-num">{m.colBytes}</th>
             </tr>
           </thead>
           <tbody>
@@ -42,9 +43,9 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
                   )}
                 </td>
                 <td>{m.scope[s.scope] ?? '—'}</td>
-                <td>{s.sessions}</td>
-                <td>{s.calls}</td>
-                <td>{s.sessions === 0 ? '—' : s.bytes}</td>
+                <td className="usage-num">{s.sessions}</td>
+                <td className="usage-num">{s.calls}</td>
+                <td className="usage-num">{s.sessions === 0 ? '—' : num(s.bytes)}</td>
               </tr>
             ))}
           </tbody>

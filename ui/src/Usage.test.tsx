@@ -479,7 +479,7 @@ describe('Usage — Skills block (F-0667)', () => {
     reports[7] = report({}, { skills: skillStats() })
     render(<Usage />)
     expect(await screen.findByRole('heading', { name: 'Skills' })).toBeInTheDocument()
-    expect(screen.getByText('2 listadas e nunca chamadas em 7 dias: 1000 bytes na listagem de cada sessão.')).toBeInTheDocument()
+    expect(screen.getByText('2 listadas e nunca chamadas em 7 dias: 1.000 bytes na listagem de cada sessão.')).toBeInTheDocument()
     const rows = screen.getByRole('table', { name: 'Skills' }).querySelectorAll('tbody tr')
     const cells = Array.from(rows, (r) => Array.from((r as HTMLTableRowElement).cells, (c) => c.textContent))
     expect(cells[0]).toEqual(['learned-deploynunca chamada', 'projeto', '4', '0', '600'])
@@ -518,7 +518,7 @@ describe('Usage — Skills block (F-0667)', () => {
   it('F-0667 crit. 4: without the command, only the counts', async () => {
     reports[7] = report({}, { skills: skillStats({ demote: false }) })
     render(<Usage />)
-    expect(await screen.findByText('2 listadas e nunca chamadas em 7 dias: 1000 bytes na listagem de cada sessão.')).toBeInTheDocument()
+    expect(await screen.findByText('2 listadas e nunca chamadas em 7 dias: 1.000 bytes na listagem de cada sessão.')).toBeInTheDocument()
     expect(screen.queryByText(/cerne skill demote/)).toBeNull()
   })
 
@@ -526,7 +526,7 @@ describe('Usage — Skills block (F-0667)', () => {
     localStorage.setItem('cerne-lang', 'en')
     reports[7] = report({}, { skills: skillStats({ demote: true }) })
     render(<Usage />, { wrapper: I18nProvider })
-    expect(await screen.findByText('2 listed and never called in 7 days: 1000 bytes in every session listing.')).toBeInTheDocument()
+    expect(await screen.findByText('2 listed and never called in 7 days: 1,000 bytes in every session listing.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy the command to demote learned-deploy' })).toBeInTheDocument()
     expect(screen.getByText(/plugin and built-in Claude Code skills are not in the listing/)).toBeInTheDocument()
   })
