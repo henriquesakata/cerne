@@ -95,7 +95,9 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 		"external source":         {"register it — as you use it, **without waiting to be asked**", "Register **only the sources that actually informed the outcome**"},
 		"note over local memory":  {"**Durable, team-relevant project knowledge → `cerne note new`.**", "**Personal or machine-specific knowledge → stays in local Claude Code memory, never pushed.**"},
 		"the cycle":               {"**Register at the start, not the end:**", "then `cerne feature complete F-NNNN` (gate: a real result)", "`cerne feature accept` is the only way to the actual `done`."},
-		"lint before the push":    {"`cerne lint --staged` — runs every lint rule over your **local** `.docs/` edits"},
+		// B-0138: where the live snapshot lives and when the pin advances stay in session (F-0675 had moved them).
+		"docs.lock off the pin branch": {"(the live snapshot lives in the gitignored `.docs/.snapshot`), the pin advances on the first cerne operation on the pin branch after merge"},
+		"lint before the push":         {"`cerne lint --staged` — runs every lint rule over your **local** `.docs/` edits"},
 		"the Gauntlet": {
 			"A silent absence of a bar is never acceptable.",
 			"are three separate agents; one agent playing two collapses it into self-scoring.",
