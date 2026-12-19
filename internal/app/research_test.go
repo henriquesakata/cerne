@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -352,5 +353,48 @@ func TestCreateResearchInformsAWork(t *testing.T) {
 	}
 	if _, err := CreateExternalReference(repoDir, projDir, "Fonte", "https://example.com/a", "", []string{w.ID}, nil, nil, false, true); err == nil || !strings.Contains(err.Error(), prefixRefusal) {
 		t.Errorf("reference --informs W-: err = %v, want the prefix refusal", err)
+	}
+}
+
+// F-0670 crit. 1, 9: a research made by an agent in a Claude Code session
+// stamps provider, model, effort, source and session on research.created, and
+// none of it reaches the body.
+func TestCreateResearchStampsAuthor(t *testing.T) {
+	root := authorEnv(t)
+	t.Setenv("CERNE_ACTOR", "agent")
+	t.Setenv("CERNE_SESSION", "s1")
+	writeClaudeTranscriptEffort(t, root, "s1", "claude-opus-5-5", "high")
+	os.Args = []string{"cerne", "push"}
+	repoDir, projDir, _ := newFeatureBackend(t)
+	r, _, err := CreateResearch(repoDir, projDir, researchIn("Quem fez?", researchBodyPT))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newestEvent(t, repoDir).Payload
+	want := map[string]string{"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high", "source": "transcript", "session": "s1"}
+	for k, v := range want {
+		if p[k] != v {
+			t.Errorf("research.created %s = %q, want %q (payload %v)", k, p[k], v, p)
+		}
+	}
+	doc, _ := os.ReadFile(filepath.Join(repoDir, "content", "research", r.ID+".md"))
+	if strings.Contains(string(doc), "s1") || strings.Contains(string(doc), "high") || strings.Contains(string(doc), "claude-opus") {
+		t.Fatalf("body carries author data: %q", doc)
+	}
+	if ws, err := EntityWrites(repoDir, r.ID); err != nil || len(ws) != 1 || ws[0].Who() != "anthropic/claude-opus-5-5 (effort high)" {
+		t.Fatalf("writes = %+v (%v)", ws, err)
+	}
+}
+
+// F-0670 crit. 5: a research whose created event has no source (made before
+// the stamp) has no writes: no author is invented.
+func TestResearchBeforeTheStampHasNoWrites(t *testing.T) {
+	authorEnv(t)
+	repoDir, _, _ := newFeatureBackend(t)
+	if err := store.AppendEvent(repoDir, domain.NewEvent("Q-0099", "research.created", map[string]string{"title": "x"}, "agent:m")); err != nil {
+		t.Fatal(err)
+	}
+	if ws, err := EntityWrites(repoDir, "Q-0099"); err != nil || ws == nil || len(ws) != 0 {
+		t.Fatalf("writes = %#v (%v), want empty non-nil", ws, err)
 	}
 }

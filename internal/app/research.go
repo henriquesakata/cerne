@@ -205,6 +205,7 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 		return store.Research{}, nil, err
 	}
 	normComponents := domain.NormalizeComponents(in.Components)
+	by := docAuthor(projDir) // outside the backend lock (F-0621, F-0670)
 	var r store.Research
 	var similar []SimilarMatch
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
@@ -270,7 +271,7 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 		if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
 			return "", err
 		}
-		ev := domain.NewEvent(id, "research.created", map[string]string{"title": title}, EventActor())
+		ev := domain.NewEvent(id, "research.created", withAuthor(map[string]string{"title": title}, by), EventActor())
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}

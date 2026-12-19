@@ -168,10 +168,10 @@ func withAuthor(p map[string]string, a DocAuthor) map[string]string {
 	return p
 }
 
-var writerKinds = map[string]bool{"N": true, "RB": true, "D": true}
+var writerKinds = map[string]bool{"N": true, "RB": true, "D": true, "Q": true}
 
 // kindHasWriter reports an id of a kind whose writes record their author
-// (F-0621): note, runbook, decision.
+// (F-0621, F-0670): note, runbook, decision, research.
 func kindHasWriter(id string) bool {
 	prefix, _, _ := strings.Cut(id, "-")
 	return writerKinds[prefix]
