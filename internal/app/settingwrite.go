@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
@@ -26,7 +27,7 @@ func SetSetting(projDir, id, scope, raw string) ([]skills.Result, error) {
 		return applySuperpowers(projDir, raw == "true")
 	}
 	if id == learnedSetting && scope == project.ScopeProject {
-		return writeLearned(projDir, raw == "false", func() error { return project.SetSetting(projDir, id, scope, raw) })
+		return writeLearned(projDir, func() error { return project.SetSetting(projDir, id, scope, raw) })
 	}
 	return nil, project.SetSetting(projDir, id, scope, raw)
 }
@@ -37,7 +38,7 @@ func SetSettingValue(projDir, id, scope string, v any) ([]skills.Result, error) 
 		return applySuperpowers(projDir, on)
 	}
 	if id == learnedSetting && scope == project.ScopeProject {
-		return writeLearned(projDir, v == false, func() error { return project.SetSettingValue(projDir, id, scope, v) })
+		return writeLearned(projDir, func() error { return project.SetSettingValue(projDir, id, scope, v) })
 	}
 	return nil, project.SetSettingValue(projDir, id, scope, v)
 }
@@ -48,7 +49,7 @@ func SetSettingValue(projDir, id, scope string, v any) ([]skills.Result, error) 
 // ErrSettingNotSet like any other key.
 func UnsetSetting(projDir, id, scope string) ([]skills.Result, error) {
 	if id == learnedSetting && scope == project.ScopeProject {
-		return writeLearned(projDir, false, func() error { return project.UnsetSetting(projDir, id, scope) })
+		return writeLearned(projDir, func() error { return project.UnsetSetting(projDir, id, scope) })
 	}
 	if id != superpowersSetting || scope != project.ScopeProject {
 		return nil, project.UnsetSetting(projDir, id, scope)
@@ -80,30 +81,32 @@ func applySuperpowers(projDir string, on bool) ([]skills.Result, error) {
 	return append(res, installed...), err
 }
 
-// writeLearned applies skills.learned (F-0663): off deletes the generated
-// learned-* folders first and then stores the choice; anything else stores the
-// choice and then syncs the promoted entities, so a refused write leaves the
-// disk as it was.
-func writeLearned(projDir string, off bool, write func() error) ([]skills.Result, error) {
+// writeLearned applies skills.learned (F-0663): it stores the choice first, so
+// a refused write leaves the disk as it was, then makes the learned-* folders
+// follow the value now stored (off deletes the generated ones, on syncs the
+// promoted entities). The backend clone is the cache's repo folder, the one
+// every command resolves. When it cannot be read the error is returned and no
+// folder is touched: an empty list would delete them all.
+func writeLearned(projDir string, write func() error) ([]skills.Result, error) {
 	cfg, root, err := project.LoadConfig(projDir)
 	if err != nil {
 		return nil, err
 	}
-	if off {
-		res, err := skills.RemoveLearned(root)
-		if err != nil {
-			return res, err
-		}
-		return res, write()
-	}
 	if err := write(); err != nil {
 		return nil, err
+	}
+	if !project.LearnedSkills(root) {
+		return skills.RemoveLearned(root)
 	}
 	cache, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	items, err := skills.LoadPromoted(filepath.Join(cache, "repo"))
+	repo := filepath.Join(cache, "repo")
+	if _, err := os.Stat(repo); err != nil {
+		return nil, err
+	}
+	items, err := skills.LoadPromoted(repo)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,5 +105,36 @@ func TestLearnedSkillsSettingOnRestoresPromoted(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude", "skills", "learned-tag-a-release", "SKILL.md")); err != nil {
 		t.Fatalf("unset did not restore: %v", err)
+	}
+}
+
+// F-0663 crit. 7: a spelling the setting does not accept is refused before any
+// folder moves, and an unreadable backend never empties the folders.
+func TestLearnedSkillsSettingRefusalsLeaveDisk(t *testing.T) {
+	dir := learnedSettingProject(t)
+	before := learnedFolders(dir)
+	for _, raw := range []string{"False", "0", "no"} {
+		if _, err := SetSetting(dir, "skills.learned", project.ScopeProject, raw); !errors.Is(err, project.ErrInvalidSettingValue) {
+			t.Fatalf("%q: err = %v", raw, err)
+		}
+		if got := learnedFolders(dir); got != before {
+			t.Fatalf("%q: folders %d -> %d", raw, before, got)
+		}
+	}
+	if _, err := SetSetting(dir, "skills.learned", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	cache, _ := project.CacheDir("p")
+	if err := os.RemoveAll(filepath.Join(cache, "repo")); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(dir, ".claude", "skills", "learned-keep", "SKILL.md")
+	_ = os.MkdirAll(filepath.Dir(f), 0o755)
+	_ = os.WriteFile(f, []byte("by `cerne skill sync`"), 0o644)
+	if _, err := SetSetting(dir, "skills.learned", project.ScopeProject, "true"); err == nil {
+		t.Fatal("on with an unreadable backend succeeded")
+	}
+	if _, err := os.Stat(f); err != nil {
+		t.Fatalf("folder deleted by an on with no backend: %v", err)
 	}
 }
