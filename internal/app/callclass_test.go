@@ -13,7 +13,7 @@ import (
 func TestCallUsageFindingsApart(t *testing.T) {
 	l := sessLog{t, t.TempDir()}
 	week := 7 * 24 * 60 * minute
-	l.rec("s1", week+5*minute, "lint", CallFindings, "") // before the period, same session
+	l.rec("s1", week+5*minute, "lint", CallFindings, "") // before the period: out of AgentFindings
 	l.rec("s1", 60*minute, "lint", CallFindings, "")     // inside it: never a repeat of the line above
 	l.rec("s1", 59*minute, "lint", CallFindings, "")
 	l.rec("s1", 55*minute, "lint", CallFindings, "")
