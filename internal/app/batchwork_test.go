@@ -17,7 +17,7 @@ import (
 func seedWork(t *testing.T, repoDir, id string, auto bool, refs ...string) {
 	t.Helper()
 	now := time.Now().UTC()
-	w := store.Work{ID: id, Title: "Lote " + id, State: domain.WorkActive, Actor: defaultWorkActor(), Refs: refs, Auto: auto, CreatedAt: now, UpdatedAt: now}
+	w := store.Work{ID: id, Title: "Lote " + id, State: domain.WorkActive, Actor: "outro@host", Refs: refs, Auto: auto, CreatedAt: now, UpdatedAt: now}
 	if err := store.SaveWork(repoDir, w); err != nil {
 		t.Fatalf("SaveWork: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestBatchWorkClosedOnLastExit(t *testing.T) {
 				seedWork(t, repoDir, "W-0001", tc.auto, tc.refs...)
 			}
 			if tc.other != "" {
-				if _, err := TransitionFeature(repoDir, projDir, "F-0002", tc.other, otherBy, otherReason, nil); err != nil {
+				if _, err := TransitionFeatureForce(repoDir, projDir, "F-0002", tc.other, otherBy, otherReason, nil, true); err != nil {
 					t.Fatalf("F-0002 %s: %v", tc.other, err)
 				}
 			}
@@ -107,7 +107,7 @@ func TestBatchWorkClosedOnLastExit(t *testing.T) {
 				t.Fatalf("HeadSHA: %v", err)
 			}
 
-			if _, err := TransitionFeature(repoDir, projDir, "F-0001", tc.action, by, reason, nil); err != nil {
+			if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", tc.action, by, reason, nil, true); err != nil {
 				t.Fatalf("F-0001 %s: %v", tc.action, err)
 			}
 			if tc.want == domain.WorkActive {
