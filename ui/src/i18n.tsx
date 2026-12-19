@@ -581,6 +581,8 @@ const ptBR = {
       rate: (pct: number, e: number, n: number) => `${pct}% das chamadas de agente falharam: ${e} de ${n}.`,
       noAgent: 'Nenhuma chamada de agente ao cerne no período.',
       noErrors: 'Nenhum erro de agente no período.',
+      findings: (n: number) =>
+        `Pendência encontrada em ${n === 1 ? '1 chamada' : `${n} chamadas`} (cerne lint, feature approve --check, push --dry-run, spec check): o comando funcionou e não conta como erro do agente. Corrija o que ele listou.`,
       colTried: 'O que o agente tentou',
       colClass: 'Erro',
       colSuggestion: 'Sugestão do cerne',
@@ -619,7 +621,17 @@ const ptBR = {
         'bad-args': 'argumento inválido',
         'human-gate': 'gate humano',
         'gate-document': 'falta o documento do gate',
+        duplicate: 'título duplicado',
+        conflict: 'conflito de documento',
+        'not-found': 'id inexistente',
+        'stale-approval': 'aprovação vencida',
         other: 'outro erro',
+      } as Record<string, string>,
+      action: {
+        duplicate: 'junte-se ao card que já existe',
+        conflict: 'rode cerne pull e junte as duas versões',
+        'not-found': 'confira o id com cerne search',
+        'stale-approval': 'peça a uma pessoa que aprove de novo',
       } as Record<string, string>,
     },
     // F-0603: o par de sinônimo em "O que fazer agora".
@@ -2822,6 +2834,8 @@ const en: Messages = {
       rate: (pct: number, e: number, n: number) => `${pct}% of the agent calls failed: ${e} of ${n}.`,
       noAgent: 'No agent call to cerne in the period.',
       noErrors: 'No agent error in the period.',
+      findings: (n: number) =>
+        `Findings reported in ${n === 1 ? '1 call' : `${n} calls`} (cerne lint, feature approve --check, push --dry-run, spec check): the command worked and does not count as an agent error. Fix what it listed.`,
       colTried: 'What the agent tried',
       colClass: 'Error',
       colSuggestion: "cerne's suggestion",
@@ -2859,7 +2873,17 @@ const en: Messages = {
         'bad-args': 'bad arguments',
         'human-gate': 'human gate',
         'gate-document': 'gate document missing',
+        duplicate: 'duplicate title',
+        conflict: 'document conflict',
+        'not-found': 'id not found',
+        'stale-approval': 'stale approval',
         other: 'other error',
+      } as Record<string, string>,
+      action: {
+        duplicate: 'join the card that already exists',
+        conflict: 'run cerne pull and merge both versions',
+        'not-found': 'check the id with cerne search',
+        'stale-approval': 'ask a person to approve again',
       } as Record<string, string>,
     },
     synonyms: {

@@ -59,6 +59,7 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       by_actor: { agent: 8, human: 2 },
       agent_errors: 6,
       agent_error_rate: 0.75,
+      agent_findings: 0,
       top_agent_errors: [
         { cmd: 'feature', class: 'unknown-command', word: 'show', suggestion: 'cerne show', count: 3, last: iso(day) },
         { cmd: 'search', class: 'unknown-flag', word: '--bogus', count: 1, last: iso(day) },
@@ -254,7 +255,7 @@ describe('Where the agents go wrong (F-0591)', () => {
   })
 
   it('F-0591 crit. 7: no agent call and no log yet', async () => {
-    reports[7] = report({}, { calls: { ...report().calls, total: 0, by_actor: { agent: 0, human: 0 }, agent_errors: 0, agent_error_rate: 0, top_agent_errors: [], human_gate_hits: 0, human_gate: [], log_since: null } })
+    reports[7] = report({}, { calls: { ...report().calls, total: 0, by_actor: { agent: 0, human: 0 }, agent_errors: 0, agent_error_rate: 0, agent_findings: 0, top_agent_errors: [], human_gate_hits: 0, human_gate: [], log_since: null } })
     render(<Usage />)
     const b = await block()
     expect(within(b).getByText('Nenhuma chamada de agente ao cerne no período.')).toBeInTheDocument()
@@ -577,5 +578,64 @@ describe('Usage — synonym pairs (F-0603)', () => {
     render(<Usage />, { wrapper: I18nProvider })
     expect(await screen.findByText('No command: the glossary only forbids words of 4 letters or more.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy the synonym command for "timezone"' })).toBeInTheDocument()
+  })
+})
+
+describe('Where the agents go wrong: findings and reasons (F-0665)', () => {
+  const block = async () => (await screen.findByRole('heading', { name: 'Onde os agentes erram' })).closest('section')!
+  const withCalls = (agent_findings: number) => {
+    const c = report().calls
+    reports[7] = report({}, {
+      calls: {
+        ...c,
+        agent_findings,
+        top_agent_errors: [
+          { cmd: 'feature new', class: 'duplicate', count: 2, last: iso(day) },
+          { cmd: 'push', class: 'conflict', count: 2, last: iso(day) },
+          { cmd: 'show', class: 'not-found', count: 3, last: iso(day) },
+          { cmd: 'feature approve', class: 'stale-approval', count: 1, last: iso(day) },
+          { cmd: 'feature', class: 'unknown-command', word: 'show', suggestion: 'cerne show', count: 1, last: iso(day) },
+        ],
+      },
+    })
+  }
+
+  // F-0665 crit. 1
+  it('F-0665 crit. 1: the calls that found problems show apart, and only when there are some', async () => {
+    withCalls(9)
+    render(<Usage />)
+    const b = await block()
+    expect(within(b).getByText(/Pendência encontrada em 9 chamadas/)).toBeInTheDocument()
+    expect(within(b).getByText('75% das chamadas de agente falharam: 6 de 8.')).toBeInTheDocument()
+    cleanup()
+    withCalls(0)
+    render(<Usage />)
+    expect(within(await block()).queryByText(/Pendência encontrada/)).toBeNull()
+  })
+
+  // F-0665 crit. 3
+  it('F-0665 crit. 3: each new class has its label, and its action when cerne suggested nothing', async () => {
+    withCalls(0)
+    render(<Usage />)
+    const rows = within(within(await block()).getByRole('table')).getAllByRole('row').slice(1)
+    const cells = (i: number) => within(rows[i]).getAllByRole('cell').map((c) => c.textContent)
+    expect(cells(0).slice(1, 3)).toEqual(['título duplicado', 'junte-se ao card que já existe'])
+    expect(cells(1).slice(1, 3)).toEqual(['conflito de documento', 'rode cerne pull e junte as duas versões'])
+    expect(cells(2).slice(1, 3)).toEqual(['id inexistente', 'confira o id com cerne search'])
+    expect(cells(3).slice(1, 3)).toEqual(['aprovação vencida', 'peça a uma pessoa que aprove de novo'])
+    expect(cells(4).slice(1, 3)).toEqual(['comando inexistente', 'cerne show']) // cobra's own suggestion wins
+  })
+
+  // F-0665 crit. 3
+  it('F-0665 crit. 3: the findings line, the labels and the actions speak English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    withCalls(9)
+    render(<Usage />, { wrapper: I18nProvider })
+    const b = (await screen.findByRole('heading', { name: 'Where the agents go wrong' })).closest('section')!
+    expect(within(b).getByText(/Findings reported in 9 calls/)).toBeInTheDocument()
+    const rows = within(within(b).getByRole('table')).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('duplicate title')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('join the card that already exists')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('id not found')).toBeInTheDocument()
   })
 })
