@@ -4897,7 +4897,9 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-zero { color: var(--danger); font-weight: 600; }
 .usage-review { margin: 0.4rem 0 0.2rem; color: var(--danger); font-weight: 600; }
 .usage-never { background: var(--surface-2); }
-.usage-never-tag { margin-left: 0.5rem; color: var(--danger); font-weight: 600; }
+/* The tinted rows sit together at the top; the line above them carries the
+   signal colour, so the tag only names why the row is tinted (F-0667). */
+.usage-never-tag { font-size: 0.72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 /* The two lists side by side share their columns, so the halves are equal;
    under 60rem the pair becomes one column. */
 .usage-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; }

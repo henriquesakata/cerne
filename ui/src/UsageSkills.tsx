@@ -37,7 +37,12 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
               <tr key={`${s.scope}|${s.name}`} className={never(s) ? 'usage-never' : undefined}>
                 <td>
                   <code>{s.name}</code>
-                  {never(s) && <span className="usage-never-tag">{m.never}</span>}
+                  {never(s) && (
+                    <>
+                      {' '}
+                      <span className="usage-never-tag">{m.never}</span>
+                    </>
+                  )}
                   {never(s) && st.demote && s.id && s.name.startsWith('learned-') && (
                     <FixBlock command={`cerne skill demote ${s.id}`} label={m.copyDemote(s.name)} />
                   )}
