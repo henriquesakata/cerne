@@ -350,7 +350,7 @@ func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool, gates 
 
 // errCheckImpediments is the non-zero exit of an approve --check whose list
 // is not empty — hard impediments, or only open clarifications for a human.
-var errCheckImpediments = errors.New("approve check found impediments")
+var errCheckImpediments error = classed{"approve check found impediments", app.ErrFindings}
 
 // barForms are the three literal bar forms (cerne-authoring skill, F-0270),
 // taught by the check instead of every refusal (F-0308 crit. 11). The prose
