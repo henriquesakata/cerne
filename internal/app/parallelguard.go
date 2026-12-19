@@ -40,6 +40,9 @@ type parallelWork struct {
 	Session string
 	Signal  time.Duration
 	Card    string
+	// NoSignal marks a session recorded on the work (F-0674) with no binding
+	// file on this machine: the session is known, its liveness is not.
+	NoSignal bool
 }
 
 func (p parallelWork) line() string {
@@ -49,9 +52,19 @@ func (p parallelWork) line() string {
 	}
 	s += fmt.Sprintf("  actor: %s  age: %s", p.Actor, shortAge(p.Age))
 	if p.Session != "" {
-		s += fmt.Sprintf("  session: %s signal %s ago", p.Session, shortAge(p.Signal))
+		s += "  " + sessionSignalText(p.Session, shortAge(p.Signal), p.NoSignal)
 	}
 	return s + "  " + p.Title
+}
+
+// sessionSignalText is the "session: <8> signal <age> ago" fragment, or the
+// "(no signal on this machine)" one when the session is known only from the
+// work (F-0674).
+func sessionSignalText(session, age string, noSignal bool) string {
+	if noSignal {
+		return fmt.Sprintf("session: %s (no signal on this machine)", session)
+	}
+	return fmt.Sprintf("session: %s signal %s ago", session, age)
 }
 
 // shortAge renders a work's age the way `cerne work list` does.
@@ -85,12 +98,30 @@ func myActors() []string {
 // holds are this session's own and never surface. sessions maps a work to the
 // sessions bound to it (WorkSessions, newest signal first): a W- binding and a
 // card binding after `feature start` alike (F-0485).
-func classifyParallelWorks(works []store.Work, featureID string, mine []string, mySession string, sessions map[string][]SessionSignal, now time.Time) (foreign, ambiguous []parallelWork) {
+// A work carrying the session that opened it (F-0674) is decided by that
+// session alone, ahead of any other evidence: mine (or my subagent's) is
+// skipped, another's is foreign, with the newest binding file of that session
+// on this machine — whatever entity it points to — as its signal. all is the
+// raw binding list (SessionSignals); the ones in sessions count too.
+func classifyParallelWorks(works []store.Work, featureID string, mine []string, mySession string, sessions map[string][]SessionSignal, now time.Time, all ...SessionSignal) (foreign, ambiguous []parallelWork) {
 	for _, w := range works {
 		if w.State != domain.WorkActive || !slices.Contains(w.Refs, featureID) {
 			continue
 		}
 		pw := toParallelWork(w, now)
+		if w.Session != "" {
+			if w.Session == mySession {
+				continue
+			}
+			pw.Session = w.Session[:min(8, len(w.Session))]
+			if last, ok := lastSignalOf(w.Session, all, sessions); ok {
+				pw.Signal = now.Sub(last)
+			} else {
+				pw.NoSignal = true
+			}
+			foreign = append(foreign, pw)
+			continue
+		}
 		if mySession != "" {
 			var other *SessionSignal
 			mineHere := false
@@ -119,6 +150,25 @@ func classifyParallelWorks(works []store.Work, featureID string, mine []string, 
 		}
 	}
 	return foreign, ambiguous
+}
+
+// lastSignalOf is the newest binding file of session sess (main thread or
+// subagent) among all and the per-work bindings.
+func lastSignalOf(sess string, all []SessionSignal, sessions map[string][]SessionSignal) (last time.Time, ok bool) {
+	see := func(s SessionSignal) {
+		if s.Session == sess && s.LastSignal.After(last) {
+			last, ok = s.LastSignal, true
+		}
+	}
+	for _, s := range all {
+		see(s)
+	}
+	for _, ss := range sessions {
+		for _, s := range ss {
+			see(s)
+		}
+	}
+	return last, ok
 }
 
 // boundAnywhere reports whether any session holds the binding for work id.
@@ -184,14 +234,14 @@ func liveChildren(features []store.Feature, id string) []store.Feature {
 // classifyAmendWorks is classifyParallelWorks over the card id and each of
 // its live children, each work once (F-0485): in the case that motivated it,
 // the other session's work was on the child task, not on the epic.
-func classifyAmendWorks(works []store.Work, features []store.Feature, id string, mine []string, mySession string, sessions map[string][]SessionSignal, now time.Time) (foreign, ambiguous []parallelWork) {
+func classifyAmendWorks(works []store.Work, features []store.Feature, id string, mine []string, mySession string, sessions map[string][]SessionSignal, now time.Time, all ...SessionSignal) (foreign, ambiguous []parallelWork) {
 	cards := []string{id}
 	for _, c := range liveChildren(features, id) {
 		cards = append(cards, c.ID)
 	}
 	seen := map[string]bool{}
 	for _, card := range cards {
-		fs, as := classifyParallelWorks(works, card, mine, mySession, sessions, now)
+		fs, as := classifyParallelWorks(works, card, mine, mySession, sessions, now, all...)
 		for _, group := range []struct {
 			in  []parallelWork
 			out *[]parallelWork
@@ -229,8 +279,9 @@ func guardAmend(repoDir string, f store.Feature, doc string, force bool) (crosse
 		return nil, nil, err
 	}
 	sess := CurrentSession() // F-0525: also recognizes CURSOR_CONVERSATION_ID in Cursor shells
-	sessions := WorkSessions(works, SessionSignals(filepath.Dir(repoDir)))
-	foreign, ambiguous := classifyAmendWorks(works, features, f.ID, myActors(), sess, sessions, time.Now().UTC())
+	signals := SessionSignals(filepath.Dir(repoDir))
+	sessions := WorkSessions(works, signals)
+	foreign, ambiguous := classifyAmendWorks(works, features, f.ID, myActors(), sess, sessions, time.Now().UTC(), signals...)
 	why := "same actor, no session bound on this machine"
 	if sess == "" {
 		why = "same actor; no session identity (CERNE_SESSION or CURSOR_CONVERSATION_ID), so sessions are not compared"
@@ -325,7 +376,7 @@ type Holder struct {
 func (h Holder) Line() string {
 	s := fmt.Sprintf("%s  actor: %s  age: %s", h.Work, h.Actor, h.Age)
 	if h.Session != "" {
-		s += fmt.Sprintf("  session: %s signal %s ago", h.Session, h.Signal)
+		s += "  " + sessionSignalText(h.Session, h.Signal, h.Signal == "")
 	}
 	return s
 }
@@ -341,14 +392,15 @@ func CardHolders(repoDir string, cards ...string) (map[string][]Holder, error) {
 		return nil, err
 	}
 	sess := CurrentSession()
-	sessions := WorkSessions(works, SessionSignals(filepath.Dir(repoDir)))
+	signals := SessionSignals(filepath.Dir(repoDir))
+	sessions := WorkSessions(works, signals)
 	now := time.Now().UTC()
 	out := map[string][]Holder{}
 	for _, card := range cards {
-		foreign, _ := classifyParallelWorks(works, card, myActors(), sess, sessions, now)
+		foreign, _ := classifyParallelWorks(works, card, myActors(), sess, sessions, now, signals...)
 		for _, p := range foreign {
 			h := Holder{Work: p.ID, Actor: p.Actor, Age: shortAge(p.Age), Session: p.Session}
-			if p.Session != "" {
+			if p.Session != "" && !p.NoSignal {
 				h.Signal = shortAge(p.Signal)
 			}
 			out[card] = append(out[card], h)
