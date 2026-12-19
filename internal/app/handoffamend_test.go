@@ -1,0 +1,119 @@
+package app
+
+import (
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// F-0678 crit. 7: amend changes only the given fields on the same HO-, in one
+// commit, with handoff.amended naming them; no field is refused.
+func TestAmendHandoffChangesOnlyGivenFields(t *testing.T) {
+	repoDir, projDir, w, ho := hoFixture(t)
+	if _, err := HandoffWork(repoDir, projDir, w, "x", "y", nil, nil); err != nil { // HO-0002 supersedes; amend the fresh one
+		t.Fatal(err)
+	}
+	ho = "HO-0002"
+	before, _ := gitback.HeadSHA(repoDir)
+	next := "novo próximo passo"
+	fields, err := AmendHandoff(repoDir, projDir, ho, &next, nil, nil)
+	if err != nil || !slices.Equal(fields, []string{"next"}) {
+		t.Fatalf("AmendHandoff = %v, %v", fields, err)
+	}
+	assertOneCommit(t, repoDir, before, "entities/handoffs/"+ho+".json", "content/handoffs/"+ho+".md")
+	h, _ := store.LoadHandoff(repoDir, ho)
+	body, _ := store.LoadHandoffContent(repoDir, ho)
+	if h.Next != next || !strings.Contains(body, "Próximo passo: "+next) || !strings.HasPrefix(body, "x\n") || strings.Contains(body, ": y") {
+		t.Fatalf("handoff = %+v\nbody:\n%s", h, body)
+	}
+	if countEvents(t, repoDir, ho, "handoff.amended") != 1 {
+		t.Fatal("want one handoff.amended event")
+	}
+
+	brief := "resumo novo"
+	ifs := []string{"falhou → reverter"}
+	if _, err := AmendHandoff(repoDir, projDir, ho, nil, &brief, ifs); err != nil {
+		t.Fatal(err)
+	}
+	h, _ = store.LoadHandoff(repoDir, ho)
+	body, _ = store.LoadHandoffContent(repoDir, ho)
+	if h.Next != next || !slices.Equal(h.Contingencies, ifs) || !strings.HasPrefix(body, brief+"\n") ||
+		!strings.Contains(body, "falhou → reverter") || !strings.Contains(body, "Próximo passo: "+next) || strings.Contains(body, "\nx\n") {
+		t.Fatalf("handoff = %+v\nbody:\n%s", h, body)
+	}
+
+	before, _ = gitback.HeadSHA(repoDir)
+	if _, err := AmendHandoff(repoDir, projDir, ho, nil, nil, nil); err == nil {
+		t.Fatal("amend without a field must be refused")
+	}
+	if after, _ := gitback.HeadSHA(repoDir); after != before {
+		t.Fatal("a refusal must not commit")
+	}
+}
+
+// F-0678 crit. 5: amend of a handoff that is not pending is refused, nothing written.
+func TestAmendHandoffRefusesNotPending(t *testing.T) {
+	repoDir, projDir, _, ho := hoFixture(t)
+	if err := CancelHandoff(repoDir, projDir, ho, "x"); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := gitback.HeadSHA(repoDir)
+	next := "z"
+	if _, err := AmendHandoff(repoDir, projDir, ho, &next, nil, nil); !errors.Is(err, ErrHandoffNotPending) {
+		t.Fatalf("err = %v, want ErrHandoffNotPending", err)
+	}
+	assertCloneUntouched(t, repoDir, before)
+}
+
+// F-0678 crit. 8: take after an amend and a link opens the new work with the
+// current refs and brief.
+func TestTakeHandoffAfterAmendAndLink(t *testing.T) {
+	repoDir, projDir, _, ho := hoFixture(t)
+	next, brief := "outro passo", "resumo corrigido"
+	if _, err := AmendHandoff(repoDir, projDir, ho, &next, &brief, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LinkHandoff(repoDir, projDir, ho, []string{"F-0002"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	r, err := TakeHandoff(repoDir, projDir, filepath.Dir(repoDir), "sess", ho, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.Refs, []string{"F-0001", "F-0002"}) || !strings.Contains(r.Brief, "resumo corrigido") || !strings.Contains(r.Brief, "Próximo passo: outro passo") {
+		t.Fatalf("take = refs %v brief:\n%s", r.Refs, r.Brief)
+	}
+}
+
+// F-0678 crit. 7: amending the brief and the contingencies keeps the evidence
+// and the work log of a handoff that has both.
+func TestAmendHandoffKeepsEvidenceAndLog(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	w := startW(t, repoDir, projDir, "Operação longa", nil)
+	if _, err := AppendWorkLog(repoDir, projDir, w.ID, "owner", "decisão tomada", 0, logNow); err != nil {
+		t.Fatal(err)
+	}
+	ho, err := HandoffWork(repoDir, projDir, w.ID, "velho", "passo", []string{"docs/x.md"}, []string{"a → b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief := "novo"
+	if _, err := AmendHandoff(repoDir, projDir, ho, nil, &brief, []string{"c → d"}); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := store.LoadHandoffContent(repoDir, ho)
+	for _, want := range []string{"novo\n\nEvidência:\n- docs/x.md\n\n", "c → d\n\nPróximo passo: passo\n\nDiário de decisões:", "decisão tomada"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "velho") || strings.Contains(body, "a → b") {
+		t.Fatalf("old text left:\n%s", body)
+	}
+}
