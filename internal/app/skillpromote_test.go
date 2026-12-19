@@ -182,3 +182,52 @@ func TestPromoteEntitySkillAgentCommandIsInert(t *testing.T) {
 		}
 	}
 }
+
+// F-0663 crit. 2, 3: a raw name past 200 characters is refused with the
+// reason, and a re-promote that normalizes to the same folder is a no-op.
+func TestPromoteEntitySkillCapsNameAndKeepsSameFolder(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	n, err := CreateNote(repoDir, projDir, "Nota", "corpo", nil, nil, nil, nil, "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PromoteEntitySkill(repoDir, projDir, n.ID, "Tag a release"); err != nil {
+		t.Fatal(err)
+	}
+	ev, head := skillEvents(t, repoDir), skillHead(t, repoDir)
+	err = PromoteEntitySkill(repoDir, projDir, n.ID, strings.Repeat("a", 201))
+	if !errors.Is(err, ErrSkillName) || !strings.Contains(err.Error(), "200") {
+		t.Fatalf("long raw name: %v, want ErrSkillName naming 200", err)
+	}
+	if err := PromoteEntitySkill(repoDir, projDir, n.ID, "tag a release"); err != nil {
+		t.Fatalf("same folder: %v", err)
+	}
+	if skillEvents(t, repoDir) != ev || skillHead(t, repoDir) != head {
+		t.Fatal("a same-folder re-promote wrote an event or a commit")
+	}
+	if got, _ := store.LoadNote(repoDir, n.ID); got.Skill != "Tag a release" {
+		t.Fatalf("skill = %q", got.Skill)
+	}
+}
+
+// F-0663 crit. 6: an entity with no title is not promotable.
+func TestPromoteEntitySkillRefusesEmptyTitle(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	n, err := CreateNote(repoDir, projDir, "Nota", "corpo", nil, nil, nil, nil, "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		loaded, _ := store.LoadNote(repoDir, n.ID)
+		loaded.Title = ""
+		return "cerne: blank title", store.SaveNote(repoDir, loaded)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err = PromoteEntitySkill(repoDir, projDir, n.ID, "Ok name")
+	if !errors.Is(err, ErrSkillEntity) || !strings.Contains(err.Error(), "title") {
+		t.Fatalf("empty title: %v, want ErrSkillEntity naming the title", err)
+	}
+}

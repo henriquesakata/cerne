@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -23,6 +24,9 @@ var (
 
 // ErrSkillName: a promotion name with a control character or a newline.
 var ErrSkillName = errors.New("skill name has a control character")
+
+// maxSkillNameRunes caps the raw name before it is normalized.
+const maxSkillNameRunes = 200
 
 var (
 	noteIDShape    = regexp.MustCompile(`^N-[0-9]+$`)
@@ -41,6 +45,9 @@ func PromoteEntitySkill(repoDir, projDir, id, name string) error {
 	}
 	if strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return fmt.Errorf("%w: use letters, digits and spaces", ErrSkillName)
+	}
+	if utf8.RuneCountInString(name) > maxSkillNameRunes {
+		return fmt.Errorf("%w: a name is at most %d characters", ErrSkillName, maxSkillNameRunes)
 	}
 	name = strings.TrimSpace(name)
 	folder, err := skills.LearnedName(name)
@@ -73,7 +80,7 @@ func checkSkillID(id string) error {
 // setEntitySkill records name (empty: demote) on id; folder is name's folder.
 func setEntitySkill(repoDir, projDir, id, name, folder string) error {
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		cur, err := promotableSkill(repoDir, id)
+		cur, title, err := promotableSkill(repoDir, id)
 		if err != nil {
 			return "", err
 		}
@@ -81,6 +88,12 @@ func setEntitySkill(repoDir, projDir, id, name, folder string) error {
 			return "", nil
 		}
 		if folder != "" {
+			if strings.TrimSpace(title) == "" {
+				return "", fmt.Errorf("%w: %s has no title, give it one first", ErrSkillEntity, id)
+			}
+			if curFolder, err := skills.LearnedName(cur); err == nil && curFolder == folder {
+				return "", nil // same folder under another spelling
+			}
 			if err := skillNameFree(repoDir, id, folder); err != nil {
 				return "", err
 			}
@@ -115,22 +128,22 @@ func setEntitySkill(repoDir, projDir, id, name, folder string) error {
 	return err
 }
 
-// promotableSkill returns the current skill name of id, or ErrSkillEntity when
-// id is not an active note or runbook.
-func promotableSkill(repoDir, id string) (string, error) {
+// promotableSkill returns the current skill name and the title of id, or
+// ErrSkillEntity when id is not an active note or runbook.
+func promotableSkill(repoDir, id string) (string, string, error) {
 	switch {
 	case strings.HasPrefix(id, "N-"):
 		n, err := store.LoadNote(repoDir, id)
 		if err == nil && n.State == domain.NoteActive {
-			return n.Skill, nil
+			return n.Skill, n.Title, nil
 		}
 	case strings.HasPrefix(id, "RB-"):
 		rb, err := store.LoadRunbook(repoDir, id)
 		if err == nil && rb.State == domain.RunbookActive {
-			return rb.Skill, nil
+			return rb.Skill, rb.Title, nil
 		}
 	}
-	return "", fmt.Errorf("%w: %s", ErrSkillEntity, id)
+	return "", "", fmt.Errorf("%w: %s", ErrSkillEntity, id)
 }
 
 // skillNameFree refuses folder when another promoted entity maps to it.
