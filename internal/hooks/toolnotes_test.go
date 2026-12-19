@@ -310,8 +310,26 @@ func TestInstallUpgradesAfterNotesMatcher(t *testing.T) {
 	}
 }
 
+// runAfterNotesIsolated runs the after-tool script with PATH, HOME and cwd all
+// in temp dirs, so no real cerne (or .cernerc above the package) is reachable.
+// A non-empty fake is the body of a cerne placed first on PATH.
+func runAfterNotesIsolated(t *testing.T, proj, payload, fake string) (out []byte, err error) {
+	t.Helper()
+	bin := t.TempDir()
+	if fake != "" {
+		if err := os.WriteFile(filepath.Join(bin, "cerne"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("bash", filepath.Join(proj, ".claude", "hooks", afterNotesScript))
+	cmd.Dir = t.TempDir()
+	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + t.TempDir(), "CERNE_CACHE_DIR=" + t.TempDir(), "CERNE_CONFIG_DIR=" + t.TempDir()}
+	cmd.Stdin = strings.NewReader(payload)
+	return cmd.CombinedOutput()
+}
+
 // F-0667 crit. 5: the script is silent and never calls cerne when the switch
-// is on or the binary is missing.
+// is on, exits 0 silently when cerne fails, and when there is none.
 func TestAfterNotesSkillFailOpen(t *testing.T) {
 	proj := installedProject(t)
 	payload := `{"session_id":"s","tool_name":"Skill","tool_input":{"skill":"x"}}`
@@ -319,10 +337,37 @@ func TestAfterNotesSkillFailOpen(t *testing.T) {
 	if stdout != "" || stderr != "" || called {
 		t.Errorf("switch on: out %q err %q called %v", stdout, stderr, called)
 	}
-	cmd := exec.Command("bash", filepath.Join(proj, ".claude", "hooks", afterNotesScript))
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir()}
-	cmd.Stdin = strings.NewReader(payload)
-	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
-		t.Errorf("no cerne on PATH: err %v out %q", err, out)
+	if out, err := runAfterNotesIsolated(t, proj, payload, "#!/bin/sh\necho boom >&2\nexit 1\n"); err != nil || len(out) != 0 {
+		t.Errorf("failing cerne: err %v out %q", err, out)
+	}
+	// Absent: the script also looks in the install dirs, so skip where a real
+	// cerne lives there rather than run it.
+	for _, d := range []string{"/opt/homebrew/bin/cerne", "/usr/local/bin/cerne"} {
+		if _, err := os.Stat(d); err == nil {
+			t.Skipf("%s exists: the absent-cerne half cannot be isolated", d)
+		}
+	}
+	if out, err := runAfterNotesIsolated(t, proj, payload, ""); err != nil || len(out) != 0 {
+		t.Errorf("no cerne: err %v out %q", err, out)
+	}
+}
+
+// F-0667 crit. 1, 5: only the head of the payload decides, so a Bash call whose
+// output or command carries the Skill text further in never starts cerne.
+func TestAfterNotesSkillMatchesOnlyThePayloadHead(t *testing.T) {
+	proj := installedProject(t)
+	text := `"tool_name":"Skill"`
+	// JSON escapes quotes inside strings, so only a structural key matches the glob.
+	late := `{"session_id":"s","tool_name":"Bash","tool_input":{"command":"` + strings.Repeat("x", 4096) + `"},"tool_response":{` + text + `}}`
+	early, _ := json.Marshal(map[string]any{"session_id": "s", "tool_name": "Bash", "tool_input": map[string]any{"command": "echo " + text}})
+	for name, p := range map[string]string{"key past 2048 bytes": late, "text quoted in a command": string(early)} {
+		if _, _, called := runAssetStdin(t, proj, afterNotesScript, p, "CURSOR_VERSION="); called {
+			t.Errorf("%s: a Bash payload started cerne", name)
+		}
+	}
+	// A big Skill payload whose tool_name is at the head still reaches cerne whole.
+	big := `{"session_id":"s","tool_name":"Skill","tool_input":{"skill":"x","args":"` + strings.Repeat("y", 5000) + `"}}`
+	if out, _, called := runAssetStdin(t, proj, afterNotesScript, big, "CURSOR_VERSION="); !called || strings.TrimSpace(out) != big {
+		t.Errorf("a big Skill payload did not arrive whole (called=%v, %d bytes)", called, len(out))
 	}
 }

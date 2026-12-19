@@ -1,5 +1,5 @@
 .cernerc
-.claude/hooks/cerne-after-tool-notes.sh 0291dbfe81526d45b9301aa6e953144aa35235b2574370a90347ac1e43cb2b30
+.claude/hooks/cerne-after-tool-notes.sh d2fb150774ff4c0e71352003ab34bb69e6b51d614e7a00c9b7d50f9a1ed4d2ac
 .claude/hooks/cerne-precompact.sh 0364cca5e23562fdff89a2361e3a325c42aa7b194be9c7c162c30d5e92364ce8
 .claude/hooks/cerne-prompt-notes.sh eb0c5f201ed0746b32c24110e13f22d74c92c949177ecaf373fbb570e3da01d0
 .claude/hooks/cerne-register-reminder.sh 5710023408939a24aa784ac4ac31f91cf24baa7b3878ae838ae2e74142534d9c

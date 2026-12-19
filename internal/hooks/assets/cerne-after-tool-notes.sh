@@ -19,7 +19,8 @@
 payload=""
 if [ -z "${CURSOR_VERSION:-}" ]; then
   payload=$(cat)
-  case "$payload" in
+  # Only the head decides: tool_name comes early, and a Bash output can be megabytes.
+  case "${payload:0:2048}" in
     *'"tool_name":"Skill"'* | *'"tool_name": "Skill"'*) ;;
     *) exit 0 ;;
   esac
