@@ -1,6 +1,6 @@
 import type { UsageReport } from './api'
 import { FixBlock } from './Harness'
-import { useT } from './i18n'
+import { useInstant, useT } from './i18n'
 import { shellQuote, tried } from './Usage'
 
 // What only the order of an agent's calls shows (F-0664), inside "Onde os
@@ -10,6 +10,7 @@ import { shellQuote, tried } from './Usage'
 // close the parts: placed first, the note read as part of Human gates.
 export default function CallSessions({ rep }: { rep: UsageReport }) {
   const { t } = useT()
+  const instant = useInstant()
   const m = t.usage.calls.sessions
   const s = rep.calls.sessions
   // A log read without call stats serializes null lists.
@@ -27,9 +28,7 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
               return (
                 <li key={`${e.cmd}|${e.class}|${e.word ?? ''}`}>
                   <span>{m.repeatedText(<code>{`cerne ${what}`}</code>, t.usage.calls.cls[e.class] ?? e.class, e.count)}</span>
-                  {e.class !== 'human-gate' && (
-                    <FixBlock command={`cerne guide ${shellQuote(what)}`} label={t.usage.calls.copyGuide(what)} />
-                  )}
+                  <FixBlock command={`cerne guide ${shellQuote(what)}`} label={t.usage.calls.copyGuide(what)} />
                 </li>
               )
             })}
@@ -43,7 +42,9 @@ export default function CallSessions({ rep }: { rep: UsageReport }) {
             {afterRefusal.map((a) => (
               <li key={`${a.cmd}|${a.class}|${a.next}`}>
                 <span>{m.afterText(<code>{`cerne ${a.cmd}`}</code>, a.next ? <code>{`cerne ${a.next}`}</code> : null)}</span>
-                <span className="dash-num">{a.count}</span>
+                <span className="dash-num">
+                  {a.count} · {instant(a.last, 'datetime')}
+                </span>
               </li>
             ))}
           </ul>

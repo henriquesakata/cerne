@@ -595,10 +595,10 @@ const ptBR = {
         repeated: 'Erro repetido',
         repeatedText: (what: ReactNode, cls: string, n: number) => (
           <>
-            {what}: {cls}, falhou de novo {n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão
+            {what}: {cls}, falhou {n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão
           </>
         ),
-        afterRefusal: 'Depois de uma recusa',
+        afterRefusal: 'Depois de uma recusa de gate',
         afterText: (cmd: ReactNode, next: ReactNode | null) => (
           <>
             {cmd} → {next ?? 'nenhuma chamada depois'}
@@ -2835,10 +2835,10 @@ const en: Messages = {
         repeated: 'Repeated error',
         repeatedText: (what: ReactNode, cls: string, n: number) => (
           <>
-            {what}: {cls}, failed again {n === 1 ? '1 time' : `${n} times`} in the same session
+            {what}: {cls}, failed {n === 1 ? '1 time' : `${n} times`} in the same session
           </>
         ),
-        afterRefusal: 'After a refusal',
+        afterRefusal: 'After a gate refusal',
         afterText: (cmd: ReactNode, next: ReactNode | null) => (
           <>
             {cmd} → {next ?? 'no call after'}
