@@ -141,13 +141,14 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 		compactResume = consumePendingCompactionBlock(in.CWD, cacheDir, repoDir, in.SessionID, time.Now().UTC())
 	}
 	var block string
+	var noteIDs []string
 	switch {
 	case ti.Command != "" && after:
-		block = commandNotesBlock(cacheDir, repoDir, projDir, in.SessionID, ti.Command, " (the command already ran)")
+		block, noteIDs = commandNotesBlock(cacheDir, repoDir, projDir, in.SessionID, ti.Command, " (the command already ran)")
 	case ti.Command != "":
-		block = commandNotesBlock(cacheDir, repoDir, projDir, in.SessionID, ti.Command, "")
+		block, noteIDs = commandNotesBlock(cacheDir, repoDir, projDir, in.SessionID, ti.Command, "")
 	default:
-		block = notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, edited, " (after this edit)")
+		block, noteIDs = notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, edited, " (after this edit)")
 	}
 	// A shell command is a channel contact point too (B-0054): a session that
 	// works only through Bash would otherwise hear the channel only at start.
@@ -163,40 +164,49 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 		return
 	}
 	enc := json.NewEncoder(cmd.OutOrStdout())
+	event, name := "PostToolUse", app.HookAfterNotes // F-0668: what the log calls this answer
+	var encErr error
 	switch {
 	case !after:
+		event, name = "PreToolUse", app.HookToolNotes
 		var c sessionContext
-		c.HookSpecificOutput.HookEventName = "PreToolUse"
+		c.HookSpecificOutput.HookEventName = event
 		c.HookSpecificOutput.AdditionalContext = block
-		_ = enc.Encode(c)
+		encErr = enc.Encode(c)
 	case format == "cursor":
-		_ = enc.Encode(cursorContext{AdditionalContext: block})
+		encErr = enc.Encode(cursorContext{AdditionalContext: block})
 	case format == "copilot":
-		_ = enc.Encode(copilotContext{AdditionalContext: block})
+		encErr = enc.Encode(copilotContext{AdditionalContext: block})
 	case format == "droid": // Claude's PostToolUse envelope (R-0184)
 		var c sessionContext
-		c.HookSpecificOutput.HookEventName = "PostToolUse"
+		c.HookSpecificOutput.HookEventName = event
 		c.HookSpecificOutput.AdditionalContext = block
-		_ = enc.Encode(c)
+		encErr = enc.Encode(c)
 	default: // gemini: appended to the tool result (R-0036)
+		event = "AfterTool"
 		var c sessionContext
-		c.HookSpecificOutput.HookEventName = "AfterTool"
+		c.HookSpecificOutput.HookEventName = event
 		c.HookSpecificOutput.AdditionalContext = block
-		_ = enc.Encode(c)
+		encErr = enc.Encode(c)
+	}
+	if encErr == nil {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: name, Event: event, Bytes: len(block), Notes: noteIDs})
 	}
 }
 
 // commandNotesBlock is the project notes of command, then the cerne hints of
 // a long way that has a shortcut (F-0605), each once per session; "" when
 // there is nothing to say.
-func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string) string {
+// The ids are those of the notes it just delivered (hints are not notes).
+func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string) (string, []string) {
 	if !project.NotesOnBash(projDir) {
-		return ""
+		return "", nil
 	}
+	notes, ids := projectNotesBlock(cacheDir, repoDir, sess, command, suffix, project.UnreviewedMark(projDir))
 	return strings.Join(slices.DeleteFunc([]string{
-		projectNotesBlock(cacheDir, repoDir, sess, command, suffix, project.UnreviewedMark(projDir)),
+		notes,
 		hintsBlock(cacheDir, sess, command, suffix),
-	}, func(b string) bool { return b == "" }), "\n\n")
+	}, func(b string) bool { return b == "" }), "\n\n"), ids
 }
 
 // hintsBlock lists the guide hints command matches that the session has not
@@ -220,15 +230,15 @@ func hintsBlock(cacheDir, sess, command, suffix string) string {
 // trigger matches command, under a header naming the matched words (suffix
 // marks a command that already ran; mark is notes.unreviewed_mark), or "" (no index, no match, no usable
 // session, any failure).
-func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark bool) string {
+func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark bool) (string, []string) {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
-		return ""
+		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), notesBudget)
 	defer cancel()
 	notes, err := app.NotesForCommand(ctx, cacheDir, repoDir, command)
 	if err != nil || ctx.Err() != nil {
-		return ""
+		return "", nil
 	}
 	seen := app.SeenNotes(cacheDir, sess)
 	var shown []app.CommandNote
@@ -238,7 +248,7 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 		}
 	}
 	if len(shown) == 0 {
-		return ""
+		return "", nil
 	}
 	var ids, words []string
 	for _, n := range shown {
@@ -250,7 +260,7 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 	// No usable session id: dedup is impossible, and the same notes on every
 	// command are worse than silence.
 	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
-		return ""
+		return "", nil
 	}
 	// The target is each note's own trigger, never the command: a command can
 	// carry a token (B-0110).
@@ -262,7 +272,7 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 	for _, n := range shown {
 		b.WriteString(noteLine(n.ID, n.Title, n.Gist, n.Unreviewed && mark))
 	}
-	return b.String()
+	return b.String(), ids
 }
 
 // mergeCmdRe matches a PR/MR merge at a command position: line start, after
@@ -311,5 +321,9 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && !claimCursorHookCall(cacheDir, "merge-deny", in) {
 		return true
 	}
-	return encodeDeny(cmd.OutOrStdout(), format, mergeDenyReason) == nil
+	if encodeDeny(cmd.OutOrStdout(), format, mergeDenyReason) != nil {
+		return false
+	}
+	recordHook(cwd, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(mergeDenyReason)}) // F-0668: a gate refusal
+	return true
 }

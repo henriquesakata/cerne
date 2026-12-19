@@ -1100,7 +1100,8 @@ func injectGateChannel(cmd *cobra.Command, format, cacheDir, repoDir, projDir, s
 	if format != "claude" && format != "codex" || copilotRunsClaudeHooks() {
 		return
 	}
-	block := channelThen(cacheDir, repoDir, sess, agent, notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, ""))
+	notes, _ := notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, "")
+	block := channelThen(cacheDir, repoDir, sess, agent, notes)
 	if block == "" {
 		return
 	}
@@ -1117,9 +1118,9 @@ const notesBudget = 150 * time.Millisecond
 // notesOnEditBlock lists up to 3 not-yet-shown active notes citing or
 // declaring filePath (suffix marks an edit already made, F-0457), or "" (no
 // setting, no file inside the repo, no index, no match, any failure).
-func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string) string {
+func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string) (string, []string) {
 	if filePath == "" || !project.NotesOnEdit(projDir) {
-		return ""
+		return "", nil
 	}
 	abs := filePath
 	if !filepath.IsAbs(abs) {
@@ -1127,17 +1128,17 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 	}
 	rel, err := filepath.Rel(realPath(projDir), realPath(abs))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return ""
+		return "", nil
 	}
 	rel = filepath.ToSlash(rel)
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
-		return ""
+		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), notesBudget)
 	defer cancel()
 	notes, err := app.NotesForPath(ctx, cacheDir, repoDir, rel, app.UniqueNames(ctx, projDir))
 	if err != nil || ctx.Err() != nil {
-		return ""
+		return "", nil
 	}
 	seen := app.SeenNotes(cacheDir, sess)
 	var fresh []app.PathNote
@@ -1147,7 +1148,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 		}
 	}
 	if len(fresh) == 0 {
-		return ""
+		return "", nil
 	}
 	shown := fresh[:min(3, len(fresh))]
 	var ids []string
@@ -1157,7 +1158,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 	// No usable session id: dedup is impossible, and the same notes on every
 	// edit are worse than silence.
 	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
-		return ""
+		return "", nil
 	}
 	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, ids)
 	mark := project.UnreviewedMark(projDir)
@@ -1174,7 +1175,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 		}
 		fmt.Fprintf(&b, "\n(+%d: cerne note list --path %s)", rest, hint)
 	}
-	return b.String()
+	return b.String(), ids
 }
 
 // flatTitle flattens a title so it cannot break the block's line structure.

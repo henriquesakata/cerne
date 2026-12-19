@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // readHookLog returns the lines of hooklog.ndjson in the cache, raw and parsed.
@@ -84,6 +85,32 @@ var hookLogCases = []hookLogCase{
 		return filepath.Dir(repoDir), func(sess string) string {
 			p := `{"sessionId":"` + sess + `","cwd":` + jsonString(projDir) + `,"agentId":"sub-1","agentName":"x","parentAgentId":"` + sess + `"}`
 			out, err := execCerneStdin(t, p, "hook", "subagent-context", "--format", "copilot")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
+	{"tool-notes and after-notes", func(t *testing.T) (string, func(string) string) {
+		projDir, repoDir := toolNotesProject(t, []string{"Gotcha do go build", "bash:go"})
+		noSSH(t)
+		return filepath.Dir(repoDir), func(sess string) string {
+			out, err := execCerneStdin(t, bashJSON(t, sess, projDir, "go build ./..."), "hook", "tool-notes")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
+	{"merge refusal", func(t *testing.T) (string, func(string) string) {
+		projDir, _, repoDir := setupProject(t)
+		cfg, _, _ := project.LoadConfig(projDir)
+		cfg.Gates.Accept = project.GateMerge
+		if err := project.SaveConfig(projDir, cfg); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Dir(repoDir), func(sess string) string {
+			out, err := execCerneStdin(t, bashJSON(t, sess, projDir, "gh pr merge 12"), "hook", "tool-notes")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -260,5 +287,58 @@ func TestHookSubagentContextCopilotRecords(t *testing.T) {
 	}
 	if strings.Contains(raw, "Mexer") {
 		t.Fatalf("the log carries text: %s", raw)
+	}
+}
+
+// F-0668 crit. 1: the tool notes are logged before (tool-notes) and after
+// (after-notes) the tool, with the ids of the notes delivered and no title.
+func TestHookToolNotesRecordsHookLine(t *testing.T) {
+	projDir, repoDir := toolNotesProject(t,
+		[]string{"Gotcha do go build", "bash:go"},
+		[]string{"Cuidado com o git", "bash:git"},
+	)
+	noSSH(t)
+	out, err := execCerneStdin(t, bashJSON(t, "sess-tn", projDir, "go build ./..."), "hook", "tool-notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	outA, err := execCerneStdin(t, bashJSON(t, "sess-tn", projDir, "git status"), "hook", "tool-notes", "--after", "--format", "gemini")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := channelEnvelope(t, outA).HookSpecificOutput.AdditionalContext
+	raw, recs := readHookLog(t, filepath.Dir(repoDir))
+	if len(recs) != 2 {
+		t.Fatalf("lines = %s", raw)
+	}
+	if r := recs[0]; r.Hook != "tool-notes" || r.Event != "PreToolUse" || r.Session != "sess-tn" || r.Bytes != len(before) || strings.Join(r.Notes, ",") != "N-0001" {
+		t.Fatalf("before = %+v", r)
+	}
+	if r := recs[1]; r.Hook != "after-notes" || r.Event != "AfterTool" || r.Bytes != len(after) || strings.Join(r.Notes, ",") != "N-0002" {
+		t.Fatalf("after = %+v", r)
+	}
+	if strings.Contains(raw, "Gotcha") || strings.Contains(raw, "Cuidado") {
+		t.Fatalf("the log carries text: %s", raw)
+	}
+}
+
+// F-0668 crit. 1: a merge the gate refuses is a gate line, sized by its reason.
+func TestToolNotesMergeDenyRecordsGate(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Gates.Accept = project.GateMerge
+	if err := project.SaveConfig(projDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execCerneStdin(t, bashJSON(t, "sess-m", projDir, "gh pr merge 12"), "hook", "tool-notes"); err != nil {
+		t.Fatal(err)
+	}
+	_, recs := readHookLog(t, filepath.Dir(repoDir))
+	if len(recs) != 1 || recs[0].Hook != "gate" || recs[0].Event != "PreToolUse" || recs[0].Bytes != len(mergeDenyReason) {
+		t.Fatalf("recs = %+v", recs)
 	}
 }
