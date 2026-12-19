@@ -290,3 +290,47 @@ func TestFeatureLearningsOlderLineSkipsTriaged(t *testing.T) {
 		t.Errorf("a skipped older feature is counted:\n%s", out)
 	}
 }
+
+// F-0656 crit. 4: --skip takes F-1,F-2 and the repeated flag; one line per card; a
+// batch with a refusal writes nothing.
+func TestFeatureLearningsSkipSeveral(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented, domain.StateImplemented, domain.StateImplemented, domain.StateImplemented)
+	for _, id := range []string{"F-0001", "F-0002", "F-0003", "F-0004"} {
+		writeDoc(t, repoDir, id, "result.md", realDoc(id, learnBody))
+	}
+	commitBackend(t, repoDir)
+
+	if out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001,F-0099", "--dir", projDir); !errors.Is(err, app.ErrNoSuchFeature) {
+		t.Fatalf("a batch with an unknown card: err = %v\n%s", err, out)
+	}
+	if out, _ := execCerne(t, "feature", "learnings", "--json", "--dir", projDir); !strings.Contains(out, `"total_features": 4`) {
+		t.Errorf("a refused batch wrote:\n%s", out)
+	}
+	out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001,F-0002", "--reason", "provenance", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("comma form: %v\n%s", err, out)
+	}
+	for _, id := range []string{"F-0001", "F-0002"} {
+		if !strings.Contains(out, id+" learnings marked as triaged") {
+			t.Errorf("no line for %s:\n%s", id, out)
+		}
+	}
+	if out, err := execCerne(t, "feature", "learnings", "--skip", "F-0003", "--skip", "F-0004", "--dir", projDir); err != nil {
+		t.Fatalf("repeated form: %v\n%s", err, out)
+	}
+	if out, _ := execCerne(t, "feature", "learnings", "--dir", projDir); !strings.Contains(out, "0 feature(s)") {
+		t.Errorf("cards still pending:\n%s", out)
+	}
+}
+
+// F-0656 crit. 5: the help and the tail of the list say an erratum or a link after the conclusion triages.
+func TestLearningsTextsSayErrataAndLinkTriage(t *testing.T) {
+	if tail := learningsTail("F-0001"); !strings.Contains(tail, "'cerne note link N-x --informs F-0001', after the conclusion already takes this card off the list") {
+		t.Errorf("tail = %q", tail)
+	}
+	out, err := execCerne(t, "feature", "learnings", "--help")
+	if err != nil || !strings.Contains(out, "got an erratum or was linked to it") {
+		t.Errorf("help lacks the errata/link rule: %v\n%s", err, out)
+	}
+}

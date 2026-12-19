@@ -1973,6 +1973,7 @@ func staleNoteFindings(repoDir string, features []store.Feature, decisions []sto
 			completedAt[ev.EntityID] = ev.At
 		}
 	}
+	touches := NoteTouches(events)
 	results := map[string]string{}
 	resultOf := func(id string) string {
 		r, ok := results[id]
@@ -1999,7 +2000,7 @@ func staleNoteFindings(repoDir string, features []store.Feature, decisions []sto
 			}
 			terminals = append(terminals, target+" "+state)
 		}
-		if !allTerminal || learningOfConcluded(nt, featureState, completedAt, resultOf) {
+		if !allTerminal || learningOfConcluded(nt, featureState, completedAt, resultOf, touches) {
 			continue
 		}
 		findings = append(findings, Finding{

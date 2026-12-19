@@ -500,6 +500,7 @@ how do I record several pull requests as the delivery of one card	faq	One delive
 when should I replace the recorded pull requests instead of adding another	faq	One delivery in two or more PRs: how do I record a second pu
 how do I make the backend commits carry my git identity and be signed	faq	The backend push is refused by a repository rule: "Commits m
 why does the push fail with cannot create ref and which setting fixes it	faq	The backend push is refused by branch protection: "Cannot cr
+does a note errata count as triage of a card's learnings	faq	Does a note errata count as triage of a card's learnings?
 how do I answer an open question of an approved spec without losing the approval	faq	Does answering a clarification after approve need a new appr
 why did my approval become stale after I answered a spec question	faq	Does answering a clarification after approve need a new appr
 how do I fix a typo in the result of a feature that is already finished	faq	How do I fix a mistake in the result (write-up) of a finishe

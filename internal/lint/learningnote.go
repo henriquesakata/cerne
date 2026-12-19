@@ -13,9 +13,11 @@ import (
 // IsLearningNote reports whether n records a learning of a concluded feature
 // (F-0552): it was created after the feature's latest completion, or the
 // feature's result cites its id in the learnings section. A zero completedAt
-// (no completion event, imported history) leaves only the citation.
-func IsLearningNote(n store.Note, completedAt time.Time, result string) bool {
-	if !completedAt.IsZero() && n.CreatedAt.After(completedAt) {
+// (no completion event, imported history) leaves only the citation. touched is
+// the latest errata of the note or link of it to the feature (NoteTouches): one
+// after the conclusion is the triage too (F-0656).
+func IsLearningNote(n store.Note, completedAt time.Time, result string, touched time.Time) bool {
+	if !completedAt.IsZero() && (n.CreatedAt.After(completedAt) || touched.After(completedAt)) {
 		return true
 	}
 	for _, it := range restmpl.LearningItems(result) {
@@ -26,15 +28,43 @@ func IsLearningNote(n store.Note, completedAt time.Time, result string) bool {
 	return false
 }
 
+// NoteTouches gives, per (note, feature), the latest of the note's errata and of
+// its links whose informs cites the feature (F-0656). Zero when there is none.
+func NoteTouches(events []domain.Event) func(noteID, featureID string) time.Time {
+	errata := map[string]time.Time{}
+	linked := map[[2]string]time.Time{}
+	for _, ev := range events {
+		switch ev.Type {
+		case "errata.added":
+			if ev.At.After(errata[ev.EntityID]) {
+				errata[ev.EntityID] = ev.At
+			}
+		case "note.linked":
+			for _, id := range strings.Split(ev.Payload["informs"], ",") {
+				k := [2]string{ev.EntityID, domain.CanonicalID(strings.TrimSpace(id))}
+				if ev.At.After(linked[k]) {
+					linked[k] = ev.At
+				}
+			}
+		}
+	}
+	return func(noteID, featureID string) time.Time {
+		if l := linked[[2]string{noteID, featureID}]; l.After(errata[noteID]) {
+			return l
+		}
+		return errata[noteID]
+	}
+}
+
 // learningOfConcluded reports a note whose every target is an implemented or
 // done feature and which is a learning note of each one (F-0552): the note is
 // the triage of that work, not a leftover of it.
-func learningOfConcluded(n store.Note, state map[string]domain.FeatureState, completedAt map[string]time.Time, resultOf func(string) string) bool {
+func learningOfConcluded(n store.Note, state map[string]domain.FeatureState, completedAt map[string]time.Time, resultOf func(string) string, touches func(noteID, featureID string) time.Time) bool {
 	for _, id := range n.Informs {
 		if s := state[id]; s != domain.StateImplemented && s != domain.StateDone {
 			return false
 		}
-		if !IsLearningNote(n, completedAt[id], resultOf(id)) {
+		if !IsLearningNote(n, completedAt[id], resultOf(id), touches(n.ID, id)) {
 			return false
 		}
 	}
