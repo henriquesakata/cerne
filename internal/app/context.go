@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -517,37 +516,10 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	return out
 }
 
-// backtickRe is an inline code span: where a spec or plan cites a path.
-var backtickRe = regexp.MustCompile("`([^`\\s]+)`")
-
-// lineSuffixRe is a ":12" or ":12-30" after a cited path.
-var lineSuffixRe = regexp.MustCompile(`:\d+(-\d+)?$`)
-
-// citedPath is one cited file and the ":12" or ":12-30" that followed it.
-type citedPath struct{ Path, Line string }
-
-// citedPathLines reads the files cited in code spans of text, line suffix
-// kept (F-0619): a span with a directory and an extension — a folder, or a
-// branch like origin/main, would match every note citing anything under it —
-// without a scheme, a glob or a placeholder. Each citation is listed.
-func citedPathLines(text string) []citedPath {
-	var out []citedPath
-	for _, m := range backtickRe.FindAllStringSubmatch(text, -1) {
-		raw := strings.TrimPrefix(m[1], "./")
-		line := strings.TrimPrefix(lineSuffixRe.FindString(raw), ":")
-		p := strings.TrimSuffix(lineSuffixRe.ReplaceAllString(raw, ""), "/")
-		if !strings.Contains(p, "/") || path.Ext(p) == "" || strings.Contains(p, "://") || strings.ContainsAny(p, "*<>{}$") {
-			continue
-		}
-		out = append(out, citedPath{p, line})
-	}
-	return out
-}
-
 // citedPaths are the distinct files cited in code spans of text.
 func citedPaths(text string) []string {
 	var out []string
-	for _, c := range citedPathLines(text) {
+	for _, c := range doccheck.CitedPathLines(text) {
 		if !slices.Contains(out, c.Path) {
 			out = append(out, c.Path)
 		}
