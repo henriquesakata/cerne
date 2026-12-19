@@ -21,3 +21,18 @@ func TestGuideExplainsGuideQuestionsLog(t *testing.T) {
 		}
 	}
 }
+
+// F-0676 crit. 6: the question about what to fix first in the guide finds the
+// same entry, and it says the new order and the two paths of a question with
+// no section.
+func TestGuideExplainsWhatToFixFirst(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "o que corrigir primeiro no guide pela tela de uso?", 1)
+	if len(got) != 1 || !strings.Contains(got[0].Title, "What do the agents ask cerne guide?") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+	for _, w := range []string{"did not help first", "cerne search", "no word of them"} {
+		if !strings.Contains(got[0].Text, w) {
+			t.Fatalf("rank 1 lacks %q: %.300s", w, got[0].Text)
+		}
+	}
+}

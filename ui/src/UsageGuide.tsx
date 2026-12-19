@@ -1,4 +1,4 @@
-import type { UsageReport } from './api'
+import type { GuideMiss, UsageReport } from './api'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { shellQuote, tried } from './Usage'
@@ -11,25 +11,40 @@ import { withCode } from './withCode'
 // guideGaps são as perguntas sem seção repetidas duas vezes ou mais.
 export const guideGaps = (rep: UsageReport) => (rep.queries.guide_no_section ?? []).filter((g) => g.count >= 2)
 
-// GuideGaps é o item de "O que fazer agora": escrever a entrada da FAQ. A
+// guideMisses são as respostas que não serviram (F-0676): cada item já é uma
+// pergunta seguida de falha de comando na mesma sessão, então uma vez basta.
+export const guideMisses = (rep: UsageReport) => rep.calls.guide_unhelpful ?? []
+
+// GuideGaps são os itens de "O que fazer agora" do guide (F-0676): primeiro as
+// respostas que não serviram (têm prova), depois as perguntas sem seção. A
 // pergunta já vem no comando, como na lacuna de busca ao lado.
 export function GuideGaps({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const m = t.usage.guide
   const gaps = guideGaps(rep)
-  if (gaps.length === 0) return null
+  const misses = guideMisses(rep)
   return (
-    <div>
-      <p>{withCode(m.gaps)}</p>
-      <ul className="usage-gaps">
-        {gaps.map((g) => (
-          <li key={g.query}>
-            <span className="muted">{m.gapCount(g.count)}</span>
-            <FixBlock command={`cerne guide ${shellQuote(g.query)}`} label={t.usage.calls.copyGuide(g.query)} />
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      {misses.length > 0 && (
+        <div>
+          <p>{withCode(m.misses)}</p>
+          <MissList misses={misses} />
+        </div>
+      )}
+      {gaps.length > 0 && (
+        <div>
+          <p>{withCode(m.gaps)}</p>
+          <ul className="usage-gaps">
+            {gaps.map((g) => (
+              <li key={g.query}>
+                <span className="muted">{m.gapCount(g.count)}</span>
+                <FixBlock command={`cerne guide ${shellQuote(g.query)}`} label={t.usage.calls.copyGuide(g.query)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -47,6 +62,31 @@ function Section({ ref_ }: { ref_: string }) {
       {t.usage.guide.origin[origin] ?? origin}{' '}
       {origin === 'help' ? <code>{title}</code> : <q title={short === title ? undefined : title}>{short}</q>}
     </>
+  )
+}
+
+// MissList lists the answers that did not help, each with the guide command
+// to copy: the same items in "O que fazer agora" and in the guide block.
+function MissList({ misses }: { misses: GuideMiss[] }) {
+  const { t } = useT()
+  const m = t.usage.guide
+  return (
+    <ul className="usage-gaps">
+      {misses.map((e) => (
+        <li key={`${e.query}|${e.cmd}|${e.word ?? ''}|${e.class}`}>
+          <span>
+            {m.unhelpfulText(
+              e.query,
+              e.first ? <Section ref_={e.first} /> : m.noFirst,
+              <code>{`cerne ${tried(e)}`}</code>,
+              t.usage.calls.cls[e.class] ?? e.class,
+              e.count,
+            )}
+          </span>
+          <FixBlock command={`cerne guide ${shellQuote(e.query)}`} label={t.usage.calls.copyGuide(e.query)} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -79,22 +119,7 @@ export default function GuideBlock({ rep }: { rep: UsageReport }) {
       {unhelpful.length > 0 && (
         <div>
           <h3>{m.unhelpful}</h3>
-          <ul className="usage-gaps">
-            {unhelpful.map((e) => (
-              <li key={`${e.query}|${e.cmd}|${e.word ?? ''}|${e.class}`}>
-                <span>
-                  {m.unhelpfulText(
-                    e.query,
-                    e.first ? <Section ref_={e.first} /> : m.noFirst,
-                    <code>{`cerne ${tried(e)}`}</code>,
-                    t.usage.calls.cls[e.class] ?? e.class,
-                    e.count,
-                  )}
-                </span>
-                <FixBlock command={`cerne guide ${shellQuote(e.query)}`} label={t.usage.calls.copyGuide(e.query)} />
-              </li>
-            ))}
-          </ul>
+          <MissList misses={unhelpful} />
         </div>
       )}
     </section>
