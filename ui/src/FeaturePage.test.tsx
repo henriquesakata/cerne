@@ -2147,7 +2147,7 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
       expect(el).toBeInTheDocument()
       return el as HTMLElement
     })
-    expect(mark).toHaveTextContent('Planejado · agente')
+    expect(mark).toHaveTextContent('Planejado por agente')
     const meta = document.querySelector('.feature-meta') as HTMLElement
     for (const want of ['W-1204', 'm-9994a981', 'fedd3bd2', 'último sinal há 3 horas']) {
       expect(meta).toHaveTextContent(want)
@@ -2159,7 +2159,7 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
     open('en', 'approved', [work])
     await waitFor(() => expect(document.querySelector('.feature-meta .badge-planned')).toBeInTheDocument())
     const meta = document.querySelector('.feature-meta') as HTMLElement
-    expect(meta).toHaveTextContent('Planned · agent')
+    expect(meta).toHaveTextContent('Planned by an agent')
     expect(meta).toHaveTextContent('last signal 3 hours ago')
   })
 

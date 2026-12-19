@@ -718,7 +718,10 @@ const ptBR = {
     activeWorkTitle: (actors: string[]) =>
       `Em andamento por: ${actors.join(', ')}`,
     // F-0674: card aprovado que um agente já planejou e vai implementar.
-    plannedMark: 'Planejado · agente',
+    plannedMark: 'Planejado por agente',
+    plannedSession: 'sessão',
+    plannedSignal: (last?: string) =>
+      last ? `último sinal ${ageLabel(signalMinutes(last), 'pt-BR', 'agora')}` : 'sem sinal nesta máquina',
     plannedDetail: (w: ActiveWorkItem) =>
       [
         w.id,
@@ -2964,7 +2967,10 @@ const en: Messages = {
     activeWork: (n: number) => `👤 ${n}`,
     originLabels: { human: 'human request', agent: 'agent finding' },
     activeWorkTitle: (actors: string[]) => `In progress by: ${actors.join(', ')}`,
-    plannedMark: 'Planned · agent',
+    plannedMark: 'Planned by an agent',
+    plannedSession: 'session',
+    plannedSignal: (last?: string) =>
+      last ? `last signal ${ageLabel(signalMinutes(last), 'en', 'now')}` : 'no signal on this machine',
     plannedDetail: (w: ActiveWorkItem) =>
       [
         w.id,
