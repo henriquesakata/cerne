@@ -45,53 +45,30 @@ func RelatedToCard(repoDir, text string, except []string) ([]RelatedItem, error)
 	}
 	type entry struct {
 		RelatedItem
-		words map[string]int
-		open  bool
+		open bool
 	}
 	var all []entry
-	df := map[string]int{}
-	add := func(e entry) {
-		e.words = wordCounts(e.Title)
-		for w := range e.words {
-			df[w]++
-		}
-		all = append(all, e)
-	}
+	var docs []map[string]int
 	for _, i := range ideas {
-		add(entry{RelatedItem{ID: i.ID, Kind: "idea", Title: i.Title}, nil, i.State == domain.IdeaActive})
+		all = append(all, entry{RelatedItem{ID: i.ID, Kind: "idea", Title: i.Title}, i.State == domain.IdeaActive})
+		docs = append(docs, wordCounts(i.Title))
 	}
 	for _, p := range pendings {
-		add(entry{RelatedItem{ID: p.ID, Kind: "pending", Title: p.Title, From: p.From}, nil, p.State == domain.PendingOpen})
+		all = append(all, entry{RelatedItem{ID: p.ID, Kind: "pending", Title: p.Title, From: p.From}, p.State == domain.PendingOpen})
+		docs = append(docs, wordCounts(p.Title))
 	}
-	n := float64(len(all))
-	weigh := func(counts map[string]int) (w map[string]float64, norm float64) {
-		w = make(map[string]float64, len(counts))
-		for t, c := range counts {
-			v := float64(c) * math.Log((n+1)/float64(df[t]+1))
-			w[t] = v
-			norm += v * v
-		}
-		return w, math.Sqrt(norm)
-	}
-	q, qNorm := weigh(wordCounts(text))
+	scores := tfidfCosine(docs, wordCounts(text))
 	skip := map[string]bool{}
 	for _, id := range except {
 		skip[id] = true
 	}
 	var hits []RelatedItem
-	for _, e := range all {
-		if !e.open || skip[e.ID] {
+	for i, e := range all {
+		if !e.open || skip[e.ID] || scores[i] <= 0 {
 			continue
 		}
-		d, dNorm := weigh(e.words)
-		dot := 0.0
-		for t, v := range d {
-			dot += v * q[t]
-		}
-		if dot > 0 && qNorm > 0 && dNorm > 0 {
-			e.Score = dot / (qNorm * dNorm)
-			hits = append(hits, e.RelatedItem)
-		}
+		e.Score = scores[i]
+		hits = append(hits, e.RelatedItem)
 	}
 	sort.SliceStable(hits, func(a, b int) bool {
 		if hits[a].Score != hits[b].Score {
@@ -103,6 +80,42 @@ func RelatedToCard(repoDir, text string, except []string) ([]RelatedItem, error)
 		hits = hits[:maxRelated]
 	}
 	return hits, nil
+}
+
+// tfidfCosine scores every doc (its word counts) against the query by the
+// cosine of their TF-IDF vectors: the weight of a word is count x
+// ln((N+1)/(df+1)), N being len(docs) and df how many docs have the word. A
+// doc with no word in common scores zero.
+func tfidfCosine(docs []map[string]int, query map[string]int) []float64 {
+	df := map[string]int{}
+	for _, d := range docs {
+		for w := range d {
+			df[w]++
+		}
+	}
+	n := float64(len(docs))
+	weigh := func(counts map[string]int) (w map[string]float64, norm float64) {
+		w = make(map[string]float64, len(counts))
+		for t, c := range counts {
+			v := float64(c) * math.Log((n+1)/float64(df[t]+1))
+			w[t] = v
+			norm += v * v
+		}
+		return w, math.Sqrt(norm)
+	}
+	q, qNorm := weigh(query)
+	out := make([]float64, len(docs))
+	for i, counts := range docs {
+		d, dNorm := weigh(counts)
+		dot := 0.0
+		for t, v := range d {
+			dot += v * q[t]
+		}
+		if dot > 0 && qNorm > 0 && dNorm > 0 {
+			out[i] = dot / (qNorm * dNorm)
+		}
+	}
+	return out
 }
 
 // ComparisonText is the card's title plus the Problem section of its spec
