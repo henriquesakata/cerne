@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -67,7 +68,17 @@ func newHookEnvelopeCmd() *cobra.Command {
 			var c sessionContext
 			c.HookSpecificOutput.HookEventName = event
 			c.HookSpecificOutput.AdditionalContext = text
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(c)
+			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(c); err != nil {
+				return err
+			}
+			// F-0668: the script passes its payload by environment, so an older
+			// cerne ignores it and a run without it logs nothing.
+			if raw := os.Getenv("CERNE_HOOK_PAYLOAD"); raw != "" {
+				if in, err := decodeHookInput(strings.NewReader(raw)); err == nil {
+					recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSubagent, Event: event, Bytes: len(text)})
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&event, "event", "SubagentStart", "hookEventName of the envelope")
@@ -169,6 +180,9 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && skipClaudeLayer(cacheDir, in, "claude") {
 		return
 	}
+	// F-0668: the size of each piece, to log what the start block weighs.
+	var parts app.HookParts
+	total := 0
 	if consume {
 		// F-0667: the listing as Claude Code read it, before the install below;
 		// not in a foreign clone (F-0434), nor for Cursor or Copilot, which
@@ -179,14 +193,29 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 		if !cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
 		} else if line := ensureGuide(cfg, projDir, "claude"); line != "" { // F-0630
 			fmt.Fprintln(w, line)
+			parts.Guide = len(line) + 1
+			total += parts.Guide
 		}
-		fmt.Fprint(w, staleManagedNotice(projDir, cfg.SyncSkills))
+		stale := staleManagedNotice(projDir, cfg.SyncSkills)
+		fmt.Fprint(w, stale)
+		total += len(stale)
 	}
 	if !cloneIsOurs(cfg, projDir) { // F-0434
 		return
 	}
 	if consume {
-		fmt.Fprint(w, sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays()))
+		board := sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
+		fmt.Fprint(w, board)
+		total += len(board)
+		// The fetch-age line closing the board counts as Other, not as work.
+		if i := strings.LastIndex(board, "cerne: the shared clone was last fetched"); i >= 0 {
+			board = board[:i]
+		}
+		work, _, found := strings.Cut(board, "## Pending handoffs")
+		parts.Work = len(work)
+		if found {
+			parts.Handoffs = len(board) - len(work)
+		}
 	}
 	block := startBlock(cfg.ProjectID, in.SessionID, consume && deliversContext("claude"))
 	if point == "subagent" {
@@ -199,6 +228,13 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	}
 	fmt.Fprint(w, block)
 	if consume {
+		parts.Channel = len(block)
+		total += len(block)
+		// The rules the script printed came first; it passes their size by
+		// environment, not by flag, so an older cerne ignores it (N-0134).
+		n, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("CERNE_HOOK_RULES_BYTES")))
+		parts.Rules = max(0, n)
+		recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: parts.Rules + total, Parts: &parts})
 		// Last, after every read of the clone above: the refresh may reset it (F-0575).
 		fireSessionRefresh(cfg.ProjectID, projDir)
 	}

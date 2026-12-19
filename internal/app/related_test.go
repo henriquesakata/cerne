@@ -232,3 +232,41 @@ func BenchmarkRelatedToCard(b *testing.B) {
 		}
 	}
 }
+
+// F-0673 crit. 3: a research (Q-) joins the candidates by the words of its
+// question, kind "research", ranked with the ideas and pendings.
+func TestRelatedToCardIncludesResearch(t *testing.T) {
+	dir := t.TempDir()
+	seedIdea(t, dir, "I-0001", "cache persistente de índices", domain.IdeaActive)
+	seedPending(t, dir, "P-0001", "invalidar cache quando backend muda", "F-0001", domain.PendingOpen)
+	seedIdea(t, dir, "I-0002", "tradução da interface", domain.IdeaActive)
+	for _, r := range []store.Research{
+		{ID: "Q-0001", Title: "Como o cache persistente de índices se comporta", CreatedAt: time.Now()},
+		{ID: "Q-0002", Title: "Atalhos de teclado no editor", CreatedAt: time.Now()},
+	} {
+		if err := store.SaveResearch(dir, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := RelatedToCard(dir, "cache persistente de índices", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var q *RelatedItem
+	for i := range got {
+		if got[i].ID == "Q-0002" {
+			t.Fatalf("a research with no word in common listed: %+v", got)
+		}
+		if got[i].ID == "Q-0001" {
+			q = &got[i]
+		}
+	}
+	if q == nil || q.Kind != "research" || q.Score <= 0 || len(got) != 3 {
+		t.Fatalf("research missing or wrong kind: %+v", got)
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i-1].Score < got[i].Score {
+			t.Fatalf("not in score order: %+v", got)
+		}
+	}
+}

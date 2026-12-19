@@ -304,3 +304,31 @@ func TestRelatedInChat(t *testing.T) {
 		})
 	}
 }
+
+// F-0673 crit. 3: the birth block lists a research by its question, with
+// 'cerne show' in place of a link command.
+func TestNewPrintsResearchCandidate(t *testing.T) {
+	projDir, _ := relatedProject(t)
+	recordResearch(t, projDir, "Como o cache persistente de índices em disco se comporta")
+	out, err := execCerne(t, "feature", "new", "Persistir o cache de índices", "--context", relCtx, "--dir", projDir)
+	if err != nil {
+		t.Fatalf("feature new: %v\n%s", err, out)
+	}
+	nth(t, out, "Q-0001  research")
+	nth(t, out, "→ cerne show Q-0001")
+	if strings.Contains(out, "link Q-0001") {
+		t.Fatalf("a research has no link command:\n%s", out)
+	}
+}
+
+// F-0673 crit. 3: the birth lines of ideas and pendings keep their bytes: the
+// kind is padded to 7 columns, two spaces before and after.
+func TestNewRelatedLineSpacing(t *testing.T) {
+	projDir, _ := relatedProject(t)
+	out, err := execCerne(t, "feature", "new", "Persistir o cache de índices", "--context", relCtx, "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	nth(t, out, "\n  I-0001  idea     Cache persistente")
+	nth(t, out, "\n  P-0001  pending  Invalidar")
+}

@@ -6,6 +6,7 @@ import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import GuideBlock, { GuideGaps, guideGaps } from './UsageGuide'
+import HooksBlock from './UsageHooks'
 import SkillsBlock from './UsageSkills'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
@@ -83,6 +84,7 @@ export default function Usage() {
           </div>
           <GuideBlock rep={load.data} />
           <DeliveredBlock rep={load.data} />
+          <HooksBlock rep={load.data} />
           <SkillsBlock rep={load.data} />
         </>
       )}

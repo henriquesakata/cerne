@@ -175,6 +175,7 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
 		return
 	}
+	recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookStop, Event: "Stop", Bytes: len(strings.Join(parts, "\n\n"))}) // F-0668
 	// Marked only once delivered: an undelivered reminder must not count.
 	for _, mark := range marks {
 		mark()
