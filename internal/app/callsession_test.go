@@ -45,9 +45,59 @@ func TestCallSessionsRepeatedError(t *testing.T) {
 	l.rec("C", 9*24*60*minute, "feature", CallUnknownCommand, "show")
 	l.rec("C", 9*24*60*minute-minute, "feature", CallUnknownCommand, "show") // repeat before the period
 	got := l.get().Repeated
-	want := []CallError{{Command: "feature", Class: CallUnknownCommand, Word: "show", Count: 2, Last: sessNow.Add(-52 * minute)}, {Command: "feature", Class: CallBadArgs, Count: 1, Last: sessNow.Add(-29 * minute)}}
+	want := []CallError{{Command: "feature", Class: CallUnknownCommand, Word: "show", Count: 3, Last: sessNow.Add(-52 * minute)}, {Command: "feature", Class: CallBadArgs, Count: 2, Last: sessNow.Add(-29 * minute)}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("repeated = %+v, want %+v", got, want)
+	}
+}
+
+// F-0664 crit. 2: a human-gate refusal is never a repeated error; a gate-document one still is.
+func TestCallSessionsRepeatedLeavesHumanGateOut(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.rec("A", 30*minute, "feature approve", CallHumanGate, "")
+	l.rec("A", 28*minute, "feature approve", CallHumanGate, "")
+	l.rec("A", 26*minute, "feature approve", CallHumanGate, "")
+	l.rec("A", 20*minute, "feature start", CallGateDocument, "")
+	l.rec("A", 19*minute, "feature start", CallGateDocument, "")
+	got := l.get().Repeated
+	want := []CallError{{Command: "feature start", Class: CallGateDocument, Count: 2, Last: sessNow.Add(-19 * minute)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("repeated = %+v, want %+v", got, want)
+	}
+}
+
+// F-0664 crit. 2: two sequences, in two sessions or apart in one, add their failures.
+func TestCallSessionsRepeatedSumsSequences(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.rec("A", 60*minute, "feature", CallBadArgs, "")
+	l.rec("A", 58*minute, "feature", CallBadArgs, "")
+	l.rec("A", 40*minute, "feature", CallBadArgs, "") // another moment: starts a second sequence
+	l.rec("A", 39*minute, "feature", CallBadArgs, "")
+	l.rec("B", 30*minute, "feature", CallBadArgs, "")
+	l.rec("B", 29*minute, "feature", CallBadArgs, "")
+	got := l.get().Repeated
+	want := []CallError{{Command: "feature", Class: CallBadArgs, Count: 6, Last: sessNow.Add(-29 * minute)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("repeated = %+v, want %+v", got, want)
+	}
+}
+
+// F-0664 crit. 3: each group carries the time of its latest refusal, newest group first.
+func TestCallSessionsAfterRefusalLastAndOrder(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.rec("A", 50*minute, "feature approve", CallHumanGate, "")
+	l.rec("A", 49*minute, "feature spec", "", "")
+	l.rec("B", 40*minute, "feature approve", CallHumanGate, "")
+	l.rec("B", 39*minute, "feature spec", "", "")
+	l.rec("C", 20*minute, "feature start", CallGateDocument, "")
+	l.rec("C", 19*minute, "status", "", "")
+	got := l.get().AfterRefusal
+	want := []AfterRefusal{
+		{"feature start", CallGateDocument, "status", 1, sessNow.Add(-20 * minute)},
+		{"feature approve", CallHumanGate, "feature spec", 2, sessNow.Add(-40 * minute)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("after refusal = %+v\nwant %+v", got, want)
 	}
 }
 
@@ -65,12 +115,13 @@ func TestCallSessionsAfterRefusal(t *testing.T) {
 	l.rec("E", 50*minute, "feature approve", CallHumanGate, "")
 	l.rec("E", 49*minute, "feature", CallUnknownCommand, "show") // the next call is a failure, in its typed form
 	got := l.get().AfterRefusal
+	at50, at49 := sessNow.Add(-50*minute), sessNow.Add(-49*minute)
 	want := []AfterRefusal{
-		{"feature approve", CallHumanGate, "feature spec", 2},
-		{"feature approve", CallHumanGate, "", 1}, // B's second refusal is the last call
-		{"feature approve", CallHumanGate, "feature approve", 1},
-		{"feature approve", CallHumanGate, "feature show", 1},
-		{"feature start", CallGateDocument, "", 1},
+		{"feature approve", CallHumanGate, "", 1, at49}, // B's second refusal is the last call; newest first
+		{"feature approve", CallHumanGate, "feature spec", 2, at50},
+		{"feature approve", CallHumanGate, "feature approve", 1, at50},
+		{"feature approve", CallHumanGate, "feature show", 1, at50},
+		{"feature start", CallGateDocument, "", 1, at50},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("after refusal = %+v\nwant %+v", got, want)
@@ -130,7 +181,7 @@ func TestCallSessionsRepeatedIgnoresSuggestion(t *testing.T) {
 	l.recSugg("A", 28*minute, "feature", "show", "cerne show")
 	l.recSugg("A", 26*minute, "feature", "show", "cerne feature spec")
 	got := l.get().Repeated
-	want := []CallError{{Command: "feature", Class: CallUnknownCommand, Word: "show", Suggestion: "cerne feature spec", Count: 2, Last: sessNow.Add(-26 * minute)}}
+	want := []CallError{{Command: "feature", Class: CallUnknownCommand, Word: "show", Suggestion: "cerne feature spec", Count: 3, Last: sessNow.Add(-26 * minute)}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("repeated = %+v, want %+v", got, want)
 	}
@@ -156,7 +207,7 @@ func TestCallSessionsWindowEdgeAndFailedStart(t *testing.T) {
 	l.rec("A", 20*minute, "feature", CallUnknownCommand, "show") // exactly 10 minutes
 	l.rec("B", 30*minute, "next", CallBadArgs, "")
 	got := l.get()
-	if len(got.Repeated) != 1 || got.Repeated[0].Count != 1 {
+	if len(got.Repeated) != 1 || got.Repeated[0].Count != 2 {
 		t.Fatalf("repeated = %+v", got.Repeated)
 	}
 	if got.Sessions != 2 || got.StartedRight != 1 || !reflect.DeepEqual(got.OtherStarts, []CallCount{{"feature show", 1}}) {

@@ -286,8 +286,8 @@ func TestUsageReportsCallSessions(t *testing.T) {
 		}
 	}
 	for k, sub := range map[string]string{
-		"repeated":      `"cmd":"feature","class":"unknown-command","word":"show"`,
-		"after_refusal": `"cmd":"feature approve","class":"human-gate","next":"feature spec","count":1`,
+		"repeated":      `"cmd":"feature","class":"unknown-command","word":"show","count":2`,
+		"after_refusal": `"cmd":"feature approve","class":"human-gate","next":"feature spec","count":1,"last":"`,
 		"other_starts":  `{"cmd":"status","count":1}`,
 	} {
 		var compact bytes.Buffer

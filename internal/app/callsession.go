@@ -9,7 +9,7 @@ import (
 // same failure again, the call after a refusal, how sessions begin.
 type CallSessions struct {
 	NoSession    int            `json:"no_session"`    // agent calls in the period with no session
-	Repeated     []CallError    `json:"repeated"`      // crit. 2; Count = times it failed again
+	Repeated     []CallError    `json:"repeated"`      // crit. 2; Count = failures in its sequences, the first included
 	AfterRefusal []AfterRefusal `json:"after_refusal"` // crit. 3
 	Sessions     int            `json:"sessions"`      // crit. 4: agent sessions with a call in the period
 	StartedRight int            `json:"started_right"` // ...whose first call was next or context
@@ -18,10 +18,11 @@ type CallSessions struct {
 
 // AfterRefusal is the call that followed a gate refusal in its session.
 type AfterRefusal struct {
-	Command string `json:"cmd"`
-	Class   string `json:"class"`
-	Next    string `json:"next"` // "" when the session called cerne no more
-	Count   int    `json:"count"`
+	Command string    `json:"cmd"`
+	Class   string    `json:"class"`
+	Next    string    `json:"next"` // "" when the session called cerne no more
+	Count   int       `json:"count"`
+	Last    time.Time `json:"last"` // the latest refusal of the group
 }
 
 // CallCount is a command and how many times it came up.
@@ -63,12 +64,13 @@ func callSessions(calls []CallRecord, since time.Time) CallSessions {
 		bySession[c.Session] = append(bySession[c.Session], c)
 	}
 	rep := map[CallError]*CallError{}
-	refused := map[AfterRefusal]int{}
+	refused := map[AfterRefusal]*AfterRefusal{}
 	others := map[string]int{}
 	for _, id := range order {
 		rows := bySession[id]
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i].TS.Before(rows[j].TS) })
 		last := map[CallError]time.Time{} // the latest failure of each kind
+		counted := map[CallError]bool{}   // that failure is already in a Count
 		inPeriod := false
 		for i, c := range rows {
 			if c.TS.Before(since) {
@@ -82,24 +84,42 @@ func callSessions(calls []CallRecord, since time.Time) CallSessions {
 				continue
 			}
 			key := CallError{Command: c.Command, Class: c.Class, Word: c.Word}
-			if prev, ok := last[key]; ok && c.TS.Sub(prev) <= readWindow {
+			// A human-gate refusal is not a mistyped command, and two of them
+			// may be about different cards: they never repeat.
+			if prev, ok := last[key]; ok && c.Class != CallHumanGate && c.TS.Sub(prev) <= readWindow {
 				e := rep[key]
 				if e == nil {
-					e = &key
+					e = &CallError{Command: key.Command, Class: key.Class, Word: key.Word}
 					rep[key] = e
 				}
+				if !counted[key] {
+					e.Count++ // the first failure of the sequence
+				}
 				e.Count++
+				counted[key] = true
 				if c.TS.After(e.Last) {
 					e.Last, e.Suggestion = c.TS, c.Suggestion
 				}
 			}
-			last[CallError{Command: c.Command, Class: c.Class, Word: c.Word}] = c.TS
+			if c.TS.Sub(last[key]) > readWindow || last[key].IsZero() {
+				counted[key] = false
+			}
+			last[key] = c.TS
 			if c.Class == CallHumanGate || c.Class == CallGateDocument {
 				next := ""
 				if i+1 < len(rows) {
 					next = callForm(rows[i+1])
 				}
-				refused[AfterRefusal{Command: c.Command, Class: c.Class, Next: next}]++
+				g := AfterRefusal{Command: c.Command, Class: c.Class, Next: next}
+				e := refused[g]
+				if e == nil {
+					e = &AfterRefusal{Command: g.Command, Class: g.Class, Next: g.Next}
+					refused[g] = e
+				}
+				e.Count++
+				if c.TS.After(e.Last) {
+					e.Last = c.TS
+				}
 			}
 		}
 		if !inPeriod {
@@ -113,12 +133,14 @@ func callSessions(calls []CallRecord, since time.Time) CallSessions {
 		}
 	}
 	out.Repeated = rankCallErrors(rep)
-	for a, n := range refused {
-		a.Count = n
-		out.AfterRefusal = append(out.AfterRefusal, a)
+	for _, a := range refused {
+		out.AfterRefusal = append(out.AfterRefusal, *a)
 	}
 	sort.Slice(out.AfterRefusal, func(i, j int) bool {
 		a, b := out.AfterRefusal[i], out.AfterRefusal[j]
+		if !a.Last.Equal(b.Last) {
+			return a.Last.After(b.Last)
+		}
 		if a.Count != b.Count {
 			return a.Count > b.Count
 		}
