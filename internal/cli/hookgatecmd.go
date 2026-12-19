@@ -67,7 +67,9 @@ type hookInput struct {
 	// StopReason is why a Copilot agentStop fired; Trigger says what started
 	// a preCompact ("manual" or "auto").
 	StopReason string `json:"stop_reason"`
-	Trigger    string `json:"trigger"`
+	// ToolUseID names one tool call; Claude Code sends it (F-0667 dedups on it).
+	ToolUseID string `json:"tool_use_id"`
+	Trigger   string `json:"trigger"`
 	// StopHookActive is set on a Stop payload when the stop is itself the
 	// continuation of a Stop hook (F-0294).
 	StopHookActive bool `json:"stop_hook_active"`
@@ -227,6 +229,7 @@ type copilotCamel struct {
 	ToolName       string          `json:"toolName"`
 	ToolArgs       json.RawMessage `json:"toolArgs"`
 	ToolResult     json.RawMessage `json:"toolResult"`
+	ToolCallID     string          `json:"toolCallId"`
 	TranscriptPath string          `json:"transcriptPath"`
 	StopReason     string          `json:"stopReason"`
 	Trigger        string          `json:"trigger"`
@@ -254,6 +257,7 @@ func mergeCopilot(in *hookInput, raw []byte) {
 	fill(&in.AgentID, c.AgentID)
 	fill(&in.ParentAgentID, c.ParentAgentID)
 	fill(&in.ToolName, c.ToolName)
+	fill(&in.ToolUseID, c.ToolCallID)
 	fill(&in.TranscriptPath, c.TranscriptPath)
 	fill(&in.StopReason, c.StopReason)
 	fill(&in.Trigger, c.Trigger)

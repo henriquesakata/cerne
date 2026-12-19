@@ -83,8 +83,12 @@ const (
 	afterNotesScript = "cerne-after-tool-notes.sh"
 	// afterNotesCommand is the settings.json command that runs afterNotesScript.
 	afterNotesCommand = `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-after-tool-notes.sh"`
-	// afterNotesMatcher covers shell commands and edits.
-	afterNotesMatcher = "Bash|Edit|Write"
+	// afterNotesMatcher covers shell commands and edits for Cursor, and the
+	// Skill tool for Claude Code's skill-call log (F-0667).
+	afterNotesMatcher = "Bash|Edit|Write|Skill"
+	// legacyAfterNotesMatcher is what projects installed before F-0667 carry;
+	// the merge upgrades exactly it.
+	legacyAfterNotesMatcher = "Bash|Edit|Write"
 	// promptNotesTimeout bounds the whole hook (process start included) at the
 	// host, in seconds; the lookup's own budget is far smaller.
 	promptNotesTimeout = 5
@@ -619,6 +623,7 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	needHook := !hookPresent(post)
 	needBind := !scriptWired(post, bindScript)
 	needAfterNotes := !scriptWired(post, afterNotesScript)
+	needAfterMatcher := upgradeAfterMatcher(post, false)
 
 	var pre []any
 	hasPre := false
@@ -730,7 +735,7 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	}
 	needActor := !actorPresent(envMap)
 
-	if !needHook && !needBind && !needAfterNotes && !needGate && !needToolNotes && !needRegister && !needSubagent && !needStop && !needPC && !needPN && !needBindFailure && !needActor {
+	if !needHook && !needBind && !needAfterNotes && !needAfterMatcher && !needGate && !needToolNotes && !needRegister && !needSubagent && !needStop && !needPC && !needPN && !needBindFailure && !needActor {
 		return nil, false, nil
 	}
 
@@ -790,6 +795,9 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	for k, v := range root {
 		expected[k] = v
 	}
+	if needAfterMatcher {
+		upgradeAfterMatcher(post, true)
+	}
 	if needHook {
 		expected = withHookEntry(expected)
 	}
@@ -829,7 +837,17 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 
 	cur := raw
 	ok := true
-	if needHook {
+	if needAfterMatcher {
+		// One literal in the file means it is ours; two (a third-party entry
+		// with the same matcher) go to the verified re-render instead.
+		old := []byte(`"` + legacyAfterNotesMatcher + `"`)
+		if bytes.Count(cur, old) == 1 {
+			cur = bytes.Replace(cur, old, []byte(`"`+afterNotesMatcher+`"`), 1)
+		} else {
+			ok = false
+		}
+	}
+	if ok && needHook {
 		spliced, spliceOK := spliceMatcherEntry(cur, "PostToolUse", newMatcherEntry("Bash", hookCommand), hasHooks, hasPTU, detectNewline(cur), unit)
 		if !spliceOK {
 			ok = false
@@ -1188,6 +1206,24 @@ func newMatcherEntry(matcher, command string) matcherEntry {
 // command substring), which makes install idempotent.
 func hookPresent(entries []any) bool {
 	return scriptWired(entries, hookScript)
+}
+
+// upgradeAfterMatcher reports whether a PostToolUse entry of ours still has the
+// matcher installs wrote before F-0667 (exactly the legacy one; a matcher the
+// person edited stays) and, when set, moves it to the current matcher.
+func upgradeAfterMatcher(entries []any, set bool) bool {
+	found := false
+	for _, e := range entries {
+		m, ok := e.(map[string]any)
+		if !ok || m["matcher"] != legacyAfterNotesMatcher || !scriptWired([]any{m}, afterNotesScript) {
+			continue
+		}
+		found = true
+		if set {
+			m["matcher"] = afterNotesMatcher
+		}
+	}
+	return found
 }
 
 // scriptWired reports whether any hook entry in entries already runs script

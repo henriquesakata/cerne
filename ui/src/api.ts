@@ -502,6 +502,18 @@ export type UsageReport = {
   notes: { top_delivered: { id: string; title: string; count: number }[]; undelivered: number }
   calls: CallStats
   hooks: HookStats
+  skills: SkillStats
+}
+
+// Espelho de app.SkillStats (F-0667): as skills listadas e chamadas no período.
+export type SkillCount = { name: string; scope: string; id: string; sessions: number; calls: number; bytes: number }
+export type SkillStats = {
+  sessions: number
+  skills: SkillCount[]
+  unused: number
+  unused_bytes: number
+  log_since: string | null
+  demote: boolean
 }
 
 // Espelho de app.CallStats (F-0591): o log de chamadas ao cerne no período.

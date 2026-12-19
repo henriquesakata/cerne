@@ -110,12 +110,18 @@ func seedContextScale(tb testing.TB, n int) string {
 	return repo
 }
 
+// contextTree is the project tree of a seeded repo, next to it. The seeds of
+// this file leave it empty: the files block (F-0672) runs against a table with
+// no path, so these benchmarks compare, function by function and seed for seed,
+// with the same ones on main. BenchmarkTaskContextFiles1000 has the data.
+func contextTree(repo string) string { return filepath.Join(filepath.Dir(repo), "tree") }
+
 // benchPack times the package of F-0001, whose ring (a) holds the five notes
 // its spec cites and the two decisions that inform it, all with their body.
 func benchPack(b *testing.B, n int, content bool) {
 	repo := seedContextScale(b, n)
 	for b.Loop() {
-		p, err := taskContext(repo, "F-0001", DefaultContextBudget, content)
+		p, err := taskContext(repo, contextTree(repo), "F-0001", DefaultContextBudget, content)
 		if err != nil || len(p.Items) == 0 {
 			b.Fatalf("package: %v, %d items", err, len(p.Items))
 		}
@@ -194,9 +200,9 @@ func TestContextMemChild(t *testing.T) {
 	var err error
 	switch mode {
 	case "pack":
-		_, err = taskContext(repo, "F-0001", DefaultContextBudget, true)
+		_, err = taskContext(repo, contextTree(repo), "F-0001", DefaultContextBudget, true)
 	case "pack-no-content":
-		_, err = taskContext(repo, "F-0001", DefaultContextBudget, false)
+		_, err = taskContext(repo, contextTree(repo), "F-0001", DefaultContextBudget, false)
 	default:
 		_, err = TaskIndex(repo, "F-0001")
 	}

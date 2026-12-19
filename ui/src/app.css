@@ -4902,6 +4902,16 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-gaps li { margin-bottom: 0.6rem; }
 .usage-zero { color: var(--danger); font-weight: 600; }
 .usage-review { margin: 0.4rem 0 0.2rem; color: var(--danger); font-weight: 600; }
+/* As the block's own summary line it keeps a paragraph's room above the table. */
+.usage-block > .usage-review { margin: 1rem 0; }
+.usage-never { background: var(--surface-2); }
+/* The tinted rows sit together at the top; the line above them carries the
+   signal colour, so the tag only names why the row is tinted (F-0667). */
+.usage-never-tag { font-size: 0.72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+/* On a phone the five columns scroll inside the block instead of widening the
+   page. */
+.usage-scroll { overflow-x: auto; }
+@media (max-width: 720px) { .usage-block .usage-skills th.usage-num { white-space: normal; } }
 /* The two lists side by side share their columns, so the halves are equal;
    under 60rem the pair becomes one column. */
 .usage-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; }
@@ -4929,10 +4939,16 @@ a.usage-id { color: var(--link); }
    of spanning 28rem with the button at the far edge. A command longer than the
    line wraps beside the button instead of scrolling out of sight: on a phone
    the word to forbid is the end of the synonym command (F-0603). */
-.usage-gaps .harness-fix { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: start; gap: 0.4rem; width: fit-content; max-width: 100%; }
-.usage-gaps .harness-fix pre { padding-right: 0.6rem; white-space: pre-wrap; overflow-wrap: break-word; background: var(--surface-2); border-radius: 6px; }
-.usage-gaps .code-copy { position: static; margin-top: 0.3rem; }
-.usage-gaps .code-copy-failed { grid-column: 1 / -1; }
+.usage-gaps .harness-fix,
+.usage-skills .harness-fix { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: start; gap: 0.4rem; width: fit-content; max-width: 100%; }
+.usage-gaps .harness-fix pre,
+.usage-skills .harness-fix pre { padding-right: 0.6rem; white-space: pre-wrap; overflow-wrap: break-word; background: var(--surface-2); border-radius: 6px; }
+.usage-gaps .code-copy,
+.usage-skills .code-copy { position: static; margin-top: 0.3rem; }
+.usage-gaps .code-copy-failed,
+.usage-skills .code-copy-failed { grid-column: 1 / -1; }
+/* The demote command sits on a tinted row: its field takes the raised surface. */
+.usage-skills .harness-fix pre { background: var(--surface); }
 /* The reason a pair has no command sits where the command would. */
 .usage-gaps li > p { margin: 0.35rem 0 0; }
 /* F-0668: the start block's parts sit under their hook, set in and muted. */

@@ -6,6 +6,7 @@ import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import HooksBlock from './UsageHooks'
+import SkillsBlock from './UsageSkills'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
 
@@ -81,6 +82,7 @@ export default function Usage() {
           </div>
           <DeliveredBlock rep={load.data} />
           <HooksBlock rep={load.data} />
+          <SkillsBlock rep={load.data} />
         </>
       )}
     </main>

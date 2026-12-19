@@ -184,6 +184,12 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	var parts app.HookParts
 	total := 0
 	if consume {
+		// F-0667: the listing as Claude Code read it, before the install below;
+		// not in a foreign clone (F-0434), nor for Cursor or Copilot, which
+		// read other folders.
+		if !in.cursor() && !copilotRunsClaudeHooks() && cloneIsOurs(cfg, projDir) {
+			recordSkillListing(cfg, projDir, in.SessionID)
+		}
 		if !cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
 		} else if line := ensureGuide(cfg, projDir, "claude"); line != "" { // F-0630
 			fmt.Fprintln(w, line)
