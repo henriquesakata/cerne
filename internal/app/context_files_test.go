@@ -137,10 +137,14 @@ func TestContextFilesLeaveBeforeAnyRing(t *testing.T) {
 	if err != nil || len(full.Files) == 0 || len(full.Items) == 0 {
 		t.Fatalf("full package: %v, %d files, %d items", err, len(full.Files), len(full.Items))
 	}
-	bare := full
-	bare.Files, bare.OmittedFiles = nil, len(full.Files) // what is left once they are cut, with the line saying so
-	budget := len(bare.Text())/4 + 1                     // the text without the block fits, with it does not
-	p, err := TaskContext(fx.repo, fx.root, "T-0001", budget)
+	// The text of the package once the files are cut, as the cut renders it
+	// (with the line saying so): the real number the budget is measured on.
+	cut := full
+	cut.Files, cut.OmittedFiles = []ContextFile{}, len(full.Files)
+	need := len(cut.Text())
+
+	// A budget that fits that text: the files go, every ring item stays.
+	p, err := TaskContext(fx.repo, fx.root, "T-0001", (need+3)/4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +156,16 @@ func TestContextFilesLeaveBeforeAnyRing(t *testing.T) {
 	}
 	if !strings.Contains(p.Text(), "left out the 3 files to start reading") {
 		t.Fatalf("text does not say the files were cut:\n%s", p.Text())
+	}
+
+	// One estimated token short of it: the files go first, then a ring item.
+	q, err := TaskContext(fx.repo, fx.root, "T-0001", (need-1)/4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(q.Files) != 0 || q.OmittedFiles != len(full.Files) || len(q.Items) >= len(full.Items) || q.Omitted["c"] == 0 {
+		t.Fatalf("files %d (omitted %d), items %d of %d, left out %v; want the files cut and then the ring (c) item",
+			len(q.Files), q.OmittedFiles, len(q.Items), len(full.Items), q.Omitted)
 	}
 }
 
