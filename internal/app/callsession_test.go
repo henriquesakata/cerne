@@ -118,6 +118,24 @@ func TestCallSessionsLeaveOutLinesWithoutSession(t *testing.T) {
 	}
 }
 
+// recSugg records an agent failure that carries a suggestion.
+func (l sessLog) recSugg(sess string, ago time.Duration, cmd, word, sugg string) {
+	RecordCall(l.dir, CallRecord{TS: sessNow.Add(-ago), Command: cmd, Channel: "cli", Actor: "agent", Class: CallUnknownCommand, Word: word, Suggestion: sugg, Session: sess})
+}
+
+// F-0664 crit. 2: the same failure logged with two suggestions is one row.
+func TestCallSessionsRepeatedIgnoresSuggestion(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.recSugg("A", 30*minute, "feature", "show", "cerne show")
+	l.recSugg("A", 28*minute, "feature", "show", "cerne show")
+	l.recSugg("A", 26*minute, "feature", "show", "cerne feature spec")
+	got := l.get().Repeated
+	want := []CallError{{Command: "feature", Class: CallUnknownCommand, Word: "show", Suggestion: "cerne feature spec", Count: 2, Last: sessNow.Add(-26 * minute)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("repeated = %+v, want %+v", got, want)
+	}
+}
+
 // F-0664 crit. 2, 3, 4: human lines never feed the session items.
 func TestCallSessionsIgnoreHumanLines(t *testing.T) {
 	l := sessLog{t, t.TempDir()}

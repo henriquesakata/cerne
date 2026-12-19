@@ -83,7 +83,6 @@ func callSessions(calls []CallRecord, since time.Time) CallSessions {
 			}
 			key := CallError{Command: c.Command, Class: c.Class, Word: c.Word}
 			if prev, ok := last[key]; ok && c.TS.Sub(prev) <= readWindow {
-				key.Suggestion = c.Suggestion
 				e := rep[key]
 				if e == nil {
 					e = &key
@@ -91,7 +90,7 @@ func callSessions(calls []CallRecord, since time.Time) CallSessions {
 				}
 				e.Count++
 				if c.TS.After(e.Last) {
-					e.Last = c.TS
+					e.Last, e.Suggestion = c.TS, c.Suggestion
 				}
 			}
 			last[CallError{Command: c.Command, Class: c.Class, Word: c.Word}] = c.TS
