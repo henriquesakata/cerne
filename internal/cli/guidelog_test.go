@@ -104,7 +104,7 @@ func TestMCPGuideRecordsQuestionAsMCP(t *testing.T) {
 	if _, err := jsonExec(projDir, true)([]string{"guide", "--json", "settings"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir())
+	t.Chdir(projDir) // inside the project, where a write could land
 	if _, err := jsonExec("", true)([]string{"guide", "--json", "settings"}, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -130,9 +130,13 @@ func TestGuideCatalogAndTopicsRecordNothing(t *testing.T) {
 func TestGuideOutsideProjectRecordsNothing(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("CERNE_CACHE_DIR", cache)
-	t.Chdir(t.TempDir())
+	work := t.TempDir()
+	t.Chdir(work)
 	if out, err := execCerne(t, "guide", "settings"); err != nil || out == "" {
 		t.Fatalf("err %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(work, "querylog.ndjson")); !os.IsNotExist(err) {
+		t.Errorf("a log landed in the working directory: %v", err)
 	}
 	_ = filepath.WalkDir(cache, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.Name() == "querylog.ndjson" {
@@ -140,6 +144,37 @@ func TestGuideOutsideProjectRecordsNothing(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// F-0666 crit. 1: a blank question is the catalog, not a question to record.
+func TestGuideBlankQuestionRecordsNothing(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	for _, args := range [][]string{{"guide", "   "}, {"guide", "   ", "--json"}} {
+		if out, err := execCerne(t, append(args, "--dir", projDir)...); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	if got := queryLog(t, repoDir); len(got) != 0 {
+		t.Fatalf("recorded: %+v", got)
+	}
+}
+
+// F-0666 crit. 1: every section of the real corpus has an origin the screen
+// knows, and each of the three origins exists.
+func TestGuideRefOriginsOfTheRealCorpus(t *testing.T) {
+	seen := map[string]int{}
+	for _, s := range guide.Corpus(Root()) {
+		origin, _, ok := strings.Cut(guideRef(s), ":")
+		if !ok || (origin != "faq" && origin != "skill" && origin != "help") {
+			t.Fatalf("section %+v has ref %q", s, guideRef(s))
+		}
+		seen[origin]++
+	}
+	for _, o := range []string{"faq", "skill", "help"} {
+		if seen[o] == 0 {
+			t.Errorf("no section with origin %s: %v", o, seen)
+		}
+	}
 }
 
 // F-0666 crit. 5: a log that cannot be written changes neither the answer nor
