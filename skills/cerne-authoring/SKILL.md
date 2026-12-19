@@ -100,7 +100,7 @@ The moment an external source (article, RFC, vendor/API doc, spec) **shapes** a 
 - **Language** (`reference/language.md`): Write every document in the project's language: check the headings of the stub you are filling.
 - **Non-feature work:** The moment you pick up a non-feature task, register it with `cerne work start "<description>" [--ref F-NNNN]`; run `cerne work list` before delegating an investigation so nobody duplicates it. Investigating? `cerne work log W-… "<finding>"` each finding; close with the conclusion (`--note` or research `--informs W-…`) (`reference/work-and-handoffs.md`).
 - **Ideas** (`reference/ideas-pendings.md`): Ideas are on demand only: never pull ideas in unasked. Exception: of the candidates a card's birth prints, show the human only those on the same problem; link only what they confirm.
-- **Research** (`reference/research.md`): Look for earlier ones first (`cerne search`, `cerne research list`); record with `cerne research new`; retag with `cerne research retag`.
+- **Research** (`reference/research.md`): Look for earlier ones (`cerne search`, `cerne research list`); record with `cerne research new` (sources, gaps); retag with `cerne research retag`.
 - **Pendings:** `cerne feature complete` refuses a result that does not cite every pending the feature pays, and a promoted pending is never closed by hand: its feature's accept resolves it (`reference/ideas-pendings.md`).
 
 ## Hard rules
