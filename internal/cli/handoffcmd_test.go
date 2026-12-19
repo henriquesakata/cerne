@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/server"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
 func writeBrief(t *testing.T, text string) string {
@@ -414,5 +415,79 @@ func TestHandoffCmdContingencies(t *testing.T) {
 	out := mustCerne(t, "handoff", "take", "HO-0001", "--note", "got it; rerunning", "--dir", proj)
 	if !strings.Contains(out, section) || strings.Count(out, "run the suite") != 1 || strings.Contains(out, "Próximo passo") {
 		t.Fatalf("take output (crit. 15/17):\n%s", out)
+	}
+}
+
+// F-0678 crit. 9: a handoff naming a live card outside its refs warns on
+// stderr with the exact link command, and is created anyway.
+func TestWorkHandoffWarnsOnUncoveredCard(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	t.Setenv("USER", "u")
+	t.Setenv("CERNE_SESSION", "")
+	newFeature(t, projDir, "Feature A", 1)
+	newFeature(t, projDir, "Feature B", 2)
+	mustCerne(t, "work", "start", "Operação longa de migração", "--ref", "F-0001", "--dir", projDir)
+	stdout, stderr, err := execCerneSplit(t, "work", "handoff", "W-0001", "--file", writeBrief(t, "Segue F-0001; falta tratar F-0002."),
+		"--next", "rodar a suíte", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("handoff: %v\n%s", err, stderr)
+	}
+	if !strings.Contains(stdout, "cerne: handoff HO-0001") {
+		t.Fatalf("handoff not created: %q", stdout)
+	}
+	if !strings.Contains(stderr, "F-0002") || !strings.Contains(stderr, "cerne handoff link HO-0001 --ref F-0002") || strings.Contains(stderr, "F-0001") {
+		t.Fatalf("stderr = %q, want a warning naming only F-0002 with the link command", stderr)
+	}
+}
+
+// F-0678 crit. 1, 2, 4, 6, 7, 8: handoff link / amend and work link through the CLI.
+func TestHandoffLinkAmendAndWorkLink(t *testing.T) {
+	projDir, _ := handoffProject(t)
+	newFeature(t, projDir, "Feature B", 2)
+	out := mustCerne(t, "handoff", "link", "HO-0001", "--ref", "F-0002", "--dir", projDir)
+	if !strings.Contains(out, "HO-0001") || !strings.Contains(out, "W-0001") || !strings.Contains(out, "+F-0002") {
+		t.Fatalf("link output: %q", out)
+	}
+	if out := mustCerne(t, "handoff", "link", "HO-0001", "--ref", "F-0002", "--dir", projDir); !strings.Contains(out, "nothing to change") {
+		t.Fatalf("no-op output: %q", out)
+	}
+	out = mustCerne(t, "work", "link", "W-0001", "--unlink", "F-0002", "--dir", projDir)
+	if !strings.Contains(out, "-F-0002") || !strings.Contains(out, "HO-0001") {
+		t.Fatalf("work link output: %q", out)
+	}
+	if out := mustCerne(t, "handoff", "amend", "HO-0001", "--next", "outro passo", "--if", "quebrou → voltar", "--dir", projDir); !strings.Contains(out, "next,if") {
+		t.Fatalf("amend output: %q", out)
+	}
+	out = mustCerne(t, "handoff", "take", "HO-0001", "--dir", projDir)
+	if !strings.Contains(out, "Próximo passo: outro passo") || !strings.Contains(out, "quebrou → voltar") {
+		t.Fatalf("take output after amend:\n%s", out)
+	}
+}
+
+// F-0678 crit. 3, 7: link and amend refuse a call with nothing to do, and an unknown id.
+func TestHandoffLinkAmendRefusals(t *testing.T) {
+	projDir, _ := handoffProject(t)
+	for _, args := range [][]string{
+		{"handoff", "link", "HO-0001"},
+		{"handoff", "amend", "HO-0001"},
+		{"work", "link", "W-0001"},
+		{"handoff", "link", "HO-0001", "--ref", "F-0999"},
+	} {
+		if _, err := execCerne(t, append(args, "--dir", projDir)...); err == nil {
+			t.Fatalf("%v: want a refusal", args)
+		}
+	}
+}
+
+// F-0678 crit. 11: the new commands are open to agents (MarkLocal like their siblings).
+func TestHandoffLinkAmendAreLocalVerbs(t *testing.T) {
+	class := map[string]string{}
+	for _, v := range verbs.From(Root()) {
+		class[v.Path] = v.Class
+	}
+	for _, path := range []string{"handoff link", "handoff amend", "work link"} {
+		if c, ok := class[path]; !ok || c != verbs.ClassLocal {
+			t.Fatalf("%q class = %q (listed %v), want %q", path, c, ok, verbs.ClassLocal)
+		}
 	}
 }

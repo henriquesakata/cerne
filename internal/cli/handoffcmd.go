@@ -22,11 +22,12 @@ func newHandoffCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "handoff",
-		Short: "Take, list or cancel the handoffs (HO-) works pass on",
+		Short: "Take, list, cancel, link or amend the handoffs (HO-) works pass on",
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.PersistentFlags().MarkHidden("dir")
-	cmd.AddCommand(newHandoffTakeCmd(&dir), newHandoffListCmd(&dir), newHandoffCancelCmd(&dir))
+	cmd.AddCommand(newHandoffTakeCmd(&dir), newHandoffListCmd(&dir), newHandoffCancelCmd(&dir),
+		newHandoffLinkCmd(&dir), newHandoffAmendCmd(&dir))
 	return cmd
 }
 
@@ -185,4 +186,111 @@ func printHandoff(out io.Writer, h app.WorkHandoff) {
 	default:
 		fmt.Fprintf(out, "take it over: cerne work start \"<description>\" --from %s\n", h.ID)
 	}
+}
+
+// printRefsChanged reports what a link changed: the work, the handoff that moved
+// with it and the ids added (+) and removed (-).
+func printRefsChanged(out io.Writer, r app.LinkResult) {
+	if len(r.Added)+len(r.Removed) == 0 {
+		fmt.Fprintln(out, "nothing to change: the refs already say so")
+		return
+	}
+	who := r.Work
+	if r.Handoff != "" {
+		who = r.Handoff + " and " + r.Work
+	}
+	var d []string
+	for _, id := range r.Added {
+		d = append(d, "+"+id)
+	}
+	for _, id := range r.Removed {
+		d = append(d, "-"+id)
+	}
+	fmt.Fprintf(out, "%s: refs %s\n", who, strings.Join(d, " "))
+}
+
+// linkFlags wires --ref and --unlink and returns the parsed lists after the
+// command ran; a call with neither is refused.
+func linkFlags(cmd *cobra.Command) (add, remove *string) {
+	add, remove = new(string), new(string)
+	cmd.Flags().StringVar(add, "ref", "", "comma-separated ids to add to the refs")
+	cmd.Flags().StringVar(remove, "unlink", "", "comma-separated ids to take off the refs")
+	return add, remove
+}
+
+func requireLinkFlags(add, remove string) error {
+	if strings.TrimSpace(add) == "" && strings.TrimSpace(remove) == "" {
+		return fmt.Errorf("nothing to link: pass --ref <ids> and/or --unlink <ids>")
+	}
+	return nil
+}
+
+func newHandoffLinkCmd(dir *string) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "link <HO-id> [--ref <ids>] [--unlink <ids>]",
+		Short: "Add or remove cards on a pending handoff and its origin work, keeping the HO- code",
+		Long: "Changes the refs of a pending handoff and of the work it came from, in one commit (F-0678), so a card the " +
+			"brief names but the refs forgot is covered without a new handoff: the board marks it as waiting for an agent. " +
+			"--ref ids are validated like 'work start --ref'; an id in both lists is refused; a handoff already taken, " +
+			"superseded or cancelled is refused. Nothing to change writes nothing.",
+		Args: cobra.ExactArgs(1),
+	}
+	add, remove := linkFlags(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := requireLinkFlags(*add, *remove); err != nil {
+			return err
+		}
+		ctx, err := resolveProject(*dir)
+		if err != nil {
+			return err
+		}
+		r, err := app.LinkHandoff(ctx.repoDir, ctx.projDir, args[0], splitInforms(*add), splitInforms(*remove))
+		if err != nil {
+			return err
+		}
+		printRefsChanged(cmd.OutOrStdout(), r)
+		return nil
+	}
+	return cmd
+}
+
+func newHandoffAmendCmd(dir *string) *cobra.Command {
+	var next, file string
+	var ifs []string
+	cmd := &cobra.Command{
+		Use:   "amend <HO-id> [--next <step>] [--file <brief.md>] [--if \"<condition> → <action>\"]…",
+		Short: "Change the next step, the brief or the contingencies of a pending handoff, keeping the HO- code",
+		Long: "Replaces only the fields given on a pending handoff (F-0678), in one commit, with a handoff.amended event " +
+			"naming them: --next the next step, --file the giver's brief (the evidence and the work log stay), --if the " +
+			"contingencies (repeatable, replaces the list). With no flag it is refused. A handoff already taken, superseded " +
+			"or cancelled is refused. The receiver's take opens the work with what the handoff says now.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var n, b *string
+			if cmd.Flags().Changed("next") {
+				n = &next
+			}
+			if cmd.Flags().Changed("file") {
+				body, err := readOptionalBody(cmd, file)
+				if err != nil {
+					return err
+				}
+				b = &body
+			}
+			ctx, err := resolveProject(*dir)
+			if err != nil {
+				return err
+			}
+			fields, err := app.AmendHandoff(ctx.repoDir, ctx.projDir, args[0], n, b, ifs)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s amended: %s\n", strings.ToUpper(strings.TrimSpace(args[0])), strings.Join(fields, ","))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&next, "next", "", "the new next step")
+	cmd.Flags().StringVar(&file, "file", "", "markdown file with the new brief")
+	cmd.Flags().StringArrayVar(&ifs, "if", nil, `a contingency "<condition> → <action>"; the flags given replace the list (repeatable)`)
+	return cmd
 }
