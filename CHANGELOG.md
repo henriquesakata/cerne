@@ -18,6 +18,119 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.20.2] - 2026-12-19
+
+### Added
+
+- `cerne skill promote <id> --name "<what it does>"` turns an active note or
+  runbook into the agent skill `learned-<name>`, and `cerne skill demote <id>`
+  undoes it. Only a person promotes: an agent is refused and gets the command
+  to hand over. `cerne show` prints the skill's name. The project setting
+  `skills.learned` (also under Integrations in `cerne ui` Settings) turns the
+  learned skills off and deletes their folders.
+  ([#456](https://github.com/henriquesakata/cerne/pull/456))
+- `cerne context <id>` ends with a `## files` block: up to 8 files that
+  delivered features of the same component changed, each with up to 3 of those
+  features, so an agent knows where to start reading. `--json` carries
+  `files`.
+  ([#460](https://github.com/henriquesakata/cerne/pull/460))
+- Creating a card lists up to 3 items that earlier features left out of
+  scope on purpose, closest by words, each with the `cerne show F-… --doc spec`
+  that reads the reason.
+  ([#457](https://github.com/henriquesakata/cerne/pull/457))
+- `cerne spec check --file <spec> --title "<title>"` shows, before the card
+  exists, what `feature new` would refuse as a duplicate and the closest ideas,
+  pendings, researches and out-of-scope items. It writes nothing, spends no id,
+  and its exit code still depends only on the format. The block of candidates
+  shown when a card is born now includes researches too.
+  ([#465](https://github.com/henriquesakata/cerne/pull/465))
+- A research (`Q-`) records the model and effort that made it: `cerne show`
+  prints `written by <model> (effort <level>) on <date>`, and the Research
+  screen of `cerne ui` shows the same line. `cerne research retag` changes its
+  tags, and `cerne context` counts the research that shares a component with
+  the task.
+  ([#466](https://github.com/henriquesakata/cerne/pull/466))
+- Health > Agents usage in `cerne ui` gains four blocks, each read from a
+  private log in the project cache (0600, per machine, never in the backend)
+  that starts with this release:
+  - **What cerne puts in the prompt:** how many bytes each hook hands the
+    agent per session, with the session start split by part.
+    ([#462](https://github.com/henriquesakata/cerne/pull/462))
+  - **Skills:** each skill with the sessions that listed it, its calls and the
+    bytes of its listing; the ones never called come first.
+    ([#458](https://github.com/henriquesakata/cerne/pull/458))
+  - **Where the agents go wrong**, per session: a command repeated with the
+    same error, what the agent did after a gate refusal, and how sessions
+    start.
+    ([#455](https://github.com/henriquesakata/cerne/pull/455))
+  - **Questions to cerne guide:** the guide questions that found no section
+    and the answers followed by a failed command. What to do now lists those
+    answers first, with the `cerne guide` to copy.
+    ([#463](https://github.com/henriquesakata/cerne/pull/463),
+    [#469](https://github.com/henriquesakata/cerne/pull/469))
+- An approved card already planned shows the session that planned it: `cerne
+  next` and `cerne show` print `held by W-… session …` (`holders` in
+  `--json`), and `cerne ui` marks the card on the kanban and on its page.
+  ([#464](https://github.com/henriquesakata/cerne/pull/464))
+
+### Changed
+
+- The `golden-path` component no longer creates a skill: a note or runbook
+  becomes one only through `cerne skill promote`. `cerne skill sync` and
+  `cerne pull` remove the other `learned-*` folders and say how many.
+  ([#456](https://github.com/henriquesakata/cerne/pull/456))
+- `cerne feature start` refuses an approved card that another session
+  planned, naming the work, the session and its last signal. The planning
+  session hands it over with `cerne work handoff`, or `--force` takes it and
+  is recorded.
+  ([#464](https://github.com/henriquesakata/cerne/pull/464))
+- A command that exits 1 because it found problems (`cerne lint`,
+  `feature approve --check`, `push --dry-run`, `spec check`) no longer counts as
+  an agent error: the Dashboard's error rate leaves it out and Agents usage
+  counts it apart. Failures are also classed as `duplicate`, `conflict`,
+  `not-found` and `stale-approval`, each with a suggested action. Exit codes
+  and messages are unchanged.
+  ([#461](https://github.com/henriquesakata/cerne/pull/461))
+- The author line of every document (spec, plan, result, notes, runbooks,
+  decisions) shows the effort next to the model when it was written in
+  Claude Code.
+  ([#466](https://github.com/henriquesakata/cerne/pull/466))
+- The authoring guide every agent loads each session (`cerne-authoring`'s
+  SKILL.md) shrinks from 30.7 KB to 27 KB: detail that is not a rule moved to
+  its `reference/` files, and each section names where it went.
+  ([#468](https://github.com/henriquesakata/cerne/pull/468),
+  [#470](https://github.com/henriquesakata/cerne/pull/470))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.20.2` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.20.2`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The hooks and the authoring guide changed.** They renew on their own at
+  the next agent session start, unless your git tracks them or you edited
+  them: then run `cerne hook install` (with `--provider copilot` for Copilot)
+  and `cerne skill install`, and commit what changed. The Skills block counts
+  calls only once the after-tool hook matches `Skill`, which `cerne update` or
+  `cerne hook install` adds.
+- **Learned skills that no person promoted go away.** The next `cerne pull`
+  or `cerne skill sync` deletes the `learned-*` folders generated from
+  `golden-path` notes and says how many. To keep one, a person runs
+  `cerne skill promote <id> --name "<what it does>"`; the note itself stays and
+  still reaches agents through `cerne context`.
+- **`cerne feature start` may refuse** an approved card another session
+  planned. Pass `--force` when you are taking it over.
+
+### Known limitations
+
+- The Skills block counts only Claude Code's Skill tool calls: a skill run by
+  hand with a slash command, plugin skills and other agents are not counted.
+
+**Full changelog:** [v0.20.1...v0.20.2](https://github.com/henriquesakata/cerne/compare/v0.20.1...v0.20.2)
+
 ## [0.20.1] - 2026-12-18
 
 ### Added
@@ -2883,7 +2996,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.2...HEAD
+[0.20.2]: https://github.com/henriquesakata/cerne/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/henriquesakata/cerne/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/henriquesakata/cerne/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/henriquesakata/cerne/compare/v0.18.2...v0.19.0
