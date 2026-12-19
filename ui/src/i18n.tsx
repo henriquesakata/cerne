@@ -809,11 +809,21 @@ const ptBR = {
       `Em andamento por: ${actors.join(', ')}`,
     // F-0674: card aprovado que um agente já planejou e vai implementar.
     plannedMark: 'Planejado por agente',
+    // B-0140: o W- que segura o card foi passado e ninguém tomou a passagem.
+    plannedWaiting: 'Aguardando agente',
+    plannedHandoff: 'passagem',
+    plannedHandoffBy: 'de',
+    plannedHandoffAge: (at: string) => ageLabel(signalMinutes(at), 'pt-BR', 'agora'),
+    plannedHandoffNobody: 'ninguém pegou ainda',
+    plannedNext: 'Próximo passo',
     plannedSession: 'sessão',
     plannedSignal: (last?: string) =>
       last ? `último sinal ${ageLabel(signalMinutes(last), 'pt-BR', 'agora')}` : 'sem sinal nesta máquina',
     plannedDetail: (w: ActiveWorkItem) =>
-      [
+      w.handoff
+        ? `passagem ${w.handoff.id} de ${w.actor} ${ageLabel(signalMinutes(w.handoff.at), 'pt-BR', 'agora')}, ninguém pegou ainda` +
+          (w.handoff.next ? `\nPróximo passo: ${w.handoff.next}` : '')
+        : [
         w.id,
         w.actor,
         w.session ? `sessão ${w.session}` : '',
@@ -3147,11 +3157,20 @@ const en: Messages = {
     originLabels: { human: 'human request', agent: 'agent finding' },
     activeWorkTitle: (actors: string[]) => `In progress by: ${actors.join(', ')}`,
     plannedMark: 'Planned by an agent',
+    plannedWaiting: 'Waiting for an agent',
+    plannedHandoff: 'handoff',
+    plannedHandoffBy: 'from',
+    plannedHandoffAge: (at: string) => ageLabel(signalMinutes(at), 'en', 'now'),
+    plannedHandoffNobody: 'nobody has taken it yet',
+    plannedNext: 'Next step',
     plannedSession: 'session',
     plannedSignal: (last?: string) =>
       last ? `last signal ${ageLabel(signalMinutes(last), 'en', 'now')}` : 'no signal on this machine',
     plannedDetail: (w: ActiveWorkItem) =>
-      [
+      w.handoff
+        ? `handoff ${w.handoff.id} from ${w.actor} ${ageLabel(signalMinutes(w.handoff.at), 'en', 'now')}, nobody has taken it yet` +
+          (w.handoff.next ? `\nNext step: ${w.handoff.next}` : '')
+        : [
         w.id,
         w.actor,
         w.session ? `session ${w.session}` : '',

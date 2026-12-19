@@ -279,6 +279,22 @@ func withWorkLog(repoDir, work, brief string, lang doclang.Lang) (string, int, e
 	return brief + "\n\n" + doclang.Display(doclang.LogLabel, lang) + ":\n" + RenderWorkLog(fresh), fresh[len(fresh)-1].Seq, nil
 }
 
+// PendingHandoffs maps each work with a pending handoff to that handoff
+// (B-0140): the card such a work holds waits for someone to take it.
+func PendingHandoffs(repoDir string) (map[string]store.Handoff, error) {
+	all, err := store.LoadAllHandoffs(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]store.Handoff{}
+	for _, h := range all {
+		if h.State == domain.HandoffPending {
+			out[h.FromWork] = h
+		}
+	}
+	return out, nil
+}
+
 // pendingHandoffOf is work's pending handoff (at most one, F-0368 crit. 2).
 func pendingHandoffOf(repoDir, work string) (store.Handoff, bool, error) {
 	all, err := store.LoadAllHandoffs(repoDir)
