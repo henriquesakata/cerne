@@ -78,6 +78,7 @@ func openAutoWorkUnless(repoDir string, f store.Feature, bound bool) error {
 		Actor:     actor,
 		Refs:      []string{f.ID},
 		Auto:      true,
+		Session:   sess, // F-0674
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
