@@ -4929,6 +4929,9 @@ a.usage-id { color: var(--link); }
 .usage-gaps .code-copy-failed { grid-column: 1 / -1; }
 /* The reason a pair has no command sits where the command would. */
 .usage-gaps li > p { margin: 0.35rem 0 0; }
+/* F-0668: the start block's parts sit under their hook, set in and muted. */
+.usage-block .manage-table .usage-part td { color: var(--muted); }
+.usage-block .manage-table .usage-part td:first-child { padding-left: 1.5rem; }
 
 .costs-tabs { display: flex; gap: 0.5rem; margin: 1rem 0 0; }
 

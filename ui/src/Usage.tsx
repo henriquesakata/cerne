@@ -5,6 +5,7 @@ import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
+import HooksBlock from './UsageHooks'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
 
 // Uso dos agentes (#/usage, F-0590): o que os agentes registraram, o que
@@ -78,6 +79,7 @@ export default function Usage() {
             <UnreadTable rep={load.data} />
           </div>
           <DeliveredBlock rep={load.data} />
+          <HooksBlock rep={load.data} />
         </>
       )}
     </main>

@@ -462,6 +462,19 @@ export type UnreadCount = QueryCount & { top: string[] }
 // sem resultado de onde ele veio, como a lista sem resultado as mostra.
 export type SynonymPair = { missed: string; found: string; count: number; last: string; read: string; command: string; queries: string[] }
 export type UsageKind = 'note' | 'reference' | 'runbook' | 'decision' | 'research'
+// Espelho de app.HookStats (F-0668): quanto texto cada hook do cerne pôs no
+// prompt, por sessão. Bytes, nunca o texto.
+export type HookStat = { name: string; sessions: number; median: number; max: number; total: number; no_session: number }
+export type HookStats = {
+  sessions: number
+  median: number
+  max: number
+  total: number
+  no_session: number
+  hooks: HookStat[]
+  parts: HookStat[]
+  log_since: string | null
+}
 export type UsageReport = {
   days: number
   since: string
@@ -488,6 +501,7 @@ export type UsageReport = {
   }
   notes: { top_delivered: { id: string; title: string; count: number }[]; undelivered: number }
   calls: CallStats
+  hooks: HookStats
 }
 
 // Espelho de app.CallStats (F-0591): o log de chamadas ao cerne no período.

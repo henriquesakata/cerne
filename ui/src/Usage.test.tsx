@@ -65,6 +65,7 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       human_gate: [{ cmd: 'feature approve', class: 'human-gate', count: 2, last: iso(day) }],
       log_since: iso(20 * day),
     },
+    hooks: { sessions: 0, median: 0, max: 0, total: 0, no_session: 0, hooks: [], parts: [], log_since: null },
     ...rest,
   }
 }
@@ -455,5 +456,73 @@ describe('Usage — synonym pairs (F-0603)', () => {
     render(<Usage />, { wrapper: I18nProvider })
     expect(await screen.findByText('No command: the glossary only forbids words of 4 letters or more.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy the synonym command for "timezone"' })).toBeInTheDocument()
+  })
+})
+
+describe('What cerne puts in the prompt (F-0668)', () => {
+  const stat = (name: string, sessions: number, median: number, max: number, total: number, no_session = 0) => ({ name, sessions, median, max, total, no_session })
+  const hooks = (over: Partial<UsageReport['hooks']> = {}): UsageReport['hooks'] => ({
+    sessions: 3,
+    median: 19_100,
+    max: 21_400,
+    total: 56_800,
+    no_session: 0,
+    hooks: [stat('session-start', 3, 18_400, 20_100, 55_300), stat('tool-notes', 3, 420, 900, 1_260), stat('mystery-hook', 1, 40, 40, 40)],
+    parts: [stat('rules', 3, 15_000, 16_000, 45_000), stat('work', 3, 2_100, 3_000, 6_300), stat('handoffs', 1, 800, 800, 800)],
+    log_since: iso(5 * day),
+    ...over,
+  })
+  const block = async () => {
+    const h = await screen.findByRole('heading', { name: /O que o cerne põe no prompt|What cerne puts in the prompt/ })
+    return within(h.closest('section') as HTMLElement)
+  }
+  const rowOf = (s: ReturnType<typeof within>, text: string) => s.getAllByRole('row').find((r: HTMLElement) => r.textContent?.includes(text)) as HTMLElement
+
+  // F-0668 crit. 2
+  it('F-0668 crit. 2: each hook shows its sessions, median, max and total, in the order of the report', async () => {
+    reports[7] = report({}, { hooks: hooks() })
+    render(<Usage />)
+    const s = await block()
+    expect(rowOf(s, 'Início de sessão')).toHaveTextContent(/3.*18,4 kB.*20,1 kB.*55,3 kB/)
+    expect(rowOf(s, 'Notas antes da ferramenta')).toHaveTextContent(/3.*420 B.*900 B.*1,3 kB/)
+    expect(s.getByText(/Em 3 sessões: mediana de 19,1 kB por sessão, máximo de 21,4 kB, total de 56,8 kB no período\./)).toBeInTheDocument()
+    const names = s.getAllByRole('row').map((r) => r.textContent ?? '')
+    expect(names.findIndex((n) => n.startsWith('Início de sessão'))).toBeLessThan(names.findIndex((n) => n.startsWith('Notas antes')))
+    // A name the dictionary lacks shows raw.
+    expect(rowOf(s, 'mystery-hook')).toBeTruthy()
+  })
+
+  // F-0668 crit. 2
+  it('F-0668 crit. 2: in English the numbers use a dot', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({}, { hooks: hooks() })
+    render(<Usage />, { wrapper: I18nProvider })
+    const s = await block()
+    expect(rowOf(s, 'Session start')).toHaveTextContent(/3.*18\.4 kB.*20\.1 kB.*55\.3 kB/)
+    expect(s.getByText(/In 3 sessions: median of 19\.1 kB per session, max 21\.4 kB, 56\.8 kB in total over the period\./)).toBeInTheDocument()
+  })
+
+  // F-0668 crit. 3
+  it('F-0668 crit. 3: the start block parts sit right under Session start, by their names', async () => {
+    reports[7] = report({}, { hooks: hooks() })
+    render(<Usage />)
+    const s = await block()
+    const rows = s.getAllByRole('row').map((r) => r.textContent ?? '')
+    const i = rows.findIndex((n) => n.startsWith('Início de sessão'))
+    expect(rows[i + 1]).toMatch(/^Regras do projeto.*15 kB/)
+    expect(rows[i + 2]).toMatch(/^Trabalho em andamento/)
+    expect(rows[i + 3]).toMatch(/^Handoffs pendentes/)
+    expect(rows[i + 4]).toMatch(/^Notas antes/)
+  })
+
+  // F-0668 crit. 2
+  it('F-0668 crit. 2: no log yet says it counts from now; lines with no session are counted apart', async () => {
+    reports[7] = report({}, { hooks: hooks({ log_since: null, sessions: 0, hooks: [], parts: [] }) })
+    render(<Usage />)
+    expect(await (await block()).findByText('O texto dos hooks passa a contar a partir de agora, nesta máquina.')).toBeInTheDocument()
+    cleanup()
+    reports[7] = report({}, { hooks: hooks({ no_session: 4 }) })
+    render(<Usage />)
+    expect(await (await block()).findByText('4 falas de hooks sem sessão contam no total do período, e em nenhuma sessão.')).toBeInTheDocument()
   })
 })
