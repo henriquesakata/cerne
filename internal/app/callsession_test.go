@@ -117,3 +117,31 @@ func TestCallSessionsLeaveOutLinesWithoutSession(t *testing.T) {
 		t.Fatalf("empty json has null: %s", b)
 	}
 }
+
+// F-0664 crit. 2, 3, 4: human lines never feed the session items.
+func TestCallSessionsIgnoreHumanLines(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.recAs("A", "human", "cli", 50*minute, "feature", CallUnknownCommand, "show")
+	l.recAs("A", "human", "cli", 49*minute, "feature", CallUnknownCommand, "show")
+	l.recAs("A", "human", "cli", 48*minute, "feature approve", CallHumanGate, "")
+	l.recAs("H", "human", "cli", 47*minute, "status", "", "")
+	got := l.get()
+	if got.Sessions != 0 || got.StartedRight != 0 || len(got.Repeated) != 0 || len(got.AfterRefusal) != 0 || len(got.OtherStarts) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// F-0664 crit. 2, 4: a repeat exactly at the window counts; a failed next starts right.
+func TestCallSessionsWindowEdgeAndFailedStart(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.rec("A", 30*minute, "feature", CallUnknownCommand, "show")
+	l.rec("A", 20*minute, "feature", CallUnknownCommand, "show") // exactly 10 minutes
+	l.rec("B", 30*minute, "next", CallBadArgs, "")
+	got := l.get()
+	if len(got.Repeated) != 1 || got.Repeated[0].Count != 1 {
+		t.Fatalf("repeated = %+v", got.Repeated)
+	}
+	if got.Sessions != 2 || got.StartedRight != 1 || !reflect.DeepEqual(got.OtherStarts, []CallCount{{"feature show", 1}}) {
+		t.Fatalf("starts = %+v", got)
+	}
+}
