@@ -33,7 +33,7 @@ Terminal transitions when work is dropped or replaced: `cerne feature reject F-N
 
 ## Syncing when the backend may have advanced (parallel agents)
 
-`cerne sync` (pull with merge + push) is the one forward command when another agent may have advanced the backend; a same-document conflict stops non-destructively and names the file. `cerne push` and `cerne pull` reconcile per document. Details: `reference/lifecycle.md`.
+- `cerne sync` (pull with merge + push) is the one forward command when another agent may have advanced the backend; a same-document conflict stops non-destructively and names the file. `cerne push` and `cerne pull` reconcile per document. Details: `reference/lifecycle.md`.
 
 Reconciliation is **per document**, so disjoint edits never collide:
 
@@ -59,15 +59,27 @@ Start a session with `cerne next` (what to do now and the lint debts), then a ta
 
 - **Complete card at birth:** the spec, the tags (`--facet`, closed set `infra`, `code`, `data`, `process`, `auth`, an unknown one is rejected; `--component`: pick an existing component (`cerne tags`) before creating one; a new name of the same root as an existing one, or a few characters from it, is refused unless `--force`) and, when the project curates a capability taxonomy, its capability (`--capability C-…`).
 
-### Editing a spec after it was approved
+### Editing a spec after it was approved: stale approval and plan-older-than-spec
 
 - An approved spec stays editable (F-0318): `cerne pull`, edit, `cerne push`. A spec whose content differs from the approved one stales the approval: `cerne feature start` refuses until a human re-approves; `cerne show` prints `approval: stale` and `cerne next` lists it as waiting for re-approval.
 - Rewrote the spec? Update the plan and push it (F-0377): `cerne lint` warns `plan-older-than-spec`.
 
-### Waiting for a human gate and the card notice
+### Waiting for a human gate: be woken in the background, or read the card notice
 
 To be woken when the human acts (F-0460): if your harness runs background commands and wakes you when they end, leave `cerne feature wait F-NNNN --for approved` running in the background, then stop; it exits with the transition and the next step. After the complete, the same with `--for done`. Otherwise stop. Without the wait, the move reaches you as a card notice at your next turn (F-0504): read it, don't ask the human the state.
 
 ### What the project queue lists after the complete
 
 At any point of the cycle, `cerne next F-NNNN` is the source of the next step: who acts (agent or human), what, and the exact command — it calls the checks the transitions run, so it never sends you to a command they refuse. An edit step has no command: it names the `.docs/` file to edit, then `cerne push`. Without an id, `cerne next` is the project queue: after the complete, FINISH DELIVERY lists the exact `cerne cost F-NNNN --stamp` / `cerne feature deliver F-NNNN --mr <url>` still missing, and WAITING FOR HUMAN ACCEPT lists what only a human can move on.
+
+### Looking for an existing note before recording a learning: complement or supersede it
+
+Before recording, look for a note that already covers the subject: `cerne note list --path <file>` or `cerne search "<terms>"`. If one does, complement it with `cerne note errata N-old ...`; if the new learning contradicts it, record the new note and then `cerne note supersede N-old --by N-new --reason "..."`.
+
+### The cost stamp at the complete
+
+The same command stamps the `## Custo` block (F-0402; `--no-stamp` skips it); on a `cost not stamped` warning the work ran on another machine, so run `cerne cost F-NNNN --stamp` there before the human accept.
+
+### A feature stuck on Ready: the stale-ready window
+
+`cerne lint` flags a feature stuck on `implemented` past the project's stale-ready window (`stale-ready` rule) — that is your cue to ask a human to accept it, not to accept it yourself.

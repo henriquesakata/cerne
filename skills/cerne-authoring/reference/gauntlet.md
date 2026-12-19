@@ -74,3 +74,7 @@ Cost per role (F-0384, F-0396): `cerne cost F-NNNN` and its `--stamp` recognise 
 `cerne feature complete` itself refuses a result whose record the lint would flag (a numbered criterion never cited, or no valid `## Gauntlet`), and `--force` does not cross it. Fix the result while the doc is still editable: once the feature is `implemented` the result is frozen out of `.docs/` — until the `accept` it changes only through `cerne feature amend` (see **Errata** below).
 
 A critic-only pass (no judge) goes on the `Critic findings` line, never on a `Round N` line — a `Round N` line must carry the judge's quoted verdict (pt-BR: `Achados do crítico`, `Rodada N`).
+
+### Verdict, dispositions and pass cap
+
+The judge ends with `VERDICT: A|B|TIE` (pt-BR: `VEREDITO: A|B|EMPATE`); each critic finding gets a disposition (corrected, refuted with evidence, or accepted as a documented limit); the exit is win or tie, a defeat opens another round with a new judge. On `critic converging` in `cerne next`, ask the owner for a pass cap; the rest is a documented limit.

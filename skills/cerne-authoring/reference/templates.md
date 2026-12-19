@@ -72,3 +72,7 @@ cerne scaffolds `content/runbooks/RB-NNNN.md` from a canonical template when you
 5. **Rollback and troubleshooting** (pt-BR: Rollback e troubleshooting) — how to undo/recover (flag destructive steps), common failures as a symptom → cause → solution table, and **who to escalate to** when the runbook does not resolve.
 
 **Ordering is deliberate** (primacy): the trigger, prerequisites and procedure lead — what an operator needs first under pressure. **Mark ambiguity, don't guess** — `[CLARIFY: specific question]` (pt-BR: `[ESCLARECER: pergunta específica]`). The evidence behind this structure (Google SRE playbooks, PagerDuty incident response, lightweight runbook practice) is registered in the backend as external references.
+
+### Criteria and tests: what lint reports and which entities are charged
+
+`cerne lint` reports `criterion-without-test` for an unmarked criterion and `orphan-criterion-test` for a mark whose criterion was removed or renumbered, and `complete` refuses while either stands. It reads the mark, never runs the test. Only entities started after the rule shipped are charged; `.cernerc` `test_roots` / `test_patterns` say where the tests are, and the setting `lint.criterion_tests` turns the rule off.
