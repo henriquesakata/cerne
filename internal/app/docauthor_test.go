@@ -18,8 +18,15 @@ import (
 // `cerne push`, by model.
 func writeClaudeTranscript(t *testing.T, root, sess, model string) {
 	t.Helper()
+	writeClaudeTranscriptEffort(t, root, sess, model, "")
+}
+
+// writeClaudeTranscriptEffort is writeClaudeTranscript on a line that carries
+// the turn's effort (B-0024).
+func writeClaudeTranscriptEffort(t *testing.T, root, sess, model, effort string) {
+	t.Helper()
 	line, _ := json.Marshal(map[string]any{
-		"type": "assistant", "timestamp": "2026-11-12T10:00:00Z", "sessionId": sess,
+		"type": "assistant", "timestamp": "2026-11-12T10:00:00Z", "sessionId": sess, "effort": effort,
 		"message": map[string]any{"id": "m1", "model": model, "usage": map[string]any{"output_tokens": 1},
 			"content": []any{map[string]any{"type": "tool_use", "id": "t1", "name": "Bash", "input": map[string]any{"command": "cerne push"}}}},
 	})
@@ -646,4 +653,88 @@ func TestDocAuthorSessionNotice(t *testing.T) { // F-0588 crit. 4
 	if len(got) != 1 || got[0] != MissingSessionNotice() {
 		t.Fatalf("notices = %q, want the one MissingSessionNotice line", got)
 	}
+}
+
+// TestDocAuthorEffort (F-0670 crit. 2, 3): the Claude Code transcript gives
+// the effort of the line the model came from; every other source gives none.
+func TestDocAuthorEffort(t *testing.T) {
+	t.Run("transcript", func(t *testing.T) {
+		root := authorEnv(t)
+		t.Setenv("CERNE_ACTOR", "agent")
+		t.Setenv("CERNE_SESSION", "s1")
+		writeClaudeTranscriptEffort(t, root, "s1", "claude-opus-5-5", "high")
+		want := DocAuthor{Provider: "anthropic", Model: "claude-opus-5-5", Effort: "high", Source: "transcript"}
+		if got := docAuthor(t.TempDir()); got != want {
+			t.Fatalf("docAuthor = %+v, want %+v", got, want)
+		}
+	})
+	// A Claude Code transcript WITH effort sits in the root; every source that
+	// is not the transcript branch must still record none.
+	t.Run("no other source carries one", func(t *testing.T) {
+		cases := []struct {
+			name string
+			env  map[string]string
+			llm  string
+			want string // the source
+		}{
+			{"human", map[string]string{"CERNE_SESSION": "s1"}, "", "human"},
+			{"chat", map[string]string{"CERNE_ACTOR": "agent", "CERNE_ORIGIN": "chat", "CERNE_SESSION": "s1"}, "[llm]\nmode = \"byo-key\"\nmodel = \"m\"\n", "llm-config"},
+			{"declared", map[string]string{"CERNE_ACTOR": "agent", "CERNE_SESSION": "no-transcript", "CERNE_PROVIDER": "openai", "CERNE_MODEL": "gpt-x"}, "", "declared"},
+			{"cursor", map[string]string{"CERNE_ACTOR": "agent", "CURSOR_AGENT": "1", "CERNE_PROVIDER": "openai", "CERNE_MODEL": "gpt-x"}, "", ""},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				root := authorEnv(t)
+				writeClaudeTranscriptEffort(t, root, "s1", "claude-opus-5-5", "high")
+				for k, v := range tc.env {
+					t.Setenv(k, v)
+				}
+				projDir := t.TempDir()
+				if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte("backend = \"x\"\n"+tc.llm), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				got := docAuthor(projDir)
+				if got.Effort != "" || (tc.want != "" && got.Source != tc.want) {
+					t.Fatalf("docAuthor = %+v, want source %q and no effort", got, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("copilot carries none", func(t *testing.T) {
+		projDir, _, _ := copilotProject(t, cpFolder, cpMainCall("cerne push", "model-main"))
+		writeClaudeTranscriptEffort(t, os.Getenv("CLAUDE_CONFIG_DIR"), "s1", "claude-opus-5-5", "high")
+		got := docAuthor(projDir)
+		if got.Provider != "copilot" || got.Source != "transcript" || got.Effort != "" {
+			t.Fatalf("docAuthor = %+v, want copilot transcript with no effort", got)
+		}
+	})
+	t.Run("payload only carries a non-empty effort", func(t *testing.T) {
+		if _, ok := (DocAuthor{Provider: "p", Model: "m", Source: "declared"}).payload()["effort"]; ok {
+			t.Fatal("empty effort rode on the payload")
+		}
+		if got := (DocAuthor{Provider: "p", Model: "m", Effort: "low", Source: "transcript"}).payload()["effort"]; got != "low" {
+			t.Fatalf("payload effort = %q", got)
+		}
+	})
+	t.Run("writes read it and Who names it", func(t *testing.T) {
+		authorEnv(t)
+		repoDir, _, _ := newFeatureBackend(t)
+		ev := func(typ string, p map[string]string) {
+			if err := store.AppendEvent(repoDir, domain.NewEvent("N-0098", typ, p, "agent:m")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ev("note.created", map[string]string{"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high", "source": "transcript"})
+		ev("note.edited", map[string]string{"provider": "anthropic", "model": "claude-opus-5-5", "source": "transcript"})
+		got, err := EntityWrites(repoDir, "N-0098")
+		if err != nil || len(got) != 2 {
+			t.Fatalf("writes = %+v (%v)", got, err)
+		}
+		if got[0].Who() != "anthropic/claude-opus-5-5 (effort high)" || got[1].Who() != "anthropic/claude-opus-5-5" {
+			t.Fatalf("Who = %q, %q", got[0].Who(), got[1].Who())
+		}
+		if w := (DocWrite{Model: "m", Effort: "low"}); w.Who() != "m (effort low)" {
+			t.Fatalf("Who model-only = %q", w.Who())
+		}
+	})
 }

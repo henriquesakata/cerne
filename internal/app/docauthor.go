@@ -25,6 +25,7 @@ import (
 type DocAuthor struct {
 	Provider string
 	Model    string
+	Effort   string // F-0670: the reasoning effort, read from a Claude Code transcript only
 	Source   string
 }
 
@@ -94,11 +95,11 @@ func docAuthor(projDir string) DocAuthor {
 		SessionNotice(n)
 	}
 	if sess := ClaudeSession(); sess != "" { // F-0588: CLAUDE_CODE_SESSION_ID when the hook exported nothing
-		if model, found := cost.AuthorModel(CostRoots(), sess, os.Args[min(1, len(os.Args)):]); found {
+		if model, effort, found := cost.AuthorModel(CostRoots(), sess, os.Args[min(1, len(os.Args)):]); found {
 			if model == "" {
 				return unknown
 			}
-			return DocAuthor{Provider: transcriptProvider, Model: model, Source: "transcript"}
+			return DocAuthor{Provider: transcriptProvider, Model: model, Effort: effort, Source: "transcript"}
 		}
 	}
 	p, m := strings.TrimSpace(os.Getenv("CERNE_PROVIDER")), strings.TrimSpace(os.Getenv("CERNE_MODEL"))
@@ -149,6 +150,9 @@ func cursorShell() bool {
 // never in a document body.
 func (a DocAuthor) payload() map[string]string {
 	p := map[string]string{"provider": a.Provider, "model": a.Model, "source": a.Source}
+	if a.Effort != "" {
+		p["effort"] = a.Effort
+	}
 	if s := CurrentSession(); s != "" && a.Source != "human" && os.Getenv("CERNE_ORIGIN") != "chat" {
 		p["session"] = s
 	}
@@ -164,10 +168,10 @@ func withAuthor(p map[string]string, a DocAuthor) map[string]string {
 	return p
 }
 
-var writerKinds = map[string]bool{"N": true, "RB": true, "D": true}
+var writerKinds = map[string]bool{"N": true, "RB": true, "D": true, "Q": true}
 
 // kindHasWriter reports an id of a kind whose writes record their author
-// (F-0621): note, runbook, decision.
+// (F-0621, F-0670): note, runbook, decision, research.
 func kindHasWriter(id string) bool {
 	prefix, _, _ := strings.Cut(id, "-")
 	return writerKinds[prefix]
@@ -329,19 +333,24 @@ type DocWrite struct {
 	Doc      string    `json:"doc,omitempty"` // empty for a note, runbook or decision: it has one body
 	Provider string    `json:"provider"`
 	Model    string    `json:"model"`
+	Effort   string    `json:"effort,omitempty"` // F-0670
 	Source   string    `json:"source"`
 	Session  string    `json:"session,omitempty"` // F-0621: the agent session; none for a human or the chat
 	At       time.Time `json:"at"`
 }
 
-// Who is how a write names its writer: provider/model, the provider alone,
+// Who is how a write names its writer: provider/model (effort level), the provider alone,
 // or the source (human, unknown) when neither is known.
 func (w DocWrite) Who() string {
+	model := w.Model
+	if model != "" && w.Effort != "" { // F-0670
+		model += " (effort " + w.Effort + ")"
+	}
 	switch {
 	case w.Model != "" && w.Provider != "":
-		return w.Provider + "/" + w.Model
+		return w.Provider + "/" + model
 	case w.Model != "":
-		return w.Model
+		return model
 	case w.Provider != "":
 		return w.Provider
 	}
@@ -360,7 +369,7 @@ func DocWrites(repoDir, id string) ([]DocWrite, error) {
 	var out []DocWrite
 	for _, ev := range evs {
 		if p := ev.Payload; ev.EntityID == id && ev.Type == "feature.doc_edited" && p["source"] != "" {
-			out = append(out, DocWrite{p["doc"], p["provider"], p["model"], p["source"], p["session"], ev.At.UTC()})
+			out = append(out, DocWrite{p["doc"], p["provider"], p["model"], p["effort"], p["source"], p["session"], ev.At.UTC()})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b DocWrite) int { return a.At.Compare(b.At) })
@@ -383,7 +392,7 @@ func EntityWrites(repoDir, id string) ([]DocWrite, error) {
 			continue
 		}
 		if t := ev.Type; strings.HasSuffix(t, ".created") || strings.HasSuffix(t, ".edited") || strings.HasSuffix(t, ".content_edited") || t == "errata.added" {
-			out = append(out, DocWrite{"", p["provider"], p["model"], p["source"], p["session"], ev.At.UTC()})
+			out = append(out, DocWrite{"", p["provider"], p["model"], p["effort"], p["source"], p["session"], ev.At.UTC()})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b DocWrite) int { return a.At.Compare(b.At) })

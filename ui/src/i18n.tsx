@@ -1254,6 +1254,9 @@ const ptBR = {
     // F-0375: o rodapé do documento — quem o escreveu e a última alteração.
     writtenBy: (who: string, date: string) => `Escrito por ${who} em ${date}`,
     lastEdit: (who: string, date: string) => `última alteração: ${who} em ${date}`,
+    // F-0670: o esforço, como foi gravado (low, medium, high…), depois do modelo.
+    // Espaço sem quebra: numa tela estreita o parêntese não se parte em duas linhas.
+    withEffort: (who: string, level: string) => `${who} (esforço\u00a0${level})`,
     writerHuman: 'humano',
     writerUnknown: 'desconhecido',
     emptyDoc: 'Vazio — clique em Editar para escrever.',
@@ -3539,6 +3542,7 @@ const en: Messages = {
     updatedAgo: (when: string) => `Updated ${when}`,
     writtenBy: (who: string, date: string) => `Written by ${who} on ${date}`,
     lastEdit: (who: string, date: string) => `last edit: ${who} on ${date}`,
+    withEffort: (who: string, level: string) => `${who} (effort\u00a0${level})`,
     writerHuman: 'human',
     writerUnknown: 'unknown',
     emptyDoc: 'Empty — click Edit to write.',

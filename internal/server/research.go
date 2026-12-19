@@ -96,10 +96,16 @@ func handleResearchDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	writes, err := app.EntityWrites(repoDir, id) // F-0670: never null
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Research   store.Research       `json:"research"`
 		Doc        string               `json:"doc"`
 		Sources    []store.Reference    `json:"sources"`
 		FollowedBy []store.ResearchLink `json:"followed_by"`
-	}{r, doc, sources, followedBy(all, id)})
+		Writes     []app.DocWrite       `json:"writes"`
+	}{r, doc, sources, followedBy(all, id), writes})
 }

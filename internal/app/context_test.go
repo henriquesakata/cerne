@@ -210,6 +210,7 @@ func TestTaskContextRings(t *testing.T) {
 		{What: "references", Count: 1, Listed: 1, Command: "cerne reference list --component cli,hooks"},
 		{What: "runbooks", Count: 1, Command: "cerne show RB-0002"},
 		{What: "rejected or superseded proposals", Count: 2, Command: "cerne show <id>: F-0011, F-0012"},
+		{What: "research"},
 	}
 	if !reflect.DeepEqual(p.OnDemand, wantOnDemand) {
 		t.Fatalf("on demand:\n got %+v\nwant %+v", p.OnDemand, wantOnDemand)
@@ -577,5 +578,69 @@ func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
 	}
 	if !strings.Contains(tiny.Text(), "\n"+line+"\n") || !reflect.DeepEqual(tiny.OtherDocs, p.OtherDocs) {
 		t.Fatalf("budget 1 dropped the line:\n%s", tiny.Text())
+	}
+}
+
+// F-0670 crit. 7: research that shares a component with the task is counted
+// on demand — no lifecycle, so every one counts — with the command that lists
+// it; a task with no component counts nothing, and --json carries the kind.
+func TestTaskContextCountsResearch(t *testing.T) {
+	repo := contextFixture(t)
+	for i, comps := range [][]string{{"hooks"}, {"cli", "x"}, {"elsewhere"}, nil} {
+		id := fmt.Sprintf("Q-%04d", i+1)
+		if err := store.SaveResearch(repo, store.Research{ID: id, Title: "Pergunta " + id, Components: comps, CreatedAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := OnDemand{What: "research", Count: 2, Command: "cerne research list --component cli,hooks"}
+	if len(p.OnDemand) != 5 || p.OnDemand[4] != want {
+		t.Fatalf("on demand = %+v, want the fifth %+v", p.OnDemand, want)
+	}
+	if !strings.Contains(p.Text(), "research: 2 — cerne research list --component cli,hooks\n") {
+		t.Fatalf("the close lacks the research line:\n%s", p.Text())
+	}
+	if raw, _ := json.Marshal(p); !strings.Contains(string(raw), `"what":"research","count":2`) {
+		t.Fatalf("json lacks the research kind: %s", raw)
+	}
+	lone, err := TaskContext(repo, "", "F-0020", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range lone.OnDemand {
+		if o.Count != 0 {
+			t.Fatalf("a task with no component counts %+v", o)
+		}
+	}
+}
+
+// F-0670 crit. 7: a backend with no research directory counts none and does
+// not fail; a corrupt research file fails the package as a corrupt runbook
+// does (both go through the same entity loader).
+func TestTaskContextResearchDirectory(t *testing.T) {
+	repo := contextFixture(t)
+	if err := os.RemoveAll(filepath.Join(repo, "entities", "research")); err != nil {
+		t.Fatal(err)
+	}
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
+	if err != nil || len(p.OnDemand) != 5 || p.OnDemand[4] != (OnDemand{What: "research"}) {
+		t.Fatalf("no research dir: %+v (%v)", p.OnDemand, err)
+	}
+	for _, sub := range []string{"research", "runbooks"} {
+		dir := filepath.Join(repo, "entities", sub)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		bad := filepath.Join(dir, "X-0001.json")
+		if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := TaskContext(repo, "", "T-0002", DefaultContextBudget); err == nil {
+			t.Fatalf("a corrupt %s file was ignored", sub)
+		}
+		os.Remove(bad)
 	}
 }

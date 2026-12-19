@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Markdown from './Markdown'
 import Backlinks from './Backlinks'
+import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
 import { fetchResearch, fetchResearchList, type ResearchLink } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -206,6 +207,7 @@ export function ResearchDetail({ id }: { id: string }) {
           {r.facets?.map((f) => <Tag key={`f-${f}`} axis="facet" value={f} />)}
           {r.components?.map((c) => <Tag key={`c-${c}`} axis="component" value={c} />)}
         </p>
+        <DocAuthors writes={data.writes ?? []} inline />
         {section(t.research.follows, follows)}
         {section(t.research.followedBy, data.followed_by, true)}
       </header>

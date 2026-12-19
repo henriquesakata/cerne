@@ -271,6 +271,7 @@ export type DocWrite = {
   session?: string
   provider: string
   model: string
+  effort?: string // F-0670: nível do esforço, só quando o transcript do Claude Code o deu
   source: 'transcript' | 'declared' | 'llm-config' | 'human' | 'unknown'
   at: string
 }
@@ -1102,6 +1103,7 @@ export type ResearchDetail = {
   doc: string
   sources: Reference[]
   followed_by: ResearchLink[]
+  writes?: DocWrite[] // F-0670: quem fez a pesquisa; ausente em servidor antigo
 }
 
 export async function fetchResearchList(): Promise<ResearchItem[]> {

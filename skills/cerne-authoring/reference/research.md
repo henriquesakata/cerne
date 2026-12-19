@@ -26,8 +26,9 @@ cerne research new "<the question>" --file <body.md> --sources R-NNNN,R-NNNN \
 - `--sources` takes the references that moved the conclusion (each gains the research in its `informs`). A page that did not deserve a reference goes as a URL in the body; `lint` does not flag URLs in a research.
 - `--follows` ties the new research to an earlier one and names the relation: `complements` (adds), `confirms` (same result), `contradicts` (a different result). Repeat it for more than one. The earlier research is never changed, and `cerne show` of it lists the new one under `followed by`.
 - A similar question only warns on stderr and suggests `--follows`: it is never refused.
-- No edit, retire or errata: a wrong research is answered by a newer one that contradicts it.
-- A research is not materialized in `.docs/` and not in `CONTEXT.md`; it is reached by `search`, `ask`, `brief`, `show` and `list`, and `[[Q-NNNN]]` links to it.
+- No edit, retire or errata: a wrong research is answered by a newer one that contradicts it. Only its tags change: `cerne research retag Q-NNNN --facet <f> --component <c>` (like `note retag`; `--force` for a component close to an existing one).
+- The research records who made it: `cerne show Q-NNNN` prints `written by <provider/model> (effort <level>)` when the agent ran in Claude Code (the effort comes from its transcript; other tools record none).
+- A research is not materialized in `.docs/` and not in `CONTEXT.md`, but `cerne context <id>` counts the ones that share a component with the task and prints the `research list --component` that lists them; it is reached by `search`, `ask`, `brief`, `show` and `list`, and `[[Q-NNNN]]` links to it.
 - An agent without a shell records it with the MCP tool `research_new`.
 
 At the end of a turn with three or more `WebSearch`/`WebFetch` calls and no research recorded, the Claude Code stop hook reminds you once per session. An investigation bound to a work has its own reminder, about its log (`work-and-handoffs.md`).

@@ -28,6 +28,7 @@ func newResearchCmd() *cobra.Command {
 	_ = cmd.PersistentFlags().MarkHidden("dir")
 	cmd.AddCommand(verbs.MarkChatTool(newResearchNewCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newResearchListCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newResearchRetagCmd(&dir)))
 	return cmd
 }
 
@@ -170,4 +171,41 @@ func runResearchList(cmd *cobra.Command, dir string, asJSON bool, component stri
 		fmt.Fprintln(w, line)
 	}
 	return nil
+}
+
+func newResearchRetagCmd(dir *string) *cobra.Command {
+	var facet, component string
+	var force bool
+	cmd := &cobra.Command{
+		Use:   "retag <id>",
+		Short: "Reset the tags (facet/component) of a research",
+		Long: "Sets or replaces the tag axes of a research (F-0670), like 'cerne note retag': only the axis passed changes " +
+			"('--facet \"\"' clears the facets), a component close to an existing one is refused without --force, and the " +
+			"question, body, follows and informs stay as they were.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			setFacets, setComponents := cmd.Flags().Changed("facet"), cmd.Flags().Changed("component")
+			if !setFacets && !setComponents {
+				return fmt.Errorf("provide at least --facet or --component")
+			}
+			ctx, err := resolveProject(*dir)
+			if err != nil {
+				return err
+			}
+			notice := componentNotice(cmd, ctx.repoDir, component)
+			r, err := app.RetagResearch(ctx.repoDir, ctx.projDir, args[0],
+				splitInforms(facet), splitInforms(component), setFacets, setComponents, force)
+			if err != nil {
+				return err
+			}
+			notice()
+			fmt.Fprintf(cmd.OutOrStdout(), "%s retagged — facets: [%s] · components: [%s]\n",
+				r.ID, strings.Join(r.Facets, ", "), strings.Join(r.Components, ", "))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&facet, "facet", "", "new facets (CSV; closed set) — empty clears")
+	cmd.Flags().StringVar(&component, "component", "", "new components (CSV) — empty clears")
+	cmd.Flags().BoolVar(&force, "force", false, forceComponentHelp)
+	return cmd
 }

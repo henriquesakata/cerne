@@ -241,7 +241,7 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 			}
 		}
 	}
-	if slices.Contains([]string{"note", "runbook", "decision"}, res.kind) { // F-0621
+	if slices.Contains([]string{"note", "runbook", "decision", "research"}, res.kind) { // F-0621, F-0670
 		if res.writes, err = app.EntityWrites(ctx.repoDir, id); err != nil {
 			return err
 		}
@@ -879,6 +879,7 @@ func (r showResult) renderText(w io.Writer) {
 	case researchShow:
 		fmt.Fprintf(w, "%s  %s  %s  %s\n", e.ID, r.kind, e.CreatedAt.Format(time.DateOnly), e.Title)
 		fmt.Fprintf(w, "by: %s\n", e.CreatedBy)
+		writeWriters(w, r.writes)
 		if len(e.Facets) > 0 {
 			fmt.Fprintf(w, "facets: %s\n", strings.Join(e.Facets, ", "))
 		}

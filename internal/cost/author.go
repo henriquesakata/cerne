@@ -25,14 +25,16 @@ const authorTail = 1 << 20
 // subagent's — the CLI does not know which subagent called it, so the pending
 // call is what tells them apart. Pending calls with different models are
 // ambiguous and give "" (never a guess); no pending call gives the model of
-// the session's last assistant message. found is false when the session has
+// the session's last assistant message. The effort is read from the same
+// line as the model (F-0670): pending calls with the same model and different
+// efforts give the model and ""; a line without effort gives "". found is false when the session has
 // no readable transcript with an assistant message.
-func AuthorModel(roots []string, sess string, args []string) (model string, found bool) {
+func AuthorModel(roots []string, sess string, args []string) (model, effort string, found bool) {
 	files, err := sessionFiles(roots, []string{sess})
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
-	var pending []string
+	var pending []authorCall
 	var last time.Time
 	for _, f := range files[sess] {
 		p, lm, lts, ok := scanAuthor(f.abs, sess, args)
@@ -41,24 +43,32 @@ func AuthorModel(roots []string, sess string, args []string) (model string, foun
 		}
 		pending = append(pending, p...)
 		if !found || lts.After(last) {
-			model, last, found = lm, lts, true
+			model, effort, last, found = lm.model, lm.effort, lts, true
 		}
 	}
-	slices.Sort(pending)
+	slices.SortFunc(pending, func(a, b authorCall) int {
+		return strings.Compare(a.model+"\x00"+a.effort, b.model+"\x00"+b.effort)
+	})
 	switch pending = slices.Compact(pending); {
-	case len(pending) == 1:
-		return pending[0], true
-	case len(pending) > 1:
-		return "", true
+	case len(pending) == 0:
+		return model, effort, found
+	case pending[0].model != pending[len(pending)-1].model:
+		return "", "", true
+	case len(pending) > 1: // same model, different efforts: never a guess
+		return pending[0].model, "", true
 	}
-	return model, found
+	return pending[0].model, pending[0].effort, true
 }
+
+// authorCall is the model and effort of the assistant line that made a call.
+type authorCall struct{ model, effort string }
 
 // authorLine is the part of a transcript line AuthorModel reads.
 type authorLine struct {
 	Type      string `json:"type"`
 	Timestamp string `json:"timestamp"`
 	SessionID string `json:"sessionId"`
+	Effort    string `json:"effort"` // B-0024; "" on older lines
 	Message   struct {
 		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
@@ -84,12 +94,12 @@ var (
 // scanAuthor reads the tail of one transcript file: the models of its pending
 // Bash calls running cerne with args' verb, and its last assistant message.
 // ok is false when the tail holds no assistant message of sess.
-func scanAuthor(path, sess string, args []string) (pending []string, lastModel string, lastTS time.Time, ok bool) {
+func scanAuthor(path, sess string, args []string) (pending []authorCall, last authorCall, lastTS time.Time, ok bool) {
 	tail, err := readTail(path, authorTail)
 	if err != nil {
-		return nil, "", time.Time{}, false
+		return nil, authorCall{}, time.Time{}, false
 	}
-	calls := map[string]string{} // tool_use id → model, while unanswered
+	calls := map[string]authorCall{} // tool_use id → model and effort, while unanswered
 	for line := range bytes.SplitSeq(tail, []byte("\n")) {
 		if !bytes.Contains(line, assistantKey) && !bytes.Contains(line, toolResultKey) {
 			continue
@@ -104,11 +114,11 @@ func scanAuthor(path, sess string, args []string) (pending []string, lastModel s
 		case l.Type == "assistant" && l.Message.Model != "" && l.Message.Model != "<synthetic>":
 			ts, _ := time.Parse(time.RFC3339Nano, l.Timestamp)
 			if !ok || !ts.Before(lastTS) {
-				lastModel, lastTS, ok = l.Message.Model, ts, true
+				last, lastTS, ok = authorCall{l.Message.Model, l.Effort}, ts, true
 			}
 			for _, b := range blocks {
 				if b.Type == "tool_use" && b.Name == "Bash" && Runs(b.Input.Command, args) {
-					calls[b.ID] = l.Message.Model
+					calls[b.ID] = authorCall{l.Message.Model, l.Effort}
 				}
 			}
 		case l.Type == "user":
@@ -122,7 +132,7 @@ func scanAuthor(path, sess string, args []string) (pending []string, lastModel s
 	for _, m := range calls {
 		pending = append(pending, m)
 	}
-	return pending, lastModel, lastTS, ok
+	return pending, last, lastTS, ok
 }
 
 // Runs reports whether a shell command calls cerne with the verb words of
