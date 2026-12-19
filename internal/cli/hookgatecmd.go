@@ -415,8 +415,13 @@ var (
 const cerneRunPrefix = `^(?:\w+=\S*\s+)*(?:(?:rtk(?:\s+proxy)?|time|nice|command|env)\s+(?:\w+=\S*\s+)*)*(?:\S*/)?cerne(?:\.exe)?\s+(?:-\S+\s+)*`
 
 var (
-	shellSepRe          = regexp.MustCompile(`&&|\|\||[;|&\n]`)
-	quotedRe            = regexp.MustCompile(`"[^"]*"|'[^']*'`)
+	// A command substitution runs a command of its own: `$(` and a backtick
+	// open one, `)` and a backtick close it (B-0139).
+	shellSepRe = regexp.MustCompile("&&|\\|\\||[;|&\\n)`]|\\$\\(")
+	quotedRe   = regexp.MustCompile(`"[^"]*"|'[^']*'`)
+	// substRe is a substitution inside double quotes, which the shell still
+	// runs; an unclosed one runs to the quote that nested quotes cut it at.
+	substRe             = regexp.MustCompile("\\$\\([^)]*\\)?|`[^`]*`?")
 	cerneStartRe        = regexp.MustCompile(cerneRunPrefix + `work\s+start\b`)
 	cerneTakeRe         = regexp.MustCompile(cerneRunPrefix + `handoff\s+take\b`)
 	cerneFeatureStartRe = regexp.MustCompile(cerneRunPrefix + `feature\s+start\b`)
@@ -436,8 +441,9 @@ var (
 )
 
 // hideText blanks what a shell line does not run — the body of each heredoc
-// and the content of each quoted string — keeping every byte in place, so an
-// offset in the result is an offset in the command (F-0566).
+// and the content of each quoted string but the substitutions double quotes
+// still run (B-0139) — keeping every byte in place, so an offset in the
+// result is an offset in the command (F-0566).
 // ponytail: a "<<" inside quotes still opens a heredoc; harmless but for a
 // multi-line command, where it hides the lines after it.
 func hideText(command string) string {
@@ -457,7 +463,14 @@ func hideText(command string) string {
 		}
 	}
 	return quotedRe.ReplaceAllStringFunc(strings.Join(lines, ""), func(q string) string {
-		return q[:1] + strings.Repeat("_", len(q)-2) + q[len(q)-1:]
+		inner := q[1 : len(q)-1]
+		blank := []byte(strings.Repeat("_", len(inner)))
+		if q[0] == '"' {
+			for _, loc := range substRe.FindAllStringIndex(inner, -1) {
+				copy(blank[loc[0]:loc[1]], inner[loc[0]:loc[1]])
+			}
+		}
+		return q[:1] + string(blank) + q[len(q)-1:]
 	})
 }
 
@@ -473,7 +486,13 @@ func segments(command string) []segment {
 	var out []segment
 	start := 0
 	for _, sep := range append(shellSepRe.FindAllStringIndex(hidden, -1), []int{len(hidden), len(hidden)}) {
-		out = append(out, segment{hidden[start:sep[0]], start})
+		end := sep[0]
+		if op := hidden[sep[0]:sep[1]]; op == "$(" || op == "`" {
+			// The opener stays with the command before it: `cd $(…)` is a cd
+			// to a target the hook cannot read, never a bare cd home.
+			end = sep[1]
+		}
+		out = append(out, segment{hidden[start:end], start})
 		start = sep[1]
 	}
 	return out
@@ -539,8 +558,9 @@ func moveDir(dir, target string) (string, bool) {
 
 // runsCerne reports whether a Bash command line actually RUNS the cerne verb
 // re matches (`cerne work start`, `cerne handoff take`): it sits at the start
-// of a command (after ; && || | & or a newline, optional VAR=x prefixes),
-// outside quotes, and is not a --help call. Quoted text is blanked first, so
+// of a command (after ; && || | & ) or a newline, or opening a $( ) or
+// backtick substitution, B-0139; optional VAR=x prefixes), outside quotes
+// but a substitution's, and is not a --help call. Quoted text is blanked first, so
 // `echo "cerne work start"` and `git commit -m "... work start"` are
 // mentions, not runs (F-0876).
 func runsCerne(command string, re *regexp.Regexp) bool {
