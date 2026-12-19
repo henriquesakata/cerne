@@ -139,6 +139,18 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 			return err
 		}
 	}
+	// F-0658: a checkout that is not the delivery reads the card's only branch.
+	if ref == "" && action == domain.ActionComplete && !check {
+		if f, err := store.LoadFeature(ctx.repoDir, id); err == nil {
+			f.ID = id
+			var base string
+			if ref, base, err = app.DeliveryRef(ctx.repoDir, ctx.projDir, f); err != nil {
+				return err
+			} else if ref != "" {
+				fmt.Fprintf(cmd.ErrOrStderr(), "reading the delivery of %s from %s: no commit from %s to HEAD cites it\n", id, ref, base)
+			}
+		}
+	}
 	// Delivery links (F-0179): resolved and validated before the transition so
 	// a bad link never leaves a half-applied complete.
 	var delivery *app.Delivery

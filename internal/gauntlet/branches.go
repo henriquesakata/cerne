@@ -19,6 +19,32 @@ import (
 // git cannot diff against the base (no merge base: an orphan branch, a shallow
 // clone) is skipped.
 func FeatureBranchFiles(dir, pinBranch string, ids []string) (files map[string][]string, base string, err error) {
+	branches, base, err := FeatureBranches(dir, pinBranch, ids)
+	if err != nil {
+		return nil, base, err
+	}
+	files = map[string][]string{}
+	for id, refs := range branches {
+		for _, ref := range refs {
+			out, err := runGit(dir, append([]string{"diff", "--name-only", "--no-renames", "-z", base + "..." + ref, "--", "."}, excludeArgs(nil)...)...)
+			if err != nil {
+				continue
+			}
+			changed := slices.DeleteFunc(strings.Split(out, "\x00"), func(p string) bool { return p == "" })
+			files[id] = append(files[id], changed...)
+		}
+	}
+	for id, fs := range files {
+		slices.Sort(fs)
+		files[id] = slices.Compact(fs)
+	}
+	return files, base, nil
+}
+
+// FeatureBranches maps each of ids to the refs that are its branches (F-0658):
+// local or origin refs with commits outside the base, by the rules of
+// FeatureBranchFiles, sorted by name. An id with no branch is not in the map.
+func FeatureBranches(dir, pinBranch string, ids []string) (branches map[string][]string, base string, err error) {
 	base, err = resolveBase(dir, "", pinBranch)
 	if err != nil {
 		return nil, "", err
@@ -31,6 +57,7 @@ func FeatureBranchFiles(dir, pinBranch string, ids []string) (files map[string][
 	if len(refs) == 0 {
 		return map[string][]string{}, base, nil
 	}
+	slices.Sort(refs)
 	owners := map[string][]string{} // ref → the ids it is a branch of
 	link := func(ref, id string) {
 		if !slices.Contains(owners[ref], id) {
@@ -59,20 +86,11 @@ func FeatureBranchFiles(dir, pinBranch string, ids []string) (files map[string][
 			}
 		}
 	}
-	files = map[string][]string{}
-	for ref, owned := range owners {
-		out, err := runGit(dir, append([]string{"diff", "--name-only", "--no-renames", "-z", base + "..." + ref, "--", "."}, excludeArgs(nil)...)...)
-		if err != nil {
-			continue
-		}
-		changed := slices.DeleteFunc(strings.Split(out, "\x00"), func(p string) bool { return p == "" })
-		for _, id := range owned {
-			files[id] = append(files[id], changed...)
+	branches = map[string][]string{}
+	for _, ref := range refs {
+		for _, id := range owners[ref] {
+			branches[id] = append(branches[id], ref)
 		}
 	}
-	for id, fs := range files {
-		slices.Sort(fs)
-		files[id] = slices.Compact(fs)
-	}
-	return files, base, nil
+	return branches, base, nil
 }

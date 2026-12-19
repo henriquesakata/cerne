@@ -349,6 +349,7 @@ How do I turn on the brainstorming and plan-writing skills for a project?	faq	Ca
 When should I enable the Superpowers-style skills in a project?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
 How do I install the brainstorming and planning skills that save through cerne?	faq	How do I install the Superpowers skills adapted for cerne? W
 Why use a cerne version of the brainstorming skill instead of the upstream one?	faq	Can I turn cerne-brainstorming and cerne-writing-plans on or
+feature complete says no commit cites the card	faq	Why does `cerne feature complete` say no commit from the base
 How do I bring existing spec and plan markdown files from docs/superpowers into the board?	faq	My project has Superpowers docs: how do I bring docs/superpo
 Why did import make features with a state taken from the plan checkboxes?	faq	My project has Superpowers docs: how do I bring docs/superpo
 How do I find paths cited in my project instruction files that no longer exist?	faq	cerne lint flags instruction-broken-path or instruction-file
