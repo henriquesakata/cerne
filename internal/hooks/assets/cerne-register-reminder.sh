@@ -35,6 +35,9 @@ knowledge_rules=""
 if command -v cerne >/dev/null 2>&1; then
   knowledge_rules=$(cerne hook session-rules </dev/null 2>/dev/null) || knowledge_rules=""
 fi
+# The rules are captured to count their bytes (F-0668); the trailing "." keeps
+# their final newlines, which $( ) would cut. Printed exactly as before.
+rules=$(
 if [ -n "$knowledge_rules" ]; then
   printf '%s\n' "$knowledge_rules"
 else
@@ -80,7 +83,11 @@ RULES
 # With no cerne, or a cerne that fails, nothing is added.
 command -v cerne >/dev/null 2>&1 && cerne hook command-names </dev/null 2>/dev/null || true
 fi
+printf .
+)
+rules=${rules%.}
+printf '%s' "$rules"
 
 command -v cerne >/dev/null 2>&1 || exit 0
-printf '%s' "$payload" | cerne hook channel --point session-start 2>/dev/null || true
+printf '%s' "$payload" | CERNE_HOOK_RULES_BYTES="$(printf '%s' "$rules" | wc -c)" cerne hook channel --point session-start 2>/dev/null || true
 exit 0

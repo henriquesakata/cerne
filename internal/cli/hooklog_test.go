@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 )
@@ -47,6 +48,17 @@ var hookLogCases = []hookLogCase{
 		withProjection(t, projDir)
 		return cacheDir, func(sess string) string {
 			out, err := execCerneStdin(t, sessionPayload(sess, projDir, "startup"), "hook", "session-context")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
+	{"session-start (Claude Code)", func(t *testing.T) (string, func(string) string) {
+		projDir, cacheDir, _ := boundWork(t, "s-ok")
+		t.Setenv("CERNE_HOOK_RULES_BYTES", "321")
+		return cacheDir, func(sess string) string {
+			out, err := execCerneStdin(t, channelStartPayload(t, sess, projDir), "hook", "channel", "--point", "session-start")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -107,5 +119,60 @@ func TestHookSessionContextRecordsHookLine(t *testing.T) {
 	}
 	if strings.Contains(raw, "W-0001") || strings.Contains(raw, "Investigar") {
 		t.Fatalf("the log carries text: %s", raw)
+	}
+}
+
+func channelStartPayload(t *testing.T, sess, projDir string) string {
+	t.Helper()
+	t.Setenv("CLAUDE_ENV_FILE", "")
+	return sessionStartJSON(t, sess, projDir)
+}
+
+// F-0668 crit. 1, 3: the Claude Code start block is logged with the rules
+// size the script passed by environment, and the board split into work and
+// handoffs; the parts add up to the bytes.
+func TestHookChannelRecordsSessionStart(t *testing.T) {
+	projDir, cacheDir, repoDir := boundWork(t, "sess-ch")
+	saveHO(t, repoDir, "HO-0004", "W-0001", "rodar a suíte", time.Now().UTC().Add(-3*time.Hour))
+	t.Setenv("CERNE_HOOK_RULES_BYTES", " 1234\n")
+	out, err := execCerneStdin(t, channelStartPayload(t, "sess-ch", projDir), "hook", "channel", "--point", "session-start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, recs := readHookLog(t, cacheDir)
+	if len(recs) != 1 {
+		t.Fatalf("lines = %s", raw)
+	}
+	r := recs[0]
+	if r.Hook != "session-start" || r.Event != "SessionStart" || r.Session != "sess-ch" || r.Bytes != 1234+len(out) {
+		t.Fatalf("rec = %+v, out %d bytes", r, len(out))
+	}
+	if p := r.Parts; p == nil || p.Rules != 1234 || p.Work == 0 || p.Handoffs == 0 || partsSum(p) != r.Bytes {
+		t.Fatalf("parts = %+v", r.Parts)
+	}
+	if strings.Contains(raw, "Investigar") || strings.Contains(raw, "HO-0004") {
+		t.Fatalf("the log carries text: %s", raw)
+	}
+
+	// Without the variable (an older script): no rules, the line is still there.
+	t.Setenv("CERNE_HOOK_RULES_BYTES", "")
+	if _, err := execCerneStdin(t, channelStartPayload(t, "sess-ch2", projDir), "hook", "channel", "--point", "session-start"); err != nil {
+		t.Fatal(err)
+	}
+	_, recs = readHookLog(t, cacheDir)
+	if len(recs) != 2 || recs[1].Parts.Rules != 0 || recs[1].Bytes == 0 {
+		t.Fatalf("recs = %+v", recs)
+	}
+}
+
+// F-0668 crit. 1: the subagent point logs nothing: the envelope does (T4).
+func TestHookChannelSubagentRecordsNothing(t *testing.T) {
+	projDir, cacheDir, _ := boundWork(t, "sess-sa")
+	t.Setenv("CERNE_HOOK_RULES_BYTES", "99")
+	if _, err := execCerneStdin(t, channelStartPayload(t, "sess-sa", projDir), "hook", "channel", "--point", "subagent"); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := readHookLog(t, cacheDir); raw != "" {
+		t.Fatalf("log = %s", raw)
 	}
 }
