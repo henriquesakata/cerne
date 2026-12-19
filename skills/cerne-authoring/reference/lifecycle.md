@@ -33,6 +33,8 @@ Terminal transitions when work is dropped or replaced: `cerne feature reject F-N
 
 ## Syncing when the backend may have advanced (parallel agents)
 
+`cerne sync` (pull with merge + push) is the one forward command when another agent may have advanced the backend; a same-document conflict stops non-destructively and names the file. `cerne push` and `cerne pull` reconcile per document. Details: `reference/lifecycle.md`.
+
 Reconciliation is **per document**, so disjoint edits never collide:
 
 - **`cerne sync`** = pull (merge) + push, retrying transient advances — the one forward command when another agent/worktree may have changed the backend. Disjoint documents reconcile automatically, and so do edits to different lines of one document; edits to the **same lines** stop non-destructively (your version kept in `.docs/`, the remote version stashed under `.docs/.conflicts/`) and name the file with a diff. Fold in the remote changes you want, delete the stashed copy, then `cerne push`: push refuses the document while that copy exists (`cerne push --force` sends yours over the remote edit).

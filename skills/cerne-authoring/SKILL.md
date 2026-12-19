@@ -55,7 +55,7 @@ Both gates are the owner's settings `gates.approve`/`gates.accept` (`[gates]` in
 
 - `cerne lint --staged` — runs every lint rule over your **local** `.docs/` edits without a pull and fails only on what your edits broke; with no local edit it answers at once. `--all` lists and fails on everything.
 - `cerne push --dry-run` — shows which documents would go to the backend and lints them, then stops before any commit/push; exits non-zero if they would lint dirty.
-- `cerne sync` (pull with merge + push) is the one forward command when another agent may have advanced the backend; a same-document conflict stops non-destructively and names the file. `cerne push` and `cerne pull` reconcile per document. Details: `reference/lifecycle.md`.
+- `cerne sync` (pull with merge + push) is the one forward command when another agent may have advanced the backend. Details: `reference/lifecycle.md`.
 - Settings, the harness inventory, the model catalog and the `<!-- lint:ok-superseded -->` marker: `reference/validate-and-settings.md`.
 
 ## The Gauntlet: deliver against a real bar
@@ -109,8 +109,8 @@ The moment an external source (article, RFC, vendor/API doc, spec) **shapes** a 
 - **Author through cerne**, not as loose markdown folders for tracked features/decisions — loose markdown is authoring input, not authority.
 - **Never hand-edit generated outputs:** `.docs/CONTEXT.md` and the compiled wiki regenerate (`cerne pull` / `cerne compile`).
 - **Review pending automatic updates.** When `cerne next` reports drift updates awaiting review, handle them (`cerne drift pending` → `ack` or correct) as part of the session's work — apply-then-notify (D-0005) only stays honest if someone actually reviews.
-- After a `cerne push` that changes the backend, commit the updated `docs.lock` (the code↔docs pin) alongside your code change — **unless the project sets `pin_branch` in `.cernerc` and you are on another branch** (F-0102): there cerne leaves `docs.lock` untouched on purpose (the live snapshot lives in the gitignored `.docs/.snapshot`), the pin advances on the first cerne operation on the pin branch after merge, and MRs stop conflicting on it. Don't "fix" an unchanged `docs.lock` by hand.
-- `.docs/` is gitignored; commit `.cernerc`, `docs.lock` **and `.gitattributes`** in your project repo. The `.gitattributes` wires the `docs.lock` merge driver that `cerne init`/`cerne pull` register, so parallel branches/worktrees stop conflicting on the snapshot pin — a fresh clone just runs `cerne pull` once to self-heal its local git config. Server-side merges (GitLab/GitHub MRs) can't run that driver; setting `pin_branch = "main"` removes the conflict at the source instead.
+- After a `cerne push` that changes the backend, commit the updated `docs.lock` (the code↔docs pin) alongside your code change — **unless the project sets `pin_branch` in `.cernerc` and you are on another branch** (F-0102): there cerne leaves `docs.lock` untouched on purpose. Don't "fix" an unchanged `docs.lock` by hand.
+- `.docs/` is gitignored; commit `.cernerc`, `docs.lock` **and `.gitattributes`** in your project repo. Why, and what a fresh clone does: reference/validate-and-settings.md, *docs.lock, .gitattributes and pin_branch*.
 - **Bulk-importing an existing doc tree** (bootstrap only, not for registering a single new case): `cerne import` with no flags uses the deterministic case-folder convention (`docs/process/cases/NNNN_slug/`); `--agent` does an AI-assisted generic import for any structure (emits a mapping prompt, then `cerne import --agent --ingest [--yes]` validates and applies it).
 
 ## What cerne can do
