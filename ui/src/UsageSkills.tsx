@@ -16,7 +16,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
   const m = t.usage.skills
   const st = rep.skills
   const rows = st.skills ?? [] // a log from an older build can answer null
-  const num = (n: number) => n.toLocaleString(lang)
+  const num = (n: number) => new Intl.NumberFormat(lang).format(n)
   return (
     <section className="usage-block">
       <h2 id="usage-skills">{m.title}</h2>
