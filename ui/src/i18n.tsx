@@ -635,7 +635,7 @@ const ptBR = {
       } as Record<string, string>,
       action: {
         duplicate: 'junte-se ao card que já existe',
-        conflict: 'rode `cerne pull` e junte as duas versões',
+        conflict: 'junte as duas versões (a outra cópia está em `.docs/.conflicts/`), apague essa cópia e rode `cerne push`',
         'not-found': 'confira o id com `cerne search`',
         'stale-approval': 'peça a uma pessoa que aprove de novo',
       } as Record<string, string>,
@@ -2896,7 +2896,7 @@ const en: Messages = {
       } as Record<string, string>,
       action: {
         duplicate: 'join the card that already exists',
-        conflict: 'run `cerne pull` and merge both versions',
+        conflict: 'merge both versions (the other copy is under `.docs/.conflicts/`), delete that copy and run `cerne push`',
         'not-found': 'check the id with `cerne search`',
         'stale-approval': 'ask a person to approve again',
       } as Record<string, string>,

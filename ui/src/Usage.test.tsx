@@ -255,7 +255,7 @@ describe('Where the agents go wrong (F-0591)', () => {
   })
 
   it('F-0591 crit. 7: no agent call and no log yet', async () => {
-    reports[7] = report({}, { calls: { ...report().calls, total: 0, by_actor: { agent: 0, human: 0 }, agent_errors: 0, agent_error_rate: 0, agent_findings: 0, top_agent_errors: [], human_gate_hits: 0, human_gate: [], log_since: null } })
+    reports[7] = report({}, { calls: { ...report().calls, total: 0, by_actor: { agent: 0, human: 0 }, agent_errors: 0, agent_error_rate: 0, top_agent_errors: [], human_gate_hits: 0, human_gate: [], log_since: null } })
     render(<Usage />)
     const b = await block()
     expect(within(b).getByText('Nenhuma chamada de agente ao cerne no período.')).toBeInTheDocument()
@@ -623,7 +623,7 @@ describe('Where the agents go wrong: findings and reasons (F-0665)', () => {
     const rows = within(within(await block()).getByRole('table')).getAllByRole('row').slice(1)
     const cells = (i: number) => within(rows[i]).getAllByRole('cell').map((c) => c.textContent)
     expect(cells(0).slice(1, 3)).toEqual(['título duplicado', 'junte-se ao card que já existe'])
-    expect(cells(1).slice(1, 3)).toEqual(['conflito de documento', 'rode cerne pull e junte as duas versões'])
+    expect(cells(1).slice(1, 3)).toEqual(['conflito de documento', 'junte as duas versões (a outra cópia está em .docs/.conflicts/), apague essa cópia e rode cerne push'])
     expect(cells(2).slice(1, 3)).toEqual(['id inexistente', 'confira o id com cerne search'])
     expect(cells(3).slice(1, 3)).toEqual(['aprovação vencida', 'peça a uma pessoa que aprove de novo'])
     expect(cells(4).slice(1, 3)).toEqual(['comando inexistente', 'cerne show']) // cobra's own suggestion wins
