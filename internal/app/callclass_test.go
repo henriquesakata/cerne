@@ -13,7 +13,7 @@ import (
 func TestCallUsageFindingsApart(t *testing.T) {
 	l := sessLog{t, t.TempDir()}
 	week := 7 * 24 * 60 * minute
-	l.rec("s1", week+5*minute, "lint", CallFindings, "") // before the period, same session
+	l.rec("s1", week+5*minute, "lint", CallFindings, "") // before the period: out of AgentFindings
 	l.rec("s1", 60*minute, "lint", CallFindings, "")     // inside it: never a repeat of the line above
 	l.rec("s1", 59*minute, "lint", CallFindings, "")
 	l.rec("s1", 55*minute, "lint", CallFindings, "")
@@ -44,5 +44,21 @@ func TestCallUsageFindingsApart(t *testing.T) {
 	raw, _ := json.Marshal(st)
 	if !strings.Contains(string(raw), `"agent_findings":4`) {
 		t.Fatalf("json lacks agent_findings: %s", raw)
+	}
+}
+
+// F-0665 crit. 4: a findings line can be the call that followed a gate
+// refusal, but it never counts as a repeated error.
+func TestCallSessionsFindingsAfterRefusal(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	l.rec("s1", 50*minute, "feature approve", CallHumanGate, "")
+	l.rec("s1", 49*minute, "lint", CallFindings, "")
+	l.rec("s1", 48*minute, "lint", CallFindings, "")
+	got := l.get()
+	if want := []AfterRefusal{{"feature approve", CallHumanGate, "lint", 1, sessNow.Add(-50 * minute)}}; !reflect.DeepEqual(got.AfterRefusal, want) {
+		t.Fatalf("after refusal = %+v, want %+v", got.AfterRefusal, want)
+	}
+	if len(got.Repeated) != 0 {
+		t.Fatalf("repeated = %+v, want none", got.Repeated)
 	}
 }

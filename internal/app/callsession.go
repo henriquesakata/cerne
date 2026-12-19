@@ -74,7 +74,7 @@ func callSessions(calls []CallRecord, since time.Time) CallSessions {
 		inPeriod := false
 		for i, c := range rows {
 			if c.TS.Before(since) {
-				if c.failed() {
+				if !c.OK {
 					last[CallError{Command: c.Command, Class: c.Class, Word: c.Word}] = c.TS
 				}
 				continue

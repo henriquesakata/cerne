@@ -352,7 +352,7 @@ describe('Dashboard usage card (F-0590)', () => {
   it('F-0591 crit. 10: no agent call shows no rate', async () => {
     mockFeatures = true
     const saved = usage.calls
-    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0, agent_findings: 0 }
+    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0 }
     stub()
     render(<Dashboard />)
     const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!

@@ -30,7 +30,7 @@
         "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/run.sh\" hook cerne-work-bind.sh" }]
       },
       {
-        "matcher": "Bash|Edit|Write",
+        "matcher": "Bash|Edit|Write|Skill",
         "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/run.sh\" hook cerne-after-tool-notes.sh" }]
       }
     ],

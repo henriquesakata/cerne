@@ -635,7 +635,7 @@ const ptBR = {
       } as Record<string, string>,
       action: {
         duplicate: 'junte-se ao card que já existe',
-        conflict: 'rode `cerne pull` e junte as duas versões',
+        conflict: 'junte as duas versões (a outra cópia está em `.docs/.conflicts/`), apague essa cópia e rode `cerne push`',
         'not-found': 'confira o id com `cerne search`',
         'stale-approval': 'peça a uma pessoa que aprove de novo',
       } as Record<string, string>,
@@ -662,6 +662,25 @@ const ptBR = {
       count: (n: number) => `${n} vezes`,
       copy: (w: string) => `Copiar o comando do sinônimo "${w}"`,
       short: (n: number) => `Sem comando: o glossário só proíbe palavras de ${n} letras ou mais.`,
+    },
+    // F-0667: o bloco Skills, das skills listadas e chamadas por sessão.
+    skills: {
+      title: 'Skills',
+      since: (d: string) => `Listagens e chamadas contadas nesta máquina desde ${d}.`,
+      noLog: 'Nenhuma skill registrada ainda. Rode `cerne update` e abra uma sessão nova do Claude Code: a listagem e as chamadas contam a partir dela.',
+      empty: (d: number) => `Nenhuma skill listada ou chamada em ${d} dias.`,
+      unused: (n: number, d: number, b: string) =>
+        `${n} ${n === 1 ? 'listada e nunca chamada' : 'listadas e nunca chamadas'} em ${d} dias: ${b} bytes na listagem de cada sessão.`,
+      colSkill: 'Skill',
+      colScope: 'Onde',
+      colSessions: 'Listada em (sessões)',
+      colCalls: 'Chamadas',
+      colBytes: 'Bytes',
+      never: 'nunca chamada',
+      scope: { project: 'projeto', user: 'usuário' } as Record<string, string>,
+      copyDemote: (n: string) => `Copiar o comando para tirar a promoção de ${n}`,
+      limit:
+        'Bytes são o nome mais a descrição de cada skill das pastas `.claude/skills` do projeto e do usuário. As skills de plugin e as embutidas do Claude Code não entram na listagem. Só as chamadas da ferramenta Skill contam: uma skill que a pessoa roda à mão, com uma barra, não conta como chamada.',
     },
   },
   state: {
@@ -2911,7 +2930,7 @@ const en: Messages = {
       } as Record<string, string>,
       action: {
         duplicate: 'join the card that already exists',
-        conflict: 'run `cerne pull` and merge both versions',
+        conflict: 'merge both versions (the other copy is under `.docs/.conflicts/`), delete that copy and run `cerne push`',
         'not-found': 'check the id with `cerne search`',
         'stale-approval': 'ask a person to approve again',
       } as Record<string, string>,
@@ -2936,6 +2955,23 @@ const en: Messages = {
       count: (n: number) => `${n} times`,
       copy: (w: string) => `Copy the synonym command for "${w}"`,
       short: (n: number) => `No command: the glossary only forbids words of ${n} letters or more.`,
+    },
+    skills: {
+      title: 'Skills',
+      since: (d: string) => `Listings and calls counted on this machine since ${d}.`,
+      noLog: 'No skill recorded yet. Run `cerne update` and open a new Claude Code session: the listing and the calls count from there.',
+      empty: (d: number) => `No skill listed or called in ${d} days.`,
+      unused: (n: number, d: number, b: string) => `${n} listed and never called in ${d} days: ${b} bytes in every session listing.`,
+      colSkill: 'Skill',
+      colScope: 'Where',
+      colSessions: 'Listed in (sessions)',
+      colCalls: 'Calls',
+      colBytes: 'Bytes',
+      never: 'never called',
+      scope: { project: 'project', user: 'user' } as Record<string, string>,
+      copyDemote: (n: string) => `Copy the command to demote ${n}`,
+      limit:
+        'Bytes are the name plus the description of each skill in the project and user `.claude/skills` folders. The plugin and built-in Claude Code skills are not in the listing. Only Skill tool calls count: a skill you run by hand with a slash command is not counted as called.',
     },
   },
   state: {
