@@ -2247,3 +2247,26 @@ describe('Settings — skills.superpowers (F-0544)', () => {
     expect(within(status).getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
   })
 })
+
+describe('Settings — skills.learned (F-0663)', () => {
+  // F-0663 crit. 7
+  it('lists the learned skills switch in Integrations with its pt-BR text and turns it off', async () => {
+    const learned = key({
+      id: 'skills.learned',
+      title: 'Learned skills',
+      description: 'On lets cerne skill sync and cerne pull write a learned-* skill folder for each note or runbook a person promoted with cerne skill promote; none is promoted until someone does it. Off deletes every learned-* folder cerne generated, in .claude/skills, .cursor/skills and .github/skills, and cerne skill sync and cerne pull stop writing them; no other skill is touched. Changing it here does the deletion, or the writing of the promoted ones, right away.',
+      group: 'integrations',
+      default: true,
+      scopes: ['project'],
+      value: true,
+      origin: 'default',
+      stored: {},
+    })
+    fetchSettings.mockResolvedValue(fixture({ settings: [...fixture().settings, learned] }))
+    render(<Settings group="integrations" />)
+    const item = await screen.findByRole('listitem', { name: 'Skills aprendidas' })
+    expect(within(item).getByText(/Desligado, apaga toda pasta learned-\*/)).toBeInTheDocument()
+    fireEvent.click(within(item).getByRole('checkbox'))
+    expect(putSetting).toHaveBeenCalledWith('skills.learned', 'project', false)
+  })
+})
