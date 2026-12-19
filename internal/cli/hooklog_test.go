@@ -117,6 +117,17 @@ var hookLogCases = []hookLogCase{
 			return out
 		}
 	}},
+	{"prompt-notes", func(t *testing.T) (string, func(string) string) {
+		projDir, _, repoDir := setupProject(t)
+		seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Webhook do cliente retorna timeout após deploy", "body"}})
+		return filepath.Dir(repoDir), func(sess string) string {
+			out, err := execCerneStdin(t, promptJSON(t, sess, projDir, promptSymptom), "hook", "prompt-notes")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
 }
 
 // F-0668 crit. 4: with the log unwritable, a hook answers byte for byte as
@@ -340,5 +351,36 @@ func TestToolNotesMergeDenyRecordsGate(t *testing.T) {
 	_, recs := readHookLog(t, filepath.Dir(repoDir))
 	if len(recs) != 1 || recs[0].Hook != "gate" || recs[0].Event != "PreToolUse" || recs[0].Bytes != len(mergeDenyReason) {
 		t.Fatalf("recs = %+v", recs)
+	}
+}
+
+// F-0668 crit. 1: the prompt notes are logged with the ids injected, sized
+// like the additionalContext; the title stays out of the log.
+func TestPromptNotesRecordsHookLine(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{
+		"N-0001": {"Webhook do cliente retorna timeout após deploy", "body"},
+	})
+	out, err := execCerneStdin(t, promptJSON(t, "sess-p", projDir, promptSymptom), "hook", "prompt-notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	raw, recs := readHookLog(t, filepath.Join(filepath.Dir(repoDir)))
+	if len(recs) != 1 {
+		t.Fatalf("lines = %s", raw)
+	}
+	if r := recs[0]; r.Hook != "prompt-notes" || r.Event != "UserPromptSubmit" || r.Session != "sess-p" || r.Bytes != len(ctx) || strings.Join(r.Notes, ",") != "N-0001" {
+		t.Fatalf("rec = %+v", r)
+	}
+	if strings.Contains(raw, "Webhook") {
+		t.Fatalf("the log carries text: %s", raw)
+	}
+	// Nothing delivered, nothing logged.
+	if _, err := execCerneStdin(t, promptJSON(t, "sess-p", projDir, promptSymptom), "hook", "prompt-notes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, recs = readHookLog(t, filepath.Dir(repoDir)); len(recs) != 1 {
+		t.Fatalf("a silent run logged: %+v", recs)
 	}
 }
