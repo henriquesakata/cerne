@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -87,6 +88,14 @@ type ContextDoc struct {
 	Body string `json:"body"`
 }
 
+// ContextFile is a file the delivered features of the task's components
+// changed: up to three of those features, newest first, and how many there are.
+type ContextFile struct {
+	Path     string   `json:"path"`
+	Features []string `json:"features"`
+	Total    int      `json:"total"`
+}
+
 // OnDemand counts what shares a component with the task and stays out of the
 // package, with the command that lists it ("" when the count is zero).
 type OnDemand struct {
@@ -115,19 +124,25 @@ type TaskPack struct {
 	Omitted    map[string]int `json:"omitted,omitempty"`
 	// OmittedBodies counts the ring (a) bodies the budget left out.
 	OmittedBodies int `json:"omitted_bodies,omitempty"`
+	// Files are where the task's subject lives: the files delivered features
+	// of its components changed (F-0672), never nil; OmittedFiles counts the
+	// ones the budget cut, which go before any ring.
+	Files        []ContextFile `json:"files"`
+	OmittedFiles int           `json:"omitted_files,omitempty"`
 
 	demand onDemandSet // what OnDemand counts, recounted at each cut
 }
 
 // TaskContext assembles the package of id within budget tokens (<= 0: the
-// default).
-func TaskContext(repoDir, id string, budget int) (TaskPack, error) {
-	return taskContext(repoDir, id, budget, true)
+// default). root is the project tree, where the files block checks that a
+// file exists; "" leaves the block out.
+func TaskContext(repoDir, root, id string, budget int) (TaskPack, error) {
+	return taskContext(repoDir, root, id, budget, true)
 }
 
 // taskContext is TaskContext, ring (d) only with content: the benchmark of
 // criterion 15 times the package with and without it.
-func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error) {
+func taskContext(repoDir, root, id string, budget int, content bool) (TaskPack, error) {
 	if budget <= 0 {
 		budget = DefaultContextBudget
 	}
@@ -169,10 +184,15 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 		p.Doc = ContextDoc{Name: name, Body: t.docs[name]}
 	}
 	p.OtherDocs = OtherDocs(name, t.docs)
-	if p.demand, err = onDemand(repoDir, t.f.Components, refs, decs); err != nil {
+	feats, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return TaskPack{}, err
+	}
+	if p.demand, err = onDemand(repoDir, t.f.Components, refs, decs, feats); err != nil {
 		return TaskPack{}, err
 	}
 	p.OnDemand = p.demand.counts(p.Items)
+	p.Files = startFiles(filepath.Join(filepath.Dir(repoDir), "index.db"), root, t.f, feats)
 	p.fit(budget)
 	return p, nil
 }
@@ -517,37 +537,10 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	return out
 }
 
-// backtickRe is an inline code span: where a spec or plan cites a path.
-var backtickRe = regexp.MustCompile("`([^`\\s]+)`")
-
-// lineSuffixRe is a ":12" or ":12-30" after a cited path.
-var lineSuffixRe = regexp.MustCompile(`:\d+(-\d+)?$`)
-
-// citedPath is one cited file and the ":12" or ":12-30" that followed it.
-type citedPath struct{ Path, Line string }
-
-// citedPathLines reads the files cited in code spans of text, line suffix
-// kept (F-0619): a span with a directory and an extension — a folder, or a
-// branch like origin/main, would match every note citing anything under it —
-// without a scheme, a glob or a placeholder. Each citation is listed.
-func citedPathLines(text string) []citedPath {
-	var out []citedPath
-	for _, m := range backtickRe.FindAllStringSubmatch(text, -1) {
-		raw := strings.TrimPrefix(m[1], "./")
-		line := strings.TrimPrefix(lineSuffixRe.FindString(raw), ":")
-		p := strings.TrimSuffix(lineSuffixRe.ReplaceAllString(raw, ""), "/")
-		if !strings.Contains(p, "/") || path.Ext(p) == "" || strings.Contains(p, "://") || strings.ContainsAny(p, "*<>{}$") {
-			continue
-		}
-		out = append(out, citedPath{p, line})
-	}
-	return out
-}
-
 // citedPaths are the distinct files cited in code spans of text.
 func citedPaths(text string) []string {
 	var out []string
-	for _, c := range citedPathLines(text) {
+	for _, c := range doccheck.CitedPathLines(text) {
 		if !slices.Contains(out, c.Path) {
 			out = append(out, c.Path)
 		}
@@ -615,6 +608,96 @@ func problemParagraph(spec string) string {
 	return strings.Join(para, " ")
 }
 
+// filesShown caps the files block; fileFeatures the features named per file.
+const (
+	filesShown   = 8
+	fileFeatures = 3
+)
+
+// startFiles are the files where the task's subject lives (F-0672), from the
+// index table of what delivered features changed — never from a result: the
+// files the delivered features sharing a component with the task cite, by
+// features sharing x ln((N+1)/(features citing it + 1)), N being the results
+// with the section, so a file every feature touches sinks. Only a regular file
+// in the tree at root counts. Empty (never nil) without a component, a root,
+// an index or a table.
+func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []ContextFile {
+	out := []ContextFile{}
+	if root == "" || len(f.Components) == 0 {
+		return out
+	}
+	cites, n, err := index.ChangedFiles(dbPath)
+	if err != nil || len(cites) == 0 {
+		return out
+	}
+	shared := map[string]time.Time{} // the delivered features of the same components, by when they last changed
+	for _, g := range feats {
+		if g.ID != f.ID && (g.State == domain.StateImplemented || g.State == domain.StateDone) &&
+			slices.ContainsFunc(g.Components, func(c string) bool { return slices.Contains(f.Components, c) }) {
+			shared[g.ID] = g.UpdatedAt
+		}
+	}
+	type cand struct {
+		path  string
+		ids   []string // the sharing features, newest first
+		score float64
+	}
+	var cands []cand
+	for p, ids := range cites {
+		var mine []string
+		for _, id := range ids {
+			if _, ok := shared[id]; ok {
+				mine = append(mine, id)
+			}
+		}
+		// A file every result cites weighs ln(1) = 0: it says nothing of this task.
+		if score := float64(len(mine)) * math.Log(float64(n+1)/float64(len(ids)+1)); score > 0 {
+			slices.SortFunc(mine, func(a, b string) int {
+				if c := shared[b].Compare(shared[a]); c != 0 {
+					return c
+				}
+				return strings.Compare(b, a)
+			})
+			cands = append(cands, cand{p, mine, score})
+		}
+	}
+	slices.SortFunc(cands, func(a, b cand) int {
+		if a.score != b.score {
+			if a.score > b.score {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.path, b.path)
+	})
+	// A path counts when it resolves, links followed, to a regular file inside
+	// the project: a symlink out of the tree never sends the agent elsewhere.
+	top, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return out
+	}
+	for _, c := range cands {
+		if len(out) == filesShown {
+			break
+		}
+		if !filepath.IsLocal(filepath.FromSlash(c.path)) {
+			continue
+		}
+		at, err := filepath.EvalSymlinks(filepath.Join(top, filepath.FromSlash(c.path)))
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(top, at); err != nil || !filepath.IsLocal(rel) {
+			continue
+		}
+		if st, err := os.Stat(at); err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		out = append(out, ContextFile{Path: c.path, Features: c.ids[:min(len(c.ids), fileFeatures)], Total: len(c.ids)})
+	}
+	return out
+}
+
 // shownIDs caps the ids an on-demand line lists itself.
 const shownIDs = 10
 
@@ -631,7 +714,7 @@ type onDemandSet struct {
 var onDemandKinds = [5]string{"decisions", "references", "runbooks", "rejected or superseded proposals", "research"}
 
 // onDemand gathers the onDemandSet of a task with components comps.
-func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store.Decision) (onDemandSet, error) {
+func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store.Decision, feats []store.Feature) (onDemandSet, error) {
 	set := onDemandSet{comps: strings.Join(comps, ",")}
 	if len(comps) == 0 {
 		return set, nil
@@ -657,10 +740,6 @@ func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store
 		if rb.State == domain.RunbookActive && shares(rb.Components) {
 			set.ids[2] = append(set.ids[2], rb.ID)
 		}
-	}
-	feats, err := store.LoadAllFeatures(repoDir)
-	if err != nil {
-		return set, err
 	}
 	for _, f := range feats {
 		if (f.State == domain.StateRejected || f.State == domain.StateSuperseded) && shares(f.Components) {
@@ -741,6 +820,12 @@ func (p *TaskPack) fit(budget int) {
 	limit := budget * 4 // bytes: the ~4 bytes per token of every estimate here
 	if len(p.Text()) <= limit {
 		return
+	}
+	if len(p.Files) > 0 { // the files go before any ring (F-0672)
+		p.OmittedFiles, p.Files = len(p.Files), []ContextFile{}
+		if len(p.Text()) <= limit {
+			return
+		}
 	}
 	items := slices.Clone(p.Items) // the bodies are cut on this copy
 	bodies := 0
@@ -880,6 +965,16 @@ func (p TaskPack) Text() string {
 	if len(p.Items) == 0 && !p.Compact {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
 	}
+	if len(p.Files) > 0 {
+		b.WriteString("\n## files (changed by delivered features sharing a component; start reading here)\n")
+		for _, f := range p.Files {
+			fmt.Fprintf(&b, "%s — %s", f.Path, strings.Join(f.Features, ", "))
+			if f.Total > len(f.Features) {
+				fmt.Fprintf(&b, " (+%d)", f.Total-len(f.Features))
+			}
+			b.WriteString("\n")
+		}
+	}
 	if len(p.Components) == 0 {
 		fmt.Fprintf(&b, "\n## on demand\n%s has no component: nothing is counted on demand\n", p.ID)
 	} else {
@@ -894,6 +989,9 @@ func (p TaskPack) Text() string {
 			}
 			b.WriteString("\n")
 		}
+	}
+	if p.OmittedFiles > 0 {
+		fmt.Fprintf(&b, "the budget of %d tokens left out the %d files to start reading — raise --budget\n", p.Budget, p.OmittedFiles)
 	}
 	if p.Omitted != nil { // the budget cut
 		o := p.Omitted

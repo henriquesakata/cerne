@@ -5,6 +5,7 @@ import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
+import SkillsBlock from './UsageSkills'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
 
@@ -79,6 +80,7 @@ export default function Usage() {
             <UnreadTable rep={load.data} />
           </div>
           <DeliveredBlock rep={load.data} />
+          <SkillsBlock rep={load.data} />
         </>
       )}
     </main>

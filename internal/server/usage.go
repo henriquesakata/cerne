@@ -29,7 +29,18 @@ func handleUsage(w http.ResponseWriter, r *http.Request, repoDir string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	rep.Skills.Demote = skillDemoteAvailable()
 	writeJSON(w, http.StatusOK, rep)
+}
+
+// skillDemoteAvailable tells whether this build has `cerne skill demote`
+// (F-0667), read from the command tree cli injects, never from a version.
+func skillDemoteAvailable() bool {
+	if CommandTree == nil {
+		return false
+	}
+	cmd, _, err := CommandTree().Find([]string{"skill", "demote"})
+	return err == nil && cmd.Name() == "demote"
 }
 
 // handleRecentQueries is GET /api/usage/recent: the newest queries, newest first.

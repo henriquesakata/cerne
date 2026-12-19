@@ -25,8 +25,10 @@ func newContextCmd() *cobra.Command {
 			"path its spec or plan cites; (c) active notes sharing a component, the least used first; (d) up to five " +
 			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b). The active notes and decisions of ring " +
 			"(a), which the author linked, come with their body; every other item is an id, a title and a one-line " +
-			"gist — read a body with 'cerne show <id>'. It closes with the counts of what shares a component and " +
-			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
+			"gist — read a body with 'cerne show <id>'. A files block lists up to eight files that exist in the project and that " +
+			"delivered features sharing a component changed, each with up to three of those features: where to start " +
+			"reading the code, from the index, never from a result. It closes with the counts of what shares a component and " +
+			"stays on demand. Past --budget (estimated tokens) the files leave first, then the items of rings (d), (c) and (b), then " +
 			"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
 			"items leave last; the document is never cut. Reads the local clone and index as they are: " +
 			"no network, no model. --json for structured output.",
@@ -38,7 +40,7 @@ func newContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := app.TaskContext(ctx.repoDir, args[0], budget)
+			p, err := app.TaskContext(ctx.repoDir, ctx.projDir, args[0], budget)
 			if err != nil {
 				return err
 			}
