@@ -75,3 +75,46 @@ func TestSkillLogFailOpen(t *testing.T) {
 		t.Errorf("torn line swallowed the next write: %q", raw)
 	}
 }
+
+// F-0667 crit. 3
+func TestSkillUsageBySkillAndPeriod(t *testing.T) {
+	dir := t.TempDir()
+	at := func(h int) time.Time { return skillT0.Add(time.Duration(h) * time.Hour) }
+	old := skillT0.Add(-40 * 24 * time.Hour)
+	RecordSkillListing(dir, old, "s0", []skills.ListedSkill{{Name: "ancient", Bytes: 9, Scope: "project"}})
+	RecordSkillListing(dir, at(0), "s1", []skills.ListedSkill{
+		{Name: "big", Bytes: 500, Scope: "project", ID: "N-1"}, {Name: "small", Bytes: 20, Scope: "user"}, {Name: "used", Bytes: 50, Scope: "project"}})
+	RecordSkillListing(dir, at(1), "s1", []skills.ListedSkill{ // resume: same session again
+		{Name: "big", Bytes: 510, Scope: "project", ID: "N-1"}, {Name: "small", Bytes: 20, Scope: "user"}, {Name: "used", Bytes: 50, Scope: "project"}})
+	RecordSkillListing(dir, at(2), "s2", []skills.ListedSkill{{Name: "used", Bytes: 50, Scope: "project"}})
+	RecordSkillCall(dir, old, "s0", "used")
+	RecordSkillCall(dir, at(3), "s1", "used")
+	RecordSkillCall(dir, at(4), "s2", "used")
+	RecordSkillCall(dir, at(5), "s2", "plugin-skill")
+
+	st := SkillUsage(dir, skillT0.Add(-7*24*time.Hour))
+	if st.Sessions != 2 || st.Unused != 2 || st.UnusedBytes != 530 {
+		t.Fatalf("stats = %+v", st)
+	}
+	want := []SkillCount{
+		{Name: "big", Scope: "project", ID: "N-1", Sessions: 1, Bytes: 510},
+		{Name: "small", Scope: "user", Sessions: 1, Bytes: 20},
+		{Name: "used", Scope: "project", Sessions: 2, Calls: 2, Bytes: 50},
+		{Name: "plugin-skill", Calls: 1},
+	}
+	if len(st.Skills) != len(want) {
+		t.Fatalf("skills = %+v", st.Skills)
+	}
+	for i := range want {
+		if st.Skills[i] != want[i] {
+			t.Errorf("skills[%d] = %+v, want %+v", i, st.Skills[i], want[i])
+		}
+	}
+	if st.LogSince == nil || !st.LogSince.Equal(old) {
+		t.Errorf("log_since = %v, want the first line (%v)", st.LogSince, old)
+	}
+	empty := SkillUsage(t.TempDir(), skillT0)
+	if empty.Skills == nil || empty.LogSince != nil || empty.Sessions != 0 {
+		t.Errorf("empty = %+v", empty)
+	}
+}
