@@ -180,3 +180,42 @@ func TestLeftOutOnTaskHasNoInstruction(t *testing.T) {
 		t.Fatalf("instruction on a task:\n%s", out)
 	}
 }
+
+// F-0671 crit. 1: epic new and pending promote print the block too.
+func TestLeftOutOnEpicAndPendingPromote(t *testing.T) {
+	projDir, _ := leftOutProject(t)
+	out, err := execCerne(t, "epic", "new", "Gravar o autor da pesquisa", "--context", leftOutCtx, "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	nth(t, out, leftOutHeader)
+	nth(t, out, "  F-0900  ")
+	pendingNew(t, projDir, "Registrar quem escreveu a pesquisa e as sessões", "--from", "F-0900")
+	out, err = execCerne(t, "pending", "promote", "P-0001", "--as", "feature", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	nth(t, out, leftOutHeader)
+}
+
+// F-0671 crit. 7: a born-approved card whose own spec excludes its own subject
+// never lists itself.
+func TestLeftOutNeverListsTheBornCard(t *testing.T) {
+	projDir, repoDir := leftOutProject(t)
+	f, _ := store.LoadFeature(repoDir, "F-0901")
+	seedApprovedState(t, repoDir, f)
+	var b strings.Builder
+	card := store.Feature{ID: "F-0900", Title: "x"} // F-0900 is a done feature that scores
+	printExclusions(&b, projCtx{repoDir: repoDir}, card, leftOutCtx)
+	if strings.Contains(b.String(), "F-0900") {
+		t.Fatalf("the card listed itself:\n%s", b.String())
+	}
+	out, err := execCerne(t, "task", "new", "Gravar o autor", "--parent", "F-0901", "--context", leftOutCtx, "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	id := strings.Fields(out)[0]
+	if strings.Contains(out, "  "+id+"  ") {
+		t.Fatalf("the born task listed itself:\n%s", out)
+	}
+}
