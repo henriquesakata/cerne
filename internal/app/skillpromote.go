@@ -24,7 +24,10 @@ var (
 // ErrSkillName: a promotion name with a control character or a newline.
 var ErrSkillName = errors.New("skill name has a control character")
 
-var skillEntityID = regexp.MustCompile(`^(N|RB)-[0-9]+$`)
+var (
+	noteIDShape    = regexp.MustCompile(`^N-[0-9]+$`)
+	runbookIDShape = regexp.MustCompile(`^RB-[0-9]+$`)
+)
 
 // PromoteEntitySkill promotes the active note or runbook id to an agent skill
 // under the short name (F-0663). The name is checked as a skill folder name
@@ -54,7 +57,7 @@ func DemoteEntitySkill(repoDir, projDir, id string) error {
 
 // setEntitySkill records name (empty: demote) on id; folder is name's folder.
 func setEntitySkill(repoDir, projDir, id, name, folder string) error {
-	if !skillEntityID.MatchString(id) {
+	if !noteIDShape.MatchString(id) && !runbookIDShape.MatchString(id) {
 		return fmt.Errorf("%w: %s", ErrSkillEntity, id)
 	}
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
