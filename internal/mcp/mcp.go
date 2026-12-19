@@ -36,8 +36,8 @@ type Exec func(args []string, stdin string) ([]byte, error)
 var ErrBadArgument = errors.New("invalid argument")
 
 // ErrGoldenPath refuses an MCP write that would create or change a golden-path
-// note (F-0530): sync_skills installs those as agent skills, so a write with no
-// human in the loop must not reach them. The CLI keeps writing them.
+// note (F-0530): a person may promote those to agent skills (F-0663), so a write
+// with no human in the loop must not reach them. The CLI keeps writing them.
 var ErrGoldenPath = errors.New("golden-path notes become agent skills; change them from the CLI")
 
 // ErrBusy refuses a call while an earlier one that timed out is still running.
