@@ -45,13 +45,23 @@ func TestRecordSkillListingWritesOneLine(t *testing.T) {
 
 // F-0667 crit. 5
 func TestSkillLogFailOpen(t *testing.T) {
-	RecordSkillCall(filepath.Join(t.TempDir(), "nope"), skillT0, "s", "a")
+	gone := filepath.Join(t.TempDir(), "nope")
+	RecordSkillCall(gone, skillT0, "s", "a") // no panic, nothing created
+	if _, err := os.Stat(gone); err == nil {
+		t.Error("a missing cache dir was created")
+	}
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "skilllog.ndjson"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	RecordSkillCall(dir, skillT0, "s", "a")
 	RecordSkillListing(dir, skillT0, "s", nil)
+	if ents, _ := os.ReadDir(filepath.Join(dir, "skilllog.ndjson")); len(ents) != 0 {
+		t.Errorf("a log that is a folder got files: %v", ents)
+	}
+	if rs := readSkillLog(dir); len(rs) != 0 {
+		t.Errorf("an unreadable log read as %+v", rs)
+	}
 
 	dir = t.TempDir()
 	RecordSkillCall(dir, skillT0, "a/b", "x")
@@ -116,5 +126,41 @@ func TestSkillUsageBySkillAndPeriod(t *testing.T) {
 	empty := SkillUsage(t.TempDir(), skillT0)
 	if empty.Skills == nil || empty.LogSince != nil || empty.Sessions != 0 {
 		t.Errorf("empty = %+v", empty)
+	}
+}
+
+// F-0667 crit. 3: a skill listed by the project and by the user (or the same
+// folder twice, project root = HOME) is one row, with the project's scope and bytes.
+func TestSkillUsageSharedNameKeepsTheProjectRow(t *testing.T) {
+	dir := t.TempDir()
+	RecordSkillListing(dir, skillT0, "s1", []skills.ListedSkill{
+		{Name: "dup", Bytes: 30, Scope: "project", ID: "N-1"}, {Name: "same", Bytes: 5, Scope: "project"},
+		{Name: "dup", Bytes: 99, Scope: "user"}, {Name: "same", Bytes: 5, Scope: "user"}})
+	st := SkillUsage(dir, skillT0.Add(-time.Hour))
+	if len(st.Skills) != 2 || st.Unused != 2 || st.UnusedBytes != 35 {
+		t.Fatalf("stats = %+v", st)
+	}
+	for _, c := range st.Skills {
+		if c.Sessions != 1 || c.Scope != "project" {
+			t.Errorf("row = %+v", c)
+		}
+		if c.Name == "dup" && (c.Bytes != 30 || c.ID != "N-1") {
+			t.Errorf("dup = %+v", c)
+		}
+	}
+}
+
+// F-0667 crit. 3: a call with no skill and a listing entry with no name are
+// not rows.
+func TestReadSkillLogDropsEmptyNames(t *testing.T) {
+	dir := t.TempDir()
+	lines := `{"ts":"2026-12-10T12:00:00Z","session":"s","kind":"call","skill":""}` + "\n" +
+		`{"ts":"2026-12-10T12:00:00Z","session":"s","kind":"list","listed":[{"name":"","bytes":7,"scope":"project"},{"name":"ok","bytes":3,"scope":"project"}]}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "skilllog.ndjson"), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := SkillUsage(dir, skillT0.Add(-time.Hour))
+	if len(st.Skills) != 1 || st.Skills[0].Name != "ok" || st.Sessions != 1 {
+		t.Errorf("stats = %+v", st)
 	}
 }

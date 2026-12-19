@@ -67,12 +67,14 @@ func readSkillLog(cacheDir string) []skillRecord {
 	var out []skillRecord
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var r skillRecord
-		if json.Unmarshal(l, &r) == nil && !r.TS.IsZero() && (r.Kind == "call" || r.Kind == "list") {
-			if r.Kind == "list" && r.Listed == nil {
-				r.Listed = []skills.ListedSkill{}
-			}
-			out = append(out, r)
+		if json.Unmarshal(l, &r) != nil || r.TS.IsZero() || (r.Kind != "call" && r.Kind != "list") || (r.Kind == "call" && r.Skill == "") {
+			continue
 		}
+		r.Listed = slices.DeleteFunc(r.Listed, func(l skills.ListedSkill) bool { return l.Name == "" })
+		if r.Kind == "list" && r.Listed == nil {
+			r.Listed = []skills.ListedSkill{}
+		}
+		out = append(out, r)
 	}
 	return out
 }
@@ -132,7 +134,12 @@ func SkillUsage(cacheDir string, since time.Time) SkillStats {
 			continue
 		}
 		listed[r.Session] = true
+		inRecord := map[string]bool{}
 		for _, l := range r.Listed {
+			if inRecord[l.Name] { // project first: its row wins over the user's, and a root listed twice counts once
+				continue
+			}
+			inRecord[l.Name] = true
 			c := get(l.Name)
 			if seen[l.Name] == nil {
 				seen[l.Name] = map[string]bool{}
