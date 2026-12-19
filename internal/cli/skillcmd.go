@@ -207,6 +207,7 @@ func runSkillSet(cmd *cobra.Command, dir, id string, name *string) error {
 		return err
 	}
 	printSkillResults(cmd.OutOrStdout(), results)
+	printMigrationNote(cmd.OutOrStdout(), results)
 	return nil
 }
 

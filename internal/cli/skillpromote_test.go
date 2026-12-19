@@ -329,3 +329,24 @@ func TestSkillSyncWarnsOnFolderCollision(t *testing.T) {
 		t.Fatalf("folder = %v\n%s", err, raw)
 	}
 }
+
+// F-0663 crit. 8: promote and demote say what the sync removed, as sync and
+// pull do.
+func TestSkillPromotePrintsRemovalNote(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	projDir, _, _ := setupProject(t)
+	if out, err := execCerne(t, "note", "new", "Release tag", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	f := filepath.Join(learnedDir(projDir, "learned-old"), "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f, []byte("by `cerne skill sync`\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "skill", "promote", "N-0001", "--name", "Tag a release", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "Removed 1 learned skill") || !strings.Contains(out, `cerne skill promote <id> --name "<what it does>"`) {
+		t.Fatalf("promote = %v\n%s", err, out)
+	}
+}
