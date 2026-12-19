@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import {
   fetchMirror,
   fetchMirrorCommits,
@@ -14,6 +14,7 @@ import { entityHref } from './entityRoute'
 import { When } from './Handoffs'
 import { CHIP as IDEA_CHIP } from './IdeasPanel'
 import { useInstant, useT } from './i18n'
+import { withCode } from './withCode'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 
 // Aba Espelho (F-0465): somente leitura. Mostra o que está publicado em cada
@@ -22,11 +23,6 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 // commits do git local cujo trailer `Cerne:` cita cada card.
 
 type CommitsState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'done'; data: MirrorCommits }
-
-// withCode renders `text` with the backticked spans as <code>.
-export function withCode(text: string): ReactNode {
-  return text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : <Fragment key={i}>{part}</Fragment>))
-}
 
 // ExtLink links only an http(s) URL; anything else (a hand-edited .cernerc, a
 // forged ref) shows the same content as plain text.

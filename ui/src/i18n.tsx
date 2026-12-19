@@ -616,14 +616,14 @@ const ptBR = {
         `${n} ${n === 1 ? 'listada e nunca chamada' : 'listadas e nunca chamadas'} em ${d} dias: ${b} bytes na listagem de cada sessão.`,
       colSkill: 'Skill',
       colScope: 'Onde',
-      colSessions: 'Sessões listada',
+      colSessions: 'Listada em (sessões)',
       colCalls: 'Chamadas',
       colBytes: 'Bytes',
       never: 'nunca chamada',
       scope: { project: 'projeto', user: 'usuário' } as Record<string, string>,
       copyDemote: (n: string) => `Copiar o comando para tirar a promoção de ${n}`,
       limit:
-        'Bytes são o nome mais a descrição de cada skill das pastas `.claude/skills` do projeto e do usuário. As skills de plugin e as embutidas do Claude Code não entram na listagem.',
+        'Bytes são o nome mais a descrição de cada skill das pastas `.claude/skills` do projeto e do usuário. As skills de plugin e as embutidas do Claude Code não entram na listagem. Só as chamadas da ferramenta Skill contam: uma skill que a pessoa roda à mão, com uma barra, não conta como chamada.',
     },
   },
   state: {
@@ -2849,14 +2849,14 @@ const en: Messages = {
       unused: (n: number, d: number, b: string) => `${n} listed and never called in ${d} days: ${b} bytes in every session listing.`,
       colSkill: 'Skill',
       colScope: 'Where',
-      colSessions: 'Sessions listed',
+      colSessions: 'Listed in (sessions)',
       colCalls: 'Calls',
       colBytes: 'Bytes',
       never: 'never called',
       scope: { project: 'project', user: 'user' } as Record<string, string>,
       copyDemote: (n: string) => `Copy the command to demote ${n}`,
       limit:
-        'Bytes are the name plus the description of each skill in the project and user `.claude/skills` folders. The plugin and built-in Claude Code skills are not in the listing.',
+        'Bytes are the name plus the description of each skill in the project and user `.claude/skills` folders. The plugin and built-in Claude Code skills are not in the listing. Only Skill tool calls count: a skill you run by hand with a slash command is not counted as called.',
     },
   },
   state: {

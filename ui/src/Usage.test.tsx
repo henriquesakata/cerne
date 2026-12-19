@@ -507,6 +507,20 @@ describe('Usage — Skills block (F-0667)', () => {
     expect(await screen.findByText(/skills de plugin e as embutidas do Claude Code não entram na listagem/)).toBeInTheDocument()
   })
 
+  it('F-0667 crit. 3, 6: only Skill tool calls count, and the column header reads plainly', async () => {
+    reports[7] = report({}, { skills: skillStats() })
+    render(<Usage />)
+    expect(await screen.findByText(/Só as chamadas da ferramenta Skill contam/)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Listada em (sessões)' })).toBeInTheDocument()
+  })
+
+  it('F-0667 crit. 3: a null skills list renders the empty note, no table', async () => {
+    reports[7] = report({}, { skills: skillStats({ skills: null as unknown as SkillStats['skills'], unused: 0, unused_bytes: 0 }) })
+    render(<Usage />)
+    expect(await screen.findByText('Nenhuma skill listada ou chamada em 7 dias.')).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Skills' })).toBeNull()
+  })
+
   it('F-0667 crit. 4: a never-called learned skill shows cerne skill demote <id> when the command exists', async () => {
     reports[7] = report({}, { skills: skillStats({ demote: true }) })
     render(<Usage />)
@@ -530,5 +544,7 @@ describe('Usage — Skills block (F-0667)', () => {
     expect(await screen.findByText('2 listed and never called in 7 days: 1,000 bytes in every session listing.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy the command to demote learned-deploy' })).toBeInTheDocument()
     expect(screen.getByText(/plugin and built-in Claude Code skills are not in the listing/)).toBeInTheDocument()
+    expect(screen.getByText(/Only Skill tool calls count/)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Listed in (sessions)' })).toBeInTheDocument()
   })
 })

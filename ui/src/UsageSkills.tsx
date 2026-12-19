@@ -1,7 +1,7 @@
 import type { SkillCount, UsageReport } from './api'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
-import { withCode } from './Mirror'
+import { withCode } from './withCode'
 
 // O bloco Skills de #/usage (F-0667): por skill, em quantas sessões esteve
 // listada, quantas vezes foi chamada e quanto ocupa na listagem. A listada e
@@ -15,14 +15,15 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
   const instant = useInstant()
   const m = t.usage.skills
   const st = rep.skills
+  const rows = st.skills ?? [] // a log from an older build can answer null
   const num = (n: number) => n.toLocaleString(lang)
   return (
     <section className="usage-block">
       <h2 id="usage-skills">{m.title}</h2>
       <p className="muted">{st.log_since === null ? withCode(m.noLog) : m.since(instant(st.log_since, 'datetime'))}</p>
-      {st.log_since !== null && st.skills.length === 0 && <p className="muted">{m.empty(rep.days)}</p>}
+      {st.log_since !== null && rows.length === 0 && <p className="muted">{m.empty(rep.days)}</p>}
       {st.unused > 0 && <p className="usage-review">{m.unused(st.unused, rep.days, num(st.unused_bytes))}</p>}
-      {st.skills.length > 0 && (
+      {rows.length > 0 && (
         <div className="usage-scroll">
           <table className="manage-table usage-skills" aria-labelledby="usage-skills">
             <thead>
@@ -35,7 +36,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
               </tr>
             </thead>
             <tbody>
-              {st.skills.map((s) => (
+              {rows.map((s) => (
                 <tr key={`${s.scope}|${s.name}`} className={never(s) ? 'usage-never' : undefined}>
                   <td>
                     <code>{s.name}</code>
