@@ -179,3 +179,19 @@ func TestHookUsageSessionStartParts(t *testing.T) {
 		t.Fatalf("empty = %s (%v)", empty, err)
 	}
 }
+
+// F-0668 crit. 2: a hook whose lines all lack a session has no session to take
+// a median of: the median and maximum are 0 and the lines count as no_session.
+func TestHookUsageWithoutSessions(t *testing.T) {
+	dir := t.TempDir()
+	hl(dir, "", HookToolNotes, 40, nil, hlT0)
+	hl(dir, "", HookToolNotes, 20, nil, hlT0)
+	got := HookUsage(dir, hlT0.Add(-time.Hour))
+	want := HookStat{Name: HookToolNotes, Total: 60, NoSession: 2}
+	if len(got.Hooks) != 1 || got.Hooks[0] != want {
+		t.Fatalf("hooks = %+v, want %+v", got.Hooks, want)
+	}
+	if got.Sessions != 0 || got.Median != 0 || got.Max != 0 || got.Total != 60 || got.NoSession != 2 {
+		t.Fatalf("top = %+v", got)
+	}
+}

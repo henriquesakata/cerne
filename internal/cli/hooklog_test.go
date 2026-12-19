@@ -520,3 +520,39 @@ func TestHookProvenanceRecordsHookLine(t *testing.T) {
 		t.Fatalf("a clean push logged: %+v", recs)
 	}
 }
+
+// F-0668 crit. 1: where the hook's text does not reach the agent (a Copilot
+// process running the .claude hooks), nothing is logged.
+func TestRecordHookSkipsWhenTheTextIsNotDelivered(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	rec := app.HookRecord{Hook: app.HookStop, Event: "Stop", Bytes: 10}
+	t.Setenv("COPILOT_CLI", "1")
+	t.Setenv("CLAUDECODE", "")
+	recordHook(projDir, hookInput{SessionID: "s1"}, "claude", rec)
+	if raw, _ := readHookLog(t, cacheDir); raw != "" {
+		t.Fatalf("logged a text the agent never got: %s", raw)
+	}
+	recordHook(projDir, hookInput{SessionID: "s1"}, "copilot", rec) // control: it does deliver
+	if _, recs := readHookLog(t, cacheDir); len(recs) != 1 {
+		t.Fatalf("the control logged %+v", recs)
+	}
+}
+
+// F-0668 crit. 1: a clone that is not the project's own (F-0434) gets no line.
+func TestRecordHookSkipsForeignClone(t *testing.T) {
+	projA, _, projB := foreignPair(t)
+	cacheDir, err := project.CacheDir("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := app.HookRecord{Hook: app.HookStop, Event: "Stop", Bytes: 10}
+	recordHook(projB, hookInput{SessionID: "s1"}, "claude", rec)
+	if raw, _ := readHookLog(t, cacheDir); raw != "" {
+		t.Fatalf("logged for a foreign clone: %s", raw)
+	}
+	recordHook(projA, hookInput{SessionID: "s1"}, "claude", rec) // control: the owner logs
+	if _, recs := readHookLog(t, cacheDir); len(recs) != 1 {
+		t.Fatalf("the control logged %+v", recs)
+	}
+}
