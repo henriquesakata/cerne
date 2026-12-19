@@ -1843,6 +1843,12 @@ h2 {
 .badge-clarify { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-border); }
 /* F-0202: colisão entre agentes — quem mais está nessa feature agora. */
 .badge-work { background: var(--green-bg); color: var(--green); border-color: var(--green-border); }
+/* F-0674: card aprovado que um agente já planejou — informativo, no azul dos
+   links (DESIGN.md); o verde do badge-work diz "em andamento", que não vale
+   para um card da coluna Aprovado. */
+.badge-planned { background: transparent; color: var(--link); border-color: var(--link); }
+.badge-planned:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.planned-detail { font-size: 0.85rem; color: var(--muted); }
 /* F-0318: aprovação vencida — bloqueia o Iniciar, então tem a cor de erro,
    distinta de todo aviso informativo do card. */
 .badge-stale { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); border-color: var(--danger); }

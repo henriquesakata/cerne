@@ -11,6 +11,7 @@ import QuoteComment from './QuoteComment'
 import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
+import PlannedMark from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
   answerClarification,
@@ -368,6 +369,10 @@ function FeatureView({ id }: { id: string }) {
             <Tag key={`c-${x}`} axis="component" value={x} />
           ))}
           <GateBadges feature={f} />
+          {/* F-0674: card aprovado que um agente já planejou. */}
+          {f.state === 'approved' && (detail.active_work?.length ?? 0) > 0 && (
+            <PlannedMark works={detail.active_work ?? []} detailed />
+          )}
         </p>
         {/* What the risk gate measured to accept it (F-0516), in the open. */}
         {f.accepted_via === 'risk' && f.accepted_risk && <p className="feature-note feature-accepted-risk">{t.feature.acceptedRisk(f.accepted_risk)}</p>}

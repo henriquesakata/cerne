@@ -21,6 +21,7 @@ import {
   type StoredDatePrefs,
 } from './datetime'
 import type {
+  ActiveWorkItem,
   ApproveAdvice,
   ApproveImpediment,
   ChannelState,
@@ -716,6 +717,21 @@ const ptBR = {
     originLabels: { human: 'pedido humano', agent: 'achado do agente' },
     activeWorkTitle: (actors: string[]) =>
       `Em andamento por: ${actors.join(', ')}`,
+    // F-0674: card aprovado que um agente já planejou e vai implementar.
+    plannedMark: 'Planejado · agente',
+    plannedDetail: (w: ActiveWorkItem) =>
+      [
+        w.id,
+        w.actor,
+        w.session ? `sessão ${w.session}` : '',
+        w.session
+          ? w.last_signal
+            ? `último sinal ${ageLabel(signalMinutes(w.last_signal), 'pt-BR', 'agora')}`
+            : 'sem sinal nesta máquina'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
     backlogColumn: 'Backlog',
     backlogColumnOpen: 'Abrir no Brainstorming',
     backlogColumnEmpty: 'Nenhuma candidata — criar no Brainstorming',
@@ -2948,6 +2964,20 @@ const en: Messages = {
     activeWork: (n: number) => `👤 ${n}`,
     originLabels: { human: 'human request', agent: 'agent finding' },
     activeWorkTitle: (actors: string[]) => `In progress by: ${actors.join(', ')}`,
+    plannedMark: 'Planned · agent',
+    plannedDetail: (w: ActiveWorkItem) =>
+      [
+        w.id,
+        w.actor,
+        w.session ? `session ${w.session}` : '',
+        w.session
+          ? w.last_signal
+            ? `last signal ${ageLabel(signalMinutes(w.last_signal), 'en', 'now')}`
+            : 'no signal on this machine'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
     backlogColumn: 'Backlog',
     backlogColumnOpen: 'Open in Brainstorming',
     backlogColumnEmpty: 'No candidates yet — create one in Brainstorming',
@@ -4318,6 +4348,12 @@ export type Lang = 'pt-BR' | 'en'
 // instead of "yesterday". A non-finite age (missing or corrupted stamp in
 // storage) renders a neutral "—": Intl throws on it, and that took the whole
 // Backlog down (F-0310 C3).
+// signalMinutes is the age in minutes of an RFC3339 stamp (NaN when unreadable,
+// which ageLabel renders as a dash).
+function signalMinutes(at: string): number {
+  return (Date.now() - Date.parse(at)) / 60000
+}
+
 function ageLabel(min: number, lang: Lang, now: string): string {
   if (!Number.isFinite(min)) return '—'
   if (min < 1) return now

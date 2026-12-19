@@ -142,7 +142,7 @@ export type StateResponse = {
   open_clarifications?: Record<string, number>
   // F-0202: W-itens ativos por entidade referenciada (--ref), para o badge de
   // colisão entre agentes. Ausente em servidor antigo.
-  active_work?: Record<string, { id: string; actor: string }[]>
+  active_work?: Record<string, ActiveWorkItem[]>
   // F-0318: features aprovadas cuja spec difere da aprovada (aprovação
   // vencida), para o badge do card. Ausente em servidor antigo.
   stale_approvals?: string[]
@@ -191,8 +191,18 @@ export type FeatureDocHashes = {
   result: string
 }
 
+// F-0202/F-0674: um W- ativo numa entidade; session (8 caracteres) e last_signal
+// (RFC3339) só quando o W- gravou a sessão e esta máquina a viu.
+export type ActiveWorkItem = {
+  id: string
+  actor: string
+  session?: string
+  last_signal?: string
+}
+
 export type FeatureDetail = {
   feature: Feature
+  active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
   docs: FeatureDocs
   docs_real: FeatureDocReal
   docs_updated: FeatureDocTimes

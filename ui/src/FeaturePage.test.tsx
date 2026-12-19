@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import '@testing-library/jest-dom/vitest'
 import FeaturePage from './FeaturePage'
 import { I18nProvider } from './i18n'
-import type { AgentSession, Feature, FeatureDetail, FeatureState, LLMMode, Pending } from './api'
+import type { ActiveWorkItem, AgentSession, Feature, FeatureDetail, FeatureState, LLMMode, Pending } from './api'
 import {
   answerClarification,
   correctClarification,
@@ -2118,5 +2118,59 @@ describe('FeaturePage: clique logo depois de montar a ação (B-0128)', () => {
     render(<FeaturePage id="F-0221" />)
     await clicked
     expect(await screen.findByText('Confirmar reverter')).toBeInTheDocument()
+  })
+})
+
+// F-0674: a página do card aprovado já planejado escreve na tela quem o segura.
+describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
+  const work: ActiveWorkItem = {
+    id: 'W-1204',
+    actor: 'm-9994a981',
+    session: 'fedd3bd2',
+    last_signal: new Date(Date.now() - 3 * 3600_000).toISOString(),
+  }
+  const open = (lang: 'pt-BR' | 'en', state: FeatureState, active?: ActiveWorkItem[]) => {
+    localStorage.setItem('cerne-lang', lang)
+    payload = { ...detail(state), ...(active ? { active_work: active } : {}) }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+  }
+
+  // F-0674 crit. 13, 15
+  it('mostra no cabeçalho a marca com W-, ator, sessão e sinal escritos (pt-BR)', async () => {
+    open('pt-BR', 'approved', [work])
+    const mark = await waitFor(() => {
+      const el = document.querySelector('.feature-meta .badge-planned')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    expect(mark).toHaveTextContent('Planejado · agente')
+    const meta = document.querySelector('.feature-meta') as HTMLElement
+    for (const want of ['W-1204', 'm-9994a981', 'fedd3bd2', 'último sinal há 3 horas']) {
+      expect(meta).toHaveTextContent(want)
+    }
+  })
+
+  // F-0674 crit. 13, 15
+  it('mostra os mesmos dados em inglês', async () => {
+    open('en', 'approved', [work])
+    await waitFor(() => expect(document.querySelector('.feature-meta .badge-planned')).toBeInTheDocument())
+    const meta = document.querySelector('.feature-meta') as HTMLElement
+    expect(meta).toHaveTextContent('Planned · agent')
+    expect(meta).toHaveTextContent('last signal 3 hours ago')
+  })
+
+  // F-0674 crit. 14
+  it('sem W- ativo, ou fora de aprovada, o cabeçalho fica como hoje', async () => {
+    open('pt-BR', 'approved', [])
+    await waitFor(() => expect(document.querySelector('.feature-meta')).toBeInTheDocument())
+    expect(document.querySelector('.badge-planned')).toBeNull()
+    cleanup()
+    open('pt-BR', 'in_development', [work])
+    await waitFor(() => expect(document.querySelector('.feature-meta')).toBeInTheDocument())
+    expect(document.querySelector('.badge-planned')).toBeNull()
   })
 })

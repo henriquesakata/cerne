@@ -13,12 +13,14 @@ import {
   fetchState,
   postTransition,
   transitionBody,
+  type ActiveWorkItem,
   type Feature,
   type FeatureState,
 } from './api'
 import Tag, { tagCounts } from './Tag'
 import MirrorBadge from './MirrorBadge'
 import GateBadges from './GateBadges'
+import PlannedMark from './PlannedMark'
 import { sortByPriority } from './priority'
 import { useLiveVersion } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -337,7 +339,7 @@ function Columns({
   isBehind: (id: string) => boolean
   isStale: (id: string) => boolean
   pendingClarify: (id: string) => number
-  activeWorkFor: (id: string) => { id: string; actor: string }[]
+  activeWorkFor: (id: string) => ActiveWorkItem[]
   showClosed: boolean
   matches: (f: Feature) => boolean
 }) {
@@ -665,7 +667,7 @@ function BacklogColumn({
   isEpic: (id: string) => boolean
   isStale: (id: string) => boolean
   pendingClarify: (id: string) => number
-  activeWorkFor: (id: string) => { id: string; actor: string }[]
+  activeWorkFor: (id: string) => ActiveWorkItem[]
 }) {
   const { t } = useT()
   const [open, setOpen] = useState(readBacklogOpen)
@@ -743,7 +745,7 @@ function EpicBoard({
   isBehind: (id: string) => boolean
   isStale: (id: string) => boolean
   pendingClarify: (id: string) => number
-  activeWorkFor: (id: string) => { id: string; actor: string }[]
+  activeWorkFor: (id: string) => ActiveWorkItem[]
   showClosed: boolean
   matches: (f: Feature) => boolean
 }) {
@@ -858,7 +860,7 @@ function Card({
   isBehind?: boolean
   stale?: boolean
   pending?: number
-  activeWork?: { id: string; actor: string }[]
+  activeWork?: ActiveWorkItem[]
   rolledUp?: number
   onDragStart?: (f: Feature) => void
   ghost?: boolean
@@ -918,7 +920,10 @@ function Card({
             {t.kanban.pendingClarify(pending)}
           </span>
         )}
-        {activeWork.length > 0 && (
+        {activeWork.length > 0 && feature.state === 'approved' && (
+          <PlannedMark works={activeWork} />
+        )}
+        {activeWork.length > 0 && feature.state !== 'approved' && (
           <span
             className="badge badge-work"
             title={t.kanban.activeWorkTitle(activeWork.map((w) => w.actor))}

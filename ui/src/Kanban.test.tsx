@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import '@testing-library/jest-dom/vitest'
 import Kanban from './Kanban'
 import { I18nProvider } from './i18n'
-import type { Feature, StateResponse } from './api'
+import type { ActiveWorkItem, Feature, StateResponse } from './api'
 import { fetchState } from './api'
 
 const feature = (id: string, extra: Partial<Feature> = {}): Feature => ({
@@ -18,7 +18,7 @@ const feature = (id: string, extra: Partial<Feature> = {}): Feature => ({
 
 const state = (
   open?: Record<string, number>,
-  activeWork?: Record<string, { id: string; actor: string }[]>,
+  activeWork?: Record<string, ActiveWorkItem[]>,
 ): StateResponse => ({
   project: { name: 'Projeto Demo', modules: [] },
   features: [
@@ -597,4 +597,71 @@ describe('Kanban — selo da retenção pelo risco (F-0521)', () => {
       expect(cardOf('F-0004')?.querySelector('.badge-risk')).not.toBeNull()
     })
   }
+})
+
+// F-0674: um card aprovado com W- ativo mostra, sem passar o mouse, que um agente
+// já o planejou; o selo genérico fica nos outros estados.
+describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
+  const work: ActiveWorkItem = { id: 'W-1204', actor: 'm-9994a981', session: 'fedd3bd2', last_signal: hoursAgo(3) }
+  const withApproved = (lang: 'pt-BR' | 'en', aw: Record<string, ActiveWorkItem[]>) => {
+    localStorage.setItem('cerne-lang', lang)
+    payload = state(undefined, aw)
+    payload.features = [feature('F-0001', { state: 'approved' }), feature('F-0002', { state: 'approved' }), feature('F-0003')]
+    render(
+      <I18nProvider>
+        <Kanban />
+      </I18nProvider>,
+    )
+  }
+
+  // F-0674 crit. 12, 15
+  it('troca o selo por uma marca com texto, legível sem hover, com os dados no rótulo (pt-BR)', async () => {
+    withApproved('pt-BR', { 'F-0001': [work] })
+    const mark = await waitFor(() => {
+      const el = cardOf('F-0001')?.querySelector('.badge-planned')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    expect(mark).toHaveTextContent('Planejado · agente')
+    expect(mark).toHaveAttribute('tabindex', '0')
+    for (const want of ['W-1204', 'm-9994a981', 'fedd3bd2', 'último sinal', '3']) {
+      expect(mark.getAttribute('aria-label')).toContain(want)
+      expect(mark.getAttribute('title')).toContain(want)
+    }
+    expect(cardOf('F-0001')?.querySelector('.badge-work')).toBeNull()
+  })
+
+  // F-0674 crit. 15
+  it('tem os mesmos dados em inglês', async () => {
+    withApproved('en', { 'F-0001': [work] })
+    const mark = await waitFor(() => {
+      const el = cardOf('F-0001')?.querySelector('.badge-planned')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    expect(mark).toHaveTextContent('Planned · agent')
+    expect(mark.getAttribute('aria-label')).toContain('last signal')
+    expect(mark.getAttribute('aria-label')).toContain('3 hours ago')
+  })
+
+  // F-0674 crit. 12
+  it('sem sinal conhecido, o rótulo diz que não há sinal nesta máquina', async () => {
+    withApproved('en', { 'F-0001': [{ id: 'W-1204', actor: 'm-9994a981', session: 'fedd3bd2' }] })
+    const mark = await waitFor(() => {
+      const el = cardOf('F-0001')?.querySelector('.badge-planned')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    expect(mark.getAttribute('aria-label')).toContain('no signal on this machine')
+  })
+
+  // F-0674 crit. 14
+  it('aprovado sem W- fica como hoje; em desenvolvimento mantém o selo', async () => {
+    withApproved('pt-BR', { 'F-0003': [{ id: 'W-0001', actor: 'alice@host' }] })
+    await waitFor(() => expect(cardOf('F-0001')).toBeInTheDocument())
+    expect(document.querySelectorAll('.badge-planned')).toHaveLength(0)
+    expect(cardOf('F-0001')?.querySelector('.badge-work')).toBeNull()
+    expect(cardOf('F-0003')?.querySelector('.badge-work')).toBeInTheDocument()
+  })
 })
