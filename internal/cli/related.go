@@ -24,7 +24,7 @@ func printRelated(w io.Writer, ctx projCtx, f store.Feature, text string, except
 	if inChat() {
 		return relatedShown{} // the Backlog chat never carries ideas in (F-0312 crit. 9)
 	}
-	return relatedShown{printCandidates(w, ctx, f, text, except), printExclusions(w, ctx, f, text)}
+	return relatedShown{printCandidates(w, ctx, f.ID, text, except), printExclusions(w, ctx, f.ID, text)}
 }
 
 // relatedShown tells the Next step which blocks the birth printed.
@@ -35,8 +35,8 @@ const leftOutItemRunes = 160
 
 // printExclusions lists the out-of-scope items of earlier features closest by
 // words to the card f just born (F-0671); it reports whether it printed any.
-func printExclusions(w io.Writer, ctx projCtx, f store.Feature, text string) bool {
-	items, err := app.LeftOutNear(ctx.repoDir, text, []string{f.ID})
+func printExclusions(w io.Writer, ctx projCtx, cardID, text string) bool {
+	items, err := app.LeftOutNear(ctx.repoDir, text, []string{cardID})
 	if err != nil {
 		fmt.Fprintf(w, "Left out on purpose by earlier features: unavailable (%v)\n", err)
 		return false
@@ -55,7 +55,10 @@ func printExclusions(w io.Writer, ctx projCtx, f store.Feature, text string) boo
 	return true
 }
 
-func printCandidates(w io.Writer, ctx projCtx, f store.Feature, text string, except []string) bool {
+// printCandidates lists the closest ideas, pendings and researches; cardID ""
+// is the spec check before the card exists (F-0673): the link commands become
+// --link advice for the feature new.
+func printCandidates(w io.Writer, ctx projCtx, cardID, text string, except []string) bool {
 	items, err := app.RelatedToCard(ctx.repoDir, text, except)
 	if err != nil {
 		fmt.Fprintf(w, "Candidate ideas and pendings: unavailable (%v)\n", err)
@@ -75,11 +78,22 @@ func printCandidates(w io.Writer, ctx projCtx, f store.Feature, text string, exc
 		if it.From != "" {
 			from = " (from " + it.From + ")"
 		}
-		fmt.Fprintf(w, "  %s  %-7s  %s%s  → cerne %s link %s %s\n", it.ID, it.Kind, string(title), from, it.Kind, it.ID, f.ID)
+		cmd := fmt.Sprintf("cerne %s link %s %s", it.Kind, it.ID, cardID)
+		switch {
+		case it.Kind == "research":
+			cmd = "cerne show " + it.ID
+		case cardID == "":
+			cmd = "add --link " + it.ID + " to the feature new"
+		}
+		fmt.Fprintf(w, "  %s  %-7s  %s%s  → %s\n", it.ID, it.Kind, string(title), from, cmd)
 		paid = paid || it.Kind == "pending"
 	}
 	if paid {
-		fmt.Fprintf(w, "  A linked pending is paid by %s: its complete refuses a result that does not cite it, and its accept resolves it.\n", f.ID)
+		card := "the new card"
+		if cardID != "" {
+			card = cardID
+		}
+		fmt.Fprintf(w, "  A linked pending is paid by %s: its complete refuses a result that does not cite it, and its accept resolves it.\n", card)
 	}
 	return true
 }
