@@ -39,6 +39,9 @@ func Gaps(cacheDir string, now time.Time, days int) GapsReport {
 			ts := q.TS
 			r.LogSince = &ts
 		}
+		if q.Command == "guide" {
+			continue // a guide question asks for a cerne FAQ entry, not a project note (F-0666)
+		}
 		key := normalizeQuery(q.Query)
 		if q.Results > 0 {
 			if q.TS.After(lastHit[key]) {

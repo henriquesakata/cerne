@@ -5,11 +5,43 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/guide"
 )
+
+// guideRef names a section for the query log: <origin>:<title>, the origin
+// being faq, skill or help (a reference file is part of the skill).
+func guideRef(s guide.Section) string {
+	origin, _, _ := strings.Cut(s.Source, ":")
+	if origin == "reference" {
+		origin = "skill"
+	}
+	return origin + ":" + s.Title
+}
+
+// recordGuide appends the question to the project's query log (F-0666): its
+// text, the number of sections and the first three. Outside a project, or
+// under a read-only MCP server, nothing is written; a failure is swallowed
+// inside app.RecordSessionQuery.
+func recordGuide(cmd *cobra.Command, q string, found []guide.Section) {
+	channel, actor, ok := caller(cmd)
+	if !ok {
+		return
+	}
+	cacheDir := callCacheDir(cmd, nil)
+	if cacheDir == "" {
+		return
+	}
+	top := make([]string, 0, 3)
+	for _, s := range found {
+		top = append(top, guideRef(s))
+	}
+	app.RecordSessionQuery(cacheDir, time.Now(), app.ClaudeSession(), "guide", channel, actor, q, len(found), top)
+}
 
 func newGuideCmd() *cobra.Command {
 	var asJSON, topics bool
@@ -22,7 +54,8 @@ func newGuideCmd() *cobra.Command {
 			"reads no backend and calls no model. Prints up to --limit sections (default 3), each with " +
 			"its title, source and text. With no question it prints the catalog of what cerne can do, " +
 			"grouped by area and built from the command tree; with no match, or --topics, it lists the topics. " +
-			"--json for structured output.",
+			"--json for structured output. Inside a project, the question, the number of sections and their titles go " +
+			"to the project's local query log, never to the backend.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if limit < 1 {
@@ -42,6 +75,9 @@ func newGuideCmd() *cobra.Command {
 				return nil
 			}
 			found := guide.Search(corpus, q, limit)
+			if q != "" {
+				recordGuide(cmd, q, found)
+			}
 			out := cmd.OutOrStdout()
 			if asJSON {
 				if found == nil {
@@ -77,9 +113,9 @@ func newGuideCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&topics, "topics", false, "list the topics instead of the catalog")
 	cmd.Flags().IntVar(&limit, "limit", 3, "maximum number of sections")
 	// cerne mcp appends --dir <project> to every command it runs; the guide
-	// reads only the binary, so the flag is accepted and ignored.
+	// reads only the binary, so the flag only says whose query log to write.
 	var dir string
-	cmd.Flags().StringVar(&dir, "dir", "", "project directory (ignored: the guide reads only the binary)")
+	cmd.Flags().StringVar(&dir, "dir", "", "project directory (only to find the query log: the guide reads only the binary)")
 	_ = cmd.Flags().MarkHidden("dir")
 	return cmd
 }

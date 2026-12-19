@@ -33,7 +33,9 @@ type QueryRecord struct {
 
 // RecordQuery appends one line for a search or ask that answered: cmd is
 // search or ask, channel cli, mcp or ui, actor agent or human, n the number of
-// results and top their first ids (three kept). It swallows every error: the
+// results and top their first ids (three kept). The text goes through
+// ClipExcerpt: secrets redacted, cut at 300 characters (F-0666), because the
+// guide is where an agent pastes an error. It swallows every error: the
 // log never changes the answer nor the exit code.
 // ponytail: the file grows without bound, like notedelivery.ndjson; rotate if it ever matters.
 func RecordQuery(cacheDir string, now time.Time, cmd, channel, actor, text string, n int, top []string) {
@@ -46,6 +48,7 @@ func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, a
 	if len(top) > 3 {
 		top = top[:3]
 	}
+	text = ClipExcerpt(text)
 	line, err := json.Marshal(QueryRecord{now.UTC(), cmd, channel, actor, text, n, top, session})
 	if err != nil {
 		return
@@ -83,6 +86,9 @@ type QueryStats struct {
 	// SynonymPairs is the words a session searched with no result and then
 	// found and read with (F-0603); Usage fills it (synonyms.go).
 	SynonymPairs []SynonymPair `json:"synonym_pairs"`
+	// GuideNoSection is the guide questions with no section (F-0666): out of
+	// TopNoResult, whose answer is a note.
+	GuideNoSection []QueryCount `json:"guide_no_section"`
 }
 
 // topQueries is how many queries each list of the report keeps.
@@ -127,7 +133,7 @@ type queryGroup struct {
 // QueryUsage aggregates the queries from since on.
 func QueryUsage(cacheDir string, since time.Time) QueryStats {
 	st := QueryStats{ByCommand: map[string]int{}, ByChannel: map[string]int{}, ByActor: map[string]int{}}
-	all, none := map[string]*queryGroup{}, map[string]*queryGroup{}
+	all, none, guideNone := map[string]*queryGroup{}, map[string]*queryGroup{}, map[string]*queryGroup{}
 	for i, q := range readQueries(cacheDir) {
 		if i == 0 {
 			ts := q.TS
@@ -147,10 +153,15 @@ func QueryUsage(cacheDir string, since time.Time) QueryStats {
 		countQuery(all, q.Query, q.TS)
 		if q.Results == 0 {
 			st.NoResult++
-			countQuery(none, q.Query, q.TS)
+			if q.Command == "guide" {
+				countQuery(guideNone, q.Query, q.TS)
+			} else {
+				countQuery(none, q.Query, q.TS)
+			}
 		}
 	}
 	st.Top, st.TopNoResult = rankQueries(all), rankQueries(none)
+	st.GuideNoSection = rankQueries(guideNone)
 	return st
 }
 

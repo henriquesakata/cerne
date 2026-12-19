@@ -5,6 +5,7 @@ import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
+import GuideBlock, { GuideGaps, guideGaps } from './UsageGuide'
 import HooksBlock from './UsageHooks'
 import SkillsBlock from './UsageSkills'
 import CallSessions from './UsageSessions'
@@ -81,6 +82,7 @@ export default function Usage() {
             <QueryTable title={t.usage.topNoResult} rows={load.data.queries.top_no_result} />
             <UnreadTable rep={load.data} />
           </div>
+          <GuideBlock rep={load.data} />
           <DeliveredBlock rep={load.data} />
           <HooksBlock rep={load.data} />
           <SkillsBlock rep={load.data} />
@@ -165,7 +167,7 @@ function Signals({ rep }: { rep: UsageReport }) {
       <p className="muted">
         {q.log_since === null ? t.usage.noLog : t.usage.countedSince(instant(q.log_since, 'datetime'))}
       </p>
-      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && pairs.length === 0 && <p>{t.usage.nothingToDo}</p>}
+      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && pairs.length === 0 && guideGaps(rep).length === 0 && <p>{t.usage.nothingToDo}</p>}
       {silent && (
         <div>
           <p>{t.usage.silent}</p>
@@ -214,6 +216,7 @@ function Signals({ rep }: { rep: UsageReport }) {
         </div>
       )}
       <SynonymPairs rep={rep} />
+      <GuideGaps rep={rep} />
     </section>
   )
 }

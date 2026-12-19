@@ -97,6 +97,9 @@ type CallStats struct {
 	LogSince *time.Time `json:"log_since"`
 	// Sessions is what the order of the agent calls shows (F-0664).
 	Sessions CallSessions `json:"sessions"`
+	// GuideUnhelpful is the guide questions followed by a failed call of
+	// their session (F-0666).
+	GuideUnhelpful []GuideMiss `json:"guide_unhelpful"`
 }
 
 // topCallErrors is how many agent errors the report keeps.
@@ -164,6 +167,7 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 	}
 	st.TopAgentErrors, st.HumanGate = rankCallErrors(errs), rankCallErrors(gate)
 	st.Sessions = callSessions(all, since)
+	st.GuideUnhelpful = guideUnhelpful(readQueries(cacheDir), all, since)
 	return st
 }
 

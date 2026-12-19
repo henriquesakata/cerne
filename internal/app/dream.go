@@ -81,7 +81,7 @@ func BuildDreamPass(cacheDir, projDir string, roots []string, now time.Time, day
 	pass.Read = len(sessions)
 	misses := map[string][]string{}
 	for _, q := range readQueries(cacheDir) {
-		if q.Results == 0 && q.Session != "" && !q.TS.Before(pass.Since) {
+		if q.Results == 0 && q.Command != "guide" && q.Session != "" && !q.TS.Before(pass.Since) {
 			misses[q.Session] = append(misses[q.Session], q.Query)
 		}
 	}
