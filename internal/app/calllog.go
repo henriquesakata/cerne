@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,8 +22,17 @@ const (
 	CallBadArgs        = "bad-args"
 	CallHumanGate      = "human-gate"
 	CallGateDocument   = "gate-document"
+	CallFindings       = "findings"
+	CallDuplicate      = "duplicate"
+	CallConflict       = "conflict"
+	CallNotFound       = "not-found"
+	CallStaleApproval  = "stale-approval"
 	CallOther          = "other"
 )
+
+// ErrFindings is the exit of a command that ran and found problems; the exit
+// code stays, the call log does not count it as an agent error (F-0665).
+var ErrFindings = errors.New("the command found problems")
 
 // CallRecord is one cerne command as the call log keeps it: the path cerne
 // recognized (feature new), never an argument or flag value. Word and
@@ -40,6 +50,10 @@ type CallRecord struct {
 	// Session is the Claude Code session the call ran in (F-0664); absent when none.
 	Session string `json:"session,omitempty"`
 }
+
+// failed is a call that went wrong: a findings exit ran and answered, so it is
+// not one (F-0665).
+func (c CallRecord) failed() bool { return !c.OK && c.Class != CallFindings }
 
 // RecordCall appends one line for a command that ended. It swallows every
 // error: the log never changes the command's output nor its exit code.
@@ -72,6 +86,9 @@ type CallStats struct {
 	// AgentErrors over ByActor.Agent is AgentErrorRate (0 with no agent call).
 	AgentErrors    int     `json:"agent_errors"`
 	AgentErrorRate float64 `json:"agent_error_rate"`
+	// AgentFindings is the agent calls that found problems (F-0665): out of
+	// AgentErrors, the rate and the lists.
+	AgentFindings int `json:"agent_findings"`
 	// TopAgentErrors is the most repeated agent errors, a human gate apart.
 	TopAgentErrors []CallError `json:"top_agent_errors"`
 	HumanGateHits  int         `json:"human_gate_hits"`
@@ -119,6 +136,10 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 		}
 		st.ByCommand[c.Command] = n
 		if !agent || c.OK {
+			continue
+		}
+		if c.Class == CallFindings {
+			st.AgentFindings++
 			continue
 		}
 		st.AgentErrors++

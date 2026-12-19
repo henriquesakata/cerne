@@ -475,7 +475,7 @@ func reportPullConflicts(cmd *cobra.Command, conflicts []string) error {
 		fmt.Fprintf(out, "  %s\n", rel)
 	}
 	fmt.Fprintln(out, "For each one, fold the remote changes you want to keep into your file, delete its copy under .docs/.conflicts/, then run 'cerne push' (push refuses the document while that copy is there).")
-	return fmt.Errorf("%d document(s) in conflict on pull", len(conflicts))
+	return classed{fmt.Sprintf("%d document(s) in conflict on pull", len(conflicts)), app.ErrConflict}
 }
 
 // countManifest derives the summary counts from the manifest paths:
