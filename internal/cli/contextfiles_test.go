@@ -23,12 +23,19 @@ func deliveredNeighbour(t *testing.T, projDir, repoDir string) {
 	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0002", Title: "Earlier work", State: domain.StateDone, Components: []string{"gitea"}, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	res := filepath.Join(repoDir, "content", "features", "F-0002", "result.md")
-	if err := os.MkdirAll(filepath.Dir(res), 0o755); err != nil {
+	// A second result, of another component, so the file is not cited by every
+	// result with the section (its weight would be zero).
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0003", Title: "Elsewhere", State: domain.StateDone, Components: []string{"billing"}, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(res, []byte("## O que mudou\n\n- `internal/forge/api.go`\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for id, cites := range map[string]string{"F-0002": "- `internal/forge/api.go`\n", "F-0003": "- `internal/billing/x.go`\n"} {
+		res := filepath.Join(repoDir, "content", "features", id, "result.md")
+		if err := os.MkdirAll(filepath.Dir(res), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(res, []byte("## O que mudou\n\n"+cites), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	src := filepath.Join(projDir, "internal", "forge", "api.go")
 	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
