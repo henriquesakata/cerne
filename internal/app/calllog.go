@@ -37,6 +37,8 @@ type CallRecord struct {
 	Flags      []string  `json:"flags,omitempty"`
 	Word       string    `json:"word,omitempty"`
 	Suggestion string    `json:"suggestion,omitempty"`
+	// Session is the Claude Code session the call ran in (F-0664); absent when none.
+	Session string `json:"session,omitempty"`
 }
 
 // RecordCall appends one line for a command that ended. It swallows every
