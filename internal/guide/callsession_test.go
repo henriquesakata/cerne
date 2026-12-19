@@ -15,7 +15,7 @@ func TestGuideExplainsWhatAgentsDoAfterAnError(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("rank 1 = %+v", got)
 	}
-	for _, w := range []string{"Repeated error", "After a refusal", "cerne next"} {
+	for _, w := range []string{"Repeated error", "After a gate refusal", "cerne next"} {
 		if !strings.Contains(got[0].Text, w) {
 			t.Fatalf("rank 1 lacks %q: %s", w, got[0].Text)
 		}
