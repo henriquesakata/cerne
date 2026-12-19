@@ -12,7 +12,7 @@ import (
 func TestContextAcceptedLinks(t *testing.T) { // F-0502 crit. 6
 	repo := contextFixture(t)
 	ringOf := func() map[string]string {
-		p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+		p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestBuildGraphSurvivesACorruptLinksQueue(t *testing.T) { // F-0502 crit. 6
 	if err != nil || len(g.Nodes) == 0 {
 		t.Fatalf("BuildGraph = %d nodes, %v; want it to go on", len(g.Nodes), err)
 	}
-	if _, err := TaskContext(repo, "F-0001", DefaultContextBudget); err != nil {
+	if _, err := TaskContext(repo, "", "F-0001", DefaultContextBudget); err != nil {
 		t.Errorf("TaskContext: %v", err)
 	}
 }
@@ -104,7 +104,7 @@ func TestContextAcceptedLinksBySourceKind(t *testing.T) { // F-0502 crit. 6
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}

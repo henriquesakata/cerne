@@ -38,7 +38,7 @@ func newContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := app.TaskContext(ctx.repoDir, args[0], budget)
+			p, err := app.TaskContext(ctx.repoDir, ctx.projDir, args[0], budget)
 			if err != nil {
 				return err
 			}
