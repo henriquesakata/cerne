@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -110,7 +111,7 @@ func runHookProvenance(cmd *cobra.Command, format string) {
 		return
 	}
 
-	if err := writeToolContext(cmd, in, format, msg); err != nil {
+	if err := writeToolContext(cmd, in, format, app.HookProvenance, msg); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
 	}
 }

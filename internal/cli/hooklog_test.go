@@ -150,6 +150,30 @@ var hookLogCases = []hookLogCase{
 			return out
 		}
 	}},
+	{"bind", func(t *testing.T) (string, func(string) string) {
+		projDir, _, repoDir := setupProject(t)
+		seedOut, err := execCerne(t, "feature", "new", "Semente", "--context", "ctx", "--dir", projDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Dir(repoDir), func(sess string) string {
+			return runBindWork(t, sess, projDir, `cerne feature new "Semente" --context ctx`, seedOut)
+		}
+	}},
+	{"provenance", func(t *testing.T) (string, func(string) string) {
+		projDir, _, repoDir := setupProject(t)
+		writeAuthoredDoc(t, projDir, ".docs/current/features/F-0001-coisa/spec.md", "F-0001",
+			"Baseado em https://exemplo.org/artigo-que-moldou.")
+		return filepath.Dir(repoDir), func(sess string) string {
+			stdin := hookJSON(t, sess, projDir, "Bash", map[string]any{"command": "cerne push"},
+				map[string]any{"stdout": "Sent: 1 document(s) (snapshot abc)."})
+			out, err := execCerneStdin(t, stdin, "hook", "provenance")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
 }
 
 // F-0668 crit. 4: with the log unwritable, a hook answers byte for byte as
@@ -467,5 +491,59 @@ func TestHookStopRecordsHookLine(t *testing.T) {
 	}
 	if strings.Contains(raw, "work done") {
 		t.Fatalf("the log carries text: %s", raw)
+	}
+}
+
+// F-0668 crit. 1: the notice a card born incomplete earns is logged as bind.
+func TestHookBindRecordsHookLine(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedOut, err := execCerne(t, "feature", "new", "Semente", "--context", "ctx", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := runBindWork(t, "sess-bind", projDir, `cerne feature new "Semente" --context ctx`, seedOut)
+	var env postToolContext
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatal(err)
+	}
+	raw, recs := readHookLog(t, filepath.Dir(repoDir))
+	if len(recs) != 1 {
+		t.Fatalf("lines = %s", raw)
+	}
+	if r := recs[0]; r.Hook != "bind" || r.Event != "PostToolUse" || r.Session != "sess-bind" || r.Bytes != len(env.HookSpecificOutput.AdditionalContext) {
+		t.Fatalf("rec = %+v", r)
+	}
+	if strings.Contains(raw, "born incomplete") {
+		t.Fatalf("the log carries text: %s", raw)
+	}
+}
+
+// F-0668 crit. 1: the source reminder is logged as provenance; a clean push,
+// which says nothing, logs nothing.
+func TestHookProvenanceRecordsHookLine(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	writeAuthoredDoc(t, projDir, ".docs/current/features/F-0001-coisa/spec.md", "F-0001",
+		"Baseado em https://exemplo.org/artigo-que-moldou.")
+	stdin := hookJSON(t, "s-prov", projDir, "Bash",
+		map[string]any{"command": "cerne push"},
+		map[string]any{"stdout": "Sent: 1 document(s) (snapshot abc)."})
+	out, err := execCerneStdin(t, stdin, "hook", "provenance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env postToolContext
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatal(err)
+	}
+	_, recs := readHookLog(t, filepath.Dir(repoDir))
+	if len(recs) != 1 || recs[0].Hook != "provenance" || recs[0].Event != "PostToolUse" || recs[0].Bytes != len(env.HookSpecificOutput.AdditionalContext) {
+		t.Fatalf("recs = %+v", recs)
+	}
+	writeAuthoredDoc(t, projDir, ".docs/current/features/F-0001-coisa/spec.md", "F-0001", "Só prosa sem URL.")
+	if _, err := execCerneStdin(t, stdin, "hook", "provenance"); err != nil {
+		t.Fatal(err)
+	}
+	if _, recs = readHookLog(t, filepath.Dir(repoDir)); len(recs) != 1 {
+		t.Fatalf("a clean push logged: %+v", recs)
 	}
 }

@@ -341,21 +341,28 @@ func copilotMayEdit(tool string) bool {
 
 // writeToolContext answers a PostToolUse hook with msg as context, in the
 // envelope of the harness that sent in (F-0428); Copilot reads it top-level.
-func writeToolContext(cmd *cobra.Command, in hookInput, format, msg string) error {
+func writeToolContext(cmd *cobra.Command, in hookInput, format, hook, msg string) error {
 	enc := json.NewEncoder(cmd.OutOrStdout())
-	if in.cursor() {
-		return enc.Encode(cursorContext{AdditionalContext: msg})
+	event := "PostToolUse"
+	var err error
+	switch {
+	case in.cursor():
+		err = enc.Encode(cursorContext{AdditionalContext: msg})
+	case format == "copilot":
+		err = enc.Encode(copilotContext{AdditionalContext: msg})
+	default:
+		var out postToolContext
+		if in.ToolFailure {
+			event = eventToolFailure
+		}
+		out.HookSpecificOutput.HookEventName = event
+		out.HookSpecificOutput.AdditionalContext = msg
+		err = enc.Encode(out)
 	}
-	if format == "copilot" {
-		return enc.Encode(copilotContext{AdditionalContext: msg})
+	if err == nil {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: hook, Event: event, Bytes: len(msg)}) // F-0668
 	}
-	var out postToolContext
-	out.HookSpecificOutput.HookEventName = "PostToolUse"
-	if in.ToolFailure {
-		out.HookSpecificOutput.HookEventName = eventToolFailure
-	}
-	out.HookSpecificOutput.AdditionalContext = msg
-	return enc.Encode(out)
+	return err
 }
 
 func newHookBindWorkCmd() *cobra.Command {
@@ -746,7 +753,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	var notes []string
 	defer func() {
 		if len(notes) > 0 {
-			_ = writeToolContext(cmd, in, format, strings.Join(notes, "\n\n"))
+			_ = writeToolContext(cmd, in, format, app.HookBind, strings.Join(notes, "\n\n"))
 		}
 	}()
 	// F-0486: a card the session created records it as the card's opener — a
