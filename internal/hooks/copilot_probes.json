@@ -282,19 +282,44 @@
         "note": ""
       },
       "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised on 1.0.128; probed in the partial cli 1.0.127 run of 2026-12-18 (F-0648)"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised on 1.0.128; probed in the partial cli 1.0.127 run of 2026-12-18 (F-0648)"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised on 1.0.128; probed in the partial cli 1.0.127 run of 2026-12-18 (F-0648)"
+      }
+    }
+  },
+  {
+    "surface": "cli",
+    "surface_version": "1.0.127",
+    "date": "2026-12-18",
+    "cerne_version": "dev",
+    "plan": "plus_monthly_subscriber_quota",
+    "partial": true,
+    "cells": {
+      "Work reminder (end of turn)": {
         "state": "verified",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Work reminder (end of turn)",
-        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.127/effects-f0648.json#Work reminder (end of turn)",
+        "note": "live round of F-0648"
       },
       "Research reminder (end of turn)": {
         "state": "verified",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Research reminder (end of turn)",
-        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.127/effects-f0648.json#Research reminder (end of turn)",
+        "note": "live round of F-0648"
       },
       "Findings reminder (end of turn)": {
         "state": "verified",
-        "evidence": "internal/cli/testdata/copilot/cli-1.0.128/effects-f0648.json#Findings reminder (end of turn)",
-        "note": "verified live on CLI 1.0.127 (2026-12-18, F-0648)"
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.127/effects-f0648.json#Findings reminder (end of turn)",
+        "note": "live round of F-0648"
       }
     }
   },
@@ -391,9 +416,9 @@
         "note": "app (runtime 1.0.126-4) did not load .github/instructions/cerne.instructions.md, which CLI 1.0.128 loads; the rules reached the agent only through the sessionStart hook"
       },
       "Stop closeout": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Stop closeout",
-        "note": "verified live on 2026-12-18 with the decision:block envelope (F-0625, F-0648); the 2026-12-16 run lost it to the Claude envelope"
+        "state": "failed",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/checklist.md",
+        "note": "cerne made the reminder and marked it delivered, but stop-check prints the Claude hookSpecificOutput envelope and the app acts only on decision: block, so the reminder was lost (F-0625)"
       },
       "Subagents with live board": {
         "state": "degraded",
@@ -556,19 +581,49 @@
         "note": ""
       },
       "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      }
+    }
+  },
+  {
+    "surface": "app",
+    "surface_version": "1.8.0+rt1.0.126-4",
+    "date": "2026-12-18",
+    "cerne_version": "dev",
+    "plan": "plus_monthly_subscriber_quota",
+    "partial": true,
+    "cells": {
+      "Stop closeout": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Stop closeout",
+        "note": "verified live with the decision:block envelope (F-0625, F-0648); the 2026-12-16 run lost it to the Claude envelope"
+      },
+      "Work reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Work reminder (end of turn)",
-        "note": "verified live on 2026-12-18 (F-0648)"
+        "note": "live round of F-0648"
       },
       "Research reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Research reminder (end of turn)",
-        "note": "verified live on 2026-12-18 (F-0648)"
+        "note": "live round of F-0648"
       },
       "Findings reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/copilot/app-1.8.0+rt1.0.126-4/effects-f0648.json#Findings reminder (end of turn)",
-        "note": "verified live on 2026-12-18 (F-0648)"
+        "note": "live round of F-0648"
       }
     }
   },

@@ -612,15 +612,32 @@ func TestParityStaticRulesCopilotReview(t *testing.T) {
 // a surface name, its version, and the date when one follows.
 var copilotCitation = regexp.MustCompile(`(Copilot CLI|app|VS Code)\**\)? \(?(\d+\.\d+\.\d+)(?:\)?,? (\d{4}-\d{2}-\d{2}))?`)
 
-// TestCopilotDocsMatchProbes (F-0631 crit. 9, 10, 11): a Copilot version or date the docs, the
-// parity cells and the FAQ cite is the one of the latest run of that surface in the embedded matrix.
+// checkCopilotCitations returns what is wrong with the Copilot citations in
+// text: a version (and date, when cited) that no current cell of that surface
+// was proven on.
+func checkCopilotCitations(name, text string, current map[string]map[string]CellAt) []string {
+	surface := map[string]string{"Copilot CLI": "cli", "app": "app", "VS Code": "vscode"}
+	var out []string
+	for _, m := range copilotCitation.FindAllStringSubmatch(text, -1) {
+		ok := false
+		for _, c := range current[surface[m[1]]] {
+			ok = ok || (c.Version == m[2] && (m[3] == "" || c.Date == m[3]))
+		}
+		if !ok {
+			out = append(out, name+" cites "+m[0]+": no current "+surface[m[1]]+" cell was proven then")
+		}
+	}
+	return out
+}
+
+// TestCopilotDocsMatchProbes (F-0631 crit. 9, 10, 11; F-0654 crit. 3): a Copilot version or date the docs, the
+// parity cells and the FAQ cite is the version and date of the run of some current cell of that surface.
 func TestCopilotDocsMatchProbes(t *testing.T) {
 	ps, err := CopilotProbes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	latest := LatestBySurface(ps)
-	surface := map[string]string{"Copilot CLI": "cli", "app": "app", "VS Code": "vscode"}
+	current := currentCells(ps)
 	texts := map[string]string{"ParityRows": ""}
 	for _, r := range ParityRows() {
 		texts["ParityRows"] += r.Copilot + "\n"
@@ -633,15 +650,26 @@ func TestCopilotDocsMatchProbes(t *testing.T) {
 		texts[f] = string(raw)
 	}
 	for name, text := range texts {
-		for _, m := range copilotCitation.FindAllStringSubmatch(text, -1) {
-			p := latest[surface[m[1]]]
-			version, _, _ := strings.Cut(p.SurfaceVersion, "+")
-			if m[2] != version {
-				t.Errorf("%s cites %q: the latest %s run is %s", name, m[0], p.Surface, version)
-			}
-			if m[3] != "" && m[3] != p.Date {
-				t.Errorf("%s cites %q: the latest %s run is dated %s", name, m[0], p.Surface, p.Date)
-			}
+		for _, msg := range checkCopilotCitations(name, text, current) {
+			t.Error(msg)
+		}
+	}
+}
+
+// F-0654 crit. 3: the check accepts the run of any current cell and refuses an invented one.
+func TestCheckCopilotCitations(t *testing.T) {
+	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
+	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"B": {State: "verified"}}}
+	old := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.126", Date: "2026-12-10", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
+	cur := currentCells([]CopilotProbe{old, full, part})
+	for _, ok := range []string{"on Copilot CLI 1.0.127, 2026-12-18", "Copilot CLI 1.0.128, 2026-12-16", "Copilot CLI 1.0.128"} {
+		if got := checkCopilotCitations("t", ok, cur); len(got) != 0 {
+			t.Errorf("%q refused: %v", ok, got)
+		}
+	}
+	for _, bad := range []string{"Copilot CLI 1.0.99, 2026-12-18", "Copilot CLI 1.0.127, 2026-12-16", "Copilot CLI 1.0.9", "Copilot CLI 1.0.126, 2026-12-10", "Copilot CLI 1.0.126"} {
+		if got := checkCopilotCitations("t", bad, cur); len(got) != 1 {
+			t.Errorf("%q accepted", bad)
 		}
 	}
 }
@@ -669,7 +697,7 @@ func TestParityEndOfTurnReminderRows(t *testing.T) {
 			t.Errorf("%s Copilot = %q: want the agentStop block and events.jsonl", name, r.Copilot)
 		}
 		// F-0648 crit. 7: the live round verified the three on the CLI and the app.
-		if d, _ := r.Degraded(ProviderCopilot); d || !strings.Contains(r.Copilot, "verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0") {
+		if d, _ := r.Degraded(ProviderCopilot); d || !strings.Contains(r.Copilot, "verified live on Copilot CLI 1.0.127, 2026-12-18 and app 1.8.0") {
 			t.Errorf("%s Copilot = %q: want it not degraded, verified live with versions and date", name, r.Copilot)
 		}
 	}
@@ -698,6 +726,58 @@ func TestEndOfTurnWiringOfTheOtherHarnessesUnchanged(t *testing.T) {
 		}
 		if got := strings.Contains(string(raw), "hook stop-check"); got != c.want {
 			t.Errorf("%s: stop-check wired = %v, want %v\n%s", c.p, got, c.want, raw)
+		}
+	}
+}
+
+// F-0654 crit. 5: a cell proven in a run other than the surface's own shows
+// that run's version and date; the header stays the full run's.
+func TestCopilotBySurfaceShowsTheCellRun(t *testing.T) {
+	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "not_run"}, "Findings reminder (end of turn)": {State: "degraded"}}}
+	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "verified"}}}
+	got := renderCopilotBySurface([]CopilotProbe{full, part})
+	for _, want := range []string{"| cli 1.0.128 (2026-12-16) |", "| verified (1.0.127, 2026-12-18) |", "| degraded |"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("table lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "degraded (") {
+		t.Errorf("a cell of the surface's own run carries a version:\n%s", got)
+	}
+}
+
+// F-0654 crit. 4: the three end-of-turn reminders on the CLI come from the
+// partial 1.0.127 run of 2026-12-18; the surface's own run stays 1.0.128.
+func TestEndOfTurnRemindersComeFromThePartialRun(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := LatestBySurface(ps)["cli"]; got.SurfaceVersion != "1.0.128" || got.Partial {
+		t.Errorf("cli surface run = %s partial=%v, want the full 1.0.128 run", got.SurfaceVersion, got.Partial)
+	}
+	for _, k := range []string{"Work reminder (end of turn)", "Research reminder (end of turn)", "Findings reminder (end of turn)"} {
+		c := currentCells(ps)["cli"][k]
+		if c.Version != "1.0.127" || c.Date != "2026-12-18" || c.Cell.State != "verified" || !strings.Contains(c.Cell.Evidence, "effects-f0648.json#"+k) {
+			t.Errorf("%s = %+v, want verified by the partial 1.0.127 run", k, c)
+		}
+	}
+}
+
+// F-0654 crit. 4: the app cells of the F-0648 round come from a partial run of
+// 2026-12-18; the surface's own run stays the full one of 2026-12-16.
+func TestAppCellsOfTheF0648RoundComeFromThePartialRun(t *testing.T) {
+	ps, err := CopilotProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := LatestBySurface(ps)["app"]; got.Partial || got.Date != "2026-12-16" {
+		t.Errorf("app surface run = %s %s partial=%v, want the full run of 2026-12-16", got.SurfaceVersion, got.Date, got.Partial)
+	}
+	for _, k := range []string{"Stop closeout", "Work reminder (end of turn)", "Research reminder (end of turn)", "Findings reminder (end of turn)"} {
+		c := currentCells(ps)["app"][k]
+		if c.Version != "1.8.0" || c.Date != "2026-12-18" || c.Cell.State != "verified" || !strings.Contains(c.Cell.Evidence, "effects-f0648.json#"+k) {
+			t.Errorf("%s = %+v, want verified by the partial app run of 2026-12-18", k, c)
 		}
 	}
 }

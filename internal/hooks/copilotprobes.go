@@ -33,6 +33,7 @@ type CopilotProbe struct {
 	Date           string               `json:"date"`
 	CerneVersion   string               `json:"cerne_version"`
 	Plan           string               `json:"plan"`
+	Partial        bool                 `json:"partial,omitempty"`
 	Cells          map[string]ProbeCell `json:"cells"`
 }
 
@@ -55,13 +56,40 @@ func ParseProbes(raw []byte) ([]CopilotProbe, error) {
 // CopilotProbes returns the embedded matrix.
 func CopilotProbes() ([]CopilotProbe, error) { return ParseProbes(copilotProbesJSON) }
 
-// LatestBySurface keeps, per surface, the run with the most recent date (the
-// later entry wins a tie).
+// LatestBySurface keeps, per surface, the full run with the most recent date
+// (the later entry wins a tie); a partial run counts only when the surface has
+// no full one.
 func LatestBySurface(ps []CopilotProbe) map[string]CopilotProbe {
 	out := map[string]CopilotProbe{}
 	for _, p := range ps {
-		if cur, ok := out[p.Surface]; !ok || p.Date >= cur.Date {
+		cur, ok := out[p.Surface]
+		if !ok || (cur.Partial && !p.Partial) || (cur.Partial == p.Partial && p.Date >= cur.Date) {
 			out[p.Surface] = p
+		}
+	}
+	return out
+}
+
+// CellAt is a cell with the version (no "+runtime" suffix) and date of the run
+// that measured it.
+type CellAt struct {
+	Cell          ProbeCell
+	Version, Date string
+}
+
+// currentCells keeps, per surface and key, the cell of the most recent run
+// that carries it, in any state (the later entry wins a date tie).
+func currentCells(ps []CopilotProbe) map[string]map[string]CellAt {
+	out := map[string]map[string]CellAt{}
+	for _, p := range ps {
+		if out[p.Surface] == nil {
+			out[p.Surface] = map[string]CellAt{}
+		}
+		v, _, _ := strings.Cut(p.SurfaceVersion, "+")
+		for k, c := range p.Cells {
+			if cur, ok := out[p.Surface][k]; !ok || p.Date >= cur.Date {
+				out[p.Surface][k] = CellAt{Cell: c, Version: v, Date: p.Date}
+			}
 		}
 	}
 	return out
@@ -108,9 +136,15 @@ func ValidateProbes(ps []CopilotProbe, rows []ParityRow, root string) error {
 		if p.SurfaceVersion == "" || p.CerneVersion == "" || p.Plan == "" {
 			fail(p, "run", "surface_version, cerne_version and plan are required")
 		}
-		for _, c := range required {
-			if _, ok := p.Cells[c]; !ok {
-				fail(p, c, "capability omitted")
+		if p.Partial {
+			if len(p.Cells) == 0 {
+				fail(p, "cells", "partial run with no cell")
+			}
+		} else {
+			for _, c := range required {
+				if _, ok := p.Cells[c]; !ok {
+					fail(p, c, "capability omitted")
+				}
 			}
 		}
 		keys := make([]string, 0, len(p.Cells))
@@ -169,11 +203,11 @@ func checkCell(c ProbeCell, key, root string) string {
 	return ""
 }
 
-// CheckColumnBacked requires, on the latest run of each surface, at least one
+// CheckColumnBacked requires, on the current cells of each surface, at least one
 // verified surface for every Copilot capability not degraded in parity.go, and
 // every failed surface named in its cell's note.
 func CheckColumnBacked(ps []CopilotProbe, rows []ParityRow) error {
-	latest := LatestBySurface(ps)
+	latest := currentCells(ps)
 	surfaces := make([]string, 0, len(latest))
 	for s := range latest {
 		surfaces = append(surfaces, s)
@@ -186,7 +220,7 @@ func CheckColumnBacked(ps []CopilotProbe, rows []ParityRow) error {
 		}
 		verified := false
 		for _, s := range surfaces {
-			c := latest[s].Cells[r.Capability]
+			c := latest[s][r.Capability].Cell
 			verified = verified || c.State == "verified"
 			if c.State == "failed" && !strings.Contains(c.Note, s) {
 				errs = append(errs, fmt.Errorf("%w: %q failed on %s but its note does not name the surface", ErrProbeSchema, r.Capability, s))

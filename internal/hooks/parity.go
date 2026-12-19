@@ -172,7 +172,7 @@ var parityTable = []ParityRow{
 		Cursor:     "not delivered: Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload",
 		Codex:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Codex's session file is not proven to have that format, so it may never fire — not validated live",
 		Gemini:     "not delivered: the install wires no end-of-turn hook for Gemini (AfterAgent is deferred, see Stop closeout)",
-		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; verified live on Copilot CLI 1.0.127, 2026-12-18 and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
 		Droid:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Droid's transcript format is not proven to match, so it may never fire — not validated live",
 	},
 	{
@@ -181,7 +181,7 @@ var parityTable = []ParityRow{
 		Cursor:     "not delivered: Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload",
 		Codex:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Codex's session file is not proven to have that format, so it may never fire — not validated live",
 		Gemini:     "not delivered: the install wires no end-of-turn hook for Gemini (AfterAgent is deferred, see Stop closeout)",
-		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; counts web_search/web_fetch in the session's events.jsonl, and the reminder costs one premium request; verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; counts web_search/web_fetch in the session's events.jsonl, and the reminder costs one premium request; verified live on Copilot CLI 1.0.127, 2026-12-18 and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
 		Droid:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Droid's transcript format is not proven to match, so it may never fire — not validated live",
 	},
 	{
@@ -190,7 +190,7 @@ var parityTable = []ParityRow{
 		Cursor:     "not delivered: Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload",
 		Codex:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Codex's session file is not proven to have that format, so it may never fire — not validated live",
 		Gemini:     "not delivered: the install wires no end-of-turn hook for Gemini (AfterAgent is deferred, see Stop closeout)",
-		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; verified live on 2026-12-18 on the CLI (1.0.127) and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
+		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}, the same block as the Stop closeout; the turn is read from the session's events.jsonl, and the reminder costs one premium request; verified live on Copilot CLI 1.0.127, 2026-12-18 and app 1.8.0; not run on VS Code or the cloud agent (F-0648)",
 		Droid:      "Stop hook → cerne hook stop-check (default format): the reminder reads the payload's transcript_path with the Claude Code transcript reader; Droid's transcript format is not proven to match, so it may never fire — not validated live",
 	},
 	{
@@ -384,14 +384,19 @@ How to connect an agent: [Connect your agents](how-to/connect-agents.md). What e
 
 // copilotBySurface renders the measured Copilot state per surface (F-0631): one
 // row per Copilot capability, one column per surface, each headed by the
-// surface version and the date of its latest run. The runtime suffix after "+"
+// surface version and the date of its latest full run. The runtime suffix after "+"
 // stays in copilot_probes.json.
 func copilotBySurface() string {
 	ps, err := CopilotProbes()
 	if err != nil {
 		return ""
 	}
+	return renderCopilotBySurface(ps)
+}
+
+func renderCopilotBySurface(ps []CopilotProbe) string {
 	latest := LatestBySurface(ps)
+	current := currentCells(ps)
 	var surfaces []string
 	head, sep := "| Capability |", "|---|"
 	for _, s := range probeSurfaces {
@@ -403,13 +408,26 @@ func copilotBySurface() string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest run of each surface: verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.\n\n" + head + "\n" + sep + "\n")
+	b.WriteString("## Copilot by surface\n\nThe state measured by the live probe (`scripts/copilot-probe.sh`), from the latest full run of each surface (a cell proven in another run carries that run's version and date): verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered.\n\n" + head + "\n" + sep + "\n")
 	for _, c := range copilotCapabilities(parityTable) {
 		b.WriteString("| " + c + " |")
 		for _, s := range surfaces {
-			b.WriteString(" " + latest[s].Cells[c].State + " |")
+			st := current[s][c].Cell.State
+			if st == "" {
+				st = "not_run" // no run carries this capability
+			}
+			b.WriteString(" " + st + cellRun(latest[s], current[s][c]) + " |")
 		}
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// cellRun is the " (version, date)" a cell shows when it was proven in a run
+// other than the surface's own; "" otherwise.
+func cellRun(run CopilotProbe, c CellAt) string {
+	if v, _, _ := strings.Cut(run.SurfaceVersion, "+"); c.Version == "" || (c.Version == v && c.Date == run.Date) {
+		return ""
+	}
+	return " (" + c.Version + ", " + c.Date + ")"
 }
