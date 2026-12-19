@@ -465,10 +465,10 @@ describe('What cerne puts in the prompt (F-0668)', () => {
     sessions: 3,
     median: 19_100,
     max: 21_400,
-    total: 56_800,
+    total: 56_600, // the hooks below: 55_300 + 1_260 + 40
     no_session: 0,
     hooks: [stat('session-start', 3, 18_400, 20_100, 55_300), stat('tool-notes', 3, 420, 900, 1_260), stat('mystery-hook', 1, 40, 40, 40)],
-    parts: [stat('rules', 3, 15_000, 16_000, 45_000), stat('work', 3, 2_100, 3_000, 6_300), stat('handoffs', 1, 800, 800, 800)],
+    parts: [stat('rules', 3, 15_000, 16_000, 45_000), stat('work', 3, 2_100, 3_000, 6_300), stat('handoffs', 1, 800, 800, 800), stat('other', 3, 1_000, 1_400, 3_200)], // 45_000 + 6_300 + 800 + 3_200 = 55_300, the start total
     log_since: iso(5 * day),
     ...over,
   })
@@ -485,7 +485,7 @@ describe('What cerne puts in the prompt (F-0668)', () => {
     const s = await block()
     expect(rowOf(s, 'Início de sessão')).toHaveTextContent(/3.*18,4 kB.*20,1 kB.*55,3 kB/)
     expect(rowOf(s, 'Notas antes da ferramenta')).toHaveTextContent(/3.*420 B.*900 B.*1,3 kB/)
-    expect(s.getByText(/Em 3 sessões: mediana de 19,1 kB por sessão, máximo de 21,4 kB, total de 56,8 kB no período\./)).toBeInTheDocument()
+    expect(s.getByText(/Em 3 sessões: mediana de 19,1 kB por sessão, máximo de 21,4 kB, total de 56,6 kB no período\./)).toBeInTheDocument()
     const names = s.getAllByRole('row').map((r) => r.textContent ?? '')
     expect(names.findIndex((n) => n.startsWith('Início de sessão'))).toBeLessThan(names.findIndex((n) => n.startsWith('Notas antes')))
     // A name the dictionary lacks shows raw.
@@ -499,7 +499,7 @@ describe('What cerne puts in the prompt (F-0668)', () => {
     render(<Usage />, { wrapper: I18nProvider })
     const s = await block()
     expect(rowOf(s, 'Session start')).toHaveTextContent(/3.*18\.4 kB.*20\.1 kB.*55\.3 kB/)
-    expect(s.getByText(/In 3 sessions: median of 19\.1 kB per session, max 21\.4 kB, 56\.8 kB in total over the period\./)).toBeInTheDocument()
+    expect(s.getByText(/In 3 sessions: median of 19\.1 kB per session, max 21\.4 kB, 56\.6 kB in total over the period\./)).toBeInTheDocument()
   })
 
   // F-0668 crit. 3
@@ -512,7 +512,8 @@ describe('What cerne puts in the prompt (F-0668)', () => {
     expect(rows[i + 1]).toMatch(/^Regras do projeto.*15,0 kB/)
     expect(rows[i + 2]).toMatch(/^Trabalho em andamento/)
     expect(rows[i + 3]).toMatch(/^Handoffs pendentes/)
-    expect(rows[i + 4]).toMatch(/^Notas antes/)
+    expect(rows[i + 4]).toMatch(/^Outros avisos.*3,2 kB/)
+    expect(rows[i + 5]).toMatch(/^Notas antes/)
   })
 
   // F-0668 crit. 2
