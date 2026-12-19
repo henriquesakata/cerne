@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -47,7 +48,14 @@ func seedContextFiles(tb testing.TB, n int) string {
 }
 
 // BenchmarkTaskContextFiles1000 times the package with the files block on and
-// off over the same backend, table and tree: the cost of the block alone.
+// off over the same backend, table and tree: the cost of the block alone. Run
+// each mode in its own process, alternating them, never /on against /off in one
+// run: the first sub-benchmark absorbs the garbage of the seed and the index
+// rebuild, which skews the pair (an in-process on/off read 1.74, one process
+// per mode 1.03):
+//
+//	go test ./internal/app/ -run XXX -bench 'TaskContextFiles1000/off$' -count=1
+//	go test ./internal/app/ -run XXX -bench 'TaskContextFiles1000/on$' -count=1
 //
 // F-0672 crit. 8 is proven by comparing, interleaved and with a quiet machine
 // (1-minute load under 4), the unchanged benchmarks of context_bench_test.go on
@@ -58,6 +66,7 @@ func seedContextFiles(tb testing.TB, n int) string {
 // and, for the block itself, this benchmark's /on against its /off.
 func BenchmarkTaskContextFiles1000(b *testing.B) {
 	repo := seedContextFiles(b, 1000)
+	runtime.GC() // the seed and the rebuild leave garbage the first sub-benchmark would pay for
 	for _, mode := range []struct{ name, root string }{{"on", contextTree(repo)}, {"off", ""}} {
 		b.Run(mode.name, func(b *testing.B) {
 			for b.Loop() {
