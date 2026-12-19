@@ -19,7 +19,7 @@ const (
 
 // skillItems builds the Skills class: canonical cerne skills diffed against
 // the embed, learned-* dirs reconciled (dry-run) against the backend's
-// golden-path entities, third-party project skills and user-level skills.
+// promoted entities, third-party project skills and user-level skills.
 // cerne-managed skills are gitignored → origin local.
 func skillItems(opts Options, ls layerSet) []Item {
 	var items []Item
@@ -63,7 +63,7 @@ func skillItems(opts Options, ls layerSet) []Item {
 	want := map[string]string{}
 	learnedKnown := opts.RepoDir != ""
 	if learnedKnown {
-		if learned, err := skills.LoadGoldenPaths(opts.RepoDir); err == nil {
+		if learned, err := skills.LoadPromoted(opts.RepoDir); err == nil {
 			want = skills.WantLearned(learned)
 		} else {
 			learnedKnown = false
@@ -86,13 +86,13 @@ func skillItems(opts Options, ls layerSet) []Item {
 			switch {
 			case err != nil:
 				it.State = StateMissing
-				it.Detail = "golden-path entity not materialized"
+				it.Detail = "promoted entity not materialized"
 				it.Fix = fixSkillSync
 			case string(disk) == want[name]:
 				it.State = StateOK
 			default:
 				it.State = StateDivergent
-				it.Detail = "differs from the golden-path entity's render"
+				it.Detail = "differs from the promoted entity's render"
 				it.Fix = fixSkillSync
 			}
 			items = append(items, it)
@@ -122,7 +122,7 @@ func skillItems(opts Options, ls layerSet) []Item {
 			if strings.HasPrefix(name, skills.LearnedPrefix) && learnedKnown {
 				it.Origin = OriginLocal
 				it.State = StateDivergent
-				it.Detail = "no backing golden-path entity in the backend"
+				it.Detail = "no promoted entity backs it in the backend"
 				it.Fix = fixSkillSync
 			} else {
 				it.State = StateUnmanaged

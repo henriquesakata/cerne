@@ -46,7 +46,7 @@ func TestCanonicalSkillStates(t *testing.T) {
 // seedGoldenNote writes one active golden-path note into a fresh backend dir.
 func seedGoldenNote(t *testing.T, repo string) skills.Learned {
 	t.Helper()
-	n := store.Note{ID: "N-0001", Title: "atalho de teste", State: domain.NoteActive, Components: []string{skills.GoldenPathComponent}}
+	n := store.Note{ID: "N-0001", Title: "atalho de teste", State: domain.NoteActive, Components: []string{skills.GoldenPathComponent}, Skill: "Atalho de teste"}
 	if err := store.SaveNote(repo, n); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func seedGoldenNote(t *testing.T, repo string) skills.Learned {
 	if err := os.WriteFile(filepath.Join(repo, "content", "notes", "N-0001.md"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return skills.Learned{ID: n.ID, Title: n.Title, Body: body, Components: n.Components}
+	return skills.Learned{ID: n.ID, Title: n.Title, Body: body, Components: n.Components, Skill: n.Skill}
 }
 
 func TestLearnedSkillReconcileStates(t *testing.T) {

@@ -770,15 +770,18 @@ func TestPullCIWriterLeavesLockUntouchedOnMain(t *testing.T) {
 	}
 }
 
-// markedNoteProject sets up a project with one golden-path note and returns the
+// markedNoteProject sets up a project with one promoted note and returns the
 // generated-skill path a sync would produce for it.
 func markedNoteProject(t *testing.T) (projDir, learnedSkill string) {
 	t.Helper()
-	projDir, _, _ = setupProject(t)
+	projDir, _, repoDir := setupProject(t)
 	if out, err := execCerne(t, "note", "new", "Deploy gotcha", "--component", "golden-path", "--dir", projDir); err != nil {
 		t.Fatalf("note new: %v\noutput: %s", err, out)
 	}
-	return projDir, filepath.Join(projDir, ".claude", "skills", "learned-n-0001-deploy-gotcha", "SKILL.md")
+	if err := app.SetEntitySkill(repoDir, projDir, "N-0001", "Deploy gotcha"); err != nil {
+		t.Fatal(err)
+	}
+	return projDir, filepath.Join(projDir, ".claude", "skills", "learned-deploy-gotcha", "SKILL.md")
 }
 
 // F-0178 criterion 1: an explicit --sync-skills reconciles learned-* as part
@@ -793,7 +796,7 @@ func TestPullSyncSkillsFlag(t *testing.T) {
 	if _, err := os.Stat(learnedSkill); err != nil {
 		t.Fatalf("generated skill missing after pull: %v", err)
 	}
-	if !strings.Contains(out, "learned-n-0001-deploy-gotcha: created") {
+	if !strings.Contains(out, "learned-deploy-gotcha: created") {
 		t.Fatalf("pull output missing sync line:\n%s", out)
 	}
 }

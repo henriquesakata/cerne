@@ -108,7 +108,7 @@ func runSkillSync(cmd *cobra.Command, dir string) error {
 	if err != nil {
 		return err
 	}
-	items, err := skills.LoadGoldenPaths(ctx.repoDir)
+	items, err := skills.LoadPromoted(ctx.repoDir)
 	if err != nil {
 		return err
 	}

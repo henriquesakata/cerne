@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"github.com/henriquesakata/cerne/internal/app"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,26 +51,31 @@ func syncNoteBody(t *testing.T, repoDir, id, body string) {
 	}
 }
 
+// F-0663 crit. 1, 5
 func TestSkillSyncMaterializesGoldenPaths(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 
 	if out, err := execCerne(t, "note", "new", "Deploy gotcha", "--component", "deploy,golden-path", "--dir", projDir); err != nil {
 		t.Fatalf("note new marked: %v\noutput: %s", err, out)
 	}
-	syncNoteBody(t, repoDir, "N-0001", "# Deploy gotcha\n\nRoute that worked.\n")
-	if out, err := execCerne(t, "note", "new", "Unmarked note", "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "note", "new", "Unmarked note", "--component", "golden-path", "--dir", projDir); err != nil {
 		t.Fatalf("note new unmarked: %v\noutput: %s", err, out)
 	}
+	// Both carry golden-path; only the promoted one becomes a skill.
+	if err := app.SetEntitySkill(repoDir, projDir, "N-0001", "Deploy gotcha"); err != nil {
+		t.Fatal(err)
+	}
+	syncNoteBody(t, repoDir, "N-0001", "# Deploy gotcha\n\nRoute that worked.\n")
 
 	out, err := execCerne(t, "skill", "sync", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("skill sync: %v\noutput: %s", err, out)
 	}
-	noteSkill := filepath.Join(projDir, ".claude", "skills", "learned-n-0001-deploy-gotcha", "SKILL.md")
+	noteSkill := filepath.Join(projDir, ".claude", "skills", "learned-deploy-gotcha", "SKILL.md")
 	if _, err := os.Stat(noteSkill); err != nil {
 		t.Errorf("generated skill missing: %v", err)
 	}
-	if !strings.Contains(out, "learned-n-0001-deploy-gotcha: created") {
+	if !strings.Contains(out, "learned-deploy-gotcha: created") {
 		t.Fatalf("sync output missing created line:\n%s", out)
 	}
 	got, err := os.ReadFile(noteSkill)
@@ -91,15 +97,15 @@ func TestSkillSyncMaterializesGoldenPaths(t *testing.T) {
 		t.Fatalf("learned skills = %v, want exactly 1", learned)
 	}
 
-	// Unmark the note → next sync removes its generated skill.
-	if out, err := execCerne(t, "note", "retag", "N-0001", "--component", "deploy", "--dir", projDir); err != nil {
-		t.Fatalf("note retag: %v\noutput: %s", err, out)
+	// Demote the note → next sync removes its generated skill.
+	if err := app.SetEntitySkill(repoDir, projDir, "N-0001", ""); err != nil {
+		t.Fatal(err)
 	}
 	out, err = execCerne(t, "skill", "sync", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("second sync: %v\noutput: %s", err, out)
 	}
-	if !strings.Contains(out, "learned-n-0001-deploy-gotcha: removed") {
+	if !strings.Contains(out, "learned-deploy-gotcha: removed") {
 		t.Fatalf("second sync output missing removed line:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Dir(noteSkill)); !os.IsNotExist(err) {
@@ -107,17 +113,17 @@ func TestSkillSyncMaterializesGoldenPaths(t *testing.T) {
 	}
 }
 
-// loadGoldenPaths must include active golden-path runbooks too; pinned at the
+// F-0663 crit. 1: LoadPromoted must include promoted runbooks too; pinned at the
 // store-reading layer because the CLI flow can't tag a runbook yet (no
 // 'runbook retag'), and direct writes into the cached clone don't survive the
 // next cerne operation.
-func TestLoadGoldenPathsIncludesRunbooks(t *testing.T) {
+func TestLoadPromotedIncludesRunbooks(t *testing.T) {
 	repoDir := t.TempDir()
-	rb := store.Runbook{ID: "RB-0001", Title: "Migration dance", State: domain.RunbookActive, Components: []string{"golden-path"}}
+	rb := store.Runbook{ID: "RB-0001", Title: "Migration dance", State: domain.RunbookActive, Skill: "Migrate"}
 	if err := store.SaveRunbook(repoDir, rb); err != nil {
 		t.Fatal(err)
 	}
-	other := store.Runbook{ID: "RB-0002", Title: "Unmarked", State: domain.RunbookActive}
+	other := store.Runbook{ID: "RB-0002", Title: "Unmarked", State: domain.RunbookActive, Components: []string{"golden-path"}}
 	if err := store.SaveRunbook(repoDir, other); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +136,7 @@ func TestLoadGoldenPathsIncludesRunbooks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, err := skills.LoadGoldenPaths(repoDir)
+	items, err := skills.LoadPromoted(repoDir)
 	if err != nil {
 		t.Fatalf("loadGoldenPaths: %v", err)
 	}

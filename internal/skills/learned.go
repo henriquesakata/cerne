@@ -14,14 +14,14 @@ import (
 )
 
 // StatusRemoved reports a generated skill deleted because its source entity is
-// no longer active or no longer marked golden-path.
+// no longer active or no longer promoted.
 const StatusRemoved Status = "removed"
 
 // learnedPrefix namespaces the generated-skill directories SyncLearned owns
 // under .claude/skills/. Everything else in the tree is out of bounds.
 const learnedPrefix = "learned-"
 
-// Learned is one golden-path entity to materialize as a generated agent skill.
+// Learned is one promoted entity to materialize as a generated agent skill.
 type Learned struct {
 	ID         string // cerne id (N-NNNN / RB-NNNN), the provenance anchor
 	Title      string
@@ -171,7 +171,10 @@ func isManagedLearned(dir string) bool {
 func WantLearned(items []Learned) map[string]string {
 	want := make(map[string]string, len(items))
 	for _, it := range items {
-		name := learnedPrefix + slug.Make(it.ID+" "+it.Title)
+		name, err := LearnedName(it.Skill)
+		if err != nil {
+			continue // an invalid name never reaches here through promote; skip, never crash a pull
+		}
 		want[name] = renderLearned(name, it)
 	}
 	return want
@@ -181,45 +184,19 @@ func WantLearned(items []Learned) map[string]string {
 const LearnedPrefix = learnedPrefix
 
 // renderLearned builds the generated SKILL.md: deterministic frontmatter (the
-// description is what makes the skill fire, so it carries the title, the first
-// paragraph of the body, and the components) plus the entity body under a
+// description is the entity title alone, F-0663) plus the entity body under a
 // provenance banner.
 func renderLearned(name string, it Learned) string {
-	desc := it.Title + ". " + firstParagraph(it.Body)
-	if len(it.Components) > 0 {
-		desc += " Applies to: " + strings.Join(it.Components, ", ") + "."
-	}
-	desc += fmt.Sprintf(" Golden path harvested from the cerne backend (%s).", it.ID)
-
 	var b strings.Builder
 	b.WriteString("---\n")
 	b.WriteString("name: " + name + "\n")
-	b.WriteString("description: " + strconvQuote(desc) + "\n")
+	b.WriteString("description: " + strconvQuote(it.Title) + "\n")
 	b.WriteString("---\n\n")
 	b.WriteString("# " + it.Title + "\n\n")
 	b.WriteString(fmt.Sprintf("> Generated from %s by `cerne skill sync` — do not edit; update the entity (`cerne show %s`) and re-sync.\n\n", it.ID, it.ID))
 	b.WriteString(strings.TrimRight(it.Body, "\n"))
 	b.WriteString("\n")
 	return b.String()
-}
-
-// firstParagraph flattens the body's first paragraph to one line, truncated so
-// the description stays a trigger, not a dump.
-func firstParagraph(body string) string {
-	para := strings.TrimSpace(body)
-	if i := strings.Index(para, "\n\n"); i >= 0 {
-		para = para[:i]
-	}
-	para = strings.Join(strings.Fields(para), " ")
-	const max = 300
-	if len(para) > max {
-		cut := para[:max]
-		if i := strings.LastIndex(cut, " "); i > 0 {
-			cut = cut[:i]
-		}
-		para = cut + "…"
-	}
-	return para
 }
 
 // strconvQuote wraps s in double quotes with YAML-safe escaping of quotes and
