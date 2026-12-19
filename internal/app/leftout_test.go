@@ -114,3 +114,32 @@ func TestLeftOutSkipsMissingSpec(t *testing.T) {
 		t.Fatalf("got %s err=%v", leftIDs(got), err)
 	}
 }
+
+// F-0671 crit. 4: a spec that exists but cannot be read is an error for the
+// caller (the birth warns and still creates the card), not a quiet skip.
+func TestLeftOutUnreadableSpecErrors(t *testing.T) {
+	dir := t.TempDir()
+	seedSpec(t, dir, "F-0001", domain.StateDone, "## Fora de escopo\n\n- cache persistente\n")
+	p := FeatureDocPath(dir, "F-0001", "spec.md")
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(p, 0o644) })
+	if f, err := os.Open(p); err == nil {
+		f.Close()
+		t.Skip("file stays readable (root)")
+	}
+	if _, err := LeftOutNear(dir, "cache", nil); err == nil {
+		t.Fatal("an unreadable spec was swallowed")
+	}
+}
+
+// F-0671 crit. 2: a fenced code block never starts an item, and a tab-indented
+// line continues the current item.
+func TestLeftOutItemsFencesAndTabs(t *testing.T) {
+	spec := "## Fora de escopo\n\n- primeiro item\n\tcontinua com tab\n```\n- dentro da cerca\n```\n~~~\n- outra cerca\n~~~\n- segundo item\n"
+	got := leftOutItems([]byte(spec))
+	if len(got) != 2 || got[0] != "primeiro item continua com tab" || got[1] != "segundo item" {
+		t.Fatalf("got %q", got)
+	}
+}

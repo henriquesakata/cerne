@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"sort"
 	"strings"
@@ -44,8 +46,11 @@ func LeftOutNear(repoDir, text string, except []string) ([]LeftOutItem, error) {
 			continue
 		}
 		spec, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "spec.md"))
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
+		}
+		if err != nil {
+			return nil, err
 		}
 		for _, it := range leftOutItems(spec) {
 			items = append(items, LeftOutItem{FeatureID: f.ID, FeatureTitle: f.Title, Text: it})
@@ -95,14 +100,22 @@ func leftOutItems(spec []byte) []string {
 	}
 	var items, para []string
 	cur := -1
+	fenced := false
 	for _, line := range strings.Split(string(body), "\n") {
+		if t := strings.TrimSpace(line); strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			fenced = !fenced
+			continue
+		}
+		if fenced {
+			continue // code never starts an item
+		}
 		switch {
 		case strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* "):
 			items = append(items, strings.TrimSpace(line[2:]))
 			cur = len(items) - 1
 		case strings.TrimSpace(line) == "":
 			cur = -1
-		case cur >= 0 && strings.HasPrefix(line, " "):
+		case cur >= 0 && strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t"):
 			if !strings.HasPrefix(strings.TrimSpace(line), "- ") && !strings.HasPrefix(strings.TrimSpace(line), "* ") {
 				items[cur] += " " + strings.TrimSpace(line)
 			}
