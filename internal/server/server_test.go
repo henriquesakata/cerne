@@ -1492,3 +1492,40 @@ func TestStateActiveWorkCarriesPendingHandoff(t *testing.T) {
 	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/F-0001", "", &detail)
 	check(detail.ActiveWork)
 }
+
+// F-0678 crit. 10: linking a ref on a work with a pending handoff makes the
+// card carry the work (with its handoff) in active_work; unlinking drops it.
+func TestStateActiveWorkFollowsLinkedRefs(t *testing.T) {
+	repoDir, projDir, _ := newGitBackend(t)
+	seedFeature(t, repoDir, "F-0002", "Feature B", domain.StateApproved)
+	if _, err := gitback.CommitAndPush(repoDir, "seed F-0002"); err != nil {
+		t.Fatal(err)
+	}
+	w, err := app.StartWork(repoDir, projDir, "Planejar", []string{"F-0001"}, "agent-x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.HandoffWork(repoDir, projDir, w.ID, "brief", "implementar", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	active := func() map[string][]activeWorkItem {
+		var state struct {
+			ActiveWork map[string][]activeWorkItem `json:"active_work"`
+		}
+		doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/state", "", &state)
+		return state.ActiveWork
+	}
+	if _, err := app.LinkWorkRefs(repoDir, projDir, w.ID, []string{"F-0002"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := active()["F-0002"]
+	if len(got) != 1 || got[0].ID != w.ID || got[0].Handoff == nil {
+		t.Fatalf("F-0002 active_work = %+v, want %s with its handoff", got, w.ID)
+	}
+	if _, err := app.LinkWorkRefs(repoDir, projDir, w.ID, nil, []string{"F-0002"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := active()["F-0002"]; len(got) != 0 {
+		t.Fatalf("F-0002 active_work after unlink = %+v, want none", got)
+	}
+}

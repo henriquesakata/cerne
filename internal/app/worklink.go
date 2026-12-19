@@ -1,0 +1,116 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// LinkResult is what LinkWorkRefs changed: Handoff is the pending HO- changed
+// with the work ("" when it has none); Added and Removed are the ids that
+// actually moved (both empty: nothing was written).
+type LinkResult struct {
+	Work, Handoff  string
+	Added, Removed []string
+}
+
+// LinkWorkRefs adds and removes refs of an active work and of its pending
+// handoff in one commit (F-0678), so a new `work handoff` does not undo the
+// correction and the board marks the right cards. add is validated like
+// `work start --ref`; an id in both lists is refused; a no-op writes nothing.
+func LinkWorkRefs(repoDir, projDir, workID string, add, remove []string) (LinkResult, error) {
+	var res LinkResult
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		res = LinkResult{}
+		w, err := store.LoadWork(repoDir, domain.CanonicalID(strings.TrimSpace(workID)))
+		if errors.Is(err, store.ErrNotFound) {
+			return "", fmt.Errorf("activity %s not found in the backend", workID)
+		}
+		if err != nil {
+			return "", err
+		}
+		if w.State != domain.WorkActive {
+			return "", fmt.Errorf("activity %s is %s, not active: link applies to an active work", w.ID, w.State)
+		}
+		cleaned, err := validateWorkRefs(repoDir, add)
+		if err != nil {
+			return "", err
+		}
+		var canon []string
+		for _, r := range remove {
+			if r = domain.CanonicalID(strings.TrimSpace(r)); r != "" {
+				canon = append(canon, r)
+			}
+		}
+		for _, r := range cleaned {
+			if slices.Contains(canon, r) {
+				return "", fmt.Errorf("--ref and --unlink both name %s", r)
+			}
+		}
+		refs, added, removed, _, err := relink(w.Refs, cleaned, canon)
+		if err != nil || len(added)+len(removed) == 0 {
+			return "", err
+		}
+		h, hasHO, err := pendingHandoffOf(repoDir, w.ID)
+		if err != nil {
+			return "", err
+		}
+		now := time.Now().UTC()
+		w.Refs, w.UpdatedAt = refs, now
+		if err := store.SaveWork(repoDir, w); err != nil {
+			return "", err
+		}
+		if err := appendRefEvents(repoDir, "work", w.ID, added, removed); err != nil {
+			return "", err
+		}
+		if hasHO {
+			h.Refs, h.UpdatedAt = refs, now
+			if err := store.SaveHandoff(repoDir, h); err != nil {
+				return "", err
+			}
+			if err := appendRefEvents(repoDir, "handoff", h.ID, added, removed); err != nil {
+				return "", err
+			}
+			res.Handoff = h.ID
+		}
+		res.Work, res.Added, res.Removed = w.ID, added, removed
+		return "cerne: link " + w.ID, nil
+	})
+	if errors.Is(err, gitback.ErrNothingToCommit) {
+		err = nil
+	}
+	return res, err
+}
+
+// LinkHandoff is LinkWorkRefs reached from a pending handoff: it refuses a
+// handoff that is not pending (ErrHandoffNotPending) and changes the origin
+// work with it.
+func LinkHandoff(repoDir, projDir, id string, add, remove []string) (LinkResult, error) {
+	h, err := loadPendingHandoff(repoDir, domain.CanonicalID(strings.TrimSpace(id)))
+	if err != nil {
+		return LinkResult{}, err
+	}
+	return LinkWorkRefs(repoDir, projDir, h.FromWork, add, remove)
+}
+
+// appendRefEvents records <kind>.linked / <kind>.unlinked with the ids moved.
+func appendRefEvents(repoDir, kind, id string, added, removed []string) error {
+	for _, e := range []struct {
+		typ string
+		ids []string
+	}{{kind + ".linked", added}, {kind + ".unlinked", removed}} {
+		if len(e.ids) == 0 {
+			continue
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(id, e.typ, map[string]string{"refs": strings.Join(e.ids, ",")}, EventActor())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
