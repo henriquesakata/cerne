@@ -36,6 +36,9 @@ var (
 // nothing. An agent is refused with the command a person runs, built from the
 // normalized name alone.
 func PromoteEntitySkill(repoDir, projDir, id, name string) error {
+	if err := checkSkillID(id); err != nil {
+		return err
+	}
 	if strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return fmt.Errorf("%w: use letters, digits and spaces", ErrSkillName)
 	}
@@ -52,14 +55,23 @@ func PromoteEntitySkill(repoDir, projDir, id, name string) error {
 
 // DemoteEntitySkill clears the skill name of id; the entity stays.
 func DemoteEntitySkill(repoDir, projDir, id string) error {
+	if err := checkSkillID(id); err != nil {
+		return err
+	}
 	return setEntitySkill(repoDir, projDir, id, "", "")
+}
+
+// checkSkillID refuses an id that is not N-/RB- digits before anything else
+// reads it, so a hostile id never reaches a printed command.
+func checkSkillID(id string) error {
+	if !noteIDShape.MatchString(id) && !runbookIDShape.MatchString(id) {
+		return fmt.Errorf("%w: id must be N-<digits> or RB-<digits>", ErrSkillEntity)
+	}
+	return nil
 }
 
 // setEntitySkill records name (empty: demote) on id; folder is name's folder.
 func setEntitySkill(repoDir, projDir, id, name, folder string) error {
-	if !noteIDShape.MatchString(id) && !runbookIDShape.MatchString(id) {
-		return fmt.Errorf("%w: %s", ErrSkillEntity, id)
-	}
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		cur, err := promotableSkill(repoDir, id)
 		if err != nil {
