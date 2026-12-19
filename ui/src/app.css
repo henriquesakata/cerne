@@ -4927,10 +4927,16 @@ a.usage-id { color: var(--link); }
    of spanning 28rem with the button at the far edge. A command longer than the
    line wraps beside the button instead of scrolling out of sight: on a phone
    the word to forbid is the end of the synonym command (F-0603). */
-.usage-gaps .harness-fix { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: start; gap: 0.4rem; width: fit-content; max-width: 100%; }
-.usage-gaps .harness-fix pre { padding-right: 0.6rem; white-space: pre-wrap; overflow-wrap: break-word; background: var(--surface-2); border-radius: 6px; }
-.usage-gaps .code-copy { position: static; margin-top: 0.3rem; }
-.usage-gaps .code-copy-failed { grid-column: 1 / -1; }
+.usage-gaps .harness-fix,
+.usage-skills .harness-fix { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: start; gap: 0.4rem; width: fit-content; max-width: 100%; }
+.usage-gaps .harness-fix pre,
+.usage-skills .harness-fix pre { padding-right: 0.6rem; white-space: pre-wrap; overflow-wrap: break-word; background: var(--surface-2); border-radius: 6px; }
+.usage-gaps .code-copy,
+.usage-skills .code-copy { position: static; margin-top: 0.3rem; }
+.usage-gaps .code-copy-failed,
+.usage-skills .code-copy-failed { grid-column: 1 / -1; }
+/* The demote command sits on a tinted row: its field takes the raised surface. */
+.usage-skills .harness-fix pre { background: var(--surface); }
 /* The reason a pair has no command sits where the command would. */
 .usage-gaps li > p { margin: 0.35rem 0 0; }
 

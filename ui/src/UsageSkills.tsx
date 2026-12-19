@@ -22,7 +22,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
       {st.log_since !== null && st.skills.length === 0 && <p>{m.empty(rep.days)}</p>}
       {st.unused > 0 && <p className="usage-review">{m.unused(st.unused, rep.days, num(st.unused_bytes))}</p>}
       {st.skills.length > 0 && (
-        <table className="manage-table" aria-labelledby="usage-skills">
+        <table className="manage-table usage-skills" aria-labelledby="usage-skills">
           <thead>
             <tr>
               <th>{m.colSkill}</th>
