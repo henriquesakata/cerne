@@ -20,10 +20,16 @@ import (
 // This session is "mine0000-…". It returns the project dir and backend clone.
 func heldCard(t *testing.T, id string) (projDir, repoDir string) {
 	t.Helper()
+	return heldCardIn(t, id, domain.StateInDevelopment)
+}
+
+// heldCardIn is heldCard with the card in the given state.
+func heldCardIn(t *testing.T, id string, state domain.FeatureState) (projDir, repoDir string) {
+	t.Helper()
 	projDir, _, repoDir = setupProject(t)
 	t.Setenv("USER", "u")
 	t.Setenv("CERNE_SESSION", "mine0000-aaaa")
-	putFeature(t, repoDir, id, domain.StateInDevelopment)
+	putFeature(t, repoDir, id, state)
 	now := time.Now().UTC()
 	w := store.Work{ID: "W-0001", Title: "Passada pelas transcrições", State: domain.WorkActive,
 		Actor: "agent:m-9994a981", Refs: []string{id}, CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now}

@@ -21,6 +21,7 @@ import {
   type StoredDatePrefs,
 } from './datetime'
 import type {
+  ActiveWorkItem,
   ApproveAdvice,
   ApproveImpediment,
   ChannelState,
@@ -804,6 +805,24 @@ const ptBR = {
     originLabels: { human: 'pedido humano', agent: 'achado do agente' },
     activeWorkTitle: (actors: string[]) =>
       `Em andamento por: ${actors.join(', ')}`,
+    // F-0674: card aprovado que um agente já planejou e vai implementar.
+    plannedMark: 'Planejado por agente',
+    plannedSession: 'sessão',
+    plannedSignal: (last?: string) =>
+      last ? `último sinal ${ageLabel(signalMinutes(last), 'pt-BR', 'agora')}` : 'sem sinal nesta máquina',
+    plannedDetail: (w: ActiveWorkItem) =>
+      [
+        w.id,
+        w.actor,
+        w.session ? `sessão ${w.session}` : '',
+        w.session
+          ? w.last_signal
+            ? `último sinal ${ageLabel(signalMinutes(w.last_signal), 'pt-BR', 'agora')}`
+            : 'sem sinal nesta máquina'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
     backlogColumn: 'Backlog',
     backlogColumnOpen: 'Abrir no Brainstorming',
     backlogColumnEmpty: 'Nenhuma candidata — criar no Brainstorming',
@@ -3123,6 +3142,23 @@ const en: Messages = {
     activeWork: (n: number) => `👤 ${n}`,
     originLabels: { human: 'human request', agent: 'agent finding' },
     activeWorkTitle: (actors: string[]) => `In progress by: ${actors.join(', ')}`,
+    plannedMark: 'Planned by an agent',
+    plannedSession: 'session',
+    plannedSignal: (last?: string) =>
+      last ? `last signal ${ageLabel(signalMinutes(last), 'en', 'now')}` : 'no signal on this machine',
+    plannedDetail: (w: ActiveWorkItem) =>
+      [
+        w.id,
+        w.actor,
+        w.session ? `session ${w.session}` : '',
+        w.session
+          ? w.last_signal
+            ? `last signal ${ageLabel(signalMinutes(w.last_signal), 'en', 'now')}`
+            : 'no signal on this machine'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
     backlogColumn: 'Backlog',
     backlogColumnOpen: 'Open in Brainstorming',
     backlogColumnEmpty: 'No candidates yet — create one in Brainstorming',
@@ -4505,6 +4541,12 @@ function ageLabel(min: number, lang: Lang, now: string): string {
   if (d < 30) return rtf.format(-d, 'day')
   if (d < 365) return rtf.format(-Math.floor(d / 30), 'month')
   return rtf.format(-Math.floor(d / 365), 'year')
+}
+
+// signalMinutes is the age in minutes of an RFC3339 stamp (NaN when unreadable,
+// which ageLabel renders as a dash).
+function signalMinutes(at: string): number {
+  return (Date.now() - Date.parse(at)) / 60000
 }
 
 const STORAGE_KEY = 'cerne-lang'

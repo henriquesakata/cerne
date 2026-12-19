@@ -193,6 +193,7 @@ func startWorkTx(repoDir, projDir string, p startParams) (StartedWork, string, s
 		Actor:     actor,
 		Refs:      cleaned,
 		Paths:     paths,
+		Session:   p.sess, // F-0674: survives the session's binding moving on
 		CreatedAt: now,
 		UpdatedAt: now,
 	}

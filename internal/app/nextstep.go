@@ -207,7 +207,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 				return edit("the start would refuse: "+err.Error(), "spec.md")
 			}
 		}
-		if _, _, err := guardParallelStart(repoDir, projDir, id, false); err != nil {
+		if _, _, _, err := guardParallelStart(repoDir, projDir, id, false); err != nil {
 			s.Step = "the start would refuse: " + err.Error()
 			return s, nil
 		}

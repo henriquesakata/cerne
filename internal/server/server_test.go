@@ -1385,3 +1385,65 @@ func TestFeatureDetailCarriesTheSendBack(t *testing.T) {
 		t.Fatalf("ready again: sent_back %+v, delta %+v", got.SentBack, got.DeliveryDelta)
 	}
 }
+
+// F-0674 crit. 11: /state names the session recorded on an active work (8
+// characters) and the last signal of that session on this machine, whatever
+// entity its binding points to; a work without a binding has only the session,
+// a legacy work neither. /api/features/{id} carries the card's active_work too.
+func TestStateActiveWorkCarriesSessionAndSignal(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	seedFeature(t, repoDir, "F-0001", "Feature A", domain.StateApproved)
+	now := time.Now().UTC()
+	for _, w := range []store.Work{
+		{ID: "W-0001", Title: "Planejar", State: domain.WorkActive, Actor: "alice@host", Refs: []string{"F-0001"}, Session: "aaaaaaaa-1111", CreatedAt: now, UpdatedAt: now},
+		{ID: "W-0002", Title: "Sem vínculo", State: domain.WorkActive, Actor: "bob@host", Refs: []string{"F-0001"}, Session: "bbbbbbbb-2222", CreatedAt: now, UpdatedAt: now},
+		{ID: "W-0003", Title: "Antigo", State: domain.WorkActive, Actor: "carol@host", Refs: []string{"F-0001"}, CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := store.SaveWork(repoDir, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Join(filepath.Dir(repoDir), "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	at := now.Add(-2 * time.Hour).Truncate(time.Second)
+	p := filepath.Join(dir, "aaaaaaaa-1111")
+	if err := os.WriteFile(p, []byte("W-0009"), 0o644); err != nil { // moved on to another entity
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, at, at); err != nil {
+		t.Fatal(err)
+	}
+
+	byID := func(items []activeWorkItem) map[string]activeWorkItem {
+		m := map[string]activeWorkItem{}
+		for _, it := range items {
+			m[it.ID] = it
+		}
+		return m
+	}
+	check := func(items []activeWorkItem) {
+		t.Helper()
+		m := byID(items)
+		if got := m["W-0001"]; got.Session != "aaaaaaaa" || got.LastSignal != at.Format(time.RFC3339) {
+			t.Fatalf("W-0001 = %+v, want session aaaaaaaa signal %s", got, at.Format(time.RFC3339))
+		}
+		if got := m["W-0002"]; got.Session != "bbbbbbbb" || got.LastSignal != "" {
+			t.Fatalf("W-0002 = %+v, want session only", got)
+		}
+		if got := m["W-0003"]; got.Session != "" || got.LastSignal != "" {
+			t.Fatalf("W-0003 = %+v, want neither", got)
+		}
+	}
+	var state struct {
+		ActiveWork map[string][]activeWorkItem `json:"active_work"`
+	}
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/state", "", &state)
+	check(state.ActiveWork["F-0001"])
+	var detail struct {
+		ActiveWork []activeWorkItem `json:"active_work"`
+	}
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/F-0001", "", &detail)
+	check(detail.ActiveWork)
+}

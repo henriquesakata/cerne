@@ -292,9 +292,10 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// ahead of the auto-work open below, so a refused start never registers
 		// a second work (crit. 5).
 		var guardForced bool
+		var crossedWorks []string
 		var warnings []string
 		if action == domain.ActionStart {
-			guardForced, warnings, err = guardParallelStart(repoDir, projDir, id, force)
+			guardForced, crossedWorks, warnings, err = guardParallelStart(repoDir, projDir, id, force)
 			if err != nil {
 				return "", err
 			}
@@ -467,6 +468,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 				payload = map[string]string{}
 			}
 			payload["guard"] = "forced"
+			if len(crossedWorks) > 0 { // the same key the amend records (F-0674)
+				payload["works"] = strings.Join(crossedWorks, ",")
+			}
 		}
 		// Light mode is part of the record (F-0364): an approve or complete
 		// that skipped the Gauntlet says so on its event, auditable even after
@@ -682,6 +686,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			// planning work, of any actor, closes before the auto work opens.
 			if activityAutoEnabled(projDir) {
 				if err := closePlanningWorks(repoDir, id, oldState, domain.ActionComplete, "planning closed: feature start"); err != nil {
+					return "", err
+				}
+				if err := takeOverAutoWorks(repoDir, id, crossedWorks); err != nil {
 					return "", err
 				}
 				if err := openAutoWork(repoDir, f); err != nil {

@@ -197,6 +197,11 @@ func firstSteps(repoDir string, knowledge bool) []firstStep {
 type activeWorkItem struct {
 	ID    string `json:"id"`
 	Actor string `json:"actor"`
+	// Session is the first 8 characters of the session recorded on the work
+	// and LastSignal (RFC3339) the newest binding of that session on this
+	// machine, whatever it points to (F-0674); each omitted when unknown.
+	Session    string `json:"session,omitempty"`
+	LastSignal string `json:"last_signal,omitempty"`
 }
 
 // activeWorkByRef groups every active work by each of its referenced entity
@@ -208,12 +213,25 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 	if err != nil {
 		return byRef
 	}
+	lastSignal := map[string]time.Time{} // newest binding file per session id
+	for _, s := range app.SessionSignals(filepath.Dir(repoDir)) {
+		if s.LastSignal.After(lastSignal[s.Session]) {
+			lastSignal[s.Session] = s.LastSignal
+		}
+	}
 	for _, w := range works {
 		if w.State != domain.WorkActive {
 			continue
 		}
+		item := activeWorkItem{ID: w.ID, Actor: w.Actor}
+		if w.Session != "" {
+			item.Session = w.Session[:min(8, len(w.Session))]
+			if at, ok := lastSignal[w.Session]; ok {
+				item.LastSignal = at.UTC().Format(time.RFC3339)
+			}
+		}
 		for _, ref := range w.Refs {
-			byRef[ref] = append(byRef[ref], activeWorkItem{ID: w.ID, Actor: w.Actor})
+			byRef[ref] = append(byRef[ref], item)
 		}
 	}
 	return byRef
@@ -358,6 +376,8 @@ type featureDetailResponse struct {
 	InformedBy  []store.Reference `json:"informed_by"` // external sources that motivated this feature
 	Children    []store.Feature   `json:"children"`    // features that decompose this one (epic view)
 	Errata      string            `json:"errata"`      // additive corrections (F-0163); "" when none
+	// ActiveWork is this card's active works, as /api/state lists them (F-0674).
+	ActiveWork []activeWorkItem `json:"active_work"`
 	// SpecChangedAfterApproval is true when an approved feature's spec differs
 	// from the copy its last approve kept (F-0262, by content since F-0318) —
 	// the page warns the approval is stale.
@@ -588,7 +608,8 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	if err != nil {
 		riskDecision = nil
 	}
-	writeJSON(w, http.StatusOK, featureDetailResponse{RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
+	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
+	writeJSON(w, http.StatusOK, featureDetailResponse{ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
 }
 
 // informedByRefs returns the external references whose Informs backlink targets

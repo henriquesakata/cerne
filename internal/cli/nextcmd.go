@@ -151,7 +151,7 @@ type nextFeature struct {
 	// PRs (F-0599): the state of each open delivery PR, as the forge reports it.
 	PRs []app.PRStatus `json:"prs,omitempty"`
 	// Holders (F-0650): the works of another session or actor on an
-	// in-development card.
+	// in-development or approved card (F-0674).
 	Holders []app.Holder `json:"holders,omitempty"`
 	// MergedPR (F-0650): the merged PR whose branch cites an in-development
 	// card, which then misses only complete and the accept.
@@ -258,9 +258,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		i := slices.IndexFunc(groups, func(g nextGroup) bool { return g.queue == "awaiting_accept" })
 		groups = slices.Insert(slices.Clone(groups), i, awaitingMerge)
 	}
-	var inDev []string
+	var inDev []string // in development or approved: a planned card waiting in the queue is held too (F-0674)
 	for _, f := range features {
-		if f.State == domain.StateInDevelopment {
+		if f.State == domain.StateInDevelopment || f.State == domain.StateApproved {
 			inDev = append(inDev, f.ID)
 		}
 	}
