@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,7 +19,17 @@ type ListedSkill struct {
 	ID    string `json:"id,omitempty"`
 }
 
-var generatedFrom = regexp.MustCompile(`Generated from ([A-Z]+-\d+)`)
+// maxSkillRead caps what is read of each SKILL.md (its frontmatter is on top)
+// and maxListed the skills of one listing: a folder of thousands stays cheap.
+// ponytail: skills past the cap are not listed; raise it if a real setup needs more.
+const (
+	maxSkillRead = 8 << 10
+	maxListed    = 500
+)
+
+// generatedFrom is the provenance line renderLearned writes, at a line start:
+// a body that quotes the phrase elsewhere is not the banner.
+var generatedFrom = regexp.MustCompile("(?m)^> Generated from ([A-Z]+-\\d+) by `cerne skill sync`")
 
 // Listed reads the skills of <projDir>/.claude/skills and <home>/.claude/skills.
 // A folder without SKILL.md is skipped; a missing root lists nothing.
@@ -39,7 +50,10 @@ func Listed(projDir, home string) []ListedSkill {
 			if fi, err := os.Stat(p); err != nil || !fi.IsDir() {
 				continue
 			}
-			raw, err := os.ReadFile(filepath.Join(p, "SKILL.md"))
+			if len(out) >= maxListed {
+				return out
+			}
+			raw, err := readHead(filepath.Join(p, "SKILL.md"))
 			if err != nil {
 				continue
 			}
@@ -57,6 +71,16 @@ func Listed(projDir, home string) []ListedSkill {
 		}
 	}
 	return out
+}
+
+// readHead is the first maxSkillRead bytes of path.
+func readHead(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, maxSkillRead))
 }
 
 // frontmatterNameDesc pulls name and description out of the leading --- block.

@@ -1,8 +1,10 @@
 package skills
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -75,5 +77,63 @@ func TestListedLearnedIDRoundTrip(t *testing.T) {
 				t.Errorf("non-learned id = %q", s.ID)
 			}
 		}
+	}
+}
+
+// F-0667 crit. 2: a SKILL.md past the read cap still lists (its frontmatter is
+// at the top), and a folder with more skills than the cap lists the cap.
+func TestListedReadsOnlyTheTopOfBigFiles(t *testing.T) {
+	proj := t.TempDir()
+	big := "---\nname: big\ndescription: " + strings.Repeat("x", 3*maxSkillRead) + "\n---\n"
+	listingFixture(t, proj, "big", big)
+	got := Listed(proj, t.TempDir())
+	if len(got) != 1 || got[0].Name != "big" || got[0].Bytes > maxSkillRead {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// F-0667 crit. 2
+func TestListedCapsTheCount(t *testing.T) {
+	proj := t.TempDir()
+	for i := 0; i < maxListed+5; i++ {
+		listingFixture(t, proj, fmt.Sprintf("s%04d", i), "---\nname: x\n---\n")
+	}
+	if n := len(Listed(proj, t.TempDir())); n != maxListed {
+		t.Errorf("listed %d, want %d", n, maxListed)
+	}
+}
+
+// F-0667 crit. 4: the id comes from the banner line the learned renderer
+// writes, at a line start; a body quoting the phrase earlier does not count.
+func TestListedLearnedIDAnchoredOnTheBanner(t *testing.T) {
+	proj := t.TempDir()
+	hdr := "---\nname: learned-%s\ndescription: d\n---\n\n"
+	listingFixture(t, proj, "learned-none", fmt.Sprintf(hdr, "none")+"# T\n\nbody\n")
+	listingFixture(t, proj, "learned-bad", fmt.Sprintf(hdr, "bad")+"> Generated from by `cerne skill sync`\n")
+	listingFixture(t, proj, "learned-quote", fmt.Sprintf(hdr, "quote")+"# T\n\nsee \"> Generated from N-0999 by `cerne skill sync`\" in prose\n\n> Generated from N-0022 by `cerne skill sync` — do not edit\n")
+	listingFixture(t, proj, "learned-prose", fmt.Sprintf(hdr, "prose")+"We say Generated from N-0999 here.\n")
+	want := map[string]string{"learned-none": "", "learned-bad": "", "learned-quote": "N-0022", "learned-prose": ""}
+	for _, s := range Listed(proj, t.TempDir()) {
+		if s.ID != want[s.Name] {
+			t.Errorf("%s id = %q, want %q", s.Name, s.ID, want[s.Name])
+		}
+	}
+}
+
+// F-0667 crit. 2: without a closed frontmatter the skill still lists, by its
+// folder name when no name was read; the pinned behavior.
+func TestListedMalformedFrontmatter(t *testing.T) {
+	proj := t.TempDir()
+	listingFixture(t, proj, "nofm", "just text\n")
+	listingFixture(t, proj, "unclosed", "---\nname: open\ndescription: dd\nno end\n")
+	got := map[string]ListedSkill{}
+	for _, s := range Listed(proj, t.TempDir()) {
+		got[s.Name] = s
+	}
+	if s, ok := got["nofm"]; !ok || s.Bytes != len("nofm") {
+		t.Errorf("nofm = %+v (%v)", s, ok)
+	}
+	if s, ok := got["open"]; !ok || s.Bytes != len("open")+2 {
+		t.Errorf("unclosed = %+v (%v)", s, ok)
 	}
 }
