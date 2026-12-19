@@ -17,16 +17,142 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+
+## [0.20.1] - 2026-12-18
+
+### Added
+
+- `cerne next` and `cerne show` say who holds a card in development: under a
+  card that another session or person is working on, a `held by W-… actor …
+  session …` line (`holders` in `--json`). `cerne work start --ref` on such a
+  card warns, and `cerne feature complete` refuses unless `--force`, which is
+  recorded. `cerne next` also flags a merged pull request whose branch cites
+  the card.
+  ([#446](https://github.com/henriquesakata/cerne/pull/446))
+- `cerne next` and the Dashboard of `cerne ui` warn when the backend is a
+  local folder with no remote, so the documentation exists only on this
+  machine. `cerne backend move <url>` moves it to an empty remote repository
+  and switches the project to it. When local is intended,
+  `cerne settings set git.local_backend_ok true --scope project` silences the
+  warning.
+  ([#429](https://github.com/henriquesakata/cerne/pull/429))
+- Creating a card (`feature`, `epic`, `task` and `bug new`, `idea promote`,
+  `pending promote`) lists the five open ideas and pendings closest to it by
+  words, each with the command that links it. `--link I-…,P-…` links them in
+  the creation commit.
+  ([#424](https://github.com/henriquesakata/cerne/pull/424))
+- `cerne gauntlet judge-pack --pair <label>` opens one judge pack per pair at
+  the same time, each with its own A/B draw, and
+  `cerne gauntlet record --pair <label>` closes only that pack. Without
+  `--pair`, `judge-pack` works as before, and `record` refuses when several
+  packs are open, listing their labels.
+  ([#452](https://github.com/henriquesakata/cerne/pull/452))
+- `cerne feature learnings --skip` takes several cards in one commit, and a
+  note errata, or a note linked to the card after it closed, takes the card
+  off the list.
+  ([#450](https://github.com/henriquesakata/cerne/pull/450))
+- GitHub Copilot: the end-of-turn reminders to open a work, record a research
+  and log an investigation's findings now reach Copilot, verified live on the
+  Copilot CLI and the Copilot app. Each one costs a premium request.
+  ([#433](https://github.com/henriquesakata/cerne/pull/433),
+  [#440](https://github.com/henriquesakata/cerne/pull/440))
 - GitHub Copilot: `docs/provider-parity.md` gains a "Copilot by surface"
   table, the state of each capability as measured live on the Copilot CLI
   (1.0.128), VS Code (1.151.0), the Copilot app (1.8.0) and the cloud agent,
-  each column headed by the version and date of its run. The Copilot pages
-  cite the same versions and dates, and `cerne guide` explains how to read the
-  table and re-run the measurement. In VS Code, the measured surface is the
+  each column headed by the version and date of its run, and each cell by the
+  version of the run that proved it. The Copilot pages cite the same versions
+  and dates, and `cerne guide` explains how to read the table and re-run the
+  measurement, whole or in part. In VS Code, the measured surface is the
   default chat, which runs the Copilot harness: documents name their author
   and `cerne cost` reads the sessions. VS Code's earlier Local harness, used
-  when `chat.defaultToCopilotHarness` is off, is not covered
-  ([#430](https://github.com/henriquesakata/cerne/pull/430)).
+  when `chat.defaultToCopilotHarness` is off, is not covered.
+  ([#430](https://github.com/henriquesakata/cerne/pull/430),
+  [#448](https://github.com/henriquesakata/cerne/pull/448))
+
+### Changed
+
+- `cerne feature complete` run from a checkout that is not on the card's
+  branch finds the card's only branch by itself (local or `origin/`, no
+  fetch). With several branches it refuses and asks for `--ref`.
+  ([#449](https://github.com/henriquesakata/cerne/pull/449))
+- `cerne work start` repeated from the same session adopts that session's
+  work entry left unbound, instead of opening a second one. In Claude Code the
+  binding hook also runs when the tool call failed.
+  ([#423](https://github.com/henriquesakata/cerne/pull/423))
+- The `docs.lock` pin moves only when a document changed: work, handoff,
+  idea, pending and event writes no longer leave a new pin to commit.
+  ([#422](https://github.com/henriquesakata/cerne/pull/422))
+- The session board in `.docs/CONTEXT.md` folds works idle for over 3 days
+  instead of 14.
+  ([#421](https://github.com/henriquesakata/cerne/pull/421))
+- `cerne pull` completes the git integration (`.gitignore`, `.gitattributes`,
+  merge driver) of a project that became a git repository after `cerne init`,
+  and says what it wrote; `cerne next` names what is missing.
+  ([#425](https://github.com/henriquesakata/cerne/pull/425))
+- The end-of-turn work reminder stays silent after a quick lookup (one or two
+  tool calls, subagents included, no edit).
+  ([#426](https://github.com/henriquesakata/cerne/pull/426))
+- The reminder to register an external source after `cerne feature complete`
+  and `cerne decision new|supersede` shows only when the session used the web.
+  ([#451](https://github.com/henriquesakata/cerne/pull/451))
+- The end-of-turn closeout reminder waits while a background subagent is
+  still running, and no longer asks a bug card for a `plan.md`.
+  ([#442](https://github.com/henriquesakata/cerne/pull/442))
+
+### Fixed
+
+- A project in a subfolder of a git repository gets the `docs.lock` merge
+  integration: the `.gitattributes` line at the top of the repository, the
+  merge driver registered and the pin branch in effect. `cerne next` checks
+  the repository the project lives in.
+  ([#434](https://github.com/henriquesakata/cerne/pull/434))
+- In the Claude Code desktop app, a typed prompt opens a turn again, so the
+  end-of-turn reminders and the work cost count that turn and not the whole
+  session.
+  ([#428](https://github.com/henriquesakata/cerne/pull/428))
+- `cerne gauntlet record` numbers a new round only from rounds that have a
+  verdict: a preparation note that starts with the round's title no longer
+  skips a number.
+  ([#441](https://github.com/henriquesakata/cerne/pull/441))
+- `cerne gauntlet judge-pack --mask` counts the project id as revealing only
+  where one side has it and the other does not, and never in `request.md`, so
+  a round comparing two integrations of the same project is no longer refused.
+  ([#432](https://github.com/henriquesakata/cerne/pull/432))
+- `cerne guide "what can cerne do"` finds the catalog again.
+  ([#443](https://github.com/henriquesakata/cerne/pull/443))
+- In `cerne ui`, Esc closes the change-request box right after a send
+  returns.
+  ([#435](https://github.com/henriquesakata/cerne/pull/435))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.20.1` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.20.1`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The hooks and the authoring guide changed.** They renew on their own at
+  the next agent session start, unless your git tracks them or you edited
+  them: then run `cerne hook install` (with `--provider copilot` for Copilot)
+  and `cerne skill install`, and commit what changed.
+- **`cerne feature complete` may refuse** a card on which another session or
+  person holds an active work. Pass `--force` when you are taking it over.
+- **A project in a subfolder of a git repository:** run `cerne pull` once to
+  write the merge integration; `cerne next` names anything still missing.
+- **The session board shows 3 days of recent work.** To keep 14, add
+  `recent_work_days = 14` at the top of `.cernerc`.
+
+### Known limitations
+
+- A new session of the same person, after `/clear`, counts as another
+  session: `cerne next` shows the card as held, and `cerne feature complete`
+  needs `--force`.
+- The end-of-turn reminders in Copilot were verified on the CLI and the app;
+  VS Code and the cloud agent are not measured yet.
+
+**Full changelog:** [v0.20.0...v0.20.1](https://github.com/henriquesakata/cerne/compare/v0.20.0...v0.20.1)
 
 ## [0.20.0] - 2026-12-17
 
@@ -2757,7 +2883,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/henriquesakata/cerne/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/henriquesakata/cerne/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/henriquesakata/cerne/compare/v0.18.2...v0.19.0
 [0.18.2]: https://github.com/henriquesakata/cerne/compare/v0.18.1...v0.18.2
