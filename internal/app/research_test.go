@@ -398,3 +398,59 @@ func TestResearchBeforeTheStampHasNoWrites(t *testing.T) {
 		t.Fatalf("writes = %#v (%v), want empty non-nil", ws, err)
 	}
 }
+
+// F-0670 crit. 8: retag swaps the tags with RetagNote's rule — a component
+// close to an existing one is refused without force — records
+// research.retagged, and changes nothing else.
+func TestRetagResearch(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	f, _ := CreateFeature(repoDir, projDir, "Uma feature", "", "", nil, nil)
+	in := researchIn("Base?", researchBodyPT)
+	in.Informs, in.Components = []string{f.ID}, []string{"research"}
+	base, _, err := CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in = researchIn("Depois?", researchBodyPT)
+	in.Follows = []store.ResearchLink{{ID: base.ID, Relation: "confirms"}}
+	in.Informs = []string{f.ID}
+	q, _, err := CreateResearch(repoDir, projDir, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docBefore, _ := os.ReadFile(ResearchDocPath(repoDir, q.ID))
+
+	got, err := RetagResearch(repoDir, projDir, q.ID, []string{"process"}, []string{"sdd"}, true, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Facets, []string{"process"}) || !slices.Equal(got.Components, []string{"sdd"}) {
+		t.Fatalf("tags = %v / %v", got.Facets, got.Components)
+	}
+	ev := newestEvent(t, repoDir)
+	if ev.Type != "research.retagged" || ev.EntityID != q.ID || ev.Payload["components"] != "sdd" || ev.Payload["facets"] != "process" {
+		t.Fatalf("event = %s %v", ev.Type, ev.Payload)
+	}
+	again, _ := store.LoadResearch(repoDir, q.ID)
+	if again.Title != q.Title || !slices.Equal(again.Follows, q.Follows) || !slices.Equal(again.Informs, q.Informs) || !again.CreatedAt.Equal(q.CreatedAt) {
+		t.Fatalf("retag changed more than the tags: %+v vs %+v", again, q)
+	}
+	if docAfter, _ := os.ReadFile(ResearchDocPath(repoDir, q.ID)); string(docAfter) != string(docBefore) {
+		t.Fatal("the body changed")
+	}
+	// A facet only: the components stay.
+	if got, err = RetagResearch(repoDir, projDir, q.ID, []string{"code"}, nil, true, false, false); err != nil || !slices.Equal(got.Components, []string{"sdd"}) {
+		t.Fatalf("facet-only retag = %+v (%v)", got, err)
+	}
+	// Near an existing component: refused, then forced.
+	var near *NearComponentError
+	if _, err := RetagResearch(repoDir, projDir, q.ID, nil, []string{"sdds"}, false, true, false); !errors.As(err, &near) {
+		t.Fatalf("near component err = %v, want *NearComponentError", err)
+	}
+	if got, err = RetagResearch(repoDir, projDir, q.ID, nil, []string{"sdds"}, false, true, true); err != nil || !slices.Equal(got.Components, []string{"sdds"}) {
+		t.Fatalf("forced retag = %+v (%v)", got, err)
+	}
+	if _, err := RetagResearch(repoDir, projDir, "Q-0999", nil, nil, true, true, false); err == nil {
+		t.Fatal("a missing research was retagged")
+	}
+}

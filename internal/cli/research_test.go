@@ -304,3 +304,26 @@ func TestShowResearchWriter(t *testing.T) {
 		t.Errorf("old research json lacks \"writes\": []:\n%s", js)
 	}
 }
+
+// F-0670 crit. 8: research retag swaps the tags, refuses a near-duplicate
+// component without --force, and leaves the rest of the research alone.
+func TestResearchRetagCommand(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	recordResearch(t, projDir, "Quais as dores?", "--component", "sdd")
+	if out, err := execCerne(t, "research", "retag", "Q-0001", "--dir", projDir); err == nil {
+		t.Fatalf("retag with no axis ran:\n%s", out)
+	}
+	if out, err := execCerne(t, "research", "retag", "Q-0001", "--facet", "process", "--component", "docs", "--dir", projDir); err != nil || !strings.Contains(out, "Q-0001 retagged") {
+		t.Fatalf("retag: %v\n%s", err, out)
+	}
+	out, _ := execCerne(t, "show", "Q-0001", "--dir", projDir)
+	if !strings.Contains(out, "facets: process") || !strings.Contains(out, "components: docs") {
+		t.Fatalf("show after retag:\n%s", out)
+	}
+	if out, err := execCerne(t, "research", "retag", "Q-0001", "--component", "docss", "--dir", projDir); err == nil {
+		t.Fatalf("a near component was accepted:\n%s", out)
+	}
+	if out, err := execCerne(t, "research", "retag", "Q-0001", "--component", "docss", "--force", "--dir", projDir); err != nil {
+		t.Fatalf("forced retag: %v\n%s", err, out)
+	}
+}

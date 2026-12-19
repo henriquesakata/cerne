@@ -282,3 +282,47 @@ func CreateResearch(repoDir, projDir string, in ResearchInput) (store.Research, 
 	}
 	return r, similar, nil
 }
+
+// RetagResearch replaces the facets and/or components of research id (F-0670),
+// with RetagNote's rule: an unknown facet or a component close to an existing
+// one is refused (unless force) before any write. It changes nothing else and
+// appends research.retagged.
+func RetagResearch(repoDir, projDir, id string, facets, components []string, setFacets, setComponents, force bool) (store.Research, error) {
+	var r store.Research
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		var err error
+		r, err = store.LoadResearch(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", fmt.Errorf("research %s not found in backend", id)
+		}
+		if err != nil {
+			return "", err
+		}
+		if setFacets {
+			if r.Facets, err = domain.NormalizeFacets(facets); err != nil {
+				return "", err
+			}
+		}
+		if setComponents {
+			r.Components = domain.NormalizeComponents(components)
+			if err := checkComponents(repoDir, r.Components, force); err != nil {
+				return "", err
+			}
+		}
+		if err := store.SaveResearch(repoDir, r); err != nil {
+			return "", err
+		}
+		ev := domain.NewEvent(id, "research.retagged", map[string]string{
+			"facets":     strings.Join(r.Facets, ","),
+			"components": strings.Join(r.Components, ","),
+		}, EventActor())
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("cerne: retag %s", id), nil
+	})
+	if err != nil {
+		return store.Research{}, err
+	}
+	return r, nil
+}
