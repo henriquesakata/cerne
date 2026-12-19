@@ -16,6 +16,7 @@ const amendLineBefore = 199
 // TestGuideTeachesTheAmendGuard (F-0485 criterion 9): the short guide's amend
 // line says an amend in development holds at once and that the command refuses
 // another session's card, within 300 bytes; `cerne guide` answers the rule.
+// F-0675 crit. 3: the amend line this test pins stays in SKILL.md.
 func TestGuideTeachesTheAmendGuard(t *testing.T) {
 	var line string
 	for _, l := range strings.Split(skills.All()[0].Content, "\n") {

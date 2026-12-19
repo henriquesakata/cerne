@@ -75,3 +75,9 @@ What entered the agent's local memory before the self-learning skill, or without
 - Search before the table (`cerne search`, `cerne note list`, `cerne reference list`): complement a recorded fact with `cerne note errata`, never record it twice.
 - Route each answer in the human's words, not a summary: a choice and its why is a decision (`cerne decision new`); a trap, invariant or convention is a note (`cerne note new`, tagged); a source is a reference (`cerne reference new` with `--url`, `--informs` what it backs).
 - End the interview: stop when the human says it is enough.
+
+### Why machine-specific memory stays local
+
+**Machine-specific** facts are worse: a memory like "Go lives at `C:\…\go\bin`" is correct on one box and **wrong** on another, so pushing it is an actively harmful asset. Leave these where they are.
+
+It belongs in the guardian, where it is shared across machines and members, versioned, indexed, and governed (so it can be superseded instead of rotting). This is the gap notes exist to close: such knowledge otherwise dies in one person's local `~/.claude/.../memory/`.

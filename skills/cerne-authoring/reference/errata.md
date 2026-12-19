@@ -38,3 +38,7 @@ cerne <kind> errata <id> '<!-- lint:ok-superseded X --> <why the mention is hist
 Use single quotes: inside double quotes an interactive zsh expands the marker's `!` before cerne runs. For several ids, list them in one marker — `<!-- lint:ok-superseded X, Y -->` — since only the first marker on a line counts. The finding itself names this command, with the owner's kind and id filled in.
 
 A marker in a later entry covers every mention of X in the entries **before** it. It never covers a later entry, and inside its own entry the same-line rule holds: keep any mention of X in the new entry on the marker's line. If the old entry is wrong rather than dated, say what is current on that same line.
+
+### Editing an implemented result, retagging
+
+Until the human `accept`, the result of an `implemented` feature is edited in `.docs/` and sent by `cerne push --reason "<why>"`. Only its **tags** are open: `cerne <kind> retag <id> --facet/--component` works in any state, closed ones included, and changes nothing else.
