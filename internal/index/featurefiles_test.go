@@ -89,3 +89,33 @@ func TestChangedFilesUpdateAndOldIndex(t *testing.T) {
 		t.Fatalf("Update on an index without feature_files = %v, want errNoFilesTable", err)
 	}
 }
+
+// F-0672 crit. 1: Update drops the rows of a feature that leaves
+// implemented/done, and of one whose result is gone.
+func TestChangedFilesUpdateRemovesRows(t *testing.T) {
+	repoDir := t.TempDir()
+	saveResult(t, repoDir, "F-0001", domain.StateDone, "## O que mudou\n\n`internal/a/x.go`\n")
+	saveResult(t, repoDir, "F-0002", domain.StateImplemented, "## O que mudou\n\n`internal/a/x.go` `internal/b/y.go`\n")
+	db := rebuilt(t, repoDir)
+
+	// F-0001 is reverted to development: its result stays on disk, its rows leave.
+	saveResult(t, repoDir, "F-0001", domain.StateInDevelopment, "## O que mudou\n\n`internal/a/x.go`\n")
+	if err := Update(repoDir, db, []string{"F-0001"}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	got, n, _ := ChangedFiles(db)
+	if want := map[string][]string{"internal/a/x.go": {"F-0002"}, "internal/b/y.go": {"F-0002"}}; !reflect.DeepEqual(got, want) || n != 1 {
+		t.Fatalf("after a state change: %v n=%d, want %v n=1", got, n, want)
+	}
+
+	// F-0002's result is deleted: its rows leave too.
+	if err := os.Remove(filepath.Join(repoDir, "content", "features", "F-0002", "result.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Update(repoDir, db, []string{"F-0002"}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, n, _ := ChangedFiles(db); len(got) != 0 || n != 0 {
+		t.Fatalf("after the result was deleted: %v n=%d, want nothing", got, n)
+	}
+}
