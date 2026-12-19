@@ -241,8 +241,12 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 }
 
 // f0675Rewritten are the sentences F-0675 changed on purpose, each by its
-// start, with the reason (N-0152). Empty while the moves carry sentences whole.
-var f0675Rewritten = []string{}
+// start, with the reason (N-0152). Every other moved sentence is carried whole.
+var f0675Rewritten = []string{
+	// F-0675: the pointer now names the destination section too, so the test
+	// that every pointer carries its section title holds.
+	"Details of `cerne show` (`--doc`, `--all`): reference/lifecycle.md.",
+}
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
 // nor a reference file still holds, unless exempt names it.
