@@ -218,15 +218,44 @@ func TestNoSentenceOfTheOldSkillIsLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertNoSentenceLost(t, b0015Renames.Replace(string(old)), isRewritten)
+}
+
+// F-0675 crit. 2: every sentence of the SKILL.md of 2026-12-19, before the
+// detail that is not a rule moved to reference/, is still whole in SKILL.md or
+// a reference file; a sentence changed on purpose is named in f0675Rewritten.
+func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
+	old, err := os.ReadFile("testdata/skill-before-f0675.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNoSentenceLost(t, string(old), func(s string) bool {
+		for _, r := range f0675Rewritten {
+			if strings.HasPrefix(s, r) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// f0675Rewritten are the sentences F-0675 changed on purpose, each by its
+// start, with the reason (N-0152). Empty while the moves carry sentences whole.
+var f0675Rewritten = []string{}
+
+// assertNoSentenceLost fails for every sentence of old that neither SKILL.md
+// nor a reference file still holds, unless exempt names it.
+func assertNoSentenceLost(t *testing.T, old string, exempt func(string) bool) {
+	t.Helper()
 	now := fullAuthoring(t)
 	lost := 0
-	for _, line := range strings.Split(b0015Renames.Replace(string(old)), "\n") {
+	for _, line := range strings.Split(old, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "---") {
 			continue
 		}
 		for _, s := range sentences(line) {
-			if s = strings.TrimSpace(s); len(s) > 3 && !strings.Contains(now, s) && !isRewritten(s) {
+			if s = strings.TrimSpace(s); len(s) > 3 && !strings.Contains(now, s) && !exempt(s) {
 				lost++
 				if lost <= 5 {
 					t.Errorf("sentence lost: %.120q", s)
