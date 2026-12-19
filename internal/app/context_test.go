@@ -592,7 +592,7 @@ func TestTaskContextCountsResearch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -606,7 +606,7 @@ func TestTaskContextCountsResearch(t *testing.T) {
 	if raw, _ := json.Marshal(p); !strings.Contains(string(raw), `"what":"research","count":2`) {
 		t.Fatalf("json lacks the research kind: %s", raw)
 	}
-	lone, err := TaskContext(repo, "F-0020", DefaultContextBudget)
+	lone, err := TaskContext(repo, "", "F-0020", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -625,7 +625,7 @@ func TestTaskContextResearchDirectory(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(repo, "entities", "research")); err != nil {
 		t.Fatal(err)
 	}
-	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil || len(p.OnDemand) != 5 || p.OnDemand[4] != (OnDemand{What: "research"}) {
 		t.Fatalf("no research dir: %+v (%v)", p.OnDemand, err)
 	}
@@ -638,7 +638,7 @@ func TestTaskContextResearchDirectory(t *testing.T) {
 		if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := TaskContext(repo, "T-0002", DefaultContextBudget); err == nil {
+		if _, err := TaskContext(repo, "", "T-0002", DefaultContextBudget); err == nil {
 			t.Fatalf("a corrupt %s file was ignored", sub)
 		}
 		os.Remove(bad)
