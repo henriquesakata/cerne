@@ -7,6 +7,7 @@ import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
+import { withCode } from './withCode'
 
 // Uso dos agentes (#/usage, F-0590): o que os agentes registraram, o que
 // procuraram e o que não acharam, com o que fazer a seguir. Cada bloco é uma
@@ -213,8 +214,8 @@ function Signals({ rep }: { rep: UsageReport }) {
   )
 }
 
-// CallsBlock (F-0591 critérios 7 a 9): a taxa de erro das chamadas de agente,
-// os erros mais repetidos (os de três vezes ou mais com o cerne guide para
+// CallsBlock (F-0591 critérios 7 a 9; F-0665): a taxa de erro das chamadas de agente,
+// as pendências que o cerne achou, à parte, os erros mais repetidos (os de três vezes ou mais com o cerne guide para
 // conferir a orientação) e, à parte, o agente esbarrando num gate humano.
 function CallsBlock({ rep }: { rep: UsageReport }) {
   const { t } = useT()
@@ -226,6 +227,7 @@ function CallsBlock({ rep }: { rep: UsageReport }) {
       <h2 id="usage-calls">{m.title}</h2>
       <p className="muted">{c.log_since === null ? m.noLog : m.since(instant(c.log_since, 'datetime'))}</p>
       <p>{c.by_actor.agent === 0 ? m.noAgent : m.rate(Math.round(c.agent_error_rate * 100), c.agent_errors, c.by_actor.agent)}</p>
+      {c.agent_findings > 0 && <p>{m.findings(c.agent_findings)}</p>}
       {c.by_actor.agent > 0 && c.top_agent_errors.length === 0 && <p className="muted">{m.noErrors}</p>}
       {c.top_agent_errors.length > 0 && (
         <table className="manage-table" aria-labelledby="usage-calls">
@@ -253,7 +255,7 @@ function CallsBlock({ rep }: { rep: UsageReport }) {
                     )}
                   </td>
                   <td>{m.cls[e.class] ?? e.class}</td>
-                  <td>{e.suggestion ? <code>{e.suggestion}</code> : '—'}</td>
+                  <td>{e.suggestion ? <code>{e.suggestion}</code> : m.action[e.class] ? withCode(m.action[e.class]) : '—'}</td>
                   <td>{e.count}</td>
                   <td>{instant(e.last, 'datetime')}</td>
                 </tr>

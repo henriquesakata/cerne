@@ -304,7 +304,7 @@ func lintFailure(findings []lint.Finding) error {
 	if blocking == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d problem(s) found", blocking)
+	return classed{fmt.Sprintf("%d problem(s) found", blocking), app.ErrFindings}
 }
 
 // lintScope resolves --feature / --parent to the set of entity ids whose

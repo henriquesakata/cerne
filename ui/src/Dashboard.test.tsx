@@ -309,6 +309,7 @@ describe('Dashboard usage card (F-0590)', () => {
       by_actor: { agent: 8, human: 1 },
       agent_errors: 2,
       agent_error_rate: 0.25,
+      agent_findings: 3,
       top_agent_errors: [],
       human_gate_hits: 0,
       human_gate: [],
@@ -351,12 +352,40 @@ describe('Dashboard usage card (F-0590)', () => {
   it('F-0591 crit. 10: no agent call shows no rate', async () => {
     mockFeatures = true
     const saved = usage.calls
-    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0 }
+    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0, agent_findings: 0 }
     stub()
     render(<Dashboard />)
     const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
     expect((await within(card).findByText('Erros dos agentes')).closest('li')).toHaveTextContent('—')
     usage.calls = saved
+  })
+
+  it('F-0665 crit. 1: the card shows the calls that found problems apart from the error rate', async () => {
+    mockFeatures = true
+    stub()
+    render(<Dashboard />)
+    const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
+    expect((await within(card).findByText('Pendências encontradas')).closest('li')).toHaveTextContent('3')
+    expect(within(card).getByText('Erros dos agentes').closest('li')).toHaveTextContent('25%')
+    cleanup()
+    const saved = usage.calls
+    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0, agent_findings: 0 }
+    stub()
+    render(<Dashboard />)
+    const empty = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
+    expect((await within(empty).findByText('Pendências encontradas')).closest('li')).toHaveTextContent('—')
+    expect(within(empty).getByText('Erros dos agentes').closest('li')).toHaveTextContent('—')
+    usage.calls = saved
+    cleanup()
+    localStorage.setItem('cerne-lang', 'en')
+    stub()
+    render(
+      <I18nProvider>
+        <Dashboard />
+      </I18nProvider>,
+    )
+    const en = (await screen.findByRole('link', { name: 'Agents usage' })).closest('section')!
+    expect((await within(en).findByText('Findings reported')).closest('li')).toHaveTextContent('3')
   })
 
   it('F-0590 crit. 11: the card speaks English too', async () => {
