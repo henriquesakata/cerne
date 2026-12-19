@@ -5,6 +5,7 @@ import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
+import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
 
 // Uso dos agentes (#/usage, F-0590): o que os agentes registraram, o que
@@ -17,7 +18,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000
 
 // shellQuote puts q inside double quotes for the shell: there, \ " $ and `
 // would still expand.
-const shellQuote = (q: string) => `"${q.replace(/[\\"$`]/g, '\\$&')}"`
+export const shellQuote = (q: string) => `"${q.replace(/[\\"$`]/g, '\\$&')}"`
 
 // noteCommand is the command that records a gap as a note.
 const noteCommand = (q: string) => `cerne note new ${shellQuote(q)}`
@@ -45,7 +46,7 @@ const REVIEW = 3
 
 // tried is what the agent ran, as cerne recognized it: the command path and
 // the word it did not know; never an argument value.
-const tried = (e: CallError) => [e.cmd, e.word].filter(Boolean).join(' ')
+export const tried = (e: CallError) => [e.cmd, e.word].filter(Boolean).join(' ')
 
 export default function Usage() {
   const { t } = useT()
@@ -275,6 +276,7 @@ function CallsBlock({ rep }: { rep: UsageReport }) {
           </ul>
         </div>
       )}
+      <CallSessions rep={rep} />
     </section>
   )
 }

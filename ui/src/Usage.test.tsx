@@ -64,6 +64,17 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
       human_gate_hits: 2,
       human_gate: [{ cmd: 'feature approve', class: 'human-gate', count: 2, last: iso(day) }],
       log_since: iso(20 * day),
+      sessions: {
+        no_session: 4,
+        repeated: [{ cmd: 'feature', class: 'unknown-command', word: 'show', count: 2, last: iso(day) }],
+        after_refusal: [
+          { cmd: 'feature approve', class: 'human-gate', next: 'feature spec', count: 2 },
+          { cmd: 'feature approve', class: 'human-gate', next: '', count: 1 },
+        ],
+        sessions: 3,
+        started_right: 1,
+        other_starts: [{ cmd: 'status', count: 2 }],
+      },
     },
     ...rest,
   }
@@ -296,6 +307,66 @@ describe('Where the agents go wrong (F-0591)', () => {
     expect(within(b).getByText(/Guidance to review/)).toBeInTheDocument()
     expect(within(b).getByRole('heading', { name: 'Human gates' })).toBeInTheDocument()
     expect(within(b).getByText(/tried to cross a human gate 2 times/)).toBeInTheDocument()
+  })
+})
+
+describe('Where the agents go wrong: sessions (F-0664)', () => {
+  const block = async () => (await screen.findByRole('heading', { name: 'Onde os agentes erram' })).closest('section')!
+  const none = { no_session: 0, repeated: [], after_refusal: [], sessions: 0, started_right: 0, other_starts: [] }
+
+  // F-0664 crit. 2
+  it('F-0664 crit. 2: a command that failed again in the same session, with the times and the guide command to copy', async () => {
+    render(<Usage />)
+    const b = await block()
+    const sec = within(b).getByRole('heading', { name: 'Erro repetido' }).parentElement!
+    const item = within(sec).getByText('cerne feature show: comando inexistente, falhou de novo 2 vezes na mesma sessão').closest('li')!
+    expect(within(item).getByText('cerne guide "feature show"')).toBeInTheDocument()
+    expect(within(item).getByRole('button', { name: 'Copiar o comando do guia para "feature show"' })).toBeInTheDocument()
+  })
+
+  // F-0664 crit. 3
+  it('F-0664 crit. 3: the next command of the session after each gate refusal, grouped and counted', async () => {
+    render(<Usage />)
+    const b = await block()
+    const sec = within(b).getByRole('heading', { name: 'Depois de uma recusa' }).parentElement!
+    expect(within(sec).getByText('cerne feature approve → cerne feature spec').closest('li')).toHaveTextContent('2')
+    expect(within(sec).getByText('cerne feature approve → nenhuma chamada depois').closest('li')).toHaveTextContent('1')
+  })
+
+  // F-0664 crit. 4
+  it('F-0664 crit. 4: the share of sessions that started with next or context, and the first calls of the others', async () => {
+    render(<Usage />)
+    const b = await block()
+    const sec = within(b).getByRole('heading', { name: 'Começo das sessões' }).parentElement!
+    expect(within(sec).getByText('1 de 3 sessões de agente (33%) começaram por cerne next ou cerne context.')).toBeInTheDocument()
+    expect(within(sec).getByText('cerne status').closest('li')).toHaveTextContent('2')
+  })
+
+  // F-0664 crit. 5
+  it('F-0664 crit. 5: calls with no session are counted apart; a log with no session shows none of the three items', async () => {
+    render(<Usage />)
+    const b = await block()
+    expect(within(b).getByText('4 chamadas de agente sem sessão ficam fora destes itens.')).toBeInTheDocument()
+    cleanup()
+    reports[7] = report({}, { calls: { ...report().calls, sessions: { ...none, no_session: 1 } } })
+    render(<Usage />)
+    const b2 = await block()
+    expect(within(b2).getByText('1 chamada de agente sem sessão fica fora destes itens.')).toBeInTheDocument()
+    for (const name of ['Erro repetido', 'Depois de uma recusa', 'Começo das sessões']) {
+      expect(within(b2).queryByRole('heading', { name })).toBeNull()
+    }
+  })
+
+  // F-0664 crit. 2, 3, 4
+  it('F-0664 crit. 2, 3, 4: the session items speak English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    render(<Usage />, { wrapper: I18nProvider })
+    const b = (await screen.findByRole('heading', { name: 'Where the agents go wrong' })).closest('section')!
+    expect(within(b).getByText('4 agent calls with no session stay out of these items.')).toBeInTheDocument()
+    expect(within(b).getByText('cerne feature show: unknown command, failed again 2 times in the same session')).toBeInTheDocument()
+    expect(within(b).getByRole('heading', { name: 'After a refusal' })).toBeInTheDocument()
+    expect(within(b).getByText('cerne feature approve → no call after')).toBeInTheDocument()
+    expect(within(b).getByText('1 of 3 agent sessions (33%) started with cerne next or cerne context.')).toBeInTheDocument()
   })
 })
 

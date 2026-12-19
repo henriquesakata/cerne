@@ -589,6 +589,19 @@ const ptBR = {
       humanGate: 'Gates humanos',
       humanGateText: (n: number) =>
         `Um agente tentou cruzar um gate humano ${n === 1 ? '1 vez' : `${n} vezes`}: é o agente tentando aprovar ou aceitar o próprio trabalho, não um comando mal digitado.`,
+      sessions: {
+        noSession: (n: number) =>
+          n === 1 ? '1 chamada de agente sem sessão fica fora destes itens.' : `${n} chamadas de agente sem sessão ficam fora destes itens.`,
+        repeated: 'Erro repetido',
+        repeatedText: (what: string, cls: string, n: number) =>
+          `cerne ${what}: ${cls}, falhou de novo ${n === 1 ? '1 vez' : `${n} vezes`} na mesma sessão`,
+        afterRefusal: 'Depois de uma recusa',
+        afterText: (cmd: string, next: string) => `cerne ${cmd} → ${next ? `cerne ${next}` : 'nenhuma chamada depois'}`,
+        starts: 'Começo das sessões',
+        startsText: (right: number, total: number) =>
+          `${right} de ${total} sessões de agente (${Math.round((right / total) * 100)}%) começaram por cerne next ou cerne context.`,
+        others: 'Primeira chamada das outras sessões:',
+      },
       cls: {
         'unknown-command': 'comando inexistente',
         'unknown-flag': 'flag inexistente',
@@ -2806,6 +2819,18 @@ const en: Messages = {
       humanGate: 'Human gates',
       humanGateText: (n: number) =>
         `An agent tried to cross a human gate ${n === 1 ? '1 time' : `${n} times`}: that is the agent trying to approve or accept its own work, not a mistyped command.`,
+      sessions: {
+        noSession: (n: number) => `${n} agent ${n === 1 ? 'call' : 'calls'} with no session stay out of these items.`,
+        repeated: 'Repeated error',
+        repeatedText: (what: string, cls: string, n: number) =>
+          `cerne ${what}: ${cls}, failed again ${n === 1 ? '1 time' : `${n} times`} in the same session`,
+        afterRefusal: 'After a refusal',
+        afterText: (cmd: string, next: string) => `cerne ${cmd} → ${next ? `cerne ${next}` : 'no call after'}`,
+        starts: 'How sessions start',
+        startsText: (right: number, total: number) =>
+          `${right} of ${total} agent sessions (${Math.round((right / total) * 100)}%) started with cerne next or cerne context.`,
+        others: 'First call of the other sessions:',
+      },
       cls: {
         'unknown-command': 'unknown command',
         'unknown-flag': 'unknown flag',
