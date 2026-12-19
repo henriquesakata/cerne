@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { isValidElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider, useDatePrefs, useInstant, useT, type Lang } from './i18n'
 
 // age devolve o formatador t.notif.age da tabela do idioma, pelo provider
@@ -85,12 +87,14 @@ describe('t.notif.age (F-0310)', () => {
 })
 
 // leaves achata as folhas em caminho → texto; uma função é chamada com 'x'.
+// Uma função que devolve JSX vira o HTML que ela desenha, não "[object Object]".
+const text = (r: unknown): string => (isValidElement(r) ? renderToStaticMarkup(r) : String(r))
 const leaves = (o: object, at = ''): Record<string, string> =>
   Object.fromEntries(
     Object.entries(o).flatMap(([k, v]) =>
       typeof v === 'object' && v !== null
         ? Object.entries(leaves(v, `${at}${k}.`))
-        : [[`${at}${k}`, typeof v === 'function' ? String(v('x')) : String(v)]],
+        : [[`${at}${k}`, typeof v === 'function' ? text(v('x')) : String(v)]],
     ),
   )
 
