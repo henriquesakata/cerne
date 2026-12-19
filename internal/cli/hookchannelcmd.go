@@ -170,6 +170,8 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 		return
 	}
 	if consume {
+		// F-0667: the listing as Claude Code read it, before the install below.
+		recordSkillListing(cfg, projDir, in.SessionID)
 		if !cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
 		} else if line := ensureGuide(cfg, projDir, "claude"); line != "" { // F-0630
 			fmt.Fprintln(w, line)
