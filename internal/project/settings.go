@@ -361,7 +361,7 @@ var settingsRegistry = []Setting{
 		// learned-* folders with the value.
 		ID: "skills.learned", Group: "integrations", Title: "Learned skills", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject},
-		Description: "On lets cerne skill sync and cerne pull write a learned-* skill folder for each note or runbook a person promoted with cerne skill promote; none is promoted until someone does it. Off deletes every learned-* folder cerne generated, in .claude/skills, .cursor/skills and .github/skills, and cerne skill sync and cerne pull stop writing them; no other skill is touched. Changing it here does the deletion, or the writing of the promoted ones, right away.",
+		Description: "On gives the agent a skill for each note or runbook a person promoted with cerne skill promote: a learned-* folder that cerne skill sync and cerne pull write. Nothing is written until someone promotes one. Off deletes every learned-* folder cerne wrote, in .claude/skills, .cursor/skills and .github/skills, and stops writing them; no other skill is touched. Changing it here writes or deletes them right away.",
 	},
 	{
 		ID: "ui.update_check", Group: "interface", Title: "Check for a new release", Type: "bool", Default: true,

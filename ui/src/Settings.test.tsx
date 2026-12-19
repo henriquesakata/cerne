@@ -2254,7 +2254,7 @@ describe('Settings — skills.learned (F-0663)', () => {
     const learned = key({
       id: 'skills.learned',
       title: 'Learned skills',
-      description: 'On lets cerne skill sync and cerne pull write a learned-* skill folder for each note or runbook a person promoted with cerne skill promote; none is promoted until someone does it. Off deletes every learned-* folder cerne generated, in .claude/skills, .cursor/skills and .github/skills, and cerne skill sync and cerne pull stop writing them; no other skill is touched. Changing it here does the deletion, or the writing of the promoted ones, right away.',
+      description: 'On gives the agent a skill for each note or runbook a person promoted with cerne skill promote: a learned-* folder that cerne skill sync and cerne pull write. Nothing is written until someone promotes one. Off deletes every learned-* folder cerne wrote, in .claude/skills, .cursor/skills and .github/skills, and stops writing them; no other skill is touched. Changing it here writes or deletes them right away.',
       group: 'integrations',
       default: true,
       scopes: ['project'],
