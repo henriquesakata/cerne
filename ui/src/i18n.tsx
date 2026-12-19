@@ -653,6 +653,7 @@ const ptBR = {
         </>
       ),
       noFirst: 'nenhuma seção',
+      origin: { faq: 'a entrada da FAQ', skill: 'a seção da skill', help: 'a ajuda de' } as Record<string, string>,
     },
     // F-0603: o par de sinônimo em "O que fazer agora".
     synonyms: {
@@ -2927,6 +2928,7 @@ const en: Messages = {
         </>
       ),
       noFirst: 'no section',
+      origin: { faq: 'the FAQ entry', skill: 'the skill section', help: 'the help of' } as Record<string, string>,
     },
     synonyms: {
       intro:

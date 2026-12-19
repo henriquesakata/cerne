@@ -632,13 +632,30 @@ describe('Questions to cerne guide (F-0666)', () => {
     const g = await guideBlock()
     expect(within(g).getByRole('heading', { name: 'Guide que não serviu' })).toBeInTheDocument()
     const first = within(g).getByText(/"como mudo o estado de um card" devolveu primeiro/)
-    expect(within(first).getByText('faq:How do I move a card…').tagName).toBe('CODE')
+    expect(first).toHaveTextContent('devolveu primeiro a entrada da FAQ How do I move a card…; depois')
+    expect(within(first).getByText('How do I move a card…').tagName).toBe('Q')
     expect(within(first).getByText('cerne feature move').tagName).toBe('CODE')
     expect(first).toHaveTextContent('comando inexistente')
     expect(first).toHaveTextContent('2 vezes')
     expect(within(g).getByText('cerne guide "como mudo o estado de um card"')).toBeInTheDocument()
     expect(within(g).getByText(/"zzqx" devolveu primeiro/)).toHaveTextContent('nenhuma seção')
     expect(within(g).queryByRole('table')).toBeNull()
+  })
+
+  // F-0666 crit. 3
+  it('F-0666 crit. 3: a long FAQ title is cut at 90 characters and whole on hover; the help of a command is code', async () => {
+    const long = 'How do I record the class of a cerne call that failed because the agent passed a feature id that does not exist'
+    withMiss([
+      { ...miss[0], first: `faq:${long}` },
+      { ...miss[1], query: 'abrir pelo id', first: 'help:cerne search' },
+    ])
+    render(<Usage />)
+    const g = await guideBlock()
+    const q = within(g).getByTitle(long)
+    expect(q.tagName).toBe('Q')
+    expect(q.textContent!.length).toBeLessThanOrEqual(90)
+    expect(q.textContent!.endsWith('…')).toBe(true)
+    expect(within(within(g).getByText(/"abrir pelo id" devolveu primeiro/)).getByText('cerne search').tagName).toBe('CODE')
   })
 
   // F-0666 crit. 3

@@ -11,7 +11,8 @@ import { withCode } from './withCode'
 // guideGaps são as perguntas sem seção repetidas duas vezes ou mais.
 export const guideGaps = (rep: UsageReport) => (rep.queries.guide_no_section ?? []).filter((g) => g.count >= 2)
 
-// GuideGaps é o item de "O que fazer agora": escrever a entrada da FAQ.
+// GuideGaps é o item de "O que fazer agora": escrever a entrada da FAQ. A
+// pergunta já vem no comando, como na lacuna de busca ao lado.
 export function GuideGaps({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const m = t.usage.guide
@@ -23,12 +24,29 @@ export function GuideGaps({ rep }: { rep: UsageReport }) {
       <ul className="usage-gaps">
         {gaps.map((g) => (
           <li key={g.query}>
-            <span className="muted">{m.gapCount(g.count)}</span> <span>{g.query}</span>
+            <span className="muted">{m.gapCount(g.count)}</span>
             <FixBlock command={`cerne guide ${shellQuote(g.query)}`} label={t.usage.calls.copyGuide(g.query)} />
           </li>
         ))}
       </ul>
     </div>
+  )
+}
+
+// Section names the first section a question got (<origin>:<title>) in words:
+// the origin as a phrase, the help of a command as code, any other title in
+// quotes, cut at 90 characters (a FAQ title runs to about 300), whole on hover.
+function Section({ ref_ }: { ref_: string }) {
+  const { t } = useT()
+  const i = ref_.indexOf(':')
+  const origin = ref_.slice(0, i)
+  const title = ref_.slice(i + 1)
+  const short = title.length > 90 ? `${title.slice(0, 89).trimEnd()}…` : title
+  return (
+    <>
+      {t.usage.guide.origin[origin] ?? origin}{' '}
+      {origin === 'help' ? <code>{title}</code> : <q title={short === title ? undefined : title}>{short}</q>}
+    </>
   )
 }
 
@@ -67,7 +85,7 @@ export default function GuideBlock({ rep }: { rep: UsageReport }) {
                 <span>
                   {m.unhelpfulText(
                     e.query,
-                    e.first ? <code>{e.first}</code> : m.noFirst,
+                    e.first ? <Section ref_={e.first} /> : m.noFirst,
                     <code>{`cerne ${tried(e)}`}</code>,
                     t.usage.calls.cls[e.class] ?? e.class,
                     e.count,
