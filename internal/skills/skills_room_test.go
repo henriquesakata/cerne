@@ -26,7 +26,9 @@ var undocumentedVerbs = map[string]string{
 	"cerne lock pin":              "manual override of the automatic pin_branch flow (F-0102); rare/infra, not part of the normal authoring loop",
 	"cerne runbook migrate":       "one-time backfill for legacy imported runbook references, not an authoring-loop verb",
 	"cerne skill install":         "deploys/updates the skill files themselves (project setup/CI), not part of the authoring loop",
-	"cerne skill sync":            "materializes golden-path notes/runbooks into generated skills; owned by the cerne-self-learning skill, not this one",
+	"cerne skill sync":            "materializes promoted notes/runbooks into generated skills; owned by the cerne-self-learning skill, not this one",
+	"cerne skill promote":         "a person's call (F-0663); the promotion bar lives in the cerne-self-learning skill, an agent only proposes the command",
+	"cerne skill demote":          "undoes a promotion (F-0663); owned by the cerne-self-learning skill, not this one",
 	"cerne backend move":          "one-time project setup, announced by cerne next and explained by cerne guide (F-0643), not part of the authoring loop",
 	"cerne work current":          "internal session-binding lookup used by hook tooling (F-0151), not typed directly by an agent",
 }

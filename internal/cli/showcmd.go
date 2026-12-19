@@ -21,6 +21,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -794,11 +795,13 @@ func (r showResult) renderText(w io.Writer) {
 		if e.Gist != "" {
 			fmt.Fprintf(w, "gist: %s\n", e.Gist)
 		}
+		writeSkill(w, e.Skill)
 		writeReview(w, e.State == domain.NoteActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
 		writeWriters(w, r.writes)
 	case store.Runbook:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
+		writeSkill(w, e.Skill)
 		writeReview(w, e.State == domain.RunbookActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
 		writeWriters(w, r.writes)
@@ -1148,4 +1151,11 @@ func kindName(kind string) string {
 		return "the tracker"
 	}
 	return strings.ToUpper(kind[:1]) + kind[1:]
+}
+
+// writeSkill prints the agent skill a promoted note or runbook materializes as.
+func writeSkill(w io.Writer, name string) {
+	if learned, err := skills.LearnedName(name); err == nil {
+		fmt.Fprintf(w, "skill: %s\n", learned)
+	}
 }

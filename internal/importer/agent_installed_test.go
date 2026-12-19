@@ -25,7 +25,7 @@ func TestCollectSourcesSkipsWhatCerneInstalls(t *testing.T) {
 	if _, err := hooks.Install(root, provs...); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := skills.SyncLearned(root, []skills.Learned{{ID: "N-0001", Title: "A golden path", Body: "body"}}); err != nil {
+	if _, err := skills.SyncLearned(root, []skills.Learned{{ID: "N-0001", Title: "A golden path", Body: "body", Skill: "A path"}}); err != nil {
 		t.Fatal(err)
 	}
 
