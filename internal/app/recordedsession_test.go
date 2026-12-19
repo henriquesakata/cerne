@@ -81,13 +81,14 @@ func TestHoldersSkipOwnRecordedSession(t *testing.T) {
 	}
 }
 
-// F-0674 crit. 3: a recorded session with no binding file here is still a
-// holder, and says the signal is unknown.
+// F-0674 crit. 3: a recorded session with no binding file here (opened on
+// another machine) is still a holder, and says the signal is unknown.
 func TestHolderRecordedSessionWithoutSignal(t *testing.T) {
 	t.Setenv("CERNE_SESSION", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
 	repoDir, _, _ := newFeatureBackend(t)
 	seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
-	seedSessionWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", "sessionAAAA-long", true)
+	seedSessionWork(t, repoDir, "W-0001", "agent:m-other", "F-0001", "sessionAAAA-long", true)
 
 	held, err := CardHolders(repoDir, "F-0001")
 	if err != nil {
@@ -174,6 +175,43 @@ func TestStartForceTakesTheCardPlannedByAnotherSession(t *testing.T) {
 	}
 	if held, _ := CardHolders(repoDir, "F-0001"); len(held["F-0001"]) != 0 {
 		t.Fatalf("the complete guard would still see a holder: %+v", held)
+	}
+}
+
+// F-0674 crit. 6: a starter with no session and another actor (a person at a
+// terminal) takes the planned card with --force: the taken auto work becomes
+// the starter's — actor and session — so its own complete sees no holder.
+func TestStartForceWithoutSessionTakesTheActorToo(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
+	seedSessionWork(t, repoDir, "W-0001", "agent:m-other", "F-0001", "sessionAAAA-long", true)
+
+	if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionStart, "", "", nil, true); err != nil {
+		t.Fatalf("forced start: %v", err)
+	}
+	ws := loadWorks(t, repoDir)
+	if len(ws) != 1 || ws[0].Actor != autoWorkActor() || ws[0].Session != "" {
+		t.Fatalf("works = %+v, want the auto work taken by %s with no session", ws, autoWorkActor())
+	}
+	if held, _ := CardHolders(repoDir, "F-0001"); len(held["F-0001"]) != 0 {
+		t.Fatalf("the starter's complete guard would still see a holder: %+v", held)
+	}
+}
+
+// F-0674 crit. 4: a process that cannot name its own session (a shell or
+// server without CERNE_SESSION) cannot tell its own recorded work from a
+// sibling session's under the same actor, so that work stays ambiguous, as
+// before; another actor's recorded work is still foreign, with its session.
+func TestUnknownSessionKeepsOwnActorAmbiguous(t *testing.T) {
+	now := time.Now()
+	w := func(id, actor string) store.Work {
+		return store.Work{ID: id, State: domain.WorkActive, Actor: actor, Refs: []string{"F-0001"}, Session: "sessionAAAA-long", CreatedAt: now}
+	}
+	foreign, amb := classifyParallelWorks([]store.Work{w("W-1", "eu@maquina"), w("W-2", "outro")}, "F-0001", []string{"eu@maquina"}, "", nil, now)
+	if len(foreign) != 1 || foreign[0].ID != "W-2" || foreign[0].Session != "sessionA" || len(amb) != 1 || amb[0].ID != "W-1" {
+		t.Fatalf("foreign = %+v ambiguous = %+v", foreign, amb)
 	}
 }
 

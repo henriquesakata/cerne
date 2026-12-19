@@ -102,14 +102,17 @@ func myActors() []string {
 // session alone, ahead of any other evidence: mine (or my subagent's) is
 // skipped, another's is foreign, with the newest binding file of that session
 // on this machine — whatever entity it points to — as its signal. all is the
-// raw binding list (SessionSignals); the ones in sessions count too.
+// raw binding list (SessionSignals); the ones in sessions count too. A process
+// that cannot name its own session (a shell or server without CERNE_SESSION)
+// cannot tell its own recorded work from a sibling session's under the same
+// actor: that work falls through to the actor rule below, as before F-0674.
 func classifyParallelWorks(works []store.Work, featureID string, mine []string, mySession string, sessions map[string][]SessionSignal, now time.Time, all ...SessionSignal) (foreign, ambiguous []parallelWork) {
 	for _, w := range works {
 		if w.State != domain.WorkActive || !slices.Contains(w.Refs, featureID) {
 			continue
 		}
 		pw := toParallelWork(w, now)
-		if w.Session != "" {
+		if w.Session != "" && (mySession != "" || !slices.Contains(mine, w.Actor)) {
 			if w.Session == mySession {
 				continue
 			}
@@ -226,13 +229,13 @@ func guardParallelStart(repoDir, projDir, featureID string, force bool) (forced 
 	return false, nil, nil, fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before implementing; the holding session hands it over with 'cerne work handoff', or use --force to take it over", ErrActiveWorkElsewhere, featureID, workLines(foreign))
 }
 
-// takeOverAutoWorks gives the starter's session to the crossed auto works that
-// are only about featureID (F-0674): the forced start takes the card, so its
-// pickup work is no longer another session's — the start does not open a
-// duplicate and the starter's complete does not refuse. Other crossed works
-// stay as they are (F-0257).
+// takeOverAutoWorks gives the starter's actor and session to the crossed auto
+// works that are only about featureID (F-0674): the forced start takes the
+// card, so its pickup work is no longer another session's — the start does not
+// open a duplicate and the starter's complete does not refuse, even from a
+// shell with no session. Other crossed works stay as they are (F-0257).
 func takeOverAutoWorks(repoDir, featureID string, crossed []string) error {
-	sess := CurrentSession()
+	sess, actor := CurrentSession(), autoWorkActor()
 	for _, id := range crossed {
 		w, err := store.LoadWork(repoDir, id)
 		if err != nil {
@@ -241,7 +244,7 @@ func takeOverAutoWorks(repoDir, featureID string, crossed []string) error {
 		if !w.Auto || len(w.Refs) != 1 || w.Refs[0] != featureID || w.State != domain.WorkActive {
 			continue
 		}
-		w.Session, w.UpdatedAt = sess, time.Now().UTC()
+		w.Actor, w.Session, w.UpdatedAt = actor, sess, time.Now().UTC()
 		if err := store.SaveWork(repoDir, w); err != nil {
 			return err
 		}
