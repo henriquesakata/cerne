@@ -265,6 +265,7 @@ function UsageCard({ className }: { className: string }) {
     [t.dashboard.usageQueries, data?.queries.total ?? 0],
     [t.dashboard.usageNoResult, data?.queries.no_result ?? 0],
     [t.dashboard.usageErrors, errorRate],
+    [t.dashboard.usageFindings, calls && calls.by_actor.agent > 0 ? calls.agent_findings : '—'],
   ]
   return (
     <Card title={t.dashboard.usage} href="#/usage" error={error} className={className}>

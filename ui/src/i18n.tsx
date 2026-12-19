@@ -149,6 +149,7 @@ const ptBR = {
     usageQueries: 'Consultas',
     usageNoResult: 'Consultas sem resultado',
     usageErrors: 'Erros dos agentes',
+    usageFindings: 'Pendências encontradas',
     usageFoot: 'Últimos 7 dias',
     attention: 'Aguardando você',
     attentionApprove: (n: number) => `${n} para aprovar`,
@@ -617,6 +618,13 @@ const ptBR = {
       rate: (pct: number, e: number, n: number) => `${pct}% das chamadas de agente falharam: ${e} de ${n}.`,
       noAgent: 'Nenhuma chamada de agente ao cerne no período.',
       noErrors: 'Nenhum erro de agente no período.',
+      findings: (n: number) => (
+        <>
+          {n === 1 ? '1 chamada achou pendências' : `${n} chamadas acharam pendências`} (<code>cerne lint</code>,{' '}
+          <code>cerne feature approve --check</code>, <code>cerne push --dry-run</code>, <code>cerne spec check</code>): o comando
+          funcionou, e isso não conta como erro do agente. Corrija o que ele listou.
+        </>
+      ),
       colTried: 'O que o agente tentou',
       colClass: 'Erro',
       colSuggestion: 'Sugestão do cerne',
@@ -655,7 +663,17 @@ const ptBR = {
         'bad-args': 'argumento inválido',
         'human-gate': 'gate humano',
         'gate-document': 'falta o documento do gate',
+        duplicate: 'título duplicado',
+        conflict: 'conflito de documento',
+        'not-found': 'id inexistente',
+        'stale-approval': 'aprovação vencida',
         other: 'outro erro',
+      } as Record<string, string>,
+      action: {
+        duplicate: 'junte-se ao card que já existe',
+        conflict: 'junte as duas versões (a outra cópia está em `.docs/.conflicts/`), apague essa cópia e rode `cerne push`',
+        'not-found': 'confira o id com `cerne search`',
+        'stale-approval': 'peça a uma pessoa que aprove de novo',
       } as Record<string, string>,
     },
     // F-0603: o par de sinônimo em "O que fazer agora".
@@ -2452,6 +2470,7 @@ const en: Messages = {
     usageQueries: 'Queries',
     usageNoResult: 'Queries with no result',
     usageErrors: 'Agent errors',
+    usageFindings: 'Findings reported',
     usageFoot: 'Last 7 days',
     attention: 'Waiting on you',
     attentionApprove: (n: number) => `${n} to approve`,
@@ -2915,6 +2934,13 @@ const en: Messages = {
       rate: (pct: number, e: number, n: number) => `${pct}% of the agent calls failed: ${e} of ${n}.`,
       noAgent: 'No agent call to cerne in the period.',
       noErrors: 'No agent error in the period.',
+      findings: (n: number) => (
+        <>
+          {n === 1 ? '1 call reported findings' : `${n} calls reported findings`} (<code>cerne lint</code>,{' '}
+          <code>cerne feature approve --check</code>, <code>cerne push --dry-run</code>, <code>cerne spec check</code>): the command
+          worked, so it does not count as an agent error. Fix what it listed.
+        </>
+      ),
       colTried: 'What the agent tried',
       colClass: 'Error',
       colSuggestion: "cerne's suggestion",
@@ -2952,7 +2978,17 @@ const en: Messages = {
         'bad-args': 'bad arguments',
         'human-gate': 'human gate',
         'gate-document': 'gate document missing',
+        duplicate: 'duplicate title',
+        conflict: 'document conflict',
+        'not-found': 'id not found',
+        'stale-approval': 'stale approval',
         other: 'other error',
+      } as Record<string, string>,
+      action: {
+        duplicate: 'join the card that already exists',
+        conflict: 'merge both versions (the other copy is under `.docs/.conflicts/`), delete that copy and run `cerne push`',
+        'not-found': 'check the id with `cerne search`',
+        'stale-approval': 'ask a person to approve again',
       } as Record<string, string>,
     },
     synonyms: {

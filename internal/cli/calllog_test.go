@@ -181,9 +181,10 @@ func TestMCPRecordsCall(t *testing.T) {
 	if _, err := exec([]string{"show", "F-9999", "--json"}, ""); err == nil {
 		t.Fatal("show F-9999: no error")
 	}
+	// F-0665 crit. 2: an id that does not exist is not-found, not other.
 	got := callLog(t, filepath.Dir(repoDir))
 	if len(got) != 2 || got[0].Channel != "mcp" || got[1].Channel != "mcp" || got[0].Command != "brief" || !got[0].OK ||
-		got[1].Command != "show" || got[1].OK || got[1].Class != app.CallOther || got[0].Actor != "agent" {
+		got[1].Command != "show" || got[1].OK || got[1].Class != app.CallNotFound || got[0].Actor != "agent" {
 		t.Fatalf("lines = %+v", got)
 	}
 }

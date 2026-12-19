@@ -517,7 +517,7 @@ export type SkillStats = {
 }
 
 // Espelho de app.CallStats (F-0591): o log de chamadas ao cerne no período.
-export type CallClass = 'unknown-command' | 'unknown-flag' | 'bad-args' | 'human-gate' | 'gate-document' | 'other'
+export type CallClass = 'unknown-command' | 'unknown-flag' | 'bad-args' | 'human-gate' | 'gate-document' | 'findings' | 'duplicate' | 'conflict' | 'not-found' | 'stale-approval' | 'other'
 export type CallError = { cmd: string; class: CallClass; word?: string; suggestion?: string; count: number; last: string }
 export type AfterRefusal = { cmd: string; class: CallClass; next: string; count: number; last: string }
 export type CallCount = { cmd: string; count: number }
@@ -535,6 +535,7 @@ export type CallStats = {
   by_actor: { agent: number; human: number }
   agent_errors: number
   agent_error_rate: number
+  agent_findings: number
   top_agent_errors: CallError[]
   human_gate_hits: number
   human_gate: CallError[]
