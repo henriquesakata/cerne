@@ -4348,12 +4348,6 @@ export type Lang = 'pt-BR' | 'en'
 // instead of "yesterday". A non-finite age (missing or corrupted stamp in
 // storage) renders a neutral "—": Intl throws on it, and that took the whole
 // Backlog down (F-0310 C3).
-// signalMinutes is the age in minutes of an RFC3339 stamp (NaN when unreadable,
-// which ageLabel renders as a dash).
-function signalMinutes(at: string): number {
-  return (Date.now() - Date.parse(at)) / 60000
-}
-
 function ageLabel(min: number, lang: Lang, now: string): string {
   if (!Number.isFinite(min)) return '—'
   if (min < 1) return now
@@ -4365,6 +4359,12 @@ function ageLabel(min: number, lang: Lang, now: string): string {
   if (d < 30) return rtf.format(-d, 'day')
   if (d < 365) return rtf.format(-Math.floor(d / 30), 'month')
   return rtf.format(-Math.floor(d / 365), 'year')
+}
+
+// signalMinutes is the age in minutes of an RFC3339 stamp (NaN when unreadable,
+// which ageLabel renders as a dash).
+function signalMinutes(at: string): number {
+  return (Date.now() - Date.parse(at)) / 60000
 }
 
 const STORAGE_KEY = 'cerne-lang'
