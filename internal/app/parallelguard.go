@@ -43,6 +43,9 @@ type parallelWork struct {
 	// NoSignal marks a session recorded on the work (F-0674) with no binding
 	// file on this machine: the session is known, its liveness is not.
 	NoSignal bool
+	// Handoff is the work's pending HO- (B-0140): the session that held the
+	// card passed it on and nobody took it yet.
+	Handoff string
 }
 
 func (p parallelWork) line() string {
@@ -54,7 +57,16 @@ func (p parallelWork) line() string {
 	if p.Session != "" {
 		s += "  " + sessionSignalText(p.Session, shortAge(p.Signal), p.NoSignal)
 	}
+	if p.Handoff != "" {
+		s += "  " + handoffText(p.Handoff)
+	}
 	return s + "  " + p.Title
+}
+
+// handoffText is the fragment that says a holder's work waits in a pending
+// handoff and how to take it (B-0140).
+func handoffText(ho string) string {
+	return fmt.Sprintf("handoff %s pending: cerne handoff take %s", ho, ho)
 }
 
 // sessionSignalText is the "session: <8> signal <age> ago" fragment, or the
@@ -214,6 +226,15 @@ func guardParallelStart(repoDir, projDir, featureID string, force bool) (forced 
 	// sessions carry liveness.
 	signals := SessionSignals(filepath.Dir(repoDir))
 	foreign, ambiguous := classifyParallelWorks(works, featureID, myActors(), CurrentSession(), nil, time.Now().UTC(), signals...)
+	if len(foreign) > 0 {
+		hos, err := PendingHandoffs(repoDir)
+		if err != nil {
+			return false, nil, nil, err
+		}
+		for i := range foreign {
+			foreign[i].Handoff = hos[foreign[i].ID]
+		}
+	}
 	for _, p := range ambiguous {
 		warnings = append(warnings, fmt.Sprintf("warning: %s is active on %s (same actor, session unknown) — confirm nobody else is implementing it", p.ID, featureID))
 	}
@@ -226,7 +247,7 @@ func guardParallelStart(repoDir, projDir, featureID string, force bool) (forced 
 		}
 		return true, crossed, warnings, nil
 	}
-	return false, nil, nil, fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before implementing; the holding session hands it over with 'cerne work handoff', or use --force to take it over", ErrActiveWorkElsewhere, featureID, workLines(foreign))
+	return false, nil, nil, fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before implementing; the holding session hands it over with 'cerne work handoff' (a pending one is taken with 'cerne handoff take'), or use --force to take it over", ErrActiveWorkElsewhere, featureID, workLines(foreign))
 }
 
 // takeOverAutoWorks gives the starter's actor and session to the crossed auto
@@ -403,6 +424,7 @@ type Holder struct {
 	Age     string `json:"age"`
 	Session string `json:"session,omitempty"`
 	Signal  string `json:"signal,omitempty"`
+	Handoff string `json:"handoff,omitempty"` // pending HO- of the work (B-0140)
 }
 
 // Line renders the holder the way `cerne work list` does.
@@ -410,6 +432,9 @@ func (h Holder) Line() string {
 	s := fmt.Sprintf("%s  actor: %s  age: %s", h.Work, h.Actor, h.Age)
 	if h.Session != "" {
 		s += "  " + sessionSignalText(h.Session, h.Signal, h.Signal == "")
+	}
+	if h.Handoff != "" {
+		s += "  " + handoffText(h.Handoff)
 	}
 	return s
 }
@@ -424,6 +449,10 @@ func CardHolders(repoDir string, cards ...string) (map[string][]Holder, error) {
 	if err != nil {
 		return nil, err
 	}
+	hos, err := PendingHandoffs(repoDir)
+	if err != nil {
+		return nil, err
+	}
 	sess := CurrentSession()
 	signals := SessionSignals(filepath.Dir(repoDir))
 	sessions := WorkSessions(works, signals)
@@ -432,7 +461,7 @@ func CardHolders(repoDir string, cards ...string) (map[string][]Holder, error) {
 	for _, card := range cards {
 		foreign, _ := classifyParallelWorks(works, card, myActors(), sess, sessions, now, signals...)
 		for _, p := range foreign {
-			h := Holder{Work: p.ID, Actor: p.Actor, Age: shortAge(p.Age), Session: p.Session}
+			h := Holder{Work: p.ID, Actor: p.Actor, Age: shortAge(p.Age), Session: p.Session, Handoff: hos[p.ID]}
 			if p.Session != "" && !p.NoSignal {
 				h.Signal = shortAge(p.Signal)
 			}

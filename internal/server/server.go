@@ -202,6 +202,9 @@ type activeWorkItem struct {
 	// machine, whatever it points to (F-0674); each omitted when unknown.
 	Session    string `json:"session,omitempty"`
 	LastSignal string `json:"last_signal,omitempty"`
+	// Handoff is the work's pending HO- (B-0140): the card waits for someone
+	// to take it, nobody holds it.
+	Handoff string `json:"handoff,omitempty"`
 }
 
 // activeWorkByRef groups every active work by each of its referenced entity
@@ -213,7 +216,8 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 	if err != nil {
 		return byRef
 	}
-	lastSignal := map[string]time.Time{} // newest binding file per session id
+	hos, _ := app.PendingHandoffs(repoDir) // best effort, like the rest of the board
+	lastSignal := map[string]time.Time{}   // newest binding file per session id
 	for _, s := range app.SessionSignals(filepath.Dir(repoDir)) {
 		if s.LastSignal.After(lastSignal[s.Session]) {
 			lastSignal[s.Session] = s.LastSignal
@@ -223,7 +227,7 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 		if w.State != domain.WorkActive {
 			continue
 		}
-		item := activeWorkItem{ID: w.ID, Actor: w.Actor}
+		item := activeWorkItem{ID: w.ID, Actor: w.Actor, Handoff: hos[w.ID]}
 		if w.Session != "" {
 			item.Session = w.Session[:min(8, len(w.Session))]
 			if at, ok := lastSignal[w.Session]; ok {

@@ -227,3 +227,64 @@ func TestStartByThePlanningSessionIsNotRefused(t *testing.T) {
 		t.Fatalf("start by the planning session: %v", err)
 	}
 }
+
+// B-0140: a card whose holding work was handed off and not taken names the
+// pending HO- on the holder, and its line says how to take it; a cancelled
+// handoff leaves the work held as before, with no HO-.
+func TestHolderNamesPendingHandoff(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
+	seedSessionWork(t, repoDir, "W-0001", "agent:m-other", "F-0001", "sessionAAAA-long", false)
+	ho, err := HandoffWork(repoDir, projDir, "W-0001", "plano pronto", "implementar", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	held, err := CardHolders(repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := held["F-0001"]
+	if len(hs) != 1 || hs[0].Handoff != ho {
+		t.Fatalf("holders = %+v, want W-0001 with handoff %s", hs, ho)
+	}
+	for _, want := range []string{"handoff " + ho + " pending", "cerne handoff take " + ho} {
+		if !strings.Contains(hs[0].Line(), want) {
+			t.Fatalf("line lacks %q: %q", want, hs[0].Line())
+		}
+	}
+
+	if err := CancelHandoff(repoDir, projDir, ho, "não vale"); err != nil {
+		t.Fatal(err)
+	}
+	held, err = CardHolders(repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hs := held["F-0001"]; len(hs) != 1 || hs[0].Handoff != "" || strings.Contains(hs[0].Line(), "handoff") {
+		t.Fatalf("after cancel holders = %+v, want W-0001 held with no handoff", hs)
+	}
+}
+
+// B-0140: the start refused by a handed-off work points at the pending HO-, the
+// way to take the card with its plan.
+func TestStartRefusalPointsAtPendingHandoff(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "sessionBBBB")
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
+	seedSessionWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", "sessionAAAA-long", false)
+	ho, err := HandoffWork(repoDir, projDir, "W-0001", "plano pronto", "implementar", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = TransitionFeature(repoDir, projDir, "F-0001", domain.ActionStart, "", "", nil)
+	if !errors.Is(err, ErrActiveWorkElsewhere) {
+		t.Fatalf("start error = %v, want ErrActiveWorkElsewhere", err)
+	}
+	if !strings.Contains(err.Error(), "cerne handoff take "+ho) {
+		t.Fatalf("refusal lacks the handoff to take: %v", err)
+	}
+}

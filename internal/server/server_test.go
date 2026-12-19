@@ -1447,3 +1447,47 @@ func TestStateActiveWorkCarriesSessionAndSignal(t *testing.T) {
 	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/F-0001", "", &detail)
 	check(detail.ActiveWork)
 }
+
+// B-0140: an active work handed off and not taken carries its pending HO- on
+// /state and /api/features/{id}; a cancelled handoff carries none.
+func TestStateActiveWorkCarriesPendingHandoff(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	seedFeature(t, repoDir, "F-0001", "Feature A", domain.StateApproved)
+	now := time.Now().UTC()
+	for _, w := range []store.Work{
+		{ID: "W-0001", Title: "Planejar", State: domain.WorkActive, Actor: "alice@host", Refs: []string{"F-0001"}, HandoffAt: &now, CreatedAt: now, UpdatedAt: now},
+		{ID: "W-0002", Title: "Outro", State: domain.WorkActive, Actor: "bob@host", Refs: []string{"F-0001"}, CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := store.SaveWork(repoDir, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, h := range []store.Handoff{
+		{ID: "HO-0001", State: domain.HandoffPending, FromWork: "W-0001", Refs: []string{"F-0001"}, Actor: "alice@host", Next: "implementar", CreatedAt: now},
+		{ID: "HO-0002", State: domain.HandoffCancelled, FromWork: "W-0002", Refs: []string{"F-0001"}, Actor: "bob@host", Next: "x", CreatedAt: now},
+	} {
+		if err := store.SaveHandoff(repoDir, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(items []activeWorkItem) {
+		t.Helper()
+		got := map[string]string{}
+		for _, it := range items {
+			got[it.ID] = it.Handoff
+		}
+		if len(got) != 2 || got["W-0001"] != "HO-0001" || got["W-0002"] != "" {
+			t.Fatalf("handoffs = %v, want W-0001 HO-0001 and W-0002 none", got)
+		}
+	}
+	var state struct {
+		ActiveWork map[string][]activeWorkItem `json:"active_work"`
+	}
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/state", "", &state)
+	check(state.ActiveWork["F-0001"])
+	var detail struct {
+		ActiveWork []activeWorkItem `json:"active_work"`
+	}
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/F-0001", "", &detail)
+	check(detail.ActiveWork)
+}
