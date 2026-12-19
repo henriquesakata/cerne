@@ -61,3 +61,11 @@ Start a session with `cerne next` (what to do now and the lint debts), then a ta
 
 - An approved spec stays editable (F-0318): `cerne pull`, edit, `cerne push`. A spec whose content differs from the approved one stales the approval: `cerne feature start` refuses until a human re-approves; `cerne show` prints `approval: stale` and `cerne next` lists it as waiting for re-approval.
 - Rewrote the spec? Update the plan and push it (F-0377): `cerne lint` warns `plan-older-than-spec`.
+
+### Waiting for a human gate and the card notice
+
+To be woken when the human acts (F-0460): if your harness runs background commands and wakes you when they end, leave `cerne feature wait F-NNNN --for approved` running in the background, then stop; it exits with the transition and the next step. After the complete, the same with `--for done`. Otherwise stop. Without the wait, the move reaches you as a card notice at your next turn (F-0504): read it, don't ask the human the state.
+
+### What the project queue lists after the complete
+
+At any point of the cycle, `cerne next F-NNNN` is the source of the next step: who acts (agent or human), what, and the exact command — it calls the checks the transitions run, so it never sends you to a command they refuse. An edit step has no command: it names the `.docs/` file to edit, then `cerne push`. Without an id, `cerne next` is the project queue: after the complete, FINISH DELIVERY lists the exact `cerne cost F-NNNN --stamp` / `cerne feature deliver F-NNNN --mr <url>` still missing, and WAITING FOR HUMAN ACCEPT lists what only a human can move on.
