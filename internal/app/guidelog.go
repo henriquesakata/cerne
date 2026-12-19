@@ -18,9 +18,9 @@ type GuideMiss struct {
 }
 
 // guideUnhelpful pairs each guide question of an agent session, from since on,
-// with the first failed call of the same session after it: within readWindow,
-// before the session's next guide question, and not a human gate (it has its
-// own lists). A failure so counts for the last question before it. Pairs are
+// with every failed agent call of the same session after it, within readWindow
+// and not a human gate (it has its own lists). A failure counts for the last
+// question before it, and for that one only. Pairs are
 // grouped by question, command, word and class, the most repeated first, then
 // the most recent, at most topQueries; never nil.
 // ponytail: subagents inherit the parent's session (sessionenv.go), so a
@@ -35,7 +35,7 @@ func guideUnhelpful(queries []QueryRecord, calls []CallRecord, since time.Time) 
 	}
 	failed := map[string][]CallRecord{}
 	for _, c := range calls {
-		if c.Session != "" && c.failed() && c.Class != CallHumanGate {
+		if c.Session != "" && c.Actor == "agent" && c.failed() && c.Class != CallHumanGate {
 			failed[c.Session] = append(failed[c.Session], c)
 		}
 	}
@@ -43,21 +43,13 @@ func guideUnhelpful(queries []QueryRecord, calls []CallRecord, since time.Time) 
 	groups := map[key]*GuideMiss{}
 	for sess, qs := range asked {
 		sort.SliceStable(qs, func(i, j int) bool { return qs[i].TS.Before(qs[j].TS) })
-		for i, q := range qs {
-			end := q.TS.Add(readWindow)
-			if i+1 < len(qs) && qs[i+1].TS.Before(end) {
-				end = qs[i+1].TS // a failure after the next question is the next one's
-			}
-			var hit *CallRecord
-			for j := range failed[sess] {
-				c := &failed[sess][j]
-				if c.TS.After(q.TS) && !c.TS.After(end) && (hit == nil || c.TS.Before(hit.TS)) {
-					hit = c
-				}
-			}
-			if hit == nil {
+		for _, hit := range failed[sess] {
+			// the last question before the failure, if the window still holds
+			i := sort.Search(len(qs), func(i int) bool { return !qs[i].TS.Before(hit.TS) }) - 1
+			if i < 0 || hit.TS.After(qs[i].TS.Add(readWindow)) {
 				continue
 			}
+			q := qs[i]
 			first := ""
 			if len(q.Top) > 0 {
 				first = q.Top[0]

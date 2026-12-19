@@ -205,3 +205,29 @@ func TestGuideUnhelpfulEmpty(t *testing.T) {
 		t.Fatalf("got %s", b)
 	}
 }
+
+// F-0666 crit. 3: a failed call of a person in the session is not the agent's
+// failure after its question.
+func TestGuideUnhelpfulIgnoresHumanFailures(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	askGuide(l.dir, "A", "agent", 20*minute, "pergunta", "faq:One")
+	l.recAs("A", "human", "cli", 18*minute, "show", CallNotFound, "")
+	// guideUnhelpful itself, not CallUsage: the caller already keeps agent lines only
+	got := guideUnhelpful(readQueries(l.dir), readCallLines(t, l.dir), sessNow.Add(-7*24*time.Hour))
+	if len(got) != 0 {
+		t.Fatalf("guide_unhelpful = %+v", got)
+	}
+}
+
+// F-0666 crit. 3: every agent failure in the window of a question counts for
+// it, each for one question only.
+func TestGuideUnhelpfulPairsEveryFailureInTheWindow(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	askGuide(l.dir, "A", "agent", 20*minute, "como mudo o estado", "faq:One")
+	l.rec("A", 19*minute, "feature", CallUnknownCommand, "move")
+	l.rec("A", 17*minute, "show", CallNotFound, "")
+	got := CallUsage(l.dir, sessNow.Add(-7*24*time.Hour)).GuideUnhelpful
+	if len(got) != 2 {
+		t.Fatalf("guide_unhelpful = %+v", got)
+	}
+}
