@@ -70,6 +70,10 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if copilotPluginYields(in.CWD) { // F-0626
 		return
 	}
+	if after && in.ToolName == "Skill" && !in.cursor() { // F-0667: Claude Code only, like the listing
+		recordSkillCall(in)
+		return
+	}
 	if !after && denyAgentMerge(cmd, in, format) {
 		return
 	}
