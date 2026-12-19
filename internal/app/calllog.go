@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,8 +22,17 @@ const (
 	CallBadArgs        = "bad-args"
 	CallHumanGate      = "human-gate"
 	CallGateDocument   = "gate-document"
+	CallFindings       = "findings"
+	CallDuplicate      = "duplicate"
+	CallConflict       = "conflict"
+	CallNotFound       = "not-found"
+	CallStaleApproval  = "stale-approval"
 	CallOther          = "other"
 )
+
+// ErrFindings is the exit of a command that ran and found problems; the exit
+// code stays, the call log does not count it as an agent error (F-0665).
+var ErrFindings = errors.New("the command found problems")
 
 // CallRecord is one cerne command as the call log keeps it: the path cerne
 // recognized (feature new), never an argument or flag value. Word and

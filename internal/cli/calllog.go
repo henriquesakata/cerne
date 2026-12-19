@@ -13,12 +13,15 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
 // classifyCall is the class of a failed command (F-0591) and, for an unknown
 // command or flag, the word cerne did not recognize and the suggestion it gave.
-// It reads the error cobra or cerne returned, never its text.
+// It reads the error cobra or cerne returned, never its text; since F-0665 a
+// known sentinel names the reason (findings, duplicate, conflict, not-found,
+// stale-approval) instead of falling into other.
 func classifyCall(cmd *cobra.Command, err error) (class, word, suggestion string) {
 	var unknownCmd *unknownCommandError
 	var unknownFlag *pflag.NotExistError
@@ -31,6 +34,17 @@ func classifyCall(cmd *cobra.Command, err error) (class, word, suggestion string
 		return app.CallHumanGate, "", ""
 	case errors.Is(err, domain.ErrGateSpecRequired), errors.Is(err, domain.ErrGatePlanRequired), errors.Is(err, domain.ErrGateResultRequired):
 		return app.CallGateDocument, "", ""
+	case errors.Is(err, app.ErrFindings):
+		return app.CallFindings, "", ""
+	case errors.Is(err, app.ErrSimilarExists), errors.Is(err, app.ErrDuplicateTitle):
+		return app.CallDuplicate, "", ""
+	case errors.Is(err, app.ErrConflict), errors.Is(err, app.ErrContentConflict), errors.Is(err, app.ErrIdeaStale):
+		return app.CallConflict, "", ""
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrUnknownIDPrefix), errors.Is(err, ErrUnknownIDPrefix),
+		errors.Is(err, app.ErrParentNotFound), errors.Is(err, app.ErrFixesNotFound), errors.Is(err, app.ErrLogWorkNotFound):
+		return app.CallNotFound, "", ""
+	case errors.Is(err, app.ErrApprovalStale):
+		return app.CallStaleApproval, "", ""
 	case errors.As(err, &unknownCmd):
 		return app.CallUnknownCommand, commandWord(unknownCmd.word), unknownCmd.suggestion
 	case errors.As(err, &unknownFlag):
