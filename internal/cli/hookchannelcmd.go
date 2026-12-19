@@ -68,7 +68,17 @@ func newHookEnvelopeCmd() *cobra.Command {
 			var c sessionContext
 			c.HookSpecificOutput.HookEventName = event
 			c.HookSpecificOutput.AdditionalContext = text
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(c)
+			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(c); err != nil {
+				return err
+			}
+			// F-0668: the script passes its payload by environment, so an older
+			// cerne ignores it and a run without it logs nothing.
+			if raw := os.Getenv("CERNE_HOOK_PAYLOAD"); raw != "" {
+				if in, err := decodeHookInput(strings.NewReader(raw)); err == nil {
+					recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSubagent, Event: event, Bytes: len(text)})
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&event, "event", "SubagentStart", "hookEventName of the envelope")

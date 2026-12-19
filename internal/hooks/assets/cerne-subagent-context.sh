@@ -41,5 +41,6 @@ fi
 
 # The JSON envelope is built in Go (encoding/json): every control character a
 # channel message may carry is escaped, so the envelope is always valid.
-printf '%s' "$ctx" | cerne hook envelope --event SubagentStart 2>/dev/null || true
+# The payload goes by environment so the envelope can log the block's size (F-0668).
+printf '%s' "$ctx" | CERNE_HOOK_PAYLOAD="$payload" cerne hook envelope --event SubagentStart 2>/dev/null || true
 exit 0

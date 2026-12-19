@@ -65,6 +65,31 @@ var hookLogCases = []hookLogCase{
 			return out
 		}
 	}},
+	{"subagent (envelope)", func(t *testing.T) (string, func(string) string) {
+		projDir, _, repoDir := setupProject(t)
+		return filepath.Dir(repoDir), func(sess string) string {
+			t.Setenv("CERNE_HOOK_PAYLOAD", sessionPayload(sess, projDir, ""))
+			out, err := execCerneStdin(t, "rules\nwork", "hook", "envelope", "--event", "SubagentStart")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
+	{"subagent (Copilot)", func(t *testing.T) (string, func(string) string) {
+		boardOff(t)
+		t.Setenv("CLAUDE_ENV_FILE", "")
+		projDir, _, repoDir := setupProject(t)
+		startBoundWork(t, projDir, repoDir, "s-ok", "Mexer no servidor")
+		return filepath.Dir(repoDir), func(sess string) string {
+			p := `{"sessionId":"` + sess + `","cwd":` + jsonString(projDir) + `,"agentId":"sub-1","agentName":"x","parentAgentId":"` + sess + `"}`
+			out, err := execCerneStdin(t, p, "hook", "subagent-context", "--format", "copilot")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+	}},
 }
 
 // F-0668 crit. 4: with the log unwritable, a hook answers byte for byte as
@@ -174,5 +199,66 @@ func TestHookChannelSubagentRecordsNothing(t *testing.T) {
 	}
 	if raw, _ := readHookLog(t, cacheDir); raw != "" {
 		t.Fatalf("log = %s", raw)
+	}
+}
+
+// F-0668 crit. 1: the envelope logs the subagent block against the session in
+// CERNE_HOOK_PAYLOAD; without the variable it logs nothing.
+func TestHookEnvelopeRecordsSubagent(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	text := "rules\n#7 W-0001: build verde"
+	t.Setenv("CERNE_HOOK_PAYLOAD", sessionPayload("sess-sub", projDir, ""))
+	out, err := execCerneStdin(t, text, "hook", "envelope", "--event", "SubagentStart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, recs := readHookLog(t, cacheDir)
+	if len(recs) != 1 {
+		t.Fatalf("lines = %s", raw)
+	}
+	if r := recs[0]; r.Hook != "subagent" || r.Event != "SubagentStart" || r.Session != "sess-sub" || r.Bytes != len(text) {
+		t.Fatalf("rec = %+v", r)
+	}
+	if strings.Contains(raw, "build verde") {
+		t.Fatalf("the log carries text: %s", raw)
+	}
+
+	t.Setenv("CERNE_HOOK_PAYLOAD", "")
+	again, err := execCerneStdin(t, text, "hook", "envelope", "--event", "SubagentStart")
+	if err != nil || again != out {
+		t.Fatalf("answer changed: %q vs %q (%v)", again, out, err)
+	}
+	if _, recs = readHookLog(t, cacheDir); len(recs) != 1 {
+		t.Fatalf("a run without the payload logged: %+v", recs)
+	}
+}
+
+// F-0668 crit. 1: the Copilot's own subagent path logs the block it prints.
+func TestHookSubagentContextCopilotRecords(t *testing.T) {
+	boardOff(t)
+	t.Setenv("CLAUDE_ENV_FILE", "")
+	projDir, _, repoDir := setupProject(t)
+	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
+	payload := `{"sessionId":"sess-a","cwd":` + jsonString(projDir) + `,"agentId":"sub-1","agentName":"explore","parentAgentId":"sess-a"}`
+	out, err := execCerneStdin(t, payload, "hook", "subagent-context", "--format", "copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env struct {
+		AdditionalContext string `json:"additionalContext"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatal(err)
+	}
+	raw, recs := readHookLog(t, filepath.Dir(repoDir))
+	if len(recs) != 1 {
+		t.Fatalf("lines = %s", raw)
+	}
+	if r := recs[0]; r.Hook != "subagent" || r.Event != "SubagentStart" || r.Session != "sess-a" || r.Bytes != len(env.AdditionalContext) {
+		t.Fatalf("rec = %+v, context %d bytes", r, len(env.AdditionalContext))
+	}
+	if strings.Contains(raw, "Mexer") {
+		t.Fatalf("the log carries text: %s", raw)
 	}
 }
