@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -53,16 +54,66 @@ func TestRecordHookKeepsNoText(t *testing.T) {
 	}
 }
 
-// F-0668 crit. 4: a log that cannot be written is dropped without a panic.
+// F-0668 crit. 4: a log that cannot be written is dropped silently: no panic,
+// nothing written anywhere else, and the log works again once it can be
+// written (the hook's own answer is pinned at the cli level, in
+// TestHookLogFailureKeepsAnswer).
 func TestRecordHookFailsSilently(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, hookLogFile)
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	RecordHook(dir, HookRecord{Hook: HookStop, Event: "Stop", Bytes: 5})
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("RecordHook panicked on an unwritable log: %v", r)
+			}
+		}()
+		RecordHook(dir, HookRecord{Hook: HookStop, Event: "Stop", Bytes: 5})
+	}()
+	if es, _ := os.ReadDir(dir); len(es) != 1 || es[0].Name() != hookLogFile || !es[0].IsDir() {
+		t.Fatalf("the cache dir changed: %v", es)
+	}
 	if es, _ := os.ReadDir(path); len(es) != 0 {
 		t.Fatalf("dir = %v", es)
+	}
+	// A cache dir that does not exist is not created for a log.
+	missing := filepath.Join(dir, "missing")
+	RecordHook(missing, HookRecord{Hook: HookStop, Event: "Stop", Bytes: 5})
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("missing cache dir was created: %v", err)
+	}
+	// Once the log can be written again the next record lands.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	RecordHook(dir, HookRecord{Hook: HookStop, Event: "Stop", Bytes: 5})
+	if raw, err := os.ReadFile(path); err != nil || strings.Count(string(raw), "\n") != 1 {
+		t.Fatalf("log = %q, %v", raw, err)
+	}
+}
+
+// F-0668 crit. 1: the record has no free-text field. Every string it can carry
+// is named here (the session id, the hook name, the event name, note ids); a
+// new string field fails this until someone decides it is not text.
+func TestHookRecordHasNoTextField(t *testing.T) {
+	allowed := map[string]bool{"Session": true, "Hook": true, "Event": true, "Notes": true}
+	for _, ty := range []reflect.Type{reflect.TypeOf(HookRecord{}), reflect.TypeOf(HookParts{})} {
+		for i := 0; i < ty.NumField(); i++ {
+			f := ty.Field(i)
+			switch f.Type.Kind() {
+			case reflect.Int, reflect.Bool:
+			case reflect.Struct, reflect.Pointer:
+				if f.Type != reflect.TypeOf(time.Time{}) && f.Type != reflect.TypeOf(&HookParts{}) {
+					t.Fatalf("%s.%s has type %v: is it text?", ty.Name(), f.Name, f.Type)
+				}
+			default: // string, []string, map...
+				if ty != reflect.TypeOf(HookRecord{}) || !allowed[f.Name] {
+					t.Fatalf("%s.%s has type %v and is not in the allow-list of ids and names", ty.Name(), f.Name, f.Type)
+				}
+			}
+		}
 	}
 }
 

@@ -226,9 +226,6 @@ func TestHookSessionContextRecordsHookLine(t *testing.T) {
 	if r.Parts == nil || r.Parts.Rules == 0 || r.Parts.Work == 0 || partsSum(r.Parts) != r.Bytes {
 		t.Fatalf("parts = %+v, bytes %d", r.Parts, r.Bytes)
 	}
-	if strings.Contains(raw, "W-0001") || strings.Contains(raw, "Investigar") {
-		t.Fatalf("the log carries text: %s", raw)
-	}
 }
 
 func channelStartPayload(t *testing.T, sess, projDir string) string {
@@ -258,9 +255,6 @@ func TestHookChannelRecordsSessionStart(t *testing.T) {
 	}
 	if p := r.Parts; p == nil || p.Rules != 1234 || p.Work == 0 || p.Handoffs == 0 || partsSum(p) != r.Bytes {
 		t.Fatalf("parts = %+v", r.Parts)
-	}
-	if strings.Contains(raw, "Investigar") || strings.Contains(raw, "HO-0004") {
-		t.Fatalf("the log carries text: %s", raw)
 	}
 
 	// Without the variable (an older script): no rules, the line is still there.
@@ -304,9 +298,6 @@ func TestHookEnvelopeRecordsSubagent(t *testing.T) {
 	if r := recs[0]; r.Hook != "subagent" || r.Event != "SubagentStart" || r.Session != "sess-sub" || r.Bytes != len(text) {
 		t.Fatalf("rec = %+v", r)
 	}
-	if strings.Contains(raw, "build verde") {
-		t.Fatalf("the log carries text: %s", raw)
-	}
 
 	t.Setenv("CERNE_HOOK_PAYLOAD", "")
 	again, err := execCerneStdin(t, text, "hook", "envelope", "--event", "SubagentStart")
@@ -342,9 +333,6 @@ func TestHookSubagentContextCopilotRecords(t *testing.T) {
 	if r := recs[0]; r.Hook != "subagent" || r.Event != "SubagentStart" || r.Session != "sess-a" || r.Bytes != len(env.AdditionalContext) {
 		t.Fatalf("rec = %+v, context %d bytes", r, len(env.AdditionalContext))
 	}
-	if strings.Contains(raw, "Mexer") {
-		t.Fatalf("the log carries text: %s", raw)
-	}
 }
 
 // F-0668 crit. 1: the tool notes are logged before (tool-notes) and after
@@ -374,9 +362,6 @@ func TestHookToolNotesRecordsHookLine(t *testing.T) {
 	}
 	if r := recs[1]; r.Hook != "after-notes" || r.Event != "AfterTool" || r.Bytes != len(after) || strings.Join(r.Notes, ",") != "N-0002" {
 		t.Fatalf("after = %+v", r)
-	}
-	if strings.Contains(raw, "Gotcha") || strings.Contains(raw, "Cuidado") {
-		t.Fatalf("the log carries text: %s", raw)
 	}
 }
 
@@ -418,9 +403,6 @@ func TestPromptNotesRecordsHookLine(t *testing.T) {
 	}
 	if r := recs[0]; r.Hook != "prompt-notes" || r.Event != "UserPromptSubmit" || r.Session != "sess-p" || r.Bytes != len(ctx) || strings.Join(r.Notes, ",") != "N-0001" {
 		t.Fatalf("rec = %+v", r)
-	}
-	if strings.Contains(raw, "Webhook") {
-		t.Fatalf("the log carries text: %s", raw)
 	}
 	// Nothing delivered, nothing logged.
 	if _, err := execCerneStdin(t, promptJSON(t, "sess-p", projDir, promptSymptom), "hook", "prompt-notes"); err != nil {
@@ -466,9 +448,6 @@ func TestHookWorkGateRecordsDenyAndNotes(t *testing.T) {
 	if len(recs) != 2 || recs[1].Hook != "gate" || recs[1].Bytes != len(ctx) || strings.Join(recs[1].Notes, ",") != "N-0001" {
 		t.Fatalf("notes: %s", raw)
 	}
-	if strings.Contains(raw, "Release script") {
-		t.Fatalf("the log carries text: %s", raw)
-	}
 }
 
 // F-0668 crit. 1: the end-of-turn reminders are logged, sized like the text.
@@ -488,9 +467,6 @@ func TestHookStopRecordsHookLine(t *testing.T) {
 	}
 	if r := recs[0]; r.Hook != "stop" || r.Event != "Stop" || r.Session != "sess-stop" || r.Bytes != len(sc.HookSpecificOutput.AdditionalContext) {
 		t.Fatalf("rec = %+v", r)
-	}
-	if strings.Contains(raw, "work done") {
-		t.Fatalf("the log carries text: %s", raw)
 	}
 }
 
@@ -512,9 +488,6 @@ func TestHookBindRecordsHookLine(t *testing.T) {
 	}
 	if r := recs[0]; r.Hook != "bind" || r.Event != "PostToolUse" || r.Session != "sess-bind" || r.Bytes != len(env.HookSpecificOutput.AdditionalContext) {
 		t.Fatalf("rec = %+v", r)
-	}
-	if strings.Contains(raw, "born incomplete") {
-		t.Fatalf("the log carries text: %s", raw)
 	}
 }
 
