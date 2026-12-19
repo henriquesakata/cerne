@@ -66,11 +66,16 @@ export function isValidTimeZone(timeZone: string): boolean {
 // fails or does not keep the region stays as asked.
 function regionalLocale(locale: string): string {
   try {
-    const region = new Intl.Locale(locale).region
-    if (!region || new Intl.DateTimeFormat(locale).resolvedOptions().locale.includes(region)) return locale
+    const asked = new Intl.Locale(locale)
+    const region = asked.region
+    // What the browser formats a tag as: its own resolved locale, compared by part, never by text.
+    const formats = (tag: string) => new Intl.Locale(new Intl.DateTimeFormat(tag).resolvedOptions().locale)
+    if (!region || formats(locale).region === region) return locale
     const language = new Intl.Locale('und', { region }).maximize().language
-    const candidate = `${language}-${region}`
-    return new Intl.DateTimeFormat(candidate).resolvedOptions().locale.includes(region) ? candidate : locale
+    // Only the language changes: script, region and -u- extensions stay as asked.
+    const candidate = new Intl.Locale(locale, { language }).toString()
+    const got = formats(candidate)
+    return got.language === language && got.region === region ? candidate : locale
   } catch {
     return locale
   }

@@ -222,15 +222,26 @@ describe('detectLocale — a região do computador (F-0677)', () => {
   })
 
   // F-0677 crit. 5
-  it('F-0677 crit. 5: região sem locale com ela fica no locale do navegador, sem lançar', () => {
+  it('F-0677 crit. 5: região cujo idioma o navegador não formata fica no locale do navegador', () => {
     languages(['en-BR'])
     vi.spyOn(Intl.Locale.prototype, 'maximize').mockReturnValue(new Intl.Locale('zz'))
     expect(detectLocale('en')).toBe('en-BR')
-    vi.restoreAllMocks()
+  })
+
+  // F-0677 crit. 5
+  it('F-0677 crit. 5: Intl.Locale que lança deixa o locale do navegador, sem erro', () => {
     languages(['en-BR'])
     vi.spyOn(Intl.Locale.prototype, 'maximize').mockImplementation(() => {
       throw new RangeError('no')
     })
     expect(detectLocale('en')).toBe('en-BR')
+  })
+
+  // F-0677 crit. 1
+  it('F-0677 crit. 1: a troca muda só o idioma; extensões e script ficam', () => {
+    languages(['en-BR-u-hc-h12'])
+    expect(detectLocale('en')).toBe('pt-BR-u-hc-h12')
+    languages(['sr-Latn-RS'])
+    expect(detectLocale('en')).toBe('sr-Latn-RS')
   })
 })
