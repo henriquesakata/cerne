@@ -774,6 +774,7 @@ func TestPullCIWriterLeavesLockUntouchedOnMain(t *testing.T) {
 // generated-skill path a sync would produce for it.
 func markedNoteProject(t *testing.T) (projDir, learnedSkill string) {
 	t.Helper()
+	t.Setenv("CERNE_ACTOR", "human")
 	projDir, _, repoDir := setupProject(t)
 	if out, err := execCerne(t, "note", "new", "Deploy gotcha", "--component", "golden-path", "--dir", projDir); err != nil {
 		t.Fatalf("note new: %v\noutput: %s", err, out)

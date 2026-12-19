@@ -9,6 +9,7 @@ import (
 
 // F-0663 crit. 2, 3, 5
 func TestSetEntitySkillPromotesDemotesAndRefuses(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
 	repoDir, projDir, _ := newFeatureBackend(t)
 	n1, err := CreateNote(repoDir, projDir, "Nota um", "corpo", nil, nil, nil, nil, "", nil, false, false)
 	if err != nil {

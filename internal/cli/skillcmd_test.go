@@ -1,13 +1,13 @@
 package cli
 
 import (
-	"github.com/henriquesakata/cerne/internal/app"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -53,6 +53,7 @@ func syncNoteBody(t *testing.T, repoDir, id, body string) {
 
 // F-0663 crit. 1, 5
 func TestSkillSyncMaterializesGoldenPaths(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
 	projDir, _, repoDir := setupProject(t)
 
 	if out, err := execCerne(t, "note", "new", "Deploy gotcha", "--component", "deploy,golden-path", "--dir", projDir); err != nil {

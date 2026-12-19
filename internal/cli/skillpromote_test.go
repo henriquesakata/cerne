@@ -1,0 +1,109 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+func learnedDir(projDir, name string) string {
+	return filepath.Join(projDir, ".claude", "skills", name)
+}
+
+// F-0663 crit. 4: an agent is refused before any write, and the refusal prints
+// the whole command a person runs.
+func TestSkillPromoteRefusesAgentAndPrintsCommand(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	if out, err := execCerne(t, "note", "new", "Release tag", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	_, err := execCerne(t, "skill", "promote", "N-0001", "--name", "Tag a release", "--dir", projDir)
+	if !errors.Is(err, app.ErrHumanGate) {
+		t.Fatalf("err = %v, want ErrHumanGate", err)
+	}
+	if !strings.Contains(err.Error(), `cerne skill promote N-0001 --name "Tag a release"`) {
+		t.Fatalf("refusal lacks the full command: %v", err)
+	}
+	if n, _ := store.LoadNote(repoDir, "N-0001"); n.Skill != "" {
+		t.Fatalf("refused promote wrote %q", n.Skill)
+	}
+}
+
+// F-0663 crit. 2: promote names the entity, creates the folder at once, and
+// show prints the skill.
+func TestSkillPromoteCreatesFolderAndShowPrintsIt(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	projDir, _, repoDir := setupProject(t)
+	if out, err := execCerne(t, "note", "new", "Release tag", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := execCerne(t, "skill", "promote", "N-0001", "--name", "Tag a release", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("promote: %v\n%s", err, out)
+	}
+	if n, _ := store.LoadNote(repoDir, "N-0001"); n.Skill != "Tag a release" {
+		t.Fatalf("stored skill = %q", n.Skill)
+	}
+	if _, err := os.Stat(filepath.Join(learnedDir(projDir, "learned-tag-a-release"), "SKILL.md")); err != nil {
+		t.Fatalf("folder not created: %v\n%s", err, out)
+	}
+	show, err := execCerne(t, "show", "N-0001", "--dir", projDir)
+	if err != nil || !strings.Contains(show, "skill: learned-tag-a-release") {
+		t.Fatalf("show = %v\n%s", err, show)
+	}
+}
+
+// F-0663 crit. 3: a bad or repeated name and a non-promotable entity are refused.
+func TestSkillPromoteRefusesBadName(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	projDir, _, _ := setupProject(t)
+	for _, title := range []string{"Primeira nota", "Segunda nota"} {
+		if out, err := execCerne(t, "note", "new", title, "--dir", projDir); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	if out, err := execCerne(t, "skill", "promote", "N-0001", "--name", "Ship it", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	cases := map[string][]string{
+		"empty":  {"N-0002", "--name", "!!!"},
+		"long":   {"N-0002", "--name", strings.Repeat("abcd ", 15)},
+		"taken":  {"N-0002", "--name", "ship it"},
+		"kind":   {"F-0001", "--name", "x"},
+		"noname": {"N-0002"},
+	}
+	for label, args := range cases {
+		out, err := execCerne(t, append([]string{"skill", "promote"}, append(args, "--dir", projDir)...)...)
+		if err == nil {
+			t.Errorf("%s: accepted\n%s", label, out)
+		}
+	}
+}
+
+// F-0663 crit. 5: demote clears the name and the folder goes with it.
+func TestSkillDemoteRemovesFolder(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	projDir, _, repoDir := setupProject(t)
+	if out, err := execCerne(t, "note", "new", "Release tag", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "skill", "promote", "N-0001", "--name", "Tag a release", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := execCerne(t, "skill", "demote", "N-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("demote: %v\n%s", err, out)
+	}
+	if n, _ := store.LoadNote(repoDir, "N-0001"); n.Skill != "" {
+		t.Fatalf("skill after demote = %q", n.Skill)
+	}
+	if _, err := os.Stat(learnedDir(projDir, "learned-tag-a-release")); !os.IsNotExist(err) {
+		t.Fatalf("folder survived demote: %v", err)
+	}
+}

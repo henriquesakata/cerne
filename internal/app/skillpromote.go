@@ -25,6 +25,9 @@ var (
 // write; repeating the current name writes nothing.
 func SetEntitySkill(repoDir, projDir, id, name string) error {
 	name = strings.TrimSpace(name)
+	if name != "" && isAgentActor(actorEnv()) {
+		return fmt.Errorf("%w: promoting a note to a skill is a person's call — ask them to run 'cerne skill promote %s --name %q'%s", ErrHumanGate, id, name, humanEscape)
+	}
 	var folder string
 	if name != "" {
 		var err error
