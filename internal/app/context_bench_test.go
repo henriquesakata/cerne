@@ -62,11 +62,7 @@ func seedContextScale(tb testing.TB, n int) string {
 		write("content/features/"+id+"/spec.md", "# "+f.Title+"\n\n## Problem\n\nA task starts without the notes that inform it."+cites+"\n\n"+prose+"\n")
 		write("content/features/"+id+"/plan.md", "# Plan\n\n"+cites+"\n\n"+prose+"\n")
 		if st == domain.StateDone {
-			changed := ""
-			for k := 0; k < 5; k++ {
-				changed += fmt.Sprintf("- `internal/pkg%d/file%d.go`\n", (i+k)%30, k)
-			}
-			write("content/features/"+id+"/result.md", "# Result\n\n"+prose+"\n\n## O que mudou\n\n"+changed)
+			write("content/features/"+id+"/result.md", "# Result\n\n"+prose+"\n")
 		}
 	}
 	for i := 1; i <= notes; i++ {
@@ -108,24 +104,16 @@ func seedContextScale(tb testing.TB, n int) string {
 			tb.Fatal(err)
 		}
 	}
-	for p := 0; p < 30; p++ { // the project tree the files block checks (F-0672)
-		for k := 0; k < 5; k++ {
-			tree := filepath.Join(contextTree(repo), "internal", fmt.Sprintf("pkg%d", p))
-			if err := os.MkdirAll(tree, 0o755); err != nil {
-				tb.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(tree, fmt.Sprintf("file%d.go", k)), []byte("package p\n"), 0o644); err != nil {
-				tb.Fatal(err)
-			}
-		}
-	}
 	if err := index.Rebuild(repo, filepath.Join(filepath.Dir(repo), "index.db"), time.Time{}); err != nil {
 		tb.Fatal(err)
 	}
 	return repo
 }
 
-// contextTree is the project tree of a seeded repo, next to it.
+// contextTree is the project tree of a seeded repo, next to it. The seeds of
+// this file leave it empty: the files block (F-0672) runs against a table with
+// no path, so these benchmarks compare, function by function and seed for seed,
+// with the same ones on main. BenchmarkTaskContextFiles1000 has the data.
 func contextTree(repo string) string { return filepath.Join(filepath.Dir(repo), "tree") }
 
 // benchPack times the package of F-0001, whose ring (a) holds the five notes
@@ -136,9 +124,6 @@ func benchPack(b *testing.B, n int, content bool) {
 		p, err := taskContext(repo, contextTree(repo), "F-0001", DefaultContextBudget, content)
 		if err != nil || len(p.Items) == 0 {
 			b.Fatalf("package: %v, %d items", err, len(p.Items))
-		}
-		if len(p.Files) == 0 {
-			b.Fatal("package: no files block; the table is not filled") // F-0672 crit. 8
 		}
 		if bodies := packBodies(p); bodies != 7 || p.Compact {
 			b.Fatalf("package: %d bodies, compact %v; want the 7 linked bodies in full", bodies, p.Compact)
