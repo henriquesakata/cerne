@@ -605,12 +605,15 @@ describe('Where the agents go wrong: findings and reasons (F-0665)', () => {
     withCalls(9)
     render(<Usage />)
     const b = await block()
-    expect(within(b).getByText(/Pendência encontrada em 9 chamadas/)).toBeInTheDocument()
+    const line = within(b).getByText(/9 chamadas acharam pendências/)
+    expect(line).toBeInTheDocument()
+    // the commands are machine text: mono, like every command on the screen
+    expect(within(line).getByText('cerne lint').tagName).toBe('CODE')
     expect(within(b).getByText('75% das chamadas de agente falharam: 6 de 8.')).toBeInTheDocument()
     cleanup()
     withCalls(0)
     render(<Usage />)
-    expect(within(await block()).queryByText(/Pendência encontrada/)).toBeNull()
+    expect(within(await block()).queryByText(/acharam pendências/)).toBeNull()
   })
 
   // F-0665 crit. 3
@@ -632,7 +635,7 @@ describe('Where the agents go wrong: findings and reasons (F-0665)', () => {
     withCalls(9)
     render(<Usage />, { wrapper: I18nProvider })
     const b = (await screen.findByRole('heading', { name: 'Where the agents go wrong' })).closest('section')!
-    expect(within(b).getByText(/Findings reported in 9 calls/)).toBeInTheDocument()
+    expect(within(b).getByText(/9 calls reported findings/)).toBeInTheDocument()
     const rows = within(within(b).getByRole('table')).getAllByRole('row').slice(1)
     expect(within(rows[0]).getByText('duplicate title')).toBeInTheDocument()
     expect(within(rows[0]).getByText('join the card that already exists')).toBeInTheDocument()

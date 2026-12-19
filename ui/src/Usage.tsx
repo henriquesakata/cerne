@@ -7,6 +7,7 @@ import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
+import { withCode } from './withCode'
 
 // Uso dos agentes (#/usage, F-0590): o que os agentes registraram, o que
 // procuraram e o que não acharam, com o que fazer a seguir. Cada bloco é uma
@@ -254,7 +255,7 @@ function CallsBlock({ rep }: { rep: UsageReport }) {
                     )}
                   </td>
                   <td>{m.cls[e.class] ?? e.class}</td>
-                  <td>{e.suggestion ? <code>{e.suggestion}</code> : (m.action[e.class] ?? '—')}</td>
+                  <td>{e.suggestion ? <code>{e.suggestion}</code> : m.action[e.class] ? withCode(m.action[e.class]) : '—'}</td>
                   <td>{e.count}</td>
                   <td>{instant(e.last, 'datetime')}</td>
                 </tr>
