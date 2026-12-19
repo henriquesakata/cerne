@@ -149,7 +149,7 @@ func ringIDs(items []ContextItem) []ringID {
 // document, the epic, a note's sources and the on-demand counts.
 func TestTaskContextRings(t *testing.T) {
 	repo := contextFixture(t)
-	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestTaskContextRings(t *testing.T) {
 // and an entity with no neighbour at all has an empty neighbourhood.
 func TestTaskContextEmpty(t *testing.T) {
 	repo := contextFixture(t)
-	p, err := TaskContext(repo, "F-0020", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "F-0020", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestTaskContextEmpty(t *testing.T) {
 			t.Fatalf("on demand with no component: %+v", p.OnDemand)
 		}
 	}
-	if _, err := TaskContext(repo, "N-0001", DefaultContextBudget); !errors.Is(err, ErrNotATask) {
+	if _, err := TaskContext(repo, "", "N-0001", DefaultContextBudget); !errors.Is(err, ErrNotATask) {
 		t.Fatalf("a note: %v, want ErrNotATask", err)
 	}
 }
@@ -251,11 +251,11 @@ func TestTaskContextEmpty(t *testing.T) {
 // the task's document is never cut.
 func TestTaskContextBudget(t *testing.T) {
 	repo := contextFixture(t)
-	full, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	full, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tiny, err := TaskContext(repo, "T-0002", 1)
+	tiny, err := TaskContext(repo, "", "T-0002", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestTaskContextBudget(t *testing.T) {
 	}
 	// A budget that holds the fixed part and a few short lines.
 	fixed := (len(tiny.Text()) + 3) / 4
-	mid, err := TaskContext(repo, "T-0002", fixed+30)
+	mid, err := TaskContext(repo, "", "T-0002", fixed+30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestTaskContextBudget(t *testing.T) {
 // and the last line counts what left, the bodies too.
 func TestTaskContextCutOrder(t *testing.T) {
 	repo := contextFixture(t)
-	full, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	full, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestTaskContextUnreadableLinkedBody(t *testing.T) {
 	if _, err := os.ReadFile(file); err == nil {
 		t.Skip("running as a user that reads mode 000 files (root)")
 	}
-	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestTaskContextUnreadableLinkedBody(t *testing.T) {
 // rest is metadata and the index.
 func TestTaskContextReadsOnlyItsOwnBodies(t *testing.T) {
 	repo := contextFixture(t)
-	before, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	before, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ func TestTaskContextReadsOnlyItsOwnBodies(t *testing.T) {
 	if _, err := os.ReadFile(locked[0]); err == nil {
 		t.Skip("running as a user that reads mode 000 files (root): the probe proves nothing here")
 	}
-	after, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	after, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,14 +510,14 @@ func lastLine(s string) string {
 // with its own plan does not.
 func TestTaskContextPointsAtTheEpicPlan(t *testing.T) {
 	repo := contextFixture(t)
-	p, err := TaskContext(repo, "T-0003", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "T-0003", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.EpicPlan != "cerne show E-0001 --doc plan" || !strings.Contains(p.Text(), "the plan is the epic's: cerne show E-0001 --doc plan\n") {
 		t.Fatalf("epic plan = %q:\n%s", p.EpicPlan, p.Text())
 	}
-	own, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	own, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil || own.EpicPlan != "" {
 		t.Fatalf("a task with its own plan: %q %v", own.EpicPlan, err)
 	}
@@ -543,7 +543,7 @@ func TestNotesCitingPathsIsStable(t *testing.T) {
 func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
 	repo := contextFixture(t)
 	line := "other documents: spec (7 lines) — cerne show T-0002 --doc <doc> | --all"
-	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -561,7 +561,7 @@ func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
 	}
 	// F-0564 crit. 2: a candidate with only its spec, and a task whose plan is the epic's.
 	for _, id := range []string{"F-0020", "T-0003"} {
-		q, err := TaskContext(repo, id, DefaultContextBudget)
+		q, err := TaskContext(repo, "", id, DefaultContextBudget)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -571,7 +571,7 @@ func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
 		}
 	}
 	// F-0564 crit. 5
-	tiny, err := TaskContext(repo, "T-0002", 1)
+	tiny, err := TaskContext(repo, "", "T-0002", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

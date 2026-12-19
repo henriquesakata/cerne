@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +53,29 @@ func TestConfigMergesKeepTheOpenFileIntact(t *testing.T) {
 	}
 	if got, _ := io.ReadAll(open); string(got) != `{"x": 1}` {
 		t.Fatalf("settings.json was rewritten in place: %q", got)
+	}
+}
+
+// F-0667 crit. 1: the renewal of the after-tool script (now run on every Skill
+// call) swaps it in by rename, so a run in flight keeps the old bytes (N-0129).
+func TestRenewingTheAfterToolScriptKeepsARunningOneIntact(t *testing.T) {
+	proj := installedProject(t)
+	path := filepath.Join(proj, ".claude", "hooks", afterNotesScript)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n# an old version\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	open, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer open.Close()
+	if _, err := Install(proj); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := io.ReadAll(open); string(got) != "#!/bin/sh\n# an old version\n" {
+		t.Errorf("the running script now reads %q", got)
+	}
+	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "CERNE_NO_AGENT_HOOKS") {
+		t.Errorf("the path was not renewed: %q", got)
 	}
 }
