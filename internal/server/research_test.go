@@ -113,3 +113,26 @@ func TestResearchDetailNotFound(t *testing.T) {
 		t.Fatalf("status = %d, error = %q", rec.Code, got["error"])
 	}
 }
+
+// F-0670 crit. 6: the detail carries writes — the author stamp of the
+// research.created event with its effort — and [] (never null) for a research
+// made before the stamp.
+func TestResearchDetailWrites(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	seedResearch(t, repoDir)
+	if err := store.AppendEvent(repoDir, domain.NewEvent("Q-0001", "research.created", map[string]string{
+		"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high", "source": "transcript", "session": "s1"}, "agent:m")); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Writes []struct{ Provider, Model, Effort, Source, Session string }
+	}
+	rec := doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/research/Q-0001", "", &got)
+	if rec.Code != http.StatusOK || len(got.Writes) != 1 || got.Writes[0].Effort != "high" || got.Writes[0].Model != "claude-opus-5-5" || got.Writes[0].Session != "s1" {
+		t.Fatalf("writes = %+v; body: %s", got.Writes, rec.Body.String())
+	}
+	rec = doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/research/Q-0002", "", &got)
+	if !strings.Contains(compactBody(rec.Body.String()), `"writes":[]`) {
+		t.Fatalf("a research with no stamp must carry writes [], body: %s", rec.Body.String())
+	}
+}

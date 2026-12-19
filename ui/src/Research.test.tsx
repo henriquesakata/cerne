@@ -217,3 +217,29 @@ describe('Research — textos nos dois idiomas', () => {
     expect(screen.getByText('Followed by')).toBeInTheDocument()
   })
 })
+
+// F-0670 crit. 6
+describe('ResearchDetail — autoria', () => {
+  const stamp = { provider: 'anthropic', model: 'claude-opus-5-5', source: 'transcript' as const, at: '2026-12-02T10:00:00Z' }
+
+  it('mostra quem fez, com o esforço, em pt-BR e em inglês', async () => {
+    vi.mocked(fetchResearch).mockResolvedValue({ ...detail, writes: [{ ...stamp, effort: 'high' }] })
+    render(<ResearchDetail id="Q-0001" />)
+    expect(await screen.findByText('Escrito por anthropic/claude-opus-5-5 (esforço high) em 02/12/2026')).toBeInTheDocument()
+    cleanup()
+    localStorage.setItem('cerne-lang', 'en')
+    render(<ResearchDetail id="Q-0001" />, { wrapper: I18nProvider })
+    expect(await screen.findByText(/^Written by anthropic\/claude-opus-5-5 \(effort high\) on /)).toBeInTheDocument()
+  })
+
+  it('sem esforço não há parêntese, e sem escrita não há linha', async () => {
+    vi.mocked(fetchResearch).mockResolvedValue({ ...detail, writes: [stamp] })
+    render(<ResearchDetail id="Q-0001" />)
+    expect(await screen.findByText(/^Escrito por anthropic\/claude-opus-5-5 em /)).toBeInTheDocument()
+    cleanup()
+    vi.mocked(fetchResearch).mockResolvedValue({ ...detail, writes: [] })
+    render(<ResearchDetail id="Q-0001" />)
+    await screen.findByRole('heading', { name: /Como funciona o cache\?/ })
+    expect(document.querySelector('.doc-authors')).toBeNull()
+  })
+})
