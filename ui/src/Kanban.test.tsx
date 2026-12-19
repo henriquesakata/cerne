@@ -625,12 +625,17 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     })
     expect(mark).toHaveTextContent('Planejado por agente')
     // O card inteiro é um link: a marca não é focável (nada interativo dentro
-    // de um <a>); os dados vão no nome acessível do link e no title.
+    // de um <a>). Os dados vão no title (mouse) e numa linha do card que entra
+    // no nome acessível do link e aparece com o foco do teclado (.planned-tip,
+    // .card:focus-visible no app.css).
     expect(mark).not.toHaveAttribute('tabindex')
     const card = cardOf('F-0001') as HTMLElement
+    const tip = card.querySelector('.planned-tip') as HTMLElement
+    expect(mark).not.toContainElement(tip)
     for (const want of ['W-1204', 'm-9994a981', 'fedd3bd2', 'último sinal há 3 horas']) {
       expect(card).toHaveAccessibleName(expect.stringContaining(want))
       expect(mark.getAttribute('title')).toContain(want)
+      expect(tip).toHaveTextContent(want)
     }
     expect(cardOf('F-0001')?.querySelector('.badge-work')).toBeNull()
   })
@@ -644,7 +649,7 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
       return el as HTMLElement
     })
     expect(mark).toHaveTextContent('Planned by an agent')
-    expect(mark).toHaveTextContent('last signal 3 hours ago')
+    expect(cardOf('F-0001')?.querySelector('.planned-tip')).toHaveTextContent('last signal 3 hours ago')
     expect(mark.getAttribute('title')).toContain('last signal 3 hours ago')
   })
 
@@ -656,7 +661,8 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
       expect(el).toBeInTheDocument()
       return el as HTMLElement
     })
-    expect(mark).toHaveTextContent('no signal on this machine')
+    expect(mark.getAttribute('title')).toContain('no signal on this machine')
+    expect(cardOf('F-0001')?.querySelector('.planned-tip')).toHaveTextContent('no signal on this machine')
   })
 
   // F-0674 crit. 14

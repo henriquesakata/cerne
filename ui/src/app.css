@@ -1847,8 +1847,18 @@ h2 {
    Accent): tinta cheia sobre a folha e régua forte, distinta do .badge comum
    (tinta apagada) sem inventar cor sem campo de estado (Signal Rule). O verde
    do badge-work diz "em andamento", que não vale na coluna Aprovado; o azul
-   de link é só do texto corrido. position contém o .sr-only do nome do card. */
-.badge-planned { position: relative; color: var(--fg); background: var(--surface); border-color: var(--border-strong); }
+   de link é só do texto corrido. */
+.badge-planned { color: var(--fg); background: var(--surface); border-color: var(--border-strong); }
+/* Os dados da marca (W-, ator, sessão, último sinal) ficam no nome do link e no
+   title, que só abre com o mouse. Com o foco do teclado no card (a marca não
+   pode ser focável dentro do <a>), eles aparecem escritos numa linha própria
+   da faixa de metadados (F-0674 crit. 12). position contém o .sr-only. */
+.card-meta:has(.planned-tip) { position: relative; }
+.card:focus-visible .planned-tip {
+  position: static; order: 1; flex-basis: 100%; width: auto; height: auto; margin: 0;
+  overflow: visible; clip: auto; white-space: normal; overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace; font-size: 0.75rem; color: var(--muted);
+}
 .planned-detail { font-size: 0.85rem; color: var(--muted); }
 /* F-0318: aprovação vencida — bloqueia o Iniciar, então tem a cor de erro,
    distinta de todo aviso informativo do card. */
