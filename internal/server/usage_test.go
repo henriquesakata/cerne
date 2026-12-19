@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -303,5 +304,49 @@ func TestUsageSkillsDemoteFollowsTheCommandTree(t *testing.T) {
 	setTree(t, skillWith("demote <id>"))
 	if !demote() {
 		t.Error("tree with skill demote: true expected")
+	}
+}
+
+// F-0664 crit. 2, 3, 4, 5: GET /api/usage carries the session items under
+// calls.sessions, with the JSON names the screen reads.
+func TestUsageReportsCallSessions(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	cache, now := filepath.Dir(repoDir), time.Now()
+	at := func(m int) time.Time { return now.Add(-time.Duration(m) * time.Minute) }
+	for _, c := range []app.CallRecord{
+		{TS: at(50), Command: "next", Actor: "agent", OK: true, Session: "A"},
+		{TS: at(49), Command: "feature", Actor: "agent", Class: app.CallUnknownCommand, Word: "show", Session: "A"},
+		{TS: at(48), Command: "feature", Actor: "agent", Class: app.CallUnknownCommand, Word: "show", Session: "A"},
+		{TS: at(47), Command: "feature approve", Actor: "agent", Class: app.CallHumanGate, Session: "A"},
+		{TS: at(46), Command: "feature spec", Actor: "agent", OK: true, Session: "A"},
+		{TS: at(40), Command: "status", Actor: "agent", OK: true, Session: "B"},
+		{TS: at(30), Command: "status", Actor: "agent", OK: true},
+	} {
+		app.RecordCall(cache, c)
+	}
+	var got struct {
+		Calls struct {
+			Sessions map[string]json.RawMessage `json:"sessions"`
+		} `json:"calls"`
+	}
+	if rec := doJSON(t, New(repoDir, projDir, "proj-usage"), http.MethodGet, "/api/usage", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	s := got.Calls.Sessions
+	for k, want := range map[string]string{"no_session": "1", "sessions": "2", "started_right": "1"} {
+		if string(s[k]) != want {
+			t.Errorf("%s = %s, want %s", k, s[k], want)
+		}
+	}
+	for k, sub := range map[string]string{
+		"repeated":      `"cmd":"feature","class":"unknown-command","word":"show","count":2`,
+		"after_refusal": `"cmd":"feature approve","class":"human-gate","next":"feature spec","count":1,"last":"`,
+		"other_starts":  `{"cmd":"status","count":1}`,
+	} {
+		var compact bytes.Buffer
+		_ = json.Compact(&compact, s[k])
+		if !strings.Contains(compact.String(), sub) {
+			t.Errorf("%s = %s, want it to carry %s", k, compact.String(), sub)
+		}
 	}
 }

@@ -106,7 +106,7 @@ func recordCall(cmd *cobra.Command, err error, args []string) {
 	if cacheDir == "" {
 		return
 	}
-	rec := app.CallRecord{TS: time.Now(), Command: path, Channel: channel, Actor: actor, OK: err == nil}
+	rec := app.CallRecord{TS: time.Now(), Command: path, Channel: channel, Actor: actor, OK: err == nil, Session: app.ClaudeSession()}
 	cmd.Flags().Visit(func(f *pflag.Flag) { rec.Flags = append(rec.Flags, f.Name) })
 	if err != nil {
 		rec.Class, rec.Word, rec.Suggestion = classifyCall(cmd, err)

@@ -186,13 +186,13 @@ func TestMCP_GoldenPathStaysOut(t *testing.T) {
 	for _, comps := range [][]any{{"golden-path"}, {"gates", "Golden Path"}, {"golden-path "}, {" golden-path"}, {"\tGolden Path "}} {
 		fe := &fakeExec{}
 		text, isErr := callArgs(t, connect(t, fe.run), "note_new", map[string]any{"title": "t", "body": "b", "components": comps})
-		if !isErr || !strings.Contains(text, "agent skills") || len(fe.calls) != 0 {
+		if !isErr || !strings.Contains(text, "agent skill") || len(fe.calls) != 0 {
 			t.Errorf("note_new %v: isError=%v text=%q calls=%q, want a refusal before any command", comps, isErr, text, fe.calls)
 		}
 		// A reference never becomes a skill today, but the tools keep one rule.
 		fe = &fakeExec{}
 		text, isErr = callArgs(t, connect(t, fe.run), "reference_new", map[string]any{"title": "t", "url": "u", "body": "b", "components": comps})
-		if !isErr || !strings.Contains(text, "agent skills") || len(fe.calls) != 0 {
+		if !isErr || !strings.Contains(text, "agent skill") || len(fe.calls) != 0 {
 			t.Errorf("reference_new %v: isError=%v text=%q calls=%q, want a refusal before any command", comps, isErr, text, fe.calls)
 		}
 	}
@@ -206,7 +206,7 @@ func TestMCP_GoldenPathStaysOut(t *testing.T) {
 			return []byte(`{"kind":"note","entity":{"id":"N-0001","components":["gates","golden-path"]}}`), nil
 		}
 		text, isErr := callArgs(t, connect(t, exec), "note_supersede", args)
-		if !isErr || !strings.Contains(text, "golden-path notes become agent skills") {
+		if !isErr || !strings.Contains(text, "a golden-path note can be promoted to an agent skill only through the CLI") {
 			t.Errorf("note_supersede %v: isError=%v text=%q, want the golden-path refusal", args, isErr, text)
 		}
 		if len(calls) != 1 || calls[0][0] != "show" {

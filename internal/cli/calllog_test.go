@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -248,9 +249,52 @@ func TestCallLogSkipsHookAndCompletion(t *testing.T) {
 	}
 }
 
+// F-0664 crit. 1, 6: the line carries the Claude Code session when one is
+// named, and has no session key otherwise; the file stays private, in the
+// cache root and out of the backend.
+func TestExecuteRecordsCallSession(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	cache := filepath.Dir(repoDir)
+	run := func() {
+		t.Helper()
+		if _, _, err := execRecorded(t, "brief", "--dir", projDir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("CERNE_SESSION", "sess-a")
+	run()
+	t.Setenv("CERNE_SESSION", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-b")
+	run()
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	run()
+	got := callLog(t, cache)
+	if len(got) != 3 || got[0].Session != "sess-a" || got[1].Session != "sess-b" || got[2].Session != "" {
+		t.Fatalf("sessions = %+v, want sess-a, sess-b, none", got)
+	}
+	raw, err := os.ReadFile(filepath.Join(cache, "calllog.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if strings.Contains(lines[2], `"session"`) {
+		t.Fatalf("a line with no session carries the key: %s", lines[2])
+	}
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(filepath.Join(cache, "calllog.ndjson")); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("mode = %v, %v; want 0600", fi, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(repoDir, "calllog.ndjson")); err == nil {
+		t.Fatal("the call log is inside the backend")
+	}
+}
+
 // F-0591 crit. 5: recording, or failing to record, changes neither stdout,
 // stderr, the error nor the exit code.
+// F-0664 crit. 6: with a session on the line too.
 func TestCallLogFailureKeepsOutputAndExit(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "sess-a")
 	projDir, _, repoDir := setupProject(t)
 	plain := func(args ...string) (string, string, error) {
 		root := Root()
@@ -278,8 +322,14 @@ func TestCallLogFailureKeepsOutputAndExit(t *testing.T) {
 		}
 	}
 	check("log ok")
-	if n := len(callLog(t, filepath.Dir(repoDir))); n != len(cmds) {
-		t.Fatalf("lines = %d, want %d", n, len(cmds))
+	lines := callLog(t, filepath.Dir(repoDir))
+	if len(lines) != len(cmds) {
+		t.Fatalf("lines = %d, want %d", len(lines), len(cmds))
+	}
+	for _, l := range lines {
+		if l.Session != "sess-a" {
+			t.Fatalf("line %+v without the session", l)
+		}
 	}
 	logPath := filepath.Join(filepath.Dir(repoDir), "calllog.ndjson")
 	if err := os.Remove(logPath); err != nil {

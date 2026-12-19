@@ -37,6 +37,8 @@ type CallRecord struct {
 	Flags      []string  `json:"flags,omitempty"`
 	Word       string    `json:"word,omitempty"`
 	Suggestion string    `json:"suggestion,omitempty"`
+	// Session is the Claude Code session the call ran in (F-0664); absent when none.
+	Session string `json:"session,omitempty"`
 }
 
 // RecordCall appends one line for a command that ended. It swallows every
@@ -76,6 +78,8 @@ type CallStats struct {
 	HumanGate      []CallError `json:"human_gate"`
 	// LogSince is the first line of the log on this machine; nil without one.
 	LogSince *time.Time `json:"log_since"`
+	// Sessions is what the order of the agent calls shows (F-0664).
+	Sessions CallSessions `json:"sessions"`
 }
 
 // topCallErrors is how many agent errors the report keeps.
@@ -86,6 +90,7 @@ const topCallErrors = 10
 func CallUsage(cacheDir string, since time.Time) CallStats {
 	st := CallStats{ByCommand: map[string]ActorCount{}}
 	errs, gate := map[CallError]*CallError{}, map[CallError]*CallError{}
+	var all []CallRecord // agent lines before the cut too: a session may begin before the period
 	raw, _ := os.ReadFile(filepath.Join(cacheDir, callLogFile))
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var c CallRecord
@@ -95,6 +100,9 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 		if st.LogSince == nil {
 			ts := c.TS
 			st.LogSince = &ts
+		}
+		if c.Actor == "agent" {
+			all = append(all, c)
 		}
 		if c.TS.Before(since) {
 			continue
@@ -134,6 +142,7 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 		st.AgentErrorRate = float64(st.AgentErrors) / float64(st.ByActor.Agent)
 	}
 	st.TopAgentErrors, st.HumanGate = rankCallErrors(errs), rankCallErrors(gate)
+	st.Sessions = callSessions(all, since)
 	return st
 }
 

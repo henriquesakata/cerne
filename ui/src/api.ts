@@ -505,6 +505,16 @@ export type SkillStats = {
 // Espelho de app.CallStats (F-0591): o log de chamadas ao cerne no período.
 export type CallClass = 'unknown-command' | 'unknown-flag' | 'bad-args' | 'human-gate' | 'gate-document' | 'other'
 export type CallError = { cmd: string; class: CallClass; word?: string; suggestion?: string; count: number; last: string }
+export type AfterRefusal = { cmd: string; class: CallClass; next: string; count: number; last: string }
+export type CallCount = { cmd: string; count: number }
+export type CallSessions = {
+  no_session: number
+  repeated: CallError[]
+  after_refusal: AfterRefusal[]
+  sessions: number
+  started_right: number
+  other_starts: CallCount[]
+}
 export type CallStats = {
   total: number
   by_command: Record<string, { agent: number; human: number }>
@@ -515,6 +525,7 @@ export type CallStats = {
   human_gate_hits: number
   human_gate: CallError[]
   log_since: string | null
+  sessions: CallSessions
 }
 
 export async function fetchUsage(days: number): Promise<UsageReport> {
