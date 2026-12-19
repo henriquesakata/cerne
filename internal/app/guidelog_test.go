@@ -127,3 +127,81 @@ func TestUnreadAndSynonymsLeaveOutGuide(t *testing.T) {
 		t.Errorf("pairs = %+v", got)
 	}
 }
+
+// askGuide records a guide question at sessNow-ago with its first section.
+func askGuide(dir, sess, actor string, ago time.Duration, text, first string) {
+	var top []string
+	if first != "" {
+		top = []string{first}
+	}
+	RecordSessionQuery(dir, sessNow.Add(-ago), sess, "guide", "cli", actor, text, len(top), top)
+}
+
+// F-0666 crit. 3: a guide question followed, in its session and within 10
+// minutes, by a failed call of the agent; the failure counts for the last
+// question before it.
+func TestGuideUnhelpful(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	d := l.dir
+	const move = "faq:How do I move a card…"
+	// counts: twice, the second with another spelling
+	askGuide(d, "A", "agent", 60*minute, "como mudo o estado de um card", move)
+	l.rec("A", 57*minute, "feature", CallUnknownCommand, "move")
+	askGuide(d, "A", "agent", 30*minute, "Como mudo o estado de um card", move)
+	l.rec("A", 28*minute, "feature", CallUnknownCommand, "move")
+	// counts for the second question only
+	askGuide(d, "D", "agent", 50*minute, "primeira", "faq:One")
+	askGuide(d, "D", "agent", 48*minute, "segunda", "faq:Two")
+	l.rec("D", 47*minute, "show", CallBadArgs, "")
+	// no section
+	askGuide(d, "E", "agent", 40*minute, "zzqx", "")
+	l.rec("E", 39*minute, "show", CallNotFound, "")
+	// do not count
+	askGuide(d, "B", "agent", 100*minute, "tarde", "faq:Late")
+	l.rec("B", 89*minute, "show", CallNotFound, "") // 11 minutes
+	askGuide(d, "C", "agent", 20*minute, "pendencia", "faq:C")
+	l.rec("C", 19*minute, "lint", CallFindings, "")
+	l.rec("C", 18*minute, "feature", CallHumanGate, "approve")
+	askGuide(d, "F", "agent", 20*minute, "outra sessao", "faq:F")
+	l.rec("G", 19*minute, "show", CallNotFound, "")
+	askGuide(d, "", "agent", 20*minute, "sem sessao", "faq:N")
+	l.rec("", 19*minute, "show", CallNotFound, "")
+	askGuide(d, "H", "human", 20*minute, "pessoa", "faq:H")
+	l.recAs("H", "agent", "cli", 19*minute, "show", CallNotFound, "")
+	askGuide(d, "I", "agent", 10*24*time.Hour, "antiga", "faq:I")
+	l.rec("I", 10*24*time.Hour-minute, "show", CallNotFound, "")
+
+	st := CallUsage(d, sessNow.Add(-7*24*time.Hour))
+	got := st.GuideUnhelpful
+	if len(got) != 3 {
+		t.Fatalf("guide_unhelpful = %+v", got)
+	}
+	a := got[0]
+	if a.Query != "Como mudo o estado de um card" || a.First != move || a.Command != "feature" || a.Word != "move" ||
+		a.Class != CallUnknownCommand || a.Count != 2 || !a.Last.Equal(sessNow.Add(-28*minute)) {
+		t.Errorf("first = %+v", a)
+	}
+	rest := map[string]GuideMiss{got[1].Query: got[1], got[2].Query: got[2]}
+	if m, ok := rest["segunda"]; !ok || m.First != "faq:Two" || m.Command != "show" || m.Class != CallBadArgs || m.Count != 1 {
+		t.Errorf("segunda = %+v in %+v", m, got)
+	}
+	if m, ok := rest["zzqx"]; !ok || m.First != "" || m.Class != CallNotFound {
+		t.Errorf("zzqx = %+v in %+v", m, got)
+	}
+	b, _ := json.Marshal(st)
+	if !strings.Contains(string(b), `"guide_unhelpful"`) {
+		t.Errorf("no guide_unhelpful key: %s", b)
+	}
+}
+
+// F-0666 crit. 3: with no line that has a session the list is empty, and the
+// item does not show.
+func TestGuideUnhelpfulEmpty(t *testing.T) {
+	l := sessLog{t, t.TempDir()}
+	askGuide(l.dir, "", "agent", 20*minute, "sem sessao", "faq:N")
+	l.rec("", 19*minute, "show", CallNotFound, "")
+	b, _ := json.Marshal(CallUsage(l.dir, sessNow.Add(-7*24*time.Hour)))
+	if !strings.Contains(string(b), `"guide_unhelpful":[]`) {
+		t.Fatalf("got %s", b)
+	}
+}
