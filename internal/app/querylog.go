@@ -86,6 +86,9 @@ type QueryStats struct {
 	// SynonymPairs is the words a session searched with no result and then
 	// found and read with (F-0603); Usage fills it (synonyms.go).
 	SynonymPairs []SynonymPair `json:"synonym_pairs"`
+	// GuideNoSection is the guide questions with no section (F-0666): out of
+	// TopNoResult, whose answer is a note.
+	GuideNoSection []QueryCount `json:"guide_no_section"`
 }
 
 // topQueries is how many queries each list of the report keeps.
@@ -130,7 +133,7 @@ type queryGroup struct {
 // QueryUsage aggregates the queries from since on.
 func QueryUsage(cacheDir string, since time.Time) QueryStats {
 	st := QueryStats{ByCommand: map[string]int{}, ByChannel: map[string]int{}, ByActor: map[string]int{}}
-	all, none := map[string]*queryGroup{}, map[string]*queryGroup{}
+	all, none, guideNone := map[string]*queryGroup{}, map[string]*queryGroup{}, map[string]*queryGroup{}
 	for i, q := range readQueries(cacheDir) {
 		if i == 0 {
 			ts := q.TS
@@ -150,10 +153,15 @@ func QueryUsage(cacheDir string, since time.Time) QueryStats {
 		countQuery(all, q.Query, q.TS)
 		if q.Results == 0 {
 			st.NoResult++
-			countQuery(none, q.Query, q.TS)
+			if q.Command == "guide" {
+				countQuery(guideNone, q.Query, q.TS)
+			} else {
+				countQuery(none, q.Query, q.TS)
+			}
 		}
 	}
 	st.Top, st.TopNoResult = rankQueries(all), rankQueries(none)
+	st.GuideNoSection = rankQueries(guideNone)
 	return st
 }
 
