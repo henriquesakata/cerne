@@ -668,26 +668,44 @@ func TestDocAuthorEffort(t *testing.T) {
 			t.Fatalf("docAuthor = %+v, want %+v", got, want)
 		}
 	})
-	t.Run("declared, human and unknown carry none", func(t *testing.T) {
-		authorEnv(t)
-		if got := docAuthor(t.TempDir()); got.Effort != "" {
-			t.Fatalf("human effort = %q", got.Effort)
+	// A Claude Code transcript WITH effort sits in the root; every source that
+	// is not the transcript branch must still record none.
+	t.Run("no other source carries one", func(t *testing.T) {
+		cases := []struct {
+			name string
+			env  map[string]string
+			llm  string
+			want string // the source
+		}{
+			{"human", map[string]string{"CERNE_SESSION": "s1"}, "", "human"},
+			{"chat", map[string]string{"CERNE_ACTOR": "agent", "CERNE_ORIGIN": "chat", "CERNE_SESSION": "s1"}, "[llm]\nmode = \"byo-key\"\nmodel = \"m\"\n", "llm-config"},
+			{"declared", map[string]string{"CERNE_ACTOR": "agent", "CERNE_SESSION": "no-transcript", "CERNE_PROVIDER": "openai", "CERNE_MODEL": "gpt-x"}, "", "declared"},
+			{"cursor", map[string]string{"CERNE_ACTOR": "agent", "CURSOR_AGENT": "1", "CERNE_PROVIDER": "openai", "CERNE_MODEL": "gpt-x"}, "", ""},
 		}
-		t.Setenv("CERNE_ACTOR", "agent")
-		t.Setenv("CERNE_PROVIDER", "openai")
-		t.Setenv("CERNE_MODEL", "gpt-x")
-		if got := docAuthor(t.TempDir()); got.Effort != "" || got.Source != "declared" {
-			t.Fatalf("declared = %+v", got)
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				root := authorEnv(t)
+				writeClaudeTranscriptEffort(t, root, "s1", "claude-opus-5-5", "high")
+				for k, v := range tc.env {
+					t.Setenv(k, v)
+				}
+				projDir := t.TempDir()
+				if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte("backend = \"x\"\n"+tc.llm), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				got := docAuthor(projDir)
+				if got.Effort != "" || (tc.want != "" && got.Source != tc.want) {
+					t.Fatalf("docAuthor = %+v, want source %q and no effort", got, tc.want)
+				}
+			})
 		}
 	})
-	t.Run("cursor and copilot carry none", func(t *testing.T) {
-		authorEnv(t)
-		t.Setenv("CERNE_ACTOR", "agent")
-		t.Setenv("CURSOR_AGENT", "1")
-		t.Setenv("CERNE_PROVIDER", "openai")
-		t.Setenv("CERNE_MODEL", "gpt-x")
-		if got := docAuthor(t.TempDir()); got.Effort != "" {
-			t.Fatalf("cursor = %+v", got)
+	t.Run("copilot carries none", func(t *testing.T) {
+		projDir, _, _ := copilotProject(t, cpFolder, cpMainCall("cerne push", "model-main"))
+		writeClaudeTranscriptEffort(t, os.Getenv("CLAUDE_CONFIG_DIR"), "s1", "claude-opus-5-5", "high")
+		got := docAuthor(projDir)
+		if got.Provider != "copilot" || got.Source != "transcript" || got.Effort != "" {
+			t.Fatalf("docAuthor = %+v, want copilot transcript with no effort", got)
 		}
 	})
 	t.Run("payload only carries a non-empty effort", func(t *testing.T) {
