@@ -13,6 +13,7 @@ type tline struct {
 	ts     time.Time
 	agent  string // subagent id; "" on the main thread
 	model  string
+	effort string // top-level effort of the line (B-0024); "" omits it
 	id     string // tool_use id
 	cmd    string // command of the tool_use; "" for a message without one
 	tool   string // tool name; "" means Bash
@@ -23,6 +24,9 @@ func (l tline) json(sess string) string {
 	o := map[string]any{"timestamp": l.ts.Format(time.RFC3339Nano), "sessionId": sess}
 	if l.agent != "" {
 		o["isSidechain"], o["agentId"] = true, l.agent
+	}
+	if l.effort != "" {
+		o["effort"] = l.effort
 	}
 	if l.result {
 		o["type"] = "user"
@@ -147,7 +151,7 @@ func TestAuthorModel(t *testing.T) {
 		root := t.TempDir()
 		writeLines(t, root, "-tmp-p/"+sess+".jsonl",
 			tline{ts: at(0), model: "claude-opus-5-5", id: "m1"}.json(sess), blob)
-		if model, found := AuthorModel([]string{root}, sess, push); model != "claude-opus-5-5" || !found {
+		if model, _, found := AuthorModel([]string{root}, sess, push); model != "claude-opus-5-5" || !found {
 			t.Fatalf("AuthorModel = (%q, %v), want the last real message's model", model, found)
 		}
 	})
@@ -156,9 +160,51 @@ func TestAuthorModel(t *testing.T) {
 			root := t.TempDir()
 			writeTranscript(t, root, sess, tc.lines...)
 			writeTranscript(t, root, "other-session", tline{ts: at(9), model: "claude-haiku-5", id: "x", cmd: "cerne push"})
-			model, found := AuthorModel([]string{root}, sess, tc.inv)
+			model, _, found := AuthorModel([]string{root}, sess, tc.inv)
 			if model != tc.wantModel || found != tc.wantFound {
 				t.Fatalf("AuthorModel = (%q, %v), want (%q, %v)", model, found, tc.wantModel, tc.wantFound)
+			}
+		})
+	}
+}
+
+// TestAuthorEffort (F-0670 crit. 2): the effort comes from the same line as
+// the model; pending calls that disagree on it give "", never a guess.
+func TestAuthorEffort(t *testing.T) {
+	const sess = "s-effort"
+	push := []string{"push"}
+	cases := []struct {
+		name       string
+		lines      []tline
+		wantModel  string
+		wantEffort string
+	}{
+		{"pending call carries its line's effort", []tline{
+			{ts: at(0), model: "claude-opus-5-5", effort: "high", id: "t1", cmd: "cerne push"},
+		}, "claude-opus-5-5", "high"},
+		{"same model, different efforts: model, no effort", []tline{
+			{ts: at(0), agent: "a", model: "claude-opus-5-5", effort: "high", id: "d1", cmd: "cerne push"},
+			{ts: at(1), agent: "b", model: "claude-opus-5-5", effort: "low", id: "d2", cmd: "cerne push"},
+		}, "claude-opus-5-5", ""},
+		{"different models: nothing", []tline{
+			{ts: at(0), agent: "a", model: "claude-opus-5-5", effort: "high", id: "d1", cmd: "cerne push"},
+			{ts: at(1), agent: "b", model: "claude-sonnet-5", effort: "high", id: "d2", cmd: "cerne push"},
+		}, "", ""},
+		{"no pending call: the last message's effort", []tline{
+			{ts: at(0), model: "claude-opus-5-5", effort: "low", id: "m1"},
+			{ts: at(1), model: "claude-opus-5-5", effort: "medium", id: "m2"},
+		}, "claude-opus-5-5", "medium"},
+		{"a line without effort gives empty", []tline{
+			{ts: at(0), model: "claude-opus-5-5", id: "t1", cmd: "cerne push"},
+		}, "claude-opus-5-5", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTranscript(t, root, sess, tc.lines...)
+			model, effort, found := AuthorModel([]string{root}, sess, push)
+			if model != tc.wantModel || effort != tc.wantEffort || !found {
+				t.Fatalf("AuthorModel = (%q, %q, %v), want (%q, %q, true)", model, effort, found, tc.wantModel, tc.wantEffort)
 			}
 		})
 	}
