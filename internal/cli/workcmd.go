@@ -159,6 +159,10 @@ func newWorkHandoffCmd(dir *string) *cobra.Command {
 			}
 			w := strings.ToUpper(strings.TrimSpace(args[0]))
 			fmt.Fprintf(cmd.OutOrStdout(), "cerne: handoff %s (%s) — pass the code; the receiver runs: cerne handoff take %s\n", ho, w, ho)
+			if ids, err := app.UncoveredCards(ctx.repoDir, ho); err == nil && len(ids) > 0 { // a warning, never a refusal (F-0678)
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s names live cards missing from its refs: %s — add them: cerne handoff link %s --ref %s\n",
+					ho, strings.Join(ids, ", "), ho, strings.Join(ids, ","))
+			}
 			return nil
 		},
 	}

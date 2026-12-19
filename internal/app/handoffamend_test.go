@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -115,5 +116,30 @@ func TestAmendHandoffKeepsEvidenceAndLog(t *testing.T) {
 	}
 	if strings.Contains(body, "velho") || strings.Contains(body, "a → b") {
 		t.Fatalf("old text left:\n%s", body)
+	}
+}
+
+// F-0678 crit. 9: a handoff naming a live card outside its refs reports it; a
+// done card, a card already in the refs and a missing one are not reported.
+func TestUncoveredCardsNamesLiveCardsOutsideRefs(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment, "spec.md", "plan.md")
+	seedFeatureInState(t, repoDir, "F-0002", domain.StateApproved, "spec.md", "plan.md")
+	seedFeatureInState(t, repoDir, "F-0003", domain.StateDone, "spec.md", "plan.md")
+	seedFeatureInState(t, repoDir, "B-0004", domain.StateCandidate, "spec.md")
+	w := startW(t, repoDir, projDir, "Operação", []string{"F-0001"})
+	ho, err := HandoffWork(repoDir, projDir, w.ID, "veja F-0001, F-0002 e F-0003", "corrigir B-0004 e F-0999", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := UncoveredCards(repoDir, ho)
+	if err != nil || !slices.Equal(got, []string{"F-0002", "B-0004"}) {
+		t.Fatalf("UncoveredCards = %v, %v; want [F-0002 B-0004]", got, err)
+	}
+	if _, err := LinkHandoff(repoDir, projDir, ho, got, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := UncoveredCards(repoDir, ho); len(got) != 0 {
+		t.Fatalf("after link UncoveredCards = %v, want none", got)
 	}
 }

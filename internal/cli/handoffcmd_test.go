@@ -416,3 +416,25 @@ func TestHandoffCmdContingencies(t *testing.T) {
 		t.Fatalf("take output (crit. 15/17):\n%s", out)
 	}
 }
+
+// F-0678 crit. 9: a handoff naming a live card outside its refs warns on
+// stderr with the exact link command, and is created anyway.
+func TestWorkHandoffWarnsOnUncoveredCard(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	t.Setenv("USER", "u")
+	t.Setenv("CERNE_SESSION", "")
+	newFeature(t, projDir, "Feature A", 1)
+	newFeature(t, projDir, "Feature B", 2)
+	mustCerne(t, "work", "start", "Operação longa de migração", "--ref", "F-0001", "--dir", projDir)
+	stdout, stderr, err := execCerneSplit(t, "work", "handoff", "W-0001", "--file", writeBrief(t, "Segue F-0001; falta tratar F-0002."),
+		"--next", "rodar a suíte", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("handoff: %v\n%s", err, stderr)
+	}
+	if !strings.Contains(stdout, "cerne: handoff HO-0001") {
+		t.Fatalf("handoff not created: %q", stdout)
+	}
+	if !strings.Contains(stderr, "F-0002") || !strings.Contains(stderr, "cerne handoff link HO-0001 --ref F-0002") || strings.Contains(stderr, "F-0001") {
+		t.Fatalf("stderr = %q, want a warning naming only F-0002 with the link command", stderr)
+	}
+}

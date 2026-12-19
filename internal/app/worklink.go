@@ -3,10 +3,12 @@ package app
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -113,4 +115,42 @@ func appendRefEvents(repoDir, kind, id string, added, removed []string) error {
 		}
 	}
 	return nil
+}
+
+var cardIDRe = regexp.MustCompile(`\b` + domain.FeatureIDPrefix() + `-\d{4,}\b`)
+
+// UncoveredCards lists the live cards (candidate, approved, in development)
+// that handoff hoID names in its brief or next step but not in its refs, in
+// the order they appear (F-0678): a card cited only as context in the work log
+// is not counted. An id that does not resolve is skipped.
+func UncoveredCards(repoDir, hoID string) ([]string, error) {
+	h, err := store.LoadHandoff(repoDir, hoID)
+	if err != nil {
+		return nil, err
+	}
+	text, err := store.LoadHandoffContent(repoDir, hoID)
+	if err != nil {
+		return nil, err
+	}
+	if i := strings.Index(text, "\n\n"+doclang.Display(doclang.LogLabel, store.DocsLanguage(repoDir))+":\n"); i >= 0 {
+		text = text[:i]
+	}
+	var out []string
+	for _, id := range cardIDRe.FindAllString(text+"\n"+h.Next, -1) {
+		if slices.Contains(h.Refs, id) || slices.Contains(out, id) {
+			continue
+		}
+		f, err := store.LoadFeature(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch f.State {
+		case domain.StateCandidate, domain.StateApproved, domain.StateInDevelopment:
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
