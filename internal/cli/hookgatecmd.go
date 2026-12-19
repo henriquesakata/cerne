@@ -229,6 +229,7 @@ type copilotCamel struct {
 	ToolName       string          `json:"toolName"`
 	ToolArgs       json.RawMessage `json:"toolArgs"`
 	ToolResult     json.RawMessage `json:"toolResult"`
+	ToolCallID     string          `json:"toolCallId"`
 	TranscriptPath string          `json:"transcriptPath"`
 	StopReason     string          `json:"stopReason"`
 	Trigger        string          `json:"trigger"`
@@ -256,6 +257,7 @@ func mergeCopilot(in *hookInput, raw []byte) {
 	fill(&in.AgentID, c.AgentID)
 	fill(&in.ParentAgentID, c.ParentAgentID)
 	fill(&in.ToolName, c.ToolName)
+	fill(&in.ToolUseID, c.ToolCallID)
 	fill(&in.TranscriptPath, c.TranscriptPath)
 	fill(&in.StopReason, c.StopReason)
 	fill(&in.Trigger, c.Trigger)
