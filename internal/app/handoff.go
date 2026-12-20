@@ -421,17 +421,20 @@ func AmendHandoff(repoDir, projDir, id string, next, brief *string, contingencie
 	if brief != nil {
 		fields = append(fields, "brief")
 	}
-	if len(contingencies) > 0 {
-		fields = append(fields, "if")
-	}
-	if len(fields) == 0 {
-		return nil, fmt.Errorf("nothing to amend: pass --next, --file or --if")
-	}
 	var ifs []string
 	for _, c := range contingencies {
 		if c = strings.TrimSpace(c); c != "" {
 			ifs = append(ifs, c)
 		}
+	}
+	if contingencies != nil && len(ifs) == 0 {
+		return nil, fmt.Errorf("--if is empty: pass \"<condition> → <action>\"")
+	}
+	if len(ifs) > 0 {
+		fields = append(fields, "if")
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("nothing to amend: pass --next, --file or --if")
 	}
 	lang := store.DocsLanguage(repoDir)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
@@ -468,7 +471,7 @@ func AmendHandoff(repoDir, projDir, id string, next, brief *string, contingencie
 				return "", fmt.Errorf("the brief is empty: pass --file <brief.md>")
 			}
 			evidence := ""
-			if i := strings.Index(head, "\n\n"+doclang.Display(doclang.EvidenceLabel, lang)+":\n"); i >= 0 {
+			if i := strings.LastIndex(head, "\n\n"+doclang.Display(doclang.EvidenceLabel, lang)+":\n"); i >= 0 {
 				evidence = head[i:]
 			}
 			head = b + evidence

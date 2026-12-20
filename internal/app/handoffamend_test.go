@@ -143,3 +143,32 @@ func TestUncoveredCardsNamesLiveCardsOutsideRefs(t *testing.T) {
 		t.Fatalf("after link UncoveredCards = %v, want none", got)
 	}
 }
+
+// F-0678 crit. 7: --if given but blank is refused, writing nothing.
+func TestAmendHandoffRefusesBlankIf(t *testing.T) {
+	repoDir, projDir, _, ho := hoFixture(t)
+	before, _ := gitback.HeadSHA(repoDir)
+	if _, err := AmendHandoff(repoDir, projDir, ho, nil, nil, []string{"", "  "}); err == nil || !strings.Contains(err.Error(), "--if is empty") {
+		t.Fatalf("err = %v, want \"--if is empty\"", err)
+	}
+	assertCloneUntouched(t, repoDir, before)
+}
+
+// F-0678 crit. 7: a giver's brief that itself holds the evidence label line
+// does not leak into the new brief: the split is at the last label.
+func TestAmendHandoffBriefWithEvidenceLabelInside(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	w := startW(t, repoDir, projDir, "Operação longa", nil)
+	ho, err := HandoffWork(repoDir, projDir, w.ID, "intro\n\nEvidência:\n- falso\n\nresto", "passo", []string{"docs/x.md"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief := "novo"
+	if _, err := AmendHandoff(repoDir, projDir, ho, nil, &brief, nil); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := store.LoadHandoffContent(repoDir, ho)
+	if !strings.HasPrefix(body, "novo\n\nEvidência:\n- docs/x.md\n\n") || strings.Contains(body, "falso") || strings.Contains(body, "resto") {
+		t.Fatalf("body:\n%s", body)
+	}
+}
