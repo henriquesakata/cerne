@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -66,5 +67,63 @@ func TestCostsCarryTime(t *testing.T) { // F-0528 crit. 12, 14
 	d, err := FeatureCost(repo, "F-0001")
 	if err != nil || d.Report.Timing == nil || d.Report.ByActivity["pesquisa"] != 600 {
 		t.Fatalf("detail report timing = %+v err %v, want by_activity pesquisa 600", d.Report.Timing, err)
+	}
+}
+
+// TestCostsSumTheTools (F-0685 crit. 4, 5, 6): the detail carries each role's
+// tools and the subagents by type from the stamped anchor; the list sums the
+// 10 most called tools over the filtered cards, counts the cards with no
+// measure apart, and a card stamped before the measure has none (nil, not zero).
+func TestCostsSumTheTools(t *testing.T) { // F-0685 crit. 4, 5, 6
+	repo := t.TempDir()
+	day := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	seed := func(id string, tl *cost.ToolUse) {
+		f := store.Feature{ID: id, Title: id, State: domain.StateImplemented, CreatedAt: day, UpdatedAt: day}
+		if err := store.SaveFeature(repo, f); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendEvent(repo, domain.Event{ID: "c" + id, EntityID: id, Type: "feature.completed", At: day}); err != nil {
+			t.Fatal(err)
+		}
+		r := cost.Report{ID: id, Counters: cost.Counters{Input: 5}, Messages: 1, Sessions: 1, ByModel: map[string]cost.Counters{"claude-opus-5-5": {Input: 5}}, Tools: tl}
+		body, err := cost.Stamp("# "+id+"\n\n## Resultado\n\nOk.\n", r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(repo, "content", "features", id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "result.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	many := map[string]cost.ToolStat{}
+	for i := 0; i < 12; i++ {
+		many[string(rune('a'+i))] = cost.ToolStat{Calls: 1}
+	}
+	seed("F-0001", &cost.ToolUse{ByRole: map[string]map[string]cost.ToolStat{
+		"main":    {"Bash": {Calls: 5, Failed: 1, Bytes: 100}, "Read": {Calls: 2, Bytes: 10}},
+		"builder": {"Bash": {Calls: 3, Bytes: 50, Images: 1}},
+	}, Subagents: map[string]cost.SubagentStat{"dev": {Count: 1, Calls: 3}}})
+	seed("F-0002", &cost.ToolUse{ByRole: map[string]map[string]cost.ToolStat{"main": many}})
+	seed("F-0003", nil)
+	rep, err := Costs(repo, CostsQuery{Since: day, Until: day}, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Tools.Measured != 2 || rep.Tools.NotMeasured != 1 || len(rep.Tools.Top) != 10 {
+		t.Fatalf("tools = %+v, want 2 measured, 1 not, 10 listed", rep.Tools)
+	}
+	if want := (CostTool{Name: "Bash", Calls: 8, Failed: 1, Bytes: 150, Images: 1}); rep.Tools.Top[0] != want {
+		t.Fatalf("top[0] = %+v, want %+v", rep.Tools.Top[0], want)
+	}
+	d, err := FeatureCost(repo, "F-0001")
+	if err != nil || d.Report.Tools == nil || d.Report.Tools.ByRole["builder"]["Bash"].Calls != 3 ||
+		!reflect.DeepEqual(d.Report.Tools.Subagents, map[string]cost.SubagentStat{"dev": {Count: 1, Calls: 3}}) {
+		t.Fatalf("detail tools = %+v err %v", d.Report.Tools, err)
+	}
+	if d, err := FeatureCost(repo, "F-0003"); err != nil || d.Report.Tools != nil {
+		t.Fatalf("old anchor: tools = %+v err %v, want nil", d.Report.Tools, err)
 	}
 }

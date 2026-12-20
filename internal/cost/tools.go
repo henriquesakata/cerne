@@ -17,7 +17,7 @@ type ToolStat struct {
 	Images int   `json:"images,omitempty"`
 }
 
-func (a ToolStat) add(b ToolStat) ToolStat {
+func (a ToolStat) Add(b ToolStat) ToolStat {
 	return ToolStat{a.Calls + b.Calls, a.Failed + b.Failed, a.Bytes + b.Bytes, a.Images + b.Images}
 }
 
@@ -75,7 +75,7 @@ func addTools(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn map[s
 		if f.Tools[o.role] == nil {
 			f.Tools[o.role] = map[string]ToolStat{}
 		}
-		f.Tools[o.role][o.name] = f.Tools[o.role][o.name].add(d)
+		f.Tools[o.role][o.name] = f.Tools[o.role][o.name].Add(d)
 	}
 	for _, k := range ticks {
 		if k.typ != tickAssistant {
@@ -149,7 +149,7 @@ func (s *share) foldTools(_ string, f *fileAgg) {
 			s.Tools.ByRole[role] = map[string]ToolStat{}
 		}
 		for name, st := range tools {
-			s.Tools.ByRole[role][name] = s.Tools.ByRole[role][name].add(st)
+			s.Tools.ByRole[role][name] = s.Tools.ByRole[role][name].Add(st)
 			calls += st.Calls
 		}
 	}
@@ -182,7 +182,7 @@ func (t *ToolUse) merge(o *ToolUse) *ToolUse {
 				out.ByRole[role] = map[string]ToolStat{}
 			}
 			for name, st := range tools {
-				out.ByRole[role][name] = out.ByRole[role][name].add(st)
+				out.ByRole[role][name] = out.ByRole[role][name].Add(st)
 			}
 		}
 		for kind, sa := range x.Subagents {
