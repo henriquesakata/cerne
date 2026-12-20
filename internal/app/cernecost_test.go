@@ -125,3 +125,20 @@ func TestCerneUseCarriesNoContent(t *testing.T) {
 		}
 	}
 }
+
+// F-0689 crit. 1, 6: an unknown top-level word is logged with an empty command;
+// it stays an empty key in the failures by command, and the typed word is not
+// the key nor anywhere else, JSON round trip included.
+func TestCerneUseKeepsTheUnknownCommandEmpty(t *testing.T) {
+	cache, repo := cerneFixture(t)
+	RecordCall(cache, CallRecord{TS: ccAt(3), Session: "s2", Command: "", Actor: "agent", Class: CallUnknownCommand, Word: "stauts-F0689", Suggestion: "status"})
+	got, _ := CerneUseOf(cache, repo, "F-0001")
+	if got == nil || !reflect.DeepEqual(got.FailedByCommand, map[string]int{"": 1}) {
+		t.Fatalf("got %+v, want one failure under the empty command", got)
+	}
+	raw, _ := json.Marshal(got)
+	var back cost.CerneUse
+	if err := json.Unmarshal(raw, &back); err != nil || !reflect.DeepEqual(back.FailedByCommand, got.FailedByCommand) || strings.Contains(string(raw), "stauts-F0689") {
+		t.Fatalf("round trip %s -> %+v, %v", raw, back, err)
+	}
+}
