@@ -261,3 +261,85 @@ func TestProcessPerfExcludesEpicWithLegacyChildren(t *testing.T) {
 		t.Fatalf("report = excluded_epic %d, n %d, median %v; want 1 / 2 / 9M", r.ExcludedEpic, a.N, a.Median)
 	}
 }
+
+// seedCycle appends the cycle events of id, each "type" or "type:doc:reason".
+func seedCycle(t *testing.T, repoDir, id string, day int, events ...string) {
+	t.Helper()
+	for i, spec := range events {
+		parts := strings.SplitN(spec, ":", 3)
+		var p map[string]string
+		if len(parts) == 3 {
+			p = map[string]string{"doc": parts[1], "reason": parts[2]}
+		} else if len(parts) == 2 {
+			p = map[string]string{"doc": parts[1]}
+		}
+		ev := domain.NewEvent(id, parts[0], p, "test")
+		ev.At = panelAt(day).Add(time.Duration(i) * time.Minute)
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatalf("AppendEvent: %v", err)
+		}
+	}
+}
+
+// F-0690 crit. 1: emendas (doc_edited with a reason) per document, reversões
+// e aprovações renovadas are counted per delivery, cost anchor or not.
+func TestProcessPerfCountsRework(t *testing.T) {
+	repoDir := newPanelBackend(t)
+	seedDelivered(t, repoDir, "F-0001", panelAt(10), stamped(t, "# F\n", cost.Counters{Input: 10}))
+	seedDelivered(t, repoDir, "F-0002", panelAt(10), "-") // no cost anchor
+	for _, id := range []string{"F-0001", "F-0002"} {
+		seedCycle(t, repoDir, id, 0, "feature.created",
+			"feature.doc_edited:spec", "feature.doc_edited:spec:why", "feature.doc_edited:plan:why2",
+			"feature.doc_edited:result:cost stamp (F-0309)", "feature.doc_edited:result:cost roles backfill (F-0396)",
+			"feature.doc_edited:result:cost effort backfill (F-0448)",
+			"feature.approved", "feature.approved", "feature.reverted", "feature.approved")
+	}
+	samples, _, err := processSamples(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != 2 {
+		t.Fatalf("samples = %d, want 2", len(samples))
+	}
+	for _, s := range samples {
+		w := s.Rework
+		if w == nil || w.Amendments["spec"] != 1 || w.Amendments["plan"] != 1 || w.Amendments["result"] != 0 || w.Reverts != 1 || w.Renewed != 2 {
+			t.Fatalf("%s rework = %+v, want spec 1, plan 1, reverts 1, renewed 2", s.ID, w)
+		}
+	}
+}
+
+// F-0690 crit. 5: a delivery with feature.completed and no feature.created
+// is out of the rework series and counted.
+func TestProcessPerfLegacyDeliveryOutOfRework(t *testing.T) {
+	repoDir := newPanelBackend(t)
+	seedDelivered(t, repoDir, "F-0001", panelAt(10), "-")
+	r := mustProcessPerf(t, repoDir)
+	if r.Rework.N != 0 || r.Rework.ExcludedNoCycle != 1 {
+		t.Fatalf("rework = %+v, want n 0, excluded_no_cycle 1", r.Rework)
+	}
+	samples, _, _ := processSamples(repoDir)
+	if samples[0].Rework != nil {
+		t.Fatalf("legacy delivery has rework %+v, want nil", samples[0].Rework)
+	}
+}
+
+// F-0690 crit. 1: an epic is out of the cost sample but its cycle rework counts.
+func TestProcessPerfEpicCountsRework(t *testing.T) {
+	repoDir := newPanelBackend(t)
+	seedDelivered(t, repoDir, "E-0001", panelAt(10), "-")
+	seedDelivered(t, repoDir, "F-0001", panelAt(10), "-")
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "kid", Parent: "E-0001", State: domain.StateImplemented}); err != nil {
+		t.Fatal(err)
+	}
+	seedCycle(t, repoDir, "E-0001", 0, "feature.created", "feature.doc_edited:spec:a", "feature.doc_edited:spec:b")
+	samples, _, err := processSamples(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range samples {
+		if s.ID == "E-0001" && (s.Excluded != "epic" || s.Rework == nil || s.Rework.Amendments["spec"] != 2) {
+			t.Fatalf("epic sample = %+v, want excluded epic carrying 2 spec amendments", s)
+		}
+	}
+}

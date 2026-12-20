@@ -186,7 +186,7 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
 	if err != nil {
 		return stampOutcome{}, err
 	}
-	_, changed, err := amend(ctx.repoDir, ctx.projDir, id, body, "cost stamp (F-0309)")
+	_, changed, err := amend(ctx.repoDir, ctx.projDir, id, body, cost.ReasonStamp)
 	if err != nil {
 		return stampOutcome{}, err
 	}
@@ -582,7 +582,7 @@ func runCostBackfill(cmd *cobra.Command, dir string, since time.Time, apply, asJ
 			if body, asResult, failed = cost.RolesEdit(ctx.repoDir, f.ID, f.State == domain.StateDone, f.Critic, f.Judge); failed == nil {
 				if asResult {
 					ap.Wrote = "result"
-					_, _, failed = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, f.ID, body, "cost roles backfill (F-0396)")
+					_, _, failed = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, f.ID, body, cost.ReasonRolesBackfill)
 				} else {
 					ap.Wrote = "erratum"
 					_, failed = app.AddErrata(ctx.repoDir, ctx.projDir, f.ID, body, app.EventActor())
@@ -698,7 +698,7 @@ func runCostBackfillEffort(cmd *cobra.Command, dir string, apply, asJSON bool) e
 		case failed != nil:
 		case asResult:
 			ap.Wrote = "result"
-			_, _, failed = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, f.ID, body, "cost effort backfill (F-0448)")
+			_, _, failed = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, f.ID, body, cost.ReasonEffortBackfill)
 		default:
 			_, failed = app.AddErrata(ctx.repoDir, ctx.projDir, f.ID, body, app.EventActor())
 		}

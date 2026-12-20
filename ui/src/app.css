@@ -2821,6 +2821,18 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .dash-process-side dl { margin: 4px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 0.9em; }
 .dash-process-side dt { color: var(--muted); }
 .dash-process-side dd { margin: 0; }
+/* .dash-process-rework (F-0690): o retrabalho do ciclo, seção própria no fim do
+   card. h3 no passo micro (como .graph-panel h3), abaixo do h2 do card (Quiet
+   Heading); os cortes lado a lado viram uma coluna no estreito. */
+.dash-process-rework { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-soft); }
+.dash-process-rework h3 { margin: 0 0 0.5rem; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.dash-process-rework h4,
+.dash-process-rework caption { margin: 1rem 0 0.25rem; font-size: 0.85rem; font-weight: 400; color: var(--muted); text-align: left; }
+.dash-process-rework caption { margin: 0; padding: 0 8px 0.25rem; caption-side: top; }
+.dash-process-rework-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; align-items: start; }
+.dash-process-rework td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dash-process-rework-top { margin: 0; padding-left: 1.5rem; }
+.dash-process-rework-top li { padding: 0.25rem 0; }
 
 /* .costs (F-0391; polida na F-0424): a área Custos é um livro-razão — filtros
    no topo, o contexto e o resumo logo abaixo, números sempre em coluna. Toda
