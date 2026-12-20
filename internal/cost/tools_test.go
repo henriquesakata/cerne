@@ -188,3 +188,26 @@ func TestStampCarriesToolsWithoutContent(t *testing.T) { // F-0685 crit. 6, 7, 8
 		t.Fatalf("an anchor without tools reads as %+v, want nil", old.Tools)
 	}
 }
+
+// TestReadSessionCountsEachResultOnce (F-0685 crit. 1, 2): the same
+// tool_result twice in a session (a repeated line, a resumed copy in another
+// file) adds its failure, bytes and images once, so Failed never exceeds Calls.
+func TestReadSessionCountsEachResultOnce(t *testing.T) { // F-0685 crit. 1, 2
+	root := t.TempDir()
+	call := ttool{id: "t1", name: "Bash", input: map[string]any{"command": "x"}}
+	res := toolResultLine(3, "t1", true, "boom")
+	p := writeLines(t, root, "-tmp-p/s.jsonl",
+		tmsg{ts: at(1), id: "m1", req: "r1", c: cc(1, 0, 0, 1), tools: []ttool{call}}.line("s"), res, res)
+	q := writeLines(t, root, "-tmp-p/s/subagents/agent-x.jsonl", res)
+	_, ticks, err := readSession("s", []tfile{{rel: "-tmp-p/s.jsonl", abs: p}, {rel: "-tmp-p/s/subagents/agent-x.jsonl", abs: q}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []toolRes
+	for _, k := range ticks {
+		results = append(results, k.results...)
+	}
+	if want := []toolRes{{"t1", true, 4, 0}}; !reflect.DeepEqual(results, want) {
+		t.Fatalf("results = %v, want %v", results, want)
+	}
+}

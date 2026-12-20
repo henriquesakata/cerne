@@ -238,6 +238,7 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 	var ticks []tick
 	byKey := map[string]int{}
 	tickAt := map[string]int{}
+	seenRes := map[string]bool{} // tool_use ids whose result was counted
 	seen := map[string]bool{} // tool_use ids already counted in this session (F-0685)
 	for _, f := range files {
 		kind := agentType(f.abs)
@@ -250,7 +251,15 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 				scan.feed(line)
 			}
 			if bytes.Contains(line, userKey) {
+				n := len(ticks)
 				ticks = appendUserTick(ticks, line, sess, f.rel, kind)
+				if len(ticks) > n { // a result repeated in the session counts once, like its call (F-0685)
+					ticks[n].results = slices.DeleteFunc(ticks[n].results, func(r toolRes) bool {
+						dup := seenRes[r.id]
+						seenRes[r.id] = true
+						return dup
+					})
+				}
 				return
 			}
 			if !bytes.Contains(line, usageKey) {
