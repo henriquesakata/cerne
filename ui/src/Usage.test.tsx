@@ -982,3 +982,102 @@ describe('Usage — Skills block (F-0667)', () => {
     expect(screen.getByRole('columnheader', { name: 'Listed in (sessions)' })).toBeInTheDocument()
   })
 })
+
+describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
+  const stats = (over: Partial<SkillStats> = {}): SkillStats => ({
+    sessions: 3,
+    skills: [
+      { name: 'kept', scope: 'project', id: '', sessions: 3, calls: 0, bytes: 30 },
+      { name: 'learned-old', scope: 'project', id: 'N-0009', sessions: 1, calls: 0, bytes: 900, removed: true },
+      { name: 'alpha', scope: 'user', id: '', sessions: 2, calls: 9, bytes: 50 },
+      { name: 'gone-used', scope: 'project', id: '', sessions: 1, calls: 4, bytes: 40, removed: true },
+      { name: 'plugin-skill', scope: '', id: '', sessions: 0, calls: 2, bytes: 0 },
+    ],
+    unused: 1,
+    unused_bytes: 30,
+    log_since: iso(3 * day),
+    demote: true,
+    ...over,
+  })
+  const names = (table: HTMLElement) =>
+    Array.from(table.querySelectorAll('tbody tr'), (r) => (r as HTMLTableRowElement).cells[0].querySelector('code')!.textContent)
+  const main = () => screen.getByRole('table', { name: 'Skills' })
+  const removed = () => screen.getByRole('table', { name: 'Skills removidas', hidden: true })
+  const header = (table: HTMLElement, name: string) => within(table).getByRole('columnheader', { name, hidden: true })
+
+  // F-0681 crit. 3
+  it('F-0681 crit. 3: the removed skills leave the main table for a closed group that names how many and keeps the columns', async () => {
+    reports[7] = report({}, { skills: stats() })
+    render(<Usage />)
+    await screen.findByRole('heading', { name: 'Skills' })
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    const group = screen.getByText('2 skills removidas').closest('details')!
+    expect(group).not.toHaveAttribute('open')
+    expect(names(removed())).toEqual(['learned-old', 'gone-used'])
+    expect(within(removed()).getAllByRole('columnheader', { hidden: true }).map((h) => h.textContent)).toEqual(
+      within(main()).getAllByRole('columnheader').map((h) => h.textContent),
+    )
+    // a removed skill is history: no never-called tint, no demote command
+    expect(removed().querySelector('.usage-never')).toBeNull()
+    expect(screen.queryByText('cerne skill demote N-0009')).toBeNull()
+  })
+
+  // F-0681 crit. 4
+  it('F-0681 crit. 4: with no removed skill there is no group', async () => {
+    reports[7] = report({}, { skills: stats({ skills: stats().skills.filter((s) => !s.removed) }) })
+    render(<Usage />)
+    await screen.findByRole('heading', { name: 'Skills' })
+    expect(screen.queryByText(/removida/)).toBeNull()
+    expect(document.querySelector('.usage-block details')).toBeNull()
+  })
+
+  // F-0681 crit. 5
+  // F-0681 crit. 6
+  it('F-0681 crit. 5, 6: a column header sorts both tables, numbers high to low and text A to Z first, the next click reverses', async () => {
+    reports[7] = report({}, { skills: stats() })
+    render(<Usage />)
+    await screen.findByRole('heading', { name: 'Skills' })
+    fireEvent.click(within(main()).getByRole('button', { name: 'Chamadas' }))
+    expect(names(main())).toEqual(['alpha', 'plugin-skill', 'kept'])
+    expect(names(removed())).toEqual(['gone-used', 'learned-old'])
+    expect(header(main(), 'Chamadas')).toHaveAttribute('aria-sort', 'descending')
+    expect(header(removed(), 'Chamadas')).toHaveAttribute('aria-sort', 'descending')
+    fireEvent.click(within(main()).getByRole('button', { name: 'Chamadas' }))
+    expect(names(main())).toEqual(['kept', 'plugin-skill', 'alpha'])
+    expect(header(main(), 'Chamadas')).toHaveAttribute('aria-sort', 'ascending')
+    fireEvent.click(within(main()).getByRole('button', { name: 'Skill' }))
+    expect(names(main())).toEqual(['alpha', 'kept', 'plugin-skill'])
+    expect(header(main(), 'Skill')).toHaveAttribute('aria-sort', 'ascending')
+    expect(header(main(), 'Chamadas')).toHaveAttribute('aria-sort', 'none')
+    // a header inside the removed group sorts both tables; a missing value
+    // (bytes of a never-listed skill, an unknown scope) goes last either way
+    fireEvent.click(within(removed()).getByRole('button', { name: 'Bytes', hidden: true }))
+    expect(names(removed())).toEqual(['learned-old', 'gone-used'])
+    expect(names(main())).toEqual(['alpha', 'kept', 'plugin-skill'])
+    fireEvent.click(within(main()).getByRole('button', { name: 'Bytes' }))
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    fireEvent.click(within(main()).getByRole('button', { name: 'Onde' }))
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    fireEvent.click(within(main()).getByRole('button', { name: 'Listada em (sessões)' }))
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    expect(names(removed())).toEqual(['gone-used', 'learned-old'])
+  })
+
+  // F-0681 crit. 7
+  it('F-0681 crit. 7: with no click the rows keep the server order and no header is sorted', async () => {
+    reports[7] = report({}, { skills: stats() })
+    render(<Usage />)
+    await screen.findByRole('heading', { name: 'Skills' })
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    for (const h of within(main()).getAllByRole('columnheader')) expect(h).toHaveAttribute('aria-sort', 'none')
+  })
+
+  it('F-0681 crit. 3: the group speaks English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({}, { skills: stats() })
+    render(<Usage />, { wrapper: I18nProvider })
+    expect(await screen.findByText('2 removed skills')).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Removed skills', hidden: true })).toBeInTheDocument()
+    expect(screen.getByText(/not in the latest listing/)).toBeInTheDocument()
+  })
+})

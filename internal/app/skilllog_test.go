@@ -94,9 +94,10 @@ func TestSkillUsageBySkillAndPeriod(t *testing.T) {
 	RecordSkillListing(dir, old, "s0", []skills.ListedSkill{{Name: "ancient", Bytes: 9, Scope: "project"}})
 	RecordSkillListing(dir, at(0), "s1", []skills.ListedSkill{
 		{Name: "big", Bytes: 500, Scope: "project", ID: "N-1"}, {Name: "small", Bytes: 20, Scope: "user"}, {Name: "used", Bytes: 50, Scope: "project"}})
-	RecordSkillListing(dir, at(1), "s1", []skills.ListedSkill{ // resume: same session again
+	RecordSkillListing(dir, at(1), "s2", []skills.ListedSkill{{Name: "used", Bytes: 50, Scope: "project"}})
+	// resume: same session again, the latest listing (F-0681: none removed)
+	RecordSkillListing(dir, at(2), "s1", []skills.ListedSkill{
 		{Name: "big", Bytes: 510, Scope: "project", ID: "N-1"}, {Name: "small", Bytes: 20, Scope: "user"}, {Name: "used", Bytes: 50, Scope: "project"}})
-	RecordSkillListing(dir, at(2), "s2", []skills.ListedSkill{{Name: "used", Bytes: 50, Scope: "project"}})
 	RecordSkillCall(dir, old, "s0", "used")
 	RecordSkillCall(dir, at(3), "s1", "used")
 	RecordSkillCall(dir, at(4), "s2", "used")
@@ -126,6 +127,40 @@ func TestSkillUsageBySkillAndPeriod(t *testing.T) {
 	empty := SkillUsage(t.TempDir(), skillT0)
 	if empty.Skills == nil || empty.LogSince != nil || empty.Sessions != 0 {
 		t.Errorf("empty = %+v", empty)
+	}
+}
+
+// F-0681 crit. 1, 2, 7: a skill listed in the period but not in its latest
+// listing is removed and left out of the unused count; a plugin skill (called,
+// never listed) is not removed; the server order is unchanged.
+func TestSkillUsageMarksRemoved(t *testing.T) {
+	dir := t.TempDir()
+	at := func(h int) time.Time { return skillT0.Add(time.Duration(h) * time.Hour) }
+	RecordSkillListing(dir, at(0), "s1", []skills.ListedSkill{
+		{Name: "gone-big", Bytes: 900, Scope: "project"}, {Name: "gone-used", Bytes: 40, Scope: "project"}, {Name: "kept", Bytes: 30, Scope: "project"}, {Name: "used", Bytes: 50, Scope: "project"}})
+	RecordSkillListing(dir, at(1), "s2", []skills.ListedSkill{{Name: "kept", Bytes: 30, Scope: "project"}, {Name: "used", Bytes: 50, Scope: "project"}})
+	RecordSkillCall(dir, at(2), "s1", "gone-used")
+	RecordSkillCall(dir, at(3), "s2", "used")
+	RecordSkillCall(dir, at(4), "s2", "plugin-skill")
+
+	st := SkillUsage(dir, skillT0.Add(-24*time.Hour))
+	if st.Unused != 1 || st.UnusedBytes != 30 {
+		t.Errorf("unused = %d (%d bytes), want only kept: 1 (30)", st.Unused, st.UnusedBytes)
+	}
+	want := []SkillCount{
+		{Name: "gone-big", Scope: "project", Sessions: 1, Bytes: 900, Removed: true},
+		{Name: "kept", Scope: "project", Sessions: 2, Bytes: 30},
+		{Name: "gone-used", Scope: "project", Sessions: 1, Calls: 1, Bytes: 40, Removed: true},
+		{Name: "plugin-skill", Calls: 1},
+		{Name: "used", Scope: "project", Sessions: 2, Calls: 1, Bytes: 50},
+	}
+	if len(st.Skills) != len(want) {
+		t.Fatalf("skills = %+v", st.Skills)
+	}
+	for i := range want {
+		if st.Skills[i] != want[i] {
+			t.Errorf("skills[%d] = %+v, want %+v", i, st.Skills[i], want[i])
+		}
 	}
 }
 

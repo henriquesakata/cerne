@@ -104,7 +104,8 @@ func readSkillLog(cacheDir string, since time.Time) (first *time.Time, out []ski
 // SkillCount is one skill in the usage report: the sessions that listed it in
 // the period, the calls it got, and what its listing costs (name plus
 // description bytes, from the last listing; 0 for a skill called but never
-// listed, such as a plugin's).
+// listed, such as a plugin's). Removed marks a skill listed in the period but
+// not in its latest listing (F-0681): it no longer costs a session anything.
 type SkillCount struct {
 	Name     string `json:"name"`
 	Scope    string `json:"scope"`
@@ -112,6 +113,7 @@ type SkillCount struct {
 	Sessions int    `json:"sessions"`
 	Calls    int    `json:"calls"`
 	Bytes    int    `json:"bytes"`
+	Removed  bool   `json:"removed"`
 }
 
 // SkillStats is the Skills block of the usage report.
@@ -120,7 +122,8 @@ type SkillStats struct {
 	Sessions int `json:"sessions"`
 	// Skills: the listed and never called first (by bytes), then the called.
 	Skills []SkillCount `json:"skills"`
-	// Unused counts the listed and never called; UnusedBytes sums their bytes.
+	// Unused counts the listed and never called, removed ones aside;
+	// UnusedBytes sums their bytes.
 	Unused      int `json:"unused"`
 	UnusedBytes int `json:"unused_bytes"`
 	// LogSince is the first line of the log on this machine; nil without one.
@@ -137,6 +140,8 @@ func SkillUsage(cacheDir string, since time.Time) SkillStats {
 	seen := map[string]map[string]bool{} // skill -> sessions that listed it
 	listed := map[string]bool{}
 	last := map[string]time.Time{} // skill -> time of the listing its bytes come from
+	var latest []skills.ListedSkill // the period's latest listing (F-0681)
+	var latestTS time.Time
 	get := func(name string) *SkillCount {
 		if by[name] == nil {
 			by[name] = &SkillCount{Name: name}
@@ -151,6 +156,9 @@ func SkillUsage(cacheDir string, since time.Time) SkillStats {
 			continue
 		}
 		listed[r.Session] = true
+		if !r.TS.Before(latestTS) {
+			latest, latestTS = r.Listed, r.TS
+		}
 		inRecord := map[string]bool{}
 		for _, l := range r.Listed {
 			if inRecord[l.Name] { // project first: its row wins over the user's, and a root listed twice counts once
@@ -171,7 +179,8 @@ func SkillUsage(cacheDir string, since time.Time) SkillStats {
 	st.Sessions = len(listed)
 	for name, c := range by {
 		c.Sessions = len(seen[name])
-		if c.Sessions > 0 && c.Calls == 0 {
+		c.Removed = c.Sessions > 0 && !slices.ContainsFunc(latest, func(l skills.ListedSkill) bool { return l.Name == name })
+		if c.Sessions > 0 && c.Calls == 0 && !c.Removed {
 			st.Unused++
 			st.UnusedBytes += c.Bytes
 		}
