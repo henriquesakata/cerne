@@ -49,7 +49,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
             {COLS.map((k) => (
               <th
                 key={k}
-                className={NUM.has(k) ? 'usage-num' : undefined}
+                className={NUM.has(k) ? 'usage-num' : k === 'scope' ? 'usage-scope' : undefined}
                 aria-sort={sort?.key === k ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
               >
                 <button type="button" className="costs-sort" onClick={() => onSort(k)}>
@@ -74,7 +74,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
                   <FixBlock command={`cerne skill demote ${s.id}`} label={m.copyDemote(s.name)} />
                 )}
               </td>
-              <td>{m.scope[s.scope] ?? '—'}</td>
+              <td className="usage-scope">{m.scope[s.scope] ?? '—'}</td>
               <td className="usage-num">{s.sessions}</td>
               <td className="usage-num">{s.calls}</td>
               <td className="usage-num">{s.sessions === 0 ? '—' : num(s.bytes)}</td>

@@ -4970,6 +4970,9 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
    between the summary and the table. */
 .usage-removed { margin: 1rem 0 0; }
 .usage-removed > p { margin: 0.4rem 0 0.6rem; }
+/* Only the name column takes the slack, so the two tables line their columns
+   up when the group opens. */
+.usage-block .manage-table .usage-scope { width: 1%; white-space: nowrap; }
 /* The tinted rows sit together at the top; the line above them carries the
    signal colour, so the tag only names why the row is tinted (F-0667). */
 .usage-never-tag { font-size: 0.72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
