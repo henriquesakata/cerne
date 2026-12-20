@@ -170,6 +170,7 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
 	if err != nil {
 		return stampOutcome{}, err
 	}
+	withCerneUse(ctx, &r)
 	// The anchor already holds more than the transcripts: keep it, and drop the
 	// snapshot — it can only hold less (C12).
 	if r.Source == "stamp" {
@@ -199,6 +200,19 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
 	return stampOutcome{report: r, kind: stampUnchanged}, nil
 }
 
+// withCerneUse puts the cerne friction of the local logs on a report read from
+// the transcripts: the one point the stamp and `cost --json` share (F-0689).
+// A report read from its anchor keeps the anchor's, which may come from
+// another machine. A log that cannot be read leaves it not measured.
+func withCerneUse(ctx projCtx, r *cost.Report) {
+	if r.Source == "stamp" {
+		return
+	}
+	if u, err := app.CerneUseOf(filepath.Dir(ctx.repoDir), ctx.repoDir, r.ID); err == nil {
+		r.Cerne = u
+	}
+}
+
 func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -215,6 +229,9 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, id)
 	if err != nil {
 		return err
+	}
+	if id != "" {
+		withCerneUse(ctx, &r)
 	}
 	out := cmd.OutOrStdout()
 	if asJSON {
