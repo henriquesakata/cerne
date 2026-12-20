@@ -22,7 +22,7 @@ vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
 
 const zero = { input: 0, cache_creation: 0, cache_read: 0, output: 0 }
 
-const detail = (friction: unknown, interventions: number | null = null): CostDetail =>
+const detail = (friction: unknown, interventions: number | null = null, cerne?: unknown): CostDetail =>
   ({
     id: 'F-0001',
     title: 'Primeira',
@@ -46,7 +46,7 @@ const detail = (friction: unknown, interventions: number | null = null): CostDet
     vendors: ['anthropic'],
     time: null,
     interventions,
-    report: { counters: { ...zero, input: 50 }, sidechain: zero, messages: 1, sessions: 1, unattributed: zero, friction },
+    report: { counters: { ...zero, input: 50 }, sidechain: zero, messages: 1, sessions: 1, unattributed: zero, friction, cerne },
     round_list: [],
     write_providers: [],
   }) as unknown as CostDetail
@@ -104,6 +104,71 @@ describe('Custos — atrito da sessão do detalhe (F-0687)', () => {
     const block = h.closest('section') as HTMLElement
     expect(within(block).getByText(/^Sem medida: o card foi carimbado antes desta medida/)).toBeInTheDocument()
     expect(within(block).queryByText('Mensagens digitadas')).toBeNull()
+  })
+})
+
+describe('Custos — atrito do cerne do detalhe (F-0689)', () => {
+  const block = async () => {
+    const h = await screen.findByRole('heading', { level: 2, name: 'Atrito do cerne' })
+    return h.closest('section') as HTMLElement
+  }
+
+  // F-0689 crit. 4
+  it('mostra chamadas e falhas por classe, os 5 comandos que mais falharam, os bytes por hook e o aviso de medida parcial', async () => {
+    api.fetchCostDetail.mockResolvedValue(
+      detail(undefined, null, {
+        calls: 40,
+        failed: 12,
+        failed_by_class: { 'unknown-flag': 8, 'unknown-command': 4 },
+        failed_by_command: { 'feature new': 4, show: 3, status: 2, lint: 1, push: 1, pull: 1 },
+        hook_bytes: { 'session-start': 2048, gate: 300 },
+        source: 'local-logs',
+        sessions_without_log: 2,
+      }),
+    )
+    render(<CostDetailPage id="F-0001" />)
+    const sec = await block()
+    const term = (name: string) => within(sec).getByText(name).closest('div') as HTMLElement
+    expect(term('Chamadas')).toHaveTextContent('40')
+    expect(term('Falhas')).toHaveTextContent('12')
+    const classes = within(sec).getByRole('table', { name: 'Falhas por classe' })
+    expect(within(classes).getByText('unknown-flag').closest('tr')).toHaveTextContent(/unknown-flag\s*8$/)
+    const cmds = within(sec).getByRole('table', { name: 'Comandos que mais falharam' })
+    expect(within(cmds).getAllByRole('row')).toHaveLength(6) // the header plus the 5 most failed
+    expect(within(cmds).getByText('feature new').closest('tr')).toHaveTextContent(/feature new\s*4$/)
+    expect(within(cmds).queryByText('push')).toBeNull()
+    const hooks = within(sec).getByRole('table', { name: 'Texto injetado por hook' })
+    expect(within(hooks).getByText('session-start').closest('tr')).toHaveTextContent(/session-start\s*2 KB$/)
+    expect(within(sec).getByText(/^Medida parcial: .*registros desta máquina.*2 sessões do card sem registro/)).toBeInTheDocument()
+  })
+
+  // F-0689 crit. 4, 6: a palavra de topo desconhecida chega com o comando vazio
+  it('rotula o comando vazio como comando desconhecido', async () => {
+    api.fetchCostDetail.mockResolvedValue(
+      detail(undefined, null, { calls: 2, failed: 2, failed_by_command: { '': 2 }, source: 'local-logs', sessions_without_log: 0 }),
+    )
+    render(<CostDetailPage id="F-0001" />)
+    const cmds = within(await block()).getByRole('table', { name: 'Comandos que mais falharam' })
+    expect(within(cmds).getByText('comando desconhecido').closest('tr')).toHaveTextContent(/comando desconhecido\s*2$/)
+  })
+
+  // F-0689 crit. 5
+  it('sem medida, diz isso e não mostra zero', async () => {
+    api.fetchCostDetail.mockResolvedValue(detail(undefined))
+    render(<CostDetailPage id="F-0001" />)
+    const sec = await block()
+    expect(within(sec).getByText(/^Sem medida: o card não tem os registros/)).toBeInTheDocument()
+    expect(within(sec).queryByText('Chamadas')).toBeNull()
+  })
+
+  // F-0689 crit. 4, 5: a medida sem falhas nem hooks mostra o que tem, sem tabela vazia nem aviso
+  it('sem falhas e sem hooks, mostra as chamadas e nenhuma tabela', async () => {
+    api.fetchCostDetail.mockResolvedValue(detail(undefined, null, { calls: 3, failed: 0, source: 'local-logs', sessions_without_log: 0 }))
+    render(<CostDetailPage id="F-0001" />)
+    const sec = await block()
+    expect(within(sec).getByText('Chamadas').closest('div')).toHaveTextContent('3')
+    expect(within(sec).queryByRole('table')).toBeNull()
+    expect(within(sec).queryByText(/^Medida parcial/)).toBeNull()
   })
 })
 

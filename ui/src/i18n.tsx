@@ -520,6 +520,24 @@ const ptBR = {
       top: 'Arquivos mais relidos',
       count: 'Vezes',
     },
+    // F-0689: o bloco Atrito do cerne do detalhe.
+    cerne: {
+      title: 'Atrito do cerne',
+      notMeasured: 'Sem medida: o card não tem os registros de comandos do cerne e de texto de hook da máquina que o carimbou.',
+      calls: 'Chamadas',
+      failed: 'Falhas',
+      byClass: 'Falhas por classe',
+      colClass: 'Classe',
+      topCommands: 'Comandos que mais falharam',
+      colCommand: 'Comando',
+      unknownCommand: 'comando desconhecido',
+      colFailed: 'Vezes',
+      hooks: 'Texto injetado por hook',
+      colHook: 'Hook',
+      colBytes: 'Tamanho',
+      note: 'Lido dos registros de chamadas e de hooks da máquina que carimbou o card.',
+      partial: (n: number) => `Medida parcial: os números vêm dos registros desta máquina; ${n} ${n === 1 ? 'sessão' : 'sessões'} do card sem registro.`,
+    },
     // F-0685: o bloco Ferramentas do detalhe e do período.
     tools: {
       title: 'Ferramentas',
@@ -3001,6 +3019,24 @@ const en: Messages = {
       rereads: 'Re-reads',
       top: 'Most re-read files',
       count: 'Times',
+    },
+    // F-0689: the cerne friction block of the detail.
+    cerne: {
+      title: 'Cerne friction',
+      notMeasured: 'Not measured: the card has no record of cerne commands and hook text on the machine that stamped it.',
+      calls: 'Calls',
+      failed: 'Failed',
+      byClass: 'Failures by class',
+      colClass: 'Class',
+      topCommands: 'Commands that failed most',
+      colCommand: 'Command',
+      unknownCommand: 'unknown command',
+      colFailed: 'Times',
+      hooks: 'Text injected by hook',
+      colHook: 'Hook',
+      colBytes: 'Size',
+      note: 'Read from the call and hook logs of the machine that stamped the card.',
+      partial: (n: number) => `Partial measure: the numbers are from this machine's logs; ${n} ${n === 1 ? 'session' : 'sessions'} of the card without a record.`,
     },
     // F-0685: the Tools block of the detail and of the period.
     tools: {

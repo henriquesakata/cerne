@@ -729,6 +729,19 @@ export type CostFriction = {
   top_rereads?: { path: string; count: number }[]
 }
 
+// O atrito que o próprio cerne causou no card (F-0689): comandos que falharam e bytes de
+// texto injetado pelos hooks, dos registros da máquina que carimbou. Ausente: sem medida,
+// nunca zero. Só nomes, classes, contagens e tamanhos.
+export type CostCerneUse = {
+  calls: number
+  failed: number
+  failed_by_class?: Record<string, number>
+  failed_by_command?: Record<string, number>
+  hook_bytes?: Record<string, number>
+  source: string
+  sessions_without_log: number
+}
+
 export type CostFeature = {
   id: string
   title: string
@@ -806,6 +819,7 @@ export type CostDetail = CostFeature & {
     unattributed: CostCounters
     tools?: CostToolUse
     friction?: CostFriction
+    cerne?: CostCerneUse
   }
   round_list: { n: number; outcome: '' | 'win' | 'loss' | 'tie' }[] | null
   write_providers: string[] // who drafted the documents (F-0375), never a vendor of the cost

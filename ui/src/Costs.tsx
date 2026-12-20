@@ -805,6 +805,7 @@ export function CostDetailPage({ id }: { id: string }) {
       </dl>
       <TimeSection d={d} />
       <FrictionSection d={d} />
+      <CerneSection d={d} />
       <ToolsSection d={d} />
       {breakdown(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k, d.cache_rate_by_role)}
       {breakdown(t.costs.byModel, d.by_model, d.weighted_by_model, (k) => (k === 'unknown' ? t.costs.unknownValue : k), d.cache_rate_by_model)}
@@ -1037,6 +1038,69 @@ function FrictionSection({ d }: { d: CostDetail }) {
           </table>
         </div>
       )}
+    </section>
+  )
+}
+
+// CerneSection: o atrito que o próprio cerne causou no card (F-0689) — chamadas e
+// falhas por classe, os 5 comandos que mais falharam, o texto de cada hook e o aviso
+// de medida parcial; sem medida, uma linha que diz isso, nunca zero.
+function CerneSection({ d }: { d: CostDetail }) {
+  const { t, lang } = useT()
+  const m = t.costs.cerne
+  const c = d.report.cerne
+  if (!c) {
+    return (
+      <section>
+        <h2>{m.title}</h2>
+        <p className="muted">{m.notMeasured}</p>
+      </section>
+    )
+  }
+  const num = (n: number) => new Intl.NumberFormat(lang).format(n)
+  const rows = (o: Record<string, number> | undefined) =>
+    Object.entries(o ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  const table = (label: string, head: string, valueHead: string, data: [string, string][]) =>
+    data.length > 0 && (
+      <div className="dash-process-scroll">
+        <table aria-label={label}>
+          <thead>
+            <tr>
+              <th>{head}</th>
+              <th className="num">{valueHead}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map(([k, v]) => (
+              <tr key={k}>
+                <th scope="row">
+                  <code>{k}</code>
+                </th>
+                <td className="num">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  return (
+    <section>
+      <h2>{m.title}</h2>
+      <dl className="costs-top costs-top-quiet">
+        <div>
+          <dt>{m.calls}</dt>
+          <dd>{num(c.calls)}</dd>
+        </div>
+        <div>
+          <dt>{m.failed}</dt>
+          <dd>{num(c.failed)}</dd>
+        </div>
+      </dl>
+      {table(m.byClass, m.colClass, m.colFailed, rows(c.failed_by_class).map(([k, n]) => [k, num(n)]))}
+      {table(m.topCommands, m.colCommand, m.colFailed, rows(c.failed_by_command).slice(0, 5).map(([k, n]) => [k === '' ? m.unknownCommand : k, num(n)]))}
+      {table(m.hooks, m.colHook, m.colBytes, rows(c.hook_bytes).map(([k, n]) => [k, fmtBytes(n, lang)]))}
+      <p className="muted">{m.note}</p>
+      {c.sessions_without_log > 0 && <p className="muted">{m.partial(c.sessions_without_log)}</p>}
     </section>
   )
 }
