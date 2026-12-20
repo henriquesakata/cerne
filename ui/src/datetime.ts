@@ -2,6 +2,8 @@
 // Automatic follows the computer — the browser's first usable locale and its
 // time zone — and a choice made by hand in Settings overrides each one. The
 // interface language (PT/EN) only decides the texts, never the date format.
+// A browser language with a region it has no format for (en-BR) takes the
+// language of that region instead (pt-BR) (F-0677).
 // UTC-pinned dates (Costs, the dashboard windows) do not come through here.
 
 // The 12 or 24 hour clock is not a style: it comes from the locale.
@@ -58,11 +60,33 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+// A locale whose region the browser drops when formatting (en-BR formats as
+// plain en) is the region's own language and format: en-BR -> pt-BR. No table:
+// the browser's CLDR data names the region's language (F-0677). Anything that
+// fails or does not keep the region stays as asked.
+function regionalLocale(locale: string): string {
+  try {
+    const asked = new Intl.Locale(locale)
+    const region = asked.region
+    // What the browser formats a tag as: its own resolved locale, compared by part, never by text.
+    const formats = (tag: string) => new Intl.Locale(new Intl.DateTimeFormat(tag).resolvedOptions().locale)
+    if (!region || formats(locale).region === region) return locale
+    const language = new Intl.Locale('und', { region }).maximize().language
+    // Only the language changes: script, region and -u- extensions stay as asked.
+    const candidate = new Intl.Locale(locale, { language }).toString()
+    const got = formats(candidate)
+    return got.language === language && got.region === region ? candidate : locale
+  } catch {
+    return locale
+  }
+}
+
 // The computer's locale: the first usable entry of navigator.languages, else
 // the interface language (fallback) when the browser gives none that works.
 export function detectLocale(fallback: string): string {
   const asked = typeof navigator === 'undefined' ? [] : (navigator.languages ?? [])
-  return asked.find(isValidLocale) ?? fallback
+  const found = asked.find(isValidLocale)
+  return found ? regionalLocale(found) : fallback
 }
 
 // The computer's zone; undefined when the browser does not say (the formatter

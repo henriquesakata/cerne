@@ -150,6 +150,21 @@ describe('Settings — Data e hora (F-0493 crit. 6)', () => {
   })
 })
 
+describe('Settings — Automático na região (F-0677)', () => {
+  // F-0677 crit. 4
+  it('F-0677 crit. 4: com o navegador em en-BR o Automático nomeia pt-BR e a amostra usa esse formato', async () => {
+    computer(['en-BR', 'pt-BR'])
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    localStorage.setItem('cerne-time-zone', 'UTC')
+    open()
+    const region = await section()
+    const format = field('Formato')
+    expect(chosen(format)).toBe('Automático (do computador) — português (Brasil)')
+    expect(within(region).getByText('Efetivo: português (Brasil), do computador')).toBeInTheDocument()
+    expect(within(region).getByText(/\d{4}.*\d:\d{2}:\d{2}/, { selector: 'time' })).toHaveTextContent('21/11/2026, 14:43:37 UTC')
+  })
+})
+
 describe('Settings — listas (F-0493 crit. 7)', () => {
   // F-0493 crit. 7
   it('F-0493 crit. 7: onze formatos, cada um com o nome no idioma da interface e uma amostra do instante', async () => {
