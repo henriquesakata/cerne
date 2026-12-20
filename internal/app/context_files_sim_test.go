@@ -109,6 +109,9 @@ func TestF0680Simulation(t *testing.T) {
 			(f.State != domain.StateImplemented && f.State != domain.StateDone) {
 			continue
 		}
+		// before is every feature with a lower number, in the state and with the
+		// components it has today, not when f was delivered: only the id order
+		// stands in for "before".
 		var before []store.Feature
 		for _, g := range all {
 			if num(g.ID) < num(f.ID) {
@@ -141,8 +144,8 @@ func TestF0680Simulation(t *testing.T) {
 	}
 	t.Logf("cited %d, features %d, hits today %d, hits by rarity %d, better %d, worse %d %v", total, sampled, was, now, better, len(worse), worse)
 	// The spec's prototype ranked the top 8 before the existence filter (149
-	// hits today); the block filters first, which lifts today's count to 155.
-	// Measured that way 3 features lose one hit each, not the spec's 2.
+	// hits today); the block filters first, which lifts today's count. The
+	// owner chose the sum with up to 3 features losing a hit (F-0680 crit. 5).
 	if now <= was || len(worse) > 3 {
 		t.Fatalf("rarity must beat the count with at most 3 features losing: %d vs %d, lost %v", now, was, worse)
 	}
