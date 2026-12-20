@@ -290,6 +290,8 @@ func TestProcessPerfCountsRework(t *testing.T) {
 	for _, id := range []string{"F-0001", "F-0002"} {
 		seedCycle(t, repoDir, id, 0, "feature.created",
 			"feature.doc_edited:spec", "feature.doc_edited:spec:why", "feature.doc_edited:plan:why2",
+			"feature.doc_edited:result:cost stamp (F-0309)", "feature.doc_edited:result:cost roles backfill (F-0396)",
+			"feature.doc_edited:result:cost effort backfill (F-0448)",
 			"feature.approved", "feature.approved", "feature.reverted", "feature.approved")
 	}
 	samples, _, err := processSamples(repoDir)
@@ -301,7 +303,7 @@ func TestProcessPerfCountsRework(t *testing.T) {
 	}
 	for _, s := range samples {
 		w := s.Rework
-		if w == nil || w.Amendments["spec"] != 1 || w.Amendments["plan"] != 1 || w.Reverts != 1 || w.Renewed != 2 {
+		if w == nil || w.Amendments["spec"] != 1 || w.Amendments["plan"] != 1 || w.Amendments["result"] != 0 || w.Reverts != 1 || w.Renewed != 2 {
 			t.Fatalf("%s rework = %+v, want spec 1, plan 1, reverts 1, renewed 2", s.ID, w)
 		}
 	}

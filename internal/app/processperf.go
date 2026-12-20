@@ -52,7 +52,7 @@ func reworkOf(events []domain.Event) map[string]*stats.Rework {
 		}
 		switch ev.Type {
 		case "feature.doc_edited":
-			if ev.Payload["reason"] != "" {
+			if r := ev.Payload["reason"]; r != "" && !cost.BookkeepingReason(r) {
 				doc := ev.Payload["doc"]
 				if !slices.Contains([]string{"spec", "plan", "result"}, doc) {
 					doc = "other"
