@@ -23,8 +23,11 @@ var (
 // the tech lead gave it, the majors the critic found and the disposition of
 // each major, one text per finding.
 type CriticPass struct {
-	N, Majors              int
-	Fixed, Refuted, Limits []string
+	N       int      `json:"n"`
+	Majors  int      `json:"majors"`
+	Fixed   []string `json:"fixed"`
+	Refuted []string `json:"refuted"`
+	Limits  []string `json:"limits"`
 }
 
 // Check refuses a pass numbered below 1, a negative --majors, a disposition

@@ -14,6 +14,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/restmpl"
 	"github.com/henriquesakata/cerne/internal/stats"
@@ -63,6 +64,19 @@ type CostFeature struct {
 	// CacheRate is cache_read over everything that went in (F-0686); null with
 	// nothing in — never zero.
 	CacheRate *float64 `json:"cache_rate"`
+	// Critic sums the critic's passes over the card (F-0688); null with no
+	// gauntlet.critic_pass event — no record, never zero.
+	Critic *CostCritic `json:"critic"`
+}
+
+// CostCritic is a card's critic findings: the passes and the majors, and how
+// each major ended (F-0688).
+type CostCritic struct {
+	Passes  int `json:"passes"`
+	Majors  int `json:"majors"`
+	Fixed   int `json:"fixed"`
+	Refuted int `json:"refuted"`
+	Limits  int `json:"limits"`
 }
 
 // CostWeek is one ISO week (UTC) of the filtered features.
@@ -157,6 +171,8 @@ type CostDetail struct {
 	// The cache rate per model and per role (F-0686); null where nothing went in.
 	CacheRateByModel map[string]*float64 `json:"cache_rate_by_model"`
 	CacheRateByRole  map[string]*float64 `json:"cache_rate_by_role"`
+	// CriticPasses: each pass with the texts of its dispositions (F-0688); empty with no record.
+	CriticPasses []gauntlet.CriticPass `json:"critic_passes"`
 }
 
 // Costs builds the costs screen (F-0391) from the backend clone at repoDir:
@@ -186,6 +202,10 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 	rep := CostsReport{Since: q.Since.Format(time.DateOnly), Until: q.Until.Format(time.DateOnly), Weights: hubWeights(),
 		Features: []CostFeature{}, Weeks: []CostWeek{}, Roles: map[string]float64{}, Markers: []stats.MarkerReport{}}
 	ids, completed := completions(events)
+	passes, err := criticPassesByID(events)
+	if err != nil {
+		return CostsReport{}, err
+	}
 	var all []CostFeature
 	toolsOf := map[string]*cost.ToolUse{} // each stamped card's measure, nil when it has none
 	for _, id := range ids {
@@ -204,6 +224,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 			return CostsReport{}, err
 		}
 		if ok {
+			d.Critic = criticOf(passes[id])
 			all = append(all, d.CostFeature)
 			toolsOf[id] = d.Report.Tools
 		}
@@ -304,7 +325,27 @@ func FeatureCost(repoDir, id string) (CostDetail, error) {
 		return CostDetail{}, fmt.Errorf("%w for %s: run 'cerne cost %s --stamp' once it is implemented", ErrNoCostStamped, id, id)
 	}
 	d.WriteProviders = writeProviders(events, id)
+	passes, err := criticPassesByID(events)
+	if err != nil {
+		return CostDetail{}, err
+	}
+	d.Critic, d.CriticPasses = criticOf(passes[id]), append([]gauntlet.CriticPass{}, passes[id]...)
 	return d, nil
+}
+
+// criticOf sums a card's passes; nil with none — no record, never zero (F-0688).
+func criticOf(ps []gauntlet.CriticPass) *CostCritic {
+	if len(ps) == 0 {
+		return nil
+	}
+	c := CostCritic{Passes: len(ps)}
+	for _, p := range ps {
+		c.Majors += p.Majors
+		c.Fixed += len(p.Fixed)
+		c.Refuted += len(p.Refuted)
+		c.Limits += len(p.Limits)
+	}
+	return &c
 }
 
 // readCost reads feature f's stamped cost — its newest anchor, errata included
