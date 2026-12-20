@@ -18,6 +18,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+### Removed
+
+- The `## files` block of `cerne context` (and `files`/`omitted_files` in
+  `--json`) is gone: a blind Gauntlet measured no gain from it.
+
 ## [0.20.3] - 2026-12-20
 
 ### Added
