@@ -65,6 +65,7 @@ type Report struct {
 	ModelEfforts              map[string][]string `json:"model_efforts,omitempty"` // model → the efforts it ran at, sorted (B-0024)
 	Tools                     *ToolUse            `json:"tools,omitempty"`         // tool calls by role and subagents by type (F-0685); nil: not measured
 	Friction                  *Friction           `json:"friction,omitempty"`      // typed messages, interruptions, compactions and re-reads (F-0687); nil: not measured
+	Cerne                     *CerneUse           `json:"cerne,omitempty"`         // cerne commands that failed and the text its hooks injected (F-0689); nil: not measured
 	*Timing                                       // active, wall and human-wait time, by phase and activity (F-0528); nil: not measured
 	Messages                  int                 `json:"messages"`
 	Sessions                  int                 `json:"sessions"`
@@ -703,6 +704,9 @@ func (r *Report) addShare(s *share) {
 	r.Timing = r.Timing.merge(s.Timing)
 	r.Tools = r.Tools.merge(s.Tools)
 	r.Friction = r.Friction.merge(s.Friction)
+	if r.ID != "" { // the project view has no one card's logs to sum
+		r.Cerne = s.Cerne
+	}
 	if s.CopilotPremium > 0 {
 		c := r.copilot()
 		c.PremiumRequests += s.CopilotPremium
