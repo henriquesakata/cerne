@@ -130,12 +130,12 @@ func TestDeliveriesCarryUnreviewed(t *testing.T) {
 // F-0622 crit. 3, 7: a context item carries unreviewed, and only that item.
 func TestContextItemUnreviewed(t *testing.T) {
 	repo := contextFixture(t)
-	before, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
+	before, err := TaskContext(repo, "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
 	markAgent(t, repo, "N-0001")
-	after, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
+	after, err := TaskContext(repo, "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
