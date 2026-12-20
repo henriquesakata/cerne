@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -172,5 +174,78 @@ func TestFrictionNotMeasuredIsNotZero(t *testing.T) { // F-0687 crit. 6
 	}
 	if s := shares(map[aggKey]*fileAgg{k: {Messages: 1, Friction: &fileFriction{}}})["F-0001"]; s.Friction == nil || !reflect.DeepEqual(*s.Friction, Friction{}) {
 		t.Fatalf("measured with nothing: Friction = %+v, want a zero", s.Friction)
+	}
+}
+
+// TestRereadPathsStayInsideTheProject (F-0687 crit. 3, 7): the anchor names at
+// most 5 re-read paths, relative to the project; a path outside it —
+// /etc/hosts, a home path, another repository — counts in the numbers and
+// never by name; a worktree's own prefix is dropped.
+func TestRereadPathsStayInsideTheProject(t *testing.T) { // F-0687 crit. 3, 7
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	paths := []string{
+		"/w/p/a.go", "/etc/hosts", "~/.ssh/id_ed25519", "/w/other/x.go", "/w/p/.claude/worktrees/wt/b.go",
+		"/w/p/c.go", "/w/p/d.go", "/w/p/e.go", "/w/p/f.go", "/w/p/g.go",
+	}
+	var lines []string
+	lines = append(lines, userLine("s", at(0), "go", nil))
+	n := 0
+	for pass := 0; pass < 2; pass++ { // each path twice: the second read is the re-read
+		for _, p := range paths {
+			n++
+			lines = append(lines, readMsg(n, "m"+strconv.Itoa(n), "/w/p", readCall("t"+strconv.Itoa(n), p)))
+		}
+	}
+	// a.go is read a third time: it leads the list
+	lines = append(lines, readMsg(n+1, "mx", "/w/p", readCall("tx", "/w/p/a.go")))
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl", lines...)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	got := frictionOf(t, in, "F-0001")
+	if got.Reads != 21 || got.Rereads != 11 {
+		t.Fatalf("numbers = %+v, want 21 reads and 11 re-reads (outside paths included)", got)
+	}
+	want := []PathCount{{"a.go", 2}, {"b.go", 1}, {"c.go", 1}, {"d.go", 1}, {"e.go", 1}}
+	if !reflect.DeepEqual(got.TopRereads, want) {
+		t.Fatalf("top re-reads = %v, want %v", got.TopRereads, want)
+	}
+}
+
+// TestStampCarriesFrictionWithoutContent (F-0687 crit. 7, 8): the v1 anchor
+// and `cost --json` hold the same measure; a marker in the person's message,
+// in a read's content and in the compact summary is in neither; an anchor from
+// before reads as not measured.
+func TestStampCarriesFrictionWithoutContent(t *testing.T) { // F-0687 crit. 7, 8
+	const marker = "SEGREDO-F0687"
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "please "+marker, nil),
+		readMsg(1, "m1", "/w/p", readCall("t1", "/w/p/a.go"), readCall("t2", "/w/p/a.go")),
+		toolResultLine(2, "t1", false, "file says "+marker),
+		userLine("s", at(3), marker+" summary", map[string]any{"isCompactSummary": true}),
+		interruptLine(4, interruptedByUser),
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	r := compute(t, in, "F-0001")
+	want := &Friction{Prompts: 1, Interrupts: 1, Compactions: 1, Reads: 2, DistinctFiles: 1, Rereads: 1, TopRereads: []PathCount{{"a.go", 1}}}
+	if !reflect.DeepEqual(r.Friction, want) {
+		t.Fatalf("Report.Friction = %+v, want %+v", r.Friction, want)
+	}
+	doc := mustStamp(t, resultDoc("F-0001"), r)
+	raw, _ := json.Marshal(r)
+	if strings.Contains(doc, marker) || strings.Contains(string(raw), marker) {
+		t.Fatalf("the marker leaked into the anchor or the JSON:\n%s\n%s", doc, raw)
+	}
+	a, ok := anchor(doc)
+	if !ok || !reflect.DeepEqual(a.Friction, r.Friction) {
+		t.Fatalf("anchor friction = %+v, want %+v", a.Friction, r.Friction)
+	}
+	if !strings.Contains(string(raw), `"friction":{"prompts":1,`) {
+		t.Fatalf("cost --json lacks friction: %s", raw)
+	}
+	old, ok := anchor(mustStamp(t, resultDoc("F-0002"), stampReport("F-0002", cc(1, 0, 0, 0), 1)))
+	if !ok || old.Friction != nil {
+		t.Fatalf("an anchor without friction reads as %+v, want nil", old.Friction)
 	}
 }
