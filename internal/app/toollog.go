@@ -84,7 +84,9 @@ func RecordToolCalls(cacheDir string, now time.Time, session string, calls []cos
 		}
 		buf.Write(append(line, '\n'))
 	}
-	appendNDJSON(filepath.Join(cacheDir, toolLogFile), buf.Bytes())
+	if appendNDJSON(filepath.Join(cacheDir, toolLogFile), buf.Bytes()) != nil {
+		return // the cursor stays, so the next Stop records these calls
+	}
 	if os.MkdirAll(filepath.Dir(cursorPath), 0o700) == nil {
 		_ = os.WriteFile(cursorPath, []byte(newest.UTC().Format(time.RFC3339Nano)), 0o600)
 	}

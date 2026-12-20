@@ -207,3 +207,25 @@ func TestToolUsageLogSince(t *testing.T) {
 		t.Errorf("agents = %+v", st.Agents)
 	}
 }
+
+// F-0684 crit. 1: a write that fails leaves the cursor where it was, so the
+// next Stop still records the calls the failed one lost.
+func TestRecordToolCallsKeepsCursorOnFailedWrite(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, toolLogFile)
+	if err := os.Mkdir(logPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	calls := []cost.ToolCall{tc("main", "Bash", 1, false), tc("Explore", "Grep", 2, true)}
+	RecordToolCalls(dir, toolT0, "s1", calls)
+	if _, err := os.Stat(filepath.Join(dir, "tools", "s1")); err == nil {
+		t.Fatal("the cursor moved although nothing was written")
+	}
+	if err := os.Remove(logPath); err != nil {
+		t.Fatal(err)
+	}
+	RecordToolCalls(dir, toolT0, "s1", calls)
+	if got := len(readToolRecs(t, dir)); got != 2 {
+		t.Errorf("records = %d; want the 2 the failed write lost", got)
+	}
+}
