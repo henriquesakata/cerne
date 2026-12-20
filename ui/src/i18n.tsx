@@ -740,6 +740,9 @@ const ptBR = {
       never: 'nunca chamada',
       scope: { project: 'projeto', user: 'usuário' } as Record<string, string>,
       copyDemote: (n: string) => `Copiar o comando para tirar a promoção de ${n}`,
+      removed: (n: number) => `${n} ${n === 1 ? 'skill removida' : 'skills removidas'}`,
+      removedNote: 'Estiveram numa listagem do período e não estão na mais recente: já não ocupam contexto.',
+      removedTable: 'Skills removidas',
       limit:
         'Bytes são o nome mais a descrição de cada skill das pastas `.claude/skills` do projeto e do usuário. As skills de plugin e as embutidas do Claude Code não entram na listagem. Só as chamadas da ferramenta Skill contam: uma skill que a pessoa roda à mão, com uma barra, não conta como chamada.',
     },
@@ -3121,6 +3124,9 @@ const en: Messages = {
       never: 'never called',
       scope: { project: 'project', user: 'user' } as Record<string, string>,
       copyDemote: (n: string) => `Copy the command to demote ${n}`,
+      removed: (n: number) => `${n} removed ${n === 1 ? 'skill' : 'skills'}`,
+      removedNote: 'Listed earlier in the period, not in the latest listing: they no longer take context.',
+      removedTable: 'Removed skills',
       limit:
         'Bytes are the name plus the description of each skill in the project and user `.claude/skills` folders. The plugin and built-in Claude Code skills are not in the listing. Only Skill tool calls count: a skill you run by hand with a slash command is not counted as called.',
     },

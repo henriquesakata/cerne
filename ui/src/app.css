@@ -2940,11 +2940,15 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 }
 .costs-sort:hover,
 .costs th[aria-sort='ascending'],
-.costs th[aria-sort='descending'] { color: var(--fg); }
+.costs th[aria-sort='descending'],
+.usage-skills th[aria-sort='ascending'],
+.usage-skills th[aria-sort='descending'] { color: var(--fg); }
 .costs-sort:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
 /* A direção da ordenação, desenhada: um triângulo lido do aria-sort. */
 .costs th[aria-sort='ascending'] .costs-sort::after,
-.costs th[aria-sort='descending'] .costs-sort::after {
+.costs th[aria-sort='descending'] .costs-sort::after,
+.usage-skills th[aria-sort='ascending'] .costs-sort::after,
+.usage-skills th[aria-sort='descending'] .costs-sort::after {
   content: '';
   flex: none;
   width: 8px;
@@ -2952,8 +2956,10 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   background: currentColor;
   forced-color-adjust: none;
 }
-.costs th[aria-sort='ascending'] .costs-sort::after { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.costs th[aria-sort='descending'] .costs-sort::after { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.costs th[aria-sort='ascending'] .costs-sort::after,
+.usage-skills th[aria-sort='ascending'] .costs-sort::after { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.costs th[aria-sort='descending'] .costs-sort::after,
+.usage-skills th[aria-sort='descending'] .costs-sort::after { clip-path: polygon(0 0, 100% 0, 50% 100%); }
 
 /* Páginas das tabelas de custo (F-0616): quebram de linha em vez de forçar rolagem na página. */
 .costs-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.75rem 0 1.25rem; font-size: 0.9rem; }
@@ -4960,6 +4966,10 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 /* As the block's own summary line it keeps a paragraph's room above the table. */
 .usage-block > .usage-review { margin: 1rem 0; }
 .usage-never { background: var(--surface-2); }
+/* F-0681: the removed skills fold under the table; open, their note sits
+   between the summary and the table. */
+.usage-removed { margin: 1rem 0 0; }
+.usage-removed > p { margin: 0.4rem 0 0.6rem; }
 /* The tinted rows sit together at the top; the line above them carries the
    signal colour, so the tag only names why the row is tinted (F-0667). */
 .usage-never-tag { font-size: 0.72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }

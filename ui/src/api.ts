@@ -520,7 +520,8 @@ export type UsageReport = {
 }
 
 // Espelho de app.SkillStats (F-0667): as skills listadas e chamadas no período.
-export type SkillCount = { name: string; scope: string; id: string; sessions: number; calls: number; bytes: number }
+// removed (F-0681): fora da listagem mais recente do período; ausente num cerne antigo.
+export type SkillCount = { name: string; scope: string; id: string; sessions: number; calls: number; bytes: number; removed?: boolean }
 export type SkillStats = {
   sessions: number
   skills: SkillCount[]
