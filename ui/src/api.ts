@@ -740,6 +740,7 @@ export type CostFeature = {
   effort_source: 'measured' | 'declared' | 'unknown'
   vendors: string[]
   time: CostTiming | null
+  cache_rate?: number | null // F-0686: cache_read sobre toda a entrada; null sem entrada; ausente num servidor mais antigo
 }
 
 export type CostOption = { value: string; n: number }
@@ -770,6 +771,7 @@ export type CostsReport = {
   options: { levels: CostOption[]; models: CostOption[]; vendors: CostOption[]; efforts: CostOption[] }
   // F-0685: as ferramentas mais chamadas dos cards do filtro; ausente num servidor mais antigo.
   tools?: { measured: number; not_measured: number; top: { name: string; calls: number; failed: number; bytes: number; images: number }[] }
+  cache_rate_median?: number | null // F-0686: mediana das taxas dos cards do filtro que têm taxa
 }
 
 export type CostDetail = CostFeature & {
@@ -786,6 +788,8 @@ export type CostDetail = CostFeature & {
   }
   round_list: { n: number; outcome: '' | 'win' | 'loss' | 'tie' }[] | null
   write_providers: string[] // who drafted the documents (F-0375), never a vendor of the cost
+  cache_rate_by_model?: Record<string, number | null> // F-0686
+  cache_rate_by_role?: Record<string, number | null>
 }
 
 // fetchCosts recebe a query já montada (since, until e os filtros).

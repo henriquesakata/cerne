@@ -63,6 +63,8 @@ const setParam = (params: URLSearchParams, key: Key, value: string) => setParams
 // tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
 const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
 const fmtPct = (v: number) => `${Math.round(v * 100)}%`
+// F-0686: "—" sem taxa (sem entrada), nunca 0%.
+const fmtRate = (v: number | null | undefined) => (v == null ? '—' : fmtPct(v))
 const fmtDelta = (a: number, b: number) => {
   if (a === 0) return '—'
   const d = Math.round(((b - a) / a) * 100)
@@ -174,6 +176,10 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
             <div>
               <dt>{t.costs.median}</dt>
               <dd>{fmtTok(r.median, lang)}</dd>
+            </div>
+            <div>
+              <dt>{t.costs.cacheMedian}</dt>
+              <dd>{fmtRate(r.cache_rate_median)}</dd>
             </div>
             <div>
               <dt>{t.costs.count}</dt>
@@ -503,7 +509,7 @@ function Stacked({
   )
 }
 
-type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'gauntlet' | 'models' | 'rounds' | 'defeats' | 'delivered'
+type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'cache' | 'gauntlet' | 'models' | 'rounds' | 'defeats' | 'delivered'
 
 const modelList = (f: CostFeature) => Object.keys(f.by_model ?? {}).sort()
 
@@ -518,7 +524,7 @@ const modelEfforts = (f: CostFeature) => {
   return models.length ? models.map((m) => `${m} ${pairs[m].join('/')}`).join(', ') : f.efforts.join(', ')
 }
 const models = (f: CostFeature) => modelList(f).join(', ')
-const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'gauntlet', 'rounds'])
+const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'cache', 'gauntlet', 'rounds'])
 
 // null = no value: sorts last in both directions (F-0616). The key order is the
 // column order: the measured numbers right after the title, then the delivery
@@ -529,6 +535,7 @@ const sortValue: Record<SortKey, (f: CostFeature) => string | number | null> = {
   level: (f) => f.level,
   weighted: (f) => f.weighted,
   active: (f) => (f.time ? agentSeconds(f.time) : null),
+  cache: (f) => f.cache_rate ?? null,
   gauntlet: (f) => f.gauntlet_share,
   delivered: (f) => instantMs(f.completed_at),
   models,
@@ -591,6 +598,7 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
                     <span title={t.costs.notMeasured}>—</span>
                   )}
                 </td>
+                <td className="num">{fmtRate(f.cache_rate)}</td>
                 <td className="num">{f.gauntlet_share === null ? '—' : fmtPct(f.gauntlet_share)}</td>
                 <td className="costs-meta">
                   {f.completed_at ? (
@@ -679,6 +687,7 @@ export function CostDetailPage({ id }: { id: string }) {
     raw: Record<string, CostCounters> | null,
     weighted: Record<string, number>,
     name: (k: string) => string,
+    rates?: Record<string, number | null>,
   ) => {
     // An anchor with no breakdown (a pre-F-0384 stamp) is all of it unknown.
     const rows: [string, CostCounters][] =
@@ -705,6 +714,7 @@ export function CostDetailPage({ id }: { id: string }) {
                 ))}
                 <th className="num">{t.costs.rawCols.weighted}</th>
                 <th className="num">{t.costs.rawCols.share}</th>
+                {rates && <th className="num">{t.costs.cols.cache}</th>}
               </tr>
             </thead>
             <tbody>
@@ -718,6 +728,7 @@ export function CostDetailPage({ id }: { id: string }) {
                   ))}
                   <td className="num">{num(weighted[k] ?? 0)}</td>
                   <td className="num">{fmtPct(d.weighted ? (weighted[k] ?? 0) / d.weighted : 0)}</td>
+                  {rates && <td className="num">{fmtRate(rates[k])}</td>}
                 </tr>
               ))}
               <tr className="costs-total">
@@ -729,6 +740,7 @@ export function CostDetailPage({ id }: { id: string }) {
                 ))}
                 <td className="num">{num(d.weighted)}</td>
                 <td className="num">100%</td>
+                {rates && <td className="num">{fmtRate(d.cache_rate)}</td>}
               </tr>
             </tbody>
           </table>
@@ -774,14 +786,18 @@ export function CostDetailPage({ id }: { id: string }) {
           <dd>{fmtTok(d.weighted, lang)}</dd>
         </div>
         <div>
+          <dt>{t.costs.cols.cache}</dt>
+          <dd>{fmtRate(d.cache_rate)}</dd>
+        </div>
+        <div>
           <dt>{t.costs.cols.gauntlet}</dt>
           <dd>{d.gauntlet_share === null ? '—' : fmtPct(d.gauntlet_share)}</dd>
         </div>
       </dl>
       <TimeSection d={d} />
       <ToolsSection d={d} />
-      {breakdown(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k)}
-      {breakdown(t.costs.byModel, d.by_model, d.weighted_by_model, (k) => (k === 'unknown' ? t.costs.unknownValue : k))}
+      {breakdown(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k, d.cache_rate_by_role)}
+      {breakdown(t.costs.byModel, d.by_model, d.weighted_by_model, (k) => (k === 'unknown' ? t.costs.unknownValue : k), d.cache_rate_by_model)}
       {breakdown(t.costs.byEffort, d.by_effort, d.weighted_by_effort, (k) => (k === 'unknown' ? t.costs.unknownValue : k))}
       <dl className="costs-raw">
         <div>
