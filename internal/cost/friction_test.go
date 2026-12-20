@@ -249,3 +249,24 @@ func TestStampCarriesFrictionWithoutContent(t *testing.T) { // F-0687 crit. 7, 8
 		t.Fatalf("an anchor without friction reads as %+v, want nil", old.Friction)
 	}
 }
+
+// TestRelPathRootsAtTheProjectNotTheWorktree (F-0687 crit. 3, 7): a session
+// that ran in a worktree under the project names its files the same as one at
+// the project root, whether it read the worktree's copy or the main checkout's.
+func TestRelPathRootsAtTheProjectNotTheWorktree(t *testing.T) { // F-0687 crit. 3, 7
+	wt := "/w/p/.claude/worktrees/wt"
+	for _, c := range []struct{ path, cwd, want string }{
+		{"/w/p/internal/a.go", wt, "internal/a.go"},
+		{wt + "/internal/a.go", wt, "internal/a.go"},
+		{wt + "/sub/internal/a.go", wt + "/sub", "sub/internal/a.go"},
+		{"/w/p/internal/a.go", "/w/p", "internal/a.go"},
+		{"/etc/hosts", wt, ""},
+		{"~/.ssh/id_rsa", wt, ""},
+		{"/w/other/a.go", wt, ""},
+		{"/w/p", wt, "."},
+	} {
+		if got := relPath(c.path, c.cwd); got != c.want {
+			t.Errorf("relPath(%q, %q) = %q, want %q", c.path, c.cwd, got, c.want)
+		}
+	}
+}

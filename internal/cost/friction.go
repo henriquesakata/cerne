@@ -48,12 +48,16 @@ const topRereads = 5
 // project: the layout of the project, not the worktree's name, is the path.
 var worktreeRe = regexp.MustCompile(`^\.claude/worktrees/[^/]+/`)
 
-// relPath is path made relative to cwd, the directory the session ran in; ""
-// when it lies outside (or is a home-relative `~` path): a path outside the
-// project is never kept by name (N-0191).
+// relPath is path made relative to the project the session ran in — its cwd,
+// or the project above it when that is a worktree under `.claude/worktrees` —
+// and "" when it lies outside (or is a home-relative `~` path): a path outside
+// the project is never kept by name (N-0191).
 func relPath(path, cwd string) string {
 	if path == "" || cwd == "" || strings.HasPrefix(path, "~") {
 		return ""
+	}
+	if i := strings.Index(cwd, "/.claude/worktrees/"); i > 0 {
+		cwd = cwd[:i]
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(cwd, path)
