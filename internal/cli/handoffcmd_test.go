@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/server"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/verbs"
@@ -489,5 +490,26 @@ func TestHandoffLinkAmendAreLocalVerbs(t *testing.T) {
 		if c, ok := class[path]; !ok || c != verbs.ClassLocal {
 			t.Fatalf("%q class = %q (listed %v), want %q", path, c, ok, verbs.ClassLocal)
 		}
+	}
+}
+
+// F-0678 crit. 9: an epic id (E-) in the brief is a live card too.
+func TestWorkHandoffWarnsOnUncoveredEpic(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	t.Setenv("USER", "u")
+	t.Setenv("CERNE_SESSION", "")
+	newFeature(t, projDir, "Feature A", 1)
+	now := time.Now().UTC()
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "E-0001", Title: "Epic X", State: domain.StateApproved, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "seed epic"); err != nil {
+		t.Fatal(err)
+	}
+	mustCerne(t, "work", "start", "Operação longa de migração", "--ref", "F-0001", "--dir", projDir)
+	_, stderr, err := execCerneSplit(t, "work", "handoff", "W-0001", "--file", writeBrief(t, "Parte do E-0001."),
+		"--next", "rodar a suíte", "--dir", projDir)
+	if err != nil || !strings.Contains(stderr, "cerne handoff link HO-0001 --ref E-0001") {
+		t.Fatalf("err %v, stderr = %q", err, stderr)
 	}
 }

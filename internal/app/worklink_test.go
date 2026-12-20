@@ -57,6 +57,9 @@ func TestLinkWorkRefsAddsAndRemovesOnBoth(t *testing.T) {
 	if countEvents(t, repoDir, ho, "handoff.linked") != 1 || countEvents(t, repoDir, w, "work.linked") != 1 {
 		t.Fatal("want one handoff.linked and one work.linked event")
 	}
+	if a, b := eventPayload(t, repoDir, ho, "handoff.linked", "refs"), eventPayload(t, repoDir, w, "work.linked", "refs"); a != "F-0002" || b != "F-0002" {
+		t.Fatalf("linked payload refs = %q / %q, want F-0002", a, b)
+	}
 	if _, err := LinkWorkRefs(repoDir, projDir, w, "", nil, []string{"F-0001"}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +69,9 @@ func TestLinkWorkRefsAddsAndRemovesOnBoth(t *testing.T) {
 	}
 	if countEvents(t, repoDir, ho, "handoff.unlinked") != 1 || countEvents(t, repoDir, w, "work.unlinked") != 1 {
 		t.Fatal("want one handoff.unlinked and one work.unlinked event")
+	}
+	if a, b := eventPayload(t, repoDir, ho, "handoff.unlinked", "refs"), eventPayload(t, repoDir, w, "work.unlinked", "refs"); a != "F-0001" || b != "F-0001" {
+		t.Fatalf("unlinked payload refs = %q / %q, want F-0001", a, b)
 	}
 }
 

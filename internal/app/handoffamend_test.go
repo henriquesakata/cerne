@@ -32,14 +32,17 @@ func TestAmendHandoffChangesOnlyGivenFields(t *testing.T) {
 	if h.Next != next || !strings.Contains(body, "Próximo passo: "+next) || !strings.HasPrefix(body, "x\n") || strings.Contains(body, ": y") {
 		t.Fatalf("handoff = %+v\nbody:\n%s", h, body)
 	}
-	if countEvents(t, repoDir, ho, "handoff.amended") != 1 {
-		t.Fatal("want one handoff.amended event")
+	if countEvents(t, repoDir, ho, "handoff.amended") != 1 || eventPayload(t, repoDir, ho, "handoff.amended", "fields") != "next" {
+		t.Fatal("want one handoff.amended event with fields=next")
 	}
 
 	brief := "resumo novo"
 	ifs := []string{"falhou → reverter"}
 	if _, err := AmendHandoff(repoDir, projDir, ho, nil, &brief, ifs); err != nil {
 		t.Fatal(err)
+	}
+	if got := eventPayload(t, repoDir, ho, "handoff.amended", "fields"); got != "brief,if" {
+		t.Fatalf("fields = %q, want brief,if", got)
 	}
 	h, _ = store.LoadHandoff(repoDir, ho)
 	body, _ = store.LoadHandoffContent(repoDir, ho)
@@ -57,18 +60,34 @@ func TestAmendHandoffChangesOnlyGivenFields(t *testing.T) {
 	}
 }
 
-// F-0678 crit. 5: amend of a handoff that is not pending is refused, nothing written.
+// F-0678 crit. 5: amend of a handoff that is not pending (cancelled, taken or
+// superseded) is refused, nothing written.
 func TestAmendHandoffRefusesNotPending(t *testing.T) {
-	repoDir, projDir, _, ho := hoFixture(t)
-	if err := CancelHandoff(repoDir, projDir, ho, "x"); err != nil {
-		t.Fatal(err)
+	for _, state := range []string{"cancelled", "taken", "superseded"} {
+		t.Run(state, func(t *testing.T) {
+			repoDir, projDir, w, ho := hoFixture(t)
+			switch state {
+			case "cancelled":
+				if err := CancelHandoff(repoDir, projDir, ho, "x"); err != nil {
+					t.Fatal(err)
+				}
+			case "taken":
+				if _, err := TakeHandoff(repoDir, projDir, filepath.Dir(repoDir), "s", ho, "", ""); err != nil {
+					t.Fatal(err)
+				}
+			case "superseded":
+				if _, err := HandoffWork(repoDir, projDir, w, "b2", "n2", nil, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := gitback.HeadSHA(repoDir)
+			next := "z"
+			if _, err := AmendHandoff(repoDir, projDir, ho, &next, nil, nil); !errors.Is(err, ErrHandoffNotPending) {
+				t.Fatalf("err = %v, want ErrHandoffNotPending", err)
+			}
+			assertCloneUntouched(t, repoDir, before)
+		})
 	}
-	before, _ := gitback.HeadSHA(repoDir)
-	next := "z"
-	if _, err := AmendHandoff(repoDir, projDir, ho, &next, nil, nil); !errors.Is(err, ErrHandoffNotPending) {
-		t.Fatalf("err = %v, want ErrHandoffNotPending", err)
-	}
-	assertCloneUntouched(t, repoDir, before)
 }
 
 // F-0678 crit. 8: take after an amend and a link opens the new work with the
