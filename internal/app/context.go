@@ -633,6 +633,12 @@ func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []C
 	if err != nil || len(cites) == 0 {
 		return out
 	}
+	return rankFiles(cites, n, root, f, feats)
+}
+
+// rankFiles is startFiles over the cites and N the index answered.
+func rankFiles(cites map[string][]string, n int, root string, f store.Feature, feats []store.Feature) []ContextFile {
+	out := []ContextFile{}
 	type vote struct {
 		at time.Time // when the feature last changed
 		w  float64   // the sum over its shared components of 1 + ln((D+1)/(D_c+1))
