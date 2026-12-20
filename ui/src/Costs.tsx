@@ -63,7 +63,7 @@ const setParam = (params: URLSearchParams, key: Key, value: string) => setParams
 // tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
 const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
 const fmtPct = (v: number) => `${Math.round(v * 100)}%`
-// F-0686: "—" sem taxa (sem entrada), nunca 0%.
+// "—" when nothing went in: no rate, never 0% (F-0686).
 const fmtRate = (v: number | null | undefined) => (v == null ? '—' : fmtPct(v))
 const fmtDelta = (a: number, b: number) => {
   if (a === 0) return '—'

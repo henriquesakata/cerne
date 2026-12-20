@@ -103,13 +103,13 @@ describe('Custos — taxa de cache (F-0686)', () => {
   it('a mediana aparece no resumo, ao lado da mediana de peso; sem nenhuma taxa, "—"', async () => {
     api.fetchCosts.mockResolvedValue(periodReport(0.73))
     const { unmount } = render(<Costs hash="#/costs" />)
-    const label = await screen.findByText('Taxa de cache (mediana)')
+    const label = await screen.findByText('Lido do cache (mediana)')
     expect(label.closest('dl')).toContainElement(screen.getByText('Mediana por feature'))
     expect(label.nextElementSibling).toHaveTextContent('73%')
     unmount()
     api.fetchCosts.mockResolvedValue(periodReport(null))
     render(<Costs hash="#/costs" />)
-    expect((await screen.findByText('Taxa de cache (mediana)')).nextElementSibling).toHaveTextContent('—')
+    expect((await screen.findByText('Lido do cache (mediana)')).nextElementSibling).toHaveTextContent('—')
   })
 
   // F-0686 crit. 2, 4
@@ -122,7 +122,7 @@ describe('Custos — taxa de cache (F-0686)', () => {
       }),
     )
     render(<CostDetailPage id="F-0001" />)
-    const total = (await screen.findAllByText('Taxa de cache'))[0]
+    const total = (await screen.findAllByText('Lido do cache'))[0]
     expect(total.nextElementSibling).toHaveTextContent('90%')
     const byRole = screen.getByRole('table', { name: 'Por papel' })
     expect(within(byRole).getByText('construtor').closest('tr')).toHaveTextContent('50%')
@@ -134,7 +134,7 @@ describe('Custos — taxa de cache (F-0686)', () => {
   it('o detalhe sem denominador mostra "—" no total', async () => {
     api.fetchCostDetail.mockResolvedValue(detail({ cache_rate: null, cache_rate_by_model: {}, cache_rate_by_role: {} }))
     render(<CostDetailPage id="F-0001" />)
-    const total = (await screen.findAllByText('Taxa de cache'))[0]
+    const total = (await screen.findAllByText('Lido do cache'))[0]
     expect(total.nextElementSibling).toHaveTextContent('—')
   })
 })
