@@ -617,8 +617,11 @@ const (
 // startFiles are the files where the task's subject lives (F-0672), from the
 // index table of what delivered features changed — never from a result: the
 // files the delivered features sharing a component with the task cite, by
-// features sharing x ln((N+1)/(features citing it + 1)), N being the results
-// with the section, so a file every feature touches sinks. Only a regular file
+// features sharing, each weighing the sum over the components it shares with
+// the task of 1 + ln((D+1)/(D_c+1)) — D the delivered features, D_c those with
+// component c, so a rare component outweighs one nearly every feature has —
+// x ln((N+1)/(features citing it + 1)), N being the results with the section,
+// so a file every feature touches sinks. Only a regular file
 // in the tree at root counts. Empty (never nil) without a component, a root,
 // an index or a table.
 func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []ContextFile {
@@ -630,11 +633,42 @@ func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []C
 	if err != nil || len(cites) == 0 {
 		return out
 	}
-	shared := map[string]time.Time{} // the delivered features of the same components, by when they last changed
+	return rankFiles(cites, n, root, f, feats)
+}
+
+// rankFiles is startFiles over the cites and N the index answered.
+func rankFiles(cites map[string][]string, n int, root string, f store.Feature, feats []store.Feature) []ContextFile {
+	out := []ContextFile{}
+	type vote struct {
+		at time.Time // when the feature last changed
+		w  float64   // the sum over its shared components of 1 + ln((D+1)/(D_c+1))
+	}
+	shared := map[string]vote{} // the delivered features of the same components
+	delivered := 0
+	have := map[string]int{} // D_c, for the components of the task
 	for _, g := range feats {
-		if g.ID != f.ID && (g.State == domain.StateImplemented || g.State == domain.StateDone) &&
-			slices.ContainsFunc(g.Components, func(c string) bool { return slices.Contains(f.Components, c) }) {
-			shared[g.ID] = g.UpdatedAt
+		if g.ID == f.ID || (g.State != domain.StateImplemented && g.State != domain.StateDone) {
+			continue
+		}
+		delivered++
+		for _, c := range f.Components {
+			if slices.Contains(g.Components, c) {
+				have[c]++
+			}
+		}
+	}
+	for _, g := range feats {
+		if g.ID == f.ID || (g.State != domain.StateImplemented && g.State != domain.StateDone) {
+			continue
+		}
+		var w float64
+		for _, c := range f.Components {
+			if slices.Contains(g.Components, c) {
+				w += 1 + math.Log(float64(delivered+1)/float64(have[c]+1))
+			}
+		}
+		if w > 0 {
+			shared[g.ID] = vote{g.UpdatedAt, w}
 		}
 	}
 	type cand struct {
@@ -645,15 +679,17 @@ func startFiles(dbPath, root string, f store.Feature, feats []store.Feature) []C
 	var cands []cand
 	for p, ids := range cites {
 		var mine []string
+		var weight float64
 		for _, id := range ids {
-			if _, ok := shared[id]; ok {
+			if v, ok := shared[id]; ok {
 				mine = append(mine, id)
+				weight += v.w
 			}
 		}
 		// A file every result cites weighs ln(1) = 0: it says nothing of this task.
-		if score := float64(len(mine)) * math.Log(float64(n+1)/float64(len(ids)+1)); score > 0 {
+		if score := weight * math.Log(float64(n+1)/float64(len(ids)+1)); score > 0 {
 			slices.SortFunc(mine, func(a, b string) int {
-				if c := shared[b].Compare(shared[a]); c != 0 {
+				if c := shared[b].at.Compare(shared[a].at); c != 0 {
 					return c
 				}
 				return strings.Compare(b, a)

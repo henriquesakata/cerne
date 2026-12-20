@@ -49,7 +49,7 @@ func deliveredNeighbour(t *testing.T, projDir, repoDir string) {
 	}
 }
 
-// F-0672 crit. 6
+// F-0672 crit. 6; F-0680 crit. 3
 func TestContextCmdFiles(t *testing.T) {
 	projDir := contextProject(t)
 	// contextProject's clone sits next to the index under the cache dir.

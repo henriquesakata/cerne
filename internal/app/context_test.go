@@ -436,6 +436,7 @@ func TestTaskContextUnreadableLinkedBody(t *testing.T) {
 // with every other entity's body unreadable — it reads the bodies of the task,
 // its epic and the notes and decisions in force of ring (a) only (T-0018); the
 // rest is metadata and the index.
+// F-0680 crit. 4
 func TestTaskContextReadsOnlyItsOwnBodies(t *testing.T) {
 	repo := contextFixture(t)
 	before, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
