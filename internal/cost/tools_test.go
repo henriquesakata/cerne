@@ -129,8 +129,8 @@ func TestToolsCountSubagentsByType(t *testing.T) { // F-0685 crit. 1, 3
 }
 
 // TestToolsNotMeasuredIsNotZero (F-0685 crit. 6): a file share without the
-// measure (a snapshot from before) folds to no Tools at all; a measured one
-// with no calls folds to an empty, non-nil measure.
+// measure (a snapshot from before) folds to no Tools at all, and so does one
+// with no call: never an empty measure that reads as zero.
 func TestToolsNotMeasuredIsNotZero(t *testing.T) { // F-0685 crit. 6
 	var old fileAgg
 	if err := json.Unmarshal([]byte(`{"messages":1,"buckets":[],"timed":true}`), &old); err != nil {
@@ -140,8 +140,8 @@ func TestToolsNotMeasuredIsNotZero(t *testing.T) { // F-0685 crit. 6
 	if s := shares(map[aggKey]*fileAgg{k: &old})["F-0001"]; s.Tools != nil {
 		t.Fatalf("old snapshot: Tools = %+v, want nil (not measured)", s.Tools)
 	}
-	if s := shares(map[aggKey]*fileAgg{k: {Messages: 1, Tooled: true}})["F-0001"]; s.Tools == nil {
-		t.Fatal("measured with no calls: Tools = nil, want an empty measure")
+	if s := shares(map[aggKey]*fileAgg{k: {Messages: 1, Tooled: true}})["F-0001"]; s.Tools != nil {
+		t.Fatalf("no call: Tools = %+v, want nil", s.Tools)
 	}
 }
 
