@@ -91,6 +91,8 @@ beforeEach(() => {
   api.fetchHandoffs.mockReset()
   api.fetchHandoffs.mockResolvedValue(all)
   api.fetchHandoff.mockReset()
+  // An open row loads its detail (F-0679): by default, the row itself.
+  api.fetchHandoff.mockImplementation(async (id) => all.find((h) => h.id === id)!)
   live.version = 0
   window.location.hash = ''
 })
@@ -368,6 +370,94 @@ describe('Passagens — página da passagem (F-0421 crit. 5)', () => {
     api.fetchHandoff.mockRejectedValue(new Error('handoff not found'))
     render(<HandoffPage id="HO-9999" />)
     expect(await screen.findByText('Erro ao carregar a passagem: handoff not found')).toBeInTheDocument()
+  })
+})
+
+// F-0679: a detail with its history — created, a card added, an edit that kept
+// the text before it.
+const ho7Detail: Handoff = {
+  ...ho7,
+  next: 'rodar Y',
+  history: [
+    { at: '2026-11-12T20:30:00Z', type: 'handoff.created', actor: 'agent:a', payload: { from_work: 'W-0010', next: 'rodar X' } },
+    { at: '2026-11-12T21:00:00Z', type: 'handoff.linked', actor: 'agent:b', payload: { refs: 'F-0002' } },
+    { at: '2026-11-12T21:10:00Z', type: 'handoff.amended', actor: 'agent:b', payload: { fields: 'next', rev: '1' } },
+  ],
+  revisions: ['Parei no X.\n\nPróximo passo: rodar X\n'],
+}
+
+describe('Passagens — histórico (F-0679)', () => {
+  // F-0679 crit. 7: the page shows, after the brief, every event with time,
+  // what happened, who and the fields.
+  it('a página mostra o Histórico depois do brief, com hora, o que aconteceu, quem e os campos', async () => {
+    api.fetchHandoff.mockResolvedValue(ho7Detail)
+    render(<HandoffPage id="HO-0007" />)
+    const list = await screen.findByRole('list', { name: 'Histórico' })
+    const main = screen.getByRole('main')
+    const h2 = within(main).getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(h2.slice(-2)).toEqual(['Brief', 'Histórico'])
+    const items = within(list).getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(items[0]).toHaveTextContent('2026-11-12 20:30 UTC')
+    expect(items[0]).toHaveTextContent('Criada')
+    expect(items[0]).toHaveTextContent('agent:a')
+    expect(items[1]).toHaveTextContent('Cards acrescentados')
+    expect(items[1]).toHaveTextContent('F-0002')
+    expect(items[2]).toHaveTextContent('Editada')
+    expect(items[2]).toHaveTextContent('agent:b')
+    expect(items[2]).toHaveTextContent('next')
+  })
+
+  // F-0679 crit. 8: an edit with a revision opens the text before it; the
+  // screen stays read-only.
+  it('uma edição com revisão abre o texto de antes, e a tela segue só leitura', async () => {
+    api.fetchHandoff.mockResolvedValue(ho7Detail)
+    render(<HandoffPage id="HO-0007" />)
+    const list = await screen.findByRole('list', { name: 'Histórico' })
+    const items = within(list).getAllByRole('listitem')
+    expect(within(items[0]).queryByText('Texto antes desta edição')).toBeNull()
+    const summary = within(items[2]).getByText('Texto antes desta edição')
+    const details = summary.closest('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    fireEvent.click(summary)
+    expect(details.open).toBe(true)
+    expect(details).toHaveTextContent('Próximo passo: rodar X')
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  // F-0679 crit. 7: the open row loads the detail; the list is still one request.
+  it('a linha aberta busca o detalhe e mostra o histórico; a lista segue numa requisição', async () => {
+    api.fetchHandoff.mockResolvedValue(ho7Detail)
+    render(<Handoffs hash="#/handoffs" />)
+    await screen.findByText('Investigar erro X')
+    expect(api.fetchHandoff).not.toHaveBeenCalled()
+    fireEvent.click(toggle('HO-0007'))
+    expect(await within(rowOf('HO-0007')).findByRole('list', { name: 'Histórico' })).toBeInTheDocument()
+    expect(api.fetchHandoff).toHaveBeenCalledWith('HO-0007')
+    expect(api.fetchHandoffs).toHaveBeenCalledTimes(1)
+  })
+
+  it('sem eventos, nenhuma seção de histórico', async () => {
+    api.fetchHandoff.mockResolvedValue({ ...ho6, history: [], revisions: [] })
+    render(<HandoffPage id="HO-0006" />)
+    await screen.findByText('Parei no parser.')
+    expect(screen.queryByRole('heading', { name: 'Histórico' })).toBeNull()
+  })
+
+  it('em inglês', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    api.fetchHandoff.mockResolvedValue(ho7Detail)
+    render(
+      <I18nProvider>
+        <HandoffPage id="HO-0007" />
+      </I18nProvider>,
+    )
+    const list = await screen.findByRole('list', { name: 'History' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Created')
+    expect(items[1]).toHaveTextContent('Cards added')
+    expect(items[2]).toHaveTextContent('Edited')
+    expect(within(items[2]).getByText('Text before this edit')).toBeInTheDocument()
   })
 })
 

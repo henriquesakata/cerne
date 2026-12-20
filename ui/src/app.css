@@ -3340,6 +3340,17 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .handoff-brief ol { padding-left: 1.1rem; }
 .handoff-brief > :first-child { margin-top: 0; }
 .handoff-brief > :last-child { margin-bottom: 0; }
+/* Histórico (F-0679): um evento por linha, do mais antigo ao mais recente; o
+   texto de antes de uma edição abre no lugar, no mesmo corpo do brief. */
+.handoff-detail > .handoff-history { max-width: 75ch; margin: 0 0 0.4rem; padding: 0; list-style: none; font-size: 0.85rem; line-height: 1.5; }
+.handoff-history > li { padding: 0.3rem 0; border-top: 1px solid var(--border); }
+.handoff-history > li:first-child { border-top: 0; padding-top: 0; }
+.handoff-history-line { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; align-items: baseline; }
+.handoff-history-when,
+.handoff-history-fields { color: var(--muted); }
+.handoff-history-fields { display: block; overflow-wrap: anywhere; }
+.handoff-history-before > summary { cursor: pointer; color: var(--muted); }
+.handoff-history-before > .handoff-brief { margin: 0.3rem 0 0.2rem; padding-left: 0.7rem; border-left: 2px solid var(--border); }
 
 .chip-active,
 .chip-current { background: var(--green-bg); color: var(--green); }

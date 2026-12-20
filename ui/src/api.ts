@@ -836,6 +836,17 @@ export type Handoff = {
   brief: string
   created_at: string
   updated_at: string
+  // Only on GET /api/handoffs/{id} (F-0679): the handoff's events in log order
+  // and the content each amend replaced (revision N is revisions[N-1]).
+  history?: HandoffEvent[]
+  revisions?: string[]
+}
+
+export type HandoffEvent = {
+  at: string
+  type: string
+  actor: string
+  payload?: Record<string, string>
 }
 
 export async function fetchHandoffs(): Promise<Handoff[]> {
