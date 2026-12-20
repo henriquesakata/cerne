@@ -746,6 +746,22 @@ const ptBR = {
       limit:
         'Bytes são o nome mais a descrição de cada skill das pastas `.claude/skills` do projeto e do usuário. As skills de plugin e as embutidas do Claude Code não entram na listagem. Só as chamadas da ferramenta Skill contam: uma skill que a pessoa roda à mão, com uma barra, não conta como chamada.',
     },
+    // F-0684: o bloco Ferramentas, das chamadas de ferramenta por agente.
+    tools: {
+      title: 'Ferramentas',
+      since: (d: string) => `Chamadas contadas nesta máquina desde ${d}.`,
+      noLog: 'Nenhuma chamada registrada ainda. Atualize o cerne e abra uma sessão nova do Claude Code: as chamadas contam a partir do fim do primeiro turno dela.',
+      empty: (d: number) => `Nenhuma chamada de ferramenta em ${d} dias.`,
+      summary: (c: number, f: number, s: number, n: (x: number) => string) =>
+        `${n(c)} ${c === 1 ? 'chamada' : 'chamadas'}, ${n(f)} ${f === 1 ? 'falha' : 'falhas'}, em ${n(s)} ${s === 1 ? 'sessão' : 'sessões'}`,
+      table: (a: string) => `Ferramentas de ${a}`,
+      colTool: 'Ferramenta',
+      colCalls: 'Chamadas',
+      colFailed: 'Falhas',
+      other: (n: number) => `outras (${n} ${n === 1 ? 'ferramenta' : 'ferramentas'})`,
+      limit:
+        'Só o Claude Code entra, e só o nome da ferramenta é guardado. Agente é `main` ou o tipo do subagente. Um turno que não chega ao fim, e o que um subagente em segundo plano faz depois dele, não contam; o histórico de antes desta versão também não.',
+    },
   },
   state: {
     candidate: 'Candidata',
@@ -3129,6 +3145,21 @@ const en: Messages = {
       removedTable: 'Removed skills',
       limit:
         'Bytes are the name plus the description of each skill in the project and user `.claude/skills` folders. The plugin and built-in Claude Code skills are not in the listing. Only Skill tool calls count: a skill you run by hand with a slash command is not counted as called.',
+    },
+    tools: {
+      title: 'Tools',
+      since: (d: string) => `Calls counted on this machine since ${d}.`,
+      noLog: 'No call recorded yet. Update cerne and open a new Claude Code session: calls count from the end of its first turn.',
+      empty: (d: number) => `No tool call in ${d} days.`,
+      summary: (c: number, f: number, s: number, n: (x: number) => string) =>
+        `${n(c)} ${c === 1 ? 'call' : 'calls'}, ${n(f)} failed, in ${n(s)} ${s === 1 ? 'session' : 'sessions'}`,
+      table: (a: string) => `Tools of ${a}`,
+      colTool: 'Tool',
+      colCalls: 'Calls',
+      colFailed: 'Failed',
+      other: (n: number) => `other (${n} ${n === 1 ? 'tool' : 'tools'})`,
+      limit:
+        'Claude Code only, and only the tool name is kept. The agent is `main` or the subagent type. A turn that never ends, and what a background subagent does after it, are not counted; neither is the history before this version.',
     },
   },
   state: {

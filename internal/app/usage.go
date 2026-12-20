@@ -58,6 +58,7 @@ type UsageReport struct {
 	Calls     CallStats      `json:"calls"`
 	Hooks     HookStats      `json:"hooks"`
 	Skills    SkillStats     `json:"skills"`
+	Tools     ToolStats      `json:"tools"`
 }
 
 // Usage reports the last days of agent use of the knowledge base: the
@@ -114,6 +115,7 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 		Calls:     CallUsage(cacheDir, since),
 		Hooks:     HookUsage(cacheDir, since),
 		Skills:    SkillUsage(cacheDir, since),
+		Tools:     ToolUsage(cacheDir, since),
 	}, nil
 }
 

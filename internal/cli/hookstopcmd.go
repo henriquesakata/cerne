@@ -74,7 +74,11 @@ type copilotStop struct {
 
 func runHookStopCheck(cmd *cobra.Command, format string) {
 	in, err := decodeHookInput(cmd.InOrStdin())
-	if err != nil || in.SessionID == "" || in.StopHookActive {
+	if err != nil || in.SessionID == "" {
+		return
+	}
+	if in.StopHookActive {
+		recordActiveStopToolCalls(in, format) // F-0684: silent, but the continuation's calls count
 		return
 	}
 	copilot := format == "copilot" && !in.cursor()
@@ -125,6 +129,10 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	}
 	if !copilot {
 		_ = cost.Harvest(cost.Inputs{CacheDir: cacheDir, RepoDir: repoDir, Roots: claudeRoots()}, in.SessionID, in.TranscriptPath, time.Now().UTC())
+		// F-0684: Claude Code's main session only, like the reminders below.
+		if !in.cursor() && in.AgentID == "" && in.TranscriptPath != "" {
+			recordToolCalls(cacheDir, in)
+		}
 	}
 
 	// A Copilot turn is read from its own events.jsonl only; any other path is

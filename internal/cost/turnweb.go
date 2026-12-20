@@ -3,9 +3,13 @@ package cost
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -57,15 +61,15 @@ var researchNewRe = regexp.MustCompile(`(?:^|[\s;&|(])(?:\S*/)?cerne(?:\s+--?[\w
 // calls are parsed; a transcript that cannot be read is an error and the
 // caller stays silent (a hook never blocks, N-0021).
 func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err error) {
-	webCalls, _, _, registered, err = scanTurn(transcriptPath)
-	return webCalls, registered, err
+	t, err := scanTurn(transcriptPath)
+	return t.web, t.registered, err
 }
 
 // TurnToolCalls is how many tool calls the turn the transcript ends in made,
 // its subagents' included (F-0614): the work reminder's threshold.
 func TurnToolCalls(transcriptPath string) (int, error) {
-	_, calls, _, _, err := scanTurn(transcriptPath)
-	return calls, err
+	t, err := scanTurn(transcriptPath)
+	return t.calls, err
 }
 
 // editTools are the tools that edit a file; Bash is never one (F-0646).
@@ -74,28 +78,60 @@ var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, 
 // TurnCalls is how many tool calls the turn made and how many of them edit a
 // file (Edit, Write, MultiEdit, NotebookEdit), subagents' included (F-0646).
 func TurnCalls(transcriptPath string) (calls, edits int, err error) {
-	_, calls, edits, _, err = scanTurn(transcriptPath)
-	return calls, edits, err
+	t, err := scanTurn(transcriptPath)
+	return t.calls, t.edits, err
 }
 
-// scanTurn is the one pass over the turn: its web calls, all its tool calls, its edits and
-// whether a research was recorded.
-func scanClaudeTurn(transcriptPath string) (webCalls, toolCalls, edits int, registered bool, err error) {
+// ToolCall is one tool call of a turn: who made it (main, or the subagent's
+// agentType, "subagent" when unknown), the tool's name and when. Never the
+// call's input or output (N-0191).
+type ToolCall struct {
+	Agent, Tool string
+	At          time.Time
+	Failed      bool
+}
+
+// TurnToolList lists the tool calls of the turn the transcript ends in, the
+// subagents' included, each tool_use once (F-0684). It shares the one pass of
+// the other Turn* functions. A Copilot events.jsonl yields none.
+func TurnToolList(transcriptPath string) ([]ToolCall, error) {
+	t, err := scanTurn(transcriptPath)
+	return slices.Clone(t.list), err
+}
+
+// turnScan is what one pass over a turn finds.
+type turnScan struct {
+	web, calls, edits int
+	registered        bool
+	list              []ToolCall
+}
+
+// scanClaudeTurn is the one pass over the turn: its web calls, all its tool
+// calls, its edits, whether a research was recorded and the calls listed.
+func scanClaudeTurn(transcriptPath string) (ts turnScan, err error) {
+	webCalls, toolCalls, edits, registered := 0, 0, 0, false
+	var list []ToolCall
+	var ids []string    // the tool_use id of each list entry
 	var start time.Time // the turn's first instant; zero while no user line was seen
 	seen := map[string]bool{}
 	records := map[string]bool{} // tool_use ids of research records
 	failed := map[string]bool{}  // tool_use ids whose result was an error
-	count := func(line []byte, notBefore time.Time, sub bool) {
+	count := func(line []byte, notBefore time.Time, agent string) {
+		sub := agent != ""
 		var l turnLine
 		if json.Unmarshal(line, &l) != nil || l.Type != "assistant" {
 			return
 		}
+		at, atErr := time.Parse(time.RFC3339Nano, l.Timestamp)
 		if sub {
 			// Without a turn start no subagent call can be placed in the turn.
-			ts, err := time.Parse(time.RFC3339Nano, l.Timestamp)
-			if notBefore.IsZero() || err != nil || ts.Before(notBefore) {
+			if notBefore.IsZero() || atErr != nil || at.Before(notBefore) {
 				return
 			}
+		} else if l.IsSidechain {
+			agent = "subagent"
+		} else {
+			agent = "main"
 		}
 		var blocks []turnBlock
 		if json.Unmarshal(l.Message.Content, &blocks) != nil {
@@ -107,6 +143,8 @@ func scanClaudeTurn(transcriptPath string) (webCalls, toolCalls, edits int, regi
 			}
 			seen[b.ID] = true
 			toolCalls++
+			list = append(list, ToolCall{Agent: agent, Tool: b.Name, At: at})
+			ids = append(ids, b.ID)
 			switch {
 			case editTools[b.Name]:
 				edits++
@@ -140,6 +178,7 @@ func scanClaudeTurn(transcriptPath string) (webCalls, toolCalls, edits int, regi
 			var l turnLine
 			if json.Unmarshal(line, &l) == nil && l.Type == "user" && typedByPerson(l) {
 				webCalls, toolCalls, edits, seen, records, failed = 0, 0, 0, map[string]bool{}, map[string]bool{}, map[string]bool{}
+				list, ids = nil, nil
 				start, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
 				return
 			}
@@ -149,22 +188,26 @@ func scanClaudeTurn(transcriptPath string) (webCalls, toolCalls, edits int, regi
 			return
 		}
 		if bytes.Contains(line, toolUseMark) {
-			count(line, time.Time{}, false)
+			count(line, time.Time{}, "")
 		}
 	})
 	if err != nil {
-		return 0, 0, 0, false, err
+		return turnScan{}, err
 	}
 	dir := filepath.Dir(transcriptPath)
 	sess := strings.TrimSuffix(filepath.Base(transcriptPath), ".jsonl")
 	subs, _ := subagentFiles(dir, "", sess) // a subagent file that cannot be read adds nothing
 	for _, f := range subs {
+		agent := agentType(f.abs)
+		if agent == "" {
+			agent = "subagent"
+		}
 		_ = eachLine(f.abs, func(line []byte) {
 			switch {
 			case bytes.Contains(line, userMark) && bytes.Contains(line, errorMark):
 				markErrors(line)
 			case bytes.Contains(line, toolUseMark):
-				count(line, start, true)
+				count(line, start, agent)
 			}
 		})
 	}
@@ -173,7 +216,10 @@ func scanClaudeTurn(transcriptPath string) (webCalls, toolCalls, edits int, regi
 			registered = true
 		}
 	}
-	return webCalls, toolCalls, edits, registered, nil
+	for i, id := range ids {
+		list[i].Failed = id != "" && failed[id]
+	}
+	return turnScan{webCalls, toolCalls, edits, registered, list}, nil
 }
 
 // typedByPerson reports whether a user line is a message the person typed: its
@@ -212,11 +258,53 @@ func harnessOrigin(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &o) != nil || o.Kind != "human"
 }
 
+// turnReads counts the transcript passes, for the test that proves one pass
+// serves every Turn* call.
+var turnReads int
+
+// turnMemo is the last scan, kept while the main transcript and the subagents'
+// do not change size or date: the Stop hook asks several Turn* questions of
+// one transcript and they share one pass (F-0684).
+var turnMemo struct {
+	sync.Mutex
+	path, sig string
+	scan      turnScan
+}
+
+// turnSig fingerprints the files a scan reads.
+func turnSig(path string) string {
+	var b strings.Builder
+	add := func(p string) {
+		if fi, err := os.Stat(p); err == nil {
+			fmt.Fprintf(&b, "%s|%d|%d;", p, fi.Size(), fi.ModTime().UnixNano())
+		}
+	}
+	add(path)
+	subs, _ := subagentFiles(filepath.Dir(path), "", strings.TrimSuffix(filepath.Base(path), ".jsonl"))
+	for _, f := range subs {
+		add(f.abs)
+		add(strings.TrimSuffix(f.abs, ".jsonl") + ".meta.json")
+	}
+	return b.String()
+}
+
 // scanTurn picks the reader by the file: a Copilot session's events.jsonl has
 // its own format (F-0648); anything else is a Claude Code transcript.
-func scanTurn(transcriptPath string) (webCalls, toolCalls, edits int, registered bool, err error) {
+func scanTurn(transcriptPath string) (turnScan, error) {
 	if strings.HasSuffix(transcriptPath, "events.jsonl") {
-		return scanCopilotTurn(transcriptPath)
+		w, c, e, r, err := scanCopilotTurn(transcriptPath)
+		return turnScan{web: w, calls: c, edits: e, registered: r}, err
 	}
-	return scanClaudeTurn(transcriptPath)
+	sig := turnSig(transcriptPath)
+	turnMemo.Lock()
+	defer turnMemo.Unlock()
+	if turnMemo.path == transcriptPath && turnMemo.sig == sig {
+		return turnMemo.scan, nil
+	}
+	turnReads++
+	t, err := scanClaudeTurn(transcriptPath)
+	if err == nil {
+		turnMemo.path, turnMemo.sig, turnMemo.scan = transcriptPath, sig, t
+	}
+	return t, err
 }

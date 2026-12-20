@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -348,5 +349,23 @@ func TestUsageReportsCallSessions(t *testing.T) {
 		if !strings.Contains(compact.String(), sub) {
 			t.Errorf("%s = %s, want it to carry %s", k, compact.String(), sub)
 		}
+	}
+}
+
+// F-0684 crit. 4
+func TestUsageEndpointTools(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	cache, now := filepath.Dir(repoDir), time.Now()
+	app.RecordToolCalls(cache, now, "s1", []cost.ToolCall{
+		{Agent: "main", Tool: "Bash", At: now.Add(-time.Minute)},
+		{Agent: "Explore", Tool: "Grep", At: now.Add(-time.Minute), Failed: true},
+	})
+	var got app.UsageReport
+	if rec := doJSON(t, New(repoDir, projDir, "proj-tools"), http.MethodGet, "/api/usage", "", &got); rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	tl := got.Tools
+	if len(tl.Agents) != 2 || tl.LogSince == nil || tl.Agents[0].Agent != "Explore" || tl.Agents[0].Failed != 1 || tl.Agents[1].Tools[0].Name != "Bash" {
+		t.Fatalf("tools = %+v", tl)
 	}
 }

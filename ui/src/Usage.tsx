@@ -8,6 +8,7 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import GuideBlock, { GuideGaps, guideGaps, guideMisses } from './UsageGuide'
 import HooksBlock from './UsageHooks'
 import SkillsBlock from './UsageSkills'
+import ToolsBlock from './UsageTools'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
 import { withCode } from './withCode'
@@ -86,6 +87,7 @@ export default function Usage() {
           <DeliveredBlock rep={load.data} />
           <HooksBlock rep={load.data} />
           <SkillsBlock rep={load.data} />
+          <ToolsBlock rep={load.data} />
         </>
       )}
     </main>

@@ -236,3 +236,114 @@ func TestTurnCallsDesktopPromptOpensTurn(t *testing.T) {
 		})
 	}
 }
+
+func twErr(sec int, id string) string {
+	return twLine(sec, "user", []any{map[string]any{"type": "tool_result", "tool_use_id": id, "is_error": true, "content": "boom"}}, "")
+}
+
+// writeSub writes a second subagent transcript, with its .meta.json when
+// agentType is not empty.
+func twExtraSub(t *testing.T, main, name, agentType string, lines []string) {
+	t.Helper()
+	subDir := filepath.Join(filepath.Dir(main), "sess-1", "subagents")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subDir, name+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if agentType != "" {
+		if err := os.WriteFile(filepath.Join(subDir, name+".meta.json"), []byte(`{"agentType":"`+agentType+`"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// F-0684 crit. 1
+// F-0684 crit. 2
+func TestTurnToolListByAgent(t *testing.T) {
+	in := map[string]any{"x": "y"}
+	main := twSession(t, []string{
+		twUser(0, "go"),
+		twUse(1, "m1", "Bash", in), twUse(2, "m2", "Read", in),
+		twUse(3, "m2", "Read", in), // the same tool_use id again: once
+	}, []string{
+		twUse(-5, "old", "Grep", in), // before the turn: out
+		twUse(4, "e1", "Grep", in), twErr(5, "e1"), twUse(6, "e2", "Grep", in),
+	})
+	twExtraSub(t, main, "agent-y", "", []string{twUse(7, "g1", "Glob", in)})
+	twExtraSub(t, main, "agent-x", "Explore", []string{twUse(-5, "old", "Grep", in), twUse(4, "e1", "Grep", in), twErr(5, "e1"), twUse(6, "e2", "Grep", in)})
+	got, err := TurnToolList(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type k struct {
+		agent, tool string
+		failed      bool
+	}
+	count := map[k]int{}
+	for _, c := range got {
+		count[k{c.Agent, c.Tool, c.Failed}]++
+		if c.At.IsZero() {
+			t.Errorf("%+v has no time", c)
+		}
+	}
+	want := map[k]int{
+		{"main", "Bash", false}: 1, {"main", "Read", false}: 1,
+		{"Explore", "Grep", true}: 1, {"Explore", "Grep", false}: 1,
+		{"subagent", "Glob", false}: 1,
+	}
+	if len(count) != len(want) {
+		t.Fatalf("calls = %v; want %v", count, want)
+	}
+	for key, n := range want {
+		if count[key] != n {
+			t.Errorf("%v = %d; want %d (all: %v)", key, count[key], n, count)
+		}
+	}
+	if !got[0].At.Equal(twBase.Add(time.Second)) {
+		t.Errorf("first call at %v; want the line's time", got[0].At)
+	}
+}
+
+// F-0684 crit. 1
+func TestTurnToolListCopilotIsEmpty(t *testing.T) {
+	got, err := TurnToolList(filepath.Join("testdata", "copilot-turn", "synthetic-web-record-failed.events.jsonl"))
+	if err != nil || len(got) != 0 {
+		t.Fatalf("TurnToolList = %v, %v; want none", got, err)
+	}
+}
+
+// F-0684 crit. 3
+func TestTurnScanReadsOnce(t *testing.T) {
+	in := map[string]any{"x": "y"}
+	main := twSession(t, []string{twUser(0, "go"), twUse(1, "m1", "Bash", in)}, []string{twUse(2, "s1", "Read", in)})
+	before := turnReads
+	_, _ = TurnToolList(main)
+	_, _, _ = TurnCalls(main)
+	_, _ = TurnToolCalls(main)
+	_, _, _ = TurnWebResearch(main)
+	if n := turnReads - before; n != 1 {
+		t.Fatalf("%d passes over the transcript; want 1", n)
+	}
+	for name, path := range map[string]string{
+		"main":     main,
+		"subagent": filepath.Join(filepath.Dir(main), "sess-1", "subagents", "agent-x.jsonl"),
+	} {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line := twUse(9, "n-"+name, "Edit", in)
+		if name == "main" {
+			line = twUse(8, "n-"+name, "Edit", in)
+		}
+		_, _ = f.WriteString(line + "\n")
+		f.Close()
+		before = turnReads
+		_, _, _ = TurnCalls(main)
+		if turnReads-before != 1 {
+			t.Errorf("a new line in the %s transcript must read again", name)
+		}
+	}
+}

@@ -517,7 +517,22 @@ export type UsageReport = {
   calls: CallStats
   hooks: HookStats
   skills: SkillStats
+  tools: ToolStats
 }
+
+// Espelho de app.ToolStats (F-0684): as chamadas de ferramenta por agente no período.
+export type ToolCount = { name: string; calls: number; failed: number }
+export type AgentTools = {
+  agent: string
+  calls: number
+  failed: number
+  sessions: number
+  tools: ToolCount[]
+  other_tools: number
+  other_calls: number
+  other_failed: number
+}
+export type ToolStats = { agents: AgentTools[]; log_since: string | null }
 
 // Espelho de app.SkillStats (F-0667): as skills listadas e chamadas no período.
 // removed (F-0681): fora da listagem mais recente do período; ausente num cerne antigo.

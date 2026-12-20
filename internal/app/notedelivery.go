@@ -113,12 +113,13 @@ func RecordNoteDeliveries(cacheDir string, now time.Time, channel, target, sess 
 	appendNDJSON(filepath.Join(cacheDir, deliveryFile), buf.Bytes())
 }
 
-// appendNDJSON appends whole lines to a private log at path, swallowing every
-// error: a log never blocks what it records (N-0021).
-func appendNDJSON(path string, out []byte) {
+// appendNDJSON appends whole lines to a private log at path. Callers drop the
+// error: a log never blocks what it records (N-0021); the tool log reads it to
+// keep its cursor (F-0684).
+func appendNDJSON(path string, out []byte) error {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
-		return
+		return err
 	}
 	_ = f.Chmod(0o600) // closes a file an older build created 0644
 	// A torn last line must not swallow this write. The race with another
@@ -129,8 +130,11 @@ func appendNDJSON(path string, out []byte) {
 			out = append([]byte{'\n'}, out...)
 		}
 	}
-	_, _ = f.Write(out)
-	_ = f.Close()
+	_, werr := f.Write(out)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
 }
 
 // NoteDeliveriesSince is when the log starts on this machine: the time of the
