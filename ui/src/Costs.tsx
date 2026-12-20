@@ -871,7 +871,8 @@ function TimeSection({ d }: { d: CostDetail }) {
 // fmtBytes: o volume devolvido, na unidade que o torna legível.
 function fmtBytes(n: number, lang: string): string {
   const f = (v: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(v)
-  return n < 1024 ? `${f(n)} B` : n < 1024 * 1024 ? `${f(n / 1024)} KB` : `${f(n / (1024 * 1024))} MB`
+  // ponytail: 1000 como corte, não 1024 — "1.008 B" se lê como um número com decimais
+  return n < 1000 ? `${f(n)} B` : n < 1000 * 1024 ? `${f(n / 1024)} KB` : `${f(n / (1024 * 1024))} MB`
 }
 
 type ToolRow = { name: string; calls: number; failed: number; bytes: number; images: number }
@@ -885,7 +886,7 @@ function ToolTable({ label, rows, rest }: { label: string; rows: ToolRow[]; rest
   const returned = (r: ToolRow) => (r.images > 0 ? `${fmtBytes(r.bytes, lang)} · ${m.images(r.images)}` : fmtBytes(r.bytes, lang))
   return (
     <div className="dash-process-scroll">
-      <table className="manage-table" aria-label={label}>
+      <table className="manage-table costs-tools" aria-label={label}>
         <thead>
           <tr>
             <th>{m.colTool}</th>
@@ -967,7 +968,7 @@ function ToolsSection({ d }: { d: CostDetail }) {
         <>
           <h3>{m.subagents}</h3>
           <div className="dash-process-scroll">
-          <table className="manage-table" aria-label={m.subagents}>
+          <table className="manage-table costs-tools" aria-label={m.subagents}>
             <thead>
               <tr>
                 <th>{m.colType}</th>
