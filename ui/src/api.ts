@@ -798,7 +798,7 @@ export type CostDetail = CostFeature & {
   cache_rate_by_model?: Record<string, number | null> // F-0686
   cache_rate_by_role?: Record<string, number | null>
   // F-0688: cada passada com os textos de cada disposição
-  critic_passes?: { n: number; majors: number; fixed: string[]; refuted: string[]; limits: string[] }[]
+  critic_passes?: { n: number; majors: number; fixed: string[] | null; refuted: string[] | null; limits: string[] | null }[]
 }
 
 // fetchCosts recebe a query já montada (since, until e os filtros).

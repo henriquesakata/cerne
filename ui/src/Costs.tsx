@@ -832,11 +832,11 @@ export function CostDetailPage({ id }: { id: string }) {
                 {t.costs.criticPass(p.n, p.majors)}
                 {(['fixed', 'refuted', 'limits'] as const).map(
                   (k) =>
-                    p[k].length > 0 && (
+                    (p[k] ?? []).length > 0 && (
                       <div key={k}>
                         <strong>{t.costs.criticDispositions[k]}</strong>
                         <ul>
-                          {p[k].map((x, i) => (
+                          {(p[k] ?? []).map((x, i) => (
                             <li key={i}>{x}</li>
                           ))}
                         </ul>

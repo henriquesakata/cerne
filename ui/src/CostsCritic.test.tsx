@@ -127,6 +127,18 @@ describe('Custos — achados do crítico (F-0688)', () => {
     expect(two).toHaveTextContent('custo alto demais')
   })
 
+  // F-0688 crit. 3
+  it('uma disposição nula num servidor mais antigo não derruba o detalhe', async () => {
+    api.fetchCostDetail.mockResolvedValue(
+      detail({
+        critic: { passes: 1, majors: 1, fixed: 1, refuted: 0, limits: 0 },
+        critic_passes: [{ n: 1, majors: 1, fixed: ['um'], refuted: null, limits: null }],
+      }),
+    )
+    render(<CostDetailPage id="F-0001" />)
+    expect(await screen.findByText('um')).toBeInTheDocument()
+  })
+
   // F-0688 crit. 3, 5
   it('o detalhe de um card sem passada diz "sem registro"', async () => {
     api.fetchCostDetail.mockResolvedValue(detail({ critic: null, critic_passes: [] }))
