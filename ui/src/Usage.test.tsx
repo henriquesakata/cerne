@@ -1045,10 +1045,18 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
     expect(names(main())).toEqual(['alpha', 'kept', 'plugin-skill'])
     expect(header(main(), 'Skill')).toHaveAttribute('aria-sort', 'ascending')
     expect(header(main(), 'Chamadas')).toHaveAttribute('aria-sort', 'none')
-    // a header inside the removed group sorts too, and a missing value goes last
+    // a header inside the removed group sorts both tables; a missing value
+    // (bytes of a never-listed skill, an unknown scope) goes last either way
     fireEvent.click(within(removed()).getByRole('button', { name: 'Bytes', hidden: true }))
     expect(names(removed())).toEqual(['learned-old', 'gone-used'])
     expect(names(main())).toEqual(['alpha', 'kept', 'plugin-skill'])
+    fireEvent.click(within(main()).getByRole('button', { name: 'Bytes' }))
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    fireEvent.click(within(main()).getByRole('button', { name: 'Onde' }))
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    fireEvent.click(within(main()).getByRole('button', { name: 'Listada em (sessões)' }))
+    expect(names(main())).toEqual(['kept', 'alpha', 'plugin-skill'])
+    expect(names(removed())).toEqual(['gone-used', 'learned-old'])
   })
 
   it('F-0681 crit. 7: with no click the rows keep the server order and no header is sorted', async () => {
