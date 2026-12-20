@@ -1,6 +1,8 @@
 package cost
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -31,13 +33,16 @@ type Friction struct {
 // fileFriction is one transcript file's friction (F-0687), kept in the
 // snapshot: counts and the in-project paths read again, never a text.
 type fileFriction struct {
-	Prompts       int            `json:"prompts,omitempty"`
-	Interrupts    int            `json:"interrupts,omitempty"`
-	Compactions   int            `json:"compactions,omitempty"`
-	Reads         int            `json:"reads,omitempty"`
-	DistinctFiles int            `json:"distinct_files,omitempty"`
-	Rereads       int            `json:"rereads,omitempty"`
-	Paths         map[string]int `json:"paths,omitempty"` // project-relative path → re-reads
+	Prompts     int            `json:"prompts,omitempty"`
+	Interrupts  int            `json:"interrupts,omitempty"`
+	Compactions int            `json:"compactions,omitempty"`
+	Reads       int            `json:"reads,omitempty"`
+	Rereads     int            `json:"rereads,omitempty"`
+	Paths       map[string]int `json:"paths,omitempty"` // project-relative path → re-reads
+	// Files are short hashes of the files read, so the card's distinct files
+	// are a union over its sessions. A hash, never a path, and only in the
+	// local snapshot: the anchor keeps the count.
+	Files map[string]bool `json:"files,omitempty"`
 }
 
 // topRereads is how many re-read paths an anchor keeps (the owner's call:
@@ -115,19 +120,30 @@ func addFriction(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn ma
 				f.Prompts++
 			}
 		case tickCompact:
-			if f != nil && main {
-				f.Compactions++
+			if main {
+				// The main context was compacted: reading again is legitimate. The
+				// subagents' contexts are their own.
+				for key := range seen {
+					if strings.HasPrefix(key, "\x00") {
+						delete(seen, key)
+					}
+				}
+				if f != nil {
+					f.Compactions++
+				}
 			}
 		case tickAssistant:
 			for _, c := range k.calls {
 				if c.name != "Read" {
 					continue
 				}
-				key, again := normPath(c.path), false
+				key, again, file := normPath(c.path), false, ""
 				if key == "" {
 					key = c.path // a relative or home path has no place to name, yet it is one file
 				}
 				if key != "" {
+					sum := sha256.Sum256([]byte(key))
+					file = hex.EncodeToString(sum[:8])
 					key = k.m.agent + "\x00" + key
 					again = seen[key]
 					seen[key] = true
@@ -136,10 +152,14 @@ func addFriction(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn ma
 					continue
 				}
 				f.Reads++
+				if file != "" {
+					if f.Files == nil {
+						f.Files = map[string]bool{}
+					}
+					f.Files[file] = true
+				}
 				switch {
-				case c.path == "":
-				case !again:
-					f.DistinctFiles++
+				case c.path == "", !again:
 				default:
 					f.Rereads++
 					if rel := relPath(c.path, root); rel != "" {
@@ -163,13 +183,15 @@ func (s *share) foldFriction(file string, f *fileAgg) {
 		return
 	}
 	if s.Friction == nil {
-		s.Friction, s.rereads = &Friction{}, map[string]int{}
+		s.Friction, s.rereads, s.files = &Friction{}, map[string]int{}, map[string]bool{}
 	}
 	s.Friction.Prompts += f.Friction.Prompts
 	s.Friction.Interrupts += f.Friction.Interrupts
 	s.Friction.Compactions += f.Friction.Compactions
 	s.Friction.Reads += f.Friction.Reads
-	s.Friction.DistinctFiles += f.Friction.DistinctFiles
+	for h := range f.Friction.Files {
+		s.files[h] = true
+	}
 	s.Friction.Rereads += f.Friction.Rereads
 	for p, n := range f.Friction.Paths {
 		s.rereads[p] += n

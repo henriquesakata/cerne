@@ -641,6 +641,7 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 			s.Friction = nil
 		}
 		if s.Friction != nil {
+			s.Friction.DistinctFiles = len(s.files)
 			s.Friction.TopRereads = topPaths(s.rereads, topRereads)
 		}
 		// ponytail: a card with no tool call and no subagent reads as not measured —

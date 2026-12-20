@@ -124,7 +124,7 @@ func TestFrictionCountsTheSession(t *testing.T) { // F-0687 crit. 1, 2, 3
 }
 
 // TestRereadIsPerSession (F-0687 crit. 3): the same file read once in each of
-// two sessions is not a re-read — a compaction or a new session makes reading
+// two sessions is not a re-read, and is one distinct file of the card — a compaction or a new session makes reading
 // again legitimate.
 func TestRereadIsPerSession(t *testing.T) { // F-0687 crit. 3
 	in := fixture(t)
@@ -136,8 +136,8 @@ func TestRereadIsPerSession(t *testing.T) { // F-0687 crit. 3
 		turnBind(t, in.CacheDir, s, "F-0001", at(-5), false)
 	}
 	got := frictionOf(t, in, "F-0001")
-	if got.Reads != 2 || got.DistinctFiles != 2 || got.Rereads != 0 || len(got.TopRereads) != 0 {
-		t.Fatalf("friction = %+v, want 2 reads, 2 distinct, 0 re-reads", got)
+	if got.Reads != 2 || got.DistinctFiles != 1 || got.Rereads != 0 || len(got.TopRereads) != 0 {
+		t.Fatalf("friction = %+v, want 2 reads, 1 distinct, 0 re-reads", got)
 	}
 }
 
@@ -351,8 +351,8 @@ func TestRereadsAreKeyedPerContextAndByFile(t *testing.T) { // F-0687 crit. 2, 3
 	)
 	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
 	got := frictionOf(t, in, "F-0001")
-	if got.Reads != 3 || got.DistinctFiles != 2 || got.Rereads != 1 || got.Compactions != 0 {
-		t.Fatalf("friction = %+v, want 3 reads, 2 distinct (main, subagent), 1 re-read, 0 compactions", got)
+	if got.Reads != 3 || got.DistinctFiles != 1 || got.Rereads != 1 || got.Compactions != 0 {
+		t.Fatalf("friction = %+v, want 3 reads, 1 distinct (one file, in two contexts), 1 re-read, 0 compactions", got)
 	}
 }
 
@@ -396,5 +396,59 @@ func TestLocalOutputInEitherShape(t *testing.T) { // F-0687 crit. 1
 		if got := localOutput(json.RawMessage(c.content)); got != c.want {
 			t.Errorf("localOutput(%s) = %v, want %v", c.content, got, c.want)
 		}
+	}
+}
+
+// TestACompactionResetsTheReReads (F-0687 crit. 3): after a compaction of the
+// main context reading a file again is legitimate, so it is no re-read; two
+// reads before the compaction are one. A subagent's context is not reset by
+// the main's compaction, and the reset happens whatever entity wants it.
+func TestACompactionResetsTheReReads(t *testing.T) { // F-0687 crit. 3
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	saveFeature(t, in.RepoDir, "F-0002", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		readMsg(1, "m1", readCall("t1", "/w/p/a.go")),
+		readMsg(2, "m2", readCall("t2", "/w/p/a.go")), // a re-read
+		userLine("s", at(3), "SUMMARY", map[string]any{"isCompactSummary": true}),
+		readMsg(4, "m3", readCall("t3", "/w/p/a.go")), // after the compaction: legitimate
+		readMsg(5, "m4", readCall("t4", "/w/p/b.go")),
+		userLine("s", at(11), "SUMMARY", map[string]any{"isCompactSummary": true}), // F-0002 holds this one
+		readMsg(12, "m5", readCall("t5", "/w/p/b.go")),
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	turnBind(t, in.CacheDir, "s", "F-0002", at(10), false)
+	one, two := frictionOf(t, in, "F-0001"), frictionOf(t, in, "F-0002")
+	if one.Rereads != 1 || one.Reads != 4 || one.Compactions != 1 {
+		t.Fatalf("F-0001 = %+v, want 4 reads, 1 re-read, 1 compaction", one)
+	}
+	if two.Rereads != 0 || two.Reads != 1 || two.Compactions != 1 {
+		t.Fatalf("F-0002 = %+v: b.go was read before a compaction held by F-0002, so no re-read", two)
+	}
+	if single := compute(t, in, "F-0002").Friction; !reflect.DeepEqual(single, two) {
+		t.Fatalf("single id %+v, project view %+v", single, two)
+	}
+}
+
+// TestDistinctFilesAreDistinctPerCard (F-0687 crit. 3): the union over the
+// card's sessions and files, kept as hashes in the snapshot and never as a
+// path in the anchor.
+func TestDistinctFilesAreDistinctPerCard(t *testing.T) { // F-0687 crit. 3
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	for _, s := range []string{"s", "s2"} {
+		writeLines(t, in.Roots[0], "-tmp-p/"+s+".jsonl",
+			userLine(s, at(0), "go", nil),
+			tmsg{ts: at(1), id: "m" + s, req: "r" + s, c: cc(1, 0, 0, 0), tools: []ttool{readCall("t"+s, "/w/p/a.go"), readCall("u"+s, "rel/b.go")}}.line(s))
+		turnBind(t, in.CacheDir, s, "F-0001", at(-5), false)
+	}
+	got := frictionOf(t, in, "F-0001")
+	if got.Reads != 4 || got.DistinctFiles != 2 || got.Rereads != 0 {
+		t.Fatalf("friction = %+v, want 4 reads, 2 distinct, 0 re-reads", got)
+	}
+	raw, _ := json.Marshal(compute(t, in, "F-0001"))
+	if strings.Contains(string(raw), "a.go") || strings.Contains(string(raw), "rel/b.go") {
+		t.Fatalf("a path reached the report: %s", raw)
 	}
 }
