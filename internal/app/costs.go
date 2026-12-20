@@ -60,6 +60,9 @@ type CostFeature struct {
 	// Time is the agent's active time from the stamped anchor (F-0528); null
 	// for a stamp from before it existed — not measured, never zero.
 	Time *cost.Timing `json:"time"`
+	// CacheRate is cache_read over everything that went in (F-0686); null with
+	// nothing in — never zero.
+	CacheRate *float64 `json:"cache_rate"`
 }
 
 // CostWeek is one ISO week (UTC) of the filtered features.
@@ -139,6 +142,8 @@ type CostsReport struct {
 	Coverage   CostCoverage         `json:"coverage"`
 	Options    CostOptions          `json:"options"`
 	Tools      CostsTools           `json:"tools"` // F-0685: the top tools of the filtered cards
+	// CacheRateMedian: the median rate of the filtered cards that have one (F-0686); null with none.
+	CacheRateMedian *float64 `json:"cache_rate_median"`
 }
 
 // CostDetail is one feature's cost: the row, the stamped report and the rounds.
@@ -149,6 +154,9 @@ type CostDetail struct {
 	// WriteProviders: who drafted the feature's documents (F-0375) — not who
 	// spent the tokens, so never a vendor of the cost.
 	WriteProviders []string `json:"write_providers"`
+	// The cache rate per model and per role (F-0686); null where nothing went in.
+	CacheRateByModel map[string]*float64 `json:"cache_rate_by_model"`
+	CacheRateByRole  map[string]*float64 `json:"cache_rate_by_role"`
 }
 
 // Costs builds the costs screen (F-0391) from the backend clone at repoDir:
@@ -227,6 +235,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		}
 	}
 	rep.Mean, rep.Median = mean(costs), stats.Median(costs)
+	rep.CacheRateMedian = medianRate(rep.Features)
 	rep.Weeks = costWeeks(rep.Features)
 	process, err := ProcessPerf(repoDir, now)
 	if err != nil {
@@ -322,7 +331,7 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 	d.CostFeature = CostFeature{ID: f.ID, Title: f.Title, Level: level, State: f.State, CompletedAt: at,
 		Weighted: weigh(r.Counters), Tokens: r.Counters, ByRole: r.ByRole, ByModel: r.ByModel, ByEffort: r.ByEffort,
 		WeightedByRole: map[string]float64{}, WeightedByModel: map[string]float64{}, WeightedByEffort: map[string]float64{},
-		HasGauntlet: has, Rounds: len(d.RoundList), Defeats: defeats, Efforts: []string{}, ModelEfforts: r.ModelEfforts, EffortSource: "unknown", Time: r.Timing}
+		CacheRate: cacheRate(r.Counters), HasGauntlet: has, Rounds: len(d.RoundList), Defeats: defeats, Efforts: []string{}, ModelEfforts: r.ModelEfforts, EffortSource: "unknown", Time: r.Timing}
 	for e, c := range r.ByEffort {
 		d.WeightedByEffort[e] = weigh(c)
 		if e != "unknown" {
@@ -363,6 +372,7 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 		d.WeightedByModel["unknown"] = d.Weighted
 	}
 	d.Vendors = slices.Sorted(maps.Keys(vendors))
+	d.CacheRateByModel, d.CacheRateByRole = rates(r.ByModel), rates(r.ByRole)
 	return d, true, nil
 }
 
@@ -478,6 +488,40 @@ func modelVendor(model string) string {
 func hubWeights() map[string]float64 {
 	return map[string]float64{"input": stats.Weighted([4]int64{1, 0, 0, 0}), "cache_creation": stats.Weighted([4]int64{0, 1, 0, 0}),
 		"cache_read": stats.Weighted([4]int64{0, 0, 1, 0}), "output": stats.Weighted([4]int64{0, 0, 0, 1})}
+}
+
+// cacheRate is cache_read over input + cache_creation + cache_read (F-0686);
+// output is not input and stays out. nil with nothing in: not measurable, never 0.
+func cacheRate(c cost.Counters) *float64 {
+	in := c.Input + c.CacheCreation + c.CacheRead
+	if in == 0 {
+		return nil
+	}
+	r := float64(c.CacheRead) / float64(in)
+	return &r
+}
+
+func rates(m map[string]cost.Counters) map[string]*float64 {
+	out := make(map[string]*float64, len(m))
+	for k, c := range m {
+		out[k] = cacheRate(c)
+	}
+	return out
+}
+
+// medianRate is the median of the rates fs have; nil when none has one.
+func medianRate(fs []CostFeature) *float64 {
+	var v []float64
+	for _, f := range fs {
+		if f.CacheRate != nil {
+			v = append(v, *f.CacheRate)
+		}
+	}
+	if len(v) == 0 {
+		return nil
+	}
+	m := stats.Median(v)
+	return &m
 }
 
 func weigh(c cost.Counters) float64 {

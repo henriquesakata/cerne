@@ -416,6 +416,7 @@ const ptBR = {
     summary: 'Resumo',
     mean: 'Média por feature',
     median: 'Mediana por feature',
+    cacheMedian: 'Lido do cache (mediana)',
     count: 'Features',
     coverage: (stamped: number, delivered: number, epics: number) =>
       `${stamped} de ${delivered} entregue(s) no período com custo carimbado${epics ? ` · ${epics} épico(s) fora: o custo próprio é só orquestração` : ''}`,
@@ -456,6 +457,7 @@ const ptBR = {
       level: 'Nível',
       weighted: 'Custo ponderado',
       active: 'Tempo de agente',
+      cache: 'Lido do cache',
       gauntlet: 'Fração do Gauntlet',
       models: 'Modelos',
       rounds: 'Rodadas',
@@ -2867,6 +2869,7 @@ const en: Messages = {
     summary: 'Summary',
     mean: 'Mean per feature',
     median: 'Median per feature',
+    cacheMedian: 'Read from cache (median)',
     count: 'Features',
     coverage: (stamped: number, delivered: number, epics: number) =>
       `${stamped} of ${delivered} delivered in the period with a stamped cost${epics ? ` · ${epics} epic(s) left out: their own cost is orchestration only` : ''}`,
@@ -2907,6 +2910,7 @@ const en: Messages = {
       level: 'Level',
       weighted: 'Weighted cost',
       active: 'Agent time',
+      cache: 'Read from cache',
       gauntlet: 'Gauntlet share',
       models: 'Models',
       rounds: 'Rounds',
