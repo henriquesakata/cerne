@@ -866,37 +866,51 @@ export function CostDetailPage({ id }: { id: string }) {
 
 // CriticCuts: the median of the critic's majors per level and per component,
 // over the cards that have a record (F-0688); nothing when no card has one.
+// Levels keep their own order; components lead with where the critic finds
+// the most, the cut with no component last.
 function CriticCuts({ r }: { r: CostsReport }) {
-  const { t } = useT()
-  const table = (title: string, cuts: CriticCut[] | undefined, none: string, name: (v: string) => string) =>
-    cuts && cuts.length > 0 ? (
-      <div className="dash-process-scroll">
-        <table aria-label={title}>
-          <caption>{title}</caption>
-          <thead>
-            <tr>
-              <th>{t.costs.criticCols.name}</th>
-              <th className="num">{t.costs.criticCols.n}</th>
-              <th className="num">{t.costs.criticCols.median}</th>
+  const { t, lang } = useT()
+  const num = (n: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n)
+  const table = (title: string, head: string, cuts: CriticCut[], none: string, name: (v: string) => string) => (
+    <div className="dash-process-scroll">
+      <table aria-label={title}>
+        <caption>{title}</caption>
+        <thead>
+          <tr>
+            <th>{head}</th>
+            <th className="num">{t.costs.criticCols.n}</th>
+            <th className="num">{t.costs.criticCols.median}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cuts.map((c) => (
+            <tr key={c.value}>
+              <th scope="row">{c.value === 'unknown' ? none : name(c.value)}</th>
+              <td className="num">{num(c.n)}</td>
+              <td className="num">{num(c.median)}</td>
             </tr>
-          </thead>
-          <tbody>
-            {cuts.map((c) => (
-              <tr key={c.value}>
-                <th scope="row">{c.value === 'unknown' ? none : name(c.value)}</th>
-                <td className="num">{c.n}</td>
-                <td className="num">{c.median}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    ) : null
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+  const levels = r.critic_by_level ?? []
+  const components = [...(r.critic_by_component ?? [])].sort(
+    (a, b) =>
+      Number(a.value === 'unknown') - Number(b.value === 'unknown') ||
+      b.median - a.median ||
+      b.n - a.n ||
+      a.value.localeCompare(b.value),
+  )
+  if (levels.length === 0 && components.length === 0) return null
   return (
-    <>
-      {table(t.costs.criticByLevel, r.critic_by_level, t.costs.criticNoLevel, (v) => t.costs.levels[v] ?? v)}
-      {table(t.costs.criticByComponent, r.critic_by_component, t.costs.criticNoComponent, (v) => v)}
-    </>
+    <section>
+      <h2>{t.costs.cols.critic}</h2>
+      <div className="costs-critic-cuts">
+        {levels.length > 0 && table(t.costs.criticByLevel, t.costs.cols.level, levels, t.costs.criticNoLevel, (v) => t.costs.levels[v] ?? v)}
+        {components.length > 0 && table(t.costs.criticByComponent, t.costs.criticCols.component, components, t.costs.criticNoComponent, (v) => v)}
+      </div>
+    </section>
   )
 }
 

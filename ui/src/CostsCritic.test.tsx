@@ -123,6 +123,7 @@ describe('Custos — achados do crítico (F-0688)', () => {
     expect(one).toHaveTextContent('x.go:10 não é nulo')
     expect(one).not.toHaveTextContent('Aceitos como limite')
     expect(two).toHaveTextContent('Aceitos como limite')
+    expect(two).toHaveTextContent(/Passada 2 — 1 grave(?!s)/) // singular for one
     expect(two).toHaveTextContent('custo alto demais')
   })
 
@@ -145,6 +146,7 @@ describe('Custos — achados do crítico (F-0688)', () => {
         critic_by_component: [
           { value: 'app', n: 2, median: 2 },
           { value: 'unknown', n: 1, median: 1 },
+          { value: 'zeta', n: 2, median: 4.5 },
         ],
       }),
     )
@@ -155,5 +157,11 @@ describe('Custos — achados do crítico (F-0688)', () => {
     const byComp = screen.getByRole('table', { name: 'Graves por componente (mediana)' })
     expect(within(byComp).getByText('app').closest('tr')).toHaveTextContent(/2\s*2/)
     expect(within(byComp).getByText('sem componente')).toBeInTheDocument()
+    // Where the critic finds the most comes first, the cut with no component last,
+    // and a half median reads in the viewer's locale.
+    expect(within(byComp).getAllByRole('row').slice(1).map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['zeta', 'app', 'sem componente'])
+    expect(within(byComp).getByText('zeta').closest('tr')).toHaveTextContent(/4,5$/)
+    expect(within(byLevel).getByRole('columnheader', { name: 'Nível' })).toBeInTheDocument()
+    expect(within(byComp).getByRole('columnheader', { name: 'Componente' })).toBeInTheDocument()
   })
 })
