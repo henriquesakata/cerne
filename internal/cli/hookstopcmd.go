@@ -125,6 +125,10 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	}
 	if !copilot {
 		_ = cost.Harvest(cost.Inputs{CacheDir: cacheDir, RepoDir: repoDir, Roots: claudeRoots()}, in.SessionID, in.TranscriptPath, time.Now().UTC())
+		// F-0684: Claude Code's main session only, like the reminders below.
+		if !in.cursor() && in.AgentID == "" && in.TranscriptPath != "" {
+			recordToolCalls(cacheDir, in)
+		}
 	}
 
 	// A Copilot turn is read from its own events.jsonl only; any other path is
