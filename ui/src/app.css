@@ -2890,6 +2890,9 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-top > div:last-child { padding-right: 0; margin-right: 0; border-right: 0; }
 .costs-top dt { font-size: 0.85rem; color: var(--muted); }
 .costs-top dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* The critic's cuts side by side, one column when narrow (F-0688). */
+.costs-critic-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem 2rem; align-items: start; }
+.costs-critic-cuts caption { padding: 0 0 0.25rem; caption-side: top; text-align: left; font-size: 0.85rem; color: var(--muted); }
 
 /* Semanas e composição dividem a linha no desktop. */
 .costs-analysis { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 3rem; align-items: start; }

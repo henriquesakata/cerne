@@ -75,9 +75,20 @@ func CriticPasses(repoDir, id string) ([]gauntlet.CriticPass, error) {
 	if err != nil {
 		return nil, err
 	}
-	latest := map[int]gauntlet.CriticPass{}
+	byID, bad := criticPassesByID(evs)
+	return byID[id], bad[id]
+}
+
+// criticPassesByID folds the critic-pass events already read into each
+// feature's passes, the latest event of each number, in pass order (F-0688):
+// one read of the log serves every card. A card with no event has no key. A
+// malformed event spoils only its own card: that id gets an error in bad and
+// no passes, and every other card is folded as usual.
+func criticPassesByID(evs []domain.Event) (passes map[string][]gauntlet.CriticPass, bad map[string]error) {
+	bad = map[string]error{}
+	latest := map[string]map[int]gauntlet.CriticPass{}
 	for _, ev := range evs {
-		if ev.EntityID != id || ev.Type != criticPassEvent {
+		if ev.Type != criticPassEvent {
 			continue
 		}
 		n, errN := strconv.Atoi(ev.Payload["pass"])
@@ -87,9 +98,31 @@ func CriticPasses(repoDir, id string) ([]gauntlet.CriticPass, error) {
 			json.Unmarshal([]byte(ev.Payload["fixed"]), &p.Fixed),
 			json.Unmarshal([]byte(ev.Payload["refuted"]), &p.Refuted),
 			json.Unmarshal([]byte(ev.Payload["limits"]), &p.Limits)); err != nil {
-			return nil, fmt.Errorf("%s event %s of %s: %w", criticPassEvent, ev.ID, id, err)
+			if bad[ev.EntityID] == nil {
+				bad[ev.EntityID] = fmt.Errorf("%s event %s of %s: %w", criticPassEvent, ev.ID, ev.EntityID, err)
+			}
+			continue
 		}
-		latest[p.N] = p
+		// a disposition stored as JSON null reads as none, never nil
+		p.Fixed, p.Refuted, p.Limits = nonNil(p.Fixed), nonNil(p.Refuted), nonNil(p.Limits)
+		if latest[ev.EntityID] == nil {
+			latest[ev.EntityID] = map[int]gauntlet.CriticPass{}
+		}
+		latest[ev.EntityID][p.N] = p
 	}
-	return slices.SortedFunc(maps.Values(latest), func(a, b gauntlet.CriticPass) int { return cmp.Compare(a.N, b.N) }), nil
+	out := make(map[string][]gauntlet.CriticPass, len(latest))
+	for id, m := range latest {
+		if bad[id] != nil {
+			continue
+		}
+		out[id] = slices.SortedFunc(maps.Values(m), func(a, b gauntlet.CriticPass) int { return cmp.Compare(a.N, b.N) })
+	}
+	return out, bad
+}
+
+func nonNil(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/restmpl"
 	"github.com/henriquesakata/cerne/internal/stats"
@@ -63,6 +64,19 @@ type CostFeature struct {
 	// CacheRate is cache_read over everything that went in (F-0686); null with
 	// nothing in — never zero.
 	CacheRate *float64 `json:"cache_rate"`
+	// Critic sums the critic's passes over the card (F-0688); null with no
+	// gauntlet.critic_pass event — no record, never zero.
+	Critic *CostCritic `json:"critic"`
+}
+
+// CostCritic is a card's critic findings: the passes and the majors, and how
+// each major ended (F-0688).
+type CostCritic struct {
+	Passes  int `json:"passes"`
+	Majors  int `json:"majors"`
+	Fixed   int `json:"fixed"`
+	Refuted int `json:"refuted"`
+	Limits  int `json:"limits"`
 }
 
 // CostWeek is one ISO week (UTC) of the filtered features.
@@ -144,6 +158,19 @@ type CostsReport struct {
 	Tools      CostsTools           `json:"tools"` // F-0685: the top tools of the filtered cards
 	// CacheRateMedian: the median rate of the filtered cards that have one (F-0686); null with none.
 	CacheRateMedian *float64 `json:"cache_rate_median"`
+	// The median of the critic's majors per level and per component over the
+	// filtered cards with a record (F-0688); "unknown" is no level / no component.
+	CriticByLevel     []CostCriticCut `json:"critic_by_level"`
+	CriticByComponent []CostCriticCut `json:"critic_by_component"`
+}
+
+// CostCriticCut is one level's or component's median of majors over the N
+// cards with a record (F-0688).
+type CostCriticCut struct {
+	Value  string  `json:"value"`
+	N      int     `json:"n"`
+	Majors int     `json:"majors"` // the sum over the cut's cards, each counted once
+	Median float64 `json:"median"`
 }
 
 // CostDetail is one feature's cost: the row, the stamped report and the rounds.
@@ -157,6 +184,8 @@ type CostDetail struct {
 	// The cache rate per model and per role (F-0686); null where nothing went in.
 	CacheRateByModel map[string]*float64 `json:"cache_rate_by_model"`
 	CacheRateByRole  map[string]*float64 `json:"cache_rate_by_role"`
+	// CriticPasses: each pass with the texts of its dispositions (F-0688); empty with no record.
+	CriticPasses []gauntlet.CriticPass `json:"critic_passes"`
 }
 
 // Costs builds the costs screen (F-0391) from the backend clone at repoDir:
@@ -186,6 +215,8 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 	rep := CostsReport{Since: q.Since.Format(time.DateOnly), Until: q.Until.Format(time.DateOnly), Weights: hubWeights(),
 		Features: []CostFeature{}, Weeks: []CostWeek{}, Roles: map[string]float64{}, Markers: []stats.MarkerReport{}}
 	ids, completed := completions(events)
+	// a card whose critic event is malformed reads as "no record" (F-0688)
+	passes, _ := criticPassesByID(events)
 	var all []CostFeature
 	toolsOf := map[string]*cost.ToolUse{} // each stamped card's measure, nil when it has none
 	for _, id := range ids {
@@ -204,6 +235,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 			return CostsReport{}, err
 		}
 		if ok {
+			d.Critic = criticOf(passes[id])
 			all = append(all, d.CostFeature)
 			toolsOf[id] = d.Report.Tools
 		}
@@ -236,6 +268,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 	}
 	rep.Mean, rep.Median = mean(costs), stats.Median(costs)
 	rep.CacheRateMedian = medianRate(rep.Features)
+	rep.CriticByLevel, rep.CriticByComponent = criticCuts(rep.Features, byID)
 	rep.Weeks = costWeeks(rep.Features)
 	process, err := ProcessPerf(repoDir, now)
 	if err != nil {
@@ -304,7 +337,69 @@ func FeatureCost(repoDir, id string) (CostDetail, error) {
 		return CostDetail{}, fmt.Errorf("%w for %s: run 'cerne cost %s --stamp' once it is implemented", ErrNoCostStamped, id, id)
 	}
 	d.WriteProviders = writeProviders(events, id)
+	passes, _ := criticPassesByID(events) // a malformed event of this card reads as no record
+	d.Critic, d.CriticPasses = criticOf(passes[id]), append([]gauntlet.CriticPass{}, passes[id]...)
 	return d, nil
+}
+
+// criticCuts is the median of majors per level and per component over the
+// cards of fs that have a critic record; a card with two components counts in
+// both, and with none in "unknown". Levels in the scale's order, the rest by name.
+func criticCuts(fs []CostFeature, feats map[string]store.Feature) (levels, comps []CostCriticCut) {
+	byLevel, byComp := map[string][]float64{}, map[string][]float64{}
+	for _, f := range fs {
+		if f.Critic == nil {
+			continue
+		}
+		m := float64(f.Critic.Majors)
+		byLevel[cmpOr(f.Level, "unknown")] = append(byLevel[cmpOr(f.Level, "unknown")], m)
+		for _, c := range slices.Compact(slices.Sorted(slices.Values(cmpOrList(feats[f.ID].Components)))) {
+			byComp[c] = append(byComp[c], m)
+		}
+	}
+	cut := func(m map[string][]float64, keys []string) []CostCriticCut {
+		out := []CostCriticCut{}
+		for _, k := range keys {
+			if v := m[k]; len(v) > 0 {
+				out = append(out, CostCriticCut{Value: k, N: len(v), Majors: sumInts(v), Median: stats.Median(v)})
+			}
+		}
+		return out
+	}
+	rest := slices.Sorted(maps.Keys(byComp))
+	if _, ok := byComp["unknown"]; ok {
+		rest = append(slices.DeleteFunc(rest, func(k string) bool { return k == "unknown" }), "unknown")
+	}
+	scale := []string{"leve", "padrão", "avançado"}
+	var other []string // any other level string, then "unknown" last
+	for _, k := range slices.Sorted(maps.Keys(byLevel)) {
+		if !slices.Contains(scale, k) && k != "unknown" {
+			other = append(other, k)
+		}
+	}
+	return cut(byLevel, append(append(scale, other...), "unknown")), cut(byComp, rest)
+}
+
+func cmpOrList(l []string) []string {
+	if len(l) == 0 {
+		return []string{"unknown"}
+	}
+	return l
+}
+
+// criticOf sums a card's passes; nil with none — no record, never zero (F-0688).
+func criticOf(ps []gauntlet.CriticPass) *CostCritic {
+	if len(ps) == 0 {
+		return nil
+	}
+	c := CostCritic{Passes: len(ps)}
+	for _, p := range ps {
+		c.Majors += p.Majors
+		c.Fixed += len(p.Fixed)
+		c.Refuted += len(p.Refuted)
+		c.Limits += len(p.Limits)
+	}
+	return &c
 }
 
 // readCost reads feature f's stamped cost — its newest anchor, errata included
@@ -551,4 +646,12 @@ func cmpOr(s, fallback string) string {
 		return fallback
 	}
 	return s
+}
+
+func sumInts(v []float64) int {
+	n := 0.0
+	for _, x := range v {
+		n += x
+	}
+	return int(n)
 }

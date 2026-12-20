@@ -7,6 +7,7 @@ import {
   type CostFeature,
   type CostOption,
   type CostsReport,
+  type CriticCut,
   type CostTiming,
   type ProcessMarker,
 } from './api'
@@ -208,6 +209,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
             </section>
           </div>
           <PeriodTools r={r} />
+          <CriticCuts r={r} />
           <FeatureTable features={r.features} params={params} />
         </>
       )}
@@ -509,7 +511,7 @@ function Stacked({
   )
 }
 
-type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'cache' | 'gauntlet' | 'models' | 'rounds' | 'defeats' | 'delivered'
+type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'cache' | 'gauntlet' | 'critic' | 'models' | 'rounds' | 'defeats' | 'delivered'
 
 const modelList = (f: CostFeature) => Object.keys(f.by_model ?? {}).sort()
 
@@ -524,7 +526,7 @@ const modelEfforts = (f: CostFeature) => {
   return models.length ? models.map((m) => `${m} ${pairs[m].join('/')}`).join(', ') : f.efforts.join(', ')
 }
 const models = (f: CostFeature) => modelList(f).join(', ')
-const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'cache', 'gauntlet', 'rounds'])
+const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'cache', 'gauntlet', 'critic', 'rounds'])
 
 // null = no value: sorts last in both directions (F-0616). The key order is the
 // column order: the measured numbers right after the title, then the delivery
@@ -537,6 +539,7 @@ const sortValue: Record<SortKey, (f: CostFeature) => string | number | null> = {
   active: (f) => (f.time ? agentSeconds(f.time) : null),
   cache: (f) => f.cache_rate ?? null,
   gauntlet: (f) => f.gauntlet_share,
+  critic: (f) => f.critic?.majors ?? null,
   delivered: (f) => instantMs(f.completed_at),
   models,
   rounds: (f) => f.rounds,
@@ -600,6 +603,7 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
                 </td>
                 <td className="num">{fmtRate(f.cache_rate)}</td>
                 <td className="num">{f.gauntlet_share === null ? '—' : fmtPct(f.gauntlet_share)}</td>
+                <td className="num">{f.critic ? f.critic.majors : <span className="muted">{t.costs.noCritic}</span>}</td>
                 <td className="costs-meta">
                   {f.completed_at ? (
                     <time dateTime={f.completed_at} title={instant(f.completed_at, 'full')}>
@@ -818,6 +822,33 @@ export function CostDetailPage({ id }: { id: string }) {
         </div>
       </dl>
       <section>
+        <h2>{t.costs.criticPasses}</h2>
+        {(d.critic_passes ?? []).length === 0 ? (
+          <p className="muted">{t.costs.noCritic}</p>
+        ) : (
+          <ul aria-label={t.costs.criticPasses}>
+            {d.critic_passes?.map((p) => (
+              <li key={p.n} aria-label={t.costs.criticPass(p.n, p.majors)}>
+                {t.costs.criticPass(p.n, p.majors)}
+                {(['fixed', 'refuted', 'limits'] as const).map(
+                  (k) =>
+                    (p[k] ?? []).length > 0 && (
+                      <div key={k}>
+                        <strong>{t.costs.criticDispositions[k]}</strong>
+                        <ul>
+                          {(p[k] ?? []).map((x, i) => (
+                            <li key={i}>{x}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ),
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section>
         <h2>{t.costs.rounds}</h2>
         {(d.round_list ?? []).length === 0 ? (
           <p className="muted">{t.costs.noRounds}</p>
@@ -830,6 +861,64 @@ export function CostDetailPage({ id }: { id: string }) {
         )}
       </section>
     </main>
+  )
+}
+
+// CriticCuts: the median of the critic's majors per level and per component,
+// over the cards that have a record (F-0688); nothing when no card has one.
+// Levels keep their own order; components lead with where the critic finds
+// the most, the cut with no component last.
+function CriticCuts({ r }: { r: CostsReport }) {
+  const { t, lang } = useT()
+  const num = (n: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(n)
+  const table = (title: string, head: string, cuts: CriticCut[], none: string, name: (v: string) => string) => (
+    <div className="dash-process-scroll">
+      <table aria-label={title}>
+        <caption>{title}</caption>
+        <thead>
+          <tr>
+            <th>{head}</th>
+            <th className="num">{t.costs.criticCols.n}</th>
+            <th className="num">{t.costs.criticCols.majors}</th>
+            <th className="num">{t.costs.criticCols.median}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cuts.map((c) => (
+            <tr key={c.value}>
+              <th scope="row">{c.value === 'unknown' ? none : name(c.value)}</th>
+              <td className="num">{num(c.n)}</td>
+              <td className="num">{num(c.majors)}</td>
+              <td className="num">{num(c.median)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+  const levels = r.critic_by_level ?? []
+  const components = [...(r.critic_by_component ?? [])].sort(
+    (a, b) =>
+      Number(a.value === 'unknown') - Number(b.value === 'unknown') ||
+      b.median - a.median ||
+      b.n - a.n ||
+      a.value.localeCompare(b.value),
+  )
+  if (levels.length === 0 && components.length === 0) return null
+  // the totals over the filtered cards, summed from what the list shows
+  const rec = r.features.flatMap((f) => (f.critic ? [f.critic] : []))
+  const sum = (k: 'majors' | 'fixed' | 'refuted' | 'limits') => rec.reduce((n, c) => n + c[k], 0)
+  return (
+    <section>
+      <h2>{t.costs.cols.critic}</h2>
+      <p>
+        {t.costs.criticSummary(sum('majors'), rec.length, sum('fixed'), sum('refuted'), sum('limits'), r.features.length - rec.length)}
+      </p>
+      <div className="costs-critic-cuts">
+        {levels.length > 0 && table(t.costs.criticByLevel, t.costs.cols.level, levels, t.costs.criticNoLevel, (v) => t.costs.levels[v] ?? v)}
+        {components.length > 0 && table(t.costs.criticByComponent, t.costs.criticCols.component, components, t.costs.criticNoComponent, (v) => v)}
+      </div>
+    </section>
   )
 }
 

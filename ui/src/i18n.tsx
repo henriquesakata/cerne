@@ -459,6 +459,7 @@ const ptBR = {
       active: 'Tempo de agente',
       cache: 'Lido do cache',
       gauntlet: 'Fração do Gauntlet',
+      critic: 'Achados do crítico',
       models: 'Modelos',
       rounds: 'Rodadas',
       defeats: 'Derrota',
@@ -548,6 +549,20 @@ const ptBR = {
     writeProvidersNote: 'quem redigiu os documentos (F-0375), não quem gastou estes tokens',
     rounds: 'Rodadas do Gauntlet',
     noRounds: 'Sem rodada registrada na seção Gauntlet.',
+    noCritic: 'sem registro',
+    criticPasses: 'Passadas do crítico',
+    criticPass: (n: number, majors: number) => `Passada ${n} — ${majors} ${majors === 1 ? 'grave' : 'graves'}`,
+    criticDispositions: { fixed: 'Corrigidos', refuted: 'Refutados', limits: 'Aceitos como limite' },
+    criticByLevel: 'Graves por nível',
+    criticByComponent: 'Graves por componente',
+    criticCols: { component: 'Componente', n: 'N', majors: 'Graves', median: 'Mediana' },
+    criticSummary: (majors: number, cards: number, fixed: number, refuted: number, limits: number, none: number) =>
+      `${majors} ${majors === 1 ? 'grave' : 'graves'} em ${cards} ${cards === 1 ? 'card' : 'cards'} com registro: ` +
+      `${fixed} ${fixed === 1 ? 'corrigido' : 'corrigidos'}, ${refuted} ${refuted === 1 ? 'refutado' : 'refutados'}, ` +
+      `${limits} ${limits === 1 ? 'aceito' : 'aceitos'} como limite.` +
+      (none > 0 ? ` ${none} ${none === 1 ? 'card' : 'cards'} sem registro.` : ''),
+    criticNoLevel: 'sem nível',
+    criticNoComponent: 'sem componente',
     round: (n: number) => (n === 0 ? 'Rodada única' : `Rodada ${n}`),
     outcomes: { win: 'vitória', loss: 'derrota', tie: 'empate', '': 'resultado ilegível' },
     effortMeasured: (e: string) => `Esforço do modelo: ${e} (medido)`,
@@ -2912,6 +2927,7 @@ const en: Messages = {
       active: 'Agent time',
       cache: 'Read from cache',
       gauntlet: 'Gauntlet share',
+      critic: 'Critic findings',
       models: 'Models',
       rounds: 'Rounds',
       defeats: 'Defeat',
@@ -3001,6 +3017,19 @@ const en: Messages = {
     writeProvidersNote: 'who drafted the documents (F-0375), not who spent these tokens',
     rounds: 'Gauntlet rounds',
     noRounds: 'No round recorded in the Gauntlet section.',
+    noCritic: 'no record',
+    criticPasses: 'Critic passes',
+    criticPass: (n: number, majors: number) => `Pass ${n} — ${majors} ${majors === 1 ? 'major' : 'majors'}`,
+    criticDispositions: { fixed: 'Fixed', refuted: 'Refuted', limits: 'Accepted as a limit' },
+    criticByLevel: 'Majors by level',
+    criticByComponent: 'Majors by component',
+    criticCols: { component: 'Component', n: 'N', majors: 'Majors', median: 'Median' },
+    criticSummary: (majors: number, cards: number, fixed: number, refuted: number, limits: number, none: number) =>
+      `${majors} ${majors === 1 ? 'major' : 'majors'} in ${cards} ${cards === 1 ? 'card' : 'cards'} with a record: ` +
+      `${fixed} fixed, ${refuted} refuted, ${limits} accepted as a limit.` +
+      (none > 0 ? ` ${none} ${none === 1 ? 'card' : 'cards'} with no record.` : ''),
+    criticNoLevel: 'no level',
+    criticNoComponent: 'no component',
     round: (n: number) => (n === 0 ? 'Single round' : `Round ${n}`),
     outcomes: { win: 'win', loss: 'loss', tie: 'tie', '': 'unreadable outcome' },
     effortMeasured: (e: string) => `Model effort: ${e} (measured)`,
