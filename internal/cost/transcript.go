@@ -239,7 +239,7 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 	byKey := map[string]int{}
 	tickAt := map[string]int{}
 	seenRes := map[string]bool{} // tool_use ids whose result was counted
-	seen := map[string]bool{} // tool_use ids already counted in this session (F-0685)
+	seen := map[string]bool{}    // tool_use ids already counted in this session (F-0685)
 	for _, f := range files {
 		kind := agentType(f.abs)
 		var scan roleScan
