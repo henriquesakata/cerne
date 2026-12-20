@@ -402,3 +402,98 @@ func WorkTitles(repoDir string) (map[string]string, error) {
 	}
 	return m, nil
 }
+
+// AmendHandoff changes fields of pending handoff id in place, keeping its
+// code (F-0678): next replaces the next step, brief the giver's text (the
+// evidence and the work log stay), contingencies the --if lines (nil leaves
+// them). Only the fields given change; none is refused. The brief is
+// recomposed where HandoffWork put the contingencies and the next step. One
+// commit, with handoff.amended naming the fields (returned).
+func AmendHandoff(repoDir, projDir, id string, next, brief *string, contingencies []string) ([]string, error) {
+	id, err := canonicalHandoffID(id)
+	if err != nil {
+		return nil, err
+	}
+	var fields []string
+	if next != nil {
+		fields = append(fields, "next")
+	}
+	if brief != nil {
+		fields = append(fields, "brief")
+	}
+	var ifs []string
+	for _, c := range contingencies {
+		if c = strings.TrimSpace(c); c != "" {
+			ifs = append(ifs, c)
+		}
+	}
+	if contingencies != nil && len(ifs) == 0 {
+		return nil, fmt.Errorf("--if is empty: pass \"<condition> → <action>\"")
+	}
+	if len(ifs) > 0 {
+		fields = append(fields, "if")
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("nothing to amend: pass --next, --file or --if")
+	}
+	lang := store.DocsLanguage(repoDir)
+	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		h, err := loadPendingHandoff(repoDir, id)
+		if err != nil {
+			return "", err
+		}
+		content, err := store.LoadHandoffContent(repoDir, id)
+		if err != nil {
+			return "", err
+		}
+		oldTail := "\n\n" + doclang.Display(doclang.NextStepLabel, lang) + ": " + h.Next
+		if len(h.Contingencies) > 0 {
+			oldTail = "\n\n" + doclang.Display(doclang.IfLabel, lang) + ":\n- " + strings.Join(h.Contingencies, "\n- ") + oldTail
+		}
+		var head, rest string
+		if i := strings.Index(content, oldTail+"\n\n"+doclang.Display(doclang.LogLabel, lang)+":\n"); i >= 0 {
+			head, rest = content[:i], content[i+len(oldTail):]
+		} else if strings.HasSuffix(content, oldTail+"\n") {
+			head, rest = strings.TrimSuffix(content, oldTail+"\n"), "\n"
+		} else {
+			return "", fmt.Errorf("handoff %s brief is not in the shape `work handoff` composed: cannot amend it in place", id)
+		}
+		if next != nil {
+			n := strings.TrimSpace(*next)
+			if n == "" {
+				return "", fmt.Errorf("--next is empty: the next step is what the new session needs first")
+			}
+			h.Next = n
+		}
+		if brief != nil {
+			b := strings.TrimSpace(*brief)
+			if b == "" {
+				return "", fmt.Errorf("the brief is empty: pass --file <brief.md>")
+			}
+			evidence := ""
+			if i := strings.LastIndex(head, "\n\n"+doclang.Display(doclang.EvidenceLabel, lang)+":\n"); i >= 0 {
+				evidence = head[i:]
+			}
+			head = b + evidence
+		}
+		if len(ifs) > 0 {
+			h.Contingencies = ifs
+		}
+		tail := "\n\n" + doclang.Display(doclang.NextStepLabel, lang) + ": " + h.Next
+		if len(h.Contingencies) > 0 {
+			tail = "\n\n" + doclang.Display(doclang.IfLabel, lang) + ":\n- " + strings.Join(h.Contingencies, "\n- ") + tail
+		}
+		h.UpdatedAt = time.Now().UTC()
+		if err := store.SaveHandoff(repoDir, h); err != nil {
+			return "", err
+		}
+		if err := store.SaveHandoffContent(repoDir, id, head+tail+rest); err != nil {
+			return "", err
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(id, "handoff.amended", map[string]string{"fields": strings.Join(fields, ",")}, EventActor())); err != nil {
+			return "", err
+		}
+		return "cerne: amend " + id, nil
+	})
+	return fields, err
+}

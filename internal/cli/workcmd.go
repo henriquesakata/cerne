@@ -26,6 +26,7 @@ func newWorkCmd() *cobra.Command {
 	_ = cmd.PersistentFlags().MarkHidden("dir")
 	cmd.AddCommand(newWorkStartCmd(&dir))
 	cmd.AddCommand(newWorkHandoffCmd(&dir))
+	cmd.AddCommand(newWorkLinkCmd(&dir))
 	cmd.AddCommand(newWorkLogCmd(&dir))
 	cmd.AddCommand(newWorkDoneCmd(&dir))
 	cmd.AddCommand(newWorkAbandonCmd(&dir))
@@ -159,6 +160,10 @@ func newWorkHandoffCmd(dir *string) *cobra.Command {
 			}
 			w := strings.ToUpper(strings.TrimSpace(args[0]))
 			fmt.Fprintf(cmd.OutOrStdout(), "cerne: handoff %s (%s) — pass the code; the receiver runs: cerne handoff take %s\n", ho, w, ho)
+			if ids, err := app.UncoveredCards(ctx.repoDir, ho); err == nil && len(ids) > 0 { // a warning, never a refusal (F-0678)
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s names live cards missing from its refs: %s — add them: cerne handoff link %s --ref %s\n",
+					ho, strings.Join(ids, ", "), ho, strings.Join(ids, ","))
+			}
 			return nil
 		},
 	}
@@ -451,4 +456,32 @@ func orNone(s string) string {
 		return "none"
 	}
 	return s
+}
+
+func newWorkLinkCmd(dir *string) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "link <W-id> [--ref <ids>] [--unlink <ids>]",
+		Short: "Add or remove refs on an active work (and on its pending handoff)",
+		Long: "Changes the refs of an active work and, when it has one, of its pending handoff, in one commit (F-0678): " +
+			"the board follows the work's refs. --ref ids are validated like 'work start --ref'; an id in both lists is " +
+			"refused; a work that is not active is refused. Nothing to change writes nothing.",
+		Args: cobra.ExactArgs(1),
+	}
+	add, remove := linkFlags(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := requireLinkFlags(*add, *remove); err != nil {
+			return err
+		}
+		ctx, err := resolveProject(*dir)
+		if err != nil {
+			return err
+		}
+		r, err := app.LinkWorkRefs(ctx.repoDir, ctx.projDir, args[0], "", splitInforms(*add), splitInforms(*remove))
+		if err != nil {
+			return err
+		}
+		printRefsChanged(cmd.OutOrStdout(), r)
+		return nil
+	}
+	return cmd
 }
