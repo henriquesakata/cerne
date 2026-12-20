@@ -17,7 +17,7 @@ func TestGuideKnowsNoFilesBlock(t *testing.T) {
 		}
 	}
 	got := guide.Search(corpus, "where do I start reading the code for a task", 1)
-	if len(got) != 1 || !strings.Contains(got[0].Text, "--doc result") {
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "Where do I start reading the code for a task?") || !strings.Contains(got[0].Text, "--doc result") {
 		t.Fatalf("rank 1 is %+v, want the answer that reads a delivered result", got)
 	}
 }
