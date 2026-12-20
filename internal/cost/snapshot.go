@@ -196,6 +196,7 @@ func Harvest(in Inputs, sess, transcriptPath string, now time.Time) error {
 	}
 	addTimes(agg, att, mine, spawn, sess, ticks, func(e string) bool { return snaps[e] != nil })
 	addTools(agg, att, mine, spawn, sess, ticks, func(e string) bool { return snaps[e] != nil })
+	addFriction(agg, att, mine, spawn, sess, ticks, func(e string) bool { return snaps[e] != nil })
 	for id, s := range snaps {
 		ss := s.Sessions[sess]
 		if ss == nil {
