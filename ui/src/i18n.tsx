@@ -458,6 +458,7 @@ const ptBR = {
       weighted: 'Custo ponderado',
       active: 'Tempo de agente',
       cache: 'Lido do cache',
+      interventions: 'Intervenções',
       gauntlet: 'Fração do Gauntlet',
       critic: 'Achados do crítico',
       models: 'Modelos',
@@ -506,6 +507,19 @@ const ptBR = {
     timeByPhase: 'Tempo por fase',
     timeByActivity: 'Tempo por atividade',
     timeSidechain: (t: string) => `Subagentes: ${t} (fora do tempo ativo acima)`,
+    // F-0687: o bloco Atrito da sessão do detalhe.
+    friction: {
+      title: 'Atrito da sessão',
+      notMeasured: 'Atrito da sessão: sem medida (o card foi carimbado antes desta medida, ou a sessão é de outro agente).',
+      prompts: 'Mensagens digitadas',
+      interrupts: 'Interrupções',
+      compactions: 'Compactações',
+      reads: 'Leituras',
+      distinct: 'Arquivos distintos',
+      rereads: 'Releituras',
+      top: 'Arquivos mais relidos',
+      times: (n: number) => `${n} ${n === 1 ? 'vez' : 'vezes'}`,
+    },
     // F-0685: o bloco Ferramentas do detalhe e do período.
     tools: {
       title: 'Ferramentas',
@@ -2926,6 +2940,7 @@ const en: Messages = {
       weighted: 'Weighted cost',
       active: 'Agent time',
       cache: 'Read from cache',
+      interventions: 'Interventions',
       gauntlet: 'Gauntlet share',
       critic: 'Critic findings',
       models: 'Models',
@@ -2974,6 +2989,19 @@ const en: Messages = {
     timeByPhase: 'Time by phase',
     timeByActivity: 'Time by activity',
     timeSidechain: (t: string) => `Subagents: ${t} (not in the active time above)`,
+    // F-0687: the session friction block of the detail.
+    friction: {
+      title: 'Session friction',
+      notMeasured: 'Session friction: not measured (the card was stamped before this measure, or the session is another agent’s).',
+      prompts: 'Typed messages',
+      interrupts: 'Interruptions',
+      compactions: 'Compactions',
+      reads: 'Reads',
+      distinct: 'Distinct files',
+      rereads: 'Re-reads',
+      top: 'Most re-read files',
+      times: (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`,
+    },
     // F-0685: the Tools block of the detail and of the period.
     tools: {
       title: 'Tools',
