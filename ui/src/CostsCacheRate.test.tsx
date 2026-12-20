@@ -7,7 +7,7 @@ import { yieldingClock } from './yieldingClock'
 
 yieldingClock()
 
-// F-0686: a taxa de cache vem pronta do servidor; a tela só a desenha em %.
+// F-0686: the server computes the cache rate; the screen only draws it in %.
 
 const api = vi.hoisted(() => ({
   fetchCosts: vi.fn<(q: string) => Promise<CostsReport>>(),
@@ -128,6 +128,23 @@ describe('Custos — taxa de cache (F-0686)', () => {
     expect(within(byRole).getByText('construtor').closest('tr')).toHaveTextContent('50%')
     const byModel = screen.getByRole('table', { name: 'Por modelo' })
     expect(within(byModel).getByText('claude-opus-5-5').closest('tr')).toHaveTextContent('75%')
+  })
+
+  // F-0686 crit. 2
+  it('uma âncora sem divisão por papel mostra a taxa do total na linha desconhecida', async () => {
+    api.fetchCostDetail.mockResolvedValue(
+      detail({
+        by_role: {},
+        weighted_by_role: { unknown: 100 },
+        cache_rate: 0.9,
+        cache_rate_by_model: { 'claude-opus-5-5': 0.9 },
+        cache_rate_by_role: {},
+      }),
+    )
+    render(<CostDetailPage id="F-0001" />)
+    const byRole = await screen.findByRole('table', { name: 'Por papel' })
+    const rows = within(byRole).getAllByRole('row')
+    expect(rows[1]).toHaveTextContent('90%')
   })
 
   // F-0686 crit. 4

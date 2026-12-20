@@ -689,11 +689,12 @@ export function CostDetailPage({ id }: { id: string }) {
     name: (k: string) => string,
     rates?: Record<string, number | null>,
   ) => {
-    // An anchor with no breakdown (a pre-F-0384 stamp) is all of it unknown.
-    const rows: [string, CostCounters][] =
-      raw && Object.keys(raw).length > 0
-        ? ordered(weighted).map(([k]) => [k, raw[k] ?? { input: 0, cache_creation: 0, cache_read: 0, output: 0 }])
-        : [['unknown', d.tokens]]
+    // An anchor with no breakdown (a pre-F-0384 stamp) is all of it unknown:
+    // that one row is the total, so its cache rate is the total's (F-0686).
+    const whole = !(raw && Object.keys(raw).length > 0)
+    const rows: [string, CostCounters][] = whole
+      ? [['unknown', d.tokens]]
+      : ordered(weighted).map(([k]) => [k, raw[k] ?? { input: 0, cache_creation: 0, cache_read: 0, output: 0 }])
     return (
       <section>
         <h2>{title}</h2>
@@ -728,7 +729,7 @@ export function CostDetailPage({ id }: { id: string }) {
                   ))}
                   <td className="num">{num(weighted[k] ?? 0)}</td>
                   <td className="num">{fmtPct(d.weighted ? (weighted[k] ?? 0) / d.weighted : 0)}</td>
-                  {rates && <td className="num">{fmtRate(rates[k])}</td>}
+                  {rates && <td className="num">{fmtRate(whole ? d.cache_rate : rates[k])}</td>}
                 </tr>
               ))}
               <tr className="costs-total">
