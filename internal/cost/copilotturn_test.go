@@ -32,7 +32,8 @@ func TestScanCopilotTurn(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.file, func(t *testing.T) {
 			p := filepath.Join("testdata", "copilot-turn", c.file)
-			web, calls, edits, reg, err := scanTurn(p)
+			ts, err := scanTurn(p)
+			web, calls, edits, reg := ts.web, ts.calls, ts.edits, ts.registered
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -46,7 +47,7 @@ func TestScanCopilotTurn(t *testing.T) {
 // F-0648 crit. 5
 func TestScanCopilotTurnUnreadable(t *testing.T) {
 	dir := t.TempDir()
-	if _, _, _, _, err := scanTurn(filepath.Join(dir, "events.jsonl")); err == nil {
+	if _, err := scanTurn(filepath.Join(dir, "events.jsonl")); err == nil {
 		t.Error("missing file: want an error")
 	}
 	for name, body := range map[string]string{
@@ -61,7 +62,7 @@ func TestScanCopilotTurnUnreadable(t *testing.T) {
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, _, _, err := scanTurn(p); err == nil {
+		if _, err := scanTurn(p); err == nil {
 			t.Errorf("%s: want an error, the caller stays silent", name)
 		}
 	}
