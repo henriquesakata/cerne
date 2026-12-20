@@ -184,3 +184,19 @@ func TestLinkWorkRefsExpectedHandoffMustStillBePending(t *testing.T) {
 		t.Fatal("a refusal must not commit")
 	}
 }
+
+// F-0678 crit. 3: --ref ids are canonicalised like --unlink ones: lower case
+// works, and a repeated id is added once (one event with refs=F-0002).
+func TestLinkWorkRefsCanonicalisesAndDedupes(t *testing.T) {
+	repoDir, projDir, w, ho := hoFixture(t)
+	r, err := LinkWorkRefs(repoDir, projDir, w, "", []string{"f-0002", "F-0002", " f-0002 "}, nil)
+	if err != nil || !slices.Equal(r.Added, []string{"F-0002"}) {
+		t.Fatalf("LinkWorkRefs = %+v, %v", r, err)
+	}
+	if wr, hr := refsOf(t, repoDir, w, ho); !slices.Equal(wr, []string{"F-0001", "F-0002"}) || !slices.Equal(hr, wr) {
+		t.Fatalf("refs %v %v", wr, hr)
+	}
+	if got := eventPayload(t, repoDir, ho, "handoff.linked", "refs"); got != "F-0002" {
+		t.Fatalf("event refs = %q, want F-0002", got)
+	}
+}

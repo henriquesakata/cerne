@@ -323,3 +323,19 @@ func TestHandoffLogCutOnlyAfterTaken(t *testing.T) {
 		})
 	}
 }
+
+// eventPayload is the value of key in the payload of the last event of typ on id.
+func eventPayload(t *testing.T, repoDir, id, typ, key string) string {
+	t.Helper()
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := "<no event>"
+	for _, ev := range evs {
+		if ev.EntityID == id && ev.Type == typ {
+			got = ev.Payload[key]
+		}
+	}
+	return got
+}

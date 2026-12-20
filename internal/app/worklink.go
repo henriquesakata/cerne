@@ -49,7 +49,11 @@ func LinkWorkRefs(repoDir, projDir, workID, expectHO string, add, remove []strin
 		if w.State != domain.WorkActive {
 			return "", fmt.Errorf("activity %s is %s, not active: link applies to an active work", w.ID, w.State)
 		}
-		cleaned, err := validateWorkRefs(repoDir, add)
+		canonAdd := make([]string, len(add))
+		for i, r := range add {
+			canonAdd[i] = domain.CanonicalID(r)
+		}
+		cleaned, err := validateWorkRefs(repoDir, canonAdd)
 		if err != nil {
 			return "", err
 		}
