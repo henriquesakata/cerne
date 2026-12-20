@@ -4,8 +4,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 )
 
 func writeUsageFile(t *testing.T, path string, lines ...string) {
@@ -120,4 +125,39 @@ func TestReadUsageFolderDedupsAcrossFiles(t *testing.T) {
 	if err != nil || got != want {
 		t.Fatalf("ReadUsage = %+v, %v; want %+v", got, err, want)
 	}
+}
+
+// TestRequestWeightsSentenceMatchesWeighted: F-0683 crit. 2 — the weights the
+// judge reads in request.md are the ones cost.Weighted applies.
+func TestRequestWeightsSentenceMatchesWeighted(t *testing.T) {
+	re := regexp.MustCompile(`([\d.,]+) × `)
+	for _, l := range []doclang.Lang{doclang.EN, doclang.PT} {
+		req := requestWithOneRow(l)
+		var sentence string
+		for _, line := range strings.Split(req, "\n") {
+			if strings.HasPrefix(line, "Weighted = ") || strings.HasPrefix(line, "Ponderado = ") {
+				sentence = line
+			}
+		}
+		m := re.FindAllStringSubmatch(sentence, -1)
+		if len(m) != 3 {
+			t.Fatalf("%v: weights in %q: %v", l, sentence, m)
+		}
+		var got [3]float64
+		for i := range m {
+			v, err := strconv.ParseFloat(strings.Replace(m[i][1], ",", ".", 1), 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got[i] = v
+		}
+		want := [3]float64{Weighted(Counters{CacheCreation: 1}), Weighted(Counters{CacheRead: 1}), Weighted(Counters{Output: 1})}
+		if got != want || Weighted(Counters{Input: 1}) != 1 {
+			t.Errorf("%v: sentence weights %v, cost.Weighted gives %v (input %v)", l, got, want, Weighted(Counters{Input: 1}))
+		}
+	}
+}
+
+func requestWithOneRow(l doclang.Lang) string {
+	return gauntlet.Request("q?", [][2]string{{"A-1", "B-1"}}, l, []gauntlet.UsageRow{{Label: "A-1"}})
 }
