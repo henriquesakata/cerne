@@ -476,7 +476,7 @@ func newWorkLinkCmd(dir *string) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		r, err := app.LinkWorkRefs(ctx.repoDir, ctx.projDir, args[0], splitInforms(*add), splitInforms(*remove))
+		r, err := app.LinkWorkRefs(ctx.repoDir, ctx.projDir, args[0], "", splitInforms(*add), splitInforms(*remove))
 		if err != nil {
 			return err
 		}

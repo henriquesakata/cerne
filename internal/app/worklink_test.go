@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -43,7 +44,7 @@ func refsOf(t *testing.T, repoDir, w, ho string) ([]string, []string) {
 func TestLinkWorkRefsAddsAndRemovesOnBoth(t *testing.T) {
 	repoDir, projDir, w, ho := hoFixture(t)
 	before, _ := gitback.HeadSHA(repoDir)
-	r, err := LinkWorkRefs(repoDir, projDir, w, []string{"F-0002"}, nil)
+	r, err := LinkWorkRefs(repoDir, projDir, w, "", []string{"F-0002"}, nil)
 	if err != nil || r.Handoff != ho || !slices.Equal(r.Added, []string{"F-0002"}) {
 		t.Fatalf("LinkWorkRefs = %+v, %v", r, err)
 	}
@@ -56,7 +57,7 @@ func TestLinkWorkRefsAddsAndRemovesOnBoth(t *testing.T) {
 	if countEvents(t, repoDir, ho, "handoff.linked") != 1 || countEvents(t, repoDir, w, "work.linked") != 1 {
 		t.Fatal("want one handoff.linked and one work.linked event")
 	}
-	if _, err := LinkWorkRefs(repoDir, projDir, w, nil, []string{"F-0001"}); err != nil {
+	if _, err := LinkWorkRefs(repoDir, projDir, w, "", nil, []string{"F-0001"}); err != nil {
 		t.Fatal(err)
 	}
 	wr, hr = refsOf(t, repoDir, w, ho)
@@ -72,10 +73,10 @@ func TestLinkWorkRefsAddsAndRemovesOnBoth(t *testing.T) {
 func TestLinkWorkRefsRefusals(t *testing.T) {
 	repoDir, projDir, w, ho := hoFixture(t)
 	before, _ := gitback.HeadSHA(repoDir)
-	if _, err := LinkWorkRefs(repoDir, projDir, w, []string{"F-0999"}, nil); err == nil || !strings.Contains(err.Error(), "F-0999") {
+	if _, err := LinkWorkRefs(repoDir, projDir, w, "", []string{"F-0999"}, nil); err == nil || !strings.Contains(err.Error(), "F-0999") {
 		t.Fatalf("unknown id err = %v, want it to name F-0999", err)
 	}
-	if _, err := LinkWorkRefs(repoDir, projDir, w, []string{"F-0002"}, []string{"F-0002"}); err == nil || !strings.Contains(err.Error(), "F-0002") {
+	if _, err := LinkWorkRefs(repoDir, projDir, w, "", []string{"F-0002"}, []string{"F-0002"}); err == nil || !strings.Contains(err.Error(), "F-0002") {
 		t.Fatalf("both lists err = %v, want it to name F-0002", err)
 	}
 	if after, _ := gitback.HeadSHA(repoDir); after != before {
@@ -91,7 +92,7 @@ func TestLinkWorkRefsRefusals(t *testing.T) {
 func TestLinkWorkRefsNoOp(t *testing.T) {
 	repoDir, projDir, w, _ := hoFixture(t)
 	before, _ := gitback.HeadSHA(repoDir)
-	r, err := LinkWorkRefs(repoDir, projDir, w, []string{"F-0001"}, []string{"F-0002"})
+	r, err := LinkWorkRefs(repoDir, projDir, w, "", []string{"F-0001"}, []string{"F-0002"})
 	if err != nil || len(r.Added)+len(r.Removed) != 0 {
 		t.Fatalf("LinkWorkRefs = %+v, %v; want a no-op", r, err)
 	}
@@ -100,21 +101,42 @@ func TestLinkWorkRefsNoOp(t *testing.T) {
 	}
 }
 
-// F-0678 crit. 5: a handoff that is not pending refuses link with ErrHandoffNotPending.
+// F-0678 crit. 5: a handoff that is not pending (cancelled, taken or superseded)
+// refuses link with ErrHandoffNotPending, writing nothing: the check runs under the lock.
 func TestLinkHandoffRefusesNotPending(t *testing.T) {
-	repoDir, projDir, w, ho := hoFixture(t)
-	if err := CancelHandoff(repoDir, projDir, ho, "x"); err != nil {
-		t.Fatal(err)
-	}
-	before, _ := gitback.HeadSHA(repoDir)
-	if _, err := LinkHandoff(repoDir, projDir, ho, []string{"F-0002"}, nil); !errors.Is(err, ErrHandoffNotPending) {
-		t.Fatalf("err = %v, want ErrHandoffNotPending", err)
-	}
-	if after, _ := gitback.HeadSHA(repoDir); after != before {
-		t.Fatal("a refusal must not commit")
-	}
-	if wr, _ := refsOf(t, repoDir, w, ho); !slices.Equal(wr, []string{"F-0001"}) {
-		t.Fatalf("work refs = %v", wr)
+	for _, state := range []string{"cancelled", "taken", "superseded"} {
+		t.Run(state, func(t *testing.T) {
+			repoDir, projDir, w, ho := hoFixture(t)
+			switch state {
+			case "cancelled":
+				if err := CancelHandoff(repoDir, projDir, ho, "x"); err != nil {
+					t.Fatal(err)
+				}
+			case "taken":
+				if _, err := TakeHandoff(repoDir, projDir, filepath.Dir(repoDir), "s", ho, "", ""); err != nil {
+					t.Fatal(err)
+				}
+			case "superseded":
+				if _, err := HandoffWork(repoDir, projDir, w, "b2", "n2", nil, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := gitback.HeadSHA(repoDir)
+			if _, err := LinkHandoff(repoDir, projDir, ho, []string{"F-0002"}, nil); !errors.Is(err, ErrHandoffNotPending) {
+				t.Fatalf("err = %v, want ErrHandoffNotPending", err)
+			}
+			if after, _ := gitback.HeadSHA(repoDir); after != before {
+				t.Fatal("a refusal must not commit")
+			}
+			if wr, _ := refsOf(t, repoDir, w, ho); !slices.Equal(wr, []string{"F-0001"}) {
+				t.Fatalf("work refs = %v", wr)
+			}
+			if state == "superseded" {
+				if _, hr := refsOf(t, repoDir, w, "HO-0002"); !slices.Equal(hr, []string{"F-0001"}) {
+					t.Fatalf("the newer handoff was edited: %v", hr)
+				}
+			}
+		})
 	}
 }
 
@@ -123,7 +145,7 @@ func TestLinkHandoffRefusesNotPending(t *testing.T) {
 func TestLinkWorkRefsWorkOnlyAndInactive(t *testing.T) {
 	repoDir, projDir, _, _ := hoFixture(t)
 	solo := startW(t, repoDir, projDir, "Sem passagem", []string{"F-0001"})
-	r, err := LinkWorkRefs(repoDir, projDir, solo.ID, []string{"F-0002"}, nil)
+	r, err := LinkWorkRefs(repoDir, projDir, solo.ID, "", []string{"F-0002"}, nil)
 	if err != nil || r.Handoff != "" || !slices.Equal(r.Added, []string{"F-0002"}) {
 		t.Fatalf("LinkWorkRefs = %+v, %v", r, err)
 	}
@@ -131,8 +153,32 @@ func TestLinkWorkRefsWorkOnlyAndInactive(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, _ := gitback.HeadSHA(repoDir)
-	if _, err := LinkWorkRefs(repoDir, projDir, solo.ID, nil, []string{"F-0001"}); err == nil {
+	if _, err := LinkWorkRefs(repoDir, projDir, solo.ID, "", nil, []string{"F-0001"}); err == nil {
 		t.Fatal("a done work must be refused")
+	}
+	if after, _ := gitback.HeadSHA(repoDir); after != before {
+		t.Fatal("a refusal must not commit")
+	}
+}
+
+// F-0678 crit. 5: the pending check is made inside the commit: a link that
+// expected HO-0001 on a work whose pending handoff is now HO-0002 (or none) is
+// refused, whatever its caller saw before taking the lock.
+func TestLinkWorkRefsExpectedHandoffMustStillBePending(t *testing.T) {
+	repoDir, projDir, w, ho := hoFixture(t)
+	if _, err := HandoffWork(repoDir, projDir, w, "b2", "n2", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := gitback.HeadSHA(repoDir)
+	if _, err := LinkWorkRefs(repoDir, projDir, w, ho, []string{"F-0002"}, nil); !errors.Is(err, ErrHandoffNotPending) {
+		t.Fatalf("superseded: err = %v, want ErrHandoffNotPending", err)
+	}
+	if err := CancelHandoff(repoDir, projDir, "HO-0002", "x"); err != nil {
+		t.Fatal(err)
+	}
+	before, _ = gitback.HeadSHA(repoDir)
+	if _, err := LinkWorkRefs(repoDir, projDir, w, "HO-0002", []string{"F-0002"}, nil); !errors.Is(err, ErrHandoffNotPending) {
+		t.Fatalf("cancelled: err = %v, want ErrHandoffNotPending", err)
 	}
 	if after, _ := gitback.HeadSHA(repoDir); after != before {
 		t.Fatal("a refusal must not commit")

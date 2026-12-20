@@ -24,9 +24,11 @@ type LinkResult struct {
 
 // LinkWorkRefs adds and removes refs of an active work and of its pending
 // handoff in one commit (F-0678), so a new `work handoff` does not undo the
-// correction and the board marks the right cards. add is validated like
+// correction and the board marks the right cards. expectHO ("" from `work
+// link`) is the handoff the caller meant: it must still be pending inside the
+// commit, else ErrHandoffNotPending and nothing is written. add is validated like
 // `work start --ref`; an id in both lists is refused; a no-op writes nothing.
-func LinkWorkRefs(repoDir, projDir, workID string, add, remove []string) (LinkResult, error) {
+func LinkWorkRefs(repoDir, projDir, workID, expectHO string, add, remove []string) (LinkResult, error) {
 	var res LinkResult
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		res = LinkResult{}
@@ -36,6 +38,13 @@ func LinkWorkRefs(repoDir, projDir, workID string, add, remove []string) (LinkRe
 		}
 		if err != nil {
 			return "", err
+		}
+		if expectHO != "" { // the caller named a handoff: it must still be the pending one, checked under the lock
+			if h, err := loadPendingHandoff(repoDir, expectHO); err != nil {
+				return "", err
+			} else if h.FromWork != w.ID {
+				return "", fmt.Errorf("%w: %s no longer belongs to %s", ErrHandoffNotPending, expectHO, w.ID)
+			}
 		}
 		if w.State != domain.WorkActive {
 			return "", fmt.Errorf("activity %s is %s, not active: link applies to an active work", w.ID, w.State)
@@ -94,11 +103,18 @@ func LinkWorkRefs(repoDir, projDir, workID string, add, remove []string) (LinkRe
 // handoff that is not pending (ErrHandoffNotPending) and changes the origin
 // work with it.
 func LinkHandoff(repoDir, projDir, id string, add, remove []string) (LinkResult, error) {
-	h, err := loadPendingHandoff(repoDir, domain.CanonicalID(strings.TrimSpace(id)))
+	id, err := canonicalHandoffID(id)
 	if err != nil {
 		return LinkResult{}, err
 	}
-	return LinkWorkRefs(repoDir, projDir, h.FromWork, add, remove)
+	h, err := store.LoadHandoff(repoDir, id) // any state: the pending check is LinkWorkRefs's, under the lock
+	if errors.Is(err, store.ErrNotFound) {
+		return LinkResult{}, fmt.Errorf("handoff %s not found in the backend: %w", id, err)
+	}
+	if err != nil {
+		return LinkResult{}, err
+	}
+	return LinkWorkRefs(repoDir, projDir, h.FromWork, id, add, remove)
 }
 
 // appendRefEvents records <kind>.linked / <kind>.unlinked with the ids moved.

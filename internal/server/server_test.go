@@ -1515,14 +1515,14 @@ func TestStateActiveWorkFollowsLinkedRefs(t *testing.T) {
 		doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/state", "", &state)
 		return state.ActiveWork
 	}
-	if _, err := app.LinkWorkRefs(repoDir, projDir, w.ID, []string{"F-0002"}, nil); err != nil {
+	if _, err := app.LinkWorkRefs(repoDir, projDir, w.ID, "", []string{"F-0002"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := active()["F-0002"]
 	if len(got) != 1 || got[0].ID != w.ID || got[0].Handoff == nil {
 		t.Fatalf("F-0002 active_work = %+v, want %s with its handoff", got, w.ID)
 	}
-	if _, err := app.LinkWorkRefs(repoDir, projDir, w.ID, nil, []string{"F-0002"}); err != nil {
+	if _, err := app.LinkWorkRefs(repoDir, projDir, w.ID, "", nil, []string{"F-0002"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := active()["F-0002"]; len(got) != 0 {
