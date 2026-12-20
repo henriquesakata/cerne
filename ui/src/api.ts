@@ -741,9 +741,13 @@ export type CostFeature = {
   vendors: string[]
   time: CostTiming | null
   cache_rate?: number | null // F-0686: cache_read sobre toda a entrada; null sem entrada; ausente num servidor mais antigo
+  // F-0688: os achados do crítico somados nas passadas; null sem evento (sem registro, nunca 0); ausente num servidor mais antigo
+  critic?: { passes: number; majors: number; fixed: number; refuted: number; limits: number } | null
 }
 
 export type CostOption = { value: string; n: number }
+
+export type CriticCut = { value: string; n: number; median: number }
 
 export type CostsReport = {
   since: string
@@ -772,6 +776,9 @@ export type CostsReport = {
   // F-0685: as ferramentas mais chamadas dos cards do filtro; ausente num servidor mais antigo.
   tools?: { measured: number; not_measured: number; top: { name: string; calls: number; failed: number; bytes: number; images: number }[] }
   cache_rate_median?: number | null // F-0686: mediana das taxas dos cards do filtro que têm taxa
+  // F-0688: mediana de graves por nível e por componente, só dos cards com registro; "unknown" = sem nível / sem componente
+  critic_by_level?: CriticCut[]
+  critic_by_component?: CriticCut[]
 }
 
 export type CostDetail = CostFeature & {
@@ -790,6 +797,8 @@ export type CostDetail = CostFeature & {
   write_providers: string[] // who drafted the documents (F-0375), never a vendor of the cost
   cache_rate_by_model?: Record<string, number | null> // F-0686
   cache_rate_by_role?: Record<string, number | null>
+  // F-0688: cada passada com os textos de cada disposição
+  critic_passes?: { n: number; majors: number; fixed: string[]; refuted: string[]; limits: string[] }[]
 }
 
 // fetchCosts recebe a query já montada (since, until e os filtros).
