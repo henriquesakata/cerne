@@ -7,6 +7,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -23,6 +24,40 @@ type handoffRow struct {
 	store.Handoff
 	FromWorkTitle string `json:"from_work_title"`
 	Brief         string `json:"brief"`
+}
+
+// handoffDetail is the GET /api/handoffs/{id} payload (F-0679 crit. 6): the
+// row plus the handoff's events in log order and the content each amend
+// replaced (revisions 1..K). The list stays without them.
+type handoffDetail struct {
+	handoffRow
+	History   []domain.Event `json:"history"`
+	Revisions []string       `json:"revisions"`
+}
+
+func newHandoffDetail(repoDir string, row handoffRow) (handoffDetail, error) {
+	d := handoffDetail{row, []domain.Event{}, []string{}}
+	evs, err := store.ReadAllEvents(repoDir)
+	if err != nil {
+		return d, err
+	}
+	for _, ev := range evs {
+		if ev.EntityID == row.ID {
+			d.History = append(d.History, ev)
+		}
+	}
+	k, err := store.CountDocRevisions(repoDir, row.ID, "")
+	if err != nil {
+		return d, err
+	}
+	for n := 1; n <= k; n++ {
+		body, err := store.LoadDocRevision(repoDir, row.ID, "", n)
+		if err != nil {
+			return d, err
+		}
+		d.Revisions = append(d.Revisions, body)
+	}
+	return d, nil
 }
 
 func newHandoffRow(repoDir string, lang doclang.Lang, h store.Handoff, titles map[string]string) (handoffRow, error) {
@@ -78,5 +113,10 @@ func handleHandoffDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, row)
+	d, err := newHandoffDetail(repoDir, row)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }
