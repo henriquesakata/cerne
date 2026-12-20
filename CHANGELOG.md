@@ -18,10 +18,66 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.20.4] - 2026-12-20
+
+### Added
+
+- The usage screen of `cerne ui` (`#/usage`) gains a **Tools** block: for each
+  agent (`main` or the subagent type), the tool calls of the period, the
+  failures, the sessions and its 10 most called tools, the rest summed. The
+  Stop hook counts them in the turn scan it already does, so no cerne process
+  runs per tool call. Only the tool name is kept, in `toollog.ndjson` in the
+  project cache (mode 0600, never in the backend), and the block says since
+  when this machine counts.
+  ([#484](https://github.com/henriquesakata/cerne/pull/484))
+- `cerne gauntlet usage <path>...` prints the token cost of agent sessions (a
+  `claude -p` result, a session JSONL or a folder) with the `cerne cost`
+  formula. `cerne gauntlet judge-pack --ours-usage … --bar-usage …` puts those
+  numbers, never the transcripts, in the judge's file, labelled with the draw
+  so it stays hidden.
+  ([#483](https://github.com/henriquesakata/cerne/pull/483))
+
+### Changed
+
+- The Skills block of the usage screen folds the skills missing from the
+  latest listing into a closed "removed" group and leaves them out of the
+  unused count and bytes. Every column header of both tables sorts them.
+  ([#481](https://github.com/henriquesakata/cerne/pull/481))
+
 ### Removed
 
 - The `## files` block of `cerne context` (and `files`/`omitted_files` in
   `--json`) is gone: a blind Gauntlet measured no gain from it.
+  `cerne guide "where do I start reading the code for a task?"` says what to
+  use instead.
+  ([#482](https://github.com/henriquesakata/cerne/pull/482))
+
+### Fixed
+
+- In a Claude Code desktop worktree session, the session start checks the
+  folder Claude Code takes its hooks and skills from (`$CLAUDE_PROJECT_DIR`,
+  the main checkout), not the worktree. A stale hook there, which dropped every
+  skill call from the usage count without a word, is now flagged with its
+  folder.
+  ([#479](https://github.com/henriquesakata/cerne/pull/479))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.20.4` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.20.4`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **`cerne context --json` no longer has `files` or `omitted_files`.** A
+  script that reads them gets neither.
+- **The authoring guide changed** (it names `cerne gauntlet usage`). It renews
+  on its own at the next agent session start, unless your git tracks it or you
+  edited it: then run `cerne skill install` and commit what changed. The hooks
+  did not change.
+
+**Full changelog:** [v0.20.3...v0.20.4](https://github.com/henriquesakata/cerne/compare/v0.20.3...v0.20.4)
 
 ## [0.20.3] - 2026-12-20
 
@@ -3061,7 +3117,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.3...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.4...HEAD
+[0.20.4]: https://github.com/henriquesakata/cerne/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/henriquesakata/cerne/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/henriquesakata/cerne/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/henriquesakata/cerne/compare/v0.20.0...v0.20.1
