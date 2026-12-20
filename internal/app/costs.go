@@ -169,6 +169,7 @@ type CostsReport struct {
 type CostCriticCut struct {
 	Value  string  `json:"value"`
 	N      int     `json:"n"`
+	Majors int     `json:"majors"` // the sum over the cut's cards, each counted once
 	Median float64 `json:"median"`
 }
 
@@ -360,7 +361,7 @@ func criticCuts(fs []CostFeature, feats map[string]store.Feature) (levels, comps
 		out := []CostCriticCut{}
 		for _, k := range keys {
 			if v := m[k]; len(v) > 0 {
-				out = append(out, CostCriticCut{Value: k, N: len(v), Median: stats.Median(v)})
+				out = append(out, CostCriticCut{Value: k, N: len(v), Majors: sumInts(v), Median: stats.Median(v)})
 			}
 		}
 		return out
@@ -645,4 +646,12 @@ func cmpOr(s, fallback string) string {
 		return fallback
 	}
 	return s
+}
+
+func sumInts(v []float64) int {
+	n := 0.0
+	for _, x := range v {
+		n += x
+	}
+	return int(n)
 }

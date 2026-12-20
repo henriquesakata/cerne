@@ -219,3 +219,23 @@ func TestCriticCutsOtherLevel(t *testing.T) { // F-0688 crit. 4
 		t.Errorf("order = %v", order)
 	}
 }
+
+// Each cut carries the sum of majors over its cards, a card once per cut.
+func TestCostsCriticCutsMajorsSum(t *testing.T) { // F-0688 crit. 4
+	c := newCriticFixture(t)
+	c.card("F-0001", "leve", []string{"app", "app"}, criticEv("p1", "F-0001", "1", "1", `["x"]`))
+	c.card("F-0002", "leve", []string{"app", "ui"}, criticEv("p2", "F-0002", "1", "3", `["a","b","c"]`))
+	c.card("F-0003", "padrão", nil, criticEv("p3", "F-0003", "1", "2", `["a","b"]`))
+	rep := c.costs()
+	sum := func(cuts []CostCriticCut) map[string]int {
+		m := map[string]int{}
+		for _, x := range cuts {
+			m[x.Value] = x.Majors
+		}
+		return m
+	}
+	lv, co := sum(rep.CriticByLevel), sum(rep.CriticByComponent)
+	if lv["leve"] != 4 || lv["padrão"] != 2 || co["app"] != 4 || co["ui"] != 3 || co["unknown"] != 2 {
+		t.Errorf("sums: levels %v components %v", lv, co)
+	}
+}
