@@ -187,8 +187,9 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 		// F-0667: the listing as Claude Code read it, before the install below;
 		// not in a foreign clone (F-0434), nor for Cursor or Copilot, which
 		// read other folders.
+		runDir := harnessDir(cfg, projDir)
 		if !in.cursor() && !copilotRunsClaudeHooks() && cloneIsOurs(cfg, projDir) {
-			recordSkillListing(cfg, projDir, in.SessionID)
+			recordSkillListing(cfg, runDir, in.SessionID)
 		}
 		if !cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
 		} else if line := ensureGuide(cfg, projDir, "claude"); line != "" { // F-0630
@@ -196,7 +197,10 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 			parts.Guide = len(line) + 1
 			total += parts.Guide
 		}
-		stale := staleManagedNotice(projDir, cfg.SyncSkills)
+		stale := staleManagedNotice(runDir, cfg.SyncSkills)
+		if stale != "" && runDir != projDir {
+			stale = "cerne: this session runs the hooks and skills of " + runDir + " — run the commands below there.\n" + stale
+		}
 		fmt.Fprint(w, stale)
 		total += len(stale)
 	}
@@ -274,6 +278,21 @@ func sessionTask(projectID, sess, agent string) string {
 // whose files no one edited, and what is left is only flagged — it may have
 // been edited or be versioned in the project's git. Local, no network, "" when
 // everything matches or on any error (fail-open, N-0021).
+// harnessDir is the folder whose .claude Claude Code runs: $CLAUDE_PROJECT_DIR
+// when it is a checkout of the same project, the main checkout of a desktop
+// worktree session (B-0141); the cwd's project otherwise.
+func harnessDir(cfg project.Config, projDir string) string {
+	d := os.Getenv("CLAUDE_PROJECT_DIR")
+	if d == "" {
+		return projDir
+	}
+	c, dir, err := project.LoadConfig(d)
+	if err != nil || c.ProjectID != cfg.ProjectID {
+		return projDir
+	}
+	return dir
+}
+
 func staleManagedNotice(projDir string, syncSkills bool) string {
 	var b strings.Builder
 	// sync_skills keeps its own path for the guide, ahead of the refresh (F-0477).

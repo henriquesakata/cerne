@@ -344,6 +344,60 @@ func TestHookChannelSessionStartStaleHooks(t *testing.T) {
 	}
 }
 
+// B-0141: in a desktop worktree session Claude Code runs the hooks and reads
+// the skills of $CLAUDE_PROJECT_DIR, the main checkout, not of the cwd. The
+// session start checks and lists that folder, so a stale hook there is
+// flagged and the listing is the one Claude Code read.
+func TestSessionStartChecksTheFolderClaudeCodeRuns(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	projDir, _, repoDir := setupProject(t) // the worktree: up to date
+	skillFixture(t, projDir, "only-in-worktree", "w")
+	main := t.TempDir() // the main checkout of the same project
+	raw, err := os.ReadFile(filepath.Join(projDir, ".cernerc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(main, ".cernerc"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hooks.Install(main); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := skills.Install(main); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(main, ".claude", "hooks", hooks.Assets()[1].Script)
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n# old\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	skillFixture(t, main, "only-in-main", "m")
+	if out := sessionStart(t, projDir); strings.Contains(out, "managed hook") {
+		t.Fatalf("without CLAUDE_PROJECT_DIR the worktree is current, got %q", out)
+	}
+
+	t.Setenv("CLAUDE_PROJECT_DIR", main)
+	out := sessionStart(t, projDir)
+	if !strings.Contains(out, "1 managed hook") || !strings.Contains(out, main) {
+		t.Errorf("want the stale hook of %s flagged with its folder, got %q", main, out)
+	}
+	log, _ := os.ReadFile(skillLogPath(repoDir))
+	last := strings.TrimSpace(string(log))
+	last = last[strings.LastIndex(last, "\n")+1:]
+	if !strings.Contains(last, `"only-in-main"`) || strings.Contains(last, `"only-in-worktree"`) {
+		t.Errorf("listing is not the one of %s: %s", main, last)
+	}
+
+	// Another project's folder in the variable changes nothing.
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, ".cernerc"), []byte("project_id = \"other\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_PROJECT_DIR", other)
+	if out := sessionStart(t, projDir); strings.Contains(out, "managed hook") {
+		t.Errorf("a foreign CLAUDE_PROJECT_DIR was checked: %q", out)
+	}
+}
+
 // BenchmarkHookChannelSessionStart (F-0405 crit. 5) measures what the feature
 // adds to the session-start contact point: the managed-asset staleness check,
 // with everything current and with one stale skill (sync_skills off, so the
