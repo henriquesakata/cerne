@@ -90,9 +90,10 @@ describe('Custos — atrito da sessão do detalhe (F-0687)', () => {
     expect(term('Leituras')).toHaveTextContent('30')
     expect(term('Arquivos distintos')).toHaveTextContent('20')
     expect(term('Releituras')).toHaveTextContent('10')
-    const list = within(block).getByRole('list', { name: 'Arquivos mais relidos' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
-    expect(list).toHaveTextContent(/internal\/cost\/cost\.go.*4/)
+    const top = within(block).getByRole('table', { name: 'Arquivos mais relidos' })
+    expect(within(top).getAllByRole('row')).toHaveLength(3) // the header plus one row per path
+    expect(within(top).getByRole('columnheader', { name: 'Vezes' })).toBeInTheDocument()
+    expect(within(top).getByText('internal/cost/cost.go').closest('tr')).toHaveTextContent(/internal\/cost\/cost\.go\s*4$/)
   })
 
   // F-0687 crit. 6
@@ -101,7 +102,7 @@ describe('Custos — atrito da sessão do detalhe (F-0687)', () => {
     render(<CostDetailPage id="F-0001" />)
     const h = await screen.findByRole('heading', { level: 2, name: 'Atrito da sessão' })
     const block = h.closest('section') as HTMLElement
-    expect(within(block).getByText(/^Atrito da sessão: sem medida/)).toBeInTheDocument()
+    expect(within(block).getByText(/^Sem medida: o card foi carimbado antes desta medida/)).toBeInTheDocument()
     expect(within(block).queryByText('Mensagens digitadas')).toBeNull()
   })
 })

@@ -510,7 +510,7 @@ const ptBR = {
     // F-0687: o bloco Atrito da sessão do detalhe.
     friction: {
       title: 'Atrito da sessão',
-      notMeasured: 'Atrito da sessão: sem medida (o card foi carimbado antes desta medida, ou a sessão é de outro agente).',
+      notMeasured: 'Sem medida: o card foi carimbado antes desta medida, ou a sessão é de outro agente.',
       prompts: 'Mensagens digitadas',
       interrupts: 'Interrupções',
       compactions: 'Compactações',
@@ -518,7 +518,7 @@ const ptBR = {
       distinct: 'Arquivos distintos',
       rereads: 'Releituras',
       top: 'Arquivos mais relidos',
-      times: (n: number) => `${n} ${n === 1 ? 'vez' : 'vezes'}`,
+      count: 'Vezes',
     },
     // F-0685: o bloco Ferramentas do detalhe e do período.
     tools: {
@@ -2992,7 +2992,7 @@ const en: Messages = {
     // F-0687: the session friction block of the detail.
     friction: {
       title: 'Session friction',
-      notMeasured: 'Session friction: not measured (the card was stamped before this measure, or the session is another agent’s).',
+      notMeasured: 'Not measured: the card was stamped before this measure, or its sessions are from another agent.',
       prompts: 'Typed messages',
       interrupts: 'Interruptions',
       compactions: 'Compactions',
@@ -3000,7 +3000,7 @@ const en: Messages = {
       distinct: 'Distinct files',
       rereads: 'Re-reads',
       top: 'Most re-read files',
-      times: (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`,
+      count: 'Times',
     },
     // F-0685: the Tools block of the detail and of the period.
     tools: {

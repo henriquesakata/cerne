@@ -979,8 +979,10 @@ function TimeSection({ d }: { d: CostDetail }) {
   )
 }
 
-// FrictionSection: quanto o card precisou da pessoa e se o contexto estourou
-// (F-0687); sem medida, uma linha que diz isso — nunca zero.
+// FrictionSection: how much the card needed the person and whether the context
+// overflowed (F-0687); not measured, one line that says so — never zero. Its
+// figures sit a step below the page's own, and the most re-read files are a
+// table like every other part of the page.
 function FrictionSection({ d }: { d: CostDetail }) {
   const { t, lang } = useT()
   const m = t.costs.friction
@@ -1005,7 +1007,7 @@ function FrictionSection({ d }: { d: CostDetail }) {
   return (
     <section>
       <h2>{m.title}</h2>
-      <dl className="costs-top">
+      <dl className="costs-top costs-top-quiet">
         {terms.map(([name, n]) => (
           <div key={name}>
             <dt>{name}</dt>
@@ -1014,13 +1016,26 @@ function FrictionSection({ d }: { d: CostDetail }) {
         ))}
       </dl>
       {fr.top_rereads && fr.top_rereads.length > 0 && (
-        <ul aria-label={m.top}>
-          {fr.top_rereads.map((p) => (
-            <li key={p.path}>
-              <code>{p.path}</code> · {m.times(p.count)}
-            </li>
-          ))}
-        </ul>
+        <div className="dash-process-scroll">
+          <table aria-label={m.top}>
+            <thead>
+              <tr>
+                <th>{m.top}</th>
+                <th className="num">{m.count}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fr.top_rereads.map((p) => (
+                <tr key={p.path}>
+                  <th scope="row">
+                    <code>{p.path}</code>
+                  </th>
+                  <td className="num">{num(p.count)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )
