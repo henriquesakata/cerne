@@ -202,6 +202,17 @@ type activeWorkItem struct {
 	// machine, whatever it points to (F-0674); each omitted when unknown.
 	Session    string `json:"session,omitempty"`
 	LastSignal string `json:"last_signal,omitempty"`
+	// Handoff is the work's pending HO- (B-0140): the card waits for someone
+	// to take it, nobody holds it.
+	Handoff *pendingHandoff `json:"handoff,omitempty"`
+}
+
+// pendingHandoff is what the board says of a handoff nobody took (B-0140):
+// its id, when it was made (RFC3339) and the next step its giver wrote.
+type pendingHandoff struct {
+	ID   string `json:"id"`
+	At   string `json:"at"`
+	Next string `json:"next,omitempty"`
 }
 
 // activeWorkByRef groups every active work by each of its referenced entity
@@ -213,7 +224,8 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 	if err != nil {
 		return byRef
 	}
-	lastSignal := map[string]time.Time{} // newest binding file per session id
+	hos, _ := app.PendingHandoffs(repoDir) // best effort, like the rest of the board
+	lastSignal := map[string]time.Time{}   // newest binding file per session id
 	for _, s := range app.SessionSignals(filepath.Dir(repoDir)) {
 		if s.LastSignal.After(lastSignal[s.Session]) {
 			lastSignal[s.Session] = s.LastSignal
@@ -224,6 +236,9 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 			continue
 		}
 		item := activeWorkItem{ID: w.ID, Actor: w.Actor}
+		if h, ok := hos[w.ID]; ok {
+			item.Handoff = &pendingHandoff{ID: h.ID, At: h.CreatedAt.UTC().Format(time.RFC3339), Next: h.Next}
+		}
 		if w.Session != "" {
 			item.Session = w.Session[:min(8, len(w.Session))]
 			if at, ok := lastSignal[w.Session]; ok {
