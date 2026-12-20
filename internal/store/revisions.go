@@ -93,7 +93,7 @@ func ArchiveDocRevision(repoDir, id, doc, body string) (int, error) {
 
 // LoadDocRevision reads revision n of document doc of entity id: an archived
 // body for n <= K, the live one for n == K+1 — a runbook's body when doc is "",
-// else content/features/<id>/<doc>.md.
+// a handoff's content for an HO- id (F-0679), else content/features/<id>/<doc>.md.
 func LoadDocRevision(repoDir, id, doc string, n int) (string, error) {
 	k, err := CountDocRevisions(repoDir, id, doc)
 	if err != nil {
@@ -103,6 +103,8 @@ func LoadDocRevision(repoDir, id, doc string, n int) (string, error) {
 	case n >= 1 && n <= k:
 		data, err := os.ReadFile(filepath.Join(revisionsDir(repoDir, id, doc), fmt.Sprintf("r%d.md", n)))
 		return string(data), err
+	case n == k+1 && doc == "" && strings.HasPrefix(id, "HO-"): // F-0679: a handoff's live content
+		return LoadHandoffContent(repoDir, id)
 	case n == k+1 && doc == "":
 		return LoadRunbookContent(repoDir, id)
 	case n == k+1:

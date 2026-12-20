@@ -191,3 +191,36 @@ func TestAmendHandoffBriefWithEvidenceLabelInside(t *testing.T) {
 		t.Fatalf("body:\n%s", body)
 	}
 }
+
+// F-0679 crit. 3: each amend archives the handoff's content as it was, in the
+// same commit, and handoff.amended carries the revision number.
+func TestAmendHandoffArchivesPreviousContent(t *testing.T) {
+	repoDir, projDir, _, ho := hoFixture(t)
+	first, err := store.LoadHandoffContent(repoDir, ho)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := gitback.HeadSHA(repoDir)
+	next := "segundo passo"
+	if _, err := AmendHandoff(repoDir, projDir, ho, &next, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertOneCommit(t, repoDir, before, "content/revisions/"+ho+"/r1.md", "content/handoffs/"+ho+".md")
+	if got := eventPayload(t, repoDir, ho, "handoff.amended", "rev"); got != "1" {
+		t.Fatalf("rev = %q, want 1", got)
+	}
+	second, _ := store.LoadHandoffContent(repoDir, ho)
+	brief := "resumo reescrito"
+	if _, err := AmendHandoff(repoDir, projDir, ho, nil, &brief, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := eventPayload(t, repoDir, ho, "handoff.amended", "rev"); got != "2" {
+		t.Fatalf("rev = %q, want 2", got)
+	}
+	current, _ := store.LoadHandoffContent(repoDir, ho)
+	for n, want := range map[int]string{1: first, 2: second, 3: current} {
+		if got, err := store.LoadDocRevision(repoDir, ho, "", n); err != nil || got != want {
+			t.Fatalf("revision %d = %q, %v; want %q", n, got, err, want)
+		}
+	}
+}

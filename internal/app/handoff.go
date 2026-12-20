@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -408,7 +409,8 @@ func WorkTitles(repoDir string) (map[string]string, error) {
 // evidence and the work log stay), contingencies the --if lines (nil leaves
 // them). Only the fields given change; none is refused. The brief is
 // recomposed where HandoffWork put the contingencies and the next step. One
-// commit, with handoff.amended naming the fields (returned).
+// commit, with handoff.amended naming the fields (returned) and the revision
+// that keeps the content it replaced (F-0679).
 func AmendHandoff(repoDir, projDir, id string, next, brief *string, contingencies []string) ([]string, error) {
 	id, err := canonicalHandoffID(id)
 	if err != nil {
@@ -484,13 +486,18 @@ func AmendHandoff(repoDir, projDir, id string, next, brief *string, contingencie
 			tail = "\n\n" + doclang.Display(doclang.IfLabel, lang) + ":\n- " + strings.Join(h.Contingencies, "\n- ") + tail
 		}
 		h.UpdatedAt = time.Now().UTC()
+		// F-0679: the content as it was stays readable (cerne show HO- --rev N).
+		rev, err := store.ArchiveDocRevision(repoDir, id, "", content)
+		if err != nil {
+			return "", err
+		}
 		if err := store.SaveHandoff(repoDir, h); err != nil {
 			return "", err
 		}
 		if err := store.SaveHandoffContent(repoDir, id, head+tail+rest); err != nil {
 			return "", err
 		}
-		if err := store.AppendEvent(repoDir, domain.NewEvent(id, "handoff.amended", map[string]string{"fields": strings.Join(fields, ",")}, EventActor())); err != nil {
+		if err := store.AppendEvent(repoDir, domain.NewEvent(id, "handoff.amended", map[string]string{"fields": strings.Join(fields, ","), "rev": strconv.Itoa(rev)}, EventActor())); err != nil {
 			return "", err
 		}
 		return "cerne: amend " + id, nil
