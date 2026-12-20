@@ -234,7 +234,7 @@ const ptBR = {
     reworkByFacet: 'Por faceta',
     reworkNone: 'sem nível',
     reworkNoFacet: 'sem faceta',
-    reworkTop: (from: string, to: string) => `10 entregas com mais retrabalho, de ${from} a ${to}`,
+    reworkTop: (weeks: number) => `10 entregas com mais retrabalho nas últimas ${weeks} semanas`,
     reworkTopLine: (spec: number, plan: number, result: number, other: number, reverts: number, renewed: number) =>
       `emendas: spec ${spec}, plan ${plan}, result ${result}${other ? `, outros ${other}` : ''} · reversões ${reverts} · aprovações renovadas ${renewed}`,
     reworkTopEmpty: 'Nenhuma entrega com retrabalho no período.',
@@ -2658,7 +2658,7 @@ const en: Messages = {
     reworkByFacet: 'By facet',
     reworkNone: 'no level',
     reworkNoFacet: 'no facet',
-    reworkTop: (from: string, to: string) => `Top 10 deliveries by rework, ${from} to ${to}`,
+    reworkTop: (weeks: number) => `Top 10 deliveries by rework, last ${weeks} weeks`,
     reworkTopLine: (spec: number, plan: number, result: number, other: number, reverts: number, renewed: number) =>
       `amendments: spec ${spec}, plan ${plan}, result ${result}${other ? `, other ${other}` : ''} · reverts ${reverts} · renewed approvals ${renewed}`,
     reworkTopEmpty: 'No delivery with rework in the period.',

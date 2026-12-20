@@ -673,8 +673,7 @@ export type ReworkReport = {
   weeks: { week: string; start: string; n: number; median: number; share: number }[]
   levels: ReworkCut[]
   facets: ReworkCut[]
-  top_from: string
-  top_to: string
+  top_weeks: number
   top: { id: string; total: number; amendments: Record<string, number>; reverts: number; renewed: number }[]
 }
 

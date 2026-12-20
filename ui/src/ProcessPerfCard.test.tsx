@@ -53,8 +53,7 @@ const noRework: ProcessReport['rework'] = {
   weeks: [],
   levels: [],
   facets: [],
-  top_from: '2026-09-07T00:00:00Z',
-  top_to: '2026-11-02T00:00:00Z',
+  top_weeks: 8,
   top: [],
 }
 

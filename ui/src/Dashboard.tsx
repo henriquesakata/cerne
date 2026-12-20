@@ -749,10 +749,9 @@ function ProcessSeries({ report }: { report: ProcessReport }) {
 // ReworkBlock (F-0690): retrabalho do ciclo por entrega, à parte do custo —
 // série semanal, cortes por nível e faceta, as 10 com mais retrabalho.
 function ReworkBlock({ rework }: { rework: ReworkReport }) {
-  const { t, lang } = useT()
+  const { t } = useT()
   const d = t.dashboard
   const pct = (v: number) => `${Math.round(v * 100)}%`
-  const date = (s: string) => new Date(s).toLocaleDateString(lang, { timeZone: 'UTC' })
   const cutTable = (title: string, cuts: ReworkReport['levels'], none: string) =>
     cuts.length > 0 && (
       <div className="dash-process-scroll">
@@ -808,7 +807,7 @@ function ReworkBlock({ rework }: { rework: ReworkReport }) {
       )}
       {cutTable(d.reworkByLevel, rework.levels, d.reworkNone)}
       {cutTable(d.reworkByFacet, rework.facets, d.reworkNoFacet)}
-      <p>{d.reworkTop(date(rework.top_from), date(rework.top_to))}</p>
+      <p>{d.reworkTop(rework.top_weeks)}</p>
       {rework.top.length === 0 ? (
         <p className="muted">{d.reworkTopEmpty}</p>
       ) : (

@@ -178,8 +178,7 @@ type ReworkReport struct {
 	Weeks           []ReworkWeek `json:"weeks"`
 	Levels          []ReworkCut  `json:"levels"`
 	Facets          []ReworkCut  `json:"facets"`
-	TopFrom         time.Time    `json:"top_from"` // the top 10 covers [TopFrom, TopTo)
-	TopTo           time.Time    `json:"top_to"`
+	TopWeeks        int          `json:"top_weeks"` // the top 10 covers the last TopWeeks weeks before now
 	Top             []ReworkTop  `json:"top"`
 }
 
@@ -240,15 +239,16 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 	return r
 }
 
-// reworkTopWindow is the period of the top-10 list (F-0690), as the Gauntlet bar's method.
-const reworkTopWindow = 8 * 7 * 24 * time.Hour
+// reworkTopWeeks is the period of the top-10 list (F-0690), as the Gauntlet bar's method.
+const reworkTopWeeks = 8
 
 // computeRework builds the rework section from the deliveries sorted by
 // completion: epics are out of the panel, a delivery with no cycle events is
 // out of the series and counted.
 func computeRework(ss []ProcessSample, now time.Time) ReworkReport {
 	r := ReworkReport{Weeks: []ReworkWeek{}, Levels: []ReworkCut{}, Facets: []ReworkCut{}, Top: []ReworkTop{},
-		TopFrom: now.Add(-reworkTopWindow), TopTo: now}
+		TopWeeks: reworkTopWeeks}
+	topFrom := now.AddDate(0, 0, -7*reworkTopWeeks)
 	var series []ProcessSample
 	for _, s := range ss {
 		switch {
@@ -289,7 +289,7 @@ func computeRework(ss []ProcessSample, now time.Time) ReworkReport {
 		if len(s.Rework.Facets) == 0 {
 			byFacet["none"] = append(byFacet["none"], s)
 		}
-		if !t.Before(r.TopFrom) && t.Before(now) && total(s) > 0 {
+		if !t.Before(topFrom) && t.Before(now) && total(s) > 0 {
 			r.Top = append(r.Top, ReworkTop{ID: s.ID, Total: s.Rework.Total(), Amendments: s.Rework.Amendments, Reverts: s.Rework.Reverts, Renewed: s.Rework.Renewed})
 		}
 	}

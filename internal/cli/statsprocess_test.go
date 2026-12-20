@@ -103,6 +103,15 @@ func TestStatsProcessJSONGolden(t *testing.T) {
 }
 
 const processGolden = `{
+  "rework": {
+    "n": 0,
+    "excluded_no_cycle": 3,
+    "weeks": [],
+    "levels": [],
+    "facets": [],
+    "top_weeks": 8,
+    "top": []
+  },
   "weeks": [
     {
       "week": "2026-W10",
