@@ -248,6 +248,8 @@ var f0675Rewritten = []string{
 	// F-0675: the pointer now names the destination section too, so the test
 	// that every pointer carries its section title holds.
 	"Details of `cerne show` (`--doc`, `--all`): reference/lifecycle.md.",
+	// F-0683: the Gauntlet verb list gains `cerne gauntlet usage`.
+	"- **Gauntlet:** cerne gauntlet artifact, cerne gauntlet critic, cerne gauntlet judge-pack,",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md

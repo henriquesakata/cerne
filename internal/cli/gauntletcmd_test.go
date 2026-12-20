@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -1132,5 +1134,128 @@ func TestGauntletRecordUnlabelledAmongSeveral(t *testing.T) { // F-0657 crit. 3
 	if !errors.Is(err, errGauntletPackAmbiguous) || !strings.Contains(err.Error(), "(no label), cli") ||
 		!strings.Contains(err.Error(), "record the labelled ones with --pair first; the last one closes without --pair") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// usageFile writes a `claude -p --output-format json` result with these counters.
+func usageFile(t *testing.T, dir, name string, in, cw, cr, out int) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	body := fmt.Sprintf(`{"type":"result","subtype":"success","usage":{"input_tokens":%d,"cache_creation_input_tokens":%d,"cache_read_input_tokens":%d,"output_tokens":%d}}`+"\n", in, cw, cr, out)
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestGauntletJudgePackCarriesUsage(t *testing.T) { // F-0683 crit. 1
+	for _, side := range []string{"A", "B"} {
+		t.Run(side, func(t *testing.T) {
+			fixDraw(t, side)
+			other := map[string]string{"A": "B", "B": "A"}[side]
+			projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+			files, _, _ := judgeFiles(t, 2)
+			d := t.TempDir()
+			// weighted: 100 + 0 + 0 + 5*20 = 200, and so on
+			args := []string{"--ours-usage", usageFile(t, d, "sessao-nossa-1.json", 100, 0, 0, 20), "--ours-usage", usageFile(t, d, "sessao-nossa-2.json", 0, 400, 0, 0),
+				"--bar-usage", usageFile(t, d, "sessao-barra-1.json", 0, 0, 1000, 0), "--bar-usage", usageFile(t, d, "sessao-barra-2.json", 1, 1, 1, 1)}
+			out := filepath.Join(t.TempDir(), "judge")
+			cmdArgs := append(append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...), args...)
+			if o, err := execCerne(t, cmdArgs...); err != nil {
+				t.Fatalf("%v\n%s", err, o)
+			}
+			req, _ := os.ReadFile(filepath.Join(out, "request.md"))
+			for _, w := range []string{
+				"| " + side + "-1 | 200 | 100 | 0 | 0 | 20 |", "| " + side + "-2 | 500 | 0 | 400 | 0 | 0 |",
+				"| " + other + "-1 | 100 | 0 | 0 | 1000 | 0 |", "| " + other + "-2 | 7,35 | 1 | 1 | 1 | 1 |",
+				"Custo de cada registro",
+			} {
+				if !strings.Contains(string(req), w) {
+					t.Errorf("request.md lacks %q:\n%s", w, req)
+				}
+			}
+			if strings.Contains(string(req), "sessao-") || strings.Contains(string(req), d) {
+				t.Errorf("request.md names a transcript:\n%s", req)
+			}
+			if es, _ := os.ReadDir(out); len(es) != 5 { // 4 files + request.md: no transcript copied
+				t.Errorf("pack has %d entries", len(es))
+			}
+		})
+	}
+}
+
+func TestGauntletJudgePackUsageRefusals(t *testing.T) { // F-0683 crit. 4
+	prev := gauntlet.DrawSide
+	drawn := false
+	gauntlet.DrawSide = func() (string, error) { drawn = true; return "A", nil }
+	t.Cleanup(func() { gauntlet.DrawSide = prev })
+	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+	files, _, _ := judgeFiles(t, 2)
+	d := t.TempDir()
+	good := usageFile(t, d, "good.json", 1, 1, 1, 1)
+	noUsage := filepath.Join(d, "sem-usage.jsonl")
+	os.WriteFile(noUsage, []byte(`{"type":"user"}`+"\n"), 0o644)
+	for name, c := range map[string]struct {
+		args []string
+		want error
+		in   string
+	}{
+		"count":     {[]string{"--ours-usage", good, "--bar-usage", good, "--bar-usage", good}, gauntlet.ErrPackUsage, ""},
+		"only ours": {[]string{"--ours-usage", good, "--ours-usage", good}, gauntlet.ErrPackUsage, ""},
+		"no usage":  {[]string{"--ours-usage", good, "--ours-usage", noUsage, "--bar-usage", good, "--bar-usage", good}, cost.ErrNoUsage, "sem-usage.jsonl"},
+	} {
+		out := filepath.Join(t.TempDir(), "judge")
+		o, err := execCerne(t, append(append([]string{"gauntlet", "judge-pack", "F-0001", "--out", out, "--dir", projDir}, files...), c.args...)...)
+		if !errors.Is(err, c.want) || (c.in != "" && !strings.Contains(err.Error(), c.in)) {
+			t.Errorf("%s: err=%v out=%s", name, err, o)
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Errorf("%s: created %s", name, out)
+		}
+	}
+	if drawn {
+		t.Error("a refusal drew the side")
+	}
+	if evs := judgeEvents(t, repoDir); len(evs) != 0 {
+		t.Errorf("a refusal wrote events: %+v", evs)
+	}
+}
+
+func TestGauntletUsage(t *testing.T) { // F-0683 crit. 5, 2
+	d := t.TempDir()
+	a := usageFile(t, d, "a.json", 14, 32652, 191744, 4830)
+	b := usageFile(t, d, "b.json", 1, 0, 0, 0)
+	want := cost.Weighted(cost.Counters{Input: 14, CacheCreation: 32652, CacheRead: 191744, Output: 4830})
+	out, err := execCerne(t, "gauntlet", "usage", a, b)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], a) || !strings.Contains(lines[0], "weighted=84153.4 ") ||
+		!strings.Contains(lines[0], "32652") || !strings.Contains(lines[0], "191744") {
+		t.Errorf("text output:\n%s", out)
+	}
+	out, err = execCerne(t, "gauntlet", "usage", "--json", a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []struct {
+		Path          string  `json:"path"`
+		Input         int64   `json:"input"`
+		CacheCreation int64   `json:"cache_creation"`
+		CacheRead     int64   `json:"cache_read"`
+		Output        int64   `json:"output"`
+		Weighted      float64 `json:"weighted"`
+	}
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 2 {
+		t.Fatalf("json: %v\n%s", err, out)
+	}
+	if rows[0].Path != a || rows[0].Input != 14 || rows[0].CacheCreation != 32652 || rows[0].CacheRead != 191744 || rows[0].Output != 4830 || rows[0].Weighted != want {
+		t.Errorf("row 0 = %+v, want weighted %v", rows[0], want)
+	}
+	bad := filepath.Join(d, "none.jsonl")
+	os.WriteFile(bad, []byte("{}\n"), 0o644)
+	if o, err := execCerne(t, "gauntlet", "usage", a, bad); !errors.Is(err, cost.ErrNoUsage) || !strings.Contains(err.Error(), bad) {
+		t.Errorf("err = %v\n%s", err, o)
 	}
 }
