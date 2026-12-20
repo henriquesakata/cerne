@@ -38,7 +38,7 @@ func TestBuildPackNamesAndBytes(t *testing.T) { // F-0596 crit. 1
 		other := map[string]string{"A": "B", "B": "A"}[side]
 		ours, bar := packSources(t)
 		out := filepath.Join(t.TempDir(), "judge")
-		if err := BuildPack(out, ours, bar, side, "q?", doclang.PT, nil); err != nil {
+		if err := BuildPack(out, ours, bar, side, "q?", doclang.PT, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		for i := range ours {
@@ -59,7 +59,7 @@ func TestRequestContent(t *testing.T) { // F-0596 crit. 2
 		doclang.PT: {"qual é melhor?", "A-1.png", "B-2.png", "VEREDITO: A", "VEREDITO: B", "VEREDITO: EMPATE", "aspas"},
 		doclang.EN: {"qual é melhor?", "A-1.png", "B-2.png", "VERDICT: A", "VERDICT: B", "VERDICT: TIE", "quotes"},
 	} {
-		got := Request("qual é melhor?", pairs, l)
+		got := Request("qual é melhor?", pairs, l, nil)
 		for _, w := range want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s: request lacks %q:\n%s", l, w, got)
@@ -78,7 +78,7 @@ func TestRequestContent(t *testing.T) { // F-0596 crit. 2
 func TestBuildPackRequestHasNoSourceNames(t *testing.T) { // F-0596 crit. 2
 	ours, bar := packSources(t)
 	out := filepath.Join(t.TempDir(), "judge")
-	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, nil); err != nil {
+	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	req := read(t, filepath.Join(out, "request.md"))
@@ -104,7 +104,7 @@ func TestBuildPackRefusals(t *testing.T) { // F-0596 crit. 4
 		"unreadable": {filepath.Join(t.TempDir(), "o"), append([]string{"/nope"}, ours[1:]...), bar, ErrPackUnread},
 		"not empty":  {full, ours, bar, ErrPackNotEmpty},
 	} {
-		if err := BuildPack(c.out, c.ours, c.bar, "A", "q?", doclang.EN, nil); !errors.Is(err, c.want) {
+		if err := BuildPack(c.out, c.ours, c.bar, "A", "q?", doclang.EN, nil, nil); !errors.Is(err, c.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, c.want)
 		}
 		if name != "not empty" {
@@ -117,7 +117,7 @@ func TestBuildPackRefusals(t *testing.T) { // F-0596 crit. 4
 		t.Errorf("the non-empty folder changed: %v", es)
 	}
 	// an existing empty folder is fine
-	if err := BuildPack(empty, ours, bar, "B", "q?", doclang.EN, nil); err != nil {
+	if err := BuildPack(empty, ours, bar, "B", "q?", doclang.EN, nil, nil); err != nil {
 		t.Errorf("empty existing dir: %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func TestDrawSideIsABoth(t *testing.T) { // F-0596 crit. 1
 func TestBuildPackNeutralTimes(t *testing.T) { // F-0596 crit. 2, review 3
 	ours, bar := packSources(t)
 	out := filepath.Join(t.TempDir(), "judge")
-	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, nil); err != nil {
+	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	es, _ := os.ReadDir(out)
@@ -174,7 +174,7 @@ func TestBuildPackRefusesMismatchedExtensions(t *testing.T) { // F-0596 crit. 1,
 	os.WriteFile(a, []byte("1"), 0o644)
 	os.WriteFile(b, []byte("2"), 0o644)
 	out := filepath.Join(t.TempDir(), "o")
-	err := BuildPack(out, []string{a}, []string{b}, "A", "q?", doclang.EN, nil)
+	err := BuildPack(out, []string{a}, []string{b}, "A", "q?", doclang.EN, nil, nil)
 	if !errors.Is(err, ErrPackExt) || !strings.Contains(err.Error(), ".png") {
 		t.Errorf("err = %v, want ErrPackExt naming the extensions", err)
 	}
@@ -198,7 +198,7 @@ func TestBuildPackMasksBothSides(t *testing.T) { // F-0609 crit. 3
 	ours, bar := maskSources(t)
 	m, _ := ParseMask([]byte("acme==>X\n"), "")
 	out := filepath.Join(t.TempDir(), "o")
-	if err := BuildPack(out, ours, bar, "A", "about acme?", doclang.EN, m); err != nil {
+	if err := BuildPack(out, ours, bar, "A", "about acme?", doclang.EN, m, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, filepath.Join(out, "A-1.md")); got != "l1 X\nl2 X\n" {
@@ -216,7 +216,7 @@ func TestBuildPackMaskRefusesNonText(t *testing.T) { // F-0609 crit. 4
 	ours, bar := packSources(t)
 	m, _ := ParseMask([]byte("acme==>X\n"), "")
 	out := filepath.Join(t.TempDir(), "o")
-	err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, m)
+	err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, m, nil)
 	if !errors.Is(err, ErrMaskBinary) || !strings.Contains(err.Error(), ours[0]) {
 		t.Fatalf("err = %v", err)
 	}
@@ -229,7 +229,7 @@ func TestBuildPackMaskLeak(t *testing.T) { // F-0609 crit. 6
 	ours, bar := maskSources(t)
 	m, _ := ParseMask([]byte("acme==>X\n"), "other")
 	out := filepath.Join(t.TempDir(), "o")
-	err := BuildPack(out, ours, bar, "B", "q about ACME?", doclang.EN, m)
+	err := BuildPack(out, ours, bar, "B", "q about ACME?", doclang.EN, m, nil)
 	if !errors.Is(err, ErrPackLeak) {
 		t.Fatalf("err = %v", err)
 	}
@@ -249,7 +249,7 @@ func TestBuildPackMaskLeak(t *testing.T) { // F-0609 crit. 6
 func TestBuildPackWithoutMaskCopiesAndSearchesNothing(t *testing.T) { // F-0609 crit. 7 (pins existing behavior)
 	ours, bar := maskSources(t)
 	out := filepath.Join(t.TempDir(), "o")
-	if err := BuildPack(out, ours, bar, "A", "lado A?", doclang.EN, nil); err != nil {
+	if err := BuildPack(out, ours, bar, "A", "lado A?", doclang.EN, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, filepath.Join(out, "A-1.md")); got != "l1 acme\nl2 acme\n" {
@@ -268,7 +268,7 @@ func TestBuildPackMaskProjectOnlyWhereItTellsTheSidesApart(t *testing.T) {
 	}
 	m, _ := ParseMask([]byte("zeta==>X\n"), "acme")
 	build := func(o, b string) error {
-		return BuildPack(filepath.Join(t.TempDir(), "o"), []string{w("o.md", o)}, []string{w("b.md", b)}, "A", "what did acme give?", doclang.EN, m)
+		return BuildPack(filepath.Join(t.TempDir(), "o"), []string{w("o.md", o)}, []string{w("b.md", b)}, "A", "what did acme give?", doclang.EN, m, nil)
 	}
 	if err := build("acme ran zeta\n", "l1\nAcme tool\n"); err != nil {
 		t.Fatalf("project on both sides and in the question: %v", err)
@@ -280,5 +280,75 @@ func TestBuildPackMaskProjectOnlyWhereItTellsTheSidesApart(t *testing.T) {
 	err = build("acme ran Zeta\n", "Zeta and acme\n")
 	if !errors.Is(err, ErrPackLeak) || !strings.Contains(err.Error(), filepath.Join(d, "o.md")+":1: Zeta") || !strings.Contains(err.Error(), filepath.Join(d, "b.md")+":1: Zeta") {
 		t.Errorf("mask term left on both sides: err = %v", err)
+	}
+}
+
+func packUsage() *PackUsage {
+	return &PackUsage{
+		Ours: []UsageRow{{Weighted: 1000, Input: 10, CacheCreation: 20, CacheRead: 30, Output: 40}, {Weighted: 2000, Input: 11, CacheCreation: 21, CacheRead: 31, Output: 41}},
+		Bar:  []UsageRow{{Weighted: 3000, Input: 12, CacheCreation: 22, CacheRead: 32, Output: 42}, {Weighted: 4000, Input: 13, CacheCreation: 23, CacheRead: 33, Output: 43}},
+	}
+}
+
+// F-0683 crit. 1: one row per file, labelled as the files, in the language of the project.
+func TestRequestCarriesUsageTable(t *testing.T) {
+	pairs := [][2]string{{"A-1.png", "B-1.png"}}
+	rows := []UsageRow{{Label: "A-1", Weighted: 1234.6, Input: 1, CacheCreation: 2, CacheRead: 3, Output: 4}, {Label: "B-1", Weighted: 99, Input: 5, CacheCreation: 6, CacheRead: 7, Output: 8}}
+	for l, want := range map[doclang.Lang][]string{
+		doclang.PT: {"Custo de cada registro (tokens ponderados, a conta do cerne cost)", "| A-1 | 1235 | 1 | 2 | 3 | 4 |", "| B-1 | 99 | 5 | 6 | 7 | 8 |"},
+		doclang.EN: {"Cost of each record (weighted tokens, the cerne cost formula)", "| A-1 | 1235 | 1 | 2 | 3 | 4 |", "| B-1 | 99 | 5 | 6 | 7 | 8 |"},
+	} {
+		got := Request("q?", pairs, l, rows)
+		last := strings.Index(got, "VERDICT")
+		if l == doclang.PT {
+			last = strings.Index(got, "VEREDITO")
+		}
+		for _, w := range want {
+			i := strings.Index(got, w)
+			if i < 0 || i < strings.Index(got, "A-1.png / B-1.png") || i > last {
+				t.Errorf("%v: %q not between the pairs and the verdict line in\n%s", l, w, got)
+			}
+		}
+	}
+	if got := Request("q?", pairs, doclang.EN, nil); strings.Contains(got, "|") {
+		t.Errorf("no usage, still a table:\n%s", got)
+	}
+}
+
+// F-0683 crit. 1: the labels follow the draw and no path or transcript name enters the pack.
+func TestBuildPackUsageFollowsTheDraw(t *testing.T) {
+	for _, side := range []string{"A", "B"} {
+		other := map[string]string{"A": "B", "B": "A"}[side]
+		ours, bar := packSources(t)
+		out := filepath.Join(t.TempDir(), "judge")
+		if err := BuildPack(out, ours, bar, side, "q?", doclang.EN, nil, packUsage()); err != nil {
+			t.Fatal(err)
+		}
+		req := read(t, filepath.Join(out, "request.md"))
+		for _, w := range []string{
+			"| " + side + "-1 | 1000 | 10 | 20 | 30 | 40 |", "| " + side + "-2 | 2000 | 11 | 21 | 31 | 41 |",
+			"| " + other + "-1 | 3000 | 12 | 22 | 32 | 42 |", "| " + other + "-2 | 4000 | 13 | 23 | 33 | 43 |",
+		} {
+			if !strings.Contains(req, w) {
+				t.Errorf("side %s: %q missing in\n%s", side, w, req)
+			}
+		}
+		if strings.Contains(req, filepath.Dir(ours[0])) || strings.Contains(req, ".jsonl") {
+			t.Errorf("a path or transcript name entered the request:\n%s", req)
+		}
+	}
+}
+
+// F-0683 crit. 4: a count of usage that is not one per file refuses, writing nothing.
+func TestBuildPackUsageCountRefuses(t *testing.T) {
+	ours, bar := packSources(t)
+	u := packUsage()
+	u.Bar = u.Bar[:1]
+	out := filepath.Join(t.TempDir(), "judge")
+	if err := BuildPack(out, ours, bar, "A", "q?", doclang.EN, nil, u); !errors.Is(err, ErrPackUsage) {
+		t.Fatalf("err = %v, want ErrPackUsage", err)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("the refusal created the folder")
 	}
 }
