@@ -32,6 +32,7 @@ const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
 // Segment colours are theme tokens (app.css, .costs-seg-N); "unknown" is not a
 // role or a model, so it takes the neutral one wherever it falls (F-0424).
 const SEG_COUNT = 7
+const TOP_TOOLS = 10 // as ferramentas listadas por papel e no período (F-0685)
 
 function parseParams(hash: string): URLSearchParams {
   const raw = new URLSearchParams(hash.split('?')[1] ?? '')
@@ -200,6 +201,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
               </p>
             </section>
           </div>
+          <PeriodTools r={r} />
           <FeatureTable features={r.features} params={params} />
         </>
       )}
@@ -777,6 +779,7 @@ export function CostDetailPage({ id }: { id: string }) {
         </div>
       </dl>
       <TimeSection d={d} />
+      <ToolsSection d={d} />
       {breakdown(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k)}
       {breakdown(t.costs.byModel, d.by_model, d.weighted_by_model, (k) => (k === 'unknown' ? t.costs.unknownValue : k))}
       {breakdown(t.costs.byEffort, d.by_effort, d.weighted_by_effort, (k) => (k === 'unknown' ? t.costs.unknownValue : k))}
@@ -861,6 +864,158 @@ function TimeSection({ d }: { d: CostDetail }) {
       {table(t.costs.timeByPhase, tm.by_phase, t.costs.phaseNames, ['spec', 'plano', 'implementação', 'revisão', 'sem fase'])}
       {table(t.costs.timeByActivity, tm.by_activity, t.costs.activityNames)}
       {side && <p className="muted">{t.costs.timeSidechain(fmtDur(side.active_seconds))}</p>}
+    </section>
+  )
+}
+
+// fmtBytes: o volume devolvido, na unidade que o torna legível.
+function fmtBytes(n: number, lang: string): string {
+  const f = (v: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(v)
+  // ponytail: 1000 como corte, não 1024 — "1.008 B" se lê como um número com decimais
+  return n < 1000 ? `${f(n)} B` : n < 1000 * 1024 ? `${f(n / 1024)} KB` : `${f(n / (1024 * 1024))} MB`
+}
+
+type ToolRow = { name: string; calls: number; failed: number; bytes: number; images: number }
+
+// ToolTable: a tabela de ferramentas do detalhe e do período, o nome em mono (o
+// mesmo bloco da tela de uso, F-0684); `rest` soma as ferramentas que ficaram fora.
+function ToolTable({ label, rows, rest }: { label: string; rows: ToolRow[]; rest?: { n: number; row: ToolRow } }) {
+  const { t, lang } = useT()
+  const m = t.costs.tools
+  const num = (n: number) => new Intl.NumberFormat(lang).format(n)
+  const returned = (r: ToolRow) => (r.images > 0 ? `${fmtBytes(r.bytes, lang)} · ${m.images(r.images)}` : fmtBytes(r.bytes, lang))
+  return (
+    <div className="dash-process-scroll">
+      <table className="manage-table costs-tools" aria-label={label}>
+        <thead>
+          <tr>
+            <th>{m.colTool}</th>
+            <th className="num">{m.colCalls}</th>
+            <th className="num">{m.colFailed}</th>
+            <th className="num">{m.colReturned}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.name}>
+              <td>
+                <code>{r.name}</code>
+              </td>
+              <td className="num">{num(r.calls)}</td>
+              <td className="num">{num(r.failed)}</td>
+              <td className="num">{returned(r)}</td>
+            </tr>
+          ))}
+          {rest && (
+            <tr>
+              <td className="muted">{m.other(rest.n)}</td>
+              <td className="num">{num(rest.row.calls)}</td>
+              <td className="num">{num(rest.row.failed)}</td>
+              <td className="num">{returned(rest.row)}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ToolsSection: as ferramentas que o card chamou, por papel — as 10 mais chamadas,
+// o resto numa linha — e os subagentes por tipo (F-0685); sem medida, uma linha
+// que diz isso, nunca zero.
+function ToolsSection({ d }: { d: CostDetail }) {
+  const { t } = useT()
+  const m = t.costs.tools
+  const tl = d.report.tools
+  if (!tl) {
+    return (
+      <section>
+        <h2>{m.title}</h2>
+        <p className="muted">{m.notMeasured}</p>
+      </section>
+    )
+  }
+  const roles = Object.keys(tl.by_role).sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b))
+  const subs = Object.entries(tl.subagents ?? {}).sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+  return (
+    <section>
+      <h2>{m.title}</h2>
+      {roles.map((role) => {
+        const all: ToolRow[] = Object.entries(tl.by_role[role])
+          .map(([name, s]) => ({ name, calls: s.calls, failed: s.failed ?? 0, bytes: s.bytes ?? 0, images: s.images ?? 0 }))
+          .sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name))
+        const left = all.slice(TOP_TOOLS)
+        const rest = left.length
+          ? {
+              n: left.length,
+              row: left.reduce((x, y) => ({
+                ...x,
+                calls: x.calls + y.calls,
+                failed: x.failed + y.failed,
+                bytes: x.bytes + y.bytes,
+                images: x.images + y.images,
+              })),
+            }
+          : undefined
+        return (
+          <div key={role}>
+            <h3>{t.costs.roles[role] ?? role}</h3>
+            <ToolTable label={m.table(t.costs.roles[role] ?? role)} rows={all.slice(0, TOP_TOOLS)} rest={rest} />
+          </div>
+        )
+      })}
+      {subs.length > 0 && (
+        <>
+          <h3>{m.subagents}</h3>
+          <div className="dash-process-scroll">
+          <table className="manage-table costs-tools" aria-label={m.subagents}>
+            <thead>
+              <tr>
+                <th>{m.colType}</th>
+                <th className="num">{m.colCount}</th>
+                <th className="num">{m.colSubCalls}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subs.map(([kind, s]) => (
+                <tr key={kind}>
+                  <td>
+                    <code>{kind}</code>
+                  </td>
+                  <td className="num">{s.count}</td>
+                  <td className="num">{s.calls}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+        </>
+      )}
+      <p className="muted">{m.note}</p>
+    </section>
+  )
+}
+
+// PeriodTools: as ferramentas mais chamadas nos cards do filtro, somadas das
+// âncoras; os cards sem medida são contados à parte (F-0685).
+function PeriodTools({ r }: { r: CostsReport }) {
+  const { t } = useT()
+  const m = t.costs.tools
+  const tl = r.tools
+  if (!tl) return null // um servidor mais antigo não manda a soma
+  if (tl.measured === 0) {
+    return (
+      <section>
+        <h2>{m.periodTitle}</h2>
+        <p className="muted">{m.periodNotMeasured(tl.not_measured)}</p>
+      </section>
+    )
+  }
+  return (
+    <section>
+      <h2>{m.periodTitle}</h2>
+      {tl.not_measured > 0 && <p className="muted">{m.periodGap(tl.not_measured, tl.measured + tl.not_measured)}</p>}
+      <ToolTable label={m.periodTitle} rows={tl.top} />
     </section>
   )
 }

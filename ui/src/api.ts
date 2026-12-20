@@ -709,6 +709,14 @@ export type CostTiming = {
   sidechain_time?: { active_seconds: number; by_activity: Record<string, number> }
 }
 
+// As chamadas de ferramenta da âncora (F-0685): papel → ferramenta → medida, e os
+// subagentes por tipo. Ausente: sem medida, nunca zero.
+export type CostToolStat = { calls: number; failed?: number; bytes?: number; images?: number }
+export type CostToolUse = {
+  by_role: Record<string, Record<string, CostToolStat>>
+  subagents?: Record<string, { count: number; calls: number }>
+}
+
 export type CostFeature = {
   id: string
   title: string
@@ -760,6 +768,8 @@ export type CostsReport = {
     matched: number
   }
   options: { levels: CostOption[]; models: CostOption[]; vendors: CostOption[]; efforts: CostOption[] }
+  // F-0685: as ferramentas mais chamadas dos cards do filtro; ausente num servidor mais antigo.
+  tools?: { measured: number; not_measured: number; top: { name: string; calls: number; failed: number; bytes: number; images: number }[] }
 }
 
 export type CostDetail = CostFeature & {
@@ -772,6 +782,7 @@ export type CostDetail = CostFeature & {
     first?: string
     last?: string
     unattributed: CostCounters
+    tools?: CostToolUse
   }
   round_list: { n: number; outcome: '' | 'win' | 'loss' | 'tie' }[] | null
   write_providers: string[] // who drafted the documents (F-0375), never a vendor of the cost

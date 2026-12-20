@@ -101,6 +101,28 @@ type CostOptions struct {
 	Efforts []CostOption `json:"efforts"`
 }
 
+// CostTool is one tool's sum over the filtered cards (F-0685).
+type CostTool struct {
+	Name   string `json:"name"`
+	Calls  int    `json:"calls"`
+	Failed int    `json:"failed"`
+	Bytes  int64  `json:"bytes"`
+	Images int    `json:"images"`
+}
+
+// CostsTools is the period's tool calls (F-0685): the most called tools over
+// the cards the filters keep, and how many of those cards carry no measure —
+// stamped before it existed, or from another harness — so the sum never reads
+// as complete when it is not.
+type CostsTools struct {
+	Measured    int        `json:"measured"`
+	NotMeasured int        `json:"not_measured"`
+	Top         []CostTool `json:"top"`
+}
+
+// topTools is how many tools the period's block lists.
+const topTools = 10
+
 // CostsReport is the costs screen (F-0391).
 type CostsReport struct {
 	Since      string               `json:"since"`
@@ -116,6 +138,7 @@ type CostsReport struct {
 	GuardLevel float64              `json:"guard_level"`
 	Coverage   CostCoverage         `json:"coverage"`
 	Options    CostOptions          `json:"options"`
+	Tools      CostsTools           `json:"tools"` // F-0685: the top tools of the filtered cards
 }
 
 // CostDetail is one feature's cost: the row, the stamped report and the rounds.
@@ -156,6 +179,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		Features: []CostFeature{}, Weeks: []CostWeek{}, Roles: map[string]float64{}, Markers: []stats.MarkerReport{}}
 	ids, completed := completions(events)
 	var all []CostFeature
+	toolsOf := map[string]*cost.ToolUse{} // each stamped card's measure, nil when it has none
 	for _, id := range ids {
 		at := completed[id]
 		f, known := byID[id]
@@ -173,6 +197,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		}
 		if ok {
 			all = append(all, d.CostFeature)
+			toolsOf[id] = d.Report.Tools
 		}
 	}
 	slices.SortFunc(all, func(a, b CostFeature) int {
@@ -193,6 +218,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		}
 	}
 	rep.Coverage.Matched = len(rep.Features)
+	rep.Tools = periodTools(rep.Features, toolsOf)
 	var costs []float64
 	for _, f := range rep.Features {
 		costs = append(costs, f.Weighted)
@@ -213,6 +239,38 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		}
 	}
 	return rep, nil
+}
+
+// periodTools sums the tools of fs from the anchors already read — no
+// transcript, no Compute per card (N-0099) — over the cards that carry a
+// measure, and counts those that do not.
+func periodTools(fs []CostFeature, toolsOf map[string]*cost.ToolUse) CostsTools {
+	sum := map[string]cost.ToolStat{}
+	out := CostsTools{Top: []CostTool{}}
+	for _, f := range fs {
+		t := toolsOf[f.ID]
+		if t == nil {
+			out.NotMeasured++
+			continue
+		}
+		out.Measured++
+		for _, tools := range t.ByRole {
+			for name, st := range tools {
+				sum[name] = sum[name].Add(st)
+			}
+		}
+	}
+	for name, st := range sum {
+		out.Top = append(out.Top, CostTool{Name: name, Calls: st.Calls, Failed: st.Failed, Bytes: st.Bytes, Images: st.Images})
+	}
+	slices.SortFunc(out.Top, func(a, b CostTool) int {
+		if c := cmp.Compare(b.Calls, a.Calls); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	out.Top = out.Top[:min(len(out.Top), topTools)]
+	return out
 }
 
 // FeatureCost is the costs detail of feature id: its row, the stamped report

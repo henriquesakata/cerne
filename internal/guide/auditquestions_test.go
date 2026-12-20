@@ -52,6 +52,7 @@ func readAuditQuestions(t *testing.T) []auditQuestion {
 // place fails here, naming the question, the entry it expects and the one that
 // took its place. Known losses ("~") are not charged.
 // F-0653 crit. 1, 2
+// F-0685 crit. 8: the question about a card's tools and the volume they returned keeps its entry at rank 1.
 // F-0678 crit. 12: the question an agent asks after forgetting a card in its
 // handoff is one of the audit lines, so the entry that answers it keeps rank 1.
 func TestAuditQuestionsKeepRankOne(t *testing.T) {

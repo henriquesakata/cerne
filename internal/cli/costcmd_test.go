@@ -157,6 +157,15 @@ func TestCostCommandJSONStable(t *testing.T) { // F-0528 crit. 10
       "output": 2000
     }
   },
+  "tools": {
+    "by_role": {},
+    "subagents": {
+      "subagent": {
+        "count": 1,
+        "calls": 0
+      }
+    }
+  },
   "active_seconds": 90,
   "wall_seconds": 90,
   "human_wait_seconds": 0,

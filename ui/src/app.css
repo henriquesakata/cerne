@@ -3673,6 +3673,15 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 
 /* id shrink-to-fit sem quebrar no hífen; escopado — .card-id também vive no kanban */
 .manage-table .card-id { white-space: nowrap; width: 1%; }
+/* .costs-tools (F-0685): as tabelas de ferramentas por papel ficam empilhadas;
+   largura fixa alinha as colunas de uma tabela com as da seguinte. */
+.costs-tools { table-layout: fixed; }
+.costs-tools th:first-child { width: 46%; }
+.costs-tools td:first-child { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .costs-tools { table-layout: auto; }
+  .costs-tools th:first-child { width: auto; }
+}
 .manage-title { color: inherit; text-decoration: none; }
 .manage-title:hover { text-decoration: underline; }
 /* o td fica table-cell (border-bottom contínuo com a linha); o flex vive no div interno */
