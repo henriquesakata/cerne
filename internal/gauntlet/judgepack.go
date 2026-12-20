@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -176,6 +177,16 @@ func BuildPack(out string, ours, bar []string, side, question string, l doclang.
 	return nil
 }
 
+// FormatWeighted prints v whole: the weights give two decimals at most, so
+// %.2f loses nothing; trailing zeros and the dot go, and pt-BR takes a comma.
+func FormatWeighted(v float64, l doclang.Lang) string {
+	s := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(v, 'f', 2, 64), "0"), ".")
+	if l == doclang.PT {
+		s = strings.Replace(s, ".", ",", 1)
+	}
+	return s
+}
+
 // Request is the text of the judge's request.md: the spec's question, the
 // pairs, the cost table of the records when given, the one-line quote and the fixed last line. It carries nothing of
 // the feature: no id, title, bar line or source name.
@@ -198,7 +209,7 @@ func Request(question string, pairs [][2]string, l doclang.Lang, rows []UsageRow
 		sb.WriteString(pick("| Registro | Ponderado | Entrada | Gravação no cache | Leitura do cache | Saída |\n", "| Record | Weighted | Input | Cache write | Cache read | Output |\n"))
 		sb.WriteString("|---|---|---|---|---|---|\n")
 		for _, r := range rows {
-			fmt.Fprintf(&sb, "| %s | %.0f | %d | %d | %d | %d |\n", r.Label, r.Weighted, r.Input, r.CacheCreation, r.CacheRead, r.Output)
+			fmt.Fprintf(&sb, "| %s | %s | %d | %d | %d | %d |\n", r.Label, FormatWeighted(r.Weighted, l), r.Input, r.CacheCreation, r.CacheRead, r.Output)
 		}
 		sb.WriteString(pick(
 			"\nPonderado = entrada + 1,25 × gravação no cache + 0,1 × leitura do cache + 5 × saída.\n",

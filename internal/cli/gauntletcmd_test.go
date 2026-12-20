@@ -1167,7 +1167,7 @@ func TestGauntletJudgePackCarriesUsage(t *testing.T) { // F-0683 crit. 1
 			req, _ := os.ReadFile(filepath.Join(out, "request.md"))
 			for _, w := range []string{
 				"| " + side + "-1 | 200 | 100 | 0 | 0 | 20 |", "| " + side + "-2 | 500 | 0 | 400 | 0 | 0 |",
-				"| " + other + "-1 | 100 | 0 | 0 | 1000 | 0 |", "| " + other + "-2 | 7 | 1 | 1 | 1 | 1 |",
+				"| " + other + "-1 | 100 | 0 | 0 | 1000 | 0 |", "| " + other + "-2 | 7,35 | 1 | 1 | 1 | 1 |",
 				"Custo de cada registro",
 			} {
 				if !strings.Contains(string(req), w) {
@@ -1231,7 +1231,7 @@ func TestGauntletUsage(t *testing.T) { // F-0683 crit. 5, 2
 		t.Fatalf("%v\n%s", err, out)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], a) || !strings.Contains(lines[0], fmt.Sprintf("%.0f", want)) ||
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], a) || !strings.Contains(lines[0], "weighted=84153.4 ") ||
 		!strings.Contains(lines[0], "32652") || !strings.Contains(lines[0], "191744") {
 		t.Errorf("text output:\n%s", out)
 	}

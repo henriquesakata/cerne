@@ -16,6 +16,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -678,7 +679,7 @@ func newGauntletUsageCmd() *cobra.Command {
 				return enc.Encode(rows)
 			}
 			for _, r := range rows {
-				fmt.Fprintf(w, "%s  weighted=%.0f input=%d cache_write=%d cache_read=%d output=%d\n", r.Path, r.Weighted, r.Input, r.CacheCreation, r.CacheRead, r.Output)
+				fmt.Fprintf(w, "%s  weighted=%s input=%d cache_write=%d cache_read=%d output=%d\n", r.Path, gauntlet.FormatWeighted(r.Weighted, doclang.EN), r.Input, r.CacheCreation, r.CacheRead, r.Output)
 			}
 			return nil
 		},

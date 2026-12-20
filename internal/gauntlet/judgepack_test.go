@@ -293,10 +293,10 @@ func packUsage() *PackUsage {
 // F-0683 crit. 1: one row per file, labelled as the files, in the language of the project.
 func TestRequestCarriesUsageTable(t *testing.T) {
 	pairs := [][2]string{{"A-1.png", "B-1.png"}}
-	rows := []UsageRow{{Label: "A-1", Weighted: 1234.6, Input: 1, CacheCreation: 2, CacheRead: 3, Output: 4}, {Label: "B-1", Weighted: 99, Input: 5, CacheCreation: 6, CacheRead: 7, Output: 8}}
+	rows := []UsageRow{{Label: "A-1", Weighted: 84153.4, Input: 1, CacheCreation: 2, CacheRead: 3, Output: 4}, {Label: "B-1", Weighted: 99127, Input: 5, CacheCreation: 6, CacheRead: 7, Output: 8}}
 	for l, want := range map[doclang.Lang][]string{
-		doclang.PT: {"Custo de cada registro (tokens ponderados, a conta do cerne cost)", "| A-1 | 1235 | 1 | 2 | 3 | 4 |", "| B-1 | 99 | 5 | 6 | 7 | 8 |"},
-		doclang.EN: {"Cost of each record (weighted tokens, the cerne cost formula)", "| A-1 | 1235 | 1 | 2 | 3 | 4 |", "| B-1 | 99 | 5 | 6 | 7 | 8 |"},
+		doclang.PT: {"Custo de cada registro (tokens ponderados, a conta do cerne cost)", "| A-1 | 84153,4 | 1 | 2 | 3 | 4 |", "| B-1 | 99127 | 5 | 6 | 7 | 8 |"},
+		doclang.EN: {"Cost of each record (weighted tokens, the cerne cost formula)", "| A-1 | 84153.4 | 1 | 2 | 3 | 4 |", "| B-1 | 99127 | 5 | 6 | 7 | 8 |"},
 	} {
 		got := Request("q?", pairs, l, rows)
 		last := strings.Index(got, "VERDICT")
@@ -350,5 +350,18 @@ func TestBuildPackUsageCountRefuses(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("the refusal created the folder")
+	}
+}
+
+// F-0683 crit. 2: the value is printed whole (two decimals at most, none when zero), never rounded.
+func TestFormatWeighted(t *testing.T) {
+	for _, c := range []struct {
+		v    float64
+		l    doclang.Lang
+		want string
+	}{{84153.4, doclang.EN, "84153.4"}, {99127, doclang.EN, "99127"}, {7.35, doclang.EN, "7.35"}, {7.35, doclang.PT, "7,35"}, {0, doclang.PT, "0"}} {
+		if got := FormatWeighted(c.v, c.l); got != c.want {
+			t.Errorf("FormatWeighted(%v, %v) = %q, want %q", c.v, c.l, got, c.want)
+		}
 	}
 }
