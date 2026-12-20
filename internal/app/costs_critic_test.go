@@ -142,3 +142,80 @@ func TestCostsCriticCuts(t *testing.T) { // F-0688 crit. 4, 5
 		t.Errorf("by component = %+v", rep.CriticByComponent)
 	}
 }
+
+// A malformed critic event spoils only its own card: Costs, the other cards'
+// detail and CriticPasses of a healthy card go on; the bad card reads "no
+// record" on the screen and CriticPasses of it still returns the error.
+func TestCriticMalformedEventIsolated(t *testing.T) { // F-0688 crit. 1, 5
+	c := newCriticFixture(t)
+	c.card("F-0001", "leve", nil, criticEv("e1", "F-0001", "1", "1", `["a"]`))
+	c.card("F-0004", "leve", nil, criticEv("e2", "F-0004", "x", "1", `["b"]`))
+	rep := c.costs()
+	got := map[string]*CostCritic{}
+	for _, f := range rep.Features {
+		got[f.ID] = f.Critic
+	}
+	if got["F-0001"] == nil || got["F-0001"].Majors != 1 || got["F-0004"] != nil {
+		t.Errorf("critic = %+v / %+v", got["F-0001"], got["F-0004"])
+	}
+	if d, err := FeatureCost(c.repo, "F-0001"); err != nil || d.Critic == nil {
+		t.Errorf("FeatureCost F-0001 = %+v, %v", d.Critic, err)
+	}
+	if d, err := FeatureCost(c.repo, "F-0004"); err != nil || d.Critic != nil {
+		t.Errorf("FeatureCost F-0004 = %+v, %v", d.Critic, err)
+	}
+	if p, err := CriticPasses(c.repo, "F-0001"); err != nil || len(p) != 1 {
+		t.Errorf("CriticPasses F-0001 = %+v, %v", p, err)
+	}
+	if _, err := CriticPasses(c.repo, "F-0004"); err == nil {
+		t.Error("CriticPasses F-0004: want the error")
+	}
+}
+
+// The cuts follow the filter, the level scale order and a component named twice counts once.
+func TestCostsCriticCutsFilterAndOrder(t *testing.T) { // F-0688 crit. 4
+	c := newCriticFixture(t)
+	p := func(id string) domain.Event { return criticEv("p"+id, id, "1", "1", `["x"]`) }
+	c.card("F-0001", "avançado", []string{"app", "app"}, p("F-0001"))
+	c.card("F-0002", "leve", []string{"ui"}, p("F-0002"))
+	c.card("F-0003", "padrão", []string{"ui"}, p("F-0003"))
+	rep := c.costs()
+	var order []string
+	for _, x := range rep.CriticByLevel {
+		order = append(order, x.Value)
+	}
+	if strings.Join(order, ",") != "leve,padrão,avançado" {
+		t.Errorf("level order = %v", order)
+	}
+	for _, x := range rep.CriticByComponent {
+		if x.Value == "app" && x.N != 1 {
+			t.Errorf("a component named twice counts %d, want 1", x.N)
+		}
+	}
+	filtered, err := Costs(c.repo, CostsQuery{Since: c.day, Until: c.day, Level: "leve"}, c.day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered.CriticByLevel) != 1 || filtered.CriticByLevel[0].Value != "leve" ||
+		len(filtered.CriticByComponent) != 1 || filtered.CriticByComponent[0].Value != "ui" || filtered.CriticByComponent[0].N != 1 {
+		t.Errorf("filtered cuts = %+v %+v", filtered.CriticByLevel, filtered.CriticByComponent)
+	}
+}
+
+// A level string outside the scale still gets its cut, after the scale and before unknown.
+func TestCriticCutsOtherLevel(t *testing.T) { // F-0688 crit. 4
+	fs := []CostFeature{
+		{ID: "F-0001", Level: "zeta", Critic: &CostCritic{Majors: 1}},
+		{ID: "F-0002", Level: "", Critic: &CostCritic{Majors: 1}},
+		{ID: "F-0003", Level: "leve", Critic: &CostCritic{Majors: 1}},
+		{ID: "F-0004", Level: "alfa", Critic: &CostCritic{Majors: 1}},
+	}
+	lv, _ := criticCuts(fs, map[string]store.Feature{})
+	var order []string
+	for _, x := range lv {
+		order = append(order, x.Value)
+	}
+	if strings.Join(order, ",") != "leve,alfa,zeta,unknown" {
+		t.Errorf("order = %v", order)
+	}
+}

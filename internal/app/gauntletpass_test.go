@@ -119,9 +119,9 @@ func TestCriticPassesByID(t *testing.T) { // F-0688 crit. 1
 		criticEv("e4", "F-0001", "2", "0", `[]`),
 		{ID: "e5", EntityID: "F-0003", Type: "feature.completed"},
 	}
-	got, err := criticPassesByID(evs)
-	if err != nil {
-		t.Fatal(err)
+	got, errs := criticPassesByID(evs)
+	if len(errs) != 0 {
+		t.Fatal(errs)
 	}
 	a := got["F-0001"]
 	if len(a) != 2 || a[0].N != 1 || a[0].Fixed[0] != "new" || a[1].N != 2 {
@@ -134,7 +134,11 @@ func TestCriticPassesByID(t *testing.T) { // F-0688 crit. 1
 		t.Errorf("a card with no critic event has a key: %+v", got)
 	}
 	bad := criticEv("e6", "F-0004", "x", "1", `[]`)
-	if _, err := criticPassesByID([]domain.Event{bad}); err == nil {
+	if _, errs := criticPassesByID([]domain.Event{bad}); errs["F-0004"] == nil {
 		t.Error("invalid payload: no error")
+	}
+	null := criticEv("e7", "F-0005", "1", "0", `null`)
+	if g, _ := criticPassesByID([]domain.Event{null}); g["F-0005"][0].Fixed == nil {
+		t.Error(`"fixed": null reads as nil, want an empty list`)
 	}
 }

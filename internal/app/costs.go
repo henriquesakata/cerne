@@ -214,10 +214,8 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 	rep := CostsReport{Since: q.Since.Format(time.DateOnly), Until: q.Until.Format(time.DateOnly), Weights: hubWeights(),
 		Features: []CostFeature{}, Weeks: []CostWeek{}, Roles: map[string]float64{}, Markers: []stats.MarkerReport{}}
 	ids, completed := completions(events)
-	passes, err := criticPassesByID(events)
-	if err != nil {
-		return CostsReport{}, err
-	}
+	// a card whose critic event is malformed reads as "no record" (F-0688)
+	passes, _ := criticPassesByID(events)
 	var all []CostFeature
 	toolsOf := map[string]*cost.ToolUse{} // each stamped card's measure, nil when it has none
 	for _, id := range ids {
@@ -338,10 +336,7 @@ func FeatureCost(repoDir, id string) (CostDetail, error) {
 		return CostDetail{}, fmt.Errorf("%w for %s: run 'cerne cost %s --stamp' once it is implemented", ErrNoCostStamped, id, id)
 	}
 	d.WriteProviders = writeProviders(events, id)
-	passes, err := criticPassesByID(events)
-	if err != nil {
-		return CostDetail{}, err
-	}
+	passes, _ := criticPassesByID(events) // a malformed event of this card reads as no record
 	d.Critic, d.CriticPasses = criticOf(passes[id]), append([]gauntlet.CriticPass{}, passes[id]...)
 	return d, nil
 }
@@ -357,7 +352,7 @@ func criticCuts(fs []CostFeature, feats map[string]store.Feature) (levels, comps
 		}
 		m := float64(f.Critic.Majors)
 		byLevel[cmpOr(f.Level, "unknown")] = append(byLevel[cmpOr(f.Level, "unknown")], m)
-		for _, c := range cmpOrList(feats[f.ID].Components) {
+		for _, c := range slices.Compact(slices.Sorted(slices.Values(cmpOrList(feats[f.ID].Components)))) {
 			byComp[c] = append(byComp[c], m)
 		}
 	}
@@ -374,7 +369,14 @@ func criticCuts(fs []CostFeature, feats map[string]store.Feature) (levels, comps
 	if _, ok := byComp["unknown"]; ok {
 		rest = append(slices.DeleteFunc(rest, func(k string) bool { return k == "unknown" }), "unknown")
 	}
-	return cut(byLevel, []string{"leve", "padrão", "avançado", "unknown"}), cut(byComp, rest)
+	scale := []string{"leve", "padrão", "avançado"}
+	var other []string // any other level string, then "unknown" last
+	for _, k := range slices.Sorted(maps.Keys(byLevel)) {
+		if !slices.Contains(scale, k) && k != "unknown" {
+			other = append(other, k)
+		}
+	}
+	return cut(byLevel, append(append(scale, other...), "unknown")), cut(byComp, rest)
 }
 
 func cmpOrList(l []string) []string {
