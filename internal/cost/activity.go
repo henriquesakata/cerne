@@ -43,6 +43,22 @@ type tick struct {
 	activity string // assistant: its first tool_use's; result: the answered call's
 	tool     string // result: the tool_use_id it answers
 	human    bool   // prompt: a person wrote it — what a Turn bind's claim reaches back to (crit. 9)
+	// F-0685: the calls an assistant tick made (each tool_use id once) and the
+	// results a result tick carries. Names, ids and sizes only (N-0191).
+	calls   []toolCall
+	results []toolRes
+}
+
+// toolCall is one tool_use of an assistant message.
+type toolCall struct{ id, name string }
+
+// toolRes is what one tool_result tells: whether it failed and how much it
+// returned to the context — bytes of text, and images apart.
+type toolRes struct {
+	id     string
+	failed bool
+	bytes  int64
+	images int
 }
 
 var (
@@ -157,48 +173,77 @@ type toolUse struct {
 }
 
 // firstActivity classifies the content's first tool_use, recording each call's
-// own activity in acts; "" when the content has none.
-func firstActivity(content json.RawMessage, acts map[string]string) string {
+// own activity in acts; "" when the content has none. It also returns the
+// calls the content holds (F-0685), in the same pass.
+func firstActivity(content json.RawMessage, acts map[string]string) (string, []toolCall) {
 	if len(content) == 0 || content[0] != '[' {
-		return ""
+		return "", nil
 	}
 	var blocks []toolUse
 	if json.Unmarshal(content, &blocks) != nil {
-		return ""
+		return "", nil
 	}
 	first := ""
+	var calls []toolCall
 	for _, b := range blocks {
 		if b.Type != "tool_use" {
 			continue
 		}
 		a := classify(b.Name, b.Input)
 		acts[b.ID] = a
+		calls = append(calls, toolCall{b.ID, b.Name})
 		if first == "" {
 			first = a
 		}
 	}
-	return first
+	return first, calls
 }
 
-// resultID is the tool_use_id the user content answers; ok is false when the
-// content is a human prompt.
-func resultID(content json.RawMessage) (id string, ok bool) {
+// readResults lists the tool_results the user content carries; none when the
+// content is a human prompt. Only is_error and the size of the returned text
+// are read (F-0685): the text itself is dropped at once.
+func readResults(content json.RawMessage) []toolRes {
 	if len(content) == 0 || content[0] != '[' {
-		return "", false
+		return nil
 	}
 	var blocks []struct {
-		Type string `json:"type"`
-		ID   string `json:"tool_use_id"`
+		Type    string          `json:"type"`
+		ID      string          `json:"tool_use_id"`
+		IsError bool            `json:"is_error"`
+		Content json.RawMessage `json:"content"`
 	}
 	if json.Unmarshal(content, &blocks) != nil {
-		return "", false
+		return nil
 	}
+	var out []toolRes
 	for _, b := range blocks {
-		if b.Type == "tool_result" {
-			return b.ID, true
+		if b.Type != "tool_result" {
+			continue
 		}
+		r := toolRes{id: b.ID, failed: b.IsError}
+		switch {
+		case len(b.Content) > 0 && b.Content[0] == '"':
+			var s string
+			_ = json.Unmarshal(b.Content, &s)
+			r.bytes = int64(len(s))
+		case len(b.Content) > 0 && b.Content[0] == '[':
+			var parts []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			}
+			_ = json.Unmarshal(b.Content, &parts)
+			for _, p := range parts {
+				switch p.Type {
+				case "text":
+					r.bytes += int64(len(p.Text))
+				case "image":
+					r.images++
+				}
+			}
+		}
+		out = append(out, r)
 	}
-	return "", false
+	return out
 }
 
 // appendUserTick adds the tick of one user line: a tool result or a prompt.
@@ -220,13 +265,14 @@ func appendUserTick(ticks []tick, line []byte, sess, file, kind string) []tick {
 	if agent == "" && strings.Contains(file, "/subagents/agent-") {
 		agent = strings.TrimSuffix(strings.TrimPrefix(file[strings.LastIndex(file, "/")+1:], "agent-"), ".jsonl")
 	}
-	id, isResult := resultID(l.Message.Content)
+	results := readResults(l.Message.Content)
+	isResult := len(results) > 0
 	if !isResult && (l.SourceToolUseID != "" || l.SourceToolAssistantUUID != "") {
 		return ticks // a skill's body: produced by a call, mid-turn — no prompt
 	}
 	tk := tick{typ: tickPrompt, human: !l.IsMeta && l.PromptSource != "system", m: msg{ts: ts, session: sess, agent: agent, file: file, sidechain: l.IsSidechain, kind: kind}}
 	if isResult {
-		tk.typ, tk.tool = tickResult, id
+		tk.typ, tk.tool, tk.results = tickResult, results[0].id, results
 	}
 	return append(ticks, tk)
 }

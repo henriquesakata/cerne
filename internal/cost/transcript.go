@@ -238,6 +238,7 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 	var ticks []tick
 	byKey := map[string]int{}
 	tickAt := map[string]int{}
+	seen := map[string]bool{} // tool_use ids already counted in this session (F-0685)
 	for _, f := range files {
 		kind := agentType(f.abs)
 		var scan roleScan
@@ -268,7 +269,14 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 			m := msg{session: sess, agent: l.AgentID, model: l.Message.Model, effort: l.Effort, file: f.rel, sidechain: l.IsSidechain, kind: kind,
 				c: Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output}}
 			m.ts, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
-			act := firstActivity(l.Message.Content, acts)
+			act, calls := firstActivity(l.Message.Content, acts)
+			calls = slices.DeleteFunc(calls, func(c toolCall) bool { // streaming repeats a line: each id counts once
+				if seen[c.id] {
+					return true
+				}
+				seen[c.id] = true
+				return false
+			})
 			if l.Message.ID != "" && l.RequestID != "" {
 				m.key = l.Message.ID + "\x00" + l.RequestID
 				if i, ok := byKey[m.key]; ok {
@@ -276,6 +284,7 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 					if tk.activity == "" {
 						tk.activity = act
 					}
+					tk.calls = append(tk.calls, calls...)
 					// The tick ends at the message's last line: a long reply's
 					// generation is work, the wait starts after it (F-0528).
 					if m.ts.After(tk.m.ts) {
@@ -292,7 +301,7 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 				tickAt[m.key] = len(ticks)
 			}
 			msgs = append(msgs, m)
-			ticks = append(ticks, tick{m: m, typ: tickAssistant, activity: act})
+			ticks = append(ticks, tick{m: m, typ: tickAssistant, activity: act, calls: calls})
 		})
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
