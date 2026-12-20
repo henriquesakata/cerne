@@ -20,7 +20,7 @@ import (
 func todaysFiles(root string, f store.Feature, feats []store.Feature, cites map[string][]string, n int) []string {
 	sharing := map[string]bool{}
 	for _, g := range feats {
-		if g.ID != f.ID && slices.ContainsFunc(g.Components, func(c string) bool { return slices.Contains(f.Components, c) }) {
+		if g.ID != f.ID && (g.State == domain.StateImplemented || g.State == domain.StateDone) && slices.ContainsFunc(g.Components, func(c string) bool { return slices.Contains(f.Components, c) }) {
 			sharing[g.ID] = true
 		}
 	}
