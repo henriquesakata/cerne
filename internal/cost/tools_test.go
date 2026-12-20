@@ -1,6 +1,7 @@
 package cost
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -50,5 +51,95 @@ func TestReadSessionToolCalls(t *testing.T) { // F-0685 crit. 1, 2
 	wantRes := []toolRes{{"t1", true, 4, 0}, {"t2", false, 2, 0}, {"t3", false, 5, 0}, {"t4", false, 3, 2}}
 	if !reflect.DeepEqual(results, wantRes) {
 		t.Fatalf("results = %v, want %v", results, wantRes)
+	}
+}
+
+func toolsOf(t *testing.T, in Inputs, id string) *ToolUse {
+	t.Helper()
+	r := compute(t, in, "")
+	s := r.perEntity[id]
+	if s == nil || s.Tools == nil {
+		t.Fatalf("no tools for %s: %+v", id, s)
+	}
+	return s.Tools
+}
+
+// TestToolsFollowTheBindingInForce (F-0685 crit. 1): a call counts for the
+// entity the binding in force gives its message, and its failure and volume
+// for the entity of the call — even when the result arrives after the switch.
+func TestToolsFollowTheBindingInForce(t *testing.T) { // F-0685 crit. 1
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	saveFeature(t, in.RepoDir, "F-0002", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		asst(at(1), "m1", tool("t1", "Bash", map[string]any{"command": "x"})),
+		asst(at(12), "m2", tool("t2", "Read", map[string]any{"file_path": "a"})),
+		toolResultLine(13, "t1", true, "boom"),   // after the switch, still F-0001's call
+		toolResultLine(14, "t2", false, "12345"), // F-0002's call
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	turnBind(t, in.CacheDir, "s", "F-0002", at(10), false)
+	got1 := toolsOf(t, in, "F-0001").ByRole
+	got2 := toolsOf(t, in, "F-0002").ByRole
+	if want := map[string]map[string]ToolStat{"main": {"Bash": {Calls: 1, Failed: 1, Bytes: 4}}}; !reflect.DeepEqual(got1, want) {
+		t.Fatalf("F-0001 = %v, want %v", got1, want)
+	}
+	if want := map[string]map[string]ToolStat{"main": {"Read": {Calls: 1, Bytes: 5}}}; !reflect.DeepEqual(got2, want) {
+		t.Fatalf("F-0002 = %v, want %v", got2, want)
+	}
+}
+
+// TestToolsCountSubagentsByType (F-0685 crit. 1, 3): a subagent's calls count
+// under its role; the card counts the subagents it opened by agentType, "subagent"
+// when the type is unknown, with each type's calls.
+func TestToolsCountSubagentsByType(t *testing.T) { // F-0685 crit. 1, 3
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	root := in.Roots[0]
+	writeLines(t, root, "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		asst(at(1), "m1", tool("t1", "Agent", map[string]any{"subagent_type": "dev"})),
+		toolResultLine(9, "t1", false, "done"),
+	)
+	sub := func(agent string, calls ...ttool) {
+		writeLines(t, root, "-tmp-p/s/subagents/agent-"+agent+".jsonl",
+			tmsg{ts: at(2), id: "x" + agent, req: "r" + agent, agent: agent, c: cc(1, 0, 0, 0), tools: calls}.line("s"),
+			tmsg{ts: at(3), id: "y" + agent, req: "q" + agent, agent: agent, c: cc(1, 0, 0, 0), tools: []ttool{{id: agent + "z", name: "Read", input: map[string]any{}}}}.line("s"),
+		)
+	}
+	sub("a1", tool("a1t", "Bash", map[string]any{"command": "go test"}))
+	sub("a2", tool("a2t", "Grep", map[string]any{}))
+	writeMeta(t, root, "s", "a1", "dev")
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	tl := toolsOf(t, in, "F-0001")
+	if want := map[string]SubagentStat{"dev": {Count: 1, Calls: 2}, subagentKind: {Count: 1, Calls: 2}}; !reflect.DeepEqual(tl.Subagents, want) {
+		t.Fatalf("subagents = %v, want %v", tl.Subagents, want)
+	}
+	if got := tl.ByRole["builder"]["Bash"].Calls; got != 1 {
+		t.Fatalf("builder Bash calls = %d, want 1 (roles %v)", got, tl.ByRole)
+	}
+	if got := tl.ByRole["other"]["Grep"].Calls; got != 1 {
+		t.Fatalf("other Grep calls = %d, want 1 (roles %v)", got, tl.ByRole)
+	}
+	if got := tl.ByRole["main"]["Agent"].Calls; got != 1 {
+		t.Fatalf("main Agent calls = %d, want 1", got)
+	}
+}
+
+// TestToolsNotMeasuredIsNotZero (F-0685 crit. 6): a file share without the
+// measure (a snapshot from before) folds to no Tools at all; a measured one
+// with no calls folds to an empty, non-nil measure.
+func TestToolsNotMeasuredIsNotZero(t *testing.T) { // F-0685 crit. 6
+	var old fileAgg
+	if err := json.Unmarshal([]byte(`{"messages":1,"buckets":[],"timed":true}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	k := aggKey{"F-0001", "s", "-tmp-p/s.jsonl"}
+	if s := shares(map[aggKey]*fileAgg{k: &old})["F-0001"]; s.Tools != nil {
+		t.Fatalf("old snapshot: Tools = %+v, want nil (not measured)", s.Tools)
+	}
+	if s := shares(map[aggKey]*fileAgg{k: {Messages: 1, Tooled: true}})["F-0001"]; s.Tools == nil {
+		t.Fatal("measured with no calls: Tools = nil, want an empty measure")
 	}
 }

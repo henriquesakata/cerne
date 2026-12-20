@@ -63,6 +63,7 @@ type Report struct {
 	ByRole                    map[string]Counters `json:"by_role,omitempty"`       // main, builder, critic, judge, other (F-0384)
 	ByEffort                  map[string]Counters `json:"by_effort,omitempty"`     // the efforts the transcripts record (B-0024)
 	ModelEfforts              map[string][]string `json:"model_efforts,omitempty"` // model → the efforts it ran at, sorted (B-0024)
+	Tools                     *ToolUse            `json:"tools,omitempty"`         // tool calls by role and subagents by type (F-0685); nil: not measured
 	*Timing                                       // active, wall and human-wait time, by phase and activity (F-0528); nil: not measured
 	Messages                  int                 `json:"messages"`
 	Sessions                  int                 `json:"sessions"`
@@ -129,6 +130,12 @@ type fileAgg struct {
 	Time   map[string]int64 `json:"time_ms,omitempty"` // phase + "/" + activity → milliseconds, rounded once per key (finish)
 	WaitMs int64            `json:"wait_ms,omitempty"` // pauses that end in a prompt
 	Spans  [][2]time.Time   `json:"spans,omitempty"`   // main-thread active intervals, united
+	// Tool calls of the file (F-0685), additive: absent from a snapshot of
+	// before it, which then reads as not measured (Tooled false).
+	Tooled bool                           `json:"tooled,omitempty"`
+	Tools  map[string]map[string]ToolStat `json:"tools,omitempty"`  // role → tool → stat
+	Sub    string                         `json:"sub,omitempty"`    // a subagent file: its type
+	Opened bool                           `json:"opened,omitempty"` // this entity opened that subagent
 }
 
 func (f *fileAgg) add(m msg) {
@@ -390,6 +397,7 @@ func own(in Inputs, id string) (Report, error) {
 	for _, sess := range universe {
 		if t, ok := read[sess]; ok {
 			addTimes(agg, att, bySess[sess], t.spawn, sess, t.ticks, func(e string) bool { return id == "" || e == id })
+			addTools(agg, att, bySess[sess], t.spawn, sess, t.ticks, func(e string) bool { return id == "" || e == id })
 		}
 	}
 	r.SessionsRecovered = fuseSnapshots(in.CacheDir, id, inScope, pruned, agg)
@@ -586,6 +594,7 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 			out[k.entity] = s
 		}
 		s.foldTiming(k.file, f)
+		s.foldTools(k.file, f)
 		for _, b := range f.Buckets {
 			s.Counters = s.Counters.add(b.Counters)
 			if b.Sidechain {
@@ -672,6 +681,7 @@ func (r *Report) addShare(s *share) {
 		r.ModelEfforts = addEfforts(r.ModelEfforts, m, es...)
 	}
 	r.Timing = r.Timing.merge(s.Timing)
+	r.Tools = r.Tools.merge(s.Tools)
 	if s.CopilotPremium > 0 {
 		c := r.copilot()
 		c.PremiumRequests += s.CopilotPremium
