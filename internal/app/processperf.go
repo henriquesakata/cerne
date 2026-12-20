@@ -114,7 +114,7 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 			w.Level, _ = doccheck.SpecLevel(spec)
 		}
 		if epic[id] { // its own anchor is orchestration only: out, counted (C12)
-			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "epic"})
+			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "epic", Rework: w})
 			continue
 		}
 		body, err := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))

@@ -827,8 +827,8 @@ function ReworkBlock({ rework }: { rework: ReworkReport }) {
                 </details>
               )}
             </div>
-            {cutTable(d.reworkByLevel, rework.levels, (k) => (k === 'none' ? d.reworkNone : (t.costs.levels[k] ?? k)))}
-            {cutTable(d.reworkByFacet, rework.facets, (k) => (k === 'none' ? d.reworkNoFacet : k))}
+            {cutTable(d.reworkByLevel(rework.top_weeks), rework.levels, (k) => (k === 'none' ? d.reworkNone : (t.costs.levels[k] ?? k)))}
+            {cutTable(d.reworkByFacet(rework.top_weeks), rework.facets, (k) => (k === 'none' ? d.reworkNoFacet : k))}
           </div>
           <h4>{d.reworkTop(rework.top_weeks)}</h4>
           {rework.top.length === 0 ? (

@@ -323,3 +323,23 @@ func TestProcessPerfLegacyDeliveryOutOfRework(t *testing.T) {
 		t.Fatalf("legacy delivery has rework %+v, want nil", samples[0].Rework)
 	}
 }
+
+// F-0690 crit. 1: an epic is out of the cost sample but its cycle rework counts.
+func TestProcessPerfEpicCountsRework(t *testing.T) {
+	repoDir := newPanelBackend(t)
+	seedDelivered(t, repoDir, "E-0001", panelAt(10), "-")
+	seedDelivered(t, repoDir, "F-0001", panelAt(10), "-")
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "kid", Parent: "E-0001", State: domain.StateImplemented}); err != nil {
+		t.Fatal(err)
+	}
+	seedCycle(t, repoDir, "E-0001", 0, "feature.created", "feature.doc_edited:spec:a", "feature.doc_edited:spec:b")
+	samples, _, err := processSamples(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range samples {
+		if s.ID == "E-0001" && (s.Excluded != "epic" || s.Rework == nil || s.Rework.Amendments["spec"] != 2) {
+			t.Fatalf("epic sample = %+v, want excluded epic carrying 2 spec amendments", s)
+		}
+	}
+}

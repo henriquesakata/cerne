@@ -272,6 +272,7 @@ describe('ProcessPerfCard rework block (F-0690)', () => {
     expect(screen.getByText('60%')).toBeInTheDocument()
     expect(screen.getByText('padrão')).toBeInTheDocument() // crit. 3
     expect(screen.getByText('ui')).toBeInTheDocument()
+    expect(screen.getByText(/^Por nível, últimas 8 semanas$/)).toBeInTheDocument() // janela dos cortes
     expect(screen.getByRole('link', { name: 'F-0500' })).toHaveAttribute('href', '#/f/F-0500') // crit. 4
     // a linha do top diz só as partes que não são zero
     const item = screen.getByRole('link', { name: 'F-0500' }).closest('li')!

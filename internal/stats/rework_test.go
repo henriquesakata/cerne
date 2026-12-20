@@ -67,11 +67,32 @@ func TestReworkTop(t *testing.T) {
 	}
 }
 
-// F-0690 crit. 5: no cycle events is out of the series and counted; an epic is not counted.
+// F-0690 crit. 1, 4: an epic's amendments are real cycle rework — it is in the
+// series and in the top, though out of the cost sample.
+func TestReworkCountsEpics(t *testing.T) {
+	e := rdel("E-0005", 2, rw(2, 0, 0, 0, ""))
+	e.Excluded = "epic"
+	r := ComputeProcess([]ProcessSample{e}, nil, reworkNow).Rework
+	if r.N != 1 || len(r.Weeks) != 1 || r.Weeks[0].N != 1 || len(r.Top) != 1 || r.Top[0].ID != "E-0005" || r.ExcludedNoCycle != 0 {
+		t.Fatalf("rework = %+v, want the epic in n, week and top", r)
+	}
+}
+
+// F-0690 crit. 3: the cuts cover the top's window; the weekly series is the whole history.
+func TestReworkCutsUseTopWindow(t *testing.T) {
+	r := ComputeProcess([]ProcessSample{
+		rdel("F-0001", 140, rw(3, 0, 0, 0, "leve", "ui")), // 20 weeks old
+		rdel("F-0002", 2, rw(1, 0, 0, 0, "padrão", "ui")),
+	}, nil, reworkNow).Rework
+	if len(r.Weeks) != 2 || len(r.Levels) != 1 || r.Levels[0].Key != "padrão" || r.Facets[0].N != 1 {
+		t.Fatalf("weeks %d levels %+v facets %+v, want 2 weeks and only the recent delivery in the cuts", len(r.Weeks), r.Levels, r.Facets)
+	}
+}
+
+// F-0690 crit. 5: no cycle events is out of the series and counted.
 func TestReworkNoCycleCounted(t *testing.T) {
 	r := ComputeProcess([]ProcessSample{
 		{ID: "F-0001", CompletedAt: reworkNow, Excluded: "no_cost"},
-		{ID: "F-0002", CompletedAt: reworkNow, Excluded: "epic"},
 		rdel("F-0003", 1, rw(0, 0, 0, 0, "")),
 	}, nil, reworkNow).Rework
 	if r.N != 1 || r.ExcludedNoCycle != 1 {

@@ -252,7 +252,7 @@ func computeRework(ss []ProcessSample, now time.Time) ReworkReport {
 	var series []ProcessSample
 	for _, s := range ss {
 		switch {
-		case s.Excluded == "epic":
+		case s.Rework == nil && s.Excluded == "epic": // nothing to count: not a legacy delivery
 		case s.Rework == nil:
 			r.ExcludedNoCycle++
 		default:
@@ -278,6 +278,9 @@ func computeRework(ss []ProcessSample, now time.Time) ReworkReport {
 			weekKeys = append(weekKeys, key)
 		}
 		byWeek[key] = append(byWeek[key], s)
+		if t.Before(topFrom) || !t.Before(now) { // the cuts and the top share one window
+			continue
+		}
 		level := s.Rework.Level
 		if level == "" {
 			level = "none"
@@ -289,7 +292,7 @@ func computeRework(ss []ProcessSample, now time.Time) ReworkReport {
 		if len(s.Rework.Facets) == 0 {
 			byFacet["none"] = append(byFacet["none"], s)
 		}
-		if !t.Before(topFrom) && t.Before(now) && total(s) > 0 {
+		if total(s) > 0 {
 			r.Top = append(r.Top, ReworkTop{ID: s.ID, Total: s.Rework.Total(), Amendments: s.Rework.Amendments, Reverts: s.Rework.Reverts, Renewed: s.Rework.Renewed})
 		}
 	}
