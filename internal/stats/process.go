@@ -51,6 +51,26 @@ type ProcessSample struct {
 	HasGauntlet  bool        // false: out of the returns guard, never zero returns (crit. 5)
 	Returned     bool        // at least one "Rodada N — derrota"
 	Fixes        []time.Time // created_at of each feature whose fixes names ID (crit. 19)
+	Rework       *Rework     // F-0690: nil = no cycle events (no feature.created), out of the rework series
+}
+
+// Rework is one delivery's cycle rework (F-0690): amendments (doc_edited with
+// a reason) per document, reverts, and approvals after the first.
+type Rework struct {
+	Amendments map[string]int // spec | plan | result | other
+	Reverts    int
+	Renewed    int
+	Level      string   // leve | padrão | avançado | "" (the spec's Nível line)
+	Facets     []string // the card's facets
+}
+
+// Total is every rework event of the delivery.
+func (r Rework) Total() int {
+	t := r.Reverts + r.Renewed
+	for _, n := range r.Amendments {
+		t += n
+	}
+	return t
 }
 
 // Marker is a process change: a decision with facet process + component metric.
@@ -123,8 +143,49 @@ type WeekCost struct {
 	Delivered int       `json:"delivered"` // every delivery of the week (C13)
 }
 
+// ReworkWeek is one ISO week of the rework series: the median rework per
+// delivery and the share of deliveries with any.
+type ReworkWeek struct {
+	Week   string    `json:"week"`
+	Start  time.Time `json:"start"`
+	N      int       `json:"n"`
+	Median float64   `json:"median"`
+	Share  float64   `json:"share"`
+}
+
+// ReworkCut is one level or facet of the rework cuts.
+type ReworkCut struct {
+	Key    string  `json:"key"`
+	N      int     `json:"n"`
+	Median float64 `json:"median"`
+	Share  float64 `json:"share"`
+}
+
+// ReworkTop is one of the deliveries with most rework in the top window.
+type ReworkTop struct {
+	ID         string         `json:"id"`
+	Total      int            `json:"total"`
+	Amendments map[string]int `json:"amendments"`
+	Reverts    int            `json:"reverts"`
+	Renewed    int            `json:"renewed"`
+}
+
+// ReworkReport is the rework section of the process panel (F-0690), measured
+// apart from cost: a delivery without a cost anchor still counts.
+type ReworkReport struct {
+	N               int          `json:"n"`                 // deliveries in the series
+	ExcludedNoCycle int          `json:"excluded_no_cycle"` // delivered with no feature.created (legacy)
+	Weeks           []ReworkWeek `json:"weeks"`
+	Levels          []ReworkCut  `json:"levels"`
+	Facets          []ReworkCut  `json:"facets"`
+	TopFrom         time.Time    `json:"top_from"` // the top 10 covers [TopFrom, TopTo)
+	TopTo           time.Time    `json:"top_to"`
+	Top             []ReworkTop  `json:"top"`
+}
+
 // ProcessReport is the process panel (F-0321).
 type ProcessReport struct {
+	Rework             ReworkReport   `json:"rework"`
 	Reason             string         `json:"reason,omitempty"` // no sample at all (crit. 16)
 	Weeks              []WeekCost     `json:"weeks"`
 	Markers            []MarkerReport `json:"markers"`
@@ -156,6 +217,7 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 		return strings.Compare(a.ID, b.ID)
 	})
 	r := ProcessReport{Weeks: weeks(ss), Markers: make([]MarkerReport, 0, len(ms)), MinSample: minSample, GuardLevel: guardLevel}
+	r.Rework = computeRework(ss, now)
 	all := side(ss, time.Time{}, time.Time{}, "", now)
 	r.ExcludedNoCost, r.ExcludedEpic, r.ExcludedNoGauntlet = all.ExcludedNoCost, all.ExcludedEpic, all.ExcludedNoGauntlet
 	if all.N == 0 {
@@ -176,6 +238,101 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 		r.Markers = append(r.Markers, mr)
 	}
 	return r
+}
+
+// reworkTopWindow is the period of the top-10 list (F-0690), as the Gauntlet bar's method.
+const reworkTopWindow = 8 * 7 * 24 * time.Hour
+
+// computeRework builds the rework section from the deliveries sorted by
+// completion: epics are out of the panel, a delivery with no cycle events is
+// out of the series and counted.
+func computeRework(ss []ProcessSample, now time.Time) ReworkReport {
+	r := ReworkReport{Weeks: []ReworkWeek{}, Levels: []ReworkCut{}, Facets: []ReworkCut{}, Top: []ReworkTop{},
+		TopFrom: now.Add(-reworkTopWindow), TopTo: now}
+	var series []ProcessSample
+	for _, s := range ss {
+		switch {
+		case s.Excluded == "epic":
+		case s.Rework == nil:
+			r.ExcludedNoCycle++
+		default:
+			series = append(series, s)
+		}
+	}
+	r.N = len(series)
+	total := func(s ProcessSample) float64 { return float64(s.Rework.Total()) }
+	cut := func(key string, group []ProcessSample) ReworkCut {
+		v, any := make([]float64, len(group)), make([]float64, len(group))
+		for i, s := range group {
+			v[i], any[i] = total(s), bit(total(s) > 0)
+		}
+		return ReworkCut{Key: key, N: len(group), Median: Median(v), Share: mean(any)}
+	}
+	var weekKeys []string
+	byWeek, byLevel, byFacet := map[string][]ProcessSample{}, map[string][]ProcessSample{}, map[string][]ProcessSample{}
+	for _, s := range series { // sorted by time: weeks come in order
+		t := s.CompletedAt.UTC()
+		y, w := t.ISOWeek()
+		key := fmt.Sprintf("%04d-W%02d", y, w)
+		if _, ok := byWeek[key]; !ok {
+			weekKeys = append(weekKeys, key)
+		}
+		byWeek[key] = append(byWeek[key], s)
+		level := s.Rework.Level
+		if level == "" {
+			level = "none"
+		}
+		byLevel[level] = append(byLevel[level], s)
+		for _, f := range s.Rework.Facets {
+			byFacet[f] = append(byFacet[f], s)
+		}
+		if len(s.Rework.Facets) == 0 {
+			byFacet["none"] = append(byFacet["none"], s)
+		}
+		if !t.Before(r.TopFrom) && t.Before(now) && total(s) > 0 {
+			r.Top = append(r.Top, ReworkTop{ID: s.ID, Total: s.Rework.Total(), Amendments: s.Rework.Amendments, Reverts: s.Rework.Reverts, Renewed: s.Rework.Renewed})
+		}
+	}
+	for _, key := range weekKeys {
+		g := byWeek[key]
+		t := g[0].CompletedAt.UTC()
+		day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+		c := cut(key, g)
+		r.Weeks = append(r.Weeks, ReworkWeek{Week: key, Start: day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)), N: c.N, Median: c.Median, Share: c.Share})
+	}
+	for _, l := range []string{"leve", "padrão", "avançado", "none"} {
+		if g := byLevel[l]; len(g) > 0 {
+			r.Levels = append(r.Levels, cut(l, g))
+		}
+	}
+	keys := make([]string, 0, len(byFacet))
+	for k := range byFacet {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b string) int { // "none" last
+		if (a == "none") != (b == "none") {
+			return bit2(a == "none") - bit2(b == "none")
+		}
+		return strings.Compare(a, b)
+	})
+	for _, k := range keys {
+		r.Facets = append(r.Facets, cut(k, byFacet[k]))
+	}
+	slices.SortFunc(r.Top, func(a, b ReworkTop) int {
+		if a.Total != b.Total {
+			return b.Total - a.Total
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	r.Top = r.Top[:min(len(r.Top), 10)]
+	return r
+}
+
+func bit2(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // judge is the one verdict rule (crit. 9-12, 19, 20), in this order: small
