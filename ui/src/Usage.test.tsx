@@ -1005,6 +1005,7 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
   const removed = () => screen.getByRole('table', { name: 'Skills removidas', hidden: true })
   const header = (table: HTMLElement, name: string) => within(table).getByRole('columnheader', { name, hidden: true })
 
+  // F-0681 crit. 3
   it('F-0681 crit. 3: the removed skills leave the main table for a closed group that names how many and keeps the columns', async () => {
     reports[7] = report({}, { skills: stats() })
     render(<Usage />)
@@ -1021,6 +1022,7 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
     expect(screen.queryByText('cerne skill demote N-0009')).toBeNull()
   })
 
+  // F-0681 crit. 4
   it('F-0681 crit. 4: with no removed skill there is no group', async () => {
     reports[7] = report({}, { skills: stats({ skills: stats().skills.filter((s) => !s.removed) }) })
     render(<Usage />)
@@ -1029,6 +1031,8 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
     expect(document.querySelector('.usage-block details')).toBeNull()
   })
 
+  // F-0681 crit. 5
+  // F-0681 crit. 6
   it('F-0681 crit. 5, 6: a column header sorts both tables, numbers high to low and text A to Z first, the next click reverses', async () => {
     reports[7] = report({}, { skills: stats() })
     render(<Usage />)
@@ -1059,6 +1063,7 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
     expect(names(removed())).toEqual(['gone-used', 'learned-old'])
   })
 
+  // F-0681 crit. 7
   it('F-0681 crit. 7: with no click the rows keep the server order and no header is sorted', async () => {
     reports[7] = report({}, { skills: stats() })
     render(<Usage />)
