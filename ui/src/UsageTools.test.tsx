@@ -75,6 +75,11 @@ describe('Usage — Tools block (F-0684)', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
+  it('F-0684 crit. 5: a report with no tools block reads as no log yet, without breaking the screen', async () => {
+    render(<ToolsBlock rep={{ days: 7 } as UsageReport} />)
+    expect(await screen.findByText(/Nenhuma chamada registrada ainda/)).toBeInTheDocument()
+  })
+
   it('F-0684 crit. 4: the block speaks English too', async () => {
     view(stats, 'en')
     const b = (await screen.findByRole('heading', { name: 'Tools' })).closest('section')!

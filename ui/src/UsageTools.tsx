@@ -10,8 +10,8 @@ export default function ToolsBlock({ rep }: { rep: UsageReport }) {
   const instant = useInstant()
   const num = (n: number) => new Intl.NumberFormat(lang).format(n)
   const m = t.usage.tools
-  const st = rep.tools
-  const agents = st.agents ?? [] // a report from an older build has no tools
+  const st = rep.tools ?? { agents: [], log_since: null } // a report from an older build has no tools
+  const agents = st.agents ?? []
   return (
     <section className="usage-block">
       <h2 id="usage-tools">{m.title}</h2>
