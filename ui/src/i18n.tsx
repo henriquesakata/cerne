@@ -226,6 +226,20 @@ const ptBR = {
       quality_better_cost_flat: (guards: string) => `qualidade melhorou, custo sem diferença detectável: ${guards}`,
       cost_and_quality_worse: (pct: number, guards: string) => `custo e qualidade pioraram: custo subiu ${pct}%; ${guards}`,
     },
+    reworkTitle: 'Retrabalho do ciclo por entrega',
+    reworkWeek: (week: string, median: number, share: string, n: number) =>
+      `${week}: mediana ${median}, ${share} com retrabalho, n=${n}`,
+    reworkCols: { week: 'Semana', key: 'Corte', n: 'Entregas', median: 'Mediana', share: 'Com retrabalho' },
+    reworkByLevel: 'Por nível',
+    reworkByFacet: 'Por faceta',
+    reworkNone: 'sem nível',
+    reworkNoFacet: 'sem faceta',
+    reworkTop: (from: string, to: string) => `10 entregas com mais retrabalho, de ${from} a ${to}`,
+    reworkTopLine: (spec: number, plan: number, result: number, other: number, reverts: number, renewed: number) =>
+      `emendas: spec ${spec}, plan ${plan}, result ${result}${other ? `, outros ${other}` : ''} · reversões ${reverts} · aprovações renovadas ${renewed}`,
+    reworkTopEmpty: 'Nenhuma entrega com retrabalho no período.',
+    reworkNoCycle: (n: number) =>
+      `${n} entregue(s) fora do retrabalho por falta de eventos de ciclo (sem feature.created, importadas do legado)`,
     processExcluded: (noCost: number, epic: number, noG: number) =>
       `${noCost} entregue(s) sem custo carimbado · ${epic} épico(s), cujo custo próprio é só orquestração · ${noG} sem registro de Gauntlet (fora só da guarda de devolução)`,
     processSideSummary: (n: number, delivered: number) => `n=${n} de ${delivered} entregue(s)`,
@@ -2636,6 +2650,20 @@ const en: Messages = {
       quality_better_cost_flat: (guards: string) => `quality better, no detectable cost difference: ${guards}`,
       cost_and_quality_worse: (pct: number, guards: string) => `cost and quality worse: cost up ${pct}%; ${guards}`,
     },
+    reworkTitle: 'Cycle rework per delivery',
+    reworkWeek: (week: string, median: number, share: string, n: number) =>
+      `${week}: median ${median}, ${share} with rework, n=${n}`,
+    reworkCols: { week: 'Week', key: 'Cut', n: 'Deliveries', median: 'Median', share: 'With rework' },
+    reworkByLevel: 'By level',
+    reworkByFacet: 'By facet',
+    reworkNone: 'no level',
+    reworkNoFacet: 'no facet',
+    reworkTop: (from: string, to: string) => `Top 10 deliveries by rework, ${from} to ${to}`,
+    reworkTopLine: (spec: number, plan: number, result: number, other: number, reverts: number, renewed: number) =>
+      `amendments: spec ${spec}, plan ${plan}, result ${result}${other ? `, other ${other}` : ''} · reverts ${reverts} · renewed approvals ${renewed}`,
+    reworkTopEmpty: 'No delivery with rework in the period.',
+    reworkNoCycle: (n: number) =>
+      `${n} delivered left out of rework for lack of cycle events (no feature.created, imported from legacy)`,
     processExcluded: (noCost: number, epic: number, noG: number) =>
       `${noCost} delivered without a stamped cost · ${epic} epic(s), whose own cost is orchestration only · ${noG} without a Gauntlet record (out of the returns guard only)`,
     processSideSummary: (n: number, delivered: number) => `n=${n} of ${delivered} delivered`,

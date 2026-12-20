@@ -15,6 +15,7 @@ import {
   type ProcessMarker,
   type ProcessReport,
   type ProcessSide,
+  type ReworkReport,
   type Work,
   type LifecycleEvent,
 } from './api'
@@ -745,6 +746,98 @@ function ProcessSeries({ report }: { report: ProcessReport }) {
   )
 }
 
+// ReworkBlock (F-0690): retrabalho do ciclo por entrega, à parte do custo —
+// série semanal, cortes por nível e faceta, as 10 com mais retrabalho.
+function ReworkBlock({ rework }: { rework: ReworkReport }) {
+  const { t, lang } = useT()
+  const d = t.dashboard
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  const date = (s: string) => new Date(s).toLocaleDateString(lang, { timeZone: 'UTC' })
+  const cutTable = (title: string, cuts: ReworkReport['levels'], none: string) =>
+    cuts.length > 0 && (
+      <div className="dash-process-scroll">
+        <table>
+          <caption>{title}</caption>
+          <thead>
+            <tr>
+              <th>{d.reworkCols.key}</th>
+              <th>{d.reworkCols.n}</th>
+              <th>{d.reworkCols.median}</th>
+              <th>{d.reworkCols.share}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cuts.map((c) => (
+              <tr key={c.key}>
+                <td>{c.key === 'none' ? none : c.key}</td>
+                <td>{c.n}</td>
+                <td>{c.median}</td>
+                <td>{pct(c.share)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  return (
+    <section className="dash-process-rework">
+      <h3>{d.reworkTitle}</h3>
+      {rework.weeks.length > 0 && (
+        <div className="dash-process-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{d.reworkCols.week}</th>
+                <th>{d.reworkCols.n}</th>
+                <th>{d.reworkCols.median}</th>
+                <th>{d.reworkCols.share}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rework.weeks.map((w) => (
+                <tr key={w.week} title={d.reworkWeek(w.week, w.median, pct(w.share), w.n)}>
+                  <td>{w.week}</td>
+                  <td>{w.n}</td>
+                  <td>{w.median}</td>
+                  <td>{pct(w.share)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {cutTable(d.reworkByLevel, rework.levels, d.reworkNone)}
+      {cutTable(d.reworkByFacet, rework.facets, d.reworkNoFacet)}
+      <p>{d.reworkTop(date(rework.top_from), date(rework.top_to))}</p>
+      {rework.top.length === 0 ? (
+        <p className="muted">{d.reworkTopEmpty}</p>
+      ) : (
+        <ol>
+          {rework.top.map((e) => (
+            <li key={e.id}>
+              <a className="dash-link" href={`#/f/${encodeURIComponent(e.id)}`}>
+                {e.id}
+              </a>{' '}
+              <strong>{e.total}</strong>{' '}
+              <span className="muted">
+                {d.reworkTopLine(
+                  e.amendments.spec ?? 0,
+                  e.amendments.plan ?? 0,
+                  e.amendments.result ?? 0,
+                  e.amendments.other ?? 0,
+                  e.reverts,
+                  e.renewed,
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {rework.excluded_no_cycle > 0 && <p className="muted">{d.reworkNoCycle(rework.excluded_no_cycle)}</p>}
+    </section>
+  )
+}
+
 // ProcessPerfCard (F-0321): custo ponderado por feature entregue, semana a
 // semana, e cada marco de processo (decisão process + metric) julgado
 // antes/depois. Sem custo carimbado, a razão explícita no lugar do gráfico.
@@ -802,6 +895,7 @@ export function ProcessPerfCard() {
               </details>
             </>
           )}
+          <ReworkBlock rework={data.rework} />
           <p className="muted">{t.dashboard.processScope}</p>
           {data.markers.length === 0 ? (
             <p className="muted">{t.dashboard.processNoMarkers}</p>

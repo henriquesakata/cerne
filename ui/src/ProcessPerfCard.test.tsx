@@ -47,7 +47,19 @@ const mk = (id: string, extra: Partial<ProcessMarker>): ProcessMarker => ({
   ...extra,
 })
 
+const noRework: ProcessReport['rework'] = {
+  n: 0,
+  excluded_no_cycle: 0,
+  weeks: [],
+  levels: [],
+  facets: [],
+  top_from: '2026-09-07T00:00:00Z',
+  top_to: '2026-11-02T00:00:00Z',
+  top: [],
+}
+
 const report = (markers: ProcessMarker[], extra: Partial<ProcessReport> = {}): ProcessReport => ({
+  rework: noRework,
   weeks: [
     { week: '2026-W44', start: '2026-10-26T00:00:00Z', median: 4.4e6, n: 3, delivered: 5 },
     { week: '2026-W45', start: '2026-11-02T00:00:00Z', median: 6.6e6, n: 2, delivered: 2 },
@@ -235,5 +247,33 @@ describe('ProcessPerfCard (F-0321)', () => {
     payload.current = report([])
     render(<ProcessPerfCard />)
     expect(await screen.findByRole('link', { name: /Abrir a área Custos/ })).toHaveAttribute('href', '#/costs')
+  })
+})
+
+// F-0690 crit. 2, 3, 4, 5: o bloco de retrabalho — série semanal, cortes por
+// nível e faceta, as 10 com link para o card e as excluídas por falta de ciclo.
+describe('ProcessPerfCard rework block (F-0690)', () => {
+  it('mostra semana, cortes, top com link e excluídas', async () => {
+    payload.current = report([], {
+      rework: {
+        ...noRework,
+        n: 12,
+        excluded_no_cycle: 7,
+        weeks: [{ week: '2026-W43', start: '2026-10-19T00:00:00Z', n: 5, median: 2, share: 0.6 }],
+        levels: [
+          { key: 'padrão', n: 9, median: 1, share: 0.5 },
+          { key: 'none', n: 3, median: 0, share: 0 },
+        ],
+        facets: [{ key: 'ui', n: 4, median: 3, share: 0.75 }],
+        top: [{ id: 'F-0500', total: 5, amendments: { spec: 2, plan: 1 }, reverts: 1, renewed: 1 }],
+      },
+    })
+    render(<ProcessPerfCard />)
+    expect(await screen.findByText('2026-W43')).toBeInTheDocument() // crit. 2
+    expect(screen.getByText('60%')).toBeInTheDocument()
+    expect(screen.getByText('padrão')).toBeInTheDocument() // crit. 3
+    expect(screen.getByText('ui')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'F-0500' })).toHaveAttribute('href', '#/f/F-0500') // crit. 4
+    expect(screen.getByText(/^7 /)).toBeInTheDocument() // crit. 5
   })
 })

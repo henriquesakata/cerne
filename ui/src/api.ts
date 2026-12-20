@@ -665,8 +665,22 @@ export type ProcessMarker = {
   escaped_diff_ci?: number[]
 }
 
+// Retrabalho do ciclo por entrega (F-0690) — espelho de stats.ReworkReport.
+export type ReworkCut = { key: string; n: number; median: number; share: number }
+export type ReworkReport = {
+  n: number
+  excluded_no_cycle: number
+  weeks: { week: string; start: string; n: number; median: number; share: number }[]
+  levels: ReworkCut[]
+  facets: ReworkCut[]
+  top_from: string
+  top_to: string
+  top: { id: string; total: number; amendments: Record<string, number>; reverts: number; renewed: number }[]
+}
+
 export type ProcessReport = {
   reason?: string
+  rework: ReworkReport
   weeks: { week: string; start: string; median: number; n: number; delivered: number }[]
   markers: ProcessMarker[]
   excluded_no_cost: number
