@@ -18,6 +18,66 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.20.3] - 2026-12-20
+
+### Added
+
+- A pending handoff can be edited without handing off again.
+  `cerne handoff link HO-… --ref F-…` (`--unlink` to drop) changes the cards of
+  the handoff and of its origin work in one commit, and `cerne work link W-…`
+  does the same from the work. `cerne handoff amend HO-… [--next "…"]
+  [--file brief.md] [--if "…"]` changes only the fields given and keeps the
+  code, so `cerne handoff take` opens the work with the text as it is now. A
+  handoff already taken, superseded or cancelled is refused.
+  ([#476](https://github.com/henriquesakata/cerne/pull/476))
+- `cerne work handoff` warns when the brief or the next step names a live card
+  missing from its refs, and prints the `cerne handoff link` command that adds
+  it. The handoff is still created.
+  ([#476](https://github.com/henriquesakata/cerne/pull/476))
+- A handoff keeps its history: `cerne show HO-…` ends with a `## history`
+  block (created, linked, unlinked, amended, superseded, taken, cancelled,
+  with who and when), also in `--json`. Each `cerne handoff amend` keeps the
+  text it replaced, and `cerne show HO-… --rev N` prints it. In `cerne ui`, the
+  Handoffs screen gains a History section that opens the text before each
+  edit.
+  ([#477](https://github.com/henriquesakata/cerne/pull/477))
+
+### Fixed
+
+- A card whose work was handed off and not yet taken no longer looks like a
+  card an agent is holding. On the `cerne ui` kanban its filled dot becomes a
+  ring labelled "Waiting for an agent", and its page names the handoff, who
+  passed it and its next step. `cerne next`, `cerne show` and the
+  `cerne feature start` refusal end the held-by line with
+  `handoff HO-… pending: cerne handoff take HO-…`.
+  ([#475](https://github.com/henriquesakata/cerne/pull/475))
+- The Automatic date format in `cerne ui` follows the computer's region when
+  the browser language has no format of its own: a browser in `en-BR` shows
+  dates as `pt-BR`, one in `en-MX` as `es-MX`. A format chosen in Settings
+  still wins.
+  ([#474](https://github.com/henriquesakata/cerne/pull/474))
+- The hook that binds a session to its work now sees `cerne` run inside a
+  command substitution, such as `W=$(cerne work start "…")` or backticks. The
+  session is bound and the work's cost is measured; before, the work closed
+  with `cost not measured: no session bound`.
+  ([#473](https://github.com/henriquesakata/cerne/pull/473))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.20.3` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.20.3`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The authoring guide changed** (it names the handoff edit commands). It
+  renews on its own at the next agent session start, unless your git tracks it
+  or you edited it: then run `cerne skill install` and commit what changed.
+  The hooks did not change.
+
+**Full changelog:** [v0.20.2...v0.20.3](https://github.com/henriquesakata/cerne/compare/v0.20.2...v0.20.3)
+
 ## [0.20.2] - 2026-12-19
 
 ### Added
@@ -2996,7 +3056,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.2...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.3...HEAD
+[0.20.3]: https://github.com/henriquesakata/cerne/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/henriquesakata/cerne/compare/v0.20.1...v0.20.2
 [0.20.1]: https://github.com/henriquesakata/cerne/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/henriquesakata/cerne/compare/v0.19.0...v0.20.0
