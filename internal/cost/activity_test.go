@@ -158,6 +158,7 @@ func TestReadSessionTicks(t *testing.T) { // F-0528 crit. 2, 3
 		{5, tickResult, actResearch},
 		{6, tickAssistant, actReply},
 		{7, tickPrompt, ""},
+		{8, tickCompact, ""}, // F-0687: a compaction is a tick of its own, left out of the gaps
 		{10, tickPrompt, ""},
 	}
 	var got []string
