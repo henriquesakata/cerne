@@ -128,13 +128,8 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if _, err := tx.Exec(createWhenSQL); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(dropFilesSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createFilesSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createFilesIndexSQL); err != nil {
+	// An index built before F-0682 still has feature_files: clear it.
+	if _, err := tx.Exec(`DROP TABLE IF EXISTS feature_files`); err != nil {
 		return err
 	}
 	if !syncedAt.IsZero() {
@@ -146,9 +141,6 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 		return err
 	}
 	if err := insertWhenRows(tx, rows); err != nil {
-		return err
-	}
-	if err := insertFilesRows(tx, rows); err != nil {
 		return err
 	}
 	if err := insertPassages(tx, rows); err != nil {
@@ -260,14 +252,6 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	if hasWhen == 0 {
 		return errNoWhenTable
 	}
-	// Likewise an index without feature_files (F-0672).
-	var hasFiles int
-	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'feature_files'`).Scan(&hasFiles); err != nil {
-		return err
-	}
-	if hasFiles == 0 {
-		return errNoFilesTable
-	}
 	// Likewise an index without passages (F-0532) is skipped, not half-created:
 	// the freshness check rebuilds it whole.
 	var hasPassages int
@@ -279,9 +263,6 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM note_when WHERE entity_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM feature_files WHERE entity_id = ?`, id); err != nil {
 			return err
 		}
 		if hasPassages > 0 {
@@ -299,9 +280,6 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 		return err
 	}
 	if err := insertWhenRows(tx, rows); err != nil {
-		return err
-	}
-	if err := insertFilesRows(tx, rows); err != nil {
 		return err
 	}
 	if hasPassages > 0 {

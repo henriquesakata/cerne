@@ -19,7 +19,7 @@ type CitedPath struct{ Path, Line string }
 // kept (F-0619): a span with a directory and an extension — a folder, or a
 // branch like origin/main, would match every note citing anything under it —
 // without a scheme, a glob or a placeholder. Each citation is listed. The
-// index (F-0672) and the task package read paths through it.
+// task package reads paths through it.
 func CitedPathLines(text string) []CitedPath {
 	var out []CitedPath
 	for _, m := range backtickRe.FindAllStringSubmatch(text, -1) {

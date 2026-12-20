@@ -48,7 +48,7 @@ func glossaryContext(t *testing.T) string {
 // after ring (a); the text prints it as [e].
 func TestTaskContextGlossaryRing(t *testing.T) {
 	repo := glossaryContext(t)
-	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestTaskContextGlossaryRing(t *testing.T) {
 // (b), and the omitted count carries the key e.
 func TestTaskContextGlossaryRingBudget(t *testing.T) {
 	repo := glossaryContext(t)
-	full, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
+	full, err := TaskContext(repo, "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestTaskContextGlossaryRingAccented(t *testing.T) {
 	if err := os.WriteFile(plan, append(old, []byte("\nA área nova, sem ícones.\n")...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p, err := TaskContext(repo, "", "T-0002", DefaultContextBudget)
+	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
