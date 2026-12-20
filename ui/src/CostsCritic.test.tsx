@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Costs, { CostDetailPage } from './Costs'
 import type { CostDetail, CostsReport } from './api'
+import { I18nProvider } from './i18n'
 import { yieldingClock } from './yieldingClock'
 
 yieldingClock()
@@ -152,28 +153,72 @@ describe('Custos — achados do crítico (F-0688)', () => {
     api.fetchCosts.mockResolvedValue(
       report({
         critic_by_level: [
-          { value: 'leve', n: 2, median: 2 },
-          { value: 'unknown', n: 1, median: 1 },
+          { value: 'leve', n: 2, majors: 4, median: 2 },
+          { value: 'unknown', n: 1, majors: 1, median: 1 },
         ],
         critic_by_component: [
-          { value: 'app', n: 2, median: 2 },
-          { value: 'unknown', n: 1, median: 1 },
-          { value: 'zeta', n: 2, median: 4.5 },
+          { value: 'app', n: 2, majors: 4, median: 2 },
+          { value: 'unknown', n: 1, majors: 1, median: 1 },
+          { value: 'zeta', n: 2, majors: 9, median: 4.5 },
         ],
       }),
     )
     render(<Costs hash="#/costs" />)
     const byLevel = await screen.findByRole('table', { name: 'Graves por nível (mediana)' })
-    expect(within(byLevel).getByText('leve').closest('tr')).toHaveTextContent(/2\s*2/)
+    expect(within(byLevel).getByText('leve').closest('tr')).toHaveTextContent(/2\s*4\s*2$/)
     expect(within(byLevel).getByText('sem nível')).toBeInTheDocument()
     const byComp = screen.getByRole('table', { name: 'Graves por componente (mediana)' })
-    expect(within(byComp).getByText('app').closest('tr')).toHaveTextContent(/2\s*2/)
+    expect(within(byComp).getByText('app').closest('tr')).toHaveTextContent(/2\s*4\s*2$/)
     expect(within(byComp).getByText('sem componente')).toBeInTheDocument()
     // Where the critic finds the most comes first, the cut with no component last,
     // and a half median reads in the viewer's locale.
     expect(within(byComp).getAllByRole('row').slice(1).map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['zeta', 'app', 'sem componente'])
     expect(within(byComp).getByText('zeta').closest('tr')).toHaveTextContent(/4,5$/)
+    expect(within(byLevel).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nível', 'N', 'Graves', 'Mediana'])
     expect(within(byLevel).getByRole('columnheader', { name: 'Nível' })).toBeInTheDocument()
     expect(within(byComp).getByRole('columnheader', { name: 'Componente' })).toBeInTheDocument()
+  })
+
+  // F-0688 crit. 4
+  it('a seção abre com a soma dos graves e a divisão por disposição, em cima do que está na lista', async () => {
+    const c = (majors: number, fixed: number, refuted: number, limits: number) => ({ passes: 1, majors, fixed, refuted, limits })
+    api.fetchCosts.mockResolvedValue(
+      report({
+        features: [
+          feat('F-0001', { critic: c(3, 2, 1, 0) }),
+          feat('F-0002', { critic: c(1, 0, 0, 1) }),
+          feat('F-0003', { critic: null }),
+        ],
+        critic_by_level: [{ value: 'leve', n: 2, majors: 4, median: 2 }],
+      }),
+    )
+    const { unmount } = render(<Costs hash="#/costs" />)
+    expect(
+      await screen.findByText('4 graves em 2 cards com registro: 2 corrigidos, 1 refutado, 1 aceito como limite. 1 card sem registro.'),
+    ).toBeInTheDocument()
+    unmount()
+    api.fetchCosts.mockResolvedValue(
+      report({ features: [feat('F-0001', { critic: c(1, 1, 0, 0) })], critic_by_level: [{ value: 'leve', n: 1, majors: 1, median: 1 }] }),
+    )
+    render(<Costs hash="#/costs" />)
+    expect(await screen.findByText('1 grave em 1 card com registro: 1 corrigido, 0 refutados, 0 aceitos como limite.')).toBeInTheDocument()
+  })
+
+  // F-0688 crit. 4
+  it('a linha de resumo fala inglês, com singular e plural', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    const c = (majors: number, fixed: number, refuted: number, limits: number) => ({ passes: 1, majors, fixed, refuted, limits })
+    api.fetchCosts.mockResolvedValue(
+      report({
+        features: [feat('F-0001', { critic: c(1, 1, 0, 0) }), feat('F-0002', { critic: null })],
+        critic_by_level: [{ value: 'leve', n: 1, majors: 1, median: 1 }],
+      }),
+    )
+    render(
+      <I18nProvider>
+        <Costs hash="#/costs" />
+      </I18nProvider>,
+    )
+    expect(await screen.findByText('1 major in 1 card with a record: 1 fixed, 0 refuted, 0 accepted as a limit. 1 card with no record.')).toBeInTheDocument()
   })
 })

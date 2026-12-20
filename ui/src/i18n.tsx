@@ -555,7 +555,12 @@ const ptBR = {
     criticDispositions: { fixed: 'Corrigidos', refuted: 'Refutados', limits: 'Aceitos como limite' },
     criticByLevel: 'Graves por nível (mediana)',
     criticByComponent: 'Graves por componente (mediana)',
-    criticCols: { component: 'Componente', n: 'N', median: 'Mediana' },
+    criticCols: { component: 'Componente', n: 'N', majors: 'Graves', median: 'Mediana' },
+    criticSummary: (majors: number, cards: number, fixed: number, refuted: number, limits: number, none: number) =>
+      `${majors} ${majors === 1 ? 'grave' : 'graves'} em ${cards} ${cards === 1 ? 'card' : 'cards'} com registro: ` +
+      `${fixed} ${fixed === 1 ? 'corrigido' : 'corrigidos'}, ${refuted} ${refuted === 1 ? 'refutado' : 'refutados'}, ` +
+      `${limits} ${limits === 1 ? 'aceito' : 'aceitos'} como limite.` +
+      (none > 0 ? ` ${none} ${none === 1 ? 'card' : 'cards'} sem registro.` : ''),
     criticNoLevel: 'sem nível',
     criticNoComponent: 'sem componente',
     round: (n: number) => (n === 0 ? 'Rodada única' : `Rodada ${n}`),
@@ -3018,7 +3023,11 @@ const en: Messages = {
     criticDispositions: { fixed: 'Fixed', refuted: 'Refuted', limits: 'Accepted as a limit' },
     criticByLevel: 'Majors by level (median)',
     criticByComponent: 'Majors by component (median)',
-    criticCols: { component: 'Component', n: 'N', median: 'Median' },
+    criticCols: { component: 'Component', n: 'N', majors: 'Majors', median: 'Median' },
+    criticSummary: (majors: number, cards: number, fixed: number, refuted: number, limits: number, none: number) =>
+      `${majors} ${majors === 1 ? 'major' : 'majors'} in ${cards} ${cards === 1 ? 'card' : 'cards'} with a record: ` +
+      `${fixed} fixed, ${refuted} refuted, ${limits} accepted as a limit.` +
+      (none > 0 ? ` ${none} ${none === 1 ? 'card' : 'cards'} with no record.` : ''),
     criticNoLevel: 'no level',
     criticNoComponent: 'no component',
     round: (n: number) => (n === 0 ? 'Single round' : `Round ${n}`),

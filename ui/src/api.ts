@@ -747,7 +747,7 @@ export type CostFeature = {
 
 export type CostOption = { value: string; n: number }
 
-export type CriticCut = { value: string; n: number; median: number }
+export type CriticCut = { value: string; n: number; majors: number; median: number }
 
 export type CostsReport = {
   since: string

@@ -879,6 +879,7 @@ function CriticCuts({ r }: { r: CostsReport }) {
           <tr>
             <th>{head}</th>
             <th className="num">{t.costs.criticCols.n}</th>
+            <th className="num">{t.costs.criticCols.majors}</th>
             <th className="num">{t.costs.criticCols.median}</th>
           </tr>
         </thead>
@@ -887,6 +888,7 @@ function CriticCuts({ r }: { r: CostsReport }) {
             <tr key={c.value}>
               <th scope="row">{c.value === 'unknown' ? none : name(c.value)}</th>
               <td className="num">{num(c.n)}</td>
+              <td className="num">{num(c.majors)}</td>
               <td className="num">{num(c.median)}</td>
             </tr>
           ))}
@@ -903,9 +905,15 @@ function CriticCuts({ r }: { r: CostsReport }) {
       a.value.localeCompare(b.value),
   )
   if (levels.length === 0 && components.length === 0) return null
+  // the totals over the filtered cards, summed from what the list shows
+  const rec = r.features.flatMap((f) => (f.critic ? [f.critic] : []))
+  const sum = (k: 'majors' | 'fixed' | 'refuted' | 'limits') => rec.reduce((n, c) => n + c[k], 0)
   return (
     <section>
       <h2>{t.costs.cols.critic}</h2>
+      <p>
+        {t.costs.criticSummary(sum('majors'), rec.length, sum('fixed'), sum('refuted'), sum('limits'), r.features.length - rec.length)}
+      </p>
       <div className="costs-critic-cuts">
         {levels.length > 0 && table(t.costs.criticByLevel, t.costs.cols.level, levels, t.costs.criticNoLevel, (v) => t.costs.levels[v] ?? v)}
         {components.length > 0 && table(t.costs.criticByComponent, t.costs.criticCols.component, components, t.costs.criticNoComponent, (v) => v)}
