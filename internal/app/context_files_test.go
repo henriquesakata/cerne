@@ -334,7 +334,10 @@ func rarityFixture(t *testing.T, task []string, feats []rarityFeat) filesFixture
 		t.Fatal(err)
 	}
 	for _, g := range feats {
-		if err := store.SaveFeature(fx.repo, store.Feature{ID: g.id, Title: "Feature " + g.id, State: domain.StateDone, Components: g.comps, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if g.state == "" {
+			g.state = domain.StateDone
+		}
+		if err := store.SaveFeature(fx.repo, store.Feature{ID: g.id, Title: "Feature " + g.id, State: g.state, Components: g.comps, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		var cites []string
@@ -354,25 +357,31 @@ type rarityFeat struct {
 	id    string
 	comps []string
 	files []string
+	state domain.FeatureState // done when empty
 }
 
-// F-0680 crit. 1
-func TestContextFilesPutARareComponentFirst(t *testing.T) {
+// rareScenario is 10 delivered features of b (three cite fb.go), 2 of r (both
+// cite fr.go) and 20 of z, with the extra features given.
+func rareScenario(extra ...rarityFeat) []rarityFeat {
 	var feats []rarityFeat
-	for i := 0; i < 10; i++ { // 10 of b; three cite fb.go
+	for i := 0; i < 10; i++ {
 		fs := []string{"other.go"}
 		if i < 3 {
 			fs = []string{"fb.go"}
 		}
-		feats = append(feats, rarityFeat{fmt.Sprintf("F-%04d", 100+i), []string{"b"}, fs})
+		feats = append(feats, rarityFeat{id: fmt.Sprintf("F-%04d", 100+i), comps: []string{"b"}, files: fs})
 	}
-	for i := 0; i < 2; i++ { // 2 of r, both cite fr.go
-		feats = append(feats, rarityFeat{fmt.Sprintf("F-%04d", 120+i), []string{"r"}, []string{"fr.go"}})
+	for i := 0; i < 2; i++ {
+		feats = append(feats, rarityFeat{id: fmt.Sprintf("F-%04d", 120+i), comps: []string{"r"}, files: []string{"fr.go"}})
 	}
 	for i := 0; i < 20; i++ {
-		feats = append(feats, rarityFeat{fmt.Sprintf("F-%04d", 140+i), []string{"z"}, []string{"other.go"}})
+		feats = append(feats, rarityFeat{id: fmt.Sprintf("F-%04d", 140+i), comps: []string{"z"}, files: []string{"other.go"}})
 	}
-	fx := rarityFixture(t, []string{"b", "r"}, feats)
+	return append(feats, extra...)
+}
+
+func contextFilePaths(t *testing.T, fx filesFixture) []string {
+	t.Helper()
 	p, err := TaskContext(fx.repo, fx.root, "T-0001", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
@@ -381,8 +390,32 @@ func TestContextFilesPutARareComponentFirst(t *testing.T) {
 	for _, f := range p.Files {
 		got = append(got, f.Path)
 	}
+	return got
+}
+
+// F-0680 crit. 1
+func TestContextFilesPutARareComponentFirst(t *testing.T) {
+	got := contextFilePaths(t, rarityFixture(t, []string{"b", "r"}, rareScenario()))
 	// Counting: fb.go 3 x ln(33/4) = 6.3 beats fr.go 2 x ln(33/3) = 4.8. By
 	// rarity (D = 32): fr.go 2 x (1+ln(33/3)) x ln(33/3), fb.go 3 x (1+ln(33/11)) x ln(33/4).
+	if want := []string{"internal/fr.go", "internal/fb.go", "internal/other.go"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
+	}
+}
+
+// F-0680 crit. 1: the task itself and the features not delivered enter neither
+// D nor D_c. Thirty in-development and candidate features of r would, counted,
+// turn r into a common component and put fb.go back in front.
+func TestContextFilesRarityCountsOnlyDeliveredFeatures(t *testing.T) {
+	var extra []rarityFeat
+	for i := 0; i < 30; i++ {
+		st := domain.StateInDevelopment
+		if i%2 == 1 {
+			st = domain.StateCandidate
+		}
+		extra = append(extra, rarityFeat{id: fmt.Sprintf("F-%04d", 200+i), comps: []string{"r"}, state: st})
+	}
+	got := contextFilePaths(t, rarityFixture(t, []string{"b", "r"}, rareScenario(extra...)))
 	if want := []string{"internal/fr.go", "internal/fb.go", "internal/other.go"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("files = %v, want %v", got, want)
 	}
@@ -393,13 +426,13 @@ func TestContextFilesUniversalComponentKeepsTodaysOrder(t *testing.T) {
 	// Every delivered feature has x, so each weighs 1 and the order is the
 	// counting one: a.go 3 x ln(11/4), o.go 6 x ln(11/7), b.go 2 x ln(11/3), c.go ln(11/2).
 	feats := []rarityFeat{
-		{"F-0101", []string{"x"}, []string{"a.go", "b.go"}},
-		{"F-0102", []string{"x"}, []string{"a.go", "b.go"}},
-		{"F-0103", []string{"x"}, []string{"a.go"}},
-		{"F-0104", []string{"x"}, []string{"c.go"}},
+		{id: "F-0101", comps: []string{"x"}, files: []string{"a.go", "b.go"}},
+		{id: "F-0102", comps: []string{"x"}, files: []string{"a.go", "b.go"}},
+		{id: "F-0103", comps: []string{"x"}, files: []string{"a.go"}},
+		{id: "F-0104", comps: []string{"x"}, files: []string{"c.go"}},
 	}
 	for i := 0; i < 6; i++ {
-		feats = append(feats, rarityFeat{fmt.Sprintf("F-%04d", 110+i), []string{"x"}, []string{"o.go"}})
+		feats = append(feats, rarityFeat{id: fmt.Sprintf("F-%04d", 110+i), comps: []string{"x"}, files: []string{"o.go"}})
 	}
 	fx := rarityFixture(t, []string{"x"}, feats)
 	p, err := TaskContext(fx.repo, fx.root, "T-0001", DefaultContextBudget)
