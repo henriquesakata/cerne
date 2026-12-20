@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -28,7 +29,9 @@ func (u usageCounters) counters() Counters {
 // (stream-json or json: the usage of its result line), a Claude Code session
 // JSONL (messages counted once, as the cost report does), or a folder, whose
 // *.jsonl files, subagents included, are summed.
-// ponytail: no per-session filter, so a resume copy in one folder counts twice.
+// A message seen in two files of a folder (a resume copy) counts once; a
+// result line and session messages of the same key in one folder are not
+// reconciled (a limit, not a case: a folder holds one form).
 func ReadUsage(path string) (Counters, error) {
 	files := []string{path}
 	if err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
@@ -81,6 +84,9 @@ func ReadUsage(path string) (Counters, error) {
 		}); err != nil {
 			return Counters{}, fmt.Errorf("%s: %w: %v", f, ErrNoUsage, err)
 		}
+		if result == nil && len(msgs) == 0 {
+			result = wholeFileResult(f)
+		}
 		if result != nil { // the result line is the whole session: its messages are not added again
 			total, found = total.add(*result), true
 			for _, k := range msgs {
@@ -95,4 +101,34 @@ func ReadUsage(path string) (Counters, error) {
 		return Counters{}, fmt.Errorf("%s: %w", path, ErrNoUsage)
 	}
 	return total, nil
+}
+
+// wholeFileResult reads f as one JSON value, the form of `claude -p
+// --output-format json` pretty-printed or, with --verbose, an array of events:
+// the object's usage when it is a result, or the last result of the array.
+func wholeFileResult(f string) *Counters {
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return nil
+	}
+	type event struct {
+		Type  string         `json:"type"`
+		Usage *usageCounters `json:"usage"`
+	}
+	var one event
+	if json.Unmarshal(b, &one) == nil && one.Type == "result" && one.Usage != nil {
+		c := one.Usage.counters()
+		return &c
+	}
+	var all []event
+	if json.Unmarshal(b, &all) != nil {
+		return nil
+	}
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].Type == "result" && all[i].Usage != nil {
+			c := all[i].Usage.counters()
+			return &c
+		}
+	}
+	return nil
 }

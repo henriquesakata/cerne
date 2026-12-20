@@ -41,6 +41,13 @@ func TestReadUsage(t *testing.T) {
 	writeUsageFile(t, filepath.Join(dir, "folder", "main.jsonl"), asstA1, asstA2)
 	writeUsageFile(t, filepath.Join(dir, "folder", "subagents", "agent-1.jsonl"), asstB)
 
+	pretty := "{\n  \"type\": \"result\",\n  \"usage\": {\n    \"input_tokens\": 14,\n    \"cache_creation_input_tokens\": 32652,\n    \"cache_read_input_tokens\": 191744,\n    \"output_tokens\": 4830\n  }\n}\n"
+	os.WriteFile(filepath.Join(dir, "pretty.json"), []byte(pretty), 0o644)
+	// claude -p --output-format json --verbose: an array of events, the result last
+	array := `[{"type":"system"},` + asstA1 + `,` + resultLine + `]`
+	os.WriteFile(filepath.Join(dir, "array.json"), []byte(array), 0o644)
+	os.WriteFile(filepath.Join(dir, "array-pretty.json"), []byte("[\n"+`{"type":"system"},`+"\n"+resultLine+"\n]\n"), 0o644)
+
 	session := Counters{Input: 15, CacheCreation: 100, CacheRead: 3000, Output: 10}
 	for _, tc := range []struct {
 		name, path string
@@ -48,6 +55,9 @@ func TestReadUsage(t *testing.T) {
 	}{
 		{"stream-json result line", "stream.jsonl", want},
 		{"json object", "one.json", want},
+		{"pretty-printed json object", "pretty.json", want},
+		{"json array of events", "array.json", want},
+		{"pretty-printed json array", "array-pretty.json", want},
 		{"session jsonl, a repeated message counts once", "sess/s.jsonl", session},
 		{"folder sums the session and its subagents", "folder", session},
 	} {
@@ -74,5 +84,40 @@ func TestReadUsageRefuses(t *testing.T) {
 		if !errors.Is(err, ErrNoUsage) || !strings.Contains(err.Error(), p) {
 			t.Errorf("%s: err = %v; want ErrNoUsage naming the path", p, err)
 		}
+	}
+}
+
+// TestReadUsageMatchesTheCostReport: F-0683 crit. 3 — the cerne cost session
+// reader and ReadUsage give the same counters for one fixture: a message
+// repeated in chunks, a line with no id, and a second message.
+func TestReadUsageMatchesTheCostReport(t *testing.T) {
+	noID := `{"type":"assistant","message":{"model":"claude-x","usage":{"input_tokens":3,"cache_creation_input_tokens":4,"cache_read_input_tokens":5,"output_tokens":6}}}`
+	synthetic := `{"type":"assistant","requestId":"r9","message":{"id":"m9","model":"<synthetic>","usage":{"input_tokens":99,"output_tokens":99}}}`
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	writeUsageFile(t, p, `{"type":"user"}`, asstA1, asstA2, noID, noID, asstB, synthetic)
+	msgs, _, err := readSession("", []tfile{{rel: "s.jsonl", abs: p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want Counters
+	for _, m := range msgs {
+		want = want.add(m.c)
+	}
+	got, err := ReadUsage(p)
+	if err != nil || got != want {
+		t.Fatalf("ReadUsage = %+v, %v; the cost report reads %+v", got, err, want)
+	}
+}
+
+// TestReadUsageFolderDedupsAcrossFiles: F-0683 crit. 3 — the same message in two
+// files of a folder (a resume copy) counts once.
+func TestReadUsageFolderDedupsAcrossFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeUsageFile(t, filepath.Join(dir, "a.jsonl"), asstA1, asstB)
+	writeUsageFile(t, filepath.Join(dir, "sub", "b.jsonl"), asstA2)
+	got, err := ReadUsage(dir)
+	want := Counters{Input: 15, CacheCreation: 100, CacheRead: 3000, Output: 10}
+	if err != nil || got != want {
+		t.Fatalf("ReadUsage = %+v, %v; want %+v", got, err, want)
 	}
 }
