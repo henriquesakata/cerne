@@ -747,12 +747,42 @@ function ProcessSeries({ report }: { report: ProcessReport }) {
 }
 
 // ReworkBlock (F-0690): retrabalho do ciclo por entrega, à parte do custo —
-// série semanal, cortes por nível e faceta, as 10 com mais retrabalho.
+// série semanal, cortes por nível e faceta, as 10 com mais retrabalho. As
+// últimas semanas ficam à vista; as anteriores, recolhidas como a tabela
+// semanal de custo acima.
+const reworkRecentWeeks = 8
+
 function ReworkBlock({ rework }: { rework: ReworkReport }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const d = t.dashboard
   const pct = (v: number) => `${Math.round(v * 100)}%`
-  const cutTable = (title: string, cuts: ReworkReport['levels'], none: string) =>
+  const num = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 1 })
+  const weekTable = (weeks: ReworkReport['weeks'], caption?: string) => (
+    <div className="dash-process-scroll">
+      <table>
+        {caption && <caption>{caption}</caption>}
+        <thead>
+          <tr>
+            <th>{d.reworkCols.week}</th>
+            <th>{d.reworkCols.n}</th>
+            <th>{d.reworkCols.median}</th>
+            <th>{d.reworkCols.share}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {weeks.map((w) => (
+            <tr key={w.week}>
+              <td>{w.week}</td>
+              <td>{w.n}</td>
+              <td>{num(w.median)}</td>
+              <td>{pct(w.share)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+  const cutTable = (title: string, cuts: ReworkReport['levels'], label: (key: string) => string) =>
     cuts.length > 0 && (
       <div className="dash-process-scroll">
         <table>
@@ -768,9 +798,9 @@ function ReworkBlock({ rework }: { rework: ReworkReport }) {
           <tbody>
             {cuts.map((c) => (
               <tr key={c.key}>
-                <td>{c.key === 'none' ? none : c.key}</td>
+                <td>{label(c.key)}</td>
                 <td>{c.n}</td>
-                <td>{c.median}</td>
+                <td>{num(c.median)}</td>
                 <td>{pct(c.share)}</td>
               </tr>
             ))}
@@ -778,59 +808,60 @@ function ReworkBlock({ rework }: { rework: ReworkReport }) {
         </table>
       </div>
     )
+  const recent = rework.weeks.slice(-reworkRecentWeeks)
+  const older = rework.weeks.slice(0, -reworkRecentWeeks)
   return (
     <section className="dash-process-rework">
       <h3>{d.reworkTitle}</h3>
-      {rework.weeks.length > 0 && (
-        <div className="dash-process-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>{d.reworkCols.week}</th>
-                <th>{d.reworkCols.n}</th>
-                <th>{d.reworkCols.median}</th>
-                <th>{d.reworkCols.share}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rework.weeks.map((w) => (
-                <tr key={w.week} title={d.reworkWeek(w.week, w.median, pct(w.share), w.n)}>
-                  <td>{w.week}</td>
-                  <td>{w.n}</td>
-                  <td>{w.median}</td>
-                  <td>{pct(w.share)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {cutTable(d.reworkByLevel, rework.levels, d.reworkNone)}
-      {cutTable(d.reworkByFacet, rework.facets, d.reworkNoFacet)}
-      <p>{d.reworkTop(rework.top_weeks)}</p>
-      {rework.top.length === 0 ? (
-        <p className="muted">{d.reworkTopEmpty}</p>
+      {rework.weeks.length === 0 ? (
+        <p className="muted">{d.reworkEmpty}</p>
       ) : (
-        <ol>
-          {rework.top.map((e) => (
-            <li key={e.id}>
-              <a className="dash-link" href={`#/f/${encodeURIComponent(e.id)}`}>
-                {e.id}
-              </a>{' '}
-              <strong>{e.total}</strong>{' '}
-              <span className="muted">
-                {d.reworkTopLine(
-                  e.amendments.spec ?? 0,
-                  e.amendments.plan ?? 0,
-                  e.amendments.result ?? 0,
-                  e.amendments.other ?? 0,
-                  e.reverts,
-                  e.renewed,
-                )}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <>
+          <div className="dash-process-rework-cuts">
+            <div>
+              {weekTable(recent, d.reworkByWeek)}
+              {older.length > 0 && (
+                <details className="dash-process-weeks">
+                  <summary>{d.reworkOlderWeeks(older.length)}</summary>
+                  {weekTable(older)}
+                </details>
+              )}
+            </div>
+            {cutTable(d.reworkByLevel, rework.levels, (k) => (k === 'none' ? d.reworkNone : (t.costs.levels[k] ?? k)))}
+            {cutTable(d.reworkByFacet, rework.facets, (k) => (k === 'none' ? d.reworkNoFacet : k))}
+          </div>
+          <h4>{d.reworkTop(rework.top_weeks)}</h4>
+          {rework.top.length === 0 ? (
+            <p className="muted">{d.reworkTopEmpty}</p>
+          ) : (
+            <ol className="dash-process-rework-top">
+              {rework.top.map((e) => (
+                <li key={e.id}>
+                  <a className="dash-link" href={`#/f/${encodeURIComponent(e.id)}`}>
+                    {e.id}
+                  </a>{' '}
+                  · <strong>{d.reworkTopTotal(e.total)}</strong>{' '}
+                  <span className="muted">
+                    —{' '}
+                    {(
+                      [
+                        ['spec', e.amendments.spec],
+                        ['plan', e.amendments.plan],
+                        ['result', e.amendments.result],
+                        ['other', e.amendments.other],
+                        ['reverts', e.reverts],
+                        ['renewed', e.renewed],
+                      ] as const
+                    )
+                      .filter(([, n]) => (n ?? 0) > 0)
+                      .map(([k, n]) => `${d.reworkParts[k]} ${n}`)
+                      .join(' · ')}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
       )}
       {rework.excluded_no_cycle > 0 && <p className="muted">{d.reworkNoCycle(rework.excluded_no_cycle)}</p>}
     </section>
@@ -894,7 +925,6 @@ export function ProcessPerfCard() {
               </details>
             </>
           )}
-          <ReworkBlock rework={data.rework} />
           <p className="muted">{t.dashboard.processScope}</p>
           {data.markers.length === 0 ? (
             <p className="muted">{t.dashboard.processNoMarkers}</p>
@@ -947,6 +977,7 @@ export function ProcessPerfCard() {
           <p>
             <a href="#/costs">{t.dashboard.processCostsLink}</a>
           </p>
+          <ReworkBlock rework={data.rework} />
         </>
       )}
     </Card>
