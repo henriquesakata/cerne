@@ -100,6 +100,9 @@ func addTimes(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn map[s
 	byFile := map[string][]tick{}
 	var files []string
 	for _, k := range ticks {
+		if k.typ == tickCompact { // marks the context, not time (F-0687)
+			continue
+		}
 		if _, ok := byFile[k.m.file]; !ok {
 			files = append(files, k.m.file)
 		}

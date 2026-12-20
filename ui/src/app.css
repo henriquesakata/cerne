@@ -2894,6 +2894,12 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-critic-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem 2rem; align-items: start; }
 .costs-critic-cuts caption { padding: 0 0 0.25rem; caption-side: top; text-align: left; font-size: 0.85rem; color: var(--muted); }
 
+/* A section's own figures sit a step below the page's (Title, not Display): the
+   page's summary stays the loudest thing on it (F-0687). */
+.costs-top-quiet { margin-top: 0.75rem; }
+.costs-top-quiet dd { font-size: 1rem; font-weight: 600; }
+.costs-top-quiet + .dash-process-scroll { margin-top: 1.25rem; }
+
 /* Semanas e composição dividem a linha no desktop. */
 .costs-analysis { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 3rem; align-items: start; }
 .costs-compare-pick { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; }

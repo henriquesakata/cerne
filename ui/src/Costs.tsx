@@ -511,7 +511,7 @@ function Stacked({
   )
 }
 
-type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'cache' | 'gauntlet' | 'critic' | 'models' | 'rounds' | 'defeats' | 'delivered'
+type SortKey = 'id' | 'title' | 'level' | 'weighted' | 'active' | 'cache' | 'interventions' | 'gauntlet' | 'critic' | 'models' | 'rounds' | 'defeats' | 'delivered'
 
 const modelList = (f: CostFeature) => Object.keys(f.by_model ?? {}).sort()
 
@@ -526,7 +526,7 @@ const modelEfforts = (f: CostFeature) => {
   return models.length ? models.map((m) => `${m} ${pairs[m].join('/')}`).join(', ') : f.efforts.join(', ')
 }
 const models = (f: CostFeature) => modelList(f).join(', ')
-const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'cache', 'gauntlet', 'critic', 'rounds'])
+const NUM_COLS = new Set<SortKey>(['weighted', 'active', 'cache', 'interventions', 'gauntlet', 'critic', 'rounds'])
 
 // null = no value: sorts last in both directions (F-0616). The key order is the
 // column order: the measured numbers right after the title, then the delivery
@@ -538,6 +538,7 @@ const sortValue: Record<SortKey, (f: CostFeature) => string | number | null> = {
   weighted: (f) => f.weighted,
   active: (f) => (f.time ? agentSeconds(f.time) : null),
   cache: (f) => f.cache_rate ?? null,
+  interventions: (f) => f.interventions ?? null,
   gauntlet: (f) => f.gauntlet_share,
   critic: (f) => f.critic?.majors ?? null,
   delivered: (f) => instantMs(f.completed_at),
@@ -602,6 +603,9 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
                   )}
                 </td>
                 <td className="num">{fmtRate(f.cache_rate)}</td>
+                <td className="num">
+                  {f.interventions == null ? <span title={t.costs.notMeasured}>—</span> : new Intl.NumberFormat(lang).format(f.interventions)}
+                </td>
                 <td className="num">{f.gauntlet_share === null ? '—' : fmtPct(f.gauntlet_share)}</td>
                 <td className="num">{f.critic ? f.critic.majors : <span className="muted">{t.costs.noCritic}</span>}</td>
                 <td className="costs-meta">
@@ -800,6 +804,7 @@ export function CostDetailPage({ id }: { id: string }) {
         </div>
       </dl>
       <TimeSection d={d} />
+      <FrictionSection d={d} />
       <ToolsSection d={d} />
       {breakdown(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k, d.cache_rate_by_role)}
       {breakdown(t.costs.byModel, d.by_model, d.weighted_by_model, (k) => (k === 'unknown' ? t.costs.unknownValue : k), d.cache_rate_by_model)}
@@ -970,6 +975,68 @@ function TimeSection({ d }: { d: CostDetail }) {
       {table(t.costs.timeByPhase, tm.by_phase, t.costs.phaseNames, ['spec', 'plano', 'implementação', 'revisão', 'sem fase'])}
       {table(t.costs.timeByActivity, tm.by_activity, t.costs.activityNames)}
       {side && <p className="muted">{t.costs.timeSidechain(fmtDur(side.active_seconds))}</p>}
+    </section>
+  )
+}
+
+// FrictionSection: how much the card needed the person and whether the context
+// overflowed (F-0687); not measured, one line that says so — never zero. Its
+// figures sit a step below the page's own, and the most re-read files are a
+// table like every other part of the page.
+function FrictionSection({ d }: { d: CostDetail }) {
+  const { t, lang } = useT()
+  const m = t.costs.friction
+  const fr = d.report.friction
+  if (!fr) {
+    return (
+      <section>
+        <h2>{m.title}</h2>
+        <p className="muted">{m.notMeasured}</p>
+      </section>
+    )
+  }
+  const num = (n: number) => new Intl.NumberFormat(lang).format(n)
+  const terms: [string, number][] = [
+    [m.prompts, fr.prompts],
+    [m.interrupts, fr.interrupts],
+    [m.compactions, fr.compactions],
+    [m.reads, fr.reads],
+    [m.distinct, fr.distinct_files],
+    [m.rereads, fr.rereads],
+  ]
+  return (
+    <section>
+      <h2>{m.title}</h2>
+      <dl className="costs-top costs-top-quiet">
+        {terms.map(([name, n]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{num(n)}</dd>
+          </div>
+        ))}
+      </dl>
+      {fr.top_rereads && fr.top_rereads.length > 0 && (
+        <div className="dash-process-scroll">
+          <table aria-label={m.top}>
+            <thead>
+              <tr>
+                <th>{m.top}</th>
+                <th className="num">{m.count}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fr.top_rereads.map((p) => (
+                <tr key={p.path}>
+                  <th scope="row">
+                    <code>{p.path}</code>
+                  </th>
+                  <td className="num">{num(p.count)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   )
 }

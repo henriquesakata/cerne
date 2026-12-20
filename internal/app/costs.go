@@ -67,6 +67,10 @@ type CostFeature struct {
 	// Critic sums the critic's passes over the card (F-0688); null with no
 	// gauntlet.critic_pass event — no record, never zero.
 	Critic *CostCritic `json:"critic"`
+	// Interventions is the typed messages plus the interruptions of the stamped
+	// anchor (F-0687): the column; null for a stamp from before — not measured,
+	// never zero. The detail's report carries the whole friction block.
+	Interventions *int `json:"interventions"`
 }
 
 // CostCritic is a card's critic findings: the passes and the majors, and how
@@ -427,6 +431,10 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 		Weighted: weigh(r.Counters), Tokens: r.Counters, ByRole: r.ByRole, ByModel: r.ByModel, ByEffort: r.ByEffort,
 		WeightedByRole: map[string]float64{}, WeightedByModel: map[string]float64{}, WeightedByEffort: map[string]float64{},
 		CacheRate: cacheRate(r.Counters), HasGauntlet: has, Rounds: len(d.RoundList), Defeats: defeats, Efforts: []string{}, ModelEfforts: r.ModelEfforts, EffortSource: "unknown", Time: r.Timing}
+	if fr := r.Friction; fr != nil {
+		n := fr.Prompts + fr.Interrupts
+		d.Interventions = &n
+	}
 	for e, c := range r.ByEffort {
 		d.WeightedByEffort[e] = weigh(c)
 		if e != "unknown" {

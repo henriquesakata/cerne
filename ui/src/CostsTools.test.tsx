@@ -104,8 +104,9 @@ describe('Custos — ferramentas do detalhe (F-0685)', () => {
   it('sem medida, diz isso e não mostra zero', async () => {
     api.fetchCostDetail.mockResolvedValue(detail(undefined))
     render(<CostDetailPage id="F-0001" />)
-    expect(await screen.findByRole('heading', { level: 2, name: 'Ferramentas' })).toBeInTheDocument()
-    expect(screen.getByText(/^Sem medida: o card foi carimbado antes/)).toBeInTheDocument()
+    // The session friction block says the same sentence for its own measure: look inside the tools section.
+    const tools = (await screen.findByRole('heading', { level: 2, name: 'Ferramentas' })).closest('section') as HTMLElement
+    expect(within(tools).getByText(/^Sem medida: o card foi carimbado antes/)).toBeInTheDocument()
     expect(screen.queryByRole('table', { name: /Ferramentas de/ })).toBeNull()
   })
 })

@@ -166,7 +166,7 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
 	if movedToDone && state == domain.StateDone {
 		state, amend = domain.StateImplemented, app.AmendCompletedResult
 	}
-	r, err := cost.PrecheckStamp(cost.Inputs{CacheDir: cacheDir, RepoDir: ctx.repoDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, state, id)
+	r, err := cost.PrecheckStamp(cost.Inputs{CacheDir: cacheDir, RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, state, id)
 	if err != nil {
 		return stampOutcome{}, err
 	}
@@ -212,7 +212,7 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			return err
 		}
 	}
-	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, id)
+	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, id)
 	if err != nil {
 		return err
 	}

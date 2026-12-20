@@ -64,6 +64,7 @@ type Report struct {
 	ByEffort                  map[string]Counters `json:"by_effort,omitempty"`     // the efforts the transcripts record (B-0024)
 	ModelEfforts              map[string][]string `json:"model_efforts,omitempty"` // model → the efforts it ran at, sorted (B-0024)
 	Tools                     *ToolUse            `json:"tools,omitempty"`         // tool calls by role and subagents by type (F-0685); nil: not measured
+	Friction                  *Friction           `json:"friction,omitempty"`      // typed messages, interruptions, compactions and re-reads (F-0687); nil: not measured
 	*Timing                                       // active, wall and human-wait time, by phase and activity (F-0528); nil: not measured
 	Messages                  int                 `json:"messages"`
 	Sessions                  int                 `json:"sessions"`
@@ -84,9 +85,12 @@ type Report struct {
 
 // Inputs locate what Compute reads.
 type Inputs struct {
-	CacheDir string   // per-project cerne cache: the ledger and the snapshots
-	RepoDir  string   // backend clone: resolves W- to features
-	Roots    []string // Claude Code config dirs (ClaudeRoots)
+	CacheDir string // per-project cerne cache: the ledger and the snapshots
+	RepoDir  string // backend clone: resolves W- to features
+	// ProjectDir is the project's root: the only base a re-read path is made
+	// relative to (F-0687). Empty counts the reads and names no path.
+	ProjectDir string
+	Roots      []string // Claude Code config dirs (ClaudeRoots)
 	// CopilotRoots are the Copilot home dirs (CopilotRoots, F-0629); empty
 	// reads no Copilot session.
 	CopilotRoots []string
@@ -136,6 +140,8 @@ type fileAgg struct {
 	Tools  map[string]map[string]ToolStat `json:"tools,omitempty"`  // role → tool → stat
 	Sub    string                         `json:"sub,omitempty"`    // a subagent file: its type
 	Opened bool                           `json:"opened,omitempty"` // this entity opened that subagent
+	// Friction of the file (F-0687), additive: nil is not measured.
+	Friction *fileFriction `json:"friction,omitempty"`
 }
 
 func (f *fileAgg) add(m msg) {
@@ -398,6 +404,7 @@ func own(in Inputs, id string) (Report, error) {
 		if t, ok := read[sess]; ok {
 			addTimes(agg, att, bySess[sess], t.spawn, sess, t.ticks, func(e string) bool { return id == "" || e == id })
 			addTools(agg, att, bySess[sess], t.spawn, sess, t.ticks, func(e string) bool { return id == "" || e == id })
+			addFriction(agg, att, bySess[sess], t.spawn, sess, t.ticks, in.ProjectDir, func(e string) bool { return id == "" || e == id })
 		}
 	}
 	r.SessionsRecovered = fuseSnapshots(in.CacheDir, id, inScope, pruned, agg)
@@ -595,6 +602,7 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 		}
 		s.foldTiming(k.file, f)
 		s.foldTools(k.file, f)
+		s.foldFriction(k.file, f)
 		for _, b := range f.Buckets {
 			s.Counters = s.Counters.add(b.Counters)
 			if b.Sidechain {
@@ -628,6 +636,13 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 	for _, s := range out {
 		if s.Timing != nil {
 			s.Timing.finish()
+		}
+		if s.noFriction {
+			s.Friction = nil
+		}
+		if s.Friction != nil {
+			s.Friction.DistinctFiles = len(s.files)
+			s.Friction.TopRereads = topPaths(s.rereads, topRereads)
 		}
 		// ponytail: a card with no tool call and no subagent reads as not measured —
 		// a session with no call is rarer than a transcript with no tool_use lines.
@@ -687,6 +702,7 @@ func (r *Report) addShare(s *share) {
 	}
 	r.Timing = r.Timing.merge(s.Timing)
 	r.Tools = r.Tools.merge(s.Tools)
+	r.Friction = r.Friction.merge(s.Friction)
 	if s.CopilotPremium > 0 {
 		c := r.copilot()
 		c.PremiumRequests += s.CopilotPremium

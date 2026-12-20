@@ -15,11 +15,11 @@ func toolResultLine(min int, id string, isErr bool, content any) string {
 // TestReadSessionToolCalls (F-0685 crit. 1, 2): each tool_use counts once by
 // id (streaming repeats lines), a failure is the result's is_error, the
 // returned bytes are the text blocks' length and images count apart.
-func TestReadSessionToolCalls(t *testing.T) { // F-0685 crit. 1, 2
+func TestReadSessionToolCalls(t *testing.T) { // F-0685 crit. 1, 2; F-0687 crit. 3: a Read carries its path
 	root := t.TempDir()
 	bash1 := ttool{id: "t1", name: "Bash", input: map[string]any{"command": "go test"}}
 	bash2 := ttool{id: "t2", name: "Bash", input: map[string]any{"command": "ls"}}
-	read := ttool{id: "t3", name: "Read", input: map[string]any{"file_path": "a.go"}}
+	read := ttool{id: "t3", name: "Read", input: map[string]any{"file_path": "/w/p/a.go"}}
 	mcp := ttool{id: "t4", name: "mcp__browser__browser_batch", input: map[string]any{}}
 	p := writeLines(t, root, "-tmp-p/s.jsonl",
 		tmsg{ts: at(1), id: "m1", req: "r1", c: cc(1, 0, 0, 1), tools: []ttool{bash1}}.line("s"),
@@ -45,7 +45,7 @@ func TestReadSessionToolCalls(t *testing.T) { // F-0685 crit. 1, 2
 		calls = append(calls, k.calls...)
 		results = append(results, k.results...)
 	}
-	wantCalls := []toolCall{{"t1", "Bash"}, {"t2", "Bash"}, {"t3", "Read"}, {"t4", "mcp__browser__browser_batch"}}
+	wantCalls := []toolCall{{id: "t1", name: "Bash"}, {id: "t2", name: "Bash"}, {id: "t3", name: "Read", path: "/w/p/a.go"}, {id: "t4", name: "mcp__browser__browser_batch"}}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Fatalf("calls = %v, want %v", calls, wantCalls)
 	}

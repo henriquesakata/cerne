@@ -63,8 +63,12 @@ type share struct {
 	First        string              `json:"first"`
 	Last         string              `json:"last"`
 	Unattributed Counters            `json:"unattributed"`
-	Timing       *Timing             `json:"time,omitempty"`  // additive (F-0528): nil is not measured, never zero
-	Tools        *ToolUse            `json:"tools,omitempty"` // additive (F-0685): nil is not measured, never zero
+	Timing       *Timing             `json:"time,omitempty"`     // additive (F-0528): nil is not measured, never zero
+	Tools        *ToolUse            `json:"tools,omitempty"`    // additive (F-0685): nil is not measured, never zero
+	Friction     *Friction           `json:"friction,omitempty"` // additive (F-0687): nil is not measured, never zero
+	rereads      map[string]int      // the paths behind Friction.TopRereads while shares fold
+	files        map[string]bool     // the distinct files behind Friction.DistinctFiles while shares fold
+	noFriction   bool                // a file lacked the measure: Friction would undercount
 	// Copilot premium requests (F-0629), additive and apart from the tokens: a
 	// request multiplier, never tokens or money.
 	CopilotPremium        float64            `json:"copilot_premium,omitempty"`
@@ -72,7 +76,7 @@ type share struct {
 }
 
 func shareOf(r Report) share {
-	s := share{ID: r.ID, Counters: r.Counters, Sidechain: r.Sidechain, ByModel: r.ByModel, ByRole: r.ByRole, ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, Messages: r.Messages, Timing: r.Timing, Tools: r.Tools,
+	s := share{ID: r.ID, Counters: r.Counters, Sidechain: r.Sidechain, ByModel: r.ByModel, ByRole: r.ByRole, ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, Messages: r.Messages, Timing: r.Timing, Tools: r.Tools, Friction: r.Friction,
 		Sessions: r.Sessions, First: r.First, Last: r.Last, Unattributed: r.Unattributed}
 	if c := r.Copilot; c != nil && c.PremiumRequests > 0 {
 		s.CopilotPremium, s.CopilotPremiumByModel = c.PremiumRequests, c.ByModel

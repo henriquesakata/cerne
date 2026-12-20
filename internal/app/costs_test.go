@@ -127,3 +127,57 @@ func TestCostsSumTheTools(t *testing.T) { // F-0685 crit. 4, 5, 6
 		t.Fatalf("old anchor: tools = %+v err %v, want nil", d.Report.Tools, err)
 	}
 }
+
+// TestCostsListInterventions (F-0687 crit. 5, 6): a card's Intervenções column
+// is its typed messages plus its interruptions from the stamped anchor; a card
+// stamped before the measure has none (nil, never zero); the detail carries
+// the whole block.
+func TestCostsListInterventions(t *testing.T) { // F-0687 crit. 5, 6
+	repo := t.TempDir()
+	day := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	seed := func(id string, fr *cost.Friction) {
+		f := store.Feature{ID: id, Title: id, State: domain.StateImplemented, CreatedAt: day, UpdatedAt: day}
+		if err := store.SaveFeature(repo, f); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendEvent(repo, domain.Event{ID: "c" + id, EntityID: id, Type: "feature.completed", At: day}); err != nil {
+			t.Fatal(err)
+		}
+		r := cost.Report{ID: id, Counters: cost.Counters{Input: 5}, Messages: 1, Sessions: 1, ByModel: map[string]cost.Counters{"claude-opus-5-5": {Input: 5}}, Friction: fr}
+		body, err := cost.Stamp("# "+id+"\n\n## Resultado\n\nOk.\n", r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(repo, "content", "features", id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "result.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("F-0001", &cost.Friction{Prompts: 3, Interrupts: 2, Compactions: 1, Reads: 4, DistinctFiles: 3, Rereads: 1, TopRereads: []cost.PathCount{{Path: "a.go", Count: 1}}})
+	seed("F-0002", &cost.Friction{})
+	seed("F-0003", nil)
+	rep, err := Costs(repo, CostsQuery{Since: day, Until: day}, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]*int{}
+	for _, f := range rep.Features {
+		got[f.ID] = f.Interventions
+	}
+	if got["F-0001"] == nil || *got["F-0001"] != 5 {
+		t.Fatalf("F-0001 interventions = %v, want 5", got["F-0001"])
+	}
+	if got["F-0002"] == nil || *got["F-0002"] != 0 {
+		t.Fatalf("F-0002 interventions = %v, want a measured 0", got["F-0002"])
+	}
+	if v, ok := got["F-0003"]; !ok || v != nil {
+		t.Fatalf("F-0003 interventions = %v (present %v), want nil", v, ok)
+	}
+	d, err := FeatureCost(repo, "F-0001")
+	if err != nil || d.Report.Friction == nil || d.Report.Friction.Compactions != 1 || d.Report.Friction.TopRereads[0].Path != "a.go" {
+		t.Fatalf("detail friction = %+v err %v", d.Report.Friction, err)
+	}
+}

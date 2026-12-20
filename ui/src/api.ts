@@ -717,6 +717,18 @@ export type CostToolUse = {
   subagents?: Record<string, { count: number; calls: number }>
 }
 
+// O atrito da sessão da âncora (F-0687): mensagens digitadas, interrupções, compactações
+// e leituras. Ausente: sem medida, nunca zero. Os caminhos são relativos ao projeto.
+export type CostFriction = {
+  prompts: number
+  interrupts: number
+  compactions: number
+  reads: number
+  distinct_files: number
+  rereads: number
+  top_rereads?: { path: string; count: number }[]
+}
+
 export type CostFeature = {
   id: string
   title: string
@@ -740,8 +752,9 @@ export type CostFeature = {
   effort_source: 'measured' | 'declared' | 'unknown'
   vendors: string[]
   time: CostTiming | null
-  cache_rate?: number | null // F-0686: cache_read sobre toda a entrada; null sem entrada; ausente num servidor mais antigo
-  // F-0688: os achados do crítico somados nas passadas; null sem evento (sem registro, nunca 0); ausente num servidor mais antigo
+  cache_rate?: number | null // F-0686: cache_read over all input; null with no input; absent on an older server
+  interventions?: number | null // typed messages + interruptions (F-0687); null: not measured; absent on an older server
+  // F-0688: the critic's findings summed over the passes; null with no event (no record, never 0); absent on an older server
   critic?: { passes: number; majors: number; fixed: number; refuted: number; limits: number } | null
 }
 
@@ -792,6 +805,7 @@ export type CostDetail = CostFeature & {
     last?: string
     unattributed: CostCounters
     tools?: CostToolUse
+    friction?: CostFriction
   }
   round_list: { n: number; outcome: '' | 'win' | 'loss' | 'tie' }[] | null
   write_providers: string[] // who drafted the documents (F-0375), never a vendor of the cost

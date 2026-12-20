@@ -665,7 +665,7 @@ describe('Custos — tempo ativo (F-0528 crit. 12, 14)', () => {
     const rows = table.getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent(/F-0001.*100.*20min/)
     expect(rows[1]).toHaveTextContent(/F-0002.*200.*1h 22min/)
-    expect(within(rows[2]).getByTitle('sem medida')).toHaveTextContent('—')
+    expect(within(rows[2]).getAllByTitle('sem medida')[0]).toHaveTextContent('—') // a coluna de intervenções (F-0687) também diz sem medida
     fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
     await waitFor(() => expect(rowIds()).toEqual(['F-0001', 'F-0002', 'F-0003']))
     fireEvent.click(screen.getByRole('button', { name: 'Tempo de agente' }))
