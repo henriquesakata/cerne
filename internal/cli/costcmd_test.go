@@ -166,6 +166,14 @@ func TestCostCommandJSONStable(t *testing.T) { // F-0528 crit. 10
       }
     }
   },
+  "friction": {
+    "prompts": 0,
+    "interrupts": 0,
+    "compactions": 0,
+    "reads": 0,
+    "distinct_files": 0,
+    "rereads": 0
+  },
   "active_seconds": 90,
   "wall_seconds": 90,
   "human_wait_seconds": 0,
