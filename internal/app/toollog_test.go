@@ -2,8 +2,10 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,5 +119,91 @@ func TestToolLogPrivateAndFailOpen(t *testing.T) {
 	recs := readToolRecs(t, torn)
 	if len(recs) != 2 || recs[1].Session != "s9" {
 		t.Errorf("records = %+v", recs)
+	}
+}
+
+func writeToolRecs(t *testing.T, dir string, recs ...toolRecord) {
+	t.Helper()
+	var b []byte
+	for _, r := range recs {
+		l, _ := json.Marshal(r)
+		b = append(b, append(l, '\n')...)
+	}
+	if err := os.WriteFile(filepath.Join(dir, toolLogFile), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0684 crit. 4
+func TestToolUsageByAgentAndPeriod(t *testing.T) {
+	dir := t.TempDir()
+	day := 24 * time.Hour
+	now := toolT0
+	rec := func(ago time.Duration, sess, agent, tool string, calls, failed int) toolRecord {
+		return toolRecord{TS: now.Add(-ago), Session: sess, Agent: agent, Tool: tool, Calls: calls, Failed: failed}
+	}
+	recs := []toolRecord{
+		rec(20*day, "old", "main", "Bash", 99, 99), // outside the period
+		rec(time.Hour, "s1", "main", "Bash", 3, 1),
+		rec(time.Hour, "s2", "main", "Bash", 2, 0),
+		rec(time.Hour, "s1", "main", "mcp__srv__tool", 1, 0),
+		rec(time.Hour, "s1", "Explore", "Grep", 5, 2),
+		rec(time.Hour, "s2", "Explore", "Read", 5, 0),
+		rec(time.Hour, "s1", "dev", "Edit", 1, 0),
+	}
+	for i := 0; i < 12; i++ { // 12 tools in one agent: ten kept, two summed
+		recs = append(recs, rec(time.Hour, "s1", "wide", fmt.Sprintf("T%02d", i), 12-i, i%2))
+	}
+	writeToolRecs(t, dir, recs...)
+	st := ToolUsage(dir, now.Add(-7*day))
+	var names []string
+	by := map[string]AgentTools{}
+	for _, a := range st.Agents {
+		names = append(names, a.Agent)
+		by[a.Agent] = a
+		if a.Tools == nil {
+			t.Errorf("%s: tools is nil", a.Agent)
+		}
+	}
+	// wide: 78 calls; main 6; Explore 10; dev 1 -> Explore ties nothing; order by calls
+	if strings.Join(names, ",") != "wide,Explore,main,dev" {
+		t.Fatalf("agents = %v", names)
+	}
+	m := by["main"]
+	if m.Calls != 6 || m.Failed != 1 || m.Sessions != 2 || len(m.Tools) != 2 || m.Tools[0].Name != "Bash" || m.Tools[0].Calls != 5 || m.Tools[1].Name != "mcp__srv__tool" {
+		t.Errorf("main = %+v", m)
+	}
+	e := by["Explore"]
+	if e.Tools[0].Name != "Grep" || e.Tools[1].Name != "Read" { // 5 and 5: tie by name
+		t.Errorf("Explore tools = %+v", e.Tools)
+	}
+	w := by["wide"]
+	if len(w.Tools) != 10 || w.OtherTools != 2 || w.OtherCalls != 3 || w.OtherFailed != 1 || w.Calls != 78 {
+		t.Errorf("wide = %+v", w)
+	}
+	if by["dev"].OtherTools != 0 {
+		t.Errorf("dev = %+v", by["dev"])
+	}
+	if got := ToolUsage(t.TempDir(), now.Add(-7*day)); got.Agents == nil || len(got.Agents) != 0 {
+		t.Errorf("empty = %+v; want a non-nil empty list", got)
+	}
+}
+
+// F-0684 crit. 5
+func TestToolUsageLogSince(t *testing.T) {
+	dir := t.TempDir()
+	if ToolUsage(dir, toolT0).LogSince != nil {
+		t.Error("no log: LogSince must be nil")
+	}
+	first := toolT0.Add(-40 * 24 * time.Hour)
+	writeToolRecs(t, dir,
+		toolRecord{TS: first, Session: "a", Agent: "main", Tool: "Bash", Calls: 1},
+		toolRecord{TS: toolT0, Session: "b", Agent: "main", Tool: "Bash", Calls: 1})
+	st := ToolUsage(dir, toolT0.Add(-7*24*time.Hour))
+	if st.LogSince == nil || !st.LogSince.Equal(first) {
+		t.Errorf("LogSince = %v; want %v", st.LogSince, first)
+	}
+	if len(st.Agents) != 1 || st.Agents[0].Calls != 1 {
+		t.Errorf("agents = %+v", st.Agents)
 	}
 }

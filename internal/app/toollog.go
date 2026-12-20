@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -111,4 +112,88 @@ func readToolLog(cacheDir string, since time.Time) (first *time.Time, out []tool
 		}
 	}
 	return first, out
+}
+
+// ToolCount is one tool of an agent in the usage report.
+type ToolCount struct {
+	Name   string `json:"name"`
+	Calls  int    `json:"calls"`
+	Failed int    `json:"failed"`
+}
+
+// AgentTools is one agent's row: main, or a subagent's type.
+type AgentTools struct {
+	Agent    string      `json:"agent"`
+	Calls    int         `json:"calls"`
+	Failed   int         `json:"failed"`
+	Sessions int         `json:"sessions"`
+	Tools    []ToolCount `json:"tools"`
+	// OtherTools is how many more tools there are past the first ten; their
+	// calls and failures are summed.
+	OtherTools  int `json:"other_tools"`
+	OtherCalls  int `json:"other_calls"`
+	OtherFailed int `json:"other_failed"`
+}
+
+// ToolStats is the Tools block of the usage report.
+type ToolStats struct {
+	Agents []AgentTools `json:"agents"`
+	// LogSince is the first line of the log on this machine; nil without one.
+	LogSince *time.Time `json:"log_since"`
+}
+
+// maxToolsPerAgent is how many tools an agent's row lists before the rest is summed.
+const maxToolsPerAgent = 10
+
+// ToolUsage aggregates the tool log from since on, per agent: agents by calls
+// (ties by name), and each agent's tools the same way.
+func ToolUsage(cacheDir string, since time.Time) ToolStats {
+	st := ToolStats{Agents: []AgentTools{}}
+	first, recs := readToolLog(cacheDir, since)
+	st.LogSince = first
+	type agent struct {
+		row      AgentTools
+		sessions map[string]bool
+		tools    map[string]*ToolCount
+	}
+	by := map[string]*agent{}
+	for _, r := range recs {
+		a := by[r.Agent]
+		if a == nil {
+			a = &agent{row: AgentTools{Agent: r.Agent, Tools: []ToolCount{}}, sessions: map[string]bool{}, tools: map[string]*ToolCount{}}
+			by[r.Agent] = a
+		}
+		a.row.Calls += r.Calls
+		a.row.Failed += r.Failed
+		a.sessions[r.Session] = true
+		if a.tools[r.Tool] == nil {
+			a.tools[r.Tool] = &ToolCount{Name: r.Tool}
+		}
+		a.tools[r.Tool].Calls += r.Calls
+		a.tools[r.Tool].Failed += r.Failed
+	}
+	for _, a := range by {
+		a.row.Sessions = len(a.sessions)
+		var tools []ToolCount
+		for _, c := range a.tools {
+			tools = append(tools, *c)
+		}
+		slices.SortFunc(tools, func(x, y ToolCount) int {
+			return cmp.Or(y.Calls-x.Calls, strings.Compare(x.Name, y.Name))
+		})
+		if len(tools) > maxToolsPerAgent {
+			for _, c := range tools[maxToolsPerAgent:] {
+				a.row.OtherTools++
+				a.row.OtherCalls += c.Calls
+				a.row.OtherFailed += c.Failed
+			}
+			tools = tools[:maxToolsPerAgent]
+		}
+		a.row.Tools = append(a.row.Tools, tools...)
+		st.Agents = append(st.Agents, a.row)
+	}
+	slices.SortFunc(st.Agents, func(x, y AgentTools) int {
+		return cmp.Or(y.Calls-x.Calls, strings.Compare(x.Agent, y.Agent))
+	})
+	return st
 }
