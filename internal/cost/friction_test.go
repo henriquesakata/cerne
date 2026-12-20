@@ -272,6 +272,8 @@ func TestRelPathRootsAtTheProject(t *testing.T) { // F-0687 crit. 3, 7
 		{"~/.ssh/id_rsa", root, ""},
 		{"internal/a.go", root, ""},
 		{"/w/other/a.go", root, ""},
+		{"/w/p/../other/a.go", root, ""},         // a lexical escape never names a path outside
+		{"/w/p/internal/../../q/a.go", root, ""}, // nor through a folder inside the root
 	} {
 		if got := relPath(c.path, c.root); got != c.want {
 			t.Errorf("relPath(%q, %q) = %q, want %q", c.path, c.root, got, c.want)
@@ -366,5 +368,33 @@ func TestFrictionUndercountIsNotMeasured(t *testing.T) { // F-0687 crit. 6
 	agg[k2].Friction = &fileFriction{}
 	if s := shares(agg)["F-0001"]; s.Friction == nil || s.Friction.Prompts != 2 {
 		t.Fatalf("Friction = %+v, want the sum when every file has it", s.Friction)
+	}
+	// A Copilot log carries no transcript to measure: it never voids the
+	// measure of the Claude Code files beside it.
+	cp := aggKey{"F-0001", "c", "copilot/c/events.jsonl"}
+	agg[cp] = &fileAgg{Messages: 1}
+	if s := shares(agg)["F-0001"]; s.Friction == nil || s.Friction.Prompts != 2 {
+		t.Fatalf("Friction = %+v, want the Claude Code sum beside a Copilot log", s.Friction)
+	}
+}
+
+// TestLocalOutputInEitherShape (F-0687 crit. 1): command output does not count
+// as a typed message whether the harness writes it as a string or as a text
+// block, the two shapes isInterruption already reads.
+func TestLocalOutputInEitherShape(t *testing.T) { // F-0687 crit. 1
+	for _, c := range []struct {
+		content string
+		want    bool
+	}{
+		{`"<local-command-stdout>Set model</local-command-stdout>"`, true},
+		{`[{"type":"text","text":"<local-command-stdout>Set model</local-command-stdout>"}]`, true},
+		{`[{"type":"text","text":"<local-command-stderr>x</local-command-stderr>"}]`, true},
+		{`"fix the test"`, false},
+		{`[{"type":"text","text":"fix the test"}]`, false},
+		{`[{"type":"tool_result","content":"<local-command-stdout>"}]`, false},
+	} {
+		if got := localOutput(json.RawMessage(c.content)); got != c.want {
+			t.Errorf("localOutput(%s) = %v, want %v", c.content, got, c.want)
+		}
 	}
 }

@@ -279,11 +279,21 @@ func readResults(content json.RawMessage) []toolRes {
 // (`<local-command-stdout>`): Claude Code writes it as a user line that is not
 // meta, but no person typed it (F-0687).
 func localOutput(content json.RawMessage) bool {
-	var s string
-	if len(content) == 0 || content[0] != '"' || json.Unmarshal(content, &s) != nil {
+	out := func(s string) bool {
+		return strings.HasPrefix(s, "<local-command-stdout>") || strings.HasPrefix(s, "<local-command-stderr>")
+	}
+	if len(content) > 0 && content[0] == '"' {
+		var s string
+		return json.Unmarshal(content, &s) == nil && out(s)
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if len(content) == 0 || content[0] != '[' || json.Unmarshal(content, &blocks) != nil {
 		return false
 	}
-	return strings.HasPrefix(s, "<local-command-stdout>") || strings.HasPrefix(s, "<local-command-stderr>")
+	return len(blocks) > 0 && blocks[0].Type == "text" && out(blocks[0].Text)
 }
 
 // isInterruption says whether a user line's content is the harness's note of
