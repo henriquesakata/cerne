@@ -26,6 +26,8 @@ You have no browser. When the scenario needs what a screen shows, list the exact
 
 Write `<out>/judge.txt`: the request (pt-BR when the backend's docs are pt-BR) with the scenario, the spec's judge question verbatim, the instruction "julgue só o que está nos registros; não premie volume", the answer format ending in exactly one `VEREDITO: A|B|EMPATE` line — then `REGISTRO A` and `REGISTRO B`. The tech lead tells you which side is A (positions alternate between rounds and features). Nothing in the file may reveal which side is the change under review.
 
+When the sides are agent sessions, the judge's file carries, per record, the weighted tokens and the four counters from `cerne gauntlet usage <transcript>` on that session's transcript (never the transcript itself, never a Python script repeating the weights), and any cost question is asked in tokens, never in tool calls. If you build the pack with `judge-pack`, pass the transcripts with `--ours-usage`/`--bar-usage` instead.
+
 ## Return (at most 20 lines)
 
 The paths of `run-side.sh`, both side files, `judge.txt` and `README.md`; which side is A; the leak-grep result; any step whose output surprised you (an unexpected refusal, an exit code that contradicts the scenario) — those are findings for the tech lead, not things to smooth over.
