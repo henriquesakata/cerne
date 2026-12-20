@@ -104,3 +104,37 @@ func TestRecordCriticPassRefusals(t *testing.T) { // F-0593 crit. 2
 		t.Error("a refusal wrote an event")
 	}
 }
+
+func criticEv(id, entity string, pass, majors string, fixed string) domain.Event {
+	return domain.Event{ID: id, EntityID: entity, Type: "gauntlet.critic_pass",
+		Payload: map[string]string{"pass": pass, "majors": majors, "fixed": fixed, "refuted": "[]", "limits": "[]"}}
+}
+
+// One fold serves every card: the latest of each number, per entity.
+func TestCriticPassesByID(t *testing.T) { // F-0688 crit. 1
+	evs := []domain.Event{
+		criticEv("e1", "F-0001", "1", "1", `["old"]`),
+		criticEv("e2", "F-0002", "1", "1", `["other"]`),
+		criticEv("e3", "F-0001", "1", "1", `["new"]`),
+		criticEv("e4", "F-0001", "2", "0", `[]`),
+		{ID: "e5", EntityID: "F-0003", Type: "feature.completed"},
+	}
+	got, err := criticPassesByID(evs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := got["F-0001"]
+	if len(a) != 2 || a[0].N != 1 || a[0].Fixed[0] != "new" || a[1].N != 2 {
+		t.Errorf("F-0001 = %+v", a)
+	}
+	if len(got["F-0002"]) != 1 || got["F-0002"][0].Fixed[0] != "other" {
+		t.Errorf("F-0002 = %+v", got["F-0002"])
+	}
+	if _, ok := got["F-0003"]; ok {
+		t.Errorf("a card with no critic event has a key: %+v", got)
+	}
+	bad := criticEv("e6", "F-0004", "x", "1", `[]`)
+	if _, err := criticPassesByID([]domain.Event{bad}); err == nil {
+		t.Error("invalid payload: no error")
+	}
+}

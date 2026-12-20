@@ -75,9 +75,17 @@ func CriticPasses(repoDir, id string) ([]gauntlet.CriticPass, error) {
 	if err != nil {
 		return nil, err
 	}
-	latest := map[int]gauntlet.CriticPass{}
+	byID, err := criticPassesByID(evs)
+	return byID[id], err
+}
+
+// criticPassesByID folds the critic-pass events already read into each
+// feature's passes, the latest event of each number, in pass order (F-0688):
+// one read of the log serves every card. A card with no event has no key.
+func criticPassesByID(evs []domain.Event) (map[string][]gauntlet.CriticPass, error) {
+	latest := map[string]map[int]gauntlet.CriticPass{}
 	for _, ev := range evs {
-		if ev.EntityID != id || ev.Type != criticPassEvent {
+		if ev.Type != criticPassEvent {
 			continue
 		}
 		n, errN := strconv.Atoi(ev.Payload["pass"])
@@ -87,9 +95,16 @@ func CriticPasses(repoDir, id string) ([]gauntlet.CriticPass, error) {
 			json.Unmarshal([]byte(ev.Payload["fixed"]), &p.Fixed),
 			json.Unmarshal([]byte(ev.Payload["refuted"]), &p.Refuted),
 			json.Unmarshal([]byte(ev.Payload["limits"]), &p.Limits)); err != nil {
-			return nil, fmt.Errorf("%s event %s of %s: %w", criticPassEvent, ev.ID, id, err)
+			return nil, fmt.Errorf("%s event %s of %s: %w", criticPassEvent, ev.ID, ev.EntityID, err)
 		}
-		latest[p.N] = p
+		if latest[ev.EntityID] == nil {
+			latest[ev.EntityID] = map[int]gauntlet.CriticPass{}
+		}
+		latest[ev.EntityID][p.N] = p
 	}
-	return slices.SortedFunc(maps.Values(latest), func(a, b gauntlet.CriticPass) int { return cmp.Compare(a.N, b.N) }), nil
+	out := make(map[string][]gauntlet.CriticPass, len(latest))
+	for id, m := range latest {
+		out[id] = slices.SortedFunc(maps.Values(m), func(a, b gauntlet.CriticPass) int { return cmp.Compare(a.N, b.N) })
+	}
+	return out, nil
 }
