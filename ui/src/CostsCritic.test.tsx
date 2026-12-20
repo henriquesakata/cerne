@@ -164,10 +164,10 @@ describe('Custos — achados do crítico (F-0688)', () => {
       }),
     )
     render(<Costs hash="#/costs" />)
-    const byLevel = await screen.findByRole('table', { name: 'Graves por nível (mediana)' })
+    const byLevel = await screen.findByRole('table', { name: 'Graves por nível' })
     expect(within(byLevel).getByText('leve').closest('tr')).toHaveTextContent(/2\s*4\s*2$/)
     expect(within(byLevel).getByText('sem nível')).toBeInTheDocument()
-    const byComp = screen.getByRole('table', { name: 'Graves por componente (mediana)' })
+    const byComp = screen.getByRole('table', { name: 'Graves por componente' })
     expect(within(byComp).getByText('app').closest('tr')).toHaveTextContent(/2\s*4\s*2$/)
     expect(within(byComp).getByText('sem componente')).toBeInTheDocument()
     // Where the critic finds the most comes first, the cut with no component last,
@@ -220,5 +220,16 @@ describe('Custos — achados do crítico (F-0688)', () => {
       </I18nProvider>,
     )
     expect(await screen.findByText('1 major in 1 card with a record: 1 fixed, 0 refuted, 0 accepted as a limit. 1 card with no record.')).toBeInTheDocument()
+  })
+
+  // F-0688 crit. 5
+  it('sem nenhum card com registro, a seção do crítico não aparece', async () => {
+    api.fetchCosts.mockResolvedValue(
+      report({ features: [feat('F-0001', { critic: null }), feat('F-0002', { critic: null })], critic_by_level: [], critic_by_component: [] }),
+    )
+    render(<Costs hash="#/costs" />)
+    expect(await screen.findByText('Feature F-0001')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Achados do crítico' })).toBeNull()
+    expect(screen.queryByText(/com registro:/)).toBeNull()
   })
 })

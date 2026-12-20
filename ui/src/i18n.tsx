@@ -553,8 +553,8 @@ const ptBR = {
     criticPasses: 'Passadas do crítico',
     criticPass: (n: number, majors: number) => `Passada ${n} — ${majors} ${majors === 1 ? 'grave' : 'graves'}`,
     criticDispositions: { fixed: 'Corrigidos', refuted: 'Refutados', limits: 'Aceitos como limite' },
-    criticByLevel: 'Graves por nível (mediana)',
-    criticByComponent: 'Graves por componente (mediana)',
+    criticByLevel: 'Graves por nível',
+    criticByComponent: 'Graves por componente',
     criticCols: { component: 'Componente', n: 'N', majors: 'Graves', median: 'Mediana' },
     criticSummary: (majors: number, cards: number, fixed: number, refuted: number, limits: number, none: number) =>
       `${majors} ${majors === 1 ? 'grave' : 'graves'} em ${cards} ${cards === 1 ? 'card' : 'cards'} com registro: ` +
@@ -3021,8 +3021,8 @@ const en: Messages = {
     criticPasses: 'Critic passes',
     criticPass: (n: number, majors: number) => `Pass ${n} — ${majors} ${majors === 1 ? 'major' : 'majors'}`,
     criticDispositions: { fixed: 'Fixed', refuted: 'Refuted', limits: 'Accepted as a limit' },
-    criticByLevel: 'Majors by level (median)',
-    criticByComponent: 'Majors by component (median)',
+    criticByLevel: 'Majors by level',
+    criticByComponent: 'Majors by component',
     criticCols: { component: 'Component', n: 'N', majors: 'Majors', median: 'Median' },
     criticSummary: (majors: number, cards: number, fixed: number, refuted: number, limits: number, none: number) =>
       `${majors} ${majors === 1 ? 'major' : 'majors'} in ${cards} ${cards === 1 ? 'card' : 'cards'} with a record: ` +
