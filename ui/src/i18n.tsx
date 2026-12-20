@@ -752,8 +752,8 @@ const ptBR = {
       since: (d: string) => `Chamadas contadas nesta máquina desde ${d}.`,
       noLog: 'Nenhuma chamada registrada ainda. Atualize o cerne e abra uma sessão nova do Claude Code: as chamadas contam a partir do fim do primeiro turno dela.',
       empty: (d: number) => `Nenhuma chamada de ferramenta em ${d} dias.`,
-      summary: (c: number, f: number, s: number) =>
-        `${c} ${c === 1 ? 'chamada' : 'chamadas'}, ${f} ${f === 1 ? 'falha' : 'falhas'}, em ${s} ${s === 1 ? 'sessão' : 'sessões'}`,
+      summary: (c: number, f: number, s: number, n: (x: number) => string) =>
+        `${n(c)} ${c === 1 ? 'chamada' : 'chamadas'}, ${n(f)} ${f === 1 ? 'falha' : 'falhas'}, em ${n(s)} ${s === 1 ? 'sessão' : 'sessões'}`,
       table: (a: string) => `Ferramentas de ${a}`,
       colTool: 'Ferramenta',
       colCalls: 'Chamadas',
@@ -3151,7 +3151,8 @@ const en: Messages = {
       since: (d: string) => `Calls counted on this machine since ${d}.`,
       noLog: 'No call recorded yet. Update cerne and open a new Claude Code session: calls count from the end of its first turn.',
       empty: (d: number) => `No tool call in ${d} days.`,
-      summary: (c: number, f: number, s: number) => `${c} ${c === 1 ? 'call' : 'calls'}, ${f} failed, in ${s} ${s === 1 ? 'session' : 'sessions'}`,
+      summary: (c: number, f: number, s: number, n: (x: number) => string) =>
+        `${n(c)} ${c === 1 ? 'call' : 'calls'}, ${n(f)} failed, in ${n(s)} ${s === 1 ? 'session' : 'sessions'}`,
       table: (a: string) => `Tools of ${a}`,
       colTool: 'Tool',
       colCalls: 'Calls',
