@@ -153,6 +153,12 @@ func newShowCmd() *cobra.Command {
 				}
 				return runShowDocRevision(cmd, dir, args[0], doc, rev)
 			}
+			if kind, _ := kindForID(strings.ToUpper(strings.TrimSpace(args[0]))); revSet && kind == "handoff" {
+				if all || consolidated || asJSON || doc != "" {
+					return errors.New("--rev prints a handoff revision as text: --all, --consolidated, --json and --doc do not apply")
+				}
+				return runShowHandoffRevision(cmd, dir, args[0], rev)
+			}
 			if consolidated || rev != 0 {
 				if consolidated && rev != 0 {
 					return errors.New("--consolidated and --rev are alternatives: pick one")
@@ -168,7 +174,7 @@ func newShowCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "feature only: print every document (spec, plan, result), not just the one of its stage")
 	cmd.Flags().BoolVar(&consolidated, "consolidated", false, "runbook only: the body with each erratum placed at the step it changes (read-only)")
 	legacyFlag(cmd.Flags(), "consolidated", "consolidado") // pt-BR alias, hidden (B-0015)
-	cmd.Flags().IntVar(&rev, "rev", 0, "print revision N: of a runbook's body (the one before each errata merge stays readable), or with --doc spec|plan of a feature document (the one before each amend)")
+	cmd.Flags().IntVar(&rev, "rev", 0, "print revision N: of a runbook's body (the one before each errata merge stays readable), with --doc spec|plan of a feature document (the one before each amend), or of a handoff's content (the one before each handoff amend)")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().Bool(noReadLogFlag, false, "a read cerne runs on its own: not logged as the agent's (F-0602)")
@@ -204,6 +210,26 @@ func runShowDocRevision(cmd *cobra.Command, dir, id, doc string, rev int) error 
 		return fmt.Errorf("%s %s has revisions 1..%d, no revision %d", id, doc, k+1, rev)
 	}
 	body, err := store.LoadDocRevision(ctx.repoDir, id, doc, rev)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(cmd.OutOrStdout(), body)
+	return nil
+}
+
+// runShowHandoffRevision prints revision rev of a handoff's content raw
+// (F-0679): the content before each `handoff amend`, or the current one at K+1.
+func runShowHandoffRevision(cmd *cobra.Command, dir, id string, rev int) error {
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	id = strings.ToUpper(strings.TrimSpace(id))
+	if _, err := store.LoadHandoff(ctx.repoDir, id); err != nil {
+		return fmt.Errorf("handoff %s: %w", id, err)
+	}
+	recordRead(cmd, ctx.repoDir, id)
+	body, err := store.LoadDocRevision(ctx.repoDir, id, "", rev)
 	if err != nil {
 		return err
 	}
@@ -410,14 +436,16 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 			res.entity = ideaShow{Idea: i, InformedBy: refs}
 		}
 	}
-	if res.kind == "idea" {
+	if res.kind == "idea" || res.kind == "handoff" {
 		// C20: the idea's own trail, from the raw log — idea.* never reaches
-		// the funnel's ReadEvents (History, heatmap).
+		// the funnel's ReadEvents (History, heatmap). F-0679: a handoff's too,
+		// with how to read the content an amend replaced.
 		evs, err := store.ReadAllEvents(ctx.repoDir)
 		if err != nil {
 			return err
 		}
 		var lines []string
+		revised := false
 		for _, ev := range evs {
 			if ev.EntityID != id {
 				continue
@@ -427,6 +455,10 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 				line += fmt.Sprintf("  %s=%s", k, ev.Payload[k])
 			}
 			lines = append(lines, line)
+			revised = revised || ev.Type == "handoff.amended" && ev.Payload["rev"] != ""
+		}
+		if revised {
+			lines = append(lines, "read one: cerne show "+id+" --rev N")
 		}
 		if len(lines) > 0 {
 			res.content = append(res.content, showDoc{name: "history", body: strings.Join(lines, "\n")})
