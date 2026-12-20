@@ -153,3 +153,27 @@ func TestHookStopToolLogFailOpen(t *testing.T) {
 		t.Errorf("a malformed payload failed the hook: %v", err)
 	}
 }
+
+// F-0684 crit. 1: when the Stop hook's own reminder made the agent go on, the
+// next Stop carries stop_hook_active; the hook stays silent there (F-0294),
+// but the calls of that continuation are recorded.
+func TestHookStopActiveRecordsTheContinuation(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	offWorkReminder(t, projDir)
+	lines := []string{tlLine(0, "user", "go", nil), tlUse(1, "m1", "Bash")}
+	stopTL(t, "sess-tl", projDir, tlTranscript(t, lines, nil, ""))
+	lines = append(lines, tlUse(5, "m2", "Bash"), tlUse(6, "m3", "Read"))
+	tr := tlTranscript(t, lines, nil, "")
+	b, _ := json.Marshal(map[string]any{"session_id": "sess-tl", "cwd": projDir, "transcript_path": tr, "hook_event_name": "Stop", "stop_hook_active": true})
+	out, err := execCerneStdin(t, string(b), "hook", "stop-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out) != "" {
+		t.Errorf("an active Stop spoke: %q", out)
+	}
+	want := map[string]int{"main/Bash": 2, "main/Read": 1}
+	if got := toolLogCalls(t, repoDir); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("log = %v; want %v", got, want)
+	}
+}

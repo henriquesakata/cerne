@@ -74,7 +74,11 @@ type copilotStop struct {
 
 func runHookStopCheck(cmd *cobra.Command, format string) {
 	in, err := decodeHookInput(cmd.InOrStdin())
-	if err != nil || in.SessionID == "" || in.StopHookActive {
+	if err != nil || in.SessionID == "" {
+		return
+	}
+	if in.StopHookActive {
+		recordActiveStopToolCalls(in, format) // F-0684: silent, but the continuation's calls count
 		return
 	}
 	copilot := format == "copilot" && !in.cursor()
