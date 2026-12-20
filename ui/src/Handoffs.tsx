@@ -276,6 +276,34 @@ function HandoffDetailBody({ h }: { h: Handoff }) {
   )
 }
 
+// Fields that hold cerne ids: each id renders like the refs above it, in the
+// machine's voice and linked where the UI has a page for it.
+const ID_FIELDS = new Set(['refs', 'from_work', 'work', 'by'])
+
+// EventValue renders one field of a history event: ids as refs, the fields an
+// edit changed by their names in the reader's language, the rest as written.
+function EventValue({ field, value }: { field: string; value: string }) {
+  const { t } = useT()
+  if (field === 'fields') return <>{value.split(',').map((f) => t.handoffs.amendedFields[f] ?? f).join(', ')}</>
+  if (!ID_FIELDS.has(field)) return <>{value}</>
+  return (
+    <span className="work-refs">
+      {value.split(',').map((id) => {
+        const href = id.startsWith('W-') ? WORK_HREF : entityHref(id)
+        return href ? (
+          <a key={id} className="work-ref" href={href}>
+            {id}
+          </a>
+        ) : (
+          <span key={id} className="work-ref">
+            {id}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 // HandoffHistory lists the handoff's events, oldest first (F-0679 crit. 7–8),
 // like the history block of `cerne show HO-…`; an edit that kept the text it
 // replaced opens it in place. Read-only: nothing here changes the handoff.
@@ -301,7 +329,12 @@ function HandoffHistory({ history, revisions }: { history: HandoffEvent[]; revis
               </span>
               {fields.length > 0 && (
                 <span className="handoff-history-fields">
-                  {fields.map(([k, v]) => `${t.handoffs.eventFields[k] ?? k}: ${v}`).join(' · ')}
+                  {fields.map(([k, v], j) => (
+                    <span key={k}>
+                      {j > 0 && ' · '}
+                      {t.handoffs.eventFields[k] ?? k}: <EventValue field={k} value={v} />
+                    </span>
+                  ))}
                 </span>
               )}
               {before !== undefined && (

@@ -402,10 +402,11 @@ describe('Passagens — histórico (F-0679)', () => {
     expect(items[0]).toHaveTextContent('Criada')
     expect(items[0]).toHaveTextContent('agent:a')
     expect(items[1]).toHaveTextContent('Cards acrescentados')
-    expect(items[1]).toHaveTextContent('F-0002')
+    expect(within(items[1]).getByRole('link', { name: 'F-0002' })).toHaveAttribute('href', '#/f/F-0002')
+    expect(within(items[0]).getByRole('link', { name: 'W-0010' })).toHaveAttribute('href', '#/activity')
     expect(items[2]).toHaveTextContent('Editada')
     expect(items[2]).toHaveTextContent('agent:b')
-    expect(items[2]).toHaveTextContent('next')
+    expect(items[2]).toHaveTextContent('trocou: próximo passo')
   })
 
   // F-0679 crit. 8: an edit with a revision opens the text before it; the
@@ -457,6 +458,7 @@ describe('Passagens — histórico (F-0679)', () => {
     expect(items[0]).toHaveTextContent('Created')
     expect(items[1]).toHaveTextContent('Cards added')
     expect(items[2]).toHaveTextContent('Edited')
+    expect(items[2]).toHaveTextContent('changed: next step')
     expect(within(items[2]).getByText('Text before this edit')).toBeInTheDocument()
   })
 })

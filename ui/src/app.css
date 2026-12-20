@@ -3349,8 +3349,15 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .handoff-history-when,
 .handoff-history-fields { color: var(--muted); }
 .handoff-history-fields { display: block; overflow-wrap: anywhere; }
-.handoff-history-before > summary { cursor: pointer; color: var(--muted); }
-.handoff-history-before > .handoff-brief { margin: 0.3rem 0 0.2rem; padding-left: 0.7rem; border-left: 2px solid var(--border); }
+.handoff-history-before > summary { width: fit-content; cursor: pointer; color: var(--muted); }
+.handoff-history-before > summary:hover,
+.handoff-history-before[open] > summary { color: var(--fg); }
+.handoff-history-before > summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+/* O texto de antes é uma citação do passado: a régua e o tom do blockquote
+   da .doc, para não ser lido como o brief que vale agora. */
+.handoff-history-before > .handoff-brief { margin: 0.3rem 0 0.2rem; padding: 0.2rem 0 0.2rem 1rem; border-left: 3px solid var(--border); color: var(--muted); }
+/* Aninhada no item do histórico, a lista da citação herdaria o círculo. */
+.handoff-history-before > .handoff-brief ul { list-style: disc; }
 
 .chip-active,
 .chip-current { background: var(--green-bg); color: var(--green); }
