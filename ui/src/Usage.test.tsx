@@ -83,6 +83,7 @@ function report(over: Partial<UsageReport['queries']> = {}, rest: Partial<UsageR
     },
     hooks: { sessions: 0, median: 0, max: 0, total: 0, no_session: 0, hooks: [], parts: [], log_since: null },
     skills: { sessions: 0, skills: [], unused: 0, unused_bytes: 0, log_since: null, demote: false },
+    tools: { agents: [], log_since: null },
     ...rest,
   }
 }
