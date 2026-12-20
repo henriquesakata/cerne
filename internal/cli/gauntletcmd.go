@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -30,6 +31,7 @@ func newGauntletCmd() *cobra.Command {
 	cmd.AddCommand(newGauntletRecordCmd())
 	cmd.AddCommand(newGauntletCriticCmd())
 	cmd.AddCommand(newGauntletJudgePackCmd())
+	cmd.AddCommand(newGauntletUsageCmd())
 	cmd.AddCommand(newGauntletPassCmd())
 	cmd.AddCommand(newGauntletLogCmd())
 	return cmd
@@ -525,7 +527,7 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record bool, p gauntl
 
 func newGauntletJudgePackCmd() *cobra.Command {
 	var dir, out, mask, pair string
-	var ours, bar []string
+	var ours, bar, oursUsage, barUsage []string
 	cmd := &cobra.Command{
 		Use:   "judge-pack <id>",
 		Short: "Build the blind judge's folder: draw which side holds the delivery and keep the draw",
@@ -539,14 +541,19 @@ func newGauntletJudgePackCmd() *cobra.Command {
 			"Refuses, writing nothing, when the counts differ, a file cannot be read, --out is not empty or the spec has no question for the judge. " +
 			"--mask <file> applies a list of literal 'from==>to' lines (one per line, in order, exact case) to every file and to the question, " +
 			"then refuses, writing nothing, when a 'from' term or a side label ('lado A', 'Side-B') is left in any of them, or the project_id in one file of a pair and not the other (case-insensitive, whole words), " +
-			"naming '<source file>:<line>: <term>'; every file must then be text. Without --mask the files are copied as they are and neutralizing them stays with you.",
+			"naming '<source file>:<line>: <term>'; every file must then be text. Without --mask the files are copied as they are and neutralizing them stays with you. " +
+			"--ours-usage/--bar-usage <transcript> (repeatable, one per --ours/--bar file, same order) put a table of the weighted tokens and the four counters of each record in request.md, labelled like the files and drawn with them; " +
+			"only the numbers enter the pack, never the transcript (what 'cerne gauntlet usage' reads: a claude -p result, a Claude Code session JSONL or a folder of them). " +
+			"A transcript with no readable usage, or a count of them that is not one per file, refuses before the draw, writing nothing.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runGauntletJudgePack(cmd, dir, args[0], out, mask, pair, ours, bar)
+			return runGauntletJudgePack(cmd, dir, args[0], out, mask, pair, ours, bar, oursUsage, barUsage)
 		},
 	}
 	cmd.Flags().StringArrayVar(&ours, "ours", nil, "a file of the delivery (repeatable, pairs with --bar by position)")
 	cmd.Flags().StringArrayVar(&bar, "bar", nil, "a file of the bar's reference (repeatable)")
+	cmd.Flags().StringArrayVar(&oursUsage, "ours-usage", nil, "transcript of the session that made an --ours file (repeatable, same order); only its token counts enter the pack")
+	cmd.Flags().StringArrayVar(&barUsage, "bar-usage", nil, "transcript of the session that made a --bar file (repeatable, same order)")
 	cmd.Flags().StringVar(&out, "out", "", "folder for the judge (new or empty)")
 	cmd.Flags().StringVar(&mask, "mask", "", "file of 'from==>to' lines applied to both sides and the question; refuses the pack when a revealing term is left")
 	cmd.Flags().StringVar(&pair, "pair", "", "label of the pair: opens a pack alongside the packs of other labels, closed by 'record --pair <label>'")
@@ -556,7 +563,7 @@ func newGauntletJudgePackCmd() *cobra.Command {
 	return cmd
 }
 
-func runGauntletJudgePack(cmd *cobra.Command, dir, id, out, maskFile, pair string, ours, bar []string) error {
+func runGauntletJudgePack(cmd *cobra.Command, dir, id, out, maskFile, pair string, ours, bar, oursUsage, barUsage []string) error {
 	pair = strings.TrimSpace(pair)
 	if !gauntletIDRe.MatchString(id) {
 		return fmt.Errorf("%q: %w", id, errGauntletBadID)
@@ -579,12 +586,25 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out, maskFile, pair strin
 			return fmt.Errorf("%s: %w", maskFile, err)
 		}
 	}
+	var usage *gauntlet.PackUsage
+	if len(oursUsage)+len(barUsage) > 0 {
+		if len(oursUsage) != len(ours) || len(barUsage) != len(bar) {
+			return fmt.Errorf("%w (got %d and %d for %d and %d files)", gauntlet.ErrPackUsage, len(oursUsage), len(barUsage), len(ours), len(bar))
+		}
+		usage = &gauntlet.PackUsage{}
+		if usage.Ours, err = usageRows(oursUsage); err != nil {
+			return err
+		}
+		if usage.Bar, err = usageRows(barUsage); err != nil {
+			return err
+		}
+	}
 	side, err := gauntlet.DrawSide()
 	if err != nil {
 		return err
 	}
 	_, statErr := os.Stat(out)
-	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir), mask, nil); err != nil {
+	if err := gauntlet.BuildPack(out, ours, bar, side, question, store.DocsLanguage(ctx.repoDir), mask, usage); err != nil {
 		return err
 	}
 	if err := recordJudgePack(ctx.repoDir, ctx.projDir, id, side, len(ours), pair); err != nil {
@@ -608,6 +628,63 @@ func runGauntletJudgePack(cmd *cobra.Command, dir, id, out, maskFile, pair strin
 	fmt.Fprintf(cmd.OutOrStdout(), "cerne: judge pack of %s built in %s (%s%s%s); the draw is in the backend — give the judge that folder, then run 'cerne gauntlet record %s%s --verdict <reply>'\n",
 		id, out, plural(len(ours), "pair"), masked, label, id, flag)
 	return nil
+}
+
+// usageRows reads the usage of each transcript, in order; the first without one refuses, naming it.
+func usageRows(paths []string) ([]gauntlet.UsageRow, error) {
+	rows := make([]gauntlet.UsageRow, 0, len(paths))
+	for _, p := range paths {
+		c, err := cost.ReadUsage(p)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, gauntlet.UsageRow{Weighted: cost.Weighted(c), Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output})
+	}
+	return rows, nil
+}
+
+func newGauntletUsageCmd() *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "usage <path>...",
+		Short: "Print the token counters and the weighted tokens of agent transcripts",
+		Long: "Reads each <path> and prints its four counters (input, cache write, cache read, output) and the weighted tokens, " +
+			"by the weights of 'cerne cost'. A path is a 'claude -p --output-format stream-json|json' output (the usage of its result line), " +
+			"a Claude Code session JSONL (each message counted once) or a folder, whose *.jsonl files at any depth are summed (a session and its subagents). " +
+			"For a judge's file built by hand; 'judge-pack --ours-usage/--bar-usage' does the same inside the pack. " +
+			"A path with no readable usage exits non-zero and is named; it never counts as zero. --json prints an array of objects.",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			type row struct {
+				Path          string  `json:"path"`
+				Weighted      float64 `json:"weighted"`
+				Input         int64   `json:"input"`
+				CacheCreation int64   `json:"cache_creation"`
+				CacheRead     int64   `json:"cache_read"`
+				Output        int64   `json:"output"`
+			}
+			rows := make([]row, 0, len(args))
+			for _, p := range args {
+				c, err := cost.ReadUsage(p)
+				if err != nil {
+					return err
+				}
+				rows = append(rows, row{p, cost.Weighted(c), c.Input, c.CacheCreation, c.CacheRead, c.Output})
+			}
+			w := cmd.OutOrStdout()
+			if asJSON {
+				enc := json.NewEncoder(w)
+				enc.SetIndent("", "  ")
+				return enc.Encode(rows)
+			}
+			for _, r := range rows {
+				fmt.Fprintf(w, "%s  weighted=%.0f input=%d cache_write=%d cache_read=%d output=%d\n", r.Path, r.Weighted, r.Input, r.CacheCreation, r.CacheRead, r.Output)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	return cmd
 }
 
 func newGauntletPassCmd() *cobra.Command {
