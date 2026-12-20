@@ -3,6 +3,7 @@ package cost
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -141,5 +142,49 @@ func TestToolsNotMeasuredIsNotZero(t *testing.T) { // F-0685 crit. 6
 	}
 	if s := shares(map[aggKey]*fileAgg{k: {Messages: 1, Tooled: true}})["F-0001"]; s.Tools == nil {
 		t.Fatal("measured with no calls: Tools = nil, want an empty measure")
+	}
+}
+
+// TestStampCarriesToolsWithoutContent (F-0685 crit. 6, 7, 8): the v1 anchor
+// and `cost --json` hold the same measure; a marker in a call's input and in
+// its result is in neither; an MCP tool keeps its full name; an anchor from
+// before reads as not measured.
+func TestStampCarriesToolsWithoutContent(t *testing.T) { // F-0685 crit. 6, 7, 8
+	const marker = "SEGREDO-F0685"
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		asst(at(1), "m1", tool("t1", "mcp__plug__do_it", map[string]any{"q": marker}), tool("t2", "Bash", map[string]any{"command": "echo " + marker})),
+		toolResultLine(2, "t1", false, marker+" and more"),
+		toolResultLine(3, "t2", true, []any{map[string]any{"type": "text", "text": marker}}),
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	r := compute(t, in, "F-0001")
+	if r.Tools == nil {
+		t.Fatal("Report.Tools = nil")
+	}
+	want := map[string]map[string]ToolStat{"main": {
+		"mcp__plug__do_it": {Calls: 1, Bytes: int64(len(marker + " and more"))},
+		"Bash":             {Calls: 1, Failed: 1, Bytes: int64(len(marker))},
+	}}
+	if !reflect.DeepEqual(r.Tools.ByRole, want) {
+		t.Fatalf("tools = %v, want %v", r.Tools.ByRole, want)
+	}
+	doc := mustStamp(t, resultDoc("F-0001"), r)
+	raw, _ := json.Marshal(r)
+	if strings.Contains(doc, marker) || strings.Contains(string(raw), marker) {
+		t.Fatalf("the marker leaked into the anchor or the JSON:\n%s\n%s", doc, raw)
+	}
+	a, ok := anchor(doc)
+	if !ok || !reflect.DeepEqual(a.Tools, r.Tools) {
+		t.Fatalf("anchor tools = %+v, want %+v", a.Tools, r.Tools)
+	}
+	if !strings.Contains(string(raw), `"tools":{"by_role":`) {
+		t.Fatalf("cost --json lacks tools: %s", raw)
+	}
+	old, ok := anchor(mustStamp(t, resultDoc("F-0002"), stampReport("F-0002", cc(1, 0, 0, 0), 1)))
+	if !ok || old.Tools != nil {
+		t.Fatalf("an anchor without tools reads as %+v, want nil", old.Tools)
 	}
 }
