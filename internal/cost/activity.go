@@ -47,8 +47,9 @@ type tick struct {
 	tool     string // result: the tool_use_id it answers
 	human    bool   // prompt: a person wrote it — what a Turn bind's claim reaches back to (crit. 9)
 	// interrupt marks a prompt that is the harness's note of an interruption
-	// (F-0687), not a message the person typed.
-	interrupt bool
+	// (F-0687); typed says a person typed it: a human prompt that is neither an
+	// interruption nor a local command's output. human itself is unchanged.
+	interrupt, typed bool
 	// F-0685: the calls an assistant tick made (each tool_use id once) and the
 	// results a result tick carries. Names, ids and sizes only (N-0191).
 	calls   []toolCall
@@ -67,10 +68,9 @@ const (
 // toolCall is one tool_use of an assistant message.
 type toolCall struct {
 	id, name string
-	// path and cwd are a Read's file and the directory the session ran in
-	// (F-0687): used only during the pass, to count reads and rereads. The
-	// anchor never carries an absolute path.
-	path, cwd string
+	// path is a Read's file (F-0687): used only during the pass, to count reads
+	// and rereads. The anchor never carries an absolute path.
+	path string
 }
 
 // toolRes is what one tool_result tells: whether it failed and how much it
@@ -196,7 +196,7 @@ type toolUse struct {
 // firstActivity classifies the content's first tool_use, recording each call's
 // own activity in acts; "" when the content has none. It also returns the
 // calls the content holds (F-0685), in the same pass.
-func firstActivity(content json.RawMessage, acts map[string]string, cwd string) (string, []toolCall) {
+func firstActivity(content json.RawMessage, acts map[string]string) (string, []toolCall) {
 	if len(content) == 0 || content[0] != '[' {
 		return "", nil
 	}
@@ -218,7 +218,7 @@ func firstActivity(content json.RawMessage, acts map[string]string, cwd string) 
 				FilePath string `json:"file_path"`
 			}
 			_ = json.Unmarshal(b.Input, &in)
-			c.path, c.cwd = in.FilePath, cwd
+			c.path = in.FilePath
 		}
 		calls = append(calls, c)
 		if first == "" {
@@ -275,10 +275,25 @@ func readResults(content json.RawMessage) []toolRes {
 	return out
 }
 
+// localOutput says whether a user line's content is a local command's output
+// (`<local-command-stdout>`): Claude Code writes it as a user line that is not
+// meta, but no person typed it (F-0687).
+func localOutput(content json.RawMessage) bool {
+	var s string
+	if len(content) == 0 || content[0] != '"' || json.Unmarshal(content, &s) != nil {
+		return false
+	}
+	return strings.HasPrefix(s, "<local-command-stdout>") || strings.HasPrefix(s, "<local-command-stderr>")
+}
+
 // isInterruption says whether a user line's content is the harness's note of
 // an interruption: a text block holding exactly one of the two texts. The text
 // is compared, never kept (N-0191).
 func isInterruption(content json.RawMessage) bool {
+	if len(content) > 0 && content[0] == '"' {
+		var s string
+		return json.Unmarshal(content, &s) == nil && (s == interruptedByUser || s == interruptedForToolUse)
+	}
 	if len(content) == 0 || content[0] != '[' {
 		return false
 	}
@@ -325,7 +340,8 @@ func appendUserTick(ticks []tick, line []byte, sess, file, kind string) []tick {
 		return ticks // a skill's body: produced by a call, mid-turn — no prompt
 	}
 	intr := !isResult && isInterruption(l.Message.Content)
-	tk := tick{typ: tickPrompt, interrupt: intr, human: !intr && !l.IsMeta && l.PromptSource != "system", m: msg{ts: ts, session: sess, agent: agent, file: file, sidechain: l.IsSidechain, kind: kind}}
+	tk := tick{typ: tickPrompt, interrupt: intr, human: !l.IsMeta && l.PromptSource != "system", m: msg{ts: ts, session: sess, agent: agent, file: file, sidechain: l.IsSidechain, kind: kind}}
+	tk.typed = tk.human && !intr && !localOutput(l.Message.Content)
 	if isResult {
 		tk.typ, tk.tool, tk.results = tickResult, results[0].id, results
 	}

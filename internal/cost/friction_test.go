@@ -45,8 +45,8 @@ func TestReadSessionMarksInterruptionsAndCompactions(t *testing.T) { // F-0687 c
 		{tickPrompt, true, false},
 		{tickPrompt, false, false},
 		{tickPrompt, false, false},
-		{tickPrompt, false, true},
-		{tickPrompt, false, true},
+		{tickPrompt, true, true}, // human is unchanged: the per-turn claim reads it (F-0528)
+		{tickPrompt, true, true},
 		{tickCompact, false, false},
 		{tickPrompt, true, false},
 	}
@@ -92,8 +92,8 @@ func readCall(id, path string) ttool {
 	return ttool{id: id, name: "Read", input: map[string]any{"file_path": path}}
 }
 
-func readMsg(min int, id, cwd string, calls ...ttool) string {
-	return tmsg{ts: at(min), id: id, req: "r" + id, c: cc(1, 0, 0, 0), tools: calls, cwd: cwd}.line("s")
+func readMsg(min int, id string, calls ...ttool) string {
+	return tmsg{ts: at(min), id: id, req: "r" + id, c: cc(1, 0, 0, 0), tools: calls}.line("s")
 }
 
 // TestFrictionCountsTheSession (F-0687 crit. 1, 2, 3): typed messages, the
@@ -101,19 +101,23 @@ func readMsg(min int, id, cwd string, calls ...ttool) string {
 // the same session counted as a re-read; harness messages count for none.
 func TestFrictionCountsTheSession(t *testing.T) { // F-0687 crit. 1, 2, 3
 	in := fixture(t)
+	in.ProjectDir = "/w/p"
 	saveFeature(t, in.RepoDir, "F-0001", "in_development")
 	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
 		userLine("s", at(0), "go", nil),
-		readMsg(1, "m1", "/w/p", readCall("t1", "/w/p/a.go"), readCall("t2", "/w/p/b.go")),
+		readMsg(1, "m1", readCall("t1", "/w/p/a.go"), readCall("t2", "/w/p/b.go")),
 		userLine("s", at(2), "notice", map[string]any{"isMeta": true}),
-		readMsg(3, "m2", "/w/p", readCall("t3", "/w/p/a.go")),
+		readMsg(3, "m2", readCall("t3", "/w/p/a.go")),
 		interruptLine(4, interruptedForToolUse),
 		userLine("s", at(5), "SUMMARY", map[string]any{"isCompactSummary": true}),
 		userLine("s", at(6), "again", nil),
+		userLine("s", at(6), "<local-command-stdout>Set model</local-command-stdout>", nil), // command output: no person typed it
+		userLine("s", at(6), "<command-name>/model</command-name>", nil),                    // a slash command the person typed counts
+		userLine("s", at(6), interruptedByUser, nil),                                        // the same note as plain string content
 	)
 	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
 	got := frictionOf(t, in, "F-0001")
-	want := &Friction{Prompts: 2, Interrupts: 1, Compactions: 1, Reads: 3, DistinctFiles: 2, Rereads: 1, TopRereads: []PathCount{{"a.go", 1}}}
+	want := &Friction{Prompts: 3, Interrupts: 2, Compactions: 1, Reads: 3, DistinctFiles: 2, Rereads: 1, TopRereads: []PathCount{{"a.go", 1}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("friction = %+v, want %+v", got, want)
 	}
@@ -128,7 +132,7 @@ func TestRereadIsPerSession(t *testing.T) { // F-0687 crit. 3
 	for _, s := range []string{"s", "s2"} {
 		writeLines(t, in.Roots[0], "-tmp-p/"+s+".jsonl",
 			userLine(s, at(0), "go", nil),
-			tmsg{ts: at(1), id: "m" + s, req: "r" + s, c: cc(1, 0, 0, 0), tools: []ttool{readCall("t"+s, "/w/p/a.go")}, cwd: "/w/p"}.line(s))
+			tmsg{ts: at(1), id: "m" + s, req: "r" + s, c: cc(1, 0, 0, 0), tools: []ttool{readCall("t"+s, "/w/p/a.go")}}.line(s))
 		turnBind(t, in.CacheDir, s, "F-0001", at(-5), false)
 	}
 	got := frictionOf(t, in, "F-0001")
@@ -146,9 +150,9 @@ func TestFrictionFollowsTheBindingInForce(t *testing.T) { // F-0687 crit. 1, 3
 	saveFeature(t, in.RepoDir, "F-0002", "in_development")
 	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
 		userLine("s", at(0), "go", nil),
-		readMsg(1, "m1", "/w/p", readCall("t1", "/w/p/a.go")),
+		readMsg(1, "m1", readCall("t1", "/w/p/a.go")),
 		userLine("s", at(11), "now the other", nil),
-		readMsg(12, "m2", "/w/p", readCall("t2", "/w/p/a.go")),
+		readMsg(12, "m2", readCall("t2", "/w/p/a.go")),
 	)
 	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
 	turnBind(t, in.CacheDir, "s", "F-0002", at(10), false)
@@ -183,6 +187,7 @@ func TestFrictionNotMeasuredIsNotZero(t *testing.T) { // F-0687 crit. 6
 // never by name; a worktree's own prefix is dropped.
 func TestRereadPathsStayInsideTheProject(t *testing.T) { // F-0687 crit. 3, 7
 	in := fixture(t)
+	in.ProjectDir = "/w/p"
 	saveFeature(t, in.RepoDir, "F-0001", "in_development")
 	paths := []string{
 		"/w/p/a.go", "/etc/hosts", "~/.ssh/id_ed25519", "/w/other/x.go", "/w/p/.claude/worktrees/wt/b.go",
@@ -194,11 +199,11 @@ func TestRereadPathsStayInsideTheProject(t *testing.T) { // F-0687 crit. 3, 7
 	for pass := 0; pass < 2; pass++ { // each path twice: the second read is the re-read
 		for _, p := range paths {
 			n++
-			lines = append(lines, readMsg(n, "m"+strconv.Itoa(n), "/w/p", readCall("t"+strconv.Itoa(n), p)))
+			lines = append(lines, readMsg(n, "m"+strconv.Itoa(n), readCall("t"+strconv.Itoa(n), p)))
 		}
 	}
 	// a.go is read a third time: it leads the list
-	lines = append(lines, readMsg(n+1, "mx", "/w/p", readCall("tx", "/w/p/a.go")))
+	lines = append(lines, readMsg(n+1, "mx", readCall("tx", "/w/p/a.go")))
 	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl", lines...)
 	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
 	got := frictionOf(t, in, "F-0001")
@@ -218,10 +223,11 @@ func TestRereadPathsStayInsideTheProject(t *testing.T) { // F-0687 crit. 3, 7
 func TestStampCarriesFrictionWithoutContent(t *testing.T) { // F-0687 crit. 7, 8
 	const marker = "SEGREDO-F0687"
 	in := fixture(t)
+	in.ProjectDir = "/w/p"
 	saveFeature(t, in.RepoDir, "F-0001", "in_development")
 	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
 		userLine("s", at(0), "please "+marker, nil),
-		readMsg(1, "m1", "/w/p", readCall("t1", "/w/p/a.go"), readCall("t2", "/w/p/a.go")),
+		readMsg(1, "m1", readCall("t1", "/w/p/a.go"), readCall("t2", "/w/p/a.go")),
 		toolResultLine(2, "t1", false, "file says "+marker),
 		userLine("s", at(3), marker+" summary", map[string]any{"isCompactSummary": true}),
 		interruptLine(4, interruptedByUser),
@@ -250,23 +256,115 @@ func TestStampCarriesFrictionWithoutContent(t *testing.T) { // F-0687 crit. 7, 8
 	}
 }
 
-// TestRelPathRootsAtTheProjectNotTheWorktree (F-0687 crit. 3, 7): a session
-// that ran in a worktree under the project names its files the same as one at
-// the project root, whether it read the worktree's copy or the main checkout's.
-func TestRelPathRootsAtTheProjectNotTheWorktree(t *testing.T) { // F-0687 crit. 3, 7
-	wt := "/w/p/.claude/worktrees/wt"
-	for _, c := range []struct{ path, cwd, want string }{
-		{"/w/p/internal/a.go", wt, "internal/a.go"},
-		{wt + "/internal/a.go", wt, "internal/a.go"},
-		{wt + "/sub/internal/a.go", wt + "/sub", "sub/internal/a.go"},
-		{"/w/p/internal/a.go", "/w/p", "internal/a.go"},
-		{"/etc/hosts", wt, ""},
-		{"~/.ssh/id_rsa", wt, ""},
-		{"/w/other/a.go", wt, ""},
-		{"/w/p", wt, "."},
+// TestRelPathRootsAtTheProject (F-0687 crit. 3, 7): a path is named only
+// against the project root — a worktree's copy and the main checkout's are the
+// same name; anything outside, a home path included, has none.
+func TestRelPathRootsAtTheProject(t *testing.T) { // F-0687 crit. 3, 7
+	root, wt := "/w/p", "/w/p/.claude/worktrees/wt"
+	for _, c := range []struct{ path, root, want string }{
+		{"/w/p/internal/a.go", root, "internal/a.go"},
+		{wt + "/internal/a.go", root, "internal/a.go"},
+		{"/w/p/internal/a.go", wt, "internal/a.go"}, // a root given as a worktree is the project above it
+		{"/w/p/../p/internal/a.go", root, "internal/a.go"},
+		{"/w/p/internal/a.go", "", ""},
+		{"/etc/hosts", root, ""},
+		{"/w/pp/a.go", root, ""},
+		{"~/.ssh/id_rsa", root, ""},
+		{"internal/a.go", root, ""},
+		{"/w/other/a.go", root, ""},
 	} {
-		if got := relPath(c.path, c.cwd); got != c.want {
-			t.Errorf("relPath(%q, %q) = %q, want %q", c.path, c.cwd, got, c.want)
+		if got := relPath(c.path, c.root); got != c.want {
+			t.Errorf("relPath(%q, %q) = %q, want %q", c.path, c.root, got, c.want)
 		}
+	}
+}
+
+// TestFrictionNamesOnlyProjectPaths (F-0687 crit. 3, 7): the root is the
+// project's, not the line's cwd — a session started above the project, or one
+// that `cd`ed into a folder, never names a path outside it, and a file keeps
+// its folder.
+func TestFrictionNamesOnlyProjectPaths(t *testing.T) { // F-0687 crit. 3, 7
+	in := fixture(t)
+	in.ProjectDir = "/home/u/rockt/cerne"
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	var lines []string
+	lines = append(lines, userLine("s", at(0), "go", nil))
+	paths := []string{"/home/u/.ssh/config", "/home/u/rockt/hub/secrets.env", "/home/u/rockt/cerne/internal/cost/a.go", "/home/u/rockt/cerne/ui/a.go"}
+	n := 0
+	for pass := 0; pass < 2; pass++ {
+		for _, p := range paths {
+			n++
+			lines = append(lines, readMsg(n, "m"+strconv.Itoa(n), readCall("t"+strconv.Itoa(n), p)))
+		}
+	}
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl", lines...)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	got := frictionOf(t, in, "F-0001")
+	want := []PathCount{{"internal/cost/a.go", 1}, {"ui/a.go", 1}}
+	if got.Rereads != 4 || !reflect.DeepEqual(got.TopRereads, want) {
+		t.Fatalf("friction = %+v, want 4 re-reads naming only %v", got, want)
+	}
+	in.ProjectDir = ""
+	if got := frictionOf(t, in, "F-0001"); got.Rereads != 4 || len(got.TopRereads) != 0 {
+		t.Fatalf("with no project root: %+v, want the numbers and no name", got)
+	}
+}
+
+// TestRereadsDoNotDependOnTheEntityFilter (F-0687 crit. 3): a file read under
+// F-0001 and read again under F-0002 is a re-read for F-0002 whether the
+// project view or the single-id path computes it.
+func TestRereadsDoNotDependOnTheEntityFilter(t *testing.T) { // F-0687 crit. 3
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	saveFeature(t, in.RepoDir, "F-0002", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		readMsg(1, "m1", readCall("t1", "/w/p/a.go")),
+		readMsg(12, "m2", readCall("t2", "/w/p/a.go")),
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	turnBind(t, in.CacheDir, "s", "F-0002", at(10), false)
+	whole := frictionOf(t, in, "F-0002")
+	single := compute(t, in, "F-0002").Friction
+	if whole.Rereads != 1 || !reflect.DeepEqual(whole, single) {
+		t.Fatalf("project view %+v, single id %+v, want the same, 1 re-read", whole, single)
+	}
+}
+
+// TestRereadsAreKeyedPerContextAndByFile (F-0687 crit. 3): a subagent reading
+// what the main read is not a re-read, a worktree's copy of a file is the same
+// file, and a compaction inside a sidechain is not the card's.
+func TestRereadsAreKeyedPerContextAndByFile(t *testing.T) { // F-0687 crit. 2, 3
+	in := fixture(t)
+	in.ProjectDir = "/w/p"
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		readMsg(1, "m1", readCall("t1", "/w/p/a.go")),
+		readMsg(2, "m2", readCall("t2", "/w/p/.claude/worktrees/wt/a.go")), // the same file
+	)
+	writeLines(t, in.Roots[0], "-tmp-p/s/subagents/agent-a1.jsonl",
+		tmsg{ts: at(3), id: "x", req: "rx", agent: "a1", c: cc(1, 0, 0, 0), tools: []ttool{readCall("t3", "/w/p/a.go")}}.line("s"),
+		userLine("s", at(4), "SUMMARY", map[string]any{"isCompactSummary": true, "isSidechain": true, "agentId": "a1"}),
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	got := frictionOf(t, in, "F-0001")
+	if got.Reads != 3 || got.DistinctFiles != 2 || got.Rereads != 1 || got.Compactions != 0 {
+		t.Fatalf("friction = %+v, want 3 reads, 2 distinct (main, subagent), 1 re-read, 0 compactions", got)
+	}
+}
+
+// TestFrictionUndercountIsNotMeasured (F-0687 crit. 6): when one of an
+// entity's files lacks the measure (a snapshot from before), the card reads as
+// not measured rather than showing an undercount.
+func TestFrictionUndercountIsNotMeasured(t *testing.T) { // F-0687 crit. 6
+	k1, k2 := aggKey{"F-0001", "s", "-tmp-p/s.jsonl"}, aggKey{"F-0001", "s", "-tmp-p/s/subagents/agent-a.jsonl"}
+	agg := map[aggKey]*fileAgg{k1: {Messages: 1, Friction: &fileFriction{Prompts: 2}}, k2: {Messages: 1}}
+	if s := shares(agg)["F-0001"]; s.Friction != nil {
+		t.Fatalf("Friction = %+v, want nil: one file has no measure", s.Friction)
+	}
+	agg[k2].Friction = &fileFriction{}
+	if s := shares(agg)["F-0001"]; s.Friction == nil || s.Friction.Prompts != 2 {
+		t.Fatalf("Friction = %+v, want the sum when every file has it", s.Friction)
 	}
 }

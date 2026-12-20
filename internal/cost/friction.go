@@ -44,37 +44,47 @@ type fileFriction struct {
 // enough to name the offenders, little enough to stay small).
 const topRereads = 5
 
-// worktreeRe is the prefix of a file read inside a worktree under the
-// project: the layout of the project, not the worktree's name, is the path.
-var worktreeRe = regexp.MustCompile(`^\.claude/worktrees/[^/]+/`)
+// worktreeSegRe is the `.claude/worktrees/<name>` a file read inside a
+// worktree under the project carries: the layout of the project, not the
+// worktree's name, is the path.
+var worktreeSegRe = regexp.MustCompile(`/\.claude/worktrees/[^/]+(/|$)`)
 
-// relPath is path made relative to the project the session ran in — its cwd,
-// or the project above it when that is a worktree under `.claude/worktrees` —
-// and "" when it lies outside (or is a home-relative `~` path): a path outside
-// the project is never kept by name (N-0191).
-func relPath(path, cwd string) string {
-	if path == "" || cwd == "" || strings.HasPrefix(path, "~") {
+// normPath is path cleaned and without its worktree segment, so a file and its
+// copy in a worktree are one; "" for a relative or home-relative (`~`) path,
+// which says nothing about where it is.
+func normPath(path string) string {
+	if path == "" || strings.HasPrefix(path, "~") || !filepath.IsAbs(path) {
 		return ""
 	}
-	if i := strings.Index(cwd, "/.claude/worktrees/"); i > 0 {
-		cwd = cwd[:i]
+	return worktreeSegRe.ReplaceAllString(filepath.Clean(path), "/")
+}
+
+// relPath is path made relative to the project root, and "" when the root is
+// unknown or the path lies outside it: a path outside the project is never
+// kept by name (N-0191). The root is never the line's cwd, which a `cd` moves
+// and a session started above the project puts far above it.
+func relPath(path, root string) string {
+	n, r := normPath(path), normPath(root)
+	if n == "" || r == "" {
+		return ""
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(cwd, path)
-	}
-	rel, err := filepath.Rel(cwd, path)
+	rel, err := filepath.Rel(r, n)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return ""
 	}
-	return worktreeRe.ReplaceAllString(filepath.ToSlash(rel), "")
+	return filepath.ToSlash(rel)
 }
 
 // addFriction measures the typed messages, interruptions, compactions and
 // reads of one session's ticks into agg, per (entity, session, file) like
 // addTools: each line counts for the entity the binding in force gives it. A
-// read of a path already read in the session (any of its files) is a re-read.
-// A Copilot log is not measured.
-func addFriction(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn map[string]time.Time, sess string, ticks []tick, want func(entity string) bool) {
+// read of a path already read in the same context of the session (the main
+// thread, or one agent) is a re-read; what was read is remembered for every
+// entity, so the number never depends on which entities want collects. Only
+// the main thread's messages, interruptions and compactions count. root is the
+// project root the re-read paths are named against. A Copilot log is not
+// measured.
+func addFriction(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn map[string]time.Time, sess string, ticks []tick, root string, want func(entity string) bool) {
 	ts := slices.Clone(ticks)
 	sort.SliceStable(ts, func(i, j int) bool { return ts[i].m.ts.Before(ts[j].m.ts) })
 	seen := map[string]bool{}
@@ -83,42 +93,56 @@ func addFriction(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn ma
 			continue
 		}
 		e, _ := att.entity(binds, spawn, k.m)
-		if e == "" || !want(e) {
-			continue
+		var f *fileFriction
+		if e != "" && want(e) {
+			ak := aggKey{e, sess, k.m.file}
+			if agg[ak] == nil {
+				agg[ak] = &fileAgg{}
+			}
+			if agg[ak].Friction == nil {
+				agg[ak].Friction = &fileFriction{}
+			}
+			f = agg[ak].Friction
 		}
-		ak := aggKey{e, sess, k.m.file}
-		if agg[ak] == nil {
-			agg[ak] = &fileAgg{}
-		}
-		if agg[ak].Friction == nil {
-			agg[ak].Friction = &fileFriction{}
-		}
-		f := agg[ak].Friction
 		main := k.m.agent == "" && !k.m.sidechain
 		switch k.typ {
 		case tickPrompt:
 			switch {
-			case k.interrupt && main:
+			case f == nil || !main:
+			case k.interrupt:
 				f.Interrupts++
-			case k.human && main:
+			case k.typed:
 				f.Prompts++
 			}
 		case tickCompact:
-			f.Compactions++
+			if f != nil && main {
+				f.Compactions++
+			}
 		case tickAssistant:
 			for _, c := range k.calls {
 				if c.name != "Read" {
 					continue
 				}
+				key, again := normPath(c.path), false
+				if key == "" {
+					key = c.path // a relative or home path has no place to name, yet it is one file
+				}
+				if key != "" {
+					key = k.m.agent + "\x00" + key
+					again = seen[key]
+					seen[key] = true
+				}
+				if f == nil {
+					continue
+				}
 				f.Reads++
 				switch {
 				case c.path == "":
-				case !seen[c.path]:
-					seen[c.path] = true
+				case !again:
 					f.DistinctFiles++
 				default:
 					f.Rereads++
-					if rel := relPath(c.path, c.cwd); rel != "" {
+					if rel := relPath(c.path, root); rel != "" {
 						if f.Paths == nil {
 							f.Paths = map[string]int{}
 						}
@@ -131,8 +155,11 @@ func addFriction(agg map[aggKey]*fileAgg, att attributor, binds []Bind, spawn ma
 }
 
 // foldFriction adds one file's measure to s.
-func (s *share) foldFriction(f *fileAgg) {
+func (s *share) foldFriction(file string, f *fileAgg) {
 	if f.Friction == nil {
+		// A file without the measure (a snapshot from before) would undercount the
+		// entity: it reads as not measured. A Copilot log is never measured.
+		s.noFriction = s.noFriction || !strings.HasPrefix(file, "copilot/")
 		return
 	}
 	if s.Friction == nil {

@@ -85,9 +85,12 @@ type Report struct {
 
 // Inputs locate what Compute reads.
 type Inputs struct {
-	CacheDir string   // per-project cerne cache: the ledger and the snapshots
-	RepoDir  string   // backend clone: resolves W- to features
-	Roots    []string // Claude Code config dirs (ClaudeRoots)
+	CacheDir string // per-project cerne cache: the ledger and the snapshots
+	RepoDir  string // backend clone: resolves W- to features
+	// ProjectDir is the project's root: the only base a re-read path is made
+	// relative to (F-0687). Empty counts the reads and names no path.
+	ProjectDir string
+	Roots      []string // Claude Code config dirs (ClaudeRoots)
 	// CopilotRoots are the Copilot home dirs (CopilotRoots, F-0629); empty
 	// reads no Copilot session.
 	CopilotRoots []string
@@ -401,7 +404,7 @@ func own(in Inputs, id string) (Report, error) {
 		if t, ok := read[sess]; ok {
 			addTimes(agg, att, bySess[sess], t.spawn, sess, t.ticks, func(e string) bool { return id == "" || e == id })
 			addTools(agg, att, bySess[sess], t.spawn, sess, t.ticks, func(e string) bool { return id == "" || e == id })
-			addFriction(agg, att, bySess[sess], t.spawn, sess, t.ticks, func(e string) bool { return id == "" || e == id })
+			addFriction(agg, att, bySess[sess], t.spawn, sess, t.ticks, in.ProjectDir, func(e string) bool { return id == "" || e == id })
 		}
 	}
 	r.SessionsRecovered = fuseSnapshots(in.CacheDir, id, inScope, pruned, agg)
@@ -599,7 +602,7 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 		}
 		s.foldTiming(k.file, f)
 		s.foldTools(k.file, f)
-		s.foldFriction(f)
+		s.foldFriction(k.file, f)
 		for _, b := range f.Buckets {
 			s.Counters = s.Counters.add(b.Counters)
 			if b.Sidechain {
@@ -633,6 +636,9 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 	for _, s := range out {
 		if s.Timing != nil {
 			s.Timing.finish()
+		}
+		if s.noFriction {
+			s.Friction = nil
 		}
 		if s.Friction != nil {
 			s.Friction.TopRereads = topPaths(s.rereads, topRereads)

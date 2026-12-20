@@ -67,6 +67,7 @@ type share struct {
 	Tools        *ToolUse            `json:"tools,omitempty"`    // additive (F-0685): nil is not measured, never zero
 	Friction     *Friction           `json:"friction,omitempty"` // additive (F-0687): nil is not measured, never zero
 	rereads      map[string]int      // the paths behind Friction.TopRereads while shares fold
+	noFriction   bool                // a file lacked the measure: Friction would undercount
 	// Copilot premium requests (F-0629), additive and apart from the tokens: a
 	// request multiplier, never tokens or money.
 	CopilotPremium        float64            `json:"copilot_premium,omitempty"`

@@ -33,7 +33,6 @@ type tmsg struct {
 	agent   string
 	from    string  // sessionId stamped on the line when not the file's (a resume copy)
 	bare    bool    // no sessionId on the line at all
-	cwd     string  // the working directory Claude Code records on the line (F-0687)
 	tools   []ttool // tool_use blocks of this line (F-0528); none → a text block
 	c       Counters
 }
@@ -71,9 +70,6 @@ func (m tmsg) line(sess string) string {
 	}
 	if m.bare {
 		delete(o, "sessionId")
-	}
-	if m.cwd != "" {
-		o["cwd"] = m.cwd
 	}
 	if m.effort != "" {
 		o["effort"] = m.effort

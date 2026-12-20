@@ -202,7 +202,6 @@ type rawLine struct {
 	IsSidechain bool   `json:"isSidechain"`
 	AgentID     string `json:"agentId"`
 	IsMeta      bool   `json:"isMeta"`
-	Cwd         string `json:"cwd"` // where the session ran: what a Read's path is made relative to (F-0687)
 	IsCompact   bool   `json:"isCompactSummary"`
 	// A user line a tool call produced (a skill's body) names that call: it is
 	// part of the turn, never a prompt (F-0528).
@@ -279,7 +278,7 @@ func readSession(sess string, files []tfile) ([]msg, []tick, error) {
 			m := msg{session: sess, agent: l.AgentID, model: l.Message.Model, effort: l.Effort, file: f.rel, sidechain: l.IsSidechain, kind: kind,
 				c: Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output}}
 			m.ts, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
-			act, calls := firstActivity(l.Message.Content, acts, l.Cwd)
+			act, calls := firstActivity(l.Message.Content, acts)
 			calls = slices.DeleteFunc(calls, func(c toolCall) bool { // streaming repeats a line: each id counts once
 				if seen[c.id] {
 					return true
