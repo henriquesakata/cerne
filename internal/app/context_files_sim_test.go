@@ -75,7 +75,13 @@ func TestF0680Simulation(t *testing.T) {
 	if err != nil || len(cites) == 0 {
 		t.Fatalf("index: %v, %d paths", err, len(cites))
 	}
-	num := func(id string) int { v, _ := strconv.Atoi(id[2:]); if id[0] != 'F' { return 1 << 30 }; return v }
+	num := func(id string) int {
+		v, _ := strconv.Atoi(id[2:])
+		if id[0] != 'F' {
+			return 1 << 30
+		}
+		return v
+	}
 	cited := map[string]map[string]bool{} // the files each feature cites that exist in the tree
 	for p, ids := range cites {
 		if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil || !st.Mode().IsRegular() {
