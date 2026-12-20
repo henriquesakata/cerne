@@ -956,10 +956,17 @@ function ToolsSection({ d }: { d: CostDetail }) {
               })),
             }
           : undefined
-        return <ToolTable key={role} label={m.table(t.costs.roles[role] ?? role)} rows={all.slice(0, TOP_TOOLS)} rest={rest} />
+        return (
+          <div key={role}>
+            <h3>{t.costs.roles[role] ?? role}</h3>
+            <ToolTable label={m.table(t.costs.roles[role] ?? role)} rows={all.slice(0, TOP_TOOLS)} rest={rest} />
+          </div>
+        )
       })}
       {subs.length > 0 && (
-        <div className="dash-process-scroll">
+        <>
+          <h3>{m.subagents}</h3>
+          <div className="dash-process-scroll">
           <table className="manage-table" aria-label={m.subagents}>
             <thead>
               <tr>
@@ -980,7 +987,8 @@ function ToolsSection({ d }: { d: CostDetail }) {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
       <p className="muted">{m.note}</p>
     </section>

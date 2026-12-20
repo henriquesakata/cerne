@@ -484,7 +484,7 @@ const ptBR = {
     // F-0685: o bloco Ferramentas do detalhe e do período.
     tools: {
       title: 'Ferramentas',
-      notMeasured: 'Ferramentas: sem medida. O card foi carimbado antes desta medida, ou a sessão é de outro agente.',
+      notMeasured: 'Sem medida: o card foi carimbado antes desta medida, ou a sessão é de outro agente.',
       table: (role: string) => `Ferramentas de ${role}`,
       colTool: 'Ferramenta',
       colCalls: 'Chamadas',
@@ -497,7 +497,7 @@ const ptBR = {
       colCount: 'Abertos',
       colSubCalls: 'Chamadas',
       periodTitle: 'Ferramentas do período',
-      periodNotMeasured: (n: number) => `Ferramentas do período: sem medida nas ${n} features do filtro.`,
+      periodNotMeasured: (n: number) => `Sem medida: nenhuma das ${n} features do filtro tem a medida de ferramentas.`,
       periodGap: (missing: number, of: number) => `${missing} de ${of} features sem medida de ferramentas; a soma só vê as demais.`,
       note: 'Volume é o texto dos resultados, em bytes, e as imagens contadas à parte.',
     },
@@ -2913,7 +2913,7 @@ const en: Messages = {
     // F-0685: the Tools block of the detail and of the period.
     tools: {
       title: 'Tools',
-      notMeasured: 'Tools: not measured. The card was stamped before this measure, or its sessions are from another agent.',
+      notMeasured: 'Not measured: the card was stamped before this measure, or its sessions are from another agent.',
       table: (role: string) => `Tools of ${role}`,
       colTool: 'Tool',
       colCalls: 'Calls',
@@ -2926,7 +2926,7 @@ const en: Messages = {
       colCount: 'Opened',
       colSubCalls: 'Calls',
       periodTitle: 'Tools in the period',
-      periodNotMeasured: (n: number) => `Tools in the period: not measured in the ${n} features of the filter.`,
+      periodNotMeasured: (n: number) => `Not measured: none of the ${n} features of the filter has the tools measure.`,
       periodGap: (missing: number, of: number) => `${missing} of ${of} features have no tool measure; the sum sees only the others.`,
       note: 'Volume is the text of the results, in bytes; images are counted apart.',
     },

@@ -78,6 +78,10 @@ describe('Custos — ferramentas do detalhe (F-0685)', () => {
     )
     render(<CostDetailPage id="F-0001" />)
     expect(await screen.findByRole('heading', { level: 2, name: 'Ferramentas' })).toBeInTheDocument()
+    // cada tabela diz, à vista, de que papel é
+    expect(screen.getByRole('heading', { level: 3, name: 'TL (main)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'construtor' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Subagentes por tipo' })).toBeInTheDocument()
     const main = screen.getByRole('table', { name: 'Ferramentas de TL (main)' })
     expect(within(main).getAllByRole('row')).toHaveLength(1 + 10 + 1) // header, 10 tools, "outras"
     expect(within(main).queryByText('tool10')).toBeNull()
@@ -101,7 +105,7 @@ describe('Custos — ferramentas do detalhe (F-0685)', () => {
     api.fetchCostDetail.mockResolvedValue(detail(undefined))
     render(<CostDetailPage id="F-0001" />)
     expect(await screen.findByRole('heading', { level: 2, name: 'Ferramentas' })).toBeInTheDocument()
-    expect(screen.getByText(/Ferramentas: sem medida/)).toBeInTheDocument()
+    expect(screen.getByText(/^Sem medida: o card foi carimbado antes/)).toBeInTheDocument()
     expect(screen.queryByRole('table', { name: /Ferramentas de/ })).toBeNull()
   })
 })
@@ -150,7 +154,7 @@ describe('Custos — ferramentas do período (F-0685)', () => {
   it('nenhum card com medida: diz que não há medida, sem tabela de zeros', async () => {
     api.fetchCosts.mockResolvedValue(periodReport({ measured: 0, not_measured: 2, top: [] }))
     render(<Costs hash="#/costs" />)
-    expect(await screen.findByText(/Ferramentas do período: sem medida/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Sem medida: nenhuma das/)).toBeInTheDocument()
     expect(screen.queryByRole('table', { name: 'Ferramentas do período' })).toBeNull()
   })
 })
