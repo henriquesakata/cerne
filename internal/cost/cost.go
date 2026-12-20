@@ -629,9 +629,9 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 		if s.Timing != nil {
 			s.Timing.finish()
 		}
-		// ponytail: a card with no tool call at all reads as not measured —
+		// ponytail: a card with no tool call and no subagent reads as not measured —
 		// a session with no call is rarer than a transcript with no tool_use lines.
-		if s.Tools != nil && len(s.Tools.ByRole) == 0 {
+		if s.Tools != nil && len(s.Tools.ByRole) == 0 && len(s.Tools.Subagents) == 0 {
 			s.Tools = nil
 		}
 	}

@@ -211,3 +211,13 @@ func TestReadSessionCountsEachResultOnce(t *testing.T) { // F-0685 crit. 1, 2
 		t.Fatalf("results = %v, want %v", results, want)
 	}
 }
+
+// TestToolsKeepSubagentsWithoutCalls (F-0685 crit. 3): subagents opened with no
+// tool call anywhere still read as a measure, not as nothing.
+func TestToolsKeepSubagentsWithoutCalls(t *testing.T) { // F-0685 crit. 3
+	k := aggKey{"F-0001", "s", "-tmp-p/s/subagents/agent-a.jsonl"}
+	s := shares(map[aggKey]*fileAgg{k: {Messages: 1, Tooled: true, Sub: "dev", Opened: true}})["F-0001"]
+	if s.Tools == nil || s.Tools.Subagents["dev"].Count != 1 {
+		t.Fatalf("Tools = %+v, want 1 dev subagent kept", s.Tools)
+	}
+}
