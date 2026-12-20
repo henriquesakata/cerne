@@ -104,7 +104,7 @@ func TestContextFilesRankedAndExisting(t *testing.T) {
 	}
 }
 
-// F-0672 crit. 2
+// F-0672 crit. 2; F-0680 crit. 3
 func TestContextFilesCapAtEight(t *testing.T) {
 	fx := newFilesFixture(t)
 	var cites []string
@@ -130,7 +130,7 @@ func TestContextFilesCapAtEight(t *testing.T) {
 	}
 }
 
-// F-0672 crit. 4
+// F-0672 crit. 4; F-0680 crit. 3
 func TestContextFilesLeaveBeforeAnyRing(t *testing.T) {
 	fx := newFilesFixture(t)
 	full, err := TaskContext(fx.repo, fx.root, "T-0001", DefaultContextBudget)
@@ -179,7 +179,7 @@ func saveDelivered(t *testing.T, fx filesFixture, id string, comp, result string
 	writeFile(t, filepath.Join(fx.repo, "content", "features", id, "result.md"), "## What changed\n\n"+result+"\n")
 }
 
-// F-0672 crit. 2
+// F-0672 crit. 2; F-0680 crit. 3
 func TestContextFilesNameTheNewestFeaturesFirst(t *testing.T) {
 	fx := newFilesFixture(t)
 	writeFile(t, filepath.Join(fx.root, "internal", "n.go"), "package internal\n")
@@ -237,7 +237,7 @@ func TestContextFilesNeverListAFileEveryResultCites(t *testing.T) {
 	}
 }
 
-// F-0672 crit. 3
+// F-0672 crit. 3; F-0680 crit. 3
 func TestContextFilesResolveSymlinksInsideTheRoot(t *testing.T) {
 	fx := newFilesFixture(t)
 	outside := filepath.Join(filepath.Dir(fx.root), "outside")
@@ -299,7 +299,7 @@ func TestContextFilesOmittedWithoutComponentOrIndex(t *testing.T) {
 	}
 }
 
-// F-0672 crit. 7
+// F-0672 crit. 7; F-0680 crit. 4
 func TestContextFilesNeverReadAResult(t *testing.T) {
 	fx := newFilesFixture(t)
 	before, err := TaskContext(fx.repo, fx.root, "T-0001", DefaultContextBudget)
