@@ -138,7 +138,11 @@ func TestCriticPassesByID(t *testing.T) { // F-0688 crit. 1
 		t.Error("invalid payload: no error")
 	}
 	null := criticEv("e7", "F-0005", "1", "0", `null`)
-	if g, _ := criticPassesByID([]domain.Event{null}); g["F-0005"][0].Fixed == nil {
-		t.Error(`"fixed": null reads as nil, want an empty list`)
+	null.Payload["refuted"], null.Payload["limits"] = "null", "null"
+	g, _ := criticPassesByID([]domain.Event{null})
+	for name, l := range map[string][]string{"fixed": g["F-0005"][0].Fixed, "refuted": g["F-0005"][0].Refuted, "limits": g["F-0005"][0].Limits} {
+		if l == nil {
+			t.Errorf(`"%s": null reads as nil, want an empty list`, name)
+		}
 	}
 }
