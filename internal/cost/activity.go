@@ -65,7 +65,13 @@ const (
 )
 
 // toolCall is one tool_use of an assistant message.
-type toolCall struct{ id, name string }
+type toolCall struct {
+	id, name string
+	// path and cwd are a Read's file and the directory the session ran in
+	// (F-0687): used only during the pass, to count reads and rereads. The
+	// anchor never carries an absolute path.
+	path, cwd string
+}
 
 // toolRes is what one tool_result tells: whether it failed and how much it
 // returned to the context — bytes of text, and images apart.
@@ -190,7 +196,7 @@ type toolUse struct {
 // firstActivity classifies the content's first tool_use, recording each call's
 // own activity in acts; "" when the content has none. It also returns the
 // calls the content holds (F-0685), in the same pass.
-func firstActivity(content json.RawMessage, acts map[string]string) (string, []toolCall) {
+func firstActivity(content json.RawMessage, acts map[string]string, cwd string) (string, []toolCall) {
 	if len(content) == 0 || content[0] != '[' {
 		return "", nil
 	}
@@ -206,7 +212,15 @@ func firstActivity(content json.RawMessage, acts map[string]string) (string, []t
 		}
 		a := classify(b.Name, b.Input)
 		acts[b.ID] = a
-		calls = append(calls, toolCall{b.ID, b.Name})
+		c := toolCall{id: b.ID, name: b.Name}
+		if b.Name == "Read" {
+			var in struct {
+				FilePath string `json:"file_path"`
+			}
+			_ = json.Unmarshal(b.Input, &in)
+			c.path, c.cwd = in.FilePath, cwd
+		}
+		calls = append(calls, c)
 		if first == "" {
 			first = a
 		}
