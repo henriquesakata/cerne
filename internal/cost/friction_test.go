@@ -1,6 +1,8 @@
 package cost
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -243,6 +245,13 @@ func TestStampCarriesFrictionWithoutContent(t *testing.T) { // F-0687 crit. 7, 8
 	if strings.Contains(doc, marker) || strings.Contains(string(raw), marker) {
 		t.Fatalf("the marker leaked into the anchor or the JSON:\n%s\n%s", doc, raw)
 	}
+	// the snapshot's file set is local: neither its key nor a path hash reaches the anchor or the JSON (crit. 7)
+	sum := sha256.Sum256([]byte("/w/p/a.go"))
+	for _, leak := range []string{`"files"`, hex.EncodeToString(sum[:8])} {
+		if strings.Contains(doc, leak) || strings.Contains(string(raw), leak) {
+			t.Fatalf("%s leaked into the anchor or the JSON:\n%s\n%s", leak, doc, raw)
+		}
+	}
 	a, ok := anchor(doc)
 	if !ok || !reflect.DeepEqual(a.Friction, r.Friction) {
 		t.Fatalf("anchor friction = %+v, want %+v", a.Friction, r.Friction)
@@ -450,5 +459,51 @@ func TestDistinctFilesAreDistinctPerCard(t *testing.T) { // F-0687 crit. 3
 	raw, _ := json.Marshal(compute(t, in, "F-0001"))
 	if strings.Contains(string(raw), "a.go") || strings.Contains(string(raw), "rel/b.go") {
 		t.Fatalf("a path reached the report: %s", raw)
+	}
+}
+
+// TestCompactionResetsWhoeverHoldsIt (F-0687 crit. 3): a compaction held by
+// F-0001 forgets the main context's reads even for the F-0002 view that does
+// not collect F-0001, so F-0002 re-reading after it is no re-read.
+func TestCompactionResetsWhoeverHoldsIt(t *testing.T) { // F-0687 crit. 3
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	saveFeature(t, in.RepoDir, "F-0002", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		readMsg(8, "m1", readCall("t1", "/w/p/a.go")),                             // F-0001
+		userLine("s", at(9), "SUMMARY", map[string]any{"isCompactSummary": true}), // F-0001's compaction
+		readMsg(12, "m2", readCall("t2", "/w/p/a.go")),                            // F-0002
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	turnBind(t, in.CacheDir, "s", "F-0002", at(10), false)
+	if got := compute(t, in, "F-0002").Friction; got == nil || got.Rereads != 0 || got.Reads != 1 {
+		t.Fatalf("single id F-0002 = %+v, want 1 read, 0 re-reads", got)
+	}
+	if got := frictionOf(t, in, "F-0002"); got.Rereads != 0 {
+		t.Fatalf("project view F-0002 = %+v, want 0 re-reads", got)
+	}
+}
+
+// TestMainCompactionLeavesTheSubagentsContext (F-0687 crit. 3): a subagent that
+// read a file before and after the main thread's compaction re-read it; the
+// main's own read after the compaction is not one.
+func TestMainCompactionLeavesTheSubagentsContext(t *testing.T) { // F-0687 crit. 3
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "in_development")
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		userLine("s", at(0), "go", nil),
+		readMsg(1, "m1", readCall("t1", "/w/p/a.go")),
+		userLine("s", at(3), "SUMMARY", map[string]any{"isCompactSummary": true}),
+		readMsg(5, "m3", readCall("t3", "/w/p/a.go")), // main, after its compaction
+	)
+	writeLines(t, in.Roots[0], "-tmp-p/s/subagents/agent-a1.jsonl",
+		tmsg{ts: at(2), id: "x1", req: "rx1", agent: "a1", c: cc(1, 0, 0, 0), tools: []ttool{readCall("s1", "/w/p/a.go")}}.line("s"),
+		tmsg{ts: at(4), id: "x2", req: "rx2", agent: "a1", c: cc(1, 0, 0, 0), tools: []ttool{readCall("s2", "/w/p/a.go")}}.line("s"),
+	)
+	turnBind(t, in.CacheDir, "s", "F-0001", at(-5), false)
+	got := frictionOf(t, in, "F-0001")
+	if got.Reads != 4 || got.Rereads != 1 || got.Compactions != 1 {
+		t.Fatalf("friction = %+v, want 4 reads, 1 re-read (the subagent's), 1 compaction", got)
 	}
 }
