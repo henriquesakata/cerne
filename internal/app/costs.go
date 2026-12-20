@@ -158,6 +158,18 @@ type CostsReport struct {
 	Tools      CostsTools           `json:"tools"` // F-0685: the top tools of the filtered cards
 	// CacheRateMedian: the median rate of the filtered cards that have one (F-0686); null with none.
 	CacheRateMedian *float64 `json:"cache_rate_median"`
+	// The median of the critic's majors per level and per component over the
+	// filtered cards with a record (F-0688); "unknown" is no level / no component.
+	CriticByLevel     []CostCriticCut `json:"critic_by_level"`
+	CriticByComponent []CostCriticCut `json:"critic_by_component"`
+}
+
+// CostCriticCut is one level's or component's median of majors over the N
+// cards with a record (F-0688).
+type CostCriticCut struct {
+	Value  string  `json:"value"`
+	N      int     `json:"n"`
+	Median float64 `json:"median"`
 }
 
 // CostDetail is one feature's cost: the row, the stamped report and the rounds.
@@ -257,6 +269,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 	}
 	rep.Mean, rep.Median = mean(costs), stats.Median(costs)
 	rep.CacheRateMedian = medianRate(rep.Features)
+	rep.CriticByLevel, rep.CriticByComponent = criticCuts(rep.Features, byID)
 	rep.Weeks = costWeeks(rep.Features)
 	process, err := ProcessPerf(repoDir, now)
 	if err != nil {
@@ -331,6 +344,44 @@ func FeatureCost(repoDir, id string) (CostDetail, error) {
 	}
 	d.Critic, d.CriticPasses = criticOf(passes[id]), append([]gauntlet.CriticPass{}, passes[id]...)
 	return d, nil
+}
+
+// criticCuts is the median of majors per level and per component over the
+// cards of fs that have a critic record; a card with two components counts in
+// both, and with none in "unknown". Levels in the scale's order, the rest by name.
+func criticCuts(fs []CostFeature, feats map[string]store.Feature) (levels, comps []CostCriticCut) {
+	byLevel, byComp := map[string][]float64{}, map[string][]float64{}
+	for _, f := range fs {
+		if f.Critic == nil {
+			continue
+		}
+		m := float64(f.Critic.Majors)
+		byLevel[cmpOr(f.Level, "unknown")] = append(byLevel[cmpOr(f.Level, "unknown")], m)
+		for _, c := range cmpOrList(feats[f.ID].Components) {
+			byComp[c] = append(byComp[c], m)
+		}
+	}
+	cut := func(m map[string][]float64, keys []string) []CostCriticCut {
+		out := []CostCriticCut{}
+		for _, k := range keys {
+			if v := m[k]; len(v) > 0 {
+				out = append(out, CostCriticCut{Value: k, N: len(v), Median: stats.Median(v)})
+			}
+		}
+		return out
+	}
+	rest := slices.Sorted(maps.Keys(byComp))
+	if _, ok := byComp["unknown"]; ok {
+		rest = append(slices.DeleteFunc(rest, func(k string) bool { return k == "unknown" }), "unknown")
+	}
+	return cut(byLevel, []string{"leve", "padrão", "avançado", "unknown"}), cut(byComp, rest)
+}
+
+func cmpOrList(l []string) []string {
+	if len(l) == 0 {
+		return []string{"unknown"}
+	}
+	return l
 }
 
 // criticOf sums a card's passes; nil with none — no record, never zero (F-0688).
