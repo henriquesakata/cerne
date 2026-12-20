@@ -1,5 +1,5 @@
 import { useEffect, useId } from 'react'
-import { fetchHandoff, fetchHandoffs, type Handoff, type HandoffState } from './api'
+import { fetchHandoff, fetchHandoffs, type Handoff, type HandoffEvent, type HandoffState } from './api'
 import { Chevron, ExpandAll, useExpanded } from './Expand'
 import { entityHref } from './entityRoute'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -168,7 +168,7 @@ function HandoffRow({ h, open, onToggle }: { h: Handoff; open: boolean; onToggle
       </div>
       {open && (
         <div className="queue-detail handoff-detail" id={detailId}>
-          <HandoffDetailBody h={h} />
+          <HandoffRowDetail h={h} />
           <p className="handoff-open">
             <a href={`#/handoffs/${h.id}`}>{t.handoffs.openPage}</a>
           </p>
@@ -176,6 +176,14 @@ function HandoffRow({ h, open, onToggle }: { h: Handoff; open: boolean; onToggle
       )}
     </li>
   )
+}
+
+// HandoffRowDetail loads the open row's detail, which alone carries the
+// history (F-0679 crit. 7): the list stays one request. Until it lands, or if
+// it fails, the row's own fields show.
+function HandoffRowDetail({ h }: { h: Handoff }) {
+  const load = useLiveLoad(() => fetchHandoff(h.id), [h.id])
+  return <HandoffDetailBody h={load.data ?? h} />
 }
 
 // HandoffDetailBody is the handoff's detail, the same in the expanded row and
@@ -263,6 +271,84 @@ function HandoffDetailBody({ h }: { h: Handoff }) {
           </div>
         </>
       )}
+      {(h.history ?? []).length > 0 && <HandoffHistory history={h.history ?? []} revisions={h.revisions ?? []} />}
+    </>
+  )
+}
+
+// Fields that hold cerne ids: each id renders like the refs above it, in the
+// machine's voice and linked where the UI has a page for it.
+const ID_FIELDS = new Set(['refs', 'from_work', 'work', 'by'])
+
+// EventValue renders one field of a history event: ids as refs, the fields an
+// edit changed by their names in the reader's language, the rest as written.
+function EventValue({ field, value }: { field: string; value: string }) {
+  const { t } = useT()
+  if (field === 'fields') return <>{value.split(',').map((f) => t.handoffs.amendedFields[f] ?? f).join(', ')}</>
+  if (!ID_FIELDS.has(field)) return <>{value}</>
+  return (
+    <span className="work-refs">
+      {value.split(',').map((id) => {
+        const href = id.startsWith('W-') ? WORK_HREF : entityHref(id)
+        return href ? (
+          <a key={id} className="work-ref" href={href}>
+            {id}
+          </a>
+        ) : (
+          <span key={id} className="work-ref">
+            {id}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+// HandoffHistory lists the handoff's events, oldest first (F-0679 crit. 7–8),
+// like the history block of `cerne show HO-…`; an edit that kept the text it
+// replaced opens it in place. Read-only: nothing here changes the handoff.
+function HandoffHistory({ history, revisions }: { history: HandoffEvent[]; revisions: string[] }) {
+  const { t } = useT()
+  const headingId = useId()
+  return (
+    <>
+      <h2 id={headingId}>{t.handoffs.history}</h2>
+      <ol className="handoff-history" aria-labelledby={headingId}>
+        {history.map((ev, i) => {
+          const rev = Number(ev.payload?.rev ?? 0)
+          const before = rev > 0 ? revisions[rev - 1] : undefined
+          const fields = Object.entries(ev.payload ?? {}).filter(([k]) => k !== 'rev')
+          return (
+            <li key={i}>
+              <span className="handoff-history-line">
+                <strong>{t.handoffs.events[ev.type] ?? ev.type}</strong>
+                <span className="handoff-actor" title={ev.actor}>
+                  {ev.actor}
+                </span>
+                <span className="handoff-history-when">{utc(ev.at)}</span>
+              </span>
+              {fields.length > 0 && (
+                <span className="handoff-history-fields">
+                  {fields.map(([k, v], j) => (
+                    <span key={k}>
+                      {j > 0 && ' · '}
+                      {t.handoffs.eventFields[k] ?? k}: <EventValue field={k} value={v} />
+                    </span>
+                  ))}
+                </span>
+              )}
+              {before !== undefined && (
+                <details className="handoff-history-before">
+                  <summary>{t.handoffs.before}</summary>
+                  <div className="handoff-brief">
+                    <Markdown>{before}</Markdown>
+                  </div>
+                </details>
+              )}
+            </li>
+          )
+        })}
+      </ol>
     </>
   )
 }

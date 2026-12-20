@@ -513,3 +513,86 @@ func TestWorkHandoffWarnsOnUncoveredEpic(t *testing.T) {
 		t.Fatalf("err %v, stderr = %q", err, stderr)
 	}
 }
+
+// F-0679 crit. 1, 2, 5: cerne show HO- prints every event of the handoff, oldest
+// first, with time, type, actor and fields; the JSON carries the same history;
+// an amend with a revision ends the block with how to read it.
+func TestShowHandoffHistory(t *testing.T) {
+	projDir, _ := handoffProject(t)
+	newFeature(t, projDir, "Feature B", 2)
+	mustCerne(t, "handoff", "link", "HO-0001", "--ref", "F-0002", "--dir", projDir)
+	mustCerne(t, "handoff", "amend", "HO-0001", "--next", "outro passo", "--dir", projDir)
+
+	out := mustCerne(t, "show", "HO-0001", "--dir", projDir)
+	_, hist, ok := strings.Cut(out, "\n## history\n")
+	if !ok {
+		t.Fatalf("no history block:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(hist), "\n")
+	want := []string{"handoff.created", "handoff.linked", "handoff.amended"}
+	if len(lines) != len(want)+1 {
+		t.Fatalf("history lines = %d, want %d events + the hint:\n%s", len(lines), len(want), hist)
+	}
+	for i, typ := range want {
+		if f := strings.Fields(lines[i]); len(f) < 3 || f[1] != typ || f[2] == "" {
+			t.Fatalf("line %d = %q, want <time> %s <actor> …", i, lines[i], typ)
+		}
+	}
+	if !strings.Contains(lines[1], "refs=F-0002") || !strings.Contains(lines[2], "fields=next") || !strings.Contains(lines[2], "rev=1") {
+		t.Fatalf("fields missing:\n%s", hist)
+	}
+	if lines[3] != "read one: cerne show HO-0001 --rev N" {
+		t.Fatalf("hint = %q", lines[3])
+	}
+
+	var j struct {
+		Content []struct{ Name, Body string } `json:"content"`
+	}
+	if err := json.Unmarshal([]byte(mustCerne(t, "show", "HO-0001", "--json", "--dir", projDir)), &j); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(j.Content, func(d struct{ Name, Body string }) bool {
+		return d.Name == "history" && strings.Contains(d.Body, "handoff.amended")
+	}) {
+		t.Fatalf("JSON has no history: %+v", j.Content)
+	}
+}
+
+// F-0679 crit. 5: without an amend that kept a revision there is no hint.
+func TestShowHandoffHistoryNoHintWithoutRevision(t *testing.T) {
+	projDir, _ := handoffProject(t)
+	out := mustCerne(t, "show", "HO-0001", "--dir", projDir)
+	if !strings.Contains(out, "\n## history\n") || strings.Contains(out, "--rev") {
+		t.Fatalf("want the history without the hint:\n%s", out)
+	}
+}
+
+// F-0679 crit. 4: --rev N prints the content before the Nth amend, K+1 the
+// current one; anything else is refused with the range, and --rev is text only.
+func TestShowHandoffRevision(t *testing.T) {
+	projDir, repoDir := handoffProject(t)
+	before, err := store.LoadHandoffContent(repoDir, "HO-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustCerne(t, "handoff", "amend", "HO-0001", "--next", "outro passo", "--dir", projDir)
+	if out := mustCerne(t, "show", "HO-0001", "--rev", "1", "--dir", projDir); out != before {
+		t.Fatalf("--rev 1 = %q, want the content before the amend %q", out, before)
+	}
+	if out := mustCerne(t, "show", "ho-0001", "--rev", "2", "--dir", projDir); !strings.Contains(out, "outro passo") || strings.Contains(out, "rodar a suíte") {
+		t.Fatalf("--rev 2 = %q, want the current content", out)
+	}
+	for _, n := range []string{"0", "3"} {
+		if _, err := execCerne(t, "show", "HO-0001", "--rev", n, "--dir", projDir); err == nil || !strings.Contains(err.Error(), "HO-0001 has revisions 1..2") {
+			t.Fatalf("--rev %s: %v, want the range", n, err)
+		}
+	}
+	for _, extra := range [][]string{{"--json"}, {"--all"}, {"--consolidated"}, {"--doc", "spec"}} {
+		if _, err := execCerne(t, append([]string{"show", "HO-0001", "--rev", "1", "--dir", projDir}, extra...)...); err == nil {
+			t.Fatalf("--rev with %v: want a refusal", extra)
+		}
+	}
+	if _, err := execCerne(t, "show", "HO-0099", "--rev", "1", "--dir", projDir); err == nil {
+		t.Fatal("--rev on an unknown handoff: want a refusal")
+	}
+}

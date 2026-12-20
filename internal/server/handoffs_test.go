@@ -180,3 +180,61 @@ func TestHandoffsEndpointOrderTies(t *testing.T) {
 		}
 	}
 }
+
+// F-0679 crit. 6: the detail carries the handoff's events (log order) and the
+// content each amend replaced; the list carries neither.
+func TestHandoffDetailHistory(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	seedHandoffs(t, repoDir)
+	at := time.Now().UTC().Add(-time.Hour)
+	for i, ev := range []domain.Event{
+		domain.NewEvent("HO-0001", "handoff.created", map[string]string{"from_work": "W-0010", "next": "rodar W"}, "agent:a"),
+		domain.NewEvent("HO-0002", "handoff.created", map[string]string{"from_work": "W-0011"}, "agent:a"),
+		domain.NewEvent("HO-0001", "handoff.amended", map[string]string{"fields": "next", "rev": "1"}, "agent:b"),
+	} {
+		ev.At = at.Add(time.Duration(i) * time.Minute)
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.ArchiveDocRevision(repoDir, "HO-0001", "", "brief antigo\n\nPróximo passo: rodar W\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := getHandoffs(t, repoDir, projDir, "/api/handoffs/HO-0001")
+	var d struct {
+		handoffRow
+		History   []domain.Event `json:"history"`
+		Revisions []string       `json:"revisions"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&d); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(d.History) != 2 || d.History[0].Type != "handoff.created" || d.History[1].Type != "handoff.amended" ||
+		d.History[1].Actor == "" || d.History[1].Payload["rev"] != "1" {
+		t.Fatalf("history = %+v, want created then amended of HO-0001 only", d.History)
+	}
+	if len(d.Revisions) != 1 || !strings.Contains(d.Revisions[0], "brief antigo") {
+		t.Fatalf("revisions = %q, want the archived content", d.Revisions)
+	}
+
+	var empty map[string]json.RawMessage
+	if err := json.NewDecoder(getHandoffs(t, repoDir, projDir, "/api/handoffs/HO-0003").Body).Decode(&empty); err != nil {
+		t.Fatal(err)
+	}
+	if string(empty["history"]) != "[]" || string(empty["revisions"]) != "[]" {
+		t.Fatalf("a handoff with no events still answers empty arrays: history=%s revisions=%s", empty["history"], empty["revisions"])
+	}
+	var list []map[string]json.RawMessage
+	if err := json.NewDecoder(getHandoffs(t, repoDir, projDir, "/api/handoffs").Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range list {
+		if _, ok := row["history"]; ok {
+			t.Fatal("the list must not carry history")
+		}
+		if _, ok := row["revisions"]; ok {
+			t.Fatal("the list must not carry revisions")
+		}
+	}
+}

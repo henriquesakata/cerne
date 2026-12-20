@@ -58,3 +58,27 @@ func TestDocRevisions(t *testing.T) {
 		t.Fatalf("runbook range message changed: %v", err)
 	}
 }
+
+// F-0679 crit. 3, 4: a handoff's revisions live at content/revisions/<HO>/r<N>.md
+// and revision K+1 is its live content, not a runbook body.
+func TestHandoffRevisions(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, "content", "handoffs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveHandoffContent(repo, "HO-0001", "live brief\n"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ArchiveDocRevision(repo, "HO-0001", "", "old brief\n"); err != nil || n != 1 {
+		t.Fatalf("ArchiveDocRevision = %d, %v", n, err)
+	}
+	if got, err := LoadDocRevision(repo, "HO-0001", "", 1); err != nil || got != "old brief\n" {
+		t.Fatalf("rev 1 = %q, %v", got, err)
+	}
+	if got, err := LoadDocRevision(repo, "HO-0001", "", 2); err != nil || got != "live brief\n" {
+		t.Fatalf("rev K+1 = %q, %v — want the live handoff content", got, err)
+	}
+	if _, err := LoadDocRevision(repo, "HO-0001", "", 3); err == nil || !strings.Contains(err.Error(), "HO-0001 has revisions 1..2") {
+		t.Fatalf("out of range: %v, want the valid range", err)
+	}
+}

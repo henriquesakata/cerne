@@ -146,3 +146,14 @@ func TestPartialProbeQuestionRanksFirst(t *testing.T) {
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+// F-0679 crit. 9: the question about a handoff's old next step gets the entry
+// that teaches the history block and --rev in first place (the question is also
+// pinned in audit_questions.tsv).
+func TestHandoffHistoryQuestionRanksFirst(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "what was the old next step of a handoff before someone amended it?", 1)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "Handoff history: who edited an HO- and when") ||
+		!strings.Contains(got[0].Text, "--rev N") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}
