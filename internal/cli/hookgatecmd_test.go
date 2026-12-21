@@ -626,3 +626,41 @@ func TestHookBindCardNewChainStillBinds(t *testing.T) {
 		t.Fatalf("binds = %+v (%v), want the start of F-0007 bound", binds, err)
 	}
 }
+
+// TestHookBindWorkHarnessCodex: a payload whose transcript_path is the Codex
+// rollout of its own session records harness codex; the same payload with a
+// Claude transcript, or another session's rollout, keeps the older harness.
+func TestHookBindWorkHarnessCodex(t *testing.T) { // F-0669 crit. 3
+	t.Setenv("CLAUDECODE", "")
+	t.Setenv("COPILOT_CLI", "")
+	projDir, _, repoDir := setupProject(t)
+	startedNow(t, repoDir, "F-0002")
+	const id = "019b0000-0000-7000-8000-0000000000a1"
+	cases := []struct{ session, transcript, harness string }{
+		{id, "/h/sessions/2026/12/21/rollout-2026-12-21T10-00-00-" + id + ".jsonl", "codex"},
+		{id + "x", "/h/.claude/projects/p/" + id + "x.jsonl", "other"},
+		{id + "y", "/h/sessions/2026/12/21/rollout-2026-12-21T10-00-00-" + id + ".jsonl", "other"},
+		{id + "z", "", "other"},
+	}
+	for _, c := range cases {
+		var p map[string]any
+		_ = json.Unmarshal([]byte(hookJSON(t, c.session, projDir, "Bash",
+			map[string]any{"command": "cerne feature start F-0002"},
+			map[string]any{"stdout": "F-0002: approved → in_development"})), &p)
+		p["transcript_path"] = c.transcript
+		raw, _ := json.Marshal(p)
+		if out, err := execCerneStdin(t, string(raw), "hook", "bind-work", "--format", "codex"); err != nil {
+			t.Fatalf("%s: %v\n%s", c.session, err, out)
+		}
+	}
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "costbind.ndjson"))
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(lines) != len(cases) {
+		t.Fatalf("ledger =\n%s", raw)
+	}
+	for i, c := range cases {
+		if !strings.Contains(lines[i], `"harness":"`+c.harness+`"`) {
+			t.Errorf("%s: %s", c.session, lines[i])
+		}
+	}
+}

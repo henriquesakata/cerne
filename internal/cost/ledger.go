@@ -25,6 +25,7 @@ import (
 const (
 	HarnessClaudeCode = "claude-code"
 	HarnessCopilot    = "copilot"
+	HarnessCodex      = "codex" // a bind whose payload names a Codex rollout (F-0669)
 )
 
 // ledgerFile lives at the cache root, never inside sessions/ (where every file
