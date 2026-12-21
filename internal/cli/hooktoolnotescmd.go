@@ -15,7 +15,9 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/guide"
+	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // Tool notes (F-0457): the notes whose declared trigger matches a tool call,
@@ -203,14 +205,61 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 // there is nothing to say.
 // The ids are those of the notes it just delivered (hints are not notes).
 func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string) (string, []string) {
-	if !project.NotesOnBash(projDir) {
-		return "", nil
+	// The caveats first (F-0699), whatever the notes switch says: they are
+	// not notes, and silencing notes must not silence a warning.
+	caveats := caveatsBlock(cacheDir, sess, suffix, func(ctx context.Context) ([]store.Caveat, error) {
+		return app.CaveatsForCommand(ctx, cacheDir, repoDir, command)
+	})
+	var notes, hints string
+	var ids []string
+	if project.NotesOnBash(projDir) {
+		notes, ids = projectNotesBlock(cacheDir, repoDir, sess, command, suffix, project.UnreviewedMark(projDir))
+		hints = hintsBlock(cacheDir, sess, command, suffix)
 	}
-	notes, ids := projectNotesBlock(cacheDir, repoDir, sess, command, suffix, project.UnreviewedMark(projDir))
-	return strings.Join(slices.DeleteFunc([]string{
-		notes,
-		hintsBlock(cacheDir, sess, command, suffix),
-	}, func(b string) bool { return b == "" }), "\n\n"), ids
+	return joinBlocks(caveats, notes, hints), ids
+}
+
+// joinBlocks joins the non-empty blocks with a blank line.
+func joinBlocks(blocks ...string) string {
+	return strings.Join(slices.DeleteFunc(blocks, func(b string) bool { return b == "" }), "\n\n")
+}
+
+// caveatsBlock lists the active caveats find returns that the session has not
+// seen (F-0699), one "- CV-NNNN until <date> — <gist>" line each under a
+// header (suffix marks a tool already run), and marks them seen in the notes'
+// set; "" with no index, no match, no usable session or on any failure. Never
+// a decision: a caveat warns, it does not block.
+func caveatsBlock(cacheDir, sess, suffix string, find func(context.Context) ([]store.Caveat, error)) string {
+	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), notesBudget)
+	defer cancel()
+	cs, err := find(ctx)
+	if err != nil || ctx.Err() != nil {
+		return ""
+	}
+	seen := app.SeenNotes(cacheDir, sess)
+	cs = slices.DeleteFunc(cs, func(c store.Caveat) bool { return seen[c.ID] })
+	if len(cs) == 0 {
+		return ""
+	}
+	var ids []string
+	for _, c := range cs {
+		ids = append(ids, c.ID)
+	}
+	// No usable session id: the same caveat on every call is worse than the
+	// board's once.
+	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "cerne caveats%s:", suffix)
+	now := time.Now()
+	for _, c := range cs {
+		b.WriteString("\n- " + materialize.CaveatLine(c, now))
+	}
+	return b.String()
 }
 
 // hintsBlock lists the guide hints command matches that the session has not

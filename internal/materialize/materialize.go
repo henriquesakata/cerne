@@ -126,7 +126,11 @@ const contextTemplate = `# {{.ProjectName}} — current state
 {{else}}_None._
 {{end}}`
 
-const boardTemplate = `{{define "board"}}{{if or .ActiveWorks .IdleWorks .MoreWorks}}
+const boardTemplate = `{{define "caveats"}}{{if .Caveats}}
+## Caveats
+
+{{range .Caveats}}- {{.}}
+{{end}}{{end}}{{end}}{{define "board"}}{{template "caveats" .}}{{if or .ActiveWorks .IdleWorks .MoreWorks}}
 ## In progress
 
 {{range .ActiveWorks}}- {{.ID}} — {{.Title}} ({{.Actor}}, since {{.Since}}){{if .PendingHO}} — handoff {{.PendingHO}} pending{{else if .HandoffAt}} — handoff {{.HandoffAt}}: cerne show {{.ID}}{{end}}
@@ -148,6 +152,9 @@ const maxPendingHandoffs = 10
 // boardData is the "In progress" and "Pending handoffs" sections' data, shared
 // by CONTEXT.md and the session-start board (F-0409).
 type boardData struct {
+	// Caveats are the active caveats' lines (F-0699), first: the warning of
+	// highest risk is read before the work.
+	Caveats     []string
 	ActiveWorks []workRow
 	// Idle* fold the active works with no recent activity into one triage line (F-0319).
 	IdleWorks       int
@@ -285,6 +292,10 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 	if err != nil {
 		return nil, err
 	}
+	caveats, err := store.LoadAllCaveats(repoDir)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := os.RemoveAll(docsDir); err != nil {
 		return nil, err
@@ -300,7 +311,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 	blocks := map[string]string{}
 	descs := map[string]string{} // entity id -> derived OKF description (okf only)
 	data := contextData{ProjectName: proj.Name}
-	data.boardData = boardDataOf(works, events, handoffs, now, recentDays)
+	data.boardData = boardDataOf(works, events, handoffs, caveats, now, recentDays)
 
 	var live []store.Feature                // in-scope live features, in display order
 	rows := map[string]featureRow{}         // their table rows, by id
@@ -598,8 +609,8 @@ func plural(n int, word string) string {
 // boardDataOf builds the in-progress board from the works, events and handoffs of
 // a backend: active works, the idle ones folded into one line, and the pending
 // handoffs (F-0409: one builder for CONTEXT.md and the session start).
-func boardDataOf(works []store.Work, events []domain.Event, handoffs []store.Handoff, now time.Time, recentDays int) boardData {
-	data := boardData{IdleDays: recentDays}
+func boardDataOf(works []store.Work, events []domain.Event, handoffs []store.Handoff, caveats []store.Caveat, now time.Time, recentDays int) boardData {
+	data := boardData{IdleDays: recentDays, Caveats: caveatLines(caveats, now)}
 	lastEvent := map[string]time.Time{}
 	for _, ev := range events {
 		if ev.At.After(lastEvent[ev.EntityID]) {
@@ -666,8 +677,8 @@ func boardDataOf(works []store.Work, events []domain.Event, handoffs []store.Han
 
 // RenderBoard is the board as text: the CONTEXT.md sections, or one line when
 // there is no active work nor pending handoff.
-func RenderBoard(works []store.Work, events []domain.Event, handoffs []store.Handoff, now time.Time, recentDays int) (string, error) {
-	data := boardDataOf(works, events, handoffs, now, recentDays)
+func RenderBoard(works []store.Work, events []domain.Event, handoffs []store.Handoff, caveats []store.Caveat, now time.Time, recentDays int) (string, error) {
+	data := boardDataOf(works, events, handoffs, caveats, now, recentDays)
 	tmpl, err := template.New("session").Parse(boardTemplate + `{{template "board" .}}`)
 	if err != nil {
 		return "", err
