@@ -333,3 +333,29 @@ func TestDream_APassWithNothingToReadSilencesTheReminder(t *testing.T) {
 		t.Errorf("next still reminds after a pass that found nothing to read:\n%s", out)
 	}
 }
+
+// F-0618 crit. 16: the ingestion prints what the pass saw and left out, each
+// with its reason, and queues none of it.
+func TestDreamIngestPrintsWhatWasLeftOut(t *testing.T) {
+	projDir, repoDir := dreamPassProject(t, "delegation")
+	if out, err := execCerne(t, "dream", "--days", "3", "--dir", projDir); err != nil {
+		t.Fatalf("dream: %v\n%s", err, out)
+	}
+	answer := strings.TrimSuffix(dreamGoodAnswer, "]") +
+		`,{"kind":"left_out","text":"asked once to rename the --port flag","reason":"seen in 1 session (sess-b)"}]`
+	if err := os.WriteFile(filepath.Join(projDir, filepath.FromSlash(dreamAnswerRel)), []byte(answer), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "dream", "--ingest", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("ingest: %v\n%s", err, out)
+	}
+	for _, want := range []string{"from 2 received", "Left out by the pass (1):", "- asked once to rename the --port flag: seen in 1 session (sess-b)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ingest output lacks %q:\n%s", want, out)
+		}
+	}
+	if q, _ := store.LoadDreamProposals(repoDir); len(q) != 1 {
+		t.Fatalf("queue holds %d proposals, want 1 (a left-out item is never queued)", len(q))
+	}
+}
