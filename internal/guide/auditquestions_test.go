@@ -158,3 +158,10 @@ func TestHandoffHistoryQuestionRanksFirst(t *testing.T) {
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+func TestCerneFrictionQuestionRanksFirst(t *testing.T) { // F-0689 crit. 7
+	got := guide.Search(guide.Corpus(cli.Root()), "que comandos do cerne mais falharam num card?", 1)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "failed_by_command") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}
