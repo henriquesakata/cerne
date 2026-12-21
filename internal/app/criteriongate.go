@@ -145,6 +145,31 @@ func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string)
 	return fmt.Errorf("%w — %s", ErrCriterionTestMissing, b.String())
 }
 
+// EpicOpenCriteria counts the criteria of epic its complete would refuse as
+// untested (B-0144): the criterion-without-test findings of the same gate, so
+// 0 whenever the gate is off, blind or cannot read the log. all is where the
+// epic finds its children.
+func EpicOpenCriteria(repoDir, projDir string, epic store.Feature, all []store.Feature) int {
+	if !project.CriterionTestsEnabled(projDir) {
+		return 0
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return 0
+	}
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		cfg = project.Config{}
+	}
+	n := 0
+	for _, fi := range lint.CheckCriterionTests(repoDir, epic, all, events, ScanProjectTests(projDir, cfg)) {
+		if fi.Rule == lint.RuleCriterionWithoutTest {
+			n++
+		}
+	}
+	return n
+}
+
 // scanRefTests reads the test marks of ref's tree: the files under projDir
 // and under the test_roots inside the repository, by the disk scan's filter;
 // a root outside the repository is read from the disk (F-0592).
