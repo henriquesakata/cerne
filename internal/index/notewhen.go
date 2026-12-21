@@ -16,7 +16,20 @@ import (
 const (
 	dropWhenSQL   = `DROP TABLE IF EXISTS note_when`
 	createWhenSQL = `CREATE TABLE note_when (entity_id TEXT, title TEXT, trig TEXT)`
+	// The caveats' triggers (F-0699): same shape, their own table, so the
+	// note readers never see a caveat.
+	dropCaveatWhenSQL   = `DROP TABLE IF EXISTS caveat_when`
+	createCaveatWhenSQL = `CREATE TABLE caveat_when (entity_id TEXT, title TEXT, trig TEXT)`
 )
+
+// whenTable is the trigger table of an entity id: caveat_when for a CV-,
+// note_when otherwise.
+func whenTable(id string) string {
+	if strings.HasPrefix(id, "CV-") {
+		return "caveat_when"
+	}
+	return "note_when"
+}
 
 // errNoWhenTable makes Update fail on an index built before F-0457, so the
 // caller falls back to a whole Rebuild.
@@ -28,14 +41,9 @@ type TriggerHit struct {
 }
 
 func insertWhenRows(tx *sql.Tx, rows []row) error {
-	stmt, err := tx.Prepare(`INSERT INTO note_when (entity_id, title, trig) VALUES (?, ?, ?)`)
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
 	for _, r := range rows {
 		for _, trig := range r.when {
-			if _, err := stmt.Exec(r.entityID, r.title, trig); err != nil {
+			if _, err := tx.Exec(`INSERT INTO `+whenTable(r.entityID)+` (entity_id, title, trig) VALUES (?, ?, ?)`, r.entityID, r.title, trig); err != nil {
 				return err
 			}
 		}
@@ -48,6 +56,17 @@ func insertWhenRows(tx *sql.Tx, rows []row) error {
 // must never wait on a rebuild); a missing index, or one built before the
 // table existed, yields nil, nil.
 func NoteTriggers(ctx context.Context, dbPath string) ([]TriggerHit, error) {
+	return triggers(ctx, dbPath, "note_when")
+}
+
+// CaveatTriggers returns every declared trigger of the active caveats
+// (F-0699), with NoteTriggers' contract: nil, nil without an index or on one
+// built before the table existed.
+func CaveatTriggers(ctx context.Context, dbPath string) ([]TriggerHit, error) {
+	return triggers(ctx, dbPath, "caveat_when")
+}
+
+func triggers(ctx context.Context, dbPath, table string) ([]TriggerHit, error) {
 	if _, err := os.Stat(dbPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -60,7 +79,7 @@ func NoteTriggers(ctx context.Context, dbPath string) ([]TriggerHit, error) {
 		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.QueryContext(ctx, `SELECT entity_id, title, trig FROM note_when`)
+	rows, err := db.QueryContext(ctx, `SELECT entity_id, title, trig FROM `+table)
 	if err != nil {
 		if strings.Contains(err.Error(), "no such table") {
 			return nil, nil

@@ -147,6 +147,12 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if _, err := tx.Exec(createWhenSQL); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(dropCaveatWhenSQL); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(createCaveatWhenSQL); err != nil {
+		return err
+	}
 	// An index built before F-0682 still has feature_files: clear it.
 	if _, err := tx.Exec(`DROP TABLE IF EXISTS feature_files`); err != nil {
 		return err
@@ -267,11 +273,12 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	}
 	// An index built before declared triggers (F-0457) has no note_when: fail,
 	// so the caller rebuilds it whole instead of filling it for a few ids.
+	// Likewise one built before the caveats (F-0699) has no caveat_when.
 	var hasWhen int
-	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'note_when'`).Scan(&hasWhen); err != nil {
+	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name IN ('note_when', 'caveat_when')`).Scan(&hasWhen); err != nil {
 		return err
 	}
-	if hasWhen == 0 {
+	if hasWhen < 2 {
 		return errNoWhenTable
 	}
 	var hasExperiences int
@@ -291,7 +298,7 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 		if _, err := tx.Exec(`DELETE FROM docs WHERE entity_id = ?`, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM note_when WHERE entity_id = ?`, id); err != nil {
+		if _, err := tx.Exec(`DELETE FROM `+whenTable(id)+` WHERE entity_id = ?`, id); err != nil {
 			return err
 		}
 		if hasPassages > 0 {
@@ -453,6 +460,10 @@ func collectRows(repoDir string) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}
+	caveats, err := store.LoadAllCaveats(repoDir)
+	if err != nil {
+		return nil, err
+	}
 
 	var rows []row
 	expOf := experienceOf(repoDir)
@@ -505,6 +516,9 @@ func collectRows(repoDir string) ([]row, error) {
 		}
 		rows = append(rows, r)
 	}
+	for _, c := range caveats {
+		rows = append(rows, caveatRow(c))
+	}
 	return rows, nil
 }
 
@@ -529,7 +543,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	}
 	var rows []row
 	// Same kind order as collectRows.
-	for _, prefix := range []string{"F", "D", "R", "RB", "N", "H", "Q"} {
+	for _, prefix := range []string{"F", "D", "R", "RB", "N", "H", "Q", "CV"} {
 		for _, id := range sorted {
 			p, _, _ := strings.Cut(id, "-")
 			// E-, T- and B- share the feature store and documents (F-0203).
@@ -586,6 +600,11 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 					var x row
 					x, err = researchRow(repoDir, q)
 					r = []row{x}
+				}
+			case "CV":
+				var c store.Caveat
+				if c, err = store.LoadCaveat(repoDir, id); err == nil {
+					r = []row{caveatRow(c)}
 				}
 			}
 			if errors.Is(err, store.ErrNotFound) {
@@ -725,6 +744,17 @@ func researchRow(repoDir string, q store.Research) (row, error) {
 		r.body = strings.TrimSpace(r.body + " " + tags)
 	}
 	return r, nil
+}
+
+// caveatRow: a caveat (F-0699) has no content doc; its gist, body and tags
+// are the searchable body, and an active one carries its triggers.
+func caveatRow(c store.Caveat) row {
+	body := strings.Join(append(append([]string{c.Gist, c.Body}, c.Facets...), c.Components...), " ")
+	r := row{entityID: c.ID, kind: "caveat", state: string(c.State), title: c.Title, body: strings.TrimSpace(body)}
+	if c.State == domain.CaveatActive {
+		r.when = c.When
+	}
+	return r
 }
 
 // historicalRow: historical entities have no content doc; their aliases and
