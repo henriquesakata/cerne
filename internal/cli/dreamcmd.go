@@ -26,6 +26,9 @@ import (
 // errDreamOff: dream.enabled is the project owner's switch (F-0618).
 var errDreamOff = errors.New("dream.enabled is off")
 
+// errDreamCardsOff: reading the delivered cards spends tokens, so it is the owner's switch (F-0698).
+var errDreamCardsOff = errors.New("--cards-since needs dream.delivered_cards on")
+
 // The delegation handoff files, like links'.
 const (
 	dreamPromptRel = ".docs/dream/.pending/prompt.md"
@@ -33,7 +36,7 @@ const (
 )
 
 func newDreamCmd() *cobra.Command {
-	var dir, from string
+	var dir, from, cardsSince string
 	var days int
 	var yes, ingest bool
 	cmd := &cobra.Command{
@@ -44,16 +47,18 @@ func newDreamCmd() *cobra.Command {
 			"Secret-shaped text is redacted before anything leaves the digest. In delegation mode it writes " + dreamPromptRel + " for the host agent to answer into " +
 			dreamAnswerRel + ", then 'cerne dream --ingest' reads it; with a model mode it asks the LLM itself, after showing a token estimate (--yes skips the question). " +
 			"With dream.review_feedback on it also reads the review comments of the PRs merged in the window, through the [delivery] forge, and counts each PR as one more source (pr:<n>); a forge that does not answer leaves the pass with the sessions and the output says how many PRs were left out. " +
-			"A proposal reaches the queue only if it cites at least 3 sessions or PRs and every excerpt is literally in the digest of its session. Nothing changes until a person " +
+			"With dream.delivered_cards on it also reads the cards delivered in the window (or since --cards-since DATE): the learning items of each result and what the delivery went through, from the backend alone, each card one more source (card:<id>); accepting a proposal then links the note to those cards, which takes them off 'cerne feature learnings'. " +
+			"A proposal reaches the queue only if it cites at least 3 sessions, PRs or cards and every excerpt is literally in the digest of its session. Nothing changes until a person " +
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runDream(cmd, dir, days, ingest, from, yes)
+			return runDream(cmd, dir, days, ingest, from, cardsSince, yes)
 		},
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.PersistentFlags().MarkHidden("dir")
 	cmd.Flags().IntVar(&days, "days", 7, "how many days of sessions to read (1 to 365)")
+	cmd.Flags().StringVar(&cardsSince, "cards-since", "", "with dream.delivered_cards on, read the cards delivered since this date (YYYY-MM-DD) instead of the last --days")
 	cmd.Flags().BoolVar(&yes, "yes", false, "send without asking for confirmation (model modes)")
 	cmd.Flags().BoolVar(&ingest, "ingest", false, "queue the agent's answer from "+dreamAnswerRel+" (delegation mode)")
 	cmd.Flags().StringVar(&from, "from", "", "with --ingest, read the answer from this file, or - for stdin")
@@ -61,7 +66,7 @@ func newDreamCmd() *cobra.Command {
 	return cmd
 }
 
-func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string, yes bool) error {
+func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cardsSince string, yes bool) error {
 	if days < 1 || days > 365 {
 		return fmt.Errorf("--days must be a whole number from 1 to 365, got %d", days)
 	}
@@ -75,6 +80,16 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 	}
 	if !on {
 		return fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.enabled true'", errDreamOff)
+	}
+	cardsOn := project.DreamDeliveredCards(ctx.projDir)
+	var cardsFrom time.Time
+	if cardsSince != "" {
+		if !cardsOn {
+			return fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.delivered_cards true'", errDreamCardsOff)
+		}
+		if cardsFrom, err = time.Parse("2006-01-02", cardsSince); err != nil {
+			return fmt.Errorf("--cards-since must be a date as YYYY-MM-DD, got %q", cardsSince)
+		}
 	}
 	cacheDir := filepath.Dir(ctx.repoDir)
 	instr, err := harness.ProjectInstructionFiles(ctx.projDir)
@@ -106,6 +121,13 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 		app.AddDreamPRs(bg, &pass, ctx.cfg, ctx.projDir, ctx.repoDir)
 		fmt.Fprintln(out, dreamPRLine(pass))
 	}
+	if cardsOn {
+		if cardsFrom.IsZero() {
+			cardsFrom = pass.Since
+		}
+		app.AddDreamCards(&pass, ctx.repoDir, cardsFrom)
+		fmt.Fprintf(out, "Delivered cards: %d read, %d with text.\n", pass.Cards, pass.CardsWithText)
+	}
 	if project.DreamShareDigests(ctx.projDir) {
 		n, skipped, err := app.ShareDreamDigests(ctx.repoDir, ctx.projDir, cacheDir, pass)
 		if len(skipped) > 0 {
@@ -133,6 +155,9 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from string
 		what := fmt.Sprintf("%d session(s)", pass.Read)
 		if pass.PRs > 0 {
 			what += fmt.Sprintf(" and %d merged PR(s)", pass.PRs)
+		}
+		if pass.Cards > 0 {
+			what += fmt.Sprintf(" and %d delivered card(s)", pass.Cards)
 		}
 		fmt.Fprintf(out, "Nothing to read: %s of this project in the last %d days, none with anything to digest.\n", what, days)
 		// no event in the backend: the local cache remembers it, so 'cerne next' stops reminding
@@ -301,13 +326,16 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 // dreamSources is "N sessions", or, with PRs among the sources, "N sources
 // (a session(s), b PR(s))" (F-0632).
 func dreamSources(p store.DreamProposal) string {
-	prs := 0
+	prs, cards := 0, 0
 	for _, id := range p.Sessions {
-		if strings.HasPrefix(id, "pr:") {
+		switch {
+		case strings.HasPrefix(id, "pr:"):
 			prs++
+		case strings.HasPrefix(id, "card:"):
+			cards++
 		}
 	}
-	if prs == 0 {
+	if prs+cards == 0 {
 		return fmt.Sprintf("%d sessions", p.Count)
 	}
 	plural := func(n int, one, many string) string {
@@ -316,7 +344,14 @@ func dreamSources(p store.DreamProposal) string {
 		}
 		return fmt.Sprintf("%d %s", n, many)
 	}
-	return fmt.Sprintf("%d sources (%s, %s)", p.Count, plural(p.Count-prs, "session", "sessions"), plural(prs, "PR", "PRs"))
+	parts := []string{plural(p.Count-prs-cards, "session", "sessions")}
+	if prs > 0 {
+		parts = append(parts, plural(prs, "PR", "PRs"))
+	}
+	if cards > 0 {
+		parts = append(parts, plural(cards, "card", "cards"))
+	}
+	return fmt.Sprintf("%d sources (%s)", p.Count, strings.Join(parts, ", "))
 }
 
 // dreamStart is the first 80 characters of a text on one line.
