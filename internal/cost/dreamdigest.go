@@ -26,9 +26,11 @@ type ToolFailure struct {
 }
 
 // SessionDigest is what a session's transcript says that a pass over many
-// sessions needs: what the person typed and what failed (F-0618).
+// sessions needs: what the person typed, the agent's last reply of each turn
+// and what failed (F-0618).
 type SessionDigest struct {
 	Typed    []string
+	Replies  []string
 	Failures []ToolFailure
 }
 
@@ -74,6 +76,12 @@ const dreamErrorChars = 200
 // what the person said.
 const dreamTypedChars = 600
 
+// dreamReplyChars caps the agent's reply kept per turn: its start, where the
+// agent usually says what it found (a document that does not exist, say).
+const dreamReplyChars = 400
+
+var assistantMark = []byte(`"type":"assistant"`)
+
 type dreamBlock struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
@@ -86,21 +94,33 @@ type dreamBlock struct {
 }
 
 // DigestSession reads one transcript, line by line: what the person typed
-// (not tool output, not what the harness injected: typedByPerson) and each
-// tool call whose result was an error.
+// (not tool output, not what the harness injected: typedByPerson), the
+// agent's last text reply before the person typed again (a subagent's text
+// left out) and each tool call whose result was an error.
 func DigestSession(path string) (SessionDigest, error) {
 	var d SessionDigest
 	calls := map[string]string{} // tool_use id → the command shown
+	reply := ""                  // the agent's last text in the current turn
+	endTurn := func() {
+		if reply != "" {
+			d.Replies = append(d.Replies, truncateRunes(reply, dreamReplyChars))
+			reply = ""
+		}
+	}
 	err := eachLine(path, func(line []byte) {
 		switch {
-		case bytes.Contains(line, toolUseMark):
+		case bytes.Contains(line, assistantMark):
 			var l turnLine
 			var blocks []dreamBlock
-			if json.Unmarshal(line, &l) == nil && l.Type == "assistant" && json.Unmarshal(l.Message.Content, &blocks) == nil {
-				for _, b := range blocks {
-					if b.Type == "tool_use" {
-						calls[b.ID] = dreamCommand(b)
-					}
+			if json.Unmarshal(line, &l) != nil || l.Type != "assistant" || json.Unmarshal(l.Message.Content, &blocks) != nil {
+				return
+			}
+			for _, b := range blocks {
+				switch {
+				case b.Type == "tool_use":
+					calls[b.ID] = dreamCommand(b)
+				case b.Type == "text" && !l.IsSidechain && strings.TrimSpace(b.Text) != "":
+					reply = strings.TrimSpace(b.Text)
 				}
 			}
 		case bytes.Contains(line, userMark):
@@ -109,6 +129,7 @@ func DigestSession(path string) (SessionDigest, error) {
 				return
 			}
 			if typedByPerson(l) {
+				endTurn()
 				if text := strings.TrimSpace(dreamText(l.Message.Content)); text != "" {
 					d.Typed = append(d.Typed, truncateRunes(text, dreamTypedChars))
 				}
@@ -124,6 +145,7 @@ func DigestSession(path string) (SessionDigest, error) {
 			}
 		}
 	})
+	endTurn()
 	return d, err
 }
 

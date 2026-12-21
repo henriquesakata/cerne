@@ -43,7 +43,7 @@ func newDreamCmd() *cobra.Command {
 		Use:   "dream",
 		Short: "Look across the project's recent sessions for what repeats and propose changes to the notes (needs dream.enabled on)",
 		Long: "Reads the Claude Code sessions of this project (its main checkout and its worktrees) of the last --days days (default 7) and builds one " +
-			"digest per session: what the person typed, the tool calls that failed, the searches that found nothing and the notes the agent was given. " +
+			"digest per session: what the person typed, the agent's last reply of each turn, the tool calls that failed, the searches that found nothing and the notes the agent was given. " +
 			"Secret-shaped text is redacted before anything leaves the digest. In delegation mode it writes " + dreamPromptRel + " for the host agent to answer into " +
 			dreamAnswerRel + ", then 'cerne dream --ingest' reads it; with a model mode it asks the LLM itself, after showing a token estimate (--yes skips the question). " +
 			"With dream.review_feedback on it also reads the review comments of the PRs merged in the window, through the [delivery] forge, and counts each PR as one more source (pr:<n>); a forge that does not answer leaves the pass with the sessions and the output says how many PRs were left out. " +

@@ -91,6 +91,31 @@ func TestBuildDreamPass_DigestsHoldSpeechFailuresMissesAndNotes(t *testing.T) {
 	}
 }
 
+// F-0618 crit. 1: the agent's last reply of the turn enters the digest, one
+// line, redacted like the rest: what the agent found out with no tool failing.
+func TestBuildDreamPass_DigestHoldsTheAgentsLastReply(t *testing.T) {
+	root, projDir, cache := t.TempDir(), t.TempDir(), t.TempDir()
+	token := "ghp_" + "Qm7Rx2KpL9vT4nW8yZ1aB3cD5eF6gH7iJ0kL"
+	dreamTranscript(t, root, projDir, "", "sess-doc", time.Hour,
+		dreamSaid("read docs/ARCHITECTURE.md and add Peek"),
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"I could not read docs/ARCHITECTURE.md:\n  it does not exist. The deploy printed `+token+`."}]}}`,
+	)
+	pass, err := BuildDreamPass(cache, projDir, []string{root}, dreamNow, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pass.Sessions) != 1 {
+		t.Fatalf("kept %d sessions, want 1", len(pass.Sessions))
+	}
+	text := pass.Sessions[0].Text
+	if !strings.Contains(text, "The agent answered:\n- I could not read docs/ARCHITECTURE.md: it does not exist.") {
+		t.Errorf("digest lacks the agent's reply on one line:\n%s", text)
+	}
+	if strings.Contains(text, token) {
+		t.Errorf("digest holds the token from the agent's reply:\n%s", text)
+	}
+}
+
 // dreamPassOf is a pass of four sessions s1..s4, each with a line of its own.
 func dreamPassOf() DreamPass {
 	p := DreamPass{Days: 7, Since: dreamNow.AddDate(0, 0, -7), Until: dreamNow, Read: 5}

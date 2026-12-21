@@ -82,3 +82,29 @@ func TestDigestSession_TypedSpeechAndFailedToolCalls(t *testing.T) {
 		t.Fatalf("failures = %+v, want the one failed Bash call with its first 200 error characters", d.Failures)
 	}
 }
+
+// F-0618 crit. 1: the agent's last text reply of each turn, cut at 400
+// characters, enters the digest: the agent can conclude something (a document
+// that does not exist) with no tool call failing.
+func TestDigestSession_LastAgentReplyOfEachTurn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	long := "I couldn't read docs/ARCHITECTURE.md because it doesn't exist. " + strings.Repeat("x", 500)
+	dreamWrite(t, path,
+		`{"type":"user","message":{"content":"read docs/ARCHITECTURE.md and add Peek"}}`,
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"Looking for the doc first."}]}}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls docs"}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":""}]}}`,
+		`{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"a subagent's report"}]}}`,
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"`+long+`"}]}}`,
+		`{"type":"user","message":{"content":"keep the change small"}}`,
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"Understood."}]}}`,
+		`{"type":"user","message":{"content":"thanks"}}`,
+	)
+	d, err := DigestSession(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{long[:400], "Understood."}; !reflect.DeepEqual(d.Replies, want) {
+		t.Fatalf("replies = %q, want %q (the last reply of each turn, cut at 400; a subagent's text and a turn with no reply are left out)", d.Replies, want)
+	}
+}
