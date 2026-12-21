@@ -83,7 +83,7 @@ describe('Nav agrupada (F-0332)', () => {
 
   it.each([
     ['Trabalho', ['Kanban', 'Brainstorming', 'Pendências', 'Ideias', 'Espelho', 'Gestão', 'War Room', 'Atividade', 'Passagens']],
-    ['Conhecimento', ['Cofre', 'Decisões', 'Referências', 'Pesquisas', 'Runbooks', 'Notas', 'Convenções']],
+    ['Conhecimento', ['Cofre', 'Decisões', 'Referências', 'Pesquisas', 'Runbooks', 'Notas', 'Experiências', 'Convenções']],
     ['Explorar', ['Wiki', 'Perguntar', 'Busca', 'Grafo', 'Mapa mental']],
     // F-0590 crit. 5: Uso dos agentes no grupo Saúde.
     ['Saúde', ['Lint', 'Harness', 'Histórico', 'Acervo', 'Custos', 'Uso dos agentes']],
