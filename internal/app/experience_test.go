@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -97,5 +99,72 @@ func TestIndexExperienceRows(t *testing.T) {
 		if hasDoc(experienceDocs(t, c.repo, w), id, "experience") {
 			t.Errorf("%s must have no experience doc", id)
 		}
+	}
+}
+
+// F-0697 crit. 3: a critic pass, a round, an erratum or the accept of a
+// delivered card refreshes that card's experience on the next write, with no
+// whole rebuild (the sentinel row survives).
+func TestExperienceRefreshesOnItsEvents(t *testing.T) {
+	cases := map[string]struct {
+		term   string
+		mutate func(repo string) error
+	}{
+		"critic pass": {"passeunico", func(repo string) error {
+			return store.AppendEvent(repo, criticEv("ev-new", "F-0001", "1", "1", `["passeunico"]`))
+		}},
+		"round": {"juizunico", func(repo string) error {
+			body := "# F-0001\n\n## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"juizunico\"\n"
+			return os.WriteFile(filepath.Join(repo, "content", "features", "F-0001", "result.md"), []byte(body), 0o644)
+		}},
+		"erratum": {"erratumunico", func(repo string) error {
+			if err := os.MkdirAll(filepath.Join(repo, "content", "errata"), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(repo, "content", "errata", "F-0001.md"), []byte("erratumunico\n"), 0o644)
+		}},
+		"accept": {"sacceptword", func(repo string) error {
+			f, err := store.LoadFeature(repo, "F-0001")
+			if err != nil {
+				return err
+			}
+			f.State = domain.StateDone
+			if err := store.SaveFeature(repo, f); err != nil {
+				return err
+			}
+			return store.AppendEvent(repo, criticEv("ev-acc", "F-0001", "2", "1", `["sacceptword"]`))
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, repoDir, projDir, _ := remintFixture(t)
+			if err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+				setCard(t, repoDir, "F-0001", domain.StateImplemented, "")
+				body := "# F-0001\n\n## Gauntlet\n\nBarra: x\nRodada 1 — vitória: \"ok\"\n"
+				return "deliver", os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0001", "result.md"), []byte(body), 0o644)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			plantSentinel(t, repoDir)
+			if err := MutateAndSnapshot(repoDir, projDir, func() (string, error) { return name, c.mutate(repoDir) }); err != nil {
+				t.Fatal(err)
+			}
+			res, err := index.Search(project.IndexPathForRepo(repoDir), c.term, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "erratum" {
+				if !hasDoc(res, "F-0001", "errata") || !indexHas(t, repoDir, "F-0001") {
+					t.Errorf("the erratum is not indexed: %+v", res)
+				}
+				res, _ = index.Search(project.IndexPathForRepo(repoDir), "Rodada OR round", 10)
+			}
+			if !hasDoc(res, "F-0001", "experience") {
+				t.Errorf("the experience of F-0001 lacks %q after the %s: %+v", c.term, name, res)
+			}
+			if !indexHas(t, repoDir, "ZZ-0001") {
+				t.Error("the whole index was rebuilt")
+			}
+		})
 	}
 }
