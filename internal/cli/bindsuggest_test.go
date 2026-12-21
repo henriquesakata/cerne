@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // noSession keeps the developer's own session id out of a binding-point test.
@@ -117,5 +119,54 @@ func TestBindingPointOrdersByMeasuredUse(t *testing.T) {
 		!strings.Contains(lines[1], "N-0005") || !strings.Contains(lines[1], "used 1 of 3 here") ||
 		!strings.Contains(lines[2], "N-0001") || strings.Contains(lines[2], "used") {
 		t.Fatalf("order:\n%s", b.String())
+	}
+}
+
+func deliveryLines(t *testing.T, repoDir string) int {
+	t.Helper()
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
+	return strings.Count(string(raw), "\n")
+}
+
+// F-0700 crit. 5: a command binding point repeated in the session for the same
+// task names the notes already shown and records no delivery; another task
+// has its own list; a subagent start always lists; a compaction brings the
+// list back.
+func TestBindingPointDoesNotRepeatInTheSession(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := approvedWithPlan(t, projDir, repoDir)
+	seedInformingNotes(t, repoDir, id, 3)
+	other := newFeature(t, projDir, "Feature B", 2)
+	now := time.Now().UTC()
+	if err := store.SaveNote(repoDir, store.Note{ID: "N-0099", Title: "Other rule", State: domain.NoteActive, Informs: []string{other}, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	t.Setenv("CERNE_SESSION", "sess-rep")
+	run := func(task string, command bool) string {
+		var b strings.Builder
+		printTaskIndex(&b, projDir, repoDir, task, "", command)
+		return b.String()
+	}
+	first := run(id, true)
+	if len(indexNoteLines(first)) != 3 {
+		t.Fatalf("first:\n%s", first)
+	}
+	n := deliveryLines(t, repoDir)
+	again := run(id, true)
+	if len(indexNoteLines(again)) != 0 || !strings.Contains(again, "N-0001, N-0002, N-0003") || !strings.Contains(again, "cerne context "+id) || deliveryLines(t, repoDir) != n {
+		t.Fatalf("repeat (%d lines before):\n%s", n, again)
+	}
+	if o := run(other, true); !strings.Contains(o, "N-0099") {
+		t.Fatalf("another task:\n%s", o)
+	}
+	if sub := run(id, false); len(indexNoteLines(sub)) != 3 {
+		t.Fatalf("subagent start:\n%s", sub)
+	}
+	if out, err := execCerneStdin(t, sessionPayload("sess-rep", projDir, "compact"), "hook", "session-context"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if after := run(id, true); len(indexNoteLines(after)) != 3 {
+		t.Fatalf("after compaction:\n%s", after)
 	}
 }

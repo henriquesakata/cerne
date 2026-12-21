@@ -394,6 +394,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		text += "\n\n" + missingDocs
 	}
 	if in.Source == "compact" && ours {
+		if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
+			app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
+		}
 		if block := compactBlock(dir, in.SessionID); block != "" {
 			text += "\n\n" + block
 			if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && deliversContext(format) {

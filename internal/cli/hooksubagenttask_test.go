@@ -23,7 +23,7 @@ func TestHookChannelSubagentGetsTheBoundTask(t *testing.T) {
 	}
 	for _, want := range []string{
 		"THIS SESSION'S TASK: F-0001 — Feature A [candidate] (bound through " + w + ")\n",
-		"  [a] N-0001  Rule 1 — gist 1\n", "  [a] N-0002  Rule 2 — gist 2\n",
+		"  [a] N-0001  Rule 1 — gist 1 (linked to F-0001", "  [a] N-0002  Rule 2 — gist 2 (linked to F-0001", // F-0700: the reason ends the line
 		"Task package: cerne context F-0001\n",
 	} {
 		if !strings.Contains(out, want) {

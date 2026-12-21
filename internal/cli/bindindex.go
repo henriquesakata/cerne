@@ -29,9 +29,11 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 	}
 	if len(items) == 0 {
 		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
+	} else if sess, cache := app.ClaudeSession(), filepath.Dir(repoDir); command && len(app.BindShownNotes(cache, sess, id)) > 0 {
+		// F-0700 crit. 5: the same command binding point again in the session.
+		fmt.Fprintf(w, "Notes already shown for %s in this session: %s (the list: cerne context %s)\n", id, strings.Join(app.BindShownNotes(cache, sess, id), ", "), id)
 	} else {
 		fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path or a shared component; a body: cerne show <id>):\n", id)
-		cache := filepath.Dir(repoDir)
 		use := app.NoteUseByContext(cache)
 		items = app.OrderByUse(items, func(it app.ContextItem) app.NoteContext {
 			_, c := indexReason(it, id)
@@ -55,6 +57,13 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 			fmt.Fprintf(w, "%s (%s)\n", line, reason)
 		}
 		recordContextDeliveries(nil, repoDir, id, shown, contexts)
+		if command && sess != "" {
+			ids := make([]string, len(shown))
+			for i, it := range shown {
+				ids[i] = it.ID
+			}
+			_ = app.MarkBindNotesShown(cache, sess, id, ids)
+		}
 		if rest := len(items) - len(shown); rest > 0 {
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
