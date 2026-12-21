@@ -290,7 +290,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	addPRStates(cmd, &q, prStates)
 
 	// Epics ready to close (F-0214): in_development with every child concluded
-	// or dead (implemented/done/rejected/superseded) — the result is likely
+	// or dead (implemented/done/rejected/superseded) and no criterion open — the result is likely
 	// already scaffolded by the last child's complete, but this block is a
 	// backstop for any session that missed that stdout line.
 	byParent := store.ChildrenByParent(features)
@@ -309,7 +309,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				break
 			}
 		}
-		if allConcluded {
+		// Concluded children are not enough: the epic's complete still charges
+		// its criteria (B-0144).
+		if allConcluded && app.EpicOpenCriteria(ctx.repoDir, ctx.projDir, f, features) == 0 {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}

@@ -288,6 +288,9 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		ef, _ := store.LoadFeature(ctx.repoDir, epic)
 		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result (%s), then run 'cerne feature complete %s'\n", epic, app.EditDoc(ef, "result.md"), epic)
 	}
+	if out.EpicNotReady != "" { // every child concluded, criteria still open (B-0144)
+		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s is not ready to close: every child is concluded, but %d of its criteria are still open — 'cerne epic coverage %s' lists them; cite the child that proves each, or register the children still missing\n", out.EpicNotReady, out.EpicOpenCriteria, out.EpicNotReady)
+	}
 	if action == domain.ActionComplete {
 		printCompleteNextStep(cmd.OutOrStdout(), ctx.repoDir, id, noStamp, ctx.cfg.Gates)
 	}
