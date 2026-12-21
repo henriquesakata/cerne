@@ -658,10 +658,10 @@ func TestCopilotDocsMatchProbes(t *testing.T) {
 
 // F-0654 crit. 3: the check accepts the run of any current cell and refuses an invented one.
 func TestCheckCopilotCitations(t *testing.T) {
-	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
-	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"B": {State: "verified"}}}
-	old := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.126", Date: "2026-12-10", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
-	cur := currentCells([]CopilotProbe{old, full, part})
+	full := ProbeRun{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
+	part := ProbeRun{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"B": {State: "verified"}}}
+	old := ProbeRun{Surface: "cli", SurfaceVersion: "1.0.126", Date: "2026-12-10", Cells: map[string]ProbeCell{"A": {State: "verified"}, "B": {State: "verified"}}}
+	cur := currentCells([]ProbeRun{old, full, part})
 	for _, ok := range []string{"on Copilot CLI 1.0.127, 2026-12-18", "Copilot CLI 1.0.128, 2026-12-16", "Copilot CLI 1.0.128"} {
 		if got := checkCopilotCitations("t", ok, cur); len(got) != 0 {
 			t.Errorf("%q refused: %v", ok, got)
@@ -733,9 +733,9 @@ func TestEndOfTurnWiringOfTheOtherHarnessesUnchanged(t *testing.T) {
 // F-0654 crit. 5: a cell proven in a run other than the surface's own shows
 // that run's version and date; the header stays the full run's.
 func TestCopilotBySurfaceShowsTheCellRun(t *testing.T) {
-	full := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "not_run"}, "Findings reminder (end of turn)": {State: "degraded"}}}
-	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "verified"}}}
-	got := renderCopilotBySurface([]CopilotProbe{full, part})
+	full := ProbeRun{Surface: "cli", SurfaceVersion: "1.0.128+win", Date: "2026-12-16", Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "not_run"}, "Findings reminder (end of turn)": {State: "degraded"}}}
+	part := ProbeRun{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "verified"}}}
+	got := renderBySurface(ProviderCopilot, "Copilot", copilotIntro, []ProbeRun{full, part})
 	for _, want := range []string{"| cli 1.0.128 (2026-12-16) |", "| verified (1.0.127, 2026-12-18) |", "| degraded |"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("table lacks %q:\n%s", want, got)

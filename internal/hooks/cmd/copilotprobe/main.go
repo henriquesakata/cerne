@@ -229,7 +229,7 @@ func cmdValidate(repo string) error {
 	if err != nil {
 		return err
 	}
-	return hooks.ValidateProbes(ps, hooks.ParityRows(), repo)
+	return hooks.ValidateProbes(hooks.ProviderCopilot, ps, hooks.ParityRows(), repo)
 }
 
 // ──────────────────────────── collect ────────────────────────────
@@ -321,7 +321,7 @@ func cmdCollect(stdout io.Writer, surface, dir, repo, date string) error {
 			}
 		}
 	}
-	probe := hooks.CopilotProbe{
+	probe := hooks.ProbeRun{
 		Surface: surface, SurfaceVersion: version, Date: date,
 		CerneVersion: readTrim(filepath.Join(dir, "cerne-version.txt"), "unknown"),
 		Plan:         readTrim(filepath.Join(dir, "plan.txt"), "unknown"),
@@ -360,7 +360,7 @@ func cmdCollect(stdout io.Writer, surface, dir, repo, date string) error {
 		}
 	}
 
-	var ps []hooks.CopilotProbe
+	var ps []hooks.ProbeRun
 	if raw, err := os.ReadFile(filepath.Join(repo, probesRel)); err == nil {
 		if ps, err = hooks.ParseProbes(raw); err != nil {
 			return err
@@ -386,7 +386,7 @@ func cmdCollect(stdout io.Writer, surface, dir, repo, date string) error {
 			return err
 		}
 	}
-	if err := hooks.ValidateProbes(ps, hooks.ParityRows(), repo); err != nil {
+	if err := hooks.ValidateProbes(hooks.ProviderCopilot, ps, hooks.ParityRows(), repo); err != nil {
 		return err
 	}
 	if err := writeJSON(filepath.Join(repo, probesRel), ps); err != nil {

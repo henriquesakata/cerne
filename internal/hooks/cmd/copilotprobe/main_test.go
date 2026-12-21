@@ -157,9 +157,9 @@ func collectRig(t *testing.T) rig {
 	return r
 }
 
-func cellsOf(t *testing.T, repo string) []hooks.CopilotProbe {
+func cellsOf(t *testing.T, repo string) []hooks.ProbeRun {
 	t.Helper()
-	var ps []hooks.CopilotProbe
+	var ps []hooks.ProbeRun
 	readJSON(t, filepath.Join(repo, "internal/hooks/copilot_probes.json"), &ps)
 	return ps
 }
@@ -196,7 +196,7 @@ func TestCollectWritesFixturesAndTheMatrix(t *testing.T) {
 	if c := cells["payload:pascal-PostToolUse"]; c.State != "verified" || !strings.Contains(c.Note, "session_id") {
 		t.Errorf("payload = %+v", c)
 	}
-	if err := hooks.ValidateProbes(ps, hooks.ParityRows(), r.repo); err != nil {
+	if err := hooks.ValidateProbes(hooks.ProviderCopilot, ps, hooks.ParityRows(), r.repo); err != nil {
 		t.Fatalf("collected matrix invalid: %v", err)
 	}
 	// Fixtures: layout, placeholders, nothing personal.

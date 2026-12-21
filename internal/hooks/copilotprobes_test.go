@@ -37,8 +37,8 @@ func probeRoot(t *testing.T) string {
 	return root
 }
 
-func goodProbe() CopilotProbe {
-	return CopilotProbe{
+func goodProbe() ProbeRun {
+	return ProbeRun{
 		Surface: "cli", SurfaceVersion: "1.0.126", Date: "2026-12-15", CerneVersion: "dev", Plan: "unknown",
 		Cells: map[string]ProbeCell{
 			"Gate":     {State: "verified", Evidence: "fx/effects.json#Gate"},
@@ -47,7 +47,7 @@ func goodProbe() CopilotProbe {
 	}
 }
 
-func withCell(p CopilotProbe, k string, c ProbeCell) CopilotProbe {
+func withCell(p ProbeRun, k string, c ProbeCell) ProbeRun {
 	cells := map[string]ProbeCell{}
 	for kk, v := range p.Cells {
 		cells[kk] = v
@@ -64,14 +64,14 @@ func withCell(p CopilotProbe, k string, c ProbeCell) CopilotProbe {
 // F-0631 crit. 5, 6
 func TestCopilotProbesEvidence(t *testing.T) {
 	root := probeRoot(t)
-	if err := ValidateProbes([]CopilotProbe{goodProbe()}, probeRows(), root); err != nil {
+	if err := ValidateProbes(ProviderCopilot, []ProbeRun{goodProbe()}, probeRows(), root); err != nil {
 		t.Fatalf("good probe rejected: %v", err)
 	}
-	bad := func(p CopilotProbe) CopilotProbe { return p }
+	bad := func(p ProbeRun) ProbeRun { return p }
 	date := goodProbe()
 	date.Date = "15/12/2026"
 	state := withCell(goodProbe(), "Gate", ProbeCell{State: "ok", Evidence: "fx/effects.json#Gate"})
-	cases := map[string]CopilotProbe{
+	cases := map[string]ProbeRun{
 		"missing evidence file": withCell(goodProbe(), "Closeout", ProbeCell{State: "failed", Evidence: "fx/nope.json", Note: "x"}),
 		"capability omitted":    withCell(goodProbe(), "Closeout", ProbeCell{}),
 		"foreign key":           withCell(goodProbe(), "other:thing", ProbeCell{State: "not_run", Note: "x"}),
@@ -82,11 +82,11 @@ func TestCopilotProbesEvidence(t *testing.T) {
 		"verified unknown key":  withCell(goodProbe(), "Gate", ProbeCell{State: "verified", Evidence: "fx/effects.json#Nope"}),
 		"verified escapes root": withCell(goodProbe(), "Gate", ProbeCell{State: "verified", Evidence: "../fx/effects.json#Gate"}),
 		"not_run without note":  withCell(goodProbe(), "Closeout", ProbeCell{State: "not_run"}),
-		"unknown surface":       func() CopilotProbe { p := goodProbe(); p.Surface = "web"; return p }(),
+		"unknown surface":       func() ProbeRun { p := goodProbe(); p.Surface = "web"; return p }(),
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
-			if err := ValidateProbes([]CopilotProbe{bad(p)}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+			if err := ValidateProbes(ProviderCopilot, []ProbeRun{bad(p)}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
 				t.Fatalf("err = %v, want ErrProbeSchema", err)
 			}
 		})
@@ -94,7 +94,7 @@ func TestCopilotProbesEvidence(t *testing.T) {
 	// source: and payload: keys are allowed beyond the capabilities.
 	p := withCell(goodProbe(), "source:.claude/settings.json", ProbeCell{State: "not_run", Note: "plugin not installed"})
 	p = withCell(p, "payload:preToolUse", ProbeCell{State: "degraded", Evidence: "fx/capture.json", Note: "camelCase"})
-	if err := ValidateProbes([]CopilotProbe{p}, probeRows(), root); err != nil {
+	if err := ValidateProbes(ProviderCopilot, []ProbeRun{p}, probeRows(), root); err != nil {
 		t.Fatalf("source:/payload: keys rejected: %v", err)
 	}
 }
@@ -105,27 +105,27 @@ func TestCopilotColumnBackedByProbes(t *testing.T) {
 	a := goodProbe()
 	b := goodProbe()
 	b.Surface = "app"
-	if err := CheckColumnBacked([]CopilotProbe{a, b}, rows); err != nil {
+	if err := CheckColumnBacked([]ProbeRun{a, b}, rows); err != nil {
 		t.Fatalf("backed column rejected: %v", err)
 	}
 	// Drop the last verified surface of the non degraded cell.
 	noVerified := withCell(a, "Gate", ProbeCell{State: "not_run", Note: "n"})
-	if err := CheckColumnBacked([]CopilotProbe{noVerified}, rows); err == nil {
+	if err := CheckColumnBacked([]ProbeRun{noVerified}, rows); err == nil {
 		t.Fatal("a non degraded capability with no verified surface passed")
 	}
 	// A failed surface must be named in its note.
 	failed := withCell(b, "Gate", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "does not run"})
-	if err := CheckColumnBacked([]CopilotProbe{a, failed}, rows); err == nil {
+	if err := CheckColumnBacked([]ProbeRun{a, failed}, rows); err == nil {
 		t.Fatal("a failed surface not named in the note passed")
 	}
 	failed = withCell(b, "Gate", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "app does not run"})
-	if err := CheckColumnBacked([]CopilotProbe{a, failed}, rows); err != nil {
+	if err := CheckColumnBacked([]ProbeRun{a, failed}, rows); err != nil {
 		t.Fatalf("a failed surface named in the note rejected: %v", err)
 	}
 	// Only the latest run of a surface counts.
 	old := goodProbe()
 	old.Date = "2026-01-01"
-	if err := CheckColumnBacked([]CopilotProbe{old, noVerified}, rows); err == nil {
+	if err := CheckColumnBacked([]ProbeRun{old, noVerified}, rows); err == nil {
 		t.Fatal("an older verified run backed a newer failing one")
 	}
 }
@@ -169,7 +169,7 @@ func TestEmbeddedProbesMatchParityRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("embedded matrix: %v", err)
 	}
-	if err := ValidateProbes(ps, ParityRows(), "../.."); err != nil {
+	if err := ValidateProbes(ProviderCopilot, ps, ParityRows(), "../.."); err != nil {
 		t.Fatalf("embedded matrix: %v", err)
 	}
 }
@@ -182,7 +182,7 @@ func TestEveryCopilotSurfaceRecorded(t *testing.T) {
 		t.Fatalf("embedded matrix: %v", err)
 	}
 	latest := LatestBySurface(ps)
-	for _, s := range probeSurfaces {
+	for _, s := range probeSurfaces[ProviderCopilot] {
 		p, ok := latest[s]
 		if !ok {
 			t.Errorf("no run recorded for surface %q", s)
@@ -203,7 +203,7 @@ func TestMergeProbeKeepsEmbeddedRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := CopilotProbe{Surface: "cli", SurfaceVersion: "9.9.9", Date: "2027-01-01", CerneVersion: "dev", Plan: "x"}
+	next := ProbeRun{Surface: "cli", SurfaceVersion: "9.9.9", Date: "2027-01-01", CerneVersion: "dev", Plan: "x"}
 	merged := MergeProbe(ps, next)
 	if len(merged) != len(ps)+1 {
 		t.Fatalf("merged %d runs, want %d", len(merged), len(ps)+1)
@@ -239,7 +239,7 @@ func TestCopilotProbeChecklistCoversEveryCell(t *testing.T) {
 		}
 		declared = append(declared, rest)
 	}
-	for _, c := range copilotCapabilities(ParityRows()) {
+	for _, c := range capabilities(ParityRows(), ProviderCopilot) {
 		inPrompt := false
 		for _, d := range declared {
 			inPrompt = inPrompt || strings.Contains(d, c)
@@ -267,28 +267,28 @@ func TestPartialProbeRun(t *testing.T) {
 	root := probeRoot(t)
 	part := withCell(goodProbe(), "Closeout", ProbeCell{})
 	part.Partial = true
-	if err := ValidateProbes([]CopilotProbe{part}, probeRows(), root); err != nil {
+	if err := ValidateProbes(ProviderCopilot, []ProbeRun{part}, probeRows(), root); err != nil {
 		t.Fatalf("partial run with one cell rejected: %v", err)
 	}
 	empty := part
 	empty.Cells = map[string]ProbeCell{}
-	if err := ValidateProbes([]CopilotProbe{empty}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+	if err := ValidateProbes(ProviderCopilot, []ProbeRun{empty}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
 		t.Fatalf("partial run with no cell: err = %v, want ErrProbeSchema", err)
 	}
 	typo := part
 	typo.Cells = map[string]ProbeCell{"Gaet": {State: "not_run", Note: "x"}}
-	if err := ValidateProbes([]CopilotProbe{typo}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+	if err := ValidateProbes(ProviderCopilot, []ProbeRun{typo}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
 		t.Fatalf("partial run with a mistyped key: err = %v, want ErrProbeSchema", err)
 	}
 	full := withCell(goodProbe(), "Closeout", ProbeCell{})
-	if err := ValidateProbes([]CopilotProbe{full}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
+	if err := ValidateProbes(ProviderCopilot, []ProbeRun{full}, probeRows(), root); !errors.Is(err, ErrProbeSchema) {
 		t.Fatalf("full run omitting a capability: err = %v, want ErrProbeSchema", err)
 	}
 }
 
 // partialRun is a partial cli run of another version carrying only Gate.
-func partialRun(date string, c ProbeCell) CopilotProbe {
-	return CopilotProbe{
+func partialRun(date string, c ProbeCell) ProbeRun {
+	return ProbeRun{
 		Surface: "cli", SurfaceVersion: "1.0.125+win", Date: date, CerneVersion: "dev", Plan: "unknown", Partial: true,
 		Cells: map[string]ProbeCell{"Gate": c},
 	}
@@ -299,7 +299,7 @@ func partialRun(date string, c ProbeCell) CopilotProbe {
 func TestCurrentCellsPerRun(t *testing.T) {
 	full := goodProbe()
 	part := partialRun("2026-12-18", ProbeCell{State: "verified", Evidence: "fx/effects.json#Gate", Note: "p"})
-	ps := []CopilotProbe{full, part}
+	ps := []ProbeRun{full, part}
 	if got := LatestBySurface(ps)["cli"]; got.Partial || got.SurfaceVersion != "1.0.126" {
 		t.Fatalf("LatestBySurface picked %+v, want the full run", got)
 	}
@@ -311,18 +311,18 @@ func TestCurrentCellsPerRun(t *testing.T) {
 		t.Errorf("Closeout = %+v, want the full run's cell", g)
 	}
 	// Only partial runs: the latest of them is the surface's run.
-	if got := LatestBySurface([]CopilotProbe{part})["cli"]; got.SurfaceVersion != "1.0.125+win" {
+	if got := LatestBySurface([]ProbeRun{part})["cli"]; got.SurfaceVersion != "1.0.125+win" {
 		t.Errorf("only-partial surface: got %+v", got)
 	}
 	// Same date: the later entry wins.
 	tie := partialRun("2026-12-15", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "cli t"})
-	if g := currentCells([]CopilotProbe{full, tie})["cli"]["Gate"]; g.Cell.State != "failed" {
+	if g := currentCells([]ProbeRun{full, tie})["cli"]["Gate"]; g.Cell.State != "failed" {
 		t.Errorf("tie: Gate = %+v, want the later entry", g)
 	}
 	// A newer full run saying not_run wins over an older partial verified.
 	newer := withCell(goodProbe(), "Gate", ProbeCell{State: "not_run", Note: "n"})
 	newer.Date = "2026-12-20"
-	if g := currentCells([]CopilotProbe{part, newer})["cli"]["Gate"]; g.Cell.State != "not_run" {
+	if g := currentCells([]ProbeRun{part, newer})["cli"]["Gate"]; g.Cell.State != "not_run" {
 		t.Errorf("newer full run: Gate = %+v, want not_run", g)
 	}
 }
@@ -331,10 +331,10 @@ func TestCurrentCellsPerRun(t *testing.T) {
 func TestColumnBackedByPartialRun(t *testing.T) {
 	full := withCell(goodProbe(), "Gate", ProbeCell{State: "not_run", Note: "n"})
 	part := partialRun("2026-12-18", ProbeCell{State: "verified", Evidence: "fx/effects.json#Gate"})
-	if err := CheckColumnBacked([]CopilotProbe{full, part}, probeRows()); err != nil {
+	if err := CheckColumnBacked([]ProbeRun{full, part}, probeRows()); err != nil {
 		t.Fatalf("capability verified by a partial run rejected: %v", err)
 	}
-	if err := CheckColumnBacked([]CopilotProbe{full}, probeRows()); err == nil {
+	if err := CheckColumnBacked([]ProbeRun{full}, probeRows()); err == nil {
 		t.Fatal("control: not_run Gate passed")
 	}
 }
@@ -344,11 +344,11 @@ func TestColumnBackedByPartialRun(t *testing.T) {
 func TestRunTies(t *testing.T) {
 	a, b := goodProbe(), goodProbe()
 	b.SurfaceVersion = "1.0.130"
-	if got := LatestBySurface([]CopilotProbe{a, b})["cli"]; got.SurfaceVersion != "1.0.130" {
+	if got := LatestBySurface([]ProbeRun{a, b})["cli"]; got.SurfaceVersion != "1.0.130" {
 		t.Errorf("full tie: got %s, want the later entry", got.SurfaceVersion)
 	}
 	part := partialRun("2026-12-15", ProbeCell{State: "failed", Evidence: "fx/capture.json", Note: "cli t"})
-	if g := currentCells([]CopilotProbe{part, a})["cli"]["Gate"]; g.Cell.State != "verified" || g.Version != "1.0.126" {
+	if g := currentCells([]ProbeRun{part, a})["cli"]["Gate"]; g.Cell.State != "verified" || g.Version != "1.0.126" {
 		t.Errorf("partial listed first, same date: Gate = %+v, want the later full run", g)
 	}
 }
@@ -356,12 +356,12 @@ func TestRunTies(t *testing.T) {
 // F-0654 crit. 2: a surface with only partial runs shows not_run for a
 // capability no run carries, and the column check does not count it verified.
 func TestRenderMissingCellIsNotRun(t *testing.T) {
-	part := CopilotProbe{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "verified"}}}
-	got := renderCopilotBySurface([]CopilotProbe{part})
+	part := ProbeRun{Surface: "cli", SurfaceVersion: "1.0.127", Date: "2026-12-18", Partial: true, Cells: map[string]ProbeCell{"Work reminder (end of turn)": {State: "verified"}}}
+	got := renderBySurface(ProviderCopilot, "Copilot", copilotIntro, []ProbeRun{part})
 	if !strings.Contains(got, "| Research reminder (end of turn) | not_run |") || strings.Contains(got, "|  |") {
 		t.Errorf("missing cell not rendered as not_run:\n%s", got)
 	}
-	if err := CheckColumnBacked([]CopilotProbe{part}, []ParityRow{{Capability: "Gate", Copilot: "x"}}); err == nil {
+	if err := CheckColumnBacked([]ProbeRun{part}, []ParityRow{{Capability: "Gate", Copilot: "x"}}); err == nil {
 		t.Error("a capability no run carries counted as verified")
 	}
 }
