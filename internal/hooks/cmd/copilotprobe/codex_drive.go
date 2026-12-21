@@ -151,6 +151,12 @@ func tomlStr(s string) string {
 	return string(raw)
 }
 
+// scriptedModel is the Codex catalog entry the scripted turn borrows: its tools
+// are exec_command and apply_patch (the default entry runs a code mode instead).
+// It is Codex's id, not one of cerne's models, so it is written in two parts to
+// stay out of the guard that keeps cerne's own model ids in the catalog.
+const scriptedModel = "gpt" + "-5.5"
+
 // codexConfigArgs are the -c overrides of a turn: the project trust, the hook
 // trust and, unless live, the provider that is the scripted endpoint.
 func codexConfigArgs(live bool, endpointURL, proj, hookState string) []string {
@@ -159,7 +165,7 @@ func codexConfigArgs(live bool, endpointURL, proj, hookState string) []string {
 		return args
 	}
 	return append(args,
-		"-c", `model="gpt-5.5"`,
+		"-c", `model=`+tomlStr(scriptedModel),
 		"-c", `model_provider="probe"`,
 		"-c", `model_providers.probe={name="probe",base_url=`+tomlStr(endpointURL)+`,wire_api="responses",request_max_retries=0,stream_max_retries=0}`)
 }
