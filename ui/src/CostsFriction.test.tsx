@@ -152,6 +152,16 @@ describe('Custos — atrito do cerne do detalhe (F-0689)', () => {
     expect(within(cmds).getByText('comando desconhecido').closest('tr')).toHaveTextContent(/comando desconhecido\s*2$/)
   })
 
+  // F-0689 crit. 3, 4: a medida zerada de um card cujas sessões não têm registro mostra o zero e o aviso
+  it('com zero chamadas e sessões sem registro, mostra o zero medido e o aviso de medida parcial', async () => {
+    api.fetchCostDetail.mockResolvedValue(detail(undefined, null, { calls: 0, failed: 0, source: 'local-logs', sessions_without_log: 2 }))
+    render(<CostDetailPage id="F-0001" />)
+    const sec = await block()
+    expect(within(sec).getByText('Chamadas').closest('div')).toHaveTextContent('0')
+    expect(within(sec).getByText(/^Medida parcial: .*2 sessões do card sem registro/)).toBeInTheDocument()
+    expect(within(sec).queryByText(/^Sem medida/)).toBeNull()
+  })
+
   // F-0689 crit. 5
   it('sem medida, diz isso e não mostra zero', async () => {
     api.fetchCostDetail.mockResolvedValue(detail(undefined))

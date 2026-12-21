@@ -439,3 +439,20 @@ func TestStampCarriesCerneUse(t *testing.T) {
 		t.Fatalf("an anchor without cerne reads as %+v, want nil", old.Cerne)
 	}
 }
+
+// F-0689 crit. 3: a card has one share, so its Cerne block is assigned, not
+// summed; the project view has no one card's logs and carries none.
+func TestAddShareTakesTheCardsCerneUse(t *testing.T) {
+	cu := &CerneUse{Calls: 3, Source: CerneUseLocal}
+	card := Report{ID: "F-0001", ByModel: map[string]Counters{}}
+	card.addShare(&share{ID: "F-0001", Cerne: cu})
+	if card.Cerne != cu {
+		t.Fatalf("card report cerne = %+v, want %+v", card.Cerne, cu)
+	}
+	project := Report{ByModel: map[string]Counters{}}
+	project.addShare(&share{ID: "F-0001", Cerne: cu})
+	project.addShare(&share{ID: "F-0002", Cerne: cu})
+	if project.Cerne != nil {
+		t.Fatalf("project view carries %+v, want nil", project.Cerne)
+	}
+}

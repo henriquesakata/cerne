@@ -181,3 +181,42 @@ func TestCostsListInterventions(t *testing.T) { // F-0687 crit. 5, 6
 		t.Fatalf("detail friction = %+v err %v", d.Report.Friction, err)
 	}
 }
+
+// F-0689 crit. 4, 5: the card's cost page (FeatureCost, the server's detail)
+// reads the cerne friction from the anchor, as `cost --json` does for a
+// stamped card; it has no unstamped card to read the logs for. An anchor
+// without it is not measured.
+func TestFeatureCostCarriesTheCerneFriction(t *testing.T) { // F-0689 crit. 4, 5
+	repo := t.TempDir()
+	day := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	for id, cu := range map[string]*cost.CerneUse{
+		"F-0001": {Calls: 7, Failed: 2, FailedByCommand: map[string]int{"": 2}, HookBytes: map[string]int{"stop": 9}, Source: cost.CerneUseLocal, SessionsWithoutLog: 1},
+		"F-0002": nil,
+	} {
+		if err := store.SaveFeature(repo, store.Feature{ID: id, Title: id, State: domain.StateImplemented, CreatedAt: day, UpdatedAt: day}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendEvent(repo, domain.Event{ID: "c" + id, EntityID: id, Type: "feature.completed", At: day}); err != nil {
+			t.Fatal(err)
+		}
+		body, err := cost.Stamp("# "+id+"\n\n## Resultado\n\nOk.\n", cost.Report{ID: id, Counters: cost.Counters{Input: 5}, Messages: 1, Sessions: 1,
+			ByModel: map[string]cost.Counters{"claude-opus-5-5": {Input: 5}}, Cerne: cu})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(repo, "content", "features", id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "result.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := FeatureCost(repo, "F-0001")
+	if err != nil || d.Report.Cerne == nil || d.Report.Cerne.Calls != 7 || d.Report.Cerne.SessionsWithoutLog != 1 || d.Report.Cerne.FailedByCommand[""] != 2 {
+		t.Fatalf("detail cerne = %+v err %v", d.Report.Cerne, err)
+	}
+	if d, err := FeatureCost(repo, "F-0002"); err != nil || d.Report.Cerne != nil {
+		t.Fatalf("an anchor without the block: %+v err %v, want nil", d.Report.Cerne, err)
+	}
+}
