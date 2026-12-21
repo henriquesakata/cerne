@@ -18,6 +18,10 @@ type subagentContext struct {
 	AdditionalContext string `json:"additionalContext"`
 }
 
+// subagentCodexRoster stands where the work list goes for Codex: a subagent
+// learns its own session's task, never who else is active (F-0661, N-0228).
+const subagentCodexRoster = "(other sessions' work is not listed here: run cerne work list before starting anything new)"
+
 func newHookSubagentContextCmd() *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
@@ -26,13 +30,13 @@ func newHookSubagentContextCmd() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if format == "copilot" {
-				runHookSubagentContext(cmd)
+			if format == "copilot" || format == "codex" {
+				runHookSubagentContext(cmd, format)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "copilot", "context envelope: copilot")
+	cmd.Flags().StringVar(&format, "format", "copilot", "context envelope: copilot|codex")
 	return cmd
 }
 
@@ -40,34 +44,45 @@ func newHookSubagentContextCmd() *cobra.Command {
 // Claude Code, in one process: the rules, the active work and the session's
 // pending channel messages, peeked so the parent still gets them (F-0325).
 // Fail-open: any failure, or a directory that is no project, is silence.
-func runHookSubagentContext(cmd *cobra.Command) {
+func runHookSubagentContext(cmd *cobra.Command, format string) {
 	in, err := decodeHookInput(cmd.InOrStdin())
 	if err != nil {
 		return
 	}
-	if copilotPluginYields(in.CWD) { // F-0626
+	copilot := format == "copilot"
+	if copilot && copilotPluginYields(in.CWD) { // F-0626
 		return
 	}
 	_, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
 		return
 	}
-	if layerGateAt(in.CWD, in, "copilot") { // marks the layer live (F-0625)
+	if copilot && layerGateAt(in.CWD, in, "copilot") { // marks the layer live (F-0625)
 		return
 	}
-	var list bytes.Buffer
-	sub := &cobra.Command{}
-	sub.SetOut(&list)
-	if runWorkList(sub, projDir, false, false) != nil {
-		return
+	roster := subagentCodexRoster
+	if copilot {
+		var list bytes.Buffer
+		sub := &cobra.Command{}
+		sub.SetOut(&list)
+		if runWorkList(sub, projDir, false, false) != nil {
+			return
+		}
+		roster = strings.TrimSuffix(list.String(), "\n")
 	}
 	var channel bytes.Buffer
 	writeHookChannel(&channel, in, "subagent")
-	ctx := hooks.SubagentRules() + "\n" + strings.TrimSuffix(list.String(), "\n")
+	ctx := hooks.SubagentRules() + "\n" + roster
 	if c := strings.TrimSuffix(channel.String(), "\n"); c != "" {
 		ctx += "\n\n" + c
 	}
-	if json.NewEncoder(cmd.OutOrStdout()).Encode(subagentContext{AdditionalContext: ctx}) == nil {
-		recordHook(in.CWD, in, "copilot", app.HookRecord{Hook: app.HookSubagent, Event: "SubagentStart", Bytes: len(ctx)})
+	var env any = subagentContext{AdditionalContext: ctx}
+	if !copilot {
+		var c sessionContext
+		c.HookSpecificOutput.HookEventName, c.HookSpecificOutput.AdditionalContext = "SubagentStart", ctx
+		env = c
+	}
+	if json.NewEncoder(cmd.OutOrStdout()).Encode(env) == nil {
+		recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookSubagent, Event: "SubagentStart", Bytes: len(ctx)})
 	}
 }
