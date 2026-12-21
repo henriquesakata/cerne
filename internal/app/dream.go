@@ -407,7 +407,7 @@ func splitDreamLeftOut(raw []RawDreamProposal) ([]RawDreamProposal, []DreamLeftO
 	var left []DreamLeftOut
 	total := 0
 	for _, r := range raw {
-		if r.Kind != "left_out" {
+		if !strings.EqualFold(strings.TrimSpace(r.Kind), "left_out") {
 			props = append(props, r)
 			continue
 		}
