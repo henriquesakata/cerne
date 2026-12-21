@@ -447,9 +447,13 @@ function UnreadTable({ rep }: { rep: UsageReport }) {
 function DeliveredBlock({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const rows = rep.notes.top_delivered
+  const instant = useInstant()
+  const { use_since: since, measured_deliveries: sent = 0, measured_used: used = 0 } = rep.notes
   return (
     <section className="usage-block">
       <h2>{t.usage.delivered}</h2>
+      <p className="muted">{since ? t.usage.useSince(instant(since, 'datetime')) : t.usage.useNotMeasured}</p>
+      {since && <p>{t.usage.useTotal(sent, used)}</p>}
       {rows.length === 0 ? (
         <p className="muted">{t.usage.none}</p>
       ) : (
@@ -457,7 +461,8 @@ function DeliveredBlock({ rep }: { rep: UsageReport }) {
           <thead>
             <tr>
               <th>{t.usage.colKind}</th>
-              <th>{t.usage.colDeliveries}</th>
+              <th className="usage-num">{t.usage.colDeliveries}</th>
+              {since && <th className="usage-num">{t.usage.colUsed}</th>}
             </tr>
           </thead>
           <tbody>
@@ -468,7 +473,8 @@ function DeliveredBlock({ rep }: { rep: UsageReport }) {
                     {n.id} {n.title}
                   </a>
                 </td>
-                <td>{n.count}</td>
+                <td className="usage-num">{n.count}</td>
+                {since && <td className="usage-num">{n.used ?? 0}</td>}
               </tr>
             ))}
           </tbody>

@@ -312,3 +312,67 @@ func onlyOpenPack(repoDir, id string) (app.JudgePack, bool, error) {
 	}
 	return open[len(open)-1], true, nil
 }
+
+// The critic follows the record: it pulls first, so the line lands on the
+// dev's text, and sends only the result after.
+func TestGauntletCriticPullsThenSends(t *testing.T) { // F-0694 crit. 1
+	projDir, origin, _, res := judgeFixture(t, judgeSpecPT)
+	pushFromSecondClone(t, origin, remoteResult(strings.Replace(recordResultPT, "ok\n", "texto do dev\n", 1)))
+	specSlot := filepath.Join(filepath.Dir(res), "spec.md")
+	spec := "---\ncerne_id: F-0001\n---\n\n# Alpha\n\nrascunho local nao enviado.\n"
+	mustWrite(t, specSlot, spec)
+
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "1", "--fixed", "a", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("critic: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "and sent it") || strings.Contains(out, "run 'cerne push'") {
+		t.Errorf("stdout %q: want the result sent", out)
+	}
+	got := originResult(t, origin)
+	if !strings.Contains(got, "texto do dev") || !strings.Contains(got, "Achados do crítico: 1 grave") {
+		t.Errorf("origin result lacks the dev's text plus the critic line:\n%s", got)
+	}
+	if strings.Contains(originSpec(t, origin), "rascunho local") {
+		t.Error("the unsent spec reached the origin")
+	}
+}
+
+func TestGauntletCriticStopsOnPullConflict(t *testing.T) { // F-0694 crit. 1
+	projDir, origin, repoDir, res := judgeFixture(t, judgeSpecPT)
+	pushFromSecondClone(t, origin, remoteResult(strings.Replace(recordResultPT, "ok\n", "texto remoto\n", 1)))
+	local := strings.Replace(recordResultPT, "ok\n", "texto local\n", 1)
+	mustWrite(t, res, local)
+
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "0", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "nothing recorded") {
+		t.Fatalf("err = %v, want 'nothing recorded'\n%s", err, out)
+	}
+	if b, _ := os.ReadFile(res); string(b) != local {
+		t.Errorf("the result changed:\n%s", b)
+	}
+	if evs := criticEvents(t, repoDir); len(evs) != 0 {
+		t.Errorf("a refused critic recorded %+v", evs)
+	}
+}
+
+func TestGauntletCriticNoPushStaysLocal(t *testing.T) { // F-0694 crit. 2
+	projDir, origin, _, res := judgeFixture(t, judgeSpecPT)
+	pushFromSecondClone(t, origin, remoteResult(strings.Replace(recordResultPT, "ok\n", "texto do dev\n", 1)))
+	failGauntletPush(t) // a send would fail the command
+
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "0", "--no-push", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("critic: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "run 'cerne push' to send it") {
+		t.Errorf("stdout %q lacks the push hint", out)
+	}
+	b, _ := os.ReadFile(res)
+	if strings.Contains(string(b), "texto do dev") || !strings.Contains(string(b), "Achados do crítico") {
+		t.Errorf("local result (no pull, line written):\n%s", b)
+	}
+	if strings.Contains(originResult(t, origin), "Achados do crítico") {
+		t.Error("the line reached the origin")
+	}
+}

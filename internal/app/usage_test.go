@@ -74,7 +74,7 @@ func TestUsageReport(t *testing.T) {
 		t.Fatalf("queries = %+v", got.Queries)
 	}
 	td := got.Notes.TopDelivered
-	if len(td) != 2 || td[0] != (NoteCount{"N-0002", "Build", 2}) || td[1] != (NoteCount{"N-0001", "Deploy", 1}) {
+	if len(td) != 2 || td[0] != (NoteCount{"N-0002", "Build", 2, 0}) || td[1] != (NoteCount{"N-0001", "Deploy", 1, 0}) {
 		t.Fatalf("top delivered = %+v", td)
 	}
 	if got.Notes.Undelivered != 1 {
@@ -94,5 +94,46 @@ func TestUsageEmpty(t *testing.T) {
 	}
 	if got.Days != 30 || len(got.Knowledge.Created) != 5 || got.Notes.TopDelivered == nil || got.Queries.Top == nil {
 		t.Fatalf("empty = %+v", got)
+	}
+}
+
+// F-0692 crit. 4: each note carries its uses, the period carries the totals
+// measured since the first use line, and an old log has no start date, so no
+// delivery before it reads as ignored.
+func TestUsageReportCountsNoteUse(t *testing.T) {
+	repoDir := t.TempDir()
+	if err := store.InitLayout(repoDir, store.Project{Name: "u"}); err != nil {
+		t.Fatal(err)
+	}
+	cache := t.TempDir()
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	day := func(n int) time.Time { return now.Add(-time.Duration(n) * 24 * time.Hour) }
+	RecordNoteDeliveries(cache, day(5), DeliveryEdit, "a", "s0", []string{"N-0001"}) // before the measure
+	got, err := Usage(repoDir, cache, now, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Notes.UseSince != nil || got.Notes.MeasuredDeliveries != 0 || got.Notes.MeasuredUsed != 0 {
+		t.Fatalf("old log: %+v", got.Notes)
+	}
+	RecordNoteDeliveries(cache, day(3), DeliveryEdit, "a", "s1", []string{"N-0001", "N-0002"})
+	RecordNoteUse(cache, "N-0001", "s1", day(3).Add(time.Minute))
+	RecordNoteDeliveries(cache, day(2), DeliveryBash, "b", "s2", []string{"N-0001"})
+	RecordNoteUse(cache, "N-0009", "s9", day(1)) // spontaneous: in no total
+	got, err = Usage(repoDir, cache, now, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := got.Notes
+	if n.UseSince == nil || !n.UseSince.Equal(day(3).Add(time.Minute)) {
+		t.Fatalf("use since = %v", n.UseSince)
+	}
+	// The deliveries before the first use line count only when used: N-0001's
+	// of day 3 does, N-0002's and the day 5 one do not; day 2's counts.
+	if n.MeasuredDeliveries != 2 || n.MeasuredUsed != 1 {
+		t.Fatalf("totals = %d delivered, %d used", n.MeasuredDeliveries, n.MeasuredUsed)
+	}
+	if len(n.TopDelivered) != 2 || n.TopDelivered[0].ID != "N-0001" || n.TopDelivered[0].Count != 3 || n.TopDelivered[0].Used != 1 {
+		t.Fatalf("top = %+v", n.TopDelivered)
 	}
 }

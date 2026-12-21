@@ -57,3 +57,22 @@ func TestApproveWarnings_PlainFeatureGetsNoEpicWarning(t *testing.T) {
 		t.Fatalf("plain feature warnings = %q, err = %v; want none", got, err)
 	}
 }
+
+// F-0693 crit. 3
+func TestApproveWarnings_EpicCriterionListsFinishedChildren(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedCandidateSpec(t, repoDir, "E-0001", "## Objetivo e critérios de aceitação\n\n1. QUANDO a O SISTEMA DEVE b.\n")
+	for id, st := range map[string]domain.FeatureState{"F-0011": domain.StateDone, "F-0012": domain.StateInDevelopment} {
+		if err := store.SaveFeature(repoDir, store.Feature{ID: id, Title: "Kid", Parent: "E-0001", State: st}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ApproveWarnings(repoDir, projDir, "E-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "cite the child that proves it") || !strings.Contains(got[0], "[[F-0011]]") || strings.Contains(got[0], "F-0012") {
+		t.Fatalf("warnings = %q", got)
+	}
+}
