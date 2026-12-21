@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -233,5 +234,97 @@ func TestAcceptDream_RetireLinksNothing(t *testing.T) {
 	}
 	if got := pendingLearningIDs(t, repo); len(got) != 3 {
 		t.Fatalf("pending after a retire: %v, want all 3", got)
+	}
+}
+
+// F-0698 crit. 5: for each kind, the note change and its card links are one
+// backend commit (the close of the proposal is the only other one).
+func TestAcceptDream_NoteChangeAndLinksAreOneCommit(t *testing.T) {
+	repo, proj, cache := dreamAcceptFixture(t)
+	a, b, c, d := dreamNote(t, repo, proj, "Alpha vocabulary"), dreamNote(t, repo, proj, "Bravo vocabulary"), dreamNote(t, repo, proj, "Charlie vocabulary"), dreamNote(t, repo, proj, "Delta vocabulary")
+	src := []string{"s1", "card:F-0001", "card:F-0002"}
+	dreamQueued(t, repo, proj, cache,
+		store.DreamProposal{Kind: "new", Title: "Use go test", Text: "Run go test.", Sessions: src, Count: 3},
+		store.DreamProposal{Kind: "errata", Target: a.ID, Text: "More.", Sessions: src, Count: 3},
+		store.DreamProposal{Kind: "supersede", Target: b.ID, Title: "Bravo, corrected", Text: "New bravo.", Sessions: src, Count: 3},
+		store.DreamProposal{Kind: "merge", Target: c.ID + "," + d.ID, Title: "Charlie and delta", Text: "One.", Sessions: src, Count: 3},
+	)
+	for _, ref := range []string{"1", "2", "3", "4"} {
+		before := gitOut(t, repo, "rev-list", "--count", "HEAD")
+		if _, err := AcceptDream(repo, proj, cache, nil, ref); err != nil {
+			t.Fatalf("accept %s: %v", ref, err)
+		}
+		after := gitOut(t, repo, "rev-list", "--count", "HEAD")
+		if n1, n2 := atoiT(t, before), atoiT(t, after); n2-n1 != 2 {
+			t.Fatalf("accept %s made %d commits, want 2 (the note with its links, the close)", ref, n2-n1)
+		}
+		if !strings.HasPrefix(gitOut(t, repo, "log", "-1", "--format=%s"), "cerne: dream #") {
+			t.Fatalf("accept %s: the last commit is not the close", ref)
+		}
+		if diff := gitOut(t, repo, "show", "HEAD~1", "-p"); !strings.Contains(diff, `"F-0001"`) || !strings.Contains(diff, `"F-0002"`) {
+			t.Fatalf("accept %s: the commit that changes the note does not carry the links:\n%s", ref, diff)
+		}
+	}
+}
+
+// F-0698 crit. 5: a link that cannot be made refuses the accept: the note is
+// not changed and the proposal stays open, so a second accept cannot apply it twice.
+func TestAcceptDream_AFailedLinkAppliesNothingAndLeavesTheProposalOpen(t *testing.T) {
+	repo, proj, cache := dreamAcceptFixture(t)
+	a := dreamNote(t, repo, proj, "Alpha vocabulary")
+	if _, err := TransitionNote(repo, proj, a.ID, "", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "errata", Target: a.ID, Text: "More.", Sessions: []string{"s1", "card:F-0001", "card:F-0002"}, Count: 3})
+	for i := 0; i < 2; i++ {
+		if _, err := AcceptDream(repo, proj, cache, nil, "1"); err == nil {
+			t.Fatal("accepted an erratum whose note cannot be linked")
+		}
+	}
+	if doc, _ := store.LoadErrata(repo, a.ID); len(store.ParseErrataItems(doc)) != 0 {
+		t.Fatalf("the erratum landed without its links:\n%s", doc)
+	}
+	if got, err := store.LoadDreamProposals(repo); err != nil || len(got) != 1 || got[0].Status != store.DreamOpen {
+		t.Fatalf("proposal = %+v, %v; want still open", got, err)
+	}
+}
+
+func atoiT(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// F-0698 crit. 3: a secret that straddles the 500-character cut is redacted
+// whole before the cut, and the head line (title, components) is cut too.
+func TestAddDreamCards_RedactsBeforeCuttingAndCutsTheHead(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	seedDreamCard(t, repoDir, "F-0001", domain.StateDone, "", cardResult("- "+strings.Repeat("z", 475)+" "+fakeToken+" tail"), nil, "feature.completed", 24*time.Hour)
+	long := store.Feature{ID: "F-0002", Title: strings.Repeat("T", 900), State: domain.StateDone, CreatedAt: t0, UpdatedAt: t0}
+	if err := store.SaveFeature(repoDir, long); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(FeatureDocPath(repoDir, "F-0002", "result.md")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(FeatureDocPath(repoDir, "F-0002", "result.md"), []byte(cardResult("- one")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dreamFeatureEvent(t, repoDir, "F-0002", "feature.completed", 24*time.Hour)
+	pass := dreamPRPass()
+	AddDreamCards(&pass, repoDir, pass.Since)
+	if len(pass.Sessions) != 2 {
+		t.Fatalf("sources = %d, want 2", len(pass.Sessions))
+	}
+	if strings.Contains(pass.Sessions[0].Text, fakeToken[:12]) {
+		t.Errorf("a piece of the token escaped the cut:\n%s", pass.Sessions[0].Text)
+	}
+	for _, l := range strings.Split(pass.Sessions[1].Text, "\n") {
+		if n := len([]rune(l)); n > dreamPRMaxLine+3 {
+			t.Errorf("a line of %d characters, the head included, want it cut at %d", n, dreamPRMaxLine)
+		}
 	}
 }

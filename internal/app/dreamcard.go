@@ -77,17 +77,13 @@ func cardText(repoDir string, f store.Feature) string {
 		head += " [" + strings.Join(f.Components, ", ") + "]"
 	}
 	var b strings.Builder
-	b.WriteString(RedactSecrets(head) + "\n")
+	b.WriteString(cutRedacted(head, 0) + "\n")
 	for i, l := range lines {
 		if i == dreamPRMaxLines {
 			fmt.Fprintf(&b, "(%d more line(s) left out)\n", len(lines)-i)
 			break
 		}
-		l = oneLine(l)
-		if r := []rune(l); len(r) > dreamPRMaxLine {
-			l = string(r[:dreamPRMaxLine]) + "…"
-		}
-		b.WriteString("- " + RedactSecrets(l) + "\n")
+		b.WriteString("- " + cutRedacted(l, 2) + "\n")
 	}
 	return b.String()
 }
@@ -118,4 +114,14 @@ func experienceLines(p Precedent) []string {
 		out = append(out, fmt.Sprintf("cerne failures, class %s: %d", c, p.CerneFailures[c]))
 	}
 	return out
+}
+
+// cutRedacted is the line on one row, redacted first and cut after, so a secret
+// that straddles the cut is masked whole; skip is what the caller prefixes.
+func cutRedacted(l string, skip int) string {
+	l = RedactSecrets(oneLine(l))
+	if r := []rune(l); len(r) > dreamPRMaxLine-skip {
+		return string(r[:dreamPRMaxLine-skip]) + "…"
+	}
+	return l
 }
