@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -29,6 +30,7 @@ type briefData struct {
 	Notes      []briefItem `json:"notes"`
 	References []briefItem `json:"references"`
 	Research   []briefItem `json:"research"` // F-0548: no lifecycle, so its state reads "recorded"
+	Caveats    []briefItem `json:"caveats"`  // F-0699: resolved and dropped are history
 }
 
 func newBriefCmd() *cobra.Command {
@@ -38,7 +40,7 @@ func newBriefCmd() *cobra.Command {
 		Use:   "brief",
 		Short: "Cheap project map: id + state + title of every entity (priming)",
 		Long: "Prints a cheap project map — id, state and title of every entity (feature, decision, " +
-			"runbook, note, reference, research), grouped by kind, WITHOUT paths or prose. Meant for loading the " +
+			"runbook, note, reference, research, caveat), grouped by kind, WITHOUT paths or prose. Meant for loading the " +
 			"whole map at once and then 'cerne show <id>' only on the ones that matter. By default shows the current " +
 			"state; --all includes superseded/rejected (history). --json for structured output.",
 		Args: cobra.NoArgs,
@@ -135,6 +137,16 @@ func collectBrief(repoDir string, all bool) (briefData, error) {
 	for _, x := range research {
 		d.Research = append(d.Research, briefItem{ID: x.ID, State: "recorded", Title: x.Title})
 	}
+	caveats, err := store.LoadAllCaveats(repoDir)
+	if err != nil {
+		return d, err
+	}
+	for _, x := range caveats {
+		if !all && x.State != domain.CaveatActive {
+			continue
+		}
+		d.Caveats = append(d.Caveats, briefItem{ID: x.ID, State: string(x.State), Title: x.Title})
+	}
 	return d, nil
 }
 
@@ -162,6 +174,7 @@ func renderBrief(out io.Writer, d briefData) {
 		{"NOTES", d.Notes},
 		{"REFERENCES", d.References},
 		{"RESEARCH", d.Research},
+		{"CAVEATS", d.Caveats},
 	}
 	total := 0
 	for _, g := range groups {

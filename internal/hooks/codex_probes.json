@@ -130,6 +130,11 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#source:codex-hooks",
         "note": ""
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
       }
     }
   },
@@ -264,6 +269,11 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#source:codex-hooks",
         "note": ""
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
       }
     }
   },
@@ -398,6 +408,26 @@
         "state": "not_run",
         "evidence": "",
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
+      }
+    }
+  },
+  {
+    "surface": "exec",
+    "surface_version": "0.169.0",
+    "date": "2026-12-21",
+    "cerne_version": "dev",
+    "plan": "live model (ChatGPT account)",
+    "partial": true,
+    "cells": {
+      "Caveats (CV-)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects-f0699.json#Caveats (CV-)",
+        "note": "live round of F-0699: session start and PreToolUse"
       }
     }
   }

@@ -379,6 +379,11 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	}
 	names := guide.Names(cmd.Root())
 	activeWork := "ACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	if ours { // F-0699: the caveats before the work
+		if cv := caveatsSection(cfg.ProjectID); cv != "" {
+			activeWork = strings.TrimSuffix(cv, "\n") + "\n\n" + activeWork
+		}
+	}
 	text += "\n\n" + names + "\n\n" + activeWork
 	parts.Rules += len(names)
 	parts.Work = len(activeWork)

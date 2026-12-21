@@ -1166,7 +1166,7 @@ const notesBudget = 150 * time.Millisecond
 // declaring filePath (suffix marks an edit already made, F-0457), or "" (no
 // setting, no file inside the repo, no index, no match, any failure).
 func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string) (string, []string) {
-	if filePath == "" || !project.NotesOnEdit(projDir) {
+	if filePath == "" {
 		return "", nil
 	}
 	abs := filePath
@@ -1178,6 +1178,20 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 		return "", nil
 	}
 	rel = filepath.ToSlash(rel)
+	// The caveats first (F-0699), whatever the notes switch says.
+	caveats := caveatsBlock(cacheDir, sess, suffix, func(ctx context.Context) ([]store.Caveat, error) {
+		return app.CaveatsForPath(ctx, cacheDir, repoDir, rel)
+	})
+	if !project.NotesOnEdit(projDir) {
+		return caveats, nil
+	}
+	notes, ids := pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix)
+	return joinBlocks(caveats, notes), ids
+}
+
+// pathNotesBlock is the notes block of notesOnEditBlock for the repo-relative
+// path rel.
+func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (string, []string) {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return "", nil
 	}

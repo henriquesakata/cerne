@@ -65,3 +65,38 @@ func TestContextBoardGolden(t *testing.T) {
 		t.Fatalf("CONTEXT.md differs from golden:\n--- got\n%s\n--- want\n%s", got, want)
 	}
 }
+
+// F-0699 crit. 6: an active and an overdue caveat open CONTEXT.md, before "In
+// progress"; a closed one stays out. Without a caveat the board is the golden
+// above, unchanged.
+func TestContextBoardCaveatsGolden(t *testing.T) {
+	backend, now := seedBoardBackend(t)
+	for _, c := range []store.Caveat{
+		{ID: "CV-0001", Title: "Release freeze", Gist: "Do not run cerne release until the 1.9 merge lands", Until: "2026-11-20", State: domain.CaveatActive},
+		{ID: "CV-0002", Title: "Deploy window", Gist: "No deploy to staging before the migration", Until: "2026-11-10", State: domain.CaveatActive},
+		{ID: "CV-0003", Title: "Closed", Gist: "Gone", Until: "2026-11-20", State: domain.CaveatResolved},
+	} {
+		c.CreatedAt, c.UpdatedAt = now, now
+		if err := store.SaveCaveat(backend, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	docsDir := filepath.Join(t.TempDir(), ".docs")
+	if _, err := MaterializeAt(backend, docsDir, "", false, 14, now); err != nil {
+		t.Fatal(err)
+	}
+	got := readContext(t, docsDir)
+	golden := filepath.Join("testdata", "context_board_caveats.golden")
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Fatalf("CONTEXT.md differs from golden:\n--- got\n%s\n--- want\n%s", got, want)
+	}
+}

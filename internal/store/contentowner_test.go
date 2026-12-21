@@ -78,7 +78,7 @@ func TestEntityIDFromContentPathEveryKind(t *testing.T) {
 		"W":  "content/works/W-0001/handoff.md",
 	}
 	// Kinds whose docs live in no content dir: entity JSON only.
-	noContent := map[string]string{"H": "historical", "C": "capability", "P": "pending", "I": "idea"}
+	noContent := map[string]string{"H": "historical", "C": "capability", "P": "pending", "I": "idea", "CV": "caveat"}
 	for prefix := range idSubdirs {
 		rel, ok := holds[prefix]
 		if !ok {

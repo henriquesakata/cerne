@@ -6,11 +6,13 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -89,6 +91,10 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 	if err != nil {
 		return err
 	}
+	caveats, err := activeCaveats(ctx.repoDir)
+	if err != nil {
+		return err
+	}
 	out := cmd.OutOrStdout()
 
 	gauntlet := "on"
@@ -101,8 +107,9 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 		return enc.Encode(struct {
 			Features    []store.Feature    `json:"features"`
 			Historicals []store.Historical `json:"historicals"`
-			Gauntlet    string             `json:"gauntlet"` // "on" | "off" (light mode, F-0364)
-		}{features, historicals, gauntlet})
+			Gauntlet    string             `json:"gauntlet"`          // "on" | "off" (light mode, F-0364)
+			Caveats     []store.Caveat     `json:"caveats,omitempty"` // the active ones (F-0699)
+		}{features, historicals, gauntlet, caveats})
 	}
 	// Light mode is a choice the reader must see (F-0364): one line, only
 	// when the Gauntlet is off, so a project with it on reads as before —
@@ -112,6 +119,14 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 	}
 	if active {
 		printChannelLead(out, ctx.cfg.ProjectID)
+		if len(caveats) > 0 { // F-0699: every agent's warning, before the work
+			now := time.Now()
+			fmt.Fprintf(out, "CAVEATS (%d)\n", len(caveats))
+			for _, c := range caveats {
+				fmt.Fprintln(out, "  "+materialize.CaveatLine(c, now))
+			}
+			fmt.Fprintln(out)
+		}
 	}
 
 	if len(features) == 0 && !(all && len(historicals) > 0) {
@@ -247,4 +262,19 @@ func renderEpics(out io.Writer, features []store.Feature) {
 			fmt.Fprintf(out, "    %s  [%s]  %s\n", c.ID, statusStateShort[c.State], c.Title)
 		}
 	}
+}
+
+// activeCaveats are the caveats still in force (F-0699), in id order.
+func activeCaveats(repoDir string) ([]store.Caveat, error) {
+	all, err := store.LoadAllCaveats(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Caveat
+	for _, c := range all {
+		if c.State == domain.CaveatActive {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }

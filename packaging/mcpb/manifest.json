@@ -33,7 +33,7 @@
     }
   },
   "tools": [
-    { "name": "status", "description": "Feature states and the epics rollup: what exists and in which lifecycle state." },
+    { "name": "status", "description": "Feature states and the epics rollup: what exists and in which lifecycle state, plus the caveats (CV-) in force." },
     { "name": "brief", "description": "The whole project roster as id, state and title per entity, no paths." },
     { "name": "next", "description": "Active features grouped by their next action, plus the documentation debts lint finds." },
     { "name": "search", "description": "Find entities and documents by subject (full-text, history included)." },

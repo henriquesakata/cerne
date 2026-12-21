@@ -106,7 +106,27 @@ func loadBoardFromClone(repoDir string, recentDays int, now time.Time) (string, 
 	if err != nil {
 		return "", err
 	}
-	return materialize.RenderBoard(works, events, handoffs, now, recentDays)
+	caveats, err := store.LoadAllCaveats(repoDir)
+	if err != nil {
+		return "", err
+	}
+	return materialize.RenderBoard(works, events, handoffs, caveats, now, recentDays)
+}
+
+// caveatsSection is the board's "## Caveats" section alone (F-0699 crit. 5),
+// for the starts that get no board — a subagent, the session-context hook of
+// the other harnesses: read from the clone, "" on any error (fail-open).
+func caveatsSection(projectID string) string {
+	cacheDir, err := project.CacheDir(projectID)
+	if err != nil {
+		return ""
+	}
+	cs, err := store.LoadAllCaveats(filepath.Join(cacheDir, "repo"))
+	if err != nil {
+		return ""
+	}
+	out, _ := materialize.RenderCaveats(cs, time.Now())
+	return out
 }
 
 // fetchAgeNotice flags a clone last fetched more than 24 h ago (F-0409 crit. 2):
@@ -220,6 +240,9 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 		if found {
 			parts.Handoffs = len(board) - len(work)
 		}
+	}
+	if point == "subagent" {
+		fmt.Fprint(w, caveatsSection(cfg.ProjectID))
 	}
 	block := startBlock(cfg.ProjectID, in.SessionID, consume && deliversContext("claude"))
 	if point == "subagent" {

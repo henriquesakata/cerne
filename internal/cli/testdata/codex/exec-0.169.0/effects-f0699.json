@@ -1,0 +1,5 @@
+{
+ "Caveats (CV-)": {
+  "seen": "F-0699 live round (codex exec 0.169.0, a live ChatGPT-account model, 2026-12-21): an active caveat CV-0002 with --when bash:sync-realm; the rollout carries the ## Caveats block with the CV-0002 line in the session start developer message and, before ./tools/sync-realm apply, the PreToolUse developer message cerne caveats: - CV-0002 until 2026-12-28 — Do not run sync-realm apply from main until MR 43 merges.; the agent quoted both, NONE after git status, and NONE for both once the caveat was done."
+ }
+}
