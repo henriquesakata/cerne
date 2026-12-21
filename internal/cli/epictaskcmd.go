@@ -189,11 +189,25 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 // changes); a task gets its level advice (crit. 6).
 func printBirthNotes(w io.Writer, ctx projCtx, f store.Feature) {
 	if f.State == domain.StateCandidate && f.Parent != "" {
-		if p, err := store.LoadFeature(ctx.repoDir, f.Parent); err == nil && p.State != domain.StateCandidate {
-			fmt.Fprintf(w, "Hint: %s is already %s: 'cerne task new \"<title>\" --parent %s' creates a task born approved, with no approve of its own (%s stays a candidate)\n", p.ID, p.State, p.ID, f.ID)
+		if hint, err := parentTaskHint(ctx.repoDir, f.Parent); err == nil && hint != "" {
+			fmt.Fprintf(w, "Hint: %s (%s stays a candidate)\n", hint, f.ID)
 		}
 	}
 	printTaskAdvice(w, ctx, f.ID)
+}
+
+// parentTaskHint is the sentence for a parent already past candidate: 'cerne
+// task new' is the path born approved. Empty for a candidate parent; an error
+// when the parent does not exist. Shared by the birth and 'spec check --parent'.
+func parentTaskHint(repoDir, parentID string) (string, error) {
+	p, err := store.LoadFeature(repoDir, parentID)
+	if err != nil {
+		return "", err
+	}
+	if p.State == domain.StateCandidate {
+		return "", nil
+	}
+	return fmt.Sprintf("%s is already %s: 'cerne task new \"<title>\" --parent %s' creates a task born approved, with no approve of its own", p.ID, p.State, p.ID), nil
 }
 
 // printTaskAdvice is the approve check's level advice for a task, which has
