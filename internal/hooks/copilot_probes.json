@@ -295,6 +295,11 @@
         "state": "not_run",
         "evidence": "",
         "note": "not exercised on 1.0.128; probed in the partial cli 1.0.127 run of 2026-12-18 (F-0648)"
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run (F-0699)"
       }
     }
   },
@@ -594,6 +599,11 @@
         "state": "not_run",
         "evidence": "",
         "note": "the end-of-turn reminder reaches Copilot from F-0648; its live run is pending"
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run (F-0699)"
       }
     }
   },
@@ -898,6 +908,11 @@
         "state": "not_run",
         "evidence": "",
         "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run (F-0699)"
       }
     }
   },
@@ -1032,6 +1047,26 @@
         "state": "not_run",
         "evidence": "",
         "note": "the end-of-turn reminder reaches Copilot from F-0648; not run on this surface"
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run (F-0699)"
+      }
+    }
+  },
+  {
+    "surface": "cli",
+    "surface_version": "1.0.129",
+    "date": "2026-12-21",
+    "cerne_version": "dev",
+    "plan": "plus_monthly_subscriber_quota",
+    "partial": true,
+    "cells": {
+      "Caveats (CV-)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/copilot/cli-1.0.129/effects-f0699.json#Caveats (CV-)",
+        "note": "live round of F-0699: session start and postToolUse"
       }
     }
   }

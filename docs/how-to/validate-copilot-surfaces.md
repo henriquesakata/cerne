@@ -107,6 +107,10 @@ Send a prompt that names the topic of a note. The note's id and title should rea
 
 Run a shell command a note declares a trigger for. Evidence: the note quoted from the `postToolUse` context.
 
+### Caveats (CV-)
+
+Create a caveat with `cerne caveat new "<title>" --gist "<one line>" --until <date> --when "bash:<word>"`, start a session, then run a shell command with that word. Evidence: the agent quotes the `CV-` line from the session start and from the `postToolUse` context, which carries it ahead of the notes.
+
 ### Project channel mid-session (F-0325, B-0054)
 
 After a shell command, ask the agent to repeat every `PROBE-` token that reached it. Evidence: the `postToolUse` nonce in an assistant message.

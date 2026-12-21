@@ -69,7 +69,7 @@ func TestSessionBoardCaveats(t *testing.T) {
 	if i < 0 || j < 0 || i > j || strings.Contains(board, "CV-0002") {
 		t.Fatalf("session board:\n%s", board)
 	}
-	for _, format := range []string{"codex", "cursor", "gemini", "droid"} {
+	for _, format := range []string{"codex", "cursor", "gemini", "copilot", "droid"} {
 		out, err := execCerneStdin(t, sessionStartJSON(t, "sess-"+format, projDir), "hook", "session-context", "--format", format)
 		if err != nil {
 			t.Fatal(err)

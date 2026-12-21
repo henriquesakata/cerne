@@ -222,6 +222,16 @@ var parityTable = []ParityRow{
 		Droid:      "after the tool: PostToolUse, matcher Execute|Edit|Create|ApplyPatch → additionalContext (a PreToolUse context never reaches Droid's model)",
 	},
 	{
+		// F-0699: the board row and the F-0457 trigger row, for a caveat.
+		Capability: "Caveats (CV-)",
+		Claude:     "at session start, first on the board, and in each subagent (SubagentStart); before the tool on a matching bash:/edit: trigger, ahead of the notes (cerne-tool-notes.sh, the work gate)",
+		Cursor:     "at session start (sessionStart → additional_context); after the tool on a matching trigger (postToolUse Shell|Write → tool-notes --after); no subagent block (subagentStart has no additional_context)",
+		Codex:      "at session start (SessionStart → additionalContext); before the tool on a matching trigger (PreToolUse Bash, the work gate on Edit|Write); no subagent block yet (SubagentStart pending live validation)",
+		Gemini:     "at session start (SessionStart → additionalContext); after the tool on a matching trigger (AfterTool, documented envelope, not validated live)",
+		Copilot:    "at session start (sessionStart) and in each subagent (subagentStart) → top-level additionalContext; after the tool on a matching trigger (postToolUse)",
+		Droid:      "at session start (SessionStart → additionalContext); after the tool on a matching trigger (PostToolUse); no subagent block (no SubagentStart hook)",
+	},
+	{
 		// B-0054: every contact point the harness documents context on, past
 		// session start (the board row), so a session that only talks or only
 		// runs shell commands still hears the project channel.
