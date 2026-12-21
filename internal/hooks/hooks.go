@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -239,11 +240,20 @@ func install(projDir string, explicit, network bool, providers ...Provider) ([]R
 		}
 		results = append(results, rs...)
 	}
+	// The git hooks depend on no agent (B-0146), so they go in once per install,
+	// not per provider. An explicit install writes them for any of them; a
+	// renewal only with Claude Code, so it never adds them to another agent's
+	// project that did not ask. Outside a repository only Claude Code reports them.
+	_, isRepo := GitHooksDir(projDir)
+	if slices.Contains(providers, ProviderClaude) || explicit && isRepo {
+		results = append(results, installCommitTrailerGitHook(projDir), installGuardCommitMsgGitHook(projDir))
+		results = append(results, InstallSyncGitHooks(projDir)...)
+	}
 	return results, nil
 }
 
 // installClaude is the native Claude Code installation: hook scripts under
-// .claude/hooks/, settings.json wiring, and the prepare-commit-msg slot.
+// .claude/hooks/ and settings.json wiring.
 func installClaude(projDir string) ([]Result, error) {
 	var results []Result
 
@@ -283,10 +293,6 @@ func installClaude(projDir string) ([]Result, error) {
 		return nil, err
 	}
 	results = append(results, Result{Asset: "settings.json", Status: st})
-
-	results = append(results, installCommitTrailerGitHook(projDir))
-	results = append(results, installGuardCommitMsgGitHook(projDir))
-	results = append(results, InstallSyncGitHooks(projDir)...)
 
 	return results, nil
 }
