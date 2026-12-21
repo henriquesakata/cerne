@@ -132,7 +132,7 @@ func TestHookChannelSubagentPeek(t *testing.T) {
 
 	want := "cerne channel:\n#1 " + b + ": \"build verde\"\n"
 	// F-0661: a work with no card is named too, ahead of the channel.
-	subWant := "THIS SESSION'S WORK: " + a + " — Mexer no servidor [active] (no card; details: cerne show " + a + ")\n\n" + want
+	subWant := "THIS SESSION'S WORK: " + a + " — Mexer no servidor [active] (no card among its refs; details: cerne show " + a + ")\n\n" + want
 	for i := range 2 {
 		if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "subagent"); err != nil || out != subWant {
 			t.Fatalf("subagent peek %d: %v %q", i+1, err, out)

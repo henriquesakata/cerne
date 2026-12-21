@@ -18,10 +18,6 @@ type subagentContext struct {
 	AdditionalContext string `json:"additionalContext"`
 }
 
-// subagentCodexRoster stands where the work list goes for Codex: a subagent
-// learns its own session's task, never who else is active (F-0661, N-0228).
-const subagentCodexRoster = "(other sessions' work is not listed here: run cerne work list before starting anything new)"
-
 func newHookSubagentContextCmd() *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
@@ -60,7 +56,7 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 	if copilot && layerGateAt(in.CWD, in, "copilot") { // marks the layer live (F-0625)
 		return
 	}
-	roster := subagentCodexRoster
+	rules := hooks.SubagentRulesCodex() // a block with no work list: a subagent learns its own session's task only (F-0661, N-0228)
 	if copilot {
 		var list bytes.Buffer
 		sub := &cobra.Command{}
@@ -68,11 +64,11 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 		if runWorkList(sub, projDir, false, false) != nil {
 			return
 		}
-		roster = strings.TrimSuffix(list.String(), "\n")
+		rules = hooks.SubagentRules() + "\n" + strings.TrimSuffix(list.String(), "\n")
 	}
 	var channel bytes.Buffer
 	writeHookChannel(&channel, in, "subagent")
-	ctx := hooks.SubagentRules() + "\n" + roster
+	ctx := rules
 	if c := strings.TrimSuffix(channel.String(), "\n"); c != "" {
 		ctx += "\n\n" + c
 	}

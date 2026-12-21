@@ -27,6 +27,23 @@ func codexSubagentPayload(t *testing.T, sess, cwd string) string {
 	return string(raw)
 }
 
+// assertCodexRosterFree: the block promises no list it does not carry, and
+// points to cerne work list once.
+func assertCodexRosterFree(t *testing.T, ctx string) {
+	t.Helper()
+	for _, bad := range []string{"active work below", "ACTIVE WORK RIGHT NOW"} {
+		if strings.Contains(ctx, bad) {
+			t.Errorf("the block mentions %q though it lists no work:\n%s", bad, ctx)
+		}
+	}
+	if n := strings.Count(ctx, "cerne work list"); n != 1 {
+		t.Errorf("cerne work list is mentioned %d times, want once:\n%s", n, ctx)
+	}
+	if !strings.HasPrefix(ctx, "cerne project rules (subagent context") {
+		t.Errorf("the block does not open with the rules line:\n%s", ctx)
+	}
+}
+
 func codexSubagentContext(t *testing.T, payload string) string {
 	t.Helper()
 	out, err := execCerneStdin(t, payload, "hook", "subagent-context", "--format", "codex")
@@ -55,7 +72,7 @@ func TestHookSubagentContextCodex(t *testing.T) {
 
 	ctx := codexSubagentContext(t, codexSubagentPayload(t, "sess-a", projDir))
 	for _, want := range []string{
-		hooks.SubagentRules(),
+		hooks.SubagentRulesCodex(),
 		"THIS SESSION'S TASK: F-0001 — Feature A [candidate] (bound through " + w + ")",
 		"Task package: cerne context F-0001",
 		"cerne work list",
@@ -64,9 +81,7 @@ func TestHookSubagentContextCodex(t *testing.T) {
 			t.Errorf("context lacks %q:\n%s", want, ctx)
 		}
 	}
-	if !strings.Contains(ctx, "(other sessions' work is not listed here: run cerne work list before starting anything new)") {
-		t.Fatalf("no pointer in place of the roster:\n%s", ctx)
-	}
+	assertCodexRosterFree(t, ctx)
 	if strings.Contains(ctx, "[active]") {
 		t.Fatalf("a roster entry reached the subagent:\n%s", ctx)
 	}
@@ -78,6 +93,13 @@ func TestHookSubagentContextCodex(t *testing.T) {
 	}
 	if out, err := execCerneStdin(t, codexSubagentPayload(t, "sess-a", projDir), "hook", "channel", "--point", "session-start"); err != nil || !strings.Contains(out, "build verde") {
 		t.Fatalf("the peek consumed the channel: %q, %v", out, err)
+	}
+
+	// A work whose refs hold no card (an epic, a note) says so truthfully.
+	e := startBoundWork(t, projDir, repoDir, "sess-epic", "Estudar o épico", "--ref", "E-0001", "--ref", "N-0001")
+	ctx = codexSubagentContext(t, codexSubagentPayload(t, "sess-epic", projDir))
+	if want := "THIS SESSION'S WORK: " + e + " — Estudar o épico [active] (no card among its refs; details: cerne show " + e + ")"; !strings.Contains(ctx, want) {
+		t.Errorf("context lacks %q:\n%s", want, ctx)
 	}
 
 	// A work with no card still names the work.
@@ -98,9 +120,10 @@ func TestHookSubagentContextCodexUnbound(t *testing.T) {
 
 	before, _ := os.ReadDir(filepath.Join(cacheDir, "sessions"))
 	ctx := codexSubagentContext(t, codexSubagentPayload(t, "sess-free", projDir))
-	if !strings.Contains(ctx, hooks.SubagentRules()) || strings.Contains(ctx, "THIS SESSION'S") {
+	if !strings.Contains(ctx, hooks.SubagentRulesCodex()) || strings.Contains(ctx, "THIS SESSION'S") {
 		t.Fatalf("unbound session context:\n%s", ctx)
 	}
+	assertCodexRosterFree(t, ctx)
 	after, _ := os.ReadDir(filepath.Join(cacheDir, "sessions"))
 	if len(after) != len(before) {
 		t.Fatalf("the hook wrote under sessions/: %d -> %d", len(before), len(after))
@@ -127,13 +150,20 @@ func TestHookSubagentContextCodexKeepsToItsSession(t *testing.T) {
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer na A", "--ref", "F-0001")
 	b := startBoundWork(t, projDir, repoDir, "sess-b", "TITULO-MARCADOR-B", "--ref", "F-0002")
 
+	seedChannel(t, repoDir, b, "mensagem de b")
 	ctx := codexSubagentContext(t, codexSubagentPayload(t, "sess-a", projDir))
+	// What crosses: the pending channel message, as the parent would see it,
+	// with its sender's W-. Nothing else of B: no work, card or title.
+	if want := "cerne channel:\n#1 " + b + ": \"mensagem de b\""; !strings.Contains(ctx, want) {
+		t.Errorf("the pending channel message is missing (%q):\n%s", want, ctx)
+	}
+	ctx = strings.Replace(ctx, b+": \"mensagem de b\"", "SENDER: \"mensagem de b\"", 1)
 	for _, leak := range []string{b, "F-0002", "Feature B", "TITULO-MARCADOR-B"} {
 		if strings.Contains(ctx, leak) {
 			t.Errorf("another session's %q reached the subagent:\n%s", leak, ctx)
 		}
 	}
-	rest := strings.ReplaceAll(ctx, hooks.SubagentRules(), "")
+	rest := strings.ReplaceAll(ctx, hooks.SubagentRulesCodex(), "")
 	if ids := regexp.MustCompile(`W-\d+`).FindAllString(rest, -1); len(ids) != 1 || ids[0] == b {
 		t.Errorf("want only session A's W- id, got %v:\n%s", ids, ctx)
 	}

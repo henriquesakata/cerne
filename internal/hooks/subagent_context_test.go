@@ -170,3 +170,32 @@ func TestSubagentRulesEqualTheScriptHeredoc(t *testing.T) {
 		t.Errorf("SubagentRules differs from the script heredoc:\n%q\nwant\n%q", got, body)
 	}
 }
+
+// F-0661: the Codex variant derives from the shared rules and tells the truth
+// about a block that lists no work.
+func TestSubagentRulesCodexDerivesFromTheShared(t *testing.T) {
+	got, shared := SubagentRulesCodex(), SubagentRules()
+	if got == shared || !strings.HasPrefix(got, "cerne project rules (subagent context") {
+		t.Fatalf("variant = %q", got)
+	}
+	for _, bad := range []string{"active work below", "ACTIVE WORK RIGHT NOW"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("variant still says %q", bad)
+		}
+	}
+	if n := strings.Count(got, "cerne work list"); n != 1 {
+		t.Errorf("cerne work list x%d, want 1", n)
+	}
+	// Every other rule is the shared one, word for word.
+	for _, line := range strings.Split(shared, "\n") {
+		if strings.HasPrefix(line, "- BEFORE acting") || strings.HasPrefix(line, "ACTIVE WORK") || line == "" {
+			continue
+		}
+		if !strings.Contains(got, line) {
+			t.Errorf("the variant lost %q", line)
+		}
+	}
+	if !strings.Contains(got, "join or coordinate with that work instead of duplicating it") {
+		t.Error("the join rule is gone")
+	}
+}
