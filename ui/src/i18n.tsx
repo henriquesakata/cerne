@@ -536,6 +536,11 @@ const ptBR = {
       hooks: 'Texto injetado por hook',
       colHook: 'Hook',
       colBytes: 'Tamanho',
+      // F-0692: as notas entregues às sessões do card e as que serviram depois.
+      notesDelivered: 'Notas entregues',
+      notesUsed: 'Notas usadas depois',
+      notesUseNotMeasured: 'sem medida',
+      notesNotMeasured: 'Notas: sem medida, esta máquina não tem o registro de entregas.',
       note: 'Lido dos registros de chamadas e de hooks da máquina que carimbou o card.',
       failureNote:
         'Na tabela Ferramentas, o Bash conta como falha todo comando que saiu com erro, incluídos achados e comandos de fora do cerne. Este bloco conta só comandos do cerne, e achado não é falha.',
@@ -668,6 +673,11 @@ const ptBR = {
     colCount: 'Vezes',
     colLast: 'Última vez',
     colDeliveries: 'Entregas',
+    colUsed: 'Usadas',
+    // F-0692: o total do período e a data em que a medida de uso começa.
+    measuredSince: (since: string, sent: number, used: number) =>
+      `Medido desde ${since}: ${sent} ${sent === 1 ? 'entrega' : 'entregas'}, ${used} ${used === 1 ? 'usada' : 'usadas'} (${sent === 0 ? '0' : Math.round((used / sent) * 100)}%). Antes dessa data, uma entrega não conta como ignorada.`,
+    useNotMeasured: 'Uso ainda não medido: nenhuma leitura de nota foi registrada nesta máquina.',
     openSearch: (q: string) => `Abrir "${q}" na Busca`,
     actor: { agent: 'agente', human: 'humano' } as Record<string, string>,
     channel: { cli: 'terminal', mcp: 'MCP', ui: 'cerne ui' } as Record<string, string>,
@@ -3044,6 +3054,11 @@ const en: Messages = {
       hooks: 'Text injected by hook',
       colHook: 'Hook',
       colBytes: 'Size',
+      // F-0692: the notes delivered to the card's sessions and the ones used afterwards.
+      notesDelivered: 'Notes delivered',
+      notesUsed: 'Notes used afterwards',
+      notesUseNotMeasured: 'not measured',
+      notesNotMeasured: 'Notes: not measured, this machine has no delivery log.',
       note: 'Read from the call and hook logs of the machine that stamped the card.',
       failureNote:
         'In the Tools table, Bash counts as a failure every command that exited with an error, findings and non-cerne commands included. This block counts only cerne commands, and a finding is not a failure.',
@@ -3175,6 +3190,11 @@ const en: Messages = {
     colCount: 'Times',
     colLast: 'Last time',
     colDeliveries: 'Deliveries',
+    colUsed: 'Used',
+    // F-0692: the period total and the date the use measure starts.
+    measuredSince: (since: string, sent: number, used: number) =>
+      `Measured since ${since}: ${sent} ${sent === 1 ? 'delivery' : 'deliveries'}, ${used} used (${sent === 0 ? '0' : Math.round((used / sent) * 100)}%). Before that date, a delivery does not count as ignored.`,
+    useNotMeasured: 'Use not measured yet: no note read has been recorded on this machine.',
     openSearch: (q: string) => `Open "${q}" in Search`,
     actor: { agent: 'agent', human: 'human' } as Record<string, string>,
     channel: { cli: 'terminal', mcp: 'MCP', ui: 'cerne ui' } as Record<string, string>,
