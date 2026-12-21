@@ -109,7 +109,9 @@ func TestBinderEntityOfCall(t *testing.T) {
 		{"the start of a rebind counts for the new card", 5000, 3000, 6000, true, "F-0002"},
 		{"a call in the middle", 3000, 2000, 4000, true, "F-0001"},
 		{"another line between the call and the bind: not the opener", 900, 0, 1000, true, ""},
-		{"a failed call opened nothing", 1000, 0, 2000, false, ""},
+		// B-0142: a failed `feature start` (class other) still binds, 70 ms later.
+		{"a failed call counts for the binding it opened", 1000, 0, 2000, false, "F-0001"},
+		{"a failed call with a line before its binding opened nothing", 900, 0, 1000, false, ""},
 		{"the close-out counts for the card it closed", 9800, 9000, 0, true, "F-0002"},
 		{"a call after the close, with a line between, is unbound", 9800, 9600, 0, true, ""},
 		{"a failed close-out command is not the close", 9800, 9000, 0, false, ""},

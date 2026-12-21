@@ -49,22 +49,23 @@ func TestCerneUseCountsCallsInTheBindingWindow(t *testing.T) {
 	call := func(sess string, min int, cmd, class string) {
 		RecordCall(cache, CallRecord{TS: ccAt(min), Session: sess, Command: cmd, Actor: "agent", OK: class == "", Class: class})
 	}
-	call("s1", 5, "show", CallUnknownFlag)                                                          // before the bind: no card
-	call("s1", 12, "feature new", "")                                                               // F-0001
-	call("s1", 13, "feature new", CallUnknownFlag)                                                  // F-0001, failed
-	call("s1", 14, "lint", CallFindings)                                                            // F-0001, not a failure
-	call("s2", 3, "feature new", CallUnknownFlag)                                                   // F-0001, failed
-	call("s2", 4, "status", CallUnknownCommand)                                                     // F-0001, failed
-	call("s1", 25, "feature new", CallUnknownFlag)                                                  // after the rebind: F-0002
-	call("nope", 5, "feature new", CallUnknownFlag)                                                 // a session no card owns
-	RecordCall(cache, CallRecord{TS: ccAt(12), Command: "show", OK: false, Class: CallUnknownFlag}) // no session
+	call("s1", 5, "show", CallUnknownFlag)                                                                     // before the bind, no line between: it opened the binding, F-0001, though it failed (B-0142)
+	call("s1", 12, "feature new", "")                                                                          // F-0001
+	call("s1", 13, "feature new", CallUnknownFlag)                                                             // F-0001, failed
+	call("s1", 14, "lint", CallFindings)                                                                       // F-0001, not a failure
+	RecordHook(cache, HookRecord{TS: ccAt(15), Session: "s1", Hook: HookGate, Event: "PostToolUse", Bytes: 1}) // a line before the rebind: the lint opened nothing (B-0142)
+	call("s2", 3, "feature new", CallUnknownFlag)                                                              // F-0001, failed
+	call("s2", 4, "status", CallUnknownCommand)                                                                // F-0001, failed
+	call("s1", 25, "feature new", CallUnknownFlag)                                                             // after the rebind: F-0002
+	call("nope", 5, "feature new", CallUnknownFlag)                                                            // a session no card owns
+	RecordCall(cache, CallRecord{TS: ccAt(12), Command: "show", OK: false, Class: CallUnknownFlag})            // no session
 	got, err := CerneUseOf(cache, repo, "F-0001")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &cost.CerneUse{Calls: 5, Failed: 3,
-		FailedByClass:      map[string]int{CallUnknownFlag: 2, CallUnknownCommand: 1},
-		FailedByCommand:    map[string]int{"feature new": 2, "status": 1},
+	want := &cost.CerneUse{Calls: 6, Failed: 4, HookBytes: map[string]int{HookGate: 1},
+		FailedByClass:      map[string]int{CallUnknownFlag: 3, CallUnknownCommand: 1},
+		FailedByCommand:    map[string]int{"feature new": 2, "status": 1, "show": 1},
 		Source:             cost.CerneUseLocal,
 		SessionsWithoutLog: 1}
 	if !reflect.DeepEqual(got, want) {
@@ -113,6 +114,7 @@ func TestCerneUseNotMeasuredOnlyWithoutLogsOrSessions(t *testing.T) {
 		t.Fatalf("logs without a line of the card's sessions: %+v, %v; want a measured zero with 3 sessions without log", got, err)
 	}
 	RecordCall(cache, CallRecord{TS: ccAt(5), Session: "s1", Command: "show", OK: false, Class: CallUnknownFlag}) // before the bind of s1
+	RecordHook(cache, HookRecord{TS: ccAt(7), Session: "s1", Hook: HookGate, Event: "PostToolUse", Bytes: 1})     // a line between the call and the bind: the call opened nothing (B-0142)
 	got, _ = CerneUseOf(cache, repo, "F-0001")
 	if got == nil || got.Calls != 0 || got.SessionsWithoutLog != 2 {
 		t.Fatalf("lines all outside the bindings: %+v; want a measured zero, s2 and s3 without log", got)
