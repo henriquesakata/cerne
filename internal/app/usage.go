@@ -1,10 +1,6 @@
 package app
 
 import (
-	"bytes"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -39,12 +35,22 @@ type NoteCount struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Count int    `json:"count"`
+	// Used counts the deliveries of the period a session read afterwards
+	// (F-0692).
+	Used int `json:"used"`
 }
 
 // NoteUsage is the note delivery side of the report.
 type NoteUsage struct {
 	TopDelivered []NoteCount `json:"top_delivered"`
 	Undelivered  int         `json:"undelivered"`
+	// UseSince is when the use measure starts: a delivery before it has no way
+	// to show a use, so it is no ignored one. nil: the log has no use line yet.
+	// MeasuredDeliveries and MeasuredUsed are the period's totals from there on,
+	// over every note, not only the top (F-0692).
+	UseSince           *time.Time `json:"use_since,omitempty"`
+	MeasuredDeliveries int        `json:"measured_deliveries"`
+	MeasuredUsed       int        `json:"measured_used"`
 }
 
 // UsageReport is GET /api/usage: one block per source, so a new source adds a
@@ -106,12 +112,13 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 	q := QueryUsage(cacheDir, since)
 	q.Unread, q.UnreadOutside, q.TopUnread = unreadSearches(cacheDir, since, now)
 	q.SynonymPairs = synonymPairs(cacheDir, notes, since, q.TopNoResult)
+	top, tot := deliveredSince(cacheDir, since, notes)
 	return UsageReport{
 		Days:      days,
 		Since:     since,
 		Knowledge: k,
 		Queries:   q,
-		Notes:     NoteUsage{TopDelivered: deliveredSince(cacheDir, since, notes), Undelivered: len(UndeliveredNoteIDs(cacheDir, notes))},
+		Notes:     NoteUsage{TopDelivered: top, Undelivered: len(UndeliveredNoteIDs(cacheDir, notes)), UseSince: tot.UseSince, MeasuredDeliveries: tot.MeasuredDeliveries, MeasuredUsed: tot.MeasuredUsed},
 		Calls:     CallUsage(cacheDir, since),
 		Hooks:     HookUsage(cacheDir, since),
 		Skills:    SkillUsage(cacheDir, since),
@@ -120,14 +127,26 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 }
 
 // deliveredSince ranks the notes by deliveries from since on, most first;
-// never nil.
-func deliveredSince(cacheDir string, since time.Time, notes []store.Note) []NoteCount {
-	count := map[string]int{}
-	if raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile)); err == nil {
-		for _, l := range bytes.Split(raw, []byte("\n")) {
-			var d noteDelivery
-			if json.Unmarshal(l, &d) == nil && d.Note != "" && !d.TS.Before(since) {
-				count[d.Note]++
+// never nil. The second result carries the period's measured totals.
+func deliveredSince(cacheDir string, since time.Time, notes []store.Note) ([]NoteCount, NoteUsage) {
+	count, used := map[string]int{}, map[string]int{}
+	var tot NoteUsage
+	if us := NoteUseSince(cacheDir); !us.IsZero() {
+		tot.UseSince = &us
+	}
+	deliveries, _ := attributeUses(readNoteLog(cacheDir))
+	for _, d := range deliveries {
+		if d.TS.Before(since) {
+			continue
+		}
+		count[d.Note]++
+		if d.Used {
+			used[d.Note]++
+		}
+		if tot.UseSince != nil && (!d.TS.Before(*tot.UseSince) || d.Used) {
+			tot.MeasuredDeliveries++
+			if d.Used {
+				tot.MeasuredUsed++
 			}
 		}
 	}
@@ -137,7 +156,7 @@ func deliveredSince(cacheDir string, since time.Time, notes []store.Note) []Note
 	}
 	out := make([]NoteCount, 0, len(count))
 	for id, c := range count {
-		out = append(out, NoteCount{id, title[id], c})
+		out = append(out, NoteCount{id, title[id], c, used[id]})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Count != out[j].Count {
@@ -148,5 +167,5 @@ func deliveredSince(cacheDir string, since time.Time, notes []store.Note) []Note
 	if len(out) > topNotes {
 		out = out[:topNotes]
 	}
-	return out
+	return out, tot
 }
