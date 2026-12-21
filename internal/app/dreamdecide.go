@@ -135,13 +135,17 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		return DreamAccepted{}, err
 	}
 	got := DreamAccepted{Proposal: p}
+	var cards, comps []string // a proposal that retires or edits an instruction links nothing
+	if p.Kind != "retire" && p.Kind != "instruction" && !personal {
+		cards, comps = dreamCardsOf(repoDir, p)
+	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
 	switch {
 	case personal:
 		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
 	case p.Kind == "new":
 		title := firstNonEmpty(p.Title, dreamTitle(p.Text))
-		note, err := CreateNote(repoDir, projDir, title, p.Text, nil, nil, nil, nil, "", nil, false, false)
+		note, err := CreateNote(repoDir, projDir, title, p.Text, cards, nil, comps, nil, "", nil, false, false)
 		if err != nil {
 			return got, err
 		}
@@ -175,8 +179,18 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	default:
 		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
 	}
+	// The new note was born linked; the other kinds link the note they changed
+	// or made. A failure still closes the proposal, so a second accept cannot
+	// apply it twice.
+	var linkErr error
+	if len(cards) > 0 && p.Kind != "new" {
+		_, _, linkErr = LinkNote(repoDir, projDir, got.ID, cards, nil)
+	}
 	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID); err != nil {
 		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
+	}
+	if linkErr != nil {
+		return got, fmt.Errorf("proposal %s was applied and closed, but linking %s to its cards failed: %w — run 'cerne note link %s --informs %s'", ref, got.ID, linkErr, got.ID, strings.Join(cards, ","))
 	}
 	got.Proposal.Status = store.DreamAccepted
 	return got, nil
@@ -307,4 +321,31 @@ func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamPro
 		}
 	}
 	return ""
+}
+
+// dreamCardsOf is the cards a proposal cites that still exist in the backend,
+// and the components that at least 2 of them carry (F-0698).
+func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string) {
+	count := map[string]int{}
+	for _, s := range p.Sessions {
+		id, ok := strings.CutPrefix(s, cardSource)
+		if !ok || slices.Contains(cards, id) {
+			continue
+		}
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil {
+			continue
+		}
+		cards = append(cards, id)
+		for _, c := range f.Components {
+			count[c]++
+		}
+	}
+	for c, n := range count {
+		if n >= 2 {
+			comps = append(comps, c)
+		}
+	}
+	slices.Sort(comps)
+	return cards, comps
 }

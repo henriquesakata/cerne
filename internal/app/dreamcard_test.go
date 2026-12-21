@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -161,5 +162,76 @@ func TestBuildDreamPrompt_NamesTheCardSources(t *testing.T) {
 		if !strings.Contains(got, w) {
 			t.Errorf("prompt lacks %q:\n%s", w, got)
 		}
+	}
+}
+
+func dreamAcceptFixture(t *testing.T) (repo, proj, cache string) {
+	t.Helper()
+	repo, proj, _ = newFeatureBackend(t)
+	cache = t.TempDir()
+	day := 24 * time.Hour
+	seedDreamCard(t, repo, "F-0001", domain.StateDone, "", cardResult("- one"), []string{"app", "cli"}, "feature.completed", 3*day)
+	seedDreamCard(t, repo, "F-0002", domain.StateDone, "", cardResult("- two"), []string{"app", "ui"}, "feature.completed", 3*day)
+	seedDreamCard(t, repo, "F-0003", domain.StateDone, "", cardResult("- three"), []string{"docs"}, "feature.completed", 3*day)
+	if _, err := gitback.CommitAndPush(repo, "seed cards"); err != nil {
+		t.Fatal(err)
+	}
+	return repo, proj, cache
+}
+
+func pendingLearningIDs(t *testing.T, repo string) []string {
+	t.Helper()
+	r, err := Learnings(repo, LearningsOpts{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listedIDs(r)
+}
+
+// F-0698 crit. 5: accepting a proposal that cites cards links the resulting
+// note to them (a new note, an erratum, a supersede, a merge), the new note
+// takes the components that two of the cards share, and the linked cards leave
+// `cerne feature learnings`.
+func TestAcceptDream_LinksTheNoteToItsCards(t *testing.T) {
+	repo, proj, cache := dreamAcceptFixture(t)
+	a, b, c, d := dreamNote(t, repo, proj, "Alpha vocabulary"), dreamNote(t, repo, proj, "Bravo vocabulary"), dreamNote(t, repo, proj, "Charlie vocabulary"), dreamNote(t, repo, proj, "Delta vocabulary")
+	src := []string{"s1", "card:F-0001", "card:F-0002"}
+	dreamQueued(t, repo, proj, cache,
+		store.DreamProposal{Kind: "new", Title: "Use go test", Text: "Run go test.", Sessions: src, Count: 3},
+		store.DreamProposal{Kind: "errata", Target: a.ID, Text: "More.", Sessions: src, Count: 3},
+		store.DreamProposal{Kind: "supersede", Target: b.ID, Title: "Bravo, corrected", Text: "New bravo.", Sessions: src, Count: 3},
+		store.DreamProposal{Kind: "merge", Target: c.ID + "," + d.ID, Title: "Charlie and delta", Text: "One.", Sessions: src, Count: 3},
+	)
+	if got := pendingLearningIDs(t, repo); len(got) != 3 {
+		t.Fatalf("before: %v", got)
+	}
+	for _, ref := range []string{"1", "2", "3", "4"} {
+		got, err := AcceptDream(repo, proj, cache, nil, ref)
+		if err != nil {
+			t.Fatalf("accept %s: %v", ref, err)
+		}
+		n, err := store.LoadNote(repo, got.ID)
+		if err != nil || !equalStrings(n.Informs, []string{"F-0001", "F-0002"}) {
+			t.Fatalf("accept %s: note %s informs %v (%v); want F-0001, F-0002 and no session id", ref, got.ID, n.Informs, err)
+		}
+		if ref == "1" && !equalStrings(n.Components, []string{"app"}) {
+			t.Errorf("new note components = %v, want [app]: the one two cards share", n.Components)
+		}
+	}
+	if got := pendingLearningIDs(t, repo); !equalStrings(got, []string{"F-0003"}) {
+		t.Fatalf("after: %v, want only F-0003 still pending", got)
+	}
+}
+
+// F-0698 crit. 5: a retire proposal links nothing.
+func TestAcceptDream_RetireLinksNothing(t *testing.T) {
+	repo, proj, cache := dreamAcceptFixture(t)
+	a := dreamNote(t, repo, proj, "Alpha vocabulary")
+	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "retire", Target: a.ID, Text: "Gone.", Sessions: []string{"s1", "card:F-0001", "card:F-0002"}, Count: 3})
+	if _, err := AcceptDream(repo, proj, cache, nil, "1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pendingLearningIDs(t, repo); len(got) != 3 {
+		t.Fatalf("pending after a retire: %v, want all 3", got)
 	}
 }
