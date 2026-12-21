@@ -202,6 +202,9 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		fmt.Fprint(cmd.OutOrStdout(), text)
 		return nil
 	}
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		return err
+	}
 	if err := os.WriteFile(outPath, []byte(text), 0o644); err != nil {
 		return err
 	}

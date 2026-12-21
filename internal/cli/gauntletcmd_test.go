@@ -111,6 +111,18 @@ func TestGauntletArtifactOut(t *testing.T) {
 	}
 }
 
+// B-0143: --out into a folder that does not exist yet creates it, like judge-pack.
+func TestGauntletArtifactOutCreatesFolder(t *testing.T) {
+	projDir, _ := gauntletFixture(t)
+	dest := filepath.Join(t.TempDir(), "rodada", "b.md")
+	if _, stderr, err := execCerneSplit(t, "gauntlet", "artifact", "F-0001", "--out", dest, "--dir", projDir); err != nil {
+		t.Fatalf("artifact: %v\n%s", err, stderr)
+	}
+	if data, err := os.ReadFile(dest); err != nil || len(data) == 0 {
+		t.Fatalf("artifact not written to %s: %v", dest, err)
+	}
+}
+
 func TestGauntletArtifactErrors(t *testing.T) {
 	projDir, repoDir := gauntletFixture(t)
 	if out, err := execCerne(t, "gauntlet", "artifact", "F-0999", "--dir", projDir); !errors.Is(err, store.ErrNotFound) {
