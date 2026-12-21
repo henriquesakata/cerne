@@ -27,6 +27,7 @@ type endpoint struct {
 	mu            sync.Mutex
 	n, child      int      // requests of the parent thread and of its subagent
 	queue         []string // the parent's steps after its edits
+	scripted      bool     // queue was built
 	fileAfterDeny bool
 	err           error
 }
@@ -155,8 +156,11 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	action := ""
 	if n > 3 {
+		if !e.scripted { // once only: a compacted history must not start the script over
+			e.queue, e.scripted = nextSteps(v), true
+		}
 		if len(e.queue) == 0 {
-			e.queue = nextSteps(v)
+			e.queue = []string{"done"}
 		}
 		action, e.queue = e.queue[0], e.queue[1:]
 		// A step the catalog or the history cannot serve falls through to the env step.

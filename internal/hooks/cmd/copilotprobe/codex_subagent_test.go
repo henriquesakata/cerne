@@ -155,6 +155,10 @@ func TestCodexEndpointSpawnsASubagent(t *testing.T) {
 		t.Errorf("the env step does not force the compaction: %s", env)
 	}
 	step(waited, `"text":"done"`)
+	// Codex compacts the history and asks again with a bare catalog: the script
+	// is over, the model says done and spawns nothing more.
+	step(parent, `"text":"done"`)
+	step(parent, `"text":"done"`)
 }
 
 // F-0661 crit. 3: a catalog with neither spawn_agent nor tool_search skips the
