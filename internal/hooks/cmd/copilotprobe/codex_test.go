@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,8 +34,6 @@ func (b *rolloutBuilder) call(typ, name, key, args, id, out string) *rolloutBuil
 func (b *rolloutBuilder) bytes() []byte { return []byte(strings.Join(b.lines, "\n") + "\n") }
 
 const testNonce = "Zorblax7f3a"
-
-const patchText = "*** Begin Patch\n*** Add File: src/probe.txt\n+x\n*** End Patch\n"
 
 // fullRollout is a turn where every covered cell has its proof.
 func fullRollout() *rolloutBuilder {
@@ -179,7 +179,7 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "no live cerne registration", "no live cerne registration for agent:m-0a1b2c3d in "+probeDir+"/taskflow"))
 	o.Rollout = append(o.Rollout, []byte(`{"type":"session_meta","payload":{"session_id":"01a29975-c3a3-7d13-84c0-b2f8efcef4c4","cli_version":"0.169.0"}}`+"\n")...)
 	norm := newNormalizer(probeDir, home)
-	cells, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "0.99.0", o, norm)
+	cells, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "0.99.0", codexPlan, o, norm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,10 +219,142 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 	}
 	// The rollout's version must be the binary's: a mismatch writes nothing.
 	repo2 := codexRepo(t)
-	if _, err := writeCodexRun(repo2, "exec", "0.170.0", "2026-12-21", "0.99.0", fullObs(), norm); err == nil {
+	if _, err := writeCodexRun(repo2, "exec", "0.170.0", "2026-12-21", "0.99.0", codexPlan, fullObs(), norm); err == nil {
 		t.Error("a rollout of another cli_version was accepted")
 	}
 	if _, err := os.Stat(filepath.Join(repo2, "internal/hooks/codex_probes.json")); err == nil {
 		t.Error("a refused run wrote the matrix")
+	}
+}
+
+func post(t *testing.T, url, body string) (int, string) {
+	t.Helper()
+	resp, err := http.Post(url+"/responses", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(raw)
+}
+
+// F-0659 crit. 2: the endpoint answers the script, one step per request, and
+// records whether the denied edit left its file.
+func TestCodexScriptedEndpoint(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "src", "probe.txt")
+	e, err := newEndpoint(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.close()
+	tools := `{"tools":[{"type":"custom","name":"apply_patch"},{"type":"function","name":"exec_command"}]}`
+	want := []struct{ tool, marker string }{
+		{"apply_patch", "Add File: src/probe.txt"},
+		{"exec_command", "work start"},
+		{"apply_patch", "Add File: src/probe.txt"},
+		{"exec_command", "CERNE_ACTOR"},
+		{"", `"text":"done"`},
+	}
+	for i, w := range want {
+		if i == 2 { // the model's second ask: the file exists only after the gate let the edit pass
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		code, body := post(t, e.url(), tools)
+		if code != 200 || !strings.Contains(body, "response.completed") || !strings.Contains(body, w.marker) || (w.tool != "" && !strings.Contains(body, w.tool)) {
+			t.Fatalf("request %d: %d %s", i+1, code, body)
+		}
+		if i == 1 && e.fileAfterDeny { // the denied edit wrote nothing so far
+			t.Error("fileAfterDeny set though the file is absent")
+		}
+	}
+	// A catalog that offers no apply_patch is refused, and the run learns why.
+	e2, _ := newEndpoint(file)
+	defer e2.close()
+	if code, _ := post(t, e2.url(), `{"tools":[{"type":"function","name":"exec_command"}]}`); code != 400 || e2.err == nil {
+		t.Errorf("a request without apply_patch: status %d err %v, want 400 and an error", code, e2.err)
+	}
+	// A file that exists when the second request arrives is recorded.
+	file3 := filepath.Join(t.TempDir(), "probe.txt")
+	os.WriteFile(file3, []byte("x"), 0o644)
+	e3, _ := newEndpoint(file3)
+	defer e3.close()
+	post(t, e3.url(), tools)
+	post(t, e3.url(), tools)
+	if !e3.fileAfterDeny {
+		t.Error("fileAfterDeny not recorded when the file exists at the second request")
+	}
+}
+
+// F-0659 crit. 1: nothing of the parent's environment reaches the child.
+func TestCodexChildEnvIsClosed(t *testing.T) {
+	for k, v := range map[string]string{"CLAUDECODE": "1", "CERNE_ACTOR": "agent", "AI_AGENT": "x", "CODEX_HOME": "/real/.codex", "CERNE_LLM_API_KEY": "sk-secret", "OPENAI_API_KEY": "sk-other", "HOME": "/real"} {
+		t.Setenv(k, v)
+	}
+	dir := t.TempDir()
+	env := strings.Join(codexChildEnv(dir, "/opt/cerne/bin/cerne", "/opt/node/bin/codex"), "\n")
+	for _, bad := range []string{"CLAUDECODE", "CERNE_ACTOR", "AI_AGENT", "sk-secret", "sk-other", "/real"} {
+		if strings.Contains(env, bad) {
+			t.Errorf("the child env holds %q:\n%s", bad, env)
+		}
+	}
+	for _, want := range []string{"HOME=" + filepath.Join(dir, "home"), "CODEX_HOME=" + filepath.Join(dir, "home", ".codex"), "CERNE_CACHE_DIR=" + filepath.Join(dir, "home", "cache"), "GIT_CONFIG_NOSYSTEM=1", "PATH=/opt/cerne/bin:/opt/node/bin:/usr/bin:/bin"} {
+		if !strings.Contains(env, want) {
+			t.Errorf("the child env lacks %q:\n%s", want, env)
+		}
+	}
+}
+
+// F-0659 crit. 1: the probe dir is new and outside any cerne tree.
+func TestCodexRefusesACerneTree(t *testing.T) {
+	base := t.TempDir()
+	if err := prepareCodexDir(base); err == nil {
+		t.Error("an existing dir was accepted")
+	}
+	inside := filepath.Join(base, "tree")
+	os.MkdirAll(inside, 0o755)
+	os.WriteFile(filepath.Join(inside, ".cernerc"), []byte("project_id = \"x\"\n"), 0o644)
+	if err := prepareCodexDir(filepath.Join(inside, "sub", "probe")); err == nil || !strings.Contains(err.Error(), "cerne") {
+		t.Errorf("a dir under a .cernerc: %v", err)
+	}
+	ok := filepath.Join(t.TempDir(), "probe")
+	if err := prepareCodexDir(ok); err != nil {
+		t.Errorf("a new dir outside any tree: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(ok, "home")); err != nil {
+		t.Errorf("home not created: %v", err)
+	}
+}
+
+// F-0659 crit. 1: without the flag the model is the scripted endpoint and no
+// auth file exists; with it the provider override goes and only auth.json is copied.
+func TestCodexLiveModelArgs(t *testing.T) {
+	scripted := strings.Join(codexConfigArgs(false, "http://127.0.0.1:9/v1", "/p", `hooks.state={}`), " ")
+	if !strings.Contains(scripted, `model_provider="probe"`) || !strings.Contains(scripted, "http://127.0.0.1:9/v1") {
+		t.Errorf("scripted args = %s", scripted)
+	}
+	live := strings.Join(codexConfigArgs(true, "", "/p", `hooks.state={}`), " ")
+	if strings.Contains(live, "model_provider") || strings.Contains(live, "base_url") {
+		t.Errorf("live args override the provider: %s", live)
+	}
+	real, probe := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(real, "auth.json"), []byte(`{"k":"v"}`), 0o600)
+	os.WriteFile(filepath.Join(real, "config.toml"), []byte("x = 1\n"), 0o600)
+	if err := prepareAuth(false, real, probe); err != nil {
+		t.Fatal(err)
+	}
+	if ents, _ := os.ReadDir(probe); len(ents) != 0 {
+		t.Errorf("a scripted run copied %d files", len(ents))
+	}
+	if err := prepareAuth(true, real, probe); err != nil {
+		t.Fatal(err)
+	}
+	ents, _ := os.ReadDir(probe)
+	if len(ents) != 1 || ents[0].Name() != "auth.json" {
+		t.Errorf("a live run copied %v, want only auth.json", ents)
+	}
+	if st, _ := os.Stat(filepath.Join(probe, "auth.json")); st == nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("auth.json mode = %v", st)
 	}
 }

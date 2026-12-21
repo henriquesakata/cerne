@@ -54,6 +54,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	dir := fs.String("dir", "", "probe fixture directory")
 	repo := fs.String("repo", ".", "cerne repository root")
 	capture := fs.String("capture", "", "absolute path of capture.sh")
+	cerneBin := fs.String("cerne", "", "cerne binary the codex probe runs")
+	live := fs.Bool("live-model", false, "codex: use the account's model instead of the scripted endpoint")
+	keep := fs.Bool("keep", false, "codex: keep the probe folder")
 	provider := fs.String("provider", "copilot", "copilot or codex (validate)")
 	date := fs.String("date", "", "run date, YYYY-MM-DD (default today, UTC)")
 	var do func() error
@@ -67,6 +70,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 				d = time.Now().UTC().Format("2006-01-02")
 			}
 			return cmdCollect(stdout, *surface, *dir, *repo, d)
+		}
+	case "codex":
+		do = func() error {
+			return cmdCodex(stdout, codexOpts{surface: *surface, dir: *dir, repo: *repo, cerne: *cerneBin, date: *date, live: *live, keep: *keep})
 		}
 	case "validate":
 		do = func() error { return cmdValidate(*provider, *repo) }

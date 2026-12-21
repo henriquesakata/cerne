@@ -21,6 +21,10 @@ import (
 // codexPlan labels every run: the endpoint answered from a script, no model.
 const codexPlan = "scripted (no model)"
 
+// patchText is the edit the scripted model asks for, twice: once denied by the
+// work gate, once allowed after 'cerne work start'.
+const patchText = "*** Begin Patch\n*** Add File: src/probe.txt\n+x\n*** End Patch\n"
+
 // Markers of what cerne puts in front of the agent.
 const (
 	boardMarker  = "cerne project rules"
@@ -326,7 +330,7 @@ const codexFixturesRel = "internal/cli/testdata/codex"
 // writeCodexRun measures one run and writes its effects.json and the matrix
 // under repo. Everything is built and checked in memory first: a version
 // mismatch, a leak or an invalid matrix writes nothing.
-func writeCodexRun(repo, surface, version, date, cerneVersion string, o codexObs, norm *normalizer) (map[string]hooks.ProbeCell, error) {
+func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o codexObs, norm *normalizer) (map[string]hooks.ProbeCell, error) {
 	if v := parseRollout(o.Rollout).version; surface != "cli" && v != version {
 		return nil, fmt.Errorf("the rollout is of codex %q, the binary is %q", v, version)
 	}
@@ -353,7 +357,7 @@ func writeCodexRun(repo, surface, version, date, cerneVersion string, o codexObs
 			return nil, err
 		}
 	}
-	ps = hooks.MergeProbe(ps, hooks.ProbeRun{Surface: surface, SurfaceVersion: version, Date: date, CerneVersion: cerneVersion, Plan: codexPlan, Cells: cells})
+	ps = hooks.MergeProbe(ps, hooks.ProbeRun{Surface: surface, SurfaceVersion: version, Date: date, CerneVersion: cerneVersion, Plan: plan, Cells: cells})
 	fxDir := filepath.Join(repo, filepath.FromSlash(fxRel))
 	if err := os.RemoveAll(fxDir); err != nil {
 		return nil, err
