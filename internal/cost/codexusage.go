@@ -29,6 +29,13 @@ type codexCheck struct {
 	version  string // session_meta's cli_version; "unknown" when absent
 	mismatch bool   // the last cumulative total disagrees with the responses read
 	skipped  int    // lines and records left out: malformed or incomplete
+	// skippedIn names the rollouts those came from, with their counts.
+	skippedIn []codexSkip
+}
+
+type codexSkip struct {
+	rel string
+	n   int
 }
 
 // codexMarkers pre-filter the lines worth decoding: the conversation's own
@@ -74,7 +81,7 @@ func readCodexSession(sess string, files []tfile) ([]msg, []tick, codexCheck, er
 	var ticks []tick
 	check := codexCheck{version: "unknown"}
 	for _, f := range files {
-		first := len(msgs)
+		first, skipped0 := len(msgs), check.skipped
 		var turns []string // the turn of each msg since first
 		model, effort := map[string]string{}, map[string]string{}
 		seen := map[string]bool{}
@@ -145,6 +152,9 @@ func readCodexSession(sess string, files []tfile) ([]msg, []tick, codexCheck, er
 			if m := model[turns[i-first]]; m != "" {
 				msgs[i].model, msgs[i].effort = m, effort[turns[i-first]]
 			}
+		}
+		if check.skipped > skipped0 {
+			check.skippedIn = append(check.skippedIn, codexSkip{f.rel, check.skipped - skipped0})
 		}
 		if haveLast && (sumIn != *last.Input || sumCached != *last.Cached || sumOut != *last.Output) {
 			check.mismatch = true
