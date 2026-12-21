@@ -368,7 +368,7 @@ step, in the install output. Research provenance: R-0035 (Codex), R-0036
 		b.WriteString("| " + r.Capability + " | " + r.Claude + " | " + r.Cursor + " | " + r.Codex + " | " + r.Gemini + " | " + r.Copilot + " | " + r.Droid + " |\n")
 	}
 	b.WriteString(`
-` + copilotBySurface() + `
+` + copilotBySurface() + codexBySurface() + `
 "Delivered" means the file is in place; cerne cannot verify that the agent loads it,
 so the row states the load condition from the agent's own docs. An agent whose config
 folder is absent gets a ` + "`not detected`" + ` line from ` + "`cerne skill install`" + `, with the
@@ -395,6 +395,18 @@ func copilotBySurface() string {
 }
 
 const copilotIntro = "The state measured by the live probe (`scripts/copilot-probe.sh`), from the latest full run of each surface (a cell proven in another run carries that run's version and date): verified, degraded, failed, or not_run (not exercised there). vscode is VS Code's default chat, which runs the Copilot harness; its Local harness (`chat.defaultToCopilotHarness` off) is not covered."
+
+const codexIntro = "The state measured by the no-model probe (`go run ./internal/hooks/cmd/copilotprobe codex`, plan: scripted (no model)): Codex ran against a scripted local endpoint, so no Codex model was called, and the session rollout shows what reached it. exec is `codex exec`; app-server is the connection the IDE extension and the desktop app use; the TUI is not driven, so every cli cell is not_run with the way to redo it by hand. A not_run cell was out of the probe's reach: it is not a pass and not a failure. The columns carry the version and date of each run; the proofs are in `internal/cli/testdata/codex/`."
+
+// codexBySurface renders the measured Codex state per surface (F-0659); empty
+// until a run is recorded in codex_probes.json.
+func codexBySurface() string {
+	ps, err := CodexProbes()
+	if err != nil || len(ps) == 0 {
+		return ""
+	}
+	return "\n" + renderBySurface(ProviderCodex, "Codex", codexIntro, ps)
+}
 
 func renderBySurface(prov Provider, title, intro string, ps []ProbeRun) string {
 	latest := LatestBySurface(ps)

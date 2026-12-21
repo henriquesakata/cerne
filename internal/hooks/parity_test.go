@@ -781,3 +781,65 @@ func TestAppCellsOfTheF0648RoundComeFromThePartialRun(t *testing.T) {
 		}
 	}
 }
+
+// F-0659 crit. 4: the rendered matrix carries the measured Codex state per
+// surface, with each run's version and date, and says no model was called.
+func TestParityMatrixShowsCodexBySurface(t *testing.T) {
+	ps, err := CodexProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ParityMatrix()
+	if !strings.Contains(m, "## Codex by surface") {
+		t.Fatal("matrix lacks the Codex by surface section")
+	}
+	latest := LatestBySurface(ps)
+	for _, s := range []string{"cli", "exec", "app-server"} {
+		p, ok := latest[s]
+		if !ok {
+			t.Errorf("no current Codex run for %s", s)
+			continue
+		}
+		if !strings.Contains(m, s+" "+p.SurfaceVersion+" ("+p.Date+")") {
+			t.Errorf("section lacks the %s run header", s)
+		}
+	}
+	for _, want := range []string{"scripted local endpoint", "no model", "TUI is not driven"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("the Codex section does not say %q", want)
+		}
+	}
+}
+
+// F-0659 crit. 4: the integration reference and the FAQ cite the version and
+// date of a current Codex run and point at the evidence folder; the Codex row
+// no longer says "Early testing".
+func TestCodexDocsMatchProbes(t *testing.T) {
+	ps, err := CodexProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := LatestBySurface(ps)["exec"]
+	if run.SurfaceVersion == "" {
+		t.Fatal("no current Codex exec run")
+	}
+	for _, f := range []string{"docs/reference/agent-integrations.md", "internal/guide/faq.md"} {
+		raw, err := os.ReadFile("../../" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		for _, want := range []string{run.SurfaceVersion, run.Date, "internal/cli/testdata/codex/", "copilotprobe codex"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s does not cite %q", f, want)
+			}
+		}
+		if f == "docs/reference/agent-integrations.md" {
+			for _, line := range strings.Split(text, "\n") {
+				if strings.HasPrefix(line, "| **Codex CLI**") && strings.Contains(line, "Early testing") {
+					t.Errorf("the Codex row still says Early testing: %s", line)
+				}
+			}
+		}
+	}
+}
