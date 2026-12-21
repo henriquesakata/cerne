@@ -198,11 +198,11 @@ func matchesAny(patterns []string, name string) bool {
 // documentation language.
 const manualVerificationPT = "verificação manual"
 
-var manualVerificationRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)\)\s*\.?\s*$`)
+var manualVerificationRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)(?::[^)]*)?\)\s*\.?\s*$`)
 
 // manualMarkInLineRe is the same mark anywhere in a line: in the result's
 // Acceptance the author writes it after the evidence, not at the criterion's end.
-var manualMarkInLineRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)\)`)
+var manualMarkInLineRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)(?::[^)]*)?\)`)
 
 // resultDispensed returns the criteria whose line in the result's Acceptance
 // cites that one criterion alone and carries the manual-verification mark (F-0553).
@@ -393,6 +393,8 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 				}
 				if reason != "" {
 					why = "; " + reason
+				} else {
+					why = EpicCiteHint(f.ID, all)
 				}
 			}
 			out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
@@ -488,6 +490,22 @@ func CheckCriterionTests(repoDir string, f store.Feature, all []store.Feature, e
 // in all (F-0534).
 func IsEpic(id string, all []store.Feature) bool {
 	return domain.IsEpicID(id) || len(childrenOf(id, all)) > 0
+}
+
+// EpicCiteHint is the sentence that points an epic's untested criterion at the
+// children whose tests can prove it by citation (F-0693): the implemented or
+// done ones, as id-form links. "" when no child is finished yet.
+func EpicCiteHint(id string, all []store.Feature) string {
+	var ready []string
+	for _, k := range childrenOf(id, all) {
+		if k.State == domain.StateImplemented || k.State == domain.StateDone {
+			ready = append(ready, "[["+k.ID+"]]")
+		}
+	}
+	if len(ready) == 0 {
+		return ""
+	}
+	return "; or cite the child that proves it in the criterion: " + strings.Join(ready, ", ")
 }
 
 func childrenOf(id string, all []store.Feature) []store.Feature {
