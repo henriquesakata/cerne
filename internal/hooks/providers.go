@@ -295,14 +295,42 @@ func installCursor(projDir string, explicit, network bool) []Result {
 
 // ─────────────────────────── Codex (R-0035) ───────────────────────────
 
-// codexEnvFragment opts the project's Codex sessions into CERNE_ACTOR=agent
+// CodexEnvFragment opts the project's Codex sessions into CERNE_ACTOR=agent
 // so cerne's human gates recognize them (shell_environment_policy, R-0035),
 // and declares CERNE_PROVIDER for the documents they write (F-0375): openai is
 // Codex's default provider; no CERNE_MODEL, which Codex does not expose.
-const codexEnvFragment = `# cerne (F-0174): human gates recognize agent sessions; F-0375: documents record their provider.
+const CodexEnvFragment = `# cerne (F-0174): human gates recognize agent sessions; F-0375: documents record their provider.
 [shell_environment_policy]
 set = { CERNE_ACTOR = "agent", CERNE_PROVIDER = "openai" }
 `
+
+// codexWanted is what cerne wires in .codex/hooks.json: the install writes it
+// and CodexHooksState reads it.
+func codexWanted() map[string][]map[string]any {
+	return map[string][]map[string]any{
+		"SessionStart": {eventGroup("", "cerne hook session-context --format codex")},
+		// F-0491: Codex documents additionalContext on UserPromptSubmit, in
+		// Claude Code's envelope (R-0035): the channel and the prompt notes.
+		"UserPromptSubmit": {eventGroup("", "cerne hook prompt-notes")},
+		"PreToolUse": {
+			eventGroup("Edit|Write", "cerne hook work-gate"),
+			eventGroup("Bash", "cerne hook tool-notes --format codex"), // F-0457
+		},
+		"PostToolUse": {
+			eventGroup("Bash", "cerne hook bind-work"),
+			eventGroup("Bash", "cerne hook provenance"),
+		},
+		"Stop": {eventGroup("", "cerne hook stop-check")},
+		// F-0660: Codex hands a PreCompact hook's output to neither the
+		// summary nor the model, so this one only records; the resume is the
+		// SessionStart above, which also fires for source=compact.
+		"PreCompact": {eventGroup("", "cerne hook precompact --format codex")},
+		// F-0661: a subagent gets the rules and its parent's work as a
+		// developer message of its own; the parent's SessionStart never
+		// reaches it.
+		"SubagentStart": {eventGroup("", "cerne hook subagent-context --format codex")},
+	}
+}
 
 func installCodex(projDir string, explicit, network bool) []Result {
 	var results []Result
@@ -310,29 +338,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 	r := mergeProviderJSON(
 		filepath.Join(projDir, ".codex", "hooks.json"),
 		map[string]any{},
-		map[string][]map[string]any{
-			"SessionStart": {eventGroup("", "cerne hook session-context --format codex")},
-			// F-0491: Codex documents additionalContext on UserPromptSubmit, in
-			// Claude Code's envelope (R-0035): the channel and the prompt notes.
-			"UserPromptSubmit": {eventGroup("", "cerne hook prompt-notes")},
-			"PreToolUse": {
-				eventGroup("Edit|Write", "cerne hook work-gate"),
-				eventGroup("Bash", "cerne hook tool-notes --format codex"), // F-0457
-			},
-			"PostToolUse": {
-				eventGroup("Bash", "cerne hook bind-work"),
-				eventGroup("Bash", "cerne hook provenance"),
-			},
-			"Stop": {eventGroup("", "cerne hook stop-check")},
-			// F-0660: Codex hands a PreCompact hook's output to neither the
-			// summary nor the model, so this one only records; the resume is the
-			// SessionStart above, which also fires for source=compact.
-			"PreCompact": {eventGroup("", "cerne hook precompact --format codex")},
-			// F-0661: a subagent gets the rules and its parent's work as a
-			// developer message of its own; the parent's SessionStart never
-			// reaches it.
-			"SubagentStart": {eventGroup("", "cerne hook subagent-context --format codex")},
-		},
+		codexWanted(),
 	)
 	if r.Note == "" {
 		r.Note = "requires a trusted project (projects.<path>.trust_level) and per-hook trust review (/hooks)"
@@ -340,7 +346,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 	results = append(results, r)
 
 	envDst := filepath.Join(projDir, ".codex", "config.toml")
-	results = append(results, ensureLineFile(envDst, "codex: config.toml (CERNE_ACTOR, CERNE_PROVIDER)", "CERNE_PROVIDER", codexEnvFragment, false))
+	results = append(results, ensureLineFile(envDst, "codex: config.toml (CERNE_ACTOR, CERNE_PROVIDER)", "CERNE_PROVIDER", CodexEnvFragment, false))
 
 	if explicit { // never on a renewal: see InstallNetwork (F-0562)
 		results = append(results, installCodexSandbox(projDir, network)...)
@@ -352,20 +358,25 @@ func installCodex(projDir string, explicit, network bool) []Result {
 
 // ─────────────────────────── Gemini (R-0036) ───────────────────────────
 
+// geminiWanted is what cerne wires in .gemini/settings.json.
+func geminiWanted() map[string][]map[string]any {
+	return map[string][]map[string]any{
+		"SessionStart": {eventGroup("", "cerne hook session-context --format gemini")},
+		"BeforeTool":   {eventGroup("write_file|replace", "cerne hook work-gate --format gemini")},
+		"AfterTool": {
+			eventGroup("run_shell_command", "cerne hook bind-work --format gemini"),
+			eventGroup("run_shell_command|write_file|replace", "cerne hook tool-notes --after --format gemini"), // F-0457
+		},
+	}
+}
+
 func installGemini(projDir string) []Result {
 	var results []Result
 
 	results = append(results, mergeProviderJSON(
 		filepath.Join(projDir, ".gemini", "settings.json"),
 		map[string]any{},
-		map[string][]map[string]any{
-			"SessionStart": {eventGroup("", "cerne hook session-context --format gemini")},
-			"BeforeTool":   {eventGroup("write_file|replace", "cerne hook work-gate --format gemini")},
-			"AfterTool": {
-				eventGroup("run_shell_command", "cerne hook bind-work --format gemini"),
-				eventGroup("run_shell_command|write_file|replace", "cerne hook tool-notes --after --format gemini"), // F-0457
-			},
-		},
+		geminiWanted(),
 	))
 
 	envDst := filepath.Join(projDir, ".gemini", ".env")

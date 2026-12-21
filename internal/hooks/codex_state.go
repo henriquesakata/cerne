@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -110,4 +111,37 @@ func codexFilesystem(raw string) (map[string]any, string) {
 		return nil, FileMissing
 	}
 	return p.Filesystem, FileOK
+}
+
+// CodexHooksState reads .codex/hooks.json against what the install wires: no
+// cerne entry is missing, every one is ok, some (or a file the install would
+// leave untouched) is divergent. An unreadable file fails open.
+func CodexHooksState(projDir string) string {
+	return hooksFileState(filepath.Join(projDir, ".codex", "hooks.json"), codexWanted())
+}
+
+// CodexEnvState is the CERNE_PROVIDER marker of .codex/config.toml, the rule of
+// the install (ensureLineFile): no file is missing; a file without the marker
+// is divergent, because the install leaves it for the person to edit.
+func CodexEnvState(projDir string) string {
+	return markerState(filepath.Join(projDir, ".codex", "config.toml"), FileDivergent, "CERNE_PROVIDER")
+}
+
+// CodexTrustSnippet is the table of the user's ~/.codex/config.toml that makes
+// Codex read the project's .codex/.
+func CodexTrustSnippet(projDir string) string {
+	return fmt.Sprintf("[projects.%q]\ntrust_level = \"trusted\"\n", codexProjectPath(projDir))
+}
+
+// codexProjectPath is the path Codex matches: absolute and real (macOS /var ->
+// /private/var); "." would never match.
+func codexProjectPath(dir string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return dir
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
 }
