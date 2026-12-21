@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { fetchExperience, fetchExperiences, type ExperienceItem } from './api'
+import { Chevron } from './Expand'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import Tag from './Tag'
 import { useT } from './i18n'
@@ -68,7 +69,7 @@ export default function Experiences() {
         </div>
       )}
       {items.length === 0 && <p className="muted">{hasFilter ? t.experiences.noneMatch : t.experiences.none}</p>}
-      <ul className="entity-list">
+      <ul className="queue-list">
         {items.map((it) => (
           <ExperienceRow key={it.id} item={it} />
         ))}
@@ -79,6 +80,7 @@ export default function Experiences() {
 
 function ExperienceRow({ item }: { item: ExperienceItem }) {
   const { t } = useT()
+  const detailId = useId()
   const [text, setText] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -91,28 +93,47 @@ function ExperienceRow({ item }: { item: ExperienceItem }) {
       .then((d) => setText(d.text))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
   }
+  // The queue row (F-0416): closed, one line of the ledger with the numbers on
+  // the right; open, the whole experience under a soft rule. The judge's
+  // sentence of the last loss stays in the closed row: it is the line to read.
   return (
-    <li>
-      <div className="entity-row">
-        <span className="card-id">{item.id}</span>
-        <span className="entity-title">{item.title}</span>
-        {item.level && <span className="badge">{item.level}</span>}
+    <li className="queue-item">
+      <div className="queue-row">
+        <button type="button" className="queue-toggle" aria-expanded={open} aria-controls={detailId} onClick={toggle}>
+          <Chevron />
+          <span className="card-id">{item.id}</span>
+          <span className="queue-title">{item.title}</span>
+        </button>
+        <span className="queue-meta">
+          {item.level && <span className="badge">{item.level}</span>}
+          <span>
+            {t.experiences.rework} {n(item.rework)} · {t.experiences.majors} {n(item.critic_majors)} · {t.experiences.roundsLost}{' '}
+            {n(item.rounds_lost)}
+          </span>
+        </span>
+        {item.last_loss && (
+          <p className="experience-loss">
+            <span className="muted">{t.experiences.lastLoss}:</span> “{item.last_loss}”
+          </p>
+        )}
       </div>
-      <p className="muted">
-        {t.experiences.rework}: {n(item.rework)} · {t.experiences.majors}: {n(item.critic_majors)} ·{' '}
-        {t.experiences.roundsLost}: {n(item.rounds_lost)}
-      </p>
-      {item.last_loss && (
-        <p className="search-snippet">
-          {t.experiences.lastLoss}: “{item.last_loss}”
-        </p>
+      {open && (
+        <div className="queue-detail" id={detailId}>
+          {error && <p className="status error">{t.experiences.textError(error)}</p>}
+          {text === null && !error && <p className="muted">{t.experiences.loading}</p>}
+          {text !== null && <pre className="experience-text">{body(text, item.id)}</pre>}
+          <p className="experience-cost">
+            <a href={`#/costs/${item.id}`}>{t.experiences.cost}</a>
+          </p>
+        </div>
       )}
-      <button type="button" aria-expanded={open} onClick={toggle}>
-        {open ? t.experiences.close : t.experiences.open}
-      </button>{' '}
-      <a href={`#/costs/${item.id}`}>{t.experiences.cost}</a>
-      {open && error && <p className="status error">{t.experiences.textError(error)}</p>}
-      {open && text !== null && <pre className="search-snippet">{text}</pre>}
     </li>
   )
+}
+
+// body drops the text's first line when it is the card's own heading (id,
+// state, title, level): the row above already says it.
+function body(text: string, id: string): string {
+  const nl = text.indexOf('\n')
+  return nl > 0 && text.startsWith(id) ? text.slice(nl + 1) : text
 }

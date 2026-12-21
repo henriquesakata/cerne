@@ -1751,8 +1751,10 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     title: 'Experiências',
     intro:
       'O que aconteceu em cada card entregue: retrabalho, passadas do crítico, rodadas do Gauntlet e falhas do cerne. Vem do backend, nunca de transcrição.',
-    counts: (shown: number, total: number) =>
-      shown === total ? `${total} experiência(s)` : `${shown} de ${total} experiência(s)`,
+    counts: (shown: number, total: number) => {
+      const noun = total === 1 ? 'experiência' : 'experiências'
+      return shown === total ? `${total} ${noun}` : `${shown} de ${total} ${noun}`
+    },
     queryLabel: 'Buscar nas experiências',
     queryPlaceholder: 'termo…',
     searchButton: 'Buscar',
@@ -1765,8 +1767,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     roundsLost: 'Rodadas perdidas',
     notMeasured: 'não medido',
     lastLoss: 'Última derrota',
-    open: 'Abrir a experiência inteira',
-    close: 'Fechar',
+    loading: 'Carregando a experiência…',
     textError: (e: string) => `Não foi possível abrir a experiência: ${e}`,
     cost: 'Ver o custo do card',
   },
@@ -4242,8 +4243,10 @@ mergeDone: (id: string) => `Note ${id} created.`,
     title: 'Experiences',
     intro:
       'What happened in each delivered card: rework, critic passes, Gauntlet rounds and cerne failures. It comes from the backend, never from a transcript.',
-    counts: (shown: number, total: number) =>
-      shown === total ? `${total} experience(s)` : `${shown} of ${total} experience(s)`,
+    counts: (shown: number, total: number) => {
+      const noun = total === 1 ? 'experience' : 'experiences'
+      return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`
+    },
     queryLabel: 'Search the experiences',
     queryPlaceholder: 'term…',
     searchButton: 'Search',
@@ -4256,8 +4259,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
     roundsLost: 'Rounds lost',
     notMeasured: 'not measured',
     lastLoss: 'Last loss',
-    open: 'Open the whole experience',
-    close: 'Close',
+    loading: 'Loading the experience…',
     textError: (e: string) => `Could not open the experience: ${e}`,
     cost: 'See the card cost',
   },

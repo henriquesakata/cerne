@@ -73,11 +73,16 @@ describe('Experiences', () => {
   })
 
   it('abre a experiência inteira e leva ao custo do card', async () => {
-    api.fetchExperience.mockResolvedValue({ ...item('F-0001'), text: 'F-0001 texto inteiro da experiência' })
+    api.fetchExperience.mockResolvedValue({ ...item('F-0001'), text: 'F-0001  [done]  Título F-0001\n  texto inteiro da experiência' })
     render(<Experiences />)
     const li = (await screen.findByText('F-0001')).closest('li')!
-    fireEvent.click(within(li).getByRole('button', { name: 'Abrir a experiência inteira' }))
-    expect(await within(li).findByText('F-0001 texto inteiro da experiência', { exact: false })).toBeInTheDocument()
+    const toggle = within(li).getByRole('button', { name: /F-0001/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const whole = await within(li).findByText('texto inteiro da experiência', { exact: false })
+    // the heading line repeats the row: the open text starts after it
+    expect(whole.textContent).not.toContain('[done]')
     expect(api.fetchExperience).toHaveBeenCalledWith('F-0001')
     expect(within(li).getByRole('link', { name: 'Ver o custo do card' })).toHaveAttribute('href', '#/costs/F-0001')
   })
