@@ -134,6 +134,9 @@ func runCostStamp(cmd *cobra.Command, dir, id string) error {
 	if err != nil {
 		return err
 	}
+	if o.warn != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s stamped without its cerne friction: %v\n", id, o.warn)
+	}
 	w := cmd.OutOrStdout()
 	switch o.kind {
 	case stampKeptHigher:
@@ -156,7 +159,7 @@ func runCostStamp(cmd *cobra.Command, dir, id string) error {
 // implemented card it was a moment ago. A card that is done for any other
 // reason, a human accept between the transition and the stamp included, stays
 // closed to it.
-func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
+func stampCost(ctx projCtx, id string, movedToDone bool) (out stampOutcome, err error) {
 	f, err := store.LoadFeature(ctx.repoDir, id)
 	if err != nil {
 		return stampOutcome{}, err
@@ -170,7 +173,9 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
 	if err != nil {
 		return stampOutcome{}, err
 	}
-	withCerneUse(ctx, &r)
+	var warn error
+	defer func() { out.warn = warn }()
+	warn = withCerneUse(ctx, &r)
 	// The anchor already holds more than the transcripts: keep it, and drop the
 	// snapshot — it can only hold less (C12).
 	if r.Source == "stamp" {
@@ -203,14 +208,19 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (stampOutcome, error) {
 // withCerneUse puts the cerne friction of the local logs on a report read from
 // the transcripts: the one point the stamp and `cost --json` share (F-0689).
 // A report read from its anchor keeps the anchor's, which may come from
-// another machine. A log that cannot be read leaves it not measured.
-func withCerneUse(ctx projCtx, r *cost.Report) {
+// another machine. A log that cannot be read leaves it not measured and is
+// the error returned.
+func withCerneUse(ctx projCtx, r *cost.Report) error {
 	if r.Source == "stamp" {
-		return
+		return nil
 	}
-	if u, err := app.CerneUseOf(filepath.Dir(ctx.repoDir), ctx.repoDir, r.ID); err == nil {
-		r.Cerne = u
+	// the cache dir is the one the ledger lives in (every cost reader derives it so)
+	u, err := app.CerneUseOf(filepath.Dir(ctx.repoDir), ctx.repoDir, r.ID)
+	if err != nil {
+		return err
 	}
+	r.Cerne = u
+	return nil
 }
 
 func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
@@ -231,7 +241,7 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return err
 	}
 	if id != "" {
-		withCerneUse(ctx, &r)
+		_ = withCerneUse(ctx, &r) // a log that cannot be read reads as not measured; --stamp warns
 	}
 	out := cmd.OutOrStdout()
 	if asJSON {
@@ -752,6 +762,7 @@ func plural(n int, noun string) string {
 type stampOutcome struct {
 	report cost.Report
 	kind   stampKind
+	warn   error // the call or hook log exists but could not be read: the stamp has no cerne friction
 }
 
 type stampKind int

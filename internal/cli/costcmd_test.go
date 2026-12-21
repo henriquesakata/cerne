@@ -1114,3 +1114,22 @@ func TestCostCarriesCerneFriction(t *testing.T) { // F-0689 crit. 1, 7
 		t.Fatalf("the anchor lacks the cerne block:\n%s", result)
 	}
 }
+
+// TestCostStampWarnsOnAnUnreadableLog (F-0689 crit. 3): a call log that exists
+// and cannot be read does not stop the stamp, and the stamp says it has no
+// cerne friction.
+func TestCostStampWarnsOnAnUnreadableLog(t *testing.T) { // F-0689 crit. 3
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	costSessions(t, repoDir)
+	if err := os.Mkdir(filepath.Join(filepath.Dir(repoDir), "calllog.ndjson"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "cost", "F-0001", "--stamp", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "F-0001 cost stamped") || !strings.Contains(out, "stamped without its cerne friction") {
+		t.Fatalf("stamp: %v\n%s", err, out)
+	}
+	if strings.Contains(readResult(t, repoDir, "F-0001"), `"cerne"`) {
+		t.Fatal("the anchor carries a cerne block it could not read")
+	}
+}
