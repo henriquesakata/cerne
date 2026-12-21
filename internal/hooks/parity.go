@@ -197,7 +197,7 @@ var parityTable = []ParityRow{
 		Capability: "Handoff code through compaction",
 		Claude:     "PreCompact hook (cerne-precompact.sh) + SessionStart source=compact",
 		Cursor:     "preCompact → cerne hook precompact in .cursor/hooks.json (silent, records the compaction) + additional_context resume on the first postToolUse of a shell command or an edit after it (postToolUse Shell|Write, F-0525)",
-		Codex:      degraded + ": PreCompact not wired yet",
+		Codex:      "PreCompact → cerne hook precompact --format codex (records only: Codex passes a PreCompact hook's output to neither the summary nor the model) + SessionStart source=compact → additionalContext right after the summary, once: the W- or card, its task and out-of-scope items, the last HO- and cerne context <id> (probed on codex-cli 0.169.0 exec and app-server; the TUI is not driven)",
 		Gemini:     degraded + ": no compaction hook",
 		Copilot:    "preCompact → cerne hook precompact --format copilot (silent, records the compaction); the first postToolUse of a shell command or an edit after it (matchers bash and create|edit|apply_patch) carries the resume text with the W- and the last HO-, and a turn with neither gets the compaction line on its end-of-turn block (probed live on Copilot CLI 1.0.128, 2026-12-16)",
 		Droid:      degraded + ": PreCompact output not validated live — not wired",

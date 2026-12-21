@@ -32,9 +32,9 @@
         "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
       },
       "Handoff code through compaction": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Handoff code through compaction",
+        "note": ""
       },
       "Incomplete card reminder (end of turn)": {
         "state": "not_run",
@@ -171,9 +171,9 @@
         "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
       },
       "Handoff code through compaction": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Handoff code through compaction",
+        "note": ""
       },
       "Incomplete card reminder (end of turn)": {
         "state": "not_run",

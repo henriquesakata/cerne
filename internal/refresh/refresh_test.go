@@ -1,10 +1,12 @@
 package refresh
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
@@ -102,7 +104,7 @@ func TestClassifyUnconnectedAgentIsLeftAlone(t *testing.T) {
 	if _, err := hooks.Install(dir, hooks.ProviderClaude); err != nil {
 		t.Fatal(err)
 	}
-	if v := Classify(dir, hooks.ProviderCodex, true); v.State != UpToDate || len(v.Unknown) != 0 {
+	if v := Classify(dir, hooks.ProviderCodex, false); v.State != UpToDate || len(v.Unknown) != 0 {
 		t.Fatalf("an unconnected Codex must not be classified, got %+v", v)
 	}
 	if slices.Contains(Connected(dir), hooks.ProviderCodex) {
@@ -195,5 +197,40 @@ func TestClassifyCopilotReviewInstructions(t *testing.T) {
 	v := Classify(dir, hooks.ProviderCopilot, true)
 	if v.State != Unrecognized || !slices.Contains(v.Unknown, rel) {
 		t.Fatalf("edited review file: %v (unknown %v), want unrecognized naming %s", v.State, v.Unknown, rel)
+	}
+}
+
+// F-0660 crit. 5: a .codex/hooks.json written before the PreCompact entry is
+// recognized (every entry it has is current), renewed in place, and the
+// renewal keeps what the person wrote.
+func TestCodexHooksBeforePreCompactRenew(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := hooks.Install(dir, hooks.ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ".codex", "hooks.json")
+	raw, _ := os.ReadFile(path)
+	var cfg map[string]any
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	delete(cfg["hooks"].(map[string]any), "PreCompact")
+	cfg["mine"] = "kept"
+	old, _ := json.Marshal(cfg)
+	if err := os.WriteFile(path, old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v := Classify(dir, hooks.ProviderCodex, false); v.State != Renewable {
+		t.Fatalf("verdict = %+v, want Renewable", v)
+	}
+	if _, err := hooks.Install(dir, hooks.ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path)
+	if !strings.Contains(string(got), "cerne hook precompact --format codex") || !strings.Contains(string(got), `"mine": "kept"`) {
+		t.Fatalf("renewal lost an entry or the user's key:\n%s", got)
+	}
+	if v := Classify(dir, hooks.ProviderCodex, false); v.State != UpToDate {
+		t.Fatalf("after the renewal: %+v", v)
 	}
 }

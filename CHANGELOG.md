@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- Codex: the handoff survives a compaction. `cerne hook install --provider codex`
+  wires `PreCompact` (it only records), and the session-start block after a
+  compaction now names the work or card, its task, up to three out-of-scope
+  items of its spec, the last handoff and `cerne context <id>`; the same text
+  reaches Claude Code, Cursor and Copilot. The no-model probe measures it on
+  `exec` and the app-server.
 - Codex: a repeatable no-model probe (`go run ./internal/hooks/cmd/copilotprobe codex`)
   measures what Codex 0.169.0 loads on `codex exec` and the app-server against
   a scripted local endpoint; "Codex by surface" in the provider parity matrix

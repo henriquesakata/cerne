@@ -175,13 +175,13 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "no live cerne registration", "no live cerne registration for agent:m-0a1b2c3d in "+probeDir+"/taskflow"))
 	o.Rollout = append(o.Rollout, []byte(`{"type":"session_meta","payload":{"session_id":"01a29975-c3a3-7d13-84c0-b2f8efcef4c4","cli_version":"0.169.0"}}`+"\n")...)
 	// A path that straddles the 160-rune cut of an excerpt must still be hidden.
-	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "✓ W-0009 created (active)", strings.Repeat("y", 70)+" wrote to "+probeDir+"/home/probe/taskflow-docs.git"))
+	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "✓ W-0009 created (active)", strings.Repeat("y", 70)+" wrote to "+probeDir+"/home/probe/taskflow-docs.git\\nW-0009 created (active)"))
 	norm := newNormalizer(probeDir, home)
 	cells, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "0.99.0", codexPlan, o, norm)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if countState(cells, "verified") != 11 {
+	if countState(cells, "verified") != 12 {
 		t.Fatalf("verified = %d", countState(cells, "verified"))
 	}
 	var ps []hooks.ProbeRun
