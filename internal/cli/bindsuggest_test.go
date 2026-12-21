@@ -112,6 +112,8 @@ func TestBindingPointOrdersByMeasuredUse(t *testing.T) {
 			app.RecordNoteUse(cache, "N-0005", s, at.Add(time.Minute))
 		}
 	}
+	// One delivery is no measure yet: the line says nothing of use below the floor.
+	app.RecordContextDeliveries(cache, at, app.DeliveryContext, id, "s0", []string{"N-0001"}, map[string]string{"N-0001": "link"})
 	var b strings.Builder
 	printTaskIndex(&b, projDir, repoDir, id, "", false)
 	lines := indexNoteLines(b.String())

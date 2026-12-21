@@ -216,6 +216,9 @@ func TestPromptNotesSuggestMaxReasonAndUseOrder(t *testing.T) {
 		app.RecordContextDeliveries(cache, at, app.DeliveryReminder, "", s, []string{"N-0014"}, map[string]string{"N-0014": "prompt:gitea"})
 		app.RecordNoteUse(cache, "N-0014", s, at.Add(time.Minute))
 	}
+	// One delivery of each other note is no measure yet: their lines say nothing of use.
+	app.RecordContextDeliveries(cache, at, app.DeliveryReminder, "", "p0", []string{"N-0011", "N-0012", "N-0013"},
+		map[string]string{"N-0011": "prompt:gitea", "N-0012": "prompt:gitea", "N-0013": "prompt:gitea"})
 	if out, err := execCerne(t, "work", "start", "Investigar", "--ref", "F-0001", "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -231,7 +234,7 @@ func TestPromptNotesSuggestMaxReasonAndUseOrder(t *testing.T) {
 		t.Fatalf("order or reason:\n%s", out)
 	}
 	raw, _ := os.ReadFile(filepath.Join(cache, "notedelivery.ndjson"))
-	if !strings.Contains(string(raw), `"session":"sess-bound"`) || strings.Count(string(raw), `"context":"prompt:gitea"`) != 5 {
+	if !strings.Contains(string(raw), `"session":"sess-bound"`) || strings.Count(string(raw), `"context":"prompt:gitea"`) != 8 {
 		t.Fatalf("log:\n%s", raw)
 	}
 	// Not bound to a task: the plain prompt context.

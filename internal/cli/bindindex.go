@@ -44,7 +44,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 		for _, it := range shown {
 			reason, c := indexReason(it, id)
 			contexts[it.ID] = c
-			if u := use[app.NoteContext{Note: it.ID, Context: c}]; u.Delivered > 0 {
+			if u := use[app.NoteContext{Note: it.ID, Context: c}]; u.Delivered >= app.MinMeasuredDeliveries {
 				reason += fmt.Sprintf("; used %d of %d here", u.Used, u.Delivered)
 			}
 			line := fmt.Sprintf("  [%s] %s  %s", it.Ring, it.ID, it.Title)

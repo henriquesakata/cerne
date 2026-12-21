@@ -187,7 +187,7 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 			b.WriteString(app.UnreviewedMark)
 		}
 		reason := "title matches the prompt" // never a word of the prompt (N-0191)
-		if u := use[app.NoteContext{Note: h.ID, Context: pctx}]; u.Delivered > 0 {
+		if u := use[app.NoteContext{Note: h.ID, Context: pctx}]; u.Delivered >= app.MinMeasuredDeliveries {
 			reason += fmt.Sprintf("; used %d of %d here", u.Used, u.Delivered)
 		}
 		fmt.Fprintf(&b, " (%s)", reason)
