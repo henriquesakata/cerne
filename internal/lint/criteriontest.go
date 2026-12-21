@@ -198,11 +198,11 @@ func matchesAny(patterns []string, name string) bool {
 // documentation language.
 const manualVerificationPT = "verificação manual"
 
-var manualVerificationRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)\)\s*\.?\s*$`)
+var manualVerificationRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)(?::[^)]*)?\)\s*\.?\s*$`)
 
 // manualMarkInLineRe is the same mark anywhere in a line: in the result's
 // Acceptance the author writes it after the evidence, not at the criterion's end.
-var manualMarkInLineRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)\)`)
+var manualMarkInLineRe = regexp.MustCompile(`(?i)\((?:verificação manual|manual verification)(?::[^)]*)?\)`)
 
 // resultDispensed returns the criteria whose line in the result's Acceptance
 // cites that one criterion alone and carries the manual-verification mark (F-0553).
