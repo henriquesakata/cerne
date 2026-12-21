@@ -162,7 +162,7 @@ func BuildSpecDraftPrompt(l doclang.Lang, f store.Feature, currentContent string
 var errSpecCheckFailed error = classed{"the spec has errors", app.ErrFindings}
 
 func newSpecCheckCmd() *cobra.Command {
-	var dir, file, title string
+	var dir, file, title, parent string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "check",
@@ -174,7 +174,7 @@ func newSpecCheckCmd() *cobra.Command {
 			"researches close by words, and what earlier features left out on purpose; those never change the exit code.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			err := runSpecCheck(cmd, dir, file, title, asJSON)
+			err := runSpecCheck(cmd, dir, file, title, parent, asJSON)
 			if asJSON && err != nil && !errors.Is(err, errSpecCheckFailed) {
 				data, _ := json.Marshal(map[string]string{"error": err.Error()})
 				fmt.Fprintln(cmd.OutOrStdout(), string(data))
@@ -187,10 +187,11 @@ func newSpecCheckCmd() *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the spec body (defaults to stdin)")
 	cmd.Flags().StringVar(&title, "title", "", "the title the card will be born with: also show the duplicate guard's result and the candidates")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issues as JSON (an object with similar, related and left_out when --title is given)")
+	cmd.Flags().StringVar(&parent, "parent", "", "the parent the card will be born under: hint when it is already past candidate that 'task new' is born approved")
 	return cmd
 }
 
-func runSpecCheck(cmd *cobra.Command, dir, file, title string, asJSON bool) error {
+func runSpecCheck(cmd *cobra.Command, dir, file, title, parent string, asJSON bool) error {
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
 		return err
@@ -201,6 +202,12 @@ func runSpecCheck(cmd *cobra.Command, dir, file, title string, asJSON bool) erro
 	ctx, err := resolvePaths(dir) // local only: nothing is fetched or written
 	if err != nil {
 		return err
+	}
+	hint := ""
+	if parent != "" {
+		if hint, err = parentTaskHint(ctx.repoDir, parent); err != nil {
+			return fmt.Errorf("parent %s: %w", parent, err)
+		}
 	}
 	issues := doccheck.CheckSpecBody([]byte(doccheck.ProposalSpecBody(body)), store.DocsLanguage(ctx.repoDir), !ctx.cfg.Gates.GauntletEnabled())
 	out := cmd.OutOrStdout()
@@ -236,6 +243,9 @@ func runSpecCheck(cmd *cobra.Command, dir, file, title string, asJSON bool) erro
 		}
 		if title != "" {
 			printBeforeBirth(out, ctx, title, body)
+		}
+		if hint != "" {
+			fmt.Fprintf(out, "Hint: %s\n", hint)
 		}
 	}
 	if failed {

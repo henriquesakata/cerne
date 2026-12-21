@@ -1,0 +1,50 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+func parentCheckProject(t *testing.T) (projDir, repoDir string) {
+	projDir, _, repoDir = setupProject(t)
+	seedCard(t, repoDir, store.Feature{ID: "E-0001", State: domain.StateInDevelopment}, realDoc("E-0001", "Épico."))
+	seedCard(t, repoDir, store.Feature{ID: "E-0002", State: domain.StateCandidate}, realDoc("E-0002", "Outro épico."))
+	seedCard(t, repoDir, store.Feature{ID: "E-0003", State: domain.StateApproved}, realDoc("E-0003", "Épico aprovado."))
+	return projDir, repoDir
+}
+
+// F-0695 crit. 1: a parent past candidate gets the birth's hint, a candidate
+// parent none, and nothing is written nor any id spent.
+func TestSpecCheckParentHintsTask(t *testing.T) {
+	projDir, repoDir := parentCheckProject(t)
+	idBefore, _ := store.NextID(repoDir, "F")
+	treeBefore := treeHash(t, repoDir)
+	for _, c := range []struct{ parent, want string }{
+		{"E-0001", "E-0001 is already in_development: 'cerne task new \"<title>\" --parent E-0001' creates a task born approved"},
+		{"E-0003", "E-0003 is already approved: 'cerne task new"},
+	} {
+		out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", c.parent, "--dir", projDir)
+		if err != nil || !strings.Contains(out, "Hint: "+c.want) {
+			t.Fatalf("%s: %v\n%s", c.parent, err, out)
+		}
+	}
+	out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "E-0002", "--dir", projDir)
+	if err != nil || strings.Contains(out, "cerne task new") {
+		t.Fatalf("a candidate parent gets no hint: %v\n%s", err, out)
+	}
+	if idAfter, _ := store.NextID(repoDir, "F"); idAfter != idBefore || treeHash(t, repoDir) != treeBefore {
+		t.Fatalf("the check changed the backend: id %s->%s", idBefore, idAfter)
+	}
+}
+
+// F-0695 crit. 2: an unknown parent is an error.
+func TestSpecCheckParentUnknown(t *testing.T) {
+	projDir, _ := parentCheckProject(t)
+	out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "E-0099", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error()+out, "E-0099") {
+		t.Fatalf("want an error naming E-0099: %v\n%s", err, out)
+	}
+}
