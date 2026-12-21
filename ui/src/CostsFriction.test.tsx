@@ -134,9 +134,11 @@ describe('Custos — atrito do cerne do detalhe (F-0689)', () => {
     const classes = within(sec).getByRole('table', { name: 'Falhas por classe' })
     expect(within(classes).getByText('unknown-flag').closest('tr')).toHaveTextContent(/unknown-flag\s*8$/)
     const cmds = within(sec).getByRole('table', { name: 'Comandos que mais falharam' })
-    expect(within(cmds).getAllByRole('row')).toHaveLength(6) // the header plus the 5 most failed
+    expect(within(cmds).getAllByRole('row')).toHaveLength(7) // the header, the 5 most failed and the rest
     expect(within(cmds).getByText('feature new').closest('tr')).toHaveTextContent(/feature new\s*4$/)
     expect(within(cmds).queryByText('push')).toBeNull()
+    // the rest row keeps the column adding up to the failures: push, the 6th
+    expect(within(cmds).getByText('mais 1 comando').closest('tr')).toHaveTextContent(/mais 1 comando\s*1$/)
     const hooks = within(sec).getByRole('table', { name: 'Texto injetado por hook' })
     expect(within(hooks).getByText('session-start').closest('tr')).toHaveTextContent(/session-start\s*2 KB$/)
     expect(within(sec).getByText(/^Medida parcial: .*registros desta máquina.*2 sessões do card sem registro/)).toBeInTheDocument()
