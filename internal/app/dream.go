@@ -131,6 +131,10 @@ func (s DreamSession) isMine(me string) bool {
 // oneLine collapses every run of whitespace, so an excerpt is a single line.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// dreamReplyChars caps the agent's reply kept per turn: its start, where the
+// agent usually says what it found (a document that does not exist, say).
+const dreamReplyChars = 400
+
 func renderDreamDigest(d cost.SessionDigest, misses, notes []string) string {
 	var b strings.Builder
 	section := func(title string, items []string) {
@@ -147,7 +151,8 @@ func renderDreamDigest(d cost.SessionDigest, misses, notes []string) string {
 		typed = append(typed, oneLine(t))
 	}
 	for _, r := range d.Replies {
-		replies = append(replies, oneLine(r))
+		// redacted before the cut: a secret across the cut would leave its prefix
+		replies = append(replies, cutText(RedactSecrets(r), dreamReplyChars))
 	}
 	for _, f := range d.Failures {
 		failed = append(failed, fmt.Sprintf("`%s` -> %s", oneLine(f.Command), oneLine(f.Error)))

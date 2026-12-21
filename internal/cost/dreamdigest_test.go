@@ -83,9 +83,9 @@ func TestDigestSession_TypedSpeechAndFailedToolCalls(t *testing.T) {
 	}
 }
 
-// F-0618 crit. 1: the agent's last text reply of each turn, cut at 400
-// characters, enters the digest: the agent can conclude something (a document
-// that does not exist) with no tool call failing.
+// F-0618 crit. 1: the agent's last text reply of each turn enters the digest,
+// whole (the pass cuts it after redacting it): the agent can conclude something
+// (a document that does not exist) with no tool call failing.
 func TestDigestSession_LastAgentReplyOfEachTurn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	long := "I couldn't read docs/ARCHITECTURE.md because it doesn't exist. " + strings.Repeat("x", 500)
@@ -104,7 +104,28 @@ func TestDigestSession_LastAgentReplyOfEachTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{long[:400], "Understood."}; !reflect.DeepEqual(d.Replies, want) {
-		t.Fatalf("replies = %q, want %q (the last reply of each turn, cut at 400; a subagent's text and a turn with no reply are left out)", d.Replies, want)
+	if want := []string{long, "Understood."}; !reflect.DeepEqual(d.Replies, want) {
+		t.Fatalf("replies = %q, want %q (the last reply of each turn, whole; a subagent's text and a turn with no reply are left out)", d.Replies, want)
+	}
+}
+
+// F-0618 crit. 1: a user line is read as the person's or a tool's even when a
+// nested field of it holds the bytes of an assistant line.
+func TestDigestSession_UserLineWithNestedAssistantType(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	dreamWrite(t, path,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make itest"}}]}}`,
+		`{"type":"user","toolUseResult":{"type":"assistant"},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"schema not migrated"}]}}`,
+		`{"type":"user","toolUseResult":{"type":"assistant"},"message":{"content":"run make migrate first"}}`,
+	)
+	d, err := DigestSession(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Failures) != 1 || d.Failures[0].Error != "schema not migrated" {
+		t.Fatalf("failures = %+v, want the failed make itest", d.Failures)
+	}
+	if want := []string{"run make migrate first"}; !reflect.DeepEqual(d.Typed, want) {
+		t.Fatalf("typed = %q, want %q", d.Typed, want)
 	}
 }

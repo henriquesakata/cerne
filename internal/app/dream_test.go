@@ -116,6 +116,28 @@ func TestBuildDreamPass_DigestHoldsTheAgentsLastReply(t *testing.T) {
 	}
 }
 
+// F-0618 crit. 1: a reply is cut at 400 characters after it is redacted, so a
+// secret across the cut leaves no prefix in the digest.
+func TestBuildDreamPass_ReplyCutAfterRedaction(t *testing.T) {
+	root, projDir, cache := t.TempDir(), t.TempDir(), t.TempDir()
+	token := "ghp_" + "Qm7Rx2KpL9vT4nW8yZ1aB3cD5eF6gH7iJ0kL"
+	dreamTranscript(t, root, projDir, "", "sess-cut", time.Hour,
+		dreamSaid("show me the deploy output"),
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"`+strings.Repeat("a", 390)+` `+token+` and more after it"}]}}`,
+	)
+	pass, err := BuildDreamPass(cache, projDir, []string{root}, dreamNow, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := pass.Sessions[0].Text
+	if strings.Contains(text, "ghp_Qm7") {
+		t.Errorf("digest holds a prefix of the token cut across the 400-character limit:\n%s", text)
+	}
+	if !strings.Contains(text, strings.Repeat("a", 390)) {
+		t.Errorf("digest lost the start of the reply:\n%s", text)
+	}
+}
+
 // dreamPassOf is a pass of four sessions s1..s4, each with a line of its own.
 func dreamPassOf() DreamPass {
 	p := DreamPass{Days: 7, Since: dreamNow.AddDate(0, 0, -7), Until: dreamNow, Read: 5}
