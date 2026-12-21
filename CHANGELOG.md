@@ -18,6 +18,67 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.20.5] - 2026-12-20
+
+### Added
+
+- A card's cost (`cerne cost <id> --json`, its cost page in `cerne ui` and the
+  `cerne:cost v1` anchor the stamp writes) counts its tool calls per role and
+  tool, their failures, the text they returned to the context (images apart)
+  and the subagents it opened per type. The costs list shows the period's 10
+  most called tools. Only tool names, counts and sizes are kept.
+  ([#487](https://github.com/henriquesakata/cerne/pull/487))
+- The cache read rate: how much of what went into a card's context came from
+  the prompt cache, on the costs list (with the median of the filtered cards)
+  and on the card's cost page, in total, per model and per role. It is
+  computed from the counters already stamped, so older cards have it too.
+  ([#488](https://github.com/henriquesakata/cerne/pull/488))
+- Session friction per card: the messages a person typed, the interruptions,
+  the context compactions, and the files read and read again (at most 5
+  paths, relative to the project). The cost page has a Session friction block
+  and the costs list an Interventions column. Counts and paths only, never the
+  text of a message or a file.
+  ([#489](https://github.com/henriquesakata/cerne/pull/489))
+- The critic's findings recorded with `cerne gauntlet critic`: a Critic
+  findings column on the costs list, each pass with its fixed, refuted and
+  accepted findings on the card's cost page, and the majors per level and per
+  component with their sum and median. A card with no recorded pass reads
+  "no record", never 0.
+  ([#490](https://github.com/henriquesakata/cerne/pull/490))
+- Cerne friction per card: the cerne commands that failed on it, by class and
+  by command, and the bytes each cerne hook injected into its sessions, read
+  from the call and hook logs of the machine that stamps the cost. A
+  `feature start` or `work start` counts on the card it opened, even when it
+  failed. The anchor says how many of the card's sessions have no line in
+  those logs.
+  ([#491](https://github.com/henriquesakata/cerne/pull/491),
+  [#492](https://github.com/henriquesakata/cerne/pull/492))
+- The Process screen (Health > Process) counts each delivery's cycle rework
+  (amendments, reverts and renewed approvals): the weekly median and share,
+  cuts by level and facet, and the top 10 of the last 8 weeks. A cost stamp is
+  not an amendment.
+  ([#486](https://github.com/henriquesakata/cerne/pull/486))
+- A card's cost page shows its cycle rework after the critic's passes, and
+  says what its failure counts and its unattributed tokens cover.
+  ([#493](https://github.com/henriquesakata/cerne/pull/493))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.20.5` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.20.5`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Cards stamped before this release read "not measured"** in the Tools,
+  Session friction and Cerne friction blocks: those are taken when the cost is
+  stamped, and there is no rebuild. The cache rate, the critic's findings and
+  the cycle rework read what is already recorded, so they cover older cards.
+- **The authoring guide and the hooks did not change.**
+
+**Full changelog:** [v0.20.4...v0.20.5](https://github.com/henriquesakata/cerne/compare/v0.20.4...v0.20.5)
+
 ## [0.20.4] - 2026-12-20
 
 ### Added
@@ -3117,7 +3178,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.4...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.5...HEAD
+[0.20.5]: https://github.com/henriquesakata/cerne/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/henriquesakata/cerne/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/henriquesakata/cerne/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/henriquesakata/cerne/compare/v0.20.1...v0.20.2
