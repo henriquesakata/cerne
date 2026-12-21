@@ -47,6 +47,21 @@ func recordRead(cmd *cobra.Command, repoDir, id string) {
 	app.RecordRead(filepath.Dir(repoDir), time.Now(), id, channel, actor, app.ClaudeSession())
 }
 
+// recordNoteUse logs that this session read note id with show or note show
+// (F-0692): the id, the session and the instant, never the output. A read
+// outside an agent session, a past revision and cerne's own read leave no
+// line, like recordRead.
+func recordNoteUse(cmd *cobra.Command, repoDir, id string) {
+	sess := app.ClaudeSession()
+	if f := cmd.Flags(); sess == "" || f.Changed("rev") || f.Changed(noReadLogFlag) {
+		return
+	}
+	if _, _, ok := caller(cmd); !ok {
+		return
+	}
+	app.RecordNoteUse(filepath.Dir(repoDir), id, sess, time.Now())
+}
+
 // noReadLogFlag is show's hidden flag for a read cerne runs on its own.
 const noReadLogFlag = "no-read-log"
 

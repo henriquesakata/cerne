@@ -327,6 +327,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if err != nil {
 		return fmt.Errorf("note %s: %w", id, err)
 	}
+	recordNoteUse(cmd, ctx.repoDir, id)
 	w := cmd.OutOrStdout()
 	if asJSON {
 		body, err := store.LoadNoteContent(ctx.repoDir, id)

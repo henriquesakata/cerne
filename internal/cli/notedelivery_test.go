@@ -195,3 +195,30 @@ func TestBindingIndexDeliveryCarriesTheSession(t *testing.T) {
 		t.Fatalf("delivery without the session: %s", raw)
 	}
 }
+
+// F-0692 crit. 1: show and note show of a note leave a use line for the
+// session; a show of a feature, or one with no session, leaves none.
+func TestShowOfANoteRecordsItsUse(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Served", "b"}})
+	cache := filepath.Dir(repoDir)
+	if _, err := execCerne(t, "show", "N-0001", "--dir", projDir); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.NoteDeliveries(cache)["N-0001"]; got.Spontaneous != 0 {
+		t.Fatalf("a read with no session recorded a use: %+v", got)
+	}
+	t.Setenv("CERNE_SESSION", "sess-use")
+	for _, args := range [][]string{{"show", "N-0001"}, {"note", "show", "N-0001"}, {"show", "F-0001"}} {
+		if _, err := execCerne(t, append(args, "--dir", projDir)...); err != nil && args[1] != "F-0001" {
+			t.Fatal(err)
+		}
+	}
+	if got := app.NoteDeliveries(cache)["N-0001"]; got.Spontaneous != 2 {
+		t.Fatalf("uses = %+v, want 2 spontaneous reads", got)
+	}
+	raw, _ := os.ReadFile(filepath.Join(cache, "notedelivery.ndjson"))
+	if strings.Contains(string(raw), "F-0001") {
+		t.Fatalf("a feature show left a line: %s", raw)
+	}
+}
