@@ -123,9 +123,12 @@ type precedentPick struct {
 }
 
 // pickPrecedents chooses up to precedentMax delivered cards (implemented or
-// done, never an epic or the card itself) like the card id: the most cited
-// paths in common, then the most components in common, then the newest. A card
-// sharing neither is no precedent. Only the candidates' documents are read.
+// done, never an epic or the card itself) like the card id. A card with a
+// lesson — a critic major, a lost Gauntlet round or rework — comes before a
+// clean one (round 1 of F-0696: clean precedents warned of nothing); inside
+// each group, the most cited paths in common, then the most components in
+// common, then the newest. A card sharing neither is no precedent. Only the
+// candidates' documents are read, and the events once.
 //
 // ponytail: reads the spec and plan of every delivered card; an index of cited
 // paths if the backend grows past a few thousand cards.
@@ -138,8 +141,13 @@ func pickPrecedents(repoDir, id string, specPaths, components []string) []preced
 	for _, f := range feats {
 		parents[f.Parent] = true
 	}
+	// fail open: with no events, no card has a lesson and the order is the old one
+	events, _ := store.ReadEvents(repoDir)
+	passes, _ := criticPassesByID(events)
+	rework := reworkOf(events)
 	type scored struct {
 		precedentPick
+		lesson       bool
 		paths, comps int
 	}
 	var cands []scored
@@ -167,10 +175,18 @@ func pickPrecedents(repoDir, id string, specPaths, components []string) []preced
 		if len(sharedP) > 0 {
 			why = strings.Join(sharedP, ", ")
 		}
-		cands = append(cands, scored{precedentPick{f, why}, len(sharedP), len(sharedC)})
+		lesson := slices.ContainsFunc(passes[f.ID], func(p gauntlet.CriticPass) bool { return p.Majors > 0 }) ||
+			rework[f.ID] != nil && rework[f.ID].Total() > 0 ||
+			slices.ContainsFunc(lint.GauntletRoundList([]byte(docs["result"])), func(r lint.RoundOutcome) bool { return r.Outcome == "loss" })
+		cands = append(cands, scored{precedentPick{f, why}, lesson, len(sharedP), len(sharedC)})
 	}
 	slices.SortFunc(cands, func(a, b scored) int {
 		switch {
+		case a.lesson != b.lesson:
+			if a.lesson {
+				return -1
+			}
+			return 1
 		case a.paths != b.paths:
 			return b.paths - a.paths
 		case a.comps != b.comps:

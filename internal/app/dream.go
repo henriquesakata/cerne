@@ -167,7 +167,7 @@ func deliveredBySession(cacheDir string, since time.Time) map[string][]string {
 	}
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var d noteDelivery
-		if json.Unmarshal(l, &d) == nil && d.Session != "" && !d.TS.Before(since) && !slices.Contains(out[d.Session], d.Note) {
+		if json.Unmarshal(l, &d) == nil && d.Session != "" && d.Channel != DeliveryUse && !d.TS.Before(since) && !slices.Contains(out[d.Session], d.Note) {
 			out[d.Session] = append(out[d.Session], d.Note)
 		}
 	}

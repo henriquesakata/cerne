@@ -74,7 +74,7 @@ func recordContextDeliveries(cmd *cobra.Command, repoDir, task string, items []a
 			ids = append(ids, it.ID)
 		}
 	}
-	app.RecordNoteDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, "", ids)
+	app.RecordNoteDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, app.ClaudeSession(), ids)
 }
 
 // taskRef is the first feature-family id of a work's refs: the task it is for.

@@ -20,4 +20,10 @@ type CerneUse struct {
 	// SessionsWithoutLog counts the card's sessions with no line in either log
 	// on that machine: they are in no number above, which is then partial.
 	SessionsWithoutLog int `json:"sessions_without_log"`
+	// NotesDelivered counts the notes delivered to the card's sessions, and
+	// NotesUsed the ones a session read afterwards (F-0692). nil is not
+	// measured: no delivery log on that machine, or no use line yet. Additive:
+	// an anchor stamped before them still reads.
+	NotesDelivered *int `json:"notes_delivered,omitempty"`
+	NotesUsed      *int `json:"notes_used,omitempty"`
 }

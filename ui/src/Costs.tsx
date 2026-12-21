@@ -1138,7 +1138,20 @@ function CerneSection({ d }: { d: CostDetail }) {
           <dt>{m.failed}</dt>
           <dd>{num(c.failed)}</dd>
         </div>
+        {c.notes_delivered !== undefined && (
+          <>
+            <div>
+              <dt>{m.notesDelivered}</dt>
+              <dd>{num(c.notes_delivered)}</dd>
+            </div>
+            <div>
+              <dt>{m.notesUsed}</dt>
+              <dd>{c.notes_used === undefined ? m.notesUseNotMeasured : num(c.notes_used)}</dd>
+            </div>
+          </>
+        )}
       </dl>
+      {c.notes_delivered === undefined && <p className="muted">{m.notesNotMeasured}</p>}
       <div className="costs-cuts">
         {table(m.byClass, m.colClass, m.colFailed, rows(c.failed_by_class).map(([k, n]) => [k, <code>{k}</code>, num(n)]))}
         {table(
