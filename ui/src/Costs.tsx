@@ -1,4 +1,4 @@
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import {
   fetchCostDetail,
   fetchCosts,
@@ -805,6 +805,7 @@ export function CostDetailPage({ id }: { id: string }) {
       </dl>
       <TimeSection d={d} />
       <FrictionSection d={d} />
+      <CerneSection d={d} />
       <ToolsSection d={d} />
       {breakdown(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k, d.cache_rate_by_role)}
       {breakdown(t.costs.byModel, d.by_model, d.weighted_by_model, (k) => (k === 'unknown' ? t.costs.unknownValue : k), d.cache_rate_by_model)}
@@ -919,7 +920,7 @@ function CriticCuts({ r }: { r: CostsReport }) {
       <p>
         {t.costs.criticSummary(sum('majors'), rec.length, sum('fixed'), sum('refuted'), sum('limits'), r.features.length - rec.length)}
       </p>
-      <div className="costs-critic-cuts">
+      <div className="costs-cuts">
         {levels.length > 0 && table(t.costs.criticByLevel, t.costs.cols.level, levels, t.costs.criticNoLevel, (v) => t.costs.levels[v] ?? v)}
         {components.length > 0 && table(t.costs.criticByComponent, t.costs.criticCols.component, components, t.costs.criticNoComponent, (v) => v)}
       </div>
@@ -1037,6 +1038,88 @@ function FrictionSection({ d }: { d: CostDetail }) {
           </table>
         </div>
       )}
+    </section>
+  )
+}
+
+// CerneSection: o atrito que o próprio cerne causou no card (F-0689) — chamadas e
+// falhas por classe, os 5 comandos que mais falharam, o texto de cada hook e o aviso
+// de medida parcial; sem medida, uma linha que diz isso, nunca zero.
+function CerneSection({ d }: { d: CostDetail }) {
+  const { t, lang } = useT()
+  const m = t.costs.cerne
+  const c = d.report.cerne
+  if (!c) {
+    return (
+      <section>
+        <h2>{m.title}</h2>
+        <p className="muted">{m.notMeasured}</p>
+      </section>
+    )
+  }
+  const num = (n: number) => new Intl.NumberFormat(lang).format(n)
+  const rows = (o: Record<string, number> | undefined) =>
+    Object.entries(o ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  // a row's name is the machine's (mono), except the label cerne writes for an
+  // unknown top-level word, which is the human voice (DESIGN.md, Two Voices)
+  const table = (label: string, head: string, valueHead: string, data: [string, ReactNode, string][], rest?: [string, string]) =>
+    data.length > 0 && (
+      <div className="dash-process-scroll">
+        <table aria-label={label}>
+          <thead>
+            <tr>
+              <th>{head}</th>
+              <th className="num">{valueHead}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map(([k, name, v]) => (
+              <tr key={k}>
+                <th scope="row">{name}</th>
+                <td className="num">{v}</td>
+              </tr>
+            ))}
+            {rest && (
+              <tr>
+                <td className="muted">{rest[0]}</td>
+                <td className="num">{rest[1]}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    )
+  // the top 5 commands, and the rest in one row so the column adds up to the failures
+  const cmds = rows(c.failed_by_command)
+  const left = cmds.slice(5)
+  const cmdRest: [string, string] | undefined =
+    left.length > 0 ? [m.moreCommands(left.length), num(left.reduce((n, [, v]) => n + v, 0))] : undefined
+  return (
+    <section>
+      <h2>{m.title}</h2>
+      <dl className="costs-top costs-top-quiet">
+        <div>
+          <dt>{m.calls}</dt>
+          <dd>{num(c.calls)}</dd>
+        </div>
+        <div>
+          <dt>{m.failed}</dt>
+          <dd>{num(c.failed)}</dd>
+        </div>
+      </dl>
+      <div className="costs-cuts">
+        {table(m.byClass, m.colClass, m.colFailed, rows(c.failed_by_class).map(([k, n]) => [k, <code>{k}</code>, num(n)]))}
+        {table(
+          m.topCommands,
+          m.colCommand,
+          m.colFailed,
+          cmds.slice(0, 5).map(([k, n]) => [k, k === '' ? m.unknownCommand : <code>{k}</code>, num(n)]),
+          cmdRest,
+        )}
+        {table(m.hooks, m.colHook, m.colBytes, rows(c.hook_bytes).map(([k, n]) => [k, <code>{k}</code>, fmtBytes(n, lang)]))}
+      </div>
+      <p className="muted">{m.note}</p>
+      {c.sessions_without_log > 0 && <p className="muted">{m.partial(c.sessions_without_log)}</p>}
     </section>
   )
 }

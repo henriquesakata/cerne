@@ -413,3 +413,46 @@ func TestStampBlockCarriesTime(t *testing.T) { // F-0528 crit. 11, 12
 		}
 	}
 }
+
+// F-0689 crit. 3, 5: the v1 anchor and `cost --json` carry the same CerneUse;
+// an anchor from before reads as not measured, and StampedReport hands it on.
+func TestStampCarriesCerneUse(t *testing.T) {
+	r := stampReport("F-0001", cc(1, 0, 0, 0), 1)
+	r.Cerne = &CerneUse{Calls: 4, Failed: 2, FailedByClass: map[string]int{"unknown-flag": 2}, FailedByCommand: map[string]int{"feature new": 2},
+		HookBytes: map[string]int{"session-start": 900}, Source: CerneUseLocal, SessionsWithoutLog: 1}
+	doc := mustStamp(t, resultDoc("F-0001"), r)
+	a, ok := anchor(doc)
+	if !ok || !reflect.DeepEqual(a.Cerne, r.Cerne) {
+		t.Fatalf("anchor cerne = %+v, want %+v", a.Cerne, r.Cerne)
+	}
+	repo := t.TempDir()
+	writeResult(t, repo, "F-0001", doc)
+	if got, ok := StampedReport(repo, "F-0001"); !ok || !reflect.DeepEqual(got.Cerne, r.Cerne) {
+		t.Fatalf("StampedReport cerne = %+v, want %+v", got.Cerne, r.Cerne)
+	}
+	raw, _ := json.Marshal(r)
+	if !strings.Contains(string(raw), `"cerne":{"calls":4,"failed":2,`) {
+		t.Fatalf("cost --json lacks cerne: %s", raw)
+	}
+	old, ok := anchor(mustStamp(t, resultDoc("F-0002"), stampReport("F-0002", cc(1, 0, 0, 0), 1)))
+	if !ok || old.Cerne != nil {
+		t.Fatalf("an anchor without cerne reads as %+v, want nil", old.Cerne)
+	}
+}
+
+// F-0689 crit. 3: a card has one share, so its Cerne block is assigned, not
+// summed; the project view has no one card's logs and carries none.
+func TestAddShareTakesTheCardsCerneUse(t *testing.T) {
+	cu := &CerneUse{Calls: 3, Source: CerneUseLocal}
+	card := Report{ID: "F-0001", ByModel: map[string]Counters{}}
+	card.addShare(&share{ID: "F-0001", Cerne: cu})
+	if card.Cerne != cu {
+		t.Fatalf("card report cerne = %+v, want %+v", card.Cerne, cu)
+	}
+	project := Report{ByModel: map[string]Counters{}}
+	project.addShare(&share{ID: "F-0001", Cerne: cu})
+	project.addShare(&share{ID: "F-0002", Cerne: cu})
+	if project.Cerne != nil {
+		t.Fatalf("project view carries %+v, want nil", project.Cerne)
+	}
+}

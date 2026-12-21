@@ -6,11 +6,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -1068,5 +1070,66 @@ func TestCostAttributeDefaultsToClaudeCodeSession(t *testing.T) { // F-0588 crit
 	_, err := execCerne(t, "cost", "attribute", "nobody", "F-0001", "--dir", projDir)
 	if !errors.Is(err, cost.ErrAgentNotFound) || !strings.Contains(err.Error(), filepath.Join("sess-1", "subagents")) {
 		t.Fatalf("err = %v, want %v looking under sess-1", err, cost.ErrAgentNotFound)
+	}
+}
+
+// TestCostCarriesCerneFriction (F-0689 crit. 1, 7): `cost <id> --json` and the
+// stamp read the same measure from the local call and hook logs — a failed
+// command and a hook's bytes inside the binding, the other session as partial —
+// and neither carries a flag, a typed word or a suggestion.
+func TestCostCarriesCerneFriction(t *testing.T) { // F-0689 crit. 1, 7
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	costSessions(t, repoDir)
+	cache := filepath.Dir(repoDir)
+	ts := time.Date(2026, 11, 1, 10, 5, 0, 0, time.UTC)
+	app.RecordCall(cache, app.CallRecord{TS: ts, Session: "sess-1", Command: "feature new", Actor: "agent", Class: app.CallUnknownFlag,
+		Flags: []string{"FLAG-F0689"}, Word: "WORD-F0689", Suggestion: "SUGGEST-F0689"})
+	app.RecordCall(cache, app.CallRecord{TS: ts, Session: "sess-1", Command: "show", Actor: "agent", OK: true})
+	app.RecordHook(cache, app.HookRecord{TS: ts, Session: "sess-1", Hook: app.HookGate, Event: "PostToolUse", Bytes: 321})
+
+	out, err := execCerne(t, "cost", "F-0001", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("cost --json: %v\n%s", err, out)
+	}
+	var r cost.Report
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatal(err)
+	}
+	want := &cost.CerneUse{Calls: 2, Failed: 1, FailedByClass: map[string]int{app.CallUnknownFlag: 1}, FailedByCommand: map[string]int{"feature new": 1},
+		HookBytes: map[string]int{app.HookGate: 321}, Source: cost.CerneUseLocal, SessionsWithoutLog: 1}
+	if !reflect.DeepEqual(r.Cerne, want) {
+		t.Fatalf("cost --json cerne = %+v, want %+v", r.Cerne, want)
+	}
+	if _, err := execCerne(t, "cost", "F-0001", "--stamp", "--dir", projDir); err != nil {
+		t.Fatal(err)
+	}
+	result := readResult(t, repoDir, "F-0001")
+	for _, leak := range []string{"FLAG-F0689", "WORD-F0689", "SUGGEST-F0689"} {
+		if strings.Contains(result, leak) || strings.Contains(out, leak) {
+			t.Fatalf("%s leaked", leak)
+		}
+	}
+	if !strings.Contains(result, `"cerne":{"calls":2,"failed":1,`) {
+		t.Fatalf("the anchor lacks the cerne block:\n%s", result)
+	}
+}
+
+// TestCostStampWarnsOnAnUnreadableLog (F-0689 crit. 3): a call log that exists
+// and cannot be read does not stop the stamp, and the stamp says it has no
+// cerne friction.
+func TestCostStampWarnsOnAnUnreadableLog(t *testing.T) { // F-0689 crit. 3
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	costSessions(t, repoDir)
+	if err := os.Mkdir(filepath.Join(filepath.Dir(repoDir), "calllog.ndjson"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "cost", "F-0001", "--stamp", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "F-0001 cost stamped") || !strings.Contains(out, "stamped without its cerne friction") {
+		t.Fatalf("stamp: %v\n%s", err, out)
+	}
+	if strings.Contains(readResult(t, repoDir, "F-0001"), `"cerne"`) {
+		t.Fatal("the anchor carries a cerne block it could not read")
 	}
 }

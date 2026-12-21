@@ -1,0 +1,117 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/cost"
+)
+
+// CerneUseOf sums the cerne commands and the hook text of id's sessions from
+// the call and hook logs of this machine (F-0689): a hook line counts on the
+// card its session was bound to at the line's instant, else on the next one it
+// binds (EntityAtOrNext); a command by
+// Binder.EntityOfCall, which also gives it the binding it opened and the card
+// it closed. Only the command name, the error class, the hook name and counts
+// are kept (N-0191).
+//
+// nil, not measured, only when the card has no session or neither log exists.
+// With a log, the card's sessions that have no line in either are counted
+// apart: a measured zero with the partial notice, never "not measured".
+// An unreadable log is an error.
+func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
+	b, err := cost.NewBinder(cacheDir, repoDir)
+	if err != nil {
+		return nil, err
+	}
+	sessions := b.Sessions(id)
+	if len(sessions) == 0 {
+		return nil, nil
+	}
+	callLines, err := logLines(filepath.Join(cacheDir, callLogFile))
+	if err != nil {
+		return nil, err
+	}
+	hookLines, err := logLines(filepath.Join(cacheDir, hookLogFile))
+	if err != nil {
+		return nil, err
+	}
+	if callLines == nil && hookLines == nil {
+		return nil, nil
+	}
+	var calls []CallRecord
+	var hooks []HookRecord
+	lines := map[string][]time.Time{} // every line of a session, to find a call's neighbours
+	for _, l := range callLines {
+		var c CallRecord
+		if json.Unmarshal(l, &c) == nil && !c.TS.IsZero() && c.Session != "" {
+			calls = append(calls, c)
+			lines[c.Session] = append(lines[c.Session], c.TS)
+		}
+	}
+	for _, l := range hookLines {
+		var h HookRecord
+		if json.Unmarshal(l, &h) == nil && !h.TS.IsZero() && h.Session != "" {
+			hooks = append(hooks, h)
+			lines[h.Session] = append(lines[h.Session], h.TS)
+		}
+	}
+	for _, ts := range lines {
+		sort.Slice(ts, func(i, j int) bool { return ts[i].Before(ts[j]) })
+	}
+	out := &cost.CerneUse{FailedByClass: map[string]int{}, FailedByCommand: map[string]int{}, HookBytes: map[string]int{}, Source: cost.CerneUseLocal}
+	for _, c := range calls {
+		ts := lines[c.Session]
+		var prev, next time.Time
+		if i := sort.Search(len(ts), func(i int) bool { return !ts[i].Before(c.TS) }); i > 0 {
+			prev = ts[i-1]
+		}
+		if i := sort.Search(len(ts), func(i int) bool { return ts[i].After(c.TS) }); i < len(ts) {
+			next = ts[i]
+		}
+		if b.EntityOfCall(c.Session, c.TS, prev, next, c.OK) != id {
+			continue
+		}
+		out.Calls++
+		if c.failed() {
+			out.Failed++
+			out.FailedByClass[c.Class]++
+			out.FailedByCommand[c.Command]++
+		}
+	}
+	for _, h := range hooks {
+		if b.EntityAtOrNext(h.Session, h.TS) == id {
+			out.HookBytes[h.Hook] += h.Bytes
+		}
+	}
+	for _, s := range sessions {
+		if len(lines[s]) == 0 {
+			out.SessionsWithoutLog++
+		}
+	}
+	for _, m := range []*map[string]int{&out.FailedByClass, &out.FailedByCommand, &out.HookBytes} {
+		if len(*m) == 0 {
+			*m = nil
+		}
+	}
+	return out, nil
+}
+
+// logLines are the lines of an ndjson log: nil for a log that does not exist,
+// an error for one that exists and cannot be read.
+func logLines(path string) ([][]byte, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return bytes.Split(raw, []byte("\n")), nil
+}
