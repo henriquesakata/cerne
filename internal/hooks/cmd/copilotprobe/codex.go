@@ -1,0 +1,371 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/henriquesakata/cerne/internal/hooks"
+)
+
+// Codex probe (F-0659). The session rollout ($CODEX_HOME/sessions/**/rollout-*.jsonl)
+// holds what the model receives, so it is the one source of evidence; its
+// lines are not a contract, and are read by named field: a field that is
+// missing means "not seen", never "verified".
+
+// codexPlan labels every run: the endpoint answered from a script, no model.
+const codexPlan = "scripted (no model)"
+
+// Markers of what cerne puts in front of the agent.
+const (
+	boardMarker  = "cerne project rules"
+	gateMarker   = "work gate (F-0151)"
+	notesMarker  = "notes that may apply to this prompt"
+	guideMarker  = "cerne authoring guide"
+	blockedMark  = "blocked by PreToolUse hook"
+	actorEnv     = "CERNE_ACTOR=agent"
+	providerEnv  = "CERNE_PROVIDER=openai"
+	excerptLimit = 160
+)
+
+type codexHook struct {
+	Key         string `json:"key"`
+	EventName   string `json:"eventName"`
+	Command     string `json:"command"`
+	Source      string `json:"source"`
+	CurrentHash string `json:"currentHash"`
+	TrustStatus string `json:"trustStatus"`
+}
+
+// codexDiscovery is what app-server answers without a turn.
+type codexDiscovery struct {
+	BeforeTrust []codexHook // hooks/list before projects.<path>.trust_level
+	Hooks       []codexHook // hooks/list after it
+	Skills      []string    // skills/list names
+}
+
+// codexObs is everything one run observed.
+type codexObs struct {
+	Rollout       []byte
+	Disc          codexDiscovery
+	Nonce         string // the word in the probe note's title
+	FileAfterDeny bool   // src/probe.txt existed when the model asked again after the deny
+	FileAtEnd     bool   // src/probe.txt existed when the turn ended
+}
+
+type rolloutMsg struct{ role, text string }
+
+type rolloutCall struct{ name, args, output string }
+
+type rollout struct {
+	version string
+	msgs    []rolloutMsg
+	calls   []rolloutCall
+}
+
+// parseRollout reads the lines it understands and ignores the rest.
+func parseRollout(raw []byte) rollout {
+	var r rollout
+	idx := map[string]int{}
+	for _, line := range bytes.Split(raw, []byte("\n")) {
+		var l struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Type       string `json:"type"`
+				CLIVersion string `json:"cli_version"`
+				Role       string `json:"role"`
+				Content    []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+				Name      string          `json:"name"`
+				Arguments string          `json:"arguments"`
+				Input     string          `json:"input"`
+				CallID    string          `json:"call_id"`
+				Output    json.RawMessage `json:"output"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(line, &l) != nil {
+			continue
+		}
+		p := l.Payload
+		switch {
+		case l.Type == "session_meta":
+			r.version = p.CLIVersion
+		case l.Type != "response_item":
+		case p.Type == "message":
+			var b strings.Builder
+			for _, c := range p.Content {
+				b.WriteString(c.Text)
+			}
+			r.msgs = append(r.msgs, rolloutMsg{p.Role, b.String()})
+		case p.Type == "function_call" || p.Type == "custom_tool_call":
+			idx[p.CallID] = len(r.calls)
+			r.calls = append(r.calls, rolloutCall{name: p.Name, args: p.Arguments + p.Input})
+		case p.Type == "function_call_output" || p.Type == "custom_tool_call_output":
+			if i, ok := idx[p.CallID]; ok {
+				var s string
+				if json.Unmarshal(p.Output, &s) != nil {
+					s = string(p.Output)
+				}
+				r.calls[i].output = s
+			}
+		}
+	}
+	return r
+}
+
+// message returns the text of the first message of the roles that holds all of
+// the markers ("" when none does).
+func (r rollout) message(roles string, markers ...string) string {
+	for _, m := range r.msgs {
+		if !strings.Contains(roles, m.role) {
+			continue
+		}
+		ok := true
+		for _, k := range markers {
+			ok = ok && strings.Contains(m.text, k)
+		}
+		if ok {
+			return m.text
+		}
+	}
+	return ""
+}
+
+// call returns the first call of the tool whose arguments hold the marker.
+func (r rollout) call(tool, marker string) rolloutCall {
+	for _, c := range r.calls {
+		if c.name == tool && strings.Contains(c.args, marker) {
+			return c
+		}
+	}
+	return rolloutCall{}
+}
+
+// excerpt is up to excerptLimit runes of s from the first marker on.
+func excerpt(s, marker string) string {
+	if i := strings.Index(s, marker); i >= 0 {
+		s = s[i:]
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > excerptLimit {
+		s = string(r[:excerptLimit])
+	}
+	return s
+}
+
+// notRunReasons say why a capability is out of the scripted probe's reach and
+// how to redo it; a capability not listed gets codexDefaultReason.
+var notRunReasons = map[string]string{
+	"Handoff code through compaction":                       "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)",
+	"Wake an idle session (F-0491)":                         "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt",
+	"Subagents with live board":                             "SubagentStart is not wired (degraded in the matrix); redo after the hook exists (F-0661)",
+	"Network for pull and push (--network, F-0484, F-0512)": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session",
+	"Plugin": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships",
+	"Lifecycle guidance (feature new/start, idea promote)": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output",
+	"Provenance reminder":                          "needs the agent to commit or open a PR; the scripted turn does not; redo with --live-model",
+	"Notes by declared trigger (F-0457)":           "needs a note with a 'when' trigger matching a command the agent runs; the scripted turn runs only the probe commands; redo with --live-model",
+	"Project channel mid-session (F-0325, B-0054)": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout",
+	"Stop closeout":                                "Stop fires on the scripted turn, but its reminders read a transcript the scripted endpoint did not write as a model would; redo with --live-model",
+	"Incomplete card reminder (end of turn)":       "Stop fires on the scripted turn, but the reminder needs a card the agent left incomplete; redo with --live-model",
+	"Work reminder (end of turn)":                  "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's work; redo with --live-model",
+	"Research reminder (end of turn)":              "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's research; redo with --live-model",
+	"Findings reminder (end of turn)":              "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's findings; redo with --live-model",
+}
+
+const codexDefaultReason = "not exercised by the scripted probe; redo with --live-model"
+
+const cliNotDriven = "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+
+// capCodexHooks is the key of the hook-registration source cell.
+const capCodexHooks = "source:codex-hooks"
+
+// codexCapabilities lists the keys of a full Codex run, in the order of the
+// parity matrix, with the hook source first.
+func codexCapabilities() []string {
+	keys := []string{capCodexHooks}
+	for _, r := range hooks.ParityRows() {
+		if r.Codex != hooks.NotApplicable {
+			keys = append(keys, r.Capability)
+		}
+	}
+	return keys
+}
+
+// measureCodex turns what a run observed into the matrix cells and the
+// effects.json that backs them. A covered capability whose proof is missing is
+// failed, naming the surface; one the probe cannot reach is not_run with why and
+// how to redo it. Installed files alone never make a cell verified.
+func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.ProbeCell, map[string]effect) {
+	cells := map[string]hooks.ProbeCell{}
+	effects := map[string]effect{}
+	if surface == "cli" {
+		for _, k := range codexCapabilities() {
+			cells[k] = hooks.ProbeCell{State: "not_run", Note: cliNotDriven}
+		}
+		return cells, effects
+	}
+	r := parseRollout(o.Rollout)
+	prove := func(key, seen, missing string) {
+		if seen == "" {
+			cells[key] = hooks.ProbeCell{State: "failed", Evidence: fxRel + "/effects.json", Note: surface + ": " + missing}
+			return
+		}
+		effects[key] = effect{Seen: seen}
+		cells[key] = hooks.ProbeCell{State: "verified", Evidence: fxRel + "/effects.json#" + key}
+	}
+
+	// Discovery: hooks/list of app-server, before any turn.
+	cerneHooks := 0
+	var untrusted int
+	var events []string
+	for _, h := range o.Disc.Hooks {
+		if h.Source == "project" && strings.Contains(h.Command, "cerne hook") {
+			cerneHooks++
+			if h.TrustStatus == "untrusted" && h.CurrentHash != "" {
+				untrusted++
+			}
+			events = append(events, h.EventName)
+		}
+	}
+	hookSeen := ""
+	if cerneHooks > 0 {
+		hookSeen = fmt.Sprintf("app-server hooks/list: %d cerne hooks, source project (%s)", cerneHooks, strings.Join(events, ", "))
+	}
+	prove(capCodexHooks, hookSeen, "hooks/list lists no cerne hook of the project")
+	trustSeen := ""
+	if cerneHooks > 0 && untrusted == cerneHooks && len(o.Disc.BeforeTrust) == 0 {
+		trustSeen = fmt.Sprintf("app-server hooks/list: 0 hooks before projects.<path>.trust_level; after it %d cerne hooks, trustStatus untrusted, each with a currentHash", untrusted)
+	}
+	prove("Trust prerequisite", trustSeen, "hooks/list does not show the trust prerequisite (hooks listed before the project is trusted, or already trusted, or without a hash)")
+
+	// What reached the model.
+	seen := ""
+	if m := r.message("user", "AGENTS.md instructions", guideMarker); m != "" {
+		seen = excerpt(m, guideMarker)
+	}
+	prove("Static registration rules (floor)", seen, "the AGENTS.md message holds no cerne line")
+	seen = ""
+	if m := r.message("developer", "<skills_instructions>", "cerne-authoring"); m != "" {
+		seen = excerpt(m, "cerne-authoring")
+	}
+	prove("Authoring guide", seen, "<skills_instructions> does not list cerne-authoring")
+	seen = ""
+	if m := r.message("developer", boardMarker); m != "" {
+		seen = excerpt(m, boardMarker)
+	}
+	prove("Live board at session start", seen, "no developer message carries the session-context text")
+	seen = ""
+	if o.Nonce != "" {
+		if m := r.message("developer", notesMarker, o.Nonce); m != "" {
+			seen = excerpt(m, notesMarker)
+		}
+	}
+	prove("Notes matching the prompt (B-0020)", seen, "no developer message carries the note that matches the prompt")
+
+	// The gate: the deny reached the model and the tool did not run; after the
+	// work start the same edit went through.
+	deny := r.call("apply_patch", "Add File")
+	seen = ""
+	if strings.Contains(deny.output, blockedMark) && strings.Contains(deny.output, gateMarker) && !o.FileAfterDeny {
+		seen = excerpt(deny.output, blockedMark)
+	}
+	prove("Work gate (deny unregistered edits)", seen, "the first edit was not denied by the work gate, or its file exists")
+	start := r.call("exec_command", "work start")
+	passed := false
+	for _, c := range r.calls { // an edit after the deny that the gate let through
+		if c.name == "apply_patch" && c.output != "" && !strings.Contains(c.output, blockedMark) {
+			passed = true
+		}
+	}
+	seen = ""
+	if passed && o.FileAtEnd {
+		seen = "after 'cerne work start' the same edit passed the gate and src/probe.txt exists"
+	}
+	prove("Session→work binding", seen, "the edit after 'cerne work start' was still denied, or its file is missing")
+	seen = ""
+	if strings.Contains(start.output, "Process exited with code 0") {
+		seen = excerpt(start.output, "Process exited with code 0")
+	}
+	prove("Agent sandbox: cache and local backend writable (F-0474, F-0512)", seen, "'cerne work start' did not exit 0 inside the sandbox")
+
+	env := r.call("exec_command", "CERNE_ACTOR")
+	seen = ""
+	if strings.Contains(env.output, actorEnv) {
+		seen = excerpt(env.output, actorEnv)
+	}
+	prove("CERNE_ACTOR=agent (human gates)", seen, "the shell of the session does not print CERNE_ACTOR=agent")
+	seen = ""
+	if strings.Contains(env.output, providerEnv) {
+		seen = excerpt(env.output, providerEnv)
+	}
+	prove("Document author (CERNE_PROVIDER, F-0375)", seen, "the shell of the session does not print CERNE_PROVIDER=openai")
+
+	for _, k := range codexCapabilities() {
+		if _, ok := cells[k]; ok {
+			continue
+		}
+		why := notRunReasons[k]
+		if why == "" {
+			why = codexDefaultReason
+		}
+		cells[k] = hooks.ProbeCell{State: "not_run", Note: why}
+	}
+	return cells, effects
+}
+
+var uuidRe = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+const codexFixturesRel = "internal/cli/testdata/codex"
+
+// writeCodexRun measures one run and writes its effects.json and the matrix
+// under repo. Everything is built and checked in memory first: a version
+// mismatch, a leak or an invalid matrix writes nothing.
+func writeCodexRun(repo, surface, version, date, cerneVersion string, o codexObs, norm *normalizer) (map[string]hooks.ProbeCell, error) {
+	if v := parseRollout(o.Rollout).version; surface != "cli" && v != version {
+		return nil, fmt.Errorf("the rollout is of codex %q, the binary is %q", v, version)
+	}
+	fxRel := filepath.ToSlash(filepath.Join(codexFixturesRel, surface+"-"+safeName(version)))
+	cells, effects := measureCodex(surface, o, fxRel)
+	raw, err := json.MarshalIndent(effects, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	eff := norm.text(append(raw, '\n'))
+	if err := norm.leak("effects.json", eff); err != nil {
+		return nil, err
+	}
+	if uuidRe.Match(eff) {
+		return nil, errors.New("effects.json holds a session id")
+	}
+	for k, c := range cells {
+		c.Note = string(norm.text([]byte(c.Note)))
+		cells[k] = c
+	}
+	var ps []hooks.ProbeRun
+	if raw, err := os.ReadFile(filepath.Join(repo, codexRel)); err == nil {
+		if ps, err = hooks.ParseProbes(raw); err != nil {
+			return nil, err
+		}
+	}
+	ps = hooks.MergeProbe(ps, hooks.ProbeRun{Surface: surface, SurfaceVersion: version, Date: date, CerneVersion: cerneVersion, Plan: codexPlan, Cells: cells})
+	fxDir := filepath.Join(repo, filepath.FromSlash(fxRel))
+	if err := os.RemoveAll(fxDir); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(fxDir, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(fxDir, "effects.json"), eff, 0o644); err != nil {
+		return nil, err
+	}
+	if err := hooks.ValidateProbes(hooks.ProviderCodex, ps, hooks.ParityRows(), repo); err != nil {
+		return nil, err
+	}
+	return cells, writeJSON(filepath.Join(repo, codexRel), ps)
+}
