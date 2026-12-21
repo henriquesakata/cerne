@@ -128,7 +128,7 @@ func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from string
 			m.ID, m.Title, joinRefs(m.Globs))
 	}
 	if t := taskRef(w.Refs); t != "" { // E-0005 criterion 9: the session binds here
-		printTaskIndex(cmd.OutOrStdout(), ctx.repoDir, t, w.ID)
+		printTaskIndex(cmd.OutOrStdout(), ctx.projDir, ctx.repoDir, t, w.ID, true)
 	}
 	return nil
 }

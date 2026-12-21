@@ -4,24 +4,25 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
-// indexShown caps the notes a binding point lists (E-0005 criterion 9).
-const indexShown = 10
-
 // printTaskIndex ends a binding point — feature start, work start --ref,
-// handoff take — with the notes that inform task id (rings a to c of the
-// package: ten, then the count of the rest; never a body) and the package
-// command. A work start or a take passes its W- id: the last line then names
-// the created work too, so `… | tail -1` keeps binding (runHookBindWork's
-// workCreatedRe). Fail-open: an index it cannot build prints nothing.
-func printTaskIndex(w io.Writer, repoDir, id, work string) {
+// handoff take, a subagent's start — with the notes that inform task id (rings
+// a to c of the package: the top notes.suggest_max by measured use in their
+// context, each with why it appeared, then the count of the rest; never a
+// body) and the package command. A work start or a take passes its W- id: the
+// last line then names the created work too, so `… | tail -1` keeps binding
+// (runHookBindWork's workCreatedRe). Fail-open: an index it cannot build
+// prints nothing.
+func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool) {
 	items, err := app.TaskIndex(repoDir, id)
 	if err != nil {
 		return
@@ -30,8 +31,20 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
 	} else {
 		fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path or a shared component; a body: cerne show <id>):\n", id)
-		recordContextDeliveries(nil, repoDir, id, items[:min(len(items), indexShown)])
-		for _, it := range items[:min(len(items), indexShown)] {
+		cache := filepath.Dir(repoDir)
+		use := app.NoteUseByContext(cache)
+		items = app.OrderByUse(items, func(it app.ContextItem) app.NoteContext {
+			_, c := indexReason(it, id)
+			return app.NoteContext{Note: it.ID, Context: c}
+		}, use)
+		shown := items[:min(len(items), project.NoteSuggestMax(projDir))]
+		contexts := map[string]string{}
+		for _, it := range shown {
+			reason, c := indexReason(it, id)
+			contexts[it.ID] = c
+			if u := use[app.NoteContext{Note: it.ID, Context: c}]; u.Delivered > 0 {
+				reason += fmt.Sprintf("; used %d of %d here", u.Used, u.Delivered)
+			}
 			line := fmt.Sprintf("  [%s] %s  %s", it.Ring, it.ID, it.Title)
 			if it.Unreviewed {
 				line += app.UnreviewedMark // F-0622
@@ -39,9 +52,10 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 			if it.Gist != "" {
 				line += " — " + it.Gist
 			}
-			fmt.Fprintln(w, line)
+			fmt.Fprintf(w, "%s (%s)\n", line, reason)
 		}
-		if rest := len(items) - indexShown; rest > 0 {
+		recordContextDeliveries(nil, repoDir, id, shown, contexts)
+		if rest := len(items) - len(shown); rest > 0 {
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
 	}
@@ -58,11 +72,26 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 	fmt.Fprintf(w, "Task package: cerne context %s\n", id)
 }
 
+// indexReason is why a ring item reached the binding point, in words, and the
+// context its delivery is recorded under (F-0700): the ring (a) link, the
+// ring (b) cited path, the ring (c) shared component.
+func indexReason(it app.ContextItem, task string) (reason, context string) {
+	switch it.Ring {
+	case "b":
+		p := strings.TrimPrefix(it.Why, "edit:")
+		return "cites " + p, "path:" + p
+	case "c":
+		return "shares component " + it.Why, "component:" + it.Why
+	}
+	return "linked to " + task, "link"
+}
+
 // recordContextDeliveries logs the notes among items as delivered by the task
-// package or the binding index (F-0572). The cache is the parent of the clone.
+// package or the binding index (F-0572), each under its context when the
+// caller has one (F-0700). The cache is the parent of the clone.
 // A nil cmd is a binding point, which only write commands reach; a cmd under a
 // read-only MCP server records nothing (B-0115, as recordRead).
-func recordContextDeliveries(cmd *cobra.Command, repoDir, task string, items []app.ContextItem) {
+func recordContextDeliveries(cmd *cobra.Command, repoDir, task string, items []app.ContextItem, contexts map[string]string) {
 	if cmd != nil {
 		if _, _, ok := caller(cmd); !ok {
 			return
@@ -74,7 +103,7 @@ func recordContextDeliveries(cmd *cobra.Command, repoDir, task string, items []a
 			ids = append(ids, it.ID)
 		}
 	}
-	app.RecordNoteDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, app.ClaudeSession(), ids)
+	app.RecordContextDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, app.ClaudeSession(), ids, contexts)
 }
 
 // taskRef is the first feature-family id of a work's refs: the task it is for.

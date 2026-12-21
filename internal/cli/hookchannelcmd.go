@@ -246,7 +246,7 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	}
 	block := startBlock(cfg.ProjectID, in.SessionID, consume && deliversContext("claude"))
 	if point == "subagent" {
-		if task := sessionTask(cfg.ProjectID, in.SessionID, in.AgentID); task != "" {
+		if task := sessionTask(cfg.ProjectID, projDir, in.SessionID, in.AgentID); task != "" {
 			if block != "" {
 				task += "\n"
 			}
@@ -271,7 +271,7 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 // criterion 10): the task the session is bound to — a feature-family id, or
 // the first one a bound work refs — the index of the notes that inform it and
 // the package command. "" without such a binding or on any error (fail-open).
-func sessionTask(projectID, sess, agent string) string {
+func sessionTask(projectID, projDir, sess, agent string) string {
 	cacheDir, err := project.CacheDir(projectID)
 	if err != nil {
 		return ""
@@ -291,7 +291,7 @@ func sessionTask(projectID, sess, agent string) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "THIS SESSION'S TASK: %s — %s [%s]%s\n", f.ID, f.Title, f.State, through)
-	printTaskIndex(&b, repoDir, f.ID, "")
+	printTaskIndex(&b, projDir, repoDir, f.ID, "", false)
 	return b.String()
 }
 

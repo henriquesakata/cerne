@@ -74,10 +74,10 @@ func bindsTo(t *testing.T, projDir, repoDir, sess, command, stdout, want string)
 	}
 }
 
-var indexLineRe = regexp.MustCompile(`(?m)^  \[a\] N-\d{4}  Rule \d+ — gist \d+$`)
+var indexLineRe = regexp.MustCompile(`(?m)^  \[a\] N-\d{4}  Rule \d+ — gist \d+ \(linked to F-0001\)$`)
 
 // E-0005 criterion 9 (T-0017): feature start ends with the index of the notes
-// of rings (a) to (c) — ten, then the count of the rest — and the package
+// of rings (a) to (c) — the top three, then the count of the rest — and the package
 // command; no body is printed. F-0566 crit. 8: the bind hook binds a real
 // start, from its whole output and from its last line alone.
 func TestBindIndexOnFeatureStart(t *testing.T) {
@@ -85,10 +85,10 @@ func TestBindIndexOnFeatureStart(t *testing.T) {
 	id := approvedWithPlan(t, projDir, repoDir)
 	seedInformingNotes(t, repoDir, id, 12)
 	out := stdoutOf(t, "feature", "start", id, "--dir", projDir)
-	if n := len(indexLineRe.FindAllString(out, -1)); n != 10 {
-		t.Fatalf("%d index lines, want 10:\n%s", n, out)
+	if n := len(indexLineRe.FindAllString(out, -1)); n != 3 { // F-0700: the default of notes.suggest_max replaces E-0005's ten
+		t.Fatalf("%d index lines, want 3:\n%s", n, out)
 	}
-	if !strings.Contains(out, "  and 2 more: cerne context F-0001\n") {
+	if !strings.Contains(out, "  and 9 more: cerne context F-0001\n") {
 		t.Fatalf("no count of the rest:\n%s", out)
 	}
 	if last := outLines(out)[len(outLines(out))-1]; last != "Task package: cerne context F-0001" {
