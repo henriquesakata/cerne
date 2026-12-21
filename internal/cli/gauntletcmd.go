@@ -437,12 +437,14 @@ var (
 
 func newGauntletCriticCmd() *cobra.Command {
 	var dir string
+	var noPush bool
 	var p gauntlet.CriticPass
 	cmd := &cobra.Command{
 		Use:   "critic <id>",
 		Short: "Record a pass of the critic and rewrite the critic line of the result",
-		Long: "Records one pass of the critic in the backend at once (a gauntlet.critic_pass event of the feature), then rewrites " +
-			"the critic findings line under '## Gauntlet' of the result in .docs/ from every pass recorded (run 'cerne push' to send it). " +
+		Long: "Pulls the backend, records one pass of the critic in it at once (a gauntlet.critic_pass event of the feature), then rewrites " +
+			"the critic findings line under '## Gauntlet' of the result in .docs/ from every pass recorded and sends that result (only it); " +
+			"a pull conflict stops it before anything is recorded. --no-push skips the pull and the send: the line stays in .docs/ until 'cerne push'. " +
 			"--pass N --majors M takes one --fixed, --refuted or --limit per major, each with its text: what was fixed, " +
 			"the file:line that refutes it, or where the limit is documented; a count that does not add up to --majors is refused. " +
 			"Recording a pass number again replaces it. Without --pass, the line is rewritten from the passes already recorded. " +
@@ -453,7 +455,7 @@ func newGauntletCriticCmd() *cobra.Command {
 			if !record && len(p.Fixed)+len(p.Refuted)+len(p.Limits) > 0 {
 				return errGauntletCriticFlags
 			}
-			return runGauntletCritic(cmd, dir, args[0], record, p)
+			return runGauntletCritic(cmd, dir, args[0], record, noPush, p)
 		},
 	}
 	cmd.Flags().IntVar(&p.N, "pass", 0, "the pass number (the round it belongs to); without it, only rewrite the line")
@@ -462,18 +464,24 @@ func newGauntletCriticCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&p.Refuted, "refuted", nil, "a major refuted, with the file:line that refutes it (repeatable)")
 	cmd.Flags().StringArrayVar(&p.Limits, "limit", nil, "a major accepted as a documented limit, and where (repeatable)")
 	cmd.MarkFlagsRequiredTogether("pass", "majors")
+	cmd.Flags().BoolVar(&noPush, "no-push", false, "write the line in .docs/ only: no pull before, no send after")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	return cmd
 }
 
-func runGauntletCritic(cmd *cobra.Command, dir, id string, record bool, p gauntlet.CriticPass) error {
+func runGauntletCritic(cmd *cobra.Command, dir, id string, record, noPush bool, p gauntlet.CriticPass) error {
 	if !gauntletIDRe.MatchString(id) {
 		return fmt.Errorf("%q: %w", id, errGauntletBadID)
 	}
 	if record {
 		if err := p.Check(); err != nil {
 			return err
+		}
+	}
+	if !noPush { // F-0694: the line goes on the backend's result, not on a stale copy
+		if err := runPull(cmd, dir, "", false, false, false); err != nil {
+			return fmt.Errorf("nothing recorded: %w", err)
 		}
 	}
 	ctx, err := resolveProject(dir)
@@ -514,15 +522,26 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record bool, p gauntl
 		passWord = "pass"
 	}
 	count := fmt.Sprintf("%s in %d %s", plural(majors, "major"), len(passes), passWord)
+	tail := " — run 'cerne push' to send it"
+	if !noPush {
+		rel, err := filepath.Rel(filepath.Join(ctx.projDir, ".docs"), slot)
+		if err == nil {
+			err = gauntletPush(cmd, dir, false, false, "Gauntlet critic findings recorded", filepath.ToSlash(rel))
+		}
+		if err != nil {
+			return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
+		}
+		tail = " and sent it"
+	}
 	w := cmd.OutOrStdout()
 	if !record {
-		fmt.Fprintf(w, "cerne: critic line rewritten in the result in .docs/ from the passes of %s (%s) — run 'cerne push' to send it\n", id, count)
+		fmt.Fprintf(w, "cerne: critic line rewritten in the result from the passes of %s (%s)%s\n", id, count, tail)
 		return nil
 	}
 	if replaced {
 		fmt.Fprintf(w, "cerne: replaced pass %d of %s (the latest pass of each number counts)\n", p.N, id)
 	}
-	fmt.Fprintf(w, "cerne: critic pass %d of %s recorded in the backend (%s); critic line rewritten in the result in .docs/ — run 'cerne push' to send it\n", p.N, id, count)
+	fmt.Fprintf(w, "cerne: critic pass %d of %s recorded in the backend (%s); critic line rewritten in the result%s\n", p.N, id, count, tail)
 	return nil
 }
 
