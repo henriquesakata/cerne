@@ -64,16 +64,6 @@ func fullObs() codexObs {
 	return codexObs{Rollout: fullRollout().bytes(), Disc: fullDisc(), Nonce: testNonce, FileAfterDeny: false, FileAtEnd: true}
 }
 
-func countState(cells map[string]hooks.ProbeCell, st string) int {
-	n := 0
-	for _, c := range cells {
-		if c.State == st {
-			n++
-		}
-	}
-	return n
-}
-
 // F-0659 crit. 2
 func TestCodexMeasureFromRollout(t *testing.T) {
 	cells, effects := measureCodex("exec", fullObs(), "fx")
@@ -178,6 +168,8 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 	// The deny quotes the HOME and a pseudonym; the session id is in the rollout.
 	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "no live cerne registration", "no live cerne registration for agent:m-0a1b2c3d in "+probeDir+"/taskflow"))
 	o.Rollout = append(o.Rollout, []byte(`{"type":"session_meta","payload":{"session_id":"01a29975-c3a3-7d13-84c0-b2f8efcef4c4","cli_version":"0.169.0"}}`+"\n")...)
+	// A path that straddles the 160-rune cut of an excerpt must still be hidden.
+	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "✓ W-0009 started", strings.Repeat("y", 70)+" wrote to "+probeDir+"/home/probe/taskflow-docs.git"))
 	norm := newNormalizer(probeDir, home)
 	cells, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "0.99.0", codexPlan, o, norm)
 	if err != nil {
@@ -207,7 +199,7 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 			return nil
 		}
 		raw, _ := os.ReadFile(path)
-		for _, bad := range []string{home, "agent:m-0a1b2c3d", "01a29975"} {
+		for _, bad := range []string{home, home[:len(home)/2], "agent:m-0a1b2c3d", "01a29975"} {
 			if strings.Contains(string(raw), bad) {
 				t.Errorf("%s still holds %q", path, bad)
 			}
@@ -294,12 +286,12 @@ func TestCodexChildEnvIsClosed(t *testing.T) {
 	}
 	dir := t.TempDir()
 	env := strings.Join(codexChildEnv(dir, "/opt/cerne/bin/cerne", "/opt/node/bin/codex"), "\n")
-	for _, bad := range []string{"CLAUDECODE", "CERNE_ACTOR", "AI_AGENT", "sk-secret", "sk-other", "/real"} {
+	for _, bad := range []string{"CERNE_CACHE_DIR", "CLAUDECODE", "CERNE_ACTOR", "AI_AGENT", "sk-secret", "sk-other", "/real"} {
 		if strings.Contains(env, bad) {
 			t.Errorf("the child env holds %q:\n%s", bad, env)
 		}
 	}
-	for _, want := range []string{"HOME=" + filepath.Join(dir, "home"), "CODEX_HOME=" + filepath.Join(dir, "home", ".codex"), "CERNE_CACHE_DIR=" + filepath.Join(dir, "home", "cache"), "GIT_CONFIG_NOSYSTEM=1", "PATH=/opt/cerne/bin:/opt/node/bin:/usr/bin:/bin"} {
+	for _, want := range []string{"HOME=" + filepath.Join(dir, "home"), "CODEX_HOME=" + filepath.Join(dir, "home", ".codex"), "GIT_CONFIG_NOSYSTEM=1", "PATH=/opt/cerne/bin:/opt/node/bin:/usr/bin:/bin"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("the child env lacks %q:\n%s", want, env)
 		}

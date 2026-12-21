@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -315,10 +316,11 @@ func realCodexHome() string {
 // ── app-server (JSON-RPC over stdio) ──
 
 type appServer struct {
-	cmd   *exec.Cmd
-	in    io.WriteCloser
-	lines chan []byte
-	next  int
+	stderr bytes.Buffer
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	lines  chan []byte
+	next   int
 }
 
 func (p *codexProbe) startAppServer(ctx context.Context, extra ...string) (*appServer, error) {
@@ -331,10 +333,11 @@ func (p *codexProbe) startAppServer(ctx context.Context, extra ...string) (*appS
 	if err != nil {
 		return nil, err
 	}
+	a := &appServer{cmd: c, in: in, lines: make(chan []byte, 256)}
+	c.Stderr = &a.stderr
 	if err := c.Start(); err != nil {
 		return nil, err
 	}
-	a := &appServer{cmd: c, in: in, lines: make(chan []byte, 256)}
 	go func() {
 		sc := bufio.NewScanner(out)
 		sc.Buffer(make([]byte, 1<<20), 16<<20)
@@ -345,7 +348,7 @@ func (p *codexProbe) startAppServer(ctx context.Context, extra ...string) (*appS
 	}()
 	if _, err := a.call("initialize", map[string]any{"clientInfo": map[string]any{"name": "cerne-probe", "version": "0"}}); err != nil {
 		a.close()
-		return nil, err
+		return nil, fmt.Errorf("%w: %s", err, tail(a.stderr.String()))
 	}
 	a.send(map[string]any{"method": "initialized"})
 	return a, nil

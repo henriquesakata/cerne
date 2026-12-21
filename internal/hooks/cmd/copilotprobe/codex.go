@@ -335,6 +335,8 @@ func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o co
 		return nil, fmt.Errorf("the rollout is of codex %q, the binary is %q", v, version)
 	}
 	fxRel := filepath.ToSlash(filepath.Join(codexFixturesRel, surface+"-"+safeName(version)))
+	// Normalize first: an excerpt cut in the middle of a path would no longer match it.
+	o.Rollout = norm.text(o.Rollout)
 	cells, effects := measureCodex(surface, o, fxRel)
 	raw, err := json.MarshalIndent(effects, "", "  ")
 	if err != nil {
@@ -372,4 +374,14 @@ func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o co
 		return nil, err
 	}
 	return cells, writeJSON(filepath.Join(repo, codexRel), ps)
+}
+
+func countState(cells map[string]hooks.ProbeCell, st string) int {
+	n := 0
+	for _, c := range cells {
+		if c.State == st {
+			n++
+		}
+	}
+	return n
 }
