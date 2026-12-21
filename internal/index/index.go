@@ -171,6 +171,9 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if err := setHead(tx, head); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(experiencesMarkSQL); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -270,6 +273,13 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	}
 	if hasWhen == 0 {
 		return errNoWhenTable
+	}
+	var hasExperiences int
+	if err := tx.QueryRow(`SELECT count(*) FROM meta WHERE key = 'experiences'`).Scan(&hasExperiences); err != nil {
+		return err
+	}
+	if hasExperiences == 0 {
+		return errNoExperiences
 	}
 	// Likewise an index without passages (F-0532) is skipped, not half-created:
 	// the freshness check rebuilds it whole.

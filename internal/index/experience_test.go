@@ -1,0 +1,64 @@
+package index
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// F-0697 crit. 6: an index built before experiences existed has no marker: it
+// is not a complete index (the callers rebuild it once) and cannot be updated
+// in place; a Rebuild marks it.
+func TestIndexWithoutExperiencesIsRebuilt(t *testing.T) {
+	repoDir, db := builtIndex(t)
+	if !HasWorks(db) {
+		t.Fatal("a fresh index is complete")
+	}
+	h, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Exec(`DELETE FROM meta WHERE key = 'experiences'`); err != nil {
+		t.Fatal(err)
+	}
+	h.Close()
+	if HasWorks(db) {
+		t.Error("an index with no experience marker must be rebuilt")
+	}
+	if err := Update(repoDir, db, []string{"F-0001"}, time.Time{}); err == nil {
+		t.Error("Update must refuse an index with no experience marker")
+	}
+	if err := Rebuild(repoDir, db, time.Time{}); err != nil || !HasWorks(db) {
+		t.Errorf("Rebuild marks the index: %v", err)
+	}
+}
+
+// F-0697 crit. 6: ExperienceIDs lists the cards with an experience document,
+// all of them or those a term matches.
+func TestExperienceIDs(t *testing.T) {
+	repoDir := seedBackend(t)
+	old := Experience
+	t.Cleanup(func() { Experience = old })
+	Experience = func(string) func(store.Feature) string {
+		return func(f store.Feature) string { return "experience of " + f.ID + " zeta" }
+	}
+	for _, id := range []string{"F-0002", "F-0003"} { // a candidate is not delivered: promote one
+		f, _ := store.LoadFeature(repoDir, id)
+		f.State = "done"
+		store.SaveFeature(repoDir, f)
+	}
+	db := t.TempDir() + "/i.db"
+	if err := Rebuild(repoDir, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := ExperienceIDs(db, "")
+	if err != nil || len(all) != 2 {
+		t.Fatalf("all = %v, %v", all, err)
+	}
+	one, err := ExperienceIDs(db, "F-0003")
+	if err != nil || len(one) != 1 || one[0] != "F-0003" {
+		t.Fatalf("matching = %v, %v", one, err)
+	}
+}
