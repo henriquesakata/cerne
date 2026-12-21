@@ -2,6 +2,7 @@ package index
 
 import (
 	"database/sql"
+	"fmt"
 	"testing"
 	"time"
 
@@ -60,5 +61,33 @@ func TestExperienceIDs(t *testing.T) {
 	one, err := ExperienceIDs(db, "F-0003")
 	if err != nil || len(one) != 1 || one[0] != "F-0003" {
 		t.Fatalf("matching = %v, %v", one, err)
+	}
+}
+
+// F-0697 crit. 4: the text filter is applied inside the query, so a term many
+// other documents carry cannot crowd the experiences out of a capped result.
+func TestExperienceIDsNotCrowdedOut(t *testing.T) {
+	repoDir, db := builtIndex(t)
+	h, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	tx, _ := h.Begin()
+	for i := 0; i < 5200; i++ {
+		if _, err := tx.Exec(`INSERT INTO docs (entity_id, kind, doc, state, title, body, superseded_by) VALUES (?, 'feature', 'spec', 'done', 't', 'crowdword crowdword crowdword crowdword', '')`, fmt.Sprintf("F-9%04d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO docs (entity_id, kind, doc, state, title, body, superseded_by) VALUES ('F-0003', 'feature', 'experience', 'done', 't', 'a long experience text where crowdword shows once among many many other words to rank last', '')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	_ = repoDir
+	ids, err := ExperienceIDs(db, "crowdword")
+	if err != nil || len(ids) != 1 || ids[0] != "F-0003" {
+		t.Fatalf("ids = %v, %v", ids, err)
 	}
 }

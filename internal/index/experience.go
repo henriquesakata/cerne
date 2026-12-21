@@ -1,8 +1,8 @@
 package index
 
 import (
+	"database/sql"
 	"errors"
-	"slices"
 )
 
 // experiencesMarkSQL records that the index was built knowing experience
@@ -16,29 +16,29 @@ var errNoExperiences = errors.New("index predates experiences; rebuild it")
 // ExperienceIDs are the cards with an experience document, those matching q
 // when it is not empty.
 func ExperienceIDs(dbPath, q string) ([]string, error) {
-	var ids []string
-	if q != "" {
-		res, err := Search(dbPath, q, 5000)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range res {
-			if r.Doc == "experience" && !slices.Contains(ids, r.EntityID) {
-				ids = append(ids, r.EntityID)
-			}
-		}
-		return ids, nil
-	}
 	db, err := openDB(dbPath)
 	if err != nil {
 		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT entity_id FROM docs WHERE doc = 'experience'`)
+	if q == "" {
+		return experienceQuery(db, `SELECT entity_id FROM docs WHERE doc = 'experience'`)
+	}
+	const match = `SELECT entity_id FROM docs WHERE docs MATCH ? AND doc = 'experience' ORDER BY rank`
+	ids, err := experienceQuery(db, match, q)
+	if err != nil { // FTS5 syntax in a plain term: retry as one phrase, like Search
+		return experienceQuery(db, match, quotePhrase(q))
+	}
+	return ids, nil
+}
+
+func experienceQuery(db *sql.DB, query string, args ...any) ([]string, error) {
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
