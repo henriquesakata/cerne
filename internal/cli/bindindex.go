@@ -87,8 +87,10 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 func indexReason(it app.ContextItem, task string) (reason, context string) {
 	switch it.Ring {
 	case "b":
-		p := strings.TrimPrefix(it.Why, "edit:")
-		return "cites " + p, "path:" + p
+		if p, ok := strings.CutPrefix(it.Why, "edit:"); ok { // a declared trigger: often a glob, not a file
+			return "fires on edits to " + p, "path:" + p
+		}
+		return "cites " + it.Why, "path:" + it.Why
 	case "c":
 		return "shares component " + it.Why, "component:" + it.Why
 	}

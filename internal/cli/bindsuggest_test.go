@@ -65,7 +65,7 @@ func TestIndexReasonInWords(t *testing.T) {
 		reason, ctx string
 	}{
 		{app.ContextItem{Ring: "a"}, "linked to F-1", "link"},
-		{app.ContextItem{Ring: "b", Why: "edit:internal/hooks/**"}, "cites internal/hooks/**", "path:internal/hooks/**"},
+		{app.ContextItem{Ring: "b", Why: "edit:internal/hooks/**"}, "fires on edits to internal/hooks/**", "path:internal/hooks/**"},
 		{app.ContextItem{Ring: "b", Why: "internal/cli/contextcmd.go"}, "cites internal/cli/contextcmd.go", "path:internal/cli/contextcmd.go"},
 		{app.ContextItem{Ring: "c", Why: "hooks"}, "shares component hooks", "component:hooks"},
 	} {

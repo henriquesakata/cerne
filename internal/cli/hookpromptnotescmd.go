@@ -145,25 +145,26 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	for id := range app.SeenPromptNotes(cacheDir, sess) {
 		seen[id] = true
 	}
-	// F-0700: the context is the first component of the task the session is
-	// bound to; the measure of that context orders the title matches.
-	repoDir, repoErr := guardedRepoDir(cacheDir, cfg, projDir)
-	pctx := "prompt"
-	if repoErr == nil {
-		pctx = promptContext(cacheDir, repoDir, sess)
-	}
-	use := app.NoteUseByContext(cacheDir)
-	hits = app.OrderByUse(hits, func(h index.TitleHit) app.NoteContext { return app.NoteContext{Note: h.ID, Context: pctx} }, use)
-	limit := project.NoteSuggestMax(projDir)
 	var fresh []index.TitleHit
 	for _, h := range hits {
-		if !seen[h.ID] && len(fresh) < limit {
+		if !seen[h.ID] {
 			fresh = append(fresh, h)
 		}
 	}
 	if len(fresh) == 0 {
 		return "", nil
 	}
+	// F-0700: the context is the first component of the task the session is
+	// bound to; the measure of that context orders the unseen title matches.
+	// Read only when there is something to show (the log read is not cheap).
+	repoDir, repoErr := guardedRepoDir(cacheDir, cfg, projDir)
+	pctx := "prompt"
+	if repoErr == nil {
+		pctx = promptContext(cacheDir, repoDir, sess)
+	}
+	use := app.NoteUseByContext(cacheDir)
+	fresh = app.OrderByUse(fresh, func(h index.TitleHit) app.NoteContext { return app.NoteContext{Note: h.ID, Context: pctx} }, use)
+	fresh = fresh[:min(len(fresh), project.NoteSuggestMax(projDir))]
 	var ids []string
 	for _, h := range fresh {
 		ids = append(ids, h.ID)
