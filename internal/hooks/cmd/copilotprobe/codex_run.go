@@ -404,6 +404,7 @@ func (a *appServer) call(method string, params any) (json.RawMessage, error) {
 type rpcMsg struct {
 	ID     int             `json:"id"`
 	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
 	Result json.RawMessage `json:"result"`
 	Error  *struct {
 		Message string `json:"message"`
@@ -498,6 +499,15 @@ func (a *appServer) turn(proj, prompt string) error {
 	if _, err := a.call("turn/start", map[string]any{"threadId": ts.Thread.ID, "input": []any{map[string]any{"type": "text", "text": prompt}}}); err != nil {
 		return err
 	}
-	_, err = a.wait(func(m rpcMsg) bool { return m.Method == "turn/completed" })
+	_, err = a.wait(func(m rpcMsg) bool { return turnCompleted(m, ts.Thread.ID) })
 	return err
+}
+
+// turnCompleted is the end of thread's turn: a subagent's thread announces its
+// own turn/completed, which must not end the wait (F-0661).
+func turnCompleted(m rpcMsg, thread string) bool {
+	var p struct {
+		ThreadID string `json:"threadId"`
+	}
+	return m.Method == "turn/completed" && json.Unmarshal(m.Params, &p) == nil && p.ThreadID == thread
 }

@@ -204,3 +204,20 @@ func TestCodexSplitRollouts(t *testing.T) {
 		t.Error("two subagents must be an error")
 	}
 }
+
+// F-0661 crit. 2: the app-server announces turn/completed for the subagent's
+// thread too; only the main thread's ends the probe's wait.
+func TestCodexTurnCompletedIsOfTheMainThread(t *testing.T) {
+	done := func(thread string) rpcMsg {
+		return rpcMsg{Method: "turn/completed", Params: json.RawMessage(`{"threadId":"` + thread + `","turn":{}}`)}
+	}
+	if !turnCompleted(done("main"), "main") {
+		t.Error("the main thread's turn/completed was not taken")
+	}
+	if turnCompleted(done("child"), "main") {
+		t.Error("a subagent's turn/completed ended the wait")
+	}
+	if turnCompleted(rpcMsg{Method: "turn/started", Params: json.RawMessage(`{"threadId":"main"}`)}, "main") {
+		t.Error("another method counted")
+	}
+}
