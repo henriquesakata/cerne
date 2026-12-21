@@ -151,18 +151,18 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = note.ID
 	case p.Kind == "errata":
-		if _, err := AddErrata(repoDir, projDir, p.Target, p.Text, EventActor()); err != nil {
+		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards); err != nil {
 			return got, err
 		}
 		got.ID = p.Target
 	case p.Kind == "supersede":
-		_, succ, err := SupersedeNoteWithContent(repoDir, projDir, p.Target, p.Title, p.Text, "", reason)
+		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, "", reason, false, false, cards)
 		if err != nil {
 			return got, err
 		}
 		got.ID = succ.ID
 	case p.Kind == "merge":
-		_, succ, err := MergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false)
+		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false, cards)
 		if err != nil {
 			return got, err
 		}
@@ -179,18 +179,8 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	default:
 		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
 	}
-	// The new note was born linked; the other kinds link the note they changed
-	// or made. A failure still closes the proposal, so a second accept cannot
-	// apply it twice.
-	var linkErr error
-	if len(cards) > 0 && p.Kind != "new" {
-		_, _, linkErr = LinkNote(repoDir, projDir, got.ID, cards, nil)
-	}
 	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID); err != nil {
 		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
-	}
-	if linkErr != nil {
-		return got, fmt.Errorf("proposal %s was applied and closed, but linking %s to its cards failed: %w — run 'cerne note link %s --informs %s'", ref, got.ID, linkErr, got.ID, strings.Join(cards, ","))
 	}
 	got.Proposal.Status = store.DreamAccepted
 	return got, nil

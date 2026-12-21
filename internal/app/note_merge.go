@@ -13,6 +13,11 @@ import (
 // the successor. Title and gist follow SupersedeNoteWithContent; force lets a similar live
 // note through the duplicate guard.
 func MergeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, force bool) ([]NoteOutcome, store.Note, error) {
+	return mergeNotes(repoDir, projDir, ids, title, body, gist, reason, force, nil)
+}
+
+// mergeNotes is MergeNotes with link: ids the successor also informs, in the same commit.
+func mergeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, force bool, link []string) ([]NoteOutcome, store.Note, error) {
 	if len(ids) < 2 {
 		return nil, store.Note{}, fmt.Errorf("merge needs at least two notes")
 	}
@@ -21,5 +26,5 @@ func MergeNotes(repoDir, projDir string, ids []string, title, body, gist, reason
 			return nil, store.Note{}, fmt.Errorf("note %s is listed twice", id)
 		}
 	}
-	return supersedeNotes(repoDir, projDir, ids, title, body, gist, reason, true, force)
+	return supersedeNotes(repoDir, projDir, ids, title, body, gist, reason, true, force, link)
 }

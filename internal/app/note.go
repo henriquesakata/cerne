@@ -260,7 +260,7 @@ func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error
 // none). The duplicate guard skips id, so the correction may keep the title,
 // and still refuses any other live similar note.
 func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason string) (NoteOutcome, store.Note, error) {
-	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false)
+	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false, nil)
 	if err != nil {
 		return NoteOutcome{}, store.Note{}, err
 	}
@@ -272,7 +272,7 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 // of their tags, triggers and forbidden words. With merge, a note that is not
 // active is refused by name, and the live references and active decisions
 // informing one of the notes inform the successor too.
-func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool) ([]NoteOutcome, store.Note, error) {
+func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool, link []string) ([]NoteOutcome, store.Note, error) {
 	if strings.TrimSpace(reason) == "" {
 		return nil, store.Note{}, fmt.Errorf("--reason is required")
 	}
@@ -319,6 +319,13 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 			union(&informs, old.Informs)
 			union(&when, old.When)
 			union(&forbidAll, old.Forbid)
+		}
+		if len(link) > 0 { // the successor also informs these (F-0698), in this commit
+			cleaned, err := validateInforms(repoDir, link)
+			if err != nil {
+				return "", err
+			}
+			union(&informs, cleaned)
 		}
 		t := strings.TrimSpace(title)
 		if t == "" {
@@ -697,6 +704,36 @@ func writeNoteStub(repoDir, id, title string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
+// linkNoteLocked is LinkNote's write inside the caller's open backend
+// critical section: the note, the ids that were not there to remove and whether
+// anything changed (F-0698: a dream accept links in the commit that changes the note).
+func linkNoteLocked(repoDir, id string, add, remove []string) (n store.Note, absent []string, changed bool, err error) {
+	n, err = store.LoadNote(repoDir, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return n, nil, false, fmt.Errorf("note %s not found in backend", id)
+	}
+	if err != nil {
+		return n, nil, false, err
+	}
+	if n.State != domain.NoteActive {
+		return n, nil, false, fmt.Errorf("note %s is not active (it is %s) — link only applies to an active note", id, n.State)
+	}
+	cleaned, err := validateInforms(repoDir, add)
+	if err != nil {
+		return n, nil, false, err
+	}
+	var added, removed []string
+	n.Informs, added, removed, absent, err = relink(n.Informs, cleaned, remove)
+	if err != nil || len(added)+len(removed) == 0 {
+		return n, absent, false, err
+	}
+	n.UpdatedAt = time.Now().UTC()
+	if err := store.SaveNote(repoDir, n); err != nil {
+		return n, absent, false, err
+	}
+	return n, absent, true, appendLinkEvents(repoDir, "note", id, added, removed, "")
+}
+
 // LinkNote adds (add) and removes (remove) the entities an active note informs,
 // the mirror of LinkReference (E-0005 criterion 14: a note without trigger and
 // without link reaches an agent only through a shared component, a file both
@@ -708,31 +745,9 @@ func LinkNote(repoDir, projDir, id string, add, remove []string) (store.Note, []
 	var absent []string
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		absent = nil // the mutation may run again
+		var changed bool
 		var err error
-		n, err = store.LoadNote(repoDir, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Errorf("note %s not found in backend", id)
-		}
-		if err != nil {
-			return "", err
-		}
-		if n.State != domain.NoteActive {
-			return "", fmt.Errorf("note %s is not active (it is %s) — link only applies to an active note", id, n.State)
-		}
-		cleaned, err := validateInforms(repoDir, add)
-		if err != nil {
-			return "", err
-		}
-		var added, removed []string
-		n.Informs, added, removed, absent, err = relink(n.Informs, cleaned, remove)
-		if err != nil || len(added)+len(removed) == 0 {
-			return "", err
-		}
-		n.UpdatedAt = time.Now().UTC()
-		if err := store.SaveNote(repoDir, n); err != nil {
-			return "", err
-		}
-		if err := appendLinkEvents(repoDir, "note", id, added, removed, ""); err != nil {
+		if n, absent, changed, err = linkNoteLocked(repoDir, id, add, remove); err != nil || !changed {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: link %s", id), nil
