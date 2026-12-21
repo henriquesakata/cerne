@@ -1,12 +1,114 @@
 package app
 
 import (
+	"errors"
+	"os"
 	"slices"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
+
+// precedentCut is the length a package line cuts each text at (F-0696).
+const precedentCut = 160
+
+// PrecedentRound is one Gauntlet round of a delivered card: its outcome (win,
+// loss, tie, "" unread) and the judge's sentence, whole.
+type PrecedentRound struct {
+	N       int    `json:"n"`
+	Outcome string `json:"outcome"`
+	Judge   string `json:"judge,omitempty"`
+}
+
+// Precedent is what a delivered card went through, read from the backend only
+// (events, the cost anchor, the result, the notes): no transcript, no prompt
+// (N-0191). A field the backend does not hold is nil, never zero; texts are
+// whole — the package cuts them at precedentCut where it prints (F-0696).
+type Precedent struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Level string `json:"level,omitempty"`
+	State string `json:"state"`
+	// Why is what made the package pick it (a shared path or component); "" from PrecedentOf.
+	Why    string                `json:"why,omitempty"`
+	Rework *CostRework           `json:"rework"`
+	Critic *CostCritic           `json:"critic"`
+	Passes []gauntlet.CriticPass `json:"critic_passes,omitempty"`
+	Rounds []PrecedentRound      `json:"rounds"`
+	// CerneFailures counts the cerne commands that failed, by class, from the
+	// cost anchor; nil when the anchor carries no such measure.
+	CerneFailures map[string]int `json:"cerne_failures"`
+	// Notes are the active notes that --informs the card: what the learnings triage kept.
+	Notes []ContextRef `json:"notes,omitempty"`
+}
+
+// PrecedentOf is the experience of the delivered card id. A card with no cost
+// anchor still carries what its events and result hold.
+func PrecedentOf(repoDir, id string) (Precedent, error) {
+	d, err := FeatureCost(repoDir, id)
+	if errors.Is(err, ErrNoCostStamped) {
+		d, err = unstampedDetail(repoDir, id)
+	}
+	if err != nil {
+		return Precedent{}, err
+	}
+	p := Precedent{ID: d.ID, Title: d.Title, Level: d.Level, State: string(d.State), Rework: d.Rework, Critic: d.Critic, Passes: d.CriticPasses}
+	if d.Report.Cerne != nil {
+		p.CerneFailures = d.Report.Cerne.FailedByClass
+		if p.CerneFailures == nil {
+			p.CerneFailures = map[string]int{}
+		}
+	}
+	body, _ := os.ReadFile(FeatureDocPath(repoDir, id, "result.md"))
+	judges := lint.GauntletRoundJudges(body)
+	for _, r := range d.RoundList {
+		p.Rounds = append(p.Rounds, PrecedentRound{N: r.N, Outcome: r.Outcome, Judge: judges[r.N]})
+	}
+	if notes, err := store.LoadAllNotes(repoDir); err == nil {
+		for _, n := range notes {
+			if n.State == domain.NoteActive && slices.Contains(n.Informs, id) {
+				p.Notes = append(p.Notes, ContextRef{ID: n.ID, Title: n.Title})
+			}
+		}
+	}
+	return p, nil
+}
+
+// unstampedDetail is the part of FeatureCost that needs no cost anchor.
+func unstampedDetail(repoDir, id string) (CostDetail, error) {
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return CostDetail{}, err
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return CostDetail{}, err
+	}
+	d := CostDetail{CostFeature: CostFeature{ID: id, Title: f.Title, State: f.State}}
+	if spec, err := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md")); err == nil {
+		d.Level, _ = doccheck.SpecLevel(spec)
+	}
+	if body, err := os.ReadFile(FeatureDocPath(repoDir, id, "result.md")); err == nil {
+		d.RoundList = lint.GauntletRoundList(body)
+	}
+	passes, _ := criticPassesByID(events)
+	d.Critic, d.CriticPasses = criticOf(passes[id]), passes[id]
+	d.Rework = costReworkOf(reworkOf(events)[id])
+	return d, nil
+}
+
+// cutText cuts s at n characters, marking the cut.
+func cutText(s string, n int) string {
+	if r := []rune(strings.Join(strings.Fields(s), " ")); len(r) > n {
+		return string(r[:n-1]) + "…"
+	} else {
+		return string(r)
+	}
+}
 
 // precedentMax caps the precedents of a package (F-0696).
 const precedentMax = 3

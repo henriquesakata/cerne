@@ -3,9 +3,11 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -65,4 +67,89 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// precedentDelivered seeds a delivered card with rework, a critic pass, a lost
+// Gauntlet round, an anchor with cerne failures and a note informing it.
+func precedentDelivered(t *testing.T, c *criticFixture, withAnchor bool) {
+	t.Helper()
+	long := strings.Repeat("x", 200)
+	e := criticEv("e1", "F-0001", "1", "1", `["`+long+`"]`)
+	c.card("F-0001", "padrão", []string{"cli"}, e,
+		reworkEv("w1", "feature.created", "F-0001", nil),
+		reworkEv("w3", "feature.doc_edited", "F-0001", map[string]string{"doc": "spec", "reason": "tighten"}))
+	body := "# F-0001\n\n## Resultado\n\nOk.\n\n## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"o juiz achou a regra torta\"\nRodada 2 — vitória: \"ok\"\n"
+	if withAnchor {
+		var err error
+		body, err = cost.Stamp(body, cost.Report{ID: "F-0001", Messages: 1, Sessions: 1, Counters: cost.Counters{Input: 10},
+			Cerne: &cost.CerneUse{Calls: 5, Failed: 2, FailedByClass: map[string]int{"flag": 2}, Source: "logs"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(c.repo, "content", "features", "F-0001", "result.md"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveNote(c.repo, store.Note{ID: "N-0001", Title: "A lesson", State: domain.NoteActive, Informs: []string{"F-0001"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0696 crit. 2, 5: every field comes from the backend alone — the transcript
+// and cache locations point nowhere — and the texts stay whole for the indexers.
+func TestPrecedentOf(t *testing.T) {
+	t.Setenv("HOME", filepath.Join(t.TempDir(), "nowhere"))
+	t.Setenv("CERNE_CACHE_DIR", filepath.Join(t.TempDir(), "nowhere"))
+	c := newCriticFixture(t)
+	precedentDelivered(t, c, true)
+	p, err := PrecedentOf(c.repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.ID != "F-0001" || p.Level != "padrão" || p.State != "implemented" {
+		t.Errorf("identity = %+v", p)
+	}
+	if p.Rework == nil || p.Rework.Total != 1 || p.Critic == nil || p.Critic.Majors != 1 || len(p.Passes) != 1 || len(p.Passes[0].Fixed[0]) != 200 {
+		t.Errorf("rework %+v critic %+v passes %+v", p.Rework, p.Critic, p.Passes)
+	}
+	if len(p.Rounds) != 2 || p.Rounds[0].Outcome != "loss" || p.Rounds[0].Judge != "o juiz achou a regra torta" {
+		t.Errorf("rounds = %+v", p.Rounds)
+	}
+	if p.CerneFailures["flag"] != 2 {
+		t.Errorf("cerne failures = %v", p.CerneFailures)
+	}
+	if len(p.Notes) != 1 || p.Notes[0].ID != "N-0001" {
+		t.Errorf("notes = %+v", p.Notes)
+	}
+}
+
+// F-0696 crit. 2: no anchor means no cerne measure (nil), not an empty count;
+// what events and the result hold still comes.
+func TestPrecedentOfUnstamped(t *testing.T) {
+	c := newCriticFixture(t)
+	precedentDelivered(t, c, false)
+	p, err := PrecedentOf(c.repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.CerneFailures != nil || p.Rework == nil || len(p.Rounds) != 2 || p.Level != "padrão" {
+		t.Errorf("unstamped = %+v", p)
+	}
+	bare := newCriticFixture(t)
+	bare.card("F-0002", "", nil)
+	os.Remove(filepath.Join(bare.repo, "content", "features", "F-0002", "result.md"))
+	q, err := PrecedentOf(bare.repo, "F-0002")
+	if err != nil || q.Rework != nil || q.Critic != nil || q.Rounds != nil || q.CerneFailures != nil {
+		t.Errorf("bare = %+v %v", q, err)
+	}
+}
+
+// F-0696 crit. 2: a text is cut at 160 characters, counted in runes.
+func TestCutText(t *testing.T) {
+	if got := cutText(strings.Repeat("é", 200), 160); len([]rune(got)) != 160 || !strings.HasSuffix(got, "…") {
+		t.Errorf("cut = %d runes", len([]rune(got)))
+	}
+	if got := cutText("short  text\n", 160); got != "short text" {
+		t.Errorf("short = %q", got)
+	}
 }
