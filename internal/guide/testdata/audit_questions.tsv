@@ -933,4 +933,5 @@ em que tipo de entrega o crítico mais acha problemas?	faq	Where do I see the cr
 quantas vezes a pessoa precisou intervir num card e se o contexto estourou?	faq	How often did a person interrupt or correct the agent on a card, and did the context get compacted? Where are the files it read again?
 que comandos do cerne mais falharam num card?	faq	Which cerne commands failed most on a card
 onde vejo o retrabalho de um card entregue?	faq	Where do I see the rework of a delivered card
+do I need to run push after gauntlet critic?	faq	Do I still need to pull before recording the judge's round or a critic pass, and push after?
 how do I know whether the agent uses the notes it receives	faq	How do I know whether the agent uses the notes it receives

@@ -246,9 +246,10 @@ func epicCriterionWarnings(repoDir string, f store.Feature, spec []byte) []strin
 	if err != nil || !lint.IsEpic(f.ID, all) {
 		return nil
 	}
+	hint := lint.EpicCiteHint(f.ID, all)
 	var out []string
 	for _, n := range lint.EpicCriteriaWithoutChild(spec) {
-		out = append(out, fmt.Sprintf("criterion %d cites no child and is not marked (manual verification): complete will ask for a test marked %s crit. %d", n, f.ID, n))
+		out = append(out, fmt.Sprintf("criterion %d cites no child and is not marked (manual verification): complete will ask for a test marked %s crit. %d%s", n, f.ID, n, hint))
 	}
 	return out
 }
