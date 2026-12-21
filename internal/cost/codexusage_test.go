@@ -1,0 +1,133 @@
+package cost
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+const (
+	codexSentinel = "F0669-SENTINEL-NAO-VAZAR"
+	cxNormal      = "019b0000-0000-7000-8000-0000000000a1"
+	cxGuardian    = "019b0000-0000-7000-8000-0000000000a2"
+	cxRepeated    = "019b0000-0000-7000-8000-0000000000b1"
+	cxNoWork      = "019b0000-0000-7000-8000-0000000000c1"
+	cxMissing     = "019b0000-0000-7000-8000-0000000000d1"
+	cxMalformed   = "019b0000-0000-7000-8000-0000000000e1"
+)
+
+// codexRollout is the fixture rollout of session id, under its version dir.
+func codexRollout(t *testing.T, version, id string) tfile {
+	t.Helper()
+	root := filepath.Join("testdata", "codex", version, "sessions")
+	var found tfile
+	filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err == nil && strings.HasSuffix(p, "-"+id+".jsonl") {
+			found = tfile{rel: "codex/" + filepath.ToSlash(strings.TrimPrefix(p, root+string(filepath.Separator))), abs: p}
+		}
+		return nil
+	})
+	if found.abs == "" {
+		t.Fatalf("no fixture for %s", id)
+	}
+	return found
+}
+
+func readCodexFixture(t *testing.T, version, id string) ([]msg, []tick, codexCheck) {
+	t.Helper()
+	msgs, ticks, check, err := readCodexSession(id, []tfile{codexRollout(t, version, id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return msgs, ticks, check
+}
+
+const cxAlpha = "0.169.0-alpha.11.1"
+
+func TestCodexUsageCounters(t *testing.T) { // F-0669 crit. 3
+	msgs, ticks, check := readCodexFixture(t, cxAlpha, cxNormal)
+	if len(msgs) != 3 || len(ticks) != 2 || check.version != cxAlpha || check.mismatch || check.skipped != 0 {
+		t.Fatalf("msgs %d ticks %d check %+v", len(msgs), len(ticks), check)
+	}
+	// input = input - cached; reasoning is already inside output; cache_write is 0.
+	want := []struct {
+		c      Counters
+		effort string
+	}{{cc(60, 0, 40, 10), "high"}, {cc(50, 0, 150, 20), "high"}, {cc(50, 0, 250, 30), "low"}}
+	for i, w := range want {
+		m := msgs[i]
+		if m.c != w.c || m.model != "model-x" || m.effort != w.effort || m.session != cxNormal || m.sidechain || m.ts.IsZero() ||
+			m.key != "codex:resp-a"+string(rune('1'+i)) || !strings.HasPrefix(m.file, "codex/2026/12/21/rollout-") {
+			t.Fatalf("msg %d = %+v", i, m)
+		}
+	}
+	// A subagent's rollout is a sidechain of the parent session.
+	g, gt, _ := readCodexFixture(t, cxAlpha, cxGuardian)
+	if len(g) != 1 || !g[0].sidechain || g[0].agent != cxGuardian || g[0].model != "model-g" || len(gt) != 0 {
+		t.Fatalf("guardian = %+v ticks %d", g, len(gt))
+	}
+	// No turn_context for the turn: the model is unknown, never guessed.
+	m, _, _ := readCodexFixture(t, "0.169.0", cxMissing)
+	if last := m[len(m)-1]; last.model != "unknown" || last.effort != "" || last.c != cc(20, 0, 10, 3) {
+		t.Fatalf("no turn_context = %+v", last)
+	}
+}
+
+func TestCodexUsageDedup(t *testing.T) { // F-0669 crit. 2
+	msgs, _, check := readCodexFixture(t, "0.169.0", cxRepeated)
+	// The record twice, the repeated token_count and the compacted line
+	// embedding it add nothing: the sum is the last cumulative total.
+	if len(msgs) != 2 || check.mismatch || check.skipped != 0 {
+		t.Fatalf("msgs %d check %+v", len(msgs), check)
+	}
+	var sum Counters
+	for _, m := range msgs {
+		sum = sum.add(m.c)
+	}
+	if want := cc(60+50, 0, 40+150, 10+20); sum != want {
+		t.Fatalf("sum = %+v, want %+v", sum, want)
+	}
+}
+
+func TestCodexUsageTolerant(t *testing.T) { // F-0669 crit. 2
+	// Cut line: named, not counted, and the total no longer adds up.
+	msgs, _, check := readCodexFixture(t, "0.169.0", cxMalformed)
+	if len(msgs) != 2 || check.skipped != 1 || check.mismatch {
+		t.Fatalf("malformed: msgs %d check %+v", len(msgs), check)
+	}
+	// No cached counter, no response id, cached above input: three records out.
+	msgs, _, check = readCodexFixture(t, "0.169.0", cxMissing)
+	if len(msgs) != 2 || check.skipped != 3 || !check.mismatch {
+		t.Fatalf("missing: msgs %d check %+v", len(msgs), check)
+	}
+}
+
+func TestCodexFixturesCover(t *testing.T) { // F-0669 crit. 6
+	for _, id := range []string{cxNormal, cxGuardian, cxRepeated, cxNoWork, cxMissing, cxMalformed} {
+		var found bool
+		for _, v := range codexFixtureVersions {
+			filepath.WalkDir(filepath.Join("testdata", "codex", v), func(p string, d os.DirEntry, err error) error {
+				if b, rerr := os.ReadFile(p); err == nil && strings.HasSuffix(p, "-"+id+".jsonl") && rerr == nil && strings.Contains(string(b), codexSentinel) {
+					found = true
+				}
+				return nil
+			})
+		}
+		if !found {
+			t.Fatalf("%s: no fixture carrying the sentinel", id)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join("testdata", "codex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, e := range entries {
+		dirs = append(dirs, e.Name())
+	}
+	if !reflect.DeepEqual(dirs, codexFixtureVersions) {
+		t.Fatalf("testdata/codex = %v, codexFixtureVersions = %v", dirs, codexFixtureVersions)
+	}
+}
