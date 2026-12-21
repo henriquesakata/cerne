@@ -28,6 +28,7 @@ sh scripts/preflight.sh                              # green before the push tha
 
 - TDD, strictly: write the failing test, run it red, implement minimally, run it green, commit. One concern per commit.
 - Minimal surface: no speculative API; export only what has a consumer.
+- Layer boundaries (domain pure, store below app, cli and server outermost) are checked against the import graph by `e2e/boundaries_test.go` (F-0519): a forbidden import fails there with the rule it breaks.
 - Language (N-0068): everything an agent reads is English (code, CLI output, hooks, skills, prompts). Only document content follows the project's `docs_language`. The React UI follows the viewer's locale.
 - Every screen change (`ui/src/**`) gets an `impeccable` pass before the merge (N-0067), planned from the start: the spec's `Verificação` names it, and the plan has a tech-lead task for it after the dev's delivery and before the Gauntlet or any screen capture. The `dev` subagent has no `Skill` tool, so the tech lead runs it (N-0081).
 - A new command or a changed flow lands with its explanation in the same PR (F-0583): an entry in `internal/guide/faq.md` or a reference file of `skills/cerne-authoring/`. Then check that `cerne guide "<the question an agent would ask, without the feature's name>"` answers it at rank 1.
