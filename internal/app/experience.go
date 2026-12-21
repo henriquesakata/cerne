@@ -1,7 +1,11 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -67,3 +71,126 @@ func eventEntityIDs(repoDir, old, head string, changed []string) []string {
 	}
 	return ids
 }
+
+// ExperienceItem is one delivered card in the Experiências screen: the numbers
+// of its experience, nil where the backend measured nothing (F-0697).
+type ExperienceItem struct {
+	ID           string    `json:"id"`
+	Title        string    `json:"title"`
+	Level        string    `json:"level,omitempty"`
+	State        string    `json:"state"`
+	Components   []string  `json:"components"`
+	CompletedAt  time.Time `json:"completed_at"`
+	Rework       *int      `json:"rework"`
+	CriticMajors *int      `json:"critic_majors"`
+	RoundsLost   *int      `json:"rounds_lost"`
+	LastLoss     string    `json:"last_loss,omitempty"` // the judge's sentence of the last lost round
+}
+
+// ExperiencesReport is the list the screen shows: the newest `Items` of `Total`.
+type ExperiencesReport struct {
+	Items []ExperienceItem `json:"items"`
+	Total int              `json:"total"`
+}
+
+// Experiences lists the cards with an experience document in the index at
+// dbPath, newest delivery first, those matching q (searched in the experiences
+// only) and the component when given; only the first limit are read in full.
+func Experiences(repoDir, dbPath, q, component string, limit int) (ExperiencesReport, error) {
+	ids, err := index.ExperienceIDs(dbPath, q)
+	if err != nil {
+		return ExperiencesReport{}, err
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return ExperiencesReport{}, err
+	}
+	facts := newEventFacts(events)
+	type dated struct {
+		f  store.Feature
+		at time.Time
+	}
+	var cards []dated
+	for _, id := range ids {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil || component != "" && !slices.Contains(f.Components, component) {
+			continue
+		}
+		at := facts.completed[id]
+		if at.IsZero() {
+			at = f.UpdatedAt
+		}
+		cards = append(cards, dated{f, at})
+	}
+	slices.SortFunc(cards, func(a, b dated) int {
+		if c := b.at.Compare(a.at); c != 0 {
+			return c
+		}
+		return strings.Compare(b.f.ID, a.f.ID)
+	})
+	rep := ExperiencesReport{Items: []ExperienceItem{}, Total: len(cards)}
+	notes := activeNotes(repoDir)
+	for _, c := range cards[:min(len(cards), limit)] {
+		if p, err := precedentIn(repoDir, c.f.ID, facts, notes); err == nil {
+			rep.Items = append(rep.Items, experienceItem(p, c.f, c.at))
+		}
+	}
+	return rep, nil
+}
+
+func experienceItem(p Precedent, f store.Feature, at time.Time) ExperienceItem {
+	it := ExperienceItem{ID: p.ID, Title: p.Title, Level: p.Level, State: p.State, Components: cmpOrEmpty(f.Components), CompletedAt: at}
+	if p.Rework != nil {
+		it.Rework = &p.Rework.Total
+	}
+	if p.Critic != nil {
+		it.CriticMajors = &p.Critic.Majors
+	}
+	if p.Rounds != nil {
+		lost := 0
+		for _, r := range p.Rounds {
+			if r.Outcome == "loss" {
+				lost++
+				it.LastLoss = r.Judge
+			}
+		}
+		it.RoundsLost = &lost
+	}
+	return it
+}
+
+func cmpOrEmpty(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
+
+// ExperienceDetail is one card's experience whole: its item and the document
+// the index holds.
+type ExperienceDetail struct {
+	ExperienceItem
+	Text string `json:"text"`
+}
+
+// ExperienceOf is the whole experience of the delivered card id, ErrNoExperience
+// when it has none (not delivered, an epic, or nothing measured).
+func ExperienceOf(repoDir, id string) (ExperienceDetail, error) {
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return ExperienceDetail{}, err
+	}
+	p, err := PrecedentOf(repoDir, id)
+	if err != nil || f.State != domain.StateImplemented && f.State != domain.StateDone || ExperienceText(p) == "" {
+		return ExperienceDetail{}, fmt.Errorf("%w: %s", ErrNoExperience, id)
+	}
+	events, _ := store.ReadEvents(repoDir)
+	at := newEventFacts(events).completed[id]
+	if at.IsZero() {
+		at = f.UpdatedAt
+	}
+	return ExperienceDetail{experienceItem(p, f, at), ExperienceText(p)}, nil
+}
+
+// ErrNoExperience is returned for a card with no experience document.
+var ErrNoExperience = errors.New("no experience")

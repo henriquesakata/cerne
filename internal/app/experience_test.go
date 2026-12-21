@@ -168,3 +168,58 @@ func TestExperienceRefreshesOnItsEvents(t *testing.T) {
 		})
 	}
 }
+
+// F-0697 crit. 4: the list is newest delivery first, filters by text (in the
+// experiences only) and by component, carries the numbers and the last loss.
+func TestExperiences(t *testing.T) {
+	c := newCriticFixture(t)
+	precedentDelivered(t, c, true) // F-0001: the cli component, a lost round, 1 major
+	c.day = c.day.AddDate(0, 0, 5)
+	c.card("F-0002", "padrão", []string{"app"}, criticEv("e2", "F-0002", "1", "3", `["listwordtwo"]`))
+	c.day = c.day.AddDate(0, 0, 5)
+	c.card("F-0003", "leve", []string{"cli"}, criticEv("e3", "F-0003", "1", "0", `["listwordthree"]`))
+	db := filepath.Join(t.TempDir(), "i.db")
+	if err := index.Rebuild(c.repo, db, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(q, comp string) []string {
+		rep, err := Experiences(c.repo, db, q, comp, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range rep.Items {
+			out = append(out, it.ID)
+		}
+		return out
+	}
+	if got := ids("", ""); !equalStrings(got, []string{"F-0003", "F-0002", "F-0001"}) {
+		t.Errorf("newest first: %v", got)
+	}
+	if got := ids("listwordtwo", ""); !equalStrings(got, []string{"F-0002"}) {
+		t.Errorf("text: %v", got)
+	}
+	if got := ids("", "cli"); !equalStrings(got, []string{"F-0003", "F-0001"}) {
+		t.Errorf("component: %v", got)
+	}
+	if got := ids("Title", ""); len(got) != 0 { // only experiences are searched: a spec word finds nothing here
+		t.Errorf("a title is not an experience hit: %v", got)
+	}
+	rep, _ := Experiences(c.repo, db, "", "", 2)
+	if rep.Total != 3 || len(rep.Items) != 2 {
+		t.Errorf("total %d, items %d", rep.Total, len(rep.Items))
+	}
+	rep, _ = Experiences(c.repo, db, "", "cli", 10)
+	it := rep.Items[1]
+	if it.ID != "F-0001" || it.Rework == nil || *it.Rework != 1 || it.CriticMajors == nil || *it.CriticMajors != 1 ||
+		it.RoundsLost == nil || *it.RoundsLost != 1 || it.LastLoss != "o juiz achou a regra torta" || it.Level != "padrão" {
+		t.Errorf("item = %+v", it)
+	}
+	d, err := ExperienceOf(c.repo, "F-0001")
+	if err != nil || !strings.Contains(d.Text, "o juiz achou a regra torta") || d.ID != "F-0001" {
+		t.Errorf("detail = %+v, %v", d, err)
+	}
+	if _, err := ExperienceOf(c.repo, "F-0404"); err == nil {
+		t.Error("an unknown card has no experience")
+	}
+}
