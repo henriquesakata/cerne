@@ -45,6 +45,12 @@ func printTaskIndex(w io.Writer, repoDir, id, work string) {
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
 	}
+	if precs, err := app.TaskPrecedents(repoDir, id); err == nil && len(precs) > 0 { // F-0696
+		fmt.Fprintf(w, "Precedents (delivered cards like %s; the rest: cerne context %s):\n", id, id)
+		for _, p := range precs {
+			fmt.Fprintln(w, "  "+p.Line())
+		}
+	}
 	if work != "" {
 		fmt.Fprintf(w, "%s created (active) — task package: cerne context %s\n", work, id)
 		return

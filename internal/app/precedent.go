@@ -190,6 +190,10 @@ func pickPrecedents(repoDir, id string, specPaths, components []string) []preced
 // precedentsOf is the precedents of task t: none for an epic. FeatureCost is
 // read only for the cards picked, never for every delivered one.
 func precedentsOf(repoDir string, t task) []Precedent {
+	feats, err := store.LoadAllFeatures(repoDir)
+	if err != nil || slices.ContainsFunc(feats, func(f store.Feature) bool { return f.Parent == t.f.ID }) {
+		return nil
+	}
 	var out []Precedent
 	for _, pk := range pickPrecedents(repoDir, t.f.ID, citedPaths(t.docs["spec"]+"\n"+t.docs["plan"]), t.f.Components) {
 		if p, err := PrecedentOf(repoDir, pk.f.ID); err == nil { // fail open: a card that cannot be read is no precedent
@@ -268,4 +272,35 @@ func (p Precedent) reworkText() string {
 		amend += n
 	}
 	return fmt.Sprintf("%d (amendments %d, reverts %d, renewed approvals %d)", p.Rework.Total, amend, p.Rework.Reverts, p.Rework.Renewed)
+}
+
+// TaskPrecedents is the precedents of task id, what a binding point prints.
+func TaskPrecedents(repoDir, id string) ([]Precedent, error) {
+	t, err := loadTask(repoDir, id)
+	if err != nil {
+		return nil, err
+	}
+	return precedentsOf(repoDir, t), nil
+}
+
+// Line is the precedent in one line: its id and title, the rework, the
+// critic's majors and the Gauntlet rounds lost.
+func (p Precedent) Line() string {
+	rework, critic, rounds := notMeasured, notMeasured, notMeasured
+	if p.Rework != nil {
+		rework = fmt.Sprint(p.Rework.Total)
+	}
+	if p.Critic != nil {
+		critic = fmt.Sprint(p.Critic.Majors)
+	}
+	if p.Rounds != nil {
+		lost := 0
+		for _, r := range p.Rounds {
+			if r.Outcome == "loss" {
+				lost++
+			}
+		}
+		rounds = fmt.Sprint(lost)
+	}
+	return fmt.Sprintf("%s  %s — rework %s · critic majors %s · rounds lost %s", p.ID, cutText(p.Title, precedentCut), rework, critic, rounds)
 }

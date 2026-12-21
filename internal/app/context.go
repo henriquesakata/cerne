@@ -179,9 +179,7 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 		return TaskPack{}, err
 	}
 	p.OnDemand = p.demand.counts(p.Items)
-	if !slices.ContainsFunc(feats, func(f store.Feature) bool { return f.Parent == t.f.ID }) { // an epic has no precedent
-		p.Precedents = precedentsOf(repoDir, t)
-	}
+	p.Precedents = precedentsOf(repoDir, t)
 	p.fit(budget)
 	return p, nil
 }
