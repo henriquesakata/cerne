@@ -69,11 +69,10 @@ func (b *Binder) Sessions(id string) []string {
 //     written inside the command, after the session's previous line (prev,
 //     zero for none) and before the command's own stamp.
 //
-// A failed command opens and closes nothing: it follows EntityAt.
+// A failed command can still open a binding (B-0142: `feature start` on a card
+// already in development fails and its hook binds anyway), so the opener rule
+// holds for it; it closes nothing, so the closer rule is for successful ones.
 func (b *Binder) EntityOfCall(session string, at, prev, next time.Time, ok bool) string {
-	if !ok {
-		return b.EntityAt(session, at)
-	}
 	bs := b.bySess[session]
 	for _, x := range bs {
 		if x.Agent == "" && !x.Retro && x.TS.After(at) {
@@ -82,6 +81,9 @@ func (b *Binder) EntityOfCall(session string, at, prev, next time.Time, ok bool)
 			}
 			break
 		}
+	}
+	if !ok {
+		return b.EntityAt(session, at)
 	}
 	if g, found := governing(bs, msg{ts: at}, time.Time{}); found {
 		if c, closed := b.att.closeOf(g); closed && !at.Before(c) && c.After(prev) {
