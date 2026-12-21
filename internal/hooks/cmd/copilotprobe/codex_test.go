@@ -350,3 +350,77 @@ func TestCodexLiveModelArgs(t *testing.T) {
 		t.Errorf("auth.json mode = %v", st)
 	}
 }
+
+// F-0659 crit. 3: a not_run reason promises only a redo that works. --live-model
+// measures nothing more than the scripted run, so no reason may point at it.
+func TestCodexNotRunReasonsPromiseNoLiveRedo(t *testing.T) {
+	for _, surface := range []string{"exec", "app-server", "cli"} {
+		cells, _ := measureCodex(surface, fullObs(), "fx")
+		for k, c := range cells {
+			if c.State == "not_run" && strings.Contains(c.Note, "--live-model") {
+				t.Errorf("%s %s promises --live-model: %q", surface, k, c.Note)
+			}
+		}
+	}
+	if strings.Contains(codexDefaultReason, "--live-model") {
+		t.Errorf("default reason promises --live-model")
+	}
+}
+
+// F-0659 crit. 2: an edit let through before the deny is not the binding.
+func TestCodexBindingNeedsTheEditAfterWorkStart(t *testing.T) {
+	b := &rolloutBuilder{}
+	b.add("session_meta", map[string]any{"cli_version": "0.169.0"})
+	b.call("custom_tool_call", "apply_patch", "input", patchText, "c1", "Success. Updated the following files:\nA src/probe.txt")
+	b.call("function_call", "exec_command", "arguments", `{"cmd":"cerne work start \"x\""}`, "c2", "Process exited with code 0")
+	b.call("custom_tool_call", "apply_patch", "input", patchText, "c3", "Command blocked by PreToolUse hook: work gate (F-0151)")
+	o := codexObs{Rollout: b.bytes(), FileAtEnd: true}
+	if c, _ := measureCodex("exec", o, "fx"); c["Session→work binding"].State != "failed" {
+		t.Errorf("binding = %+v, want failed", c["Session→work binding"])
+	}
+}
+
+// F-0659 crit. 1: a matrix that does not validate leaves no fixture behind.
+func TestCodexInvalidMatrixLeavesNoFixture(t *testing.T) {
+	repo, home := codexRepo(t), t.TempDir()
+	bad := `[{"surface":"vscode","surface_version":"1","date":"2026-12-21","cerne_version":"d","plan":"p","cells":{}}]`
+	os.WriteFile(filepath.Join(repo, "internal/hooks/codex_probes.json"), []byte(bad), 0o644)
+	if _, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "dev", codexPlan, fullObs(), newNormalizer(filepath.Join(home, "p"), home)); err == nil {
+		t.Fatal("an invalid matrix was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(repo, "internal/cli/testdata/codex/exec-0.169.0")); err == nil {
+		t.Error("the fixture dir was left behind")
+	}
+}
+
+// F-0659 crit. 1: exec and app-server need a probe folder.
+func TestCodexRequiresDir(t *testing.T) {
+	if code, _, e := do("codex", "--surface", "exec", "--dir", "", "--cerne", "/x"); code == 0 || !strings.Contains(e, "--dir is required") {
+		t.Errorf("exit %d %q", code, e)
+	}
+}
+
+// F-0659 crit. 1: the same evidence comes out byte for byte whatever the random
+// nonce, the project suffix or the order of a command's output.
+func TestCodexEffectsAreStable(t *testing.T) {
+	run := func(nonce, suffix, startOut string) []byte {
+		repo, home := codexRepo(t), t.TempDir()
+		o := fullObs()
+		r := strings.ReplaceAll(string(o.Rollout), testNonce, nonce)
+		r = strings.ReplaceAll(r, "✓ W-0009 started", startOut+" taskflow-probe-codex-"+suffix)
+		o.Rollout, o.Nonce = []byte(r), nonce
+		if _, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "dev", codexPlan, o, newNormalizer(filepath.Join(home, "p"), home)); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := os.ReadFile(filepath.Join(repo, "internal/cli/testdata/codex/exec-0.169.0/effects.json"))
+		return raw
+	}
+	a := run("Zorblax1111", "aaaa1111", "W-0006 created (active)")
+	b := run("Zorblax2222", "bbbb2222", "cerne: wrote to project")
+	if string(a) != string(b) {
+		t.Errorf("effects differ between runs:\n%s\n---\n%s", a, b)
+	}
+	if strings.Contains(string(a), "Zorblax1111") || strings.Contains(string(a), "aaaa1111") {
+		t.Errorf("a random value reached effects.json:\n%s", a)
+	}
+}

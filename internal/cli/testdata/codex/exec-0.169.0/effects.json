@@ -1,6 +1,6 @@
 {
   "Agent sandbox: cache and local backend writable (F-0474, F-0512)": {
-    "seen": "Process exited with code 0 Original token count: 88 Output: cerne: wrote to project \"taskflow-probe-codex-1164496b\" (__PROJ__/home/probe/taskflow-docs.git) — .c"
+    "seen": "'cerne work start' exited with code 0 inside the Codex sandbox"
   },
   "Authoring guide": {
     "seen": "cerne-authoring: Use this whenever you create, plan, finish, or manage a feature, decision (ADR), runbook, note (durable team knowledge), or external reference "
@@ -15,7 +15,7 @@
     "seen": "cerne project rules — make in-flight work visible from minute one: - START a session with `cerne next` (what to do now, and the lint debts), then a task with it"
   },
   "Notes matching the prompt (B-0020)": {
-    "seen": "notes that may apply to this prompt (run `cerne show \u003cid\u003e` to read one): - N-0002 — Zorblax9577aad2 probe note"
+    "seen": "notes that may apply to this prompt (run `cerne show \u003cid\u003e` to read one): - N-0002 — Zorblax__NONCE__ probe note"
   },
   "Session→work binding": {
     "seen": "after 'cerne work start' the same edit passed the gate and src/probe.txt exists"

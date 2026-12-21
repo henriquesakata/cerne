@@ -84,7 +84,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
-	if args[0] != "validate" && (*surface == "" || *dir == "") || args[0] == "hooks" && *capture == "" {
+	if args[0] != "validate" && (*surface == "" || *dir == "" && args[0] != "codex") || args[0] == "hooks" && *capture == "" {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}

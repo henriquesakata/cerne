@@ -29,7 +29,7 @@
       "Findings reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's findings; redo with --live-model"
+        "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
       },
       "Handoff code through compaction": {
         "state": "not_run",
@@ -39,7 +39,7 @@
       "Incomplete card reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder needs a card the agent left incomplete; redo with --live-model"
+        "note": "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout"
       },
       "Lifecycle guidance (feature new/start, idea promote)": {
         "state": "not_run",
@@ -59,7 +59,7 @@
       "Notes by declared trigger (F-0457)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a note with a 'when' trigger matching a command the agent runs; the scripted turn runs only the probe commands; redo with --live-model"
+        "note": "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages"
       },
       "Notes matching the prompt (B-0020)": {
         "state": "verified",
@@ -79,12 +79,12 @@
       "Provenance reminder": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs the agent to commit or open a PR; the scripted turn does not; redo with --live-model"
+        "note": "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout"
       },
       "Research reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's research; redo with --live-model"
+        "note": "needs a real session whose transcript shows research; redo by hand: end a turn in a Codex session after researching and look for the research reminder in the session rollout"
       },
       "Session→work binding": {
         "state": "verified",
@@ -99,7 +99,7 @@
       "Stop closeout": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but its reminders read a transcript the scripted endpoint did not write as a model would; redo with --live-model"
+        "note": "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout"
       },
       "Subagents with live board": {
         "state": "not_run",
@@ -124,7 +124,7 @@
       "Work reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's work; redo with --live-model"
+        "note": "needs a real session whose transcript shows work; redo by hand: end a turn in a Codex session after editing code and look for the work reminder in the session rollout"
       },
       "source:codex-hooks": {
         "state": "verified",
@@ -163,7 +163,7 @@
       "Findings reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's findings; redo with --live-model"
+        "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
       },
       "Handoff code through compaction": {
         "state": "not_run",
@@ -173,7 +173,7 @@
       "Incomplete card reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder needs a card the agent left incomplete; redo with --live-model"
+        "note": "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout"
       },
       "Lifecycle guidance (feature new/start, idea promote)": {
         "state": "not_run",
@@ -193,7 +193,7 @@
       "Notes by declared trigger (F-0457)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a note with a 'when' trigger matching a command the agent runs; the scripted turn runs only the probe commands; redo with --live-model"
+        "note": "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages"
       },
       "Notes matching the prompt (B-0020)": {
         "state": "verified",
@@ -213,12 +213,12 @@
       "Provenance reminder": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs the agent to commit or open a PR; the scripted turn does not; redo with --live-model"
+        "note": "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout"
       },
       "Research reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's research; redo with --live-model"
+        "note": "needs a real session whose transcript shows research; redo by hand: end a turn in a Codex session after researching and look for the research reminder in the session rollout"
       },
       "Session→work binding": {
         "state": "verified",
@@ -233,7 +233,7 @@
       "Stop closeout": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but its reminders read a transcript the scripted endpoint did not write as a model would; redo with --live-model"
+        "note": "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout"
       },
       "Subagents with live board": {
         "state": "not_run",
@@ -258,7 +258,7 @@
       "Work reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's work; redo with --live-model"
+        "note": "needs a real session whose transcript shows work; redo by hand: end a turn in a Codex session after editing code and look for the work reminder in the session rollout"
       },
       "source:codex-hooks": {
         "state": "verified",

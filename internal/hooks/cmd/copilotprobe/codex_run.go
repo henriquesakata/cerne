@@ -63,6 +63,9 @@ func cmdCodex(stdout io.Writer, o codexOpts) error {
 	default:
 		return fmt.Errorf("unknown surface %q (cli, exec or app-server)", o.surface)
 	}
+	if o.surface != "cli" && o.dir == "" {
+		return errors.New("--dir is required for exec and app-server")
+	}
 	if o.cerne == "" {
 		return errors.New("--cerne <binary> is required")
 	}

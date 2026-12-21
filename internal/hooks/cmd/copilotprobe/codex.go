@@ -172,17 +172,17 @@ var notRunReasons = map[string]string{
 	"Network for pull and push (--network, F-0484, F-0512)": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session",
 	"Plugin": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships",
 	"Lifecycle guidance (feature new/start, idea promote)": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output",
-	"Provenance reminder":                          "needs the agent to commit or open a PR; the scripted turn does not; redo with --live-model",
-	"Notes by declared trigger (F-0457)":           "needs a note with a 'when' trigger matching a command the agent runs; the scripted turn runs only the probe commands; redo with --live-model",
+	"Provenance reminder":                          "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout",
+	"Notes by declared trigger (F-0457)":           "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages",
 	"Project channel mid-session (F-0325, B-0054)": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout",
-	"Stop closeout":                                "Stop fires on the scripted turn, but its reminders read a transcript the scripted endpoint did not write as a model would; redo with --live-model",
-	"Incomplete card reminder (end of turn)":       "Stop fires on the scripted turn, but the reminder needs a card the agent left incomplete; redo with --live-model",
-	"Work reminder (end of turn)":                  "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's work; redo with --live-model",
-	"Research reminder (end of turn)":              "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's research; redo with --live-model",
-	"Findings reminder (end of turn)":              "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's findings; redo with --live-model",
+	"Stop closeout":                                "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout",
+	"Incomplete card reminder (end of turn)":       "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout",
+	"Work reminder (end of turn)":                  "needs a real session whose transcript shows work; redo by hand: end a turn in a Codex session after editing code and look for the work reminder in the session rollout",
+	"Research reminder (end of turn)":              "needs a real session whose transcript shows research; redo by hand: end a turn in a Codex session after researching and look for the research reminder in the session rollout",
+	"Findings reminder (end of turn)":              "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout",
 }
 
-const codexDefaultReason = "not exercised by the scripted probe; redo with --live-model"
+const codexDefaultReason = "not exercised by the scripted probe; redo by hand in a Codex session that reaches it and read the session rollout"
 
 const cliNotDriven = "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
 
@@ -282,8 +282,12 @@ func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.Pr
 	prove("Work gate (deny unregistered edits)", seen, "the first edit was not denied by the work gate, or its file exists")
 	start := r.call("exec_command", "work start")
 	passed := false
-	for _, c := range r.calls { // an edit after the deny that the gate let through
-		if c.name == "apply_patch" && c.output != "" && !strings.Contains(c.output, blockedMark) {
+	afterStart := false
+	for _, c := range r.calls { // an edit the gate let through after 'cerne work start'
+		if c.name == "exec_command" && strings.Contains(c.args, "work start") {
+			afterStart = true
+		}
+		if afterStart && c.name == "apply_patch" && c.output != "" && !strings.Contains(c.output, blockedMark) {
 			passed = true
 		}
 	}
@@ -294,7 +298,7 @@ func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.Pr
 	prove("Session→work binding", seen, "the edit after 'cerne work start' was still denied, or its file is missing")
 	seen = ""
 	if strings.Contains(start.output, "Process exited with code 0") {
-		seen = excerpt(start.output, "Process exited with code 0")
+		seen = "'cerne work start' exited with code 0 inside the Codex sandbox"
 	}
 	prove("Agent sandbox: cache and local backend writable (F-0474, F-0512)", seen, "'cerne work start' did not exit 0 inside the sandbox")
 
@@ -323,6 +327,10 @@ func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.Pr
 	return cells, effects
 }
 
+const stableNonce = "Zorblax__NONCE__"
+
+var projectSuffixRe = regexp.MustCompile(`taskflow-probe-codex-[0-9a-f]+`)
+
 var uuidRe = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
 const codexFixturesRel = "internal/cli/testdata/codex"
@@ -337,6 +345,11 @@ func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o co
 	fxRel := filepath.ToSlash(filepath.Join(codexFixturesRel, surface+"-"+safeName(version)))
 	// Normalize first: an excerpt cut in the middle of a path would no longer match it.
 	o.Rollout = norm.text(o.Rollout)
+	o.Rollout = projectSuffixRe.ReplaceAll(o.Rollout, []byte("taskflow-probe-codex-__ID__"))
+	if o.Nonce != "" { // random per run: a fixed word keeps the evidence stable
+		o.Rollout = bytes.ReplaceAll(o.Rollout, []byte(o.Nonce), []byte(stableNonce))
+		o.Nonce = stableNonce
+	}
 	cells, effects := measureCodex(surface, o, fxRel)
 	raw, err := json.MarshalIndent(effects, "", "  ")
 	if err != nil {
@@ -360,19 +373,31 @@ func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o co
 		}
 	}
 	ps = hooks.MergeProbe(ps, hooks.ProbeRun{Surface: surface, SurfaceVersion: version, Date: date, CerneVersion: cerneVersion, Plan: plan, Cells: cells})
+	// ValidateProbes reads the evidence file, so it is written first; a matrix
+	// that does not validate puts the previous fixture back and leaves nothing.
 	fxDir := filepath.Join(repo, filepath.FromSlash(fxRel))
-	if err := os.RemoveAll(fxDir); err != nil {
-		return nil, err
+	backup := fxDir + ".old"
+	os.RemoveAll(backup)
+	hadOld := os.Rename(fxDir, backup) == nil
+	restore := func() {
+		os.RemoveAll(fxDir)
+		if hadOld {
+			os.Rename(backup, fxDir)
+		}
 	}
 	if err := os.MkdirAll(fxDir, 0o755); err != nil {
+		restore()
 		return nil, err
 	}
 	if err := os.WriteFile(filepath.Join(fxDir, "effects.json"), eff, 0o644); err != nil {
+		restore()
 		return nil, err
 	}
 	if err := hooks.ValidateProbes(hooks.ProviderCodex, ps, hooks.ParityRows(), repo); err != nil {
+		restore()
 		return nil, err
 	}
+	os.RemoveAll(backup)
 	return cells, writeJSON(filepath.Join(repo, codexRel), ps)
 }
 
