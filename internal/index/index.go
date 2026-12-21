@@ -47,10 +47,24 @@ const (
 		FROM docs WHERE docs MATCH ? ORDER BY rank LIMIT ?`
 )
 
-// Experience is the text of the experience document of a delivered card (F-0697),
-// "" when there is none. The app layer sets it: the experience is computed from
-// events, cost anchors and notes, which this package sits below. Nil indexes none.
-var Experience func(repoDir string, f store.Feature) string
+// Experience, called once per Rebuild or Update, returns the function that
+// gives the text of the experience document of a delivered card (F-0697), ""
+// when there is none: it reads the events and the notes once for the whole
+// batch. The app layer sets it: the experience is computed from events, cost
+// anchors and notes, which this package sits below. Nil indexes none.
+var Experience func(repoDir string) func(f store.Feature) string
+
+// experienceOf is Experience made once, on first use, for one collection of rows.
+func experienceOf(repoDir string) func() func(store.Feature) string {
+	var exp func(store.Feature) string
+	var made bool
+	return func() func(store.Feature) string {
+		if !made && Experience != nil {
+			exp, made = Experience(repoDir), true
+		}
+		return exp
+	}
+}
 
 // row is one document to be inserted by Rebuild.
 type row struct {
@@ -431,12 +445,13 @@ func collectRows(repoDir string) ([]row, error) {
 	}
 
 	var rows []row
+	expOf := experienceOf(repoDir)
 	parents := map[string]bool{}
 	for _, f := range features {
 		parents[f.Parent] = true
 	}
 	for _, f := range features {
-		r, err := featureRows(repoDir, f, func() map[string]bool { return parents })
+		r, err := featureRows(repoDir, f, func() map[string]bool { return parents }, expOf)
 		if err != nil {
 			return nil, err
 		}
@@ -489,6 +504,7 @@ func collectRows(repoDir string) ([]row, error) {
 // no entity file (removed, or a kind that is not indexed) yields no rows.
 func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	sorted := slices.Sorted(slices.Values(ids))
+	expOf := experienceOf(repoDir)
 	var parents map[string]bool
 	parentsOf := func() map[string]bool { // read once, and only for a delivered card
 		if parents == nil {
@@ -519,7 +535,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 			case "F":
 				var f store.Feature
 				if f, err = store.LoadFeature(repoDir, id); err == nil {
-					r, err = featureRows(repoDir, f, parentsOf)
+					r, err = featureRows(repoDir, f, parentsOf, expOf)
 				}
 			case "D":
 				var d store.Decision
@@ -574,7 +590,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	return rows, nil
 }
 
-func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bool) ([]row, error) {
+func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bool, expOf func() func(store.Feature) string) ([]row, error) {
 	var rows []row
 	base := row{entityID: f.ID, kind: "feature", state: string(f.State),
 		title: f.Title, supersededBy: f.SupersededBy}
@@ -611,8 +627,8 @@ func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bo
 		rows = append(rows, base)
 	}
 	// The experience of a delivered card, never of an epic (F-0697).
-	if Experience != nil && (f.State == domain.StateImplemented || f.State == domain.StateDone) && !parentsOf()[f.ID] {
-		if body := Experience(repoDir, f); body != "" {
+	if exp := expOf(); exp != nil && (f.State == domain.StateImplemented || f.State == domain.StateDone) && !parentsOf()[f.ID] {
+		if body := exp(f); body != "" {
 			r := base
 			r.doc, r.body = "experience", body
 			rows = append(rows, r)

@@ -20,12 +20,19 @@ func ExperienceText(p Precedent) string {
 }
 
 func init() {
-	index.Experience = func(repoDir string, f store.Feature) string {
-		p, err := PrecedentOf(repoDir, f.ID)
-		if err != nil { // fail open: a card that cannot be read has no experience
-			return ""
+	index.Experience = func(repoDir string) func(store.Feature) string {
+		events, err := store.ReadEvents(repoDir)
+		if err != nil { // fail open: no events, no experiences
+			return func(store.Feature) string { return "" }
 		}
-		return ExperienceText(p)
+		facts, notes := newEventFacts(events), activeNotes(repoDir)
+		return func(f store.Feature) string {
+			p, err := precedentIn(repoDir, f.ID, facts, notes)
+			if err != nil { // a card that cannot be read has no experience
+				return ""
+			}
+			return ExperienceText(p)
+		}
 	}
 }
 

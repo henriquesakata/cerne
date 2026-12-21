@@ -51,9 +51,28 @@ type Precedent struct {
 // PrecedentOf is the experience of the delivered card id. A card with no cost
 // anchor still carries what its events and result hold.
 func PrecedentOf(repoDir, id string) (Precedent, error) {
-	d, err := FeatureCost(repoDir, id)
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return Precedent{}, err
+	}
+	return precedentIn(repoDir, id, newEventFacts(events), activeNotes(repoDir))
+}
+
+// activeNotes are the active notes of the backend; none when they cannot be read.
+func activeNotes(repoDir string) []store.Note {
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(notes, func(n store.Note) bool { return n.State != domain.NoteActive })
+}
+
+// precedentIn is PrecedentOf from the events folded and the notes loaded once,
+// so the index reads them once for every card it indexes (F-0697).
+func precedentIn(repoDir, id string, facts eventFacts, notes []store.Note) (Precedent, error) {
+	d, err := featureCostIn(repoDir, id, facts)
 	if errors.Is(err, ErrNoCostStamped) {
-		d, err = unstampedDetail(repoDir, id)
+		d, err = unstampedIn(repoDir, id, facts)
 	}
 	if err != nil {
 		return Precedent{}, err
@@ -70,23 +89,17 @@ func PrecedentOf(repoDir, id string) (Precedent, error) {
 	for _, r := range d.RoundList {
 		p.Rounds = append(p.Rounds, PrecedentRound{N: r.N, Outcome: r.Outcome, Judge: judges[r.N]})
 	}
-	if notes, err := store.LoadAllNotes(repoDir); err == nil {
-		for _, n := range notes {
-			if n.State == domain.NoteActive && slices.Contains(n.Informs, id) {
-				p.Notes = append(p.Notes, ContextRef{ID: n.ID, Title: n.Title})
-			}
+	for _, n := range notes {
+		if slices.Contains(n.Informs, id) {
+			p.Notes = append(p.Notes, ContextRef{ID: n.ID, Title: n.Title})
 		}
 	}
 	return p, nil
 }
 
 // unstampedDetail is the part of FeatureCost that needs no cost anchor.
-func unstampedDetail(repoDir, id string) (CostDetail, error) {
+func unstampedIn(repoDir, id string, facts eventFacts) (CostDetail, error) {
 	f, err := store.LoadFeature(repoDir, id)
-	if err != nil {
-		return CostDetail{}, err
-	}
-	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return CostDetail{}, err
 	}
@@ -97,9 +110,8 @@ func unstampedDetail(repoDir, id string) (CostDetail, error) {
 	if body, err := os.ReadFile(FeatureDocPath(repoDir, id, "result.md")); err == nil {
 		d.RoundList = lint.GauntletRoundList(body)
 	}
-	passes, _ := criticPassesByID(events)
-	d.Critic, d.CriticPasses = criticOf(passes[id]), passes[id]
-	d.Rework = costReworkOf(reworkOf(events)[id])
+	d.Critic, d.CriticPasses = criticOf(facts.passes[id]), facts.passes[id]
+	d.Rework = costReworkOf(facts.rework[id])
 	return d, nil
 }
 
