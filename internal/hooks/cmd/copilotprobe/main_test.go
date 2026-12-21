@@ -157,9 +157,9 @@ func collectRig(t *testing.T) rig {
 	return r
 }
 
-func cellsOf(t *testing.T, repo string) []hooks.CopilotProbe {
+func cellsOf(t *testing.T, repo string) []hooks.ProbeRun {
 	t.Helper()
-	var ps []hooks.CopilotProbe
+	var ps []hooks.ProbeRun
 	readJSON(t, filepath.Join(repo, "internal/hooks/copilot_probes.json"), &ps)
 	return ps
 }
@@ -196,7 +196,7 @@ func TestCollectWritesFixturesAndTheMatrix(t *testing.T) {
 	if c := cells["payload:pascal-PostToolUse"]; c.State != "verified" || !strings.Contains(c.Note, "session_id") {
 		t.Errorf("payload = %+v", c)
 	}
-	if err := hooks.ValidateProbes(ps, hooks.ParityRows(), r.repo); err != nil {
+	if err := hooks.ValidateProbes(hooks.ProviderCopilot, ps, hooks.ParityRows(), r.repo); err != nil {
 		t.Fatalf("collected matrix invalid: %v", err)
 	}
 	// Fixtures: layout, placeholders, nothing personal.
@@ -307,6 +307,24 @@ func TestValidate(t *testing.T) {
 	}
 	if code, _, _ := do("nope"); code != 2 {
 		t.Fatalf("unknown verb exit %d, want 2", code)
+	}
+}
+
+// F-0659 crit. 5: validate --provider codex reads the Codex matrix and fails a
+// run that is not a Codex surface or that omits a capability.
+func TestValidateCodexProvider(t *testing.T) {
+	r := newRig(t)
+	p := filepath.Join(r.repo, "internal/hooks/codex_probes.json")
+	os.WriteFile(p, []byte("[]\n"), 0o644)
+	if code, _, e := do("validate", "--provider", "codex", "--repo", r.repo); code != 0 {
+		t.Fatalf("empty Codex matrix: exit %d %s", code, e)
+	}
+	os.WriteFile(p, []byte(`[{"surface":"vscode","surface_version":"1","date":"2026-12-21","cerne_version":"d","plan":"p","cells":{}}]`), 0o644)
+	if code, _, e := do("validate", "--provider", "codex", "--repo", r.repo); code != 1 || !strings.Contains(e, "unknown surface") {
+		t.Fatalf("a Copilot surface in the Codex matrix: exit %d %q", code, e)
+	}
+	if code, _, _ := do("validate", "--provider", "gemini", "--repo", r.repo); code != 2 {
+		t.Fatalf("unsupported provider exit %d, want 2", code)
 	}
 }
 

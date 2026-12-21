@@ -11,6 +11,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- Codex: a repeatable no-model probe (`go run ./internal/hooks/cmd/copilotprobe codex`)
+  measures what Codex 0.169.0 loads on `codex exec` and the app-server against
+  a scripted local endpoint; "Codex by surface" in the provider parity matrix
+  shows each run's version and date, and the proofs sit in
+  `internal/cli/testdata/codex/`.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
