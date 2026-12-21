@@ -379,6 +379,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	}
 	names := guide.Names(cmd.Root())
 	activeWork := "ACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	if in.Source == "compact" && format == "codex" { // F-0660: only this session's resume, not who else is active
+		activeWork = "Who else is active: cerne work list."
+	}
 	if ours { // F-0699: the caveats before the work
 		if cv := caveatsSection(cfg.ProjectID); cv != "" {
 			activeWork = strings.TrimSuffix(cv, "\n") + "\n\n" + activeWork
@@ -395,13 +398,19 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	}
 	if in.Source == "compact" && ours {
 		if cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID); ok {
-			text += "\n\n" + compactionResumeText(repoDir, id)
-			if deliversContext(format) {
-				at := time.Now().UTC()
-				if _, last := sessionCompactions(cacheDir, in.SessionID, id); !last.IsZero() {
-					at = last
+			at := time.Now().UTC()
+			n, last := sessionCompactions(cacheDir, in.SessionID, id)
+			if !last.IsZero() {
+				at = last
+			}
+			// The same event replayed: its compaction was already shown (F-0660).
+			// With no PreCompact marker a new compaction cannot be told apart.
+			replay := n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID))
+			if !replay {
+				text += "\n\n" + compactionResumeText(repoDir, id)
+				if deliversContext(format) {
+					markCompactionShown(cacheDir, in.SessionID, at)
 				}
-				markCompactionShown(cacheDir, in.SessionID, at)
 			}
 		}
 	}

@@ -271,3 +271,65 @@ func TestCardResumeIgnoresOtherSessionsHandoff(t *testing.T) {
 		t.Fatalf("an HO with no work that refs the card must be used:\n%s", got)
 	}
 }
+
+// TestCodexCompactReplayIsSilent (F-0660 crit. 3): the same SessionStart
+// source=compact replayed for a session whose latest recorded compaction was
+// already shown adds no second resume; a new compaction brings it back; with
+// no PreCompact marker at all (the hook still untrusted) it keeps emitting.
+func TestCodexCompactReplayIsSilent(t *testing.T) {
+	projDir, _, repoDir := boundWork(t, "sess-r")
+	saveHO(t, repoDir, "HO-0001", "W-0001", "next of R", time.Now().UTC())
+	compact := func() string {
+		out, err := execCerneStdin(t, sessionPayload("sess-r", projDir, "compact"), "hook", "session-context", "--format", "codex")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	pre := func() {
+		if out, err := execCerneStdin(t, sessionPayload("sess-r", projDir, ""), "hook", "precompact", "--format", "codex"); err != nil || out != "" {
+			t.Fatalf("precompact: %v %q", err, out)
+		}
+	}
+	if !strings.Contains(compact(), "AFTER COMPACTION") || !strings.Contains(compact(), "AFTER COMPACTION") {
+		t.Fatal("with no PreCompact marker the resume must keep coming")
+	}
+	pre()
+	if !strings.Contains(compact(), "AFTER COMPACTION") {
+		t.Fatal("first compact after a recorded compaction must resume")
+	}
+	if strings.Contains(compact(), "AFTER COMPACTION") {
+		t.Fatal("the same compact event again must be silent")
+	}
+	pre()
+	if !strings.Contains(compact(), "AFTER COMPACTION") {
+		t.Fatal("a new compaction must resume again")
+	}
+}
+
+// TestCodexCompactOmitsOtherSessionsRoster (F-0660 crit. 3): after a Codex
+// compaction the context holds the rules and this session's resume, not the
+// roster of other sessions' works; the other formats keep the roster.
+func TestCodexCompactOmitsOtherSessionsRoster(t *testing.T) {
+	projDir, _, _ := boundWork(t, "sess-o")
+	if out, err := execCerne(t, "work", "start", "Someone else's stretch", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	run := func(format string) string {
+		out, err := execCerneStdin(t, sessionPayload("sess-o", projDir, "compact"), "hook", "session-context", "--format", format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	cx := run("codex")
+	if strings.Contains(cx, "W-0002") || strings.Contains(cx, "Someone else") || strings.Contains(cx, "ACTIVE WORK RIGHT NOW") {
+		t.Fatalf("codex compact names another session's work:\n%s", cx[strings.Index(cx, "ACTIVE")-0:])
+	}
+	if !strings.Contains(cx, "cerne work list") || !strings.Contains(cx, "bound to W-0001") {
+		t.Fatalf("codex compact lacks the pointer or the resume")
+	}
+	if cl := run("claude"); !strings.Contains(cl, "ACTIVE WORK RIGHT NOW") || !strings.Contains(cl, "W-0002") {
+		t.Fatal("claude compact must keep the roster")
+	}
+}
