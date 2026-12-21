@@ -95,6 +95,7 @@ The state measured by the no-model probe (`go run ./internal/hooks/cmd/copilotpr
 | Handoff code through compaction | not_run | not_run | not_run |
 | Notes matching the prompt (B-0020) | not_run | verified | verified |
 | Notes by declared trigger (F-0457) | not_run | not_run | not_run |
+| Caveats (CV-) | not_run | verified | not_run |
 | Project channel mid-session (F-0325, B-0054) | not_run | not_run | not_run |
 | Wake an idle session (F-0491) | not_run | not_run | not_run |
 | CERNE_ACTOR=agent (human gates) | not_run | verified | verified |
