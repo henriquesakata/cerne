@@ -43,7 +43,7 @@ const ptBR = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     title: (n: number) => `Propostas da passada pelas sessões (${n})`,
-    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas fontes (sessões e PRs) o padrão apareceu e mostra os trechos de onde veio.',
+    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas fontes (sessões, PRs e cards entregues) o padrão apareceu e mostra os trechos de onde veio.',
     kind: {
       new: 'Nota nova',
       errata: 'Errata',
@@ -55,10 +55,18 @@ const ptBR = {
     scopeProject: 'Projeto',
     scopePersonal: 'Pessoal',
     personalNote: 'Só desta máquina: não vai para o backend. Aceitar mostra o texto para guardar na memória do seu agente.',
-    sessions: (n: number, prs = 0) =>
-      prs === 0 ? `em ${n} sessões` : `em ${n} fontes (${n - prs} ${n - prs === 1 ? 'sessão' : 'sessões'}, ${prs} ${prs === 1 ? 'PR' : 'PRs'})`,
+    sessions: (n: number, prs = 0, cards = 0) => {
+      if (prs + cards === 0) return `em ${n} sessões`
+      const s = n - prs - cards
+      const parts: string[] = []
+      if (s > 0) parts.push(`${s} ${s === 1 ? 'sessão' : 'sessões'}`)
+      if (prs > 0) parts.push(`${prs} ${prs === 1 ? 'PR' : 'PRs'}`)
+      if (cards > 0) parts.push(`${cards} ${cards === 1 ? 'card' : 'cards'}`)
+      return `em ${n} fontes (${parts.join(', ')})`
+    },
     excerpts: 'Trechos',
     session: 'Sessão',
+    card: 'Card',
     machine: 'máquina',
     proposed: 'Proposta',
     current: 'Nota atual',
@@ -2529,6 +2537,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Days between dream passes': 'Dias entre passadas do dream',
       'With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.':
         'Com dream.enabled ligado, o cerne next lembra de rodar o cerne dream quando a última passada tem mais que esta quantidade de dias e o projeto tem sessões novas desde então.',
+      'Dream over delivered cards': 'Dream sobre os cards entregues',
+      "On makes cerne dream also read the cards delivered in a window you give it (cerne dream --cards-since DATE): the learning items of each result and what the delivery went through, from the backend alone, each card one more source for a pattern. Reading cards makes the prompt larger and spends tokens; the pass prints an estimate before anything is sent. An agent cannot change this key through cerne settings: what costs tokens is the project owner's decision.":
+        'Ligado, o cerne dream lê também os cards entregues numa janela que você dá (cerne dream --cards-since DATA): os itens de aprendizado de cada result e o que a entrega atravessou, só do backend, cada card como mais uma fonte de um padrão. Ler cards deixa o prompt maior e gasta tokens; a passada imprime uma estimativa antes de enviar qualquer coisa. Um agente não muda esta chave pelo cerne settings: o que gasta tokens é decisão do dono do projeto.',
       'Dream over PR reviews': 'Dream sobre as revisões de PR',
       "On lets cerne dream also read the review comments of the PRs merged in the pass's window, through the forge of [delivery] with the credentials it already uses, and count each PR as one more source for a pattern. It costs a few calls to the forge per pass. A forge that does not answer leaves the pass with the sessions alone.":
         'Ligado, o cerne dream lê também os comentários de revisão dos PRs mergeados na janela da passada, pelo forge de [delivery] e com as credenciais que ele já usa, e conta cada PR como mais uma fonte de um padrão. Custa algumas chamadas ao forge por passada. Um forge que não responde deixa a passada só com as sessões.',
@@ -2591,7 +2602,7 @@ const en: Messages = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     title: (n: number) => `Proposals from the session pass (${n})`,
-    intro: 'Nothing changes until you accept. Each proposal says in how many sources (sessions and PRs) the pattern showed up and shows the excerpts it came from.',
+    intro: 'Nothing changes until you accept. Each proposal says in how many sources (sessions, PRs and delivered cards) the pattern showed up and shows the excerpts it came from.',
     kind: {
       new: 'New note',
       errata: 'Erratum',
@@ -2603,10 +2614,18 @@ const en: Messages = {
     scopeProject: 'Project',
     scopePersonal: 'Personal',
     personalNote: 'This machine only: it never goes to the backend. Accepting shows the text to keep in your agent\'s memory.',
-    sessions: (n: number, prs = 0) =>
-      prs === 0 ? `in ${n} sessions` : `in ${n} sources (${n - prs} ${n - prs === 1 ? 'session' : 'sessions'}, ${prs} ${prs === 1 ? 'PR' : 'PRs'})`,
+    sessions: (n: number, prs = 0, cards = 0) => {
+      if (prs + cards === 0) return `in ${n} sessions`
+      const s = n - prs - cards
+      const parts: string[] = []
+      if (s > 0) parts.push(`${s} ${s === 1 ? 'session' : 'sessions'}`)
+      if (prs > 0) parts.push(`${prs} ${prs === 1 ? 'PR' : 'PRs'}`)
+      if (cards > 0) parts.push(`${cards} ${cards === 1 ? 'card' : 'cards'}`)
+      return `in ${n} sources (${parts.join(', ')})`
+    },
     excerpts: 'Excerpts',
     session: 'Session',
+    card: 'Card',
     machine: 'machine',
     proposed: 'Proposed',
     current: 'Current note',

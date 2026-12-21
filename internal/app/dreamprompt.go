@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
@@ -70,7 +71,7 @@ func BuildDreamPrompt(l doclang.Lang, pass DreamPass, instr []lint.InstructionFi
 	b.WriteString("- merge: two or more notes say one thing; \"target\" is their ids separated by commas, \"text\" the one body.\n")
 	b.WriteString("- retire: the note in \"target\" is no longer true; \"text\" says why.\n")
 	b.WriteString("- instruction: a line of an instruction file below that the sessions contradict (an outdated command, for one). \"target\" is the file's path, \"line\" the line copied EXACTLY as it is in the file, \"text\" the line that replaces it, on one line.\n\n")
-	b.WriteString("A merged PR's review comments below, with an id like pr:12, are a source like a session: a pattern in 2 PRs and 1 session is a pattern in 3 sources. Cite a PR as a session, with its id. A session marked with a machine id ran on another machine and counts like any other: cite it with its session id.\n\nScope (field \"scope\", required): ask of each proposal whether it would stay true and useful to another person on another machine. If yes, \"project\". If it is a preference of whoever worked in these sessions (style, the language of the answers, a favorite tool), \"personal\": it never leaves this machine. Only kind \"new\" can be personal.\n\n")
+	b.WriteString("A merged PR's review comments below, with an id like pr:12, are a source like a session: a pattern in 2 PRs and 1 session is a pattern in 3 sources. Cite a PR as a session, with its id. A delivered card below, with an id like card:F-0012, is a card whose result and delivery were read: its learnings and what it went through. It counts as one source, like a session or a PR: a pattern in 2 cards and 1 session is a pattern in 3 sources. Cite a card as a session, with its id; the same rules hold (a literal excerpt, 3 sources at least, the scope). A session marked with a machine id ran on another machine and counts like any other: cite it with its session id.\n\nScope (field \"scope\", required): ask of each proposal whether it would stay true and useful to another person on another machine. If yes, \"project\". If it is a preference of whoever worked in these sessions (style, the language of the answers, a favorite tool), \"personal\": it never leaves this machine. Only kind \"new\" can be personal.\n\n")
 	if focus = strings.TrimSpace(focus); focus != "" {
 		fmt.Fprintf(&b, "Focus of this project, from its owner:\n%s\n\n", focus)
 	}
@@ -106,15 +107,27 @@ func BuildDreamPrompt(l doclang.Lang, pass DreamPass, instr []lint.InstructionFi
 	if listed == 0 {
 		b.WriteString("(none)\n")
 	}
+	if len(pass.Components) > 0 && slices.ContainsFunc(pass.Sessions, DreamSession.isCard) { // a new note names its own (F-0698 crit. 10)
+		fmt.Fprintf(&b, "\nComponents the project uses: %s\nIn a proposal of kind \"new\", \"components\" lists those of them the note is about (the subject of the lesson, not of the cards it came from); [] when none fits. A name not in this list is dropped.\n", strings.Join(pass.Components, ", "))
+	}
 
 	fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element:
-{"kind": "new|errata|supersede|merge|retire|instruction", "scope": "project|personal", "title": "", "target": "", "line": "", "text": "", "reason": "why, in a sentence",
+{"kind": "new|errata|supersede|merge|retire|instruction", "scope": "project|personal", "title": "", "target": "", "line": "", "text": "", "reason": "why, in a sentence", "components": [],
  "excerpts": [{"session": "a session id", "text": "copied EXACTLY from that session's digest below, 300 characters at most"}]}
 Give one excerpt for EACH session where the pattern showed up: a session counts only through an excerpt that is literally in its digest, and the proposal keeps the first 3 to show the person. An excerpt that is not literally in the digest of the session it names, a pattern proved in fewer than 3 sessions, or a missing scope drops the proposal. An empty array [] is a fine answer. An excerpt is a quote: keep it in the language of the session, never translated.
 
 `, answerPath)
+	writeDreamRecurrence(&b, pass)
 	for _, s := range pass.Sessions {
+		if s.isCard() {
+			if s.Date.IsZero() {
+				fmt.Fprintf(&b, "=== Delivered card %s ===\n%s\n", s.ID, s.Text)
+			} else {
+				fmt.Fprintf(&b, "=== Delivered card %s (completed %s) ===\n%s\n", s.ID, s.Date.Format("2006-01-02"), s.Text)
+			}
+			continue
+		}
 		if strings.HasPrefix(s.ID, "pr:") {
 			fmt.Fprintf(&b, "=== Review comments of merged PR %s ===\n%s\n", s.ID, s.Text)
 			continue
@@ -127,4 +140,31 @@ Give one excerpt for EACH session where the pattern showed up: a session counts 
 	}
 	b.WriteString(doclang.Reply(l)) // the titles, texts and reasons are the project's notes (F-0447)
 	return b.String()
+}
+
+// dreamRecurrenceCards caps the cards a repeated term names in the prompt.
+const dreamRecurrenceCards = 8
+
+// writeDreamRecurrence writes, when the pass has delivered cards, what repeats
+// across them (dreamRecurrence) and how to work from it (F-0698 crit. 10): a
+// prompt of hundreds of digests is not read one by one, so cerne counts the
+// repetition and the model judges what it means.
+func writeDreamRecurrence(b *strings.Builder, pass DreamPass) {
+	if !slices.ContainsFunc(pass.Sessions, DreamSession.isCard) {
+		return
+	}
+	b.WriteString("\nRepeated across delivered cards (counted by cerne over the card digests below: a term in backticks that 3 cards or more cite, the ones repeating most in the last 30 days first; the cards are listed newest first):\n")
+	terms := dreamRecurrence(pass.Sessions, pass.Until)
+	if len(terms) == 0 {
+		b.WriteString("(none)\n")
+	}
+	for _, t := range terms {
+		ids := t.Cards
+		more := ""
+		if len(ids) > dreamRecurrenceCards {
+			ids, more = ids[:dreamRecurrenceCards], fmt.Sprintf(" and %d more", len(t.Cards)-dreamRecurrenceCards)
+		}
+		fmt.Fprintf(b, "- `%s`: %d cards (%s%s), %d in the last 30 days\n", t.Term, len(t.Cards), cardSource+strings.Join(ids, ", "+cardSource), more, t.Recent)
+	}
+	b.WriteString("Start from this list: for each term, read the cards that cite it and decide whether they share one failure or one lesson. When an active note already covers a failure that still repeats, the note is not enough: propose kind \"errata\" (or \"supersede\") on that note, quoting the newest cards, instead of a new note. Order your proposals by how recent and how many their sources are: a pattern of the last weeks comes before an old one.\n\n")
 }

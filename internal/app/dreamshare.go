@@ -45,11 +45,11 @@ func ShareDreamDigests(repoDir, projDir, cacheDir string, pass DreamPass) (int, 
 	forgotten := loadForgottenDigests(cacheDir)
 	var fresh []store.DreamDigest
 	for _, s := range pass.Sessions {
-		if !store.ValidDreamDigestID(s.ID) && s.Machine == "" && !strings.HasPrefix(s.ID, "pr:") {
+		if !store.ValidDreamDigestID(s.ID) && s.Machine == "" && !strings.HasPrefix(s.ID, "pr:") && !s.isCard() {
 			skipped = append(skipped, s.ID) // not a file name: the others still go
 			continue
 		}
-		if s.Machine != "" || strings.HasPrefix(s.ID, "pr:") || slices.Contains(forgotten, s.ID) || store.HasDreamDigest(repoDir, machine, s.ID) {
+		if s.Machine != "" || strings.HasPrefix(s.ID, "pr:") || s.isCard() || slices.Contains(forgotten, s.ID) || store.HasDreamDigest(repoDir, machine, s.ID) {
 			continue
 		}
 		fresh = append(fresh, store.DreamDigest{Machine: machine, Session: s.ID, Date: s.Date, RanBy: ranBy, Text: shareText(s.Text)})

@@ -56,6 +56,12 @@ type DreamPass struct {
 	PRs        int    `json:"prs,omitempty"`
 	PRsLeftOut int    `json:"prs_left_out,omitempty"`
 	PRsWhy     string `json:"prs_why,omitempty"`
+	// The delivered cards of the window (F-0698): how many were read, how many
+	// had something to say, and the components the project uses, which a new
+	// note may take.
+	Cards         int      `json:"cards,omitempty"`
+	CardsWithText int      `json:"cards_with_text,omitempty"`
+	Components    []string `json:"components,omitempty"`
 	// The digests other machines shared (F-0633): how many were read, how many
 	// were left out (unreadable or over the size cap) and why.
 	Remote        int    `json:"remote,omitempty"`
@@ -110,11 +116,11 @@ func (s DreamSession) linkOf(excerpt string) string {
 }
 
 // isMine reports whether the session is its own machine's, or was shared by a
-// pass run by the same named actor. A PR's comments are other people's, and the
+// pass run by the same named actor. A PR's comments and a delivered card are other people's, and the
 // actor "local" names nobody (F-0633).
 func (s DreamSession) isMine(me string) bool {
 	switch {
-	case strings.HasPrefix(s.ID, "pr:"):
+	case strings.HasPrefix(s.ID, "pr:"), s.isCard():
 		return false
 	case s.Machine == "":
 		return true
@@ -199,14 +205,15 @@ type RawDreamExcerpt struct {
 
 // RawDreamProposal is a proposal as the agent answered it, before any check.
 type RawDreamProposal struct {
-	Kind     string            `json:"kind"`
-	Scope    string            `json:"scope"`
-	Title    string            `json:"title"`
-	Target   string            `json:"target"`
-	Line     string            `json:"line"`
-	Text     string            `json:"text"`
-	Reason   string            `json:"reason"`
-	Excerpts []RawDreamExcerpt `json:"excerpts"`
+	Kind       string            `json:"kind"`
+	Scope      string            `json:"scope"`
+	Title      string            `json:"title"`
+	Target     string            `json:"target"`
+	Line       string            `json:"line"`
+	Text       string            `json:"text"`
+	Reason     string            `json:"reason"`
+	Excerpts   []RawDreamExcerpt `json:"excerpts"`
+	Components []string          `json:"components"`
 }
 
 // ParseDreamProposals reads the agent's answer: the JSON array between the
@@ -270,7 +277,8 @@ func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr [
 	// Everything the agent wrote goes to the shared backend and, on accept, into
 	// a note: the free text is redacted like the excerpts (F-0618 crit. 5).
 	p := store.DreamProposal{Kind: r.Kind, Scope: r.Scope, Title: RedactSecrets(strings.TrimSpace(r.Title)), Target: strings.TrimSpace(r.Target), Line: RedactSecrets(r.Line),
-		Text: RedactSecrets(strings.TrimSpace(r.Text)), Reason: RedactSecrets(strings.TrimSpace(r.Reason)), Status: store.DreamOpen}
+		Text: RedactSecrets(strings.TrimSpace(r.Text)), Reason: RedactSecrets(strings.TrimSpace(r.Reason)), Status: store.DreamOpen,
+		Components: dreamComponents(r.Components)}
 	if p.Line != r.Line {
 		// The quoted line must be literally the file's: one that changes when
 		// redacted holds a secret and cannot be quoted.
@@ -502,4 +510,14 @@ func DreamDue(projDir, cacheDir string, enabled bool, intervalDays int, events [
 		return false
 	}
 	return len(cost.ProjectSessions(roots, dreamSlug(projDir), last)) > 0
+}
+
+// dreamComponents is the components a proposal named, trimmed and normalized
+// like any writer's (F-0698).
+func dreamComponents(raw []string) []string {
+	trimmed := make([]string, 0, len(raw))
+	for _, c := range raw {
+		trimmed = append(trimmed, strings.TrimSpace(c))
+	}
+	return domain.NormalizeComponents(trimmed)
 }

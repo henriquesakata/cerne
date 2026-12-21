@@ -135,30 +135,34 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		return DreamAccepted{}, err
 	}
 	got := DreamAccepted{Proposal: p}
+	var cards, comps []string // a proposal that retires or edits an instruction links nothing
+	if p.Kind != "retire" && p.Kind != "instruction" && !personal {
+		cards, comps = dreamCardsOf(repoDir, p)
+	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
 	switch {
 	case personal:
 		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
 	case p.Kind == "new":
 		title := firstNonEmpty(p.Title, dreamTitle(p.Text))
-		note, err := CreateNote(repoDir, projDir, title, p.Text, nil, nil, nil, nil, "", nil, false, false)
+		note, err := CreateNote(repoDir, projDir, title, p.Text, cards, nil, comps, nil, "", nil, false, false)
 		if err != nil {
 			return got, err
 		}
 		got.ID = note.ID
 	case p.Kind == "errata":
-		if _, err := AddErrata(repoDir, projDir, p.Target, p.Text, EventActor()); err != nil {
+		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards); err != nil {
 			return got, err
 		}
 		got.ID = p.Target
 	case p.Kind == "supersede":
-		_, succ, err := SupersedeNoteWithContent(repoDir, projDir, p.Target, p.Title, p.Text, "", reason)
+		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, "", reason, false, false, cards)
 		if err != nil {
 			return got, err
 		}
 		got.ID = succ.ID
 	case p.Kind == "merge":
-		_, succ, err := MergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false)
+		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false, cards)
 		if err != nil {
 			return got, err
 		}
@@ -307,4 +311,29 @@ func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamPro
 		}
 	}
 	return ""
+}
+
+// dreamCardsOf is the cards a proposal cites that still exist in the backend,
+// and the components the proposal names that the project uses (F-0698): the
+// cards' own components say what each card was about, not what the lesson is.
+func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string) {
+	for _, s := range p.Sessions {
+		id, ok := strings.CutPrefix(s, cardSource)
+		if !ok || slices.Contains(cards, id) {
+			continue
+		}
+		if _, err := store.LoadFeature(repoDir, id); err == nil {
+			cards = append(cards, id)
+		}
+	}
+	if len(p.Components) == 0 {
+		return cards, nil
+	}
+	use, _ := ComponentUsage(repoDir) // unreadable: no component, never a wrong one
+	for _, c := range p.Components {
+		if use[c] != nil {
+			comps = append(comps, c)
+		}
+	}
+	return cards, comps
 }

@@ -74,7 +74,7 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
         <strong>{t.dream.kind[p.kind]}</strong>{' '}
         <span className="muted">{personal ? t.dream.scopePersonal : t.dream.scopeProject}</span>
         {' · '}
-        <span className="muted">{t.dream.sessions(p.count, p.sessions.filter((id) => id.startsWith('pr:')).length)}</span>
+        <span className="muted">{t.dream.sessions(p.count, p.sessions.filter((id) => id.startsWith('pr:')).length, p.sessions.filter((id) => id.startsWith('card:')).length)}</span>
         {p.target && <> <code>{p.target}</code></>}
       </p>
       {personal && <p className="muted">{t.dream.personalNote}</p>}
@@ -94,18 +94,23 @@ function DreamRow({ p, onDone }: { p: DreamProposal; onDone: (res?: DreamDecisio
       {p.reason && <p><span className="muted">{t.dream.reason}:</span> {p.reason}</p>}
       <h3>{t.dream.excerpts}</h3>
       <ul className="dream-excerpts">
-        {p.excerpts.map((e, i) => (
-          <li key={i}>
-            <span className="muted">{e.session.startsWith('pr:') ? 'PR ' : `${t.dream.session} `}</span>
-            {e.url && /^https?:\/\//i.test(e.url) ? (
-              <a href={e.url} target="_blank" rel="noreferrer noopener"><code>{e.session}</code></a>
-            ) : (
-              <code>{e.session}</code>
-            )}
-            {e.machine && <><span className="muted"> · {t.dream.machine} </span><code>{e.machine}</code></>}
-            : <q>{e.text}</q>
-          </li>
-        ))}
+        {p.excerpts.map((e, i) => {
+          const cardId = e.session.startsWith('card:') ? e.session.slice(5) : ''
+          return (
+            <li key={i}>
+              <span className="muted">{cardId ? `${t.dream.card} ` : e.session.startsWith('pr:') ? 'PR ' : `${t.dream.session} `}</span>
+              {cardId ? (
+                <a href={`#/f/${cardId}`}><code>{cardId}</code></a>
+              ) : e.url && /^https?:\/\//i.test(e.url) ? (
+                <a href={e.url} target="_blank" rel="noreferrer noopener"><code>{e.session}</code></a>
+              ) : (
+                <code>{e.session}</code>
+              )}
+              {e.machine && <><span className="muted"> · {t.dream.machine} </span><code>{e.machine}</code></>}
+              : <q>{e.text}</q>
+            </li>
+          )
+        })}
       </ul>
       {error && <p role="alert" className="form-error">{error}</p>}
       <p className="dream-actions">

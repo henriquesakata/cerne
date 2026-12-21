@@ -179,6 +179,11 @@ var settingsRegistry = []Setting{
 		Description: "Text that guides the dream pass: what matters and what does not in this project, such as the failures worth a note or the preferences to leave out. It goes to the pass's prompt as written. Empty adds nothing.",
 	},
 	{
+		ID: "dream.delivered_cards", Group: "ai", Title: "Dream over delivered cards", Type: "bool", Default: false,
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "On makes cerne dream also read the cards delivered in a window you give it (cerne dream --cards-since DATE): the learning items of each result and what the delivery went through, from the backend alone, each card one more source for a pattern. Reading cards makes the prompt larger and spends tokens; the pass prints an estimate before anything is sent. An agent cannot change this key through cerne settings: what costs tokens is the project owner's decision.",
+	},
+	{
 		ID: "dream.interval_days", Group: "ai", Title: "Days between dream passes", Type: "int", Default: int64(7),
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.",
@@ -1240,4 +1245,15 @@ func SetBackend(projDir, url string) error {
 	}
 	_, err = editTOMLFile(path, "", "backend", url)
 	return err
+}
+
+// DreamDeliveredCards is dream.delivered_cards: whether the pass also reads
+// the cards delivered in its window (F-0698).
+func DreamDeliveredCards(projDir string) bool {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "dream.delivered_cards" {
+			return s.Value == true
+		}
+	}
+	return false
 }
