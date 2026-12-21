@@ -98,7 +98,11 @@ func promptChannel(in hookInput, block string, copilot bool) string {
 	// prompt — what it shows is not repeated here.
 	now := time.Now().UTC()
 	ch, err := app.ChannelInjectPrompt(cacheDir, repoDir, in.SessionID, in.Prompt, now)
-	return withChannel(app.TakeNotices(cacheDir, in.SessionID, now), nil, withChannel(ch, err, block)) // F-0504
+	block = withChannel(ch, err, block)
+	if in.AgentID != "" { // a subagent carries its parent's session id: the notices are the parent's (F-0661)
+		return block
+	}
+	return withChannel(app.TakeNotices(cacheDir, in.SessionID, now), nil, block) // F-0504
 }
 
 // promptContext is the context the reminder's deliveries are measured under:

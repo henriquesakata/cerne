@@ -142,3 +142,21 @@ func TestHookSubagentContextCodexKeepsToItsSession(t *testing.T) {
 		}
 	}
 }
+
+// F-0661 crit. 4: Codex fires UserPromptSubmit inside a subagent with the
+// parent's session_id; the child's prompt leaves the parent's card notices.
+func TestPromptNotesCodexSubagentLeavesParentNotices(t *testing.T) {
+	boardOff(t)
+	t.Setenv("CLAUDE_ENV_FILE", "")
+	const line = "F-0001: candidate → approved by local"
+	projDir, _, repoDir := setupProject(t)
+	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
+	seedCardNotice(t, repoDir, "sess-a", line)
+
+	if out, err := execCerneStdin(t, withAgent(promptJSON(t, "sess-a", projDir, "continua"), "child-1"), "hook", "prompt-notes"); err != nil || strings.Contains(out, line) {
+		t.Fatalf("a subagent's prompt took the parent's notice (%v):\n%s", err, out)
+	}
+	if out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, "continua"), "hook", "prompt-notes"); err != nil || !strings.Contains(out, line) {
+		t.Fatalf("the parent lost its notice to the subagent (%v):\n%s", err, out)
+	}
+}
