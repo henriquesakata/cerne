@@ -2,6 +2,7 @@ package cost
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,7 +96,9 @@ func readCodexSession(sess string, files []tfile) ([]msg, []tick, codexCheck, er
 			}
 			var l codexLine
 			if json.Unmarshal(line, &l) != nil {
-				check.skipped++
+				if bytes.Contains(line, []byte(`"token_usage_record"`)) {
+					check.skipped++
+				}
 				return
 			}
 			p := l.Payload
@@ -126,7 +129,6 @@ func readCodexSession(sess string, files []tfile) ([]msg, []tick, codexCheck, er
 				if seen[key] {
 					return
 				}
-				seen[key] = true
 				var cw int64
 				if u.CacheWrite != nil { // absent: the schema's default, 0
 					cw = *u.CacheWrite
@@ -134,7 +136,12 @@ func readCodexSession(sess string, files []tfile) ([]msg, []tick, codexCheck, er
 				// ponytail: cache_write stays out of the input subtraction: it is 0
 				// in every sampled record; subtract it when a provider reports it.
 				m := msg{key: key, session: sess, agent: agent, file: f.rel, sidechain: agent != ""}
-				m.ts, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
+				var terr error
+				if m.ts, terr = time.Parse(time.RFC3339Nano, l.Timestamp); terr != nil {
+					check.skipped++ // no instant to attribute it by
+					return
+				}
+				seen[key] = true
 				m.c = Counters{Input: *u.Input - *u.Cached, CacheCreation: cw, CacheRead: *u.Cached, Output: *u.Output}
 				sumIn, sumCached, sumOut = sumIn+*u.Input, sumCached+*u.Cached, sumOut+*u.Output
 				msgs = append(msgs, m)

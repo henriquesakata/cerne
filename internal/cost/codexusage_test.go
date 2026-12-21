@@ -197,3 +197,22 @@ func TestCodexSessionFiles(t *testing.T) { // F-0669 crit. 1
 		t.Fatalf("missing root = %v, %v", f, err)
 	}
 }
+
+func TestCodexUsageSkipsOnlyUsageRecords(t *testing.T) { // F-0669 crit. 2
+	u := `{"input_tokens":10,"cached_input_tokens":0,"output_tokens":1}`
+	p := filepath.Join(t.TempDir(), "rollout-2026-12-21T10-00-00-s.jsonl")
+	lines := []string{
+		// a conversation line the pre-filter lets through: not a usage record
+		`{"type":"response_item","payload":{"turn_id":7,"text":"turn_context"}}`,
+		// a usage record whose timestamp does not parse
+		`{"timestamp":"not a time","type":"token_usage_record","payload":{"turn_id":"t1","response_id":"r1","usage":` + u + `,"thread_token_usage":` + u + `}}`,
+		`{"timestamp":"2026-12-21T10:00:01Z","type":"token_usage_record","payload":{"turn_id":"t1","response_id":"r2","usage":` + u + `,"thread_token_usage":` + u + `}}`,
+	}
+	if err := os.WriteFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	msgs, _, check, err := readCodexSession("s", []tfile{{rel: "codex/r", abs: p}})
+	if err != nil || len(msgs) != 1 || msgs[0].ts.IsZero() || check.skipped != 1 {
+		t.Fatalf("msgs %d skipped %d err %v", len(msgs), check.skipped, err)
+	}
+}
