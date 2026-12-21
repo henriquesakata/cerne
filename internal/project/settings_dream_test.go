@@ -3,6 +3,7 @@ package project
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -90,5 +91,26 @@ func TestDreamShareDigestsSetting(t *testing.T) {
 	}
 	if !DreamShareDigests(projDir) {
 		t.Fatal("DreamShareDigests = false after set true")
+	}
+}
+
+// F-0698 crit. 7
+func TestDreamDeliveredCardsSetting(t *testing.T) {
+	r := dreamSetting(t, "dream.delivered_cards")
+	if r.Group != "ai" || r.Type != "bool" || r.Default != false || !r.HumanOnly || !strings.Contains(r.Description, "tokens") {
+		t.Fatalf("dream.delivered_cards = %+v; want group ai, bool, off, human-only, naming the token cost", r)
+	}
+	projDir, _ := settingsFixture(t, "", "", false)
+	if DreamDeliveredCards(projDir) {
+		t.Fatal("default DreamDeliveredCards = true; want false")
+	}
+	if err := SetSetting(projDir, "dream.delivered_cards", ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if !DreamDeliveredCards(projDir) {
+		t.Fatal("DreamDeliveredCards = false after set true")
+	}
+	if !SettingHumanOnly("dream.delivered_cards") {
+		t.Error("an agent must not turn the key on")
 	}
 }

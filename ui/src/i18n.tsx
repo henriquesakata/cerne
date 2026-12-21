@@ -2490,6 +2490,54 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Days between dream passes': 'Dias entre passadas do dream',
       'With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.':
         'Com dream.enabled ligado, o cerne next lembra de rodar o cerne dream quando a última passada tem mais que esta quantidade de dias e o projeto tem sessões novas desde então.',
+      'Dream over delivered cards': 'Dream sobre os cards entregues',
+      "The Ollama model that embeds sources and questions for semantic search, for example a multilingual one such as bge-m3 (you pull it yourself with ollama pull). Empty keeps cerne ask on keywords. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+	},
+	{
+		ID: "ask.embed_url", Group: "ai", Title: "Embedding server address", Type: "string", Default: "http://localhost:11434", MaxLen: 256,
+		Scopes: []string{ScopeHost}, HumanOnly: true,
+		Description: "The address of the Ollama server that embeds the text of your sources for semantic search. With ask.semantic on, that text is sent to this address and nowhere else. Machine scope only: a project file never sets it, so a cloned repository cannot redirect your text. An agent cannot change this key through cerne settings: the address decides where the text goes.",
+	},
+	{
+		ID: "ask.semantic", Group: "ai", Title: "Semantic search in ask", Type: "bool", Default: false,
+		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
+		Description: "On, cerne ask also orders sources by the similarity of embeddings computed by a local Ollama model, so a question in one language finds a source in another. The first ask after many new sources is slow while the vectors are computed, and they stay in this machine's cache. Off, nothing leaves the machine and ask uses keywords only. A project that stores off (or a value that is not true) stays off whatever the machine scope says. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+	},
+	{
+		ID: "channel.human_name", Group: "general", Title: "Your name in the channel", Type: "string", Default: "",
+		Scopes:      []string{ScopeHost},
+		Description: "The name that signs the messages you send from the UI on a project's permanent channel. It applies to every project on this machine. It is not the project's name, which is set in the “Project name” field of the Settings screen. Empty uses your OS user name.",
+	},
+	{
+		ID: "delivery.commit_url", Group: "integrations", Title: "Commit URL", Type: "string", Default: "", MaxLen: 256,
+		Scopes:      []string{ScopeProject},
+		Description: "The template that turns a bare commit SHA into a link, with a {sha} placeholder, for example https://github.com/owner/repo/commit/{sha}. Empty accepts only full commit URLs.",
+	},
+	{
+		ID: "delivery.forge", Group: "integrations", Title: "Delivery forge", Type: "string", Default: "", Enum: DeliveryForges,
+		Scopes:      []string{ScopeProject},
+		Description: "The forge that hosts the delivery repository: github, gitlab or gitea. Set, complete looks up the PR that holds the delivery commit and accept checks that it reached the default branch; host, owner and repo come from the commit URL. Empty turns both checks off.",
+	},
+	{
+		ID: "delivery.pr_url", Group: "integrations", Title: "PR URL", Type: "string", Default: "", MaxLen: 256,
+		Scopes:      []string{ScopeProject},
+		Description: "The template that turns --mr #<n> into a link, with an {n} placeholder, for example https://github.com/owner/repo/pull/{n}.",
+	},
+	{
+		ID: "dream.enabled", Group: "ai", Title: "Dream over the sessions", Type: "bool", Default: false,
+		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
+		Description: "On lets cerne dream read the project's recent Claude Code sessions and ask the configured LLM, or the agent running, what repeats across them, to propose changes to the notes; a person accepts or rejects each proposal, and nothing changes before that. Off refuses the command. It spends tokens. An agent cannot change this key through cerne settings: spending tokens is the project owner's decision.",
+	},
+	{
+		ID: "dream.focus", Group: "ai", Title: "What a dream pass looks for", Type: "string", Default: "", MaxLen: 1000,
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "Text that guides the dream pass: what matters and what does not in this project, such as the failures worth a note or the preferences to leave out. It goes to the pass's prompt as written. Empty adds nothing.",
+	},
+	{
+		ID: "dream.delivered_cards", Group: "ai", Title: "Dream over delivered cards", Type: "bool", Default: false,
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "On makes cerne dream also read the cards delivered in a window you give it (cerne dream --cards-since DATE): the learning items of each result and what the delivery went through, from the backend alone, each card one more source for a pattern. Reading cards makes the prompt larger and spends tokens; the pass prints an estimate before anything is sent. An agent cannot change this key through cerne settings: what costs tokens is the project owner's decision.":
+        'Ligado, o cerne dream lê também os cards entregues numa janela que você dá (cerne dream --cards-since DATA): os itens de aprendizado de cada result e o que a entrega atravessou, só do backend, cada card como mais uma fonte de um padrão. Ler cards deixa o prompt maior e gasta tokens; a passada imprime uma estimativa antes de enviar qualquer coisa. Um agente não muda esta chave pelo cerne settings: o que gasta tokens é decisão do dono do projeto.',
       'Dream over PR reviews': 'Dream sobre as revisões de PR',
       "On lets cerne dream also read the review comments of the PRs merged in the pass's window, through the forge of [delivery] with the credentials it already uses, and count each PR as one more source for a pattern. It costs a few calls to the forge per pass. A forge that does not answer leaves the pass with the sessions alone.":
         'Ligado, o cerne dream lê também os comentários de revisão dos PRs mergeados na janela da passada, pelo forge de [delivery] e com as credenciais que ele já usa, e conta cada PR como mais uma fonte de um padrão. Custa algumas chamadas ao forge por passada. Um forge que não responde deixa a passada só com as sessões.',
