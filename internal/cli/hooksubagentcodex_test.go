@@ -10,6 +10,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/room"
 )
 
 // codexSubagentPayload is the SubagentStart payload codex-cli 0.169.0 sends:
@@ -144,19 +145,35 @@ func TestHookSubagentContextCodexKeepsToItsSession(t *testing.T) {
 }
 
 // F-0661 crit. 4: Codex fires UserPromptSubmit inside a subagent with the
-// parent's session_id; the child's prompt leaves the parent's card notices.
+// parent's session_id; the child's prompt takes nothing of the parent's: not
+// its card notices, its channel messages nor its prompt notes, and records no
+// delivery.
 func TestPromptNotesCodexSubagentLeavesParentNotices(t *testing.T) {
 	boardOff(t)
 	t.Setenv("CLAUDE_ENV_FILE", "")
 	const line = "F-0001: candidate → approved by local"
 	projDir, _, repoDir := setupProject(t)
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
+	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
+	seedChannel(t, repoDir, b, "build verde")
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Webhook do cliente retorna timeout após deploy", "b"}})
 	seedCardNotice(t, repoDir, "sess-a", line)
+	rooms := filepath.Join(filepath.Dir(repoDir), "rooms")
+	before, _ := room.OpenChannel(rooms).Deliveries()
 
-	if out, err := execCerneStdin(t, withAgent(promptJSON(t, "sess-a", projDir, "continua"), "child-1"), "hook", "prompt-notes"); err != nil || strings.Contains(out, line) {
-		t.Fatalf("a subagent's prompt took the parent's notice (%v):\n%s", err, out)
+	if out, err := execCerneStdin(t, withAgent(promptJSON(t, "sess-a", projDir, promptSymptom), "child-1"), "hook", "prompt-notes"); err != nil || out != "" {
+		t.Fatalf("a subagent's prompt took something of the parent's (%v):\n%s", err, out)
 	}
-	if out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, "continua"), "hook", "prompt-notes"); err != nil || !strings.Contains(out, line) {
-		t.Fatalf("the parent lost its notice to the subagent (%v):\n%s", err, out)
+	if after, _ := room.OpenChannel(rooms).Deliveries(); len(after) != len(before) {
+		t.Fatalf("the subagent's prompt recorded a delivery: %d -> %d", len(before), len(after))
+	}
+	out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, promptSymptom), "hook", "prompt-notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{line, "build verde", "N-0001"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the parent lost %q to the subagent:\n%s", want, out)
+		}
 	}
 }
