@@ -76,19 +76,21 @@ func TestCerneUseCountsCallsInTheBindingWindow(t *testing.T) {
 }
 
 // F-0689 crit. 2: the bytes each hook put in the prompt count on the card the
-// session was bound to when the hook spoke.
+// session was bound to when the hook spoke, else on the next one it binds (the
+// session-start line is written before the bind); after the last binding's
+// close, on none.
 func TestCerneUseSumsHookBytes(t *testing.T) {
 	cache, repo := cerneFixture(t)
 	RecordHook(cache, HookRecord{TS: ccAt(1), Session: "s2", Hook: HookSessionStart, Event: "SessionStart", Bytes: 700})
 	RecordHook(cache, HookRecord{TS: ccAt(2), Session: "s2", Hook: HookGate, Event: "PostToolUse", Bytes: 50})
 	RecordHook(cache, HookRecord{TS: ccAt(3), Session: "s2", Hook: HookGate, Event: "PostToolUse", Bytes: 30})
-	RecordHook(cache, HookRecord{TS: ccAt(5), Session: "s1", Hook: HookGate, Event: "PostToolUse", Bytes: 9}) // before the bind
+	RecordHook(cache, HookRecord{TS: ccAt(5), Session: "s1", Hook: HookGate, Event: "PostToolUse", Bytes: 9}) // before the first bind of s1: counts on its first card
 	RecordHook(cache, HookRecord{TS: ccAt(21), Session: "s1", Hook: HookStop, Event: "Stop", Bytes: 4})       // F-0002
 	got, err := CerneUseOf(cache, repo, "F-0001")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]int{HookSessionStart: 700, HookGate: 80}; !reflect.DeepEqual(got.HookBytes, want) {
+	if want := map[string]int{HookSessionStart: 700, HookGate: 89}; !reflect.DeepEqual(got.HookBytes, want) {
 		t.Fatalf("hook bytes = %v, want %v", got.HookBytes, want)
 	}
 	if got.Calls != 0 || got.SessionsWithoutLog != 1 { // s1 has lines (outside the card), s3 none

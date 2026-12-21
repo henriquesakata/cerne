@@ -15,7 +15,8 @@ import (
 
 // CerneUseOf sums the cerne commands and the hook text of id's sessions from
 // the call and hook logs of this machine (F-0689): a hook line counts on the
-// card its session was bound to at the line's instant; a command by
+// card its session was bound to at the line's instant, else on the next one it
+// binds (EntityAtOrNext); a command by
 // Binder.EntityOfCall, which also gives it the binding it opened and the card
 // it closed. Only the command name, the error class, the hook name and counts
 // are kept (N-0191).
@@ -85,7 +86,7 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 		}
 	}
 	for _, h := range hooks {
-		if b.EntityAt(h.Session, h.TS) == id {
+		if b.EntityAtOrNext(h.Session, h.TS) == id {
 			out.HookBytes[h.Hook] += h.Bytes
 		}
 	}

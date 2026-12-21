@@ -126,3 +126,43 @@ func TestBinderEntityOfCall(t *testing.T) {
 		}
 	}
 }
+
+// F-0689 crit. 2: a hook line written while no binding is in force counts for
+// the next binding its session opens (the session-start text stays in context
+// while the agent works on that card); with no next binding it counts on none.
+func TestBinderEntityAtOrNext(t *testing.T) {
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", domain.StateImplemented)
+	saveFeature(t, in.RepoDir, "F-0002", domain.StateInDevelopment)
+	if err := store.SaveWork(in.RepoDir, store.Work{ID: "W-0003", Title: "w", State: domain.WorkActive, Refs: []string{"F-0002"}, CreatedAt: base, UpdatedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	bindAt(t, in.CacheDir, "s", "", "F-0001", at(5))
+	closeAt(t, in.RepoDir, "F-0001", "feature.completed", at(10))
+	bindAt(t, in.CacheDir, "s", "", "W-0003", at(20))
+	b, err := NewBinder(in.CacheDir, in.RepoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		sess string
+		min  int
+		want string
+	}{
+		{"before the first bind: the first bind", "s", 1, "F-0001"},
+		{"in force: the binding in force", "s", 7, "F-0001"},
+		{"in a gap after a close: the next bind, through the W- resolver", "s", 15, "F-0002"},
+		{"after the last binding in force: it stays", "s", 25, "F-0002"},
+		{"a session with no bind", "other", 1, ""},
+	} {
+		if got := b.EntityAtOrNext(c.sess, at(c.min)); got != c.want {
+			t.Errorf("%s: EntityAtOrNext = %q, want %q", c.name, got, c.want)
+		}
+	}
+	closeAt(t, in.RepoDir, "W-0003", "work.done", at(30))
+	b, _ = NewBinder(in.CacheDir, in.RepoDir)
+	if got := b.EntityAtOrNext("s", at(35)); got != "" {
+		t.Errorf("after the last binding closed, no next bind: %q, want none", got)
+	}
+}

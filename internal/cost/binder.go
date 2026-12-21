@@ -90,3 +90,18 @@ func (b *Binder) EntityOfCall(session string, at, prev, next time.Time, ok bool)
 	}
 	return b.EntityAt(session, at)
 }
+
+// EntityAtOrNext is EntityAt, else the entity of the next main-thread binding
+// the session opens: for a hook line (F-0689), whose text stays in the context
+// of the card the session works on next. "" with no next binding.
+func (b *Binder) EntityAtOrNext(session string, at time.Time) string {
+	if e := b.EntityAt(session, at); e != "" {
+		return e
+	}
+	for _, x := range b.bySess[session] {
+		if x.Agent == "" && !x.Retro && x.TS.After(at) {
+			return b.att.res.resolve(x.Entity)
+		}
+	}
+	return ""
+}
