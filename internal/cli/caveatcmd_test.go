@@ -118,3 +118,51 @@ func TestShowCaveat(t *testing.T) {
 		t.Fatalf("show --json: %v\n%s", err, out)
 	}
 }
+
+// F-0699 crit. 11: brief maps the active caveats; a closed one is history,
+// shown only with --all; the JSON carries them.
+func TestBriefCaveat(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	caveatNew(t, projDir, "Realm freeze", "--gist", "g", "--until", inDays(7))
+	caveatNew(t, projDir, "Old window", "--gist", "g", "--until", inDays(7))
+	if _, err := execCerne(t, "caveat", "done", "CV-0002", "--dir", projDir); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "brief", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("brief: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "CAVEATS (1)") || !strings.Contains(out, "CV-0001  active  Realm freeze") || strings.Contains(out, "CV-0002") {
+		t.Fatalf("brief: want only the active CV-0001:\n%s", out)
+	}
+	out, _ = execCerne(t, "brief", "--all", "--dir", projDir)
+	if !strings.Contains(out, "CAVEATS (2)") || !strings.Contains(out, "CV-0002") {
+		t.Fatalf("brief --all: want both caveats:\n%s", out)
+	}
+	js, _ := execCerne(t, "brief", "--json", "--dir", projDir)
+	if !strings.Contains(js, `"caveats"`) || !strings.Contains(js, `"CV-0001"`) {
+		t.Fatalf("brief --json lacks the caveat:\n%s", js)
+	}
+}
+
+// F-0699 crit. 11: status --active opens with the active caveats, the plain
+// status does not, and the JSON carries the active ones.
+func TestStatusActiveCaveat(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	until := inDays(7)
+	caveatNew(t, projDir, "Realm freeze", "--gist", "Do not apply the realm.", "--until", until)
+	out, err := execCerne(t, "status", "--active", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("status --active: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "CAVEATS (1)") || !strings.Contains(out, "CV-0001 until "+until+" — Do not apply the realm.") {
+		t.Fatalf("status --active lacks the caveat:\n%s", out)
+	}
+	if out, _ := execCerne(t, "status", "--dir", projDir); strings.Contains(out, "CV-0001") {
+		t.Fatalf("plain status shows the caveat:\n%s", out)
+	}
+	js, _ := execCerne(t, "status", "--json", "--dir", projDir)
+	if !strings.Contains(js, `"caveats"`) || !strings.Contains(js, `"CV-0001"`) {
+		t.Fatalf("status --json lacks the caveat:\n%s", js)
+	}
+}

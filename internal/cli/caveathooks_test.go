@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -214,5 +216,52 @@ func TestHookToolNotesAfterCaveat(t *testing.T) {
 	}
 	if c := channelEnvelope(t, out); c.HookSpecificOutput.HookEventName != "PostToolUse" || c.HookSpecificOutput.AdditionalContext != cmdBlock {
 		t.Fatalf("droid:\n%s", out)
+	}
+}
+
+// F-0699 crit. 10: 'cerne next' lists the active caveats as an action, the
+// overdue one with the two commands that close or extend it, and not again
+// under DEBTS; the JSON carries them too.
+func TestNextOverdueCaveat(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	until := inDays(7)
+	caveatNew(t, projDir, "Production realm ahead of main", "--gist", caveatGist, "--until", until)
+	late := saveOverdueCaveat(t, repoDir, "CV-0002")
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("next: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"CAVEATS (2)",
+		"CV-0001 until " + until + " — " + caveatGist,
+		"CV-0002 OVERDUE since " + late,
+		"cerne caveat done CV-0002",
+		"cerne caveat extend CV-0002 --until",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("next lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, lint.RuleOverdueCaveat) {
+		t.Errorf("overdue caveat listed twice (DEBTS):\n%s", out)
+	}
+	if strings.Contains(out, "cerne caveat done CV-0001") {
+		t.Errorf("a caveat in date got the close commands:\n%s", out)
+	}
+	js, err := execCerne(t, "next", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("next --json: %v", err)
+	}
+	var q struct {
+		Caveats []struct {
+			ID      string `json:"id"`
+			Overdue bool   `json:"overdue"`
+		} `json:"caveats"`
+	}
+	if err := json.Unmarshal([]byte(js), &q); err != nil {
+		t.Fatalf("json: %v\n%s", err, js)
+	}
+	if len(q.Caveats) != 2 || q.Caveats[0].Overdue || !q.Caveats[1].Overdue {
+		t.Fatalf("caveats = %+v, want CV-0001 in date and CV-0002 overdue", q.Caveats)
 	}
 }

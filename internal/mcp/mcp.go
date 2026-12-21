@@ -211,14 +211,14 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 // ones, on s. A tool already there (the guide) is replaced.
 func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 	g := &gate{sem: make(chan struct{}, 1)}
-	add(s, g, exec, "status", "Feature states and the epics rollup: what exists and in which lifecycle state.", nil,
+	add(s, g, exec, "status", "Feature states and the epics rollup: what exists and in which lifecycle state, plus the caveats (CV-) in force.", nil,
 		func(in statusArgs) ([]string, error) {
 			if in.Active {
 				return []string{"status", "--json", "--active"}, nil
 			}
 			return []string{"status", "--json"}, nil
 		})
-	add(s, g, exec, "brief", "The whole project roster as id, state and title per entity (features, decisions, notes, references…), no paths. The cheapest map of the project.", nil,
+	add(s, g, exec, "brief", "The whole project roster as id, state and title per entity (features, decisions, notes, references, caveats…), no paths. The cheapest map of the project.", nil,
 		func(noArgs) ([]string, error) { return []string{"brief", "--json"}, nil })
 	add(s, g, exec, "next", "What to do next: active features grouped by their next action, plus the documentation debts lint finds.", nil,
 		func(noArgs) ([]string, error) { return []string{"next", "--json"}, nil })

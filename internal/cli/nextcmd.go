@@ -24,6 +24,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -212,7 +213,15 @@ type nextJSON struct {
 	DocsTracked bool `json:"docs_tracked,omitempty"`
 	// LocalBackend (F-0643): the backend is a local folder with no remote.
 	LocalBackend *nextLocalBackend `json:"local_backend,omitempty"`
-	riskGate     app.RiskGateView
+	// Caveats (F-0699): the active caveats, the overdue ones to close or extend.
+	Caveats  []nextCaveat `json:"caveats,omitempty"`
+	riskGate app.RiskGateView
+}
+
+// nextCaveat is an active caveat (F-0699) and whether its date passed.
+type nextCaveat struct {
+	store.Caveat
+	Overdue bool `json:"overdue"`
 }
 
 // nextLocalBackend is the F-0643 warning as data: where the backend lives and
@@ -340,8 +349,17 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	// wiki off is nobody's work (F-0316), and the tag cleanup and the reach of
 	// the notes are the curator's, not a session's (E-0005): lint still shows
 	// them.
+	caveats, err := activeCaveats(ctx.repoDir)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for _, c := range caveats {
+		q.Caveats = append(q.Caveats, nextCaveat{c, domain.CaveatOverdue(c.Until, now)})
+	}
+	// ... and an overdue caveat is in CAVEATS with its two commands (F-0699).
 	findings = slices.DeleteFunc(findings, func(f lint.Finding) bool {
-		return f.Rule == lint.RuleStalePending || f.Rule == lint.RuleSpecChangedAfterApproval || f.Downgraded ||
+		return f.Rule == lint.RuleStalePending || f.Rule == lint.RuleOverdueCaveat || f.Rule == lint.RuleSpecChangedAfterApproval || f.Downgraded ||
 			f.Rule == lint.RuleComponentSingleUse || f.Rule == lint.RuleComponentSameRoot || f.Rule == lint.RuleComponentNoteOnly ||
 			f.Rule == lint.RuleNoteUnreachable
 	})
@@ -437,6 +455,18 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	}
 
 	printed := false
+	// Caveats (F-0699): every agent's warning, on top of the queue.
+	if len(q.Caveats) > 0 {
+		printed = true
+		fmt.Fprintf(out, "CAVEATS (%d) — a warning to every agent until its date; close it when it no longer holds\n", len(q.Caveats))
+		for _, c := range q.Caveats {
+			fmt.Fprintln(out, "  "+materialize.CaveatLine(c.Caveat, now))
+			if c.Overdue {
+				fmt.Fprintf(out, "    close: cerne caveat done %s · or: cerne caveat extend %s --until <date> --reason \"…\"\n", c.ID, c.ID)
+			}
+		}
+		fmt.Fprintln(out)
+	}
 	// First steps (E-0004): derived from the event log, shown above the
 	// sections until the first accept; nothing is stored for them.
 	if eventsErr == nil {

@@ -366,6 +366,7 @@ func TestMCP_ToolArgv(t *testing.T) {
 		{"search", map[string]any{"query": "x", "limit": 5}, []string{"search", "x", "--json", "--limit", "5"}},
 		{"show", map[string]any{"id": "F-0363"}, []string{"show", "F-0363", "--json"}},
 		{"show", map[string]any{"id": "RB-0001"}, []string{"show", "RB-0001", "--json"}},
+		{"show", map[string]any{"id": "CV-0001"}, []string{"show", "CV-0001", "--json"}}, // F-0699 crit. 11
 		{"ask", map[string]any{"question": "why sqlite?"}, []string{"ask", "why sqlite?", "--json"}},
 		{"guide", map[string]any{"query": "change a setting"}, []string{"guide", "--json", "change a setting"}},
 	}
