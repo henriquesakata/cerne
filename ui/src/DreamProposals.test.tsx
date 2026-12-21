@@ -153,4 +153,37 @@ describe('DreamProposals', () => {
     renderIn('pt-BR')
     expect(await screen.findByText('em 3 fontes (1 sessão, 2 PRs)')).toBeInTheDocument()
   })
+
+  // F-0698 crit. 8
+  it('counts the sources by kind with cards among them, in both languages', async () => {
+    const mixed: DreamProposal = { ...base, count: 4, sessions: ['pr:1', 'card:F-0001', 'card:F-0002', 'sess-a'] }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([mixed])
+    renderIn('en')
+    expect(await screen.findByText('in 4 sources (1 session, 1 PR, 2 cards)')).toBeInTheDocument()
+    cleanup()
+    renderIn('pt-BR')
+    expect(await screen.findByText('em 4 fontes (1 sessão, 1 PR, 2 cards)')).toBeInTheDocument()
+    cleanup()
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, count: 3, sessions: ['card:F-0001', 'card:F-0002', 'sess-a'] }])
+    renderIn('en')
+    expect(await screen.findByText('in 3 sources (1 session, 2 cards)')).toBeInTheDocument()
+  })
+
+  // F-0698 crit. 8
+  it('labels a card excerpt as a card, with its id linked to the card page', async () => {
+    const withCard: DreamProposal = {
+      ...base,
+      excerpts: [{ session: 'sess-a', text: 'always run go test' }, { session: 'card:F-0012', text: 'wrap the error with %w' }],
+    }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([withCard])
+    renderIn('en')
+    const card = await screen.findByTestId('dream-1')
+    const link = within(card).getByRole('link', { name: 'F-0012' })
+    expect(link).toHaveAttribute('href', '#/f/F-0012')
+    expect(link.closest('li')).toHaveTextContent('Card F-0012: wrap the error with %w')
+    cleanup()
+    vi.mocked(fetchDreamProposals).mockResolvedValue([withCard])
+    renderIn('pt-BR')
+    expect((await screen.findByRole('link', { name: 'F-0012' })).closest('li')).toHaveTextContent('Card F-0012: wrap the error with %w')
+  })
 })
