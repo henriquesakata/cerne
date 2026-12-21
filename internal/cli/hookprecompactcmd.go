@@ -123,7 +123,7 @@ func latestHandoff(repoDir, workID string) (store.Handoff, bool, error) {
 	var best store.Handoff
 	found := false
 	for _, h := range all {
-		if (h.FromWork == workID || slices.Contains(h.Refs, workID)) && (!found || h.CreatedAt.After(best.CreatedAt) || h.CreatedAt.Equal(best.CreatedAt) && h.ID > best.ID) {
+		if (h.FromWork == workID || h.FromWork == "" && slices.Contains(h.Refs, workID)) && (!found || h.CreatedAt.After(best.CreatedAt) || h.CreatedAt.Equal(best.CreatedAt) && h.ID > best.ID) {
 			best, found = h, true
 		}
 	}

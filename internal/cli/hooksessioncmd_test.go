@@ -240,3 +240,34 @@ func TestCodexCompactResumeOncePerSession(t *testing.T) {
 		}
 	}
 }
+
+// TestCardResumeIgnoresOtherSessionsHandoff (F-0660 crit. 3): a session bound
+// straight to a card gets only a handoff of the card itself (or one with no
+// work that refs it), never the one of another session's W- that refs it.
+func TestCardResumeIgnoresOtherSessionsHandoff(t *testing.T) {
+	projDir, cacheDir, repoDir := boundWork(t, "sess-w")
+	seedCompactCard(t, repoDir, "F-0004", "Demo card", "Persist the full transcript")
+	now := time.Now().UTC()
+	if err := store.SaveHandoff(repoDir, store.Handoff{ID: "HO-0002", State: domain.HandoffPending, FromWork: "W-0001", Refs: []string{"F-0004"}, Actor: "a", Next: "next of the other W", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.BindSession(cacheDir, "sess-f", "F-0004"); err != nil {
+		t.Fatal(err)
+	}
+	resume := func() string {
+		out, err := execCerneStdin(t, sessionPayload("sess-f", projDir, "compact"), "hook", "session-context", "--format", "claude")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out[strings.Index(out, "AFTER COMPACTION"):]
+	}
+	if got := resume(); strings.Contains(got, "HO-0002") || strings.Contains(got, "next of the other W") {
+		t.Fatalf("card session got another session's handoff:\n%s", got)
+	}
+	if err := store.SaveHandoff(repoDir, store.Handoff{ID: "HO-0003", State: domain.HandoffPending, Refs: []string{"F-0004"}, Actor: "a", Next: "next of the card", CreatedAt: now.Add(time.Minute), UpdatedAt: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := resume(); !strings.Contains(got, "next of the card") || strings.Contains(got, "HO-0002") {
+		t.Fatalf("an HO with no work that refs the card must be used:\n%s", got)
+	}
+}
