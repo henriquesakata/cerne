@@ -74,8 +74,9 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	// Cursor's preCompact is observational: it takes no additional_context
 	// and plain text on stdout breaks its hook host (R-0153, F-0525). Record
 	// only; the resume rides the first postToolUse after it. Copilot's is
-	// notification-only too (F-0625).
-	if in.cursor() || format == "copilot" || !strings.HasPrefix(workID, "W-") {
+	// notification-only too (F-0625), and Codex hands a PreCompact hook's output to
+	// neither the summary nor the model (F-0660): the resume rides SessionStart.
+	if in.cursor() || format == "copilot" || format == "codex" || !strings.HasPrefix(workID, "W-") {
 		return
 	}
 	out := cmd.OutOrStdout()
