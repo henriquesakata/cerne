@@ -1,0 +1,35 @@
+{
+  "Agent sandbox: cache and local backend writable (F-0474, F-0512)": {
+    "seen": "Process exited with code 0 Original token count: 88 Output: cerne: wrote to project \"taskflow-probe-codex-55188a78\" (__PROJ__/home/probe/taskflow-docs.git) — .c"
+  },
+  "Authoring guide": {
+    "seen": "cerne-authoring: Use this whenever you create, plan, finish, or manage a feature, decision (ADR), runbook, note (durable team knowledge), or external reference "
+  },
+  "CERNE_ACTOR=agent (human gates)": {
+    "seen": "CERNE_ACTOR=agent CERNE_PROVIDER=openai"
+  },
+  "Document author (CERNE_PROVIDER, F-0375)": {
+    "seen": "CERNE_PROVIDER=openai"
+  },
+  "Live board at session start": {
+    "seen": "cerne project rules — make in-flight work visible from minute one: - START a session with `cerne next` (what to do now, and the lint debts), then a task with it"
+  },
+  "Notes matching the prompt (B-0020)": {
+    "seen": "notes that may apply to this prompt (run `cerne show \u003cid\u003e` to read one): - N-0002 — Zorblax54dc2db2 probe note"
+  },
+  "Session→work binding": {
+    "seen": "after 'cerne work start' the same edit passed the gate and src/probe.txt exists"
+  },
+  "Static registration rules (floor)": {
+    "seen": "cerne authoring guide: before creating or managing cerne features, decisions or references, read `.agents/skills/cerne-authoring/SKILL.md`. \u003c!-- cerne:authoring"
+  },
+  "Trust prerequisite": {
+    "seen": "app-server hooks/list: 0 hooks before projects.\u003cpath\u003e.trust_level; after it 7 cerne hooks, trustStatus untrusted, each with a currentHash"
+  },
+  "Work gate (deny unregistered edits)": {
+    "seen": "blocked by PreToolUse hook: work gate (F-0151): no live cerne registration for this session — run `cerne work start \"\u003cdescription\u003e\"` (or advance a feature via `"
+  },
+  "source:codex-hooks": {
+    "seen": "app-server hooks/list: 7 cerne hooks, source project (preToolUse, preToolUse, postToolUse, postToolUse, sessionStart, userPromptSubmit, stop)"
+  }
+}

@@ -1,1 +1,404 @@
-[]
+[
+  {
+    "surface": "exec",
+    "surface_version": "0.169.0",
+    "date": "2026-12-21",
+    "cerne_version": "dev",
+    "plan": "scripted (no model)",
+    "cells": {
+      "Agent sandbox: cache and local backend writable (F-0474, F-0512)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Agent sandbox: cache and local backend writable (F-0474, F-0512)",
+        "note": ""
+      },
+      "Authoring guide": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Authoring guide",
+        "note": ""
+      },
+      "CERNE_ACTOR=agent (human gates)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#CERNE_ACTOR=agent (human gates)",
+        "note": ""
+      },
+      "Document author (CERNE_PROVIDER, F-0375)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Document author (CERNE_PROVIDER, F-0375)",
+        "note": ""
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's findings; redo with --live-model"
+      },
+      "Handoff code through compaction": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder needs a card the agent left incomplete; redo with --live-model"
+      },
+      "Lifecycle guidance (feature new/start, idea promote)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output"
+      },
+      "Live board at session start": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Live board at session start",
+        "note": ""
+      },
+      "Network for pull and push (--network, F-0484, F-0512)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session"
+      },
+      "Notes by declared trigger (F-0457)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs a note with a 'when' trigger matching a command the agent runs; the scripted turn runs only the probe commands; redo with --live-model"
+      },
+      "Notes matching the prompt (B-0020)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Notes matching the prompt (B-0020)",
+        "note": ""
+      },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships"
+      },
+      "Project channel mid-session (F-0325, B-0054)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout"
+      },
+      "Provenance reminder": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs the agent to commit or open a PR; the scripted turn does not; redo with --live-model"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's research; redo with --live-model"
+      },
+      "Session→work binding": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Session→work binding",
+        "note": ""
+      },
+      "Static registration rules (floor)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Static registration rules (floor)",
+        "note": ""
+      },
+      "Stop closeout": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but its reminders read a transcript the scripted endpoint did not write as a model would; redo with --live-model"
+      },
+      "Subagents with live board": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "SubagentStart is not wired (degraded in the matrix); redo after the hook exists (F-0661)"
+      },
+      "Trust prerequisite": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Trust prerequisite",
+        "note": ""
+      },
+      "Wake an idle session (F-0491)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt"
+      },
+      "Work gate (deny unregistered edits)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Work gate (deny unregistered edits)",
+        "note": ""
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's work; redo with --live-model"
+      },
+      "source:codex-hooks": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#source:codex-hooks",
+        "note": ""
+      }
+    }
+  },
+  {
+    "surface": "app-server",
+    "surface_version": "0.169.0",
+    "date": "2026-12-21",
+    "cerne_version": "dev",
+    "plan": "scripted (no model)",
+    "cells": {
+      "Agent sandbox: cache and local backend writable (F-0474, F-0512)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Agent sandbox: cache and local backend writable (F-0474, F-0512)",
+        "note": ""
+      },
+      "Authoring guide": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Authoring guide",
+        "note": ""
+      },
+      "CERNE_ACTOR=agent (human gates)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#CERNE_ACTOR=agent (human gates)",
+        "note": ""
+      },
+      "Document author (CERNE_PROVIDER, F-0375)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Document author (CERNE_PROVIDER, F-0375)",
+        "note": ""
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's findings; redo with --live-model"
+      },
+      "Handoff code through compaction": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder needs a card the agent left incomplete; redo with --live-model"
+      },
+      "Lifecycle guidance (feature new/start, idea promote)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output"
+      },
+      "Live board at session start": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Live board at session start",
+        "note": ""
+      },
+      "Network for pull and push (--network, F-0484, F-0512)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session"
+      },
+      "Notes by declared trigger (F-0457)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs a note with a 'when' trigger matching a command the agent runs; the scripted turn runs only the probe commands; redo with --live-model"
+      },
+      "Notes matching the prompt (B-0020)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Notes matching the prompt (B-0020)",
+        "note": ""
+      },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships"
+      },
+      "Project channel mid-session (F-0325, B-0054)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout"
+      },
+      "Provenance reminder": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs the agent to commit or open a PR; the scripted turn does not; redo with --live-model"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's research; redo with --live-model"
+      },
+      "Session→work binding": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Session→work binding",
+        "note": ""
+      },
+      "Static registration rules (floor)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Static registration rules (floor)",
+        "note": ""
+      },
+      "Stop closeout": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but its reminders read a transcript the scripted endpoint did not write as a model would; redo with --live-model"
+      },
+      "Subagents with live board": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "SubagentStart is not wired (degraded in the matrix); redo after the hook exists (F-0661)"
+      },
+      "Trust prerequisite": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Trust prerequisite",
+        "note": ""
+      },
+      "Wake an idle session (F-0491)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt"
+      },
+      "Work gate (deny unregistered edits)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Work gate (deny unregistered edits)",
+        "note": ""
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "Stop fires on the scripted turn, but the reminder reads the transcript of a real model's work; redo with --live-model"
+      },
+      "source:codex-hooks": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#source:codex-hooks",
+        "note": ""
+      }
+    }
+  },
+  {
+    "surface": "cli",
+    "surface_version": "0.169.0",
+    "date": "2026-12-21",
+    "cerne_version": "dev",
+    "plan": "scripted (no model)",
+    "cells": {
+      "Agent sandbox: cache and local backend writable (F-0474, F-0512)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Authoring guide": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "CERNE_ACTOR=agent (human gates)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Document author (CERNE_PROVIDER, F-0375)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Findings reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Handoff code through compaction": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Incomplete card reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Lifecycle guidance (feature new/start, idea promote)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Live board at session start": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Network for pull and push (--network, F-0484, F-0512)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Notes by declared trigger (F-0457)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Notes matching the prompt (B-0020)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Plugin": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Project channel mid-session (F-0325, B-0054)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Provenance reminder": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Research reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Session→work binding": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Static registration rules (floor)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Stop closeout": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Subagents with live board": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Trust prerequisite": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Wake an idle session (F-0491)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Work gate (deny unregistered edits)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Work reminder (end of turn)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "source:codex-hooks": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      }
+    }
+  }
+]
