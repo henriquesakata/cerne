@@ -164,6 +164,32 @@ describe('Custos — atrito do cerne do detalhe (F-0689)', () => {
     expect(within(sec).queryByText(/^Sem medida/)).toBeNull()
   })
 
+  // F-0692 crit. 5
+  it('F-0692 crit. 5: mostra as notas entregues e usadas, e diz sem medida quando faltam', async () => {
+    api.fetchCostDetail.mockResolvedValue(
+      detail(undefined, null, { calls: 1, failed: 0, source: 'local-logs', sessions_without_log: 0, notes_delivered: 6, notes_used: 2 }),
+    )
+    const { unmount } = render(<CostDetailPage id="F-0001" />)
+    const sec = await block()
+    expect(within(sec).getByText('Notas entregues').closest('div')).toHaveTextContent('6')
+    expect(within(sec).getByText('Notas usadas depois').closest('div')).toHaveTextContent('2')
+    unmount()
+    api.fetchCostDetail.mockResolvedValue(detail(undefined, null, { calls: 1, failed: 0, source: 'local-logs', sessions_without_log: 0, notes_delivered: 6 }))
+    render(<CostDetailPage id="F-0001" />)
+    const used = within(await block()).getByText('Notas usadas depois').closest('div') as HTMLElement
+    expect(used).toHaveTextContent('sem medida')
+    expect(used).not.toHaveTextContent('0')
+  })
+
+  // F-0692 crit. 5
+  it('F-0692 crit. 5: sem registro de entregas, a linha das notas diz sem medida e não mostra zero', async () => {
+    api.fetchCostDetail.mockResolvedValue(detail(undefined, null, { calls: 1, failed: 0, source: 'local-logs', sessions_without_log: 0 }))
+    render(<CostDetailPage id="F-0001" />)
+    const sec = await block()
+    expect(within(sec).getByText(/^Notas: sem medida/)).toBeInTheDocument()
+    expect(within(sec).queryByText('Notas entregues')).toBeNull()
+  })
+
   // F-0689 crit. 5
   it('sem medida, diz isso e não mostra zero', async () => {
     api.fetchCostDetail.mockResolvedValue(detail(undefined))

@@ -236,3 +236,57 @@ func TestCerneUseKeysAWrongSubcommandByTheGroup(t *testing.T) {
 		t.Fatalf("got %s", raw)
 	}
 }
+
+// F-0692 crit. 5: the notes delivered to a card's sessions and the ones used
+// afterwards, by the hooks' rule (the binding at the line's instant, else the
+// session's next card); no delivery log, or one without a use line, leaves the
+// numbers out instead of at zero.
+func TestCerneUseCountsNotesDeliveredAndUsed(t *testing.T) {
+	cache, repo := cerneFixture(t)
+	RecordCall(cache, CallRecord{TS: ccAt(12), Session: "s1", Command: "show", OK: true})
+	if got, _ := CerneUseOf(cache, repo, "F-0001"); got.NotesDelivered != nil || got.NotesUsed != nil {
+		t.Fatalf("no delivery log: %+v", got)
+	}
+	RecordNoteDeliveries(cache, ccAt(1), DeliveryEdit, "a.go", "s2", []string{"N-0001", "N-0002"}) // F-0001
+	RecordNoteDeliveries(cache, ccAt(5), DeliveryContext, "F-0001", "s1", []string{"N-0001"})     // before the bind: F-0001
+	RecordNoteDeliveries(cache, ccAt(22), DeliveryEdit, "a.go", "s1", []string{"N-0003"})         // F-0002
+	RecordNoteDeliveries(cache, ccAt(2), DeliveryEdit, "a.go", "other", []string{"N-0009"})       // no card
+	got, _ := CerneUseOf(cache, repo, "F-0001")
+	if got.NotesDelivered == nil || *got.NotesDelivered != 3 || got.NotesUsed != nil {
+		t.Fatalf("delivered without a use line: %+v", got)
+	}
+	RecordNoteUse(cache, "N-0001", "s2", ccAt(3)) // used on F-0001
+	RecordNoteUse(cache, "N-0003", "s1", ccAt(23))
+	got, _ = CerneUseOf(cache, repo, "F-0001")
+	if got.NotesDelivered == nil || *got.NotesDelivered != 3 || got.NotesUsed == nil || *got.NotesUsed != 1 {
+		t.Fatalf("F-0001 = %+v", got)
+	}
+	two, _ := CerneUseOf(cache, repo, "F-0002")
+	if two.NotesDelivered == nil || *two.NotesDelivered != 1 || two.NotesUsed == nil || *two.NotesUsed != 1 {
+		t.Fatalf("F-0002 = %+v", two)
+	}
+}
+
+// F-0692 crit. 5: an anchor stamped before the fields reads, and the fields
+// are absent from the JSON when not measured.
+func TestCerneUseOldAnchorReadsAndOmitsUnmeasuredNotes(t *testing.T) {
+	var u cost.CerneUse
+	if err := json.Unmarshal([]byte(`{"calls":1,"failed":0,"source":"local-logs","sessions_without_log":0}`), &u); err != nil || u.NotesDelivered != nil {
+		t.Fatalf("%+v %v", u, err)
+	}
+	raw, _ := json.Marshal(u)
+	if strings.Contains(string(raw), "notes_") {
+		t.Fatalf("unmeasured notes in the JSON: %s", raw)
+	}
+}
+
+// F-0692 crit. 5: a log holding only use lines has no delivery to count: the
+// notes stay "not measured", never zero.
+func TestCerneUseOnlyUseLinesIsNotMeasured(t *testing.T) {
+	cache, repo := cerneFixture(t)
+	RecordCall(cache, CallRecord{TS: ccAt(12), Session: "s1", Command: "show", OK: true})
+	RecordNoteUse(cache, "N-0001", "s1", ccAt(3))
+	if got, _ := CerneUseOf(cache, repo, "F-0001"); got.NotesDelivered != nil || got.NotesUsed != nil {
+		t.Fatalf("only use lines must read as not measured: %+v", got)
+	}
+}

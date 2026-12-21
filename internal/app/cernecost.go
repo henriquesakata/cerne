@@ -90,6 +90,22 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 			out.HookBytes[h.Hook] += h.Bytes
 		}
 	}
+	// A log with no delivery line (only use lines) measures nothing: nil, never zero.
+	if deliveries, _ := attributeUses(readNoteLog(cacheDir)); len(deliveries) > 0 {
+		delivered, used := 0, 0
+		for _, d := range deliveries {
+			if d.Session != "" && b.EntityAtOrNext(d.Session, d.TS) == id {
+				delivered++
+			}
+			if d.Used && b.EntityAtOrNext(d.Session, d.UseTS) == id {
+				used++
+			}
+		}
+		out.NotesDelivered = &delivered
+		if !NoteUseSince(cacheDir).IsZero() {
+			out.NotesUsed = &used
+		}
+	}
 	for _, s := range sessions {
 		if len(lines[s]) == 0 {
 			out.SessionsWithoutLog++
