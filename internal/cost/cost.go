@@ -893,14 +893,20 @@ func roleOf(b Bind, m msg) string {
 	return "other"
 }
 
-// closed reports whether b's entity closed after b began and at or before t.
-func (a attributor) closed(b Bind, t time.Time) bool {
+// closeOf is the first close of b's entity at or after b began.
+func (a attributor) closeOf(b Bind) (time.Time, bool) {
 	for _, c := range a.closes[b.Entity] {
 		if !c.Before(b.TS) {
-			return !t.Before(c)
+			return c, true
 		}
 	}
-	return false
+	return time.Time{}, false
+}
+
+// closed reports whether b's entity closed after b began and at or before t.
+func (a attributor) closed(b Bind, t time.Time) bool {
+	c, ok := a.closeOf(b)
+	return ok && !t.Before(c)
 }
 
 // resolver maps a bound id to the entity its tokens count on, memoized.

@@ -57,3 +57,36 @@ func (b *Binder) Sessions(id string) []string {
 	slices.Sort(out)
 	return out
 }
+
+// EntityOfCall is the entity a successful or failed cerne command counts on.
+// The call log stamps a command when it ends, so two successful commands fall
+// off the strict rule of EntityAt:
+//   - the one whose hook opened a binding (`feature start`, `work start`): the
+//     binding is written a moment after the command ended. It counts for the
+//     first main-thread binding after it that opens before the session's next
+//     line (next, zero for none);
+//   - the one that closed the card (`feature complete`): the closing event is
+//     written inside the command, after the session's previous line (prev,
+//     zero for none) and before the command's own stamp.
+//
+// A failed command opens and closes nothing: it follows EntityAt.
+func (b *Binder) EntityOfCall(session string, at, prev, next time.Time, ok bool) string {
+	if !ok {
+		return b.EntityAt(session, at)
+	}
+	bs := b.bySess[session]
+	for _, x := range bs {
+		if x.Agent == "" && !x.Retro && x.TS.After(at) {
+			if next.IsZero() || !x.TS.After(next) {
+				return b.att.res.resolve(x.Entity)
+			}
+			break
+		}
+	}
+	if g, found := governing(bs, msg{ts: at}, time.Time{}); found {
+		if c, closed := b.att.closeOf(g); closed && !at.Before(c) && c.After(prev) {
+			return b.att.res.resolve(g.Entity)
+		}
+	}
+	return b.EntityAt(session, at)
+}
