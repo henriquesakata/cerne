@@ -50,8 +50,8 @@ func TestInstallCodex(t *testing.T) {
 	if !strings.Contains(string(env), `CERNE_PROVIDER = "openai"`) || strings.Contains(string(env), "CERNE_MODEL") {
 		t.Fatalf("config.toml must declare CERNE_PROVIDER and no CERNE_MODEL:\n%s", env)
 	}
-	if st := statuses(results)["codex: subagent-context"]; st != StatusSkipped {
-		t.Fatalf("subagent degradation not reported: %v", results)
+	if st, ok := statuses(results)["codex: subagent-context"]; ok {
+		t.Fatalf("subagent-context is wired, no degradation to report: %v", st)
 	}
 
 	// Idempotent.
@@ -404,7 +404,7 @@ func TestInstallCodexKeepsUserHooksIdempotent(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".codex"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pre := `{"model":"mine","hooks":{"PreCompact":[{"hooks":[{"type":"command","command":"echo user-pre"}]}],"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"echo user-start"}]}]}}`
+	pre := `{"model":"mine","hooks":{"SubagentStart":[{"hooks":[{"type":"command","command":"echo user-sub"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"echo user-pre"}]}],"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"echo user-start"}]}]}}`
 	path := filepath.Join(dir, ".codex", "hooks.json")
 	if err := os.WriteFile(path, []byte(pre), 0o644); err != nil {
 		t.Fatal(err)
@@ -415,6 +415,9 @@ func TestInstallCodexKeepsUserHooksIdempotent(t *testing.T) {
 	first, _ := os.ReadFile(path)
 	if got := codexEntries(t, first, "PreCompact"); len(got) != 2 || got[0] != "|echo user-pre" || !strings.Contains(got[1], "cerne hook precompact --format codex") {
 		t.Fatalf("PreCompact = %q, want the user's entry first, then cerne's", got)
+	}
+	if got := codexEntries(t, first, "SubagentStart"); len(got) != 2 || got[0] != "|echo user-sub" || !strings.Contains(got[1], "cerne hook subagent-context --format codex") { // F-0661 crit. 5
+		t.Fatalf("SubagentStart = %q, want the user's entry first, then cerne's", got)
 	}
 	if got := codexEntries(t, first, "SessionStart"); len(got) != 2 || got[0] != "startup|echo user-start" {
 		t.Fatalf("SessionStart = %q", got)
@@ -429,5 +432,21 @@ func TestInstallCodexKeepsUserHooksIdempotent(t *testing.T) {
 	second, _ := os.ReadFile(path)
 	if string(first) != string(second) || statuses(results)[".codex/hooks.json"] != StatusUnchanged {
 		t.Fatalf("second install changed the file (%v):\n%s", statuses(results)[".codex/hooks.json"], second)
+	}
+}
+
+// F-0661 crit. 1, 5: a fresh Codex install wires SubagentStart to the
+// subagent context, once, and no longer lists it as skipped.
+func TestInstallCodexWiresSubagentStart(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Install(dir, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, ".codex", "hooks.json"))
+	if got := codexEntries(t, raw, "SubagentStart"); len(got) != 1 || !strings.Contains(got[0], "cerne hook subagent-context --format codex") {
+		t.Fatalf("SubagentStart = %q, want cerne's entry only", got)
+	}
+	if strings.Contains(string(raw), "SubagentStop") {
+		t.Fatalf("SubagentStop is out of scope:\n%s", raw)
 	}
 }

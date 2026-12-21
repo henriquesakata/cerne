@@ -234,3 +234,38 @@ func TestCodexHooksBeforePreCompactRenew(t *testing.T) {
 		t.Fatalf("after the renewal: %+v", v)
 	}
 }
+
+// F-0661 crit. 5: a .codex/hooks.json written before the SubagentStart entry is
+// recognized (every entry it has is current), renewed in place, and the
+// renewal keeps what the person wrote.
+func TestCodexHooksBeforeSubagentStartRenew(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := hooks.Install(dir, hooks.ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ".codex", "hooks.json")
+	raw, _ := os.ReadFile(path)
+	var cfg map[string]any
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	delete(cfg["hooks"].(map[string]any), "SubagentStart")
+	cfg["mine"] = "kept"
+	old, _ := json.Marshal(cfg)
+	if err := os.WriteFile(path, old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v := Classify(dir, hooks.ProviderCodex, false); v.State != Renewable {
+		t.Fatalf("verdict = %+v, want Renewable", v)
+	}
+	if _, err := hooks.Install(dir, hooks.ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path)
+	if !strings.Contains(string(got), "cerne hook subagent-context --format codex") || !strings.Contains(string(got), `"mine": "kept"`) {
+		t.Fatalf("renewal lost an entry or the user's key:\n%s", got)
+	}
+	if v := Classify(dir, hooks.ProviderCodex, false); v.State != UpToDate {
+		t.Fatalf("after the renewal: %+v", v)
+	}
+}

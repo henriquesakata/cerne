@@ -26,13 +26,16 @@
   "Static registration rules (floor)": {
     "seen": "cerne authoring guide: before creating or managing cerne features, decisions or references, read `.agents/skills/cerne-authoring/SKILL.md`. \u003c!-- cerne:authoring"
   },
+  "Subagents with live board": {
+    "seen": "one developer message in the subagent's rollout: the rules, the parent session's work and card, and cerne context F-0004; its shell prints CERNE_ACTOR=agent; none in the parent"
+  },
   "Trust prerequisite": {
-    "seen": "app-server hooks/list: 0 hooks before projects.\u003cpath\u003e.trust_level; after it 8 cerne hooks, trustStatus untrusted, each with a currentHash"
+    "seen": "app-server hooks/list: 0 hooks before projects.\u003cpath\u003e.trust_level; after it 9 cerne hooks, trustStatus untrusted, each with a currentHash"
   },
   "Work gate (deny unregistered edits)": {
     "seen": "blocked by PreToolUse hook: work gate (F-0151): no live cerne registration for this session — run `cerne work start \"\u003cdescription\u003e\"` (or advance a feature via `"
   },
   "source:codex-hooks": {
-    "seen": "app-server hooks/list: 8 cerne hooks, source project (preToolUse, preToolUse, postToolUse, postToolUse, preCompact, sessionStart, userPromptSubmit, stop)"
+    "seen": "app-server hooks/list: 9 cerne hooks, source project (preToolUse, preToolUse, postToolUse, postToolUse, preCompact, sessionStart, userPromptSubmit, subagentStart, stop)"
   }
 }

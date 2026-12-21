@@ -107,9 +107,9 @@
         "note": "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout"
       },
       "Subagents with live board": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "SubagentStart is not wired (degraded in the matrix); redo after the hook exists (F-0661)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Subagents with live board",
+        "note": ""
       },
       "Trust prerequisite": {
         "state": "verified",
@@ -246,9 +246,9 @@
         "note": "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout"
       },
       "Subagents with live board": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "SubagentStart is not wired (degraded in the matrix); redo after the hook exists (F-0661)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Subagents with live board",
+        "note": ""
       },
       "Trust prerequisite": {
         "state": "verified",
@@ -302,7 +302,7 @@
       "Caveats (CV-)": {
         "state": "not_run",
         "evidence": "",
-        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
       },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "not_run",
