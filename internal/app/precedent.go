@@ -103,9 +103,9 @@ func unstampedDetail(repoDir, id string) (CostDetail, error) {
 	return d, nil
 }
 
-// cutText cuts s at n characters, marking the cut.
+// cutText cuts s at n characters, marking the cut; n <= 0 keeps it whole.
 func cutText(s string, n int) string {
-	if r := []rune(strings.Join(strings.Fields(s), " ")); len(r) > n {
+	if r := []rune(strings.Join(strings.Fields(s), " ")); n > 0 && len(r) > n {
 		return string(r[:n-1]) + "…"
 	} else {
 		return string(r)
@@ -208,14 +208,17 @@ const notMeasured = "not measured"
 
 // text is the precedent as `cerne context` prints it: every text cut at
 // precedentCut, every absent measure "not measured", never zero.
-func (p Precedent) text() string {
+func (p Precedent) text() string { return p.render(precedentCut) }
+
+// render is text with every text cut at cut characters; 0 keeps them whole.
+func (p Precedent) render(cut int) string {
 	var b strings.Builder
-	head := fmt.Sprintf("%s  [%s]  %s", p.ID, p.State, cutText(p.Title, precedentCut))
+	head := fmt.Sprintf("%s  [%s]  %s", p.ID, p.State, cutText(p.Title, cut))
 	if p.Level != "" {
 		head += "  · " + p.Level
 	}
 	if p.Why != "" {
-		head += "  · same " + cutText(p.Why, precedentCut)
+		head += "  · same " + cutText(p.Why, cut)
 	}
 	b.WriteString(head + "\n")
 	b.WriteString("  rework: " + p.reworkText() + "\n")
@@ -230,7 +233,7 @@ func (p Precedent) text() string {
 				texts []string
 			}{{"fixed", ps.Fixed}, {"refuted", ps.Refuted}, {"limit", ps.Limits}} {
 				for _, t := range d.texts {
-					fmt.Fprintf(&b, "      %s: %s\n", d.what, cutText(t, precedentCut))
+					fmt.Fprintf(&b, "      %s: %s\n", d.what, cutText(t, cut))
 				}
 			}
 		}
@@ -241,7 +244,7 @@ func (p Precedent) text() string {
 	for _, r := range p.Rounds {
 		line := fmt.Sprintf("  gauntlet round %d: %s", r.N, cmpOr(r.Outcome, "unread"))
 		if r.Outcome == "loss" && r.Judge != "" {
-			line += " — \"" + cutText(r.Judge, precedentCut) + "\""
+			line += " — \"" + cutText(r.Judge, cut) + "\""
 		}
 		b.WriteString(line + "\n")
 	}
@@ -258,7 +261,7 @@ func (p Precedent) text() string {
 		b.WriteString("  cerne failures by class: " + strings.Join(parts, ", ") + "\n")
 	}
 	for _, n := range p.Notes {
-		fmt.Fprintf(&b, "  note: %s  %s\n", n.ID, cutText(n.Title, precedentCut))
+		fmt.Fprintf(&b, "  note: %s  %s\n", n.ID, cutText(n.Title, cut))
 	}
 	return b.String()
 }

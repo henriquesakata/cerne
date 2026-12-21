@@ -1,0 +1,101 @@
+package app
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+func experienceDocs(t *testing.T, repo, q string) []index.Result {
+	t.Helper()
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := index.Rebuild(repo, db, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	res, err := index.Search(db, q, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func hasDoc(res []index.Result, id, doc string) bool {
+	for _, r := range res {
+		if r.EntityID == id && r.Doc == doc {
+			return true
+		}
+	}
+	return false
+}
+
+// F-0697 crit. 1, 6: the document carries every field with the texts whole
+// (beyond the 160-char cut of the package), from the backend alone.
+func TestExperienceText(t *testing.T) {
+	t.Setenv("HOME", filepath.Join(t.TempDir(), "nowhere"))
+	t.Setenv("CERNE_CACHE_DIR", filepath.Join(t.TempDir(), "nowhere"))
+	c := newCriticFixture(t)
+	precedentDelivered(t, c, true)
+	p, err := PrecedentOf(c.repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ExperienceText(p)
+	for _, want := range []string{"rework", "pass 1", strings.Repeat("x", 200), "o juiz achou a regra torta", "flag 2", "N-0001", "A lesson"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("experience lacks %q:\n%s", want, got)
+		}
+	}
+	if ExperienceText(Precedent{ID: "F-0002"}) != "" {
+		t.Error("a card with nothing measured must have no document")
+	}
+}
+
+// setCard rewrites the state and parent of a fixture card.
+func setCard(t *testing.T, repo, id string, st domain.FeatureState, parent string) {
+	t.Helper()
+	f, err := store.LoadFeature(repo, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.State, f.Parent = st, parent
+	if err := store.SaveFeature(repo, f); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0697 crit. 1, 6: delivered cards get the document; rejected, epics and
+// cards with nothing measured do not; a second build yields the same.
+func TestIndexExperienceRows(t *testing.T) {
+	c := newCriticFixture(t)
+	precedentDelivered(t, c, true)
+	c.card("F-0002", "", nil, criticEv("e7", "F-0002", "1", "1", `["donesword"]`))
+	setCard(t, c.repo, "F-0002", domain.StateDone, "")
+	c.card("F-0003", "", nil, criticEv("e6", "F-0003", "1", "1", `["rejectword"]`))
+	setCard(t, c.repo, "F-0003", domain.StateRejected, "")
+	c.card("E-0004", "", nil, criticEv("e9", "E-0004", "1", "1", `["epicword"]`))
+	c.card("F-0005", "", nil, criticEv("e8", "F-0005", "1", "1", `["childword"]`))
+	setCard(t, c.repo, "F-0005", domain.StateImplemented, "E-0004")
+
+	if !hasDoc(experienceDocs(t, c.repo, "regra torta"), "F-0001", "experience") {
+		t.Error("F-0001 has no experience doc")
+	}
+	for id, w := range map[string]string{"F-0002": "donesword", "F-0005": "childword"} {
+		if !hasDoc(experienceDocs(t, c.repo, w), id, "experience") {
+			t.Errorf("%s has no experience doc", id)
+		}
+	}
+	a, b := experienceDocs(t, c.repo, "regra torta"), experienceDocs(t, c.repo, "regra torta")
+	if len(a) == 0 || a[0] != b[0] { // the index is derived: built twice from zero, the same
+		t.Errorf("rebuild differs: %+v vs %+v", a, b)
+	}
+	for id, w := range map[string]string{"F-0003": "rejectword", "E-0004": "epicword"} {
+		if hasDoc(experienceDocs(t, c.repo, w), id, "experience") {
+			t.Errorf("%s must have no experience doc", id)
+		}
+	}
+}
