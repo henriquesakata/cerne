@@ -38,6 +38,12 @@ type TransitionOutcome struct {
 	// result was scaffolded with the children roster. Empty for the common case
 	// and for every action other than complete. See scaffoldEpicCloseIfReady.
 	EpicReadyToClose string
+	// EpicNotReady is the parent epic when this complete left every child
+	// concluded but the epic's own complete would still refuse
+	// EpicOpenCriteria of its criteria (B-0144): it is not ready to close
+	// and nothing was scaffolded.
+	EpicNotReady     string
+	EpicOpenCriteria int
 	// Warnings carries non-blocking advisories raised by the transition — today
 	// the parallel-implementation guard's ambiguous matches (F-0257): an active
 	// work of the same actor on this feature that no session binding can be
@@ -712,10 +718,14 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// child is left pending, scaffold the epic's result with the children
 		// roster so the author lands on a structured closeout instead of a blank
 		// file. It never completes the epic — that stays a document + human gate.
-		var epicReady string
+		var epicReady, epicNotReady string
+		var epicOpen int
 		if action == domain.ActionComplete && f.Parent != "" {
-			if epicReady, err = scaffoldEpicCloseIfReady(repoDir, f.Parent); err != nil {
+			if epicReady, epicOpen, err = scaffoldEpicCloseIfReady(repoDir, projDir, f.Parent); err != nil {
 				return "", err
+			}
+			if epicOpen > 0 {
+				epicNotReady, epicReady = epicReady, ""
 			}
 		}
 		msg := fmt.Sprintf("cerne: %s %s", action, id)
@@ -725,6 +735,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		if epicReady != "" {
 			msg += fmt.Sprintf(" (epic %s ready to close)", epicReady)
 		}
+		if epicNotReady != "" {
+			msg += fmt.Sprintf(" (epic %s: %d criteria still open)", epicNotReady, epicOpen)
+		}
 		if len(casc.moved) > 0 {
 			ids := make([]string, len(casc.moved))
 			for i, c := range casc.moved {
@@ -733,7 +746,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			msg += fmt.Sprintf(" (+ %s)", strings.Join(ids, ", "))
 		}
 		title = f.Title
-		out = TransitionOutcome{ID: id, From: oldState, To: newState, Propagated: propagated, EpicReadyToClose: epicReady, Warnings: warnings, Bar: bar, JudgeQuestion: judgeQuestion, Baseline: baseline, RenewedApprovalAt: renewedAt, Pendings: movedPendings, Ideas: movedIdeas, Cascade: casc.lines, Risk: risk}
+		out = TransitionOutcome{ID: id, From: oldState, To: newState, Propagated: propagated, EpicReadyToClose: epicReady, EpicNotReady: epicNotReady, EpicOpenCriteria: epicOpen, Warnings: warnings, Bar: bar, JudgeQuestion: judgeQuestion, Baseline: baseline, RenewedApprovalAt: renewedAt, Pendings: movedPendings, Ideas: movedIdeas, Cascade: casc.lines, Risk: risk}
 		return msg, nil
 	})
 	if out.AlreadyDone && errors.Is(err, gitback.ErrNothingToCommit) {
@@ -833,31 +846,36 @@ func propagateStartToAncestors(repoDir, childID string) (started []string, stale
 // roster. Returns the epic ID when it scaffolded, "" when the epic is not
 // mid-flight or a live child is still pending — the mirror check of the start
 // gate in propagateStartToAncestors, but it never advances the epic's state.
-func scaffoldEpicCloseIfReady(repoDir, parentID string) (string, error) {
+func scaffoldEpicCloseIfReady(repoDir, projDir, parentID string) (string, int, error) {
 	parent, err := store.LoadFeature(repoDir, parentID)
 	if errors.Is(err, store.ErrNotFound) {
-		return "", nil // dangling parent: lint's parent-not-found reports it
+		return "", 0, nil // dangling parent: lint's parent-not-found reports it
 	}
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if parent.State != domain.StateInDevelopment {
-		return "", nil // epic not mid-flight: nothing to close
+		return "", 0, nil // epic not mid-flight: nothing to close
 	}
 	all, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	children := store.ChildrenByParent(all)[parentID]
 	for _, c := range children {
 		if domain.TitleEditable(c.State) {
-			return "", nil // still a live, unfinished child: nothing to do
+			return "", 0, nil // still a live, unfinished child: nothing to do
 		}
 	}
-	if err := writeEpicResultStub(repoDir, parent.ID, parent.Title, children); err != nil {
-		return "", err
+	// Concluded children are not enough: the epic's complete still charges its
+	// criteria (B-0144), so an open one keeps it from being ready.
+	if open := EpicOpenCriteria(repoDir, projDir, parent, all); open > 0 {
+		return parent.ID, open, nil
 	}
-	return parent.ID, nil
+	if err := writeEpicResultStub(repoDir, parent.ID, parent.Title, children); err != nil {
+		return "", 0, err
+	}
+	return parent.ID, 0, nil
 }
 
 // keepApprovedSpec copies feature id's spec, byte for byte, to
