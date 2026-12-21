@@ -24,3 +24,8 @@ cerne.exe
 
 # go test -c binaries
 *.test
+
+# Artefatos locais de ferramenta (build incremental do tsc, overrides do Claude Code):
+# não versionar. Sujam todo worktree e travam a limpeza.
+*.tsbuildinfo
+**/.claude/settings.local.json
