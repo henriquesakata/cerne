@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,5 +152,36 @@ func TestCutText(t *testing.T) {
 	}
 	if got := cutText("short  text\n", 160); got != "short text" {
 		t.Errorf("short = %q", got)
+	}
+}
+
+// F-0696 crit. 4: the package carries the precedents (JSON field of their own,
+// omitted with none); a tight budget cuts the rings and keeps them.
+func TestTaskContextPrecedents(t *testing.T) {
+	repo := contextFixture(t)
+	full, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Precedents) != 1 || full.Precedents[0].ID != "F-0009" || full.Precedents[0].Why != "cli" {
+		t.Fatalf("precedents = %+v", full.Precedents)
+	}
+	if !strings.Contains(full.Text(), "## precedents") || !strings.Contains(full.Text(), "F-0009  [done]") {
+		t.Errorf("text has no precedent:\n%s", full.Text())
+	}
+	raw, _ := json.Marshal(full)
+	if !strings.Contains(string(raw), `"precedents":[{"id":"F-0009"`) {
+		t.Errorf("json: %s", raw)
+	}
+	tight, err := TaskContext(repo, "T-0002", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tight.Items) != 0 || len(tight.Precedents) != 1 {
+		t.Errorf("tight: items %d, precedents %d: the rings leave before the precedents", len(tight.Items), len(tight.Precedents))
+	}
+	epic, err := TaskContext(repo, "E-0001", DefaultContextBudget)
+	if err != nil || len(epic.Precedents) != 0 {
+		t.Errorf("an epic has no precedent: %v %v", epic.Precedents, err)
 	}
 }

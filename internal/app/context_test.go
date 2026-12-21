@@ -219,7 +219,7 @@ func TestTaskContextRings(t *testing.T) {
 	if !strings.Contains(text, "decisions: 1, plus the 1 listed above — cerne decision list --component cli,hooks\n") {
 		t.Fatalf("the close does not say what ring (a) already listed:\n%s", text)
 	}
-	for _, gone := range []string{"F-0009", "] F-0011", "] F-0012", "N-0010", "D-0004", "D-0006", "done body", "reference body", "runbook body", "Plain words", "Body of D-0003", "Old words"} { // the proposals only as ids of the close
+	for _, gone := range []string{"] F-0009", "] F-0011", "] F-0012", "N-0010", "D-0004", "D-0006", "done body", "reference body", "runbook body", "Plain words", "Body of D-0003", "Old words"} { // the proposals only as ids of the close
 		if strings.Contains(text, gone) {
 			t.Errorf("the package shows %q:\n%s", gone, text)
 		}

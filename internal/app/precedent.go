@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -183,4 +185,87 @@ func pickPrecedents(repoDir, id string, specPaths, components []string) []preced
 		out = append(out, c.precedentPick)
 	}
 	return out
+}
+
+// precedentsOf is the precedents of task t: none for an epic. FeatureCost is
+// read only for the cards picked, never for every delivered one.
+func precedentsOf(repoDir string, t task) []Precedent {
+	var out []Precedent
+	for _, pk := range pickPrecedents(repoDir, t.f.ID, citedPaths(t.docs["spec"]+"\n"+t.docs["plan"]), t.f.Components) {
+		if p, err := PrecedentOf(repoDir, pk.f.ID); err == nil { // fail open: a card that cannot be read is no precedent
+			p.Why = pk.why
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+const notMeasured = "not measured"
+
+// text is the precedent as `cerne context` prints it: every text cut at
+// precedentCut, every absent measure "not measured", never zero.
+func (p Precedent) text() string {
+	var b strings.Builder
+	head := fmt.Sprintf("%s  [%s]  %s", p.ID, p.State, cutText(p.Title, precedentCut))
+	if p.Level != "" {
+		head += "  · " + p.Level
+	}
+	if p.Why != "" {
+		head += "  · same " + cutText(p.Why, precedentCut)
+	}
+	b.WriteString(head + "\n")
+	b.WriteString("  rework: " + p.reworkText() + "\n")
+	if p.Critic == nil {
+		b.WriteString("  critic: " + notMeasured + "\n")
+	} else {
+		fmt.Fprintf(&b, "  critic: %d passes, %d majors\n", p.Critic.Passes, p.Critic.Majors)
+		for _, ps := range p.Passes {
+			fmt.Fprintf(&b, "    pass %d: %d majors\n", ps.N, ps.Majors)
+			for _, d := range []struct {
+				what  string
+				texts []string
+			}{{"fixed", ps.Fixed}, {"refuted", ps.Refuted}, {"limit", ps.Limits}} {
+				for _, t := range d.texts {
+					fmt.Fprintf(&b, "      %s: %s\n", d.what, cutText(t, precedentCut))
+				}
+			}
+		}
+	}
+	if p.Rounds == nil {
+		b.WriteString("  gauntlet: " + notMeasured + "\n")
+	}
+	for _, r := range p.Rounds {
+		line := fmt.Sprintf("  gauntlet round %d: %s", r.N, cmpOr(r.Outcome, "unread"))
+		if r.Outcome == "loss" && r.Judge != "" {
+			line += " — \"" + cutText(r.Judge, precedentCut) + "\""
+		}
+		b.WriteString(line + "\n")
+	}
+	switch {
+	case p.CerneFailures == nil:
+		b.WriteString("  cerne failures: " + notMeasured + "\n")
+	case len(p.CerneFailures) == 0:
+		b.WriteString("  cerne failures: none\n")
+	default:
+		var parts []string
+		for _, c := range slices.Sorted(maps.Keys(p.CerneFailures)) {
+			parts = append(parts, fmt.Sprintf("%s %d", c, p.CerneFailures[c]))
+		}
+		b.WriteString("  cerne failures by class: " + strings.Join(parts, ", ") + "\n")
+	}
+	for _, n := range p.Notes {
+		fmt.Fprintf(&b, "  note: %s  %s\n", n.ID, cutText(n.Title, precedentCut))
+	}
+	return b.String()
+}
+
+func (p Precedent) reworkText() string {
+	if p.Rework == nil {
+		return notMeasured
+	}
+	amend := 0
+	for _, n := range p.Rework.Amendments {
+		amend += n
+	}
+	return fmt.Sprintf("%d (amendments %d, reverts %d, renewed approvals %d)", p.Rework.Total, amend, p.Rework.Reverts, p.Rework.Renewed)
 }
