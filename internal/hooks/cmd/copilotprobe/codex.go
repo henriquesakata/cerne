@@ -67,9 +67,11 @@ type rolloutMsg struct{ role, text string }
 type rolloutCall struct{ name, args, output string }
 
 type rollout struct {
-	version string
-	msgs    []rolloutMsg
-	calls   []rolloutCall
+	version    string
+	msgs       []rolloutMsg
+	calls      []rolloutCall
+	compacted  bool // the rollout has a compacted line
+	afterCompt int  // index in msgs of the first message after the last one
 }
 
 // parseRollout reads the lines it understands and ignores the rest.
@@ -100,6 +102,8 @@ func parseRollout(raw []byte) rollout {
 		switch {
 		case l.Type == "session_meta":
 			r.version = p.CLIVersion
+		case l.Type == "compacted":
+			r.compacted, r.afterCompt = true, len(r.msgs)
 		case l.Type != "response_item":
 		case p.Type == "message":
 			var b strings.Builder
@@ -166,7 +170,7 @@ func excerpt(s, marker string) string {
 // notRunReasons say why a capability is out of the scripted probe's reach and
 // how to redo it; a capability not listed gets codexDefaultReason.
 var notRunReasons = map[string]string{
-	"Handoff code through compaction":                       "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)",
+	capCompaction:                                           compactionNotRun,
 	"Wake an idle session (F-0491)":                         "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt",
 	"Subagents with live board":                             "SubagentStart is not wired (degraded in the matrix); redo after the hook exists (F-0661)",
 	"Network for pull and push (--network, F-0484, F-0512)": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session",
@@ -182,9 +186,15 @@ var notRunReasons = map[string]string{
 	"Findings reminder (end of turn)":              "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout",
 }
 
+// compactionNotRun is the reason of the compaction cell when a run had none.
+const compactionNotRun = "the run had no compaction; redo in the TUI by hand: run /compact in a session bound to a card, then look for AFTER COMPACTION in the rollout's developer messages after the compacted line"
+
 const codexDefaultReason = "not exercised by the scripted probe; redo by hand in a Codex session that reaches it and read the session rollout"
 
 const cliNotDriven = "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+
+// capCompaction is the key of the compaction-resume cell (F-0660).
+const capCompaction = "Handoff code through compaction"
 
 // capCodexHooks is the key of the hook-registration source cell.
 const capCodexHooks = "source:codex-hooks"
@@ -301,6 +311,27 @@ func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.Pr
 		seen = "'cerne work start' exited with code 0 inside the Codex sandbox"
 	}
 	prove("Agent sandbox: cache and local backend writable (F-0474, F-0512)", seen, "'cerne work start' did not exit 0 inside the sandbox")
+
+	// The resume after a compaction: exactly one developer message after the
+	// last compacted line, naming the work the turn registered and the card's
+	// cerne context. Hooks listed or installed prove nothing here.
+	if !r.compacted {
+		cells[capCompaction] = hooks.ProbeCell{State: "not_run", Note: compactionNotRun}
+	} else {
+		seen = ""
+		work := regexp.MustCompile(`(W-\d+) created`).FindStringSubmatch(start.output)
+		n, ok := 0, false
+		for _, m := range r.msgs[r.afterCompt:] {
+			if m.role == "developer" && strings.Contains(m.text, "AFTER COMPACTION") {
+				n++
+				ok = len(work) == 2 && strings.Contains(m.text, "bound to "+work[1]) && strings.Contains(m.text, "cerne context F-0004")
+			}
+		}
+		if n == 1 && ok {
+			seen = "one developer message after the compacted line: AFTER COMPACTION, the registered work, the card and cerne context F-0004"
+		}
+		prove(capCompaction, seen, "after the compaction the model did not get exactly one resume that names the work and cerne context")
+	}
 
 	env := r.call("exec_command", "CERNE_ACTOR")
 	seen = ""

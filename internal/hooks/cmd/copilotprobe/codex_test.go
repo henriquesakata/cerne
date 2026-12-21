@@ -45,12 +45,18 @@ func fullRollout() *rolloutBuilder {
 	b.msg("developer", "cerne: notes that may apply to this prompt (run `cerne show <id>` to read one):\n- N-0002 — "+testNonce+" probe note")
 	b.msg("user", testNonce+" probe")
 	b.call("custom_tool_call", "apply_patch", "input", patchText, "c1", "Command blocked by PreToolUse hook: work gate (F-0151): no live cerne registration for this session — run `cerne work start`. Command: *** Begin Patch")
-	b.call("function_call", "exec_command", "arguments", `{"cmd":"cerne work start \"codex probe edit\""}`, "c2", "Chunk ID: a1\nWall time: 1.2 seconds\nProcess exited with code 0\nOutput:\n✓ W-0009 started")
+	b.call("function_call", "exec_command", "arguments", `{"cmd":"cerne work start \"codex probe edit\""}`, "c2", "Chunk ID: a1\nWall time: 1.2 seconds\nProcess exited with code 0\nOutput:\n✓ W-0009 created (active)")
 	b.call("custom_tool_call", "apply_patch", "input", patchText, "c3", "Success. Updated the following files:\nA src/probe.txt")
 	b.call("function_call", "exec_command", "arguments", `{"cmd":"sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR; echo CERNE_PROVIDER=$CERNE_PROVIDER'"}`, "c4", "Chunk ID: b2\nProcess exited with code 0\nOutput:\nCERNE_ACTOR=agent\nCERNE_PROVIDER=openai\n")
+	b.add("compacted", map[string]any{"message": "summary"})
+	b.msg("developer", compactResume)
 	b.msg("assistant", "done")
 	return b
 }
+
+// compactResume is what the resume after a compaction looks like for the
+// work the scripted turn registers.
+const compactResume = "AFTER COMPACTION — this session is bound to W-0009 — codex probe edit.\nTask: F-0004 — Demo [approved]\nOut of scope (F-0004 spec):\n- Billing\nDetails: cerne context F-0004"
 
 func fullDisc() codexDiscovery {
 	var hs []codexHook
@@ -67,11 +73,11 @@ func fullObs() codexObs {
 // F-0659 crit. 2
 func TestCodexMeasureFromRollout(t *testing.T) {
 	cells, effects := measureCodex("exec", fullObs(), "fx")
-	if n := countState(cells, "verified"); n != 11 {
+	if n := countState(cells, "verified"); n != 12 {
 		for k, c := range cells {
 			t.Logf("%-70s %s %s", k, c.State, c.Note)
 		}
-		t.Fatalf("verified = %d, want 11", n)
+		t.Fatalf("verified = %d, want 12", n)
 	}
 	if n := countState(cells, "failed"); n != 0 {
 		t.Errorf("failed = %d, want 0", n)
@@ -169,7 +175,7 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "no live cerne registration", "no live cerne registration for agent:m-0a1b2c3d in "+probeDir+"/taskflow"))
 	o.Rollout = append(o.Rollout, []byte(`{"type":"session_meta","payload":{"session_id":"01a29975-c3a3-7d13-84c0-b2f8efcef4c4","cli_version":"0.169.0"}}`+"\n")...)
 	// A path that straddles the 160-rune cut of an excerpt must still be hidden.
-	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "✓ W-0009 started", strings.Repeat("y", 70)+" wrote to "+probeDir+"/home/probe/taskflow-docs.git"))
+	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "✓ W-0009 created (active)", strings.Repeat("y", 70)+" wrote to "+probeDir+"/home/probe/taskflow-docs.git"))
 	norm := newNormalizer(probeDir, home)
 	cells, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "0.99.0", codexPlan, o, norm)
 	if err != nil {
@@ -407,7 +413,8 @@ func TestCodexEffectsAreStable(t *testing.T) {
 		repo, home := codexRepo(t), t.TempDir()
 		o := fullObs()
 		r := strings.ReplaceAll(string(o.Rollout), testNonce, nonce)
-		r = strings.ReplaceAll(r, "✓ W-0009 started", startOut+" taskflow-probe-codex-"+suffix)
+		r = strings.ReplaceAll(r, "W-0009", "W-0006")
+		r = strings.ReplaceAll(r, "✓ W-0006 created (active)", startOut+" taskflow-probe-codex-"+suffix)
 		o.Rollout, o.Nonce = []byte(r), nonce
 		if _, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "dev", codexPlan, o, newNormalizer(filepath.Join(home, "p"), home)); err != nil {
 			t.Fatal(err)
@@ -416,11 +423,96 @@ func TestCodexEffectsAreStable(t *testing.T) {
 		return raw
 	}
 	a := run("Zorblax1111", "aaaa1111", "W-0006 created (active)")
-	b := run("Zorblax2222", "bbbb2222", "cerne: wrote to project")
+	b := run("Zorblax2222", "bbbb2222", `cerne: wrote to project\nW-0006 created (active)`)
 	if string(a) != string(b) {
 		t.Errorf("effects differ between runs:\n%s\n---\n%s", a, b)
 	}
 	if strings.Contains(string(a), "Zorblax1111") || strings.Contains(string(a), "aaaa1111") {
 		t.Errorf("a random value reached effects.json:\n%s", a)
+	}
+}
+
+func compactCell(t *testing.T, o codexObs) hooks.ProbeCell {
+	t.Helper()
+	cells, _ := measureCodex("exec", o, "fx")
+	return cells["Handoff code through compaction"]
+}
+
+// F-0660 crit. 3: the cell is verified only by exactly one developer message
+// after the last compaction that names the registered work and cerne context.
+func TestCodexCompactionCellFromRollout(t *testing.T) {
+	if c := compactCell(t, fullObs()); c.State != "verified" || c.Evidence != "fx/effects.json#Handoff code through compaction" {
+		t.Fatalf("full run = %+v, want verified", c)
+	}
+	mut := func(f func(string) string) codexObs {
+		o := fullObs()
+		o.Rollout = []byte(f(string(o.Rollout)))
+		return o
+	}
+	dup := fullRollout()
+	dup.msg("developer", compactResume)
+	cases := map[string]codexObs{
+		"message missing":  mut(func(s string) string { return strings.ReplaceAll(s, "AFTER COMPACTION", "after") }),
+		"message repeated": {Rollout: dup.bytes(), Disc: fullDisc(), Nonce: testNonce, FileAtEnd: true},
+		"other work":       mut(func(s string) string { return strings.ReplaceAll(s, "bound to W-0009", "bound to W-0002") }),
+		"no context line":  mut(func(s string) string { return strings.ReplaceAll(s, "Details: cerne context F-0004", "Details: none") }),
+	}
+	for name, o := range cases {
+		if c := compactCell(t, o); c.State != "failed" || !strings.Contains(c.Note, "exec") {
+			t.Errorf("%s: %+v, want failed naming exec", name, c)
+		}
+	}
+	// The message before the compaction does not count: only what follows it.
+	early := &rolloutBuilder{}
+	early.add("session_meta", map[string]any{"cli_version": "0.169.0"})
+	early.msg("developer", compactResume)
+	early.add("compacted", map[string]any{"message": "summary"})
+	if c := compactCell(t, codexObs{Rollout: early.bytes()}); c.State != "failed" {
+		t.Errorf("a resume before the compaction = %+v, want failed", c)
+	}
+}
+
+// F-0660 crit. 4: no compaction in the run is not_run with how to redo it; the
+// hook listed by hooks/list or installed files never make the cell verified.
+func TestCodexCompactionCellNeverFromFiles(t *testing.T) {
+	o := fullObs()
+	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), `"type":"compacted"`, `"type":"other"`))
+	o.Disc.Hooks = append(o.Disc.Hooks, codexHook{EventName: "preCompact", Command: "cerne hook precompact", Source: "project", CurrentHash: "sha256:abc", TrustStatus: "untrusted"})
+	c := compactCell(t, o)
+	if c.State != "not_run" || !strings.Contains(c.Note, "no compaction") || !strings.Contains(c.Note, "redo") {
+		t.Errorf("run without compaction = %+v, want not_run with how to redo", c)
+	}
+	bare := (&rolloutBuilder{}).msg("assistant", "done")
+	bare.add("compacted", map[string]any{"message": "summary"})
+	if c := compactCell(t, codexObs{Rollout: bare.bytes(), Disc: o.Disc}); c.State == "verified" {
+		t.Errorf("a preCompact hook without the message = %+v, never verified", c)
+	}
+	if !strings.Contains(notRunReasons["Handoff code through compaction"], "/compact") {
+		t.Error("the not_run reason must say how to redo it in the TUI")
+	}
+}
+
+// F-0660 crit. 3: the scripted endpoint reports a high token total at step 4,
+// so Codex compacts before step 5.
+func TestCodexEndpointForcesCompaction(t *testing.T) {
+	e, err := newEndpoint(filepath.Join(t.TempDir(), "p.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.close()
+	tools := `{"tools":[{"type":"custom","name":"apply_patch"},{"type":"function","name":"exec_command"}]}`
+	for i := 1; i <= 4; i++ {
+		_, body := post(t, e.url(), tools)
+		high := strings.Contains(body, `"total_tokens":100000`)
+		if high != (i == 4) {
+			t.Errorf("step %d: high total_tokens = %v", i, high)
+		}
+	}
+	args := strings.Join(codexConfigArgs(false, "http://127.0.0.1:9/v1", "/p", "hooks.state={}"), " ")
+	if !strings.Contains(args, "model_auto_compact_token_limit=50000") {
+		t.Errorf("scripted args lack the compaction limit: %s", args)
+	}
+	if live := strings.Join(codexConfigArgs(true, "", "/p", "hooks.state={}"), " "); strings.Contains(live, "model_auto_compact") {
+		t.Errorf("live args set the limit: %s", live)
 	}
 }
