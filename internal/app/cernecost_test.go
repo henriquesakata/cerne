@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -94,16 +96,92 @@ func TestCerneUseSumsHookBytes(t *testing.T) {
 	}
 }
 
-// F-0689 crit. 5: no line of the card's sessions in the logs — none, or none
-// there — reads as not measured, never as a zero.
-func TestCerneUseNothingIsNotMeasured(t *testing.T) {
+// F-0689 crit. 3, 5: the card has no session, or no log is readable: not
+// measured. Logs that exist but hold nothing of the card's sessions, or hold
+// them outside its bindings: a measured zero that says the sessions have no
+// line, never "not measured" (the stamp is written once).
+func TestCerneUseNotMeasuredOnlyWithoutLogsOrSessions(t *testing.T) {
 	cache, repo := cerneFixture(t)
 	if got, err := CerneUseOf(cache, repo, "F-0001"); err != nil || got != nil {
 		t.Fatalf("no log: %+v, %v; want nil", got, err)
 	}
 	RecordCall(cache, CallRecord{TS: ccAt(1), Session: "elsewhere", Command: "show", OK: true})
-	if got, _ := CerneUseOf(cache, repo, "F-0001"); got != nil {
-		t.Fatalf("another machine's session only: %+v; want nil", got)
+	got, err := CerneUseOf(cache, repo, "F-0001")
+	if err != nil || got == nil || got.Calls != 0 || got.Failed != 0 || got.SessionsWithoutLog != 3 || got.Source != cost.CerneUseLocal {
+		t.Fatalf("logs without a line of the card's sessions: %+v, %v; want a measured zero with 3 sessions without log", got, err)
+	}
+	RecordCall(cache, CallRecord{TS: ccAt(5), Session: "s1", Command: "show", OK: false, Class: CallUnknownFlag}) // before the bind of s1
+	got, _ = CerneUseOf(cache, repo, "F-0001")
+	if got == nil || got.Calls != 0 || got.SessionsWithoutLog != 2 {
+		t.Fatalf("lines all outside the bindings: %+v; want a measured zero, s2 and s3 without log", got)
+	}
+	if got, _ := CerneUseOf(cache, repo, "F-0009"); got != nil {
+		t.Fatalf("a card with no session: %+v; want nil", got)
+	}
+}
+
+// F-0689 crit. 3: a log that exists but cannot be read is an error, so the
+// stamp can say so; the missing one is no error.
+func TestCerneUseReportsAnUnreadableLog(t *testing.T) {
+	cache, repo := cerneFixture(t)
+	if err := os.Mkdir(filepath.Join(cache, callLogFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CerneUseOf(cache, repo, "F-0001"); err == nil {
+		t.Fatal("an unreadable call log read as empty")
+	}
+}
+
+// F-0689 crit. 1: the shape of a real session (a release run). The call log
+// stamps a command when it ends: `feature start` precedes the binding its
+// hook writes by ~70 ms, the close event of `feature complete` is written
+// inside it, and `work start` binds a W- that refs the card.
+func TestCerneUseCountsTheOpeningAndTheClosingCommand(t *testing.T) {
+	cache, repo := t.TempDir(), t.TempDir()
+	for _, id := range []string{"F-0001", "F-0002"} {
+		if err := store.SaveFeature(repo, store.Feature{ID: id, Title: id, State: domain.StateInDevelopment, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.SaveWork(repo, store.Work{ID: "W-0003", Title: "w", State: domain.WorkActive, Refs: []string{"F-0001"}, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+		t.Fatal(err)
+	}
+	at := func(s float64) time.Time { return ccT0.Add(time.Duration(s * float64(time.Second))) }
+	bind := func(sess, e string, s float64) {
+		if err := cost.AppendBind(cache, cost.Bind{Session: sess, Entity: e, Harness: cost.HarnessClaudeCode, TS: at(s)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call := func(sess string, s float64, cmd string, ok bool) {
+		class := ""
+		if !ok {
+			class = CallNotFound
+		}
+		RecordCall(cache, CallRecord{TS: at(s), Session: sess, Command: cmd, Actor: "agent", OK: ok, Class: class})
+	}
+	call("a", 12.866, "feature start", true)
+	bind("a", "F-0001", 12.939)
+	call("a", 14.5, "show", false)
+	call("b", 28.2, "feature start", true)
+	bind("b", "F-0002", 28.373)
+	call("b", 30, "show", false)
+	call("b", 42.1, "push", true)
+	if err := store.AppendEvent(repo, func() domain.Event {
+		e := domain.NewEvent("F-0002", "feature.completed", nil, "agent")
+		e.At = at(43)
+		return e
+	}()); err != nil {
+		t.Fatal(err)
+	}
+	call("b", 45.29, "feature complete", true)
+	call("c", 56.01, "work start", true)
+	bind("c", "W-0003", 56.084)
+	call("c", 58, "show", false)
+	call("c", 60, "feature complete", true) // F-0001 is not closed in events here: an ordinary call
+	one, _ := CerneUseOf(cache, repo, "F-0001")
+	two, _ := CerneUseOf(cache, repo, "F-0002")
+	if one == nil || one.Calls != 5 || one.Failed != 2 || two == nil || two.Calls != 4 || two.Failed != 1 {
+		t.Fatalf("F-0001 %+v, F-0002 %+v; want 5/2 and 4/1 (start, calls and close-out included)", one, two)
 	}
 }
 
@@ -140,5 +218,17 @@ func TestCerneUseKeepsTheUnknownCommandEmpty(t *testing.T) {
 	var back cost.CerneUse
 	if err := json.Unmarshal(raw, &back); err != nil || !reflect.DeepEqual(back.FailedByCommand, got.FailedByCommand) || strings.Contains(string(raw), "stauts-F0689") {
 		t.Fatalf("round trip %s -> %+v, %v", raw, back, err)
+	}
+}
+
+// F-0689 crit. 6: a wrong subcommand under a group is logged under the group;
+// the key is never the typed word.
+func TestCerneUseKeysAWrongSubcommandByTheGroup(t *testing.T) {
+	cache, repo := cerneFixture(t)
+	RecordCall(cache, CallRecord{TS: ccAt(3), Session: "s2", Command: "feature", Actor: "agent", Class: CallUnknownCommand, Word: "complet-F0689", Suggestion: "feature complete"})
+	got, _ := CerneUseOf(cache, repo, "F-0001")
+	raw, _ := json.Marshal(got)
+	if got == nil || !reflect.DeepEqual(got.FailedByCommand, map[string]int{"feature": 1}) || strings.Contains(string(raw), "complet-F0689") {
+		t.Fatalf("got %s", raw)
 	}
 }
