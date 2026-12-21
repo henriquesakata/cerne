@@ -290,7 +290,9 @@ func cursorSkillItems(base string, outside bool) []Item {
 	return items
 }
 
-// agentsSkillItems lists skills under <base>/.agents/skills/ as unmanaged.
+// agentsSkillItems lists skills under <base>/.agents/skills/ as unmanaged; the
+// project's cerne-authoring copy, which cerne manages, is compared with the
+// embed (F-0662).
 func agentsSkillItems(base string, outside bool) []Item {
 	dir := filepath.Join(base, ".agents", "skills")
 	entries, err := os.ReadDir(dir)
@@ -310,14 +312,24 @@ func agentsSkillItems(base string, outside bool) []Item {
 	sort.Strings(names)
 	items := make([]Item, 0, len(names))
 	for _, name := range names {
-		items = append(items, Item{
+		it := Item{
 			Class:       "skills",
 			Name:        name,
 			Path:        filepath.Join(dir, name),
 			Origin:      origin,
 			State:       StateUnmanaged,
 			OutsideRepo: outside,
-		})
+		}
+		if name == "cerne-authoring" && !outside {
+			switch skills.GuideState(base, hooks.ProviderCodex) {
+			case hooks.FileOK:
+				it.State = StateOK
+			case hooks.FileDivergent:
+				it.State, it.Fix = StateDivergent, "cerne skill install --provider codex"
+				it.Detail = "differs from the canonical skill of this cerne build"
+			}
+		}
+		items = append(items, it)
 	}
 	return items
 }
