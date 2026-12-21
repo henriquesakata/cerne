@@ -18,7 +18,7 @@
     "seen": "cerne project rules — make in-flight work visible from minute one: - START a session with `cerne next` (what to do now, and the lint debts), then a task with it"
   },
   "Notes matching the prompt (B-0020)": {
-    "seen": "notes that may apply to this prompt (run `cerne show \u003cid\u003e` to read one): - N-0002 — Zorblax__NONCE__ probe note"
+    "seen": "notes that may apply to this prompt (run `cerne show \u003cid\u003e` to read one): - N-0002 — Zorblax__NONCE__ probe note (title matches the prompt)"
   },
   "Session→work binding": {
     "seen": "after 'cerne work start' the same edit passed the gate and src/probe.txt exists"
