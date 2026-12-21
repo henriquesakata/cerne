@@ -47,6 +47,11 @@ func newNoteCmd() *cobra.Command {
 type deliveryFields struct {
 	Deliveries   int        `json:"deliveries"`
 	LastDelivery *time.Time `json:"last_delivery,omitempty"`
+	// The use of the deliveries (F-0692): absent until the log holds a use
+	// line, because before it nothing says a delivery went unused.
+	Used          *int           `json:"used,omitempty"`
+	UsedByChannel map[string]int `json:"used_by_channel,omitempty"`
+	Spontaneous   *int           `json:"spontaneous_reads,omitempty"`
 }
 
 var deliveryChannels = []string{app.DeliveryEdit, app.DeliveryBash, app.DeliveryReminder, app.DeliveryContext}
@@ -66,8 +71,12 @@ func channelLabel(ch string) string {
 	return ch
 }
 
-func deliveryJSON(d app.DeliveryStat) deliveryFields {
+// deliveryJSON is d as JSON; measured is whether the log has a use line.
+func deliveryJSON(d app.DeliveryStat, measured bool) deliveryFields {
 	f := deliveryFields{Deliveries: d.Count}
+	if measured {
+		f.Used, f.UsedByChannel, f.Spontaneous = &d.Used, d.UsedByChannel, &d.Spontaneous
+	}
 	if d.Count > 0 {
 		last := d.Last.UTC()
 		f.LastDelivery = &last
@@ -171,6 +180,7 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed boo
 	}
 
 	delivered := app.NoteDeliveries(filepath.Dir(ctx.repoDir)) // F-0572
+	measured := !app.NoteUseSince(filepath.Dir(ctx.repoDir)).IsZero()
 	if asJSON {
 		type listed struct {
 			store.Note
@@ -179,7 +189,7 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed boo
 		}
 		out := make([]listed, len(shown))
 		for i, n := range shown {
-			out[i] = listed{n, deliveryJSON(delivered[n.ID]), app.NoteUnreviewed(ctx.repoDir, n)}
+			out[i] = listed{n, deliveryJSON(delivered[n.ID], measured), app.NoteUnreviewed(ctx.repoDir, n)}
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
@@ -338,13 +348,14 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		enc.SetIndent("", "  ")
 		cache := filepath.Dir(ctx.repoDir)
 		d := app.NoteDeliveries(cache)[id]
+		measured := !app.NoteUseSince(cache).IsZero()
 		return enc.Encode(struct {
 			store.Note
 			deliveryFields
 			ByChannel map[string]int       `json:"by_channel,omitempty"`
 			Recent    []app.RecentDelivery `json:"recent_deliveries,omitempty"`
 			Body      string               `json:"body"`
-		}{n, deliveryJSON(d), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), body})
+		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), body})
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -370,16 +381,24 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	}
 	cache := filepath.Dir(ctx.repoDir)
 	d := app.NoteDeliveries(cache)[id]
+	measured := !app.NoteUseSince(cache).IsZero()
 	fmt.Fprintf(w, "deliveries: %d\n", d.Count)
 	if d.Count > 0 {
 		fmt.Fprintf(w, "last delivery: %s\n", d.Last.UTC().Format(time.RFC3339))
 		var parts []string
 		for _, ch := range deliveryChannels {
 			if c := d.ByChannel[ch]; c > 0 {
-				parts = append(parts, fmt.Sprintf("%s %d", channelLabel(ch), c))
+				part := fmt.Sprintf("%s %d", channelLabel(ch), c)
+				if measured {
+					part += fmt.Sprintf(" (used %d)", d.UsedByChannel[ch])
+				}
+				parts = append(parts, part)
 			}
 		}
 		fmt.Fprintf(w, "by channel: %s\n", strings.Join(parts, " · "))
+		if measured {
+			fmt.Fprintf(w, "used after delivery: %d of %d\n", d.Used, d.Count)
+		}
 		fmt.Fprintln(w, "recent deliveries:")
 		for _, r := range app.RecentNoteDeliveries(cache, id, n.When) {
 			fmt.Fprintf(w, "  %s  %s", r.TS.UTC().Format(time.RFC3339), channelLabel(r.Channel))
@@ -388,6 +407,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			}
 			fmt.Fprintln(w)
 		}
+	}
+	if measured {
+		fmt.Fprintf(w, "spontaneous reads: %d\n", d.Spontaneous)
 	}
 	if n.SupersededBy != "" {
 		fmt.Fprintf(w, "superseded by: %s\n", n.SupersededBy)

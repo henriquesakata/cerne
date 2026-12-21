@@ -222,3 +222,65 @@ func TestShowOfANoteRecordsItsUse(t *testing.T) {
 		t.Fatalf("a feature show left a line: %s", raw)
 	}
 }
+
+// F-0692 crit. 3: note show and note list --json say, per channel, how many
+// deliveries were used, and the spontaneous reads apart; a log with no use
+// line says nothing about use.
+func TestNoteShowAndListCarryDeliveredAndUsed(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Served", "b"}, "N-0002": {"Other", "b"}})
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	cache := filepath.Dir(repoDir)
+	app.RecordNoteDeliveries(cache, at, app.DeliveryEdit, "a.go", "s1", []string{"N-0001"})
+	app.RecordNoteDeliveries(cache, at.Add(time.Minute), app.DeliveryReminder, "", "s1", []string{"N-0001", "N-0002"})
+
+	out, err := execCerne(t, "note", "show", "N-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "used") || strings.Contains(out, "spontaneous") {
+		t.Fatalf("a log with no use line says something about use:\n%s", out)
+	}
+	if out, err = execCerne(t, "note", "list", "--json", "--dir", projDir); err != nil || strings.Contains(out, `"used`) || strings.Contains(out, "spontaneous") {
+		t.Fatalf("list json before the measure: %v\n%s", err, out)
+	}
+
+	app.RecordNoteUse(cache, "N-0001", "s1", at.Add(2*time.Minute))
+	app.RecordNoteUse(cache, "N-0001", "s9", at.Add(3*time.Minute))
+	out, err = execCerne(t, "note", "show", "N-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"by channel: edit 1 (used 0) · prompt reminder 1 (used 1)", "used after delivery: 1 of 2", "spontaneous reads: 1"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	out, err = execCerne(t, "note", "list", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Notes []struct {
+			ID            string         `json:"id"`
+			Deliveries    int            `json:"deliveries"`
+			Used          *int           `json:"used"`
+			UsedByChannel map[string]int `json:"used_by_channel"`
+			Spontaneous   *int           `json:"spontaneous_reads"`
+		} `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range got.Notes {
+		if n.Used == nil || n.Spontaneous == nil {
+			t.Fatalf("%s: measured note without the fields: %+v", n.ID, n)
+		}
+		if n.ID == "N-0001" && (*n.Used != 1 || n.UsedByChannel["prompt"] != 1 || *n.Spontaneous != 1) {
+			t.Fatalf("N-0001 = %+v", n)
+		}
+		if n.ID == "N-0002" && (*n.Used != 0 || *n.Spontaneous != 0) {
+			t.Fatalf("N-0002 = %+v", n)
+		}
+	}
+}
