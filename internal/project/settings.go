@@ -339,11 +339,6 @@ var settingsRegistry = []Setting{
 		},
 	},
 	{
-		ID: "notes.suggest_max", Group: "integrations", Title: "Notes per suggestion", Type: "int", Default: int64(3),
-		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "The most notes a binding point (feature start, work start --ref, handoff take, a subagent's start) and the prompt reminder show, each with why it appeared. The rest stays one command away: cerne context <id>.",
-	},
-	{
 		// F-0551. A top-level .cernerc key: the id has no dot, so it maps to the file's root.
 		ID: "pin_branch", Group: "process", Title: "Pin branch", Type: "string", Default: "",
 		Scopes:      []string{ScopeProject},
@@ -407,6 +402,11 @@ var settingsRegistry = []Setting{
 		ID: "notes.unreviewed_mark", Group: "integrations", Title: "Mark unreviewed notes", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "On adds (not reviewed) to a note an agent wrote that no person has kept yet, in the lines the hooks show the agent. Off drops only that mark in the hooks; note list, context --json and the Notes tab keep showing the state.",
+	},
+	{
+		ID: "notes.suggest_max", Group: "integrations", Title: "Notes per suggestion", Type: "int", Default: int64(3),
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "The most notes a binding point (feature start, work start --ref, handoff take, a subagent's start) and the prompt reminder show, each with why it appeared. The rest stays one command away: cerne context <id>.",
 	},
 	{
 		ID: "hooks.research_reminder", Group: "integrations", Title: "Research reminder", Type: "bool", Default: true,
