@@ -35,22 +35,25 @@ type DreamExcerpt struct {
 // DreamProposal is one change to the notes that a pass over the session
 // transcripts proposes (F-0618).
 type DreamProposal struct {
-	N            int            `json:"n"`
-	Kind         string         `json:"kind"`
-	Scope        string         `json:"scope"`
-	Title        string         `json:"title,omitempty"`
-	Target       string         `json:"target,omitempty"`
-	Line         string         `json:"line,omitempty"`
-	Text         string         `json:"text"`
-	Reason       string         `json:"reason"`
-	Count        int            `json:"count"`
-	Sessions     []string       `json:"sessions"`
-	Excerpts     []DreamExcerpt `json:"excerpts"`
-	Status       string         `json:"status"`
-	CreatedAt    time.Time      `json:"created_at"`
-	DecidedAt    time.Time      `json:"decided_at,omitzero"`
-	DecidedBy    string         `json:"decided_by,omitempty"`
-	RejectReason string         `json:"reject_reason,omitempty"`
+	N        int            `json:"n"`
+	Kind     string         `json:"kind"`
+	Scope    string         `json:"scope"`
+	Title    string         `json:"title,omitempty"`
+	Target   string         `json:"target,omitempty"`
+	Line     string         `json:"line,omitempty"`
+	Text     string         `json:"text"`
+	Reason   string         `json:"reason"`
+	Count    int            `json:"count"`
+	Sessions []string       `json:"sessions"`
+	Excerpts []DreamExcerpt `json:"excerpts"`
+	// Components a new note takes, as the proposal named them (F-0698); the
+	// accept keeps only those the project uses.
+	Components   []string  `json:"components,omitempty"`
+	Status       string    `json:"status"`
+	CreatedAt    time.Time `json:"created_at"`
+	DecidedAt    time.Time `json:"decided_at,omitzero"`
+	DecidedBy    string    `json:"decided_by,omitempty"`
+	RejectReason string    `json:"reject_reason,omitempty"`
 }
 
 func readDream(path string) ([]DreamProposal, error) {

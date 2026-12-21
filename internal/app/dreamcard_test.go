@@ -58,13 +58,14 @@ func TestAddDreamCards_WindowAndWho(t *testing.T) {
 	for _, s := range pass.Sessions {
 		ids = append(ids, s.ID)
 	}
-	if want := []string{"card:F-0001", "card:F-0004"}; !equalStrings(ids, want) {
+	// crit. 10: newest first; on the same date, the higher id first
+	if want := []string{"card:F-0004", "card:F-0001"}; !equalStrings(ids, want) {
 		t.Fatalf("sources %v, want %v", ids, want)
 	}
 	if pass.Cards != 3 || pass.CardsWithText != 2 {
 		t.Fatalf("cards read %d with text %d; want 3 (F-0001, F-0002, F-0004) and 2", pass.Cards, pass.CardsWithText)
 	}
-	s := pass.Sessions[0]
+	s := pass.Sessions[1] // F-0001
 	for _, w := range []string{"F-0001", "Title F-0001", "app, cli", "wrap errors with %w", "o juiz achou a regra torta"} {
 		if !strings.Contains(s.Text, w) {
 			t.Errorf("card text lacks %q:\n%s", w, s.Text)
@@ -191,14 +192,15 @@ func pendingLearningIDs(t *testing.T, repo string) []string {
 
 // F-0698 crit. 5: accepting a proposal that cites cards links the resulting
 // note to them (a new note, an erratum, a supersede, a merge), the new note
-// takes the components that two of the cards share, and the linked cards leave
+// takes the components its proposal names that the project uses (not the
+// cards' components), and the linked cards leave
 // `cerne feature learnings`.
 func TestAcceptDream_LinksTheNoteToItsCards(t *testing.T) {
 	repo, proj, cache := dreamAcceptFixture(t)
 	a, b, c, d := dreamNote(t, repo, proj, "Alpha vocabulary"), dreamNote(t, repo, proj, "Bravo vocabulary"), dreamNote(t, repo, proj, "Charlie vocabulary"), dreamNote(t, repo, proj, "Delta vocabulary")
 	src := []string{"s1", "card:F-0001", "card:F-0002"}
 	dreamQueued(t, repo, proj, cache,
-		store.DreamProposal{Kind: "new", Title: "Use go test", Text: "Run go test.", Sessions: src, Count: 3},
+		store.DreamProposal{Kind: "new", Title: "Use go test", Text: "Run go test.", Sessions: src, Count: 3, Components: []string{"ui", "unused"}},
 		store.DreamProposal{Kind: "errata", Target: a.ID, Text: "More.", Sessions: src, Count: 3},
 		store.DreamProposal{Kind: "supersede", Target: b.ID, Title: "Bravo, corrected", Text: "New bravo.", Sessions: src, Count: 3},
 		store.DreamProposal{Kind: "merge", Target: c.ID + "," + d.ID, Title: "Charlie and delta", Text: "One.", Sessions: src, Count: 3},
@@ -215,8 +217,8 @@ func TestAcceptDream_LinksTheNoteToItsCards(t *testing.T) {
 		if err != nil || !equalStrings(n.Informs, []string{"F-0001", "F-0002"}) {
 			t.Fatalf("accept %s: note %s informs %v (%v); want F-0001, F-0002 and no session id", ref, got.ID, n.Informs, err)
 		}
-		if ref == "1" && !equalStrings(n.Components, []string{"app"}) {
-			t.Errorf("new note components = %v, want [app]: the one two cards share", n.Components)
+		if ref == "1" && !equalStrings(n.Components, []string{"ui"}) {
+			t.Errorf("new note components = %v, want [ui]: the one the proposal names that the project uses", n.Components)
 		}
 	}
 	if got := pendingLearningIDs(t, repo); !equalStrings(got, []string{"F-0003"}) {
@@ -326,5 +328,108 @@ func TestAddDreamCards_RedactsBeforeCuttingAndCutsTheHead(t *testing.T) {
 		if n := len([]rune(l)); n > dreamPRMaxLine+3 {
 			t.Errorf("a line of %d characters, the head included, want it cut at %d", n, dreamPRMaxLine)
 		}
+	}
+}
+
+// F-0698 crit. 10: the cards come newest first, each with the date it was
+// completed, and the pass keeps the components the project uses.
+func TestAddDreamCards_NewestFirstWithDateAndVocabulary(t *testing.T) {
+	repo, _, _ := newFeatureBackend(t)
+	day := 24 * time.Hour
+	seedDreamCard(t, repo, "F-0001", domain.StateDone, "", cardResult("- old"), []string{"cli"}, "feature.completed", 5*day)
+	seedDreamCard(t, repo, "F-0002", domain.StateDone, "", cardResult("- new"), []string{"ui"}, "feature.completed", 1*day)
+	pass := dreamPRPass()
+	AddDreamCards(&pass, repo, pass.Since)
+	if len(pass.Sessions) != 2 || pass.Sessions[0].ID != "card:F-0002" || pass.Sessions[1].ID != "card:F-0001" {
+		t.Fatalf("sessions = %+v, want card:F-0002 then card:F-0001", pass.Sessions)
+	}
+	if want := dreamNow.Add(-1 * day); !pass.Sessions[0].Date.Equal(want) {
+		t.Errorf("date = %v, want %v", pass.Sessions[0].Date, want)
+	}
+	if !equalStrings(pass.Components, []string{"cli", "ui"}) {
+		t.Errorf("components = %v, want [cli ui]", pass.Components)
+	}
+}
+
+// F-0698 crit. 10: a term in backticks repeats when 3 cards or more cite it and
+// no more than a tenth of the cards with text (never under 3), and is not one
+// bare lowercase word; the terms with
+// the most cards in the last 30 days come first, then the most cards overall.
+func TestDreamRecurrence(t *testing.T) {
+	until := dreamNow
+	var ss []DreamSession
+	add := func(id string, age time.Duration, text string) {
+		ss = append(ss, DreamSession{ID: "card:" + id, Date: until.Add(-age), Text: "Delivered card " + id + ": t\n- learning: " + text + "\n"})
+	}
+	day := 24 * time.Hour
+	for i := range 40 {
+		text := "nothing here"
+		switch {
+		case i < 3: // old, 3 cards
+			text = "regenerate `old.json`"
+		case i < 6: // recent, 3 cards
+			text = "ran `TestRank` again"
+		case i < 8: // 2 cards: below the floor
+			text = "saw `two.go`"
+		case i < 13: // 5 cards of 40: over a tenth
+			text = "then `cerne push`"
+		case i < 16: // 3 cards, but a bare lowercase word
+			text = "moved to `done`"
+		}
+		age := 60 * day
+		if i >= 3 && i < 6 {
+			age = time.Duration(i) * day
+		}
+		add(fmt.Sprintf("F-%04d", i+1), age, text)
+	}
+	ss = append(ss, DreamSession{ID: "sess-a", Text: "`old.json` `old.json`"}) // a session never counts
+	got := dreamRecurrence(ss, until)
+	if len(got) != 2 || got[0].Term != "TestRank" || got[1].Term != "old.json" {
+		t.Fatalf("terms = %+v, want TestRank then old.json", got)
+	}
+	if !equalStrings(got[0].Cards, []string{"F-0004", "F-0005", "F-0006"}) || got[0].Recent != 3 {
+		t.Errorf("TestRank = %+v, want F-0004, F-0005, F-0006 newest first, 3 recent", got[0])
+	}
+	if got[1].Recent != 0 || len(got[1].Cards) != 3 {
+		t.Errorf("old.json = %+v, want 3 cards, none recent", got[1])
+	}
+}
+
+// F-0698 crit. 10: the prompt lists the repeated terms before the cards, the
+// cards newest first with their date, the components the project uses, and
+// asks to start from the list, to amend a note that already covers a repeated
+// failure and to name the components of a new note.
+func TestBuildDreamPrompt_RecurrenceRecencyAndComponents(t *testing.T) {
+	d1, d2 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	pass := DreamPass{Days: 7, Until: d1, Components: []string{"cli", "guide"}, Sessions: []DreamSession{
+		{ID: "card:F-0003", Date: d1, Text: "Delivered card F-0003: c\n- learning: ran `TestRank`\n"},
+		{ID: "card:F-0002", Date: d2, Text: "Delivered card F-0002: b\n- learning: ran `TestRank`\n"},
+		{ID: "card:F-0001", Date: d2, Text: "Delivered card F-0001: a\n- learning: ran `TestRank`\n"},
+	}}
+	got := BuildDreamPrompt("", pass, nil, nil, "", "answer.json")
+	for _, w := range []string{
+		"Repeated across delivered cards", "`TestRank`: 3 cards (card:F-0003, card:F-0002, card:F-0001)",
+		"=== Delivered card card:F-0003 (completed 2026-12-15) ===",
+		"Components the project uses: cli, guide",
+		`"components": []`,
+		"already covers",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("prompt lacks %q:\n%s", w, got)
+		}
+	}
+	if i, j := strings.Index(got, "Repeated across delivered cards"), strings.Index(got, "=== Delivered card"); i < 0 || j < i {
+		t.Errorf("the repeated terms must come before the cards")
+	}
+}
+
+// F-0698 crit. 5: a new note takes the components its proposal names, only
+// those the project uses.
+func TestFilterDreamProposals_KeepsComponents(t *testing.T) {
+	r := cardProposal("project", "sess-a", "card:F-0001", "card:F-0002")
+	r.Components = []string{" CLI ", "ui"}
+	kept, _, err := FilterDreamProposals(t.TempDir(), cardPass(), nil, []RawDreamProposal{r})
+	if err != nil || len(kept) != 1 || !equalStrings(kept[0].Components, []string{"cli", "ui"}) {
+		t.Fatalf("kept = %+v (%v), want components [cli ui]", kept, err)
 	}
 }

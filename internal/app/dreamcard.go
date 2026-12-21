@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -25,7 +26,9 @@ func (s DreamSession) isCard() bool { return strings.HasPrefix(s.ID, cardSource)
 // or acceptance falls between since and the pass's end: its id, title and
 // components, the items of its result's learnings and what the delivery went
 // through (PrecedentOf). It reads the backend only (N-0191). A card with
-// nothing to say counts in Cards and is left out of the sources (F-0698).
+// nothing to say counts in Cards and is left out of the sources (F-0698). The
+// cards go newest first, each dated by its last completion or acceptance in
+// the window, and the pass keeps the components the project uses (crit. 10).
 func AddDreamCards(pass *DreamPass, repoDir string, since time.Time) {
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
@@ -36,25 +39,119 @@ func AddDreamCards(pass *DreamPass, repoDir string, since time.Time) {
 	for _, f := range feats {
 		parents[f.Parent] = true
 	}
-	slices.SortFunc(feats, func(a, b store.Feature) int { return strings.Compare(a.ID, b.ID) })
+	var cards []DreamSession
 	for _, f := range feats {
-		if parents[f.ID] || f.State != domain.StateImplemented && f.State != domain.StateDone || !completedInWindow(events, f.ID, since, pass.Until) {
+		at := completedInWindow(events, f.ID, since, pass.Until)
+		if parents[f.ID] || f.State != domain.StateImplemented && f.State != domain.StateDone || at.IsZero() {
 			continue
 		}
 		pass.Cards++
 		if text := cardText(repoDir, f); text != "" {
 			pass.CardsWithText++
-			pass.Sessions = append(pass.Sessions, DreamSession{ID: cardSource + f.ID, Text: text})
+			cards = append(cards, DreamSession{ID: cardSource + f.ID, Text: text, Date: at})
 		}
+	}
+	slices.SortStableFunc(cards, func(a, b DreamSession) int {
+		if c := b.Date.Compare(a.Date); c != 0 {
+			return c
+		}
+		return strings.Compare(b.ID, a.ID)
+	})
+	pass.Sessions = append(pass.Sessions, cards...)
+	if use, err := ComponentUsage(repoDir); err == nil {
+		pass.Components = slices.Sorted(maps.Keys(use))
 	}
 }
 
-// completedInWindow reports a completion or an acceptance of the card in [since, until].
-func completedInWindow(events []domain.Event, id string, since, until time.Time) bool {
-	return slices.ContainsFunc(events, func(e domain.Event) bool {
-		return e.EntityID == id && !e.At.Before(since) && !e.At.After(until) &&
-			(e.Type == "feature.completed" || e.Type == "feature.accepted")
+// completedInWindow is the last completion or acceptance of the card in
+// [since, until]; zero when there is none.
+func completedInWindow(events []domain.Event, id string, since, until time.Time) time.Time {
+	var at time.Time
+	for _, e := range events {
+		if e.EntityID == id && !e.At.Before(since) && !e.At.After(until) &&
+			(e.Type == "feature.completed" || e.Type == "feature.accepted") && e.At.After(at) {
+			at = e.At
+		}
+	}
+	return at
+}
+
+// dreamCodeTerm is a term in backticks in a card's line; dreamBareWord is one
+// lowercase word, a state or a branch name (`done`, `main`), never a lesson.
+var (
+	dreamCodeTerm = regexp.MustCompile("`([^`\n]{2,80})`")
+	dreamBareWord = regexp.MustCompile(`^[a-z]+$`)
+)
+
+// dreamRecentDays and dreamMaxTerms shape the list of repeated terms (crit. 10).
+const (
+	dreamRecentDays = 30
+	dreamMaxTerms   = 30
+)
+
+// recurringTerm is a term in backticks that several delivered cards cite: the
+// cards newest first and how many of them fall in the last dreamRecentDays.
+type recurringTerm struct {
+	Term   string
+	Cards  []string
+	Recent int
+}
+
+// dreamRecurrence is what repeats across the delivered cards of a pass
+// (F-0698 crit. 10): the terms in backticks that at least dreamMinSessions
+// cards cite and no more than a tenth of the cards with text (never under
+// dreamMinSessions), since a term in almost every card says nothing; a bare
+// lowercase word is left out for the same reason. The terms
+// with the most recent cards come first, then the most cards. sessions are in
+// the pass's order (cards newest first); a session or a PR never counts.
+func dreamRecurrence(sessions []DreamSession, until time.Time) []recurringTerm {
+	byTerm := map[string]*recurringTerm{}
+	n := 0
+	for _, s := range sessions {
+		if !s.isCard() {
+			continue
+		}
+		n++
+		id := strings.TrimPrefix(s.ID, cardSource)
+		seen := map[string]bool{}
+		_, body, _ := strings.Cut(s.Text, "\n") // the head line holds the title, not the lesson
+		for _, m := range dreamCodeTerm.FindAllStringSubmatch(body, -1) {
+			t := strings.TrimSpace(m[1])
+			if t == "" || seen[t] || dreamBareWord.MatchString(t) {
+				continue
+			}
+			seen[t] = true
+			r := byTerm[t]
+			if r == nil {
+				r = &recurringTerm{Term: t}
+				byTerm[t] = r
+			}
+			r.Cards = append(r.Cards, id)
+			if !s.Date.IsZero() && until.Sub(s.Date) <= dreamRecentDays*24*time.Hour {
+				r.Recent++
+			}
+		}
+	}
+	ceiling := max(dreamMinSessions, n/10)
+	var out []recurringTerm
+	for _, r := range byTerm {
+		if len(r.Cards) >= dreamMinSessions && len(r.Cards) <= ceiling {
+			out = append(out, *r)
+		}
+	}
+	slices.SortFunc(out, func(a, b recurringTerm) int {
+		if a.Recent != b.Recent {
+			return b.Recent - a.Recent
+		}
+		if len(a.Cards) != len(b.Cards) {
+			return len(b.Cards) - len(a.Cards)
+		}
+		return strings.Compare(a.Term, b.Term)
 	})
+	if len(out) > dreamMaxTerms {
+		out = out[:dreamMaxTerms]
+	}
+	return out
 }
 
 // cardText is the digest of a card, "" when it holds no learning item and no

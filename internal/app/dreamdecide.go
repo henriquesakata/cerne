@@ -314,28 +314,26 @@ func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamPro
 }
 
 // dreamCardsOf is the cards a proposal cites that still exist in the backend,
-// and the components that at least 2 of them carry (F-0698).
+// and the components the proposal names that the project uses (F-0698): the
+// cards' own components say what each card was about, not what the lesson is.
 func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string) {
-	count := map[string]int{}
 	for _, s := range p.Sessions {
 		id, ok := strings.CutPrefix(s, cardSource)
 		if !ok || slices.Contains(cards, id) {
 			continue
 		}
-		f, err := store.LoadFeature(repoDir, id)
-		if err != nil {
-			continue
-		}
-		cards = append(cards, id)
-		for _, c := range f.Components {
-			count[c]++
+		if _, err := store.LoadFeature(repoDir, id); err == nil {
+			cards = append(cards, id)
 		}
 	}
-	for c, n := range count {
-		if n >= 2 {
+	if len(p.Components) == 0 {
+		return cards, nil
+	}
+	use, _ := ComponentUsage(repoDir) // unreadable: no component, never a wrong one
+	for _, c := range p.Components {
+		if use[c] != nil {
 			comps = append(comps, c)
 		}
 	}
-	slices.Sort(comps)
 	return cards, comps
 }
