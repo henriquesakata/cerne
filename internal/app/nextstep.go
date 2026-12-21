@@ -32,6 +32,10 @@ var CostRoots = cost.ClaudeRoots
 // session logs from (F-0629); a test points it at a fixture.
 var CopilotCostRoots = cost.CopilotRoots
 
+// CodexCostRoots are the Codex home dirs the same reads take the rollouts from
+// (F-0669); a test points it at a fixture.
+var CodexCostRoots = cost.CodexRoots
+
 // Step is the one next step of a feature: where it stands, who acts, what to
 // do, and the exact command when the step is one. Command is empty when the
 // step is an edit, a human wait, or there is none.
@@ -56,7 +60,7 @@ type Step struct {
 // queue and NextStep share it. An epic owes no delivery link (F-0598).
 func ImplementedOwes(repoDir string, f store.Feature, epic bool) (cmds []string, problem error) {
 	if !cost.Stamped(repoDir, f.ID) {
-		_, err := cost.PrecheckStamp(cost.Inputs{CacheDir: filepath.Dir(repoDir), RepoDir: repoDir, Roots: CostRoots(), CopilotRoots: CopilotCostRoots()}, f.State, f.ID)
+		_, err := cost.PrecheckStamp(cost.Inputs{CacheDir: filepath.Dir(repoDir), RepoDir: repoDir, Roots: CostRoots(), CopilotRoots: CopilotCostRoots(), CodexRoots: CodexCostRoots()}, f.State, f.ID)
 		switch {
 		case err == nil:
 			cmds = append(cmds, "cerne cost "+f.ID+" --stamp")

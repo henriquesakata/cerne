@@ -19,7 +19,7 @@ import (
 var (
 	// ErrUnsupportedHarness refuses a scope holding a session bound under a
 	// harness other than Claude Code: no partial number (crit. 13).
-	ErrUnsupportedHarness = errors.New("unsupported harness: cerne cost reads Claude Code transcripts and Copilot CLI session logs only")
+	ErrUnsupportedHarness = errors.New("unsupported harness: cerne cost reads Claude Code transcripts, Copilot CLI session logs and Codex rollouts only")
 	// ErrTranscriptsUnreadable is a transcript dir or file that exists but
 	// cannot be read.
 	ErrTranscriptsUnreadable = errors.New("cannot read the session transcripts")
@@ -81,6 +81,7 @@ type Report struct {
 	Children                  *Rollup             `json:"children,omitempty"`              // epic: its descendants' anchors
 	Total                     *Counters           `json:"total,omitempty"`                 // epic: own + children
 	Copilot                   *CopilotUsage       `json:"copilot,omitempty"`               // premium requests and checks of the Copilot sessions in scope; nil with none (F-0629)
+	Codex                     *CodexUsage         `json:"codex,omitempty"`                 // provenance and checks of the Codex sessions in scope; nil with none (F-0669)
 	perEntity                 map[string]*share   // project view: each entity's share, for BackfillEffort's single pass
 }
 
@@ -95,6 +96,20 @@ type Inputs struct {
 	// CopilotRoots are the Copilot home dirs (CopilotRoots, F-0629); empty
 	// reads no Copilot session.
 	CopilotRoots []string
+	// CodexRoots are the Codex home dirs (CodexRoots, F-0669); empty reads no
+	// Codex session.
+	CodexRoots []string
+}
+
+// CodexUsage is what the Codex sessions in scope add to a report (F-0669):
+// where their tokens came from and what the reader could not vouch for. Codex
+// reports no price and cerne infers none, so there is no money here.
+type CodexUsage struct {
+	Sessions           int      `json:"sessions"`
+	Files              []string `json:"files,omitempty"`               // the rollouts read, relative to the Codex home's sessions/
+	UnverifiedVersions []string `json:"unverified_versions,omitempty"` // CLI versions with no fixture, read the same way; "unknown" when a rollout names none
+	Mismatch           []string `json:"mismatch,omitempty"`            // sessions whose last cumulative total disagrees with the responses read
+	Skipped            []string `json:"skipped,omitempty"`             // "<rollout>: N": lines and records left out, malformed or incomplete
 }
 
 // CopilotUsage is what the Copilot CLI sessions in scope add to a report
@@ -250,20 +265,23 @@ func own(in Inputs, id string) (Report, error) {
 	var universe, other []string
 	inScope := map[string]bool{}
 	isCopilot := map[string]bool{} // sessions whose bindings are all copilot (F-0629)
+	isCodex := map[string]bool{}   // sessions whose bindings are all codex (F-0669)
 	for sess, bs := range bySess {
-		claude, copilot, mine := true, true, id == ""
+		claude, copilot, codex, mine := true, true, true, id == ""
 		for _, b := range bs {
 			claude = claude && b.Harness == HarnessClaudeCode
 			copilot = copilot && b.Harness == HarnessCopilot
+			codex = codex && b.Harness == HarnessCodex
 			mine = mine || att.res.resolve(b.Entity) == id
 		}
 		switch {
-		case !claude && !copilot && mine:
+		case !claude && !copilot && !codex && mine:
 			other = append(other, sess)
-		case claude || copilot:
+		case claude || copilot || codex:
 			universe = append(universe, sess)
 			inScope[sess] = mine
 			isCopilot[sess] = copilot
+			isCodex[sess] = codex
 		}
 	}
 	sort.Strings(other)
@@ -299,11 +317,14 @@ func own(in Inputs, id string) (Report, error) {
 		return universe[i] < universe[j]
 	})
 
-	var claudeSess, copilotSess []string
+	var claudeSess, copilotSess, codexSess []string
 	for _, sess := range universe {
-		if isCopilot[sess] {
+		switch {
+		case isCopilot[sess]:
 			copilotSess = append(copilotSess, sess)
-		} else {
+		case isCodex[sess]:
+			codexSess = append(codexSess, sess)
+		default:
 			claudeSess = append(claudeSess, sess)
 		}
 	}
@@ -316,6 +337,15 @@ func own(in Inputs, id string) (Report, error) {
 		return Report{ID: id, ByModel: map[string]Counters{}}, err
 	}
 	for sess, tf := range copilotFiles {
+		files[sess] = tf
+	}
+	var codexFiles map[string][]tfile
+	if len(codexSess) > 0 { // the walk of the Codex home only runs when the ledger has a Codex session (N-0099)
+		if codexFiles, err = codexSessionFiles(in.CodexRoots, codexSess); err != nil {
+			return Report{ID: id, ByModel: map[string]Counters{}}, err
+		}
+	}
+	for sess, tf := range codexFiles {
 		files[sess] = tf
 	}
 	type owned struct {
@@ -336,6 +366,9 @@ func own(in Inputs, id string) (Report, error) {
 			if isCopilot[sess] {
 				r.copilot().Sessions++
 			}
+			if isCodex[sess] {
+				r.codex().Sessions++
+			}
 		}
 		if len(files[sess]) == 0 {
 			if inScope[sess] {
@@ -346,13 +379,20 @@ func own(in Inputs, id string) (Report, error) {
 		}
 		var msgs []msg
 		var ticks []tick
-		if isCopilot[sess] {
+		switch {
+		case isCodex[sess]:
+			var check codexCheck
+			msgs, ticks, check, err = readCodexSession(sess, files[sess])
+			if err == nil && inScope[sess] {
+				r.codex().note(sess, files[sess], check)
+			}
+		case isCopilot[sess]:
 			var check copilotCheck
 			msgs, ticks, check, err = readCopilotSession(sess, files[sess])
 			if err == nil && inScope[sess] {
 				r.copilot().note(sess, check)
 			}
-		} else {
+		default:
 			msgs, ticks, err = readSession(sess, files[sess])
 		}
 		if err != nil {
@@ -360,7 +400,7 @@ func own(in Inputs, id string) (Report, error) {
 		}
 		pullBack(bySess[sess], ticks)
 		spawn := spawnTimes(msgs)
-		if !isCopilot[sess] { // the Copilot sessions are not timed (F-0629)
+		if !isCopilot[sess] && !isCodex[sess] { // the Copilot and Codex sessions are not timed (F-0629, F-0669)
 			read[sess] = timed{ticks, spawn}
 		}
 		for _, m := range msgs {
@@ -399,7 +439,7 @@ func own(in Inputs, id string) (Report, error) {
 		}
 	}
 	for k, f := range agg {
-		f.Timed = !strings.HasPrefix(k.file, "copilot/") // read live, so its time is measured (F-0528); a Copilot log is not timed
+		f.Timed = !strings.HasPrefix(k.file, "copilot/") && !strings.HasPrefix(k.file, "codex/") // read live, so its time is measured (F-0528); a Copilot or Codex log is not timed
 	}
 	for _, sess := range universe {
 		if t, ok := read[sess]; ok {
@@ -472,6 +512,37 @@ func (r *Report) copilot() *CopilotUsage {
 	return r.Copilot
 }
 
+// codex is the report's Codex block, allocated on first use.
+func (r *Report) codex() *CodexUsage {
+	if r.Codex == nil {
+		r.Codex = &CodexUsage{}
+	}
+	return r.Codex
+}
+
+// note records which rollouts session sess was read from and what the reader
+// could not vouch for in them.
+func (c *CodexUsage) note(sess string, files []tfile, k codexCheck) {
+	for _, f := range files {
+		if !slices.Contains(c.Files, strings.TrimPrefix(f.rel, "codex/")) {
+			c.Files = append(c.Files, strings.TrimPrefix(f.rel, "codex/"))
+		}
+	}
+	sort.Strings(c.Files)
+	if !slices.Contains(codexFixtureVersions, k.version) && !slices.Contains(c.UnverifiedVersions, k.version) {
+		c.UnverifiedVersions = append(c.UnverifiedVersions, k.version)
+		sort.Strings(c.UnverifiedVersions)
+	}
+	if k.mismatch {
+		c.Mismatch = append(c.Mismatch, sess)
+		sort.Strings(c.Mismatch)
+	}
+	for _, f := range k.skippedIn {
+		c.Skipped = append(c.Skipped, fmt.Sprintf("%s: %d", strings.TrimPrefix(f.rel, "codex/"), f.n))
+	}
+	sort.Strings(c.Skipped)
+}
+
 // note records what the reader could not vouch for in session sess.
 func (c *CopilotUsage) note(sess string, k copilotCheck) {
 	if !copilotVersionVerified(k.version) && !slices.Contains(c.UnverifiedVersions, k.version) {
@@ -489,16 +560,26 @@ func (c *CopilotUsage) note(sess string, k copilotCheck) {
 }
 
 // Harnesses names the harnesses whose logs this report read, in a fixed
-// order: claude-code, then copilot (F-0629).
+// order: claude-code, copilot, then codex (F-0629, F-0669).
 func (r Report) Harnesses() []string {
-	if r.Copilot == nil {
-		return []string{HarnessClaudeCode}
-	}
 	var out []string
-	if r.Sessions > r.Copilot.Sessions {
+	others := 0
+	if r.Copilot != nil {
+		others += r.Copilot.Sessions
+	}
+	if r.Codex != nil {
+		others += r.Codex.Sessions
+	}
+	if r.Sessions > others || (r.Copilot == nil && r.Codex == nil) {
 		out = append(out, HarnessClaudeCode)
 	}
-	return append(out, HarnessCopilot)
+	if r.Copilot != nil {
+		out = append(out, HarnessCopilot)
+	}
+	if r.Codex != nil {
+		out = append(out, HarnessCodex)
+	}
+	return out
 }
 
 // unknownRole names the share of the counters no role covers — buckets

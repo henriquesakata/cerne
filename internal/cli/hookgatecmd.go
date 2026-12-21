@@ -117,6 +117,14 @@ type cursorInput struct {
 // native envelope whatever --format says (F-0428).
 func (in hookInput) cursor() bool { return in.Cursor != nil }
 
+// codex reports a payload whose transcript is the Codex rollout of its own
+// session (rollout-<time>-<session_id>.jsonl, F-0669): the one structural mark
+// the installed Codex hook gives, since it carries no --format of its own.
+func (in hookInput) codex() bool {
+	b := filepath.Base(in.TranscriptPath)
+	return in.SessionID != "" && strings.HasPrefix(b, "rollout-") && strings.HasSuffix(b, "-"+in.SessionID+".jsonl")
+}
+
 // recordSessionMode keeps the session's last permission mode (F-0491): the
 // channel wakes an idle session only in a mode that takes a cross-session
 // message. Fail-open.
@@ -753,6 +761,8 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	switch {
 	case in.cursor():
 		harness = "cursor"
+	case in.codex():
+		harness = cost.HarnessCodex
 	case format == "copilot":
 		harness = cost.HarnessCopilot
 	case format != "claude":

@@ -81,7 +81,7 @@ func TestCostTextCopilotBlock(t *testing.T) { // F-0629 crit. 11
 		"  totals that disagree with the calls read: cp-1\n",
 		"  sessions with metrics but no usage record, nothing counted: cp-2\n",
 		"  not measured: the Copilot sessions (time is measured from Claude Code transcripts)\n",
-		"Left out (bound under another harness; cost reads Claude Code transcripts and Copilot CLI session logs only): elsewhere",
+		"Left out (bound under another harness; cost reads Claude Code transcripts, Copilot CLI session logs and Codex rollouts only): elsewhere",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("project text lacks %q:\n%s", want, out)
@@ -169,8 +169,8 @@ func TestCostTextsNameBothHarnesses(t *testing.T) { // F-0629 crit. 14
 		"Left out":              left.String(),
 		"complete warning":      line,
 	} {
-		if !strings.Contains(text, "Claude Code") || !strings.Contains(text, "Copilot") {
-			t.Errorf("%s does not name both harnesses: %q", name, text)
+		if !strings.Contains(text, "Claude Code") || !strings.Contains(text, "Copilot") || !strings.Contains(text, "Codex") { // F-0669 crit. 4
+			t.Errorf("%s does not name every harness: %q", name, text)
 		}
 		if strings.Contains(text, "Claude Code transcripts"+" only") {
 			t.Errorf("%s still reads only Claude Code: %q", name, text)

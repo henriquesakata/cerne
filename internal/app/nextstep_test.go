@@ -208,7 +208,7 @@ func TestNextStepUnsupportedHarness(t *testing.T) {
 	if err := store.SaveFeature(repo, store.Feature{ID: "F-0001", Title: "t", State: domain.StateImplemented}); err != nil {
 		t.Fatal(err)
 	}
-	if err := cost.AppendBind(proj, cost.Bind{Session: "s", Entity: "F-0001", Harness: "codex", TS: time.Now()}); err != nil {
+	if err := cost.AppendBind(proj, cost.Bind{Session: "s", Entity: "F-0001", Harness: "cursor", TS: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := NextStep(repo, proj, "F-0001")

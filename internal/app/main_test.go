@@ -29,6 +29,7 @@ func TestMain(m *testing.M) {
 	// F-0628: no test reads the machine's Copilot sessions: its home is empty
 	// and no shell id names a session in it.
 	os.Setenv("COPILOT_HOME", filepath.Join(dir, "copilot"))
+	os.Setenv("CODEX_HOME", filepath.Join(dir, "codex")) // F-0669: nor Codex's rollouts
 	os.Unsetenv("COPILOT_AGENT_SESSION_ID")
 	code := m.Run()
 	os.RemoveAll(dir)

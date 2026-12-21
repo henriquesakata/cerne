@@ -207,6 +207,21 @@ func block(r Report) (string, error) {
 		}
 		fmt.Fprintf(&b, "Requisições premium do Copilot (multiplicador de requisição, não tokens nem dinheiro): %s, por modelo: %s.\n", FormatPremium(c.PremiumRequests), strings.Join(parts, "; "))
 	}
+	if c := r.Codex; c != nil {
+		fmt.Fprintf(&b, "Sessões do Codex (tokens observados; o Codex não informa valor monetário e o cerne não infere nenhum): %d; rollouts: %s.\n", c.Sessions, listOrNone(c.Files))
+		for _, l := range []struct {
+			label string
+			items []string
+		}{
+			{"Versões do Codex sem fixture, lidas do mesmo jeito", c.UnverifiedVersions},
+			{"Totais do Codex que divergem das respostas lidas", c.Mismatch},
+			{"Linhas do Codex ignoradas, malformadas ou incompletas (rollout: quantidade)", c.Skipped},
+		} {
+			if len(l.items) > 0 {
+				fmt.Fprintf(&b, "%s: %s.\n", l.label, strings.Join(l.items, ", "))
+			}
+		}
+	}
 	window := "—"
 	if r.First != "" {
 		window = r.First + " → " + r.Last
@@ -232,13 +247,16 @@ func block(r Report) (string, error) {
 }
 
 // stampSources names what the block's tokens were read from, as the harnesses
-// the report read: the Claude Code transcripts, the Copilot CLI session logs.
+// the report read: the Claude Code transcripts, the Copilot CLI session logs, the Codex rollouts.
 func stampSources(r Report) string {
 	var parts []string
 	for _, h := range r.Harnesses() {
-		if h == HarnessCopilot {
+		switch h {
+		case HarnessCopilot:
 			parts = append(parts, "logs de sessão do Copilot CLI")
-		} else {
+		case HarnessCodex:
+			parts = append(parts, "rollouts do Codex")
+		default:
 			parts = append(parts, "transcripts do Claude Code")
 		}
 	}

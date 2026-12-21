@@ -325,3 +325,60 @@ func TestImplementedOwesStampsCopilotCard(t *testing.T) { // F-0629 crit. 13
 		t.Fatalf("other harness: cmds = %v, problem %v", cmds, problem)
 	}
 }
+
+// codexCostFixture binds the Codex session to entity with one response under a
+// throwaway Codex home.
+func codexCostFixture(t *testing.T, repoDir, entity, session string) {
+	t.Helper()
+	home := t.TempDir()
+	old := CodexCostRoots
+	CodexCostRoots = func() []string { return []string{home} }
+	t.Cleanup(func() { CodexCostRoots = old })
+	t0 := time.Now().UTC().Add(-10 * time.Minute)
+	u := `{"input_tokens":100,"cached_input_tokens":40,"cache_write_input_tokens":0,"output_tokens":10,"reasoning_output_tokens":0,"total_tokens":110}`
+	line := fmt.Sprintf(`{"timestamp":"%s","type":"token_usage_record","payload":{"turn_id":"t1","response_id":"resp-%s","usage":%s,"thread_token_usage":%s}}`, t0.Format(time.RFC3339Nano), session, u, u)
+	dir := filepath.Join(home, "sessions", "2026", "12", "21")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "rollout-2026-12-21T10-00-00-"+session+".jsonl"), []byte(line+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cost.AppendBind(filepath.Dir(repoDir), cost.Bind{Session: session, Entity: entity, Harness: cost.HarnessCodex, TS: t0.Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMeasureWorkCostReadsCodex(t *testing.T) { // F-0669 crit. 4
+	repoDir, projDir, _ := newFeatureBackend(t)
+	w, err := StartWork(repoDir, projDir, "Investigar falha no Codex", nil, "agent:x", false, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	codexCostFixture(t, repoDir, w.ID, "cx-session")
+	if _, err := FinishWork(repoDir, projDir, w.ID, "ok", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.LoadWork(repoDir, w.ID)
+	c := got.Cost
+	if c == nil || c.Unmeasured != "" || c.Input != 60 || c.CacheRead != 40 || c.Output != 10 || c.PremiumRequests != nil {
+		t.Fatalf("cost = %+v", c)
+	}
+}
+
+func TestImplementedOwesStampsCodexCard(t *testing.T) { // F-0669 crit. 4
+	repoDir, _, _ := newFeatureBackend(t)
+	old := CostRoots
+	CostRoots = func() []string { return []string{t.TempDir()} }
+	t.Cleanup(func() { CostRoots = old })
+	now := time.Now().UTC()
+	f := store.Feature{ID: "F-0001", Title: "F-0001", State: domain.StateImplemented, CreatedAt: now, UpdatedAt: now}
+	if err := store.SaveFeature(repoDir, f); err != nil {
+		t.Fatal(err)
+	}
+	codexCostFixture(t, repoDir, f.ID, "cx-session")
+	cmds, problem := ImplementedOwes(repoDir, f, false)
+	if problem != nil || len(cmds) == 0 || cmds[0] != "cerne cost F-0001 --stamp" {
+		t.Fatalf("cmds = %v, problem %v", cmds, problem)
+	}
+}

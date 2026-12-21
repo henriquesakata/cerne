@@ -231,3 +231,18 @@ func TestGuideAnswersCopilotWorkReminder(t *testing.T) {
 		}
 	}
 }
+
+// TestGuideAnswersCodexUsage (F-0669): the question about Codex tokens on a
+// card finds the Codex entry first, and the Copilot one keeps its rank.
+func TestGuideAnswersCodexUsage(t *testing.T) { // F-0669 crit. 4
+	corpus := Corpus(&cobra.Command{Use: "cerne"})
+	got := Search(corpus, "how many tokens did a codex session use on a card", 1)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "How does cerne cost count the tokens of a session that ran in Codex") {
+		t.Fatalf("rank 1 is not the Codex usage entry: %+v", got)
+	}
+	for _, want := range []string{"rollout-<time>-<session id>.jsonl", "response_id", "never money", "unverified_versions"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("entry lacks %q:\n%s", want, got[0].Text)
+		}
+	}
+}
