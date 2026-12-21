@@ -516,3 +516,27 @@ func TestCodexEndpointForcesCompaction(t *testing.T) {
 		t.Errorf("live args set the limit: %s", live)
 	}
 }
+
+// F-0660 crit. 3: re-running a surface keeps the other evidence files of its
+// fixture folder (a partial run's own proof), which the matrix still cites.
+func TestCodexCollectKeepsOtherEvidenceFiles(t *testing.T) {
+	repo, home := codexRepo(t), t.TempDir()
+	fx := filepath.Join(repo, "internal/cli/testdata/codex/exec-0.169.0")
+	if err := os.MkdirAll(fx, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fx, "effects-extra.json"), []byte(`{"Extra":{"seen":"x"}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	extra := hooks.ProbeRun{Surface: "exec", SurfaceVersion: "0.169.0", Date: "2026-12-21", CerneVersion: "dev", Plan: "live", Partial: true,
+		Cells: map[string]hooks.ProbeCell{"Plugin": {State: "verified", Evidence: "internal/cli/testdata/codex/exec-0.169.0/effects-extra.json#Extra"}}}
+	if err := writeJSON(filepath.Join(repo, "internal/hooks/codex_probes.json"), []hooks.ProbeRun{extra}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeCodexRun(repo, "exec", "0.169.0", "2026-12-21", "dev", codexPlan, fullObs(), newNormalizer(filepath.Join(home, "p"), home)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(fx, "effects-extra.json")); err != nil {
+		t.Errorf("the other evidence file was lost: %v", err)
+	}
+}

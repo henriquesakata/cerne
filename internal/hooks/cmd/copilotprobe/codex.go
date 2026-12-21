@@ -420,6 +420,17 @@ func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o co
 		restore()
 		return nil, err
 	}
+	if hadOld { // the other proofs of the folder (a partial run's) stay, the matrix cites them
+		ents, _ := os.ReadDir(backup)
+		for _, e := range ents {
+			if raw, err := os.ReadFile(filepath.Join(backup, e.Name())); err == nil && !e.IsDir() && e.Name() != "effects.json" {
+				if err := os.WriteFile(filepath.Join(fxDir, e.Name()), raw, 0o644); err != nil {
+					restore()
+					return nil, err
+				}
+			}
+		}
+	}
 	if err := os.WriteFile(filepath.Join(fxDir, "effects.json"), eff, 0o644); err != nil {
 		restore()
 		return nil, err
