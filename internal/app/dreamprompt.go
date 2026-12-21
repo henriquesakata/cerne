@@ -107,7 +107,7 @@ func BuildDreamPrompt(l doclang.Lang, pass DreamPass, instr []lint.InstructionFi
 	if listed == 0 {
 		b.WriteString("(none)\n")
 	}
-	if len(pass.Components) > 0 { // a new note names its own (F-0698 crit. 10)
+	if len(pass.Components) > 0 && slices.ContainsFunc(pass.Sessions, DreamSession.isCard) { // a new note names its own (F-0698 crit. 10)
 		fmt.Fprintf(&b, "\nComponents the project uses: %s\nIn a proposal of kind \"new\", \"components\" lists those of them the note is about (the subject of the lesson, not of the cards it came from); [] when none fits. A name not in this list is dropped.\n", strings.Join(pass.Components, ", "))
 	}
 

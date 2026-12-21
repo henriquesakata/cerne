@@ -421,6 +421,10 @@ func TestBuildDreamPrompt_RecurrenceRecencyAndComponents(t *testing.T) {
 	if i, j := strings.Index(got, "Repeated across delivered cards"), strings.Index(got, "=== Delivered card"); i < 0 || j < i {
 		t.Errorf("the repeated terms must come before the cards")
 	}
+	pass.Sessions = []DreamSession{{ID: "sess-a", Text: "- ran `TestRank`\n"}} // no card: no list, no components
+	if got := BuildDreamPrompt("", pass, nil, nil, "", "answer.json"); strings.Contains(got, "Components the project uses") || strings.Contains(got, "Repeated across delivered cards") {
+		t.Errorf("a pass without cards gets the card blocks:\n%s", got)
+	}
 }
 
 // F-0698 crit. 5: a new note takes the components its proposal names, only
