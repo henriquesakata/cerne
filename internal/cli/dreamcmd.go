@@ -262,6 +262,20 @@ func ingestDream(cmd *cobra.Command, ctx projCtx, cacheDir string, pass app.Drea
 	if len(got.Project)+len(got.Personal) > 0 {
 		fmt.Fprintln(out, "Review them with 'cerne dream pending'.")
 	}
+	// What the pass saw and did not propose: the person learns it was seen (F-0618 crit. 16).
+	if got.LeftOutTotal > 0 {
+		fmt.Fprintf(out, "Left out by the pass (%d):\n", got.LeftOutTotal)
+		for _, l := range got.LeftOut {
+			if l.Reason == "" {
+				fmt.Fprintf(out, "  - %s\n", l.Text)
+				continue
+			}
+			fmt.Fprintf(out, "  - %s: %s\n", l.Text, l.Reason)
+		}
+		if more := got.LeftOutTotal - len(got.LeftOut); more > 0 {
+			fmt.Fprintf(out, "  and %d more\n", more)
+		}
+	}
 	return nil
 }
 

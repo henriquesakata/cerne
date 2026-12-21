@@ -243,12 +243,10 @@ func ParseDreamProposals(reply string) ([]RawDreamProposal, error) {
 // proposal: with 2 a quiet week already produces one, with 3 only what repeats.
 const dreamMinSessions = 3
 
-// dreamMaxExcerpts is the most excerpts a proposal keeps; dreamMaxCited the
-// most the ingestion reads from an answer, one per session that shows the pattern.
-const (
-	dreamMaxExcerpts = 3
-	dreamMaxCited    = 30
-)
+// dreamMaxCited is the most excerpts the ingestion reads from an answer, one
+// per session that shows the pattern; the proposal keeps them all, so every
+// session it counts shows its excerpt.
+const dreamMaxCited = 30
 
 var dreamNoteID = regexp.MustCompile(`^N-\d+$`)
 
@@ -257,8 +255,8 @@ var dreamKinds = []string{"new", "errata", "supersede", "merge", "retire", "inst
 // FilterDreamProposals keeps the proposals that pass every check and counts
 // the others by reason (the DreamDrop constants): a known kind and scope, a
 // text, at least dreamMinSessions distinct sessions, all of them read in the
-// pass, 1 to 3 excerpts that are literally in the digest of the session they
-// cite, a target that exists, and, for an instruction, a file the lint knows
+// pass, one excerpt per session, literally in the digest of the session it
+// cites, a target that exists, and, for an instruction, a file the lint knows
 // that holds the quoted line literally (F-0618). The excerpts it keeps are
 // clipped and redacted again. It writes nothing.
 func FilterDreamProposals(repoDir string, pass DreamPass, instr []lint.InstructionFile, raw []RawDreamProposal) ([]store.DreamProposal, map[string]int, error) {
@@ -303,8 +301,8 @@ func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr [
 	}
 	// A session counts only when an excerpt of it is literally in its digest:
 	// the sessions the agent merely names prove nothing. So the answer carries
-	// an excerpt for each session where the pattern showed up; the proposal
-	// keeps the first dreamMaxExcerpts of them, one per session.
+	// an excerpt for each session where the pattern showed up, and the proposal
+	// keeps them all, one per session: a session counted shows its excerpt.
 	if len(r.Excerpts) == 0 {
 		return p, DreamDropNoExcerpt, nil
 	}
@@ -323,9 +321,7 @@ func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr [
 			// a preference of one person is never shown by the session of another (F-0633)
 		case !slices.Contains(sessions, e.Session):
 			sessions = append(sessions, e.Session)
-			if len(kept) < dreamMaxExcerpts {
-				kept = append(kept, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text), URL: src.linkOf(text), Machine: src.Machine})
-			}
+			kept = append(kept, store.DreamExcerpt{Session: e.Session, Text: ClipExcerpt(text), URL: src.linkOf(text), Machine: src.Machine})
 		}
 	}
 	if len(sessions) < dreamMinSessions {
@@ -384,12 +380,47 @@ func dreamInstructionLine(instr []lint.InstructionFile, path, line string) bool 
 	return false
 }
 
+// DreamLeftOut is a pattern the pass saw and did not propose, with why.
+type DreamLeftOut struct {
+	Text   string
+	Reason string
+}
+
+// dreamLeftOutMax caps the left-out items an ingestion lists.
+const dreamLeftOutMax = 20
+
 // DreamIngest is what an ingestion did.
 type DreamIngest struct {
-	Received int
-	Project  []store.DreamProposal
-	Personal []store.DreamProposal
-	Dropped  map[string]int
+	Received     int
+	Project      []store.DreamProposal
+	Personal     []store.DreamProposal
+	Dropped      map[string]int
+	LeftOut      []DreamLeftOut
+	LeftOutTotal int
+}
+
+// splitDreamLeftOut takes the left_out items out of the answer: they are no
+// proposal, so they are neither checked nor counted as dropped. The first
+// dreamLeftOutMax with a text are kept, on one line, redacted and clipped.
+func splitDreamLeftOut(raw []RawDreamProposal) ([]RawDreamProposal, []DreamLeftOut, int) {
+	var props []RawDreamProposal
+	var left []DreamLeftOut
+	total := 0
+	for _, r := range raw {
+		if r.Kind != "left_out" {
+			props = append(props, r)
+			continue
+		}
+		text := oneLine(r.Text)
+		if text == "" {
+			continue
+		}
+		total++
+		if len(left) < dreamLeftOutMax {
+			left = append(left, DreamLeftOut{Text: ClipExcerpt(RedactSecrets(text)), Reason: ClipExcerpt(RedactSecrets(oneLine(r.Reason)))})
+		}
+	}
+	return props, left, total
 }
 
 // DreamDroppedText is "reason: n, reason: n" sorted by reason.
@@ -408,9 +439,10 @@ func DreamDroppedText(dropped map[string]int) string {
 // backend's queue; the personal ones go to the project's local cache and never
 // to the backend. Each queue numbers apart, never reusing a number. No note, no
 // instruction file changes (F-0618).
-func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint.InstructionFile, raw []RawDreamProposal, now time.Time) (DreamIngest, error) {
+func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint.InstructionFile, answer []RawDreamProposal, now time.Time) (DreamIngest, error) {
 	var res DreamIngest
 	var personal []store.DreamProposal
+	raw, leftOut, leftOutTotal := splitDreamLeftOut(answer)
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		kept, dropped, err := FilterDreamProposals(repoDir, pass, instr, raw)
 		if err != nil {
@@ -432,7 +464,7 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 		for _, p := range mine {
 			nPers = max(nPers, p.N)
 		}
-		res = DreamIngest{Received: len(raw), Dropped: dropped}
+		res = DreamIngest{Received: len(raw), Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal}
 		personal = slices.Clone(mine)
 		for _, p := range kept {
 			p.CreatedAt = now.UTC()
@@ -457,6 +489,7 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 			"days": strconv.Itoa(pass.Days), "since": pass.Since.Format(time.RFC3339), "until": pass.Until.Format(time.RFC3339),
 			"read": strconv.Itoa(pass.Read), "received": strconv.Itoa(len(raw)),
 			"accepted": strconv.Itoa(len(res.Project)), "personal": strconv.Itoa(len(res.Personal)), "dropped": DreamDroppedText(dropped),
+			"left_out": strconv.Itoa(leftOutTotal),
 		}
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.ingested", payload, EventActor())); err != nil {
 			return "", err

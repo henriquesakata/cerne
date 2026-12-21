@@ -3,10 +3,12 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -519,5 +521,80 @@ func TestFilterDreamProposals_RedactsTheTextTheAgentWrote(t *testing.T) {
 	got, dropped, err = FilterDreamProposals(repo, dreamPassOf(), dreamInstr(text), []RawDreamProposal{line})
 	if err != nil || len(got) != 0 || dropped[DreamDropLineSecret] != 1 {
 		t.Fatalf("kept %d, dropped %v; want the quoted line that holds a secret refused as %s", len(got), dropped, DreamDropLineSecret)
+	}
+}
+
+// F-0618 crit. 3: every session the count names shows its excerpt.
+func TestFilterDreamProposals_KeepsAnExcerptForEachSessionCounted(t *testing.T) {
+	repo, _, _ := newFeatureBackend(t)
+	raw := dreamRaw(func(r *RawDreamProposal) {
+		r.Excerpts = append(r.Excerpts, RawDreamExcerpt{"s4", "always run go test, never make test (s4)"})
+	})
+	got, _, err := FilterDreamProposals(repo, dreamPassOf(), nil, []RawDreamProposal{raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Count != 4 || len(got[0].Excerpts) != 4 {
+		t.Fatalf("kept = %+v; want one proposal counting 4 sessions with 4 excerpts", got)
+	}
+	var shown []string
+	for _, e := range got[0].Excerpts {
+		shown = append(shown, e.Session)
+	}
+	slices.Sort(shown)
+	if !reflect.DeepEqual(shown, got[0].Sessions) {
+		t.Fatalf("excerpts of %v, sessions counted %v: want one excerpt per session counted", shown, got[0].Sessions)
+	}
+}
+
+// F-0618 crit. 16: what the pass saw and did not propose comes back with its
+// reason, redacted and capped, and none of it reaches a queue.
+func TestIngestDream_ListsWhatWasLeftOutAndQueuesNoneOfIt(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	cache := t.TempDir()
+	token := "ghp_" + "Qm7Rx2KpL9vT4nW8yZ1aB3cD5eF6gH7iJ0kL"
+	raw := []RawDreamProposal{
+		dreamRaw(nil),
+		{Kind: "left_out", Text: "asked once to rename the --port flag, token " + token, Reason: "seen in 1 session (s2)"},
+		{Kind: "left_out", Text: "  ", Reason: "empty: ignored"},
+	}
+	for i := range dreamLeftOutMax + 1 {
+		raw = append(raw, RawDreamProposal{Kind: "left_out", Text: fmt.Sprintf("one-off %d", i), Reason: "a single request"})
+	}
+	got, err := IngestDream(repo, proj, cache, dreamPassOf(), nil, raw, dreamNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Received != 1 || len(got.Project) != 1 || len(got.Dropped) != 0 {
+		t.Fatalf("ingest = %+v; want 1 proposal received and queued, nothing dropped (a left-out item is not a proposal)", got)
+	}
+	if got.LeftOutTotal != dreamLeftOutMax+2 || len(got.LeftOut) != dreamLeftOutMax {
+		t.Fatalf("left out: %d listed of %d; want %d of %d", len(got.LeftOut), got.LeftOutTotal, dreamLeftOutMax, dreamLeftOutMax+2)
+	}
+	first := got.LeftOut[0]
+	if !strings.HasPrefix(first.Text, "asked once to rename the --port flag") || first.Reason != "seen in 1 session (s2)" || strings.Contains(first.Text, token) {
+		t.Fatalf("first left out = %+v; want the item with its reason and the token redacted", first)
+	}
+	if queue, _ := store.LoadDreamProposals(repo); len(queue) != 1 {
+		t.Fatalf("queue holds %d proposals, want 1", len(queue))
+	}
+	evs, _ := store.ReadEvents(repo)
+	if ev := evs[len(evs)-1]; ev.Type != "dream.ingested" || ev.Payload["left_out"] != strconv.Itoa(dreamLeftOutMax+2) || ev.Payload["received"] != "1" {
+		t.Fatalf("event = %s %v; want dream.ingested counting %d left out and 1 received", ev.Type, ev.Payload, dreamLeftOutMax+2)
+	}
+}
+
+// F-0618 crit. 16: the prompt asks for every pattern seen, of both scopes,
+// to end in the answer, as a proposal or as left_out with the reason; and for
+// one excerpt per session, all of them shown.
+func TestBuildDreamPrompt_AsksForEveryPatternSeenAndWhatWasLeftOut(t *testing.T) {
+	got := BuildDreamPrompt(doclang.EN, dreamPassOf(), nil, nil, "", "answer.json")
+	for _, want := range []string{`"kind": "left_out"`, "Every pattern you saw", "both scopes", "shown to the person"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(got, "keeps the first 3") {
+		t.Error("prompt still says only the first 3 excerpts are kept")
 	}
 }
