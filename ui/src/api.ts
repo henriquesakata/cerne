@@ -513,7 +513,14 @@ export type UsageReport = {
     synonym_pairs: SynonymPair[]
     guide_no_section: QueryCount[]
   }
-  notes: { top_delivered: { id: string; title: string; count: number }[]; undelivered: number }
+  notes: {
+    top_delivered: { id: string; title: string; count: number; used?: number }[]
+    undelivered: number
+    // F-0692: when the use measure starts, and the period's totals from there; absent: not measured
+    use_since?: string
+    measured_deliveries?: number
+    measured_used?: number
+  }
   calls: CallStats
   hooks: HookStats
   skills: SkillStats
@@ -738,6 +745,8 @@ export type CostCerneUse = {
   failed_by_class?: Record<string, number>
   failed_by_command?: Record<string, number>
   hook_bytes?: Record<string, number>
+  notes_delivered?: number // F-0692: absent is not measured
+  notes_used?: number
   source: string
   sessions_without_log: number
 }

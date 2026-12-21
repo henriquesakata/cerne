@@ -185,3 +185,61 @@ func TestTaskContextPrecedents(t *testing.T) {
 		t.Errorf("an epic has no precedent: %v %v", epic.Precedents, err)
 	}
 }
+
+// F-0696 crit. 1 (amended after round 1): a card with a lesson — a critic
+// major, a lost Gauntlet round or rework — comes before a clean one, whatever
+// the clean one shares; inside each group, paths, then components, then the newest.
+func TestPickPrecedentsLessonFirst(t *testing.T) {
+	ids := func(got []precedentPick) []string {
+		var out []string
+		for _, p := range got {
+			out = append(out, p.f.ID)
+		}
+		return out
+	}
+	lost := func(repo, id string) {
+		t.Helper()
+		body := "# " + id + "\n\n## Resultado\n\nOk.\n\n## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"o outro lado viu antes\"\nRodada 2 — vitória: \"ok\"\n"
+		if err := os.WriteFile(filepath.Join(repo, "content", "features", id, "result.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	event := func(repo string, ev domain.Event) {
+		t.Helper()
+		if err := store.AppendEvent(repo, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	repo := t.TempDir()
+	precedentCard(t, repo, "F-0001", domain.StateDone, "", 9, "It edits `internal/app/context.go`.", "cli") // clean, shares the path
+	precedentCard(t, repo, "F-0005", domain.StateDone, "", 8, "Nothing cited.", "app", "cli")               // clean, two components
+	precedentCard(t, repo, "F-0002", domain.StateDone, "", 1, "It edits `internal/app/context.go`.", "app") // critic major, shares the path
+	event(repo, criticEv("c1", "F-0002", "1", "1", `["a wrong attribution"]`))
+	precedentCard(t, repo, "F-0003", domain.StateDone, "", 2, "Nothing cited.", "app") // lost a round
+	lost(repo, "F-0003")
+	precedentCard(t, repo, "F-0004", domain.StateImplemented, "", 3, "Nothing cited.", "app") // rework: a spec amended after the approval
+	event(repo, reworkEv("w1", "feature.created", "F-0004", nil))
+	event(repo, reworkEv("w2", "feature.approved", "F-0004", nil))
+	event(repo, reworkEv("w3", "feature.doc_edited", "F-0004", map[string]string{"doc": "spec", "reason": "tighten"}))
+	precedentCard(t, repo, "F-0006", domain.StateDone, "", 7, "Nothing cited.", "app") // a critic pass with no major is no lesson
+	event(repo, criticEv("c2", "F-0006", "1", "0", `[]`))
+	precedentCard(t, repo, "F-0009", domain.StateDone, "", 10, "", "app", "cli")
+
+	got := pickPrecedents(repo, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
+	if want := []string{"F-0002", "F-0004", "F-0003"}; !equalStrings(ids(got), want) {
+		t.Fatalf("picked %v, want the lessons first: %v", ids(got), want)
+	}
+
+	// With one lesson only, the clean cards fill the rest in the old order.
+	repo2 := t.TempDir()
+	precedentCard(t, repo2, "F-0001", domain.StateDone, "", 9, "It edits `internal/app/context.go`.", "cli")
+	precedentCard(t, repo2, "F-0005", domain.StateDone, "", 8, "Nothing cited.", "app", "cli")
+	precedentCard(t, repo2, "F-0003", domain.StateDone, "", 2, "Nothing cited.", "app")
+	lost(repo2, "F-0003")
+	precedentCard(t, repo2, "F-0009", domain.StateDone, "", 10, "", "app", "cli")
+	got = pickPrecedents(repo2, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
+	if want := []string{"F-0003", "F-0001", "F-0005"}; !equalStrings(ids(got), want) {
+		t.Fatalf("picked %v, want %v", ids(got), want)
+	}
+}
