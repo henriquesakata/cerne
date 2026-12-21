@@ -13,12 +13,13 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // Prompt notes (B-0020) and the project channel (B-0054). The UserPromptSubmit
 // hook delivers the session's pending channel messages, then matches the
 // user's prompt against the titles of the active notes and runbooks in the
-// local index and hands the agent up to 3 `id — title` lines, never the body,
+// local index and hands the agent up to notes.suggest_max `id — title (why)` lines, never the body,
 // never twice in one session (the seen list is shared with the notes-on-edit
 // block). Local only — it never pulls or reindexes — and fail-open: any error
 // is silence.
@@ -28,9 +29,6 @@ const promptNotesBudget = 200 * time.Millisecond
 
 // promptTitleMax caps a title in the block, in runes.
 const promptTitleMax = 100
-
-// promptNotesMax is the most lines one prompt gets.
-const promptNotesMax = 3
 
 func newHookPromptNotesCmd() *cobra.Command {
 	var format string
@@ -103,6 +101,24 @@ func promptChannel(in hookInput, block string, copilot bool) string {
 	return withChannel(app.TakeNotices(cacheDir, in.SessionID, now), nil, withChannel(ch, err, block)) // F-0504
 }
 
+// promptContext is the context the reminder's deliveries are measured under:
+// "prompt:<first component>" of the task the session is bound to, else "prompt"
+// (F-0700).
+func promptContext(cacheDir, repoDir, sess string) string {
+	bound, ok, err := app.CurrentBinding(cacheDir, repoDir, sess, "")
+	if err != nil || !ok {
+		return "prompt"
+	}
+	id := bound
+	if w, err := store.LoadWork(repoDir, bound); err == nil {
+		id = taskRef(w.Refs)
+	}
+	if f, err := store.LoadFeature(repoDir, id); err == nil && len(f.Components) > 0 {
+		return "prompt:" + f.Components[0]
+	}
+	return "prompt"
+}
+
 // promptNotesBlock is the reminder for prompt in the project at dir, or "".
 func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	if strings.TrimSpace(prompt) == "" {
@@ -129,9 +145,19 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	for id := range app.SeenPromptNotes(cacheDir, sess) {
 		seen[id] = true
 	}
+	// F-0700: the context is the first component of the task the session is
+	// bound to; the measure of that context orders the title matches.
+	repoDir, repoErr := guardedRepoDir(cacheDir, cfg, projDir)
+	pctx := "prompt"
+	if repoErr == nil {
+		pctx = promptContext(cacheDir, repoDir, sess)
+	}
+	use := app.NoteUseByContext(cacheDir)
+	hits = app.OrderByUse(hits, func(h index.TitleHit) app.NoteContext { return app.NoteContext{Note: h.ID, Context: pctx} }, use)
+	limit := project.NoteSuggestMax(projDir)
 	var fresh []index.TitleHit
 	for _, h := range hits {
-		if !seen[h.ID] && len(fresh) < promptNotesMax {
+		if !seen[h.ID] && len(fresh) < limit {
 			fresh = append(fresh, h)
 		}
 	}
@@ -147,16 +173,24 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	if app.MarkPromptNotesSeen(cacheDir, sess, ids) != nil {
 		return "", nil
 	}
-	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryReminder, "", sess, ids)
+	contexts := map[string]string{}
+	for _, id := range ids {
+		contexts[id] = pctx
+	}
+	app.RecordContextDeliveries(cacheDir, time.Now(), app.DeliveryReminder, "", sess, ids, contexts)
 	var b strings.Builder
 	b.WriteString("cerne: notes that may apply to this prompt (run `cerne show <id>` to read one):")
-	repoDir, err := guardedRepoDir(cacheDir, cfg, projDir)
-	mark := err == nil && project.UnreviewedMark(projDir) // a clone we cannot vouch for is not read
+	mark := repoErr == nil && project.UnreviewedMark(projDir) // a clone we cannot vouch for is not read
 	for _, h := range fresh {
 		fmt.Fprintf(&b, "\n- %s — %s", h.ID, capRunes(flatTitle(h.Title), promptTitleMax))
 		if mark && app.NoteUnreviewedByID(repoDir, h.ID) {
 			b.WriteString(app.UnreviewedMark)
 		}
+		reason := "title matches the prompt" // never a word of the prompt (N-0191)
+		if u := use[app.NoteContext{Note: h.ID, Context: pctx}]; u.Delivered > 0 {
+			reason += fmt.Sprintf("; used %d of %d here", u.Used, u.Delivered)
+		}
+		fmt.Fprintf(&b, " (%s)", reason)
 	}
 	return b.String(), ids
 }

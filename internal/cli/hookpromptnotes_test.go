@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/room"
 )
 
@@ -189,5 +192,54 @@ func TestPromptDeliversChannel(t *testing.T) {
 	}
 	if out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, "oi"), "hook", "prompt-notes"); err != nil || out != "" {
 		t.Fatalf("second prompt: %v %q, want zero bytes", err, out)
+	}
+}
+
+// F-0700 crit. 1, 2, 3, 4: the prompt reminder shows at most notes.suggest_max
+// lines, orders the title matches by the measured use of the note in the
+// prompt context, says why each appeared (no word of the prompt) and records
+// that context; bound to a task, the context carries its first component.
+func TestPromptNotesSuggestMaxReasonAndUseOrder(t *testing.T) {
+	projDir := contextProject(t)
+	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
+	cache := filepath.Dir(repoDir)
+	notes := map[string][2]string{}
+	for _, id := range []string{"N-0011", "N-0012", "N-0013", "N-0014"} {
+		notes[id] = [2]string{"Webhook cliente timeout " + id, "b"}
+	}
+	seedEditNotes(t, repoDir, notes)
+	if err := project.SetSetting(projDir, "notes.suggest_max", project.ScopeProject, "2"); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(-time.Hour)
+	for _, s := range []string{"p1", "p2", "p3"} { // N-0014 is read after every delivery in the context of a task on gitea
+		app.RecordContextDeliveries(cache, at, app.DeliveryReminder, "", s, []string{"N-0014"}, map[string]string{"N-0014": "prompt:gitea"})
+		app.RecordNoteUse(cache, "N-0014", s, at.Add(time.Minute))
+	}
+	if out, err := execCerne(t, "work", "start", "Investigar", "--ref", "F-0001", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := app.BindSession(cache, "sess-bound", "W-0001"); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := execCerneStdin(t, promptJSON(t, "sess-bound", projDir, promptSymptom), "hook", "prompt-notes")
+	if n := strings.Count(out, "— Webhook"); n != 2 {
+		t.Fatalf("%d lines, want 2: %s", n, out)
+	}
+	if i := strings.Index(out, "N-0014"); i != strings.Index(out, "N-001") ||
+		!strings.Contains(out, "(title matches the prompt; used 3 of 3 here)") || !strings.Contains(out, "(title matches the prompt)") {
+		t.Fatalf("order or reason:\n%s", out)
+	}
+	raw, _ := os.ReadFile(filepath.Join(cache, "notedelivery.ndjson"))
+	if !strings.Contains(string(raw), `"session":"sess-bound"`) || strings.Count(string(raw), `"context":"prompt:gitea"`) != 5 {
+		t.Fatalf("log:\n%s", raw)
+	}
+	// Not bound to a task: the plain prompt context.
+	if o, _ := execCerneStdin(t, promptJSON(t, "sess-free", projDir, promptSymptom), "hook", "prompt-notes"); !strings.Contains(o, "N-001") {
+		t.Fatalf("free session: %q", o)
+	}
+	raw, _ = os.ReadFile(filepath.Join(cache, "notedelivery.ndjson"))
+	if !strings.Contains(string(raw), `"session":"sess-free"`) || !strings.Contains(string(raw), `"context":"prompt"`) {
+		t.Fatalf("log:\n%s", raw)
 	}
 }
