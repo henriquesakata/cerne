@@ -12,4 +12,4 @@ What cerne is made of, part by part, and where each part keeps its data.
 - **Sync.** `pull` 3-way merges unpushed `.docs/` edits instead of refusing; a same-document conflict keeps your version and stashes the remote one under `.docs/.conflicts/`. `push` rebases automatically over advances on other documents, and `sync` does pull and push as one step. Reconciliation is per document.
 - **Determinism.** The lifecycle core, gates and lint make no model calls. The LLM layer (`ask`, the `spec`/`plan`/`result` authoring helpers, `compile`, the Brainstorming chat) is optional and sits on top.
 
-The founding design document is [docs/process/cases/0001_founding-spec/spec.md](../process/cases/0001_founding-spec/spec.md); the package-level layout is in [CLAUDE.md](../../CLAUDE.md#architecture-one-binary-four-layers).
+The founding design document is [docs/process/cases/0001_founding-spec/spec.md](../process/cases/0001_founding-spec/spec.md); the package-level layers and the import rules between them are checked in [e2e/boundaries_test.go](../../e2e/boundaries_test.go).
