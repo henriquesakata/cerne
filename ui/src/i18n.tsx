@@ -43,7 +43,7 @@ const ptBR = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     title: (n: number) => `Propostas da passada pelas sessões (${n})`,
-    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas fontes (sessões e PRs) o padrão apareceu e mostra os trechos de onde veio.',
+    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas fontes (sessões, PRs e cards entregues) o padrão apareceu e mostra os trechos de onde veio.',
     kind: {
       new: 'Nota nova',
       errata: 'Errata',
@@ -58,9 +58,10 @@ const ptBR = {
     sessions: (n: number, prs = 0, cards = 0) => {
       if (prs + cards === 0) return `em ${n} sessões`
       const s = n - prs - cards
-      const parts = [`${s} ${s === 1 ? 'sessão' : 'sessões'}`]
+      const parts: string[] = []
+      if (s > 0) parts.push(`${s} ${s === 1 ? 'sessão' : 'sessões'}`)
       if (prs > 0) parts.push(`${prs} ${prs === 1 ? 'PR' : 'PRs'}`)
-      if (cards > 0) parts.push(`${cards} cards`)
+      if (cards > 0) parts.push(`${cards} ${cards === 1 ? 'card' : 'cards'}`)
       return `em ${n} fontes (${parts.join(', ')})`
     },
     excerpts: 'Trechos',
@@ -2562,7 +2563,7 @@ const en: Messages = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     title: (n: number) => `Proposals from the session pass (${n})`,
-    intro: 'Nothing changes until you accept. Each proposal says in how many sources (sessions and PRs) the pattern showed up and shows the excerpts it came from.',
+    intro: 'Nothing changes until you accept. Each proposal says in how many sources (sessions, PRs and delivered cards) the pattern showed up and shows the excerpts it came from.',
     kind: {
       new: 'New note',
       errata: 'Erratum',
@@ -2577,7 +2578,8 @@ const en: Messages = {
     sessions: (n: number, prs = 0, cards = 0) => {
       if (prs + cards === 0) return `in ${n} sessions`
       const s = n - prs - cards
-      const parts = [`${s} ${s === 1 ? 'session' : 'sessions'}`]
+      const parts: string[] = []
+      if (s > 0) parts.push(`${s} ${s === 1 ? 'session' : 'sessions'}`)
       if (prs > 0) parts.push(`${prs} ${prs === 1 ? 'PR' : 'PRs'}`)
       if (cards > 0) parts.push(`${cards} ${cards === 1 ? 'card' : 'cards'}`)
       return `in ${n} sources (${parts.join(', ')})`

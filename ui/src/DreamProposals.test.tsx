@@ -167,6 +167,15 @@ describe('DreamProposals', () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, count: 3, sessions: ['card:F-0001', 'card:F-0002', 'sess-a'] }])
     renderIn('en')
     expect(await screen.findByText('in 3 sources (1 session, 2 cards)')).toBeInTheDocument()
+    cleanup()
+    // a source kind with no source is left out, and one card is singular
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, count: 3, sessions: ['card:F-0001', 'card:F-0002', 'pr:7'] }])
+    renderIn('pt-BR')
+    expect(await screen.findByText('em 3 fontes (1 PR, 2 cards)')).toBeInTheDocument()
+    cleanup()
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, count: 2, sessions: ['card:F-0001', 'sess-a'] }])
+    renderIn('pt-BR')
+    expect(await screen.findByText('em 2 fontes (1 sessão, 1 card)')).toBeInTheDocument()
   })
 
   // F-0698 crit. 8
