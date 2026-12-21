@@ -88,6 +88,7 @@ func Root() *cobra.Command {
 	addIn("agents", verbs.MarkLocal(newWorkCmd()))
 	addIn("agents", verbs.MarkLocal(newHandoffCmd()))
 	addIn("author", newPendingCmd())
+	addIn("author", newCaveatCmd())
 	addIn("author", newIdeaCmd())
 	addIn("author", newResearchCmd())
 	addIn("author", newCapabilityCmd())

@@ -579,6 +579,8 @@ func kindForID(id string) (string, bool) {
 		return "work", true
 	case "HO":
 		return "handoff", true
+	case "CV":
+		return "caveat", true
 	}
 	return "", false
 }
@@ -655,6 +657,16 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 			content = []showDoc{{"", p.Body}}
 		}
 		return showResult{kind, p, content, nil, nil, nil, nil}, nil
+	case "caveat":
+		c, err := store.LoadCaveat(repoDir, id)
+		if err != nil {
+			return showResult{}, fmt.Errorf("caveat %s: %w", id, err)
+		}
+		var content []showDoc
+		if c.Body != "" {
+			content = []showDoc{{"", c.Body}}
+		}
+		return showResult{kind, c, content, nil, nil, nil, nil}, nil
 	case "work":
 		wk, err := store.LoadWork(repoDir, id)
 		if err != nil {
@@ -953,6 +965,33 @@ func (r showResult) renderText(w io.Writer) {
 		r.renderText(w)
 		fmt.Fprintf(w, "supersedes: %s\n", strings.Join(e.Supersedes, ", "))
 		return
+	case store.Caveat:
+		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
+		fmt.Fprintf(w, "gist: %s\n", e.Gist)
+		until := "until: " + e.Until
+		if e.State == domain.CaveatActive && domain.CaveatOverdue(e.Until, time.Now()) {
+			until += " (OVERDUE: close or extend)"
+		}
+		fmt.Fprintln(w, until)
+		if len(e.When) > 0 {
+			fmt.Fprintf(w, "when: %s\n", strings.Join(e.When, ", "))
+		}
+		if len(e.Informs) > 0 {
+			fmt.Fprintf(w, "informs: %s\n", strings.Join(e.Informs, ", "))
+		}
+		if len(e.Facets) > 0 {
+			fmt.Fprintf(w, "facets: %s\n", strings.Join(e.Facets, ", "))
+		}
+		if len(e.Components) > 0 {
+			fmt.Fprintf(w, "components: %s\n", strings.Join(e.Components, ", "))
+		}
+		fmt.Fprintf(w, "created: %s by %s\n", e.CreatedAt.Format(time.DateOnly), e.Actor)
+		if e.ClosedAt != nil {
+			fmt.Fprintf(w, "closed: %s\n", e.ClosedAt.Format(time.DateOnly))
+		}
+		if e.Reason != "" {
+			fmt.Fprintf(w, "reason: %s\n", e.Reason)
+		}
 	case store.Idea:
 		fmt.Fprintf(w, "%s  %s  [%s]\n", e.ID, r.kind, e.State)
 		fmt.Fprintf(w, "created: %s\n", e.CreatedAt.Format(time.DateOnly))
