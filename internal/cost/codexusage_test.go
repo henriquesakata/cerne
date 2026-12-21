@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -129,5 +130,70 @@ func TestCodexFixturesCover(t *testing.T) { // F-0669 crit. 6
 	}
 	if !reflect.DeepEqual(dirs, codexFixtureVersions) {
 		t.Fatalf("testdata/codex = %v, codexFixtureVersions = %v", dirs, codexFixtureVersions)
+	}
+}
+
+// codexHome copies the fixtures of every version under one fake CODEX_HOME.
+func codexHome(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, v := range codexFixtureVersions {
+		src := filepath.Join("testdata", "codex", v, "sessions")
+		filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			b, rerr := os.ReadFile(p)
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			rel, _ := filepath.Rel(src, p)
+			dst := filepath.Join(root, "sessions", rel)
+			if mkerr := os.MkdirAll(filepath.Dir(dst), 0o755); mkerr != nil {
+				t.Fatal(mkerr)
+			}
+			if werr := os.WriteFile(dst, b, 0o644); werr != nil {
+				t.Fatal(werr)
+			}
+			return nil
+		})
+	}
+	return root
+}
+
+func TestCodexSessionFiles(t *testing.T) { // F-0669 crit. 1
+	root := codexHome(t)
+	// A file that is not a rollout, even named after a session, is not read.
+	stray := filepath.Join(root, "sessions", "2026", "12", "21", "notes-"+cxNoWork+".jsonl")
+	if err := os.WriteFile(stray, []byte(codexSentinel), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := codexSessionFiles([]string{root}, []string{cxNormal, "../" + cxNormal, "absent", "", cxRepeated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || len(files[cxRepeated]) != 1 {
+		t.Fatalf("files = %+v", files)
+	}
+	// The parent's rollout, then its subagent's, found by the first line.
+	got := files[cxNormal]
+	if len(got) != 2 || !strings.HasSuffix(got[0].abs, cxNormal+".jsonl") || !strings.HasSuffix(got[1].abs, cxGuardian+".jsonl") ||
+		got[0].rel != "codex/2026/12/21/"+filepath.Base(got[0].abs) {
+		t.Fatalf("normal = %+v", got)
+	}
+	// $CODEX_HOME, else ~/.codex; a missing home is empty, never an error.
+	t.Setenv("CODEX_HOME", root)
+	if r := CodexRoots(); len(r) != 1 || r[0] != root {
+		t.Fatalf("CodexRoots = %v", r)
+	}
+	t.Setenv("CODEX_HOME", "")
+	if runtime.GOOS != "windows" {
+		t.Setenv("HOME", "/nonexistent-home")
+		if r := CodexRoots(); len(r) != 1 || r[0] != filepath.Join("/nonexistent-home", ".codex") {
+			t.Fatalf("default CodexRoots = %v", r)
+		}
+	}
+	if f, err := codexSessionFiles([]string{filepath.Join(root, "absent")}, []string{cxNormal}); err != nil || len(f) != 0 {
+		t.Fatalf("missing root = %v, %v", f, err)
 	}
 }

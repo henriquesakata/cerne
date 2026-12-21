@@ -1,10 +1,14 @@
 package cost
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -147,4 +151,93 @@ func readCodexSession(sess string, files []tfile) ([]msg, []tick, codexCheck, er
 		}
 	}
 	return msgs, ticks, check, nil
+}
+
+// CodexRoots returns the Codex home dirs whose sessions/ hold the rollouts:
+// $CODEX_HOME when set, else ~/.codex.
+func CodexRoots() []string {
+	if dir := strings.TrimSpace(os.Getenv("CODEX_HOME")); dir != "" {
+		return []string{filepath.Clean(dir)}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return []string{filepath.Join(home, ".codex")}
+	}
+	return nil
+}
+
+// codexSessionFiles indexes the rollouts of sessions under roots. A session's
+// own rollout is found by the -<id>.jsonl suffix of its name, and an id is
+// never turned into a path: only names the directory walk listed are used. A
+// subagent's rollout carries its parent's id only inside its first line, read
+// only for rollouts as new as the oldest main one (ponytail: a rollout cannot
+// predate its parent; the walk is linear in the number of rollouts). A missing
+// sessions/ is empty, an unreadable one is ErrTranscriptsUnreadable; the first
+// root wins.
+func codexSessionFiles(roots, sessions []string) (map[string][]tfile, error) {
+	files := map[string][]tfile{}
+	for _, root := range roots {
+		base := filepath.Join(root, "sessions")
+		type rollout struct{ rel, abs, name string }
+		var all []rollout
+		err := filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				if p == base && errors.Is(err, fs.ErrNotExist) {
+					return fs.SkipAll
+				}
+				return err
+			}
+			if n := d.Name(); !d.IsDir() && d.Type().IsRegular() && strings.HasPrefix(n, "rollout-") && strings.HasSuffix(n, ".jsonl") {
+				rel, _ := filepath.Rel(base, p)
+				all = append(all, rollout{"codex/" + filepath.ToSlash(rel), p, n})
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrTranscriptsUnreadable, err)
+		}
+		found := map[string][]tfile{}
+		main := map[string]bool{} // rel of a session's own rollout
+		oldest := ""
+		for _, r := range all {
+			for _, sess := range sessions {
+				if sess != "" && files[sess] == nil && strings.HasSuffix(r.name, "-"+sess+".jsonl") {
+					found[sess] = append(found[sess], tfile{rel: r.rel, abs: r.abs})
+					main[r.rel] = true
+					if oldest == "" || r.name < oldest {
+						oldest = r.name
+					}
+				}
+			}
+		}
+		for _, r := range all {
+			if main[r.rel] || oldest == "" || r.name < oldest {
+				continue
+			}
+			var h struct {
+				Type    string `json:"type"`
+				Payload struct {
+					ID        string `json:"id"`
+					SessionID string `json:"session_id"`
+				} `json:"payload"`
+			}
+			if firstLine(r.abs, &h) && h.Type == "session_meta" && h.Payload.ID != h.Payload.SessionID && found[h.Payload.SessionID] != nil {
+				found[h.Payload.SessionID] = append(found[h.Payload.SessionID], tfile{rel: r.rel, abs: r.abs})
+			}
+		}
+		for sess, tf := range found {
+			files[sess] = tf
+		}
+	}
+	return files, nil
+}
+
+// firstLine decodes the first line of the file at p into v.
+func firstLine(p string, v any) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	line, _ := bufio.NewReader(f).ReadBytes('\n')
+	return json.Unmarshal(line, v) == nil
 }
