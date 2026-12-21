@@ -19,6 +19,10 @@ import (
 // — not broken, a documented limitation.
 const StateDegraded = "degraded"
 
+// StateSupported marks a parity row the agent's surface hosts: a property of
+// the install, not something verified in the project (F-0662).
+const StateSupported = "supported"
+
 // cerneItems builds the cerne class: the tool itself as a harness piece —
 // backend remote, docs.lock pin, the .cernerc keys that govern the harness
 // (absent keys shown as their defaults), and whether .docs/ is materialized.
@@ -285,7 +289,8 @@ func providerItems(opts Options) []Item {
 				it.State = StateDegraded
 				it.Detail = reason
 			} else {
-				it.State = StateConfigured
+				// What the agent can host, not a check of this project (F-0662).
+				it.State = StateSupported
 				it.Detail = row.For(p)
 			}
 			items = append(items, it)

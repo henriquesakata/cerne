@@ -15,6 +15,267 @@
         "class": "context",
         "kind": "degraded",
         "detail": "bound to a surface claude does not read"
+      },
+      {
+        "name": "register-reference-reminder.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/register-reference-reminder.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-register-reminder.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-register-reminder.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-subagent-context.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-subagent-context.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-work-bind.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-work-bind.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-work-gate.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-work-gate.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-stop-closeout.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-stop-closeout.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-precompact.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-precompact.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-prompt-notes.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-prompt-notes.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-tool-notes.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-tool-notes.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-after-tool-notes.sh",
+        "class": "hooks",
+        "kind": "missing",
+        "detail": ".claude/hooks/cerne-after-tool-notes.sh is missing — script and wiring both absent",
+        "fix": "cerne hook install"
+      },
+      {
+        "name": "cerne-authoring",
+        "class": "skills",
+        "kind": "missing",
+        "detail": ".claude/skills/cerne-authoring/SKILL.md is missing",
+        "fix": "cerne skill install"
+      },
+      {
+        "name": "cerne-self-learning",
+        "class": "skills",
+        "kind": "missing",
+        "detail": ".claude/skills/cerne-self-learning/SKILL.md is missing",
+        "fix": "cerne skill install"
+      }
+    ],
+    "state": "incomplete",
+    "detectedBy": [
+      ".claude/"
+    ],
+    "counts": {
+      "installable": 12,
+      "unsupported": 0,
+      "otherSurfaces": 2
+    },
+    "assets": [
+      {
+        "class": "hooks",
+        "name": "register-reference-reminder.sh",
+        "path": ".claude/hooks/register-reference-reminder.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-register-reminder.sh",
+        "path": ".claude/hooks/cerne-register-reminder.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-subagent-context.sh",
+        "path": ".claude/hooks/cerne-subagent-context.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-work-bind.sh",
+        "path": ".claude/hooks/cerne-work-bind.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-work-gate.sh",
+        "path": ".claude/hooks/cerne-work-gate.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-stop-closeout.sh",
+        "path": ".claude/hooks/cerne-stop-closeout.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-precompact.sh",
+        "path": ".claude/hooks/cerne-precompact.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-prompt-notes.sh",
+        "path": ".claude/hooks/cerne-prompt-notes.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-tool-notes.sh",
+        "path": ".claude/hooks/cerne-tool-notes.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "hooks",
+        "name": "cerne-after-tool-notes.sh",
+        "path": ".claude/hooks/cerne-after-tool-notes.sh",
+        "origin": "project",
+        "state": "missing",
+        "detail": "script and wiring both absent",
+        "fix": "cerne hook install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "skills",
+        "name": "cerne-authoring",
+        "path": ".claude/skills/cerne-authoring/SKILL.md",
+        "origin": "local",
+        "state": "missing",
+        "fix": "cerne skill install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      },
+      {
+        "class": "skills",
+        "name": "cerne-self-learning",
+        "path": ".claude/skills/cerne-self-learning/SKILL.md",
+        "origin": "local",
+        "state": "missing",
+        "fix": "cerne skill install",
+        "outsideRepo": false,
+        "consumers": [
+          "claude"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "kind": "run",
+        "text": "run in the project",
+        "command": "cerne hook install"
+      },
+      {
+        "kind": "run",
+        "text": "run in the project",
+        "command": "cerne skill install"
       }
     ]
   },
@@ -98,6 +359,77 @@
         "class": "providers",
         "kind": "degraded",
         "detail": "subagentStart has no additional_context"
+      }
+    ],
+    "state": "incomplete",
+    "detectedBy": [
+      ".cursor/"
+    ],
+    "counts": {
+      "installable": 4,
+      "unsupported": 3,
+      "otherSurfaces": 6
+    },
+    "assets": [
+      {
+        "class": "providers",
+        "name": "cursor: rules file",
+        "path": ".cursor/rules/cerne.mdc",
+        "origin": "project",
+        "state": "divergent",
+        "fix": "cerne hook install --provider cursor",
+        "outsideRepo": false,
+        "consumers": [
+          "cursor"
+        ]
+      },
+      {
+        "class": "providers",
+        "name": "cursor: hooks file",
+        "path": ".cursor/hooks.json",
+        "origin": "project",
+        "state": "divergent",
+        "fix": "cerne hook install --provider cursor",
+        "outsideRepo": false,
+        "consumers": [
+          "cursor"
+        ]
+      },
+      {
+        "class": "providers",
+        "name": "cursor: mcp server",
+        "path": ".cursor/mcp.json",
+        "origin": "project",
+        "state": "missing",
+        "fix": "cerne hook install --provider cursor",
+        "outsideRepo": false,
+        "consumers": [
+          "cursor"
+        ]
+      },
+      {
+        "class": "providers",
+        "name": "cursor: skill",
+        "path": ".cursor/skills/cerne-authoring/SKILL.md",
+        "origin": "project",
+        "state": "missing",
+        "fix": "cerne skill install",
+        "outsideRepo": false,
+        "consumers": [
+          "cursor"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "kind": "run",
+        "text": "run in the project",
+        "command": "cerne hook install --provider cursor"
+      },
+      {
+        "kind": "run",
+        "text": "run in the project",
+        "command": "cerne skill install"
       }
     ]
   }

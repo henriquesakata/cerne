@@ -217,7 +217,7 @@ func Inspect(opts Options) Inventory {
 		Version:  version.Short(),
 		Classes:  classes,
 		Layers:   ls.layers,
-		Coverage: coverage(opts.ProjDir, classes),
+		Coverage: coverage(opts, classes),
 	}
 }
 
