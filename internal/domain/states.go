@@ -24,6 +24,8 @@ func ValidStates(kind string) ([]string, bool) {
 		return []string{string(WorkActive), string(WorkDone), string(WorkAbandoned)}, true
 	case "pending":
 		return []string{string(PendingOpen), string(PendingResolved), string(PendingDropped), string(PendingPromoted)}, true
+	case "caveat":
+		return []string{string(CaveatActive), string(CaveatResolved), string(CaveatDropped)}, true
 	}
 	return nil, false
 }
