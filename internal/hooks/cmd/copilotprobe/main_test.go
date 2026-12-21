@@ -310,6 +310,24 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// F-0659 crit. 5: validate --provider codex reads the Codex matrix and fails a
+// run that is not a Codex surface or that omits a capability.
+func TestValidateCodexProvider(t *testing.T) {
+	r := newRig(t)
+	p := filepath.Join(r.repo, "internal/hooks/codex_probes.json")
+	os.WriteFile(p, []byte("[]\n"), 0o644)
+	if code, _, e := do("validate", "--provider", "codex", "--repo", r.repo); code != 0 {
+		t.Fatalf("empty Codex matrix: exit %d %s", code, e)
+	}
+	os.WriteFile(p, []byte(`[{"surface":"vscode","surface_version":"1","date":"2026-12-21","cerne_version":"d","plan":"p","cells":{}}]`), 0o644)
+	if code, _, e := do("validate", "--provider", "codex", "--repo", r.repo); code != 1 || !strings.Contains(e, "unknown surface") {
+		t.Fatalf("a Copilot surface in the Codex matrix: exit %d %q", code, e)
+	}
+	if code, _, _ := do("validate", "--provider", "gemini", "--repo", r.repo); code != 2 {
+		t.Fatalf("unsupported provider exit %d, want 2", code)
+	}
+}
+
 // F-0631 crit. 1: copilot -p starts one session per prompt, so a cli probe
 // leaves several events.jsonl. A nonce quoted in any of them is seen, not only
 // in the session whose id sorts last.

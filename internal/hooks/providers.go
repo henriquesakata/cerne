@@ -338,6 +338,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 		results = append(results, installCodexSandbox(projDir, network)...)
 	}
 
+	results = append(results, Result{Asset: "codex: precompact", Status: StatusSkipped, Note: "PreCompact wiring is not done yet: after a compaction re-read the board with 'cerne work list'"})
 	results = append(results, Result{Asset: "codex: subagent-context", Status: StatusSkipped, Note: "SubagentStart wiring pending live validation of its context envelope"})
 	results = append(results, Result{Asset: "codex: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point"})
 	return results

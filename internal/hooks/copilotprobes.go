@@ -19,6 +19,9 @@ var ErrProbeSchema = errors.New("copilot probe matrix does not match its schema"
 //go:embed copilot_probes.json
 var copilotProbesJSON []byte
 
+//go:embed codex_probes.json
+var codexProbesJSON []byte
+
 // ProbeCell is the measured state of one capability on one surface.
 type ProbeCell struct {
 	State    string `json:"state"`
@@ -58,6 +61,9 @@ func ParseProbes(raw []byte) ([]ProbeRun, error) {
 
 // CopilotProbes returns the embedded matrix.
 func CopilotProbes() ([]ProbeRun, error) { return ParseProbes(copilotProbesJSON) }
+
+// CodexProbes returns the embedded Codex matrix.
+func CodexProbes() ([]ProbeRun, error) { return ParseProbes(codexProbesJSON) }
 
 // LatestBySurface keeps, per surface, the full run with the most recent date
 // (the later entry wins a tie); a partial run counts only when the surface has
@@ -231,6 +237,37 @@ func CheckColumnBacked(ps []ProbeRun, rows []ParityRow) error {
 		}
 		if d, _ := r.Degraded(ProviderCopilot); !d && !verified {
 			errs = append(errs, fmt.Errorf("%w: %q is not degraded for Copilot but no surface verified it", ErrProbeSchema, r.Capability))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// CheckCodexColumn is the contradiction rule (F-0659 crit. 5): the current
+// cell of a surface must not be failed or degraded on a capability that
+// parity.go does not degrade for Codex, and a degraded row states its reason.
+// A cell that was not reached stays not_run: absence of proof never fails.
+func CheckCodexColumn(ps []ProbeRun, rows []ParityRow) error {
+	current := currentCells(ps)
+	surfaces := make([]string, 0, len(current))
+	for s := range current {
+		surfaces = append(surfaces, s)
+	}
+	sort.Strings(surfaces)
+	var errs []error
+	for _, r := range rows {
+		if r.Codex == NotApplicable {
+			continue
+		}
+		if d, reason := r.Degraded(ProviderCodex); d {
+			if strings.TrimSpace(reason) == "" {
+				errs = append(errs, fmt.Errorf("%w: %q is degraded for Codex without a reason", ErrProbeSchema, r.Capability))
+			}
+			continue
+		}
+		for _, s := range surfaces {
+			if st := current[s][r.Capability].Cell.State; st == "failed" || st == "degraded" {
+				errs = append(errs, fmt.Errorf("%w: %q is covered for Codex but its cell on %s is %s", ErrProbeSchema, r.Capability, s, st))
+			}
 		}
 	}
 	return errors.Join(errs...)

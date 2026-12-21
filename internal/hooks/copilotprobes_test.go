@@ -365,3 +365,73 @@ func TestRenderMissingCellIsNotRun(t *testing.T) {
 		t.Error("a capability no run carries counted as verified")
 	}
 }
+
+func codexRun(surface string, cells map[string]ProbeCell) ProbeRun {
+	return ProbeRun{Surface: surface, SurfaceVersion: "0.169.0", Date: "2026-12-21", CerneVersion: "dev", Plan: "scripted (no model)", Cells: cells}
+}
+
+// F-0659 crit. 5
+func TestCodexColumnBackedByProbes(t *testing.T) {
+	rows := []ParityRow{
+		{Capability: "Gate", Codex: "PreToolUse deny"},
+		{Capability: "Compact", Codex: degraded + ": PreCompact not wired yet"},
+		{Capability: "Cursor only", Codex: NotApplicable},
+	}
+	cell := func(st string) map[string]ProbeCell {
+		return map[string]ProbeCell{"Gate": {State: st, Evidence: "x", Note: "n"}, "Compact": {State: "not_run", Note: "n"}}
+	}
+	if err := CheckCodexColumn([]ProbeRun{codexRun("exec", cell("verified")), codexRun("cli", cell("not_run"))}, rows); err != nil {
+		t.Errorf("verified plus not_run must pass: %v", err)
+	}
+	for _, st := range []string{"failed", "degraded"} {
+		if err := CheckCodexColumn([]ProbeRun{codexRun("exec", cell(st))}, rows); !errors.Is(err, ErrProbeSchema) {
+			t.Errorf("%s on a covered row = %v, want ErrProbeSchema", st, err)
+		}
+	}
+	// the same failure on a row parity.go already degrades is the documented limit
+	rows[0].Codex = degraded + ": hook not delivered on exec"
+	if err := CheckCodexColumn([]ProbeRun{codexRun("exec", cell("failed"))}, rows); err != nil {
+		t.Errorf("failed on a degraded row with a reason must pass: %v", err)
+	}
+	rows[0].Codex = degraded
+	if err := CheckCodexColumn([]ProbeRun{codexRun("exec", cell("verified"))}, rows); !errors.Is(err, ErrProbeSchema) {
+		t.Errorf("a degraded marker without a reason = %v, want ErrProbeSchema", err)
+	}
+}
+
+// F-0659 crit. 5: the embedded Codex matrix agrees with today's parity rows.
+func TestEmbeddedCodexProbesBackTheCodexColumn(t *testing.T) {
+	ps, err := CodexProbes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateProbes(ProviderCodex, ps, ParityRows(), "../.."); err != nil {
+		t.Fatalf("embedded Codex matrix: %v", err)
+	}
+	if err := CheckCodexColumn(ps, ParityRows()); err != nil {
+		t.Fatalf("Codex column contradicted by the matrix: %v", err)
+	}
+}
+
+// F-0659 crit. 3: a Codex run needs a known surface and a seen proof; the
+// Copilot surfaces are not Codex ones.
+func TestCodexProbesEvidence(t *testing.T) {
+	root := probeRoot(t)
+	rows := []ParityRow{{Capability: "Gate", Codex: "PreToolUse deny"}}
+	ok := codexRun("exec", map[string]ProbeCell{"Gate": {State: "verified", Evidence: "fx/effects.json#Gate"}})
+	if err := ValidateProbes(ProviderCodex, []ProbeRun{ok}, rows, root); err != nil {
+		t.Fatalf("good Codex run: %v", err)
+	}
+	cases := map[string]ProbeRun{
+		"vscode is Copilot's":   codexRun("vscode", ok.Cells),
+		"no seen proof":         codexRun("exec", map[string]ProbeCell{"Gate": {State: "verified", Evidence: "fx/effects.json#Closeout"}}),
+		"no effects fragment":   codexRun("exec", map[string]ProbeCell{"Gate": {State: "verified", Evidence: "fx/effects.json"}}),
+		"capability omitted":    codexRun("exec", map[string]ProbeCell{}),
+		"not_run without a why": codexRun("exec", map[string]ProbeCell{"Gate": {State: "not_run"}}),
+	}
+	for name, p := range cases {
+		if err := ValidateProbes(ProviderCodex, []ProbeRun{p}, rows, root); !errors.Is(err, ErrProbeSchema) {
+			t.Errorf("%s: err = %v, want ErrProbeSchema", name, err)
+		}
+	}
+}

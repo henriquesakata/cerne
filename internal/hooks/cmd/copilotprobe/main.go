@@ -32,11 +32,14 @@ import (
 	"github.com/henriquesakata/cerne/internal/hooks"
 )
 
+var errUsage = errors.New("bad usage")
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 const (
-	usage       = "usage: copilotprobe hooks|collect|validate ..."
+	usage       = "usage: copilotprobe hooks|collect|validate|codex ..."
 	probesRel   = "internal/hooks/copilot_probes.json"
+	codexRel    = "internal/hooks/codex_probes.json"
 	fixturesRel = "internal/cli/testdata/copilot"
 )
 
@@ -51,6 +54,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	dir := fs.String("dir", "", "probe fixture directory")
 	repo := fs.String("repo", ".", "cerne repository root")
 	capture := fs.String("capture", "", "absolute path of capture.sh")
+	provider := fs.String("provider", "copilot", "copilot or codex (validate)")
 	date := fs.String("date", "", "run date, YYYY-MM-DD (default today, UTC)")
 	var do func() error
 	switch args[0] {
@@ -65,7 +69,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return cmdCollect(stdout, *surface, *dir, *repo, d)
 		}
 	case "validate":
-		do = func() error { return cmdValidate(*repo) }
+		do = func() error { return cmdValidate(*provider, *repo) }
 	default:
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -78,6 +82,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if err := do(); err != nil {
+		if errors.Is(err, errUsage) {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
 		fmt.Fprintln(stderr, "copilotprobe:", err)
 		return 1
 	}
@@ -220,8 +228,14 @@ func writeJSON(path string, v any) error {
 
 // ──────────────────────────── validate ───────────────────────────
 
-func cmdValidate(repo string) error {
-	raw, err := os.ReadFile(filepath.Join(repo, probesRel))
+func cmdValidate(provider, repo string) error {
+	rel, prov := probesRel, hooks.ProviderCopilot
+	if provider == "codex" {
+		rel, prov = codexRel, hooks.ProviderCodex
+	} else if provider != "copilot" {
+		return errUsage
+	}
+	raw, err := os.ReadFile(filepath.Join(repo, rel))
 	if err != nil {
 		return err
 	}
@@ -229,7 +243,13 @@ func cmdValidate(repo string) error {
 	if err != nil {
 		return err
 	}
-	return hooks.ValidateProbes(hooks.ProviderCopilot, ps, hooks.ParityRows(), repo)
+	if err := hooks.ValidateProbes(prov, ps, hooks.ParityRows(), repo); err != nil {
+		return err
+	}
+	if prov == hooks.ProviderCodex {
+		return hooks.CheckCodexColumn(ps, hooks.ParityRows())
+	}
+	return nil
 }
 
 // ──────────────────────────── collect ────────────────────────────
