@@ -817,7 +817,9 @@ export function CostDetailPage({ id }: { id: string }) {
         </div>
         <div>
           <dt>{t.costs.unattributed}</dt>
-          <dd>{line(d.report.unattributed)}</dd>
+          <dd>
+            {line(d.report.unattributed)} <span className="muted">({t.costs.unattributedNote})</span>
+          </dd>
         </div>
         <div>
           <dt>{t.costs.writeProviders}</dt>
@@ -854,6 +856,7 @@ export function CostDetailPage({ id }: { id: string }) {
           </ul>
         )}
       </section>
+      <ReworkSection d={d} />
       <section>
         <h2>{t.costs.rounds}</h2>
         {(d.round_list ?? []).length === 0 ? (
@@ -1042,6 +1045,35 @@ function FrictionSection({ d }: { d: CostDetail }) {
   )
 }
 
+// ReworkSection (F-0691): o retrabalho do ciclo do card, na regra e no formato da
+// tela Processo; sem feature.created é "sem medida", nunca zero.
+function ReworkSection({ d }: { d: CostDetail }) {
+  const { t } = useT()
+  const parts = t.dashboard.reworkParts
+  const r = d.rework
+  const list = r
+    ? ([
+        ['spec', r.amendments.spec],
+        ['plan', r.amendments.plan],
+        ['result', r.amendments.result],
+        ['other', r.amendments.other],
+        ['reverts', r.reverts],
+        ['renewed', r.renewed],
+      ] as const)
+        .filter(([, n]) => (n ?? 0) > 0)
+        .map(([k, n]) => `${parts[k]} ${n}`)
+        .join(' · ')
+    : ''
+  return (
+    <section>
+      <h2>{t.costs.reworkTitle}</h2>
+      <p className={r && r.total > 0 ? undefined : 'muted'}>
+        {!r ? t.costs.reworkNotMeasured : r.total === 0 ? t.costs.reworkNone : `${t.dashboard.reworkTopTotal(r.total)} — ${list}`}
+      </p>
+    </section>
+  )
+}
+
 // CerneSection: o atrito que o próprio cerne causou no card (F-0689) — chamadas e
 // falhas por classe, os 5 comandos que mais falharam, o texto de cada hook e o aviso
 // de medida parcial; sem medida, uma linha que diz isso, nunca zero.
@@ -1119,6 +1151,7 @@ function CerneSection({ d }: { d: CostDetail }) {
         {table(m.hooks, m.colHook, m.colBytes, rows(c.hook_bytes).map(([k, n]) => [k, <code>{k}</code>, fmtBytes(n, lang)]))}
       </div>
       <p className="muted">{m.note}</p>
+      <p className="muted">{m.failureNote}</p>
       {c.sessions_without_log > 0 && <p className="muted">{m.partial(c.sessions_without_log)}</p>}
     </section>
   )

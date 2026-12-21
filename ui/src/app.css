@@ -2842,6 +2842,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs h2 { margin-bottom: 0.75rem; }
 .costs h3 { margin: 1.5rem 0 0.6rem; font-size: 1rem; font-weight: 600; }
 .costs .muted { color: var(--muted); }
+/* F-0691: a section's note reads at a prose measure, not the table's width. */
+.costs section > p.muted { max-width: 75ch; }
 .costs code {
   font-family: ui-monospace, monospace;
   font-size: 0.78rem;

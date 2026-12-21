@@ -190,6 +190,24 @@ type CostDetail struct {
 	CacheRateByRole  map[string]*float64 `json:"cache_rate_by_role"`
 	// CriticPasses: each pass with the texts of its dispositions (F-0688); empty with no record.
 	CriticPasses []gauntlet.CriticPass `json:"critic_passes"`
+	// Rework: the card's cycle rework by the process panel's own rule (F-0691);
+	// null with no feature.created (not measured), a measured zero otherwise.
+	Rework *CostRework `json:"rework"`
+}
+
+// CostRework is stats.Rework as the detail's JSON (F-0691).
+type CostRework struct {
+	Amendments map[string]int `json:"amendments"`
+	Reverts    int            `json:"reverts"`
+	Renewed    int            `json:"renewed"`
+	Total      int            `json:"total"`
+}
+
+func costReworkOf(r *stats.Rework) *CostRework {
+	if r == nil {
+		return nil
+	}
+	return &CostRework{Amendments: r.Amendments, Reverts: r.Reverts, Renewed: r.Renewed, Total: r.Total()}
 }
 
 // Costs builds the costs screen (F-0391) from the backend clone at repoDir:
@@ -343,6 +361,7 @@ func FeatureCost(repoDir, id string) (CostDetail, error) {
 	d.WriteProviders = writeProviders(events, id)
 	passes, _ := criticPassesByID(events) // a malformed event of this card reads as no record
 	d.Critic, d.CriticPasses = criticOf(passes[id]), append([]gauntlet.CriticPass{}, passes[id]...)
+	d.Rework = costReworkOf(reworkOf(events)[id])
 	return d, nil
 }
 

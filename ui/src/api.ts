@@ -826,6 +826,8 @@ export type CostDetail = CostFeature & {
   cache_rate_by_model?: Record<string, number | null> // F-0686
   cache_rate_by_role?: Record<string, number | null>
   // F-0688: cada passada com os textos de cada disposição
+  // F-0691: o retrabalho do ciclo; null = sem medida (sem feature.created)
+  rework?: { amendments: Record<string, number>; reverts: number; renewed: number; total: number } | null
   critic_passes?: { n: number; majors: number; fixed: string[] | null; refuted: string[] | null; limits: string[] | null }[]
 }
 
