@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -194,3 +195,28 @@ func ExperienceOf(repoDir, id string) (ExperienceDetail, error) {
 
 // ErrNoExperience is returned for a card with no experience document.
 var ErrNoExperience = errors.New("no experience")
+
+// parentIDs are the parents, before and after, of the features whose entity
+// file changed: a card gains or loses its epic role when a child is created,
+// reparented or removed, and only the child's file changes (F-0697). Fail open.
+func parentIDs(repoDir, old string, changed []string) []string {
+	var ids []string
+	for _, p := range changed {
+		rest, ok := strings.CutPrefix(p, "entities/features/")
+		if !ok || !strings.HasSuffix(rest, ".json") {
+			continue
+		}
+		if f, err := store.LoadFeature(repoDir, strings.TrimSuffix(rest, ".json")); err == nil && f.Parent != "" {
+			ids = append(ids, f.Parent)
+		}
+		if blob, found, err := gitback.FileBlobAt(repoDir, old, p); err == nil && found {
+			var before struct {
+				Parent string `json:"parent"`
+			}
+			if json.Unmarshal(blob, &before) == nil && before.Parent != "" {
+				ids = append(ids, before.Parent)
+			}
+		}
+	}
+	return ids
+}

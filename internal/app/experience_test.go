@@ -223,3 +223,49 @@ func TestExperiences(t *testing.T) {
 		t.Error("an unknown card has no experience")
 	}
 }
+
+// F-0697 crit. 3: a card that gains a child becomes an epic and loses its
+// experience; one that loses its last child gets it back — both on the
+// incremental refresh, which re-indexes the child only unless told its parents.
+func TestExperienceFollowsParenthood(t *testing.T) {
+	_, repoDir, projDir, _ := remintFixture(t)
+	if err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		setCard(t, repoDir, "F-0001", domain.StateImplemented, "")
+		body := "# F-0001\n\n## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"juizdopai\"\n"
+		return "deliver", os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0001", "result.md"), []byte(body), 0o644)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	has := func() bool {
+		res, err := index.Search(project.IndexPathForRepo(repoDir), "juizdopai", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hasDoc(res, "F-0001", "experience")
+	}
+	if !has() {
+		t.Fatal("F-0001 has no experience to lose")
+	}
+	plantSentinel(t, repoDir)
+	child := func(parent string) func() (string, error) {
+		return func() (string, error) {
+			now := time.Now().UTC()
+			return "child", store.SaveFeature(repoDir, store.Feature{ID: "F-0090", Title: "Filho", State: domain.StateCandidate, Parent: parent, CreatedAt: now, UpdatedAt: now})
+		}
+	}
+	if err := MutateAndSnapshot(repoDir, projDir, child("F-0001")); err != nil {
+		t.Fatal(err)
+	}
+	if has() {
+		t.Error("a card with a child is an epic: it keeps no experience")
+	}
+	if err := MutateAndSnapshot(repoDir, projDir, child("")); err != nil {
+		t.Fatal(err)
+	}
+	if !has() {
+		t.Error("the card lost its last child: its experience is back")
+	}
+	if !indexHas(t, repoDir, "ZZ-0001") {
+		t.Error("the whole index was rebuilt")
+	}
+}
