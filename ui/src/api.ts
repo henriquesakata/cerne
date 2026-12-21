@@ -884,6 +884,38 @@ export async function fetchCostDetail(id: string): Promise<CostDetail> {
   return (await r.json()) as CostDetail
 }
 
+// Experiências (F-0697): o que aconteceu em cada card entregue, lido do índice.
+// Um número que o backend não mediu vem null, nunca 0.
+export type ExperienceItem = {
+  id: string
+  title: string
+  level?: string
+  state: string
+  components: string[]
+  completed_at: string
+  rework: number | null
+  critic_majors: number | null
+  rounds_lost: number | null
+  last_loss?: string
+}
+export type ExperiencesReport = { items: ExperienceItem[]; total: number }
+export type ExperienceDetail = ExperienceItem & { text: string }
+
+export async function fetchExperiences(q: string, component: string): Promise<ExperiencesReport> {
+  const p = new URLSearchParams()
+  if (q) p.set('q', q)
+  if (component) p.set('component', component)
+  const r = await fetch(`${base()}/experiences${p.size ? `?${p}` : ''}`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as ExperiencesReport
+}
+
+export async function fetchExperience(id: string): Promise<ExperienceDetail> {
+  const r = await fetch(`${base()}/experiences/${encodeURIComponent(id)}`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as ExperienceDetail
+}
+
 // Atividade de agentes (F-0130): work-in-progress compartilhado no backend.
 export type WorkState = 'active' | 'done' | 'abandoned'
 

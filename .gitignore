@@ -21,3 +21,6 @@ Thumbs.db
 /bin/
 node_modules/
 cerne.exe
+
+# go test -c binaries
+*.test

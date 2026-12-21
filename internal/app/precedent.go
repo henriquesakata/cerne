@@ -51,9 +51,28 @@ type Precedent struct {
 // PrecedentOf is the experience of the delivered card id. A card with no cost
 // anchor still carries what its events and result hold.
 func PrecedentOf(repoDir, id string) (Precedent, error) {
-	d, err := FeatureCost(repoDir, id)
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return Precedent{}, err
+	}
+	return precedentIn(repoDir, id, newEventFacts(events), activeNotes(repoDir))
+}
+
+// activeNotes are the active notes of the backend; none when they cannot be read.
+func activeNotes(repoDir string) []store.Note {
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(notes, func(n store.Note) bool { return n.State != domain.NoteActive })
+}
+
+// precedentIn is PrecedentOf from the events folded and the notes loaded once,
+// so the index reads them once for every card it indexes (F-0697).
+func precedentIn(repoDir, id string, facts eventFacts, notes []store.Note) (Precedent, error) {
+	d, err := featureCostIn(repoDir, id, facts)
 	if errors.Is(err, ErrNoCostStamped) {
-		d, err = unstampedDetail(repoDir, id)
+		d, err = unstampedIn(repoDir, id, facts)
 	}
 	if err != nil {
 		return Precedent{}, err
@@ -70,23 +89,17 @@ func PrecedentOf(repoDir, id string) (Precedent, error) {
 	for _, r := range d.RoundList {
 		p.Rounds = append(p.Rounds, PrecedentRound{N: r.N, Outcome: r.Outcome, Judge: judges[r.N]})
 	}
-	if notes, err := store.LoadAllNotes(repoDir); err == nil {
-		for _, n := range notes {
-			if n.State == domain.NoteActive && slices.Contains(n.Informs, id) {
-				p.Notes = append(p.Notes, ContextRef{ID: n.ID, Title: n.Title})
-			}
+	for _, n := range notes {
+		if slices.Contains(n.Informs, id) {
+			p.Notes = append(p.Notes, ContextRef{ID: n.ID, Title: n.Title})
 		}
 	}
 	return p, nil
 }
 
 // unstampedDetail is the part of FeatureCost that needs no cost anchor.
-func unstampedDetail(repoDir, id string) (CostDetail, error) {
+func unstampedIn(repoDir, id string, facts eventFacts) (CostDetail, error) {
 	f, err := store.LoadFeature(repoDir, id)
-	if err != nil {
-		return CostDetail{}, err
-	}
-	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return CostDetail{}, err
 	}
@@ -97,15 +110,14 @@ func unstampedDetail(repoDir, id string) (CostDetail, error) {
 	if body, err := os.ReadFile(FeatureDocPath(repoDir, id, "result.md")); err == nil {
 		d.RoundList = lint.GauntletRoundList(body)
 	}
-	passes, _ := criticPassesByID(events)
-	d.Critic, d.CriticPasses = criticOf(passes[id]), passes[id]
-	d.Rework = costReworkOf(reworkOf(events)[id])
+	d.Critic, d.CriticPasses = criticOf(facts.passes[id]), facts.passes[id]
+	d.Rework = costReworkOf(facts.rework[id])
 	return d, nil
 }
 
-// cutText cuts s at n characters, marking the cut.
+// cutText cuts s at n characters, marking the cut; n <= 0 keeps it whole.
 func cutText(s string, n int) string {
-	if r := []rune(strings.Join(strings.Fields(s), " ")); len(r) > n {
+	if r := []rune(strings.Join(strings.Fields(s), " ")); n > 0 && len(r) > n {
 		return string(r[:n-1]) + "…"
 	} else {
 		return string(r)
@@ -224,14 +236,17 @@ const notMeasured = "not measured"
 
 // text is the precedent as `cerne context` prints it: every text cut at
 // precedentCut, every absent measure "not measured", never zero.
-func (p Precedent) text() string {
+func (p Precedent) text() string { return p.render(precedentCut) }
+
+// render is text with every text cut at cut characters; 0 keeps them whole.
+func (p Precedent) render(cut int) string {
 	var b strings.Builder
-	head := fmt.Sprintf("%s  [%s]  %s", p.ID, p.State, cutText(p.Title, precedentCut))
+	head := fmt.Sprintf("%s  [%s]  %s", p.ID, p.State, cutText(p.Title, cut))
 	if p.Level != "" {
 		head += "  · " + p.Level
 	}
 	if p.Why != "" {
-		head += "  · same " + cutText(p.Why, precedentCut)
+		head += "  · same " + cutText(p.Why, cut)
 	}
 	b.WriteString(head + "\n")
 	b.WriteString("  rework: " + p.reworkText() + "\n")
@@ -246,7 +261,7 @@ func (p Precedent) text() string {
 				texts []string
 			}{{"fixed", ps.Fixed}, {"refuted", ps.Refuted}, {"limit", ps.Limits}} {
 				for _, t := range d.texts {
-					fmt.Fprintf(&b, "      %s: %s\n", d.what, cutText(t, precedentCut))
+					fmt.Fprintf(&b, "      %s: %s\n", d.what, cutText(t, cut))
 				}
 			}
 		}
@@ -257,7 +272,7 @@ func (p Precedent) text() string {
 	for _, r := range p.Rounds {
 		line := fmt.Sprintf("  gauntlet round %d: %s", r.N, cmpOr(r.Outcome, "unread"))
 		if r.Outcome == "loss" && r.Judge != "" {
-			line += " — \"" + cutText(r.Judge, precedentCut) + "\""
+			line += " — \"" + cutText(r.Judge, cut) + "\""
 		}
 		b.WriteString(line + "\n")
 	}
@@ -274,7 +289,7 @@ func (p Precedent) text() string {
 		b.WriteString("  cerne failures by class: " + strings.Join(parts, ", ") + "\n")
 	}
 	for _, n := range p.Notes {
-		fmt.Fprintf(&b, "  note: %s  %s\n", n.ID, cutText(n.Title, precedentCut))
+		fmt.Fprintf(&b, "  note: %s  %s\n", n.ID, cutText(n.Title, cut))
 	}
 	return b.String()
 }

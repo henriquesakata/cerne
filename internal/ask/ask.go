@@ -27,7 +27,10 @@ type Snippet struct {
 	State  string `json:"state"`           // lifecycle state; "current" for wiki pages
 	Title  string `json:"title,omitempty"` // entity title; empty for wiki pages
 	URL    string `json:"url,omitempty"`   // source URL for external references; empty otherwise
-	Text   string `json:"text"`
+	// Doc is "experience" when the source is a delivered card's experience
+	// document (F-0697), cited as <Source>/experience; empty otherwise.
+	Doc  string `json:"doc,omitempty"`
+	Text string `json:"text"`
 	// Historical marks a source that records the past rather than the present:
 	// any terminal-state entity, and implemented-feature prose (spec/plan/result
 	// describe the world at implementation time, not the current state).
@@ -135,6 +138,9 @@ func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts R
 			continue
 		}
 		snip := Snippet{Source: h.EntityID, Kind: h.Kind, State: h.State, Title: h.Title, Text: h.Snippet, Historical: historical(h.Kind, h.State)}
+		if h.Doc == "experience" {
+			snip.Doc = h.Doc
+		}
 		switch h.Kind {
 		case "feature":
 			if f, err := store.LoadFeature(repoDir, h.EntityID); err == nil && f.Module != "" {
@@ -275,6 +281,9 @@ func BuildAskPrompt(l doclang.Lang, query string, snippets []Snippet, preamble b
 	}
 	for _, s := range snippets {
 		header := "## " + s.Source
+		if s.Doc != "" {
+			header += "/" + s.Doc
+		}
 		if s.Title != "" {
 			header += " — " + s.Title
 		}

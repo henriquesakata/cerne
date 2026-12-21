@@ -342,26 +342,47 @@ func periodTools(fs []CostFeature, toolsOf map[string]*cost.ToolUse) CostsTools 
 // providers its document writes recorded.
 // store.ErrNotFound for an unknown id; ErrNoCostStamped with no non-zero anchor.
 func FeatureCost(repoDir, id string) (CostDetail, error) {
-	f, err := store.LoadFeature(repoDir, id)
-	if err != nil {
-		return CostDetail{}, err
-	}
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return CostDetail{}, err
 	}
+	d, err := featureCostIn(repoDir, id, newEventFacts(events))
+	if err != nil {
+		return CostDetail{}, err
+	}
+	d.WriteProviders = writeProviders(events, id)
+	return d, nil
+}
+
+// eventFacts is what FeatureCost folds out of the event log, kept so a batch
+// of cards reads and folds the log once (F-0697).
+type eventFacts struct {
+	completed map[string]time.Time
+	passes    map[string][]gauntlet.CriticPass
+	rework    map[string]*stats.Rework
+}
+
+func newEventFacts(events []domain.Event) eventFacts {
 	_, completed := completions(events)
-	d, ok, err := readCost(repoDir, f, completed[id])
+	passes, _ := criticPassesByID(events) // a malformed event of a card reads as no record
+	return eventFacts{completed, passes, reworkOf(events)}
+}
+
+// featureCostIn is FeatureCost minus the providers, from folded events.
+func featureCostIn(repoDir, id string, facts eventFacts) (CostDetail, error) {
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return CostDetail{}, err
+	}
+	d, ok, err := readCost(repoDir, f, facts.completed[id])
 	if err != nil {
 		return CostDetail{}, err
 	}
 	if !ok {
 		return CostDetail{}, fmt.Errorf("%w for %s: run 'cerne cost %s --stamp' once it is implemented", ErrNoCostStamped, id, id)
 	}
-	d.WriteProviders = writeProviders(events, id)
-	passes, _ := criticPassesByID(events) // a malformed event of this card reads as no record
-	d.Critic, d.CriticPasses = criticOf(passes[id]), append([]gauntlet.CriticPass{}, passes[id]...)
-	d.Rework = costReworkOf(reworkOf(events)[id])
+	d.Critic, d.CriticPasses = criticOf(facts.passes[id]), append([]gauntlet.CriticPass{}, facts.passes[id]...)
+	d.Rework = costReworkOf(facts.rework[id])
 	return d, nil
 }
 

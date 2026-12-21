@@ -77,8 +77,8 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
               <>
                 <span className="card-id">{h.entity_id}</span>
                 <span className="badge">
-                  {(t.search.kindLabels as Record<string, string>)[h.kind] ?? h.kind}
-                  {h.doc ? `/${h.doc}` : ''}
+                  {t.search.docLabels[h.doc] ??
+                    `${(t.search.kindLabels as Record<string, string>)[h.kind] ?? h.kind}${h.doc ? `/${h.doc}` : ''}`}
                 </span>
                 <span className="entity-title">{h.title}</span>
                 {h.superseded_by && (
