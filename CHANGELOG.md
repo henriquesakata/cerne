@@ -48,8 +48,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   ([#501](https://github.com/henriquesakata/cerne/pull/501))
 - Whether agents use the notes they receive: a note counts as used when the
   session it was delivered to reads it with `cerne show` or `cerne note show`.
-  `cerne note show` prints `used after delivery: M of N` per channel,
-  `cerne note list --json` adds `used`, `used_by_channel` and
+  `cerne note show` prints `used after delivery: M of N` and the count per
+  channel, `cerne note list --json` adds `used`, `used_by_channel` and
   `spontaneous_reads`, the Agents usage screen has a Used column, and the
   card's cerne friction block counts the notes delivered and used. Only the
   note id, session, channel and time are logged.
