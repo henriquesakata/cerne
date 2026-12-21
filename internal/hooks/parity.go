@@ -275,7 +275,7 @@ var parityTable = []ParityRow{
 		Capability: "Subagents with live board",
 		Claude:     "SubagentStart hook (cerne-subagent-context.sh)",
 		Cursor:     degraded + ": subagentStart has no additional_context",
-		Codex:      "SubagentStart → cerne hook subagent-context --format codex → additionalContext: the rules, the parent session's bound work or card with cerne context <id>, caveats and pending channel messages; other sessions' work left out (probed on codex-cli 0.169.0 exec and app-server, spawn_agent; the TUI is not driven; the approval reviewer runs no hook)",
+		Codex:      "SubagentStart → cerne hook subagent-context --format codex → additionalContext: the rules, the parent session's bound work or card with cerne context <id>, caveats and pending channel messages; other sessions' work left out (probed on codex-cli 0.169.0 exec and app-server, spawn_agent; the TUI is not driven; in a manual run the approvals reviewer started no SubagentStart hook)",
 		Gemini:     degraded + ": subagents are a preview feature",
 		Copilot:    "subagentStart → cerne hook subagent-context --format copilot → top-level additionalContext with the rules and the active work (probed live on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the subagent, cerne's command not run there)",
 		Droid:      degraded + ": no SubagentStart hook",
