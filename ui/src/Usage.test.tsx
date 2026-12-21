@@ -149,6 +149,37 @@ describe('Usage screen (F-0590)', () => {
     expect(calls.some((u) => u.endsWith('/usage?days=30'))).toBe(true)
   })
 
+  // F-0692 crit. 4
+  it('F-0692 crit. 4: each note shows its uses, the period shows the totals and the date the measure starts', async () => {
+    reports[7] = report(
+      {},
+      {
+        notes: {
+          top_delivered: [{ id: 'N-0007', title: 'Commit the dist', count: 5, used: 2 }],
+          undelivered: 0,
+          use_since: iso(3 * day),
+          measured_deliveries: 8,
+          measured_used: 2,
+        },
+      },
+    )
+    render(<Usage />)
+    const row = (await screen.findByRole('link', { name: /N-0007/ })).closest('tr')!
+    expect(Array.from(row.cells, (c) => c.textContent)).toEqual(['N-0007 Commit the dist', '5', '2'])
+    expect(screen.getByRole('columnheader', { name: 'Usadas' })).toBeInTheDocument()
+    expect(screen.getByText(/^Uso das notas contado nesta máquina desde /)).toHaveTextContent(
+      'Antes dessa data, uma entrega não conta como ignorada.',
+    )
+    expect(screen.getByText('8 entregas no período medido, 2 usadas depois (25%).')).toBeInTheDocument()
+  })
+
+  // F-0692 crit. 4
+  it('F-0692 crit. 4: with no use line yet, says the use is not measured and shows no used column', async () => {
+    render(<Usage />)
+    expect(await screen.findByText(/^O uso das notas passa a contar na primeira leitura/)).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Usadas' })).toBeNull()
+  })
+
   // F-0590 crit. 6
   it('F-0590 crit. 6: a query with no result twice or more is a gap with the note command to copy', async () => {
     render(<Usage />)
