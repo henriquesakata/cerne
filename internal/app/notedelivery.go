@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +32,9 @@ type noteDelivery struct {
 	Channel string    `json:"channel"`
 	Target  string    `json:"target,omitempty"`
 	Session string    `json:"session,omitempty"`
+	// Context is why the note reached the agent: link, path:<file>,
+	// component:<name>, prompt[:<component>] (F-0700). Old lines have none.
+	Context string `json:"context,omitempty"`
 }
 
 // DeliveryStat is what the log says of one note: how many times it reached an
@@ -107,9 +111,15 @@ func commandTarget(triggers []string, line string) string {
 // swallows every error: the log never blocks a delivery (N-0021, F-0572).
 // ponytail: the file grows without bound; rotate if it ever matters.
 func RecordNoteDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string) {
+	RecordContextDeliveries(cacheDir, now, channel, target, sess, ids, nil)
+}
+
+// RecordContextDeliveries is RecordNoteDeliveries with the context of each id
+// (F-0700); an id missing from contexts is recorded without one.
+func RecordContextDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string) {
 	var buf bytes.Buffer
 	for _, id := range ids {
-		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess})
+		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id]})
 		if err != nil {
 			return
 		}
@@ -261,5 +271,61 @@ func NoteDeliveries(cacheDir string) map[string]DeliveryStat {
 		s.Spontaneous++
 		out[u.Note] = s
 	}
+	return out
+}
+
+// MinMeasuredDeliveries is how many deliveries a note × context pair needs
+// before its use rate may move the note up (F-0700).
+const MinMeasuredDeliveries = 3
+
+// NoteContext is the pair the use is measured on.
+type NoteContext struct{ Note, Context string }
+
+// ContextUse is what the log says of one pair: deliveries and the ones the
+// session read afterwards.
+type ContextUse struct{ Used, Delivered int }
+
+// NoteUseByContext counts, per note × context, the deliveries and the used
+// ones. A delivery without a context (an old line) is not measured (F-0700).
+func NoteUseByContext(cacheDir string) map[NoteContext]ContextUse {
+	out := map[NoteContext]ContextUse{}
+	deliveries, _ := attributeUses(readNoteLog(cacheDir))
+	for _, d := range deliveries {
+		if d.Context == "" {
+			continue
+		}
+		k := NoteContext{d.Note, d.Context}
+		u := out[k]
+		u.Delivered++
+		if d.Used {
+			u.Used++
+		}
+		out[k] = u
+	}
+	return out
+}
+
+// OrderByUse puts first the items whose pair has a use rate above zero over at
+// least MinMeasuredDeliveries deliveries, the highest rate first; the rest
+// keep their order. No item is dropped (F-0700).
+func OrderByUse[T any](items []T, key func(T) NoteContext, use map[NoteContext]ContextUse) []T {
+	measured := func(it T) (ContextUse, bool) {
+		u := use[key(it)]
+		return u, u.Delivered >= MinMeasuredDeliveries && u.Used > 0
+	}
+	out := slices.Clone(items)
+	slices.SortStableFunc(out, func(a, b T) int {
+		ua, oka := measured(a)
+		ub, okb := measured(b)
+		switch {
+		case oka && okb:
+			return ub.Used*ua.Delivered - ua.Used*ub.Delivered // rate b vs rate a, no division
+		case oka:
+			return -1
+		case okb:
+			return 1
+		}
+		return 0
+	})
 	return out
 }
