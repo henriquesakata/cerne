@@ -164,6 +164,25 @@ func TestNotesOnEditCaveat(t *testing.T) {
 	if out, _ := execCerneStdin(t, editJSON(t, "sess-bound", projDir, "infra/other.tf"), "hook", "work-gate"); out != "" {
 		t.Fatalf("unmatched edit: %q", out)
 	}
+	// The notes switch for edits does not silence a caveat either.
+	startBoundWork(t, projDir, repoDir, "sess-off", "Revisar o deploy")
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), append(mustRead(t, filepath.Join(projDir, ".cernerc")), []byte("\n[hooks]\nnotes_on_edit = false\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = execCerneStdin(t, editJSON(t, "sess-off", projDir, "infra/auth/realm.json"), "hook", "work-gate")
+	if err != nil || !strings.Contains(out, "CV-0001 until "+until) {
+		t.Fatalf("notes_on_edit off silenced the caveat: %v\n%s", err, out)
+	}
+}
+
+// F-0699 crit. 5: a caveat alone, with no work and no handoff, still opens
+// the session board.
+func TestSessionBoardCaveatOnly(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	caveatNew(t, projDir, "Realm freeze", "--gist", caveatGist, "--until", inDays(7))
+	if out := sessionStartBoard(t, projDir); !strings.Contains(out, "## Caveats\n\n- CV-0001 until ") {
+		t.Fatalf("caveat-only board:\n%s", out)
+	}
 }
 
 // F-0699 crit. 9: the harnesses that take context only after the tool get the
