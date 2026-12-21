@@ -279,3 +279,14 @@ func TestCerneUseOldAnchorReadsAndOmitsUnmeasuredNotes(t *testing.T) {
 		t.Fatalf("unmeasured notes in the JSON: %s", raw)
 	}
 }
+
+// F-0692 crit. 5: a log holding only use lines has no delivery to count: the
+// notes stay "not measured", never zero.
+func TestCerneUseOnlyUseLinesIsNotMeasured(t *testing.T) {
+	cache, repo := cerneFixture(t)
+	RecordCall(cache, CallRecord{TS: ccAt(12), Session: "s1", Command: "show", OK: true})
+	RecordNoteUse(cache, "N-0001", "s1", ccAt(3))
+	if got, _ := CerneUseOf(cache, repo, "F-0001"); got.NotesDelivered != nil || got.NotesUsed != nil {
+		t.Fatalf("only use lines must read as not measured: %+v", got)
+	}
+}

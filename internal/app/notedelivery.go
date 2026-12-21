@@ -146,7 +146,8 @@ func appendNDJSON(path string, out []byte) error {
 }
 
 // NoteDeliveriesSince is when the log starts on this machine: the time of the
-// first valid line, or the zero time for a missing, empty or unreadable log.
+// first valid delivery line (a use line is no delivery, F-0692), or the zero
+// time for a missing, empty or unreadable log.
 func NoteDeliveriesSince(cacheDir string) time.Time {
 	raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile))
 	if err != nil {
@@ -154,7 +155,7 @@ func NoteDeliveriesSince(cacheDir string) time.Time {
 	}
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var d noteDelivery
-		if json.Unmarshal(l, &d) == nil && d.Note != "" {
+		if json.Unmarshal(l, &d) == nil && d.Note != "" && d.Channel != DeliveryUse {
 			return d.TS
 		}
 	}
