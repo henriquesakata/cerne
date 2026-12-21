@@ -70,6 +70,7 @@ var idSubdirs = map[string]string{
 	"I":  ideasSubdir,
 	"HO": handoffsSubdir,
 	"Q":  researchSubdir, // research record (F-0548)
+	"CV": caveatsSubdir,  // temporary caveat (F-0699)
 }
 
 // Project is the persisted form of project.json.

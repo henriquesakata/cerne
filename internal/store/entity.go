@@ -320,6 +320,7 @@ const (
 	capabilitiesSubdir = "entities/capabilities"
 	ideasSubdir        = "entities/ideas"
 	handoffsSubdir     = "entities/handoffs"
+	caveatsSubdir      = "entities/caveats"
 )
 
 // SaveFeature writes the feature to entities/features/<ID>.json.
@@ -518,6 +519,47 @@ func LoadPending(backendDir, id string) (Pending, error) {
 // error) when entities/pendings/ is absent.
 func LoadAllPendings(backendDir string) ([]Pending, error) {
 	return loadAllEntities[Pending](backendDir, pendingsSubdir)
+}
+
+// Caveat is the persisted form of a caveat (CV-, F-0699): a temporary
+// project-wide warning with a mandatory review date (Until, YYYY-MM-DD). Gist
+// is the line every agent reads; When the declared triggers (F-0457 forms);
+// Body is optional context kept in the JSON, not a content document. Actor
+// is who created it. ClosedAt is stamped by done and drop; Reason is the drop
+// reason or the done note.
+type Caveat struct {
+	ID         string             `json:"id"`
+	Title      string             `json:"title"`
+	Gist       string             `json:"gist"`
+	Body       string             `json:"body,omitempty"`
+	When       []string           `json:"when,omitempty"`
+	Until      string             `json:"until"`
+	Informs    []string           `json:"informs,omitempty"`
+	Facets     []string           `json:"facets,omitempty"`
+	Components []string           `json:"components,omitempty"`
+	State      domain.CaveatState `json:"state"`
+	Actor      string             `json:"actor,omitempty"`
+	CreatedAt  time.Time          `json:"created_at"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+	ClosedAt   *time.Time         `json:"closed_at,omitempty"`
+	Reason     string             `json:"reason,omitempty"`
+}
+
+// SaveCaveat writes the caveat to entities/caveats/<ID>.json, creating the
+// subdir on demand.
+func SaveCaveat(backendDir string, c Caveat) error {
+	return saveEntity(backendDir, caveatsSubdir, c.ID, c)
+}
+
+// LoadCaveat reads one caveat by id; ErrNotFound when the file is missing.
+func LoadCaveat(backendDir, id string) (Caveat, error) {
+	return loadEntity[Caveat](backendDir, caveatsSubdir, id)
+}
+
+// LoadAllCaveats returns all caveats sorted by ID ascending; empty (not an
+// error) when entities/caveats/ is absent.
+func LoadAllCaveats(backendDir string) ([]Caveat, error) {
+	return loadAllEntities[Caveat](backendDir, caveatsSubdir)
 }
 
 // Idea is the persisted form of an idea (F-0312): raw material nobody has
