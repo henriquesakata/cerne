@@ -141,7 +141,17 @@ func TestHookToolNotesSilent(t *testing.T) {
 	}
 	quiet("setting off", bashJSON(t, "s3", projDir, "git tag v1"))
 
-	for _, sess := range []string{"s1", "s2", "s3", cursorSess} {
+	// F-0699 crit. 13: a caveat on the same trigger keeps the silent cases
+	// silent; only the notes switch does not silence it, on purpose
+	// (TestHookToolNotesCaveatBefore).
+	caveatNew(t, projDir, "Tag freeze", "--gist", "No tag until the release.", "--until", inDays(7), "--when", "bash:git tag")
+	quiet("caveat, no match", bashJSON(t, "s4", projDir, "git tags"))
+	quiet("caveat, edit before", editJSON(t, "s4", projDir, "README.md"))
+	t.Setenv("COPILOT_CLI", "1")
+	quiet("caveat, copilot running .claude", bashJSON(t, "s5", projDir, "git tag v1"))
+	t.Setenv("COPILOT_CLI", "")
+
+	for _, sess := range []string{"s1", "s2", "s3", "s4", "s5", cursorSess} {
 		if len(app.SeenNotes(cacheDir, sess)) != 0 {
 			t.Errorf("session %s marked notes as seen while silent", sess)
 		}
