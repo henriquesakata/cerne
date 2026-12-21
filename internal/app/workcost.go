@@ -26,7 +26,7 @@ func costStaysOnWork(w store.Work) bool {
 // close to record (F-0614). A failed or empty read is an explicit Unmeasured
 // with its reason, never zero counters, and never stops the close.
 func measureWorkCost(repoDir, id string, now time.Time) store.WorkCost {
-	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(repoDir), RepoDir: repoDir, Roots: CostRoots(), CopilotRoots: CopilotCostRoots()}, id)
+	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(repoDir), RepoDir: repoDir, Roots: CostRoots(), CopilotRoots: CopilotCostRoots(), CodexRoots: CodexCostRoots()}, id)
 	switch {
 	case err != nil:
 		return store.WorkCost{MeasuredAt: now, Unmeasured: err.Error()}

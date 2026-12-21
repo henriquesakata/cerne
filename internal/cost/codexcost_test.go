@@ -144,3 +144,31 @@ func TestCodexNoTranscriptText(t *testing.T) { // F-0669 crit. 1
 		t.Fatalf("conversation text reached the report, the stamp or the cache")
 	}
 }
+
+func TestStampCodexProvenance(t *testing.T) { // F-0669 crit. 4
+	r := stampReport("F-0001", cc(1, 2, 3, 4), 2)
+	r.Codex = &CodexUsage{Sessions: 1, Files: []string{"2026/12/21/rollout-x.jsonl"}, UnverifiedVersions: []string{"9.9.9"},
+		Mismatch: []string{"sess-1"}, Skipped: []string{"2026/12/21/rollout-x.jsonl: 2"}}
+	doc := mustStamp(t, resultDoc("F-0001"), r)
+	for _, want := range []string{
+		"Tokens lidos dos rollouts do Codex (`cerne cost F-0001 --stamp`)",
+		"Sessões do Codex (tokens observados; o Codex não informa valor monetário e o cerne não infere nenhum): 1; rollouts: 2026/12/21/rollout-x.jsonl.\n",
+		"Versões do Codex sem fixture, lidas do mesmo jeito: 9.9.9.\n",
+		"Totais do Codex que divergem das respostas lidas: sess-1.\n",
+		"Linhas do Codex ignoradas, malformadas ou incompletas (rollout: quantidade): 2026/12/21/rollout-x.jsonl: 2.\n",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("block lacks %q:\n%s", want, doc)
+		}
+	}
+	for _, banned := range []string{"$", "USD"} { // the inherited token-table label "preço cheio" is a weight, not money
+
+		if strings.Contains(doc, banned) {
+			t.Errorf("block contains %q:\n%s", banned, doc)
+		}
+	}
+	// A Claude-only block does not change.
+	if plain := mustStamp(t, resultDoc("F-0001"), stampReport("F-0001", cc(1, 2, 3, 4), 2)); strings.Contains(plain, "Codex") {
+		t.Errorf("Claude-only block names Codex:\n%s", plain)
+	}
+}

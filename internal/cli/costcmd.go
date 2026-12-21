@@ -29,21 +29,25 @@ var claudeRoots = cost.ClaudeRoots
 // COPILOT_HOME so no test reads the real ~/.copilot.
 var copilotRoots = cost.CopilotRoots
 
+// codexRoots locates the Codex rollouts (F-0669); TestMain pins CODEX_HOME so
+// no test reads the real ~/.codex.
+var codexRoots = cost.CodexRoots
+
 func newCostCmd() *cobra.Command {
 	var dir string
 	var asJSON, stamp bool
 	cmd := &cobra.Command{
 		Use:   "cost [<id>]",
-		Short: "Tokens an entity consumed, read from the Claude Code transcripts and Copilot CLI session logs",
+		Short: "Tokens an entity consumed, read from the Claude Code transcripts, Copilot CLI session logs and Codex rollouts",
 		Long: "Reads the four real token counters (input, cache_creation, cache_read, output) of every " +
-			"assistant message in the Claude Code transcripts and the Copilot CLI session logs (events.jsonl) of the sessions bound to <id>, and attributes " +
+			"assistant message in the Claude Code transcripts, the Copilot CLI session logs (events.jsonl) and the Codex rollouts (rollout-*.jsonl) of the sessions bound to <id>, and attributes " +
 			"each message to the binding in force at its timestamp (the bind hook records one ledger line " +
 			"per 'cerne work start' / 'cerne feature start'). Messages of those sessions outside any binding " +
 			"are reported as unattributed, never dropped; subagent (sidechain) tokens are included and shown " +
 			"apart; a subagent message follows the subagent's own binding when it has one, otherwise the " +
 			"main thread's binding in force at the subagent's first message, unless 'cerne cost attribute' " +
 			"moved it. A binding ends when its work or feature closes. With a role other than the main " +
-			"thread's, a By role block (builder, critic, judge, other, main) follows the per-model one. Without <id>, the project view per entity. Tokens only — no monetary value. Copilot premium requests are shown apart: a request multiplier, never tokens or money. Not " +
+			"thread's, a By role block (builder, critic, judge, other, main) follows the per-model one. Without <id>, the project view per entity. Tokens only — no monetary value. Copilot premium requests are shown apart: a request multiplier, never tokens or money. Codex tokens come with their rollouts as provenance, and Codex reports no money value. Not " +
 			"'cerne savings', which measures the reading an agent is spared. An id with children (an epic) also " +
 			"sums their stamped anchors and names the children without one. --json for structured output. " +
 			"--stamp, after 'cerne feature complete' and before the human accept, writes the cost into the " +
@@ -169,7 +173,7 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (out stampOutcome, err 
 	if movedToDone && state == domain.StateDone {
 		state, amend = domain.StateImplemented, app.AmendCompletedResult
 	}
-	r, err := cost.PrecheckStamp(cost.Inputs{CacheDir: cacheDir, RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, state, id)
+	r, err := cost.PrecheckStamp(cost.Inputs{CacheDir: cacheDir, RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots(), CodexRoots: codexRoots()}, state, id)
 	if err != nil {
 		return stampOutcome{}, err
 	}
@@ -236,7 +240,7 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			return err
 		}
 	}
-	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots()}, id)
+	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots(), CodexRoots: codexRoots()}, id)
 	if err != nil {
 		return err
 	}
@@ -267,17 +271,60 @@ func sortedKeys(m map[string]cost.Counters) []string {
 }
 
 // costSources names what a report read: the Claude Code transcripts, the
-// Copilot CLI session logs, or both.
+// Copilot CLI session logs and the Codex rollouts, whichever it did.
 func costSources(r cost.Report) string {
 	var parts []string
 	for _, h := range r.Harnesses() {
-		if h == cost.HarnessCopilot {
+		switch h {
+		case cost.HarnessCopilot:
 			parts = append(parts, "the Copilot CLI session logs (events.jsonl)")
-		} else {
+		case cost.HarnessCodex:
+			parts = append(parts, "the Codex rollouts (rollout-*.jsonl)")
+		default:
 			parts = append(parts, "the Claude Code transcripts")
 		}
 	}
-	return strings.Join(parts, " and ")
+	if n := len(parts); n > 1 {
+		return strings.Join(parts[:n-1], ", ") + " and " + parts[n-1]
+	}
+	return strings.Join(parts, "")
+}
+
+// untimed names the sessions of a report no time is measured for: Copilot's and
+// Codex's logs carry no active-time clock.
+func untimed(r cost.Report) string {
+	switch {
+	case r.Copilot != nil && r.Codex != nil:
+		return "the Copilot and Codex sessions"
+	case r.Codex != nil:
+		return "the Codex sessions"
+	case r.Copilot != nil:
+		return "the Copilot sessions"
+	}
+	return ""
+}
+
+// renderCodex prints the Codex block: tokens observed, with the rollouts they
+// came from, then what the reader could not vouch for. No money: Codex reports
+// none and cerne infers none (F-0669).
+func renderCodex(out io.Writer, r cost.Report) {
+	c := r.Codex
+	if c == nil {
+		return
+	}
+	fmt.Fprintf(out, "Codex session tokens (observed counts, unit: tokens; Codex reports no money value and cerne infers none): %d session(s)\n", c.Sessions)
+	if len(c.Files) > 0 {
+		fmt.Fprintf(out, "  rollouts: %s\n", strings.Join(c.Files, ", "))
+	}
+	if len(c.UnverifiedVersions) > 0 {
+		fmt.Fprintf(out, "  CLI versions without a fixture, read the same way: %s\n", strings.Join(c.UnverifiedVersions, ", "))
+	}
+	if len(c.Mismatch) > 0 {
+		fmt.Fprintf(out, "  totals that disagree with the responses read: %s\n", strings.Join(c.Mismatch, ", "))
+	}
+	if len(c.Skipped) > 0 {
+		fmt.Fprintf(out, "  lines left out, malformed or incomplete (rollout: count): %s\n", strings.Join(c.Skipped, ", "))
+	}
 }
 
 // renderCopilot prints the Copilot block: premium requests apart from the
@@ -366,6 +413,7 @@ func renderCost(out io.Writer, r cost.Report) {
 		}
 	}
 	renderCopilot(out, r)
+	renderCodex(out, r)
 	fmt.Fprintf(out, "Sessions: %d (%d without transcript, %d recovered from snapshot) · messages: %d\n",
 		r.Sessions, r.SessionsWithoutTranscript, r.SessionsRecovered, r.Messages)
 	renderTime(out, r)
@@ -376,7 +424,7 @@ func renderCost(out io.Writer, r cost.Report) {
 	}
 	fmt.Fprintf(out, "Unattributed (messages of these ledger sessions outside any binding): %s\n", fmtCounters(r.Unattributed))
 	if len(r.OtherHarness) > 0 {
-		fmt.Fprintf(out, "Left out (bound under another harness; cost reads Claude Code transcripts and Copilot CLI session logs only): %s\n", strings.Join(r.OtherHarness, ", "))
+		fmt.Fprintf(out, "Left out (bound under another harness; cost reads Claude Code transcripts, Copilot CLI session logs and Codex rollouts only): %s\n", strings.Join(r.OtherHarness, ", "))
 	}
 	if r.ID == "" {
 		a, u := r.Counters, r.Unattributed
@@ -420,8 +468,8 @@ func englishTime(m map[string]int64, order []string) string {
 // the wait for a prompt — a person, another session, a task notice (F-0528).
 func renderTime(out io.Writer, r cost.Report) {
 	t := r.Timing
-	if t == nil && r.Copilot != nil {
-		fmt.Fprintln(out, "Time: not measured (time is measured from Claude Code transcripts; the Copilot sessions are not timed)")
+	if t == nil && untimed(r) != "" {
+		fmt.Fprintf(out, "Time: not measured (time is measured from Claude Code transcripts; %s are not timed)\n", untimed(r))
 		return
 	}
 	if t == nil {
@@ -441,8 +489,8 @@ func renderTime(out io.Writer, r cost.Report) {
 		fmt.Fprintln(out, "  subagents: —")
 	}
 	fmt.Fprintf(out, "  waiting (person, another session or notice): %s\n", cost.FormatDuration(t.HumanWaitSeconds))
-	if r.Copilot != nil {
-		fmt.Fprintln(out, "  not measured: the Copilot sessions (time is measured from Claude Code transcripts)")
+	if u := untimed(r); u != "" {
+		fmt.Fprintf(out, "  not measured: %s (time is measured from Claude Code transcripts)\n", u)
 	}
 	if r.ID == "" { // the project total names what it leaves out
 		var missing []string
@@ -792,7 +840,7 @@ func completeStampLine(id string, o stampOutcome, err error, done bool) string {
 		return fmt.Sprintf("warning: cost not stamped: no session on this machine is bound to %s, so the work done here is not counted. A session binds when it starts: 'cerne feature start %s', or 'cerne work start \"%s: <what>\" --ref %s' when it continues another session's work. %s", id, id, id, id, elsewhere)
 	case errors.Is(err, cost.ErrUnsupportedHarness):
 		// --stamp would fail the same way (B-0055): advise no command.
-		return "warning: cost not stamped: this session ran under a harness cerne cost cannot read (it reads Claude Code transcripts and Copilot CLI session logs only); nothing to run"
+		return "warning: cost not stamped: this session ran under a harness cerne cost cannot read (it reads Claude Code transcripts, Copilot CLI session logs and Codex rollouts only); nothing to run"
 	case err != nil:
 		return fmt.Sprintf("warning: cost not stamped: %s%s", strings.Join(strings.Fields(err.Error()), " "), rerun)
 	case o.kind == stampLowerRefused:
