@@ -29,6 +29,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+### Fixed
+
+- `cerne hook install` and `cerne init` write the git hooks (commit trailer,
+  commit guard, skill sync) for every agent, not only Claude Code. In a project
+  without it, `cerne harness` named that command as the fix for the missing
+  hooks and it did not install them.
+
 ## [0.20.6] - 2026-12-21
 
 ### Added
