@@ -56,6 +56,13 @@ func dataRoutes() []dataRoute {
 		{"GET", "/costs/work", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleWorkCosts(w, r, repoDir)
 		}},
+		// Experiences (F-0697): what happened in each delivered card, read from the index.
+		{"GET", "/experiences", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, projectID string) {
+			handleExperiences(w, r, repoDir, projectID)
+		}},
+		{"GET", "/experiences/{id}", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
+			handleExperience(w, repoDir, r.PathValue("id"))
+		}},
 		{"GET", "/costs/{id}", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleCostDetail(w, repoDir, r.PathValue("id"))
 		}},

@@ -208,7 +208,9 @@ func refreshIndex(repoDir string, build bool) {
 		}
 		if ok {
 			if paths, err := gitback.ChangedPaths(repoDir, old, head); err == nil {
-				if index.Update(repoDir, dbPath, index.IDsFromPaths(paths), time.Now()) == nil {
+				ids := append(index.IDsFromPaths(paths), eventEntityIDs(repoDir, old, head, paths)...)
+				ids = append(ids, parentIDs(repoDir, old, paths)...)
+				if index.Update(repoDir, dbPath, ids, time.Now()) == nil {
 					return nil
 				}
 			}
