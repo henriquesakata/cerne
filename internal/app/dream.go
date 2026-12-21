@@ -58,6 +58,8 @@ type DreamPass struct {
 	PRsWhy     string `json:"prs_why,omitempty"`
 	// The digests other machines shared (F-0633): how many were read, how many
 	// were left out (unreadable or over the size cap) and why.
+	Cards         int    `json:"cards,omitempty"`
+	CardsWithText int    `json:"cards_with_text,omitempty"`
 	Remote        int    `json:"remote,omitempty"`
 	RemoteLeftOut int    `json:"remote_left_out,omitempty"`
 	RemoteWhy     string `json:"remote_why,omitempty"`
