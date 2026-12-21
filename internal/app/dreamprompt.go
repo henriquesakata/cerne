@@ -166,5 +166,5 @@ func writeDreamRecurrence(b *strings.Builder, pass DreamPass) {
 		}
 		fmt.Fprintf(b, "- `%s`: %d cards (%s%s), %d in the last 30 days\n", t.Term, len(t.Cards), cardSource+strings.Join(ids, ", "+cardSource), more, t.Recent)
 	}
-	b.WriteString("Start from this list: for each term, read the cards that cite it and decide whether they share one failure or one lesson. When an active note already covers a failure that still repeats, the note is not enough: propose an errata (or a supersede) of that note, quoting the newest cards, instead of a new note. Order your proposals by how recent and how many their sources are: a pattern of the last weeks comes before an old one.\n\n")
+	b.WriteString("Start from this list: for each term, read the cards that cite it and decide whether they share one failure or one lesson. When an active note already covers a failure that still repeats, the note is not enough: propose kind \"errata\" (or \"supersede\") on that note, quoting the newest cards, instead of a new note. Order your proposals by how recent and how many their sources are: a pattern of the last weeks comes before an old one.\n\n")
 }
