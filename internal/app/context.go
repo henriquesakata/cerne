@@ -114,6 +114,9 @@ type TaskPack struct {
 	Omitted    map[string]int `json:"omitted,omitempty"`
 	// OmittedBodies counts the ring (a) bodies the budget left out.
 	OmittedBodies int `json:"omitted_bodies,omitempty"`
+	// Precedents are up to three delivered cards like this one and what they went
+	// through (F-0696). The budget never cuts them: it cuts the rings first.
+	Precedents []Precedent `json:"precedents,omitempty"`
 
 	demand onDemandSet // what OnDemand counts, recounted at each cut
 }
@@ -176,6 +179,7 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 		return TaskPack{}, err
 	}
 	p.OnDemand = p.demand.counts(p.Items)
+	p.Precedents = precedentsOf(repoDir, t)
 	p.fit(budget)
 	return p, nil
 }
@@ -851,6 +855,12 @@ func (p TaskPack) Text() string {
 	}
 	if len(p.Items) == 0 && !p.Compact {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
+	}
+	if len(p.Precedents) > 0 {
+		b.WriteString("\n## precedents (delivered cards like this one, from the backend: cerne cost <id> for the numbers)\n")
+		for _, pr := range p.Precedents {
+			b.WriteString(pr.text())
+		}
 	}
 	if len(p.Components) == 0 {
 		fmt.Fprintf(&b, "\n## on demand\n%s has no component: nothing is counted on demand\n", p.ID)

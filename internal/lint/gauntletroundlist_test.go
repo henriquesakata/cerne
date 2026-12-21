@@ -42,3 +42,11 @@ func TestGauntletRoundList(t *testing.T) {
 		})
 	}
 }
+
+// F-0696 crit. 2: the judge's sentence of each round, quoted on its line.
+func TestGauntletRoundJudges(t *testing.T) {
+	got := GauntletRoundJudges([]byte("## Gauntlet\n\nBarra: x\nRodada 1 — derrota: \"B perdeu a regra\"\nRodada 2 — vitória\n"))
+	if got[1] != "B perdeu a regra" || len(got) != 1 {
+		t.Errorf("judges = %v", got)
+	}
+}

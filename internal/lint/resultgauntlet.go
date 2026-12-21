@@ -232,6 +232,7 @@ type gauntletRound struct {
 	quote   bool   // a quoted span with content inside the round's block
 	outcome int8   // 0 unread, 1 vitória/empate, 2 derrota: the anchor line's first outcome word before its citation, else the round's first outcome line
 	word    string // the lower-cased outcome word that set outcome ("" when unread)
+	judge   string // the first real quoted span of the round: the judge's sentence
 }
 
 type gauntletRecord struct {
@@ -334,7 +335,7 @@ func parseGauntlet(section string) gauntletRecord {
 		text := b.String()
 		// A stated outcome (the anchor's or an outcome line's) is a verdict;
 		// otherwise the catalog says whether the round's text carries one.
-		rec.rounds = append(rec.rounds, gauntletRound{n: nums[i], verdict: outcomes[i] != 0 || doclang.VerdictIn(text), quote: gauntletQuote(text), outcome: outcomes[i], word: words[i]})
+		rec.rounds = append(rec.rounds, gauntletRound{n: nums[i], verdict: outcomes[i] != 0 || doclang.VerdictIn(text), quote: gauntletQuote(text), judge: judgeQuote(text), outcome: outcomes[i], word: words[i]})
 	}
 	return rec
 }
@@ -393,6 +394,29 @@ func outcomeOf(word string) int8 {
 		return 2
 	}
 	return 1
+}
+
+// judgeQuote is the first quoted span with content of text, without its quotes.
+func judgeQuote(text string) string {
+	for _, q := range quoteRe.FindAllString(codeSpanRe.ReplaceAllString(text, ""), -1) {
+		if inner := strings.TrimSpace(strings.Trim(q, "\"“”«»")); !doccheck.Unwritten(inner) {
+			return inner
+		}
+	}
+	return ""
+}
+
+// GauntletRoundJudges is the judge's sentence of each round of a result's
+// Gauntlet record, by round number (0 for the implicit round); a round with no
+// quote is absent (F-0696).
+func GauntletRoundJudges(result []byte) map[int]string {
+	out := map[int]string{}
+	for _, r := range readRounds(result) {
+		if r.judge != "" {
+			out[r.n] = r.judge
+		}
+	}
+	return out
 }
 
 // gauntletQuote reports a quoted span with content; a span that only holds a
