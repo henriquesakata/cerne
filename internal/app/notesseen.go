@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -121,4 +122,40 @@ func SeenPromptNotes(cacheDir, sess string) map[string]bool {
 // MarkPromptNotesSeen appends ids to session sess's prompt-reminder list.
 func MarkPromptNotesSeen(cacheDir, sess string, ids []string) error {
 	return markSeenIn(cacheDir, promptSeenSubdir, sess, ids)
+}
+
+// bindSeenSubdir is the binding points' own list (F-0700): lines
+// "<task> <note>" a command binding point already printed in the session.
+// A subagent shares the session id but is a new context, so its start never
+// reads or writes it; a compaction clears it.
+const bindSeenSubdir = "bind-notes-seen"
+
+// BindShownNotes returns the sorted note ids the command binding points of
+// session sess already listed for task.
+func BindShownNotes(cacheDir, sess, task string) []string {
+	var ids []string
+	for l := range seenIn(cacheDir, bindSeenSubdir, sess) {
+		if t, id, ok := strings.Cut(l, " "); ok && t == task {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// MarkBindNotesShown records that session sess saw ids listed for task.
+func MarkBindNotesShown(cacheDir, sess, task string, ids []string) error {
+	lines := make([]string, len(ids))
+	for i, id := range ids {
+		lines[i] = task + " " + id
+	}
+	return markSeenIn(cacheDir, bindSeenSubdir, sess, lines)
+}
+
+// ResetBindNotesShown forgets what the binding points showed in session sess:
+// after a compaction the agent no longer has the lists (F-0700).
+func ResetBindNotesShown(cacheDir, sess string) {
+	if safeSessionID(sess) == nil {
+		_ = os.Remove(filepath.Join(cacheDir, bindSeenSubdir, sess))
+	}
 }

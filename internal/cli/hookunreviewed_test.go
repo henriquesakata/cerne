@@ -141,10 +141,9 @@ func TestNoteListUnreviewed(t *testing.T) {
 func TestTaskIndexMarksUnreviewedNote(t *testing.T) {
 	projDir := contextProject(t)
 	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
-	_ = projDir
 	markNoteByAgent(t, repoDir, "N-0001")
 	var b strings.Builder
-	printTaskIndex(&b, repoDir, "F-0001", "")
+	printTaskIndex(&b, projDir, repoDir, "F-0001", "", true)
 	if !strings.Contains(b.String(), "N-0001") || !strings.Contains(b.String(), "(not reviewed)") {
 		t.Fatalf("index:\n%s", b.String())
 	}

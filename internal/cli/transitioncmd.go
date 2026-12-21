@@ -278,7 +278,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		fmt.Fprintln(w, "  - keep progress real-time: tick finished tasks in plan.md, gather evidence in result.md, cerne sync at each milestone")
 		f, _ := store.LoadFeature(ctx.repoDir, id)
 		fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s, before 'cerne feature complete'\n", id, app.EditDoc(f, "result.md"))
-		printTaskIndex(w, ctx.repoDir, id, "") // E-0005 criterion 9: the session binds here
+		printTaskIndex(w, ctx.projDir, ctx.repoDir, id, "", true) // E-0005 criterion 9: the session binds here
 	}
 	// Completing the last alive child of an epic scaffolds the epic's result
 	// (F-0214): point the author at it so the closure isn't left to be noticed

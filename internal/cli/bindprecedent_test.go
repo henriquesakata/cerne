@@ -23,7 +23,7 @@ func TestBindIndexPrintsPrecedents(t *testing.T) {
 	}
 	commitBackend(t, repoDir)
 	var b strings.Builder
-	printTaskIndex(&b, repoDir, "F-0001", "")
+	printTaskIndex(&b, projDir, repoDir, "F-0001", "", true)
 	want := "Precedents (delivered cards like F-0001; the rest: cerne context F-0001):\n" +
 		"  F-0900  Conta anterior — rework not measured · critic majors not measured · rounds lost not measured\n"
 	if !strings.Contains(b.String(), want) {

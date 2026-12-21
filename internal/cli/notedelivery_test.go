@@ -95,7 +95,7 @@ func TestNoteDeliveryContext(t *testing.T) {
 	if n := deliveries(t, repoDir, "N-0001"); n != 1 {
 		t.Fatalf("after context: %d, want 1", n)
 	}
-	printTaskIndex(io.Discard, repoDir, "F-0001", "") // what feature start, work start and handoff take print
+	printTaskIndex(io.Discard, projDir, repoDir, "F-0001", "", true) // what feature start, work start and handoff take print
 	if n := deliveries(t, repoDir, "N-0001"); n != 2 {
 		t.Fatalf("after the binding index: %d, want 2", n)
 	}
@@ -183,10 +183,10 @@ func BenchmarkNoteDelivery(b *testing.B) {
 // F-0692 crit. 2: the binding index records the session, so a later read of
 // the note matches its delivery.
 func TestBindingIndexDeliveryCarriesTheSession(t *testing.T) {
-	contextProject(t)
+	projDir := contextProject(t)
 	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
 	t.Setenv("CERNE_SESSION", "sess-bind")
-	printTaskIndex(io.Discard, repoDir, "F-0001", "")
+	printTaskIndex(io.Discard, projDir, repoDir, "F-0001", "", true)
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
 	if err != nil {
 		t.Fatal(err)

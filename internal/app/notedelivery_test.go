@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -105,5 +107,41 @@ func TestNoteDeliveryAggregateSkipsBadLinesAndKeepsNotesApart(t *testing.T) {
 	got := NoteDeliveries(c)
 	if got["N-0001"].Count != 1 || got["N-0002"].Count != 1 || !got["N-0001"].Last.Equal(ndT0) || !got["N-0002"].Last.Equal(ndT0.Add(time.Hour)) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// F-0700 crit. 3: the log line carries the context of the delivery; an old
+// line without it stays out of the measure.
+func TestNoteDeliveryRecordsContextAndMeasuresPerPair(t *testing.T) {
+	c := t.TempDir()
+	RecordContextDeliveries(c, ndT0, DeliveryContext, "F-1", "s1", []string{"N-0001", "N-0002"}, map[string]string{"N-0001": "link", "N-0002": "component:cli"})
+	RecordNoteUse(c, "N-0001", "s1", ndT0.Add(time.Minute))
+	RecordNoteDeliveries(c, ndT0, DeliveryEdit, "a.go", "s2", []string{"N-0001"}) // old line: no context
+	raw, _ := os.ReadFile(filepath.Join(c, "notedelivery.ndjson"))
+	if !strings.Contains(string(raw), `"context":"component:cli"`) {
+		t.Fatalf("no context in the log:\n%s", raw)
+	}
+	got := NoteUseByContext(c)
+	if got[NoteContext{"N-0001", "link"}] != (ContextUse{Used: 1, Delivered: 1}) || got[NoteContext{"N-0002", "component:cli"}] != (ContextUse{Delivered: 1}) || len(got) != 2 {
+		t.Fatalf("measure = %+v", got)
+	}
+}
+
+// F-0700 crit. 4: rate > 0 over >= 3 deliveries first, highest rate first; the
+// rest in input order; 2 of 2 does not rise.
+func TestOrderByUseFloorAndStability(t *testing.T) {
+	ids := []string{"A", "B", "C", "D", "E"}
+	use := map[NoteContext]ContextUse{
+		{"B", "link"}: {Used: 1, Delivered: 4}, // 0.25
+		{"C", "link"}: {Used: 2, Delivered: 3}, // 0.67
+		{"D", "link"}: {Used: 2, Delivered: 2}, // under the floor
+		{"E", "link"}: {Used: 0, Delivered: 9}, // rate zero
+	}
+	got := OrderByUse(ids, func(id string) NoteContext { return NoteContext{id, "link"} }, use)
+	if want := []string{"C", "B", "A", "D", "E"}; !slices.Equal(got, want) {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+	if !slices.Equal(ids, []string{"A", "B", "C", "D", "E"}) {
+		t.Fatal("input mutated")
 	}
 }

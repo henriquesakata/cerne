@@ -404,6 +404,11 @@ var settingsRegistry = []Setting{
 		Description: "On adds (not reviewed) to a note an agent wrote that no person has kept yet, in the lines the hooks show the agent. Off drops only that mark in the hooks; note list, context --json and the Notes tab keep showing the state.",
 	},
 	{
+		ID: "notes.suggest_max", Group: "integrations", Title: "Notes per suggestion", Type: "int", Default: int64(3),
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "The most notes a binding point (feature start, work start --ref, handoff take, a subagent's start) and the prompt reminder show, each with why it appeared. The rest stays one command away: cerne context <id>.",
+	},
+	{
 		ID: "hooks.research_reminder", Group: "integrations", Title: "Research reminder", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. Off drops only that reminder; the rest of the stop check stays.",
@@ -1256,4 +1261,15 @@ func DreamDeliveredCards(projDir string) bool {
 		}
 	}
 	return false
+}
+
+// NoteSuggestMax is notes.suggest_max: the notes a binding point and the
+// prompt reminder list at most (F-0700).
+func NoteSuggestMax(projDir string) int {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if n, ok := s.Value.(int64); ok && s.ID == "notes.suggest_max" {
+			return int(n)
+		}
+	}
+	return 3
 }
