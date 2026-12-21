@@ -47,6 +47,25 @@ const (
 		FROM docs WHERE docs MATCH ? ORDER BY rank LIMIT ?`
 )
 
+// Experience, called once per Rebuild or Update, returns the function that
+// gives the text of the experience document of a delivered card (F-0697), ""
+// when there is none: it reads the events and the notes once for the whole
+// batch. The app layer sets it: the experience is computed from events, cost
+// anchors and notes, which this package sits below. Nil indexes none.
+var Experience func(repoDir string) func(f store.Feature) string
+
+// experienceOf is Experience made once, on first use, for one collection of rows.
+func experienceOf(repoDir string) func() func(store.Feature) string {
+	var exp func(store.Feature) string
+	var made bool
+	return func() func(store.Feature) string {
+		if !made && Experience != nil {
+			exp, made = Experience(repoDir), true
+		}
+		return exp
+	}
+}
+
 // row is one document to be inserted by Rebuild.
 type row struct {
 	entityID, kind, doc, state, title, body, supersededBy string
@@ -152,6 +171,9 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if err := setHead(tx, head); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(experiencesMarkSQL); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -251,6 +273,13 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	}
 	if hasWhen == 0 {
 		return errNoWhenTable
+	}
+	var hasExperiences int
+	if err := tx.QueryRow(`SELECT count(*) FROM meta WHERE key = 'experiences'`).Scan(&hasExperiences); err != nil {
+		return err
+	}
+	if hasExperiences == 0 {
+		return errNoExperiences
 	}
 	// Likewise an index without passages (F-0532) is skipped, not half-created:
 	// the freshness check rebuilds it whole.
@@ -426,8 +455,13 @@ func collectRows(repoDir string) ([]row, error) {
 	}
 
 	var rows []row
+	expOf := experienceOf(repoDir)
+	parents := map[string]bool{}
 	for _, f := range features {
-		r, err := featureRows(repoDir, f)
+		parents[f.Parent] = true
+	}
+	for _, f := range features {
+		r, err := featureRows(repoDir, f, func() map[string]bool { return parents }, expOf)
 		if err != nil {
 			return nil, err
 		}
@@ -480,6 +514,19 @@ func collectRows(repoDir string) ([]row, error) {
 // no entity file (removed, or a kind that is not indexed) yields no rows.
 func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	sorted := slices.Sorted(slices.Values(ids))
+	expOf := experienceOf(repoDir)
+	var parents map[string]bool
+	parentsOf := func() map[string]bool { // read once, and only for a delivered card
+		if parents == nil {
+			parents = map[string]bool{}
+			if all, err := store.LoadAllFeatures(repoDir); err == nil {
+				for _, f := range all {
+					parents[f.Parent] = true
+				}
+			}
+		}
+		return parents
+	}
 	var rows []row
 	// Same kind order as collectRows.
 	for _, prefix := range []string{"F", "D", "R", "RB", "N", "H", "Q"} {
@@ -498,7 +545,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 			case "F":
 				var f store.Feature
 				if f, err = store.LoadFeature(repoDir, id); err == nil {
-					r, err = featureRows(repoDir, f)
+					r, err = featureRows(repoDir, f, parentsOf, expOf)
 				}
 			case "D":
 				var d store.Decision
@@ -553,7 +600,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	return rows, nil
 }
 
-func featureRows(repoDir string, f store.Feature) ([]row, error) {
+func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bool, expOf func() func(store.Feature) string) ([]row, error) {
 	var rows []row
 	base := row{entityID: f.ID, kind: "feature", state: string(f.State),
 		title: f.Title, supersededBy: f.SupersededBy}
@@ -589,7 +636,14 @@ func featureRows(repoDir string, f store.Feature) ([]row, error) {
 	if !found {
 		rows = append(rows, base)
 	}
-
+	// The experience of a delivered card, never of an epic (F-0697).
+	if exp := expOf(); exp != nil && (f.State == domain.StateImplemented || f.State == domain.StateDone) && !parentsOf()[f.ID] {
+		if body := exp(f); body != "" {
+			r := base
+			r.doc, r.body = "experience", body
+			rows = append(rows, r)
+		}
+	}
 	return rows, nil
 }
 

@@ -9,6 +9,7 @@ import Research, { ResearchDetail } from './Research'
 import Runbooks, { RunbookDetail } from './Runbooks'
 import Notes, { NoteDetail } from './Notes'
 import Conventions from './Conventions'
+import Experiences from './Experiences'
 import Search from './Search'
 import Palette from './Palette'
 import Ask from './Ask'
@@ -154,6 +155,7 @@ function Routed({ hash }: { hash: string }) {
   // #/notes?undelivered abre o filtro das notas que não chegam (F-0590).
   if (hash === '#/notes' || hash === '#/notes?undelivered')
     return <Notes key={hash} undelivered={hash === '#/notes?undelivered'} />
+  if (hash === '#/experiences') return <Experiences />
   if (hash === '#/conventions') return <Conventions />
   if (hash === '#/wiki') return <Wiki />
   if (hash === '#/graph' && graphOn)

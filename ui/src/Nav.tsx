@@ -39,6 +39,7 @@ const GROUPS: { key: keyof Messages['nav']; items: NavItem[] }[] = [
       { href: '#/research', key: 'research' },
       { href: '#/runbooks', key: 'runbooks' },
       { href: '#/notes', key: 'notes' },
+      { href: '#/experiences', key: 'experiences' },
       { href: '#/conventions', key: 'conventions' },
     ],
   },
@@ -83,6 +84,7 @@ function activeHref(hash: string): string {
   if (hash.startsWith('#/research') || hash.startsWith('#/q/')) return '#/research'
   if (hash.startsWith('#/runbooks') || hash.startsWith('#/rb/')) return '#/runbooks'
   if (hash.startsWith('#/notes') || hash.startsWith('#/n/')) return '#/notes'
+  if (hash.startsWith('#/experiences')) return '#/experiences'
   if (hash.startsWith('#/conventions')) return '#/conventions'
   if (hash.startsWith('#/wiki')) return '#/wiki'
   if (hash.startsWith('#/graph')) return '#/graph'

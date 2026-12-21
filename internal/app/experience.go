@@ -1,0 +1,222 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// ExperienceText is the experience document of a delivered card: everything its
+// Precedent holds, texts whole, "" when nothing was measured (F-0697). It is
+// the text the search index holds, never stored in the backend.
+func ExperienceText(p Precedent) string {
+	if p.Rework == nil && p.Critic == nil && p.Rounds == nil && p.CerneFailures == nil && len(p.Notes) == 0 {
+		return ""
+	}
+	return p.render(0)
+}
+
+func init() {
+	index.Experience = func(repoDir string) func(store.Feature) string {
+		events, err := store.ReadEvents(repoDir)
+		if err != nil { // fail open: no events, no experiences
+			return func(store.Feature) string { return "" }
+		}
+		facts, notes := newEventFacts(events), activeNotes(repoDir)
+		return func(f store.Feature) string {
+			p, err := precedentIn(repoDir, f.ID, facts, notes)
+			if err != nil { // a card that cannot be read has no experience
+				return ""
+			}
+			return ExperienceText(p)
+		}
+	}
+}
+
+// eventEntityIDs are the entities of the events appended to the log between
+// the commits old and head: the log is append-only NDJSON, so an event a card's
+// experience is made of (a critic pass) changes no file of the card (F-0697).
+// Fail open: an unreadable file contributes nothing and the index keeps what
+// the paths named.
+func eventEntityIDs(repoDir, old, head string, changed []string) []string {
+	var ids []string
+	for _, p := range changed {
+		if !strings.HasPrefix(p, "events/") || !strings.HasSuffix(p, ".ndjson") {
+			continue
+		}
+		before, _, _ := gitback.FileBlobAt(repoDir, old, p)
+		after, ok, err := gitback.FileBlobAt(repoDir, head, p)
+		if err != nil || !ok {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, l := range strings.Split(string(before), "\n") {
+			seen[l] = true
+		}
+		for _, l := range strings.Split(string(after), "\n") {
+			if l = strings.TrimSpace(l); l == "" || seen[l] {
+				continue
+			}
+			if ev, err := domain.UnmarshalNDJSON([]byte(l)); err == nil && domain.IsFeatureID(ev.EntityID) {
+				ids = append(ids, ev.EntityID)
+			}
+		}
+	}
+	return ids
+}
+
+// ExperienceItem is one delivered card in the Experiências screen: the numbers
+// of its experience, nil where the backend measured nothing (F-0697).
+type ExperienceItem struct {
+	ID           string    `json:"id"`
+	Title        string    `json:"title"`
+	Level        string    `json:"level,omitempty"`
+	State        string    `json:"state"`
+	Components   []string  `json:"components"`
+	CompletedAt  time.Time `json:"completed_at"`
+	Rework       *int      `json:"rework"`
+	CriticMajors *int      `json:"critic_majors"`
+	RoundsLost   *int      `json:"rounds_lost"`
+	LastLoss     string    `json:"last_loss,omitempty"` // the judge's sentence of the last lost round
+}
+
+// ExperiencesReport is the list the screen shows: the newest `Items` of `Total`.
+type ExperiencesReport struct {
+	Items []ExperienceItem `json:"items"`
+	Total int              `json:"total"`
+}
+
+// Experiences lists the cards with an experience document in the index at
+// dbPath, newest delivery first, those matching q (searched in the experiences
+// only) and the component when given; only the first limit are read in full.
+func Experiences(repoDir, dbPath, q, component string, limit int) (ExperiencesReport, error) {
+	ids, err := index.ExperienceIDs(dbPath, q)
+	if err != nil {
+		return ExperiencesReport{}, err
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return ExperiencesReport{}, err
+	}
+	facts := newEventFacts(events)
+	type dated struct {
+		f  store.Feature
+		at time.Time
+	}
+	var cards []dated
+	for _, id := range ids {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil || component != "" && !slices.Contains(f.Components, component) {
+			continue
+		}
+		at := facts.completed[id]
+		if at.IsZero() {
+			at = f.UpdatedAt
+		}
+		cards = append(cards, dated{f, at})
+	}
+	slices.SortFunc(cards, func(a, b dated) int {
+		if c := b.at.Compare(a.at); c != 0 {
+			return c
+		}
+		return strings.Compare(b.f.ID, a.f.ID)
+	})
+	rep := ExperiencesReport{Items: []ExperienceItem{}, Total: len(cards)}
+	notes := activeNotes(repoDir)
+	for _, c := range cards[:min(len(cards), limit)] {
+		if p, err := precedentIn(repoDir, c.f.ID, facts, notes); err == nil {
+			rep.Items = append(rep.Items, experienceItem(p, c.f, c.at))
+		}
+	}
+	return rep, nil
+}
+
+func experienceItem(p Precedent, f store.Feature, at time.Time) ExperienceItem {
+	it := ExperienceItem{ID: p.ID, Title: p.Title, Level: p.Level, State: p.State, Components: cmpOrEmpty(f.Components), CompletedAt: at}
+	if p.Rework != nil {
+		it.Rework = &p.Rework.Total
+	}
+	if p.Critic != nil {
+		it.CriticMajors = &p.Critic.Majors
+	}
+	if p.Rounds != nil {
+		lost := 0
+		for _, r := range p.Rounds {
+			if r.Outcome == "loss" {
+				lost++
+				it.LastLoss = r.Judge
+			}
+		}
+		it.RoundsLost = &lost
+	}
+	return it
+}
+
+func cmpOrEmpty(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
+
+// ExperienceDetail is one card's experience whole: its item and the document
+// the index holds.
+type ExperienceDetail struct {
+	ExperienceItem
+	Text string `json:"text"`
+}
+
+// ExperienceOf is the whole experience of the delivered card id, ErrNoExperience
+// when it has none (not delivered, an epic, or nothing measured).
+func ExperienceOf(repoDir, id string) (ExperienceDetail, error) {
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return ExperienceDetail{}, err
+	}
+	p, err := PrecedentOf(repoDir, id)
+	if err != nil || f.State != domain.StateImplemented && f.State != domain.StateDone || ExperienceText(p) == "" {
+		return ExperienceDetail{}, fmt.Errorf("%w: %s", ErrNoExperience, id)
+	}
+	events, _ := store.ReadEvents(repoDir)
+	at := newEventFacts(events).completed[id]
+	if at.IsZero() {
+		at = f.UpdatedAt
+	}
+	return ExperienceDetail{experienceItem(p, f, at), ExperienceText(p)}, nil
+}
+
+// ErrNoExperience is returned for a card with no experience document.
+var ErrNoExperience = errors.New("no experience")
+
+// parentIDs are the parents, before and after, of the features whose entity
+// file changed: a card gains or loses its epic role when a child is created,
+// reparented or removed, and only the child's file changes (F-0697). Fail open.
+func parentIDs(repoDir, old string, changed []string) []string {
+	var ids []string
+	for _, p := range changed {
+		rest, ok := strings.CutPrefix(p, "entities/features/")
+		if !ok || !strings.HasSuffix(rest, ".json") {
+			continue
+		}
+		if f, err := store.LoadFeature(repoDir, strings.TrimSuffix(rest, ".json")); err == nil && f.Parent != "" {
+			ids = append(ids, f.Parent)
+		}
+		if blob, found, err := gitback.FileBlobAt(repoDir, old, p); err == nil && found {
+			var before struct {
+				Parent string `json:"parent"`
+			}
+			if json.Unmarshal(blob, &before) == nil && before.Parent != "" {
+				ids = append(ids, before.Parent)
+			}
+		}
+	}
+	return ids
+}
