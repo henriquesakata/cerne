@@ -225,6 +225,14 @@ func runSpecCheck(cmd *cobra.Command, dir, file, title, parent string, asJSON bo
 				return err
 			}
 		}
+		if hint != "" {
+			m, ok := payload.(map[string]any)
+			if !ok {
+				m = map[string]any{"issues": issues}
+			}
+			m["parent_hint"] = hint
+			payload = m
+		}
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return err

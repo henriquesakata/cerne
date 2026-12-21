@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -46,5 +47,29 @@ func TestSpecCheckParentUnknown(t *testing.T) {
 	out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "E-0099", "--dir", projDir)
 	if err == nil || !strings.Contains(err.Error()+out, "E-0099") {
 		t.Fatalf("want an error naming E-0099: %v\n%s", err, out)
+	}
+}
+
+// F-0695 crit. 3: --json carries the hint in parent_hint; without --parent
+// the array is unchanged.
+func TestSpecCheckParentJSON(t *testing.T) {
+	projDir, _ := parentCheckProject(t)
+	out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "E-0001", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		t.Fatalf("not an object: %v\n%s", err, out)
+	}
+	if h, _ := m["parent_hint"].(string); !strings.Contains(h, "creates a task born approved") {
+		t.Fatalf("parent_hint missing: %s", out)
+	}
+	if _, ok := m["issues"]; !ok {
+		t.Fatalf("issues missing: %s", out)
+	}
+	out, _ = execCerne(t, "spec", "check", "--file", titleSpec(t), "--json", "--dir", projDir)
+	if !strings.HasPrefix(out, "[") {
+		t.Fatalf("without --parent the JSON stays an array: %s", out)
 	}
 }
