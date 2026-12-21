@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +62,7 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	if layerGateAt(dir, in, format) { // F-0625
 		return
 	}
-	cacheDir, repoDir, workID, ok := boundActiveWork(dir, in.SessionID)
+	cacheDir, repoDir, workID, ok := boundLive(dir, in.SessionID)
 	if !ok {
 		return
 	}
@@ -74,7 +75,7 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	// and plain text on stdout breaks its hook host (R-0153, F-0525). Record
 	// only; the resume rides the first postToolUse after it. Copilot's is
 	// notification-only too (F-0625).
-	if in.cursor() || format == "copilot" {
+	if in.cursor() || format == "copilot" || !strings.HasPrefix(workID, "W-") {
 		return
 	}
 	out := cmd.OutOrStdout()
@@ -89,9 +90,9 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	}
 }
 
-// boundActiveWork resolves the session's live binding when it is an active
-// W-, from the project at dir — all local.
-func boundActiveWork(dir, sess string) (cacheDir, repoDir, workID string, ok bool) {
+// boundLive resolves the session's live binding — an active W- or an
+// in_development card — from the project at dir, all local.
+func boundLive(dir, sess string) (cacheDir, repoDir, workID string, ok bool) {
 	cfg, projDir, err := project.LoadConfig(dir)
 	if err != nil {
 		return "", "", "", false
@@ -105,7 +106,7 @@ func boundActiveWork(dir, sess string) (cacheDir, repoDir, workID string, ok boo
 		return "", "", "", false
 	}
 	id, live, err := app.CurrentBinding(cacheDir, repoDir, sess, "") // validates sess as a file name
-	if err != nil || !live || !strings.HasPrefix(id, "W-") {
+	if err != nil || !live || !strings.HasPrefix(id, "W-") && !domain.IsFeatureID(id) {
 		return "", "", "", false
 	}
 	return cacheDir, repoDir, id, true
@@ -121,7 +122,7 @@ func latestHandoff(repoDir, workID string) (store.Handoff, bool, error) {
 	var best store.Handoff
 	found := false
 	for _, h := range all {
-		if h.FromWork == workID && (!found || h.CreatedAt.After(best.CreatedAt) || h.CreatedAt.Equal(best.CreatedAt) && h.ID > best.ID) {
+		if (h.FromWork == workID || slices.Contains(h.Refs, workID)) && (!found || h.CreatedAt.After(best.CreatedAt) || h.CreatedAt.Equal(best.CreatedAt) && h.ID > best.ID) {
 			best, found = h, true
 		}
 	}
@@ -194,7 +195,7 @@ func markCompactionShown(cacheDir, sess string, at time.Time) {
 // the session has an undelivered compaction recorded for its bound work
 // (F-0525). It marks the compaction delivered on success.
 func consumePendingCompactionBlock(dir, cacheDir, repoDir, sess string, now time.Time) string {
-	_, _, workID, ok := boundActiveWork(dir, sess)
+	_, _, workID, ok := boundLive(dir, sess)
 	if !ok {
 		return ""
 	}
@@ -232,22 +233,49 @@ func claimCompaction(cacheDir, sess string, at time.Time) bool {
 	return f.Close() == nil
 }
 
-// compactionResumeText is the English resume block after compaction, with the
-// active work title when still known (F-0525).
-func compactionResumeText(repoDir, workID string) string {
-	workLine := workID
-	if w, err := store.LoadWork(repoDir, workID); err == nil && w.State == domain.WorkActive {
-		workLine = workID + " — " + w.Title
+// compactionResumeText is the English resume block after compaction: the
+// bound W- or card with its title, the card's task and out-of-scope items
+// (the spec's limits), the latest handoff and where to read more (F-0525,
+// F-0660). Only ids, titles, spec items and the handoff's next step.
+func compactionResumeText(repoDir, id string) string {
+	line, task := id, ""
+	if strings.HasPrefix(id, "W-") {
+		if w, err := store.LoadWork(repoDir, id); err == nil && w.State == domain.WorkActive {
+			line = id + " — " + w.Title
+			task = taskRef(w.Refs)
+		}
+	} else {
+		task = id
 	}
-	h, ok, err := latestHandoff(repoDir, workID)
-	if err != nil { // unreadable store: the W- only, no guess about its HO
-		return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s.", workLine)
+	var b strings.Builder
+	h, ok, err := latestHandoff(repoDir, id)
+	switch {
+	case err != nil: // unreadable store: no guess about its HO
+		fmt.Fprintf(&b, "AFTER COMPACTION — this session is bound to %s.", line)
+	case !ok && strings.HasPrefix(id, "W-"):
+		fmt.Fprintf(&b, "AFTER COMPACTION — this session is bound to %s, with no handoff yet: `cerne work handoff %s --next \"…\"` lets the next stretch, or another session, resume by the code.", line, id)
+	case !ok:
+		fmt.Fprintf(&b, "AFTER COMPACTION — this session is bound to %s, with no handoff yet.", line)
+	default:
+		fmt.Fprintf(&b, "AFTER COMPACTION — this session is bound to %s.\nLatest handoff: %s %s %s — next: %s\nRead it first: cerne show %s",
+			line, h.ID, h.State, store.ShortAge(time.Since(h.CreatedAt)), app.TruncateBody(h.Next, handoffNextRunes, 4*handoffNextRunes), h.ID)
 	}
-	if !ok {
-		return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s, with no handoff yet: `cerne work handoff %s --next \"…\"` lets the next stretch, or another session, resume by the code.", workLine, workID)
+	if task == "" {
+		return b.String()
 	}
-	return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s.\nLatest handoff: %s %s %s — next: %s\nRead it first: cerne show %s",
-		workLine, h.ID, h.State, store.ShortAge(time.Since(h.CreatedAt)), app.TruncateBody(h.Next, handoffNextRunes, 4*handoffNextRunes), h.ID)
+	title := ""
+	if f, err := store.LoadFeature(repoDir, task); err == nil {
+		title = " — " + f.Title + " [" + string(f.State) + "]"
+	}
+	fmt.Fprintf(&b, "\nTask: %s%s", task, title)
+	if items := app.SpecOutOfScope(repoDir, task); len(items) > 0 {
+		fmt.Fprintf(&b, "\nOut of scope (%s spec):", task)
+		for _, it := range items {
+			fmt.Fprintf(&b, "\n- %s", it)
+		}
+	}
+	fmt.Fprintf(&b, "\nDetails: cerne context %s", task)
+	return b.String()
 }
 
 func sessionCompactions(cacheDir, sess, workID string) (int, time.Time) {

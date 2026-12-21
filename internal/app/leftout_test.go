@@ -143,3 +143,20 @@ func TestLeftOutItemsFencesAndTabs(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// F-0660 crit. 2: SpecOutOfScope hands a resume at most three items, each cut.
+func TestSpecOutOfScopeCapsItems(t *testing.T) {
+	dir := t.TempDir()
+	seedSpec(t, dir, "F-0001", domain.StateInDevelopment, "## Out of scope\n\n- a\n- b\n- c\n- d "+strings.Repeat("x", 200)+"\n")
+	got := SpecOutOfScope(dir, "F-0001")
+	if len(got) != 3 || got[0] != "a" {
+		t.Fatalf("got %q", got)
+	}
+	seedSpec(t, dir, "F-0002", domain.StateInDevelopment, "## Out of scope\n\n- "+strings.Repeat("y", 300)+"\n")
+	if got := SpecOutOfScope(dir, "F-0002"); len([]rune(got[0])) != 120 {
+		t.Fatalf("not cut: %d", len([]rune(got[0])))
+	}
+	if SpecOutOfScope(dir, "F-0009") != nil {
+		t.Fatal("missing spec must give nil")
+	}
+}

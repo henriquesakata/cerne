@@ -394,14 +394,12 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		text += "\n\n" + missingDocs
 	}
 	if in.Source == "compact" && ours {
-		if block := compactBlock(dir, in.SessionID); block != "" {
-			text += "\n\n" + block
-			if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && deliversContext(format) {
+		if cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID); ok {
+			text += "\n\n" + compactionResumeText(repoDir, id)
+			if deliversContext(format) {
 				at := time.Now().UTC()
-				if _, _, workID, ok := boundActiveWork(dir, in.SessionID); ok {
-					if _, last := sessionCompactions(cacheDir, in.SessionID, workID); !last.IsZero() {
-						at = last
-					}
+				if _, last := sessionCompactions(cacheDir, in.SessionID, id); !last.IsZero() {
+					at = last
 				}
 				markCompactionShown(cacheDir, in.SessionID, at)
 			}
@@ -462,25 +460,6 @@ func activeWorkLines(projectID string) string {
 // handoffNextRunes caps the next step in the compact block, like a channel
 // message body.
 const handoffNextRunes = 280
-
-// compactBlock is the post-compaction handoff pointer (F-0368 crit. 12) for a
-// session bound to an active W-: its latest HO and how to read it, or the one
-// line telling how to record one. "" when unbound.
-func compactBlock(dir, sess string) string {
-	_, repoDir, workID, ok := boundActiveWork(dir, sess)
-	if !ok {
-		return ""
-	}
-	h, ok, err := latestHandoff(repoDir, workID)
-	if err != nil { // unreadable store: the W- only, no guess about its HO
-		return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s.", workID)
-	}
-	if !ok {
-		return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s, with no handoff yet: `cerne work handoff %s --next \"…\"` lets the next stretch, or another session, resume by the code.", workID, workID)
-	}
-	return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s.\nLatest handoff: %s %s %s — next: %s\nRead it first: cerne show %s",
-		workID, h.ID, h.State, store.ShortAge(time.Since(h.CreatedAt)), app.TruncateBody(h.Next, handoffNextRunes, 4*handoffNextRunes), h.ID)
-}
 
 // copilotStaleNotice is the F-0405 session-start check over the Copilot files:
 // only the Copilot entries of the shared stale lists, so a Copilot-only

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,5 +135,108 @@ func TestHookSessionCompactMarksShown(t *testing.T) {
 	}
 	if _, err := os.Stat(compactionShownPath(cacheDir, "sess-shown")); err != nil {
 		t.Fatalf(".shown missing after SessionStart compact: %v", err)
+	}
+}
+
+// seedCard saves feature id (in_development) with a spec whose out-of-scope
+// section lists items, in the project's backend clone.
+func seedCompactCard(t *testing.T, repoDir, id, title string, outOfScope ...string) {
+	t.Helper()
+	now := time.Now().UTC()
+	if err := store.SaveFeature(repoDir, store.Feature{ID: id, Title: title, State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	spec := "# " + title + "\n\n## Fora de escopo\n\n"
+	for _, it := range outOfScope {
+		spec += "- " + it + "\n"
+	}
+	p := app.FeatureDocPath(repoDir, id, "spec.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestCodexCompactResumeNamesTaskLimitsNext (F-0660 crit. 2): after a Codex
+// compaction the resume names the W-, its card, the card's out-of-scope items,
+// the handoff's next step and `cerne context <card>`; a session bound straight
+// to the card gets the same, without the work-handoff line.
+func TestCodexCompactResumeNamesTaskLimitsNext(t *testing.T) {
+	projDir, cacheDir, repoDir := boundWork(t, "sess-w")
+	seedCompactCard(t, repoDir, "F-0004", "Demo card", "Persist the full transcript", "Change the sandbox policy")
+	w, err := store.LoadWork(repoDir, "W-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Refs = []string{"F-0004"}
+	if err := store.SaveWork(repoDir, w); err != nil {
+		t.Fatal(err)
+	}
+	saveHO(t, repoDir, "HO-0004", "W-0001", "run the suite", time.Now().UTC().Add(-3*time.Hour))
+	out, err := execCerneStdin(t, sessionPayload("sess-w", projDir, "compact"), "hook", "session-context", "--format", "codex")
+	if err != nil {
+		t.Fatalf("session-context: %v\n%s", err, out)
+	}
+	for _, want := range []string{"W-0001", "Task: F-0004", "Demo card", "Persist the full transcript", "Change the sandbox policy", "run the suite", "cerne show HO-0004", "cerne context F-0004"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("W- resume missing %q:\n%s", want, out)
+		}
+	}
+
+	if err := app.BindSession(cacheDir, "sess-f", "F-0004"); err != nil {
+		t.Fatal(err)
+	}
+	saveHO(t, repoDir, "HO-0005", "F-0004", "ship it", time.Now().UTC().Add(-time.Hour))
+	out, err = execCerneStdin(t, sessionPayload("sess-f", projDir, "compact"), "hook", "session-context", "--format", "codex")
+	if err != nil {
+		t.Fatalf("session-context: %v\n%s", err, out)
+	}
+	for _, want := range []string{"bound to F-0004", "Task: F-0004", "Persist the full transcript", "ship it", "cerne show HO-0005", "cerne context F-0004"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("card resume missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out[strings.Index(out, "AFTER COMPACTION"):], "cerne work handoff") {
+		t.Fatalf("card with a handoff must not get the record-one line:\n%s", out)
+	}
+}
+
+// TestCodexCompactResumeOncePerSession (F-0660 crit. 3): the resume carries
+// only its own session's binding, appears only for source=compact, and is not
+// repeated by the other hooks of the session.
+func TestCodexCompactResumeOncePerSession(t *testing.T) {
+	projDir, cacheDir, repoDir := boundWork(t, "sess-a")
+	if out, err := execCerne(t, "work", "start", "Other stretch", "--dir", projDir); err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
+	}
+	if err := app.BindSession(cacheDir, "sess-b", "W-0002"); err != nil {
+		t.Fatal(err)
+	}
+	saveHO(t, repoDir, "HO-0001", "W-0001", "next of A", time.Now().UTC())
+	saveHO(t, repoDir, "HO-0002", "W-0002", "next of B", time.Now().UTC())
+	out, err := execCerneStdin(t, sessionPayload("sess-a", projDir, "compact"), "hook", "session-context", "--format", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out, "AFTER COMPACTION") != 1 || !strings.Contains(out, "next of A") {
+		t.Fatalf("resume of A wrong:\n%s", out)
+	}
+	block := out[strings.Index(out, "AFTER COMPACTION"):] // the roster above it lists every active W-
+	for _, other := range []string{"W-0002", "HO-0002", "next of B"} {
+		if strings.Contains(block, other) {
+			t.Fatalf("resume of A carries session B state %q:\n%s", other, block)
+		}
+	}
+	out, err = execCerneStdin(t, sessionPayload("sess-a", projDir, "startup"), "hook", "session-context", "--format", "codex")
+	if err != nil || strings.Contains(out, "AFTER COMPACTION") {
+		t.Fatalf("startup must not resume (err=%v):\n%s", err, out)
+	}
+	for _, args := range [][]string{{"hook", "prompt-notes"}, {"hook", "tool-notes", "--format", "codex"}, {"hook", "precompact", "--format", "codex"}} {
+		out, _ := execCerneStdin(t, sessionPayload("sess-a", projDir, ""), args...)
+		if strings.Contains(out, "AFTER COMPACTION") {
+			t.Fatalf("%v repeats the resume:\n%s", args, out)
+		}
 	}
 }
