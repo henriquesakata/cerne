@@ -68,6 +68,16 @@ func TestSpecCheckParentJSON(t *testing.T) {
 	if _, ok := m["issues"]; !ok {
 		t.Fatalf("issues missing: %s", out)
 	}
+	// The shape follows the flag, not the parent's state: a candidate parent
+	// still gets the object, with an empty parent_hint.
+	out, err = execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "E-0002", "--json", "--dir", projDir)
+	m = nil
+	if err != nil || json.Unmarshal([]byte(out), &m) != nil {
+		t.Fatalf("candidate parent: not an object: %v\n%s", err, out)
+	}
+	if h, ok := m["parent_hint"].(string); !ok || h != "" {
+		t.Fatalf("candidate parent: want an empty parent_hint: %s", out)
+	}
 	out, _ = execCerne(t, "spec", "check", "--file", titleSpec(t), "--json", "--dir", projDir)
 	if !strings.HasPrefix(out, "[") {
 		t.Fatalf("without --parent the JSON stays an array: %s", out)

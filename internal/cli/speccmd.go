@@ -186,7 +186,7 @@ func newSpecCheckCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().StringVar(&file, "file", "", "file with the spec body (defaults to stdin)")
 	cmd.Flags().StringVar(&title, "title", "", "the title the card will be born with: also show the duplicate guard's result and the candidates")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issues as JSON (an object with similar, related and left_out when --title is given)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issues as JSON (an object with similar, related and left_out when --title is given, and parent_hint when --parent is)")
 	cmd.Flags().StringVar(&parent, "parent", "", "the parent the card will be born under: hint when it is already past candidate that 'task new' is born approved")
 	return cmd
 }
@@ -225,7 +225,7 @@ func runSpecCheck(cmd *cobra.Command, dir, file, title, parent string, asJSON bo
 				return err
 			}
 		}
-		if hint != "" {
+		if parent != "" { // the shape follows the flag, like --title
 			m, ok := payload.(map[string]any)
 			if !ok {
 				m = map[string]any{"issues": issues}
