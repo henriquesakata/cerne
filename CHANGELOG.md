@@ -18,6 +18,97 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.20.6] - 2026-12-21
+
+### Added
+
+- Precedents in the task package: `cerne context <id>` ends with up to three
+  delivered cards that share a cited file or a component with the card, those
+  with a lesson (a critic major, a lost Gauntlet round, rework) first. Each
+  shows why it was picked, its rework, the critic's findings, the judge's
+  sentence on each lost round, the cerne commands that failed and the notes
+  kept from it. `feature start`, `work start --ref` and `handoff take` print
+  one line per precedent, and `cerne context --json` has them under
+  `precedents`. Read from the backend only, never from a transcript.
+  ([#500](https://github.com/henriquesakata/cerne/pull/500))
+- Experiences of past deliveries: `cerne search` and `cerne ask` also find an
+  experience document of every delivered card (rework, critic passes, Gauntlet
+  rounds, cerne failures, kept notes), shown as `F-NNNN — experience`. In
+  `cerne ui`, Knowledge > Experiences lists them newest first, with text and
+  component filters, the whole text and a link to the card's cost page. It
+  lives only in the search index; nothing new is stored.
+  ([#505](https://github.com/henriquesakata/cerne/pull/505))
+- `cerne dream` can read the cards delivered in its window as sources, so a
+  pattern across several results becomes a note. A person turns it on with
+  `cerne settings set dream.delivered_cards true` (off by default; an agent
+  cannot change it, since it spends tokens), and `--cards-since DATE` sets the
+  window. The pass prints how many cards it read before the token estimate.
+  Accepting a proposal links the note to those cards, which then leave
+  `cerne feature learnings`.
+  ([#501](https://github.com/henriquesakata/cerne/pull/501))
+- Whether agents use the notes they receive: a note counts as used when the
+  session it was delivered to reads it with `cerne show` or `cerne note show`.
+  `cerne note show` prints `used after delivery: M of N` and the count per
+  channel, `cerne note list --json` adds `used`, `used_by_channel` and
+  `spontaneous_reads`, the Agents usage screen has a Used column, and the
+  card's cerne friction block counts the notes delivered and used. Only the
+  note id, session, channel and time are logged.
+  ([#498](https://github.com/henriquesakata/cerne/pull/498))
+- `cerne spec check --parent E-NNNN` says, before any id is spent, when the
+  parent is already past candidate and the card should be a
+  `cerne task new` (born approved). An unknown parent is an error, and `--json`
+  carries the hint as `parent_hint`.
+  ([#499](https://github.com/henriquesakata/cerne/pull/499))
+
+### Changed
+
+- `cerne gauntlet critic` pulls the backend before recording a pass and sends
+  only that feature's result after, like `cerne gauntlet record`. A pull
+  conflict stops it with `nothing recorded`; `--no-push` keeps the old
+  behavior.
+  ([#497](https://github.com/henriquesakata/cerne/pull/497))
+- An epic criterion that cites no child: the refusal of `cerne feature
+  complete` and the warning of `cerne feature approve --check` now list the
+  epic's implemented and done children to cite, and
+  `(manual verification: <reason>)` exempts the criterion like the bare
+  `(manual verification)`.
+  ([#496](https://github.com/henriquesakata/cerne/pull/496))
+
+### Fixed
+
+- `cerne gauntlet artifact --out <dir>/<file>` creates `<dir>` when it does not
+  exist, instead of failing with `no such file or directory`.
+  ([#495](https://github.com/henriquesakata/cerne/pull/495))
+- Completing the last child of an epic no longer prints `ready to close`, and
+  `cerne next` no longer lists the epic under EPICS READY TO CLOSE, while a
+  criterion of the epic is still open: the epic's own complete would refuse.
+  The complete now says how many criteria are open and points at
+  `cerne epic coverage E-NNNN`.
+  ([#503](https://github.com/henriquesakata/cerne/pull/503))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.20.6` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.20.6`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The first `cerne search` or `cerne ask` after the update rebuilds the
+  search index once**, to add the experience documents.
+- **Note use is counted from this release on.** Deliveries logged before the
+  first recorded read show "not measured", never zero.
+- **A script that ran `cerne push` after `cerne gauntlet critic`** can drop it,
+  or pass `--no-push` to keep pulling and pushing itself.
+- **The authoring guide changed** (it covers `cerne spec check --parent`, the
+  critic's pull and send, and when an epic is ready to close). It renews on
+  its own at the next agent session start, unless your git tracks it or you
+  edited it: then run `cerne skill install` and commit what changed. The hooks
+  did not change.
+
+**Full changelog:** [v0.20.5...v0.20.6](https://github.com/henriquesakata/cerne/compare/v0.20.5...v0.20.6)
+
 ## [0.20.5] - 2026-12-20
 
 ### Added
@@ -3178,7 +3269,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.5...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.6...HEAD
+[0.20.6]: https://github.com/henriquesakata/cerne/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/henriquesakata/cerne/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/henriquesakata/cerne/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/henriquesakata/cerne/compare/v0.20.2...v0.20.3
