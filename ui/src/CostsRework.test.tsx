@@ -106,7 +106,7 @@ describe('Custos — retrabalho do ciclo e leituras (F-0691)', () => {
     )
     render(<CostDetailPage id="F-0001" />)
     const h = await screen.findByRole('heading', { name: 'Atrito do cerne' })
-    expect(h.parentElement).toHaveTextContent(/Ferramentas conta como falha todo comando que saiu com erro, incluídos achados e comandos de fora do cerne/)
+    expect(h.parentElement).toHaveTextContent(/Ferramentas, o Bash conta como falha todo comando que saiu com erro, incluídos achados e comandos de fora do cerne/)
     expect(h.parentElement).toHaveTextContent(/só comandos do cerne, e achado não é falha/)
   })
 
@@ -115,6 +115,6 @@ describe('Custos — retrabalho do ciclo e leituras (F-0691)', () => {
     api.fetchCostDetail.mockResolvedValue(detail({}))
     render(<CostDetailPage id="F-0001" />)
     const dt = await screen.findByText('Não atribuído (fora de qualquer ligação)')
-    expect(dt.parentElement).toHaveTextContent(/mesmas sessões, fora de qualquer ligação.*não entram no custo do card/)
+    expect(dt.parentElement).toHaveTextContent(/sessões deste card, fora de qualquer ligação.*não entram no custo do card/)
   })
 })

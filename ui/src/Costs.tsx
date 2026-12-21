@@ -1068,7 +1068,7 @@ function ReworkSection({ d }: { d: CostDetail }) {
     <section>
       <h2>{t.costs.reworkTitle}</h2>
       <p className={r && r.total > 0 ? undefined : 'muted'}>
-        {!r ? t.costs.reworkNotMeasured : r.total === 0 ? t.costs.reworkNone : `${t.costs.reworkTotal(r.total)} — ${list}`}
+        {!r ? t.costs.reworkNotMeasured : r.total === 0 ? t.costs.reworkNone : `${t.dashboard.reworkTopTotal(r.total)} — ${list}`}
       </p>
     </section>
   )

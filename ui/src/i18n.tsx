@@ -538,7 +538,7 @@ const ptBR = {
       colBytes: 'Tamanho',
       note: 'Lido dos registros de chamadas e de hooks da máquina que carimbou o card.',
       failureNote:
-        'A tabela Ferramentas conta como falha todo comando que saiu com erro, incluídos achados e comandos de fora do cerne. Este bloco conta só comandos do cerne, e achado não é falha.',
+        'Na tabela Ferramentas, o Bash conta como falha todo comando que saiu com erro, incluídos achados e comandos de fora do cerne. Este bloco conta só comandos do cerne, e achado não é falha.',
       partial: (n: number) => `Medida parcial: os números vêm dos registros desta máquina; ${n} ${n === 1 ? 'sessão' : 'sessões'} do card sem registro.`,
     },
     // F-0685: o bloco Ferramentas do detalhe e do período.
@@ -589,9 +589,8 @@ const ptBR = {
     reworkTitle: 'Retrabalho do ciclo',
     reworkNone: 'sem retrabalho',
     reworkNotMeasured: 'sem medida',
-    reworkTotal: (n: number) => `${n} no total`,
     unattributedNote:
-      'Tokens das mesmas sessões, fora de qualquer ligação: não entram no custo do card.',
+      'Tokens das sessões deste card, fora de qualquer ligação: não entram no custo do card.',
     criticPass: (n: number, majors: number) => `Passada ${n} — ${majors} ${majors === 1 ? 'grave' : 'graves'}`,
     criticDispositions: { fixed: 'Corrigidos', refuted: 'Refutados', limits: 'Aceitos como limite' },
     criticByLevel: 'Graves por nível',
@@ -3047,7 +3046,7 @@ const en: Messages = {
       colBytes: 'Size',
       note: 'Read from the call and hook logs of the machine that stamped the card.',
       failureNote:
-        'The Tools table counts as a failure every command that exited with an error, findings and non-cerne commands included. This block counts only cerne commands, and a finding is not a failure.',
+        'In the Tools table, Bash counts as a failure every command that exited with an error, findings and non-cerne commands included. This block counts only cerne commands, and a finding is not a failure.',
       partial: (n: number) => `Partial measure: the numbers are from this machine's logs; ${n} ${n === 1 ? 'session' : 'sessions'} of the card without a record.`,
     },
     // F-0685: the Tools block of the detail and of the period.
@@ -3098,9 +3097,8 @@ const en: Messages = {
     reworkTitle: 'Cycle rework',
     reworkNone: 'no rework',
     reworkNotMeasured: 'not measured',
-    reworkTotal: (n: number) => `${n} in all`,
     unattributedNote:
-      'Tokens from the same sessions, outside any binding: they are not in the card’s cost.',
+      'Tokens from this card’s sessions, outside any binding: they are not in the card’s cost.',
     criticPass: (n: number, majors: number) => `Pass ${n} — ${majors} ${majors === 1 ? 'major' : 'majors'}`,
     criticDispositions: { fixed: 'Fixed', refuted: 'Refuted', limits: 'Accepted as a limit' },
     criticByLevel: 'Majors by level',
