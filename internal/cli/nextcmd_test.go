@@ -716,3 +716,44 @@ func TestNextCriticConvergence(t *testing.T) {
 		}
 	}
 }
+
+// B-0144: an epic whose children are all concluded but whose criteria are
+// still open (no test marks it, no child cited) is not listed as ready to
+// close — its complete would refuse it.
+func TestNextOmitsEpicWithOpenCriteria(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	now := time.Now().UTC()
+	for _, f := range []store.Feature{
+		{ID: "F-0300", Title: "Épico com critério aberto", State: domain.StateInDevelopment},
+		{ID: "F-0301", Title: "Filha entregue", Parent: "F-0300", State: domain.StateImplemented},
+	} {
+		f.CreatedAt, f.UpdatedAt = now, now
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatalf("SaveFeature %s: %v", f.ID, err)
+		}
+	}
+	spec := filepath.Join(repoDir, "content", "features", "F-0300", "spec.md")
+	if err := os.MkdirAll(filepath.Dir(spec), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spec, []byte("## Objetivo e critérios de aceitação\n\n1. QUANDO a O SISTEMA DEVE b.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendEvent(repoDir, domain.NewEvent("F-0300", "feature.started", nil, "agent")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "seed epic with open criterion"); err != nil {
+		t.Fatalf("CommitAndPush: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "x_test.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("next: %v\noutput: %s", err, out)
+	}
+	if strings.Contains(out, "EPICS READY TO CLOSE") {
+		t.Fatalf("next lists an epic with an open criterion as ready to close:\n%s", out)
+	}
+}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -167,5 +168,43 @@ func TestEpicCloseSeesLegacyLowercaseChildren(t *testing.T) {
 	body := epicResultBody(t, repoDir, epic.ID)
 	if !strings.Contains(body, child1.ID) || !strings.Contains(body, child2.ID) {
 		t.Fatalf("epic result.md roster misses the legacy children:\n%s", body)
+	}
+}
+
+// B-0144: the last child's complete leaves an epic whose criteria are still
+// open (no test marks the epic, no child cited) not ready to close — the
+// complete of the epic would refuse it — and scaffolds nothing; once a test
+// marks every criterion, the count drops to zero.
+func TestEpicWithOpenCriteriaIsNotReadyToClose(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	epic := seedApproved(t, repoDir, projDir, "Épico", "")
+	child := seedApproved(t, repoDir, projDir, "Fase 1", epic.ID)
+	mustStart(t, repoDir, projDir, child.ID) // the epic starts with it: under the criterion rule
+	spec := strings.Replace(realDoc(epic.ID), "## Objetivo e critérios de aceitação\n\nX.\n",
+		"## Objetivo e critérios de aceitação\n\n1. QUANDO a O SISTEMA DEVE b.\n2. QUANDO c O SISTEMA DEVE d.\n", 1)
+	if err := os.WriteFile(FeatureDocPath(repoDir, epic.ID, "spec.md"), []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "epic criteria"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "x_test.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out := mustComplete(t, repoDir, projDir, child.ID)
+	if out.EpicReadyToClose != "" || out.EpicNotReady != epic.ID || out.EpicOpenCriteria != 2 {
+		t.Fatalf("outcome = ready %q, not ready %q, open %d; want not ready %s with 2 open", out.EpicReadyToClose, out.EpicNotReady, out.EpicOpenCriteria, epic.ID)
+	}
+	if data, err := readFeatureDoc(repoDir, epic.ID, "result.md"); err == nil && strings.Contains(string(data), child.ID) {
+		t.Fatalf("epic result scaffolded while its criteria are open:\n%s", data)
+	}
+
+	if err := os.WriteFile(filepath.Join(projDir, "x_test.go"), []byte("package x\n// "+epic.ID+" crit. 1, 2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := store.LoadAllFeatures(repoDir)
+	if n := EpicOpenCriteria(repoDir, projDir, reload(t, repoDir, epic.ID), all); n != 0 {
+		t.Fatalf("EpicOpenCriteria = %d with every criterion marked, want 0", n)
 	}
 }
