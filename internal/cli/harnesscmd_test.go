@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,5 +163,72 @@ func TestHarnessReadsCopilotHome(t *testing.T) {
 	out, err = execCerne(t, "harness", "--json", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "fallback.json") {
 		t.Errorf("<home>/.copilot not read without COPILOT_HOME (err %v):\n%s", err, out)
+	}
+}
+
+// TestHarnessCoverageText: the table form says, per agent, the state, the
+// counts, the assets and the steps of the --json payload, never a sum of the
+// counts. F-0662 crit. 5
+func TestHarnessCoverageText(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "")
+
+	raw, err := execCerne(t, "harness", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("harness --json: %v\n%s", err, raw)
+	}
+	var inv harness.Inventory
+	if err := json.Unmarshal([]byte(raw), &inv); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "harness", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("harness: %v\n%s", err, out)
+	}
+	_, text, found := strings.Cut(out, "\ncoverage by provider\n")
+	if !found {
+		t.Fatalf("no coverage section:\n%s", out)
+	}
+	states := map[string]string{
+		harness.CoverageNotDetected: "not detected in project (looked for ",
+		harness.CoverageIncomplete:  "detected but incomplete",
+		harness.CoverageConfigured:  "configured",
+	}
+	lines := strings.Split(text, "\n")
+	for _, c := range inv.Coverage {
+		var line string
+		for _, l := range lines {
+			if strings.HasPrefix(l, "  "+c.Provider+" ") {
+				line = l
+				break
+			}
+		}
+		want := states[c.State]
+		if c.State == harness.CoverageNotDetected {
+			want += strings.Join(c.DetectedBy, ", ") + ")"
+		}
+		counts := fmt.Sprintf("%d installable, %d unsupported, %d from other surfaces", c.Counts.Installable, c.Counts.Unsupported, c.Counts.OtherSurfaces)
+		if !strings.Contains(line, want) || !strings.Contains(line, counts) {
+			t.Errorf("%s line %q, want %q and %q", c.Provider, line, want, counts)
+		}
+		if c.Provider != "codex" {
+			continue
+		}
+		for _, it := range c.Assets {
+			if !strings.Contains(text, it.Name) || !strings.Contains(text, it.Path) {
+				t.Errorf("asset %q missing:\n%s", it.Name, text)
+			}
+		}
+		for i, s := range c.Steps {
+			if !strings.Contains(text, fmt.Sprintf("  %d. %s", i+1, s.Text)) {
+				t.Errorf("step %d %q missing:\n%s", i+1, s.Text, text)
+			}
+			for _, l := range strings.Split(strings.TrimSpace(s.Command), "\n") {
+				if !strings.Contains(text, l) {
+					t.Errorf("command line %q missing:\n%s", l, text)
+				}
+			}
+		}
 	}
 }
