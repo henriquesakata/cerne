@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -324,5 +325,28 @@ func TestInstallCodexHearsTheChannelAtPrompt(t *testing.T) {
 	}
 	if _, skipped := statuses(results)["codex: prompt-notes"]; skipped {
 		t.Fatalf("prompt-notes is wired now: no skipped line for it: %v", results)
+	}
+}
+
+// F-0659 crit. 5: every capability parity.go degrades for Codex has the
+// skipped line the install prints with the manual step.
+func TestCodexDegradedRowsHaveSkippedLine(t *testing.T) {
+	want := map[string]string{}
+	for _, r := range ParityRows() {
+		if d, _ := r.Degraded(ProviderCodex); d {
+			want[r.Capability] = ""
+		}
+	}
+	var skipped []string
+	for _, r := range installCodex(t.TempDir(), false, false) {
+		if r.Status == StatusSkipped && strings.HasPrefix(r.Asset, "codex: ") && r.Asset != "codex: config.toml (CERNE_ACTOR, CERNE_PROVIDER)" {
+			skipped = append(skipped, r.Asset)
+		}
+	}
+	if len(skipped) != len(want) {
+		t.Errorf("Codex degrades %d capabilities but the install reports %d skipped lines: %v", len(want), len(skipped), skipped)
+	}
+	if !slices.Contains(skipped, "codex: precompact") {
+		t.Errorf("no skipped line for the PreCompact hook: %v", skipped)
 	}
 }

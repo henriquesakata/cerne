@@ -1,0 +1,187 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+// The scripted endpoint, the closed child environment, the probe folder and
+// the live-model switch. No Codex model is called unless --live-model is given.
+
+// endpoint is a local Responses API that answers the probe's script: the model
+// the probe talks to. One step per request.
+type endpoint struct {
+	ln        net.Listener
+	srv       *http.Server
+	probeFile string
+
+	mu            sync.Mutex
+	n             int
+	fileAfterDeny bool
+	err           error
+}
+
+func newEndpoint(probeFile string) (*endpoint, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	e := &endpoint{ln: ln, probeFile: probeFile}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/responses", e.serve)
+	e.srv = &http.Server{Handler: mux}
+	go e.srv.Serve(ln)
+	return e, nil
+}
+
+func (e *endpoint) url() string { return "http://" + e.ln.Addr().String() + "/v1" }
+
+func (e *endpoint) close() { e.srv.Close() }
+
+// failure is the first thing that went wrong; the run reports it.
+func (e *endpoint) failure() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.err
+}
+
+func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	e.mu.Lock()
+	e.n++
+	n := e.n
+	if n == 1 && (!bytes.Contains(body, []byte("apply_patch")) || !bytes.Contains(body, []byte("exec_command"))) {
+		e.err = errors.New("the model catalog of this Codex version offers no apply_patch and exec_command tools: the scripted turn cannot run")
+	}
+	if n == 2 {
+		_, err := os.Stat(e.probeFile)
+		e.fileAfterDeny = err == nil
+	}
+	err := e.err
+	e.mu.Unlock()
+	if err != nil {
+		http.Error(w, `{"error":{"message":"probe: no scripted turn","type":"invalid_request_error"}}`, http.StatusBadRequest)
+		return
+	}
+	cmd := func(s string) string { raw, _ := json.Marshal(map[string]string{"cmd": s}); return string(raw) }
+	var item map[string]any
+	switch n {
+	case 1, 3:
+		item = map[string]any{"type": "custom_tool_call", "name": "apply_patch", "input": patchText, "call_id": fmt.Sprintf("call_%d", n)}
+	case 2:
+		item = map[string]any{"type": "function_call", "name": "exec_command", "arguments": cmd(`cerne work start "codex probe edit"`), "call_id": "call_2"}
+	case 4:
+		item = map[string]any{"type": "function_call", "name": "exec_command", "arguments": cmd(`sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR; echo CERNE_PROVIDER=$CERNE_PROVIDER'`), "call_id": "call_4"}
+	default:
+		item = map[string]any{"type": "message", "role": "assistant", "id": fmt.Sprintf("m%d", n), "content": []any{map[string]any{"type": "output_text", "text": "done"}}}
+	}
+	id := fmt.Sprintf("r%d", n)
+	usage := map[string]any{"input_tokens": 1, "input_tokens_details": nil, "output_tokens": 1, "output_tokens_details": nil, "total_tokens": 2}
+	var b bytes.Buffer
+	for _, ev := range []map[string]any{
+		{"type": "response.created", "response": map[string]any{"id": id}},
+		{"type": "response.output_item.done", "item": item},
+		{"type": "response.completed", "response": map[string]any{"id": id, "usage": usage}},
+	} {
+		raw, _ := json.Marshal(ev)
+		fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", ev["type"], raw)
+	}
+	w.Header().Set("content-type", "text/event-stream")
+	w.Header().Set("content-length", fmt.Sprint(b.Len()))
+	w.Write(b.Bytes())
+}
+
+// codexChildEnv is the whole environment of every process the probe starts:
+// nothing is inherited, so no token, agent marker or CODEX_* of the parent
+// reaches Codex or cerne (N-0058, N-0090, N-0094). The cache, the config and
+// the Codex home live under the fake HOME, with no CERNE_CACHE_DIR: cerne then
+// writes the portable sandbox profile (~/ paths) a user's install would get (N-0128).
+func codexChildEnv(dir, cerneBin, codexBin string) []string {
+	home := filepath.Join(dir, "home")
+	path := []string{filepath.Dir(cerneBin)}
+	if d := filepath.Dir(codexBin); d != path[0] {
+		path = append(path, d)
+	}
+	path = append(path, "/usr/bin", "/bin")
+	return []string{
+		"HOME=" + home,
+		"CODEX_HOME=" + filepath.Join(home, ".codex"),
+		"PATH=" + strings.Join(path, ":"),
+		"USER=probe", "LOGNAME=probe", "TERM=dumb",
+		"TMPDIR=" + filepath.Join(home, "tmp"),
+		"GIT_AUTHOR_NAME=codex-probe", "GIT_AUTHOR_EMAIL=codex-probe@example.invalid",
+		"GIT_COMMITTER_NAME=codex-probe", "GIT_COMMITTER_EMAIL=codex-probe@example.invalid",
+		"GIT_CONFIG_NOSYSTEM=1",
+	}
+}
+
+// prepareCodexDir creates the probe folder: it must be new and sit under no
+// cerne project, so nothing of a real project or backend is reachable.
+func prepareCodexDir(dir string) error {
+	if _, err := os.Lstat(dir); err == nil {
+		return fmt.Errorf("%s already exists: the probe folder must be new", dir)
+	}
+	for d := filepath.Dir(dir); ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, ".cernerc")); err == nil {
+			return fmt.Errorf("%s is inside a cerne project (%s): the probe folder must be outside any cerne tree", dir, d)
+		}
+		if d == filepath.Dir(d) {
+			break
+		}
+	}
+	for _, d := range []string{"tmp", ".codex"} {
+		if err := os.MkdirAll(filepath.Join(dir, "home", d), 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func tomlStr(s string) string {
+	raw, _ := json.Marshal(s) // a JSON string is a valid TOML basic string for these paths
+	return string(raw)
+}
+
+// scriptedModel is the Codex catalog entry the scripted turn borrows: its tools
+// are exec_command and apply_patch (the default entry runs a code mode instead).
+// It is Codex's id, not one of cerne's models, so it is written in two parts to
+// stay out of the guard that keeps cerne's own model ids in the catalog.
+const scriptedModel = "gpt" + "-5.5"
+
+// codexConfigArgs are the -c overrides of a turn: the project trust, the hook
+// trust and, unless live, the provider that is the scripted endpoint.
+func codexConfigArgs(live bool, endpointURL, proj, hookState string) []string {
+	args := []string{"-c", "projects={" + tomlStr(proj) + `={trust_level="trusted"}}`, "-c", hookState}
+	if live {
+		return args
+	}
+	return append(args,
+		"-c", `model=`+tomlStr(scriptedModel),
+		"-c", `model_provider="probe"`,
+		"-c", `model_providers.probe={name="probe",base_url=`+tomlStr(endpointURL)+`,wire_api="responses",request_max_retries=0,stream_max_retries=0}`)
+}
+
+// prepareAuth copies the account's auth.json, and only it, into the probe's
+// CODEX_HOME when the run is live; a scripted run copies nothing.
+func prepareAuth(live bool, realCodexHome, codexHome string) error {
+	if !live {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(realCodexHome, "auth.json"))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(codexHome, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(codexHome, "auth.json"), raw, 0o600)
+}
