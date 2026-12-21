@@ -129,3 +129,26 @@ func leftOutItems(spec []byte) []string {
 	}
 	return items
 }
+
+// outOfScopeItemRunes caps one item of SpecOutOfScope.
+const outOfScopeItemRunes = 120
+
+// SpecOutOfScope is up to maxLeftOut out-of-scope items of feature id's spec,
+// each cut at outOfScopeItemRunes: the limits a resume names. Nil when the
+// spec is missing or has none.
+func SpecOutOfScope(repoDir, id string) []string {
+	spec, err := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md"))
+	if err != nil {
+		return nil
+	}
+	items := leftOutItems(spec)
+	if len(items) > maxLeftOut {
+		items = items[:maxLeftOut]
+	}
+	for i, it := range items {
+		if r := []rune(it); len(r) > outOfScopeItemRunes {
+			items[i] = string(r[:outOfScopeItemRunes-1]) + "…"
+		}
+	}
+	return items
+}

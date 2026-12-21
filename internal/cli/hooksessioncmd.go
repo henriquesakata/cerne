@@ -379,6 +379,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	}
 	names := guide.Names(cmd.Root())
 	activeWork := "ACTIVE WORK RIGHT NOW (cerne work list):\n" + work
+	if in.Source == "compact" && format == "codex" { // F-0660: only this session's resume, not who else is active
+		activeWork = "Who else is active: cerne work list."
+	}
 	if ours { // F-0699: the caveats before the work
 		if cv := caveatsSection(cfg.ProjectID); cv != "" {
 			activeWork = strings.TrimSuffix(cv, "\n") + "\n\n" + activeWork
@@ -397,16 +400,20 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
 			app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
 		}
-		if block := compactBlock(dir, in.SessionID); block != "" {
-			text += "\n\n" + block
-			if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && deliversContext(format) {
-				at := time.Now().UTC()
-				if _, _, workID, ok := boundActiveWork(dir, in.SessionID); ok {
-					if _, last := sessionCompactions(cacheDir, in.SessionID, workID); !last.IsZero() {
-						at = last
-					}
+		if cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID); ok {
+			at := time.Now().UTC()
+			n, last := sessionCompactions(cacheDir, in.SessionID, id)
+			if !last.IsZero() {
+				at = last
+			}
+			// The same event replayed: its compaction was already shown (F-0660).
+			// With no PreCompact marker a new compaction cannot be told apart.
+			replay := n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID))
+			if !replay {
+				text += "\n\n" + compactionResumeText(repoDir, id)
+				if deliversContext(format) {
+					markCompactionShown(cacheDir, in.SessionID, at)
 				}
-				markCompactionShown(cacheDir, in.SessionID, at)
 			}
 		}
 	}
@@ -465,25 +472,6 @@ func activeWorkLines(projectID string) string {
 // handoffNextRunes caps the next step in the compact block, like a channel
 // message body.
 const handoffNextRunes = 280
-
-// compactBlock is the post-compaction handoff pointer (F-0368 crit. 12) for a
-// session bound to an active W-: its latest HO and how to read it, or the one
-// line telling how to record one. "" when unbound.
-func compactBlock(dir, sess string) string {
-	_, repoDir, workID, ok := boundActiveWork(dir, sess)
-	if !ok {
-		return ""
-	}
-	h, ok, err := latestHandoff(repoDir, workID)
-	if err != nil { // unreadable store: the W- only, no guess about its HO
-		return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s.", workID)
-	}
-	if !ok {
-		return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s, with no handoff yet: `cerne work handoff %s --next \"…\"` lets the next stretch, or another session, resume by the code.", workID, workID)
-	}
-	return fmt.Sprintf("AFTER COMPACTION — this session is bound to %s.\nLatest handoff: %s %s %s — next: %s\nRead it first: cerne show %s",
-		workID, h.ID, h.State, store.ShortAge(time.Since(h.CreatedAt)), app.TruncateBody(h.Next, handoffNextRunes, 4*handoffNextRunes), h.ID)
-}
 
 // copilotStaleNotice is the F-0405 session-start check over the Copilot files:
 // only the Copilot entries of the shared stale lists, so a Copilot-only

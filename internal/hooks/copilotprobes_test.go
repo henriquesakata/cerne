@@ -435,3 +435,31 @@ func TestCodexProbesEvidence(t *testing.T) {
 		}
 	}
 }
+
+// F-0660 crit. 4: the compaction row is covered only while the probe verified
+// it; a failed cell on a surface refuses the covered row, and the row back at
+// degraded with its reason is the documented limit.
+func TestCodexCompactionRowNeedsItsProbe(t *testing.T) {
+	var row ParityRow
+	for _, r := range ParityRows() {
+		if r.Capability == "Handoff code through compaction" {
+			row = r
+		}
+	}
+	if d, _ := row.Degraded(ProviderCodex); d {
+		t.Fatalf("the compaction row is degraded for Codex: %q", row.Codex)
+	}
+	cell := func(st string) []ProbeRun {
+		return []ProbeRun{codexRun("exec", map[string]ProbeCell{row.Capability: {State: st, Evidence: "x", Note: "n"}}), codexRun("cli", map[string]ProbeCell{row.Capability: {State: "not_run", Note: "n"}})}
+	}
+	if err := CheckCodexColumn(cell("verified"), []ParityRow{row}); err != nil {
+		t.Errorf("verified exec plus a not_run TUI must pass: %v", err)
+	}
+	if err := CheckCodexColumn(cell("failed"), []ParityRow{row}); !errors.Is(err, ErrProbeSchema) {
+		t.Errorf("failed exec on the covered row = %v, want ErrProbeSchema", err)
+	}
+	row.Codex = degraded + ": the resume did not reach the model on exec"
+	if err := CheckCodexColumn(cell("failed"), []ParityRow{row}); err != nil {
+		t.Errorf("degraded with a reason must pass a failed cell: %v", err)
+	}
+}

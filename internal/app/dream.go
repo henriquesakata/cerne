@@ -77,8 +77,8 @@ func dreamSlug(projDir string) string {
 
 // BuildDreamPass digests the project's sessions of the last days days, the
 // main checkout's and its worktrees'. The digest of a session is what it
-// said, what failed in it, the searches that found nothing and the notes it
-// was given; every digest is redacted here, before it goes to a prompt or is
+// said, the agent's last reply of each turn, what failed in it, the searches
+// that found nothing and the notes it was given; every digest is redacted here, before it goes to a prompt or is
 // checked against an excerpt (F-0618). A session with nothing to say counts as
 // read and is left out of Sessions.
 func BuildDreamPass(cacheDir, projDir string, roots []string, now time.Time, days int) (DreamPass, error) {
@@ -131,6 +131,10 @@ func (s DreamSession) isMine(me string) bool {
 // oneLine collapses every run of whitespace, so an excerpt is a single line.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// dreamReplyChars caps the agent's reply kept per turn: its start, where the
+// agent usually says what it found (a document that does not exist, say).
+const dreamReplyChars = 400
+
 func renderDreamDigest(d cost.SessionDigest, misses, notes []string) string {
 	var b strings.Builder
 	section := func(title string, items []string) {
@@ -142,9 +146,13 @@ func renderDreamDigest(d cost.SessionDigest, misses, notes []string) string {
 			b.WriteString("- " + it + "\n")
 		}
 	}
-	var typed, failed, missed []string
+	var typed, replies, failed, missed []string
 	for _, t := range d.Typed {
 		typed = append(typed, oneLine(t))
+	}
+	for _, r := range d.Replies {
+		// redacted before the cut: a secret across the cut would leave its prefix
+		replies = append(replies, cutText(RedactSecrets(r), dreamReplyChars))
 	}
 	for _, f := range d.Failures {
 		failed = append(failed, fmt.Sprintf("`%s` -> %s", oneLine(f.Command), oneLine(f.Error)))
@@ -153,6 +161,7 @@ func renderDreamDigest(d cost.SessionDigest, misses, notes []string) string {
 		missed = append(missed, oneLine(m))
 	}
 	section("The person said:", typed)
+	section("The agent answered:", replies)
 	section("Tool calls that failed:", failed)
 	section("Searches that found nothing:", missed)
 	if len(notes) > 0 {

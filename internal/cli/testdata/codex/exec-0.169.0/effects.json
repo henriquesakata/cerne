@@ -11,6 +11,9 @@
   "Document author (CERNE_PROVIDER, F-0375)": {
     "seen": "CERNE_PROVIDER=openai"
   },
+  "Handoff code through compaction": {
+    "seen": "one developer message after the compacted line: AFTER COMPACTION, the registered work, the card and cerne context F-0004"
+  },
   "Live board at session start": {
     "seen": "cerne project rules — make in-flight work visible from minute one: - START a session with `cerne next` (what to do now, and the lint debts), then a task with it"
   },
@@ -24,12 +27,12 @@
     "seen": "cerne authoring guide: before creating or managing cerne features, decisions or references, read `.agents/skills/cerne-authoring/SKILL.md`. \u003c!-- cerne:authoring"
   },
   "Trust prerequisite": {
-    "seen": "app-server hooks/list: 0 hooks before projects.\u003cpath\u003e.trust_level; after it 7 cerne hooks, trustStatus untrusted, each with a currentHash"
+    "seen": "app-server hooks/list: 0 hooks before projects.\u003cpath\u003e.trust_level; after it 8 cerne hooks, trustStatus untrusted, each with a currentHash"
   },
   "Work gate (deny unregistered edits)": {
     "seen": "blocked by PreToolUse hook: work gate (F-0151): no live cerne registration for this session — run `cerne work start \"\u003cdescription\u003e\"` (or advance a feature via `"
   },
   "source:codex-hooks": {
-    "seen": "app-server hooks/list: 7 cerne hooks, source project (preToolUse, preToolUse, postToolUse, postToolUse, sessionStart, userPromptSubmit, stop)"
+    "seen": "app-server hooks/list: 8 cerne hooks, source project (preToolUse, preToolUse, postToolUse, postToolUse, preCompact, sessionStart, userPromptSubmit, stop)"
   }
 }

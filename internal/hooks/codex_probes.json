@@ -21,6 +21,11 @@
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#CERNE_ACTOR=agent (human gates)",
         "note": ""
       },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised by the scripted probe; redo by hand in a Codex session that reaches it and read the session rollout"
+      },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Document author (CERNE_PROVIDER, F-0375)",
@@ -32,9 +37,9 @@
         "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
       },
       "Handoff code through compaction": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Handoff code through compaction",
+        "note": ""
       },
       "Incomplete card reminder (end of turn)": {
         "state": "not_run",
@@ -130,11 +135,6 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#source:codex-hooks",
         "note": ""
-      },
-      "Caveats (CV-)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
       }
     }
   },
@@ -160,6 +160,11 @@
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#CERNE_ACTOR=agent (human gates)",
         "note": ""
       },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not exercised by the scripted probe; redo by hand in a Codex session that reaches it and read the session rollout"
+      },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Document author (CERNE_PROVIDER, F-0375)",
@@ -171,9 +176,9 @@
         "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
       },
       "Handoff code through compaction": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "PreCompact is not wired for Codex (degraded in the matrix); redo after the hook exists (F-0660)"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Handoff code through compaction",
+        "note": ""
       },
       "Incomplete card reminder (end of turn)": {
         "state": "not_run",
@@ -269,11 +274,6 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#source:codex-hooks",
         "note": ""
-      },
-      "Caveats (CV-)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
       }
     }
   },
@@ -298,6 +298,11 @@
         "state": "not_run",
         "evidence": "",
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "Caveats (CV-)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
       },
       "Document author (CERNE_PROVIDER, F-0375)": {
         "state": "not_run",
@@ -408,11 +413,6 @@
         "state": "not_run",
         "evidence": "",
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
-      },
-      "Caveats (CV-)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the capability did not exist at this run; measured live in the partial exec run of F-0699"
       }
     }
   },
