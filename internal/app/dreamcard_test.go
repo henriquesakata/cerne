@@ -115,3 +115,51 @@ func TestShareDreamDigestsSkipsCards(t *testing.T) {
 		t.Fatalf("shared %d, skipped %v, err %v; want nothing", n, skipped, err)
 	}
 }
+
+func cardPass() DreamPass {
+	return DreamPass{Days: 7, Sessions: []DreamSession{
+		{ID: "sess-a", Text: "- always wrap errors with %w\n"},
+		{ID: "card:F-0001", Text: "Delivered card F-0001: x\n- learning: wrap errors with %w\n"},
+		{ID: "card:F-0002", Text: "Delivered card F-0002: y\n- learning: wrap errors with %w\n"},
+	}}
+}
+
+func cardProposal(scope string, ids ...string) RawDreamProposal {
+	r := RawDreamProposal{Kind: "new", Scope: scope, Text: "Wrap errors with %w."}
+	for _, id := range ids {
+		r.Excerpts = append(r.Excerpts, RawDreamExcerpt{Session: id, Text: "wrap errors with %w"})
+	}
+	return r
+}
+
+// F-0698 crit. 4: 2 cards and 1 session are 3 sources; 2 cards alone fall; an
+// excerpt that is not in the card falls; a card never proves a personal proposal.
+func TestFilterDreamProposals_CardsCountAsSources(t *testing.T) {
+	repo := t.TempDir()
+	bad := cardProposal("project", "sess-a", "card:F-0001", "card:F-0002")
+	bad.Excerpts[1].Text = "something the card never said"
+	raw := []RawDreamProposal{
+		cardProposal("project", "sess-a", "card:F-0001", "card:F-0002"),
+		cardProposal("project", "card:F-0001", "card:F-0002"),
+		bad,
+		cardProposal("personal", "sess-a", "card:F-0001", "card:F-0002"),
+	}
+	kept, dropped, err := FilterDreamProposals(repo, cardPass(), nil, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept) != 1 || kept[0].Count != 3 || dropped[DreamDropFewSessions] != 2 || dropped[DreamDropExcerpt] != 1 {
+		t.Fatalf("kept %d, dropped %v; want the first only, 2 too few (the personal one counts 1 session) and 1 bad excerpt", len(kept), dropped)
+	}
+}
+
+// F-0698 crit. 4: the prompt names the card as a delivered card with its id and
+// says it counts as a source like a session or a PR.
+func TestBuildDreamPrompt_NamesTheCardSources(t *testing.T) {
+	got := BuildDreamPrompt("", cardPass(), nil, nil, "", "answer.json")
+	for _, w := range []string{"=== Delivered card card:F-0001", "A delivered card below", "It counts as one source"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("prompt lacks %q:\n%s", w, got)
+		}
+	}
+}

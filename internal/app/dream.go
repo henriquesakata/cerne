@@ -112,11 +112,11 @@ func (s DreamSession) linkOf(excerpt string) string {
 }
 
 // isMine reports whether the session is its own machine's, or was shared by a
-// pass run by the same named actor. A PR's comments are other people's, and the
+// pass run by the same named actor. A PR's comments and a delivered card are other people's, and the
 // actor "local" names nobody (F-0633).
 func (s DreamSession) isMine(me string) bool {
 	switch {
-	case strings.HasPrefix(s.ID, "pr:"):
+	case strings.HasPrefix(s.ID, "pr:"), s.isCard():
 		return false
 	case s.Machine == "":
 		return true
