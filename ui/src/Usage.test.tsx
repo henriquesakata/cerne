@@ -167,15 +167,16 @@ describe('Usage screen (F-0590)', () => {
     const row = (await screen.findByRole('link', { name: /N-0007/ })).closest('tr')!
     expect(Array.from(row.cells, (c) => c.textContent)).toEqual(['N-0007 Commit the dist', '5', '2'])
     expect(screen.getByRole('columnheader', { name: 'Usadas' })).toBeInTheDocument()
-    const total = screen.getByText(/^Medido desde /)
-    expect(total).toHaveTextContent('8 entregas, 2 usadas (25%)')
-    expect(total).toHaveTextContent('Antes dessa data, uma entrega não conta como ignorada.')
+    expect(screen.getByText(/^Uso das notas contado nesta máquina desde /)).toHaveTextContent(
+      'Antes dessa data, uma entrega não conta como ignorada.',
+    )
+    expect(screen.getByText('8 entregas no período medido, 2 usadas depois (25%).')).toBeInTheDocument()
   })
 
   // F-0692 crit. 4
   it('F-0692 crit. 4: with no use line yet, says the use is not measured and shows no used column', async () => {
     render(<Usage />)
-    expect(await screen.findByText(/^Uso ainda não medido/)).toBeInTheDocument()
+    expect(await screen.findByText(/^O uso das notas passa a contar na primeira leitura/)).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Usadas' })).toBeNull()
   })
 
