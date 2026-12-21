@@ -81,7 +81,11 @@ var hookLogCases = []hookLogCase{
 		boardOff(t)
 		t.Setenv("CLAUDE_ENV_FILE", "")
 		projDir, _, repoDir := setupProject(t)
-		startBoundWork(t, projDir, repoDir, "s-ok", "Mexer no servidor")
+		w := startBoundWork(t, projDir, repoDir, "s-ok", "Mexer no servidor")
+		// Both sessions on the same work: a bound session's block names it (F-0661).
+		if err := app.BindSession(filepath.Dir(repoDir), "s-broken", w); err != nil {
+			t.Fatal(err)
+		}
 		return filepath.Dir(repoDir), func(sess string) string {
 			p := `{"sessionId":"` + sess + `","cwd":` + jsonString(projDir) + `,"agentId":"sub-1","agentName":"x","parentAgentId":"` + sess + `"}`
 			out, err := execCerneStdin(t, p, "hook", "subagent-context", "--format", "copilot")
@@ -194,7 +198,9 @@ func TestHookLogFailureKeepsAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 			broken := run("s-broken")
-			if got := strings.ReplaceAll(broken, "s-broken", "s-ok"); got != good {
+			// Both session ids read as one: the work list names every bound session.
+			norm := func(s string) string { return strings.ReplaceAll(s, "s-broken", "s-ok") }
+			if got := norm(broken); got != norm(good) {
 				t.Fatalf("answer changed:\n%s\n---\n%s", got, good)
 			}
 		})

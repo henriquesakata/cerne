@@ -120,6 +120,14 @@ const registerTail = `- DUPLICATE GUARD (F-0147): ` + "`feature new`/`work start
 // in its heredoc, and a test keeps the two equal.
 func SubagentRules() string { return subagentRules }
 
+// SubagentRulesCodex is the same rules for a block that lists no work (F-0661):
+// the first-action bullet sends the subagent to cerne work list, and the
+// header of the list that is not there is dropped. Derived, not copied.
+func SubagentRulesCodex() string {
+	r := strings.Replace(subagentRules, "BEFORE acting, read the active work below:", "BEFORE acting, run `cerne work list` (this block does not list other sessions' work):", 1)
+	return strings.TrimSuffix(r, "\n\nACTIVE WORK RIGHT NOW (cerne work list):")
+}
+
 const subagentRules = `cerne project rules (subagent context — the main-session rules do not reach subagents):
 - cerne is the documentation source of truth here and its use is MANDATORY.
 - BEFORE acting, read the active work below: if your task overlaps an entry, join or coordinate with that work instead of duplicating it (the duplicate guard, F-0147, refuses similar titles).

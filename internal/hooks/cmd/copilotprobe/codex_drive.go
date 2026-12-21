@@ -25,7 +25,9 @@ type endpoint struct {
 	probeFile string
 
 	mu            sync.Mutex
-	n             int
+	n, child      int      // requests of the parent thread and of its subagent
+	queue         []string // the parent's steps after its edits
+	scripted      bool     // queue was built
 	fileAfterDeny bool
 	err           error
 }
@@ -54,17 +56,117 @@ func (e *endpoint) failure() error {
 	return e.err
 }
 
+// namedTool finds a tool by name among the tools, looking inside namespaces:
+// the namespace it sits in ("" at the top level) and whether it was found.
+func namedTool(tools []any, name string) (ns string, ok bool) {
+	for _, t := range tools {
+		m, _ := t.(map[string]any)
+		if m["name"] == name {
+			return "", true
+		}
+		if inner, _ := m["tools"].([]any); m["type"] == "namespace" {
+			if _, found := namedTool(inner, name); found {
+				s, _ := m["name"].(string)
+				return s, true
+			}
+		}
+	}
+	return "", false
+}
+
+func hasType(tools []any, typ string) bool {
+	for _, t := range tools {
+		if m, _ := t.(map[string]any); m["type"] == typ {
+			return true
+		}
+	}
+	return false
+}
+
+// requestView is what the endpoint reads of a request: the tools on offer (the
+// catalog plus what tool_search returned), whether a user message carries the
+// child's marker, and the agent id spawn_agent answered with.
+type requestView struct {
+	tools   []any
+	child   bool
+	agentID string
+}
+
+func viewRequest(body []byte) requestView {
+	var d struct {
+		Tools []any            `json:"tools"`
+		Input []map[string]any `json:"input"`
+	}
+	json.Unmarshal(body, &d)
+	v := requestView{tools: d.Tools}
+	for _, it := range d.Input {
+		switch it["type"] {
+		case "tool_search_output":
+			extra, _ := it["tools"].([]any)
+			v.tools = append(v.tools, extra...)
+		case "message":
+			raw, _ := json.Marshal(it["content"])
+			if it["role"] == "user" && bytes.Contains(raw, []byte(childMarker)) {
+				v.child = true
+			}
+		case "function_call_output":
+			if it["call_id"] == "call_spawn" {
+				out, _ := it["output"].(string)
+				var o struct {
+					AgentID string `json:"agent_id"`
+				}
+				json.Unmarshal([]byte(out), &o)
+				v.agentID = o.AgentID
+			}
+		}
+	}
+	return v
+}
+
+// nextSteps is the parent's script after its three edit steps. Without
+// spawn_agent or tool_search the subagent steps are skipped (F-0661).
+func nextSteps(v requestView) []string {
+	if _, ok := namedTool(v.tools, "spawn_agent"); ok {
+		return []string{"spawn", "wait", "env", "done"}
+	}
+	if hasType(v.tools, "tool_search") {
+		return []string{"search", "spawn", "wait", "env", "done"}
+	}
+	return []string{"env", "done"}
+}
+
 func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	v := viewRequest(body)
 	e.mu.Lock()
-	e.n++
-	n := e.n
+	var n, c int
+	if v.child {
+		e.child++
+		c = e.child
+	} else {
+		e.n++
+		n = e.n
+	}
 	if n == 1 && (!bytes.Contains(body, []byte("apply_patch")) || !bytes.Contains(body, []byte("exec_command"))) {
 		e.err = errors.New("the model catalog of this Codex version offers no apply_patch and exec_command tools: the scripted turn cannot run")
 	}
 	if n == 2 {
 		_, err := os.Stat(e.probeFile)
 		e.fileAfterDeny = err == nil
+	}
+	action := ""
+	if n > 3 {
+		if !e.scripted { // once only: a compacted history must not start the script over
+			e.queue, e.scripted = nextSteps(v), true
+		}
+		if len(e.queue) == 0 {
+			e.queue = []string{"done"}
+		}
+		action, e.queue = e.queue[0], e.queue[1:]
+		// A step the catalog or the history cannot serve falls through to the env step.
+		if _, ok := namedTool(v.tools, "spawn_agent"); action == "spawn" && !ok || action == "wait" && v.agentID == "" {
+			action, e.queue = "env", []string{"done"}
+		}
 	}
 	err := e.err
 	e.mu.Unlock()
@@ -73,20 +175,42 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := func(s string) string { raw, _ := json.Marshal(map[string]string{"cmd": s}); return string(raw) }
-	var item map[string]any
-	switch n {
-	case 1, 3:
-		item = map[string]any{"type": "custom_tool_call", "name": "apply_patch", "input": patchText, "call_id": fmt.Sprintf("call_%d", n)}
-	case 2:
-		item = map[string]any{"type": "function_call", "name": "exec_command", "arguments": cmd(`cerne work start "codex probe edit" --ref F-0004`), "call_id": "call_2"}
-	case 4:
-		item = map[string]any{"type": "function_call", "name": "exec_command", "arguments": cmd(`sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR; echo CERNE_PROVIDER=$CERNE_PROVIDER'`), "call_id": "call_4"}
-	default:
-		item = map[string]any{"type": "message", "role": "assistant", "id": fmt.Sprintf("m%d", n), "content": []any{map[string]any{"type": "output_text", "text": "done"}}}
+	call := func(name, args, id string) map[string]any {
+		it := map[string]any{"type": "function_call", "name": name, "arguments": args, "call_id": id}
+		if ns, _ := namedTool(v.tools, name); ns != "" {
+			it["namespace"] = ns
+		}
+		return it
 	}
-	id := fmt.Sprintf("r%d", n)
+	message := func(text string) map[string]any {
+		return map[string]any{"type": "message", "role": "assistant", "id": fmt.Sprintf("m%d-%d", n, c), "content": []any{map[string]any{"type": "output_text", "text": text}}}
+	}
+	var item map[string]any
+	switch {
+	case v.child && c == 1:
+		item = call("exec_command", cmd(`sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR'`), "call_c1")
+	case v.child:
+		item = message("child done")
+	case n == 1 || n == 3:
+		item = map[string]any{"type": "custom_tool_call", "name": "apply_patch", "input": patchText, "call_id": fmt.Sprintf("call_%d", n)}
+	case n == 2:
+		item = call("exec_command", cmd(`cerne work start "codex probe edit" --ref F-0004`), "call_2")
+	case action == "search":
+		item = map[string]any{"type": "tool_search_call", "call_id": "call_ts", "execution": "client", "status": "completed", "arguments": map[string]any{"query": "spawn agent sub-agent", "limit": 8}}
+	case action == "spawn":
+		raw, _ := json.Marshal(map[string]string{"message": childMarker + ": repeat the cerne rules you were given"})
+		item = call("spawn_agent", string(raw), "call_spawn")
+	case action == "wait":
+		raw, _ := json.Marshal(map[string]any{"timeout_ms": 60000, "targets": []string{v.agentID}})
+		item = call("wait_agent", string(raw), "call_wait")
+	case action == "env":
+		item = call("exec_command", cmd(`sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR; echo CERNE_PROVIDER=$CERNE_PROVIDER'`), "call_env")
+	default:
+		item = message("done")
+	}
+	id := fmt.Sprintf("r%d-%d", n, c)
 	usage := map[string]any{"input_tokens": 1, "input_tokens_details": nil, "output_tokens": 1, "output_tokens_details": nil, "total_tokens": 2}
-	if n == 4 { // a total over the compaction limit: Codex compacts before the next step (F-0660)
+	if action == "env" { // a total over the compaction limit: Codex compacts before the next step (F-0660)
 		usage["input_tokens"], usage["total_tokens"] = 99999, 100000
 	}
 	var b bytes.Buffer

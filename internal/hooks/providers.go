@@ -328,6 +328,10 @@ func installCodex(projDir string, explicit, network bool) []Result {
 			// summary nor the model, so this one only records; the resume is the
 			// SessionStart above, which also fires for source=compact.
 			"PreCompact": {eventGroup("", "cerne hook precompact --format codex")},
+			// F-0661: a subagent gets the rules and its parent's work as a
+			// developer message of its own; the parent's SessionStart never
+			// reaches it.
+			"SubagentStart": {eventGroup("", "cerne hook subagent-context --format codex")},
 		},
 	)
 	if r.Note == "" {
@@ -342,7 +346,6 @@ func installCodex(projDir string, explicit, network bool) []Result {
 		results = append(results, installCodexSandbox(projDir, network)...)
 	}
 
-	results = append(results, Result{Asset: "codex: subagent-context", Status: StatusSkipped, Note: "SubagentStart wiring pending live validation of its context envelope"})
 	results = append(results, Result{Asset: "codex: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point"})
 	return results
 }

@@ -56,6 +56,7 @@ type codexDiscovery struct {
 // codexObs is everything one run observed.
 type codexObs struct {
 	Rollout       []byte
+	Child         []byte // the subagent's rollout; nil when the turn spawned none (F-0661)
 	Disc          codexDiscovery
 	Nonce         string // the word in the probe note's title
 	FileAfterDeny bool   // src/probe.txt existed when the model asked again after the deny
@@ -68,6 +69,8 @@ type rolloutCall struct{ name, args, output string }
 
 type rollout struct {
 	version    string
+	id, parent string // session_meta: this thread's id and its parent's ("" on a main thread)
+	source     string // session_meta thread_source: user, subagent…
 	msgs       []rolloutMsg
 	calls      []rolloutCall
 	compacted  bool // the rollout has a compacted line
@@ -84,6 +87,9 @@ func parseRollout(raw []byte) rollout {
 			Payload struct {
 				Type       string `json:"type"`
 				CLIVersion string `json:"cli_version"`
+				ID         string `json:"id"`
+				Parent     string `json:"parent_thread_id"`
+				Source     string `json:"thread_source"`
 				Role       string `json:"role"`
 				Content    []struct {
 					Text string `json:"text"`
@@ -101,7 +107,7 @@ func parseRollout(raw []byte) rollout {
 		p := l.Payload
 		switch {
 		case l.Type == "session_meta":
-			r.version = p.CLIVersion
+			r.version, r.id, r.parent, r.source = p.CLIVersion, p.ID, p.Parent, p.Source
 		case l.Type == "compacted":
 			r.compacted, r.afterCompt = true, len(r.msgs)
 		case l.Type != "response_item":
@@ -170,9 +176,9 @@ func excerpt(s, marker string) string {
 // notRunReasons say why a capability is out of the scripted probe's reach and
 // how to redo it; a capability not listed gets codexDefaultReason.
 var notRunReasons = map[string]string{
-	capCompaction:                                           compactionNotRun,
-	"Wake an idle session (F-0491)":                         "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt",
-	"Subagents with live board":                             "SubagentStart is not wired (degraded in the matrix); redo after the hook exists (F-0661)",
+	capCompaction:                   compactionNotRun,
+	"Wake an idle session (F-0491)": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt",
+	capSubagents:                    subagentNotRun,
 	"Network for pull and push (--network, F-0484, F-0512)": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session",
 	"Plugin": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships",
 	"Lifecycle guidance (feature new/start, idea promote)": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output",
@@ -193,8 +199,21 @@ const codexDefaultReason = "not exercised by the scripted probe; redo by hand in
 
 const cliNotDriven = "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
 
+// subagentNotRun is the reason of the subagent cell when a run spawned none.
+const subagentNotRun = "the run spawned no subagent; redo in the TUI by hand: in a session bound to a card ask for a subagent, then look for 'subagent context' in the developer messages of its rollout-*-<agent_id>.jsonl"
+
 // capCompaction is the key of the compaction-resume cell (F-0660).
 const capCompaction = "Handoff code through compaction"
+
+// capSubagents is the key of the subagent-context cell (F-0661).
+const capSubagents = "Subagents with live board"
+
+// subagentMarker opens the message a subagent receives from SubagentStart.
+const subagentMarker = "cerne project rules (subagent context"
+
+// childMarker is in the task the scripted parent hands its subagent: the
+// endpoint tells the child's requests from the parent's by it.
+const childMarker = "codex probe subagent"
 
 // capCodexHooks is the key of the hook-registration source cell.
 const capCodexHooks = "source:codex-hooks"
@@ -333,6 +352,29 @@ func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.Pr
 		prove(capCompaction, seen, "after the compaction the model did not get exactly one resume that names the work and cerne context")
 	}
 
+	// The subagent: exactly one subagent-context message in the child's own
+	// rollout naming the parent's work, the card and cerne context, a shell that
+	// is an agent's, and none of it in the parent. Hooks listed prove nothing.
+	if len(o.Child) == 0 {
+		cells[capSubagents] = hooks.ProbeCell{State: "not_run", Note: subagentNotRun}
+	} else {
+		child := parseRollout(o.Child)
+		seen = ""
+		work := regexp.MustCompile(`(W-\d+) created`).FindStringSubmatch(start.output)
+		n, named := 0, false
+		for _, m := range child.msgs {
+			if m.role == "developer" && strings.Contains(m.text, subagentMarker) {
+				n++
+				named = len(work) == 2 && strings.Contains(m.text, "(bound through "+work[1]+")") &&
+					strings.Contains(m.text, "THIS SESSION'S TASK: F-0004") && strings.Contains(m.text, "cerne context F-0004")
+			}
+		}
+		if n == 1 && named && strings.Contains(child.call("exec_command", "CERNE_ACTOR").output, actorEnv) && r.message("developer", subagentMarker) == "" {
+			seen = "one developer message in the subagent's rollout: the rules, the parent session's work and card, and cerne context F-0004; its shell prints CERNE_ACTOR=agent; none in the parent"
+		}
+		prove(capSubagents, seen, "the subagent did not get exactly one context message naming the parent's work, the card and cerne context, or it reached the parent")
+	}
+
 	env := r.call("exec_command", "CERNE_ACTOR")
 	seen = ""
 	if strings.Contains(env.output, actorEnv) {
@@ -375,10 +417,14 @@ func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o co
 	}
 	fxRel := filepath.ToSlash(filepath.Join(codexFixturesRel, surface+"-"+safeName(version)))
 	// Normalize first: an excerpt cut in the middle of a path would no longer match it.
-	o.Rollout = norm.text(o.Rollout)
-	o.Rollout = projectSuffixRe.ReplaceAll(o.Rollout, []byte("taskflow-probe-codex-__ID__"))
-	if o.Nonce != "" { // random per run: a fixed word keeps the evidence stable
-		o.Rollout = bytes.ReplaceAll(o.Rollout, []byte(o.Nonce), []byte(stableNonce))
+	for _, raw := range []*[]byte{&o.Rollout, &o.Child} {
+		*raw = norm.text(*raw)
+		*raw = projectSuffixRe.ReplaceAll(*raw, []byte("taskflow-probe-codex-__ID__"))
+		if o.Nonce != "" { // random per run: a fixed word keeps the evidence stable
+			*raw = bytes.ReplaceAll(*raw, []byte(o.Nonce), []byte(stableNonce))
+		}
+	}
+	if o.Nonce != "" {
 		o.Nonce = stableNonce
 	}
 	cells, effects := measureCodex(surface, o, fxRel)

@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- Codex: a subagent starts knowing the work. `cerne hook install --provider codex`
+  wires `SubagentStart`, and the subagent gets the cerne rules, the work or card
+  its parent session is bound to with `cerne context <id>`, the caveats and the
+  pending channel messages as the parent sees them, and no list of other sessions' work; the no-model probe
+  measures it on `exec` and the app-server. A work with no card now also gets a
+  `THIS SESSION'S WORK` line in a Claude Code and Copilot subagent's block.
 - Codex: the handoff survives a compaction. `cerne hook install --provider codex`
   wires `PreCompact` (it only records), and the session-start block after a
   compaction now names the work or card, its task, up to three out-of-scope

@@ -293,11 +293,43 @@ func (p *codexProbe) observe(ctx context.Context, o codexOpts, nonce string) (co
 	_, statErr := os.Stat(probeFile)
 	obs.FileAtEnd = statErr == nil
 	rollouts, _ := filepath.Glob(filepath.Join(p.codexHome, "sessions", "*", "*", "*", "rollout-*.jsonl"))
-	if len(rollouts) != 1 {
-		return obs, fmt.Errorf("expected one rollout, found %d", len(rollouts))
+	var raws [][]byte
+	for _, f := range rollouts {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			return obs, err
+		}
+		raws = append(raws, raw)
 	}
-	obs.Rollout, err = os.ReadFile(rollouts[0])
+	obs.Rollout, obs.Child, err = splitRollouts(raws)
 	return obs, err
+}
+
+// splitRollouts picks the run's main rollout and the one of its subagent (F-0661)
+// by session_meta: the main thread has no parent_thread_id, a subagent's names
+// it and has thread_source subagent. Other threads (a reviewer's) are left out.
+func splitRollouts(raws [][]byte) (parent, child []byte, err error) {
+	var id string
+	for _, raw := range raws {
+		if r := parseRollout(raw); r.parent == "" {
+			if parent != nil {
+				return nil, nil, errors.New("expected one main rollout, found more")
+			}
+			parent, id = raw, r.id
+		}
+	}
+	if parent == nil {
+		return nil, nil, fmt.Errorf("expected one main rollout, found none in %d", len(raws))
+	}
+	for _, raw := range raws {
+		if r := parseRollout(raw); r.parent != "" && r.parent == id && r.source == "subagent" {
+			if child != nil {
+				return nil, nil, errors.New("expected at most one subagent rollout, found more")
+			}
+			child = raw
+		}
+	}
+	return parent, child, nil
 }
 
 func epFailure(ep *endpoint) error {
@@ -372,6 +404,7 @@ func (a *appServer) call(method string, params any) (json.RawMessage, error) {
 type rpcMsg struct {
 	ID     int             `json:"id"`
 	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
 	Result json.RawMessage `json:"result"`
 	Error  *struct {
 		Message string `json:"message"`
@@ -466,6 +499,15 @@ func (a *appServer) turn(proj, prompt string) error {
 	if _, err := a.call("turn/start", map[string]any{"threadId": ts.Thread.ID, "input": []any{map[string]any{"type": "text", "text": prompt}}}); err != nil {
 		return err
 	}
-	_, err = a.wait(func(m rpcMsg) bool { return m.Method == "turn/completed" })
+	_, err = a.wait(func(m rpcMsg) bool { return turnCompleted(m, ts.Thread.ID) })
 	return err
+}
+
+// turnCompleted is the end of thread's turn: a subagent's thread announces its
+// own turn/completed, which must not end the wait (F-0661).
+func turnCompleted(m rpcMsg, thread string) bool {
+	var p struct {
+		ThreadID string `json:"threadId"`
+	}
+	return m.Method == "turn/completed" && json.Unmarshal(m.Params, &p) == nil && p.ThreadID == thread
 }

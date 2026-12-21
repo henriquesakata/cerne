@@ -44,6 +44,13 @@ func newHookPromptNotesCmd() *cobra.Command {
 			if err != nil || in.cursor() || in.SessionID == "" {
 				return nil
 			}
+			// A subagent's prompt carries its parent's session id: whatever this hook
+			// takes (notices, channel watermark, shown notes, deliveries) would be
+			// the parent's. The child got its context and a peek of the channel at
+			// SubagentStart (F-0661).
+			if in.AgentID != "" {
+				return nil
+			}
 			if copilotPluginYields(in.CWD) { // F-0626
 				return nil
 			}

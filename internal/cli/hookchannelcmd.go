@@ -284,6 +284,9 @@ func sessionTask(projectID, projDir, sess, agent string) string {
 	id, through := bound, ""
 	if w, err := store.LoadWork(repoDir, bound); err == nil {
 		id, through = taskRef(w.Refs), " (bound through "+bound+")"
+		if id == "" { // a work with no card still names itself (F-0661)
+			return fmt.Sprintf("THIS SESSION'S WORK: %s — %s [%s] (no card among its refs; details: cerne show %s)\n", w.ID, w.Title, w.State, w.ID)
+		}
 	}
 	f, err := store.LoadFeature(repoDir, id)
 	if id == "" || err != nil {
