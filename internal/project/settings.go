@@ -339,6 +339,11 @@ var settingsRegistry = []Setting{
 		},
 	},
 	{
+		ID: "notes.suggest_max", Group: "integrations", Title: "Notes per suggestion", Type: "int", Default: int64(3),
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "The most notes a binding point (feature start, work start --ref, handoff take, a subagent's start) and the prompt reminder show, each with why it appeared. The rest stays one command away: cerne context <id>.",
+	},
+	{
 		// F-0551. A top-level .cernerc key: the id has no dot, so it maps to the file's root.
 		ID: "pin_branch", Group: "process", Title: "Pin branch", Type: "string", Default: "",
 		Scopes:      []string{ScopeProject},
@@ -1256,4 +1261,15 @@ func DreamDeliveredCards(projDir string) bool {
 		}
 	}
 	return false
+}
+
+// NoteSuggestMax is notes.suggest_max: the notes a binding point and the
+// prompt reminder list at most (F-0700).
+func NoteSuggestMax(projDir string) int {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if n, ok := s.Value.(int64); ok && s.ID == "notes.suggest_max" {
+			return int(n)
+		}
+	}
+	return 3
 }

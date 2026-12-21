@@ -2537,6 +2537,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Days between dream passes': 'Dias entre passadas do dream',
       'With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.':
         'Com dream.enabled ligado, o cerne next lembra de rodar o cerne dream quando a última passada tem mais que esta quantidade de dias e o projeto tem sessões novas desde então.',
+      'Notes per suggestion': 'Notas por sugestão',
+      "The most notes a binding point (feature start, work start --ref, handoff take, a subagent's start) and the prompt reminder show, each with why it appeared. The rest stays one command away: cerne context <id>.":
+        'O máximo de notas que um ponto de ligação (feature start, work start --ref, handoff take, início de um subagente) e o lembrete do prompt mostram, cada uma com o motivo. O resto fica a um comando: cerne context <id>.',
       'Dream over delivered cards': 'Dream sobre os cards entregues',
       "On makes cerne dream also read the cards delivered in a window you give it (cerne dream --cards-since DATE): the learning items of each result and what the delivery went through, from the backend alone, each card one more source for a pattern. Reading cards makes the prompt larger and spends tokens; the pass prints an estimate before anything is sent. An agent cannot change this key through cerne settings: what costs tokens is the project owner's decision.":
         'Ligado, o cerne dream lê também os cards entregues numa janela que você dá (cerne dream --cards-since DATA): os itens de aprendizado de cada result e o que a entrega atravessou, só do backend, cada card como mais uma fonte de um padrão. Ler cards deixa o prompt maior e gasta tokens; a passada imprime uma estimativa antes de enviar qualquer coisa. Um agente não muda esta chave pelo cerne settings: o que gasta tokens é decisão do dono do projeto.',
