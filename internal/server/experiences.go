@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -37,6 +38,10 @@ func handleExperiences(w http.ResponseWriter, r *http.Request, repoDir, projectI
 
 // handleExperience serves one card's experience whole; 404 when it has none.
 func handleExperience(w http.ResponseWriter, repoDir, id string) {
+	if !domain.IsFeatureID(id) {
+		writeJSON(w, http.StatusNotFound, errorBody("not a feature id: "+id))
+		return
+	}
 	d, err := app.ExperienceOf(repoDir, id)
 	switch {
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, app.ErrNoExperience):

@@ -79,3 +79,16 @@ func TestExperiencesAPI(t *testing.T) {
 		t.Errorf("unknown = %d", rec.Code)
 	}
 }
+
+// F-0697 crit. 4: an id that is not a feature id is a 404, never a read of a path.
+func TestExperienceInvalidID(t *testing.T) {
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	repoDir := t.TempDir()
+	for _, id := range []string{"../x", "N-0001", "x", "F-0001/../../x", "F-0001/.."} {
+		rec := httptest.NewRecorder()
+		handleExperience(rec, repoDir, id) // the handler itself: the mux may clean a path first
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404: %s", id, rec.Code, rec.Body.String())
+		}
+	}
+}
