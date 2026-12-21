@@ -179,3 +179,19 @@ func BenchmarkNoteDelivery(b *testing.B) {
 		})
 	}
 }
+
+// F-0692 crit. 2: the binding index records the session, so a later read of
+// the note matches its delivery.
+func TestBindingIndexDeliveryCarriesTheSession(t *testing.T) {
+	contextProject(t)
+	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
+	t.Setenv("CERNE_SESSION", "sess-bind")
+	printTaskIndex(io.Discard, repoDir, "F-0001", "")
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"session":"sess-bind"`) {
+		t.Fatalf("delivery without the session: %s", raw)
+	}
+}
