@@ -346,7 +346,88 @@ func TestCodexDegradedRowsHaveSkippedLine(t *testing.T) {
 	if len(skipped) != len(want) {
 		t.Errorf("Codex degrades %d capabilities but the install reports %d skipped lines: %v", len(want), len(skipped), skipped)
 	}
-	if !slices.Contains(skipped, "codex: precompact") {
-		t.Errorf("no skipped line for the PreCompact hook: %v", skipped)
+	if slices.Contains(skipped, "codex: precompact") {
+		t.Errorf("PreCompact is wired and probed: no skipped line for it: %v", skipped)
+	}
+}
+
+// codexEntries returns the commands wired under event of a Codex hooks.json.
+func codexEntries(t *testing.T, raw []byte, event string) []string {
+	t.Helper()
+	var cfg struct {
+		Hooks map[string][]struct {
+			Matcher string `json:"matcher"`
+			Hooks   []struct {
+				Command string `json:"command"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, g := range cfg.Hooks[event] {
+		for _, h := range g.Hooks {
+			out = append(out, g.Matcher+"|"+h.Command)
+		}
+	}
+	return out
+}
+
+// F-0660 crit. 1: the install wires PreCompact (records only) and keeps the
+// SessionStart without a matcher, which also fires for source=compact.
+func TestInstallCodexWiresPreCompact(t *testing.T) {
+	dir := t.TempDir()
+	results, err := Install(dir, ProviderCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, ".codex", "hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := codexEntries(t, raw, "PreCompact"); len(got) != 1 || !strings.Contains(got[0], "cerne hook precompact --format codex") || !strings.HasPrefix(got[0], "|") {
+		t.Fatalf("PreCompact = %q", got)
+	}
+	if got := codexEntries(t, raw, "SessionStart"); len(got) != 1 || !strings.HasPrefix(got[0], "|") || !strings.Contains(got[0], "session-context --format codex") {
+		t.Fatalf("SessionStart = %q, want one entry without a matcher", got)
+	}
+	if st, has := statuses(results)["codex: precompact"]; has {
+		t.Fatalf("precompact is wired: no skipped line, got %v", st)
+	}
+}
+
+// F-0660 crit. 5: a reinstall over the user's own hooks keeps them, in order
+// and before cerne's, and a second install writes the same bytes.
+func TestInstallCodexKeepsUserHooksIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pre := `{"model":"mine","hooks":{"PreCompact":[{"hooks":[{"type":"command","command":"echo user-pre"}]}],"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"echo user-start"}]}]}}`
+	path := filepath.Join(dir, ".codex", "hooks.json")
+	if err := os.WriteFile(path, []byte(pre), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(dir, ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := os.ReadFile(path)
+	if got := codexEntries(t, first, "PreCompact"); len(got) != 2 || got[0] != "|echo user-pre" || !strings.Contains(got[1], "cerne hook precompact --format codex") {
+		t.Fatalf("PreCompact = %q, want the user's entry first, then cerne's", got)
+	}
+	if got := codexEntries(t, first, "SessionStart"); len(got) != 2 || got[0] != "startup|echo user-start" {
+		t.Fatalf("SessionStart = %q", got)
+	}
+	if !strings.Contains(string(first), `"model": "mine"`) {
+		t.Fatalf("an unknown key was lost:\n%s", first)
+	}
+	results, err := Install(dir, ProviderCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _ := os.ReadFile(path)
+	if string(first) != string(second) || statuses(results)[".codex/hooks.json"] != StatusUnchanged {
+		t.Fatalf("second install changed the file (%v):\n%s", statuses(results)[".codex/hooks.json"], second)
 	}
 }

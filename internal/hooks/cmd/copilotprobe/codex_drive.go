@@ -78,7 +78,7 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	case 1, 3:
 		item = map[string]any{"type": "custom_tool_call", "name": "apply_patch", "input": patchText, "call_id": fmt.Sprintf("call_%d", n)}
 	case 2:
-		item = map[string]any{"type": "function_call", "name": "exec_command", "arguments": cmd(`cerne work start "codex probe edit"`), "call_id": "call_2"}
+		item = map[string]any{"type": "function_call", "name": "exec_command", "arguments": cmd(`cerne work start "codex probe edit" --ref F-0004`), "call_id": "call_2"}
 	case 4:
 		item = map[string]any{"type": "function_call", "name": "exec_command", "arguments": cmd(`sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR; echo CERNE_PROVIDER=$CERNE_PROVIDER'`), "call_id": "call_4"}
 	default:
@@ -86,6 +86,9 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	id := fmt.Sprintf("r%d", n)
 	usage := map[string]any{"input_tokens": 1, "input_tokens_details": nil, "output_tokens": 1, "output_tokens_details": nil, "total_tokens": 2}
+	if n == 4 { // a total over the compaction limit: Codex compacts before the next step (F-0660)
+		usage["input_tokens"], usage["total_tokens"] = 99999, 100000
+	}
 	var b bytes.Buffer
 	for _, ev := range []map[string]any{
 		{"type": "response.created", "response": map[string]any{"id": id}},
@@ -165,6 +168,7 @@ func codexConfigArgs(live bool, endpointURL, proj, hookState string) []string {
 		return args
 	}
 	return append(args,
+		"-c", "model_auto_compact_token_limit=50000",
 		"-c", `model=`+tomlStr(scriptedModel),
 		"-c", `model_provider="probe"`,
 		"-c", `model_providers.probe={name="probe",base_url=`+tomlStr(endpointURL)+`,wire_api="responses",request_max_retries=0,stream_max_retries=0}`)

@@ -184,3 +184,24 @@ func TestHookPrecompactCorruptStore(t *testing.T) {
 		t.Fatal("precompact wrote to the backend clone")
 	}
 }
+
+// TestHookPrecompactCodexRecordsSilently (F-0660 crit. 1): Codex passes a
+// PreCompact hook's output to neither the summary nor the model, so with
+// --format codex the hook records the compaction and prints nothing; a
+// malformed payload or an unbound session also exits 0 and silent (N-0021).
+func TestHookPrecompactCodexRecordsSilently(t *testing.T) {
+	projDir, cacheDir, _ := boundWork(t, "sess-x")
+	out, err := execCerneStdin(t, sessionPayload("sess-x", projDir, ""), "hook", "precompact", "--format", "codex")
+	if err != nil || out != "" {
+		t.Fatalf("want silent success, got err=%v out=%q", err, out)
+	}
+	if got := compactionLines(t, cacheDir, "sess-x"); len(got) != 1 || !strings.HasPrefix(got[0], "W-0001 ") {
+		t.Fatalf("compaction not recorded: %q", got)
+	}
+	for _, in := range []string{"{not json", sessionPayload("sess-free", projDir, "")} {
+		out, err := execCerneStdin(t, in, "hook", "precompact", "--format", "codex")
+		if err != nil || out != "" {
+			t.Fatalf("input %q: err=%v out=%q", in, err, out)
+		}
+	}
+}
