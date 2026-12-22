@@ -44,3 +44,49 @@ describe('secondary text contrast (F-0496)', () => {
     expect(ratio(token(b, 'muted'), token(b, 'bg'))).toBeGreaterThan(ratio(faint, token(b, 'bg')))
   })
 })
+
+// F-0708: the cost colours are stacked in the order of their number, so each
+// one must read apart from its neighbour: in OKLab (x100), for normal vision
+// and simulated red-green blindness (Machado 2009, severity 1).
+const CVD: Record<string, number[][]> = {
+  normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+}
+
+function oklab(hex: string, vision: string): number[] {
+  const lin = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  const [r, g, b] = CVD[vision].map((row) => Math.min(1, Math.max(0, row[0] * lin[0] + row[1] * lin[1] + row[2] * lin[2])))
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+const deltaE = (a: string, b: string, vision: string) => {
+  const [x, y] = [oklab(a, vision), oklab(b, vision)]
+  return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
+}
+
+describe('stacked cost colours (F-0708)', () => {
+  // F-0708 crit. 21
+  it.each([
+    ['light', ':root'],
+    ['dark', "[data-theme='dark']"],
+  ])('%s: each --cost-seg colour reads apart from the next one', (_, selector) => {
+    const b = block(selector)
+    const seg = [1, 2, 3, 4, 5, 6, 7].map((n) => token(b, `cost-seg-${n}`))
+    const close: string[] = []
+    for (let i = 0; i < seg.length - 1; i++) {
+      for (const [vision, min] of [['normal', 15], ['protan', 8], ['deutan', 8]] as const) {
+        const d = deltaE(seg[i], seg[i + 1], vision)
+        if (d < min) close.push(`${i + 1}-${i + 2} ${vision} ${d.toFixed(1)} < ${min}`)
+      }
+    }
+    expect(close).toEqual([])
+  })
+})

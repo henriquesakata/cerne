@@ -70,13 +70,13 @@
 
   /* custos (F-0424): cada cor nomeia um papel ou modelo na composição;
      "desconhecido" não é um deles e fica neutro */
-  --cost-seg-1: #4e79a7;
-  --cost-seg-2: #e15759;
-  --cost-seg-3: #f28e2b;
-  --cost-seg-4: #76b7b2;
-  --cost-seg-5: #59a14f;
-  --cost-seg-6: #b07aa1;
-  --cost-seg-7: #edc948;
+  --cost-seg-1: #257de0;
+  --cost-seg-2: #f47230;
+  --cost-seg-3: #00b894;
+  --cost-seg-4: #f2a600;
+  --cost-seg-5: #ee7fac;
+  --cost-seg-6: #008a17;
+  --cost-seg-7: #6a4ce2;
   --cost-seg-unknown: #aaa396;
 }
 
@@ -137,13 +137,13 @@
 
   --state-terminal-bg: #2b2a26;
 
-  --cost-seg-1: #7a9fca;
-  --cost-seg-2: #ea7f80;
-  --cost-seg-3: #f2a35c;
-  --cost-seg-4: #8ccbc6;
-  --cost-seg-5: #7cbc72;
-  --cost-seg-6: #c79bbc;
-  --cost-seg-7: #e8cf6a;
+  --cost-seg-1: #338ced;
+  --cost-seg-2: #e76624;
+  --cost-seg-3: #00a888;
+  --cost-seg-4: #d28e05;
+  --cost-seg-5: #e24d8b;
+  --cost-seg-6: #0aac23;
+  --cost-seg-7: #9887ef;
   --cost-seg-unknown: #8a857a;
 }
 
