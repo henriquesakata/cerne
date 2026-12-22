@@ -1127,6 +1127,9 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
 })
 
 describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () => {
+  // The charts' days follow the viewer's date format (F-0493): pin it.
+  beforeEach(() => void vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pt-BR']))
+
   const dayCalls = (d: number, calls: number, errors: number, measured = true) => ({ day: `2026-12-${d}`, calls, errors, measured })
   const cmd = (c: string, count: number) => ({ cmd: c, count, last: iso(day) })
   const full = (rest: Partial<UsageReport> = {}, calls: Partial<UsageReport['calls']> = {}, queries: Partial<UsageReport['queries']> = {}) =>
@@ -1278,16 +1281,18 @@ describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () =
     reports[7] = full()
     render(<Usage />)
     await loaded()
-    expect(bars('Notas mais entregues e quantas foram lidas')).toEqual(['N-0007 Commit the dist5 entregas · 2 usadas'])
+    expect(bars('Notas mais entregues e quantas foram usadas')).toEqual(['N-0007 Commit the dist5 entregas · 2 usadas'])
     expect(bars('O que ocupa o prompt')).toEqual(['Início de sessão45,0 kB', 'Notas antes da ferramenta5,0 kB'])
     expect(bars('Chamadas de ferramenta por agente')).toEqual(['main30 · 3 falhas'])
     expect(bars('Conhecimento que entrou, por tipo')).toEqual([
-      'Notas4 (agente 3, humano 1)',
-      'Referências2 (agente 0, humano 2)',
+      'Notas4',
+      'Referências2',
       'Runbooks0',
-      'Decisões1 (agente 0, humano 1)',
-      'Pesquisas1 (agente 1, humano 0)',
+      'Decisões1',
+      'Pesquisas1',
     ])
+    expect(screen.getByText('Registros novos no período: 4 de agentes, 4 de pessoas.')).toBeInTheDocument()
+    expect(screen.getByText(/^O uso conta desde .*: entrega anterior sem uso não quer dizer nota ignorada\.$/)).toBeInTheDocument()
     expect(screen.getByText('Início de sessão é 90% do texto; nele, o maior é Regras do projeto (30,0 kB).')).toBeInTheDocument()
   })
 
@@ -1299,7 +1304,7 @@ describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () =
     const since = /desde \d\d\/\d\d/
     expect(items.map((i) => since.test(i.textContent!))).toEqual([true, true, false, true])
     const chart = (name: string) => screen.getByRole('heading', { name }).closest('.usage-chart')!.textContent!
-    for (const name of ['Chamadas ao cerne por dia', 'Taxa de erro por dia', 'Comandos que mais falham', 'Notas mais entregues e quantas foram lidas', 'Chamadas de ferramenta por agente'])
+    for (const name of ['Chamadas ao cerne por dia', 'Taxa de erro por dia', 'Comandos que mais falham', 'Notas mais entregues e quantas foram usadas', 'Chamadas de ferramenta por agente'])
       expect(chart(name), name).toMatch(since)
     for (const name of ['O que aconteceu com cada busca', 'O que ocupa o prompt']) expect(chart(name), name).not.toMatch(since)
   })
@@ -1355,7 +1360,7 @@ describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () =
     )
     render(<Usage />)
     await loaded()
-    for (const name of ['Chamadas ao cerne por dia', 'Taxa de erro por dia', 'Comandos que mais falham', 'O que aconteceu com cada busca', 'Notas mais entregues e quantas foram lidas', 'O que ocupa o prompt', 'Chamadas de ferramenta por agente', 'Conhecimento que entrou, por tipo']) {
+    for (const name of ['Chamadas ao cerne por dia', 'Taxa de erro por dia', 'Comandos que mais falham', 'O que aconteceu com cada busca', 'Notas mais entregues e quantas foram usadas', 'O que ocupa o prompt', 'Chamadas de ferramenta por agente', 'Conhecimento que entrou, por tipo']) {
       const chart = screen.getByRole('heading', { name }).closest('.usage-chart')!
       expect(chart.querySelector('svg, ul'), name).toBeNull()
       expect(chart.querySelector('p')!.textContent, name).toMatch(/\.$/)

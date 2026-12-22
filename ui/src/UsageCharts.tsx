@@ -1,9 +1,16 @@
 import type { ReactNode } from 'react'
-import { useT } from './i18n'
+import { useDatePrefs, useT } from './i18n'
 
 // The hand-made charts of #/usage (F-0702), as WeeklyChart in Costs: no chart
 // library. Colour names data only: ink for volume, --danger for what failed,
 // the faded rule for "others" and "no measure"; every value is also text.
+
+// useDay writes a calendar day of the report (YYYY-MM-DD) in the viewer's date
+// format, like every instant on the screen. The day has no zone to convert.
+export function useDay(): (day: string) => string {
+  const { locale } = useDatePrefs()
+  return (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
+}
 
 export type Bar = { key: string; label: ReactNode; title?: string; value: number; part?: number; text: string; tone?: 'danger' | 'faint' }
 
@@ -43,15 +50,22 @@ const BASE = TOP + PLOT
 // Past this many days a label per column would collide.
 const ALL_LABELS = 10
 
+// scaleTop is the first round number at or above v, so the grid lines read as
+// round values and never repeat the peak's own label.
+export function scaleTop(v: number): number {
+  const unit = 10 ** Math.floor(Math.log10(v))
+  return unit * [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10].find((s) => s * unit >= v)!
+}
+
 export function DayColumns({ name, points, format, tone }: { name: string; points: DayPoint[]; format: (v: number) => string; tone?: 'danger' }) {
-  const { t, lang } = useT()
+  const { t } = useT()
   const m = t.usage.charts
-  const short = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(lang, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
+  const short = useDay()
   const n = points.length
   const slot = (W - LEFT - RIGHT) / Math.max(n, 1)
   const width = Math.min(slot * 0.7, 44)
   const valued = points.filter((p): p is DayPoint & { value: number } => p.value !== null)
-  const top = Math.max(...valued.map((p) => p.value), 1)
+  const top = scaleTop(Math.max(...valued.map((p) => p.value), 1))
   const y = (v: number) => BASE - (v / top) * PLOT
   const peak = valued.reduce((a, b) => (b.value > a.value ? b : a), valued[0])
   const last = valued[valued.length - 1]

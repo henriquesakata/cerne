@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { UsageKind, UsageReport } from './api'
 import { useInstant, useT } from './i18n'
-import { Bars, DayColumns, type DayPoint } from './UsageCharts'
+import { Bars, DayColumns, useDay, type DayPoint } from './UsageCharts'
 import { useBytes } from './UsageHooks'
 
 // The top of #/usage (F-0702): the four indicators and the charts. Each title
@@ -27,7 +27,7 @@ function useSince(rep: UsageReport) {
   const { t } = useT()
   const instant = useInstant()
   return (at: string | null | undefined) =>
-    at && Date.parse(at) > Date.parse(rep.since) ? t.usage.charts.since(instant(at, 'short')) : null
+    at && Date.parse(at) > Date.parse(rep.since) ? t.usage.charts.since(instant(at, 'date')) : null
 }
 
 export function Indicators({ rep }: { rep: UsageReport }) {
@@ -107,13 +107,13 @@ function ChartsTitle() {
 }
 
 function DayCharts({ rep }: { rep: UsageReport }) {
-  const { t, lang } = useT()
+  const { t } = useT()
+  const day = useDay()
   const m = t.usage.charts
   const { num, pct } = useNumbers()
   const since = useSince(rep)
   const daily = rep.calls.daily
   if (!daily) return null
-  const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(lang, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
   const none = rep.calls.by_actor.agent === 0 && m.noCallsInPeriod
   const point = (d: (typeof daily)[number], value: number | null, text: (v: number) => string): DayPoint => ({
     day: d.day,
@@ -169,7 +169,7 @@ function ErrorsChart({ rep }: { rep: UsageReport }) {
     <Chart
       title={m.errors}
       empty={all.length === 0 && m.noErrors}
-      take={top && m.errorsTake(name(top.cmd), top.count, total, instant(top.last, 'short'))}
+      take={top && m.errorsTake(name(top.cmd), top.count, total, instant(top.last, 'date'))}
       since={since(rep.calls.log_since)}
     >
       <Bars
@@ -227,15 +227,15 @@ function SearchesChart({ rep }: { rep: UsageReport }) {
 function NotesChart({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const m = t.usage.charts
-  const since = useSince(rep)
+  const instant = useInstant()
   const rows = rep.notes.top_delivered
-  const measured = !!rep.notes.use_since
+  const from = rep.notes.use_since
+  const measured = !!from
   return (
     <Chart
       title={m.notes}
       empty={rows.length === 0 && m.noNotes}
-      take={measured ? m.notesTake : m.notesNotMeasured}
-      since={since(rep.notes.use_since)}
+      take={from ? m.notesTake(instant(from, 'date')) : m.notesNotMeasured}
     >
       <Bars
         name={m.notes}
@@ -324,12 +324,12 @@ function KnowledgeChart({ rep }: { rep: UsageReport }) {
   const rows = KINDS.map((kind) => ({ kind, ...(rep.knowledge.created[kind] ?? { agent: 0, human: 0 }) }))
   const total = rows.reduce((n, r) => n + r.agent + r.human, 0)
   return (
-    <Chart title={m.knowledge} empty={total === 0 && m.noKnowledge} take={m.knowledgeTake(total)}>
+    <Chart title={m.knowledge} empty={total === 0 && m.noKnowledge} take={m.knowledgeTake(num(rows.reduce((n, r) => n + r.agent, 0)), num(rows.reduce((n, r) => n + r.human, 0)))}>
       <Bars
         name={m.knowledge}
         bars={rows.map((r) => {
           const n = r.agent + r.human
-          return { key: r.kind, label: t.usage.kind[r.kind], value: n, text: n ? m.byActor(num(n), num(r.agent), num(r.human)) : num(n) }
+          return { key: r.kind, label: t.usage.kind[r.kind], value: n, text: num(n) }
         })}
       />
     </Chart>

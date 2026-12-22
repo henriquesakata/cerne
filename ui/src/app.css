@@ -5140,7 +5140,7 @@ a.usage-id { color: var(--link); }
 .usage-chart > p { margin: 0 0 0.4rem; font-size: 0.85rem; }
 /* The stretch of a tool bar that failed. */
 .usage-failures .usage-bar-part { background: var(--danger); }
-.usage-details-title { margin: 1.5rem 0 0; }
+.usage-details-title { margin: 1.5rem 0 0.4rem; }
 .usage-details-title ~ .usage-block { margin: 0; border-top: 1px solid var(--border-soft); padding: 0.25rem 0; }
 .usage-details-title ~ .usage-block > details { margin: 0; }
 .usage-block summary > h2 { display: inline; margin: 0; }

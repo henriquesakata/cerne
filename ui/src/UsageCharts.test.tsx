@@ -1,11 +1,16 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { Bars, DayColumns, type DayPoint } from './UsageCharts'
+import { Bars, DayColumns, scaleTop, type DayPoint } from './UsageCharts'
 
-afterEach(cleanup)
+const browserSpeaks = (locale: string) => vi.spyOn(navigator, 'languages', 'get').mockReturnValue([locale])
+beforeEach(() => void browserSpeaks('pt-BR'))
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const point = (d: number, value: number | null, measured = true): DayPoint => ({
   day: `2026-12-${String(d).padStart(2, '0')}`,
@@ -37,6 +42,18 @@ describe('Usage charts (F-0702)', () => {
     expect(track.querySelector('.usage-bar-fill')).toHaveClass('faint')
     expect(track.querySelector('.usage-bar-part')).toHaveStyle({ width: '12.5%' })
     expect(items[0].querySelector('.usage-bar-fill')).toHaveClass('danger')
+  })
+
+  // F-0702 crit. 4
+  it('F-0702 crit. 4: the scale ends at the first round number that holds the peak', () => {
+    expect([1, 10, 10.4, 40, 423, 2540, 9999].map((v) => Math.round(scaleTop(v) * 10) / 10)).toEqual([1, 10, 12, 40, 500, 3000, 10000])
+  })
+
+  // F-0702 crit. 4
+  it('F-0702 crit. 4: a day follows the date format of the viewer, not of the interface language', () => {
+    browserSpeaks('en-US')
+    const { container } = render(<DayColumns name="Calls" points={week} format={format} />)
+    expect(svgText(container.querySelector('svg')!, 'usage-col-day')[0]).toBe('12/15')
   })
 
   // F-0702 crit. 8
