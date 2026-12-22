@@ -2951,7 +2951,7 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-works { margin-top: 1.5rem; }
 .costs-meta { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 .costs .costs-unmeasured { white-space: normal; }
-.costs-refs .work-ref { white-space: nowrap; }
+.costs-refs .work-ref, .costs-work-refs .work-ref { white-space: nowrap; }
 .costs-sort {
   display: inline-flex;
   align-items: center;

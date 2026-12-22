@@ -413,7 +413,7 @@ describe('Custos — aba Trabalhos: indicadores e gráficos (F-0706)', () => {
 })
 
 describe('Custos — aba Trabalhos: sem medida (F-0706)', () => {
-  const none = 'trabalho(s) fechado(s) no período, nenhum com custo medido: o custo é gravado ao fechar o trabalho.'
+  const none = 'trabalho(s) fechado(s) no período, nenhum com custo medido. O custo é gravado ao fechar o trabalho; os fechados antes desse registro ficam sem medida.'
   // F-0706 crit. 9, 10
   it('fechados sem nenhum custo medido: uma frase no lugar dos indicadores e gráficos; a tabela diz os motivos', async () => {
     api.fetchWorkCosts.mockResolvedValue(
