@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { fetchCostDetail, fetchCosts, type CostCounters, type CostDetail, type CostFeature, type CostsReport } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
-import { fmtBytes, fmtDur, fmtPct, fmtRate, fmtShare, fmtTok } from './costFormat'
+import { fmtBytes, fmtDur, fmtPct, fmtRate, fmtShare, fmtTimes, fmtTok } from './costFormat'
 import { activityTime, agentSeconds, levelPosition, ROLE_ORDER, roleSeg, tokenTypes, topTools, type LevelPosition } from './costStats'
 import { LevelHistogram, ReviewTrail } from './CostCharts'
 import { Bars } from './UsageCharts'
@@ -37,7 +37,8 @@ export function CostDetailPage({ id }: { id: string }) {
   const level = d.level ? (t.costs.levels[d.level] ?? d.level) : ''
   // An answer without the fields (another server) counts as a failure.
   const cmp = list.data?.features && list.data.weights ? list.data : null
-  const failure = list.error ?? (list.data && !cmp ? m.incomplete : null)
+  // A refresh that fails leaves the comparison already on screen.
+  const failure = cmp ? null : (list.error ?? (list.data ? m.incomplete : null))
   const position = cmp && d.level ? levelPosition(d, cmp.features, cmp.min_sample) : null
   const tokens = tokenTypes(d.tokens, cmp?.weights)
   const agent = d.time ? agentSeconds(d.time) : 0
@@ -204,7 +205,7 @@ export function CostDetailPage({ id }: { id: string }) {
       <Detail title={t.costs.cerne.title}>
         <CerneSection d={d} />
       </Detail>
-      <Detail title={t.costs.criticPasses} count={(d.critic_passes ?? []).length}>
+      <Detail title={t.costs.criticPasses} count={d.critic_passes?.length || undefined}>
         <CriticPasses d={d} />
       </Detail>
       <Detail title={t.costs.reworkTitle} count={d.rework?.total}>
@@ -230,7 +231,7 @@ function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | 
     [
       t.costs.cols.weighted,
       fmtTok(d.weighted, lang),
-      ratio === null ? undefined : m.times(new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(ratio)),
+      ratio === null ? undefined : m.times(fmtTimes(ratio, lang)),
     ],
     [t.costs.cols.active, d.time ? fmtDur(agentSeconds(d.time)) : none, d.time ? m.subagents(fmtDur(d.time.sidechain_time?.active_seconds ?? 0)) : undefined],
     [t.costs.cols.cache, fmtRate(d.cache_rate), compactions === undefined ? m.noCompactions : m.compactions(compactions)],

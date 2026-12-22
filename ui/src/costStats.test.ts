@@ -129,6 +129,11 @@ describe('tokenTypes', () => {
     ])
     expect(slices.reduce((a, s) => a + s.value, 0)).toBe(310)
   })
+  // F-0704 crit. 6
+  it('um tipo medido em zero continua na lista', () => {
+    const one = { input: 1, cache_creation: 1, cache_read: 1, output: 1 }
+    expect(tokenTypes({ ...zeroTok, input: 10 }, one)!.map((s) => s.value)).toEqual([10, 0, 0, 0])
+  })
   // F-0704 crit. 10
   it('sem pesos, sem medida', () => {
     expect(tokenTypes({ ...zeroTok, input: 10 }, undefined)).toBeNull()

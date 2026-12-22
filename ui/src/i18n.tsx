@@ -534,12 +534,12 @@ const ptBR = {
     // F-0704: os gráficos da página de um card.
     card: {
       level: (name: string) => `Entre os cards de nível ${name}`,
-      levelLabel: (level: string, total: number, value: string, rank: number, median: string) =>
-        `Custo de ${total} cards de nível ${level}, em escala logarítmica: este card, ${value}, é o ${rank}º mais caro; mediana ${median}`,
+      levelLabel: (level: string, total: number, value: string, place: string, median: string) =>
+        `Custo de ${total} cards de nível ${level}, em escala logarítmica. Este card, ${value}: ${place}; mediana ${median}`,
       thisCard: (value: string) => `este card · ${value}`,
       medianMark: (value: string) => `mediana · ${value}`,
       position: (rank: number, total: number) => `${rank}º mais caro de ${total}`,
-      outside: (rank: number, total: number) => `Entregue fora do período: seria o ${rank}º mais caro entre os ${total} do grupo`,
+      outside: (above: number, total: number) => `Fora do grupo: ${above} dos ${total} cards dele ${above === 1 ? 'custou' : 'custaram'} mais`,
       times: (ratio: string) => `${ratio}× a mediana do nível`,
       medianIs: (value: string) => `mediana ${value}`,
       group: (since: string, until: string) => `Grupo: os cards do período padrão da lista de Custos, de ${since} a ${until}.`,
@@ -3239,12 +3239,12 @@ const en: Messages = {
     },
     card: {
       level: (name: string) => `Among the ${name} cards`,
-      levelLabel: (level: string, total: number, value: string, rank: number, median: string) =>
-        `Cost of ${total} ${level} cards on a log scale: this card, ${value}, is number ${rank} from the costliest; median ${median}`,
+      levelLabel: (level: string, total: number, value: string, place: string, median: string) =>
+        `Cost of ${total} ${level} cards on a log scale. This card, ${value}: ${place}; median ${median}`,
       thisCard: (value: string) => `this card · ${value}`,
       medianMark: (value: string) => `median · ${value}`,
       position: (rank: number, total: number) => `number ${rank} from the costliest of ${total}`,
-      outside: (rank: number, total: number) => `Delivered outside the period: it would be number ${rank} from the costliest among the ${total} of the group`,
+      outside: (above: number, total: number) => `Outside the group: ${above} of its ${total} cards cost more`,
       times: (ratio: string) => `${ratio}× the level's median`,
       medianIs: (value: string) => `median ${value}`,
       group: (since: string, until: string) => `Group: the cards of the Costs list's default period, ${since} to ${until}.`,

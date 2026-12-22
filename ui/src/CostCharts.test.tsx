@@ -216,7 +216,25 @@ describe('LevelHistogram', () => {
   // F-0704 crit. 4
   it('card fora do grupo é dito como tal', () => {
     draw(card('F-0099', 5000))
-    expect(text(document.body)).toMatch(/fora do período: seria o 2º mais caro entre os 4/)
+    expect(text(document.body)).toMatch(/Fora do grupo: 1 dos 4 cards dele custou mais/)
+    expect(chart()).toHaveAccessibleName(/Fora do grupo: 1 dos 4/)
+    cleanup()
+    draw(card('F-0099', 50)) // cheaper than all of them: never "number 5 of 4"
+    expect(text(document.body)).toMatch(/Fora do grupo: 4 dos 4 cards dele custaram mais/)
+  })
+
+  // F-0704 crit. 4
+  it('um grupo de custo igual põe o card e a mediana no mesmo lugar, com uma ponta só no eixo', () => {
+    const same = [card('F-0001', 500), card('F-0002', 500)]
+    draw(same[0], same)
+    expect(at(/mediana ·/).x).toBe(at(/este card/).x)
+    expect([...chart().querySelectorAll('.tick-label')].map(text)).toEqual(['500'])
+  })
+
+  // F-0704 crit. 3, 4
+  it('um card bem abaixo da mediana não se lê como custo zero', () => {
+    draw(group[0], [...group, ...['5', '6', '7'].map((n) => card(`F-000${n}`, 100_000))])
+    expect(text(document.body)).toMatch(/<0,1× a mediana do nível/)
   })
 
   // F-0704 crit. 4, 13

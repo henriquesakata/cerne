@@ -128,7 +128,6 @@ export type Slice = { key: string; value: number }
 
 const largest = (m: Record<string, number>): Slice[] =>
   Object.entries(m)
-    .filter(([, v]) => v > 0)
     .map(([key, value]) => ({ key, value }))
     .sort((a, b) => b.value - a.value || a.key.localeCompare(b.key))
 
@@ -147,7 +146,7 @@ export function activityTime(time: CostTiming | null | undefined): Slice[] | nul
   for (const [k, v] of Object.entries(time.sidechain_time?.by_activity ?? {})) by[k] = (by[k] ?? 0) + v
   const rest = agentSeconds(time) - sum(Object.values(by))
   if (rest > 0) by.outros = (by.outros ?? 0) + rest
-  return largest(by)
+  return largest(by).filter((s) => s.value > 0)
 }
 
 export type ToolSum = { name: string; calls: number; failed: number }

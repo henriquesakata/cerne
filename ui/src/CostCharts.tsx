@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { CostDetail, CostFeature } from './api'
-import { fmtShare, fmtTok } from './costFormat'
+import { fmtShare, fmtTimes, fmtTok } from './costFormat'
 import { costBins, costliest, isPartial, median, ROLE_ORDER, roleSeg, spend, weekSpend, type LevelPosition, type Week } from './costStats'
 import { useT } from './i18n'
 import { Bars, scaleTop, useDay, type Bar } from './UsageCharts'
@@ -283,11 +283,12 @@ export function LevelHistogram({
   const { lo, hi, counts, at } = costBins(group.map((f) => f.weighted), card.weighted, BINS)
   const slot = (W - 2 * RIGHT) / BINS
   const span = Math.log(hi / lo)
-  const x = (v: number) => RIGHT + (span === 0 ? 0.5 : Math.min(1, Math.max(0, Math.log(v / lo) / span || 0))) * (W - 2 * RIGHT)
   const mine = at(card.weighted)
+  const mineX = RIGHT + (mine + 0.5) * slot
+  // one cost for the whole group has no scale: everything is on its one column
+  const x = (v: number) => (span === 0 ? mineX : RIGHT + Math.min(1, Math.max(0, Math.log(v / lo) / span || 0)) * (W - 2 * RIGHT))
   const tallest = Math.max(...counts, 1)
   const height = (n: number) => Math.max((n / tallest) * BIN_PLOT, n > 0 ? 3 : 0)
-  const mineX = RIGHT + (mine + 0.5) * slot
   const midX = x(position.median)
   // On a narrow screen the chart scrolls in its box: it opens on this card.
   const box = useRef<HTMLDivElement>(null)
@@ -297,11 +298,12 @@ export function LevelHistogram({
   }, [mineX])
   const decades = []
   for (let v = 10 ** Math.ceil(Math.log10(lo)); v < hi; v *= 10) if (x(v) > 90 && x(v) < W - 90) decades.push(v)
-  const ratio = position.ratio === null ? '' : new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(position.ratio)
+  const ratio = position.ratio === null ? '' : fmtTimes(position.ratio, lang)
+  const place = position.inGroup ? m.position(position.rank, position.total) : m.outside(position.rank - 1, position.total)
   return (
     <div className="costs-level-chart">
       <p className="costs-position">
-        <strong>{position.inGroup ? m.position(position.rank, position.total) : m.outside(position.rank, position.total)}</strong>
+        <strong>{place}</strong>
         {ratio && ` · ${m.times(ratio)}`}
         {` · ${m.medianIs(tok(position.median))}`}
       </p>
@@ -310,7 +312,7 @@ export function LevelHistogram({
           className="costs-histogram"
           viewBox={`0 0 ${W} ${BIN_BASE + 40}`}
           role="img"
-          aria-label={m.levelLabel(level, position.total, tok(card.weighted), position.rank, tok(position.median))}
+          aria-label={m.levelLabel(level, position.total, tok(card.weighted), place, tok(position.median))}
         >
           {counts.map((n, i) => (
             <rect
@@ -339,7 +341,7 @@ export function LevelHistogram({
           <text className="costs-level-mid" x={midX} y={BIN_BASE + 18} textAnchor={anchor(midX)}>
             {m.medianMark(tok(position.median))}
           </text>
-          {[lo, ...decades, hi].map((v, i, all) => (
+          {(span === 0 ? [lo] : [lo, ...decades, hi]).map((v, i, all) => (
             <text key={i} className="tick-label" x={x(v)} y={BIN_BASE + 36} textAnchor={i === 0 ? 'start' : i === all.length - 1 ? 'end' : 'middle'}>
               {tok(v)}
             </text>

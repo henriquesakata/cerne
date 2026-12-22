@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { CostDetailPage } from './CostDetail'
 import type { CostDetail, CostsReport } from './api'
@@ -18,7 +18,8 @@ vi.mock('./api', async (importOriginal) => ({
   fetchCosts: api.fetchCosts,
   fetchCostDetail: api.fetchCostDetail,
 }))
-vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
+const live = vi.hoisted(() => ({ version: 0 }))
+vi.mock('./live', () => ({ useLiveVersion: () => live.version }))
 
 const zero = { input: 0, cache_creation: 0, cache_read: 0, output: 0 }
 const tokens = { input: 100, cache_creation: 0, cache_read: 8000, output: 20 }
@@ -172,6 +173,28 @@ describe('Custos — a página de um card (F-0704)', () => {
     expect(indicator('Custo ponderado')).toEqual(['1 mil'])
   })
 
+  // F-0704 crit. 5
+  it('uma recarga da comparação que falha não apaga a que já está na tela', async () => {
+    live.version = 0
+    api.fetchCostDetail.mockResolvedValue(detail())
+    const { rerender } = render(<CostDetailPage id="F-0001" />)
+    await screen.findByRole('img', { name: /Custo de/ })
+    api.fetchCosts.mockRejectedValue(new Error('boom'))
+    live.version = 1
+    rerender(<CostDetailPage id="F-0001" />)
+    await waitFor(() => expect(api.fetchCosts).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(screen.getByRole('img', { name: /Custo de/ })).toBeInTheDocument()
+    live.version = 0
+  })
+
+  // F-0704 crit. 10, 11
+  it('sem passada do crítico, o detalhe fechado não conta zero', async () => {
+    await open(detail({ critic_passes: [] }))
+    const summary = screen.getByRole('heading', { name: 'Passadas do crítico' }).closest('summary')!
+    expect(summary).toHaveTextContent(/^Passadas do crítico$/)
+  })
+
   // F-0704 crit. 5, 6
   it('uma resposta sem os campos não derruba a página', async () => {
     api.fetchCosts.mockResolvedValue({} as CostsReport)
@@ -198,7 +221,7 @@ describe('Custos — a página de um card (F-0704)', () => {
   it('as barras de tipo de token, tempo e ferramentas fecham os totais, com rótulo e valor', async () => {
     await open()
     await screen.findByRole('list', { name: 'Em que tipo de token' })
-    expect(bars('Em que tipo de token')).toEqual(['leitura de cache80% · 800', 'entrada10% · 100', 'saída10% · 100'])
+    expect(bars('Em que tipo de token')).toEqual(['leitura de cache80% · 800', 'entrada10% · 100', 'saída10% · 100', 'escrita de cache0% · 0'])
     expect(bars('Tempo de agente por atividade')).toEqual(['código85% · 55min', 'pesquisa15% · 10min'])
     expect(bars('Ferramentas mais chamadas')).toEqual([
       'Bash15 chamadas · 2 falhas',
