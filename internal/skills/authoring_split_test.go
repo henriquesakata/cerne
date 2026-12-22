@@ -432,3 +432,21 @@ func TestSkillDescriptionNamesCerneGuide(t *testing.T) {
 		t.Errorf("description grew %d characters, the cap is 160", grew)
 	}
 }
+
+// F-0710 crit. 7: the closing of a card names the command that answers which
+// notes helped.
+func TestSkillClosingParagraphNamesNoteFeedback(t *testing.T) {
+	b, err := os.ReadFile("../../skills/cerne-authoring/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "**Closing includes triaging the learnings") {
+			if !strings.Contains(line, "cerne note feedback <id> --helped") {
+				t.Fatalf("the closing paragraph lacks the command:\n%s", line)
+			}
+			return
+		}
+	}
+	t.Fatal("no closing paragraph")
+}
