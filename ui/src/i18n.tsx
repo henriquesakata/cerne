@@ -499,6 +499,24 @@ const ptBR = {
       states: { done: 'concluído', abandoned: 'abandonado' } as Record<string, string>,
       unmeasured: (why: string) => `não medido: ${why}`,
     },
+    // F-0703: os gráficos novos.
+    charts: {
+      partial: 'parcial',
+      noData: 'Sem gasto para desenhar.',
+      dots: 'Cada card, por semana de entrega',
+      dotsLabel: (cards: number, weeks: number, out: number) =>
+        `Cada card por semana de entrega: ${cards} ${cards === 1 ? 'card' : 'cards'} em ${weeks} ${weeks === 1 ? 'semana' : 'semanas'}${out ? `, ${out} fora da curva` : ''}`,
+      dotsNote: (out: boolean) =>
+        `Um ponto por card, em escala logarítmica; o traço é a mediana da semana.${out ? ' Os pontos maiores, em vermelho, passam de 3× a mediana do nível.' : ''}`,
+      spend: 'Gasto por semana e por papel',
+      spendLabel: (weeks: number, total: string) => `Gasto por semana e por papel: ${total} em ${weeks} ${weeks === 1 ? 'semana' : 'semanas'}`,
+      spendRoles: 'Papéis no gasto semanal',
+      spendWeeks: 'Gasto de cada semana',
+      top: 'Cards mais caros',
+      levels: 'Mediana por nível',
+      level: (name: string, n: number) => `${name} · ${n} ${n === 1 ? 'card' : 'cards'}`,
+      models: 'Gasto por modelo',
+    },
     howStamp: 'O custo nasce quando a feature é concluída, antes do accept:',
     changes: 'Mudanças',
     markersHelp:
@@ -3131,6 +3149,24 @@ const en: Messages = {
       cols: { id: 'Id', title: 'Title', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', tokens: 'Tokens', refs: 'Refs' },
       states: { done: 'done', abandoned: 'abandoned' } as Record<string, string>,
       unmeasured: (why: string) => `not measured: ${why}`,
+    },
+    // F-0703: the new charts.
+    charts: {
+      partial: 'partial',
+      noData: 'No spend to draw.',
+      dots: 'Every card, by delivery week',
+      dotsLabel: (cards: number, weeks: number, out: number) =>
+        `Every card by delivery week: ${cards} ${cards === 1 ? 'card' : 'cards'} in ${weeks} ${weeks === 1 ? 'week' : 'weeks'}${out ? `, ${out} off the curve` : ''}`,
+      dotsNote: (out: boolean) =>
+        `One dot per card, on a logarithmic scale; the line is the week's median.${out ? " The larger red dots are above 3× their level's median." : ''}`,
+      spend: 'Spend by week and role',
+      spendLabel: (weeks: number, total: string) => `Spend by week and role: ${total} in ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`,
+      spendRoles: 'Roles in the weekly spend',
+      spendWeeks: 'Spend of each week',
+      top: 'Most expensive cards',
+      levels: 'Median by level',
+      level: (name: string, n: number) => `${name} · ${n} ${n === 1 ? 'card' : 'cards'}`,
+      models: 'Spend by model',
     },
     howStamp: 'The cost is stamped once the feature is completed, before the accept:',
     changes: 'Changes',

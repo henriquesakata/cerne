@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import type { CostFeature } from './api'
+import { CardDots, CostBars, WeekSpend } from './CostCharts'
+
+const card = (id: string, weighted: number, extra: Partial<CostFeature> = {}) =>
+  ({
+    id,
+    title: `Feature ${id}`,
+    level: 'padrão',
+    weighted,
+    completed_at: '2026-09-29T12:00:00Z',
+    weighted_by_role: { builder: weighted },
+    weighted_by_model: { 'claude-opus-5-5': weighted },
+    ...extra,
+  }) as CostFeature
+
+const period = { since: '2026-09-28', until: '2026-10-14', now: Date.parse('2026-12-01T00:00:00Z') }
+const features = [
+  card('F-0001', 100),
+  card('F-0002', 100_000, { weighted_by_role: { builder: 60_000, judge: 40_000 } }),
+  card('F-0003', 1000, { completed_at: '2026-10-13T12:00:00Z' }),
+]
+
+// Intl separates a number from its unit with a no-break space.
+const text = (el: Element | null) => el!.textContent!.replace(/\s/g, ' ')
+
+afterEach(() => {
+  cleanup()
+  window.location.hash = ''
+})
+
+describe('CardDots', () => {
+  const dots = () => screen.getByRole('img', { name: /Cada card/ })
+
+  // F-0703 crit. 6, 15
+  it('um ponto por card, em escala logarítmica, com a mediana por semana e o fora da curva maior', () => {
+    render(<CardDots features={features} outliers={new Set(['F-0002'])} {...period} />)
+    expect(dots()).toHaveAccessibleName(/3 cards.*3 semanas.*1 fora da curva/)
+    const circle = (id: string) => dots().querySelector<SVGCircleElement>(`circle[data-id="${id}"]`)!
+    expect(dots().querySelectorAll('circle')).toHaveLength(3)
+    const y = (id: string) => Number(circle(id).getAttribute('cy'))
+    // 100 → 1000 → 100000: one decade and two, never a linear squash at the foot
+    expect((y('F-0001') - y('F-0003')) / (y('F-0003') - y('F-0002'))).toBeCloseTo(0.5)
+    expect(circle('F-0002')).toHaveClass('out')
+    expect(Number(circle('F-0002').getAttribute('r'))).toBeGreaterThan(Number(circle('F-0001').getAttribute('r')))
+    expect(text(circle('F-0002').querySelector('title'))).toBe('F-0002 · Feature F-0002 · 100 mil')
+    expect(dots().querySelectorAll('.costs-dots-median')).toHaveLength(2) // the empty week has none
+    expect(screen.getByText(/escala logarítmica/i)).toBeInTheDocument()
+    expect(circle('F-0001').closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  // F-0703 crit. 6
+  it('o clique num ponto abre o custo do card', () => {
+    render(<CardDots features={features} outliers={new Set()} {...period} />)
+    fireEvent.click(dots().querySelector('circle[data-id="F-0003"]')!)
+    expect(window.location.hash).toBe('#/costs/F-0003')
+    expect(screen.queryByText(/mediana do nível/)).toBeNull() // no outlier, no legend for one
+  })
+
+  // F-0703 crit. 9
+  it('a semana cortada ou em andamento diz parcial por texto', () => {
+    render(<CardDots features={features} outliers={new Set()} {...period} />)
+    expect(within(dots()).getAllByText('parcial')).toHaveLength(1) // W42 ends after `until`
+  })
+
+  // F-0703 crit. 6, 15
+  it('um card só desenha sem erro; sem gasto, uma frase no lugar do desenho', () => {
+    render(<CardDots features={[features[0]]} outliers={new Set()} {...period} />)
+    expect(dots().querySelector('circle')!.getAttribute('cy')).not.toMatch(/NaN|Infinity/)
+    expect(dots()).toHaveAccessibleName(/1 card em 1 semana/)
+    cleanup()
+    render(<CardDots features={[card('F-0001', 0)]} outliers={new Set()} {...period} />)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getByText('Sem gasto para desenhar.')).toBeInTheDocument()
+  })
+})
+
+describe('WeekSpend', () => {
+  const chart = () => screen.getByRole('img', { name: /Gasto por semana/ })
+
+  // F-0703 crit. 7, 15
+  it('colunas empilhadas por papel, com o total em cima e a cor do papel', () => {
+    render(<WeekSpend features={features} {...period} />)
+    expect(Array.from(chart().querySelectorAll('.costs-week-total'), text)).toEqual(['100,1 mil', '0', '1 mil'])
+    expect(Array.from(chart().querySelectorAll('rect'), (r) => r.getAttribute('class'))).toEqual([
+      'costs-seg-1',
+      'costs-seg-3',
+      'costs-seg-1',
+    ])
+    const lines = within(screen.getByRole('list', { name: 'Gasto de cada semana' })).getAllByRole('listitem')
+    expect(lines.map(text)).toEqual([
+      'W40: 100,1 mil — construtor 60,1 mil, juiz 40 mil',
+      'W41: 0',
+      'W42 (parcial): 1 mil — construtor 1 mil',
+    ])
+    expect(within(screen.getByRole('list', { name: 'Papéis no gasto semanal' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'construtor',
+      'juiz',
+    ])
+  })
+
+  // F-0703 crit. 9
+  it('a semana parcial diz parcial no desenho', () => {
+    render(<WeekSpend features={features} {...period} />)
+    expect(within(chart()).getAllByText('parcial')).toHaveLength(1)
+  })
+
+  // F-0703 crit. 15
+  it('sem gasto, uma frase no lugar do desenho', () => {
+    render(<WeekSpend features={[card('F-0001', 0)]} {...period} />)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getByText('Sem gasto para desenhar.')).toBeInTheDocument()
+  })
+})
+
+describe('CostBars', () => {
+  const rows = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('listitem').map(text)
+
+  // F-0703 crit. 8, 15
+  it('os 5 mais caros com link, a mediana por nível com o número de cards e o gasto por modelo', () => {
+    render(
+      <CostBars
+        features={[
+          ...[1, 2, 3, 4, 5, 6].map((n) => card(`F-000${n}`, n * 100)),
+          card('F-0007', 50, { level: '', weighted_by_model: { unknown: 50 } }),
+          card('F-0008', 1, { level: 'leve', weighted_by_model: { 'gpt-5': 1 } }),
+        ]}
+      />,
+    )
+    expect(rows('Cards mais caros')).toHaveLength(5)
+    expect(screen.getByRole('link', { name: 'F-0006 Feature F-0006' })).toHaveAttribute('href', '#/costs/F-0006')
+    expect(rows('Mediana por nível')).toEqual(['leve · 1 card1', 'padrão · 6 cards350', 'desconhecido · 1 card50'])
+    expect(rows('Gasto por modelo')).toEqual(['claude-opus-5-598% · 2,1 mil', 'desconhecido2% · 50', 'gpt-5<1% · 1'])
+  })
+
+  // F-0703 crit. 8
+  it('um modelo só é 100%; poucos cards não viram 5; sem gasto, uma frase', () => {
+    render(<CostBars features={[card('F-0001', 7)]} />)
+    expect(rows('Gasto por modelo')).toEqual(['claude-opus-5-5100% · 7'])
+    expect(rows('Cards mais caros')).toHaveLength(1)
+    cleanup()
+    render(<CostBars features={[card('F-0001', 0)]} />)
+    expect(screen.queryByRole('list')).toBeNull()
+    expect(screen.getAllByText('Sem gasto para desenhar.')).toHaveLength(3)
+  })
+})

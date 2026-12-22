@@ -3039,6 +3039,19 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-seg-unknown { fill: var(--cost-seg-unknown); background: var(--cost-seg-unknown); }
 
 /* Mudanças e detalhe. */
+/* F-0703: the new charts. Full width: a narrow screen scrolls the chart, never
+   the page, and its text stays readable. */
+.costs .costs-dots,
+.costs .costs-columns { min-width: 720px; }
+.costs .costs-dots circle { fill: var(--muted); cursor: pointer; forced-color-adjust: none; }
+.costs .costs-dots circle.out { fill: var(--danger); }
+.costs .costs-dots .costs-dots-median { stroke: var(--fg); stroke-width: 2.5; pointer-events: none; }
+.costs-columns rect { forced-color-adjust: none; }
+.costs .costs-week-total { fill: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The sr-only list stays inside the chart's box (N-0137). */
+.costs-weekspend { position: relative; }
+.costs-bars-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2rem; align-items: start; }
+
 .costs-marker { cursor: pointer; }
 .costs-markers { list-style: none; padding: 0; margin: 0.75rem 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .costs-marker-panel { margin: 0.75rem 0; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border-card); border-radius: 6px; }

@@ -11,3 +11,5 @@ export const fmtDur = (sec: number) => {
   if (m < 60) return `${m}min`
   return m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}min`
 }
+
+export const fmtPct = (v: number) => `${Math.round(v * 100)}%`

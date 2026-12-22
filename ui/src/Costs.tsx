@@ -14,7 +14,7 @@ import {
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { ProcessSideCell, processReasonText, unguardedText } from './Dashboard'
 import { useInstant, useT } from './i18n'
-import { fmtDur, fmtTok } from './costFormat'
+import { fmtDur, fmtPct, fmtTok } from './costFormat'
 import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 import WorkCostsBody from './WorkCosts'
 import { ROLE_ORDER, roleSeg } from './costStats'
@@ -63,7 +63,6 @@ const setParam = (params: URLSearchParams, key: Key, value: string) => setParams
 // agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
 // tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
 const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
-const fmtPct = (v: number) => `${Math.round(v * 100)}%`
 // "—" when nothing went in: no rate, never 0% (F-0686).
 const fmtRate = (v: number | null | undefined) => (v == null ? '—' : fmtPct(v))
 const fmtDelta = (a: number, b: number) => {

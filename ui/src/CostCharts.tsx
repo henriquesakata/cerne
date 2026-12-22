@@ -1,0 +1,241 @@
+import type { CostFeature } from './api'
+import { fmtPct, fmtTok } from './costFormat'
+import { costliest, isPartial, median, ROLE_ORDER, roleSeg, spend, weekSpend, type Week } from './costStats'
+import { useT } from './i18n'
+import { Bars, scaleTop, type Bar } from './UsageCharts'
+
+// The charts #/costs adds to its two (F-0703), made by hand as they are: no
+// chart library, every number also in text.
+
+type Period = { features: CostFeature[]; since: string; until: string; now?: number }
+
+const W = 1100
+const LEFT = 56
+const RIGHT = 16
+const href = (id: string) => `#/costs/${encodeURIComponent(id)}`
+
+// WeekLabels writes each week under its column, "partial" below the cut ones.
+function WeekLabels({ weeks, slot, y, partial }: { weeks: Week[]; slot: number; y: number; partial: (w: Week) => boolean }) {
+  const { t } = useT()
+  return (
+    <>
+      {weeks.map((w, i) => (
+        <g key={w.week}>
+          <text x={LEFT + (i + 0.5) * slot} y={y} textAnchor="middle">
+            {w.week.slice(5)}
+          </text>
+          {partial(w) && (
+            <text x={LEFT + (i + 0.5) * slot} y={y + 15} textAnchor="middle">
+              {t.costs.charts.partial}
+            </text>
+          )}
+        </g>
+      ))}
+    </>
+  )
+}
+
+const DOT_TOP = 12
+const DOT_PLOT = 220
+const DOT_BASE = DOT_TOP + DOT_PLOT
+const STEP = 6 // a band's height and the widest gap between two dots of it
+
+// CardDots: one dot per card, delivery week across and cost up, on a log scale
+// (a linear one would press almost every card onto the floor). The dots are a
+// mouse shortcut; the keyboard path is the signal's list and the cards table.
+export function CardDots({ features, outliers, since, until, now = Date.now() }: Period & { outliers: Set<string> }) {
+  const { t, lang } = useT()
+  const m = t.costs.charts
+  const costs = features.map((f) => f.weighted).filter((v) => v > 0)
+  if (costs.length === 0) return <p className="muted">{m.noData}</p>
+  const weeks = weekSpend(features)
+  const slot = (W - LEFT - RIGHT) / weeks.length
+  const lo = Math.floor(Math.log10(Math.min(...costs)))
+  const hi = Math.max(Math.ceil(Math.log10(Math.max(...costs))), lo + 1)
+  const y = (v: number) => DOT_BASE - ((Math.log10(Math.max(v, 10 ** lo)) - lo) / (hi - lo)) * DOT_PLOT
+  // ponytail: cards of one band spread side by side and overlap past the slot's
+  // width; a real beeswarm, or canvas past some 5000 cards, if it gets unreadable.
+  const dots = weeks.flatMap((w, i) => {
+    const bands = new Map<number, CostFeature[]>()
+    for (const f of w.cards) {
+      const band = Math.round(y(f.weighted) / STEP)
+      bands.set(band, [...(bands.get(band) ?? []), f])
+    }
+    return [...bands.values()].flatMap((cards) => {
+      const gap = Math.min(STEP, (slot * 0.9) / cards.length)
+      return cards.map((f, k) => ({ f, cx: LEFT + (i + 0.5) * slot + (k - (cards.length - 1) / 2) * gap }))
+    })
+  })
+  const out = dots.filter((d) => outliers.has(d.f.id)).length
+  return (
+    <>
+      <div className="dash-process-scroll">
+        <svg className="costs-dots" viewBox={`0 0 ${W} ${DOT_BASE + 36}`} role="img" aria-label={m.dotsLabel(features.length, weeks.length, out)}>
+          {Array.from({ length: hi - lo + 1 }, (_, i) => 10 ** (lo + i)).map((v) => (
+            <g key={v}>
+              <line className="tick" x1={LEFT} x2={W - RIGHT} y1={y(v)} y2={y(v)} />
+              <text className="tick-label" x={LEFT - 6} y={y(v) + 4} textAnchor="end">
+                {fmtTok(v, lang)}
+              </text>
+            </g>
+          ))}
+          <g aria-hidden="true">
+            {/* the outliers last, so no other dot covers one */}
+            {[...dots].sort((a, b) => Number(outliers.has(a.f.id)) - Number(outliers.has(b.f.id))).map(({ f, cx }) => (
+              <circle
+                key={f.id}
+                data-id={f.id}
+                className={outliers.has(f.id) ? 'out' : undefined}
+                cx={cx}
+                cy={y(f.weighted)}
+                r={outliers.has(f.id) ? 4.5 : 2.5}
+                onClick={() => (window.location.hash = href(f.id))}
+              >
+                <title>{`${f.id} · ${f.title} · ${fmtTok(f.weighted, lang)}`}</title>
+              </circle>
+            ))}
+          </g>
+          {weeks.map(
+            (w, i) =>
+              w.cards.length > 0 && (
+                <line
+                  key={w.week}
+                  className="costs-dots-median"
+                  x1={LEFT + (i + 0.5) * slot - Math.min(slot * 0.4, 30)}
+                  x2={LEFT + (i + 0.5) * slot + Math.min(slot * 0.4, 30)}
+                  y1={y(w.median)}
+                  y2={y(w.median)}
+                />
+              ),
+          )}
+          <WeekLabels weeks={weeks} slot={slot} y={DOT_BASE + 16} partial={(w) => isPartial(w.start, since, until, now)} />
+        </svg>
+      </div>
+      <p className="muted">{m.dotsNote(out > 0)}</p>
+    </>
+  )
+}
+
+const COL_TOP = 20
+const COL_PLOT = 180
+const COL_BASE = COL_TOP + COL_PLOT
+const GAP = 2
+
+// WeekSpend: each week's spend as a column stacked by role, the total on top.
+export function WeekSpend({ features, since, until, now = Date.now() }: Period) {
+  const { t, lang } = useT()
+  const m = t.costs.charts
+  const total = spend(features)
+  if (total === 0) return <p className="muted">{m.noData}</p>
+  const weeks = weekSpend(features)
+  const slot = (W - LEFT - RIGHT) / weeks.length
+  const width = Math.min(slot * 0.6, 64)
+  const top = scaleTop(Math.max(...weeks.map((w) => w.total), 1))
+  const h = (v: number) => (v / top) * COL_PLOT
+  const rank = (role: string) => (ROLE_ORDER.indexOf(role) + 1 || ROLE_ORDER.length + 1)
+  const rolesOf = (byRole: Record<string, number>) => Object.keys(byRole).filter((r) => byRole[r] > 0).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+  const name = (role: string) => t.costs.roles[role] ?? role
+  const present = rolesOf(Object.fromEntries(weeks.flatMap((w) => Object.entries(w.byRole).filter(([, v]) => v > 0))))
+  const partial = (w: Week) => isPartial(w.start, since, until, now)
+  return (
+    <div className="costs-weekspend">
+      <div className="dash-process-scroll">
+        <svg className="costs-columns" viewBox={`0 0 ${W} ${COL_BASE + 36}`} role="img" aria-label={m.spendLabel(weeks.length, fmtTok(total, lang))}>
+          {[0, top / 2, top].map((v) => (
+            <g key={v}>
+              <line className="tick" x1={LEFT} x2={W - RIGHT} y1={COL_BASE - h(v)} y2={COL_BASE - h(v)} />
+              <text className="tick-label" x={LEFT - 6} y={COL_BASE - h(v) + 4} textAnchor="end">
+                {fmtTok(v, lang)}
+              </text>
+            </g>
+          ))}
+          {weeks.map((w, i) => {
+            const cx = LEFT + (i + 0.5) * slot
+            let at = 0
+            return (
+              <g key={w.week}>
+                {rolesOf(w.byRole).map((role) => {
+                  const size = h(w.byRole[role])
+                  const gap = at > 0 ? GAP : 0
+                  at += size
+                  return <rect key={role} className={roleSeg(role)} x={cx - width / 2} y={COL_BASE - at} width={width} height={Math.max(size - gap, 0.5)} />
+                })}
+                <text className="costs-week-total" x={cx} y={COL_BASE - h(w.total) - 5} textAnchor="middle">
+                  {fmtTok(w.total, lang)}
+                </text>
+              </g>
+            )
+          })}
+          <WeekLabels weeks={weeks} slot={slot} y={COL_BASE + 16} partial={partial} />
+        </svg>
+      </div>
+      <ul className="costs-legend" aria-label={m.spendRoles}>
+        {present.map((role) => (
+          <li key={role}>
+            <span className={`costs-swatch ${roleSeg(role)}`} aria-hidden="true" />
+            {name(role)}
+          </li>
+        ))}
+      </ul>
+      {/* the segments' values, without a mouse */}
+      <ul className="sr-only" aria-label={m.spendWeeks}>
+        {weeks.map((w) => {
+          const parts = rolesOf(w.byRole).map((r) => `${name(r)} ${fmtTok(w.byRole[r], lang)}`)
+          return (
+            <li key={w.week}>
+              {`${w.week.slice(5)}${partial(w) ? ` (${m.partial})` : ''}: ${fmtTok(w.total, lang)}${parts.length ? ` — ${parts.join(', ')}` : ''}`}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+const LEVELS = ['leve', 'padrão', 'avançado', 'unknown']
+const TOP_CARDS = 5
+
+// CostBars: the costliest cards, the median of each level and each model's spend.
+export function CostBars({ features }: { features: CostFeature[] }) {
+  const { t, lang } = useT()
+  const m = t.costs.charts
+  const total = spend(features)
+  const top: Bar[] = costliest(features)
+    .slice(0, TOP_CARDS)
+    .map((f) => ({ key: f.id, label: <a href={href(f.id)}>{`${f.id} ${f.title}`}</a>, title: f.title, value: f.weighted, text: fmtTok(f.weighted, lang) }))
+  const levels: Bar[] = LEVELS.flatMap((level) => {
+    const costs = features.filter((f) => (f.level || 'unknown') === level).map((f) => f.weighted)
+    if (costs.length === 0) return []
+    const mid = median(costs)
+    const name = level === 'unknown' ? t.costs.unknownValue : (t.costs.levels[level] ?? level)
+    return [{ key: level, label: m.level(name, costs.length), value: mid, text: fmtTok(mid, lang) }]
+  })
+  const byModel: Record<string, number> = {}
+  for (const f of features) for (const [model, v] of Object.entries(f.weighted_by_model)) byModel[model] = (byModel[model] ?? 0) + v
+  const share = (v: number) => (v / total < 0.005 ? '<1%' : fmtPct(v / total))
+  const models: Bar[] = Object.entries(byModel)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([model, v]) => ({
+      key: model,
+      label: model === 'unknown' ? t.costs.unknownValue : model,
+      title: model,
+      value: v,
+      text: `${share(v)} · ${fmtTok(v, lang)}`,
+    }))
+  return (
+    <div className="costs-bars-grid">
+      {(
+        [
+          [m.top, top],
+          [m.levels, levels],
+          [m.models, models],
+        ] as const
+      ).map(([name, bars]) => (
+        <section key={name}>
+          <h2>{name}</h2>
+          {total === 0 ? <p className="muted">{m.noData}</p> : <Bars name={name} bars={bars} />}
+        </section>
+      ))}
+    </div>
+  )
+}

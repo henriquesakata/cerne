@@ -24,7 +24,7 @@ export function median(values: number[]): number {
 
 export const spend = (features: CostFeature[]) => sum(features.map((f) => f.weighted))
 
-const costliest = (features: CostFeature[]) => [...features].sort((a, b) => b.weighted - a.weighted || a.id.localeCompare(b.id))
+export const costliest = (features: CostFeature[]) => [...features].sort((a, b) => b.weighted - a.weighted || a.id.localeCompare(b.id))
 
 // TOP_MIN: below it a "top 10%" is a single card dressed up as a share.
 const TOP_MIN = 10
