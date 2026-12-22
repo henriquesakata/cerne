@@ -664,8 +664,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			}
 		}
 		// Leaving development ends the auto-registered activity (F-0146): the
-		// same commit that records the transition closes the auto work.
-		if oldState == domain.StateInDevelopment {
+		// same commit that records the transition closes the auto work. So does
+		// ending an approved card, whose plan push opened one (F-0208, F-0711).
+		if oldState == domain.StateInDevelopment || (oldState == domain.StateApproved && !featureLive(newState)) {
 			if err := closeAutoWorks(repoDir, id, action); err != nil {
 				return "", err
 			}

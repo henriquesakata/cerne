@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
@@ -24,8 +25,25 @@ func TestRejectFromEveryStateBeforeDone(t *testing.T) {
 		t.Run(string(state), func(t *testing.T) {
 			repoDir, projDir, _ := newFeatureBackend(t)
 			origin := pendingOrigin(t, repoDir, projDir, "Origem", nil, nil)
-			seedRevertable(t, repoDir, "F-0010", state)
+			seedRevertable(t, repoDir, "F-0010", domain.StateApproved)
 			debt := seedPaid(t, repoDir, projDir, "Débito", origin.ID, "F-0010")
+			idea, err := CreateIdea(repoDir, projDir, "Ideia ligada", "", nil, nil, "", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LinkIdea(repoDir, projDir, idea.ID, "F-0010"); err != nil {
+				t.Fatal(err)
+			}
+			if state != domain.StateApproved { // links only reach a live card, so the state moves after them
+				f := reload(t, repoDir, "F-0010")
+				f.State = state
+				if err := store.SaveFeature(repoDir, f); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := gitback.CommitAndPush(repoDir, "seed "+string(state)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			docs := map[string]string{}
 			for _, d := range []string{"spec.md", "plan.md", "result.md"} {
 				docs[d] = docBytes(t, repoDir, "F-0010", d)
@@ -53,47 +71,51 @@ func TestRejectFromEveryStateBeforeDone(t *testing.T) {
 			if p := pendingState(t, repoDir, debt.ID); p.State != domain.PendingOpen || p.PromotedTo != "" {
 				t.Fatalf("pending = %+v, want open and unlinked", p)
 			}
-			if files := lastCommitFiles(t, repoDir); !slices.Contains(files, "entities/pendings/"+debt.ID+".json") {
-				t.Fatalf("reject commit %v, want the pending in it", files)
+			if i, err := store.LoadIdea(repoDir, idea.ID); err != nil || i.State != domain.IdeaActive {
+				t.Fatalf("idea = %+v (%v), want active again", i, err)
+			}
+			files := lastCommitFiles(t, repoDir)
+			for _, want := range []string{"entities/pendings/" + debt.ID + ".json", "entities/ideas/" + idea.ID + ".json"} {
+				if !slices.Contains(files, want) {
+					t.Fatalf("reject commit %v, want %s in it", files, want)
+				}
 			}
 		})
 	}
 }
 
 // F-0711 crit. 5: the works the card opened end as abandoned with it: the
-// planning of an approved card and the auto work of a started one.
+// planning of an approved card, by hand or auto-opened by the push of its plan
+// (F-0208), and the auto work of a started one.
 func TestRejectAbandonsTheCardsWorks(t *testing.T) {
-	asActor(t, "")
-	for _, start := range []bool{false, true} {
-		repoDir, projDir, _ := newFeatureBackend(t)
-		seedFeatureInState(t, repoDir, "F-0001", domain.StateApproved, "spec.md", "plan.md")
-		if start {
-			if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionApprove, "", "", nil); err != nil {
-				t.Fatalf("approval baseline: %v", err)
+	cases := []struct {
+		name  string
+		state domain.FeatureState
+		auto  bool
+	}{
+		{"approved, planning by hand", domain.StateApproved, false},
+		{"approved, plan pushed", domain.StateApproved, true},
+		{"in development", domain.StateInDevelopment, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repoDir, projDir, _ := newFeatureBackend(t)
+			seedFeatureInState(t, repoDir, "F-0001", c.state, "spec.md", "plan.md")
+			seedActiveWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", c.auto)
+			if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionReject, "", "sem dono", nil); err != nil {
+				t.Fatalf("reject: %v", err)
 			}
-			if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionStart, "", "", nil); err != nil {
-				t.Fatalf("start: %v", err)
+			w, err := store.LoadWork(repoDir, "W-0001")
+			if err != nil {
+				t.Fatal(err)
 			}
-		} else {
-			seedActiveWork(t, repoDir, "W-0001", autoWorkActor(), "F-0001", false)
-		}
-		ws := activeWorksOn(t, repoDir, "F-0001")
-		if len(ws) != 1 {
-			t.Fatalf("start=%v: active works = %+v, want one", start, ws)
-		}
-		if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionReject, "", "sem dono", nil); err != nil {
-			t.Fatalf("start=%v: reject: %v", start, err)
-		}
-		w, err := store.LoadWork(repoDir, ws[0].ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if w.State != domain.WorkAbandoned {
-			t.Fatalf("start=%v: work = %s, want abandoned", start, w.State)
-		}
-		if files := lastCommitFiles(t, repoDir); !slices.Contains(files, "entities/works/"+w.ID+".json") {
-			t.Fatalf("start=%v: reject commit %v, want the work in it", start, files)
-		}
+			if w.State != domain.WorkAbandoned {
+				t.Fatalf("work = %s, want abandoned", w.State)
+			}
+			if files := lastCommitFiles(t, repoDir); !slices.Contains(files, "entities/works/W-0001.json") {
+				t.Fatalf("reject commit %v, want the work in it", files)
+			}
+		})
 	}
 }
 

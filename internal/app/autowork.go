@@ -121,7 +121,8 @@ func OpenAutoWorkForPush(repoDir, projDir string, changes []FileChange) error {
 }
 
 // closeAutoWorks ends every still-active AUTO work referencing the feature
-// that just left in_development: done on complete, abandoned on supersede.
+// that just left in_development, or ended while approved: done on complete,
+// abandoned on anything else.
 // Manual works (Auto=false) are never touched — closing those is the owner's
 // call (the stale-work lint nags about forgotten ones).
 func closeAutoWorks(repoDir, featureID string, action domain.Action) error {
