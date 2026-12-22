@@ -87,9 +87,9 @@ export function CostDetailPage({ id }: { id: string }) {
       <Indicators d={d} position={position} />
       {!!d.weighted_unattributed && (
         <p className="muted costs-outside">
-          {m.outside(fmtTok(d.weighted_unattributed, lang))}{' '}
+          {m.leftOut(fmtTok(d.weighted_unattributed, lang))}{' '}
           <button type="button" onClick={() => setAsked(asked + 1)}>
-            {m.seeOutside}
+            {m.seeLeftOut}
           </button>
         </p>
       )}
