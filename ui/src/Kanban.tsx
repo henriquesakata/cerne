@@ -381,6 +381,7 @@ function Columns({
   // F-0713: o soltar de um revert espera o motivo. O card fica guardado como a
   // pessoa o viu, e um live reload não mexe no diálogo.
   const [asking, setAsking] = useState<{ f: Feature; target: FeatureState } | null>(null)
+  const confirmed = useRef(false)
   const send = (f: Feature, action: DropRule['action'], reason?: string) => {
     // O estado que a pessoa viu vai junto (F-0617): o servidor recusa se o
     // card andou enquanto ela escrevia o motivo.
@@ -498,13 +499,19 @@ function Columns({
         options={asking.target === 'candidate' ? t.reasonField.approved : []}
         onCancel={() => setAsking(null)}
         onConfirm={(reason) => {
+          confirmed.current = true
           setAsking(null)
           send(asking.f, 'revert', reason)
         }}
-        // O foco volta ao card solto, ou ao board se ele saiu de vista.
-        returnFocus={() =>
-          (boardRef.current?.querySelector<HTMLElement>(`a.card[href="#/f/${asking.f.id}"]`) ?? boardRef.current)?.focus()
-        }
+        // Cancelado, o foco volta ao card solto. Confirmado, vai ao board: o card
+        // troca de coluna no live reload e, remontado, perderia o foco.
+        returnFocus={() => {
+          const card = confirmed.current
+            ? null
+            : boardRef.current?.querySelector<HTMLElement>(`a.card[href="#/f/${asking.f.id}"]`)
+          confirmed.current = false
+          ;(card ?? boardRef.current)?.focus()
+        }}
       />
     )}
     <div className="board-wrap">

@@ -889,6 +889,18 @@ describe('diálogo do motivo (F-0713)', () => {
     expect(cardOf('F-0002')).toHaveFocus()
   })
 
+  // F-0713 crit. 10: o card confirmado troca de coluna no live reload e é
+  // remontado; o foco nele cairia no body.
+  it('ao confirmar, o foco vai ao board, que não é remontado', async () => {
+    post.mockResolvedValue({ ok: true, data: { id: 'F-0002', from: 'implemented', to: 'in_development' } })
+    render(<Kanban />)
+    await screen.findByText('F-0002')
+    await drag('F-0002', columnOf('Em desenvolvimento'))
+    giveBack('bug')
+    expect(document.querySelector('.board')).toHaveFocus()
+    await findNotice()
+  })
+
   it('o live reload que move o card não fecha o diálogo; o pedido leva o estado visto', async () => {
     live.version = 0
     post.mockResolvedValue({ ok: false, error: 'o card andou' })
