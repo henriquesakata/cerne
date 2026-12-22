@@ -46,14 +46,10 @@ func TestSubagentToolPointLeavesParentChannel(t *testing.T) {
 		{"codex before a command", func(p string) string { return in(t, bashJSON(t, "sess-a", p, cmd)) }, []string{"hook", "tool-notes", "--format", "codex"}},
 		{"codex before an edit", func(p string) string { return in(t, patch(p)) }, []string{"hook", "work-gate", "--format", "codex"}},
 		{"copilot after a command", func(p string) string {
-			raw, err := json.Marshal(map[string]any{
+			return copilotJSON(t, map[string]any{
 				"sessionId": "child-1", "parentAgentId": "sess-a", "cwd": p,
 				"toolName": "bash", "toolArgs": map[string]any{"command": cmd},
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return string(raw)
 		}, []string{"hook", "tool-notes", "--after", "--format", "copilot"}},
 	} {
 		for _, next := range []struct {
@@ -65,7 +61,14 @@ func TestSubagentToolPointLeavesParentChannel(t *testing.T) {
 			{"next prompt", func(p string) string { return promptJSON(t, "sess-a", p, "continua") }, []string{"hook", "prompt-notes"}},
 		} {
 			t.Run(c.name+", "+next.name, func(t *testing.T) {
+				// The Copilot runs its own hooks with COPILOT_CLI set and sends
+				// its own payload, for the subagent and for the parent.
+				copilot := strings.HasPrefix(c.name, "copilot")
 				t.Setenv("COPILOT_CLI", "")
+				t.Setenv("CLAUDECODE", "")
+				if copilot {
+					t.Setenv("COPILOT_CLI", "1")
+				}
 				projDir, repoDir, _ := channelContactFixture(t)
 
 				out, err := execCerneStdin(t, c.child(projDir), c.args...)
@@ -75,7 +78,19 @@ func TestSubagentToolPointLeavesParentChannel(t *testing.T) {
 				if dels := channelDeliveries(t, repoDir); len(dels) != 0 {
 					t.Errorf("subagent tool point recorded a delivery: %+v", dels)
 				}
-				out, err = execCerneStdin(t, next.stdin(projDir), next.args...)
+				stdin, args := next.stdin(projDir), next.args
+				if copilot {
+					own := map[string]any{"sessionId": "sess-a", "cwd": projDir}
+					if args[1] == "tool-notes" {
+						own["toolName"], own["toolArgs"] = "bash", map[string]any{"command": cmd}
+						args = []string{"hook", "tool-notes", "--after", "--format", "copilot"}
+					} else {
+						own["prompt"] = "continua"
+						args = []string{"hook", "prompt-notes", "--format", "copilot"}
+					}
+					stdin = copilotJSON(t, own)
+				}
+				out, err = execCerneStdin(t, stdin, args...)
 				if err != nil || !strings.Contains(out, "build verde") {
 					t.Fatalf("parent lost the message to its subagent: %v\n%q", err, out)
 				}
