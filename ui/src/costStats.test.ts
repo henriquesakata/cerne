@@ -76,21 +76,15 @@ it('weekSpend soma qualquer item datado, pela data e pelas partes que o chamador
 })
 
 // F-0706 crit. 6
-it('modelSeg fixa a cor pelo nome do modelo, sem repetir entre os presentes; desconhecido é neutro', () => {
-  const names = ['claude-opus-5-5', 'claude-sonnet-5', 'claude-opus-5', 'gpt-5.6-terra', 'unknown']
-  const all = modelSeg(names)
-  const colours = names.slice(0, 4).map(all)
-  expect(new Set(colours).size).toBe(4)
-  for (const c of colours) expect(c).toMatch(/^costs-seg-[1-7]$/)
-  expect(all('unknown')).toBe('costs-seg-unknown')
-  // alone or in company, in any order, a model keeps its colour
-  for (const n of names) expect(modelSeg([n])(n)).toBe(all(n))
-  expect(modelSeg([...names].reverse())('claude-sonnet-5')).toBe(all('claude-sonnet-5'))
-  // two names that fall on one colour are told apart, the first in name order keeping it
-  const [a, b] = ['m0', 'm7']
-  expect(modelSeg([a])(a)).toBe(modelSeg([b])(b))
-  expect(modelSeg([b, a])(a)).toBe(modelSeg([a])(a))
-  expect(modelSeg([b, a])(b)).not.toBe(modelSeg([a])(a))
+it('modelSeg dá a cor pela ordem dos modelos do projeto; o período não entra; desconhecido é neutro', () => {
+  const seg = modelSeg(['claude-sonnet-5-6', 'claude-fable-5-1', 'claude-haiku-5'])
+  expect(['claude-sonnet-5-6', 'claude-fable-5-1', 'claude-haiku-5'].map(seg)).toEqual(['costs-seg-1', 'costs-seg-2', 'costs-seg-3'])
+  expect(seg('unknown')).toBe('costs-seg-unknown')
+  // a model used later goes to the end and moves nobody; past seven the colours start over
+  const more = modelSeg(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+  expect(more('a')).toBe('costs-seg-1')
+  expect(more('g')).toBe('costs-seg-7')
+  expect(more('h')).toBe('costs-seg-1')
 })
 
 describe('isPartial', () => {

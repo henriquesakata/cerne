@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -35,6 +36,9 @@ type WorkCostsReport struct {
 	ActiveSeconds int64         `json:"active_seconds"`
 	Closed        int           `json:"closed"`   // works closed in the period whose cost stays on themselves
 	Measured      int           `json:"measured"` // of those, with a recorded cost
+	// Models names every model of the project's works, in or out of the period,
+	// by first use: a model's place, and so its colour, never moves (F-0706).
+	Models []string `json:"models"`
 }
 
 // WorkCosts lists the works closed in [since, until] (UTC days, inclusive), newest first.
@@ -43,7 +47,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 	if err != nil {
 		return WorkCostsReport{}, err
 	}
-	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}}
+	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}, Models: []string{}}
 	to := until.AddDate(0, 0, 1)
 	// A recorded cost dates the close; UpdatedAt moves with any later write.
 	endOf := func(w store.Work) time.Time {
@@ -53,6 +57,16 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		return w.UpdatedAt
 	}
 	slices.SortFunc(works, func(a, b store.Work) int { return endOf(b).Compare(endOf(a)) })
+	for _, w := range slices.Backward(works) {
+		if w.Cost == nil || !costStaysOnWork(w) {
+			continue
+		}
+		for _, model := range slices.Sorted(maps.Keys(w.Cost.ByModel)) {
+			if model != "unknown" && !slices.Contains(rep.Models, model) {
+				rep.Models = append(rep.Models, model)
+			}
+		}
+	}
 	for _, w := range works {
 		closed := w.State == domain.WorkDone || w.State == domain.WorkAbandoned
 		if end := endOf(w); !closed || end.Before(since) || !end.Before(to) || !costStaysOnWork(w) {

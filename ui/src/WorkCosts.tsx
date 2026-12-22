@@ -65,7 +65,7 @@ function Charts({ r }: { r: WorkCostsReport }) {
   const byModel: Record<string, number> = {}
   for (const w of measured) for (const [model, v] of Object.entries(split(w))) byModel[model] = (byModel[model] ?? 0) + v
   const models = Object.keys(byModel).sort((a, b) => byModel[b] - byModel[a] || a.localeCompare(b))
-  const seg = modelSeg(models)
+  const seg = modelSeg(r.models ?? [])
   const name = (model: string) => (model === 'unknown' ? t.costs.unknownValue : model)
   const weekTitle = older ? m.weekWhole : m.week
   const top: Bar[] = costliest.slice(0, TOP_WORKS).map((w) => ({

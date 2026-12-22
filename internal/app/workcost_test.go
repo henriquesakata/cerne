@@ -410,3 +410,25 @@ func TestWorkCostsCarriesTheWeightedByModel(t *testing.T) {
 		t.Fatalf("weighted by model = %v", got)
 	}
 }
+
+// F-0706 crit. 6: the report names every model of the project's works, in the
+// order each was first recorded, whatever the period, so a colour can follow it.
+func TestWorkCostsNamesTheModelsInFirstUseOrder(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	at := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for i, by := range []map[string]float64{{"model-c": 1}, {"model-b": 1, "model-a": 1, "unknown": 1}, {"model-c": 1, "model-d": 1}} {
+		id := fmt.Sprintf("W-%04d", i+1)
+		end := at.AddDate(0, 0, i)
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: "Work " + id, State: domain.WorkDone, Actor: "agent:x", CreatedAt: end, UpdatedAt: end,
+			Cost: &store.WorkCost{Weighted: 2, ByModel: by, MeasuredAt: end}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := WorkCosts(repoDir, at.AddDate(0, 0, 2), at.AddDate(0, 0, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"model-c", "model-a", "model-b", "model-d"}; !slices.Equal(rep.Models, want) || len(rep.Works) != 1 {
+		t.Fatalf("models = %v, want %v (%d works)", rep.Models, want, len(rep.Works))
+	}
+}

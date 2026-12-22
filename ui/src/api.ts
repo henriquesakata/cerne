@@ -882,6 +882,7 @@ export type WorkCostsReport = {
   active_seconds: number
   closed: number
   measured: number
+  models?: string[] // the project's, by first use; absent from an older server (F-0706)
 }
 
 export async function fetchWorkCosts(query: string): Promise<WorkCostsReport> {
