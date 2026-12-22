@@ -382,3 +382,31 @@ func TestImplementedOwesStampsCodexCard(t *testing.T) { // F-0669 crit. 4
 		t.Fatalf("cmds = %v, problem %v", cmds, problem)
 	}
 }
+
+// F-0706 crit. 7: each row carries the weighted total by model, as recorded on
+// the work; a work with no measure or no split carries none.
+func TestWorkCostsCarriesTheWeightedByModel(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	at := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for id, c := range map[string]*store.WorkCost{
+		"W-0001": {Weighted: 150, ByModel: map[string]float64{"claude-opus-5-5": 100, "claude-sonnet-5": 50}},
+		"W-0002": {Weighted: 10},
+		"W-0003": {Unmeasured: "no tokens found"},
+	} {
+		c.MeasuredAt = at
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: "Work " + id, State: domain.WorkDone, Actor: "agent:x", CreatedAt: at, UpdatedAt: at, Cost: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := WorkCosts(repoDir, at.AddDate(0, 0, -1), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]map[string]float64{}
+	for _, w := range rep.Works {
+		got[w.ID] = w.WeightedByModel
+	}
+	if got["W-0001"]["claude-opus-5-5"] != 100 || got["W-0001"]["claude-sonnet-5"] != 50 || got["W-0002"] != nil || got["W-0003"] != nil {
+		t.Fatalf("weighted by model = %v", got)
+	}
+}

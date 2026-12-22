@@ -871,6 +871,7 @@ export type WorkCostRow = {
   weighted: number
   tokens: number
   unmeasured?: string
+  weighted_by_model?: Record<string, number> | null // absent from an older server (F-0706)
 }
 export type WorkCostsReport = {
   since: string

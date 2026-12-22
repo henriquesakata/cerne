@@ -21,6 +21,8 @@ type WorkCostRow struct {
 	Weighted      float64  `json:"weighted"`
 	Tokens        int64    `json:"tokens"`
 	Unmeasured    string   `json:"unmeasured,omitempty"`
+	// WeightedByModel splits Weighted by model (F-0706); null without a split.
+	WeightedByModel map[string]float64 `json:"weighted_by_model"`
 }
 
 // WorkCostsReport is what the costs screen's Works tab shows.
@@ -63,7 +65,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		}
 		row := WorkCostRow{ID: w.ID, Title: w.Title, Actor: w.Actor, State: string(w.State), Refs: append([]string{}, w.Refs...),
 			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: endOf(w).UTC().Format(time.RFC3339),
-			ActiveSeconds: c.ActiveSeconds, Weighted: c.Weighted, Unmeasured: c.Unmeasured,
+			ActiveSeconds: c.ActiveSeconds, Weighted: c.Weighted, WeightedByModel: c.ByModel, Unmeasured: c.Unmeasured,
 			Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output}
 		if c.Unmeasured == "" {
 			rep.Measured++
