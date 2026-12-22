@@ -20,7 +20,7 @@ export function Bars({ name, bars }: { name: string; bars: Bar[] }) {
             {b.label}
           </span>
           <span className="usage-bar-track" aria-hidden="true">
-            <span className={`usage-bar-fill${b.tone ? ` ${b.tone}` : ''}`} style={width(b.value)} />
+            {b.value > 0 && <span className={`usage-bar-fill${b.tone ? ` ${b.tone}` : ''}`} style={width(b.value)} />}
             {!!b.part && <span className="usage-bar-part" style={width(b.part)} />}
           </span>
           <span className="usage-bar-value">{b.text}</span>
@@ -36,7 +36,7 @@ export type DayPoint = { day: string; measured: boolean; value: number | null; t
 const W = 520
 const H = 160
 const LEFT = 44
-const RIGHT = 4
+const RIGHT = 14
 const TOP = 18
 const PLOT = 122
 const BASE = TOP + PLOT

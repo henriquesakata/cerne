@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { Bars, DayColumns, type DayPoint } from './UsageCharts'
 
 afterEach(cleanup)
@@ -37,6 +39,15 @@ describe('Usage charts (F-0702)', () => {
     expect(items[0].querySelector('.usage-bar-fill')).toHaveClass('danger')
   })
 
+  // F-0702 crit. 8
+  it('F-0702 crit. 8: the bars of a chart share one scale, and zero draws none', () => {
+    render(<Bars name="Kinds" bars={[{ key: 'a', label: 'Notes', value: 0, text: '0' }]} />)
+    expect(screen.getByRole('list').querySelector('.usage-bar-fill')).toBeNull()
+    // Every row takes the list's columns, so a long value does not shorten its own track.
+    const css = readFileSync(resolve(__dirname, 'app.css'), 'utf8')
+    expect(css).toMatch(/\.usage-bars li \{[^}]*grid-template-columns: subgrid/)
+  })
+
   // F-0702 crit. 4, 13
   it('F-0702 crit. 4, 13: the columns are an image named by their start, end and peak, with every value readable', () => {
     render(<DayColumns name="Calls per day" points={week} format={format} />)
@@ -65,5 +76,8 @@ describe('Usage charts (F-0702)', () => {
     expect(svgText(svg, 'usage-col-value')).toEqual(['99', '29'])
     expect(svgText(svg, 'usage-col-day')).toEqual(['05/12', '10/12', '15/12', '20/12', '25/12', '30/12'])
     expect(svg.querySelectorAll('rect')).toHaveLength(30)
+    // The last column's words, centred on it, stay inside the drawing (about 34 units wide).
+    for (const text of svg.querySelectorAll('text.usage-col-value, text.usage-col-day'))
+      expect(Number(text.getAttribute('x')) + 17).toBeLessThanOrEqual(520)
   })
 })

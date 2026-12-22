@@ -5099,8 +5099,9 @@ a.usage-id { color: var(--link); }
 .experience-cost a { color: var(--link); }
 
 /* ---- usage charts (F-0702) ---- */
-.usage-bars { list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
-.usage-bars li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, max-content); align-items: center; gap: 0.5rem; padding: 0.2rem 0; }
+/* One set of columns for the whole list: the tracks start and end together. */
+.usage-bars { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, max-content); column-gap: 0.5rem; list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
+.usage-bars li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 0.2rem 0; }
 .usage-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-bar-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 /* The bars name data: forced-colors mode keeps them. */
