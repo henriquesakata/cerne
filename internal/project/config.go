@@ -363,7 +363,7 @@ const (
 type GatesConfig struct {
 	Approve       string   `toml:"approve,omitempty"`           // "human" (default) | "auto" | "tracker" (F-0567)
 	Accept        string   `toml:"accept,omitempty"`            // "human" (default) | "auto" | "merge" (F-0488) | "risk" (F-0516)
-	Revert        string   `toml:"revert,omitempty"`            // "human" (default) | "auto" — F-0169: undo of an approval
+	Revert        string   `toml:"revert,omitempty"`            // "human" (default) | "auto" — F-0169: undo of an acceptance
 	WorkGate      string   `toml:"work_gate,omitempty"`         // "on" | anything else = off (default)
 	WorkGateAllow []string `toml:"work_gate_allow,omitempty"`   // extra allowlist globs for the gate
 	WorkGateHint  string   `toml:"work_gate_hint,omitempty"`    // project-specific suffix appended to the gate's deny reason (F-0170)
@@ -488,8 +488,8 @@ func (g GatesConfig) AcceptsOnMerge() bool {
 	return a == GateMerge || a == GateRisk
 }
 
-// RevertGate resolves the approval-undo gate (F-0169): undoing a human act is
-// a human act, so auto only when explicitly configured.
+// RevertGate resolves the acceptance-undo gate (F-0169, narrowed to done →
+// implemented by F-0712): a human act, so auto only when explicitly configured.
 func (g GatesConfig) RevertGate() string {
 	if g.Revert == GateAuto {
 		return GateAuto

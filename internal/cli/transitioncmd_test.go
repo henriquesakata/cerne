@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -586,14 +587,26 @@ func TestAgentRevertsItsOwnStart(t *testing.T) {
 	}
 }
 
+// TestRevertHelpNamesTheOneHumanStep: the help says which step needs a person.
+// F-0712 crit. 6
+func TestRevertHelpNamesTheOneHumanStep(t *testing.T) {
+	help, err := execCerne(t, "feature", "revert", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(strings.Fields(strings.ReplaceAll(help, "#", "")), " "); !strings.Contains(got, "only undoing an acceptance is a human act") {
+		t.Fatalf("help does not name the one human step:\n%s", help)
+	}
+}
+
 // TestAgentRevertsItsOwnReadyCard: undoing the complete is the agent's own act,
-// so a Ready card goes back to development without the human gate; Done and
-// approved keep it.
+// so a Ready card goes back to development without the human gate; Done keeps
+// it, and approved no longer does (F-0712).
 // F-0612 crit. 2
 func TestAgentRevertsItsOwnReadyCard(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	states := map[domain.FeatureState]bool{
-		domain.StateImplemented: false, domain.StateDone: true, domain.StateApproved: true,
+		domain.StateImplemented: false, domain.StateDone: true, domain.StateApproved: false,
 	}
 	ids := map[domain.FeatureState]string{}
 	for state := range states {
@@ -619,39 +632,130 @@ func TestAgentRevertsItsOwnReadyCard(t *testing.T) {
 			t.Fatalf("%s: err = %v, want ErrHumanGate", state, err)
 		}
 		if !wantErr {
-			if got, _ := store.LoadFeature(repoDir, id); got.State != domain.StateInDevelopment {
-				t.Fatalf("%s: state = %s, want in_development", state, got.State)
+			want := map[domain.FeatureState]domain.FeatureState{
+				domain.StateImplemented: domain.StateInDevelopment, domain.StateApproved: domain.StateCandidate,
+			}[state]
+			if got, _ := store.LoadFeature(repoDir, id); got.State != want {
+				t.Fatalf("%s: state = %s, want %s", state, got.State, want)
 			}
 		}
 	}
 }
 
-// TestTransitionRevertGateRefusesAgent (F-0169 crit. 5): undoing a human act
-// is a human act — the default gate refuses an agent actor.
-func TestTransitionRevertGateRefusesAgent(t *testing.T) {
-	projDir, _, repoDir := setupProject(t)
-	id := newFeature(t, projDir, "Feature A", 1)
+// approvedCard is a card the person approved, with the gates left at default.
+func approvedCard(t *testing.T) (projDir, repoDir, id string) {
+	t.Helper()
+	projDir, _, repoDir = setupProject(t)
+	id = newFeature(t, projDir, "Feature A", 1)
 	writeDoc(t, repoDir, id, "spec.md", realDoc(id, "Problema real descrito aqui."))
 	commitBackend(t, repoDir)
+	t.Setenv("CERNE_ACTOR", "human")
 	if _, err := execCerne(t, "feature", "approve", id, "--dir", projDir); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
+	return projDir, repoDir, id
+}
 
+// An agent undoes an approval without a human: the act only removes permission.
+// F-0712 crit. 1
+func TestTransitionAgentRevertsAnApproval(t *testing.T) {
+	projDir, repoDir, id := approvedCard(t)
 	t.Setenv("CERNE_ACTOR", "agent")
-	_, err := execCerne(t, "feature", "revert", id, "--reason", "aprovada por engano", "--dir", projDir)
-	if err == nil {
-		t.Fatalf("revert as agent under human gate succeeded, want refusal")
+	out, err := execCerne(t, "feature", "revert", id, "--reason", "spec does not hold", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("revert as agent: %v", err)
 	}
-	if !strings.Contains(err.Error(), "human") {
-		t.Fatalf("error %q does not mention the human gate", err)
+	if want := id + ": approved → candidate"; !strings.Contains(out, want) {
+		t.Fatalf("output %q does not say %q", out, want)
+	}
+	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateCandidate {
+		t.Fatalf("state = %s, want candidate", f.State)
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		t.Fatalf("ReadEvents: %v", err)
+	}
+	for _, e := range events {
+		if e.Type == "feature.reverted" && e.EntityID == id {
+			if !strings.HasPrefix(e.Actor, "agent") || !strings.Contains(fmt.Sprint(e.Payload), "spec does not hold") {
+				t.Fatalf("event actor %q payload %v, want agent and the reason", e.Actor, e.Payload)
+			}
+			return
+		}
+	}
+	t.Fatal("no feature.reverted event")
+}
+
+// setState puts the card in a state directly, without walking the lifecycle.
+func setState(t *testing.T, repoDir, id string, state domain.FeatureState) {
+	t.Helper()
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.State = state
+	if err := store.SaveFeature(repoDir, f); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+}
+
+// Undoing an acceptance stays a human act by default.
+// F-0712 crit. 2
+func TestTransitionRevertGateRefusesAgent(t *testing.T) {
+	projDir, repoDir, id := approvedCard(t)
+	setState(t, repoDir, id, domain.StateDone)
+	t.Setenv("CERNE_ACTOR", "agent")
+	_, err := execCerne(t, "feature", "revert", id, "--reason", "accepted by mistake", "--dir", projDir)
+	if !errors.Is(err, app.ErrHumanGate) {
+		t.Fatalf("revert of done as agent: err = %v, want ErrHumanGate", err)
+	}
+	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateDone {
+		t.Fatalf("state after refused revert = %s, want done (untouched)", f.State)
+	}
+}
+
+// Sending the card back hands the agent no new power: it may neither approve
+// nor start it.
+// F-0712 crit. 3
+func TestTransitionAgentRevertKeepsTheGates(t *testing.T) {
+	projDir, repoDir, id := approvedCard(t)
+	t.Setenv("CERNE_ACTOR", "agent")
+	if _, err := execCerne(t, "feature", "revert", id, "--reason", "spec does not hold", "--dir", projDir); err != nil {
+		t.Fatalf("revert: %v", err)
+	}
+	if _, err := execCerne(t, "feature", "approve", id, "--dir", projDir); !errors.Is(err, app.ErrHumanGate) {
+		t.Fatalf("approve as agent: err = %v, want ErrHumanGate", err)
+	}
+	if _, err := execCerne(t, "feature", "start", id, "--dir", projDir); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("start without a new approval: err = %v, want ErrInvalidTransition", err)
+	}
+	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateCandidate {
+		t.Fatalf("state = %s, want candidate", f.State)
+	}
+}
+
+// F-0712 crit. 4
+func TestTransitionAgentRevertNeedsAReason(t *testing.T) {
+	projDir, repoDir, id := approvedCard(t)
+	// An origin that cannot be reached: a refusal that came after touching it
+	// would name it instead of the flag.
+	if out, err := exec.Command("git", "-C", repoDir, "remote", "set-url", "origin", filepath.Join(projDir, "no-such-origin")).CombinedOutput(); err != nil {
+		t.Fatalf("remote set-url: %v: %s", err, out)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	_, err := execCerne(t, "feature", "revert", id, "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "--reason") {
+		t.Fatalf("revert without reason: err = %v, want it to name --reason", err)
 	}
 	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateApproved {
-		t.Fatalf("state after refused revert = %s, want approved (untouched)", f.State)
+		t.Fatalf("state = %s, want approved (untouched)", f.State)
 	}
 }
 
 // TestTransitionRevertGateAutoAllowsAgent (F-0169 crit. 5): [gates]
 // revert = "auto" is the explicit per-project bypass.
+// F-0712 crit. 2
 func TestTransitionRevertGateAutoAllowsAgent(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := newFeature(t, projDir, "Feature A", 1)
@@ -660,6 +764,8 @@ func TestTransitionRevertGateAutoAllowsAgent(t *testing.T) {
 	if _, err := execCerne(t, "feature", "approve", id, "--dir", projDir); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
+
+	setState(t, repoDir, id, domain.StateDone)
 
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {
@@ -671,11 +777,11 @@ func TestTransitionRevertGateAutoAllowsAgent(t *testing.T) {
 	}
 
 	t.Setenv("CERNE_ACTOR", "agent")
-	if _, err := execCerne(t, "feature", "revert", id, "--reason", "aprovada por engano", "--dir", projDir); err != nil {
+	if _, err := execCerne(t, "feature", "revert", id, "--reason", "accepted by mistake", "--dir", projDir); err != nil {
 		t.Fatalf("revert as agent with gates.revert=auto: %v", err)
 	}
-	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateCandidate {
-		t.Fatalf("state = %s, want candidate", f.State)
+	if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateImplemented {
+		t.Fatalf("state = %s, want implemented", f.State)
 	}
 }
 
