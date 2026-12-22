@@ -124,31 +124,87 @@ export default function Harness() {
   )
 }
 
-// CoverageCard: a fatia de um fornecedor no inventário — total consumível,
-// badge de não configurado e as lacunas (degraded/missing) expansíveis.
+// CoverageCard: a fatia de um fornecedor no inventário (F-0662) — estado e o
+// que foi procurado, os arquivos do agente, os passos e, cada um no seu grupo,
+// o que não tem suporte e o que é de outra superfície. As contagens nunca se
+// somam.
 function CoverageCard({ cov }: { cov: HarnessProviderCoverage }) {
   const { t } = useT()
-  const gaps = cov.gaps ?? []
+  const assets = cov.assets ?? []
+  const steps = cov.steps ?? []
+  const degraded = (cov.gaps ?? []).filter((g) => g.kind === 'degraded')
+  const unsupported = degraded.filter((g) => g.class === 'providers')
+  const others = degraded.filter((g) => g.class !== 'providers')
+  const incomplete = cov.state === 'incomplete'
   return (
     <div className="harness-coverage-card">
       <div className="harness-coverage-head">
-        <span className="entity-title">{cov.provider}</span>
-        {!cov.detected && <span className="tag harness-undetected">{t.harness.notDetected}</span>}
+        <h3 className="entity-title">{cov.provider}</h3>
+        <span className={`tag harness-coverage-${cov.state}`}>
+          {t.harness.coverageStates[cov.state] ?? cov.state}
+        </span>
       </div>
-      <div className="harness-coverage-total">{t.harness.artifactsCount(cov.total)}</div>
-      {gaps.length > 0 && (
-        <details>
-          <summary>{t.harness.gapsCount(gaps.length)}</summary>
+      <div className="harness-coverage-total">{t.harness.canRead(cov.total)}</div>
+      {!cov.detected && (
+        <div className="harness-coverage-total">{t.harness.lookedFor(cov.detectedBy.join(', '))}</div>
+      )}
+      {assets.length > 0 && (
+        <details open={incomplete}>
+          <summary>{t.harness.installableTitle(cov.counts.installable)}</summary>
           <ul className="harness-gaps">
-            {gaps.map((g) => (
-              <li key={`${g.class}-${g.name}-${g.kind}`}>
-                <span className={`badge harness-state harness-state-${g.kind}`}>
-                  {t.harness.gapKindLabels[g.kind] ?? g.kind}
+            {assets.map((it) => (
+              <li key={`${it.name}-${it.path}`}>
+                <span className={`badge harness-state harness-state-${it.state}`}>
+                  {t.harness.stateLabels[it.state] ?? it.state}
                 </span>{' '}
+                <span>{it.name}</span>
+                <div className="harness-row-detail">
+                  <span className="card-id">{it.path}</span>
+                  <span>{t.harness.originLabels[it.origin] ?? it.origin}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {steps.length > 0 && (
+        <details open={incomplete}>
+          <summary>
+            {cov.state === 'configured' ? t.harness.unverifiedTitle(steps.length) : t.harness.stepsTitle(steps.length)}
+          </summary>
+          <ol className="harness-steps">
+            {steps.map((s, i) => (
+              <li key={i}>
+                {/* "manual" é específico do arquivo: o texto do servidor o nomeia. */}
+                {t.harness.stepKinds[s.kind] ?? s.text}
+                {s.kind === 'manual' && ` ${s.text}`}
+                {s.command && (
+                  <FixBlock command={s.command.trimEnd()} label={`${t.common.copyBlock}: ${s.command.split('\n')[0]}`} />
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {unsupported.length > 0 && (
+        <details>
+          <summary>{t.harness.unsupportedTitle(cov.counts.unsupported)}</summary>
+          <ul className="harness-gaps">
+            {unsupported.map((g, i) => (
+              <li key={i}>
                 <span>{g.name}</span>
                 {g.detail && <span className="lint-detail"> — {g.detail}</span>}
-                {g.fix && <code className="harness-gap-fix">{g.fix}</code>}
               </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {others.length > 0 && (
+        <details>
+          <summary>{t.harness.otherSurfacesTitle(cov.counts.otherSurfaces)}</summary>
+          <ul className="harness-gaps">
+            {others.map((g, i) => (
+              <li key={i}>{g.name}</li>
             ))}
           </ul>
         </details>

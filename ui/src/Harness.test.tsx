@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Harness from './Harness'
 import { I18nProvider } from './i18n'
-import type { HarnessInventory, HarnessItem } from './api'
+import type { HarnessInventory, HarnessItem, HarnessProviderCoverage } from './api'
 
 const api = vi.hoisted(() => ({
   fetchHarness: vi.fn<() => Promise<HarnessInventory>>(),
@@ -21,6 +21,19 @@ const item = (over: Partial<HarnessItem>): HarnessItem => ({
   state: 'ok',
   outsideRepo: false,
   consumers: ['claude'],
+  ...over,
+})
+
+const cov = (provider: string, over: Partial<HarnessProviderCoverage> = {}): HarnessProviderCoverage => ({
+  provider,
+  detected: true,
+  total: 1,
+  gaps: null,
+  state: 'configured',
+  detectedBy: [`.${provider}/`],
+  counts: { installable: 0, unsupported: 0, otherSurfaces: 0 },
+  assets: null,
+  steps: null,
   ...over,
 })
 
@@ -60,15 +73,20 @@ const inventory = (): HarnessInventory => ({
     { path: '/p/.claude/settings.local.json', readable: false, error: 'invalid JSON' },
   ],
   coverage: [
-    { provider: 'claude', detected: true, total: 4, gaps: [{ name: 'AGENTS.md', class: 'context', kind: 'degraded', detail: 'bound to a surface claude does not read' }] },
-    { provider: 'cursor', detected: true, total: 1, gaps: null },
-    { provider: 'codex', detected: false, total: 1, gaps: null },
-    {
-      provider: 'gemini',
+    cov('claude', {
+      total: 4,
+      gaps: [{ name: 'AGENTS.md', class: 'context', kind: 'degraded', detail: 'bound to a surface claude does not read' }],
+      counts: { installable: 0, unsupported: 0, otherSurfaces: 1 },
+    }),
+    cov('cursor'),
+    cov('codex', { detected: false, state: 'not_detected' }),
+    cov('gemini', {
       detected: false,
+      state: 'not_detected',
       total: 0,
-      gaps: [{ name: 'Live board at session start', class: 'providers', kind: 'missing', fix: 'cerne hook install --provider gemini' }],
-    },
+      gaps: [{ name: 'gemini: hooks file', class: 'providers', kind: 'missing', fix: 'cerne hook install --provider gemini' }],
+      counts: { installable: 1, unsupported: 0, otherSurfaces: 0 },
+    }),
   ],
 })
 
@@ -157,16 +175,159 @@ describe('Harness', () => {
     expect(rows('cerne-work-bind.sh').length).toBe(1)
   })
 
-  // F-0259 C5/C6: cobertura por fornecedor com totais, não configurado e lacunas.
+  // F-0259 C5/C6: cobertura por fornecedor com totais, estado e lacunas.
   it('mostra a cobertura por fornecedor com lacunas', async () => {
-    api.fetchHarness.mockResolvedValue(inventory())
+    const inv = inventory()
+    inv.coverage![3].steps = [{ kind: 'run', text: 'run in the project', command: 'cerne hook install --provider gemini' }]
+    api.fetchHarness.mockResolvedValue(inv)
     render(<Harness />)
     await waitFor(() => expect(screen.getByText('Cobertura por fornecedor')).toBeInTheDocument())
-    expect(screen.getByText('4 artefatos')).toBeInTheDocument()
-    expect(screen.getAllByText('não configurado').length).toBe(2)
-    fireEvent.click(screen.getAllByText('1 lacuna')[1])
+    expect(screen.getByText('pode ler 4 itens do inventário')).toBeInTheDocument()
+    expect(screen.getAllByText('não detectado no projeto').length).toBe(2)
     expect(screen.getByText('cerne hook install --provider gemini')).toBeInTheDocument()
-    expect(screen.getByText('instalável')).toBeInTheDocument()
+    expect(screen.getByText('1 de outras superfícies')).toBeInTheDocument()
+  })
+})
+
+// The capture of 2026-12-18 as the server answers it now: Codex absent.
+const trust = '[projects."/p"]\ntrust_level = "trusted"\n'
+const capture = (): HarnessInventory => {
+  const inv = inventory()
+  const asset = (name: string, path: string): HarnessItem =>
+    item({ class: 'providers', name, path, state: 'missing', consumers: ['codex'] })
+  inv.coverage = [
+    cov('codex', {
+      detected: false,
+      state: 'not_detected',
+      total: 16,
+      counts: { installable: 5, unsupported: 1, otherSurfaces: 73 },
+      gaps: [
+        ...['codex: hooks file', 'codex: shell environment', 'codex: skill', 'codex: AGENTS.md pointer', 'codex: sandbox profile'].map(
+          (name) => ({ name, class: 'providers', kind: 'missing', fix: 'cerne hook install --provider codex' }),
+        ),
+        { name: 'Wake an idle session', class: 'providers', kind: 'degraded', detail: 'no turn can be opened' },
+        ...Array.from({ length: 73 }, (_, i) => ({ name: `u${i}`, class: 'skills', kind: 'degraded', detail: 'bound to a surface codex does not read' })),
+      ],
+      assets: [
+        asset('codex: hooks file', '.codex/hooks.json'),
+        asset('codex: skill', '.agents/skills/cerne-authoring/SKILL.md'),
+      ],
+      steps: [
+        { kind: 'run', text: 'run in the project', command: 'cerne hook install --provider codex' },
+        { kind: 'run', text: 'run in the project', command: 'cerne skill install --provider codex' },
+        { kind: 'manual', text: 'codex: shell environment: the file has no CERNE_PROVIDER', command: 'set = { CERNE_ACTOR = "agent" }' },
+        { kind: 'trust', text: 'trust the project', command: trust },
+        { kind: 'review_hooks', text: 'review the hooks', command: '/hooks' },
+        { kind: 'restart', text: 'restart Codex' },
+      ],
+    }),
+  ]
+  return inv
+}
+
+const card = async () => {
+  await waitFor(() => expect(document.querySelector('.harness-coverage-card')).not.toBeNull())
+  return document.querySelector('.harness-coverage-card') as HTMLElement
+}
+const group = (el: HTMLElement, summary: string | RegExp) =>
+  within(el).getByText(summary, { selector: 'summary' }).closest('details') as HTMLDetailsElement
+
+describe('Harness — cobertura por fornecedor (F-0662)', () => {
+  const show = async (inv = capture()) => {
+    api.fetchHarness.mockResolvedValue(inv)
+    render(<Harness />)
+    return card()
+  }
+
+  // F-0662 crit. 1
+  it('diz o estado e o que procurou', async () => {
+    const el = await show()
+    expect(within(el).getByText('não detectado no projeto')).toBeInTheDocument()
+    expect(el).toHaveTextContent('procurei .codex/')
+  })
+
+  // F-0662 crit. 2
+  it('separa instaláveis, sem suporte e de outras superfícies', async () => {
+    const el = await show()
+    expect(group(el, '5 instaláveis')).not.toHaveTextContent('Wake an idle session')
+    const unsupported = group(el, '1 sem suporte')
+    expect(unsupported).toHaveTextContent('Wake an idle session')
+    expect(unsupported).toHaveTextContent('no turn can be opened')
+    expect(unsupported).not.toHaveTextContent('u0')
+    expect(group(el, '73 de outras superfícies').querySelectorAll('li').length).toBe(73)
+    expect(within(el).queryByRole('button', { name: /Wake/ })).toBeNull()
+  })
+
+  // F-0662 crit. 3
+  it('lista os arquivos do agente com caminho, escopo e estado', async () => {
+    const el = await show()
+    const files = group(el, '5 instaláveis')
+    expect(files).toHaveTextContent('.codex/hooks.json')
+    expect(files).toHaveTextContent('.agents/skills/cerne-authoring/SKILL.md')
+    expect(within(files).getAllByText('projeto').length).toBe(2)
+    expect(files.querySelectorAll('.harness-state-missing').length).toBe(2)
+  })
+
+  // F-0662 crit. 4
+  it('mostra os passos em ordem, com copiar, abertos só no incompleto', async () => {
+    const el = await show()
+    const steps = group(el, '6 passos para configurar')
+    expect(steps.open).toBe(false)
+    const lis = steps.querySelectorAll('ol > li')
+    expect(lis.length).toBe(6)
+    expect(lis[0]).toHaveTextContent('Rode no projeto')
+    expect(lis[2]).toHaveTextContent('codex: shell environment: the file has no CERNE_PROVIDER')
+    expect(lis[3]).toHaveTextContent('Confie no projeto')
+    expect(lis[3]).toHaveTextContent('trust_level = "trusted"')
+    expect(lis[5]).toHaveTextContent('Reinicie o Codex')
+    expect(within(steps).getByRole('button', { name: 'Copiar bloco de código: cerne skill install --provider codex', hidden: true })).toBeInTheDocument()
+
+    cleanup()
+    const inv = capture()
+    inv.coverage![0] = { ...inv.coverage![0], detected: true, state: 'incomplete' }
+    expect(group(await show(inv), '6 passos para configurar').open).toBe(true)
+
+    cleanup()
+    inv.coverage![0] = { ...inv.coverage![0], state: 'configured', steps: inv.coverage![0].steps!.slice(3, 5) }
+    const done = await show(inv)
+    expect(within(done).getByText('configurado')).toBeInTheDocument()
+    expect(group(done, '2 itens que o cerne não verifica').open).toBe(false)
+  })
+
+  // F-0662 crit. 5
+  it('nunca soma as contagens, nas duas línguas', async () => {
+    const el = await show()
+    expect(el).toHaveTextContent('pode ler 16 itens do inventário')
+    expect(el.textContent).not.toMatch(/\b(97|79|78|74)\b|lacuna/)
+
+    cleanup()
+    localStorage.setItem('cerne-lang', 'en')
+    api.fetchHarness.mockResolvedValue(capture())
+    render(
+      <I18nProvider>
+        <Harness />
+      </I18nProvider>,
+    )
+    const en = await card()
+    expect(within(en).getByText('not detected in project')).toBeInTheDocument()
+    expect(en).toHaveTextContent('looked for .codex/')
+    expect(group(en, '5 installable')).toBeInTheDocument()
+    expect(group(en, '1 unsupported')).toBeInTheDocument()
+    expect(group(en, '73 from other surfaces')).toBeInTheDocument()
+    expect(group(en, '6 steps to set up')).toHaveTextContent('Run in the project')
+    expect(en.textContent).not.toMatch(/\b(97|79|78|74)\b|gaps/)
+    localStorage.removeItem('cerne-lang')
+  })
+
+  // F-0662 crit. 1: a linha de paridade diz "suportado", não "configurado".
+  it('rotula a linha de paridade como suportada', async () => {
+    const inv = inventory()
+    inv.classes = [
+      { name: 'providers', items: [item({ class: 'providers', name: 'codex: Work gate', state: 'supported', consumers: ['codex'] })] },
+    ]
+    api.fetchHarness.mockResolvedValue(inv)
+    render(<Harness />)
+    expect(await screen.findByText('suportado')).toBeInTheDocument()
   })
 })
 
@@ -207,8 +368,8 @@ describe('Harness — fornecedores do inventário (F-0569)', () => {
     const inv = inventory()
     inv.coverage = [
       ...(inv.coverage ?? []),
-      { provider: 'copilot', detected: false, total: 0, gaps: null },
-      { provider: 'droid', detected: true, total: 1, gaps: null },
+      cov('copilot', { detected: false, state: 'not_detected', total: 0 }),
+      cov('droid'),
     ]
     inv.classes = inv.classes.map((c) =>
       c.name === 'providers'

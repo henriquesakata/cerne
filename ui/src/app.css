@@ -4260,20 +4260,25 @@ details.backlinks-section > summary:focus-visible { outline: 2px solid var(--fg)
 .harness-coverage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-items: start;
   gap: 0.75rem;
 }
 .harness-coverage-card {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.6rem 0.8rem;
 }
-.harness-coverage-head { display: flex; gap: 0.5rem; align-items: baseline; }
+.harness-coverage-head { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.harness-coverage-head h3 { margin: 0; font-size: 1rem; }
 .harness-coverage-total {
   color: var(--muted);
   font-size: 0.85rem;
   margin-top: 0.2rem;
 }
-.harness-undetected { color: var(--amber); border-color: var(--amber); }
+.harness-coverage-not_detected,
+.harness-coverage-incomplete { color: var(--amber); border-color: var(--amber); }
+.harness-coverage-configured { color: var(--green); border-color: var(--green-border); }
 .harness-coverage-card summary {
   cursor: pointer;
   color: var(--muted);
@@ -4289,7 +4294,12 @@ details.backlinks-section > summary:focus-visible { outline: 2px solid var(--fg)
   gap: 0.3rem;
   font-size: 0.82rem;
 }
-.harness-gap-fix { margin-left: 0.4rem; font-size: 0.78rem; }
+.harness-gaps li { min-width: 0; overflow-wrap: anywhere; }
+.harness-steps { padding: 0.4rem 0 0 1.2rem; margin: 0; font-size: 0.82rem; }
+.harness-steps li + li { margin-top: 0.4rem; }
+/* A command or a TOML table wraps inside the narrow card, clear of the button. */
+.harness-coverage-card .harness-fix { max-width: none; }
+.harness-coverage-card .harness-fix pre { padding-right: 5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* F-0277 — roast: a lateral lista rodadas; a leitura acontece num modal em
    largura de leitura (o relatório não cabe na coluna estreita). Mesmo z-index
