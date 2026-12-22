@@ -80,13 +80,17 @@ func AcceptMerged(repoDir, projDir string, cfg project.Config, ids []string) ([]
 		// Asked by id, a done card was accepted already (F-0506): a success
 		// line, and the forge is not asked.
 		if f.State == domain.StateDone {
-			c.Accepted, c.Line = true, f.ID+" was already done; nothing changed"
-			c.Outcome = TransitionOutcome{ID: f.ID, From: f.State, To: f.State, AlreadyDone: true}
-			checks = append(checks, c)
+			checks = append(checks, alreadyDone(f))
 			continue
 		}
 		m, why, open := mergeOf(cfg, repoDir, projDir, f)
 		if m == nil {
+			// Another process may have recorded this merge while the forge
+			// answered (B-0149): done by now, the card was not reverted.
+			if cur, err := store.LoadFeature(repoDir, f.ID); err == nil && cur.State == domain.StateDone {
+				checks = append(checks, alreadyDone(cur))
+				continue
+			}
 			c.Line, c.Waiting = f.ID+": "+why, open
 			checks = append(checks, c)
 			continue
@@ -105,6 +109,14 @@ func AcceptMerged(repoDir, projDir string, cfg project.Config, ids []string) ([]
 		checks = append(checks, c)
 	}
 	return checks, nil
+}
+
+// alreadyDone is the check of a card that was accepted before this call could.
+func alreadyDone(f store.Feature) MergeCheck {
+	return MergeCheck{
+		ID: f.ID, Accepted: true, Line: f.ID + " was already done; nothing changed",
+		Outcome: TransitionOutcome{ID: f.ID, From: f.State, To: f.State, AlreadyDone: true},
+	}
 }
 
 // mergeOf asks the forge about f's delivery PRs: the merge to record, or why
