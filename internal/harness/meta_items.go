@@ -477,10 +477,7 @@ func codexItems(projDir string) []Item {
 	// The install leaves a config.toml of the person's own as it is.
 	if env := &items[1]; env.State == StateDivergent {
 		env.State = StateBroken
-		env.Fix = "add to .codex/config.toml by hand:\n" + hooks.CodexEnvFragment
-		if env.Detail == "" {
-			env.Detail = "the file has no CERNE_PROVIDER and the install does not edit an existing file"
-		}
+		env.Detail, env.Fix = hooks.CodexEnvByHand(projDir)
 	}
 	// Codex reads AGENTS.override.md instead of AGENTS.md in the same folder
 	// (R-0035).
@@ -488,8 +485,8 @@ func codexItems(projDir string) []Item {
 		strings.TrimSpace(string(raw)) != "" && !strings.Contains(string(raw), guide) {
 		p := &items[3]
 		p.State = StateBroken
-		p.Detail = "AGENTS.override.md is not empty, so Codex reads it instead of AGENTS.md"
-		p.Fix = "add the guide path `" + guide + "` to AGENTS.override.md, or delete that file"
+		p.Detail = "AGENTS.override.md is not empty, so Codex reads it instead of AGENTS.md: add this path to it, or delete that file"
+		p.Fix = guide
 	}
 	return append(items, codexSandboxItem(projDir)...)
 }

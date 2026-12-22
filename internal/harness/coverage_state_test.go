@@ -185,7 +185,7 @@ func TestCodexSteps(t *testing.T) {
 	want := []string{
 		"run cerne hook install --provider codex",
 		"run cerne skill install --provider codex",
-		"manual add to .codex/config.toml by hand:",
+		"manual [shell_environment_policy]",
 		"trust " + strings.SplitN(trust, "\n", 2)[0],
 		"review_hooks /hooks",
 		"restart ",

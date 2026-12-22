@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -327,6 +328,43 @@ func CodexSandboxByHand(projDir string) (why, paste string) {
 	}
 	return skipped + ": add this at the end of " + name + `; the profile is used with default_permissions = "cerne", above the first table`, codexProfileTables(need, false)
 }
+
+// CodexEnvByHand is what a .codex/config.toml the install leaves alone needs for
+// CERNE_PROVIDER: why says where the pasted lines go (F-0662).
+func CodexEnvByHand(projDir string) (why, paste string) {
+	const lead = "the install does not edit an existing .codex/config.toml: "
+	raw, err := os.ReadFile(filepath.Join(projDir, ".codex", "config.toml"))
+	if err != nil {
+		return lead + "it cannot be read", ""
+	}
+	var c struct {
+		Policy map[string]any `toml:"shell_environment_policy"`
+	}
+	if _, err := toml.Decode(string(raw), &c); err != nil {
+		return lead + "it is not valid TOML — repair the file", ""
+	}
+	set, hasSet := c.Policy["set"].(map[string]any)
+	var keys []string
+	for _, kv := range [][2]string{{"CERNE_ACTOR", "agent"}, {"CERNE_PROVIDER", "openai"}} {
+		if _, has := set[kv[0]]; !has {
+			keys = append(keys, kv[0]+" = "+strconv.Quote(kv[1]))
+		}
+	}
+	inline := "set = { " + strings.Join(keys, ", ") + " }"
+	switch text := string(raw); {
+	case c.Policy == nil:
+		return lead + "add this table at the end of the file", "[shell_environment_policy]\n" + inline
+	case !hasSet:
+		return lead + "add this line under [shell_environment_policy]", inline
+	case strings.Contains(text, "[shell_environment_policy.set]"):
+		return lead + "add these lines under [shell_environment_policy.set]", strings.Join(keys, "\n")
+	case inlineSet.MatchString(text):
+		return lead + "add these keys inside the braces of set, under [shell_environment_policy]", strings.Join(keys, ", ")
+	}
+	return lead + "add these lines under [shell_environment_policy]", "set." + strings.Join(keys, "\nset.")
+}
+
+var inlineSet = regexp.MustCompile(`(?m)^\s*(shell_environment_policy\.)?set\s*=\s*\{`)
 
 // installCodexSandbox writes the managed sandbox block into the project's
 // .codex/config.toml, preserving the user's lines. Fail-closed: a file that is
