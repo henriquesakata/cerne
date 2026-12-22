@@ -4991,7 +4991,7 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 /* A command in a list line breaks around it, never inside it: on a phone
    "cerne feature approve → cerne feature spec" wraps at the arrow. */
 .usage-sessions li code { white-space: nowrap; }
-.usage-period { display: inline-flex; gap: 0.25rem; margin: 0.5rem 0; }
+.usage-period { display: inline-flex; gap: 0.25rem; }
 .usage-period button { font: inherit; padding: 0.3rem 0.7rem; border: 1px solid var(--border-strong); background: transparent; color: var(--fg); border-radius: 4px; cursor: pointer; }
 .usage-period button.active { background: var(--fg); color: var(--bg); }
 .usage-splits { display: flex; flex-wrap: wrap; gap: 2rem; }
@@ -5097,3 +5097,51 @@ a.usage-id { color: var(--link); }
 .experience-loss { flex: 1 1 100%; margin: 0; padding-left: 1.4rem; max-width: 75ch; font-size: 0.85rem; line-height: 1.45; }
 .experience-text { max-width: 75ch; margin: 0 0 0.5rem; font: inherit; font-size: 0.85rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .experience-cost a { color: var(--link); }
+
+/* ---- usage charts (F-0702) ---- */
+/* One set of columns for the whole list: the tracks start and end together. */
+.usage-bars { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, max-content); column-gap: 0.5rem; list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
+.usage-bars li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 0.2rem 0; }
+.usage-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-bar-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+/* The bars name data: forced-colors mode keeps them. */
+.usage-bar-track { position: relative; height: 0.7rem; forced-color-adjust: none; }
+.usage-bar-fill, .usage-bar-part { position: absolute; inset: 0 auto 0 0; min-width: 2px; background: var(--muted); }
+.usage-bar-fill.danger { background: var(--danger); }
+.usage-bar-fill.faint { background: var(--border-strong); }
+.usage-bar-part { background: var(--fg); }
+
+.usage-cols { position: relative; }
+.usage-cols svg { display: block; width: 100%; height: auto; }
+.usage-cols text { font-size: 0.72rem; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.usage-cols .usage-col-value { fill: var(--fg); font-weight: 600; }
+.usage-cols rect { fill: var(--muted); forced-color-adjust: none; }
+.usage-cols rect.danger { fill: var(--danger); }
+.usage-col-grid { stroke: var(--border-soft); }
+.usage-col-unmeasured { stroke: var(--border-strong); stroke-width: 2; stroke-dasharray: 4 3; }
+
+/* F-0702: numbers and charts on top, the tables folded below. */
+.usage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.usage-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; list-style: none; margin: 1rem 0 0; padding: 0; }
+.usage-kpis li { display: flex; flex-direction: column; padding: 0.6rem 0.7rem; background: var(--surface); border: 1px solid var(--border-card); border-radius: 6px; }
+.usage-kpi-label { font-size: 0.85rem; color: var(--muted); }
+.usage-kpis strong { font-size: 1.5rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.usage-kpi-sub { font-size: 0.85rem; color: var(--faint); }
+.usage-next > p { margin: 0 0 0.25rem; }
+.usage-signal { border-top: 1px solid var(--border-soft); }
+.usage-signal > summary { cursor: pointer; padding: 0.3rem 0; font-weight: 600; }
+.usage-signal > summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
+.usage-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 2rem; align-items: start; }
+@media (max-width: 60rem) {
+  .usage-charts { grid-template-columns: minmax(0, 1fr); }
+  .usage-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.usage-chart h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.usage-chart > p { margin: 0 0 0.4rem; font-size: 0.85rem; }
+/* The stretch of a tool bar that failed. */
+.usage-failures .usage-bar-part { background: var(--danger); }
+.usage-details-title { margin: 1.5rem 0 0.4rem; }
+.usage-details-title ~ .usage-block { margin: 0; border-top: 1px solid var(--border-soft); padding: 0.25rem 0; }
+.usage-details-title ~ .usage-block > details { margin: 0; }
+.usage-block summary > h2 { display: inline; margin: 0; }
+.usage-block summary > .column-count { margin-left: 0.4rem; }

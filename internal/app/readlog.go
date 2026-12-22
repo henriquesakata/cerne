@@ -63,41 +63,47 @@ type UnreadCount struct {
 // following it (F-0602).
 const readWindow = 10 * time.Minute
 
-// unreadSearches is the searches from since on that returned something and
-// whose session opened none of the ids they returned within readWindow, and
-// the most repeated of them; outside is those with no session, left out. Only
-// search counts: an ask already hands the text over. A search whose window is
-// still open at now is neither. top is never nil.
+// unreadSearches is what each search from since on led to, and the most
+// repeated of the unread: those that returned something and whose session
+// opened none of the ids they returned within readWindow. NoSession is the
+// ones with results and no session to follow; a search with no read whose
+// window is still open at now is Pending. Only search counts: an ask already
+// hands the text over. top is never nil.
 // ponytail: the log keeps the first three ids, so a read of the fourth result does not count.
-func unreadSearches(cacheDir string, since, now time.Time) (unread, outside int, top []UnreadCount) {
+func unreadSearches(cacheDir string, since, now time.Time) (out SearchOutcomes, top []UnreadCount) {
 	reads := map[string][]readRecord{}
 	for _, r := range readReads(cacheDir) {
 		reads[r.Session] = append(reads[r.Session], r)
 	}
 	counts, last := map[string]*queryGroup{}, map[string][]string{}
 	for _, q := range readQueries(cacheDir) {
-		if q.Command != "search" || q.Results == 0 || q.TS.Before(since) {
+		if q.Command != "search" || q.TS.Before(since) {
 			continue
 		}
-		if q.Session == "" {
-			outside++
-			continue
+		out.Total++
+		switch {
+		case q.Results == 0:
+			out.NoResult++
+		case q.Session == "":
+			out.NoSession++
+		case followed(q, reads[q.Session]):
+			out.Read++
+		case now.Sub(q.TS) < readWindow:
+			out.Pending++
+		default:
+			out.Unread++
+			key := normalizeQuery(q.Query)
+			if c := counts[key]; c == nil || !q.TS.Before(c.Last) {
+				last[key] = q.Top
+			}
+			countQuery(counts, q.Query, q.TS)
 		}
-		if now.Sub(q.TS) < readWindow || followed(q, reads[q.Session]) {
-			continue
-		}
-		unread++
-		key := normalizeQuery(q.Query)
-		if c := counts[key]; c == nil || !q.TS.Before(c.Last) {
-			last[key] = q.Top
-		}
-		countQuery(counts, q.Query, q.TS)
 	}
 	top = []UnreadCount{}
 	for _, c := range rankQueries(counts) {
 		top = append(top, UnreadCount{c, append([]string{}, last[normalizeQuery(c.Query)]...)})
 	}
-	return unread, outside, top
+	return out, top
 }
 
 // followed is whether one of reads opened an id q returned within readWindow

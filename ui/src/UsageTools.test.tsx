@@ -17,6 +17,8 @@ function view(tools: ToolStats, lang?: 'en') {
   if (lang) localStorage.setItem('cerne-lang', lang)
   const rep = { days: 7, tools } as UsageReport
   render(<ToolsBlock rep={rep} />, lang ? { wrapper: I18nProvider } : undefined)
+  // F-0702: the block is a closed detail; its content is read open.
+  document.querySelectorAll('details').forEach((d) => (d.open = true))
 }
 
 afterEach(() => {

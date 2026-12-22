@@ -1,18 +1,24 @@
 import { type HookStat, type UsageReport } from './api'
 import { useInstant, useT } from './i18n'
+import Detail from './UsageDetail'
 
 // O que o cerne põe no prompt (F-0668): quanto texto cada hook entregou ao
 // agente por sessão, em bytes. As partes do início de sessão ficam logo abaixo
 // dele: é o bloco que entra em toda sessão e o que mais cresce com o projeto.
+// useBytes writes a size: bytes below 1000, kB (base 1000) above with one
+// decimal always, so a column of kB lines up on the decimal mark.
+export function useBytes() {
+  const { lang } = useT()
+  const kB = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return (n: number) => (n < 1000 ? `${n} B` : `${kB.format(n / 1000)} kB`)
+}
+
 export default function HooksBlock({ rep }: { rep: UsageReport }) {
-  const { t, lang } = useT()
+  const { t } = useT()
   const instant = useInstant()
   const h = rep.hooks
   const m = t.usage.hooks
-  // Bytes below 1000, kB (base 1000) above with one decimal always, so a
-  // column of kB lines up on the decimal mark.
-  const kB = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-  const size = (n: number) => (n < 1000 ? `${n} B` : `${kB.format(n / 1000)} kB`)
+  const size = useBytes()
   const row = (s: HookStat, label: string, part = false) => (
     <tr key={(part ? 'part-' : '') + s.name} className={part ? 'usage-part' : undefined}>
       <td>{label}</td>
@@ -23,8 +29,7 @@ export default function HooksBlock({ rep }: { rep: UsageReport }) {
     </tr>
   )
   return (
-    <section className="usage-block">
-      <h2 id="usage-hooks">{m.title}</h2>
+    <Detail id="usage-hooks" title={m.title} count={h.hooks.length}>
       <p className="muted">{h.log_since === null ? m.noLog : m.since(instant(h.log_since, 'datetime'))}</p>
       {h.hooks.length === 0 ? (
         <p className="muted">{m.none}</p>
@@ -54,6 +59,6 @@ export default function HooksBlock({ rep }: { rep: UsageReport }) {
         </>
       )}
       <p className="muted">{m.limit}</p>
-    </section>
+    </Detail>
   )
 }

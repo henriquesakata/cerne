@@ -716,6 +716,78 @@ const ptBR = {
     copyGist: (id: string) => `Copiar o comando do gist de ${id}`,
     delivered: 'Notas mais entregues a agentes',
     none: 'Nada no período.',
+    details: 'Detalhes',
+    kpi: {
+      name: 'Indicadores',
+      calls: 'Chamadas ao cerne por agentes',
+      errorRate: 'Chamadas com erro',
+      read: 'Buscas que levaram a leitura',
+      used: 'Notas entregues que foram usadas',
+      period: (n: number) => `em ${n} dias`,
+      errors: (n: number) => (n === 1 ? '1 erro' : `${n} erros`),
+      searches: (r: number, n: number) => `${r} de ${n} ${n === 1 ? 'busca' : 'buscas'}`,
+      noMeasure: (n: number) => `${n} sem medida`,
+      deliveries: (u: number, n: number) => `${u} de ${n} entregas`,
+      notMeasured: 'ainda não medido',
+    },
+    signals: {
+      silent: 'Nenhum agente consultou a base nos últimos 7 dias',
+      misses: (n: number) => (n === 1 ? '1 resposta do guia não serviu' : `${n} respostas do guia não serviram`),
+      noSection: (n: number) => (n === 1 ? '1 pergunta repetida ao guia ficou sem seção' : `${n} perguntas repetidas ao guia ficaram sem seção`),
+      gaps: (n: number) => (n === 1 ? '1 busca repetida não achou nada' : `${n} buscas repetidas não acharam nada`),
+      unread: (n: number) => (n === 1 ? '1 busca repetida achou algo e ninguém leu' : `${n} buscas repetidas acharam algo e ninguém leu`),
+      synonyms: (n: number) => (n === 1 ? '1 busca falha por falta de um sinônimo' : `${n} buscas falham por falta de um sinônimo`),
+      undelivered: (n: number) => (n === 1 ? '1 nota nunca chegou a um agente' : `${n} notas nunca chegaram a um agente`),
+      skills: (n: number) =>
+        n === 1 ? '1 skill ocupa o prompt e nunca foi chamada' : `${n} skills ocupam o prompt e nunca foram chamadas`,
+    },
+    // F-0702: os gráficos da tela.
+    charts: {
+      title: 'Gráficos',
+      since: (d: string) => `desde ${d}`,
+      calls: 'Chamadas ao cerne por dia',
+      callsTake: (peak: string, day: string, today: string) => `Pico de ${peak} em ${day}; hoje, até agora, ${today}.`,
+      noCallsInPeriod: 'Nenhuma chamada de agente no período, então não há o que desenhar.',
+      oneDay: 'Só um dia medido: ainda não dá para comparar.',
+      oneDayWithCalls: 'Só um dia com chamadas: ainda não dá para comparar.',
+      rate: 'Taxa de erro por dia',
+      rateTake: (from: string, a: string, to: string, b: string) => `Primeiro dia medido (${from}): ${a}. Último (${to}): ${b}.`,
+      errors: 'Comandos que mais falham',
+      errorsTake: (cmd: string, n: number, total: number, last: string) =>
+        `${cmd} responde por ${n} de ${total} erros; o último foi em ${last}.`,
+      noErrors: 'Nenhum comando falhou no período.',
+      otherCommands: (n: number) => (n === 1 ? 'outro comando' : `outros ${n} comandos`),
+      searches: 'O que aconteceu com cada busca',
+      searchesTake: (read: number, total: number) => {
+        const of10 = Math.round((read / total) * 10)
+        if (total === 1) return '1 busca no período.'
+        if (read === 0) return `${total} buscas; nenhuma levou a uma leitura.`
+        return `${total} buscas; ${of10 === 0 ? 'menos de 1' : `cerca de ${of10}`} em cada 10 ${of10 > 1 ? 'levaram' : 'levou'} a uma leitura.`
+      },
+      noSearches: 'Nenhuma busca no período.',
+      outcome: { read: 'Levou a uma leitura', unread: 'Achou e ninguém leu', noResult: 'Não achou nada', noMeasure: 'Sem medida' },
+      notes: 'Notas mais entregues e quantas foram usadas',
+      notesTake: (d: string) => `O uso conta desde ${d}: entrega anterior sem uso não quer dizer nota ignorada.`,
+      notesNotMeasured: 'Entregas no período; o uso ainda não é medido.',
+      noNotes: 'Nenhuma nota entregue no período.',
+      noteUses: (n: number, u: number) => `${n} ${n === 1 ? 'entrega' : 'entregas'} · ${u} ${u === 1 ? 'usada' : 'usadas'}`,
+      noteDeliveries: (n: number) => `${n} ${n === 1 ? 'entrega' : 'entregas'}`,
+      prompt: 'O que ocupa o prompt',
+      promptTake: (top: string, share: string, part: string) =>
+        `${top} é ${share} do texto${part ? `; nele, o maior é ${part}` : ''}.`,
+      tools: 'Chamadas de ferramenta por agente',
+      toolsTake: (failed: string, calls: string, share: string) => `${failed} de ${calls} chamadas falharam (${share}), em vermelho.`,
+      noTools: 'Nenhuma chamada de ferramenta no período.',
+      failures: (n: number, text: string) => `${text} ${n === 1 ? 'falha' : 'falhas'}`,
+      otherAgents: (n: number) => (n === 1 ? 'outro agente' : `outros ${n} agentes`),
+      knowledge: 'Conhecimento que entrou, por tipo',
+      knowledgeTake: (agent: string, human: string) => `Registros novos no período: ${agent} de agentes, ${human} de pessoas.`,
+      noKnowledge: 'Nenhum conhecimento novo no período.',
+      unmeasured: 'não medido',
+      noCalls: 'sem chamadas',
+      dayLabel: (name: string, from: string, first: string, to: string, last: string, peak: string, peakDay: string) =>
+        `${name}: de ${from} (${first}) a ${to} (${last}); pico de ${peak} em ${peakDay}.`,
+    },
     // F-0668: o bloco "O que o cerne põe no prompt", do registro dos hooks.
     hooks: {
       title: 'O que o cerne põe no prompt',
@@ -820,7 +892,7 @@ const ptBR = {
     },
     // F-0666: as perguntas ao cerne guide.
     guide: {
-      title: 'Perguntas ao cerne guide',
+      title: 'Perguntas ao cerne guide sem seção',
       noSection: 'Sem nenhuma seção',
       misses:
         'Respostas do `cerne guide` que não serviram: logo depois da pergunta, na mesma sessão, um comando falhou. Corrija a seção que voltou primeiro, ou escreva a entrada que deveria vencer, e confira com o comando que ela vem em primeiro:',
@@ -3274,6 +3346,74 @@ const en: Messages = {
     copyGist: (id: string) => `Copy the gist command for ${id}`,
     delivered: 'Notes most delivered to agents',
     none: 'Nothing in the period.',
+    details: 'Details',
+    kpi: {
+      name: 'Indicators',
+      calls: 'cerne calls by agents',
+      errorRate: 'Calls that failed',
+      read: 'Searches that led to a read',
+      used: 'Delivered notes that were used',
+      period: (n: number) => `in ${n} days`,
+      errors: (n: number) => (n === 1 ? '1 error' : `${n} errors`),
+      searches: (r: number, n: number) => `${r} of ${n} ${n === 1 ? 'search' : 'searches'}`,
+      noMeasure: (n: number) => `${n} not measured`,
+      deliveries: (u: number, n: number) => `${u} of ${n} deliveries`,
+      notMeasured: 'not measured yet',
+    },
+    signals: {
+      silent: 'No agent queried the base in the last 7 days',
+      misses: (n: number) => (n === 1 ? '1 guide answer did not help' : `${n} guide answers did not help`),
+      noSection: (n: number) => (n === 1 ? '1 repeated guide question found no section' : `${n} repeated guide questions found no section`),
+      gaps: (n: number) => (n === 1 ? '1 repeated search found nothing' : `${n} repeated searches found nothing`),
+      unread: (n: number) => (n === 1 ? '1 repeated search found something nobody read' : `${n} repeated searches found something nobody read`),
+      synonyms: (n: number) => (n === 1 ? '1 search fails for lack of a synonym' : `${n} searches fail for lack of a synonym`),
+      undelivered: (n: number) => (n === 1 ? '1 note never reached an agent' : `${n} notes never reached an agent`),
+      skills: (n: number) => (n === 1 ? '1 skill sits in the prompt and was never called' : `${n} skills sit in the prompt and were never called`),
+    },
+    charts: {
+      title: 'Charts',
+      since: (d: string) => `since ${d}`,
+      calls: 'cerne calls per day',
+      callsTake: (peak: string, day: string, today: string) => `Peak of ${peak} on ${day}; today, so far, ${today}.`,
+      noCallsInPeriod: 'No agent call in the period, so there is nothing to draw.',
+      oneDay: 'Only one day measured: nothing to compare yet.',
+      oneDayWithCalls: 'Only one day with calls: nothing to compare yet.',
+      rate: 'Error rate per day',
+      rateTake: (from: string, a: string, to: string, b: string) => `First measured day (${from}): ${a}. Latest (${to}): ${b}.`,
+      errors: 'Commands that fail the most',
+      errorsTake: (cmd: string, n: number, total: number, last: string) => `${cmd} is ${n} of ${total} errors; the last one was on ${last}.`,
+      noErrors: 'No command failed in the period.',
+      otherCommands: (n: number) => (n === 1 ? '1 other command' : `${n} other commands`),
+      searches: 'What happened to each search',
+      searchesTake: (read: number, total: number) => {
+        const of10 = Math.round((read / total) * 10)
+        if (total === 1) return '1 search in the period.'
+        if (read === 0) return `${total} searches; none led to a read.`
+        return `${total} searches; ${of10 === 0 ? 'fewer than 1' : `about ${of10}`} in every 10 led to a read.`
+      },
+      noSearches: 'No search in the period.',
+      outcome: { read: 'Led to a read', unread: 'Found, nobody read', noResult: 'Found nothing', noMeasure: 'Not measured' },
+      notes: 'Most delivered notes and how many were used',
+      notesTake: (d: string) => `Use counts from ${d}: an earlier delivery with no use does not mean an ignored note.`,
+      notesNotMeasured: 'Deliveries in the period; use is not measured yet.',
+      noNotes: 'No note delivered in the period.',
+      noteUses: (n: number, u: number) => `${n} ${n === 1 ? 'delivery' : 'deliveries'} · ${u} used`,
+      noteDeliveries: (n: number) => `${n} ${n === 1 ? 'delivery' : 'deliveries'}`,
+      prompt: 'What fills the prompt',
+      promptTake: (top: string, share: string, part: string) => `${top} is ${share} of the text${part ? `; the largest part of it is ${part}` : ''}.`,
+      tools: 'Tool calls by agent',
+      toolsTake: (failed: string, calls: string, share: string) => `${failed} of ${calls} calls failed (${share}), in red.`,
+      noTools: 'No tool call in the period.',
+      failures: (_: number, text: string) => `${text} failed`,
+      otherAgents: (n: number) => (n === 1 ? '1 other agent' : `${n} other agents`),
+      knowledge: 'Knowledge that came in, by kind',
+      knowledgeTake: (agent: string, human: string) => `New records in the period: ${agent} by agents, ${human} by people.`,
+      noKnowledge: 'No new knowledge in the period.',
+      unmeasured: 'not measured',
+      noCalls: 'no calls',
+      dayLabel: (name: string, from: string, first: string, to: string, last: string, peak: string, peakDay: string) =>
+        `${name}: from ${from} (${first}) to ${to} (${last}); peak of ${peak} on ${peakDay}.`,
+    },
     hooks: {
       title: 'What cerne puts in the prompt',
       since: (d: string) => `Hook text counted on this machine since ${d}.`,
@@ -3374,7 +3514,7 @@ const en: Messages = {
       } as Record<string, string>,
     },
     guide: {
-      title: 'Questions to cerne guide',
+      title: 'Questions to cerne guide with no section',
       noSection: 'No section found',
       misses:
         'Answers from `cerne guide` that did not help: right after the question, in the same session, a command failed. Fix the section that came first, or write the entry that should win, and check with the command that it comes first:',

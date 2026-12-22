@@ -1,6 +1,7 @@
 import type { GuideMiss, UsageReport } from './api'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
+import Detail from './UsageDetail'
 import { shellQuote, tried } from './Usage'
 import { withCode } from './withCode'
 
@@ -15,35 +16,33 @@ export const guideGaps = (rep: UsageReport) => (rep.queries.guide_no_section ?? 
 // pergunta seguida de falha de comando na mesma sessão, então uma vez basta.
 export const guideMisses = (rep: UsageReport) => rep.calls.guide_unhelpful ?? []
 
-// GuideGaps são os itens de "O que fazer agora" do guide (F-0676): primeiro as
-// respostas que não serviram (têm prova), depois as perguntas sem seção. A
-// pergunta já vem no comando, como na lacuna de busca ao lado.
+// GuideMisses e GuideGaps são os sinais do guide em "O que fazer agora"
+// (F-0676): as respostas que não serviram (têm prova) e as perguntas sem
+// seção. A pergunta já vem no comando, como na lacuna de busca ao lado.
+export function GuideMisses({ rep }: { rep: UsageReport }) {
+  const { t } = useT()
+  return (
+    <>
+      <p>{withCode(t.usage.guide.misses)}</p>
+      <MissList misses={guideMisses(rep)} />
+    </>
+  )
+}
+
 export function GuideGaps({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const m = t.usage.guide
-  const gaps = guideGaps(rep)
-  const misses = guideMisses(rep)
   return (
     <>
-      {misses.length > 0 && (
-        <div>
-          <p>{withCode(m.misses)}</p>
-          <MissList misses={misses} />
-        </div>
-      )}
-      {gaps.length > 0 && (
-        <div>
-          <p>{withCode(m.gaps)}</p>
-          <ul className="usage-gaps">
-            {gaps.map((g) => (
-              <li key={g.query}>
-                <span className="muted">{m.gapCount(g.count)}</span>
-                <FixBlock command={`cerne guide ${shellQuote(g.query)}`} label={t.usage.calls.copyGuide(g.query)} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <p>{withCode(m.gaps)}</p>
+      <ul className="usage-gaps">
+        {guideGaps(rep).map((g) => (
+          <li key={g.query}>
+            <span className="muted">{m.gapCount(g.count)}</span>
+            <FixBlock command={`cerne guide ${shellQuote(g.query)}`} label={t.usage.calls.copyGuide(g.query)} />
+          </li>
+        ))}
+      </ul>
     </>
   )
 }
@@ -66,7 +65,7 @@ function Section({ ref_ }: { ref_: string }) {
 }
 
 // MissList lists the answers that did not help, each with the guide command
-// to copy: the same items in "O que fazer agora" and in the guide block.
+// to copy: in "O que fazer agora" only (F-0702).
 function MissList({ misses }: { misses: GuideMiss[] }) {
   const { t } = useT()
   const m = t.usage.guide
@@ -95,10 +94,8 @@ export default function GuideBlock({ rep }: { rep: UsageReport }) {
   const instant = useInstant()
   const m = t.usage.guide
   const none = rep.queries.guide_no_section ?? []
-  const unhelpful = rep.calls.guide_unhelpful ?? []
   return (
-    <section className="usage-block">
-      <h2>{m.title}</h2>
+    <Detail title={m.title} count={none.length}>
       <div>
         <h3>{m.noSection}</h3>
         {none.length === 0 ? (
@@ -116,12 +113,6 @@ export default function GuideBlock({ rep }: { rep: UsageReport }) {
           </ul>
         )}
       </div>
-      {unhelpful.length > 0 && (
-        <div>
-          <h3>{m.unhelpful}</h3>
-          <MissList misses={unhelpful} />
-        </div>
-      )}
-    </section>
+    </Detail>
   )
 }
