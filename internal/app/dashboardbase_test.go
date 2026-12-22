@@ -262,3 +262,26 @@ func TestDashboardEmptyKnowledgeBaseListsAreNeverNull(t *testing.T) {
 		t.Errorf("base = %s", raw)
 	}
 }
+
+// F-0708 crit. 25, 28: the guide is the manual in the binary, not the base.
+func TestDashboardGuideQuestionsAreNoSearchOfTheBase(t *testing.T) {
+	k := newKnowledgeBase(t)
+	for i := range 20 {
+		k.note(fmt.Sprintf("N-%04d", i+1), dashAt(3, 2, 12), domain.NoteActive, false)
+	}
+	k.search(dashAt(4, 1, 9), "agent", "s", "old", 0)
+	for i := range 9 {
+		for _, at := range []time.Time{dashAt(4, 24, i), dashAt(5, 4, i)} {
+			RecordSessionQuery(k.cache, at, "s", "guide", "cli", "agent", "how do I", 1, nil)
+		}
+	}
+	RecordSessionQuery(k.cache, dashAt(5, 4, 10), "s", "ask", "cli", "agent", "why", 1, nil)
+	rep := k.report(7)
+	indicator(t, rep, "searches", "1", "0", 1, "0")
+	if !rep.Base.Attention.RarelyQueried {
+		t.Error("an agent that only reads the guide: no warning")
+	}
+	if n := QueryUsage(k.cache, dashAt(4, 30, 0)).ByActor["agent"]; n != 10 {
+		t.Errorf("the usage screen counts %d, want its own 10", n)
+	}
+}

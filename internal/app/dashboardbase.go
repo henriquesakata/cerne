@@ -216,29 +216,30 @@ func dashWorks(rep *DashboardReport, p dashPeriod, repoDir string, works []store
 	return nil
 }
 
-// dashSearches fills the agents' searches and the share that led to a read (the
-// usage screen's rule, over every search), and returns the period's agent
-// searches. The period before is known only if the log began before it.
+// dashSearches fills the agents' searches and questions and the share of
+// searches that led to a read (the usage screen's rule, over every search), and
+// returns the period's agent count. A guide question is not one: the guide is
+// the manual in the binary. The period before is known only if the log began
+// before it.
 func dashSearches(rep *DashboardReport, p dashPeriod, cacheDir string, now time.Time) int {
-	cur, both := QueryUsage(cacheDir, p.since), QueryUsage(cacheDir, p.prevSince)
-	known := cur.LogSince != nil && !cur.LogSince.After(p.prevSince)
-	agents := cur.ByActor["agent"]
+	queries := readQueries(cacheDir)
+	known := len(queries) > 0 && !queries[0].TS.After(p.prevSince)
+	var asked dashSample
+	for _, q := range queries {
+		if q.Actor == "agent" && q.Command != "guide" {
+			asked.add(p.side(q.TS), 1)
+		}
+	}
+	agents := len(asked.cur)
 	fate, _ := unreadSearches(cacheDir, p.since, now)
 	fateBoth, _ := unreadSearches(cacheDir, p.prevSince, now)
-	count := func(n, prev int) DashboardIndicator {
-		out := DashboardIndicator{Value: floatp(float64(n)), N: n}
-		if known {
-			out.Previous, out.PreviousN = floatp(float64(prev)), &prev
-		}
-		return out
-	}
 	share := func(read, total int) *float64 {
 		if total == 0 {
 			return nil
 		}
 		return floatp(float64(read) / float64(total))
 	}
-	rep.Indicators["searches"] = count(agents, both.ByActor["agent"]-agents)
+	rep.Indicators["searches"] = asked.indicator(known, countValue)
 	read := DashboardIndicator{Value: share(fate.Read, fate.Total), N: fate.Total}
 	if known {
 		n := fateBoth.Total - fate.Total
