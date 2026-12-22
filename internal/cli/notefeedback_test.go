@@ -235,3 +235,35 @@ func TestNoteFeedbackShowSurvivesAnUnreadableEventLog(t *testing.T) {
 		}
 	}
 }
+
+// F-0710 crit. 2: the real order of feature start in a session still bound to
+// another card — the notes are logged first, the hook binds after.
+func TestNoteFeedbackStartNotesGoToTheStartedCard(t *testing.T) {
+	const sess = "sess-switch"
+	projDir, _, repoDir := setupProject(t)
+	t.Setenv("CERNE_SESSION", sess)
+	id := approvedWithPlan(t, projDir, repoDir)
+	seedInformingNotes(t, repoDir, id, 1)
+	now := time.Now().UTC()
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0009", Title: "Card A", State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	cache := filepath.Dir(repoDir)
+	if err := cost.AppendBind(cache, cost.Bind{Session: sess, Entity: "F-0009", Harness: cost.HarnessClaudeCode, TS: now.Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+
+	out := stdoutOf(t, "feature", "start", id, "--dir", projDir)
+	bindsTo(t, projDir, repoDir, sess, "cerne feature start "+id, out, id)
+
+	if shown, err := app.ShownNotes(cache, repoDir, "F-0009"); err != nil || len(shown) != 0 {
+		t.Errorf("the card the session left got the start's notes: %+v, %v", shown, err)
+	}
+	writeDoc(t, repoDir, id, "result.md", realDoc(id, "Result."))
+	commitBackend(t, repoDir)
+	out, err := execCerne(t, "feature", "complete", id, "--dir", projDir)
+	if err != nil || !strings.Contains(out, fmt.Sprintf(notesQuestion, id)+"\n  N-0001  ") {
+		t.Fatalf("the started card was not asked about its note: %v\n%s", err, out)
+	}
+}

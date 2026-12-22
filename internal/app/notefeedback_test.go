@@ -227,3 +227,52 @@ func headCommits(t *testing.T, repo string) int {
 	}
 	return n
 }
+
+// F-0710 crit. 2: a context delivery belongs to the card it names, though the
+// session is still bound to another card or to a work with no ref: the start
+// logs its notes before the hook binds. Without a target that names a card, the
+// binding decides as for every other channel.
+func TestShownNotesContextDeliveryBelongsToItsTarget(t *testing.T) {
+	cache, repo := t.TempDir(), t.TempDir()
+	for _, id := range []string{"F-0001", "F-0002"} {
+		if err := store.SaveFeature(repo, store.Feature{ID: id, Title: id, State: domain.StateInDevelopment, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, refs := range map[string][]string{"W-0001": nil, "W-0002": {"F-0002"}} {
+		if err := store.SaveWork(repo, store.Work{ID: id, Title: id, State: domain.WorkActive, Refs: refs, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a is on F-0001 and b on a work with no ref; both start F-0002 at +10m.
+	for _, b := range []struct {
+		sess, entity string
+		min          int
+	}{{"a", "F-0001", 0}, {"a", "F-0002", 10}, {"b", "W-0001", 0}, {"b", "F-0002", 10}} {
+		if err := cost.AppendBind(cache, cost.Bind{Session: b.sess, Entity: b.entity, Harness: cost.HarnessClaudeCode, TS: ccAt(b.min)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deliver(cache, 5, DeliveryContext, "f-0002", "a", "link", "N-0001") // feature start, session on a card
+	deliver(cache, 5, DeliveryContext, "F-0002", "b", "link", "N-0002") // feature start, session on a work
+	deliver(cache, 6, DeliveryContext, "W-0002", "a", "link", "N-0003") // a work resolves to its card
+	deliver(cache, 7, DeliveryContext, "", "a", "link", "N-0004")       // no target: the binding
+	deliver(cache, 7, DeliveryContext, "W-0001", "a", "link", "N-0005") // a work with no card: the binding
+	deliver(cache, 8, DeliveryEdit, "F-0002", "a", "", "N-0006")        // another channel: the binding
+	for card, want := range map[string][]string{
+		"F-0002": {"N-0001", "N-0002", "N-0003"},
+		"F-0001": {"N-0004", "N-0005", "N-0006"},
+	} {
+		shown, err := ShownNotes(cache, repo, card)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, n := range shown {
+			got = append(got, n.ID)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ShownNotes(%s) = %v, want %v", card, got, want)
+		}
+	}
+}

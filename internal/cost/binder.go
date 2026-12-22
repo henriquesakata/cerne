@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
 )
 
 // Binder answers, from the ledger and the event log, which entity a session
@@ -56,6 +58,15 @@ func (b *Binder) Sessions(id string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// CardOf is the card a recorded id names: itself, or the single card ref of a
+// work, as a binding resolves it; "" for anything else.
+func (b *Binder) CardOf(id string) string {
+	if e := b.att.res.resolve(id); domain.IsFeatureID(e) {
+		return e
+	}
+	return ""
 }
 
 // EntityOfCall is the entity a successful or failed cerne command counts on.

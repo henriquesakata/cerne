@@ -25,7 +25,9 @@ type ShownNote struct {
 }
 
 // ShownNotes lists the notes this machine's delivery log gave to card id, the
-// read ones first and then the most shown (F-0710). A delivery belongs to the
+// read ones first and then the most shown (F-0710). Only the sessions that ever
+// bound to the card count. A context delivery belongs to the card it names: it
+// is logged before the hook binds the session to it. Any other belongs to the
 // card its session was bound to at that instant, else to the next one it binds
 // (EntityAtOrNext). It only reads; a missing or unreadable log is no note.
 func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
@@ -41,7 +43,17 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	seen := map[string]*ShownNote{}
 	deliveries, _ := attributeUses(readNoteLog(cacheDir))
 	for _, d := range deliveries {
-		if !slices.Contains(sessions, d.Session) || b.EntityAtOrNext(d.Session, d.TS) != id {
+		if !slices.Contains(sessions, d.Session) {
+			continue
+		}
+		card := ""
+		if d.Channel == DeliveryContext {
+			card = b.CardOf(domain.CanonicalID(d.Target))
+		}
+		if card == "" {
+			card = b.EntityAtOrNext(d.Session, d.TS)
+		}
+		if card != id {
 			continue
 		}
 		note := domain.CanonicalID(d.Note)
