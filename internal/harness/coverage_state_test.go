@@ -421,3 +421,25 @@ func TestShownFixesRepair(t *testing.T) {
 		})
 	}
 }
+
+// TestUndetectedFixNamesTheProvider: without --provider the installs take only
+// the agents the project has. F-0662 crit. 5
+func TestUndetectedFixNamesTheProvider(t *testing.T) {
+	inv := Inspect(stateFixture(t))
+	for _, p := range []string{"cursor", "copilot", "droid"} {
+		c := coverageOf(t, inv, p)
+		if c.Detected || len(c.Assets) == 0 {
+			t.Fatalf("%s: %+v", p, c)
+		}
+		for _, it := range c.Assets {
+			if it.Fix != "" && !strings.HasSuffix(it.Fix, " --provider "+p) {
+				t.Errorf("%s: %q offers %q", p, it.Name, it.Fix)
+			}
+		}
+		for _, s := range c.Steps {
+			if s.Kind == StepRun && !strings.HasSuffix(s.Command, " --provider "+p) {
+				t.Errorf("%s: step %q", p, s.Command)
+			}
+		}
+	}
+}
