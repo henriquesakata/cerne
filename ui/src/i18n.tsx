@@ -716,6 +716,13 @@ const ptBR = {
     copyGist: (id: string) => `Copiar o comando do gist de ${id}`,
     delivered: 'Notas mais entregues a agentes',
     none: 'Nada no período.',
+    // F-0702: os gráficos da tela.
+    charts: {
+      unmeasured: 'não medido',
+      noCalls: 'sem chamadas',
+      dayLabel: (name: string, from: string, first: string, to: string, last: string, peak: string, peakDay: string) =>
+        `${name}: de ${from} (${first}) a ${to} (${last}); pico de ${peak} em ${peakDay}.`,
+    },
     // F-0668: o bloco "O que o cerne põe no prompt", do registro dos hooks.
     hooks: {
       title: 'O que o cerne põe no prompt',
@@ -3274,6 +3281,12 @@ const en: Messages = {
     copyGist: (id: string) => `Copy the gist command for ${id}`,
     delivered: 'Notes most delivered to agents',
     none: 'Nothing in the period.',
+    charts: {
+      unmeasured: 'not measured',
+      noCalls: 'no calls',
+      dayLabel: (name: string, from: string, first: string, to: string, last: string, peak: string, peakDay: string) =>
+        `${name}: from ${from} (${first}) to ${to} (${last}); peak of ${peak} on ${peakDay}.`,
+    },
     hooks: {
       title: 'What cerne puts in the prompt',
       since: (d: string) => `Hook text counted on this machine since ${d}.`,
