@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/mcp"
@@ -54,7 +55,7 @@ func eventGroup(matcher string, invocations ...string) map[string]any {
 // byte the user wrote plus our appended entries (coarse re-marshal diff — a
 // provider config is not expected to be as diff-sensitive as the tracked
 // Claude settings.json). A corrupt file degrades to skipped.
-func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map[string]any, renames ...[2]string) Result {
+func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map[string]any, replaced ...hookReplacement) Result {
 	asset := filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 	raw, err := os.ReadFile(path)
 	root := map[string]any{}
@@ -79,8 +80,8 @@ func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map
 	}
 
 	changed := !exists
-	for _, r := range renames {
-		changed = renameHookCommand(hooksVal, r[0], r[1]) || changed
+	for _, r := range replaced {
+		changed = replaceHooks(hooksVal, r) || changed
 	}
 	for event, groups := range wanted {
 		arr, _ := hooksVal[event].([]any)
@@ -307,23 +308,66 @@ const codexEnvFragment = `# cerne (F-0174): human gates recognize agent sessions
 set = { CERNE_ACTOR = "agent", CERNE_PROVIDER = "openai" }
 `
 
-// renameHookCommand rewrites, where it sits, the hook that runs the old cerne
-// invocation through any release's fail-open wrapper. mergeProviderJSON only
-// appends, so without it a changed invocation would leave the old hook beside
-// the new one. It reports whether it changed anything.
-func renameHookCommand(events map[string]any, old, invocation string) (changed bool) {
-	for _, v := range events {
+// hookReplacement is a cerne invocation that changed: olds are the exact
+// commands that ran it before, invocation is what runs now.
+type hookReplacement struct {
+	olds       []string
+	invocation string
+}
+
+// codexStop is the Codex Stop hook before and since B-0145: the two commands
+// releases wrote (v0.4.0 to v0.11.0, then v0.12.0 to v0.20.6) and the bare
+// one, which left beside the new hook would silence it. Literals, so a later
+// change of failOpenCmd does not forget them. Any other command is the
+// person's.
+var codexStop = hookReplacement{
+	olds: []string{
+		"sh -c 'command -v cerne >/dev/null 2>&1 || exit 0; cerne hook stop-check 2>/dev/null || true'",
+		"sh -c 'command -v cerne >/dev/null 2>&1 || PATH=\"${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin\"; command -v cerne >/dev/null 2>&1 || exit 0; cerne hook stop-check 2>/dev/null || true'",
+		"cerne hook stop-check",
+	},
+	invocation: "cerne hook stop-check --format codex",
+}
+
+// replaceHooks rewrites, where it sits, each hook whose command is one of
+// r.olds, and keeps one hook per event with the new command.
+// mergeProviderJSON only appends, so without it a changed invocation would
+// leave the old hook beside the new one. It reports whether it changed
+// anything.
+func replaceHooks(events map[string]any, r hookReplacement) (changed bool) {
+	current := failOpenCmd(r.invocation)
+	for event, v := range events {
 		groups, _ := v.([]any)
+		kept, seen := groups[:0:0], false
 		for _, g := range groups {
 			m, _ := g.(map[string]any)
 			leaves, _ := m["hooks"].([]any)
+			keptLeaves := leaves[:0:0]
 			for _, l := range leaves {
 				leaf, _ := l.(map[string]any)
 				cmd, _ := leaf["command"].(string)
-				if strings.HasPrefix(cmd, "sh -c 'command -v cerne ") && strings.HasSuffix(cmd, " "+old+" 2>/dev/null || true'") {
-					leaf["command"], changed = failOpenCmd(invocation), true
+				if slices.Contains(r.olds, cmd) {
+					leaf["command"], cmd, changed = current, current, true
 				}
+				if cmd == current {
+					if seen {
+						changed = true
+						continue
+					}
+					seen = true
+				}
+				keptLeaves = append(keptLeaves, l)
 			}
+			if len(keptLeaves) < len(leaves) {
+				if len(keptLeaves) == 0 {
+					continue
+				}
+				m["hooks"] = keptLeaves
+			}
+			kept = append(kept, g)
+		}
+		if len(kept) < len(groups) {
+			events[event] = kept
 		}
 	}
 	return changed
@@ -358,7 +402,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 			// reaches it.
 			"SubagentStart": {eventGroup("", "cerne hook subagent-context --format codex")},
 		},
-		[2]string{"cerne hook stop-check", "cerne hook stop-check --format codex"},
+		codexStop,
 	)
 	if r.Note == "" {
 		r.Note = "requires a trusted project (projects.<path>.trust_level) and per-hook trust review (/hooks)"

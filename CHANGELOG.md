@@ -43,7 +43,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   which continues the turn once. An installed `.codex/hooks.json` is rewritten
   in place by the hook renewal, `cerne update` or `cerne hook install --provider
   codex`; Codex asks you to review the changed hook again (`/hooks`) before it
-  runs. The work, research and findings reminders are not sent in Codex.
+  runs. A Stop line you edited by hand is kept and runs beside the new one:
+  remove it, or it can mark a reminder as sent that Codex then rejects. The
+  work, research and findings reminders are not sent in Codex.
 - A project-channel message no longer disappears for a session when one of its
   subagents runs a command or edits a file first: on Claude Code, Codex and
   Copilot those hooks now leave the channel alone inside a subagent, so the
