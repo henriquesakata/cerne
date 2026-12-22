@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import Costs, { CostDetailPage } from './Costs'
+import Costs from './Costs'
+import { CostDetailPage } from './CostDetail'
 import type { CostDetail, CostFeature, CostsReport, ProcessMarker, ProcessSide } from './api'
 import { I18nProvider } from './i18n'
 import { formatInstant, readStored, resolvePrefs } from './datetime'
@@ -651,7 +652,8 @@ describe('Custos — detalhe da feature (crit. 5)', () => {
   it('sem rodada, diz isso sem markdown', async () => {
     api.fetchCostDetail.mockResolvedValue({ ...detail, round_list: [] })
     render(<CostDetailPage id="F-0001" />)
-    expect(await screen.findByText('Sem rodada registrada na seção Gauntlet.')).toBeInTheDocument()
+    // F-0704 crit. 9: with no pass either, the review is one sentence.
+    expect(await screen.findByText('Sem passada do crítico e sem rodada do Gauntlet registradas.')).toBeInTheDocument()
   })
 
   it('sem data de conclusão, mostra — em vez de uma data', async () => {

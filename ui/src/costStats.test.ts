@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CostFeature } from './api'
-import { isPartial, outliers, topShare, weekSpend } from './costStats'
+import { activityTime, agentSeconds, costBins, isPartial, levelPosition, outliers, tokenTypes, topShare, topTools, weekSpend } from './costStats'
 
 const card = (id: string, weighted: number, extra: Partial<CostFeature> = {}) =>
   ({ id, weighted, level: 'padrão', completed_at: '2026-09-29T12:00:00Z', weighted_by_role: { builder: weighted }, ...extra }) as CostFeature
@@ -72,5 +72,120 @@ describe('isPartial', () => {
     expect(isPartial(monday, '2026-10-05', '2026-10-10', later)).toBe(true)
     // Sunday of the week itself: nothing is cut, but the week is not over
     expect(isPartial(monday, '2026-10-05', '2026-10-11', Date.parse('2026-10-11T12:00:00Z'))).toBe(true)
+  })
+})
+
+const peer = (id: string, weighted: number) => ({ id, weighted }) as CostFeature
+const zeroTok = { input: 0, cache_creation: 0, cache_read: 0, output: 0 }
+
+describe('levelPosition', () => {
+  const group = [peer('a', 100), peer('b', 200), peer('c', 300), peer('d', 900), peer('e', 900)]
+  // F-0704 crit. 3, 4
+  it('posição do mais caro, total, mediana e razão; empate divide a posição', () => {
+    expect(levelPosition({ id: 'd', weighted: 900 }, group, 3)).toEqual({ rank: 1, total: 5, median: 300, ratio: 3, inGroup: true })
+    expect(levelPosition({ id: 'c', weighted: 300 }, group, 3)).toMatchObject({ rank: 3, total: 5 })
+  })
+  // F-0704 crit. 4
+  it('card fora do grupo é comparado sem contar nele', () => {
+    expect(levelPosition({ id: 'z', weighted: 600 }, group, 3)).toEqual({ rank: 3, total: 5, median: 300, ratio: 2, inGroup: false })
+  })
+  // F-0704 crit. 5, 10
+  it('grupo abaixo da amostra mínima devolve o motivo; mediana zero não tem razão', () => {
+    expect(levelPosition({ id: 'a', weighted: 100 }, group, 6)).toEqual({ small: 5 })
+    expect(levelPosition({ id: 'a', weighted: 0 }, [peer('a', 0), peer('b', 0)], 2)).toMatchObject({ ratio: null })
+  })
+})
+
+describe('costBins', () => {
+  // F-0704 crit. 4
+  it('faixas iguais em escala logarítmica cuja soma é o grupo; custo zero cai na primeira', () => {
+    const b = costBins([0, 100, 1000, 10_000], 100, 4)
+    expect([b.lo, b.hi]).toEqual([100, 10_000])
+    expect(b.counts).toEqual([2, 0, 1, 1])
+    expect(b.at(100)).toBe(0)
+    expect(b.at(10_000)).toBe(3)
+  })
+  // F-0704 crit. 4
+  it('a faixa se estende até o card fora do grupo', () => {
+    const b = costBins([100, 200], 10_000, 4)
+    expect(b.hi).toBe(10_000)
+    expect(b.at(10_000)).toBe(3)
+    expect(b.counts.reduce((a, c) => a + c, 0)).toBe(2)
+  })
+})
+
+describe('tokenTypes', () => {
+  // F-0704 crit. 6
+  it('contagem vezes peso, do maior ao menor; a soma é o ponderado', () => {
+    const slices = tokenTypes(
+      { input: 10, cache_creation: 40, cache_read: 1000, output: 30 },
+      { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
+    )!
+    expect(slices.map((s) => [s.key, s.value])).toEqual([
+      ['output', 150],
+      ['cache_read', 100],
+      ['cache_creation', 50],
+      ['input', 10],
+    ])
+    expect(slices.reduce((a, s) => a + s.value, 0)).toBe(310)
+  })
+  // F-0704 crit. 6
+  it('um tipo medido em zero continua na lista', () => {
+    const one = { input: 1, cache_creation: 1, cache_read: 1, output: 1 }
+    expect(tokenTypes({ ...zeroTok, input: 10 }, one)!.map((s) => s.value)).toEqual([10, 0, 0, 0])
+  })
+  // F-0704 crit. 10
+  it('sem pesos, sem medida', () => {
+    expect(tokenTypes({ ...zeroTok, input: 10 }, undefined)).toBeNull()
+  })
+})
+
+describe('activityTime', () => {
+  const tm = {
+    active_seconds: 100,
+    wall_seconds: 100,
+    human_wait_seconds: 0,
+    by_phase: {},
+    by_activity: { código: 70, pesquisa: 30 },
+    sidechain_time: { active_seconds: 60, by_activity: { pesquisa: 50 } },
+  }
+  // F-0704 crit. 7
+  it('principal mais subagentes, a soma é o tempo de agente', () => {
+    const slices = activityTime(tm)!
+    expect(slices).toEqual([
+      { key: 'pesquisa', value: 80 },
+      { key: 'código', value: 70 },
+      { key: 'outros', value: 10 },
+    ])
+    expect(slices.reduce((a, s) => a + s.value, 0)).toBe(agentSeconds(tm))
+  })
+  // F-0704 crit. 10
+  it('sem medida, nulo e não zero', () => {
+    expect(activityTime(null)).toBeNull()
+  })
+})
+
+describe('topTools', () => {
+  // F-0704 crit. 8
+  it('soma os papéis, 5 maiores e o resto em outras, fechando o total', () => {
+    const t = topTools({
+      by_role: {
+        main: { a: { calls: 10, failed: 1 }, b: { calls: 8 }, c: { calls: 6 } },
+        builder: { a: { calls: 5, failed: 2 }, d: { calls: 4 }, e: { calls: 3 }, f: { calls: 2, failed: 1 }, g: { calls: 1 } },
+      },
+    })!
+    expect(t.top.map((x) => [x.name, x.calls, x.failed])).toEqual([
+      ['a', 15, 3],
+      ['b', 8, 0],
+      ['c', 6, 0],
+      ['d', 4, 0],
+      ['e', 3, 0],
+    ])
+    expect(t.rest).toEqual({ name: '', n: 2, calls: 3, failed: 1 })
+  })
+  // F-0704 crit. 10
+  it('sem medida, nulo', () => {
+    expect(topTools(undefined)).toBeNull()
+    expect(topTools({ by_role: {} })).toBeNull()
   })
 })

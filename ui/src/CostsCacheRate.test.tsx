@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import Costs, { CostDetailPage } from './Costs'
+import Costs from './Costs'
+import { CostDetailPage } from './CostDetail'
 import type { CostDetail, CostsReport } from './api'
 import { yieldingClock } from './yieldingClock'
 

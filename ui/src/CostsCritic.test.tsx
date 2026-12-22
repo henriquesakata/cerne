@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import Costs, { CostDetailPage } from './Costs'
+import Costs from './Costs'
+import { CostDetailPage } from './CostDetail'
 import type { CostDetail, CostsReport } from './api'
 import { I18nProvider } from './i18n'
 import { yieldingClock } from './yieldingClock'
@@ -145,7 +146,7 @@ describe('Custos — achados do crítico (F-0688)', () => {
     api.fetchCostDetail.mockResolvedValue(detail({ critic: null, critic_passes: [] }))
     render(<CostDetailPage id="F-0001" />)
     const h = await screen.findByRole('heading', { name: 'Passadas do crítico' })
-    expect(h.parentElement).toHaveTextContent('sem registro')
+    expect(h.closest('section')).toHaveTextContent('sem registro')
   })
 
   // F-0688 crit. 4

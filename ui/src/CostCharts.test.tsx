@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import type { CostFeature } from './api'
-import { CardDots, CostBars, WeekSpend } from './CostCharts'
+import { CardDots, CostBars, LevelHistogram, ReviewTrail, WeekSpend } from './CostCharts'
+import { levelPosition } from './costStats'
 
 const card = (id: string, weighted: number, extra: Partial<CostFeature> = {}) =>
   ({
@@ -162,5 +163,126 @@ describe('CostBars', () => {
     render(<CostBars features={[card('F-0001', 0)]} />)
     expect(screen.queryByRole('list')).toBeNull()
     expect(screen.getAllByText('Sem gasto para desenhar.')).toHaveLength(3)
+  })
+})
+
+describe('LevelHistogram', () => {
+  const group = [card('F-0001', 100), card('F-0002', 1000), card('F-0003', 1100), card('F-0004', 100_000)]
+  const draw = (mine: CostFeature, cards = group) => {
+    const position = levelPosition(mine, cards, 2) as Exclude<ReturnType<typeof levelPosition>, { small: number }>
+    return render(<LevelHistogram card={mine} group={cards} position={position} level="standard" since="2026-09-28" until="2026-10-18" />)
+  }
+  const chart = () => screen.getByRole('img', { name: /standard/ })
+  const at = (re: RegExp) => {
+    const el = [...chart().querySelectorAll('text')].find((t) => re.test(t.textContent!.replace(/\s/g, ' ')))!
+    return { x: Number(el.getAttribute('x')), y: Number(el.getAttribute('y')), anchor: el.getAttribute('text-anchor') }
+  }
+
+  // F-0704 crit. 4
+  it('numa caixa mais estreita que o gráfico, abre com a coluna deste card à vista', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(960)
+    const seen = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(680)
+    try {
+      draw(group[3])
+      const box = chart().parentElement!
+      const x = (at(/este card/).x / 1100) * 960
+      expect(box.scrollLeft).toBeGreaterThan(0)
+      expect(x - box.scrollLeft).toBeGreaterThan(0)
+    } finally {
+      width.mockRestore()
+      seen.mockRestore()
+    }
+  })
+
+  // F-0704 crit. 4, 13
+  it('nome acessível, este card e a mediana por texto, a posição e o período escritos', () => {
+    draw(group[3])
+    expect(chart()).toHaveAccessibleName(/4 cards.*standard.*100\smil.*1º mais caro.*mediana 1,1\smil/)
+    expect(at(/este card · 100 mil/)).toBeTruthy()
+    expect(at(/mediana · 1,1 mil/)).toBeTruthy()
+    expect(text(document.body)).toMatch(/1º mais caro de 4/)
+    expect(text(document.body)).toMatch(/95,2× a mediana do nível/)
+    expect(text(document.body)).toMatch(/período padrão.*(28\/09.*18\/10|09\/28.*10\/18)/)
+    expect(text(document.body)).toMatch(/Escala logarítmica/)
+  })
+
+  // F-0704 crit. 13
+  it('as colunas dizem quantos cards têm, e as faixas se leem sem mouse', () => {
+    draw(group[0])
+    const items = within(screen.getByRole('list', { name: 'Cards por faixa de custo' })).getAllByRole('listitem')
+    expect(items.map((li) => Number(text(li).match(/: (\d+) card/)![1])).reduce((a, b) => a + b, 0)).toBe(4)
+    expect(chart().querySelector('rect.mark')).not.toBeNull()
+  })
+
+  // F-0704 crit. 4
+  it('card fora do grupo é dito como tal', () => {
+    draw(card('F-0099', 5000))
+    expect(text(document.body)).toMatch(/Fora do grupo: 1 dos 4 cards dele custou mais/)
+    expect(chart()).toHaveAccessibleName(/Fora do grupo: 1 dos 4/)
+    cleanup()
+    draw(card('F-0099', 50)) // cheaper than all of them: never "number 5 of 4"
+    expect(text(document.body)).toMatch(/Fora do grupo: 4 dos 4 cards dele custaram mais/)
+  })
+
+  // F-0704 crit. 4
+  it('um grupo de custo igual põe o card e a mediana no mesmo lugar, com uma ponta só no eixo', () => {
+    const same = [card('F-0001', 500), card('F-0002', 500)]
+    draw(same[0], same)
+    expect(at(/mediana ·/).x).toBe(at(/este card/).x)
+    expect([...chart().querySelectorAll('.tick-label')].map(text)).toEqual(['500'])
+  })
+
+  // F-0704 crit. 3, 4
+  it('um card bem abaixo da mediana não se lê como custo zero', () => {
+    draw(group[0], [...group, ...['5', '6', '7'].map((n) => card(`F-000${n}`, 100_000))])
+    expect(text(document.body)).toMatch(/<0,1× a mediana do nível/)
+  })
+
+  // F-0704 crit. 4, 13
+  it('o card na primeira faixa, na última ou na da mediana: os rótulos ficam em linhas diferentes e dentro do desenho', () => {
+    for (const mine of [group[0], group[3], group[1]]) {
+      draw(mine)
+      const own = at(/este card/)
+      const mid = at(/mediana ·/)
+      expect(mid.y - own.y).toBeGreaterThan(40)
+      for (const l of [own, mid]) {
+        if (l.x < 150) expect(l.anchor).toBe('start')
+        else if (l.x > 1100 - 150) expect(l.anchor).toBe('end')
+      }
+      cleanup()
+    }
+  })
+})
+
+describe('ReviewTrail', () => {
+  const passes = [
+    { n: 1, majors: 2, fixed: ['a'], refuted: ['b'], limits: [] },
+    { n: 2, majors: 1, fixed: null, refuted: null, limits: ['c'] },
+  ]
+  const rounds = [{ n: 1, outcome: 'loss' as const }, { n: 2, outcome: 'win' as const }]
+  const items = () => within(screen.getByRole('list', { name: 'Revisão' })).getAllByRole('listitem').map(text)
+
+  // F-0704 crit. 9, 13
+  it('as passadas em ordem, com graves e destino, depois as rodadas com o resultado escrito', () => {
+    render(<ReviewTrail passes={passes} rounds={rounds} />)
+    expect(items()).toEqual([
+      'Crítico 1: 2 graves · 1 corrigido, 1 refutado',
+      'Crítico 2: 1 grave · 1 aceito como limite',
+      'Rodada 1 — derrota',
+      'Rodada 2 — vitória',
+    ])
+  })
+
+  // F-0704 crit. 9, 10
+  it('só um dos lados diz a falta do outro; sem nada, uma frase', () => {
+    const { unmount } = render(<ReviewTrail passes={[]} rounds={rounds} />)
+    expect(items()[0]).toBe('Sem passada do crítico registrada.')
+    unmount()
+    render(<ReviewTrail passes={passes} rounds={[]} />)
+    expect(items().at(-1)).toBe('Sem rodada registrada na seção Gauntlet.')
+    cleanup()
+    render(<ReviewTrail passes={undefined} rounds={null} />)
+    expect(screen.getByText('Sem passada do crítico e sem rodada do Gauntlet registradas.')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).toBeNull()
   })
 })

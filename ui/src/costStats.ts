@@ -1,7 +1,7 @@
 // The numbers of #/costs that come from the report's own cards (F-0703): pure
 // functions, no DOM.
 
-import type { CostFeature } from './api'
+import type { CostCounters, CostFeature, CostTiming, CostToolUse } from './api'
 
 export const ROLE_ORDER = ['builder', 'critic', 'judge', 'main', 'other', 'unknown']
 
@@ -12,6 +12,10 @@ export function roleSeg(role: string): string {
   const i = ROLE_ORDER.indexOf(role)
   return `costs-seg-${i < 0 ? 6 : i + 1}`
 }
+
+// agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
+// tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
+export const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
@@ -88,4 +92,78 @@ export function weekSpend(features: CostFeature[]): Week[] {
 // isPartial: the period cuts the week, or the week is not over yet.
 export function isPartial(start: number, since: string, until: string, now: number): boolean {
   return start < Date.parse(`${since}T00:00:00Z`) || start + WEEK_MS > Math.min(Date.parse(`${until}T00:00:00Z`) + DAY_MS, now)
+}
+
+export type LevelPosition = { small: number } | { rank: number; total: number; median: number; ratio: number | null; inGroup: boolean }
+
+// levelPosition places a card among its level's cards (F-0704): the rank is one
+// plus those that cost more, so a tie shares it. A card outside the group is
+// compared with it without counting in it.
+export function levelPosition(card: { id: string; weighted: number }, group: CostFeature[], minSample: number): LevelPosition {
+  if (group.length === 0 || group.length < minSample) return { small: group.length }
+  const mid = median(group.map((f) => f.weighted))
+  return {
+    rank: 1 + group.filter((f) => f.weighted > card.weighted).length,
+    total: group.length,
+    median: mid,
+    ratio: mid > 0 ? card.weighted / mid : null,
+    inGroup: group.some((f) => f.id === card.id),
+  }
+}
+
+// costBins cuts the group into bands of equal width on a log scale, wide enough
+// to hold the card too; a cost of 0 has no logarithm and falls in the first.
+export function costBins(values: number[], mark: number, n = 20): { lo: number; hi: number; counts: number[]; at: (v: number) => number } {
+  const positive = [...values, mark].filter((v) => v > 0)
+  const lo = positive.length ? Math.min(...positive) : 1
+  const hi = positive.length ? Math.max(...positive) : 1
+  const span = Math.log(hi / lo)
+  const at = (v: number) => (v <= lo || span === 0 ? 0 : Math.min(n - 1, Math.floor((Math.log(v / lo) / span) * n)))
+  const counts = Array<number>(n).fill(0)
+  for (const v of values) counts[at(v)]++
+  return { lo, hi, counts, at }
+}
+
+export type Slice = { key: string; value: number }
+
+const largest = (m: Record<string, number>): Slice[] =>
+  Object.entries(m)
+    .map(([key, value]) => ({ key, value }))
+    .sort((a, b) => b.value - a.value || a.key.localeCompare(b.key))
+
+// tokenTypes is the weighted cost by counter; without the weights (they come
+// with the list) there is nothing to say.
+export function tokenTypes(tokens: CostCounters, weights: CostCounters | null | undefined): Slice[] | null {
+  if (!weights) return null
+  return largest(Object.fromEntries((Object.keys(tokens) as (keyof CostCounters)[]).map((k) => [k, tokens[k] * (weights[k] ?? 0)])))
+}
+
+// activityTime adds the subagents to the main thread; time no activity names
+// goes to "outros", so the sum is always the agent time.
+export function activityTime(time: CostTiming | null | undefined): Slice[] | null {
+  if (!time) return null
+  const by: Record<string, number> = { ...time.by_activity }
+  for (const [k, v] of Object.entries(time.sidechain_time?.by_activity ?? {})) by[k] = (by[k] ?? 0) + v
+  const rest = agentSeconds(time) - sum(Object.values(by))
+  if (rest > 0) by.outros = (by.outros ?? 0) + rest
+  return largest(by).filter((s) => s.value > 0)
+}
+
+export type ToolSum = { name: string; calls: number; failed: number }
+
+const TOP_CALLED = 5
+
+// topTools adds the roles up: the 5 most called tools, and the rest in one.
+export function topTools(tools: CostToolUse | undefined): { top: ToolSum[]; rest: (ToolSum & { n: number }) | null } | null {
+  const by = new Map<string, ToolSum>()
+  for (const role of Object.values(tools?.by_role ?? {}))
+    for (const [name, s] of Object.entries(role)) {
+      const t = by.get(name) ?? { name, calls: 0, failed: 0 }
+      by.set(name, { name, calls: t.calls + s.calls, failed: t.failed + (s.failed ?? 0) })
+    }
+  if (by.size === 0) return null
+  const all = [...by.values()].sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name))
+  const left = all.slice(TOP_CALLED)
+  const rest = left.length ? { name: '', n: left.length, calls: sum(left.map((t) => t.calls)), failed: sum(left.map((t) => t.failed)) } : null
+  return { top: all.slice(0, TOP_CALLED), rest }
 }
