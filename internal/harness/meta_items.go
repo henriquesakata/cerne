@@ -19,6 +19,10 @@ import (
 // — not broken, a documented limitation.
 const StateDegraded = "degraded"
 
+// StateSupported marks a parity row the agent's surface hosts: a property of
+// the install, not something verified in the project (F-0662).
+const StateSupported = "supported"
+
 // cerneItems builds the cerne class: the tool itself as a harness piece —
 // backend remote, docs.lock pin, the .cernerc keys that govern the harness
 // (absent keys shown as their defaults), and whether .docs/ is materialized.
@@ -285,23 +289,69 @@ func providerItems(opts Options) []Item {
 				it.State = StateDegraded
 				it.Detail = reason
 			} else {
-				it.State = StateConfigured
+				// What the agent can host, not a check of this project (F-0662).
+				it.State = StateSupported
 				it.Detail = row.For(p)
 			}
 			items = append(items, it)
 		}
-		switch p {
-		case hooks.ProviderCopilot:
-			items = append(items, copilotItems(opts.ProjDir, opts.CopilotHome)...)
-		case hooks.ProviderCursor:
-			items = append(items, cursorItems(opts.ProjDir)...)
-		case hooks.ProviderCodex:
-			items = append(items, codexItems(opts.ProjDir)...)
-		case hooks.ProviderDroid:
-			items = append(items, droidItems(opts.ProjDir)...)
+		items = append(items, providerAssets(opts, p, nil)...)
+	}
+	return items
+}
+
+// providerAssets is what cerne delivers to agent p and p reads, each with its
+// real file state (F-0662): the rows of the Providers class for a detected
+// agent, and the basis of the coverage of every one. Claude Code has no rows of
+// its own: its assets are the managed hooks and skills of classes it consumes.
+func providerAssets(opts Options, p hooks.Provider, classes []Class) []Item {
+	switch p {
+	case hooks.ProviderClaude:
+		return claudeAssets(classes)
+	case hooks.ProviderCopilot:
+		return copilotItems(opts.ProjDir, opts.CopilotHome)
+	case hooks.ProviderCursor:
+		return cursorItems(opts.ProjDir)
+	case hooks.ProviderCodex:
+		return codexItems(opts.ProjDir)
+	case hooks.ProviderGemini:
+		return geminiItems(opts.ProjDir)
+	case hooks.ProviderDroid:
+		return droidItems(opts.ProjDir)
+	}
+	return nil
+}
+
+// claudeAssets keeps the managed lines (ok, divergent or missing; third-party
+// ones are configured, broken or unmanaged) of hooks and skills that Claude
+// Code consumes, one per name and path.
+func claudeAssets(classes []Class) []Item {
+	var items []Item
+	seen := map[string]bool{}
+	for _, c := range classes {
+		if c.Name != "hooks" && c.Name != "skills" {
+			continue
+		}
+		for _, it := range c.Items {
+			managed := it.State == StateOK || it.State == StateDivergent || it.State == StateMissing
+			if key := it.Name + "\x00" + it.Path; managed && !seen[key] && consumes(it, string(hooks.ProviderClaude)) {
+				seen[key] = true
+				items = append(items, it)
+			}
 		}
 	}
 	return items
+}
+
+// geminiItems lists what the Gemini install put in the project.
+func geminiItems(projDir string) []Item {
+	const fixHook, fixSkill = "cerne hook install --provider gemini", "cerne skill install --provider gemini"
+	return stateItems(projDir, []stateRow{
+		{"gemini: hooks file", ".gemini/settings.json", hooks.GeminiHooksState(projDir), fixHook},
+		{"gemini: shell environment", ".gemini/.env", hooks.GeminiEnvState(projDir), fixHook},
+		{"gemini: skill", ".gemini/skills/cerne-authoring/SKILL.md", skills.GuideState(projDir, hooks.ProviderGemini), fixSkill},
+		{"gemini: GEMINI.md pointer", "GEMINI.md", skills.PointerState(projDir, hooks.ProviderGemini), fixSkill},
+	})
 }
 
 // copilotItems lists what the Copilot install put in the project, each with
@@ -412,22 +462,59 @@ func cursorItems(projDir string) []Item {
 	return items
 }
 
-// codexItems lists the Codex sandbox profile with the ok / divergent / missing
-// state of the other agents' assets (F-0563). A project that needs no folder
-// opened and has no .codex/config.toml has nothing to report.
+// codexItems lists what cerne delivers and Codex reads (F-0662): the hook
+// file, the environment it gives the shell, the skill, the AGENTS.md pointer
+// and the sandbox profile.
 func codexItems(projDir string) []Item {
+	const fixHook, fixSkill = "cerne hook install --provider codex", "cerne skill install --provider codex"
+	const guide = ".agents/skills/cerne-authoring/SKILL.md"
+	items := stateItems(projDir, []stateRow{
+		{"codex: hooks file", ".codex/hooks.json", hooks.CodexHooksState(projDir), fixHook},
+		{"codex: shell environment", ".codex/config.toml", hooks.CodexEnvState(projDir), fixHook},
+		{"codex: skill", guide, skills.GuideState(projDir, hooks.ProviderCodex), fixSkill},
+		{"codex: AGENTS.md pointer", "AGENTS.md", skills.PointerState(projDir, hooks.ProviderCodex), fixSkill},
+	})
+	// The install leaves a config.toml of the person's own as it is.
+	if env := &items[1]; env.State == StateDivergent {
+		env.State = StateBroken
+		env.Detail, env.Fix = hooks.CodexEnvByHand(projDir)
+	}
+	// Codex reads AGENTS.override.md instead of AGENTS.md in the same folder
+	// (R-0035).
+	if raw, err := os.ReadFile(filepath.Join(projDir, "AGENTS.override.md")); err == nil &&
+		strings.TrimSpace(string(raw)) != "" && !strings.Contains(string(raw), guide) {
+		p := &items[3]
+		p.State = StateBroken
+		p.Detail = "AGENTS.override.md is not empty, so Codex reads it instead of AGENTS.md: add this path to it, or delete that file"
+		p.Fix = guide
+	}
+	return append(items, codexSandboxItem(projDir)...)
+}
+
+// codexSandboxItem lists the Codex sandbox profile with the ok / divergent /
+// missing state of the other agents' assets (F-0563). A project that needs no
+// folder opened and has no .codex/config.toml has nothing to report.
+func codexSandboxItem(projDir string) []Item {
 	state := hooks.CodexSandboxState(projDir)
 	if state == hooks.FileOK && !hooks.SandboxNeeded(projDir) {
 		if _, err := os.Stat(filepath.Join(projDir, ".codex", "config.toml")); os.IsNotExist(err) {
 			return nil
 		}
 	}
-	it := Item{Class: "providers", Name: "codex: sandbox profile", Path: ".codex/config.toml", Origin: OriginProject, State: StateOK}
-	switch state {
-	case hooks.FileDivergent:
-		it.State, it.Fix, it.Detail = StateDivergent, "cerne hook install --provider codex", unreadableDetail(projDir, it.Path)
-	case hooks.FileMissing:
-		it.State, it.Fix = StateMissing, "cerne hook install --provider codex"
+	it := stateItems(projDir, []stateRow{{"codex: sandbox profile", ".codex/config.toml", state, "cerne hook install --provider codex"}})[0]
+	read := "read with the user's $CODEX_HOME/config.toml (~/.codex by default)"
+	if it.Detail != "" {
+		read = it.Detail + "; " + read
+	}
+	it.Detail = read
+	// Where the install would skip it, no command repairs the row: the note is
+	// the manual step. A file that does not parse keeps "repair the file"
+	// (F-0563).
+	if state != hooks.FileOK && unreadableDetail(projDir, it.Path) == "" {
+		if why, paste := hooks.CodexSandboxByHand(projDir); why != "" {
+			it.State, it.Fix = StateBroken, paste
+			it.Detail = why + "; " + read
+		}
 	}
 	return []Item{it}
 }

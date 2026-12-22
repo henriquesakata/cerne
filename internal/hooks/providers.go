@@ -48,6 +48,32 @@ func eventGroup(matcher string, invocations ...string) map[string]any {
 	return g
 }
 
+// decodeHookConfig reads an agent's hook file into its root and "hooks" table
+// (both new for an absent file). why is set when the install has to leave the
+// file as it is.
+func decodeHookConfig(raw []byte, exists bool) (root, events map[string]any, why string) {
+	root = map[string]any{}
+	if exists {
+		if err := json.Unmarshal(raw, &root); err != nil && json.Valid(raw) {
+			return nil, nil, "existing file is not a JSON object — add the cerne hook entries manually"
+		} else if err != nil {
+			return nil, nil, "existing file is not valid JSON — add the cerne hook entries manually"
+		}
+		if root == nil { // the document is null
+			return nil, nil, "existing file is not a JSON object — add the cerne hook entries manually"
+		}
+	}
+	events, _ = root["hooks"].(map[string]any)
+	if events == nil {
+		if _, has := root["hooks"]; has {
+			return nil, nil, `existing "hooks" key has an unexpected type — add the cerne hook entries manually`
+		}
+		events = map[string]any{}
+		root["hooks"] = events
+	}
+	return root, events, ""
+}
+
 // mergeProviderJSON folds wanted event groups into the JSON file at path
 // (creating it from base when absent). Presence is detected by invocation
 // substring, so a re-run is idempotent and a hand-edited file keeps every
@@ -57,25 +83,15 @@ func eventGroup(matcher string, invocations ...string) map[string]any {
 func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map[string]any) Result {
 	asset := filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 	raw, err := os.ReadFile(path)
-	root := map[string]any{}
 	exists := err == nil
-	if exists {
-		if uErr := json.Unmarshal(raw, &root); uErr != nil {
-			return Result{Asset: asset, Status: StatusSkipped, Note: "existing file is not valid JSON — add the cerne hook entries manually"}
-		}
-	} else {
+	root, hooksVal, why := decodeHookConfig(raw, exists)
+	if why != "" {
+		return Result{Asset: asset, Status: StatusSkipped, Note: why}
+	}
+	if !exists {
 		for k, v := range base {
 			root[k] = v
 		}
-	}
-
-	hooksVal, _ := root["hooks"].(map[string]any)
-	if hooksVal == nil {
-		if _, has := root["hooks"]; has {
-			return Result{Asset: asset, Status: StatusSkipped, Note: `existing "hooks" key has an unexpected type — add the cerne hook entries manually`}
-		}
-		hooksVal = map[string]any{}
-		root["hooks"] = hooksVal
 	}
 
 	changed := !exists
@@ -195,23 +211,13 @@ func cursorWanted() map[string][]map[string]any {
 func mergeCursorHooksJSON(path string, wanted map[string][]map[string]any) Result {
 	asset := filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 	raw, err := os.ReadFile(path)
-	root := map[string]any{}
 	exists := err == nil
-	if exists {
-		if uErr := json.Unmarshal(raw, &root); uErr != nil {
-			return Result{Asset: asset, Status: StatusSkipped, Note: "existing file is not valid JSON — add the cerne hook entries manually"}
-		}
-	} else {
-		root["version"] = 1
+	root, hooksVal, why := decodeHookConfig(raw, exists)
+	if why != "" {
+		return Result{Asset: asset, Status: StatusSkipped, Note: why}
 	}
-
-	hooksVal, _ := root["hooks"].(map[string]any)
-	if hooksVal == nil {
-		if _, has := root["hooks"]; has {
-			return Result{Asset: asset, Status: StatusSkipped, Note: `existing "hooks" key has an unexpected type — add the cerne hook entries manually`}
-		}
-		hooksVal = map[string]any{}
-		root["hooks"] = hooksVal
+	if !exists {
+		root["version"] = 1
 	}
 
 	changed := !exists
@@ -280,7 +286,7 @@ func installCursor(projDir string, explicit, network bool) []Result {
 		cursorWanted(),
 	))
 	if explicit { // never on a renewal: see InstallNetwork
-		results = append(results, installCursorSandbox(projDir, network), cursorMCP(projDir))
+		results = append(results, installCursorSandbox(projDir, network, false), cursorMCP(projDir))
 	}
 
 	// Not installed: reported, with their reason, never silent.
@@ -295,14 +301,42 @@ func installCursor(projDir string, explicit, network bool) []Result {
 
 // ─────────────────────────── Codex (R-0035) ───────────────────────────
 
-// codexEnvFragment opts the project's Codex sessions into CERNE_ACTOR=agent
+// CodexEnvFragment opts the project's Codex sessions into CERNE_ACTOR=agent
 // so cerne's human gates recognize them (shell_environment_policy, R-0035),
 // and declares CERNE_PROVIDER for the documents they write (F-0375): openai is
 // Codex's default provider; no CERNE_MODEL, which Codex does not expose.
-const codexEnvFragment = `# cerne (F-0174): human gates recognize agent sessions; F-0375: documents record their provider.
+const CodexEnvFragment = `# cerne (F-0174): human gates recognize agent sessions; F-0375: documents record their provider.
 [shell_environment_policy]
 set = { CERNE_ACTOR = "agent", CERNE_PROVIDER = "openai" }
 `
+
+// codexWanted is what cerne wires in .codex/hooks.json: the install writes it
+// and CodexHooksState reads it.
+func codexWanted() map[string][]map[string]any {
+	return map[string][]map[string]any{
+		"SessionStart": {eventGroup("", "cerne hook session-context --format codex")},
+		// F-0491: Codex documents additionalContext on UserPromptSubmit, in
+		// Claude Code's envelope (R-0035): the channel and the prompt notes.
+		"UserPromptSubmit": {eventGroup("", "cerne hook prompt-notes")},
+		"PreToolUse": {
+			eventGroup("Edit|Write", "cerne hook work-gate"),
+			eventGroup("Bash", "cerne hook tool-notes --format codex"), // F-0457
+		},
+		"PostToolUse": {
+			eventGroup("Bash", "cerne hook bind-work"),
+			eventGroup("Bash", "cerne hook provenance"),
+		},
+		"Stop": {eventGroup("", "cerne hook stop-check")},
+		// F-0660: Codex hands a PreCompact hook's output to neither the
+		// summary nor the model, so this one only records; the resume is the
+		// SessionStart above, which also fires for source=compact.
+		"PreCompact": {eventGroup("", "cerne hook precompact --format codex")},
+		// F-0661: a subagent gets the rules and its parent's work as a
+		// developer message of its own; the parent's SessionStart never
+		// reaches it.
+		"SubagentStart": {eventGroup("", "cerne hook subagent-context --format codex")},
+	}
+}
 
 func installCodex(projDir string, explicit, network bool) []Result {
 	var results []Result
@@ -310,29 +344,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 	r := mergeProviderJSON(
 		filepath.Join(projDir, ".codex", "hooks.json"),
 		map[string]any{},
-		map[string][]map[string]any{
-			"SessionStart": {eventGroup("", "cerne hook session-context --format codex")},
-			// F-0491: Codex documents additionalContext on UserPromptSubmit, in
-			// Claude Code's envelope (R-0035): the channel and the prompt notes.
-			"UserPromptSubmit": {eventGroup("", "cerne hook prompt-notes")},
-			"PreToolUse": {
-				eventGroup("Edit|Write", "cerne hook work-gate"),
-				eventGroup("Bash", "cerne hook tool-notes --format codex"), // F-0457
-			},
-			"PostToolUse": {
-				eventGroup("Bash", "cerne hook bind-work"),
-				eventGroup("Bash", "cerne hook provenance"),
-			},
-			"Stop": {eventGroup("", "cerne hook stop-check")},
-			// F-0660: Codex hands a PreCompact hook's output to neither the
-			// summary nor the model, so this one only records; the resume is the
-			// SessionStart above, which also fires for source=compact.
-			"PreCompact": {eventGroup("", "cerne hook precompact --format codex")},
-			// F-0661: a subagent gets the rules and its parent's work as a
-			// developer message of its own; the parent's SessionStart never
-			// reaches it.
-			"SubagentStart": {eventGroup("", "cerne hook subagent-context --format codex")},
-		},
+		codexWanted(),
 	)
 	if r.Note == "" {
 		r.Note = "requires a trusted project (projects.<path>.trust_level) and per-hook trust review (/hooks)"
@@ -340,10 +352,10 @@ func installCodex(projDir string, explicit, network bool) []Result {
 	results = append(results, r)
 
 	envDst := filepath.Join(projDir, ".codex", "config.toml")
-	results = append(results, ensureLineFile(envDst, "codex: config.toml (CERNE_ACTOR, CERNE_PROVIDER)", "CERNE_PROVIDER", codexEnvFragment, false))
+	results = append(results, ensureLineFile(envDst, "codex: config.toml (CERNE_ACTOR, CERNE_PROVIDER)", "CERNE_PROVIDER", CodexEnvFragment, false))
 
 	if explicit { // never on a renewal: see InstallNetwork (F-0562)
-		results = append(results, installCodexSandbox(projDir, network)...)
+		results = append(results, installCodexSandbox(projDir, network, false)...)
 	}
 
 	results = append(results, Result{Asset: "codex: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point"})
@@ -352,20 +364,25 @@ func installCodex(projDir string, explicit, network bool) []Result {
 
 // ─────────────────────────── Gemini (R-0036) ───────────────────────────
 
+// geminiWanted is what cerne wires in .gemini/settings.json.
+func geminiWanted() map[string][]map[string]any {
+	return map[string][]map[string]any{
+		"SessionStart": {eventGroup("", "cerne hook session-context --format gemini")},
+		"BeforeTool":   {eventGroup("write_file|replace", "cerne hook work-gate --format gemini")},
+		"AfterTool": {
+			eventGroup("run_shell_command", "cerne hook bind-work --format gemini"),
+			eventGroup("run_shell_command|write_file|replace", "cerne hook tool-notes --after --format gemini"), // F-0457
+		},
+	}
+}
+
 func installGemini(projDir string) []Result {
 	var results []Result
 
 	results = append(results, mergeProviderJSON(
 		filepath.Join(projDir, ".gemini", "settings.json"),
 		map[string]any{},
-		map[string][]map[string]any{
-			"SessionStart": {eventGroup("", "cerne hook session-context --format gemini")},
-			"BeforeTool":   {eventGroup("write_file|replace", "cerne hook work-gate --format gemini")},
-			"AfterTool": {
-				eventGroup("run_shell_command", "cerne hook bind-work --format gemini"),
-				eventGroup("run_shell_command|write_file|replace", "cerne hook tool-notes --after --format gemini"), // F-0457
-			},
-		},
+		geminiWanted(),
 	))
 
 	envDst := filepath.Join(projDir, ".gemini", ".env")
@@ -594,7 +611,7 @@ func copilotMCPServerWith(names []string) map[string]any {
 func copilotMCP(projDir string) (Result, string) {
 	server := copilotMCPServer()
 	blockRaw, _ := marshalIndentNoHTML(map[string]any{"mcpServers": map[string]any{"cerne": server}}, "", "  ")
-	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, copilotOwnEntry, "add the cerne server by hand (block below)")
+	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, copilotOwnEntry, "add the cerne server by hand (block below)", false)
 	if r.Status == StatusCreated || r.Status == StatusUpdated {
 		r.Note = "cerne server (reads, and writes notes, references and runbooks), also read by Claude Code from this file"
 	}
@@ -645,7 +662,7 @@ func decodeObject(raw []byte) (map[string]any, bool) {
 // entry replaces accepts (an older form cerne wrote; nil for none) is
 // updated; any other different cerne entry or an unreadable file stays
 // untouched, reported skipped with manual, the step to do by hand.
-func mergeMCPServer(asset, path string, server map[string]any, replaces func(any) bool, manual string) Result {
+func mergeMCPServer(asset, path string, server map[string]any, replaces func(any) bool, manual string, dry bool) Result {
 	skip := func(note string) Result { return Result{Asset: asset, Status: StatusSkipped, Note: note} }
 	root := map[string]any{}
 	raw, err := os.ReadFile(path)
@@ -684,6 +701,9 @@ func mergeMCPServer(asset, path string, server map[string]any, replaces func(any
 	out, err := marshalIndentNoHTML(root, "", "  ")
 	if err != nil {
 		return skip("cannot render config: " + err.Error())
+	}
+	if dry {
+		return Result{Asset: asset, Status: StatusUpdated}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return skip("cannot create directory: " + err.Error())

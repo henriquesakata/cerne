@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -184,7 +185,7 @@ const codexFilesystemHeader = "[permissions.cerne.filesystem]\n"
 // lacks under its filesystem table, keeping every folder and user line there,
 // and the network table when asked (F-0484). The result is validated before
 // writing; a profile without the table header is left for a manual edit.
-func updateCodexBlock(path, body string, portable []string, network bool) Result {
+func updateCodexBlock(path, body string, portable []string, network, dry bool) Result {
 	modes, _ := codexFilesystem(body)
 	var missing, other []string
 	for _, p := range portable {
@@ -238,6 +239,9 @@ func updateCodexBlock(path, body string, portable []string, network bool) Result
 	if got, st := codexProfile(out); st != FileOK || slices.ContainsFunc(portable, func(p string) bool { return !slices.Contains(got, p) }) {
 		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "the edit would not leave a valid cerne profile with every folder — add it manually: " + codexSandboxSnippet(portable, network)}
 	}
+	if dry {
+		return Result{Asset: codexSandboxAsset, Status: StatusUpdated}
+	}
 	if err := writeFileAtomic(path, []byte(out), 0o644); err != nil {
 		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "cannot write: " + err.Error()}
 	}
@@ -275,10 +279,122 @@ func codexSandboxSnippet(paths []string, network bool) string {
 	return b.String()
 }
 
+// CodexSandboxByHand is why `cerne hook install --provider codex` leaves the
+// sandbox profile to the person, and what to paste where why says: both empty
+// when the install writes it. The install's own rules, run without writing
+// (F-0662).
+func CodexSandboxByHand(projDir string) (why, paste string) {
+	skipped := ""
+	for _, r := range installCodexSandbox(projDir, false, true) {
+		if r.Status == StatusSkipped {
+			skipped = r.Note
+			break
+		}
+	}
+	if skipped == "" {
+		return "", ""
+	}
+	// The install's note without the snippet it prints after it.
+	skipped, _, _ = strings.Cut(skipped, "start Codex with")
+	skipped, _, _ = strings.Cut(skipped, " — add ")
+	skipped, _, _ = strings.Cut(skipped, " (toml: ") // a line of the file it would write, not of the person's
+	skipped = strings.TrimRight(skipped, " ;:—")
+
+	portable, machine, _, err := sandboxPaths(projDir)
+	if err != nil {
+		return skipped, ""
+	}
+	// A folder of this machine goes to the user's file, never the versioned one.
+	target, name := filepath.Join(projDir, ".codex", "config.toml"), ".codex/config.toml"
+	if len(machine) > 0 {
+		target, name = filepath.Join(codexHome(), "config.toml"), "~/.codex/config.toml"
+	}
+	raw, _ := os.ReadFile(target)
+	var doc map[string]any
+	if _, err := toml.Decode(string(raw), &doc); err != nil {
+		return skipped + ": " + name + " is not valid TOML — repair the file", ""
+	}
+	modes, _ := codexFilesystem(string(raw))
+	need := slices.Concat(portable, machine)
+	var lines []string
+	nested := false
+	for _, p := range need {
+		if modes[p] != "write" {
+			lines = append(lines, strconv.Quote(p)+" = \"write\"")
+			_, table := modes[p].(map[string]any)
+			nested = nested || table
+		}
+	}
+	sections := tomlSections(string(raw))
+	profile := tomlTablePlace(doc, sections, "permissions", "cerne")
+	filesystem := tomlTablePlace(doc, sections, "permissions", "cerne", "filesystem")
+	const use = `; the profile is used with default_permissions = "cerne", above the first table`
+	switch {
+	case nested: // a folder written as a table takes no line of the same name
+	case filesystem == tableHeaded:
+		return skipped + ": in " + name + ", put these lines under " + strings.TrimSpace(codexFilesystemHeader) + ", in place of a line of the same folder", strings.Join(lines, "\n")
+	case strings.TrimSpace(string(raw)) == "":
+		return skipped + ": put this in " + name, "default_permissions = \"cerne\"\n\n" + codexProfileTables(need, false)
+	case profile == tableAbsent:
+		return skipped + ": add this at the end of " + name + use, codexProfileTables(need, false)
+	case filesystem == tableAbsent:
+		return skipped + ": add this at the end of " + name + use, codexFilesystemHeader + strings.Join(lines, "\n") + "\n"
+	}
+	extends := ""
+	if profile == tableAbsent {
+		extends = `permissions.cerne.extends must be ":workspace" and `
+	}
+	return skipped + ": in " + name + ", " + extends + "permissions.cerne.filesystem must end up with " + strings.Join(lines, ", ") + "; keep the form the file already uses" + use, ""
+}
+
+// CodexEnvByHand is what a .codex/config.toml the install leaves alone needs for
+// CERNE_PROVIDER: why says where the pasted lines go, and paste is empty when no
+// line can be added without changing what is there (F-0662).
+func CodexEnvByHand(projDir string) (why, paste string) {
+	const (
+		lead   = "the install does not edit an existing .codex/config.toml: "
+		policy = "shell_environment_policy"
+	)
+	raw, err := os.ReadFile(filepath.Join(projDir, ".codex", "config.toml"))
+	if err != nil {
+		return lead + "it cannot be read", ""
+	}
+	var doc map[string]any
+	if _, err := toml.Decode(string(raw), &doc); err != nil {
+		return lead + "it is not valid TOML — repair the file", ""
+	}
+	table, _ := doc[policy].(map[string]any)
+	set, _ := table["set"].(map[string]any)
+	var keys []string
+	for _, kv := range [][2]string{{"CERNE_ACTOR", "agent"}, {"CERNE_PROVIDER", "openai"}} {
+		if _, has := set[kv[0]]; !has {
+			keys = append(keys, kv[0]+" = "+strconv.Quote(kv[1]))
+		}
+	}
+	inline := "set = { " + strings.Join(keys, ", ") + " }"
+	sections := tomlSections(string(raw))
+	own := tomlTablePlace(doc, sections, policy)
+	switch place := tomlTablePlace(doc, sections, policy, "set"); {
+	case place == tableHeaded:
+		return lead + "add these lines under [shell_environment_policy.set]", strings.Join(keys, "\n")
+	case place == tableAbsent && own == tableAbsent:
+		return lead + "add this table at the end of the file", "[shell_environment_policy]\n" + inline
+	case place == tableAbsent && own == tableHeaded:
+		return lead + "add this line under [shell_environment_policy]", inline
+	case own == tableHeaded && dottedKey(sections[policy], "set"):
+		return lead + "add these lines under [shell_environment_policy]", "set." + strings.Join(keys, "\nset.")
+	}
+	return lead + "in .codex/config.toml, shell_environment_policy.set must end up with " + strings.Join(keys, " and ") + "; keep the form the file already uses", ""
+}
+
+// permissionsKey is permissions assigned as a value or as the start of a dotted
+// key, not as a header.
+var permissionsKey = regexp.MustCompile(`(?m)^[ \t]*permissions[ \t]*[.=]`)
+
 // installCodexSandbox writes the managed sandbox block into the project's
 // .codex/config.toml, preserving the user's lines. Fail-closed: a file that is
 // not valid TOML, or would not be after the edit, is left untouched.
-func installCodexSandbox(projDir string, network bool) (rs []Result) {
+func installCodexSandbox(projDir string, network, dry bool) (rs []Result) {
 	portable, machine, notes, err := sandboxPaths(projDir)
 	defer func() { rs = withPathNotes(rs, codexSandboxAsset, notes) }()
 	if err != nil {
@@ -301,7 +417,7 @@ func installCodexSandbox(projDir string, network bool) (rs []Result) {
 	exists := rErr == nil
 	if exists {
 		if strings.Contains(string(raw), codexSandboxMarker) {
-			return []Result{updateCodexBlock(path, string(raw), portable, network)}
+			return []Result{updateCodexBlock(path, string(raw), portable, network, dry)}
 		}
 		var top map[string]any
 		if _, dErr := toml.Decode(string(raw), &top); dErr != nil {
@@ -309,6 +425,10 @@ func installCodexSandbox(projDir string, network bool) (rs []Result) {
 		}
 		if _, has := top["default_permissions"]; has {
 			return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "default_permissions is already set — not overwritten; " + codexSandboxSnippet(portable, network)}}, results...)
+		}
+		// The decoder below accepts a table over these forms; Codex does not.
+		if permissionsKey.Match(raw) && tomlTablePlace(top, tomlSections(string(raw)), "permissions", "cerne") == tableClosed {
+			return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "permissions is written as an inline table or with dotted keys, which takes no profile table — add it manually: " + codexSandboxSnippet(portable, network)}}, results...)
 		}
 	}
 
@@ -326,6 +446,9 @@ func installCodexSandbox(projDir string, network bool) (rs []Result) {
 	var check map[string]any
 	if _, dErr := toml.Decode(out, &check); dErr != nil {
 		return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "adding the profile would make the file invalid (" + dErr.Error() + ") — add it manually: " + codexSandboxSnippet(portable, network)}}, results...)
+	}
+	if dry {
+		return results
 	}
 	if mErr := os.MkdirAll(filepath.Dir(path), 0o755); mErr != nil {
 		return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "cannot create directory: " + mErr.Error()}}, results...)

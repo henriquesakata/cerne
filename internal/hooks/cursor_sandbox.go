@@ -25,7 +25,7 @@ const cursorSandboxAsset = "cursor: sandbox.json"
 func cursorMCP(projDir string) Result {
 	server := cursorMCPServer()
 	block, _ := marshalIndentNoHTML(map[string]any{"mcpServers": map[string]any{"cerne": server}}, "", "  ")
-	r := mergeMCPServer("cursor: mcp.json", filepath.Join(projDir, ".cursor", "mcp.json"), server, nil, "add the cerne server by hand:\n"+string(block))
+	r := mergeMCPServer("cursor: mcp.json", filepath.Join(projDir, ".cursor", "mcp.json"), server, nil, "add the cerne server by hand:\n"+string(block), false)
 	if r.Status == StatusCreated || r.Status == StatusUpdated {
 		r.Note = "cerne server (cerne mcp): the agent reads the board and records notes, references and runbooks without the shell"
 	}
@@ -116,7 +116,7 @@ func denyMatch(deny []string, host string) (entry string, sure bool) {
 // every key and entry of the user's. Fail-closed: a file it cannot read as
 // JSON, a folder specific to this machine, or an explicit deny of the host
 // leaves the file untouched, reported skipped.
-func installCursorSandbox(projDir string, network bool) (r Result) {
+func installCursorSandbox(projDir string, network, dry bool) (r Result) {
 	skip := func(note string) Result { return Result{Asset: cursorSandboxAsset, Status: StatusSkipped, Note: note} }
 	portable, machine, notes, err := sandboxPaths(projDir)
 	defer func() { r = withPathNotes([]Result{r}, cursorSandboxAsset, notes)[0] }()
@@ -201,7 +201,7 @@ func installCursorSandbox(projDir string, network bool) (r Result) {
 		said = append(said, note)
 	}
 	r = Result{Asset: cursorSandboxAsset, Status: StatusUnchanged, Note: strings.Join(said, "; ")}
-	if !changed {
+	if !changed || dry {
 		return r
 	}
 	out, err := marshalIndentNoHTML(root, "", "  ")

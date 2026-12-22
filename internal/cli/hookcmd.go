@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -179,20 +179,12 @@ func runHookInstall(cmd *cobra.Command, dir string, providerNames []string, netw
 // .codex/ only in a trusted project, and the user checks the result from inside
 // a session.
 func printCodexTrust(out io.Writer, dir string, network bool) {
-	// Codex matches the absolute path; "." would never match.
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-		// Codex sees the real path (macOS /var -> /private/var).
-		if real, err := filepath.EvalSymlinks(abs); err == nil {
-			dir = real
-		}
-	}
+	table := hooks.CodexTrustSnippet(dir)
 	fmt.Fprintf(out, `codex: Codex only reads .codex/ in a trusted project. Trust this one in ~/.codex/config.toml (or per run with -c):
-  [projects.%q]
-  trust_level = "trusted"
+  %s
 codex: the project's default_permissions = "cerne" replaces your own default profile inside this project; it extends :workspace, and -s/-P on the command line still win.
 codex: to check it, inside a Codex session run "printenv CERNE_ACTOR" (it prints agent) and "cerne next" (it runs with no permission error).
-`, dir)
+`, strings.ReplaceAll(strings.TrimSuffix(table, "\n"), "\n", "\n  "))
 	// F-0484: the sandbox cuts the network; only an explicit --network opens it.
 	// The line follows what the project file holds, not what was asked.
 	switch {

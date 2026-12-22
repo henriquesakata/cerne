@@ -11,6 +11,21 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- Harness: each agent's coverage says why. A state (`not detected in project`,
+  with the paths looked for, `detected but incomplete` or `configured`), three
+  counts that are never added up (installable, unsupported, from other
+  surfaces), the agent's files with their real state and the steps to set it up,
+  in `cerne harness`, `--json` and the Harness screen. Codex lists its hook file,
+  shell environment, skill, `AGENTS.md` pointer and sandbox profile; Gemini
+  gains its four rows. A parity row now reads `supported`, not `configured`.
+  An agent that is not detected no longer lists every matrix row as a gap, and
+  Claude Code is detected by `.claude/`. A command is only offered where it
+  repairs: for a file the install would leave alone, a manual step names the
+  file and what is wrong.
+- `cerne hook install` no longer panics on an agent hook file or a Claude
+  `settings.json` holding `null`: it leaves the file and says so. The Codex
+  install also leaves alone a `config.toml` whose `permissions` is an inline
+  table or uses dotted keys: its profile there would make the file invalid.
 - `cerne ui`: Health > Agents usage opens with four numbers, what to do now and
   eight charts (calls and error rate per day, the commands that fail most, what
   each search led to, and more); every table is still there, folded below.

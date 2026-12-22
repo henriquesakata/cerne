@@ -56,7 +56,7 @@ func installDroid(projDir string) []Result {
 		}
 	}
 	mcpRes := mergeMCPServer("droid: mcp.json", filepath.Join(projDir, ".factory", "mcp.json"), droidMCPServer(), nil,
-		`add the cerne server by hand: {"mcpServers": {"cerne": {"command": "cerne", "args": ["mcp"]}}}`)
+		`add the cerne server by hand: {"mcpServers": {"cerne": {"command": "cerne", "args": ["mcp"]}}}`, false)
 	return []Result{hooksRes, mcpRes,
 		{Asset: "droid: subagent-context", Status: StatusSkipped, Note: "Droid has no SubagentStart hook — subagents start without the live board"},
 		{Asset: "droid: precompact", Status: StatusSkipped, Note: "PreCompact output is not validated live — the handoff code is not kept through compaction"},

@@ -163,26 +163,41 @@ func AgentProviders() []Provider { return append([]Provider(nil), agentProviders
 func DetectProviders(projDir string) []Provider {
 	var found []Provider
 	for _, p := range agentProviders {
-		if detected(projDir, p) {
+		if Detected(projDir, p) {
 			found = append(found, p)
 		}
 	}
 	return found
 }
 
-// detected reports whether projDir holds provider p's config directory, or,
-// for Copilot, one of its own .github entries.
-func detected(projDir string, p Provider) bool {
-	if p == ProviderCopilot {
+// DetectionPaths is what Detected looks for, relative to the project: a
+// trailing slash asks for a directory.
+func DetectionPaths(p Provider) []string {
+	switch p {
+	case ProviderClaude:
+		return []string{".claude/"}
+	case ProviderCopilot:
+		var out []string
 		for _, m := range copilotMarkers {
-			if _, err := os.Stat(filepath.Join(projDir, ".github", m)); err == nil {
-				return true
-			}
+			out = append(out, ".github/"+m)
 		}
-		return false
+		return out
 	}
-	fi, err := os.Stat(filepath.Join(projDir, providerDir[p]))
-	return err == nil && fi.IsDir()
+	if d := providerDir[p]; d != "" {
+		return []string{d + "/"}
+	}
+	return nil
+}
+
+// Detected reports whether projDir holds one of provider p's DetectionPaths.
+func Detected(projDir string, p Provider) bool {
+	for _, rel := range DetectionPaths(p) {
+		fi, err := os.Stat(filepath.Join(projDir, filepath.FromSlash(rel)))
+		if err == nil && (fi.IsDir() || !strings.HasSuffix(rel, "/")) {
+			return true
+		}
+	}
+	return false
 }
 
 // ErrUnknownProvider is returned for a provider name outside the known set.
@@ -600,6 +615,9 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 	if len(trimmed) > 0 {
 		if err := json.Unmarshal(raw, &root); err != nil {
 			return nil, false, fmt.Errorf("hooks: invalid settings.json, will not overwrite: %w", err)
+		}
+		if root == nil { // the document is null
+			return nil, false, errors.New("hooks: settings.json is not a JSON object, will not overwrite")
 		}
 	}
 

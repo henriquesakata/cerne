@@ -176,3 +176,33 @@ func TestHarnessEndpointCopilotFolderTrust(t *testing.T) {
 	}
 	t.Fatal("no copilot folder trust item in /api/harness")
 }
+
+// TestHarnessEndpointCoverage: the endpoint serves the coverage the inventory
+// computes, state, counts, assets and steps. F-0662 crit. 5
+func TestHarnessEndpointCoverage(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "")
+	fakeHome := t.TempDir()
+	orig := harnessHome
+	harnessHome = func() string { return fakeHome }
+	defer func() { harnessHome = orig }()
+
+	rec := httptest.NewRecorder()
+	New(repoDir, projDir, "proj").ServeHTTP(rec, localRequest(http.MethodGet, "/api/harness", nil))
+	var got harness.Inventory
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("status %d: %v", rec.Code, err)
+	}
+	want := harness.Inspect(harness.Options{ProjDir: projDir, RepoDir: repoDir, Home: fakeHome, CopilotHome: harness.CopilotHomeDir(fakeHome)})
+	gj, _ := json.Marshal(got.Coverage)
+	wj, _ := json.Marshal(want.Coverage)
+	if string(gj) != string(wj) {
+		t.Errorf("coverage differs:\n%s\nwant:\n%s", gj, wj)
+	}
+	for _, field := range []string{`"state"`, `"detectedBy"`, `"counts"`, `"assets"`, `"steps"`} {
+		if !strings.Contains(string(gj), field) {
+			t.Errorf("payload lacks %s", field)
+		}
+	}
+}

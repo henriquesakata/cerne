@@ -2939,11 +2939,22 @@ export type HarnessGap = {
   fix?: string
 }
 
+// HarnessStep é uma instrução da sequência de configuração (F-0662): um
+// comando do cerne (run) ou o que só a pessoa faz; command é o que copiar.
+export type HarnessStep = { kind: string; text: string; command?: string }
+
 export type HarnessProviderCoverage = {
   provider: string
   detected: boolean
   total: number
   gaps: HarnessGap[] | null
+  // state: not_detected, incomplete ou configured; detectedBy: os caminhos
+  // procurados no projeto. As três contagens nunca são somadas.
+  state: string
+  detectedBy: string[]
+  counts: { installable: number; unsupported: number; otherSurfaces: number }
+  assets: HarnessItem[] | null
+  steps: HarnessStep[] | null
 }
 
 export type HarnessInventory = {

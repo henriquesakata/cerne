@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,5 +163,86 @@ func TestHarnessReadsCopilotHome(t *testing.T) {
 	out, err = execCerne(t, "harness", "--json", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "fallback.json") {
 		t.Errorf("<home>/.copilot not read without COPILOT_HOME (err %v):\n%s", err, out)
+	}
+}
+
+// TestHarnessCoverageText: the table form says, per agent, the state, the
+// counts, the assets and the steps of the --json payload, never a sum of the
+// counts. F-0662 crit. 5
+func TestHarnessCoverageText(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "")
+
+	raw, err := execCerne(t, "harness", "--json", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("harness --json: %v\n%s", err, raw)
+	}
+	var inv harness.Inventory
+	if err := json.Unmarshal([]byte(raw), &inv); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "harness", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("harness: %v\n%s", err, out)
+	}
+	_, text, found := strings.Cut(out, "\ncoverage by provider\n")
+	if !found {
+		t.Fatalf("no coverage section:\n%s", out)
+	}
+	states := map[string]string{
+		harness.CoverageNotDetected: "not detected in project",
+		harness.CoverageIncomplete:  "detected but incomplete",
+		harness.CoverageConfigured:  "configured",
+	}
+	lines := strings.Split(text, "\n")
+	for _, c := range inv.Coverage {
+		var line string
+		for _, l := range lines {
+			if strings.HasPrefix(l, "  "+c.Provider+" ") {
+				line = l
+				break
+			}
+		}
+		want := states[c.State]
+		counts := fmt.Sprintf("%d installable, %d unsupported, %d from other surfaces", c.Counts.Installable, c.Counts.Unsupported, c.Counts.OtherSurfaces)
+		if !strings.Contains(line, want) || !strings.Contains(line, counts) {
+			t.Errorf("%s line %q, want %q and %q", c.Provider, line, want, counts)
+		}
+		// The paths close the line: the longest list pushes no count away.
+		if paths := "looked for " + strings.Join(c.DetectedBy, ", "); strings.HasSuffix(line, paths) != (c.State == harness.CoverageNotDetected) {
+			t.Errorf("%s line %q: the paths looked for close the line only when not detected (%q)", c.Provider, line, paths)
+		}
+		if c.Provider != "codex" {
+			continue
+		}
+		_, rows, _ := strings.Cut(text, "\ncodex assets\n")
+		rows, _, _ = strings.Cut(rows, "\n\n")
+		detailed := 0
+		for _, it := range c.Assets {
+			if !strings.Contains(rows, it.Name) || !strings.Contains(rows, it.Path) {
+				t.Errorf("asset %q missing:\n%s", it.Name, text)
+			}
+			// The reason of a row is in the row, when there is one.
+			if it.Detail != "" {
+				detailed++
+				if !strings.Contains(rows, it.Detail) {
+					t.Errorf("asset %q without its detail %q:\n%s", it.Name, it.Detail, rows)
+				}
+			}
+		}
+		if detailed == 0 {
+			t.Error("no codex asset with a detail to show")
+		}
+		for i, s := range c.Steps {
+			if !strings.Contains(text, fmt.Sprintf("  %d. %s", i+1, s.Text)) {
+				t.Errorf("step %d %q missing:\n%s", i+1, s.Text, text)
+			}
+			for _, l := range strings.Split(strings.TrimSpace(s.Command), "\n") {
+				if !strings.Contains(text, l) {
+					t.Errorf("command line %q missing:\n%s", l, text)
+				}
+			}
+		}
 	}
 }

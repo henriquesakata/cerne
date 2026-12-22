@@ -22,9 +22,16 @@ func hookItems(opts Options, ls layerSet) []Item {
 	var items []Item
 
 	managed := map[string]bool{}
+	// A plain install takes only the agents the project has, so without
+	// .claude/ the repair has to name Claude Code (F-0662).
+	claude := hooks.Detected(opts.ProjDir, hooks.ProviderClaude)
 	for _, a := range hooks.Assets() {
 		managed[a.Script] = true
-		items = append(items, managedCapability(opts.ProjDir, a, ls))
+		it := managedCapability(opts.ProjDir, a, ls)
+		if it.Fix != "" && !claude {
+			it.Fix += " --provider claude"
+		}
+		items = append(items, it)
 	}
 
 	// Scripts on disk outside the managed set: present, no canonical to
