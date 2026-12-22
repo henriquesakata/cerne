@@ -575,7 +575,7 @@ const ptBR = {
       leftOut: (value: string) =>
         `Fora deste custo: ${value} das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho da sessão.`,
       seeLeftOut: 'Ver detalhe',
-      noMain: 'Nenhum gasto da thread principal foi ligado a este card.',
+      noMain: 'Nenhum gasto do TL (main), a thread principal, foi ligado a este card.',
     },
     howStamp: 'O custo nasce quando a feature é concluída, antes do accept:',
     changes: 'Mudanças',
@@ -3298,7 +3298,7 @@ const en: Messages = {
       leftOut: (value: string) =>
         `Outside this cost: ${value} from the same sessions, bound to no card or work item. It may belong to other work in the session.`,
       seeLeftOut: 'See the detail',
-      noMain: 'No main thread spend was bound to this card.',
+      noMain: 'No spend of the TL (main), the main thread, was bound to this card.',
     },
     howStamp: 'The cost is stamped once the feature is completed, before the accept:',
     changes: 'Changes',

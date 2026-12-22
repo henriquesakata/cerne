@@ -339,7 +339,7 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     }
   })
 
-  const noMain = 'Nenhum gasto da thread principal foi ligado a este card.'
+  const noMain = 'Nenhum gasto do TL (main), a thread principal, foi ligado a este card.'
 
   // F-0705 crit. 3
   it('com divisão por papel e sem a thread principal, diz isso junto das barras', async () => {

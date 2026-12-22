@@ -32,7 +32,7 @@ func TestCardCostLeftOutRanksFirst(t *testing.T) { // F-0705 crit. 8
 		if len(got) != 1 {
 			t.Fatalf("%q: no answer", q)
 		}
-		for _, want := range []string{"Outside this cost", "other work", "No main thread spend was bound to this card", "not measured"} {
+		for _, want := range []string{"Outside this cost", "other work", "No spend of the TL (main), the main thread, was bound to this card", "not measured"} {
 			if !strings.Contains(got[0].Text, want) {
 				t.Errorf("%q: rank 1 %q lacks %q within the cut: %s", q, got[0].Title, want, got[0].Text)
 			}
