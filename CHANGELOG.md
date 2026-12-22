@@ -23,7 +23,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   repairs: for a file the install would leave alone, a manual step names the
   file and what is wrong.
 - `cerne hook install` no longer panics on an agent hook file or a Claude
-  `settings.json` holding `null`: it leaves the file and says so.
+  `settings.json` holding `null`: it leaves the file and says so. The Codex
+  install also leaves alone a `config.toml` whose `permissions` is an inline
+  table or uses dotted keys: its profile there would make the file invalid.
 - `cerne ui`: Health > Agents usage opens with four numbers, what to do now and
   eight charts (calls and error rate per day, the commands that fail most, what
   each search led to, and more); every table is still there, folded below.
