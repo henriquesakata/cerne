@@ -693,6 +693,19 @@ func TestParityEndOfTurnReminderRows(t *testing.T) {
 				t.Errorf("%s: %s cell is empty", name, p)
 			}
 		}
+		// F-0707 crit. 8: Codex delivers the three, probed without a model.
+		if d, _ := r.Degraded(ProviderCodex); d || !strings.Contains(r.Codex, "rollout") || !strings.Contains(r.Codex, "codex-cli 0.169.0 exec and app-server; the TUI is not driven") {
+			t.Errorf("%s Codex = %q: want it delivered, read from the rollout, probed on exec and app-server", name, r.Codex)
+		}
+		probes, err := CodexProbes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for surface, want := range map[string]string{"exec": "verified", "app-server": "verified", "cli": "not_run"} {
+			if st := currentCells(probes)[surface][name].Cell.State; st != want {
+				t.Errorf("%s on %s = %s, want %s", name, surface, st, want)
+			}
+		}
 		if !strings.Contains(r.Copilot, "agentStop") || !strings.Contains(r.Copilot, "events.jsonl") {
 			t.Errorf("%s Copilot = %q: want the agentStop block and events.jsonl", name, r.Copilot)
 		}

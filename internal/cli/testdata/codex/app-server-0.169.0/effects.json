@@ -11,6 +11,9 @@
   "Document author (CERNE_PROVIDER, F-0375)": {
     "seen": "CERNE_PROVIDER=openai"
   },
+  "Findings reminder (end of turn)": {
+    "seen": "its log is still empty. If it is an investigation or a troubleshooting, record each finding as it appears — `cerne work log W-0006 \"\u0026lt;finding\u0026gt;\"` — so anoth"
+  },
   "Handoff code through compaction": {
     "seen": "one developer message after the compacted line: AFTER COMPACTION, the registered work, the card and cerne context F-0004"
   },
@@ -19,6 +22,9 @@
   },
   "Notes matching the prompt (B-0020)": {
     "seen": "notes that may apply to this prompt (run `cerne show \u003cid\u003e` to read one): - N-0002 — Zorblax__NONCE__ probe note (title matches the prompt)"
+  },
+  "Research reminder (end of turn)": {
+    "seen": "recorded no research. Record it so the next session can compare: `cerne research new \"\u0026lt;question\u0026gt;\" --file \u0026lt;body with ## Method, ## Findings, ## Gaps\u0026gt;"
   },
   "Session→work binding": {
     "seen": "after 'cerne work start' the same edit passed the gate and src/probe.txt exists"
@@ -37,6 +43,9 @@
   },
   "Work gate (deny unregistered edits)": {
     "seen": "blocked by PreToolUse hook: work gate (F-0151): no live cerne registration for this session — run `cerne work start \"\u003cdescription\u003e\"` (or advance a feature via `"
+  },
+  "Work reminder (end of turn)": {
+    "seen": "has no work open, so its tokens and time are not recorded anywhere. Open one now: `cerne work start \"\u0026lt;summary of what was done\u0026gt;\"` (a title with a verb and"
   },
   "source:codex-hooks": {
     "seen": "app-server hooks/list: 9 cerne hooks, source project (preToolUse, preToolUse, postToolUse, postToolUse, preCompact, sessionStart, userPromptSubmit, subagentStart, stop)"
