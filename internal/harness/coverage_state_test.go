@@ -68,19 +68,48 @@ func TestParityRowsAreSupported(t *testing.T) {
 	inv := Inspect(opts)
 	for _, row := range hooks.ParityRows() {
 		for _, p := range hooks.AgentProviders() {
+			cell := row.For(p)
 			it, ok := findItem(inv, "providers", string(p)+": "+row.Capability)
-			if !ok {
-				t.Fatalf("%s: row %q absent", p, row.Capability)
-			}
-			want := StateSupported
-			if deg, _ := row.Degraded(p); deg {
-				want = StateDegraded
-			}
-			if it.State != want {
-				t.Errorf("%s: %q state %q, want %q", p, row.Capability, it.State, want)
+			gap, isGap := unsupportedGap(coverageOf(t, inv, string(p)), row.Capability)
+			// B-0151: the forms of the matrix that say the agent does not get it.
+			switch reason, miss := missedCell(cell); {
+			case cell == hooks.NotApplicable:
+				if ok || isGap {
+					t.Errorf("%s: %q is n/a, row %v (%q) gap %v", p, row.Capability, ok, it.State, isGap)
+				}
+			case !ok:
+				t.Errorf("%s: row %q absent", p, row.Capability)
+			case miss:
+				if it.State != StateDegraded || it.Detail != reason || !isGap || gap.Detail != reason {
+					t.Errorf("%s: %q = %q: state %q detail %q gap %v %q, want unsupported %q",
+						p, row.Capability, cell, it.State, it.Detail, isGap, gap.Detail, reason)
+				}
+			default:
+				if it.State != StateSupported || isGap {
+					t.Errorf("%s: %q state %q gap %v, want supported", p, row.Capability, it.State, isGap)
+				}
 			}
 		}
 	}
+}
+
+// missedCell reads a matrix cell on its own, apart from the rule under test.
+func missedCell(cell string) (string, bool) {
+	for _, form := range []string{"degraded: ", "not delivered: "} {
+		if reason, ok := strings.CutPrefix(cell, form); ok {
+			return reason, true
+		}
+	}
+	return cell, cell == "no plugin shipped"
+}
+
+func unsupportedGap(c ProviderCoverage, capability string) (Gap, bool) {
+	for _, g := range c.Gaps {
+		if g.Class == "providers" && g.Kind == StateDegraded && g.Name == capability {
+			return g, true
+		}
+	}
+	return Gap{}, false
 }
 
 // TestCoverageSplitsGaps: installable gaps all have a command, unsupported ones
@@ -160,6 +189,10 @@ func TestCodexStepsRepairTheCard(t *testing.T) {
 			c := coverageOf(t, Inspect(opts), string(p))
 			runSteps(t, opts.ProjDir, c.Steps)
 			after := coverageOf(t, Inspect(opts), string(p))
+			// B-0151: what the agent does not get is not an incomplete setup.
+			if p != hooks.ProviderCopilot && p != hooks.ProviderClaude && after.Counts.Unsupported == 0 {
+				t.Errorf("%s: no unsupported capability", p)
+			}
 			if after.State != CoverageConfigured || after.Counts.Installable != 0 {
 				t.Fatalf("state %q counts %+v after %+v; assets %+v", after.State, after.Counts, c.Steps, after.Assets)
 			}
@@ -233,14 +266,15 @@ func captureFixture(t *testing.T) Options {
 	return opts
 }
 
-// TestCaptureIsNot97Actions: the 97 of the capture are 5 things to install, 1
-// limit and 73 items of other surfaces, never one number. F-0662 crit. 5
+// TestCaptureIsNot97Actions: the 97 of the capture are 5 things to install, the
+// limits and 73 items of other surfaces, never one number. F-0662 crit. 5
+// B-0151: the limits are 5, with the reminders and the plugin Codex lacks.
 func TestCaptureIsNot97Actions(t *testing.T) {
 	c := coverageOf(t, Inspect(captureFixture(t)), "codex")
 	if c.State != CoverageNotDetected {
 		t.Errorf("state %q", c.State)
 	}
-	if want := (Counts{Installable: 5, Unsupported: 1, OtherSurfaces: 73}); c.Total != 16 || c.Counts != want {
+	if want := (Counts{Installable: 5, Unsupported: 5, OtherSurfaces: 73}); c.Total != 16 || c.Counts != want {
 		t.Errorf("total %d counts %+v, want 16 and %+v", c.Total, c.Counts, want)
 	}
 	var commands []string

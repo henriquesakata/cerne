@@ -51,6 +51,24 @@ func (r ParityRow) Degraded(p Provider) (bool, string) {
 	return false, ""
 }
 
+// Unsupported reports whether the value says the agent does not get the
+// capability, and why: degraded, not delivered or no plugin. Wider than
+// Degraded, which also asks the install for a skipped line and the probes for
+// evidence. NotApplicable is neither: the capability does not exist there.
+func (r ParityRow) Unsupported(p Provider) (bool, string) {
+	if deg, reason := r.Degraded(p); deg {
+		return true, reason
+	}
+	v := r.For(p)
+	if reason, ok := strings.CutPrefix(v, "not delivered: "); ok {
+		return true, reason
+	}
+	if v == noPlugin {
+		return true, v
+	}
+	return false, ""
+}
+
 // GuideCondition is what the provider's official docs say about loading the
 // delivered authoring guide (R-0064 Codex, R-0065 Gemini, R-0066 Cursor). It is
 // a documented condition, never a claim that the agent loaded it: cerne cannot
@@ -91,6 +109,9 @@ const EveryHarness = "CLI output (every harness)"
 // NotApplicable marks a capability that does not exist for a provider — never
 // an install gap.
 const NotApplicable = "n/a"
+
+// noPlugin marks an agent cerne ships no plugin for.
+const noPlugin = "no plugin shipped"
 
 var parityTable = []ParityRow{
 	{
@@ -337,11 +358,11 @@ var parityTable = []ParityRow{
 	{
 		Capability: "Plugin",
 		Claude:     ".claude-plugin/ (claude plugin install cerne@cerne)",
-		Cursor:     "no plugin shipped",
-		Codex:      "no plugin shipped",
-		Gemini:     "no plugin shipped",
+		Cursor:     noPlugin,
+		Codex:      noPlugin,
+		Gemini:     noPlugin,
 		Copilot:    "root plugin.json, Agent Plugins 1.0 (copilot plugin marketplace add henriquesakata/cerne + copilot plugin install cerne@cerne) — verified on Copilot CLI 1.0.128 (2026-12-16); not run on VS Code 1.151.0 or app 1.8.0",
-		Droid:      "no plugin shipped",
+		Droid:      noPlugin,
 	},
 	{
 		Capability: "Cloud agent environment",

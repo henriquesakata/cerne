@@ -15,8 +15,8 @@ import (
 	"github.com/henriquesakata/cerne/internal/skills"
 )
 
-// StateDegraded marks a provider capability the surface cannot host (F-0174)
-// — not broken, a documented limitation.
+// StateDegraded marks a provider capability the agent does not get (F-0174,
+// B-0151) — not broken, a documented limitation.
 const StateDegraded = "degraded"
 
 // StateSupported marks a parity row the agent's surface hosts: a property of
@@ -279,13 +279,16 @@ func providerItems(opts Options) []Item {
 	var items []Item
 	for _, p := range hooks.DetectProviders(opts.ProjDir) {
 		for _, row := range hooks.ParityRows() {
+			if row.For(p) == hooks.NotApplicable {
+				continue
+			}
 			it := Item{
 				Class:  "providers",
 				Name:   string(p) + ": " + row.Capability,
 				Path:   providerPath(p),
 				Origin: OriginProject,
 			}
-			if deg, reason := row.Degraded(p); deg {
+			if missed, reason := row.Unsupported(p); missed {
 				it.State = StateDegraded
 				it.Detail = reason
 			} else {

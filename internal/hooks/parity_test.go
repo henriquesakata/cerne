@@ -843,3 +843,30 @@ func TestCodexDocsMatchProbes(t *testing.T) {
 		}
 	}
 }
+
+// TestParityUnsupportedClassifiesEveryNegation: a cell worded as a negation is
+// unsupported, n/a, or listed here as delivered by other means, so a new wording
+// has to be classified on purpose. B-0151
+func TestParityUnsupportedClassifiesEveryNegation(t *testing.T) {
+	delivered := []string{
+		"none", // trust prerequisite: there is none
+		"none documented: Droid reads its hooks from .factory/ (R-0184)", // nothing to run twice
+		"no declaration — ", // the model reaches cerne by another path
+	}
+	negation := regexp.MustCompile(`(?i)^(no|not|none|never|without|unavailable|unsupported|degraded)\b`)
+	for _, r := range ParityRows() {
+		for _, p := range append([]Provider{ProviderClaude}, AgentProviders()...) {
+			cell := r.For(p)
+			missed, reason := r.Unsupported(p)
+			switch {
+			case missed && reason == "":
+				t.Errorf("%s: %q is unsupported without a reason", p, r.Capability)
+			case !negation.MatchString(cell) || missed:
+			case !slices.ContainsFunc(delivered, func(d string) bool {
+				return cell == d || strings.HasSuffix(d, " ") && strings.HasPrefix(cell, d)
+			}):
+				t.Errorf("%s: %q = %q reads as a miss and is not classified", p, r.Capability, cell)
+			}
+		}
+	}
+}

@@ -282,7 +282,7 @@
   "cursor": {
     "provider": "cursor",
     "detected": true,
-    "total": 57,
+    "total": 56,
     "gaps": [
       {
         "name": "m",
@@ -343,6 +343,24 @@
         "fix": "cerne skill install"
       },
       {
+        "name": "Work reminder (end of turn)",
+        "class": "providers",
+        "kind": "degraded",
+        "detail": "Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload"
+      },
+      {
+        "name": "Research reminder (end of turn)",
+        "class": "providers",
+        "kind": "degraded",
+        "detail": "Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload"
+      },
+      {
+        "name": "Findings reminder (end of turn)",
+        "class": "providers",
+        "kind": "degraded",
+        "detail": "Cursor's stop hook runs cerne hook stop-check, which answers it with the closeout only; the three reminders skip a Cursor payload"
+      },
+      {
         "name": "Notes matching the prompt (B-0020)",
         "class": "providers",
         "kind": "degraded",
@@ -359,6 +377,12 @@
         "class": "providers",
         "kind": "degraded",
         "detail": "subagentStart has no additional_context"
+      },
+      {
+        "name": "Plugin",
+        "class": "providers",
+        "kind": "degraded",
+        "detail": "no plugin shipped"
       }
     ],
     "state": "incomplete",
@@ -367,7 +391,7 @@
     ],
     "counts": {
       "installable": 4,
-      "unsupported": 3,
+      "unsupported": 7,
       "otherSurfaces": 6
     },
     "assets": [
