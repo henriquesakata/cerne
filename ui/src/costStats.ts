@@ -1,7 +1,7 @@
 // The numbers of #/costs that come from the report's own cards (F-0703): pure
 // functions, no DOM.
 
-import type { CostFeature } from './api'
+import type { CostFeature, CostTiming } from './api'
 
 export const ROLE_ORDER = ['builder', 'critic', 'judge', 'main', 'other', 'unknown']
 
@@ -12,6 +12,10 @@ export function roleSeg(role: string): string {
   const i = ROLE_ORDER.indexOf(role)
   return `costs-seg-${i < 0 ? 6 : i + 1}`
 }
+
+// agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
+// tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
+export const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 

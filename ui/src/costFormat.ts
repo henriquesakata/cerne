@@ -13,3 +13,13 @@ export const fmtDur = (sec: number) => {
 }
 
 export const fmtPct = (v: number) => `${Math.round(v * 100)}%`
+
+// "—" when nothing went in: no rate, never 0% (F-0686).
+export const fmtRate = (v: number | null | undefined) => (v == null ? '—' : fmtPct(v))
+
+// fmtBytes: o volume devolvido, na unidade que o torna legível.
+export function fmtBytes(n: number, lang: string): string {
+  const f = (v: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(v)
+  // ponytail: 1000 como corte, não 1024 — "1.008 B" se lê como um número com decimais
+  return n < 1000 ? `${f(n)} B` : n < 1000 * 1024 ? `${f(n / 1024)} KB` : `${f(n / (1024 * 1024))} MB`
+}
