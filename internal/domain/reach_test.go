@@ -3,8 +3,7 @@ package domain
 import "testing"
 
 // TestFeatureReachable (F-0460 criterion 4): a target is reachable when some
-// path of the lifecycle FSM leads to it — including the revert back to
-// candidate, so an approved feature can still end up rejected.
+// path of the lifecycle FSM leads to it, the reverts included.
 func TestFeatureReachable(t *testing.T) {
 	cases := []struct {
 		from, to FeatureState
@@ -12,13 +11,13 @@ func TestFeatureReachable(t *testing.T) {
 	}{
 		{StateCandidate, StateApproved, true},
 		{StateCandidate, StateDone, true},
-		{StateApproved, StateRejected, true},      // revert, then reject
-		{StateInDevelopment, StateRejected, true}, // F-0617: revert twice, then reject
+		{StateApproved, StateRejected, true},
+		{StateInDevelopment, StateRejected, true},
 		{StateInDevelopment, StateApproved, true},
 		{StateImplemented, StateSuperseded, true},
 		{StateDone, StateSuperseded, true}, // F-0499: revert, then supersede
 		{StateDone, StateInDevelopment, true},
-		{StateDone, StateRejected, true}, // F-0617: revert down to candidate, then reject
+		{StateDone, StateRejected, true}, // F-0711: revert, then reject
 		{StateRejected, StateApproved, false},
 		{StateSuperseded, StateDone, false},
 		{StateApproved, StateApproved, true},
