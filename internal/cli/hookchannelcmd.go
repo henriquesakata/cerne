@@ -492,14 +492,16 @@ func startBlock(projectID, sess string, consume bool) string {
 // block, consuming it, at a tool call — an edit, a shell command (B-0054) —
 // where an addressed message already shown waits for the next turn (F-0490).
 // The prompt has its own (promptChannel). Fail-open: any error is no channel.
+// Inside a subagent (agent) it is block alone: the child carries its parent's
+// session id, so what it took would be the parent's (B-0147), and it had its
+// peek at SubagentStart — another at every call would repeat the same text.
 func channelThen(cacheDir, repoDir, sess, agent, block string) string {
-	now := time.Now().UTC()
-	ch, err := app.ChannelInjectTool(cacheDir, repoDir, sess, now)
-	block = withChannel(ch, err, block)
-	if agent != "" { // a subagent carries its parent's session id: the notices are the parent's
+	if agent != "" {
 		return block
 	}
-	return withChannel(app.TakeNotices(cacheDir, sess, now), nil, block)
+	now := time.Now().UTC()
+	ch, err := app.ChannelInjectTool(cacheDir, repoDir, sess, now)
+	return withChannel(app.TakeNotices(cacheDir, sess, now), nil, withChannel(ch, err, block))
 }
 
 // withChannel puts the channel block ch ahead of block; an error is no channel.
