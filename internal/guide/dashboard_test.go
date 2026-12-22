@@ -1,0 +1,33 @@
+package guide_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/cli"
+	"github.com/henriquesakata/cerne/internal/guide"
+)
+
+// F-0708 crit. 24: asking how to see whether the project is getting better
+// finds the Dashboard entry first, and the rework entry says where rework is.
+func TestGuideExplainsTheDashboard(t *testing.T) {
+	corpus := guide.Corpus(cli.Root())
+	for _, q := range []string{
+		"como vejo rápido se o projeto está melhorando ou piorando",
+		"how do I see at a glance whether the project is getting better or worse",
+	} {
+		got := guide.Search(corpus, q, 1)
+		if len(got) != 1 || !strings.Contains(got[0].Text, "compared with the period before") {
+			t.Fatalf("%q: rank 1 = %+v, want the Dashboard entry", q, got)
+		}
+		for _, want := range []string{"#/?days=", "knowledge", "cerne decision new"} {
+			if !strings.Contains(got[0].Text, want) {
+				t.Errorf("%q: the Dashboard entry does not say %q", q, want)
+			}
+		}
+	}
+	rework := guide.Search(corpus, "Where do I see the rework of a delivered card?", 1)
+	if len(rework) != 1 || strings.Contains(rework[0].Text, "Health > Process") || !strings.Contains(rework[0].Text, "Features tab") {
+		t.Fatalf("rework entry = %+v", rework)
+	}
+}
