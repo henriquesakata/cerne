@@ -62,6 +62,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Fixed
 
+- Codex: cerne now knows which session a command runs in, a subagent's counting
+  as its parent's. `cerne msg send` no longer fails with `no session`, and
+  handoffs, the parallel-work guard and document writes record it (B-0150).
 - Codex: the end-of-turn reminders reach the agent. Codex refused the output of
   the Stop hook ("hook returned invalid stop hook JSON output") and dropped it;
   `cerne hook stop-check --format codex` now answers with Codex's own envelope,
