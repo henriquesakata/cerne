@@ -1,13 +1,19 @@
 package app
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -85,4 +91,139 @@ func TestShownNotesWithoutALog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// feedbackBackend is feedbackFixture on a real backend: F-0001 implemented,
+// F-0002 in development, F-0003 done and the epic E-0001, with N-0001..3
+// shown on F-0001 and on F-0003.
+func feedbackBackend(t *testing.T) (cache, repo, proj string) {
+	t.Helper()
+	repo, proj, _ = newFeatureBackend(t)
+	cache = t.TempDir()
+	for id, st := range map[string]domain.FeatureState{"F-0001": domain.StateImplemented, "F-0002": domain.StateInDevelopment,
+		"F-0003": domain.StateDone, "E-0001": domain.StateImplemented} {
+		if err := store.SaveFeature(repo, store.Feature{ID: id, Title: id, State: st, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"N-0001", "N-0002", "N-0003", "N-0004"} {
+		seedInformingNote(t, repo, id, nil, domain.NoteActive, ccT0)
+	}
+	if _, err := gitback.CommitAndPush(repo, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	for i, card := range []string{"F-0001", "F-0003"} {
+		sess := "s" + card
+		if err := cost.AppendBind(cache, cost.Bind{Session: sess, Entity: card, Harness: cost.HarnessClaudeCode, TS: ccAt(i)}); err != nil {
+			t.Fatal(err)
+		}
+		deliver(cache, 5, DeliveryContext, card, sess, "link", "N-0001", "N-0002")
+		deliver(cache, 6, DeliveryEdit, "a.go", sess, "", "N-0001", "N-0003")
+	}
+	return cache, repo, proj
+}
+
+func feedbackEvents(t *testing.T, repo string) []domain.Event {
+	t.Helper()
+	all, err := store.ReadEvents(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(all, func(e domain.Event) bool { return e.Type != "feature.note_feedback" })
+}
+
+// F-0710 crit. 3, 5: one event and one commit per answer, with the contexts
+// each cited note was shown in; the newest answer of a card replaces the
+// earlier one whole, and the counts are per context, in cards.
+func TestNoteFeedbackRecordsAndCounts(t *testing.T) {
+	cache, repo, proj := feedbackBackend(t)
+	before := headCommits(t, repo)
+	if err := RecordNoteFeedback(repo, proj, cache, "f-0001", []string{"n-0001", "N-0001"}, []string{"N-0002", "N-0003"}, ccAt(30)); err != nil {
+		t.Fatal(err)
+	}
+	if got := headCommits(t, repo) - before; got != 1 {
+		t.Fatalf("commits = %d, want 1", got)
+	}
+	ev := feedbackEvents(t, repo)
+	if len(ev) != 1 || ev[0].EntityID != "F-0001" || ev[0].Payload["helped"] != "N-0001" || ev[0].Payload["noise"] != "N-0002,N-0003" {
+		t.Fatalf("events = %+v", ev)
+	}
+	if got := ev[0].Payload["contexts"]; got != `{"N-0001":["link","path:a.go"],"N-0002":["link"],"N-0003":["path:a.go"]}` {
+		t.Fatalf("contexts = %s", got)
+	}
+	// F-0003 says N-0001 helped too; then F-0001 is answered again: N-0002
+	// changes side and N-0003 is withdrawn.
+	if err := RecordNoteFeedback(repo, proj, cache, "F-0003", []string{"N-0001"}, nil, ccAt(31)); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordNoteFeedback(repo, proj, cache, "F-0001", []string{"N-0002"}, []string{"N-0001"}, ccAt(32)); err != nil {
+		t.Fatal(err)
+	}
+	for note, want := range map[string][]ContextFeedback{
+		"n-0001": {{"link", 1, 1}, {"path:a.go", 1, 1}},
+		"N-0002": {{"link", 1, 0}},
+		"N-0003": nil,
+	} {
+		got, err := NoteFeedback(repo, note)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("NoteFeedback(%s) = %+v, %v; want %+v", note, got, err, want)
+		}
+	}
+}
+
+// F-0710 crit. 4: each refusal is all or nothing, every reason reported.
+func TestNoteFeedbackRefusals(t *testing.T) {
+	cache, repo, proj := feedbackBackend(t)
+	before := headCommits(t, repo)
+	for name, c := range map[string]struct {
+		card          string
+		helped, noise []string
+		want          []error
+	}{
+		"not shown":   {"F-0001", []string{"N-0001", "N-0004"}, nil, []error{errNoteNotShown}},
+		"both sides":  {"F-0001", []string{"N-0001"}, []string{"n-0001"}, []error{errNoteOnBothSides}},
+		"empty":       {"F-0001", nil, nil, []error{errEmptyFeedback}},
+		"epic":        {"E-0001", []string{"N-0001"}, nil, []error{errFeedbackEpic}},
+		"not done":    {"F-0002", []string{"N-0001"}, nil, []error{errFeedbackState}},
+		"no card":     {"F-0099", []string{"N-0001"}, nil, []error{ErrNoSuchFeature}},
+		"all at once": {"F-0001", []string{"N-0001", "N-0004"}, []string{"N-0001"}, []error{errNoteNotShown, errNoteOnBothSides}},
+	} {
+		err := RecordNoteFeedback(repo, proj, cache, c.card, c.helped, c.noise, ccAt(30))
+		for _, want := range c.want {
+			if !errors.Is(err, want) {
+				t.Errorf("%s: err = %v, want %v", name, err, want)
+			}
+		}
+	}
+	if got := headCommits(t, repo); got != before || len(feedbackEvents(t, repo)) != 0 {
+		t.Errorf("a refusal wrote to the backend: %d commits, was %d", got, before)
+	}
+}
+
+// F-0710 crit. 4: a shown note superseded afterwards is still accepted.
+func TestNoteFeedbackAcceptsASupersededNote(t *testing.T) {
+	cache, repo, proj := feedbackBackend(t)
+	seedInformingNote(t, repo, "N-0001", nil, domain.NoteSuperseded, ccT0)
+	if _, err := gitback.CommitAndPush(repo, "supersede"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordNoteFeedback(repo, proj, cache, "F-0001", []string{"N-0001"}, nil, ccAt(30)); err != nil {
+		t.Fatal(err)
+	}
+	if ev := feedbackEvents(t, repo); len(ev) != 1 {
+		t.Fatalf("events = %+v", ev)
+	}
+}
+
+func headCommits(t *testing.T, repo string) int {
+	t.Helper()
+	out, err := exec.Command("git", "-C", repo, "rev-list", "--count", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

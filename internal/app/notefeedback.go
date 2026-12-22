@@ -2,10 +2,16 @@ package app
 
 import (
 	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -90,4 +96,141 @@ func deliveryContext(d noteDelivery) string {
 		return "path:" + d.Target
 	}
 	return d.Channel
+}
+
+// ContextFeedback is what the cards answered about one note in one context.
+type ContextFeedback struct {
+	Context string `json:"context"`
+	Helped  int    `json:"helped"`
+	Noise   int    `json:"noise"`
+}
+
+var (
+	errNoteNotShown    = errors.New("the note was not shown to this card on this machine")
+	errNoteOnBothSides = errors.New("the note is on both sides")
+	errEmptyFeedback   = errors.New("name at least one note with --helped or --noise")
+	errFeedbackEpic    = errors.New("an epic takes no note feedback")
+	errFeedbackState   = errors.New("only an implemented or done card takes note feedback")
+)
+
+// eventNoteFeedback is one card's answer about the notes it was shown: the
+// newest one of a card replaces the earlier ones whole (F-0710).
+const eventNoteFeedback = "feature.note_feedback"
+
+// RecordNoteFeedback records which notes shown to card id helped and which
+// were noise: one event, one backend commit, with the contexts each cited note
+// was shown in. Any refusal writes nothing and every one is reported.
+func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) error {
+	id = domain.CanonicalID(id)
+	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
+	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		refusals := []error{checkFeedbackCard(repoDir, id)}
+		if len(helped)+len(noise) == 0 {
+			refusals = append(refusals, errEmptyFeedback)
+		}
+		shown, err := ShownNotes(cacheDir, repoDir, id)
+		if err != nil {
+			return "", err
+		}
+		contexts := map[string][]string{}
+		for _, n := range shown {
+			contexts[n.ID] = n.Contexts
+		}
+		cited := map[string][]string{}
+		for _, n := range canonicalNotes(append(slices.Clone(helped), noise...)) {
+			if slices.Contains(helped, n) && slices.Contains(noise, n) {
+				refusals = append(refusals, fmt.Errorf("%w: %s", errNoteOnBothSides, n))
+			}
+			if c, ok := contexts[n]; ok {
+				cited[n] = c
+			} else {
+				refusals = append(refusals, fmt.Errorf("%w: %s", errNoteNotShown, n))
+			}
+		}
+		if err := errors.Join(refusals...); err != nil {
+			return "", err
+		}
+		raw, err := json.Marshal(cited)
+		if err != nil {
+			return "", err
+		}
+		ev := domain.NewEvent(id, eventNoteFeedback, map[string]string{
+			"helped": strings.Join(helped, ","), "noise": strings.Join(noise, ","), "contexts": string(raw)}, EventActor())
+		ev.At = now.UTC()
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			return "", err
+		}
+		return "cerne: note feedback on " + id, nil
+	})
+}
+
+// canonicalNotes are the ids in canonical form, in order, without repeats.
+func canonicalNotes(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if id = domain.CanonicalID(id); !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// checkFeedbackCard returns the sentinel that refuses feedback on id, or nil.
+func checkFeedbackCard(repoDir, id string) error {
+	all, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(all, func(f store.Feature) bool { return f.ID == id })
+	switch {
+	case i < 0:
+		return fmt.Errorf("%w: %s", ErrNoSuchFeature, id)
+	case lint.IsEpic(id, all):
+		return fmt.Errorf("%w: %s", errFeedbackEpic, id)
+	case all[i].State != domain.StateImplemented && all[i].State != domain.StateDone:
+		return fmt.Errorf("%w: %s is %s", errFeedbackState, id, all[i].State)
+	}
+	return nil
+}
+
+// NoteFeedback counts, per context, in how many cards the note helped and in
+// how many it was noise, from the newest answer of each card.
+func NoteFeedback(repoDir, noteID string) ([]ContextFeedback, error) {
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	latest := map[string]domain.Event{}
+	for _, ev := range events {
+		if ev.Type == eventNoteFeedback && !ev.At.Before(latest[ev.EntityID].At) {
+			latest[ev.EntityID] = ev
+		}
+	}
+	noteID = domain.CanonicalID(noteID)
+	count := map[string]*ContextFeedback{}
+	for _, ev := range latest {
+		var contexts map[string][]string
+		if json.Unmarshal([]byte(ev.Payload["contexts"]), &contexts) != nil {
+			continue
+		}
+		helped := slices.Contains(strings.Split(ev.Payload["helped"], ","), noteID)
+		for _, c := range contexts[noteID] {
+			n := count[c]
+			if n == nil {
+				n = &ContextFeedback{Context: c}
+				count[c] = n
+			}
+			if helped {
+				n.Helped++
+			} else {
+				n.Noise++
+			}
+		}
+	}
+	var out []ContextFeedback
+	for _, n := range count {
+		out = append(out, *n)
+	}
+	slices.SortFunc(out, func(a, b ContextFeedback) int { return cmp.Compare(a.Context, b.Context) })
+	return out, nil
 }
