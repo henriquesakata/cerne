@@ -292,6 +292,13 @@ describe('Harness — cobertura por fornecedor (F-0662)', () => {
     const done = await show(inv)
     expect(within(done).getByText('configurado')).toBeInTheDocument()
     expect(group(done, '2 itens que o cerne não verifica').open).toBe(false)
+    // Nada a instalar: o grupo dos arquivos não se intitula "0 instaláveis".
+    expect(within(done).queryByText('0 instaláveis')).toBeNull()
+
+    cleanup()
+    const whole = capture()
+    whole.coverage![0] = { ...whole.coverage![0], counts: { installable: 0, unsupported: 1, otherSurfaces: 73 } }
+    expect(group(await show(whole), 'arquivos do agente')).toHaveTextContent('.codex/hooks.json')
   })
 
   // F-0662 crit. 5
