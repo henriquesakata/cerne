@@ -95,15 +95,16 @@ func printCoverage(out io.Writer, coverage []harness.ProviderCoverage) {
 	fmt.Fprintln(out, "\ncoverage by provider")
 	w := tabwriter.NewWriter(out, 2, 4, 2, ' ', 0)
 	for _, c := range coverage {
-		state := "configured"
+		state, looked := "configured", ""
 		switch c.State {
 		case harness.CoverageNotDetected:
-			state = "not detected in project (looked for " + strings.Join(c.DetectedBy, ", ") + ")"
+			state = "not detected in project"
+			looked = "\tlooked for " + strings.Join(c.DetectedBy, ", ")
 		case harness.CoverageIncomplete:
 			state = "detected but incomplete"
 		}
-		fmt.Fprintf(w, "  %s\t%s\t%d installable, %d unsupported, %d from other surfaces\n",
-			c.Provider, state, c.Counts.Installable, c.Counts.Unsupported, c.Counts.OtherSurfaces)
+		fmt.Fprintf(w, "  %s\t%s\t%d installable, %d unsupported, %d from other surfaces%s\n",
+			c.Provider, state, c.Counts.Installable, c.Counts.Unsupported, c.Counts.OtherSurfaces, looked)
 	}
 	w.Flush()
 	for _, c := range coverage {

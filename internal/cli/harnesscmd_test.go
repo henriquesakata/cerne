@@ -191,7 +191,7 @@ func TestHarnessCoverageText(t *testing.T) {
 		t.Fatalf("no coverage section:\n%s", out)
 	}
 	states := map[string]string{
-		harness.CoverageNotDetected: "not detected in project (looked for ",
+		harness.CoverageNotDetected: "not detected in project",
 		harness.CoverageIncomplete:  "detected but incomplete",
 		harness.CoverageConfigured:  "configured",
 	}
@@ -205,12 +205,13 @@ func TestHarnessCoverageText(t *testing.T) {
 			}
 		}
 		want := states[c.State]
-		if c.State == harness.CoverageNotDetected {
-			want += strings.Join(c.DetectedBy, ", ") + ")"
-		}
 		counts := fmt.Sprintf("%d installable, %d unsupported, %d from other surfaces", c.Counts.Installable, c.Counts.Unsupported, c.Counts.OtherSurfaces)
 		if !strings.Contains(line, want) || !strings.Contains(line, counts) {
 			t.Errorf("%s line %q, want %q and %q", c.Provider, line, want, counts)
+		}
+		// The paths close the line: the longest list pushes no count away.
+		if paths := "looked for " + strings.Join(c.DetectedBy, ", "); strings.HasSuffix(line, paths) != (c.State == harness.CoverageNotDetected) {
+			t.Errorf("%s line %q: the paths looked for close the line only when not detected (%q)", c.Provider, line, paths)
 		}
 		if c.Provider != "codex" {
 			continue
