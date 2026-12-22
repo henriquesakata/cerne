@@ -283,7 +283,7 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     await open(withLoose())
     const line = outside()!
     expect(text(line)).toBe(
-      'Fora deste custo: 60,2 mi das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho dessas sessões. Ver detalhe',
+      'Fora deste custo: 60,2 mi das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho ou deste card: a medida não diz. Ver detalhe',
     )
     expect(screen.getByRole('group', { name: 'Resumo' }).nextElementSibling).toBe(line)
     expect(line.closest('details')).toBeNull()
@@ -303,7 +303,7 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     )
     await screen.findByRole('heading', { level: 1 })
     expect(text(outside()!)).toBe(
-      'Outside this cost: 60.2M from the same sessions, bound to no card or work item. It may belong to other work in those sessions. See the detail',
+      'Outside this cost: 60.2M from the same sessions, bound to no card or work item. It may belong to other work or to this card: the measure does not say. See the detail',
     )
   })
 
