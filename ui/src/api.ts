@@ -821,6 +821,8 @@ export type CostsReport = {
   // F-0688: mediana de graves por nível e por componente, só dos cards com registro; "unknown" = sem nível / sem componente
   critic_by_level?: CriticCut[]
   critic_by_component?: CriticCut[]
+  // F-0703: the period's deliveries with no stamped cost; absent on an older server
+  unstamped?: { id: string; title: string }[]
 }
 
 export type CostDetail = CostFeature & {
