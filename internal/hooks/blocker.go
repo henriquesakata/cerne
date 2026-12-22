@@ -48,6 +48,13 @@ func InstallBlocker(projDir, rel string) (why, paste string) {
 		_, _, note = decodeHookConfig(raw, err == nil)
 	case ".codex/hooks.json", ".gemini/settings.json", ".cursor/hooks.json":
 		_, _, note = decodeHookConfig(raw, err == nil)
+		// The install writes beside an entry it does not understand, but
+		// CursorHooksState cannot read the file with it.
+		if note == "" && err == nil && rel == ".cursor/hooks.json" {
+			if _, err := cursorHookEvents(raw); err != nil {
+				note = "cerne cannot read it, an entry has an unexpected type — fix it by hand"
+			}
+		}
 	case copilotHooksFile:
 		if err == nil && !json.Valid(raw) {
 			note = "existing file is not valid JSON — fix or delete it"

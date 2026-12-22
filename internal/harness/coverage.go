@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -166,6 +167,14 @@ func blocker(projDir string, it Item) (why, paste string) {
 		if claude {
 			if why = hooks.ClaudeInstallBlocker(projDir); why != "" {
 				return why, ""
+			}
+			// The install writes beside an entry it does not understand, but
+			// the rows read from this file stay as they are.
+			path := filepath.Join(projDir, ".claude", "settings.json")
+			if raw, err := os.ReadFile(path); err == nil && strings.HasPrefix(filepath.ToSlash(it.Path), ".claude/") {
+				if _, _, err := parseSettings(raw, OriginProject); err != nil {
+					return ".claude/settings.json: cerne cannot read it, an entry has an unexpected type — fix it by hand", ""
+				}
 			}
 		}
 		return hooks.InstallBlocker(projDir, filepath.ToSlash(it.Path))

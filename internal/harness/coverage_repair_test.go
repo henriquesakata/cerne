@@ -26,6 +26,8 @@ var brokenShapes = []struct {
 	{name: "claude settings invalid", provider: hooks.ProviderClaude, file: ".claude/settings.json", body: "{", want: ".claude/settings.json"},
 	{name: "claude hooks array", provider: hooks.ProviderClaude, file: ".claude/settings.json", body: `{"hooks":[]}`, want: ".claude/settings.json"},
 	{name: "claude null", provider: hooks.ProviderClaude, file: ".claude/settings.json", body: `null`, want: ".claude/settings.json"},
+	{name: "claude hook entry not an object", provider: hooks.ProviderClaude, file: ".claude/settings.json", body: `{"hooks":{"PreToolUse":["s"]}}`, want: ".claude/settings.json"},
+	{name: "cursor hook entry not an object", provider: hooks.ProviderCursor, file: ".cursor/hooks.json", body: `{"hooks":{"preToolUse":["s"]}}`, want: ".cursor/hooks.json"},
 	{name: "codex hooks invalid", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: "{", want: ".codex/hooks.json"},
 	{name: "codex hooks null", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: `{"hooks":null}`, want: ".codex/hooks.json"},
 	{name: "codex hooks array", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: `[]`, want: ".codex/hooks.json"},

@@ -53,20 +53,28 @@ func CursorHooksState(projDir string) string {
 		}
 		return FileOK // unreadable → fail-open
 	}
-	var doc struct {
-		Hooks map[string][]struct {
-			Command string `json:"command"`
-		} `json:"hooks"`
-	}
-	if json.Unmarshal(raw, &doc) != nil {
+	events, err := cursorHookEvents(raw)
+	if err != nil {
 		return FileDivergent
 	}
-	for _, entry := range doc.Hooks["sessionStart"] {
+	for _, entry := range events["sessionStart"] {
 		if strings.Contains(entry.Command, cursorSessionStartCmd) {
 			return FileOK
 		}
 	}
 	return FileDivergent
+}
+
+type cursorHookEntry struct {
+	Command string `json:"command"`
+}
+
+func cursorHookEvents(raw []byte) (map[string][]cursorHookEntry, error) {
+	var doc struct {
+		Hooks map[string][]cursorHookEntry `json:"hooks"`
+	}
+	err := json.Unmarshal(raw, &doc)
+	return doc.Hooks, err
 }
 
 // CursorSandboxState checks the folders cerne needs (sandboxPaths, portable
