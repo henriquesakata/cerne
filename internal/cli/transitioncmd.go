@@ -57,8 +57,8 @@ var transitionSpecs = []transitionSpec{
 	{"supersede", "Supersede a feature with another (requires --by and --reason)", domain.ActionSupersede, ""},
 	{"revert", "Walk a feature one step back: approved → candidate, in_development → approved, implemented → in_development, done → implemented (requires --reason)", domain.ActionRevert,
 		"  # one step back: the event keeps the why, the documents and the\n" +
-			"  # delivery links stay intact; undoing an approval or an acceptance is\n" +
-			"  # a human act, undoing a start or a complete is not\n" +
+			"  # delivery links stay intact; only undoing an acceptance is a human\n" +
+			"  # act, the other steps need no gate\n" +
 			"  cerne feature revert <id> --reason \"approved by mistake\"      # approved → candidate\n" +
 			"  cerne feature revert <id> --reason \"picked the wrong card\"    # in_development → approved\n" +
 			"  cerne feature revert <id> --reason \"login fails on Safari\"    # implemented → in_development\n" +
@@ -181,8 +181,9 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	}
 	// Approve is the start-of-flow human gate (F-0131 crit. 9): checked here,
 	// in the CLI, rather than inside app.TransitionFeature — the server/UI path
-	// is a human interaction by definition and carries no such check. Revert
-	// undoes that human act, so it stands behind the same kind of gate (F-0169).
+	// is a human interaction by definition and carries no such check. Revert's
+	// gate, only on undoing an acceptance (F-0712), depends on the card's state,
+	// so app.TransitionFeature judges it under the lock.
 	if action == domain.ActionApprove {
 		if err := app.CheckHumanGate(ctx.cfg.Gates.ApproveGate()); err != nil {
 			return err

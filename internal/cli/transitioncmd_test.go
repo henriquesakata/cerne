@@ -587,6 +587,18 @@ func TestAgentRevertsItsOwnStart(t *testing.T) {
 	}
 }
 
+// TestRevertHelpNamesTheOneHumanStep: the help says which step needs a person.
+// F-0712 crit. 6
+func TestRevertHelpNamesTheOneHumanStep(t *testing.T) {
+	help, err := execCerne(t, "feature", "revert", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(strings.Fields(strings.ReplaceAll(help, "#", "")), " "); !strings.Contains(got, "only undoing an acceptance is a human act") {
+		t.Fatalf("help does not name the one human step:\n%s", help)
+	}
+}
+
 // TestAgentRevertsItsOwnReadyCard: undoing the complete is the agent's own act,
 // so a Ready card goes back to development without the human gate; Done keeps
 // it, and approved no longer does (F-0712).
