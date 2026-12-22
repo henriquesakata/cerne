@@ -61,13 +61,14 @@ func newHookStopCheckCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "claude", "stop envelope: claude|copilot (Cursor is told by its payload)")
+	cmd.Flags().StringVar(&format, "format", "claude", "stop envelope: claude|copilot|codex (Cursor is told by its payload)")
 	return cmd
 }
 
-// copilotStop is the agentStop answer Copilot acts on: a block whose reason
-// becomes the next turn's prompt (F-0625).
-type copilotStop struct {
+// blockStop is the stop answer Copilot (F-0625) and Codex (B-0145) act on: a
+// block whose reason becomes the next prompt. Codex refuses any field outside
+// its stop.command.output schema, hookSpecificOutput included.
+type blockStop struct {
 	Decision string `json:"decision"`
 	Reason   string `json:"reason"`
 }
@@ -82,9 +83,10 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 		return
 	}
 	copilot := format == "copilot" && !in.cursor()
+	blocks := copilot || format == "codex" && !in.cursor()
 	// The closeout is the main session's: blocking a subagent would make the
 	// reason its next prompt (F-0625).
-	if copilot && in.AgentID != "" {
+	if blocks && in.AgentID != "" {
 		return
 	}
 	// Cursor auto-submits the reminder as the next user message (F-0428):
@@ -168,8 +170,8 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	}
 
 	var out any
-	if copilot {
-		out = copilotStop{Decision: "block", Reason: strings.Join(parts, "\n\n")}
+	if blocks {
+		out = blockStop{Decision: "block", Reason: strings.Join(parts, "\n\n")}
 	} else if in.cursor() {
 		out = cursorFollowup{FollowupMessage: strings.Join(parts, "\n\n")}
 	} else {

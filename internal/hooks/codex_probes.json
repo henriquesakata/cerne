@@ -34,7 +34,7 @@
       "Findings reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
+        "note": "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
       },
       "Handoff code through compaction": {
         "state": "verified",
@@ -89,7 +89,7 @@
       "Research reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a real session whose transcript shows research; redo by hand: end a turn in a Codex session after researching and look for the research reminder in the session rollout"
+        "note": "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
       },
       "Session→work binding": {
         "state": "verified",
@@ -102,9 +102,9 @@
         "note": ""
       },
       "Stop closeout": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Stop closeout",
+        "note": ""
       },
       "Subagents with live board": {
         "state": "verified",
@@ -129,7 +129,7 @@
       "Work reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a real session whose transcript shows work; redo by hand: end a turn in a Codex session after editing code and look for the work reminder in the session rollout"
+        "note": "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
       },
       "source:codex-hooks": {
         "state": "verified",
@@ -173,7 +173,7 @@
       "Findings reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout"
+        "note": "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
       },
       "Handoff code through compaction": {
         "state": "verified",
@@ -228,7 +228,7 @@
       "Research reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a real session whose transcript shows research; redo by hand: end a turn in a Codex session after researching and look for the research reminder in the session rollout"
+        "note": "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
       },
       "Session→work binding": {
         "state": "verified",
@@ -241,9 +241,9 @@
         "note": ""
       },
       "Stop closeout": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout"
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Stop closeout",
+        "note": ""
       },
       "Subagents with live board": {
         "state": "verified",
@@ -268,7 +268,7 @@
       "Work reminder (end of turn)": {
         "state": "not_run",
         "evidence": "",
-        "note": "needs a real session whose transcript shows work; redo by hand: end a turn in a Codex session after editing code and look for the work reminder in the session rollout"
+        "note": "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
       },
       "source:codex-hooks": {
         "state": "verified",

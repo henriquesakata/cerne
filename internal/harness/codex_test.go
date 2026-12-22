@@ -150,9 +150,22 @@ func TestCodexAssets(t *testing.T) {
 	})
 	t.Run("partial", func(t *testing.T) {
 		proj := codexHarnessProject(t)
-		writeFile(t, filepath.Join(proj, ".codex", "hooks.json"), `{"hooks":{"Stop":[{"hooks":[{"command":"cerne hook stop-check"}]}]}}`)
+		writeFile(t, filepath.Join(proj, ".codex", "hooks.json"), `{"hooks":{"Stop":[{"hooks":[{"command":"cerne hook stop-check --format codex"}]}]}}`)
 		check(t, proj, "codex: hooks file", StateDivergent, fixHook)
 		check(t, proj, "codex: skill", StateMissing, fixSkill)
+	})
+	t.Run("Stop of an older release", func(t *testing.T) { // B-0145
+		proj := codexHarnessProject(t)
+		install(t, proj)
+		path := filepath.Join(proj, ".codex", "hooks.json")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, path, strings.Replace(string(raw), "stop-check --format codex", "stop-check", 1))
+		check(t, proj, "codex: hooks file", StateDivergent, fixHook)
+		install(t, proj)
+		check(t, proj, "codex: hooks file", StateOK, "")
 	})
 	t.Run("whole", func(t *testing.T) {
 		proj := codexHarnessProject(t)
