@@ -187,16 +187,20 @@ export default function WorkCostsBody({
         </div>
       </fieldset>
       <div className="costs-context">
-        <p>
-          {t.costs.works.coverage(r.closed, r.measured)}
-          {r.closed > r.measured && <span> · {t.costs.works.unmeasuredCount(r.closed - r.measured)}</span>}
-        </p>
+        {/* closed with nothing measured (F-0706): one sentence stands for the coverage and the charts */}
+        {r.closed > 0 && r.measured === 0 ? (
+          <p>{t.costs.works.none(r.closed)}</p>
+        ) : (
+          <p>
+            {t.costs.works.coverage(r.closed, r.measured)}
+            {r.closed > r.measured && <span> · {t.costs.works.unmeasuredCount(r.closed - r.measured)}</span>}
+          </p>
+        )}
       </div>
-      {r.works.length === 0 ? (
-        <p className="muted">{t.costs.works.empty}</p>
-      ) : (
+      {r.closed === 0 && <p className="muted">{t.costs.works.empty}</p>}
+      {r.measured > 0 && <Charts r={r} />}
+      {r.works.length > 0 && (
         <>
-          <Charts r={r} />
           {/* The Features tab's ledger table: id, title, then the numbers; when and who last, so a
               narrow window scrolls past metadata, never past the cost. When comes before who: the
               table opens sorted by Fim, and a long actor would push that column out of view (F-0616). */}

@@ -410,3 +410,29 @@ describe('Custos — aba Trabalhos: indicadores e gráficos (F-0706)', () => {
     expect(lines('Gasto por modelo')).toEqual(['claude-opus-5-52,5 mi · 100%'])
   })
 })
+
+describe('Custos — aba Trabalhos: sem medida (F-0706)', () => {
+  const none = 'trabalho(s) fechado(s) no período, nenhum com custo medido: o custo é gravado ao fechar o trabalho.'
+  // F-0706 crit. 9, 10
+  it('fechados sem nenhum custo medido: uma frase no lugar dos indicadores e gráficos; a tabela diz os motivos', async () => {
+    api.fetchWorkCosts.mockResolvedValue(
+      report({ works: [work('W-0003', { unmeasured: 'no session transcript', weighted: 0, tokens: 0, active_seconds: null })], weighted: 0, tokens: 0, active_seconds: 0, closed: 25, measured: 0 }),
+    )
+    view('#/costs?view=work')
+    expect(await screen.findByText(`25 ${none}`)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Total do período' })).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Trabalhos mais caros' })).toBeNull()
+    expect(screen.queryByText(/25 com custo|, 0 com custo/)).toBeNull() // said once
+    expect(screen.getByText('não medido: no session transcript')).toBeInTheDocument()
+  })
+
+  // F-0706 crit. 10
+  it('fechados sem nenhum registro de custo: a mesma frase, sem tabela e sem "nenhum fechado"', async () => {
+    api.fetchWorkCosts.mockResolvedValue(report({ works: [], weighted: 0, tokens: 0, active_seconds: 0, closed: 25, measured: 0 }))
+    view('#/costs?view=work')
+    expect(await screen.findByText(`25 ${none}`)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText('Nenhum trabalho fechado com custo no período.')).toBeNull()
+  })
+})

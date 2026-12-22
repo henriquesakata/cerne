@@ -523,6 +523,7 @@ const ptBR = {
       top: 'Trabalhos mais caros',
       models: 'Gasto por modelo',
       noModels: 'Sem medida por modelo.',
+      none: (closed: number) => `${closed} trabalho(s) fechado(s) no período, nenhum com custo medido: o custo é gravado ao fechar o trabalho.`,
     },
     // F-0703: os gráficos novos.
     charts: {
@@ -3258,6 +3259,7 @@ const en: Messages = {
       top: 'Most expensive works',
       models: 'Spend by model',
       noModels: 'Not measured by model.',
+      none: (closed: number) => `${closed} work(s) closed in the period, none with a measured cost: the cost is recorded when the work is closed.`,
     },
     // F-0703: the new charts.
     charts: {
