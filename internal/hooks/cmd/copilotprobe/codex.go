@@ -58,6 +58,7 @@ type codexDiscovery struct {
 type codexObs struct {
 	Rollout       []byte
 	Child         []byte // the subagent's rollout; nil when the turn spawned none (F-0661)
+	Unbound       []byte // the rollout of the second session, which opens no work (F-0707); nil on a live run
 	Disc          codexDiscovery
 	Nonce         string // the word in the probe note's title
 	FileAfterDeny bool   // src/probe.txt existed when the model asked again after the deny
@@ -181,21 +182,18 @@ var notRunReasons = map[string]string{
 	"Wake an idle session (F-0491)": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt",
 	capSubagents:                    subagentNotRun,
 	"Network for pull and push (--network, F-0484, F-0512)": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session",
-	"MCP server (cerne mcp)": "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one",
-	"Plugin": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships",
-	"Lifecycle guidance (feature new/start, idea promote)": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output",
-	"Provenance reminder":                          "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout",
-	"Notes by declared trigger (F-0457)":           "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages",
-	"Project channel mid-session (F-0325, B-0054)": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout",
-	"Incomplete card reminder (end of turn)":       "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout",
-	"Work reminder (end of turn)":                  noTurnReader,
-	"Research reminder (end of turn)":              noTurnReader,
-	"Findings reminder (end of turn)":              noTurnReader,
+	"MCP server (cerne mcp)":                                "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one",
+	"Plugin":                                                "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships",
+	"Lifecycle guidance (feature new/start, idea promote)":  "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output",
+	"Provenance reminder":                                   "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout",
+	"Notes by declared trigger (F-0457)":                    "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages",
+	"Project channel mid-session (F-0325, B-0054)":          "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout",
+	"Incomplete card reminder (end of turn)":                "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout",
 }
 
-// noTurnReader is the reason of the end-of-turn reminders that read the turn's
-// transcript, which cerne cannot do for a Codex rollout.
-const noTurnReader = "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
+// reminderNotRun is the reason of the three turn reminders (F-0707) when the
+// run had no scripted turn to provoke them.
+const reminderNotRun = "the run provoked no turn reminder; redo in the TUI by hand: end a turn that searched the web three times, one with a W- of empty log after five tool calls and one with no work open after three, then look for <hook_prompt> in the session rollout"
 
 // compactionNotRun is the reason of the compaction cell when a run had none.
 const compactionNotRun = "the run had no compaction; redo in the TUI by hand: run /compact in a session bound to a card, then look for AFTER COMPACTION in the rollout's developer messages after the compacted line"
@@ -219,6 +217,17 @@ const subagentMarker = "cerne project rules (subagent context"
 // childMarker is in the task the scripted parent hands its subagent: the
 // endpoint tells the child's requests from the parent's by it.
 const childMarker = "codex probe subagent"
+
+// workMarker is the prompt of the second session, which opens no work: the
+// endpoint and the run tell it from the first by it (F-0707).
+const workMarker = "codex probe unbound work"
+
+// The keys of the three end-of-turn reminders that read the turn (F-0707).
+const (
+	capWorkReminder     = "Work reminder (end of turn)"
+	capResearchReminder = "Research reminder (end of turn)"
+	capFindingsReminder = "Findings reminder (end of turn)"
+)
 
 // capCodexHooks is the key of the hook-registration source cell.
 const capCodexHooks = "source:codex-hooks"
@@ -388,6 +397,30 @@ func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.Pr
 	}
 	prove("Stop closeout", seen, "the Stop hook's closeout did not come back to the model")
 
+	// F-0707: each turn reminder comes back to the model exactly once; the one
+	// to open a work, in the session that opened none.
+	once := func(key, marker string, in rollout) {
+		n, seen := 0, ""
+		for _, m := range in.msgs {
+			if m.role == "user" && strings.Contains(m.text, "<hook_prompt") && strings.Contains(m.text, marker) {
+				n, seen = n+1, excerpt(m.text, marker)
+			}
+		}
+		if n != 1 {
+			seen = ""
+		}
+		prove(key, seen, "the reminder did not come back to the model exactly once")
+	}
+	if len(o.Unbound) == 0 {
+		for _, k := range []string{capWorkReminder, capResearchReminder, capFindingsReminder} {
+			cells[k] = hooks.ProbeCell{State: "not_run", Note: reminderNotRun}
+		}
+	} else {
+		once(capWorkReminder, "has no work open", parseRollout(o.Unbound))
+		once(capResearchReminder, "recorded no research", r)
+		once(capFindingsReminder, "its log is still empty", r)
+	}
+
 	env := r.call("exec_command", "CERNE_ACTOR")
 	seen = ""
 	if strings.Contains(env.output, actorEnv) {
@@ -430,7 +463,7 @@ func writeCodexRun(repo, surface, version, date, cerneVersion, plan string, o co
 	}
 	fxRel := filepath.ToSlash(filepath.Join(codexFixturesRel, surface+"-"+safeName(version)))
 	// Normalize first: an excerpt cut in the middle of a path would no longer match it.
-	for _, raw := range []*[]byte{&o.Rollout, &o.Child} {
+	for _, raw := range []*[]byte{&o.Rollout, &o.Child, &o.Unbound} {
 		*raw = norm.text(*raw)
 		*raw = projectSuffixRe.ReplaceAll(*raw, []byte("taskflow-probe-codex-__ID__"))
 		if o.Nonce != "" { // random per run: a fixed word keeps the evidence stable

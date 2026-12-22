@@ -26,6 +26,7 @@ type endpoint struct {
 
 	mu            sync.Mutex
 	n, child      int      // requests of the parent thread and of its subagent
+	unbound       int      // requests of the session that opens no work (F-0707)
 	queue         []string // the parent's steps after its edits
 	scripted      bool     // queue was built
 	fileAfterDeny bool
@@ -89,6 +90,7 @@ func hasType(tools []any, typ string) bool {
 type requestView struct {
 	tools   []any
 	child   bool
+	unbound bool
 	agentID string
 }
 
@@ -108,6 +110,9 @@ func viewRequest(body []byte) requestView {
 			raw, _ := json.Marshal(it["content"])
 			if it["role"] == "user" && bytes.Contains(raw, []byte(childMarker)) {
 				v.child = true
+			}
+			if it["role"] == "user" && bytes.Contains(raw, []byte(workMarker)) {
+				v.unbound = true
 			}
 		case "function_call_output":
 			if it["call_id"] == "call_spawn" {
@@ -139,8 +144,11 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	v := viewRequest(body)
 	e.mu.Lock()
-	var n, c int
-	if v.child {
+	var n, c, u int
+	if v.unbound {
+		e.unbound++
+		u = e.unbound
+	} else if v.child {
 		e.child++
 		c = e.child
 	} else {
@@ -183,10 +191,15 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		return it
 	}
 	message := func(text string) map[string]any {
-		return map[string]any{"type": "message", "role": "assistant", "id": fmt.Sprintf("m%d-%d", n, c), "content": []any{map[string]any{"type": "output_text", "text": text}}}
+		return map[string]any{"type": "message", "role": "assistant", "id": fmt.Sprintf("m%d-%d-%d", n, c, u), "content": []any{map[string]any{"type": "output_text", "text": text}}}
 	}
 	var item map[string]any
+	var before []map[string]any // items the response carries ahead of item
 	switch {
+	case v.unbound && u <= 3: // more than a lookup, with no work open (F-0707)
+		item = call("exec_command", cmd(fmt.Sprintf("echo unbound %d", u)), fmt.Sprintf("call_u%d", u))
+	case v.unbound:
+		item = message("done")
 	case v.child && c == 1:
 		item = call("exec_command", cmd(`sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR'`), "call_c1")
 	case v.child:
@@ -204,21 +217,24 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(map[string]any{"timeout_ms": 60000, "targets": []string{v.agentID}})
 		item = call("wait_agent", string(raw), "call_wait")
 	case action == "env":
+		for i := range 3 { // web searches nobody records (F-0707)
+			before = append(before, map[string]any{"type": "web_search_call", "id": fmt.Sprintf("ws%d", i), "status": "completed", "action": map[string]any{"type": "search", "query": "probe", "queries": []string{"probe"}}})
+		}
 		item = call("exec_command", cmd(`sh -c 'echo CERNE_ACTOR=$CERNE_ACTOR; echo CERNE_PROVIDER=$CERNE_PROVIDER'`), "call_env")
 	default:
 		item = message("done")
 	}
-	id := fmt.Sprintf("r%d-%d", n, c)
+	id := fmt.Sprintf("r%d-%d-%d", n, c, u)
 	usage := map[string]any{"input_tokens": 1, "input_tokens_details": nil, "output_tokens": 1, "output_tokens_details": nil, "total_tokens": 2}
 	if action == "env" { // a total over the compaction limit: Codex compacts before the next step (F-0660)
 		usage["input_tokens"], usage["total_tokens"] = 99999, 100000
 	}
 	var b bytes.Buffer
-	for _, ev := range []map[string]any{
-		{"type": "response.created", "response": map[string]any{"id": id}},
-		{"type": "response.output_item.done", "item": item},
-		{"type": "response.completed", "response": map[string]any{"id": id, "usage": usage}},
-	} {
+	events := []map[string]any{{"type": "response.created", "response": map[string]any{"id": id}}}
+	for _, it := range append(before, item) {
+		events = append(events, map[string]any{"type": "response.output_item.done", "item": it})
+	}
+	for _, ev := range append(events, map[string]any{"type": "response.completed", "response": map[string]any{"id": id, "usage": usage}}) {
 		raw, _ := json.Marshal(ev)
 		fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", ev["type"], raw)
 	}
