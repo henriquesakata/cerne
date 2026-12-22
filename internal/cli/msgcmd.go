@@ -31,7 +31,7 @@ func newMsgCmd() *cobra.Command {
 			"expire after 24h, or when the sender's work closes.",
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
-	cmd.PersistentFlags().StringVar(&session, "session", "", "agent session id (defaults to $CERNE_SESSION, exported by the SessionStart hook, else Claude Code's own $CLAUDE_CODE_SESSION_ID, or $CURSOR_CONVERSATION_ID in a Cursor agent shell)")
+	cmd.PersistentFlags().StringVar(&session, "session", "", "agent session id (defaults to $CERNE_SESSION, exported by the SessionStart hook, else Claude Code's own $CLAUDE_CODE_SESSION_ID, or $CURSOR_CONVERSATION_ID in a Cursor agent shell, or $CODEX_THREAD_ID in a Codex one)")
 	cmd.AddCommand(newMsgSendCmd(&dir, &session), newMsgReadCmd(&dir, &session), newMsgAckCmd(&dir, &session))
 	return cmd
 }
@@ -62,7 +62,7 @@ func msgSession(flag string) string {
 func msgIdentityErr(sess string, err error) error {
 	switch {
 	case sess == "":
-		return errors.New("no session: pass --session or set CERNE_SESSION (the SessionStart hook exports it — re-run `cerne hook install` if it is missing; a Cursor agent shell uses CURSOR_CONVERSATION_ID)")
+		return errors.New("no session: pass --session or set CERNE_SESSION (the SessionStart hook exports it — re-run `cerne hook install` if it is missing; a Cursor agent shell uses CURSOR_CONVERSATION_ID, a Codex one CODEX_THREAD_ID)")
 	case errors.Is(err, app.ErrNoChannelIdentity):
 		return fmt.Errorf("%w — run `cerne work start \"<what you are doing>\"` first", err)
 	}

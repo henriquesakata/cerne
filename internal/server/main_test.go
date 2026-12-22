@@ -31,6 +31,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("CERNE_NO_CLI_DETECT", "1")
 	os.Unsetenv("CURSOR_CONVERSATION_ID") // F-0525: Cursor's conversation id must not leak into tests
 	os.Unsetenv("CLAUDE_CODE_SESSION_ID") // F-0588: nor Claude Code's own session id
+	os.Unsetenv("CODEX_THREAD_ID")        // B-0150: nor Codex's
 	dir, err := os.MkdirTemp("", "cerne-config-")
 	if err != nil {
 		panic(err)

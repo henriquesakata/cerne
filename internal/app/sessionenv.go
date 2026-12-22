@@ -34,7 +34,8 @@ func ClaudeSession() string {
 // names one (F-0588); in a Cursor agent shell (CURSOR_AGENT=1) without it,
 // CURSOR_CONVERSATION_ID when set and safe; in a Copilot agent shell
 // (COPILOT_CLI=1) without either, the session folder COPILOT_AGENT_SESSION_ID
-// names (F-0628); "" otherwise.
+// names (F-0628); in a Codex tool shell, none of those agents', the session of
+// the thread CODEX_THREAD_ID names (B-0150); "" otherwise.
 func CurrentSession() string {
 	if s := ClaudeSession(); s != "" {
 		return s
@@ -44,7 +45,42 @@ func CurrentSession() string {
 			return s
 		}
 	}
-	return copilotPlace().Folder
+	if s := copilotPlace().Folder; s != "" {
+		return s
+	}
+	return codexSession()
+}
+
+var (
+	codexMu    sync.Mutex
+	codexKey   string
+	codexFound string
+)
+
+// codexSession is the session of this Codex tool shell (B-0150). Its
+// CODEX_THREAD_ID is a subagent's own thread id in a subagent, whose hooks and
+// bindings carry the parent's, so cost.CodexSession maps it. "" in another
+// agent's shell, which inherits the variable when one CLI launches another, and
+// for an unset or unsafe id. Memoized per process, keyed on the id and the
+// homes, which tests change.
+func codexSession() string {
+	for _, marker := range []string{"CLAUDECODE", "CURSOR_AGENT", "COPILOT_CLI"} {
+		if os.Getenv(marker) == "1" {
+			return ""
+		}
+	}
+	id := os.Getenv("CODEX_THREAD_ID")
+	if safeSessionID(id) != nil {
+		return ""
+	}
+	roots := cost.CodexRoots()
+	key := id + "\x00" + strings.Join(roots, "\x00")
+	codexMu.Lock()
+	defer codexMu.Unlock()
+	if codexKey != key {
+		codexKey, codexFound = key, cost.CodexSession(roots, id)
+	}
+	return codexFound
 }
 
 // copilotShell reports a Copilot agent shell with no Claude Code session in it
