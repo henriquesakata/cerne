@@ -313,8 +313,12 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// The same guard at the end of the card's development (F-0650): closing
 		// a card another session still holds is the damage it exists to
 		// prevent. Session evidence is on, like the amend's: after /clear the
-		// same person counts as another session, and --force passes.
-		if action == domain.ActionComplete {
+		// same person counts as another session, and --force passes. A reject
+		// from the CLI ends the card for good, so past candidate it asks too
+		// (F-0711); the person at the UI form is told apart by src, and the
+		// holding session gets the card notice (F-0504).
+		rejectsHeld := action == domain.ActionReject && src == srcCLI && f.State != domain.StateCandidate
+		if action == domain.ActionComplete || rejectsHeld {
 			held, err := CardHolders(repoDir, id)
 			if err != nil {
 				return "", err
@@ -325,7 +329,11 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 					lines[i] = "  " + h.Line()
 				}
 				if !force {
-					return "", fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before completing — an old signal can mean that session ended; use --force to complete anyway", ErrActiveWorkElsewhere, id, strings.Join(lines, "\n"))
+					gerund := "completing"
+					if rejectsHeld {
+						gerund = "rejecting"
+					}
+					return "", fmt.Errorf("%w (%s):\n%s\nstop and confirm with them before %s — an old signal can mean that session ended; use --force to %s anyway", ErrActiveWorkElsewhere, id, strings.Join(lines, "\n"), gerund, action)
 				}
 				guardForced = true
 			}
