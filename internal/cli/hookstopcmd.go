@@ -203,9 +203,10 @@ const stopWorkSubdir = "stop-work"
 // stopWorkReminder (F-0614) tells a session bound to nothing, whose turn made more
 // than maxLookupCalls tool calls or edited a file, to open a work now: the tokens and time of work with no
 // feature are recorded only when a work is closed, and the bind it asks for
-// claims this very turn (F-0528 crit. 9). Claude Code and Copilot (F-0648: the
-// turn is read from either transcript), at most once per session, local. Any failure is silence (N-0021); mark records the reminder
-// once it is delivered.
+// claims this very turn (F-0528 crit. 9). Claude Code, Copilot (F-0648) and
+// Codex (F-0707): the turn is read from the transcript of each, at most once per
+// session, local. Any failure is silence (N-0021); mark records the reminder once
+// it is delivered.
 func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
 	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.WorkReminder(projDir) || in.SessionID == "" || strings.ContainsAny(in.SessionID, `/\.`) {
 		return "", nil
@@ -246,8 +247,8 @@ const minFindingCalls = 5
 // stopFindings (F-0635) tells a session bound to a W- whose log is still
 // empty, after a turn of at least minFindingCalls tool calls, to log what it
 // found as it goes and close with the conclusion: a work closed with only its
-// title loses the investigation. Claude Code and Copilot (F-0648), at most once per (session,
-// W-), under hooks.work_reminder, local. Any failure is silence (N-0021); mark
+// title loses the investigation. Claude Code, Copilot (F-0648) and Codex
+// (F-0707), at most once per (session, W-), under hooks.work_reminder, local. Any failure is silence (N-0021); mark
 // records the reminder once it is delivered.
 func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
 	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.WorkReminder(projDir) {
@@ -288,10 +289,10 @@ const minWebCalls = 3
 
 // stopResearch is the F-0548 reminder to record a research: the turn that
 // ends had at least minWebCalls web calls (its subagents' included) and no
-// `cerne research new` or research_new. Claude Code and Copilot (F-0648; Cursor, Codex and
-// Gemini name their search tools otherwise), at most once per session, local
-// (it reads the transcript, never the network). Any failure is silence
-// (N-0021); mark records the reminder once it is delivered.
+// `cerne research new` or research_new. Claude Code, Copilot (F-0648) and Codex
+// (F-0707), at most once per session, local (it reads the transcript, never the
+// network). Any failure is silence (N-0021); mark records the reminder once it
+// is delivered.
 func stopResearch(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
 	if in.cursor() || in.AgentID != "" || in.TranscriptPath == "" || !project.ResearchReminder(projDir) || in.SessionID == "" || strings.ContainsAny(in.SessionID, `/\.`) {
 		return "", nil

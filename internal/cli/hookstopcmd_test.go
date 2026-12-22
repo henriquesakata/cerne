@@ -22,6 +22,7 @@ func stopPayload(t *testing.T, sess, cwd string) string {
 // W- gets an end-of-turn additionalContext naming the id and the closeout
 // commands.
 // F-0648 crit. 9: unchanged for Claude Code.
+// F-0707 crit. 10: unchanged for Claude Code.
 func TestHookStopCheckRemindsOpenWork(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	if out, err := execCerne(t, "work", "start", "Investigar erro X", "--dir", projDir); err != nil {

@@ -36,6 +36,7 @@ func findingsProject(t *testing.T, sess string) (projDir, repoDir string) {
 // W- with an empty log is told to log its findings, in the one envelope it
 // shares with the closeout; once per (session, W-).
 // F-0648 crit. 9: unchanged for Claude Code.
+// F-0707 crit. 10: unchanged for Claude Code.
 func TestHookStopCheckRemindsToLogFindings(t *testing.T) {
 	projDir, _ := findingsProject(t, "sess-find")
 	tr := stopTranscript(t, toolCalls(minFindingCalls), nil)

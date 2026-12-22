@@ -703,6 +703,7 @@ func TestParityEndOfTurnReminderRows(t *testing.T) {
 	}
 }
 
+// F-0707 crit. 10: the wiring of the other harnesses is unchanged.
 // F-0648 crit. 9: the end-of-turn wiring of the other harnesses is what the
 // parity cells say: Codex and Droid run `cerne hook stop-check` (default
 // format) on Stop, Gemini wires no end-of-turn hook, Cursor's stop is its own.
