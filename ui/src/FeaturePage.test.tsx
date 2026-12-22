@@ -215,6 +215,7 @@ describe('FeaturePage revert action (F-0262)', () => {
         action: 'revert',
         by: undefined,
         reason: 'spec precisa mudar',
+        from: 'approved',
       }),
     )
   })
@@ -241,7 +242,7 @@ describe('FeaturePage revert action (F-0262)', () => {
     fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), { target: { value: 'card errado' } })
     fireEvent.click(screen.getByText('Confirmar reverter'))
     await waitFor(() =>
-      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'revert', by: undefined, reason: 'card errado' }),
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'revert', by: undefined, reason: 'card errado', from: 'in_development' }),
     )
   })
 
@@ -319,6 +320,7 @@ describe('FeaturePage aprovação vencida (F-0318)', () => {
         action: 'approve',
         by: undefined,
         reason: undefined,
+        from: 'approved',
       }),
     )
   })
@@ -367,7 +369,7 @@ describe('FeaturePage aprovação vencida (F-0318)', () => {
     expect(container.querySelector('.approval-delta')).toBeNull()
     fireEvent.click(record)
     await waitFor(() =>
-      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'approve', by: undefined, reason: undefined }),
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'approve', by: undefined, reason: undefined, from: 'approved' }),
     )
     expect(await screen.findByText('Linha de base da aprovação gravada')).toBeInTheDocument()
   })
@@ -1148,13 +1150,39 @@ describe('FeaturePage reject action (F-0711)', () => {
     payload = detail(state)
     render(<FeaturePage id="F-0221" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
-    const confirm = await screen.findByText('Confirmar rejeitar')
+    const confirm = await screen.findByRole('button', { name: 'Rejeitar de vez' })
     expect(confirm).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), { target: { value: 'ninguém vai fazer' } })
+    expect(confirm).toHaveClass('queue-btn-danger')
+    // o ato não tem volta, e quem quer devolver a entrega é mandado ao Reverter
+    const field = screen.getByLabelText('Motivo (obrigatório)')
+    expect(field).toHaveFocus()
+    expect(field).toHaveAccessibleDescription(/não reabre.*use Reverter/)
+    fireEvent.change(field, { target: { value: 'ninguém vai fazer' } })
     fireEvent.click(confirm)
+    // from: um card que andou enquanto a razão era escrita é recusado
     await waitFor(() =>
-      expect(postTransition).toHaveBeenCalledWith('F-0221', expect.objectContaining({ action: 'reject', reason: 'ninguém vai fazer' })),
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'reject', by: undefined, reason: 'ninguém vai fazer', from: state }),
     )
+  })
+
+  it('candidata avisa que é de vez, sem citar o Reverter que ela não tem', async () => {
+    payload = detail('candidate')
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const field = await screen.findByLabelText('Motivo (obrigatório)')
+    expect(field).toHaveAccessibleDescription(/não reabre/)
+    expect(field).not.toHaveAccessibleDescription(/Reverter/)
+  })
+
+  it('a razão escrita para Reverter não segue para o Rejeitar', async () => {
+    payload = detail('in_development')
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverter' }))
+    fireEvent.change(await screen.findByLabelText('Motivo (obrigatório)'), { target: { value: 'card errado' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rejeitar' }))
+    expect(screen.getByLabelText('Motivo (obrigatório)')).toHaveValue('')
+    expect(screen.getByLabelText('Motivo (obrigatório)')).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Rejeitar de vez' })).toBeDisabled()
   })
 })
 

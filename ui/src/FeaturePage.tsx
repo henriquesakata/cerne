@@ -1387,7 +1387,7 @@ function ActionsPanel({
   const submit = (action: TransitionAction, by?: string, reason?: string) => {
     setBusy(action)
     setFormError(null)
-    void postTransition(id, transitionBody(action, by, reason)).then((res) => {
+    void postTransition(id, transitionBody(action, by, reason, state)).then((res) => {
       setBusy(null)
       if (res.ok) {
         setOpenForm(null)
@@ -1410,6 +1410,9 @@ function ActionsPanel({
   const toggleForm = (action: TransitionAction) => {
     setFormError(null)
     setRefused(null)
+    // F-0711: a reason typed for one action never arms another's confirm.
+    setBy('')
+    setReason('')
     setOpenForm((cur) => (cur === action ? null : action))
   }
 
@@ -1475,6 +1478,7 @@ function ActionsPanel({
       )}
       {spec && spec.form !== 'none' && spec.form !== 'confirm' && (
         <form
+          key={spec.action} // each action's form mounts anew, so the focus lands in it
           className="action-form"
           onSubmit={(e) => {
             e.preventDefault()
@@ -1496,9 +1500,16 @@ function ActionsPanel({
               />
             </label>
           )}
+          {/* F-0711: o único ato daqui sem volta diz isso antes da razão. */}
+          {spec.action === 'reject' && (
+            <p id="reject-note" className="action-note">
+              {t.feature.rejectNote(state !== 'candidate')}
+            </p>
+          )}
           <label>
             {t.feature.reasonRequired}
             <textarea
+              aria-describedby={spec.action === 'reject' ? 'reject-note' : undefined}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={3}
@@ -1506,10 +1517,16 @@ function ActionsPanel({
             />
           </label>
           {/* Razão é obrigatória no backend (422); bloquear aqui evita a ida perdida. */}
-          <button type="submit" disabled={busy !== null || reason.trim() === ''}>
+          <button
+            type="submit"
+            className={spec.action === 'reject' ? 'queue-btn-danger' : undefined}
+            disabled={busy !== null || reason.trim() === ''}
+          >
             {busy === spec.action
               ? t.feature.busyLabels[spec.action]
-              : t.feature.confirmAction(t.feature.actionLabels[spec.action])}
+              : spec.action === 'reject'
+                ? t.feature.confirmReject
+                : t.feature.confirmAction(t.feature.actionLabels[spec.action])}
           </button>
           <button type="button" disabled={busy !== null} onClick={() => toggleForm(spec.action)}>
             {t.common.cancel}

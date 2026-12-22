@@ -1892,9 +1892,9 @@ type transitionRequest struct {
 	Action string `json:"action"`
 	By     string `json:"by"`
 	Reason string `json:"reason"`
-	// From is the state the human saw (F-0617): revert applies to any state,
-	// so a card that moved while the reason was typed is refused, not walked
-	// back from somewhere else.
+	// From is the state the human saw (F-0617): revert and reject apply to
+	// many states, so a card that moved while the reason was typed is refused,
+	// not moved from somewhere else.
 	From string `json:"from"`
 }
 
