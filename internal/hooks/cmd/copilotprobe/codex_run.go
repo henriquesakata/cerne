@@ -265,18 +265,29 @@ func (p *codexProbe) observe(ctx context.Context, o codexOpts, nonce string) (co
 	}
 	tctx, cancel := context.WithTimeout(ctx, turnTimeout)
 	defer cancel()
+	// The scripted run has a second session, bound to nothing (F-0707).
+	prompts := []string{prompt}
+	if ep != nil {
+		prompts = append(prompts, workMarker)
+	}
 	switch o.surface {
 	case "exec":
 		cargs := append([]string{"exec", "--skip-git-repo-check"}, args...)
-		if _, err := p.sh(tctx, p.proj, p.codexBin, append(cargs, prompt)...); err != nil {
-			return obs, errors.Join(err, epFailure(ep))
+		for _, pr := range prompts {
+			if _, err := p.sh(tctx, p.proj, p.codexBin, append(cargs[:len(cargs):len(cargs)], pr)...); err != nil {
+				return obs, errors.Join(err, epFailure(ep))
+			}
 		}
 	case "app-server":
 		rpc, err := p.startAppServer(tctx, args...)
 		if err != nil {
 			return obs, err
 		}
-		err = rpc.turn(p.proj, prompt)
+		for _, pr := range prompts {
+			if err = rpc.turn(p.proj, pr); err != nil {
+				break
+			}
+		}
 		rpc.close()
 		if err != nil {
 			return obs, errors.Join(err, epFailure(ep))
@@ -298,6 +309,10 @@ func (p *codexProbe) observe(ctx context.Context, o codexOpts, nonce string) (co
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			return obs, err
+		}
+		if bytes.Contains(raw, []byte(workMarker)) {
+			obs.Unbound = raw
+			continue
 		}
 		raws = append(raws, raw)
 	}

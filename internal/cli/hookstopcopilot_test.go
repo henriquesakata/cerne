@@ -84,6 +84,7 @@ func stopReason(t *testing.T, projDir, sess, events string, extra map[string]any
 	return env["reason"]
 }
 
+// F-0707 crit. 10: unchanged for Copilot (this test and the two below).
 // F-0648 crit. 1, 6: an unbound Copilot session whose turn made more than a
 // lookup is told to open a work, once, in the decision:block envelope; the
 // stop_hook_active stop, a subagent's, the setting off and a reminded session

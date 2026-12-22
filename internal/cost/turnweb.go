@@ -93,8 +93,12 @@ type ToolCall struct {
 
 // TurnToolList lists the tool calls of the turn the transcript ends in, the
 // subagents' included, each tool_use once (F-0684). It shares the one pass of
-// the other Turn* functions. A Copilot events.jsonl yields none.
+// the other Turn* functions. A Copilot events.jsonl yields none, and neither
+// does a Codex rollout, which is not even read for it (F-0707).
 func TurnToolList(transcriptPath string) ([]ToolCall, error) {
+	if isCodexRollout(transcriptPath) {
+		return nil, nil
+	}
 	t, err := scanTurn(transcriptPath)
 	return slices.Clone(t.list), err
 }
@@ -289,7 +293,8 @@ func turnSig(path string) string {
 }
 
 // scanTurn picks the reader by the file: a Copilot session's events.jsonl has
-// its own format (F-0648); anything else is a Claude Code transcript.
+// its own format (F-0648), and so does a Codex rollout (F-0707); anything else
+// is a Claude Code transcript.
 func scanTurn(transcriptPath string) (turnScan, error) {
 	if strings.HasSuffix(transcriptPath, "events.jsonl") {
 		w, c, e, r, err := scanCopilotTurn(transcriptPath)
@@ -302,7 +307,11 @@ func scanTurn(transcriptPath string) (turnScan, error) {
 		return turnMemo.scan, nil
 	}
 	turnReads++
-	t, err := scanClaudeTurn(transcriptPath)
+	scan := scanClaudeTurn
+	if isCodexRollout(transcriptPath) {
+		scan = scanCodexTurn
+	}
+	t, err := scan(transcriptPath)
 	if err == nil {
 		turnMemo.path, turnMemo.sig, turnMemo.scan = transcriptPath, sig, t
 	}

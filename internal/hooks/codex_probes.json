@@ -445,5 +445,55 @@
         "note": "live round of F-0699: session start and PreToolUse"
       }
     }
+  },
+  {
+    "surface": "exec",
+    "surface_version": "0.169.0",
+    "date": "2026-12-22",
+    "cerne_version": "dev",
+    "plan": "scripted (no model)",
+    "partial": true,
+    "cells": {
+      "Findings reminder (end of turn)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Findings reminder (end of turn)",
+        "note": ""
+      },
+      "Research reminder (end of turn)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Research reminder (end of turn)",
+        "note": ""
+      },
+      "Work reminder (end of turn)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Work reminder (end of turn)",
+        "note": ""
+      }
+    }
+  },
+  {
+    "surface": "app-server",
+    "surface_version": "0.169.0",
+    "date": "2026-12-22",
+    "cerne_version": "dev",
+    "plan": "scripted (no model)",
+    "partial": true,
+    "cells": {
+      "Findings reminder (end of turn)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Findings reminder (end of turn)",
+        "note": ""
+      },
+      "Research reminder (end of turn)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Research reminder (end of turn)",
+        "note": ""
+      },
+      "Work reminder (end of turn)": {
+        "state": "verified",
+        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Work reminder (end of turn)",
+        "note": ""
+      }
+    }
   }
 ]

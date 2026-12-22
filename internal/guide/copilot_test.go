@@ -246,3 +246,17 @@ func TestGuideAnswersCodexUsage(t *testing.T) { // F-0669 crit. 4
 		}
 	}
 }
+
+// F-0707 crit. 9: the question about the end-of-turn work reminder in Codex
+// finds the entry that says the three are sent there and what they cost.
+func TestGuideAnswersCodexTurnReminders(t *testing.T) {
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "does cerne remind a Codex session to open a work at the end of the turn?", 1)
+	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Does cerne remind a Codex session to open a work") {
+		t.Fatalf("rank 1 is not the Codex reminders entry: %+v", got)
+	}
+	for _, want := range []string{"open a work", "record a research", "log the findings", "one more model step"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("answer lacks %q:\n%s", want, got[0].Text)
+		}
+	}
+}

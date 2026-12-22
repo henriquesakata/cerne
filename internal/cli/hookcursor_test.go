@@ -286,6 +286,7 @@ func TestHookCursorSessionContext(t *testing.T) {
 // does not spend the reminder; a follow-up's own stop (loop_count > 0) is
 // silent.
 // F-0648 crit. 9: unchanged for Cursor.
+// F-0707 crit. 10: unchanged for Cursor.
 func TestHookCursorStopFollowup(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	if out, err := execCerne(t, "work", "start", "Investigar erro X", "--dir", projDir); err != nil {

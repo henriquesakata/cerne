@@ -53,6 +53,16 @@ func fullRollout() *rolloutBuilder {
 	b.msg("assistant", "done")
 	// B-0145: the reason of a blocked Stop comes back as a user message.
 	b.msg("user", "<hook_prompt hook_run_id=\"stop:8\">cerne: work W-0009 is still active as this turn ends. Close it</hook_prompt>")
+	b.msg("user", "<hook_prompt hook_run_id=\"stop:9\">cerne: this turn made 6 tool calls on W-0009 and its log is still empty.\n\ncerne: this turn ran 3 web searches/fetches and recorded no research.</hook_prompt>")
+	return b
+}
+
+// unboundRollout is the second session of the run, bound to nothing (F-0707).
+func unboundRollout() *rolloutBuilder {
+	b := &rolloutBuilder{}
+	b.add("session_meta", map[string]any{"cli_version": "0.169.0"})
+	b.msg("user", workMarker)
+	b.msg("user", "<hook_prompt hook_run_id=\"stop:10\">cerne: this session did work with tools and has no work open</hook_prompt>")
 	return b
 }
 
@@ -69,17 +79,17 @@ func fullDisc() codexDiscovery {
 }
 
 func fullObs() codexObs {
-	return codexObs{Rollout: fullRollout().bytes(), Disc: fullDisc(), Nonce: testNonce, FileAfterDeny: false, FileAtEnd: true}
+	return codexObs{Rollout: fullRollout().bytes(), Unbound: unboundRollout().bytes(), Disc: fullDisc(), Nonce: testNonce, FileAfterDeny: false, FileAtEnd: true}
 }
 
 // F-0659 crit. 2
 func TestCodexMeasureFromRollout(t *testing.T) {
 	cells, effects := measureCodex("exec", fullObs(), "fx")
-	if n := countState(cells, "verified"); n != 13 {
+	if n := countState(cells, "verified"); n != 16 {
 		for k, c := range cells {
 			t.Logf("%-70s %s %s", k, c.State, c.Note)
 		}
-		t.Fatalf("verified = %d, want 13", n)
+		t.Fatalf("verified = %d, want 16", n)
 	}
 	if n := countState(cells, "failed"); n != 0 {
 		t.Errorf("failed = %d, want 0", n)
@@ -121,6 +131,68 @@ func TestCodexMeasureFromRollout(t *testing.T) {
 	o.Disc.BeforeTrust = o.Disc.Hooks[:1]
 	if c, _ := measureCodex("exec", o, "fx"); c["Trust prerequisite"].State != "failed" {
 		t.Errorf("trust prerequisite with hooks listed before trust = %+v", c["Trust prerequisite"])
+	}
+}
+
+// F-0707 crit. 8: each reminder is verified only by exactly one hook_prompt
+// with its text, the work one in the unbound session's rollout.
+func TestCodexTurnReminderCells(t *testing.T) {
+	names := []string{"Work reminder (end of turn)", "Research reminder (end of turn)", "Findings reminder (end of turn)"}
+	cells, _ := measureCodex("exec", fullObs(), "fx")
+	for _, k := range names {
+		if c := cells[k]; c.State != "verified" {
+			t.Errorf("%s = %+v, want verified", k, c)
+		}
+	}
+	// A reminder that came back twice is not a proof; nor is one that never came.
+	o := fullObs()
+	o.Rollout = append(o.Rollout, []byte((&rolloutBuilder{}).msg("user", "<hook_prompt hook_run_id=\"x\">recorded no research</hook_prompt>").bytes())...)
+	o.Unbound = []byte(strings.ReplaceAll(string(o.Unbound), "has no work open", "x"))
+	cells, _ = measureCodex("exec", o, "fx")
+	for _, k := range names[:2] {
+		if c := cells[k]; c.State != "failed" || !strings.Contains(c.Note, "exec") {
+			t.Errorf("%s = %+v, want failed naming exec", k, c)
+		}
+	}
+	// A run with no unbound session (live model) did not exercise them.
+	o = fullObs()
+	o.Unbound = nil
+	cells, _ = measureCodex("exec", o, "fx")
+	for _, k := range names {
+		if c := cells[k]; c.State != "not_run" || !strings.Contains(c.Note, "redo") {
+			t.Errorf("%s = %+v, want not_run with the manual step", k, c)
+		}
+	}
+}
+
+// F-0707 crit. 8: the script provokes the reminders: three web searches in the
+// bound session, and three commands in a second session that opens no work.
+func TestCodexEndpointProvokesTurnReminders(t *testing.T) {
+	e, err := newEndpoint(filepath.Join(t.TempDir(), "p.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.close()
+	tools := []any{map[string]any{"type": "custom", "name": "apply_patch"}, map[string]any{"type": "function", "name": "exec_command"}}
+	ask := func(prompt string) string {
+		t.Helper()
+		code, body := post(t, e.url(), req(t, []any{userMsg(prompt)}, tools...))
+		if code != 200 {
+			t.Fatalf("status %d: %s", code, body)
+		}
+		return body
+	}
+	for range 3 {
+		ask("Zorblax probe")
+	}
+	// Each output item is one SSE event, and each event names it twice.
+	if env := ask("Zorblax probe"); strings.Count(env, `"type":"web_search_call"`) != 3 || !strings.Contains(env, "CERNE_PROVIDER") {
+		t.Errorf("env step: %s", env)
+	}
+	for i, want := range []string{"echo", "echo", "echo", `"text":"done"`, `"text":"done"`} {
+		if body := ask(workMarker); !strings.Contains(body, want) || strings.Contains(body, "work start") {
+			t.Errorf("unbound request %d: %s", i+1, body)
+		}
 	}
 }
 
@@ -189,7 +261,7 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if countState(cells, "verified") != 13 {
+	if countState(cells, "verified") != 16 {
 		t.Fatalf("verified = %d", countState(cells, "verified"))
 	}
 	var ps []hooks.ProbeRun
