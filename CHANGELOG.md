@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- Codex: the three end-of-turn reminders. The Stop hook now asks a Codex
+  session to open a work, to record a web research and to log the findings of a
+  W-, with the text, thresholds and settings of Claude Code, reading the turn
+  from the session's rollout, subagents included. Each reminder costs one more
+  model step in the same turn. Probed with no model on codex-cli 0.169.0 `exec`
+  and the app-server.
 - Harness: each agent's coverage says why. A state (`not detected in project`,
   with the paths looked for, `detected but incomplete` or `configured`), three
   counts that are never added up (installable, unsupported, from other
@@ -77,8 +83,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   in place by the hook renewal, `cerne update` or `cerne hook install --provider
   codex`; Codex asks you to review the changed hook again (`/hooks`) before it
   runs. A Stop line you edited by hand is kept and runs beside the new one:
-  remove it, or it can mark a reminder as sent that Codex then rejects. The
-  work, research and findings reminders are not sent in Codex.
+  remove it, or it can mark a reminder as sent that Codex then rejects.
 - `cerne feature wait` and `cerne feature accept --merged` no longer say an
   acceptance was reverted when another cerne process recorded it while they
   waited for the forge. (B-0149)
@@ -99,7 +104,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   On Copilot, a subagent's tool call also no longer takes the resume text that
   answers its session's own compaction. (B-0148)
 - Harness: what an agent does not get now reads as unsupported, with its reason,
-  and is counted: the work, research and findings reminders in Codex, Cursor and
+  and is counted: the work, research and findings reminders in Cursor and
   Gemini, the MCP server in Codex and Gemini (cerne writes no entry there; the
   reason says how to add it by hand) and the plugin where cerne ships none. A
   capability that does not exist for an agent is no longer listed as supported.
