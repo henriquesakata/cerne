@@ -43,6 +43,9 @@ type codexItem struct {
 	Kind              string   `json:"kind"`
 	AgentThreadID     string   `json:"agent_thread_id"`
 	ReceiverThreadIDs []string `json:"receiver_thread_ids"`
+	Action            struct {
+		Type string `json:"type"`
+	} `json:"action"`
 }
 
 var (
@@ -78,7 +81,11 @@ func (s *codexScan) count(it codexItem) {
 		s.registered = s.registered || done && strings.HasSuffix(it.Tool, "research_new")
 	case "WebSearch":
 		s.calls++
-		s.web++
+		// The equivalents of WebSearch and WebFetch; find_in_page looks inside
+		// a page already opened.
+		if a := it.Action.Type; a == "search" || a == "open_page" {
+			s.web++
+		}
 	case "CollabAgentToolCall": // classic mode
 		if it.Tool == "spawn_agent" {
 			s.calls++

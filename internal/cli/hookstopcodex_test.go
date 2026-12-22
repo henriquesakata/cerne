@@ -134,7 +134,11 @@ func cxShells(n int) []map[string]any {
 }
 
 func cxSearches() []map[string]any {
-	return []map[string]any{{"type": "WebSearch"}, {"type": "WebSearch"}, {"type": "WebSearch"}}
+	var items []map[string]any
+	for _, action := range []string{"search", "open_page", "search"} {
+		items = append(items, map[string]any{"type": "WebSearch", "action": map[string]any{"type": action}})
+	}
+	return items
 }
 
 // F-0707 crit. 1, 7: an unbound Codex session whose turn made more than a
