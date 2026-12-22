@@ -178,7 +178,7 @@ func TestStopBornIncompleteEnvelopes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var env copilotStop
+		var env blockStop
 		if err := json.Unmarshal([]byte(out), &env); err != nil || env.Decision != "block" {
 			t.Fatalf("not a block: %v\n%s", err, out)
 		}
