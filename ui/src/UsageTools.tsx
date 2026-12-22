@@ -1,5 +1,6 @@
 import type { UsageReport } from './api'
 import { useInstant, useT } from './i18n'
+import Detail from './UsageDetail'
 import { withCode } from './withCode'
 
 // O bloco Ferramentas de #/usage (F-0684): por agente (main ou o tipo do
@@ -13,8 +14,7 @@ export default function ToolsBlock({ rep }: { rep: UsageReport }) {
   const st = rep.tools ?? { agents: [], log_since: null } // a report from an older build has no tools
   const agents = st.agents ?? []
   return (
-    <section className="usage-block">
-      <h2 id="usage-tools">{m.title}</h2>
+    <Detail id="usage-tools" title={m.title} count={agents.length}>
       <p className="muted">{st.log_since === null ? withCode(m.noLog) : m.since(instant(st.log_since, 'datetime'))}</p>
       {st.log_since !== null && agents.length === 0 && <p className="muted">{m.empty(rep.days)}</p>}
       {agents.length > 0 && (
@@ -59,6 +59,6 @@ export default function ToolsBlock({ rep }: { rep: UsageReport }) {
         </div>
       )}
       <p className="muted">{withCode(m.limit)}</p>
-    </section>
+    </Detail>
   )
 }

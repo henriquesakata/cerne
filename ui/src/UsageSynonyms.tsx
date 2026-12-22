@@ -16,9 +16,8 @@ export default function SynonymPairs({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const m = t.usage.synonyms
   const pairs = repeatedPairs(rep)
-  if (pairs.length === 0) return null
   return (
-    <div>
+    <>
       <p>{m.intro}</p>
       <ul className="usage-gaps">
         {pairs.map((p) => (
@@ -28,6 +27,6 @@ export default function SynonymPairs({ rep }: { rep: UsageReport }) {
           </li>
         ))}
       </ul>
-    </div>
+    </>
   )
 }

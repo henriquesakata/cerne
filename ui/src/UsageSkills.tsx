@@ -3,6 +3,7 @@ import type { SkillCount, UsageReport } from './api'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { sortRows, type SortState } from './sortPage'
+import Detail from './UsageDetail'
 import { withCode } from './withCode'
 
 // O bloco Skills de #/usage (F-0667): por skill, em quantas sessões esteve
@@ -17,7 +18,7 @@ type Key = 'name' | 'scope' | 'sessions' | 'calls' | 'bytes'
 const COLS: Key[] = ['name', 'scope', 'sessions', 'calls', 'bytes']
 const NUM = new Set<Key>(['sessions', 'calls', 'bytes'])
 
-const never = (s: SkillCount) => s.sessions > 0 && s.calls === 0 && !s.removed
+export const neverCalled = (s: SkillCount) => s.sessions > 0 && s.calls === 0 && !s.removed
 
 export default function SkillsBlock({ rep }: { rep: UsageReport }) {
   const { t, lang } = useT()
@@ -61,16 +62,16 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
         </thead>
         <tbody>
           {order(list).map((s) => (
-            <tr key={`${s.scope}|${s.name}`} className={never(s) ? 'usage-never' : undefined}>
+            <tr key={`${s.scope}|${s.name}`} className={neverCalled(s) ? 'usage-never' : undefined}>
               <td>
                 <code>{s.name}</code>
-                {never(s) && (
+                {neverCalled(s) && (
                   <>
                     {' '}
                     <span className="usage-never-tag">{m.never}</span>
                   </>
                 )}
-                {never(s) && st.demote && s.id && (
+                {neverCalled(s) && st.demote && s.id && (
                   <FixBlock command={`cerne skill demote ${s.id}`} label={m.copyDemote(s.name)} />
                 )}
               </td>
@@ -86,11 +87,9 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
   )
 
   return (
-    <section className="usage-block">
-      <h2 id="usage-skills">{m.title}</h2>
+    <Detail id="usage-skills" title={m.title} count={rows.length}>
       <p className="muted">{st.log_since === null ? withCode(m.noLog) : m.since(instant(st.log_since, 'datetime'))}</p>
       {st.log_since !== null && rows.length === 0 && <p className="muted">{m.empty(rep.days)}</p>}
-      {st.unused > 0 && <p className="usage-review">{m.unused(st.unused, rep.days, num(st.unused_bytes))}</p>}
       {current.length > 0 && table(current, { 'aria-labelledby': 'usage-skills' })}
       {removed.length > 0 && (
         <details className="filter-disclosure usage-removed">
@@ -100,6 +99,6 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
         </details>
       )}
       <p className="muted">{withCode(m.limit)}</p>
-    </section>
+    </Detail>
   )
 }

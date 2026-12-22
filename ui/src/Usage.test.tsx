@@ -102,7 +102,15 @@ let reports: Record<number, UsageReport>
 let recent: QueryRecord[]
 const calls: string[] = []
 
+// F-0702: the blocks sit in closed details; the tests of their content read
+// them open, as after a click. The F-0702 tests that check the closed state
+// disconnect it. The removed skills group (F-0681) stays closed.
+const opener = new MutationObserver(() =>
+  document.querySelectorAll('details:not([open]):not(.usage-removed)').forEach((d) => d.setAttribute('open', '')),
+)
+
 beforeEach(() => {
+  opener.observe(document.body, { childList: true, subtree: true })
   mockQueries = 0
   calls.length = 0
   reports = { 7: report(), 30: report({ total: 42 }, { days: 30 }) }
@@ -119,6 +127,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  opener.disconnect()
   cleanup()
   vi.unstubAllGlobals()
   localStorage.removeItem('cerne-lang')
@@ -468,13 +477,13 @@ describe('Found, but did not help (F-0602)', () => {
   const section = async (name: string) => (await screen.findByRole('heading', { name })).closest('section')!
 
   // F-0602 crit. 6
-  it('F-0602 crit. 6: the list sits beside the questions with no answer, with the returned ids as links', async () => {
+  it('F-0602 crit. 6: the list sits by the questions with no answer, with the returned ids as links', async () => {
     reports[7] = withUnread()
     render(<Usage />)
     const b = await section('Achou, mas não serviu')
     const noAnswer = screen.getByRole('heading', { name: 'Perguntas sem resposta' }).closest('section')!
-    expect(b.parentElement).toBe(noAnswer.parentElement)
-    expect(b.parentElement).toHaveClass('usage-pair')
+    // F-0702: each list is its own closed detail, one right after the other.
+    expect(noAnswer.nextElementSibling).toBe(b)
     expect(
       within(b).getByText('6 buscas acharam algo e o agente não abriu nenhum resultado em 10 minutos. 2 buscas sem sessão ficaram fora da conta.'),
     ).toBeInTheDocument()
@@ -664,8 +673,7 @@ describe('Questions to cerne guide (F-0666)', () => {
   it('F-0666 crit. 3: Guide that did not help shows the question, the first section, the failed command and the guide command to copy', async () => {
     withMiss(miss)
     render(<Usage />)
-    const g = await guideBlock()
-    expect(within(g).getByRole('heading', { name: 'Guide que não serviu' })).toBeInTheDocument()
+    const g = await next()
     const first = within(g).getByText(/"como mudo o estado de um card" devolveu primeiro/)
     expect(first).toHaveTextContent('devolveu primeiro a entrada da FAQ How do I move a card…; depois')
     expect(within(first).getByText('How do I move a card…').tagName).toBe('Q')
@@ -685,7 +693,7 @@ describe('Questions to cerne guide (F-0666)', () => {
       { ...miss[1], query: 'abrir pelo id', first: 'help:cerne search' },
     ])
     render(<Usage />)
-    const g = await guideBlock()
+    const g = await next()
     const q = within(g).getByTitle(long)
     expect(q.tagName).toBe('Q')
     expect(q.textContent!.length).toBeLessThanOrEqual(90)
@@ -697,8 +705,8 @@ describe('Questions to cerne guide (F-0666)', () => {
   it('F-0666 crit. 3: with no pair the item does not show', async () => {
     reports[7] = report({ guide_no_section: noSection })
     render(<Usage />)
-    const g = await guideBlock()
-    expect(within(g).queryByRole('heading', { name: 'Guide que não serviu' })).toBeNull()
+    const g = await next()
+    expect(within(g).queryByText(/devolveu primeiro/)).toBeNull()
   })
 
   // F-0666 crit. 2, 3
@@ -708,8 +716,7 @@ describe('Questions to cerne guide (F-0666)', () => {
     render(<Usage />, { wrapper: I18nProvider })
     const g = (await screen.findByRole('heading', { name: 'Questions to cerne guide' })).closest('section')!
     expect(within(g).getByRole('heading', { name: 'No section found' })).toBeInTheDocument()
-    expect(within(g).getByRole('heading', { name: 'Guide that did not help' })).toBeInTheDocument()
-    expect(within(g).getByText(/"zzqx" returned/)).toHaveTextContent('no section')
+    expect(screen.getByText(/"zzqx" returned/)).toHaveTextContent('no section')
     expect(screen.getByRole('button', { name: 'Copy the guide command for "zzqx helm"' })).toBeInTheDocument()
   })
 })
@@ -931,6 +938,8 @@ describe('Usage — Skills block (F-0667)', () => {
     ...over,
   })
 
+  const skillsBlock = async () => within((await screen.findByRole('heading', { name: 'Skills' })).closest('section')!)
+
   it('F-0667 crit. 3: the block lists each skill with sessions listed, calls and bytes, the never-called first and highlighted with their bytes summed', async () => {
     reports[7] = report({}, { skills: skillStats() })
     render(<Usage />)
@@ -980,10 +989,11 @@ describe('Usage — Skills block (F-0667)', () => {
   it('F-0667 crit. 4: a never-called learned skill shows cerne skill demote <id> when the command exists', async () => {
     reports[7] = report({}, { skills: skillStats({ demote: true }) })
     render(<Usage />)
-    expect(await screen.findByText('cerne skill demote N-0022')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copiar o comando para tirar a promoção de learned-deploy' })).toBeInTheDocument()
+    const b = await skillsBlock()
+    expect(b.getByText('cerne skill demote N-0022')).toBeInTheDocument()
+    expect(b.getByRole('button', { name: 'Copiar o comando para tirar a promoção de learned-deploy' })).toBeInTheDocument()
     // a skill that is not learned, or was called, gets none
-    expect(screen.getAllByText(/cerne skill demote/)).toHaveLength(1)
+    expect(b.getAllByText(/cerne skill demote/)).toHaveLength(1)
   })
 
   it('F-0667 crit. 4: the demote command follows the listing id, not the name prefix', async () => {
@@ -992,8 +1002,9 @@ describe('Usage — Skills block (F-0667)', () => {
       { name: 'learned-lookalike', scope: 'project', id: '', sessions: 2, calls: 0, bytes: 80 },
     ] }) })
     render(<Usage />)
-    expect(await screen.findByText('cerne skill demote N-0030')).toBeInTheDocument()
-    expect(screen.getAllByText(/cerne skill demote/)).toHaveLength(1)
+    const b = await skillsBlock()
+    expect(b.getByText('cerne skill demote N-0030')).toBeInTheDocument()
+    expect(b.getAllByText(/cerne skill demote/)).toHaveLength(1)
   })
 
   it('F-0667 crit. 4: without the command, only the counts', async () => {
@@ -1008,7 +1019,8 @@ describe('Usage — Skills block (F-0667)', () => {
     reports[7] = report({}, { skills: skillStats({ demote: true }) })
     render(<Usage />, { wrapper: I18nProvider })
     expect(await screen.findByText('2 listed and never called in 7 days: 1,000 bytes in every session listing.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copy the command to demote learned-deploy' })).toBeInTheDocument()
+    const b = within(screen.getByRole('heading', { name: 'Skills' }).closest('section')!)
+    expect(b.getByRole('button', { name: 'Copy the command to demote learned-deploy' })).toBeInTheDocument()
     expect(screen.getByText(/plugin and built-in Claude Code skills are not in the listing/)).toBeInTheDocument()
     expect(screen.getByText(/Only Skill tool calls count/)).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Listed in (sessions)' })).toBeInTheDocument()
@@ -1060,7 +1072,7 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
     render(<Usage />)
     await screen.findByRole('heading', { name: 'Skills' })
     expect(screen.queryByText(/removida/)).toBeNull()
-    expect(document.querySelector('.usage-block details')).toBeNull()
+    expect(document.querySelector('.usage-removed')).toBeNull()
   })
 
   // F-0681 crit. 5
@@ -1111,5 +1123,265 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
     expect(await screen.findByText('2 removed skills')).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Removed skills', hidden: true })).toBeInTheDocument()
     expect(screen.getByText(/not in the latest listing/)).toBeInTheDocument()
+  })
+})
+
+describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () => {
+  const dayCalls = (d: number, calls: number, errors: number, measured = true) => ({ day: `2026-12-${d}`, calls, errors, measured })
+  const cmd = (c: string, count: number) => ({ cmd: c, count, last: iso(day) })
+  const full = (rest: Partial<UsageReport> = {}, calls: Partial<UsageReport['calls']> = {}, queries: Partial<UsageReport['queries']> = {}) =>
+    report(
+      { searches: { total: 6, read: 2, unread: 1, no_result: 2, no_session: 1, pending: 0 }, ...queries },
+      {
+        calls: {
+          ...report().calls,
+          by_actor: { agent: 100, human: 2 },
+          agent_errors: 20,
+          agent_error_rate: 0.2,
+          daily: [dayCalls(15, 0, 0, false), dayCalls(16, 40, 10), dayCalls(17, 60, 10)],
+          errors_by_command: [cmd('lint', 7), cmd('show', 5), cmd('push', 3), cmd('next', 2), cmd('note new', 1), cmd('pull', 1), cmd('ask', 1)],
+          ...calls,
+        },
+        notes: {
+          top_delivered: [{ id: 'N-0007', title: 'Commit the dist', count: 5, used: 2 }],
+          undelivered: 0,
+          use_since: iso(3 * day),
+          measured_deliveries: 8,
+          measured_used: 2,
+        },
+        hooks: {
+          sessions: 1, median: 100, max: 100, total: 50_000, no_session: 0, log_since: iso(20 * day),
+          hooks: [
+            { name: 'tool-notes', sessions: 1, median: 1, max: 1, total: 5_000, no_session: 0 },
+            { name: 'session-start', sessions: 1, median: 1, max: 1, total: 45_000, no_session: 0 },
+          ],
+          parts: [{ name: 'rules', sessions: 1, median: 1, max: 1, total: 30_000, no_session: 0 }],
+        },
+        tools: {
+          log_since: iso(2 * day),
+          agents: [{ agent: 'main', calls: 30, failed: 3, sessions: 1, tools: [], other_tools: 0, other_calls: 0, other_failed: 0 }],
+        },
+        ...rest,
+      },
+    )
+  const loaded = () => screen.findByRole('list', { name: 'Indicadores' })
+  const bars = (name: string) =>
+    within(screen.getByRole('list', { name }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+  const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const summaries = (root: ParentNode) => Array.from(root.querySelectorAll('summary'), (s) => s.textContent)
+
+  // F-0702 crit. 1, 11
+  it('F-0702 crit. 1, 11: period, indicators, what to do, charts and details in that order, every detail closed', async () => {
+    opener.disconnect()
+    reports[7] = full()
+    render(<Usage />)
+    const kpis = await loaded()
+    const period = screen.getByRole('group', { name: 'Período' })
+    const next = screen.getByRole('heading', { name: 'O que fazer agora' })
+    const chart = screen.getByRole('heading', { name: 'Chamadas ao cerne por dia' })
+    const details = screen.getByRole('heading', { name: 'Detalhes' })
+    expect([follows(period, kpis), follows(kpis, next), follows(next, chart), follows(chart, details)]).toEqual([true, true, true, true])
+    expect(document.querySelectorAll('details[open]')).toHaveLength(0)
+    await screen.findByText('newest one')
+    for (const name of ['Últimas consultas', 'Onde os agentes erram', 'Consultas', 'Dúvidas mais pesquisadas', 'Perguntas sem resposta', 'Achou, mas não serviu', 'Perguntas ao cerne guide', 'Notas mais entregues a agentes', 'Conhecimento registrado', 'O que o cerne põe no prompt', 'Skills', 'Ferramentas']) {
+      const h = screen.getByRole('heading', { name })
+      expect(h.closest('summary'), name).not.toBeNull()
+      expect(follows(details, h), name).toBe(true)
+    }
+  })
+
+  // F-0702 crit. 11
+  it('F-0702 crit. 11: each closed detail says how many items it holds', async () => {
+    reports[7] = full()
+    render(<Usage />)
+    await loaded()
+    await screen.findByText('newest one')
+    const count = (name: string) => screen.getByRole('heading', { name }).closest('summary')!.querySelector('.column-count')!.textContent
+    expect(count('Últimas consultas')).toBe('2')
+    expect(count('Onde os agentes erram')).toBe('2')
+    expect(count('Dúvidas mais pesquisadas')).toBe('1')
+    expect(count('Perguntas sem resposta')).toBe('2')
+    expect(count('Notas mais entregues a agentes')).toBe('1')
+    expect(count('O que o cerne põe no prompt')).toBe('2')
+    expect(count('Ferramentas')).toBe('1')
+    expect(count('Conhecimento registrado')).toBe('8')
+  })
+
+  // F-0702 crit. 2
+  it('F-0702 crit. 2: the four indicators, each with its count', async () => {
+    reports[7] = full()
+    render(<Usage />)
+    const items = within(await loaded()).getAllByRole('listitem').map((li) => Array.from(li.children, (c) => c.textContent))
+    expect(items.map((i) => i.slice(0, 2))).toEqual([
+      ['Chamadas ao cerne por agentes', '100'],
+      ['Chamadas com erro', '20%'],
+      ['Buscas que levaram a leitura', '33%'],
+      ['Notas entregues que foram usadas', '25%'],
+    ])
+    expect(items[1][2]).toContain('20 erros')
+    expect(items[2][2]).toContain('2 de 6 buscas')
+    expect(items[3][2]).toContain('2 de 8 entregas')
+  })
+
+  // F-0702 crit. 4, 5
+  it('F-0702 crit. 4, 5: calls and error rate per day are two charts, the day before the log not measured', async () => {
+    reports[7] = full()
+    render(<Usage />)
+    await loaded()
+    expect(screen.getByRole('img', { name: 'Chamadas ao cerne por dia: de 16/12 (40) a 17/12 (60); pico de 60 em 17/12.' })).toBeInTheDocument()
+    const rate = screen.getByRole('img', { name: 'Taxa de erro por dia: de 16/12 (25%) a 17/12 (16,7%); pico de 25% em 16/12.' })
+    expect(rate.textContent).toContain('não medido')
+    expect(screen.getByText('Primeiro dia medido (16/12): 25%. Último (17/12): 16,7%.')).toBeInTheDocument()
+  })
+
+  // F-0702 crit. 4
+  it('F-0702 crit. 4: with one measured day no trend is said', async () => {
+    reports[7] = full({}, { daily: [dayCalls(16, 0, 0, false), dayCalls(17, 60, 10)] })
+    render(<Usage />)
+    await loaded()
+    expect(screen.getAllByText(/^Só um dia medido/)).toHaveLength(2)
+    expect(screen.queryByText(/^Primeiro dia medido/)).toBeNull()
+  })
+
+  // F-0702 crit. 6
+  it('F-0702 crit. 6: errors by command are the 5 largest and the others, adding up to the errors', async () => {
+    reports[7] = full()
+    render(<Usage />)
+    await loaded()
+    expect(bars('Comandos que mais falham')).toEqual([
+      'cerne lint7 · 35%',
+      'cerne show5 · 25%',
+      'cerne push3 · 15%',
+      'cerne next2 · 10%',
+      'cerne note new1 · 5%',
+      'outros 2 comandos2 · 10%',
+    ])
+  })
+
+  // F-0702 crit. 7
+  it('F-0702 crit. 7: every search of the period in four bars', async () => {
+    reports[7] = full({}, {}, { searches: { total: 10, read: 4, unread: 2, no_result: 1, no_session: 2, pending: 1 } })
+    render(<Usage />)
+    await loaded()
+    expect(bars('O que aconteceu com cada busca')).toEqual([
+      'Levou a uma leitura4 · 40%',
+      'Achou e ninguém leu2 · 20%',
+      'Não achou nada1 · 10%',
+      'Sem medida3 · 30%',
+    ])
+  })
+
+  // F-0702 crit. 8
+  it('F-0702 crit. 8: notes, prompt text, tools and knowledge in bars, each with label and value', async () => {
+    reports[7] = full()
+    render(<Usage />)
+    await loaded()
+    expect(bars('Notas mais entregues e quantas foram lidas')).toEqual(['N-0007 Commit the dist5 entregas · 2 usadas'])
+    expect(bars('O que ocupa o prompt')).toEqual(['Início de sessão45,0 kB', 'Notas antes da ferramenta5,0 kB'])
+    expect(bars('Chamadas de ferramenta por agente')).toEqual(['main30 · 3 falhas'])
+    expect(bars('Conhecimento que entrou, por tipo')).toEqual([
+      'Notas4 (agente 3, humano 1)',
+      'Referências2 (agente 0, humano 2)',
+      'Runbooks0',
+      'Decisões1 (agente 0, humano 1)',
+      'Pesquisas1 (agente 1, humano 0)',
+    ])
+    expect(screen.getByText('Início de sessão é 90% do texto; nele, o maior é Regras do projeto (30,0 kB).')).toBeInTheDocument()
+  })
+
+  // F-0702 crit. 9
+  it('F-0702 crit. 9: a measure that began inside the period says since when', async () => {
+    reports[7] = full({}, { log_since: iso(2 * day) })
+    render(<Usage />)
+    const items = within(await loaded()).getAllByRole('listitem')
+    const since = /desde \d\d\/\d\d/
+    expect(items.map((i) => since.test(i.textContent!))).toEqual([true, true, false, true])
+    const chart = (name: string) => screen.getByRole('heading', { name }).closest('.usage-chart')!.textContent!
+    for (const name of ['Chamadas ao cerne por dia', 'Taxa de erro por dia', 'Comandos que mais falham', 'Notas mais entregues e quantas foram lidas', 'Chamadas de ferramenta por agente'])
+      expect(chart(name), name).toMatch(since)
+    for (const name of ['O que aconteceu com cada busca', 'O que ocupa o prompt']) expect(chart(name), name).not.toMatch(since)
+  })
+
+  // F-0702 crit. 10
+  it('F-0702 crit. 10: one closed line per kind of signal with its count, and none of them said twice', async () => {
+    opener.disconnect()
+    const miss = { query: 'como abrir', first: '', cmd: 'show', class: 'not-found' as const, count: 1, last: iso(day) }
+    reports[7] = full(
+      {
+        skills: {
+          sessions: 2,
+          skills: [
+            { name: 'learned-deploy', scope: 'project', id: 'N-0022', sessions: 2, calls: 0, bytes: 600 },
+            { name: 'used', scope: 'project', id: '', sessions: 2, calls: 3, bytes: 100 },
+          ],
+          unused: 1,
+          unused_bytes: 600,
+          log_since: iso(3 * day),
+          demote: true,
+        },
+      },
+      { guide_unhelpful: [miss] },
+    )
+    render(<Usage />)
+    await loaded()
+    const next = screen.getByRole('heading', { name: 'O que fazer agora' }).closest('section')!
+    expect(summaries(next)).toEqual([
+      '1 resposta do guia não serviu',
+      '1 busca repetida não achou nada',
+      '1 skill ocupa o prompt e nunca foi chamada',
+    ])
+    expect(next.querySelectorAll('details[open]')).toHaveLength(0)
+    const skill = Array.from(next.querySelectorAll('details')).at(-1)!
+    expect(skill.textContent).toContain('learned-deploy')
+    expect(skill.textContent).toContain('cerne skill demote N-0022')
+    expect(skill.textContent).not.toContain('used')
+    expect(screen.getAllByText(/1 listada e nunca chamada em/)).toHaveLength(1)
+    expect(screen.getAllByText(/"como abrir" devolveu primeiro/)).toHaveLength(1)
+  })
+
+  // F-0702 crit. 14
+  it('F-0702 crit. 14: a chart with no data says so instead of drawing', async () => {
+    reports[7] = full(
+      {
+        notes: { top_delivered: [], undelivered: 0 },
+        hooks: report().hooks,
+        tools: report().tools,
+        knowledge: { ...report().knowledge, created: { note: { agent: 0, human: 0 }, reference: { agent: 0, human: 0 }, runbook: { agent: 0, human: 0 }, decision: { agent: 0, human: 0 }, research: { agent: 0, human: 0 } } },
+      },
+      { by_actor: { agent: 0, human: 0 }, agent_errors: 0, daily: [dayCalls(17, 0, 0)], errors_by_command: [] },
+      { searches: { total: 0, read: 0, unread: 0, no_result: 0, no_session: 0, pending: 0 } },
+    )
+    render(<Usage />)
+    await loaded()
+    for (const name of ['Chamadas ao cerne por dia', 'Taxa de erro por dia', 'Comandos que mais falham', 'O que aconteceu com cada busca', 'Notas mais entregues e quantas foram lidas', 'O que ocupa o prompt', 'Chamadas de ferramenta por agente', 'Conhecimento que entrou, por tipo']) {
+      const chart = screen.getByRole('heading', { name }).closest('.usage-chart')!
+      expect(chart.querySelector('svg, ul'), name).toBeNull()
+      expect(chart.querySelector('p')!.textContent, name).toMatch(/\.$/)
+    }
+    const items = within(screen.getByRole('list', { name: 'Indicadores' })).getAllByRole('listitem')
+    expect(items.slice(1).map((i) => i.children[1].textContent)).toEqual(['—', '—', '—'])
+  })
+
+  // F-0702 crit. 13
+  it('F-0702 crit. 13: the two columns become one and never force a width, and English names the charts', async () => {
+    const css = readFileSync(resolve(__dirname, 'app.css'), 'utf8')
+    expect(css).toMatch(/\.usage-charts \{[^}]*repeat\(2, minmax\(0, 1fr\)\)/)
+    expect(css).toMatch(/max-width: 60rem\) \{\s*\.usage-charts \{ grid-template-columns: minmax\(0, 1fr\)/)
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = full()
+    render(<Usage />, { wrapper: I18nProvider })
+    await screen.findByRole('list', { name: 'Indicators' })
+    expect(screen.getByRole('list', { name: 'What happened to each search' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^Error rate per day: from/ })).toBeInTheDocument()
+  })
+
+  it('F-0702: a report from an older cerne draws no chart it has no data for and keeps the page', async () => {
+    render(<Usage />)
+    await loaded()
+    for (const name of ['Chamadas ao cerne por dia', 'Taxa de erro por dia', 'Comandos que mais falham', 'O que aconteceu com cada busca'])
+      expect(screen.queryByRole('heading', { name })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Onde os agentes erram' })).toBeInTheDocument()
   })
 })
