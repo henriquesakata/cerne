@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import Costs from './Costs'
 import { formatInstant, readStored, resolvePrefs } from './datetime'
 import type { CostsReport, WorkCostsReport } from './api'
+import { I18nProvider } from './i18n'
 
 // F-0614: a aba Trabalhos da tela de custos lê só o que o fechamento gravou no W-.
 
@@ -458,5 +459,31 @@ describe('Custos — aba Trabalhos: a tabela em detalhe (F-0706)', () => {
       await open(`#/costs?view=work&${q}`)
       expect(details().open).toBe(true)
     }
+  })
+})
+
+describe('Custos — aba Trabalhos com o fluxo de features desligado (F-0706)', () => {
+  // F-0706 crit. 14
+  it.each(['pt-BR', 'en'] as const)('mesmo conteúdo, sem citar cards nem a aba Features (%s)', async (lang) => {
+    localStorage.setItem('cerne-lang', lang)
+    for (const r of [split(), report({ works: [], closed: 2, measured: 0 }), report({ works: [], closed: 0, measured: 0 })]) {
+      cleanup()
+      api.fetchWorkCosts.mockResolvedValue(r)
+      render(
+        <I18nProvider>
+          <Costs hash="#/costs" features={false} />
+        </I18nProvider>,
+      )
+      await waitFor(() => expect(document.querySelector('.costs-context')).not.toBeNull())
+      expect(document.querySelector('main')!.textContent).not.toMatch(/card|feature/i)
+      expect(screen.queryByRole('tablist')).toBeNull()
+      // the accessible names say no more than the text
+      for (const el of document.querySelectorAll('[aria-label]')) expect(el.getAttribute('aria-label')).not.toMatch(/card|feature/i)
+    }
+  })
+  // F-0706 crit. 14
+  it('um trabalho com refs continua com o link', async () => {
+    await load(split(), false)
+    expect(within(screen.getByRole('list', { name: 'Trabalhos mais caros' })).getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/f/F-0001')
   })
 })

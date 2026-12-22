@@ -76,7 +76,7 @@ export default function Costs({ hash, features = true }: { hash: string; feature
   return (
     <main className="page costs dash-process">
       <h1>{t.costs.title}</h1>
-      <p className="counts">{works ? t.costs.works.subtitle : t.costs.subtitle}</p>
+      <p className="counts">{works ? (features === false ? t.costs.works.subtitleSolo : t.costs.works.subtitle) : t.costs.subtitle}</p>
       {features === true && <Tabs works={works} params={params} />}
       {features === null ? null : works ? <WorkCostsBody params={params} onPeriod={(k, v) => setParam(params, k, v)} onParams={(patch) => setParams(params, patch)} /> : <FeaturesTab params={params} />}
     </main>

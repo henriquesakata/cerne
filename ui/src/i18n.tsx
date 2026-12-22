@@ -504,6 +504,8 @@ const ptBR = {
     works: {
       subtitle:
         'O que os trabalhos fora de feature (pesquisa, troubleshooting, perguntas) gastaram, gravado no fechamento com cerne work done — somente leitura.',
+      // F-0706: com o fluxo de features desligado, nada de citar o que o projeto não tem.
+      subtitleSolo: 'O que os trabalhos (pesquisa, troubleshooting, perguntas) gastaram, gravado no fechamento com cerne work done — somente leitura.',
       loadError: (e: string) => `Erro ao carregar os custos dos trabalhos: ${e}`,
       table: 'Trabalhos fechados no período',
       coverage: (closed: number, measured: number) => `${closed} trabalho(s) fechado(s) no período, ${measured} com custo`,
@@ -3242,6 +3244,8 @@ const en: Messages = {
     works: {
       subtitle:
         'What the works outside a feature (research, troubleshooting, questions) spent, recorded when closed with cerne work done — read-only.',
+      // F-0706: with the features flow off, nothing names what the project does not have.
+      subtitleSolo: 'What the works (research, troubleshooting, questions) spent, recorded when closed with cerne work done — read-only.',
       loadError: (e: string) => `Failed to load the works costs: ${e}`,
       table: 'Works closed in the period',
       coverage: (closed: number, measured: number) => `${closed} work(s) closed in the period, ${measured} with a cost`,
