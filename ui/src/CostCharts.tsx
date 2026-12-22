@@ -111,7 +111,7 @@ export function CardDots({ features, outliers, since, until, now = Date.now() }:
           <WeekLabels weeks={weeks} slot={slot} y={DOT_BASE + 16} partial={(w) => isPartial(w.start, since, until, now)} />
         </svg>
       </div>
-      <p className="muted">{m.dotsNote(out > 0)}</p>
+      <p className="muted costs-dots-note">{m.dotsNote(out > 0)}</p>
     </>
   )
 }

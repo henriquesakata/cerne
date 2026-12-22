@@ -3037,11 +3037,11 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-seg-7 { fill: var(--cost-seg-7); background: var(--cost-seg-7); }
 .costs-seg-unknown { fill: var(--cost-seg-unknown); background: var(--cost-seg-unknown); }
 
-/* Mudanças e detalhe. */
 /* F-0703: the new charts. Full width: a narrow screen scrolls the chart, never
-   the page, and its text stays readable. */
+   the page; under 960px its 1100-unit drawing would shrink the text below 10px. */
 .costs .costs-dots,
-.costs .costs-columns { min-width: 720px; }
+.costs .costs-columns { min-width: 960px; }
+.costs-dots-note { font-size: 0.85rem; }
 .costs .costs-dots circle { fill: var(--muted); cursor: pointer; forced-color-adjust: none; }
 .costs .costs-dots circle.out { fill: var(--danger); }
 .costs .costs-dots .costs-dots-median { stroke: var(--fg); stroke-width: 2.5; pointer-events: none; }
@@ -3050,7 +3050,13 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 /* The sr-only list stays inside the chart's box (N-0137). */
 .costs-weekspend { position: relative; }
 .costs-bars-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2rem; align-items: start; }
+/* The label takes what its text needs, up to most of the row: two models of one
+   family must not cut to the same words. */
+.costs-bars-grid .usage-bars { grid-template-columns: fit-content(60%) minmax(3rem, 1fr) max-content; }
+.costs-bars-grid a,
+.costs-look a { color: var(--link); }
 
+/* Mudanças e detalhe. */
 .costs-marker { cursor: pointer; }
 .costs-markers { list-style: none; padding: 0; margin: 0.75rem 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .costs-marker-panel { margin: 0.75rem 0; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--border-card); border-radius: 6px; }
@@ -3068,6 +3074,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   .costs-top > div:nth-child(2n) { border-right: 0; }
   .costs-top > div { display: flex; flex-direction: column; }
   .costs-top dt { flex: 1; }
+  /* with notes, an item without one would drop its value a line */
+  .costs-top:has(.costs-top-note) dt { flex: none; }
   .costs-top > div { padding-right: 0.75rem; margin-right: 0; }
   .costs th,
   .costs td { padding-left: 0.4rem; padding-right: 0.4rem; }
