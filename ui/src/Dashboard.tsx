@@ -363,6 +363,7 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
       {flow && <LightModeNotice gauntlet={state.data?.gauntlet} />}
       {(state.error || lint.error) && !(features && lint.data) && <p className="form-error">{d.cardError}</p>}
       <Attention flow={flow} features={features} findings={lint.data} failed={!!(state.error || lint.error || (!flow && summary.error))} summary={summary} />
+      <HeatmapCard data={events.data} error={events.error} />
       {summary.data ? (
         <>
           <DashboardIndicators rep={summary.data} />
@@ -373,7 +374,6 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
       ) : (
         <p className="status dash-pending">{t.common.loading}</p>
       )}
-      <HeatmapCard data={events.data} error={events.error} />
       <InProgress flow={flow} features={features} works={work.data} error={(!!work.error && !work.data) || (flow && !!state.error && !features)} />
       <Footer days={days} />
     </main>

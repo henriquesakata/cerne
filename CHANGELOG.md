@@ -18,6 +18,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+### Changed
+
+- The Dashboard shows the project rhythm (the activity heatmap) at the top
+  again, right below "Waiting on you" and before the numbers.
+
 ## [0.21.0] - 2026-12-22
 
 ### Highlights

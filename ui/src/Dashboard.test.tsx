@@ -356,14 +356,15 @@ describe('the dashboard page (F-0708)', () => {
   })
 
   // F-0708 crit. 1, 11, 29
-  it('puts the period, the gates, the numbers, the heatmap, what is in progress and the footer in order', async () => {
+  // T-0023 crit. 1, 2
+  it('puts the period, the gates, the heatmap, the numbers, what is in progress and the footer in order', async () => {
     stub(full)
     render(<Dashboard />)
     await screen.findByText('entregas')
     await screen.findByText('Aguardando você')
     expect(headings()).toEqual(['Dashboard', 'Aguardando você', 'Ritmo do projeto', 'Em andamento'])
     const order = [...document.querySelectorAll('.dash-period, .dash-attention, .dash-kpis, .dash-empty, .heatmap, .dash-progress, .dash-footer')]
-    expect(order.map((n) => n.classList[0])).toEqual(['dash-period', 'dash-attention', 'dash-kpis', 'muted', 'heatmap', 'dash-card', 'dash-footer'])
+    expect(order.map((n) => n.classList[0])).toEqual(['dash-period', 'dash-attention', 'heatmap', 'dash-kpis', 'muted', 'dash-card', 'dash-footer'])
     const gates = section('Aguardando você')
     expect(within(gates).getByRole('link', { name: /2.*aprova/i })).toHaveAttribute('href', '#/backlog')
     expect(within(gates).getByRole('link', { name: /1 em aberto/ })).toHaveAttribute('href', '#/lint')
@@ -408,6 +409,7 @@ describe('the dashboard page (F-0708)', () => {
   })
 
   // F-0708 crit. 19
+  // T-0023 crit. 3
   it('does not hold the gates, the heatmap or what is in progress for the summary', async () => {
     const { '/dashboard': _, ...rest } = full
     stub(rest)
