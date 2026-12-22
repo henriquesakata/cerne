@@ -38,8 +38,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 ### Fixed
 
 - A project-channel message no longer disappears for a session when one of its
-  subagents runs a command or edits a file first: inside a subagent those hooks
-  leave the channel alone, so the session gets the message at its own next tool
+  subagents runs a command or edits a file first: on Claude Code, Codex and
+  Copilot those hooks now leave the channel alone inside a subagent, so the session gets the message at its own next tool
   call or prompt. The subagent still gets its copy when it starts. (B-0147)
 
 ## [0.20.6] - 2026-12-21
