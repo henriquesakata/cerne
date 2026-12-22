@@ -3073,6 +3073,9 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-note { font-size: 0.85rem; }
 .costs-trail { margin: 0; padding-left: 1.25rem; }
 .costs-trail li { padding: 0.15rem 0; }
+/* What was not recorded is no step of the sequence: it takes no number. */
+.costs-trail .costs-missing { list-style: none; margin-left: -1.25rem; counter-increment: list-item 0; color: var(--muted); }
+.costs .feature-header a { color: var(--link); }
 
 .costs-compare-level .costs-reserved { min-height: 14rem; margin: 0; }
 .costs-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2rem; align-items: start; }

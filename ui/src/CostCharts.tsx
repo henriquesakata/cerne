@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { CostDetail, CostFeature } from './api'
 import { fmtShare, fmtTok } from './costFormat'
 import { costBins, costliest, isPartial, median, ROLE_ORDER, roleSeg, spend, weekSpend, type LevelPosition, type Week } from './costStats'
@@ -288,6 +289,12 @@ export function LevelHistogram({
   const height = (n: number) => Math.max((n / tallest) * BIN_PLOT, n > 0 ? 3 : 0)
   const mineX = RIGHT + (mine + 0.5) * slot
   const midX = x(position.median)
+  // On a narrow screen the chart scrolls in its box: it opens on this card.
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current!
+    el.scrollLeft = (mineX / W) * el.scrollWidth - el.clientWidth / 2
+  }, [mineX])
   const decades = []
   for (let v = 10 ** Math.ceil(Math.log10(lo)); v < hi; v *= 10) if (x(v) > 90 && x(v) < W - 90) decades.push(v)
   const ratio = position.ratio === null ? '' : new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(position.ratio)
@@ -298,7 +305,7 @@ export function LevelHistogram({
         {ratio && ` · ${m.times(ratio)}`}
         {` · ${m.medianIs(tok(position.median))}`}
       </p>
-      <div className="dash-process-scroll">
+      <div className="dash-process-scroll" ref={box}>
         <svg
           className="costs-histogram"
           viewBox={`0 0 ${W} ${BIN_BASE + 40}`}
@@ -360,12 +367,12 @@ export function ReviewTrail({ passes, rounds }: { passes: CostDetail['critic_pas
   if (critic.length === 0 && played.length === 0) return <p className="muted">{m.noReview}</p>
   return (
     <ol className="costs-trail" aria-label={m.review}>
-      {critic.length === 0 && <li className="muted">{t.costs.noCritic}</li>}
+      {critic.length === 0 && <li className="costs-missing">{m.noPass}</li>}
       {critic.map((p) => {
         const went = (['fixed', 'refuted', 'limits'] as const).flatMap((k) => ((p[k] ?? []).length ? [m[k](p[k]!.length)] : []))
         return <li key={`p${p.n}`}>{`${m.pass(p.n, p.majors)}${went.length ? ` · ${went.join(', ')}` : ''}`}</li>
       })}
-      {played.length === 0 && <li className="muted">{t.costs.noRounds}</li>}
+      {played.length === 0 && <li className="costs-missing">{t.costs.noRounds}</li>}
       {played.map((r) => (
         <li key={`r${r.n}`} className={r.outcome === 'loss' ? 'costs-defeat' : undefined}>
           {`${t.costs.round(r.n)} — ${t.costs.outcomes[r.outcome]}`}

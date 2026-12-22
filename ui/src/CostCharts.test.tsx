@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import type { CostFeature } from './api'
@@ -178,6 +178,22 @@ describe('LevelHistogram', () => {
     return { x: Number(el.getAttribute('x')), y: Number(el.getAttribute('y')), anchor: el.getAttribute('text-anchor') }
   }
 
+  // F-0704 crit. 4
+  it('numa caixa mais estreita que o gráfico, abre com a coluna deste card à vista', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(960)
+    const seen = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(680)
+    try {
+      draw(group[3])
+      const box = chart().parentElement!
+      const x = (at(/este card/).x / 1100) * 960
+      expect(box.scrollLeft).toBeGreaterThan(0)
+      expect(x - box.scrollLeft).toBeGreaterThan(0)
+    } finally {
+      width.mockRestore()
+      seen.mockRestore()
+    }
+  })
+
   // F-0704 crit. 4, 13
   it('nome acessível, este card e a mediana por texto, a posição e o período escritos', () => {
     draw(group[3])
@@ -241,7 +257,7 @@ describe('ReviewTrail', () => {
   // F-0704 crit. 9, 10
   it('só um dos lados diz a falta do outro; sem nada, uma frase', () => {
     const { unmount } = render(<ReviewTrail passes={[]} rounds={rounds} />)
-    expect(items()[0]).toBe('sem registro')
+    expect(items()[0]).toBe('Sem passada do crítico registrada.')
     unmount()
     render(<ReviewTrail passes={passes} rounds={[]} />)
     expect(items().at(-1)).toBe('Sem rodada registrada na seção Gauntlet.')
