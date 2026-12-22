@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -309,41 +308,61 @@ func CodexSandboxByHand(projDir string) (why, paste string) {
 		target, name = filepath.Join(codexHome(), "config.toml"), "~/.codex/config.toml"
 	}
 	raw, _ := os.ReadFile(target)
-	modes, state := codexFilesystem(string(raw))
-	need := slices.Concat(portable, machine)
-	switch state {
-	case FileDivergent:
+	var doc map[string]any
+	if _, err := toml.Decode(string(raw), &doc); err != nil {
 		return skipped + ": " + name + " is not valid TOML — repair the file", ""
-	case FileOK: // the profile is there: only its folder lines
-		var lines []string
-		for _, p := range need {
-			if modes[p] != "write" {
-				lines = append(lines, strconv.Quote(p)+" = \"write\"")
-			}
+	}
+	modes, _ := codexFilesystem(string(raw))
+	need := slices.Concat(portable, machine)
+	var lines []string
+	nested := false
+	for _, p := range need {
+		if modes[p] != "write" {
+			lines = append(lines, strconv.Quote(p)+" = \"write\"")
+			_, table := modes[p].(map[string]any)
+			nested = nested || table
 		}
+	}
+	sections := tomlSections(string(raw))
+	profile := tomlTablePlace(doc, sections, "permissions", "cerne")
+	filesystem := tomlTablePlace(doc, sections, "permissions", "cerne", "filesystem")
+	const use = `; the profile is used with default_permissions = "cerne", above the first table`
+	switch {
+	case nested: // a folder written as a table takes no line of the same name
+	case filesystem == tableHeaded:
 		return skipped + ": in " + name + ", put these lines under " + strings.TrimSpace(codexFilesystemHeader) + ", in place of a line of the same folder", strings.Join(lines, "\n")
-	}
-	if strings.TrimSpace(string(raw)) == "" {
+	case strings.TrimSpace(string(raw)) == "":
 		return skipped + ": put this in " + name, "default_permissions = \"cerne\"\n\n" + codexProfileTables(need, false)
+	case profile == tableAbsent:
+		return skipped + ": add this at the end of " + name + use, codexProfileTables(need, false)
+	case filesystem == tableAbsent:
+		return skipped + ": add this at the end of " + name + use, codexFilesystemHeader + strings.Join(lines, "\n") + "\n"
 	}
-	return skipped + ": add this at the end of " + name + `; the profile is used with default_permissions = "cerne", above the first table`, codexProfileTables(need, false)
+	extends := ""
+	if profile == tableAbsent {
+		extends = `permissions.cerne.extends must be ":workspace" and `
+	}
+	return skipped + ": in " + name + ", " + extends + "permissions.cerne.filesystem must end up with " + strings.Join(lines, ", ") + "; keep the form the file already uses" + use, ""
 }
 
 // CodexEnvByHand is what a .codex/config.toml the install leaves alone needs for
-// CERNE_PROVIDER: why says where the pasted lines go (F-0662).
+// CERNE_PROVIDER: why says where the pasted lines go, and paste is empty when no
+// line can be added without changing what is there (F-0662).
 func CodexEnvByHand(projDir string) (why, paste string) {
-	const lead = "the install does not edit an existing .codex/config.toml: "
+	const (
+		lead   = "the install does not edit an existing .codex/config.toml: "
+		policy = "shell_environment_policy"
+	)
 	raw, err := os.ReadFile(filepath.Join(projDir, ".codex", "config.toml"))
 	if err != nil {
 		return lead + "it cannot be read", ""
 	}
-	var c struct {
-		Policy map[string]any `toml:"shell_environment_policy"`
-	}
-	if _, err := toml.Decode(string(raw), &c); err != nil {
+	var doc map[string]any
+	if _, err := toml.Decode(string(raw), &doc); err != nil {
 		return lead + "it is not valid TOML — repair the file", ""
 	}
-	set, hasSet := c.Policy["set"].(map[string]any)
+	table, _ := doc[policy].(map[string]any)
+	set, _ := table["set"].(map[string]any)
 	var keys []string
 	for _, kv := range [][2]string{{"CERNE_ACTOR", "agent"}, {"CERNE_PROVIDER", "openai"}} {
 		if _, has := set[kv[0]]; !has {
@@ -351,20 +370,20 @@ func CodexEnvByHand(projDir string) (why, paste string) {
 		}
 	}
 	inline := "set = { " + strings.Join(keys, ", ") + " }"
-	switch text := string(raw); {
-	case c.Policy == nil:
-		return lead + "add this table at the end of the file", "[shell_environment_policy]\n" + inline
-	case !hasSet:
-		return lead + "add this line under [shell_environment_policy]", inline
-	case strings.Contains(text, "[shell_environment_policy.set]"):
+	sections := tomlSections(string(raw))
+	own := tomlTablePlace(doc, sections, policy)
+	switch place := tomlTablePlace(doc, sections, policy, "set"); {
+	case place == tableHeaded:
 		return lead + "add these lines under [shell_environment_policy.set]", strings.Join(keys, "\n")
-	case inlineSet.MatchString(text):
-		return lead + "add these keys inside the braces of set, under [shell_environment_policy]", strings.Join(keys, ", ")
+	case place == tableAbsent && own == tableAbsent:
+		return lead + "add this table at the end of the file", "[shell_environment_policy]\n" + inline
+	case place == tableAbsent && own == tableHeaded:
+		return lead + "add this line under [shell_environment_policy]", inline
+	case own == tableHeaded && dottedKey(sections[policy], "set"):
+		return lead + "add these lines under [shell_environment_policy]", "set." + strings.Join(keys, "\nset.")
 	}
-	return lead + "add these lines under [shell_environment_policy]", "set." + strings.Join(keys, "\nset.")
+	return lead + "in .codex/config.toml, shell_environment_policy.set must end up with " + strings.Join(keys, " and ") + "; keep the form the file already uses", ""
 }
-
-var inlineSet = regexp.MustCompile(`(?m)^\s*(shell_environment_policy\.)?set\s*=\s*\{`)
 
 // installCodexSandbox writes the managed sandbox block into the project's
 // .codex/config.toml, preserving the user's lines. Fail-closed: a file that is
