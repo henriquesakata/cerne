@@ -84,6 +84,41 @@ func TestSubagentToolPointLeavesParentChannel(t *testing.T) {
 	}
 }
 
+// copilotJSON is a payload as the Copilot sends it to its own hooks.
+func copilotJSON(t *testing.T, fields map[string]any) string {
+	t.Helper()
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// B-0147: the copy a Copilot subagent gets at its start is its only one, and
+// the Copilot's own hook was taken for the .claude layer's duplicate of itself.
+func TestCopilotSubagentGetsChannelCopy(t *testing.T) {
+	boardOff(t)
+	t.Setenv("COPILOT_CLI", "1")
+	t.Setenv("CLAUDECODE", "")
+	projDir, _, _ := channelContactFixture(t)
+
+	start := copilotJSON(t, map[string]any{"sessionId": "sess-a", "cwd": projDir, "agentId": "sub-1", "parentAgentId": "sess-a"})
+	out, err := execCerneStdin(t, start, "hook", "subagent-context", "--format", "copilot")
+	if err != nil || strings.Count(out, "build verde") != 1 {
+		t.Fatalf("subagent start: want the copy once: %v\n%q", err, out)
+	}
+	if out, err := execCerneStdin(t, sessionStartJSON(t, "sess-a", projDir), "hook", "channel", "--point", "subagent"); err != nil || out != "" {
+		t.Fatalf(".claude layer of a live Copilot layer spoke: %v\n%q", err, out)
+	}
+	call := copilotJSON(t, map[string]any{"sessionId": "sess-a", "cwd": projDir, "toolName": "bash", "toolArgs": map[string]any{"command": "go test ./..."}})
+	for i, want := range []int{1, 0} {
+		out, err := execCerneStdin(t, call, "hook", "tool-notes", "--after", "--format", "copilot")
+		if err != nil || strings.Count(out, "build verde") != want {
+			t.Fatalf("parent call %d: want the message %d time(s): %v\n%q", i+1, want, err, out)
+		}
+	}
+}
+
 func channelDeliveries(t *testing.T, repoDir string) []room.Delivery {
 	t.Helper()
 	dels, err := room.OpenChannel(filepath.Join(filepath.Dir(repoDir), "rooms")).Deliveries()

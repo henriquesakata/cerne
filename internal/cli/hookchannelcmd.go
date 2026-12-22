@@ -177,11 +177,12 @@ func runHookChannel(cmd *cobra.Command, point string) {
 	if err != nil {
 		return
 	}
-	writeHookChannel(cmd.OutOrStdout(), in, point)
+	writeHookChannel(cmd.OutOrStdout(), in, point, "claude")
 }
 
 // writeHookChannel is the contact point's text for the payload in, written to w.
-func writeHookChannel(w io.Writer, in hookInput, point string) {
+// format is the layer the call came through: claude, or the subagent hook's own.
+func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	// A subagent shares its parent's session id and a context that will be
 	// discarded: it peeks, so consuming there never steals the parent's
 	// background.
@@ -195,9 +196,10 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	if err != nil {
 		return
 	}
-	// Run by the .claude scripts: a duplicate of a live Copilot layer says
-	// nothing, and one the Copilot ignores consumes nothing (F-0625).
-	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && skipClaudeLayer(cacheDir, in, "claude") {
+	// Run by the .claude scripts, a duplicate of a live Copilot layer says
+	// nothing, and one the Copilot ignores consumes nothing (F-0625). The
+	// Copilot's own hook is no duplicate of itself (B-0147).
+	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && skipClaudeLayer(cacheDir, in, format) {
 		return
 	}
 	// F-0668: the size of each piece, to log what the start block weighs.
