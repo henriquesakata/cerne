@@ -113,12 +113,16 @@ export function CostDetailPage({ id }: { id: string }) {
         <section>
           <h2>{t.costs.byRole}</h2>
           {byRole ? (
-            <Stacked
-              entries={ordered(d.weighted_by_role).map(([k, v]) => [k, role(k), v])}
-              label={(parts) => `${t.costs.byRole}: ${parts}`}
-              listLabel={t.costs.byRole}
-              segOf={roleSeg}
-            />
+            <>
+              <Stacked
+                entries={ordered(d.weighted_by_role).map(([k, v]) => [k, role(k), v])}
+                label={(parts) => `${t.costs.byRole}: ${parts}`}
+                listLabel={t.costs.byRole}
+                segOf={roleSeg}
+              />
+              {/* F-0705: with no main thread bound, the shares are of the others only */}
+              {!d.weighted_by_role.main && <p className="muted">{m.noMain}</p>}
+            </>
           ) : (
             <p className="muted">{t.costs.notMeasured}</p>
           )}

@@ -338,4 +338,32 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
       ;(document.activeElement as HTMLElement).blur()
     }
   })
+
+  const noMain = 'Nenhum gasto da thread principal foi ligado a este card.'
+
+  // F-0705 crit. 3
+  it('com divisão por papel e sem a thread principal, diz isso junto das barras', async () => {
+    const cases: Record<string, number>[] = [{ builder: 1000 }, { builder: 1000, main: 0 }]
+    for (const weighted_by_role of cases) {
+      cleanup()
+      await open(detail({ weighted_by_role }))
+      expect(within(block('Por papel')).getByText(noMain)).toBeInTheDocument()
+    }
+  })
+
+  // F-0705 crit. 3
+  it('com a thread principal, não diz', async () => {
+    await open(detail({ weighted_by_role: { builder: 600, main: 400 } }))
+    expect(screen.queryByText(noMain)).toBeNull()
+  })
+
+  // F-0705 crit. 4
+  it('sem divisão por papel, só diz sem medida', async () => {
+    for (const by_role of [null, {}]) {
+      cleanup()
+      await open(detail({ by_role, weighted_by_role: { unknown: 1000 } }))
+      expect(within(block('Por papel')).getByText('sem medida')).toBeInTheDocument()
+      expect(screen.queryByText(noMain)).toBeNull()
+    }
+  })
 })
