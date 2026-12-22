@@ -47,6 +47,9 @@ func TestScanCodexTurn(t *testing.T) {
 		"classic-two-turns": {calls: 1},
 		// Compaction in the middle of the turn keeps the calls before it.
 		"compaction": {calls: 3},
+		// A command turn 1 left running completes during turn 2, with turn 1's
+		// id: it is not one of the two calls of turn 2.
+		"background-command": {calls: 2},
 		// Code mode: the nested calls behind one exec, the MCP research_new
 		// that succeeded.
 		"code-mode": {calls: 6, edits: 1, registered: true},
@@ -107,8 +110,11 @@ func TestScanCodexTurnSynthetic(t *testing.T) {
 		"failed research by MCP":   {[]string{m(cxPrompt), m(`{"type":"McpToolCall","tool":"research_new","status":"failed"}`)}, codexWant{calls: 1}},
 		"the person's own command and write_stdin": {[]string{m(cxPrompt),
 			m(cxCmd("completed", "user_shell", "cerne research new Q")), m(cxCmd("completed", "unified_exec_interaction", "ls"))}, codexWant{}},
-		"unknown item types": {[]string{m(cxPrompt), m(`{"type":"AgentMessage"}`), m(`{"type":"Reasoning"}`), m(`{"type":"Sleep"}`), m(`{"type":"DynamicToolCall"}`)}, codexWant{}},
-		"legacy user_message event": {[]string{m(cxPrompt), m(record),
+		"unknown item types":                  {[]string{m(cxPrompt), m(`{"type":"AgentMessage"}`), m(`{"type":"Reasoning"}`), m(`{"type":"Sleep"}`), m(`{"type":"DynamicToolCall"}`)}, codexWant{}},
+		"a message of the person in mid-turn": {[]string{m(cxPrompt), m(record), m(cxPrompt), m(cxCmd("completed", "agent", "ls"))}, codexWant{calls: 1}},
+		"a later turn nobody typed":           {[]string{m(cxPrompt), cxStart("t2", "t2"), cxItem(cxMain, "t2", cxCmd("completed", "agent", "ls"))}, codexWant{calls: 1}},
+		"an item of an earlier turn":          {[]string{m(cxPrompt), cxStart("t2", "t2"), cxItem(cxMain, "t2", cxPrompt), m(record)}, codexWant{}},
+		"legacy user_message event": {[]string{cxStart("t1", "t1"), m(cxPrompt), m(record),
 			`{"type":"event_msg","payload":{"type":"user_message","message":"x"}}`, m(cxCmd("completed", "agent", "ls"))}, codexWant{calls: 1}},
 	}
 	for name, c := range cases {
@@ -145,6 +151,11 @@ func TestScanCodexTurnSubagents(t *testing.T) {
 	files[cxMain] = append(main, cxStart("t2", "t2"), cxItem(cxMain, "t2", cxPrompt), cxItem(cxMain, "t2", send))
 	files[cxChild] = append(child, cxStart("c2", "t2"), cxItem(cxChild, "c2", cmd))
 	checkCodexTurn(t, cxRollouts(t, files), codexWant{calls: 1})
+
+	// A turn-1 item that completes late does not bring turn 1's subagents back.
+	files[cxMain] = append(main, cxStart("t2", "t2"), cxItem(cxMain, "t2", cxPrompt), cxItem(cxMain, "t1", spawn(cxChild)))
+	files[cxChild] = child
+	checkCodexTurn(t, cxRollouts(t, files), codexWant{})
 
 	// A child that is not on disk adds nothing.
 	checkCodexTurn(t, cxRollouts(t, map[string][]string{cxMain: main}), codexWant{calls: 2})

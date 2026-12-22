@@ -94,17 +94,19 @@ func (s *codexScan) count(it codexItem) {
 
 // scanCodexTurn is scanTurn for a Codex rollout (F-0707): the turn starts at
 // the last message the person sent, so not the reason a blocked Stop returned
-// (a HookPrompt item), an injected context nor a mid-turn compaction. The
-// calls of the subagents it reached count; their rollouts are found by file
-// name only, and no other session's is opened.
+// (a HookPrompt item), an injected context nor a mid-turn compaction. An item
+// counts when its turn is that message's or one started after it, never by its
+// place in the file: a command an earlier turn left running completes later,
+// with that turn's id. The calls of the subagents it reached count; their
+// rollouts are found by file name only, and no other session's is opened.
 func scanCodexTurn(path string) (turnScan, error) {
 	var s codexScan
-	turns := map[string]bool{} // the turn ids since the person's message
-	var thread string
+	turns := map[string]bool{} // the person's turn and the ones started after it
+	var thread, latest string  // the own thread; the last turn started
 	started, cut := false, false
 	err := eachLine(path, func(line []byte) {
 		cut = !bytes.HasSuffix(line, []byte("\n"))
-		if !bytes.Contains(line, codexItemMark) && !bytes.Contains(line, codexMessageMark) {
+		if !bytes.Contains(line, codexItemMark) && !bytes.Contains(line, codexMessageMark) && !bytes.Contains(line, codexStartMark) {
 			return
 		}
 		var l codexTurnLine
@@ -112,12 +114,22 @@ func scanCodexTurn(path string) (turnScan, error) {
 			return
 		}
 		p := l.Payload
-		if p.Type == "user_message" || p.Type == "item_completed" && p.Item.Type == "UserMessage" {
-			s, turns, started = codexScan{}, map[string]bool{}, true
-		}
-		if p.Type == "item_completed" {
-			thread, turns[p.TurnID] = p.ThreadID, true
-			s.count(p.Item)
+		switch {
+		case p.Type == "task_started":
+			latest = p.TurnID
+			if started {
+				turns[latest] = true
+			}
+		case p.Type == "user_message": // carries no turn id
+			s, turns, started = codexScan{}, map[string]bool{latest: true}, true
+		case p.Type == "item_completed":
+			thread = p.ThreadID
+			if p.Item.Type == "UserMessage" {
+				s, turns, started = codexScan{}, map[string]bool{p.TurnID: true}, true
+			}
+			if turns[p.TurnID] {
+				s.count(p.Item)
+			}
 		}
 	})
 	if err != nil {
