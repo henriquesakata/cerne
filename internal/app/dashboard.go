@@ -1,0 +1,376 @@
+package app
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/stats"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// DashboardIndicator is one indicator of the period beside the one before
+// (F-0708). N is the items behind the value. Null is "cannot be known", never 0.
+type DashboardIndicator struct {
+	Value     *float64 `json:"value"`
+	Previous  *float64 `json:"previous"`
+	N         int      `json:"n"`
+	PreviousN *int     `json:"previous_n"`
+}
+
+// DashboardColumn is one stacked column: the week or day it starts on (UTC).
+type DashboardColumn struct {
+	Start string             `json:"start"`
+	Total float64            `json:"total"`
+	Parts map[string]float64 `json:"parts"`
+}
+
+// DashboardChange is a process change with the panel's verdict (F-0321) and
+// the median cost per card on each side; null with no card sampled there.
+type DashboardChange struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	At      time.Time `json:"at"`
+	Verdict string    `json:"verdict"`
+	Code    string    `json:"code"`
+	Before  *float64  `json:"before"`
+	After   *float64  `json:"after"`
+}
+
+// DashboardModel is one model's weighted spend in the period.
+type DashboardModel struct {
+	Model    string  `json:"model"`
+	Weighted float64 `json:"weighted"`
+}
+
+// DashboardItem is one card or work with its weighted cost.
+type DashboardItem struct {
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	Weighted float64 `json:"weighted"`
+}
+
+// DashboardCards is what a project with the feature flow on charts.
+type DashboardCards struct {
+	Delivered []DashboardColumn `json:"delivered"` // by type: feature, bug, epic, task
+	Spend     []DashboardColumn `json:"spend"`     // by role: builder, main, review, other
+	// CostWeeks is the whole history, whatever the period; ReworkWeeks the
+	// chart's weeks.
+	CostWeeks   []stats.WeekCost   `json:"cost_weeks"`
+	ReworkWeeks []stats.ReworkWeek `json:"rework_weeks"`
+	Changes     []DashboardChange  `json:"changes"`
+	Models      []DashboardModel   `json:"models"`
+	TopCards    []DashboardItem    `json:"top_cards"`
+}
+
+// DashboardReport is GET /api/dashboard (F-0708): the last Days UTC days
+// beside the Days before them.
+type DashboardReport struct {
+	Days          int    `json:"days"`
+	Since         string `json:"since"`
+	Until         string `json:"until"`
+	PreviousSince string `json:"previous_since"`
+	PreviousUntil string `json:"previous_until"`
+	MinSample     int    `json:"min_sample"`
+	// Bucket is "week", or "day" for a project with under three weeks of data.
+	Bucket     string                        `json:"bucket"`
+	Indicators map[string]DashboardIndicator `json:"indicators"`
+	Cards      *DashboardCards               `json:"cards"`
+}
+
+const (
+	dashTopCards  = 5
+	dashMinWeeks  = 8
+	dashYoungDays = 21 // under this much data the columns are days
+)
+
+// Dashboard builds the summary from the backend clone at repoDir for the
+// project at projDir, reading the events and the features once. Read-only: the
+// anchors and the results, never a transcript.
+func Dashboard(repoDir, projDir string, now time.Time, days int) (DashboardReport, error) {
+	now = now.UTC()
+	today := utcDay(now)
+	since, end := today.AddDate(0, 0, 1-days), today.AddDate(0, 0, 1)
+	prevSince := since.AddDate(0, 0, -days)
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return DashboardReport{}, err
+	}
+	feats, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return DashboardReport{}, err
+	}
+	var first time.Time
+	for _, ev := range events {
+		if first.IsZero() || ev.At.Before(first) {
+			first = ev.At
+		}
+	}
+	rep := DashboardReport{Days: days, Since: since.Format(time.DateOnly), Until: today.Format(time.DateOnly),
+		PreviousSince: prevSince.Format(time.DateOnly), PreviousUntil: since.AddDate(0, 0, -1).Format(time.DateOnly),
+		Indicators: map[string]DashboardIndicator{}}
+	p := dashPeriod{since: since, end: end, prevSince: prevSince,
+		// With no event before this period there is no previous one: unknown, not zero.
+		known: !first.IsZero() && first.Before(since)}
+	rep.Bucket, p.cols = dashColumns(first, now, days)
+
+	gauntlet := true
+	if cfg, _, err := project.LoadConfig(projDir); err == nil {
+		gauntlet = cfg.Gates.GauntletEnabled()
+	}
+	if err := dashCards(&rep, p, repoDir, events, feats, now, gauntlet); err != nil {
+		return DashboardReport{}, err
+	}
+	return rep, nil
+}
+
+// dashPeriod is the period [since, end), the one before it from prevSince, and
+// the chart's columns.
+type dashPeriod struct {
+	since, end, prevSince time.Time
+	known                 bool // the previous period has data
+	cols                  dashCols
+}
+
+// side says where at falls: 1 the period, -1 the one before, 0 neither.
+func (p dashPeriod) side(at time.Time) int {
+	switch {
+	case !at.Before(p.since) && at.Before(p.end):
+		return 1
+	case !at.Before(p.prevSince) && at.Before(p.since):
+		return -1
+	}
+	return 0
+}
+
+// dashSample holds one indicator's items on each side.
+type dashSample struct{ cur, prev []float64 }
+
+func (s *dashSample) add(side int, v float64) {
+	switch side {
+	case 1:
+		s.cur = append(s.cur, v)
+	case -1:
+		s.prev = append(s.prev, v)
+	}
+}
+
+// indicator reads both sides with value, which answers nil for "unknown".
+func (s dashSample) indicator(known bool, value func([]float64) *float64) DashboardIndicator {
+	out := DashboardIndicator{Value: value(s.cur), N: len(s.cur)}
+	if known {
+		n := len(s.prev)
+		out.Previous, out.PreviousN = value(s.prev), &n
+	}
+	return out
+}
+
+func floatp(v float64) *float64 { return &v }
+
+func countValue(v []float64) *float64 { return floatp(float64(len(v))) }
+
+// valueOf is f over the items, unknown with none.
+func valueOf(f func([]float64) float64) func([]float64) *float64 {
+	return func(v []float64) *float64 {
+		if len(v) == 0 {
+			return nil
+		}
+		return floatp(f(v))
+	}
+}
+
+func sum(v []float64) float64 {
+	t := 0.0
+	for _, x := range v {
+		t += x
+	}
+	return t
+}
+
+// dashCols is the columns' first day and length, in days each.
+type dashCols struct {
+	first   time.Time
+	step, n int
+}
+
+// dashColumns is the weeks of this period and the one before, at least eight,
+// ending on the running one, by the Monday rule of #/costs; a project with
+// under three weeks of data gets its days instead.
+func dashColumns(first, now time.Time, days int) (string, dashCols) {
+	today := utcDay(now)
+	if !first.IsZero() && now.Sub(first) < dashYoungDays*24*time.Hour {
+		from := utcDay(first)
+		return "day", dashCols{from, 1, max(1, int(today.Sub(from).Hours()/24)+1)}
+	}
+	n := max(dashMinWeeks, (2*days+6)/7)
+	return "week", dashCols{monday(today).AddDate(0, 0, -7*(n-1)), 7, n}
+}
+
+// empty is one zero column per bucket.
+func (c dashCols) empty() []DashboardColumn {
+	out := make([]DashboardColumn, c.n)
+	for i := range out {
+		out[i] = DashboardColumn{Start: c.first.AddDate(0, 0, i*c.step).Format(time.DateOnly), Parts: map[string]float64{}}
+	}
+	return out
+}
+
+// add puts v on part of the column at falls in, if the chart reaches it.
+func (c dashCols) add(cols []DashboardColumn, at time.Time, part string, v float64) {
+	if d := at.Sub(c.first); d >= 0 {
+		if i := int(d.Hours()/24) / c.step; i < len(cols) {
+			cols[i].Total += v
+			cols[i].Parts[part] += v
+		}
+	}
+}
+
+func utcDay(t time.Time) time.Time {
+	y, m, d := t.UTC().Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// monday is 00:00 UTC of t's ISO week, where #/costs starts a week.
+func monday(t time.Time) time.Time {
+	day := utcDay(t)
+	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+}
+
+// deliveryType names a delivery by its id's prefix.
+func deliveryType(id string) string {
+	switch prefix, _, _ := strings.Cut(id, "-"); prefix {
+	case "B":
+		return "bug"
+	case "E":
+		return "epic"
+	case "T":
+		return "task"
+	}
+	return "feature"
+}
+
+// roleGroup is the dashboard's four roles; no record of the role is "other".
+func roleGroup(role string) string {
+	switch role {
+	case "builder", "main":
+		return role
+	case "critic", "judge":
+		return "review"
+	}
+	return "other"
+}
+
+// dashCards fills the indicators and charts of the feature flow. Deliveries and
+// costs follow #/costs (an entity with no record is out, an epic costs nothing
+// of its own); rework, medians and verdicts are the process panel's.
+func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []domain.Event, feats []store.Feature, now time.Time, gauntlet bool) error {
+	byID, epic := map[string]store.Feature{}, map[string]bool{}
+	for _, f := range feats {
+		byID[f.ID] = f
+		if f.Parent != "" {
+			epic[f.Parent] = true
+		}
+	}
+	created := map[string]time.Time{}
+	for _, ev := range events {
+		if t, ok := created[ev.EntityID]; ev.Type == "feature.created" && (!ok || ev.At.Before(t)) {
+			created[ev.EntityID] = ev.At
+		}
+	}
+	samples, markers, err := samplesFrom(repoDir, events, feats)
+	if err != nil {
+		return err
+	}
+	panel := stats.ComputeProcess(samples, markers, now)
+	rep.MinSample = panel.MinSample
+
+	out := &DashboardCards{Delivered: p.cols.empty(), Spend: p.cols.empty(), CostWeeks: panel.Weeks,
+		ReworkWeeks: []stats.ReworkWeek{}, Changes: []DashboardChange{}, Models: []DashboardModel{}, TopCards: []DashboardItem{}}
+	rep.Cards = out
+	var deliveries, spend, lead, defeats dashSample
+	models := map[string]float64{}
+	ids, completed := completions(events)
+	for _, id := range ids {
+		at := completed[id]
+		f, known := byID[id]
+		side := p.side(at)
+		if !known || side == 0 && at.Before(p.cols.first) {
+			continue
+		}
+		deliveries.add(side, 1)
+		p.cols.add(out.Delivered, at, deliveryType(id), 1)
+		if c, ok := created[id]; ok {
+			lead.add(side, at.Sub(c).Seconds())
+		}
+		if epic[id] {
+			continue
+		}
+		d, ok, err := readCost(repoDir, f, at)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		spend.add(side, d.Weighted)
+		for role, v := range d.WeightedByRole {
+			p.cols.add(out.Spend, at, roleGroup(role), v)
+		}
+		if side == 1 {
+			for m, v := range d.WeightedByModel {
+				models[m] += v
+			}
+			out.TopCards = append(out.TopCards, DashboardItem{ID: id, Title: f.Title, Weighted: d.Weighted})
+		}
+	}
+	for _, s := range samples {
+		if _, known := byID[s.ID]; known && s.HasGauntlet {
+			v := 0.0
+			if s.Returned {
+				v = 1
+			}
+			defeats.add(p.side(s.CompletedAt), v)
+		}
+	}
+	rep.Indicators["deliveries"] = deliveries.indicator(p.known, countValue)
+	rep.Indicators["spend"] = spend.indicator(p.known, valueOf(sum))
+	rep.Indicators["cost_median"] = spend.indicator(p.known, valueOf(stats.Median))
+	rep.Indicators["lead_median_seconds"] = lead.indicator(p.known, valueOf(stats.Median))
+	if gauntlet {
+		rep.Indicators["defeat_share"] = defeats.indicator(p.known, valueOf(mean))
+	}
+	for _, w := range panel.Rework.Weeks {
+		if !w.Start.Before(monday(p.cols.first)) {
+			out.ReworkWeeks = append(out.ReworkWeeks, w)
+		}
+	}
+	for _, m := range panel.Markers {
+		c := DashboardChange{ID: m.ID, Title: m.Title, At: m.At, Verdict: m.Verdict, Code: m.Code}
+		if m.Before.N > 0 {
+			c.Before = floatp(m.Before.Median)
+		}
+		if m.After.N > 0 {
+			c.After = floatp(m.After.Median)
+		}
+		out.Changes = append(out.Changes, c)
+	}
+	for m, v := range models {
+		out.Models = append(out.Models, DashboardModel{m, v})
+	}
+	slices.SortFunc(out.Models, func(a, b DashboardModel) int {
+		return cmp.Or(cmp.Compare(b.Weighted, a.Weighted), strings.Compare(a.Model, b.Model))
+	})
+	out.TopCards = costliestItems(out.TopCards)
+	return nil
+}
+
+// costliestItems keeps the five that cost most.
+func costliestItems(items []DashboardItem) []DashboardItem {
+	slices.SortFunc(items, func(a, b DashboardItem) int {
+		return cmp.Or(cmp.Compare(b.Weighted, a.Weighted), strings.Compare(a.ID, b.ID))
+	})
+	return items[:min(len(items), dashTopCards)]
+}

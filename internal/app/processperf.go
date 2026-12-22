@@ -75,12 +75,18 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	rework := reworkOf(events)
-	ids, completed := completions(events)
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return nil, nil, err
 	}
+	return samplesFrom(repoDir, events, feats)
+}
+
+// samplesFrom is processSamples over events and features already read, for a
+// caller that needs both for more than the panel (F-0708).
+func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature) ([]stats.ProcessSample, []stats.Marker, error) {
+	rework := reworkOf(events)
+	ids, completed := completions(events)
 	fixes := map[string][]time.Time{}
 	epic := map[string]bool{}
 	facets := map[string][]string{}
@@ -122,11 +128,13 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 			return nil, nil, fmt.Errorf("process panel: read the result of %s: %w", id, err)
 		}
 		c, u, ok := cost.AnchorCounters(string(body))
+		has, derrotas := lint.GauntletRounds(body)
 		if !ok || c == (cost.Counters{}) {
-			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "no_cost", Rework: w})
+			// the panel's guard reads sampled deliveries only; the dashboard
+			// counts the record of this one too (F-0708)
+			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "no_cost", Rework: w, HasGauntlet: has, Returned: derrotas > 0})
 			continue
 		}
-		has, derrotas := lint.GauntletRounds(body)
 		samples = append(samples, stats.ProcessSample{
 			ID:           id,
 			CompletedAt:  completed[id],
