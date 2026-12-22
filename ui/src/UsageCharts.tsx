@@ -12,7 +12,7 @@ export function useDay(): (day: string) => string {
   return (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
 }
 
-export type Bar = { key: string; label: ReactNode; title?: string; value: number; part?: number; text: string; tone?: 'danger' | 'faint' }
+export type Bar = { key: string; label: ReactNode; title?: string; value: number; part?: number; text: string; tone?: 'danger' | 'faint'; seg?: string }
 
 // Bars compares sizes: one line per item, label, bar and value. part is a
 // darker stretch of the same bar (the used of the delivered).
@@ -27,7 +27,7 @@ export function Bars({ name, bars }: { name: string; bars: Bar[] }) {
             {b.label}
           </span>
           <span className="usage-bar-track" aria-hidden="true">
-            {b.value > 0 && <span className={`usage-bar-fill${b.tone ? ` ${b.tone}` : ''}`} style={width(b.value)} />}
+            {b.value > 0 && <span className={`usage-bar-fill${b.tone ? ` ${b.tone}` : ''}${b.seg ? ` ${b.seg}` : ''}`} style={width(b.value)} />}
             {!!b.part && <span className="usage-bar-part" style={width(b.part)} />}
           </span>
           <span className="usage-bar-value">{b.text}</span>

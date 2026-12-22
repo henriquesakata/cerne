@@ -1,10 +1,13 @@
 import { Fragment, useId } from 'react'
-import { fetchWorkCosts, type WorkCostRow } from './api'
-import { fmtDur, fmtTok } from './costFormat'
+import { fetchWorkCosts, type WorkCostRow, type WorkCostsReport } from './api'
+import { WeekColumns } from './CostCharts'
+import { fmtDur, fmtShare, fmtTok } from './costFormat'
+import { median, modelSeg, weekSpend } from './costStats'
 import { entityHref } from './entityRoute'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT } from './i18n'
 import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
+import { Bars, type Bar } from './UsageCharts'
 
 // Aba Trabalhos da tela de custos (F-0614): os W- fechados no período com o
 // custo que o `work done` gravou. Só lê o gravado — nunca uma transcrição.
@@ -22,6 +25,116 @@ const COLS: { key: Col; num?: boolean; value: (w: WorkCostRow, state: string) =>
   { key: 'actor', value: (w) => w.actor },
 ]
 const KEYS = COLS.map((c) => c.key)
+
+// Refs writes the cards a work is linked to; a kind with no page of its own (a
+// W-, say) is text, not a dead link.
+function Refs({ refs }: { refs: string[] }) {
+  return refs.map((ref, i) => {
+    const href = entityHref(ref)
+    return (
+      <Fragment key={ref}>
+        {i > 0 && ', '}
+        {href ? (
+          <a className="work-ref" href={href}>
+            {ref}
+          </a>
+        ) : (
+          <span className="work-ref">{ref}</span>
+        )}
+      </Fragment>
+    )
+  })
+}
+
+const TOP_WORKS = 5
+
+// Charts are the tab's indicators and charts (F-0706), over the measured works
+// only: one with no measure has no number to add.
+function Charts({ r }: { r: WorkCostsReport }) {
+  const { t, lang } = useT()
+  const m = t.costs.works
+  const measured = r.works.filter((w) => !w.unmeasured)
+  const costliest = [...measured].sort((a, b) => b.weighted - a.weighted || a.id.localeCompare(b.id))
+  const share = (v: number) => (r.weighted > 0 ? fmtShare(v / r.weighted) : '—')
+  // An older server sends no split at all: the weeks stay whole and nothing is
+  // said about models. A work with no split, from this one, is unknown.
+  const older = measured.every((w) => w.weighted_by_model === undefined)
+  const split = (w: WorkCostRow): Record<string, number> =>
+    older ? {} : Object.keys(w.weighted_by_model ?? {}).length ? w.weighted_by_model! : { unknown: w.weighted }
+  const byModel: Record<string, number> = {}
+  for (const w of measured) for (const [model, v] of Object.entries(split(w))) byModel[model] = (byModel[model] ?? 0) + v
+  const models = Object.keys(byModel).sort((a, b) => byModel[b] - byModel[a] || a.localeCompare(b))
+  const seg = modelSeg(models)
+  const name = (model: string) => (model === 'unknown' ? t.costs.unknownValue : model)
+  const weekTitle = older ? m.weekWhole : m.week
+  const top: Bar[] = costliest.slice(0, TOP_WORKS).map((w) => ({
+    key: w.id,
+    title: `${w.id} ${w.title}`,
+    label: (
+      <>
+        <span className="costs-work-title">{`${w.id} ${w.title}`}</span>
+        {w.refs.length > 0 && (
+          <span className="costs-work-refs">
+            <Refs refs={w.refs} />
+          </span>
+        )}
+      </>
+    ),
+    value: w.weighted,
+    text: `${fmtTok(w.weighted, lang)} · ${share(w.weighted)}`,
+  }))
+  const modelBars: Bar[] = models.map((model) => ({
+    key: model,
+    label: name(model),
+    title: name(model),
+    value: byModel[model],
+    text: `${fmtTok(byModel[model], lang)} · ${share(byModel[model])}`,
+    seg: seg(model),
+  }))
+  return (
+    <>
+      <dl className="costs-top costs-sums" role="group" aria-label={m.totals}>
+        {[
+          [m.kpi.spend, fmtTok(r.weighted, lang)],
+          [m.kpi.median, fmtTok(median(measured.map((w) => w.weighted)), lang)],
+          [m.kpi.top, share(costliest[0]?.weighted ?? 0)],
+          [m.kpi.active, fmtDur(r.active_seconds)],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <section>
+        <h2>{weekTitle}</h2>
+        <WeekColumns
+          weeks={weekSpend(measured, { date: (w) => w.ended_at, parts: split })}
+          total={r.weighted}
+          since={r.since}
+          until={r.until}
+          order={(a, b) => models.indexOf(a) - models.indexOf(b)}
+          name={name}
+          seg={seg}
+          whole="costs-seg-unknown"
+          label={(weeks) => m.weekLabel(weekTitle, fmtTok(r.weighted, lang), weeks)}
+          partsName={m.weekModels}
+          weeksName={m.weekList}
+        />
+      </section>
+      <div className="costs-bars-grid">
+        <section>
+          <h2>{m.top}</h2>
+          <Bars name={m.top} bars={top} />
+        </section>
+        <section>
+          <h2>{m.models}</h2>
+          {older ? <p className="muted">{m.noModels}</p> : <Bars name={m.models} bars={modelBars} />}
+        </section>
+      </div>
+    </>
+  )
+}
 
 export default function WorkCostsBody({
   params,
@@ -74,26 +187,16 @@ export default function WorkCostsBody({
         </div>
       </fieldset>
       <div className="costs-context">
-        <p>{t.costs.works.coverage(r.closed, r.measured)}</p>
+        <p>
+          {t.costs.works.coverage(r.closed, r.measured)}
+          {r.closed > r.measured && <span> · {t.costs.works.unmeasuredCount(r.closed - r.measured)}</span>}
+        </p>
       </div>
       {r.works.length === 0 ? (
         <p className="muted">{t.costs.works.empty}</p>
       ) : (
         <>
-          <dl className="costs-top costs-sums" role="group" aria-label={t.costs.works.totals}>
-            <div>
-              <dt>{t.costs.works.cols.weighted}</dt>
-              <dd>{fmtTok(r.weighted, lang)}</dd>
-            </div>
-            <div>
-              <dt>{t.costs.works.cols.tokens}</dt>
-              <dd>{fmtTok(r.tokens, lang)}</dd>
-            </div>
-            <div>
-              <dt>{t.costs.works.cols.active}</dt>
-              <dd>{fmtDur(r.active_seconds)}</dd>
-            </div>
-          </dl>
+          <Charts r={r} />
           {/* The Features tab's ledger table: id, title, then the numbers; when and who last, so a
               narrow window scrolls past metadata, never past the cost. When comes before who: the
               table opens sorted by Fim, and a long actor would push that column out of view (F-0616). */}
@@ -139,24 +242,7 @@ export default function WorkCostsBody({
                     <td className="costs-meta">{w.actor}</td>
                     {refs && (
                       <td className="costs-refs">
-                        {w.refs.length === 0
-                          ? '—'
-                          : w.refs.map((ref, i) => {
-                              // A kind with no page of its own (a W-, say) is text, not a dead link.
-                              const href = entityHref(ref)
-                              return (
-                                <Fragment key={ref}>
-                                  {i > 0 && ', '}
-                                  {href ? (
-                                    <a className="work-ref" href={href}>
-                                      {ref}
-                                    </a>
-                                  ) : (
-                                    <span className="work-ref">{ref}</span>
-                                  )}
-                                </Fragment>
-                              )
-                            })}
+                        {w.refs.length === 0 ? '—' : <Refs refs={w.refs} />}
                       </td>
                     )}
                   </tr>

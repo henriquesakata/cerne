@@ -512,6 +512,17 @@ const ptBR = {
       cols: { id: 'Id', title: 'Título', actor: 'Quem', start: 'Início', end: 'Fim', state: 'Estado', active: 'Tempo ativo', weighted: 'Tokens ponderados', tokens: 'Tokens', refs: 'Refs' },
       states: { done: 'concluído', abandoned: 'abandonado' } as Record<string, string>,
       unmeasured: (why: string) => `não medido: ${why}`,
+      // F-0706: indicadores e gráficos.
+      unmeasuredCount: (n: number) => `${n} sem medida`,
+      kpi: { spend: 'Gasto ponderado', median: 'Mediana por trabalho', top: 'Parte do mais caro', active: 'Tempo ativo' },
+      week: 'Gasto por semana de fechamento e por modelo',
+      weekWhole: 'Gasto por semana de fechamento',
+      weekLabel: (title: string, total: string, n: number) => `${title}: ${total} em ${n} ${n === 1 ? 'semana' : 'semanas'}`,
+      weekModels: 'Modelos no gasto semanal',
+      weekList: 'Gasto de cada semana de fechamento',
+      top: 'Trabalhos mais caros',
+      models: 'Gasto por modelo',
+      noModels: 'Sem medida por modelo.',
     },
     // F-0703: os gráficos novos.
     charts: {
@@ -3236,6 +3247,17 @@ const en: Messages = {
       cols: { id: 'Id', title: 'Title', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', tokens: 'Tokens', refs: 'Refs' },
       states: { done: 'done', abandoned: 'abandoned' } as Record<string, string>,
       unmeasured: (why: string) => `not measured: ${why}`,
+      // F-0706: indicators and charts.
+      unmeasuredCount: (n: number) => `${n} not measured`,
+      kpi: { spend: 'Weighted spend', median: 'Median per work', top: 'Costliest work share', active: 'Active time' },
+      week: 'Spend by week of close and model',
+      weekWhole: 'Spend by week of close',
+      weekLabel: (title: string, total: string, n: number) => `${title}: ${total} in ${n} ${n === 1 ? 'week' : 'weeks'}`,
+      weekModels: 'Models in the weekly spend',
+      weekList: 'Spend of each week of close',
+      top: 'Most expensive works',
+      models: 'Spend by model',
+      noModels: 'Not measured by model.',
     },
     // F-0703: the new charts.
     charts: {

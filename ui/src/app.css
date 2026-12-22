@@ -3032,14 +3032,14 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-composition .costs-legend-value > span:last-child { min-width: 7ch; }
 .costs-composition > .muted { margin: 0.75rem 0 0; font-size: 0.85rem; }
 .costs-swatch { flex: none; width: 0.7rem; height: 0.7rem; forced-color-adjust: none; }
-.costs-seg-1 { fill: var(--cost-seg-1); background: var(--cost-seg-1); }
-.costs-seg-2 { fill: var(--cost-seg-2); background: var(--cost-seg-2); }
-.costs-seg-3 { fill: var(--cost-seg-3); background: var(--cost-seg-3); }
-.costs-seg-4 { fill: var(--cost-seg-4); background: var(--cost-seg-4); }
-.costs-seg-5 { fill: var(--cost-seg-5); background: var(--cost-seg-5); }
-.costs-seg-6 { fill: var(--cost-seg-6); background: var(--cost-seg-6); }
-.costs-seg-7 { fill: var(--cost-seg-7); background: var(--cost-seg-7); }
-.costs-seg-unknown { fill: var(--cost-seg-unknown); background: var(--cost-seg-unknown); }
+.costs-seg-1 { fill: var(--cost-seg-1); background: var(--cost-seg-1); --seg: var(--cost-seg-1); }
+.costs-seg-2 { fill: var(--cost-seg-2); background: var(--cost-seg-2); --seg: var(--cost-seg-2); }
+.costs-seg-3 { fill: var(--cost-seg-3); background: var(--cost-seg-3); --seg: var(--cost-seg-3); }
+.costs-seg-4 { fill: var(--cost-seg-4); background: var(--cost-seg-4); --seg: var(--cost-seg-4); }
+.costs-seg-5 { fill: var(--cost-seg-5); background: var(--cost-seg-5); --seg: var(--cost-seg-5); }
+.costs-seg-6 { fill: var(--cost-seg-6); background: var(--cost-seg-6); --seg: var(--cost-seg-6); }
+.costs-seg-7 { fill: var(--cost-seg-7); background: var(--cost-seg-7); --seg: var(--cost-seg-7); }
+.costs-seg-unknown { fill: var(--cost-seg-unknown); background: var(--cost-seg-unknown); --seg: var(--cost-seg-unknown); }
 
 /* F-0703: the new charts. Full width: a narrow screen scrolls the chart, never
    the page; under 960px its 1100-unit drawing would shrink the text below 10px. */
@@ -3061,6 +3061,9 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-look a { color: var(--link); }
 /* Inside the label's clipped box: an outer ring would be cut. */
 .costs-bars-grid a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+/* F-0706: a long title cuts on its own line; the linked cards stay below it. */
+.costs-work-title, .costs-work-refs { display: block; overflow: hidden; text-overflow: ellipsis; }
+.costs-work-refs { white-space: normal; }
 
 /* F-0704: a card among its level's cards, and its review. */
 .costs .costs-histogram { min-width: 960px; }
@@ -5179,7 +5182,7 @@ a.usage-id { color: var(--link); }
 .usage-bar-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 /* The bars name data: forced-colors mode keeps them. */
 .usage-bar-track { position: relative; height: 0.7rem; forced-color-adjust: none; }
-.usage-bar-fill, .usage-bar-part { position: absolute; inset: 0 auto 0 0; min-width: 2px; background: var(--muted); }
+.usage-bar-fill, .usage-bar-part { position: absolute; inset: 0 auto 0 0; min-width: 2px; background: var(--seg, var(--muted)); }
 .usage-bar-fill.danger { background: var(--danger); }
 .usage-bar-fill.faint { background: var(--border-strong); }
 .usage-bar-part { background: var(--fg); }
