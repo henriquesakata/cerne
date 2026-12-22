@@ -164,6 +164,7 @@ function CoverageCard({ cov }: { cov: HarnessProviderCoverage }) {
                 <div className="harness-row-detail">
                   <span className="card-id">{it.path}</span>
                   <span>{t.harness.originLabels[it.origin] ?? it.origin}</span>
+                  {it.detail && <span className="lint-detail">{it.detail}</span>}
                 </div>
               </li>
             ))}

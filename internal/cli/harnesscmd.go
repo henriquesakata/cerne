@@ -112,7 +112,11 @@ func printCoverage(out io.Writer, coverage []harness.ProviderCoverage) {
 			if len(c.Assets) > 0 {
 				fmt.Fprintf(out, "\n%s assets\n", c.Provider)
 				for _, it := range c.Assets {
-					fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", it.Name, it.State, it.Origin, it.Path)
+					fmt.Fprintf(w, "  %s\t%s\t%s\t%s", it.Name, it.State, it.Origin, it.Path)
+					if it.Detail != "" {
+						fmt.Fprintf(w, "\t%s", it.Detail)
+					}
+					fmt.Fprintln(w)
 				}
 				w.Flush()
 			}

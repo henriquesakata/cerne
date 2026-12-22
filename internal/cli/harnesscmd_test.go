@@ -216,10 +216,23 @@ func TestHarnessCoverageText(t *testing.T) {
 		if c.Provider != "codex" {
 			continue
 		}
+		_, rows, _ := strings.Cut(text, "\ncodex assets\n")
+		rows, _, _ = strings.Cut(rows, "\n\n")
+		detailed := 0
 		for _, it := range c.Assets {
-			if !strings.Contains(text, it.Name) || !strings.Contains(text, it.Path) {
+			if !strings.Contains(rows, it.Name) || !strings.Contains(rows, it.Path) {
 				t.Errorf("asset %q missing:\n%s", it.Name, text)
 			}
+			// The reason of a row is in the row, when there is one.
+			if it.Detail != "" {
+				detailed++
+				if !strings.Contains(rows, it.Detail) {
+					t.Errorf("asset %q without its detail %q:\n%s", it.Name, it.Detail, rows)
+				}
+			}
+		}
+		if detailed == 0 {
+			t.Error("no codex asset with a detail to show")
 		}
 		for i, s := range c.Steps {
 			if !strings.Contains(text, fmt.Sprintf("  %d. %s", i+1, s.Text)) {

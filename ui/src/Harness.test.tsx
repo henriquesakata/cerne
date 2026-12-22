@@ -268,6 +268,15 @@ describe('Harness — cobertura por fornecedor (F-0662)', () => {
     expect(files.querySelectorAll('.harness-state-missing').length).toBe(2)
   })
 
+  // F-0662 crit. 3: o motivo de uma linha aparece nela, só quando há um.
+  it('mostra o detalhe do arquivo na linha dele', async () => {
+    const inv = capture()
+    inv.coverage![0].assets![0].detail = 'not valid JSON: repair the file'
+    const rows = group(await show(inv), 'arquivos do agente: 5 instaláveis').querySelectorAll('li')
+    expect(rows[0].querySelector('.lint-detail')).toHaveTextContent('not valid JSON: repair the file')
+    expect(rows[1].querySelector('.lint-detail')).toBeNull()
+  })
+
   // F-0662 crit. 4
   it('mostra os passos em ordem, com copiar, abertos só no incompleto', async () => {
     const el = await show()
