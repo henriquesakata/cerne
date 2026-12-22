@@ -54,7 +54,7 @@ func eventGroup(matcher string, invocations ...string) map[string]any {
 // byte the user wrote plus our appended entries (coarse re-marshal diff — a
 // provider config is not expected to be as diff-sensitive as the tracked
 // Claude settings.json). A corrupt file degrades to skipped.
-func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map[string]any) Result {
+func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map[string]any, renames ...[2]string) Result {
 	asset := filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 	raw, err := os.ReadFile(path)
 	root := map[string]any{}
@@ -79,6 +79,9 @@ func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map
 	}
 
 	changed := !exists
+	for _, r := range renames {
+		changed = renameHookCommand(hooksVal, r[0], r[1]) || changed
+	}
 	for event, groups := range wanted {
 		arr, _ := hooksVal[event].([]any)
 		for _, g := range groups {
@@ -304,6 +307,28 @@ const codexEnvFragment = `# cerne (F-0174): human gates recognize agent sessions
 set = { CERNE_ACTOR = "agent", CERNE_PROVIDER = "openai" }
 `
 
+// renameHookCommand rewrites, where it sits, the hook that runs the old cerne
+// invocation through any release's fail-open wrapper. mergeProviderJSON only
+// appends, so without it a changed invocation would leave the old hook beside
+// the new one. It reports whether it changed anything.
+func renameHookCommand(events map[string]any, old, invocation string) (changed bool) {
+	for _, v := range events {
+		groups, _ := v.([]any)
+		for _, g := range groups {
+			m, _ := g.(map[string]any)
+			leaves, _ := m["hooks"].([]any)
+			for _, l := range leaves {
+				leaf, _ := l.(map[string]any)
+				cmd, _ := leaf["command"].(string)
+				if strings.HasPrefix(cmd, "sh -c 'command -v cerne ") && strings.HasSuffix(cmd, " "+old+" 2>/dev/null || true'") {
+					leaf["command"], changed = failOpenCmd(invocation), true
+				}
+			}
+		}
+	}
+	return changed
+}
+
 func installCodex(projDir string, explicit, network bool) []Result {
 	var results []Result
 
@@ -323,7 +348,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 				eventGroup("Bash", "cerne hook bind-work"),
 				eventGroup("Bash", "cerne hook provenance"),
 			},
-			"Stop": {eventGroup("", "cerne hook stop-check")},
+			"Stop": {eventGroup("", "cerne hook stop-check --format codex")}, // B-0145
 			// F-0660: Codex hands a PreCompact hook's output to neither the
 			// summary nor the model, so this one only records; the resume is the
 			// SessionStart above, which also fires for source=compact.
@@ -333,6 +358,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 			// reaches it.
 			"SubagentStart": {eventGroup("", "cerne hook subagent-context --format codex")},
 		},
+		[2]string{"cerne hook stop-check", "cerne hook stop-check --format codex"},
 	)
 	if r.Note == "" {
 		r.Note = "requires a trusted project (projects.<path>.trust_level) and per-hook trust review (/hooks)"
