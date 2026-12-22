@@ -871,6 +871,18 @@ describe('Custos — ordem da página (F-0703)', () => {
     expect(open.querySelector('summary')).toHaveTextContent('Filtros2')
   })
 
+  // F-0703 crit. 10
+  it('um filtro que não casa com card nenhum não esconde as entregas sem custo, que seguem só o período', async () => {
+    api.fetchCosts.mockResolvedValue(report({ features: [], unstamped: [{ id: 'F-0009', title: 'Sem carimbo' }] }))
+    render(<Costs hash="#/costs?vendor=openai" />)
+    expect(await screen.findByText(/^1 entrega sem custo/)).toBeInTheDocument()
+    cleanup()
+    api.fetchCosts.mockResolvedValue(report({ features: [], unstamped: [] }))
+    render(<Costs hash="#/costs?vendor=openai" />)
+    await screen.findByLabelText('Vendor')
+    expect(screen.queryByText('Onde olhar')).toBeNull()
+  })
+
   // F-0703 crit. 11
   it('as tabelas e listas de hoje ficam em detalhes fechados, com a contagem', async () => {
     api.fetchCosts.mockResolvedValue(

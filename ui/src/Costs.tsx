@@ -197,7 +197,11 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
             </p>
           </>
         ) : (
-          <p className="muted">{t.costs.noMatch}</p>
+          <>
+            <p className="muted">{t.costs.noMatch}</p>
+            {/* the filters hide the cards, never the period's own signal */}
+            {(r.unstamped ?? []).length > 0 && <Look r={r} curve={{ cards: [], share: 0 }} />}
+          </>
         )}
         {changes}
       </>

@@ -14,23 +14,31 @@ const LEFT = 56
 const RIGHT = 16
 const href = (id: string) => `#/costs/${encodeURIComponent(id)}`
 
+// written: which weeks have room for their text, counted from the last one, so
+// a long period spaces the labels and still names the week in progress.
+const LABEL = 52 // the widest week total, "260,5 mi", with a gap
+const written = (i: number, n: number, slot: number) => (n - 1 - i) % Math.ceil(LABEL / slot) === 0
+
 // WeekLabels writes each week under its column, "partial" below the cut ones.
 function WeekLabels({ weeks, slot, y, partial }: { weeks: Week[]; slot: number; y: number; partial: (w: Week) => boolean }) {
   const { t } = useT()
   return (
     <>
-      {weeks.map((w, i) => (
-        <g key={w.week}>
-          <text x={LEFT + (i + 0.5) * slot} y={y} textAnchor="middle">
-            {w.week.slice(5)}
-          </text>
-          {partial(w) && (
-            <text x={LEFT + (i + 0.5) * slot} y={y + 15} textAnchor="middle">
-              {t.costs.charts.partial}
-            </text>
-          )}
-        </g>
-      ))}
+      {weeks.map(
+        (w, i) =>
+          written(i, weeks.length, slot) && (
+            <g key={w.week}>
+              <text x={LEFT + (i + 0.5) * slot} y={y} textAnchor="middle">
+                {w.week.slice(5)}
+              </text>
+              {partial(w) && (
+                <text x={LEFT + (i + 0.5) * slot} y={y + 15} textAnchor="middle">
+                  {t.costs.charts.partial}
+                </text>
+              )}
+            </g>
+          ),
+      )}
     </>
   )
 }
@@ -160,9 +168,11 @@ export function WeekSpend({ features, since, until, now = Date.now() }: Period) 
                   at += size
                   return <rect key={role} className={roleSeg(role)} x={cx - width / 2} y={COL_BASE - at} width={width} height={Math.max(size - gap, 0.5)} />
                 })}
-                <text className="costs-week-total" x={cx} y={COL_BASE - h(w.total) - 5} textAnchor="middle">
-                  {fmtTok(w.total, lang)}
-                </text>
+                {written(i, weeks.length, slot) && (
+                  <text className="costs-week-total" x={cx} y={COL_BASE - h(w.total) - 5} textAnchor="middle">
+                    {fmtTok(w.total, lang)}
+                  </text>
+                )}
               </g>
             )
           })}

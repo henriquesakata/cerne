@@ -3055,6 +3055,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-bars-grid .usage-bars { grid-template-columns: fit-content(60%) minmax(3rem, 1fr) max-content; }
 .costs-bars-grid a,
 .costs-look a { color: var(--link); }
+/* Inside the label's clipped box: an outer ring would be cut. */
+.costs-bars-grid a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 
 /* Mudanças e detalhe. */
 .costs-marker { cursor: pointer; }

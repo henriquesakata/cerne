@@ -31,6 +31,24 @@ afterEach(() => {
   window.location.hash = ''
 })
 
+// F-0703 crit. 7, 9
+it('num período longo os rótulos de semana se espaçam e a última continua escrita', () => {
+  const start = Date.parse('2026-01-05T12:00:00Z')
+  const year = Array.from({ length: 52 }, (_, i) =>
+    card(`F-${1000 + i}`, 1000, { completed_at: new Date(start + i * 7 * 86_400_000).toISOString() }),
+  )
+  const long = { since: '2026-01-01', until: '2026-12-31', now: Date.parse('2027-02-01T00:00:00Z') }
+  render(<WeekSpend features={year} {...long} />)
+  render(<CardDots features={year} outliers={new Set()} {...long} />)
+  for (const svg of screen.getAllByRole('img')) {
+    const xs = [...svg.querySelectorAll('text')].filter((e) => /^W\d\d$/.test(e.textContent!)).map((e) => Number(e.getAttribute('x')))
+    expect(Math.min(...xs.slice(1).map((x, i) => x - xs[i]))).toBeGreaterThan(50)
+    expect(within(svg).getByText('W53')).toBeInTheDocument()
+  }
+  expect(document.querySelectorAll('.costs-week-total').length).toBeLessThan(20)
+  expect(document.querySelectorAll('.costs-columns rect')).toHaveLength(52) // every column stays drawn
+})
+
 describe('CardDots', () => {
   const dots = () => screen.getByRole('img', { name: /Cada card/ })
 
