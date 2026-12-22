@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -57,7 +58,7 @@ func TestUsageReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Days != 7 || !got.Since.Equal(now.Add(-7*24*time.Hour)) {
+	if got.Days != 7 || !got.Since.Equal(time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("period = %d %v", got.Days, got.Since)
 	}
 	k := got.Knowledge
@@ -135,5 +136,70 @@ func TestUsageReportCountsNoteUse(t *testing.T) {
 	}
 	if len(n.TopDelivered) != 2 || n.TopDelivered[0].ID != "N-0001" || n.TopDelivered[0].Count != 3 || n.TopDelivered[0].Used != 1 {
 		t.Fatalf("top = %+v", n.TopDelivered)
+	}
+}
+
+// F-0702 crit. 3, 5: the period is N calendar days in the zone of now, today
+// included; each day has its agent calls and errors, a day before the log is
+// not measured, and the days add up to the totals.
+func TestUsageDailyCalls(t *testing.T) {
+	repoDir := t.TempDir()
+	if err := store.InitLayout(repoDir, store.Project{Name: "u"}); err != nil {
+		t.Fatal(err)
+	}
+	cache := t.TempDir()
+	zone := time.FixedZone("BRT", -3*60*60)
+	now := time.Date(2026, 12, 21, 15, 0, 0, 0, zone)
+	call := func(day, hour, min int, actor string, ok bool, class string) {
+		RecordCall(cache, CallRecord{TS: time.Date(2026, 12, day, hour, min, 0, 0, zone), Command: "show", Actor: actor, OK: ok, Class: class})
+	}
+	call(16, 23, 59, "agent", false, CallNotFound) // before the period
+	call(17, 0, 1, "agent", true, "")              // 03:01 UTC, still the 17th here
+	call(18, 23, 30, "agent", false, CallNotFound) // the 19th in UTC, the 18th here
+	call(18, 23, 40, "agent", false, CallHumanGate)
+	call(18, 23, 50, "agent", false, CallFindings)
+	call(18, 23, 55, "human", false, CallOther)
+	call(21, 9, 0, "agent", true, "")
+
+	got, err := Usage(repoDir, cache, now, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 12, 17, 0, 0, 0, 0, zone); !got.Since.Equal(want) {
+		t.Fatalf("since = %v, want %v", got.Since, want)
+	}
+	want := []DayCalls{
+		{"2026-12-17", 1, 0, true},
+		{"2026-12-18", 3, 2, true},
+		{"2026-12-19", 0, 0, true},
+		{"2026-12-20", 0, 0, true},
+		{"2026-12-21", 1, 0, true},
+	}
+	if !slices.Equal(got.Calls.Daily, want) {
+		t.Fatalf("daily = %+v, want %+v", got.Calls.Daily, want)
+	}
+	calls, errs := 0, 0
+	for _, d := range got.Calls.Daily {
+		calls, errs = calls+d.Calls, errs+d.Errors
+	}
+	if calls != got.Calls.ByActor.Agent || errs != got.Calls.AgentErrors {
+		t.Fatalf("sums = %d/%d, totals = %d/%d", calls, errs, got.Calls.ByActor.Agent, got.Calls.AgentErrors)
+	}
+
+	// The log starts on the 16th: the days before it are not measured.
+	got, err = Usage(repoDir, cache, now, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := got.Calls.Daily; len(d) != 7 || d[0] != (DayCalls{Day: "2026-12-15"}) || d[1] != (DayCalls{"2026-12-16", 1, 1, true}) {
+		t.Fatalf("daily of 7 = %+v", d)
+	}
+	// No log: every day is there, none measured.
+	got, err = Usage(repoDir, t.TempDir(), now, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := got.Calls.Daily; len(d) != 7 || d[6] != (DayCalls{Day: "2026-12-21"}) {
+		t.Fatalf("daily without a log = %+v", d)
 	}
 }

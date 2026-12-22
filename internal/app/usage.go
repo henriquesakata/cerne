@@ -68,9 +68,11 @@ type UsageReport struct {
 }
 
 // Usage reports the last days of agent use of the knowledge base: the
-// backend's event log, this machine's query, note delivery and call logs.
+// backend's event log, this machine's query, note delivery and call logs. The
+// period is days calendar days in the zone of now, today included (F-0702).
 func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, error) {
-	since := now.Add(-time.Duration(days) * 24 * time.Hour)
+	y, m, d := now.Date()
+	since := time.Date(y, m, d-(days-1), 0, 0, 0, 0, now.Location())
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return UsageReport{}, err
@@ -113,13 +115,15 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 	q.Unread, q.UnreadOutside, q.TopUnread = unreadSearches(cacheDir, since, now)
 	q.SynonymPairs = synonymPairs(cacheDir, notes, since, q.TopNoResult)
 	top, tot := deliveredSince(cacheDir, since, notes)
+	calls := CallUsage(cacheDir, since)
+	calls.Daily = periodDays(calls.Daily, calls.LogSince, since, days)
 	return UsageReport{
 		Days:      days,
 		Since:     since,
 		Knowledge: k,
 		Queries:   q,
 		Notes:     NoteUsage{TopDelivered: top, Undelivered: len(UndeliveredNoteIDs(cacheDir, notes)), UseSince: tot.UseSince, MeasuredDeliveries: tot.MeasuredDeliveries, MeasuredUsed: tot.MeasuredUsed},
-		Calls:     CallUsage(cacheDir, since),
+		Calls:     calls,
 		Hooks:     HookUsage(cacheDir, since),
 		Skills:    SkillUsage(cacheDir, since),
 		Tools:     ToolUsage(cacheDir, since),
