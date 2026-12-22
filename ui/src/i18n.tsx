@@ -1242,9 +1242,8 @@ const ptBR = {
       hintApprove: 'Solte para aprovar',
       hintAccept: 'Solte para aceitar',
       hintRevert: 'Solte para devolver',
-      revertReason: (id: string, to: string) => `Por que ${id} volta para ${to}? (obrigatório)`,
-      reasonRequired: 'Nada mudou: o motivo é obrigatório.',
-      noPrompt: 'Este navegador não abre a caixa do motivo: reverta pela página da feature.',
+      dialogTitle: (id: string, to: string) => `${id} volta para ${to}`,
+      confirm: 'Devolver',
     },
   },
   // F-0713: o campo do motivo de voltar um passo.
@@ -4043,9 +4042,8 @@ const en: Messages = {
       hintApprove: 'Drop to approve',
       hintAccept: 'Drop to accept',
       hintRevert: 'Drop to send back',
-      revertReason: (id: string, to: string) => `Why does ${id} go back to ${to}? (required)`,
-      reasonRequired: 'Nothing changed: the reason is required.',
-      noPrompt: 'This browser does not open the reason box: revert from the feature page.',
+      dialogTitle: (id: string, to: string) => `${id} goes back to ${to}`,
+      confirm: 'Send back',
     },
   },
   reasonField: {

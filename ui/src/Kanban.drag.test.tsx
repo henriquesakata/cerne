@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Kanban, { offscreenRight } from './Kanban'
 import type { Feature, StateResponse } from './api'
@@ -47,6 +47,14 @@ const dt = () => ({ data: {} as Record<string, string>, dropEffect: 'move', effe
 const cardOf = (id: string) => screen.getAllByText(id).map((e) => e.closest('a.card')).find(Boolean) as HTMLElement
 const columnOf = (name: string) => screen.getByRole('heading', { name: new RegExp(name) }).closest('section') as HTMLElement
 
+const dialog = () => screen.queryByRole('dialog') as HTMLDialogElement | null
+const reasonBox = () => within(dialog()!).getByRole('textbox')
+const click = (name: string) => fireEvent.click(within(dialog()!).getByRole('button', { name }))
+const giveBack = (reason: string) => {
+  fireEvent.change(reasonBox(), { target: { value: reason } })
+  click('Devolver')
+}
+
 async function drag(id: string, target: HTMLElement) {
   const dataTransfer = dt()
   fireEvent.dragStart(cardOf(id), { dataTransfer })
@@ -60,6 +68,13 @@ async function drag(id: string, target: HTMLElement) {
 // task. A read that waits for neither the data nor the effect fails every run.
 beforeEach(() => {
   localStorage.clear()
+  // jsdom não implementa o <dialog> modal: o stub abre, fecha e dispara `close`.
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true })
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    if (!this.open) return
+    this.open = false
+    this.dispatchEvent(new Event('close'))
+  }
   payload = mkState()
   let now = performance.now()
   vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
@@ -635,21 +650,21 @@ describe('destino fora da tela (F-0420)', () => {
 
 // F-0499: um card volta um passo depois da entrega, com a razão pedida no soltar.
 describe('arrastar para trás (F-0499)', () => {
-  const ask = () => vi.spyOn(window, 'prompt')
-  afterEach(() => vi.restoreAllMocks())
   const withDone = () => ({ ...mkState(), features: [...mkState().features, feature('F-0005', 'done')] })
 
   // F-0499 crit. 6
   it('Concluída -> Prontas pede a razão e reverte com ela', async () => {
     payload = withDone()
-    ask().mockReturnValue('aceito por engano')
     post.mockResolvedValue({ ok: true, data: { id: 'F-0005', from: 'done', to: 'implemented' } })
     render(<Kanban />)
     await screen.findByText('F-0005')
     await drag('F-0005', columnOf('Prontas'))
+    expect(dialog()).toHaveAccessibleName('F-0005 volta para Pronta')
+    expect(post).not.toHaveBeenCalled()
+    giveBack('aceito por engano')
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0005', { action: 'revert', sentinel: true }))
     expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'aceito por engano', 'done')
-    expect(window.prompt).toHaveBeenCalledTimes(1)
+    expect(dialog()).not.toBeInTheDocument()
     expect(await findNotice()).toHaveTextContent('Concluída → Pronta')
     // sem mudança otimista: o card só muda quando o servidor muda o estado
     expect(columnOf('Conclu')).toHaveTextContent('F-0005')
@@ -657,11 +672,11 @@ describe('arrastar para trás (F-0499)', () => {
 
   // F-0499 crit. 7
   it('Prontas -> Em desenvolvimento pede a razão e reverte com ela', async () => {
-    ask().mockReturnValue('bug no login')
     post.mockResolvedValue({ ok: true, data: { id: 'F-0002', from: 'implemented', to: 'in_development' } })
     render(<Kanban />)
     await screen.findByText('F-0002')
     await drag('F-0002', columnOf('Em desenvolvimento'))
+    giveBack('bug no login')
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0002', { action: 'revert', sentinel: true }))
     expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'bug no login', 'implemented')
   })
@@ -669,14 +684,14 @@ describe('arrastar para trás (F-0499)', () => {
   // F-0499 crit. 8
   it('razão cancelada ou em branco: nenhuma chamada, o card fica', async () => {
     payload = withDone()
-    const prompt = ask()
     render(<Kanban />)
     await screen.findByText('F-0005')
-    for (const answer of [null, '   ']) {
-      prompt.mockReturnValueOnce(answer)
-      await drag('F-0005', columnOf('Prontas'))
-    }
-    expect(prompt).toHaveBeenCalledTimes(2)
+    await drag('F-0005', columnOf('Prontas'))
+    click('Cancelar')
+    expect(dialog()).not.toBeInTheDocument()
+    await drag('F-0005', columnOf('Prontas'))
+    giveBack('   ')
+    expect(dialog()).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
     expect(columnOf('Conclu')).toHaveTextContent('F-0005')
   })
@@ -684,7 +699,6 @@ describe('arrastar para trás (F-0499)', () => {
   // F-0499 crit. 9
   it('a coluna de volta mostra a dica; Pronta ainda aceita; as outras recusam', async () => {
     payload = withDone()
-    const prompt = ask()
     render(<Kanban />)
     await screen.findByText('F-0005')
     expect(cardOf('F-0005')).toHaveAttribute('draggable', 'true')
@@ -709,78 +723,61 @@ describe('arrastar para trás (F-0499)', () => {
     fireEvent.dragOver(columnOf('Aprovadas'), { dataTransfer })
     expect(dataTransfer.dropEffect).toBe('none')
     fireEvent.dragEnd(cardOf('F-0002'))
-    expect(prompt).not.toHaveBeenCalled()
+    expect(dialog()).not.toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
   })
 })
 
 // F-0617: um card em desenvolvimento volta para Aprovadas, com a razão pedida no soltar.
 describe('Em desenvolvimento volta para Aprovadas (F-0617)', () => {
-  const ask = () => vi.spyOn(window, 'prompt')
-  afterEach(() => vi.restoreAllMocks())
   const withDev = () => ({ ...mkState(), features: [...mkState().features, feature('F-0006', 'in_development')] })
 
   // F-0617 crit. 7
   it('Em desenvolvimento -> Aprovadas pede a razão e reverte com ela; cancelar não chama', async () => {
     payload = withDev()
-    const prompt = ask()
     post.mockResolvedValue({ ok: true, data: { id: 'F-0006', from: 'in_development', to: 'approved' } })
     render(<Kanban />)
     await screen.findByText('F-0006')
-    for (const answer of [null, '   ']) {
-      prompt.mockReturnValueOnce(answer)
-      await drag('F-0006', columnOf('Aprovadas'))
-    }
-    expect(post).not.toHaveBeenCalled()
-    prompt.mockReturnValueOnce('card errado')
     await drag('F-0006', columnOf('Aprovadas'))
+    // o diálogo diz para onde o card volta
+    expect(dialog()).toHaveAccessibleName('F-0006 volta para Aprovada')
+    click('Cancelar')
+    expect(post).not.toHaveBeenCalled()
+    await drag('F-0006', columnOf('Aprovadas'))
+    giveBack('card errado')
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0006', { action: 'revert', sentinel: true }))
     expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('revert', undefined, 'card errado', 'in_development')
-    expect(prompt).toHaveBeenCalledTimes(3)
-    // o diálogo diz para onde o card volta
-    expect(prompt).toHaveBeenLastCalledWith(expect.stringContaining('F-0006 volta para Aprovada'))
     expect(await findNotice()).toHaveTextContent('Em desenvolvimento → Aprovada')
     // sem mudança otimista: o card só muda quando o servidor muda o estado
     expect(columnOf('Em desenvolvimento')).toHaveTextContent('F-0006')
   })
 
   // F-0617 crit. 7
-  it('motivo em branco avisa que nada mudou; navegador sem diálogo aponta a página', async () => {
+  it('motivo em branco mantém o diálogo e diz o que falta', async () => {
     payload = withDev()
-    const prompt = ask()
     render(<Kanban />)
     await screen.findByText('F-0006')
-    prompt.mockReturnValueOnce('  ')
     await drag('F-0006', columnOf('Aprovadas'))
-    expect(await findNotice()).toHaveTextContent('motivo é obrigatório')
-    expect(noticeEl()).toHaveClass('drag-notice-refused')
-    prompt.mockImplementationOnce(() => {
-      throw new Error('prompt() is not supported.')
-    })
-    await drag('F-0006', columnOf('Aprovadas'))
-    await waitFor(() => expect(noticeEl()).toHaveTextContent('página da feature'))
-    expect(noticeEl()).toHaveClass('drag-notice-refused')
-    expect(noticeEl().querySelector('a')).toHaveAttribute('href', '#/f/F-0006')
+    giveBack('  ')
+    expect(within(dialog()!).getByRole('alert')).toHaveTextContent('Escreva o motivo.')
     expect(post).not.toHaveBeenCalled()
   })
 
   // F-0617 crit. 8
   it('Backlog -> Aprovadas continua aprovando, sem pedir razão', async () => {
     payload = withDev()
-    const prompt = ask()
     post.mockResolvedValue({ ok: true, data: { id: 'F-0001', from: 'candidate', to: 'approved' } })
     render(<Kanban />)
     await screen.findByText('F-0006')
     await drag('F-0001', columnOf('Aprovadas'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('F-0001', { action: 'approve', sentinel: true }))
     expect(vi.mocked(transitionBody)).toHaveBeenCalledWith('approve', undefined, undefined, 'candidate')
-    expect(prompt).not.toHaveBeenCalled()
+    expect(dialog()).not.toBeInTheDocument()
   })
 
   // F-0617 crit. 9
   it('durante o arraste, só Aprovadas recebe o card em desenvolvimento; Pronta não ganha Aprovadas', async () => {
     payload = withDev()
-    const prompt = ask()
     render(<Kanban />)
     await screen.findByText('F-0006')
     expect(cardOf('F-0006')).toHaveAttribute('draggable', 'true')
@@ -808,7 +805,90 @@ describe('Em desenvolvimento volta para Aprovadas (F-0617)', () => {
     fireEvent.dragOver(columnOf('Aprovadas'), { dataTransfer })
     expect(dataTransfer.dropEffect).toBe('none')
     fireEvent.dragEnd(cardOf('F-0002'))
-    expect(prompt).not.toHaveBeenCalled()
+    expect(dialog()).not.toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
+  })
+})
+
+// F-0713: o motivo de voltar um passo é pedido num diálogo do próprio cerne ui.
+describe('diálogo do motivo (F-0713)', () => {
+  const all = () => ({
+    ...mkState(),
+    features: [...mkState().features, feature('F-0005', 'done'), feature('F-0006', 'in_development')],
+  })
+  const GESTURES = [
+    ['F-0005', 'Prontas'],
+    ['F-0002', 'Em desenvolvimento'],
+    ['F-0006', 'Aprovadas'],
+  ] as const
+
+  // F-0713 crit. 7
+  it('os três gestos de voltar abrem o diálogo só com o campo obrigatório, sem window.prompt', async () => {
+    payload = all()
+    const prompt = vi.spyOn(window, 'prompt')
+    render(<Kanban />)
+    await screen.findByText('F-0005')
+    for (const [id, col] of GESTURES) {
+      await drag(id, columnOf(col))
+      expect(within(dialog()!).queryAllByRole('radio')).toHaveLength(0)
+      expect(within(dialog()!).getByRole('textbox', { name: 'Motivo (obrigatório)' })).toBeInTheDocument()
+      click('Cancelar')
+    }
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
+  // F-0713 crit. 6
+  it('Cancelar e Esc fecham o diálogo sem chamar a API', async () => {
+    render(<Kanban />)
+    await screen.findByText('F-0002')
+    for (const leave of [() => click('Cancelar'), () => act(() => dialog()!.close())]) {
+      await drag('F-0002', columnOf('Em desenvolvimento'))
+      fireEvent.change(reasonBox(), { target: { value: 'quase' } })
+      leave()
+      expect(dialog()).not.toBeInTheDocument()
+    }
+    expect(post).not.toHaveBeenCalled()
+    // o texto de uma vez não vaza para a seguinte
+    await drag('F-0002', columnOf('Em desenvolvimento'))
+    expect(reasonBox()).toHaveValue('')
+  })
+
+  // F-0713 crit. 4
+  it('recusa do servidor aparece no aviso', async () => {
+    post.mockResolvedValue({ ok: false, error: 'o card andou' })
+    render(<Kanban />)
+    await screen.findByText('F-0002')
+    await drag('F-0002', columnOf('Em desenvolvimento'))
+    giveBack('bug')
+    expect(await findNotice()).toHaveTextContent('o card andou')
+    expect(noticeEl()).toHaveClass('drag-notice-refused')
+  })
+
+  // F-0713 crit. 10
+  it('abre modal com o foco no campo e, ao fechar, devolve o foco ao card', async () => {
+    render(<Kanban />)
+    await screen.findByText('F-0002')
+    await drag('F-0002', columnOf('Em desenvolvimento'))
+    expect(dialog()!.showModal).toHaveBeenCalled()
+    expect(reasonBox()).toHaveFocus()
+    click('Cancelar')
+    expect(cardOf('F-0002')).toHaveFocus()
+  })
+
+  it('o live reload que move o card não fecha o diálogo; o pedido leva o estado visto', async () => {
+    live.version = 0
+    post.mockResolvedValue({ ok: false, error: 'o card andou' })
+    const { rerender } = render(<Kanban />)
+    await screen.findByText('F-0002')
+    await drag('F-0002', columnOf('Em desenvolvimento'))
+    fireEvent.change(reasonBox(), { target: { value: 'bug' } })
+    payload = { ...mkState(), features: [feature('F-0001', 'candidate'), feature('F-0002', 'done')] }
+    live.version = 1
+    rerender(<Kanban />)
+    await waitFor(() => expect(columnOf('Conclu')).toHaveTextContent('F-0002'))
+    expect(reasonBox()).toHaveValue('bug')
+    click('Devolver')
+    expect(vi.mocked(transitionBody)).toHaveBeenLastCalledWith('revert', undefined, 'bug', 'implemented')
+    live.version = 0
   })
 })

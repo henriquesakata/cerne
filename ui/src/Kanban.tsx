@@ -1,5 +1,7 @@
 import {
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +27,7 @@ import { sortByPriority } from './priority'
 import { useLiveVersion } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
+import ReasonField, { EMPTY_REASON, reasonOf } from './ReasonField'
 
 // Rule name from the lint API contract (internal/lint: epic-behind-children):
 // an epic still candidate/approved while a child is already in development.
@@ -375,6 +378,24 @@ function Columns({
   }
   // Um live reload que tira o card em voo do seu estado desmonta o <a> de origem:
   // o dragend dele nunca chega ao board, então o gesto termina aqui.
+  // F-0713: o soltar de um revert espera o motivo. O card fica guardado como a
+  // pessoa o viu, e um live reload não mexe no diálogo.
+  const [asking, setAsking] = useState<{ f: Feature; target: FeatureState } | null>(null)
+  const send = (f: Feature, action: DropRule['action'], reason?: string) => {
+    // O estado que a pessoa viu vai junto (F-0617): o servidor recusa se o
+    // card andou enquanto ela escrevia o motivo.
+    void postTransition(f.id, transitionBody(action, undefined, reason, f.state))
+      .then((res) =>
+        setNotice(
+          res.ok
+            ? { id: f.id, text: `${t.state[res.data.from]} → ${t.state[res.data.to]}`, refused: false, warnings: res.data.warnings }
+            : { id: f.id, text: res.error, refused: true },
+        ),
+      )
+      .catch((err: unknown) =>
+        setNotice({ id: f.id, text: err instanceof Error ? err.message : String(err), refused: true }),
+      )
+  }
   const inFlightGone = inFlight !== null && !features.some((f) => f.id === inFlight.id && f.state === inFlight.state)
   useEffect(() => {
     if (inFlightGone) endGesture()
@@ -443,39 +464,9 @@ function Columns({
           setNotice({ id: f.id, text: t.kanban.drag.pending(n), refused: true })
           return
         }
-        // Voltar um passo (F-0499) leva o porquê: arrastar não tem onde
-        // escrever, então o soltar pergunta. Cancelar ou deixar em branco não faz nada.
-        let reason: string | undefined
-        if (rule.action === 'revert') {
-          let answer: string | null
-          try {
-            answer = window.prompt(t.kanban.drag.revertReason(f.id, t.state[target]))
-          } catch {
-            // F-0617: um navegador embutido (o painel do app do Claude) recusa o
-            // prompt(); o gesto não morre calado, aponta a página da feature.
-            setNotice({ id: f.id, text: t.kanban.drag.noPrompt, refused: true })
-            return
-          }
-          if (answer === null) return // cancelado: nada mudou e não há o que dizer
-          reason = answer.trim()
-          if (!reason) {
-            setNotice({ id: f.id, text: t.kanban.drag.reasonRequired, refused: true })
-            return
-          }
-        }
-        // O estado que a pessoa viu vai junto (F-0617): o servidor recusa se o
-        // card andou enquanto ela escrevia o motivo.
-        void postTransition(f.id, transitionBody(rule.action, undefined, reason, f.state))
-          .then((res) =>
-            setNotice(
-              res.ok
-                ? { id: f.id, text: `${t.state[res.data.from]} → ${t.state[res.data.to]}`, refused: false, warnings: res.data.warnings }
-                : { id: f.id, text: res.error, refused: true },
-            ),
-          )
-          .catch((err: unknown) =>
-            setNotice({ id: f.id, text: err instanceof Error ? err.message : String(err), refused: true }),
-          )
+        // Voltar um passo (F-0499) leva o porquê: o diálogo pergunta e envia.
+        if (rule.action === 'revert') setAsking({ f, target })
+        else send(f, rule.action)
       },
     }
   }
@@ -500,10 +491,26 @@ function Columns({
         </>
       )}
     </div>
+    {asking && (
+      <RevertDialog
+        title={t.kanban.drag.dialogTitle(asking.f.id, t.state[asking.target])}
+        options={[]}
+        onCancel={() => setAsking(null)}
+        onConfirm={(reason) => {
+          setAsking(null)
+          send(asking.f, 'revert', reason)
+        }}
+        // O foco volta ao card solto, ou ao board se ele saiu de vista.
+        returnFocus={() =>
+          (boardRef.current?.querySelector<HTMLElement>(`a.card[href="#/f/${asking.f.id}"]`) ?? boardRef.current)?.focus()
+        }
+      />
+    )}
     <div className="board-wrap">
     <div
       className="board"
       ref={boardRef}
+      tabIndex={-1}
       // Todo dragstart (inclusive de card não arrastável, cujo <a> é arrastável
       // por padrão) zera o gesto anterior; o card arrastável o reabre logo depois.
       onDragStartCapture={() => {
@@ -587,6 +594,68 @@ function Columns({
     )}
     </div>
     </>
+  )
+}
+
+// F-0713: o motivo de voltar um passo. O <dialog> nativo em modo modal prende o
+// foco e fecha no Esc.
+function RevertDialog({
+  title,
+  options,
+  onCancel,
+  onConfirm,
+  returnFocus,
+}: {
+  title: string
+  options: string[]
+  onCancel: () => void
+  onConfirm: (reason: string) => void
+  returnFocus: () => void
+}) {
+  const { t } = useT()
+  const titleId = useId()
+  const ref = useRef<HTMLDialogElement>(null)
+  const [value, setValue] = useState(EMPTY_REASON)
+  const [tried, setTried] = useState(false)
+  useLayoutEffect(() => {
+    const d = ref.current!
+    d.showModal()
+    d.querySelector<HTMLElement>('input, textarea')?.focus()
+    return () => {
+      d.close()
+      returnFocus()
+    }
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="reason-dialog"
+      aria-labelledby={titleId}
+      // Esc fecha o <dialog> sozinho. O `close` de um diálogo já reaberto (o
+      // efeito roda duas vezes em StrictMode) não cancela nada.
+      onClose={() => !ref.current?.open && onCancel()}
+    >
+      <h2 id={titleId}>{title}</h2>
+      <form
+        className="action-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const { reason } = reasonOf(options, value)
+          if (reason) onConfirm(reason)
+          else setTried(true)
+        }}
+      >
+        <ReasonField options={options} value={value} onChange={setValue} showMissing={tried} />
+        <div className="reason-dialog-buttons">
+          <button type="button" className="queue-btn" onClick={onCancel}>
+            {t.common.cancel}
+          </button>
+          <button type="submit" className="queue-btn-primary">
+            {t.kanban.drag.confirm}
+          </button>
+        </div>
+      </form>
+    </dialog>
   )
 }
 
