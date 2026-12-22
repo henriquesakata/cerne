@@ -340,8 +340,8 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	}
 	recordNoteUse(cmd, ctx.repoDir, id)
 	feedback, err := app.NoteFeedback(ctx.repoDir, id)
-	if err != nil {
-		return fmt.Errorf("note %s feedback: %w", id, err)
+	if err != nil { // the note is the point: an unreadable event log only hides its counts
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: note feedback left out: %v\n", err)
 	}
 	w := cmd.OutOrStdout()
 	if asJSON {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -201,5 +202,35 @@ func TestNoteFeedbackCompletePromptFailsOpen(t *testing.T) {
 				t.Fatalf("state = %s", f.State)
 			}
 		})
+	}
+}
+
+// F-0710 crit. 5: an event log that cannot be read takes only the feedback out
+// of note show, with one warning on stderr.
+func TestNoteFeedbackShowSurvivesAnUnreadableEventLog(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedLearnNote(t, repoDir, "N-0001", "the note body", nil, nil, domain.NoteActive, time.Now())
+	commitBackend(t, repoDir)
+	p := filepath.Join(repoDir, "events", "2026-12.ndjson")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("<<<<<<< HEAD\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range [][]string{nil, {"--json"}} {
+		out, errOut, err := execCerneSplit(t, append([]string{"note", "show", "N-0001", "--dir", projDir}, extra...)...)
+		if err != nil || !strings.Contains(out, "the note body") {
+			t.Fatalf("%v: %v\n%s", extra, err, out)
+		}
+		if strings.Contains(out, "feedback") {
+			t.Errorf("%v: feedback in the output:\n%s", extra, out)
+		}
+		if strings.Count(errOut, "warning: note feedback") != 1 {
+			t.Errorf("%v: want one warning line on stderr, got %q", extra, errOut)
+		}
+		if extra != nil && !json.Valid([]byte(out)) {
+			t.Errorf("stdout is not JSON:\n%s", out)
+		}
 	}
 }
