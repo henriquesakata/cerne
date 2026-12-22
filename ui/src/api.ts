@@ -421,10 +421,26 @@ export async function restartPanel(): Promise<void> {
   if (!r.ok) throw new Error(await errorMessage(r))
 }
 
-export async function fetchState(): Promise<StateResponse> {
-  const r = await fetch(`${base()}/state`)
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return (await r.json()) as StateResponse
+// sameInstant answers with one request the callers that ask for the same address
+// at once: the shell and the screen, as the page opens (F-0708). A call made any
+// later is a new request, so nobody gets an answer older than their question.
+const asked = new Map<string, Promise<unknown>>()
+function sameInstant<T>(url: string, load: () => Promise<T>): Promise<T> {
+  const running = asked.get(url)
+  if (running) return running as Promise<T>
+  const p = load()
+  asked.set(url, p)
+  setTimeout(() => asked.delete(url), 0)
+  return p
+}
+
+export function fetchState(): Promise<StateResponse> {
+  const url = `${base()}/state`
+  return sameInstant(url, async () => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(await errorMessage(r))
+    return (await r.json()) as StateResponse
+  })
 }
 
 // Métrica de redução do acervo (F-0127): acervo completo vs projeção
@@ -1377,10 +1393,13 @@ export type LifecycleEvent = {
   actor: string
 }
 
-export async function fetchEvents(): Promise<LifecycleEvent[]> {
-  const r = await fetch(`${base()}/events`)
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return ((await r.json()) as { events: LifecycleEvent[] }).events
+export function fetchEvents(): Promise<LifecycleEvent[]> {
+  const url = `${base()}/events`
+  return sameInstant(url, async () => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(await errorMessage(r))
+    return ((await r.json()) as { events: LifecycleEvent[] }).events
+  })
 }
 
 // fetchEventsFor lê o log de um projeto explícito (F-0161): a camada de

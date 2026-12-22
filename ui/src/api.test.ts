@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ChatRunsError,
   DraftChangedError,
+  fetchEvents,
   fetchPendings,
   fetchSettings,
+  fetchState,
   HTTPError,
   postRoomClose,
   putSetting,
@@ -359,5 +361,25 @@ describe('postRoomClose com o rascunho revisado (T-0022)', () => {
     expect(other).toBeInstanceOf(Error)
     expect(other).not.toBeInstanceOf(DraftChangedError)
     expect((other as Error).message).toBe('room has open facilitation items')
+  })
+})
+
+describe('one opening, one request (F-0708)', () => {
+  // F-0708 crit. 19
+  it.each([
+    ['/state', () => fetchState(), { features: [] }],
+    ['/events', () => fetchEvents(), { events: [] }],
+  ])('shares %s between callers of the same instant, and asks again later', async (path, load, body) => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url)
+      return new Response(JSON.stringify(body), { status: 200 })
+    })
+    await Promise.all([load(), load()])
+    expect(urls.filter((u) => u.endsWith(path))).toHaveLength(1)
+    await new Promise((r) => setTimeout(r, 0))
+    await load()
+    expect(urls.filter((u) => u.endsWith(path))).toHaveLength(2)
+    vi.unstubAllGlobals()
   })
 })

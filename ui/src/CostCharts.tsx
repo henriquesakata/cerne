@@ -18,7 +18,25 @@ const href = (id: string) => `#/costs/${encodeURIComponent(id)}`
 // written: which weeks have room for their text, counted from the last one, so
 // a long period spaces the labels and still names the week in progress.
 const LABEL = 52 // the widest week total, "260,5 mi", with a gap
-const written = (i: number, n: number, slot: number) => (n - 1 - i) % Math.ceil(LABEL / slot) === 0
+export const written = (i: number, n: number, slot: number) => (n - 1 - i) % Math.ceil(LABEL / slot) === 0
+
+// totalsWritten picks the columns whose total has room: the tallest always, the
+// others at the pace of the week labels, unless a taller neighbour stands where
+// the text goes. Every total is in the list below the drawing anyway.
+function totalsWritten(weeks: Column[], slot: number, width: number): Set<number> {
+  const out = new Set<number>()
+  if (slot >= LABEL) {
+    weeks.forEach((w, i) => !w.empty && out.add(i))
+    return out
+  }
+  const tallest = weeks.reduce((a, w, i) => (w.total > weeks[a].total ? i : a), 0)
+  const fits = (i: number) =>
+    weeks.every((w, j) => j === i || ((Math.abs(j - i) * slot >= (LABEL + width) / 2 || w.total <= weeks[i].total) && (!out.has(j) || Math.abs(j - i) * slot >= LABEL)))
+  for (const i of [tallest, ...weeks.keys()]) {
+    if (!weeks[i].empty && weeks[i].total > 0 && (i === tallest || written(i, weeks.length, slot)) && fits(i)) out.add(i)
+  }
+  return out
+}
 
 // Column is one column: a week of the costs screen, or a week or day of the
 // dashboard (F-0708). week names it; empty has nothing to write on it.
@@ -223,6 +241,7 @@ export function WeekColumns({
   const partsOf = (by: Record<string, number>) => Object.keys(by).filter((k) => by[k] > 0).sort(order)
   const present = partsOf(Object.fromEntries(weeks.flatMap((w) => Object.entries(w.byRole).filter(([, v]) => v > 0))))
   const partial = (w: Column) => isPartial(w.start, since, until, now, span)
+  const totals = totalsWritten(weeks, slot, width)
   const marked = marks
     .map((mark) => ({ ...mark, x: LEFT + ((Date.parse(mark.at) - weeks[0].start) / (span * weeks.length)) * (W0 - LEFT - RIGHT) }))
     .filter((mark) => mark.x >= LEFT && mark.x <= W0 - RIGHT)
@@ -253,7 +272,7 @@ export function WeekColumns({
                 {whole && parts.length === 0 && w.total > 0 && (
                   <rect className={whole} x={cx - width / 2} y={COL_BASE - h(w.total)} width={width} height={h(w.total)} />
                 )}
-                {written(i, weeks.length, slot) && !w.empty && (
+                {totals.has(i) && (
                   <text className="costs-week-total" x={cx} y={COL_BASE - h(w.total) - 5} textAnchor="middle">
                     {fmt(w.total)}
                   </text>

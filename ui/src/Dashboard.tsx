@@ -12,7 +12,7 @@ import {
   type LifecycleEvent,
   type Work,
 } from './api'
-import { DashboardGraphs, DashboardIndicators } from './DashboardCharts'
+import { DashboardGraphs, DashboardIndicators, hasPrevious } from './DashboardCharts'
 import { useProjects } from './live'
 import { useLiveLoad, type LiveLoad } from './liveLoad'
 import { useT } from './i18n'
@@ -120,18 +120,18 @@ function Attention({
   flow,
   features,
   findings,
+  failed,
   summary,
 }: {
   flow: boolean
   features: Feature[] | undefined
   findings: { rule: string; advisory?: boolean }[] | null
+  failed: boolean // a part of it will not come
   summary: LiveLoad<DashboardReport>
 }) {
   const { t } = useT()
   const d = t.dashboard
-  // without both, "nothing waits for you" would be a guess
-  if (!features || !findings) return null
-  const { approve, accept, lint } = gateCounts(features, findings)
+  const { approve, accept, lint } = gateCounts(features ?? [], findings ?? [])
   const base = summary.data?.base?.attention
   const item = (on: unknown, href: string, text: string, chip?: [string, string]) => (on ? { href, text, chip } : null)
   const debts = item(lint, '#/lint', d.attentionLint(lint), ['chip-lint', d.attentionLintChip])
@@ -150,13 +150,14 @@ function Attention({
           item(base?.rarely_queried, '#/usage', d.rarelyQueried),
         ]
   ).filter((i) => i !== null)
-  const known = flow || !!base
-  if (items.length === 0 && !known) return null
+  // what is known shows at once; "nothing waits for you" waits for the rest
+  const missing = !features || !findings || (!flow && !base)
+  if (failed && items.length === 0 && missing) return null
   return (
     <section className="dash-attention">
       <h2>{flow ? d.attention : d.baseAttention}</h2>
       {items.length === 0 ? (
-        <p className="dash-attention-clear">{flow ? d.attentionClear : d.baseClear}</p>
+        <p className="dash-attention-clear">{missing ? t.common.loading : flow ? d.attentionClear : d.baseClear}</p>
       ) : (
         <ul className="dash-attention-list">
           {items.map((i) => (
@@ -167,6 +168,7 @@ function Attention({
               </a>
             </li>
           ))}
+          {missing && !failed && <li className="dash-attention-clear">{t.common.loading}</li>}
         </ul>
       )}
     </section>
@@ -345,6 +347,7 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
     <main className="page dash">
       <div className="dash-head">
         <h1>{d.title}</h1>
+        <p className="counts">{summary.data && !hasPrevious(summary.data) ? d.period.alone(days) : d.period.compared(days)}</p>
         <nav className="dash-period" aria-label={d.period.name}>
           {PERIODS.map((n) => (
             <a key={n} href={`#/?days=${n}`} aria-current={n === days ? 'true' : undefined}>
@@ -353,12 +356,11 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
           ))}
         </nav>
       </div>
-      <p className="counts">{d.period.compared(days)}</p>
       <FirstStepsBlock steps={state.data?.first_steps} knowledge={state.data?.knowledge} />
       <LocalBackendNotice path={state.data?.local_backend} />
       {flow && <LightModeNotice gauntlet={state.data?.gauntlet} />}
       {(state.error || lint.error) && !(features && lint.data) && <p className="form-error">{d.cardError}</p>}
-      <Attention flow={flow} features={features} findings={lint.data} summary={summary} />
+      <Attention flow={flow} features={features} findings={lint.data} failed={!!(state.error || lint.error || (!flow && summary.error))} summary={summary} />
       {summary.data ? (
         <>
           <DashboardIndicators rep={summary.data} />
@@ -367,7 +369,7 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
       ) : summary.error ? (
         <p className="form-error">{d.summaryFailed}</p>
       ) : (
-        <p className="status">{t.common.loading}</p>
+        <p className="status dash-pending">{t.common.loading}</p>
       )}
       <HeatmapCard data={events.data} error={events.error} />
       <InProgress flow={flow} features={features ?? []} works={work.data} error={!!work.error && !work.data} />

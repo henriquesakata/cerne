@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import type { DashboardBase, DashboardCards, DashboardColumn, DashboardReport } from './api'
@@ -100,21 +100,21 @@ describe('indicators', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(5)
     expect(item('entregas')).toHaveTextContent('291')
     expect(item('entregas')).toHaveTextContent('+1% · antes 289')
-    expect(item('tokens ponderados gastos')).toHaveTextContent('985 mi')
-    expect(item('tokens ponderados gastos')).toHaveTextContent('269 cards com custo')
-    expect(item('tokens ponderados gastos')).toHaveTextContent('+24%')
+    expect(item('tokens ponderados')).toHaveTextContent('985 mi')
+    expect(item('tokens ponderados')).toHaveTextContent('269 cards com custo')
+    expect(item('tokens ponderados')).toHaveTextContent('+24%')
     expect(item('custo mediano por card')).toHaveTextContent('+13%')
     expect(item('do pedido à entrega, mediana')).toHaveTextContent('2 h')
     expect(item('do pedido à entrega, mediana')).toHaveTextContent('−3%')
-    expect(item('perderam rodada no Gauntlet')).toHaveTextContent('14%')
-    expect(item('perderam rodada no Gauntlet')).toHaveTextContent('estável')
+    expect(item('dos cards perderam rodada no Gauntlet')).toHaveTextContent('14%')
+    expect(item('dos cards perderam rodada no Gauntlet')).toHaveTextContent('estável')
   })
 
   // F-0708 crit. 4
   it('marks only a worse cost per card, time or defeat share', () => {
     render(<DashboardIndicators rep={report()} />)
     expect(item('custo mediano por card').querySelector('.worse')).toHaveTextContent('piorou')
-    for (const label of ['entregas', 'tokens ponderados gastos', 'do pedido à entrega, mediana']) expect(item(label).querySelector('.worse')).toBeNull()
+    for (const label of ['entregas', 'tokens ponderados', 'do pedido à entrega, mediana']) expect(item(label).querySelector('.worse')).toBeNull()
   })
 
   // F-0708 crit. 4
@@ -125,7 +125,7 @@ describe('indicators', () => {
     rep.indicators.deliveries = ind(3, 1, 3, 1)
     render(<DashboardIndicators rep={rep} />)
     expect(item('custo mediano por card')).toHaveTextContent('poucos cards para comparar')
-    expect(item('perderam rodada no Gauntlet')).toHaveTextContent('poucos cards para comparar')
+    expect(item('dos cards perderam rodada no Gauntlet')).toHaveTextContent('poucos cards para comparar')
     expect(item('entregas')).toHaveTextContent('+200%')
   })
 
@@ -216,6 +216,48 @@ describe('charts of the feature flow', () => {
     expect(changes[0]).toHaveTextContent('qualidade piorou')
     expect(changes[0]).not.toHaveTextContent('custo por card caiu')
     expect(within(chart('Estamos refazendo trabalho?')).getByText(/W18.*25%/)).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 8, 10
+  it('joins the weeks that follow each other, writes their values and names the running week partial', () => {
+    const week = (w: number, day: string, median: number) => ({ week: `2026-W${w}`, start: `${day}T00:00:00Z`, median, n: 3, delivered: 3 })
+    render(
+      <DashboardGraphs
+        rep={report({ cards: { ...cards, changes: [], cost_weeks: [week(15, '2026-04-06', 4e6), week(16, '2026-04-13', 3e6), week(18, '2026-04-27', 1e6), week(19, '2026-05-04', 2e6)] } })}
+      />,
+    )
+    const svg = chart('Evolução do consumo').querySelector('svg')!
+    const text = (n: Element) => n.textContent!.replace(/\u00a0/g, ' ')
+    // week 17 delivered nothing: the line stops there instead of inventing it
+    expect(svg.querySelectorAll('path.series-line')).toHaveLength(2)
+    expect([...svg.querySelectorAll('.costs-week-total')].map(text)).toEqual(['4 mi', '3 mi', '1 mi', '2 mi'])
+    expect([...svg.querySelectorAll('.tick-label')].map(text)).toEqual(['0', '2 mi', '4 mi'])
+    expect(within(svg as unknown as HTMLElement).getAllByText('parcial')).toHaveLength(1)
+    expect(svg.textContent).toContain('W19')
+  })
+
+  // F-0708 crit. 22
+  it('leaves out a total that a taller neighbour would cover, and never the tallest or the values in text', () => {
+    // 26 weeks: a label is wider than three columns
+    const monday = (i: number) => new Date(Date.parse('2025-11-10T00:00:00Z') + i * 7 * 864e5).toISOString().slice(0, 10)
+    const cols = Array.from({ length: 26 }, (_, i) => col(monday(i), i === 24 ? 90 : i === 25 ? 40 : i < 5 ? 0 : 10, { feature: i === 24 ? 90 : i === 25 ? 40 : i < 5 ? 0 : 10 }))
+    render(<DashboardGraphs rep={report({ cards: { ...cards, delivered: cols } })} />)
+    const d = chart('Quanto entregamos?')
+    const totals = [...d.querySelectorAll('.costs-week-total')].map((n) => n.textContent)
+    expect(totals).toContain('90')
+    expect(totals).not.toContain('40')
+    expect(totals).not.toContain('0')
+    expect(within(d).getByText(/W19 \(parcial\): 40/)).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 23
+  it('opens a drawing wider than its card on the latest week', () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+    const { container } = render(<DashboardGraphs rep={report()} />)
+    const boxes = [...container.querySelectorAll('.dash-process-scroll')]
+    expect(boxes.length).toBeGreaterThan(1)
+    for (const box of boxes) expect(box.scrollLeft).toBe(900)
+    wide.mockRestore()
   })
 
   // F-0708 crit. 9

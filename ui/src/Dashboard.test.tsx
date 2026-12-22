@@ -387,6 +387,17 @@ describe('the dashboard page (F-0708)', () => {
     expect(urls).toContain(`/usage?days=${days}`)
   })
 
+  // F-0708 crit. 2, 25
+  it('says once, by the title, that there is no earlier period, instead of on every number', async () => {
+    const indicators = { deliveries: { value: 5, previous: null, n: 5, previous_n: null }, spend: { value: 1e6, previous: null, n: 5, previous_n: null } }
+    stub({ ...full, '/dashboard': { ...summary, indicators } })
+    render(<Dashboard />)
+    await screen.findByText('entregas')
+    expect(screen.getByText('ainda sem os 28 dias anteriores para comparar')).toBeInTheDocument()
+    expect(screen.queryByText('comparado com os 28 dias anteriores')).toBeNull()
+    expect(screen.queryByText('sem período anterior para comparar')).toBeNull()
+  })
+
   // F-0708 crit. 19
   it('fetches each address once on one opening', async () => {
     stub(full)
@@ -405,6 +416,17 @@ describe('the dashboard page (F-0708)', () => {
     expect(await screen.findByRole('link', { name: 'W-1 T W-1' })).toBeInTheDocument()
     expect(screen.getByText('Ritmo do projeto')).toBeInTheDocument()
     expect(screen.queryByText('entregas')).toBeNull()
+  })
+
+  // F-0708 crit. 11, 19
+  it('shows the gates it knows while the slow lint is on its way, and does not claim all clear', async () => {
+    const { '/lint': _, ...rest } = full
+    stub(rest)
+    render(<Dashboard />)
+    const gates = (await screen.findByText('Aguardando você')).closest('section')!
+    expect(await within(gates).findByRole('link', { name: /2.*aprova/i })).toBeInTheDocument()
+    expect(within(gates).getByText('Carregando…')).toBeInTheDocument()
+    expect(within(gates).queryByRole('link', { name: /em aberto/ })).toBeNull()
   })
 
   // F-0708 crit. 20
@@ -453,7 +475,7 @@ describe('the dashboard page (F-0708)', () => {
     const foot = document.querySelector<HTMLElement>('.dash-footer')!
     const links: [RegExp, string][] = [
       [/acervo reduzido em 95,2%/, '#/stats'],
-      [/437 buscas dos agentes/, '#/usage'],
+      [/437 consultas dos agentes ao cerne/, '#/usage'],
       [/5% de erro dos agentes/, '#/usage'],
       [/83 conhecimentos novos/, '#/usage'],
     ]
@@ -515,7 +537,7 @@ describe('the dashboard page (F-0708)', () => {
       </I18nProvider>,
     )
     expect(screen.getByText('compared with the 28 days before')).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: '437 agent searches' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '437 agent queries to cerne' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'In progress' })).toBeInTheDocument()
   })
 })

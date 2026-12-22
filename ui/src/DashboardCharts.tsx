@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import type { DashboardBase, DashboardCards, DashboardChange, DashboardColumn, DashboardIndicator, DashboardReport } from './api'
 import { WeekColumns, type Column } from './CostCharts'
 import { fmtShare, fmtSpan, fmtTok } from './costFormat'
@@ -13,6 +13,7 @@ import { Bars, useDay, type Bar } from './UsageCharts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const FULL = 1100
+const SMALL = 'dash-third' // three to a line; the last line fills its width
 const HALF = 540
 
 export const DASH_ROLES = ['builder', 'review', 'main', 'other'] as const
@@ -37,6 +38,10 @@ const SHARES = ['defeat_share', 'search_read_share']
 
 const FLOW_KEYS = ['deliveries', 'spend', 'cost_median', 'lead_median_seconds', 'defeat_share']
 const BASE_KEYS = ['new_knowledge', 'searches', 'search_read_share', 'works_closed', 'work_spend']
+
+// hasPrevious: whether any number has an earlier period beside it. With none the
+// page says so once, by its title, and not on every number.
+export const hasPrevious = (rep: DashboardReport) => Object.values(rep.indicators).some((i) => i.previous !== null)
 
 export function DashboardIndicators({ rep }: { rep: DashboardReport }) {
   const { t, lang } = useT()
@@ -81,10 +86,12 @@ export function DashboardIndicators({ rep }: { rep: DashboardReport }) {
             <strong>{shown === null ? '—' : format(key, shown)}</strong>
             <span className="dash-kpi-label">{d.labels[key]}</span>
             {note && <span className="dash-kpi-sub">{note}</span>}
-            <span className={c.worse ? 'dash-kpi-delta worse' : 'dash-kpi-delta'}>
-              {c.text}
-              {c.worse && <span className="sr-only"> ({d.worse})</span>}
-            </span>
+            {hasPrevious(rep) && (
+              <span className={c.worse ? 'dash-kpi-delta worse' : 'dash-kpi-delta'}>
+                {c.text}
+                {c.worse && <span className="sr-only"> ({d.worse})</span>}
+              </span>
+            )}
           </li>
         )
       })}
@@ -169,9 +176,20 @@ export function DashboardGraphs({ rep }: { rep: DashboardReport }) {
   const { t } = useT()
   const cards = useCardBlocks(rep)
   const base = useBaseBlocks(rep)
-  const blocks = (rep.cards ? cards(rep.cards) : rep.base ? base(rep.base) : []).filter(Boolean)
+  // a narrow screen shows part of a drawing: the latest weeks, not the oldest
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    for (const el of box.current?.querySelectorAll('.dash-process-scroll') ?? []) el.scrollLeft = el.scrollWidth
+  }, [rep.days])
+  const blocks = (rep.cards ? cards(rep.cards) : rep.base ? base(rep.base) : []).filter((b): b is ReactElement<{ span: string }> => !!b)
+  const small = blocks.filter((b) => b.props.span === SMALL)
   if (blocks.length === 0) return <p className="muted dash-empty">{rep.cards ? t.dashboard.charts.emptyCards : t.dashboard.charts.emptyBase}</p>
-  return <div className="dash-grid dash-process dash-charts">{blocks}</div>
+  return (
+    <div className="dash-process dash-charts" ref={box}>
+      <div className="dash-grid">{blocks.filter((b) => b.props.span !== SMALL)}</div>
+      {small.length > 0 && <div className="dash-small">{small}</div>}
+    </div>
+  )
 }
 
 function useCardBlocks(rep: DashboardReport) {
@@ -232,7 +250,12 @@ function useCardBlocks(rep: DashboardReport) {
       weeks.length >= 2 && (
         <Block key="evolution" title={d.evolution} href="#/costs" span="dash-span-full" note={d.evolutionNote(day(weeks[0].start), day(last.start), fmtTok(last.median, lang))}>
           <div className="dash-process-scroll">
-            <ProcessSeries report={{ weeks, markers: c.changes }} width={FULL} />
+            <ProcessSeries
+              report={{ weeks, markers: c.changes }}
+              width={FULL}
+              format={(v) => fmtTok(v, lang)}
+              partial={(start) => start + 7 * DAY_MS > Date.parse(`${rep.until}T00:00:00Z`) + DAY_MS}
+            />
           </div>
           <ul className="sr-only">
             {weeks.map((w) => (
@@ -264,17 +287,17 @@ function useCardBlocks(rep: DashboardReport) {
         </Block>
       ),
       c.rework_weeks.length >= 2 && rework.some((w) => w.total > 0) && (
-        <Block key="rework" title={d.rework} href="#/costs" span="dash-span-2" note={d.reworkNote}>
+        <Block key="rework" title={d.rework} href="#/costs" span={SMALL} note={d.reworkNote}>
           {draw(d.rework, rework, { whole: 'costs-seg-1', width: 360, format: (v) => `${Math.round(v)}%` })}
         </Block>
       ),
       models.length > 0 && (
-        <Block key="models" title={d.models} href="#/costs" span="dash-span-2">
+        <Block key="models" title={d.models} href="#/costs" span={SMALL}>
           <Bars name={d.models} bars={models} />
         </Block>
       ),
       top.length > 0 && (
-        <Block key="top" title={d.topCards} href="#/costs" span="dash-span-2">
+        <Block key="top" title={d.topCards} href="#/costs" span={SMALL}>
           <Bars name={d.topCards} bars={top} />
         </Block>
       ),
@@ -290,7 +313,7 @@ function useBaseBlocks(rep: DashboardReport) {
   return (b: DashboardBase) => {
     const list = (key: string, title: string, href: string, bars: Bar[], note?: string) =>
       bars.length > 0 && (
-        <Block key={key} title={title} href={href} span="dash-span-2" note={note}>
+        <Block key={key} title={title} href={href} span={SMALL} note={note}>
           <Bars name={title} bars={bars} />
         </Block>
       )
@@ -369,7 +392,7 @@ function useBaseBlocks(rep: DashboardReport) {
         })),
       ),
       drawable(b.work_spend) && (
-        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span="dash-span-2">
+        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span={SMALL}>
           {draw(d.workSpend, b.work_spend, { whole: 'costs-seg-1', width: 360, marks: b.changes })}
         </Block>
       ),

@@ -5,6 +5,7 @@ import {
   type ProcessSide,
   type ReworkReport,
 } from './api'
+import { written } from './CostCharts'
 import { useT, type Messages } from './i18n'
 import { useLiveLoad } from './liveLoad'
 
@@ -146,12 +147,23 @@ export type SeriesData = { weeks: ProcessReport['weeks']; markers: { id: string;
 // line per marker, on a linear time axis with a y scale. Close markers get
 // their own label rows so they never overlap (C17). Inline SVG, no chart
 // dependency; the same values are in the weekly table, reachable without hover.
-export function ProcessSeries({ report, width = 640 }: { report: SeriesData; width?: number }) {
+export function ProcessSeries({
+  report,
+  width = 640,
+  format,
+  partial = () => false,
+}: {
+  report: SeriesData
+  width?: number
+  format?: (v: number) => string
+  partial?: (start: number) => boolean // the week is not over yet
+}) {
   const { t, lang } = useT()
+  const fmt = format ?? ((v: number) => fmtMtok(v, lang))
   const W = width
   const LEFT = 56
   const RIGHT = 16
-  const BOTTOM = 16
+  const BOTTOM = 36
   const ROW = 14
   const PLOT = 140
   const weekStart = report.weeks.map((w) => Date.parse(w.start))
@@ -170,15 +182,23 @@ export function ProcessSeries({ report, width = 640 }: { report: SeriesData; wid
     ends[row] = at + 3 + 7.5 * m.id.length
     return row
   })
-  const TOP = 8 + ROW * Math.max(ends.length, 1)
+  const TOP = 20 + ROW * Math.max(ends.length, 1) // the change labels, then the tallest week's value
   const H = TOP + PLOT + BOTTOM
   const top = Math.max(...report.weeks.map((w) => w.median), 1)
   const y = (v: number) => TOP + PLOT - (v / top) * PLOT
   const weeks = report.weeks
+  const cx = (i: number) => x(weekStart[i] + 3.5 * DAY_MS)
+  const slot = x(lo + 7 * DAY_MS) - x(lo)
+  // a week with no delivery breaks the line: nothing was measured there
+  const runs: number[][] = []
+  weekStart.forEach((s, i) => {
+    if (i > 0 && s - weekStart[i - 1] <= 7 * DAY_MS) runs[runs.length - 1].push(i)
+    else runs.push([i])
+  })
   const label = t.dashboard.processSeriesLabel(
     weeks.length,
-    `${weeks[0].week} (${fmtMtok(weeks[0].median, lang)})`,
-    `${weeks[weeks.length - 1].week} (${fmtMtok(weeks[weeks.length - 1].median, lang)})`,
+    `${weeks[0].week} (${fmt(weeks[0].median)})`,
+    `${weeks[weeks.length - 1].week} (${fmt(weeks[weeks.length - 1].median)})`,
     report.markers.map((m) => m.id).join(', '),
   )
   return (
@@ -187,7 +207,7 @@ export function ProcessSeries({ report, width = 640 }: { report: SeriesData; wid
         <g key={v}>
           <line className="tick" x1={LEFT} x2={W - RIGHT} y1={y(v)} y2={y(v)} />
           <text className="tick-label" x={LEFT - 6} y={y(v) + 4} textAnchor="end">
-            {fmtMtok(v, lang)}
+            {fmt(v)}
           </text>
         </g>
       ))}
@@ -200,10 +220,32 @@ export function ProcessSeries({ report, width = 640 }: { report: SeriesData; wid
           </text>
         </g>
       ))}
+      {runs
+        .filter((run) => run.length > 1)
+        .map((run) => (
+          <path key={run[0]} className="series-line" d={run.map((i, k) => `${k === 0 ? 'M' : 'L'}${cx(i)} ${y(weeks[i].median)}`).join('')} />
+        ))}
       {weeks.map((w, i) => (
-        <circle key={w.week} cx={x(weekStart[i] + 3.5 * DAY_MS)} cy={y(w.median)} r={3}>
-          <title>{t.dashboard.processWeek(w.week, fmtMtok(w.median, lang), w.n)}</title>
-        </circle>
+        <g key={w.week}>
+          <circle cx={cx(i)} cy={y(w.median)} r={4}>
+            <title>{t.dashboard.processWeek(w.week, fmt(w.median), w.n)}</title>
+          </circle>
+          {written(i, weeks.length, slot) && (
+            <>
+              <text className="costs-week-total" x={cx(i)} y={y(w.median) - 9} textAnchor="middle">
+                {fmt(w.median)}
+              </text>
+              <text x={cx(i)} y={TOP + PLOT + 16} textAnchor="middle">
+                {w.week.slice(5)}
+              </text>
+              {partial(weekStart[i]) && (
+                <text x={cx(i)} y={TOP + PLOT + 30} textAnchor="middle">
+                  {t.costs.charts.partial}
+                </text>
+              )}
+            </>
+          )}
+        </g>
       ))}
     </svg>
   )

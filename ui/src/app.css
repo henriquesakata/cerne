@@ -2739,10 +2739,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   margin-top: 1.5rem;
 }
 
-/* Composição fixa (F-0143): grid de 6 colunas — cards compactos ocupam 1/3
-   (span 2), Épicos + Eventos dividem uma linha ao meio (span 3), e os cards
-   de largura total ocupam a linha inteira. */
-.dash-span-2 { grid-column: span 2; }
+/* Composição fixa (F-0143): grid de 6 colunas — dois cards dividem a linha ao
+   meio (span 3) e os de largura total ocupam a linha inteira. */
 .dash-span-half { grid-column: span 3; }
 .dash-span-full { grid-column: 1 / -1; }
 
@@ -2780,7 +2778,6 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 
 @media (max-width: 899px) {
   .dash-grid { grid-template-columns: 1fr; }
-  .dash-span-2,
   .dash-span-half { grid-column: auto; }
 }
 
@@ -2805,6 +2802,7 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .dash-process-scroll { overflow-x: auto; }
 .dash-process svg { width: 100%; min-width: 420px; height: auto; display: block; }
 .dash-process circle { fill: var(--accent); }
+.dash-process .series-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .dash-process line { stroke: var(--muted); }
 .dash-process line.tick { stroke: var(--border-soft); }
 .dash-process line.axis { stroke: var(--border); }
@@ -5197,14 +5195,27 @@ a.usage-id { color: var(--link); }
 
 /* Dashboard indicators and charts (F-0708). */
 .dash-kpis { display: flex; flex-wrap: wrap; gap: 0.75rem; list-style: none; padding: 0; margin: 0; }
-.dash-kpis li { position: relative; flex: 1 1 11rem; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0.75rem; border: 1px solid var(--border-card); border-radius: 8px; background: var(--surface); }
+.dash-kpis li { position: relative; flex: 1 1 11rem; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0.6rem 0.75rem; border: 1px solid var(--border-card); border-radius: 8px; background: var(--surface); }
+@media (max-width: 480px) { .dash-kpis li { flex-basis: 9rem; } }
 .dash-kpis strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
 .dash-kpi-sub, .dash-kpi-delta { font-size: 0.8rem; color: var(--muted); }
+.dash-kpi-delta { margin-top: auto; }
 .dash-kpi-delta.worse { color: var(--danger); font-weight: 600; }
 /* A narrow screen scrolls the drawing inside its card, never the page. */
 .dash-charts .dash-card { overflow-x: auto; }
 .dash-charts .dash-span-full svg { min-width: 900px; }
+/* A third-width drawing is made for its card: the 420px floor cut its last weeks. */
+.dash-charts .dash-third svg { min-width: 0; max-height: 16rem; }
+.dash-charts { display: grid; gap: 1rem; }
+.dash-charts > * { min-width: 0; }
+.dash-charts .dash-grid { row-gap: 1rem; margin-top: 0; }
+.dash-small { display: flex; flex-wrap: wrap; gap: 1rem; }
+.dash-small > .dash-card, .dash-kpis li { box-sizing: border-box; }
+.dash-small > .dash-card { flex: 1 1 max(18rem, calc((100% - 2rem) / 3 - 1px)); }
+.dash-charts .costs-legend { margin-bottom: 0; font-size: 0.85rem; }
 .dash-charts .costs-week-total { fill: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A value written over the line keeps the card's colour around it. */
+.dash-charts .dash-span-full .costs-week-total { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
 .dash-charts a { color: var(--link); }
 .dash-charts h2 a { color: inherit; }
 .dash-charts .usage-bar-label a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
@@ -5218,6 +5229,10 @@ a.usage-id { color: var(--link); }
 .dash > * { margin-block: 0; }
 .dash-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 1rem; }
 .dash-head h1 { margin: 0; }
+.dash-head .counts { margin: 0; flex: 1; }
+/* Holds the place of the numbers, so what is below does not jump far. */
+.dash-pending { min-height: 60vh; }
+.dash-progress { min-height: 0; }
 .dash-period { display: flex; gap: 0.25rem; }
 .dash-period a { padding: 0.25rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); text-decoration: none; }
 .dash-period a[aria-current] { color: var(--fg); border-color: var(--fg); font-weight: 600; }
