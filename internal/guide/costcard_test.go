@@ -23,3 +23,19 @@ func TestCardCostQuestionRanksFirst(t *testing.T) { // F-0704 crit. 14
 		}
 	}
 }
+
+// F-0705 crit. 8: asking whether a card's cost holds everything the session
+// spent finds the entry that explains the page's two sentences.
+func TestCardCostLeftOutRanksFirst(t *testing.T) { // F-0705 crit. 8
+	for _, q := range []string{"o custo deste card inclui tudo o que a sessão gastou?", "does this card's cost include everything the session spent?"} {
+		got := guide.Search(guide.Corpus(cli.Root()), q, 1)
+		if len(got) != 1 {
+			t.Fatalf("%q: no answer", q)
+		}
+		for _, want := range []string{"Outside this cost", "other work", "No main thread spend was bound to this card", "not measured"} {
+			if !strings.Contains(got[0].Text, want) {
+				t.Errorf("%q: rank 1 %q lacks %q within the cut: %s", q, got[0].Title, want, got[0].Text)
+			}
+		}
+	}
+}
