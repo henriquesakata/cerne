@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CostFeature } from './api'
-import { activityTime, agentSeconds, costBins, isPartial, levelPosition, outliers, tokenTypes, topShare, topTools, weekSpend } from './costStats'
+import { activityTime, agentSeconds, costBins, isPartial, levelPosition, outliers, modelSeg, tokenTypes, topShare, topTools, weekSpend } from './costStats'
 
 const card = (id: string, weighted: number, extra: Partial<CostFeature> = {}) =>
   ({ id, weighted, level: 'padrão', completed_at: '2026-09-29T12:00:00Z', weighted_by_role: { builder: weighted }, ...extra }) as CostFeature
@@ -73,6 +73,24 @@ it('weekSpend soma qualquer item datado, pela data e pelas partes que o chamador
     ['2026-W41', 30, { a: 10, b: 20 }, 1],
     ['2026-W42', 5, {}, 1],
   ])
+})
+
+// F-0706 crit. 6
+it('modelSeg fixa a cor pelo nome do modelo, sem repetir entre os presentes; desconhecido é neutro', () => {
+  const names = ['claude-opus-5-5', 'claude-sonnet-5', 'claude-opus-5', 'gpt-5.6-terra', 'unknown']
+  const all = modelSeg(names)
+  const colours = names.slice(0, 4).map(all)
+  expect(new Set(colours).size).toBe(4)
+  for (const c of colours) expect(c).toMatch(/^costs-seg-[1-7]$/)
+  expect(all('unknown')).toBe('costs-seg-unknown')
+  // alone or in company, in any order, a model keeps its colour
+  for (const n of names) expect(modelSeg([n])(n)).toBe(all(n))
+  expect(modelSeg([...names].reverse())('claude-sonnet-5')).toBe(all('claude-sonnet-5'))
+  // two names that fall on one colour are told apart, the first in name order keeping it
+  const [a, b] = ['m0', 'm7']
+  expect(modelSeg([a])(a)).toBe(modelSeg([b])(b))
+  expect(modelSeg([b, a])(a)).toBe(modelSeg([a])(a))
+  expect(modelSeg([b, a])(b)).not.toBe(modelSeg([a])(a))
 })
 
 describe('isPartial', () => {

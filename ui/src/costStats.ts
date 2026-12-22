@@ -13,6 +13,26 @@ export function roleSeg(role: string): string {
   return `costs-seg-${i < 0 ? 6 : i + 1}`
 }
 
+// The theme's segment colours, --cost-seg-1 to 7.
+const SEG_COLOURS = 7
+
+// modelSeg gives each model a colour class from its name, so the period's other
+// models do not move it; unknown is not a model and takes the neutral one.
+// ponytail: two names on one colour are told apart in name order, so the second
+// can take the first's colour in a period without the first; a stored or
+// configured colour per model if that confuses anyone.
+export function modelSeg(models: string[]): (model: string) => string {
+  const colours = new Map<string, number>()
+  const taken = new Set<number>()
+  for (const model of [...new Set(models)].filter((m) => m !== 'unknown').sort()) {
+    let i = [...model].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % SEG_COLOURS
+    while (taken.has(i) && taken.size < SEG_COLOURS) i = (i + 1) % SEG_COLOURS
+    taken.add(i)
+    colours.set(model, i + 1)
+  }
+  return (model) => `costs-seg-${colours.get(model) ?? 'unknown'}`
+}
+
 // agentSeconds: a thread principal mais os subagentes (B-0120) — a mesma base dos
 // tokens da linha, que já somam o subagente; tempo de agente, não de relógio.
 export const agentSeconds = (tm: CostTiming) => tm.active_seconds + (tm.sidechain_time?.active_seconds ?? 0)
