@@ -221,7 +221,7 @@ func TestParitySandboxAndMCPRowsAreNotApplicableWhereNothingIsWritten(t *testing
 	na := map[string][]Provider{
 		"Agent sandbox":    {ProviderClaude, ProviderGemini, ProviderCopilot},
 		"Network for pull": {ProviderClaude, ProviderGemini, ProviderCopilot},
-		"Read-only MCP":    {ProviderClaude, ProviderCodex, ProviderGemini},
+		"MCP server":       {ProviderClaude},
 	}
 	for _, r := range ParityRows() {
 		for prefix, ps := range na {
@@ -839,6 +839,66 @@ func TestCodexDocsMatchProbes(t *testing.T) {
 				if strings.HasPrefix(line, "| **Codex CLI**") && strings.Contains(line, "Early testing") {
 					t.Errorf("the Codex row still says Early testing: %s", line)
 				}
+			}
+		}
+	}
+}
+
+// reviewedDelivered are the negatively worded cells that were reviewed as no
+// miss; an entry ending in a space is a prefix.
+var reviewedDelivered = []string{
+	"none", // trust prerequisite: there is none
+	"none documented: Droid reads its hooks from .factory/ (R-0184)", // nothing to run twice
+	"no declaration — ", // the model reaches cerne by another path
+}
+
+// negation matches a lower-cased cell that opens, after spaces or brackets, with
+// a negative word.
+var negation = regexp.MustCompile(`^[\s(\[]*(no|not|none|never|without|unavailable|unsupported|degraded|n/?a|cannot|can't|skipped|deferred|missing|pending|absent)([\s_:;,.)\]/-]|$)`)
+
+// unclassifiedMiss reports a cell of a supported capability that is worded as a
+// miss and was not reviewed.
+func unclassifiedMiss(cell string) bool {
+	low := strings.ToLower(strings.TrimSpace(cell))
+	if cell == NotApplicable || !negation.MatchString(low) && !strings.Contains(low, "not delivered") {
+		return false
+	}
+	return !slices.ContainsFunc(reviewedDelivered, func(d string) bool {
+		return cell == d || strings.HasSuffix(d, " ") && strings.HasPrefix(cell, d)
+	})
+}
+
+// TestParityUnclassifiedMissWordings: the wordings the check catches. B-0151
+func TestParityUnclassifiedMissWordings(t *testing.T) {
+	for _, cell := range []string{
+		"N/A", "NA", "Not delivered: x", "not_delivered: x", "cannot: x", "can't x", "skipped: x",
+		"deferred: x", "missing: x", "pending validation", " not delivered: x", "(not delivered) x",
+		"[skipped] x", "absent: x", "the reminder is not delivered",
+	} {
+		if !unclassifiedMiss(cell) {
+			t.Errorf("%q passes as supported", cell)
+		}
+	}
+	for _, cell := range []string{"native AGENTS.md chain", "after the tool: PostToolUse", NotApplicable, "none", "no declaration — read from the transcript"} {
+		if unclassifiedMiss(cell) {
+			t.Errorf("%q is taken for a miss", cell)
+		}
+	}
+}
+
+// TestParityUnsupportedClassifiesEveryNegation: a supported cell that opens with
+// one of the words of the negation pattern, or says "not delivered" anywhere
+// (in any case), has to be listed in reviewedDelivered. A miss worded otherwise is
+// not caught. B-0151
+func TestParityUnsupportedClassifiesEveryNegation(t *testing.T) {
+	for _, r := range ParityRows() {
+		for _, p := range append([]Provider{ProviderClaude}, AgentProviders()...) {
+			missed, reason := r.Unsupported(p)
+			switch {
+			case missed && reason == "":
+				t.Errorf("%s: %q is unsupported without a reason", p, r.Capability)
+			case !missed && unclassifiedMiss(r.For(p)):
+				t.Errorf("%s: %q = %q reads as a miss and is not classified", p, r.Capability, r.For(p))
 			}
 		}
 	}

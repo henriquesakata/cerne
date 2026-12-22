@@ -90,6 +90,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   end-of-turn reminder claimed "This session compacted" and asked for a handoff.
   On Copilot, a subagent's tool call also no longer takes the resume text that
   answers its session's own compaction. (B-0148)
+- Harness: what an agent does not get now reads as unsupported, with its reason,
+  and is counted: the work, research and findings reminders in Codex, Cursor and
+  Gemini, the MCP server in Codex and Gemini (cerne writes no entry there; the
+  reason says how to add it by hand) and the plugin where cerne ships none. A
+  capability that does not exist for an agent is no longer listed as supported.
+  No agent's setup state changes.
 
 ## [0.20.6] - 2026-12-21
 

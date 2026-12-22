@@ -11,7 +11,7 @@ import (
 )
 
 // Gap is one artifact or capability a provider does not get (F-0259).
-// Kind "degraded" = the provider's surface cannot host it (no fix);
+// Kind "degraded" = the provider does not get it (no fix);
 // kind "missing" = installable, with the command that installs it.
 type Gap struct {
 	Name   string `json:"name"`
@@ -124,7 +124,7 @@ func coverage(opts Options, classes []Class) []ProviderCoverage {
 		}
 
 		for _, row := range hooks.ParityRows() {
-			if deg, reason := row.Degraded(agent); deg {
+			if missed, reason := row.Unsupported(agent); missed {
 				pc.Gaps = append(pc.Gaps, Gap{Name: row.Capability, Class: "providers", Kind: StateDegraded, Detail: reason})
 				pc.Counts.Unsupported++
 			}
