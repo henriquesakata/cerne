@@ -170,12 +170,12 @@ func TestProviderMatrixForDetectedProviders(t *testing.T) {
 				continue
 			}
 			switch it.State {
-			case StateConfigured:
+			case StateSupported:
 				covered++
 			case StateDegraded:
 				degraded++
 			default:
-				t.Errorf("provider row state %q, want configured/degraded", it.State)
+				t.Errorf("provider row state %q, want supported/degraded", it.State)
 			}
 		}
 	}

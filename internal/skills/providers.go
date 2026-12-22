@@ -108,7 +108,7 @@ func installProvider(projDir string, p hooks.Provider, primaryWritten bool) []Re
 	}
 	out := []Result{res}
 	if t.pointer != "" {
-		pr := writePointer(projDir, t.pointer, rel+"/SKILL.md")
+		pr := writePointer(projDir, t.pointer, rel+"/SKILL.md", false)
 		pr.Agent = p
 		out = append(out, pr)
 	}
@@ -319,7 +319,7 @@ func StripManagedBlock(raw []byte) []byte {
 // It never rewrites anything outside the markers, never writes through a
 // symlink, mirrors the file's predominant line ending, writes atomically, and
 // leaves the file byte-identical when the block is already current.
-func writePointer(projDir, name, skillPath string) Result {
+func writePointer(projDir, name, skillPath string, dry bool) Result {
 	res := Result{Skill: guideName + " pointer", Path: name}
 	skip := func(note string) Result {
 		res.Status, res.Note = StatusSkipped, note
@@ -371,6 +371,9 @@ func writePointer(projDir, name, skillPath string) Result {
 	}
 	if exists && bytes.Equal(out, raw) {
 		res.Status = StatusUnchanged
+		return res
+	}
+	if dry {
 		return res
 	}
 	mode := os.FileMode(0o644)

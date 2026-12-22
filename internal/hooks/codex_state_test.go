@@ -1,6 +1,8 @@
 package hooks
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -364,5 +366,122 @@ func TestInstallCodexSandboxMergeKeepsModeAndSymlink(t *testing.T) {
 	}
 	if fi, _ := os.Stat(real); fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v, want 0600 kept", fi.Mode().Perm())
+	}
+}
+
+// F-0662 crit. 3
+func TestCodexHooksState(t *testing.T) {
+	proj := t.TempDir()
+	path := filepath.Join(proj, ".codex", "hooks.json")
+	check := func(step, want string) {
+		t.Helper()
+		if got := CodexHooksState(proj); got != want {
+			t.Errorf("%s: state %q, want %q", step, got, want)
+		}
+	}
+	check("absent", FileMissing)
+	writeFile(t, path, `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"make lint"}]}]}}`)
+	check("only the team's hooks", FileMissing)
+	writeFile(t, path, "{not json")
+	check("invalid JSON", FileDivergent)
+	writeFile(t, path, `{"hooks":[]}`)
+	check("hooks of another type", FileDivergent)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	installCodex(proj, false, false)
+	check("after the install", FileOK)
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc["hooks"], "SubagentStart")
+	cut, _ := json.Marshal(doc)
+	writeFile(t, path, string(cut))
+	check("without SubagentStart", FileDivergent)
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil { // unreadable fails open
+		t.Fatal(err)
+	}
+	check("unreadable", FileOK)
+}
+
+// F-0662 crit. 3: Gemini's hook file and the two environment files follow the
+// rules of the install that writes them.
+func TestGeminiAndEnvStates(t *testing.T) {
+	proj := t.TempDir()
+	check := func(step string, got, want string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: state %q, want %q", step, got, want)
+		}
+	}
+	check("gemini hooks absent", GeminiHooksState(proj), FileMissing)
+	check("gemini env absent", GeminiEnvState(proj), FileMissing)
+	check("codex env absent", CodexEnvState(proj), FileMissing)
+
+	writeFile(t, filepath.Join(proj, ".gemini", ".env"), "CERNE_ACTOR=agent\n")
+	check("gemini env without provider", GeminiEnvState(proj), FileMissing)
+	writeFile(t, filepath.Join(proj, ".codex", "config.toml"), "model = \"x\"\n")
+	check("codex config the install skips", CodexEnvState(proj), FileDivergent)
+
+	if err := os.Remove(filepath.Join(proj, ".codex", "config.toml")); err != nil {
+		t.Fatal(err)
+	}
+	installCodex(proj, false, false)
+	installGemini(proj)
+	check("gemini hooks installed", GeminiHooksState(proj), FileOK)
+	check("gemini env installed", GeminiEnvState(proj), FileOK)
+	check("codex env installed", CodexEnvState(proj), FileOK)
+}
+
+// F-0662 crit. 1
+func TestDetectionPaths(t *testing.T) {
+	for _, p := range append([]Provider{ProviderClaude}, AgentProviders()...) {
+		paths := DetectionPaths(p)
+		if len(paths) == 0 {
+			t.Errorf("%s: no detection path", p)
+			continue
+		}
+		proj := t.TempDir()
+		if Detected(proj, p) {
+			t.Errorf("%s detected in an empty project", p)
+		}
+		first := filepath.Join(proj, filepath.FromSlash(paths[0]))
+		if p == ProviderCopilot {
+			writeFile(t, first, "x\n")
+		} else if err := os.MkdirAll(first, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if !Detected(proj, p) {
+			t.Errorf("%s not detected with %s present", p, paths[0])
+		}
+	}
+	if got := DetectionPaths(ProviderCodex); len(got) != 1 || got[0] != ".codex/" {
+		t.Errorf("codex paths %v", got)
+	}
+	if got := DetectionPaths(ProviderCopilot); len(got) != 4 {
+		t.Errorf("copilot paths %v", got)
+	}
+}
+
+// F-0662 crit. 4: the trust step shows the table the install prints.
+func TestCodexTrustSnippet(t *testing.T) {
+	dir := t.TempDir()
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("[projects.%q]\ntrust_level = \"trusted\"\n", real)
+	if got := CodexTrustSnippet(dir); got != want {
+		t.Errorf("snippet %q, want %q", got, want)
 	}
 }

@@ -11,6 +11,25 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- Harness: each agent's coverage says why. A state (`not detected in project`,
+  with the paths looked for, `detected but incomplete` or `configured`), three
+  counts that are never added up (installable, unsupported, from other
+  surfaces), the agent's files with their real state and the steps to set it up,
+  in `cerne harness`, `--json` and the Harness screen. Codex lists its hook file,
+  shell environment, skill, `AGENTS.md` pointer and sandbox profile; Gemini
+  gains its four rows. A parity row now reads `supported`, not `configured`.
+  An agent that is not detected no longer lists every matrix row as a gap, and
+  Claude Code is detected by `.claude/`. A command is only offered where it
+  repairs: for a file the install would leave alone, a manual step names the
+  file and what is wrong.
+- `cerne hook install` no longer panics on an agent hook file or a Claude
+  `settings.json` holding `null`: it leaves the file and says so. The Codex
+  install also leaves alone a `config.toml` whose `permissions` is an inline
+  table or uses dotted keys: its profile there would make the file invalid.
+- `cerne ui`: Health > Agents usage opens with four numbers, what to do now and
+  eight charts (calls and error rate per day, the commands that fail most, what
+  each search led to, and more); every table is still there, folded below.
+  ([#517](https://github.com/henriquesakata/cerne/pull/517))
 - Codex: a subagent starts knowing the work. `cerne hook install --provider codex`
   wires `SubagentStart`, and the subagent gets the cerne rules, the work or card
   its parent session is bound to with `cerne context <id>`, the caveats and the
@@ -35,6 +54,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+### Changed
+
+- The agents usage report covers N calendar days in the machine's time zone,
+  today included, instead of the last N×24 hours.
+  ([#517](https://github.com/henriquesakata/cerne/pull/517))
+
 ### Fixed
 
 - Codex: the end-of-turn reminders reach the agent. Codex refused the output of
@@ -46,6 +71,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   runs. A Stop line you edited by hand is kept and runs beside the new one:
   remove it, or it can mark a reminder as sent that Codex then rejects. The
   work, research and findings reminders are not sent in Codex.
+- `cerne feature wait` and `cerne feature accept --merged` no longer say an
+  acceptance was reverted when another cerne process recorded it while they
+  waited for the forge. (B-0149)
 - A project-channel message no longer disappears for a session when one of its
   subagents runs a command or edits a file first: on Claude Code, Codex and
   Copilot those hooks now leave the channel alone inside a subagent, so the

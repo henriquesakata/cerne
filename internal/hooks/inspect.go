@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -61,6 +62,73 @@ func ScriptState(projDir, script string) string {
 	default:
 		return FileDivergent
 	}
+}
+
+// GeminiHooksState reads .gemini/settings.json as CodexHooksState reads the
+// Codex file.
+func GeminiHooksState(projDir string) string {
+	return hooksFileState(filepath.Join(projDir, ".gemini", "settings.json"), geminiWanted())
+}
+
+// GeminiEnvState is the two markers of .gemini/.env: the install appends what
+// is absent, so either absence is missing.
+func GeminiEnvState(projDir string) string {
+	return markerState(filepath.Join(projDir, ".gemini", ".env"), FileMissing, "CERNE_ACTOR", "CERNE_PROVIDER")
+}
+
+// hooksFileState compares the hook file at path with the wanted groups, by the
+// installer's own rule of presence (groupWired).
+func hooksFileState(path string, wanted map[string][]map[string]any) string {
+	raw, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return FileMissing
+	case err != nil:
+		return FileOK // unreadable fails open
+	}
+	var root map[string]any
+	if json.Unmarshal(raw, &root) != nil {
+		return FileDivergent
+	}
+	events, isMap := root["hooks"].(map[string]any)
+	if _, has := root["hooks"]; has && !isMap {
+		return FileDivergent
+	}
+	total, found := 0, 0
+	for event, groups := range wanted {
+		arr, _ := events[event].([]any)
+		for _, g := range groups {
+			total++
+			if groupWired(arr, g) {
+				found++
+			}
+		}
+	}
+	switch found {
+	case 0:
+		return FileMissing
+	case total:
+		return FileOK
+	}
+	return FileDivergent
+}
+
+// markerState is ok when the file holds every marker, missing when it is
+// absent, lacking when it exists without one; unreadable fails open.
+func markerState(path, lacking string, markers ...string) string {
+	raw, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return FileMissing
+	case err != nil:
+		return FileOK
+	}
+	for _, m := range markers {
+		if !strings.Contains(string(raw), m) {
+			return lacking
+		}
+	}
+	return FileOK
 }
 
 // GitHookState is the state of one managed git hook slot.
