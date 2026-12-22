@@ -49,6 +49,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   commit guard, skill sync) for every agent, not only Claude Code. In a project
   without it, `cerne harness` named that command as the fix for the missing
   hooks and it did not install them.
+- A subagent's context compaction no longer counts as its session's: the
+  end-of-turn reminder claimed "This session compacted" and asked for a handoff.
+  On Copilot, a subagent's tool call also no longer takes the resume text that
+  answers its session's own compaction. (B-0148)
 
 ## [0.20.6] - 2026-12-21
 
