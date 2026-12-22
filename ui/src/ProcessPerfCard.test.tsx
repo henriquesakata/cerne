@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { ProcessPerfCard } from './Dashboard'
+import ProcessPerfPanel from './ProcessPanel'
 import type { ProcessMarker, ProcessReport, ProcessSide } from './api'
 
 // Card do painel de desempenho do processo (F-0321): série semanal em SVG,
@@ -107,7 +107,7 @@ describe('ProcessPerfCard (F-0321)', () => {
         escaped: undefined,
       }),
     ])
-    const { container } = render(<ProcessPerfCard />)
+    const { container } = render(<ProcessPerfPanel />)
     expect(await screen.findByText(/273 entregue\(s\) sem custo carimbado/)).toBeInTheDocument()
     expect(container.querySelectorAll('svg circle').length).toBe(2)
     expect(screen.getAllByText('D-0061').length).toBeGreaterThanOrEqual(2)
@@ -160,7 +160,7 @@ describe('ProcessPerfCard (F-0321)', () => {
       mk('D-0006', {}),
       mk('D-0007', { before: side(3), after: side(9), code: 'small_sample', guarded: false }),
     ])
-    render(<ProcessPerfCard />)
+    render(<ProcessPerfPanel />)
     await screen.findByText(/273 entregue/)
     expect(screen.getByText(/qualidade melhorou, custo sem diferença detectável: devolução -60 pp \(IC 97,5% -80 a -40\)/)).toBeInTheDocument()
     expect(screen.getByText(/qualidade piorou, custo sem diferença detectável: devolução \+30 pp/)).toBeInTheDocument()
@@ -193,7 +193,7 @@ describe('ProcessPerfCard (F-0321)', () => {
         escaped: 'pending',
       }),
     ])
-    render(<ProcessPerfCard />)
+    render(<ProcessPerfPanel />)
     await screen.findByText(/273 entregue\(s\) sem custo carimbado · 1 épico/)
     expect(screen.getByText(/n=28 de 32 entregue\(s\)/)).toBeInTheDocument()
     expect(screen.getAllByText(/05\/10\/2026.*00:00 UTC → 02\/11\/2026.*00:00 UTC/).length).toBe(2)
@@ -213,7 +213,7 @@ describe('ProcessPerfCard (F-0321)', () => {
       mk('D-0061', { at: '2026-11-02T15:44:00Z' }),
       mk('D-0062', { at: '2026-11-02T17:52:00Z' }),
     ])
-    const { container } = render(<ProcessPerfCard />)
+    const { container } = render(<ProcessPerfPanel />)
     await screen.findByText(/273 entregue/)
     const svg = container.querySelector('svg')!
     const labels = [...svg.querySelectorAll('text')].filter((n) => /^D-/.test(n.textContent ?? ''))
@@ -235,17 +235,10 @@ describe('ProcessPerfCard (F-0321)', () => {
       reason: 'no feature with a stamped cost — depends on F-0309 (cerne cost <id> --stamp)',
       weeks: [],
     })
-    const { container } = render(<ProcessPerfCard />)
+    const { container } = render(<ProcessPerfPanel />)
     expect(await screen.findByText(/Nenhuma feature com custo carimbado — depende da F-0309/)).toBeInTheDocument()
     expect(container.querySelector('svg')).toBeNull()
     expect(screen.getByText('D-0062')).toBeInTheDocument()
-  })
-
-  // F-0391: o cartão continua o resumo e leva à área Custos para o detalhe.
-  it('F-0391: leva à área Custos', async () => {
-    payload.current = report([])
-    render(<ProcessPerfCard />)
-    expect(await screen.findByRole('link', { name: /Abrir a área Custos/ })).toHaveAttribute('href', '#/costs')
   })
 })
 
@@ -267,7 +260,7 @@ describe('ProcessPerfCard rework block (F-0690)', () => {
         top: [{ id: 'F-0500', total: 5, amendments: { spec: 2, plan: 1 }, reverts: 1, renewed: 1 }],
       },
     })
-    render(<ProcessPerfCard />)
+    render(<ProcessPerfPanel />)
     expect(await screen.findByText('2026-W43')).toBeInTheDocument() // crit. 2
     expect(screen.getByText('60%')).toBeInTheDocument()
     expect(screen.getByText('padrão')).toBeInTheDocument() // crit. 3

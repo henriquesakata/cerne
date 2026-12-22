@@ -233,7 +233,7 @@ describe('Dashboard with features.enabled (F-0589)', () => {
         ? Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [], gauntlet: 'off', first_steps: [] }) })
         : new Promise(() => {}),
     )
-  const flowTitles = ['Aguardando você', 'Features por estado', 'Épicos', 'Métricas de fluxo', 'Desempenho do processo']
+  const flowTitles = ['Aguardando você', 'Features por estado', 'Épicos', 'Métricas de fluxo']
 
   it('F-0589 crit. 4: off hides the flow cards and keeps the others', async () => {
     mockFeatures = false

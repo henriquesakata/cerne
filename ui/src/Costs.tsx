@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import {
   fetchCosts,
+  fetchProcessPerf,
+  type ProcessReport,
   type CostCounters,
   type CostFeature,
   type CostOption,
@@ -9,7 +11,7 @@ import {
   type ProcessMarker,
 } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
-import { ProcessSideCell, processReasonText, unguardedText } from './Dashboard'
+import { ProcessChanges, ProcessSeriesBlock, ProcessSideCell, processReasonText, ReworkBlock, unguardedText } from './ProcessPanel'
 import { useInstant, useT } from './i18n'
 import { fmtBytes, fmtDur, fmtPct, fmtRate, fmtTok } from './costFormat'
 import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
@@ -25,9 +27,9 @@ import Detail from './UsageDetail'
 // valor é calculado sem dado: o que falta aparece como desconhecido.
 
 // Os parâmetros que a hash carrega, na ordem em que vão para a busca.
-const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page'] as const
+const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page', 'marker'] as const
 type Key = (typeof KEYS)[number]
-type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page'>
+type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page' | 'marker'>
 
 export const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
 // Segment colours are theme tokens (app.css, .costs-seg-N); "unknown" is not a
@@ -39,7 +41,7 @@ function parseParams(hash: string): URLSearchParams {
   const out = new URLSearchParams()
   for (const k of KEYS) {
     const v = raw.get(k)
-    const ok = k === 'view' ? v === 'work' : k === 'dir' ? v === 'asc' || v === 'desc' : k === 'page' ? /^\d+$/.test(v ?? '') && Number(v) > 1 : true // F-0614/F-0616: closed value sets
+    const ok = k === 'view' ? v === 'work' : k === 'dir' ? v === 'asc' || v === 'desc' : k === 'page' ? /^\d+$/.test(v ?? '') && Number(v) > 1 : k === 'marker' ? /^D-\d+$/.test(v ?? '') : true // F-0614/F-0616: closed value sets
     if (v && ok) out.set(k, v)
   }
   return out
@@ -118,7 +120,7 @@ function FeaturesTab({ params }: { params: URLSearchParams }) {
   const { t } = useT()
   // the server knows the filters only: sorting and paging happen here, with no refetch (F-0616)
   const q = new URLSearchParams(params)
-  for (const k of ['sort', 'dir', 'page']) q.delete(k)
+  for (const k of ['sort', 'dir', 'page', 'marker']) q.delete(k)
   const query = q.toString()
   const load = useLiveLoad(() => fetchCosts(query), [query])
   const r = load.data
@@ -134,13 +136,24 @@ function FeaturesTab({ params }: { params: URLSearchParams }) {
 
 function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
   const { t, lang } = useT()
-  // a new object per click: the same line clicked again reopens and scrolls
-  const [marker, setMarker] = useState<{ id: string } | null>(null)
-  const open = r.markers.find((m) => m.id === marker?.id)
+  // a new object per click: the same line clicked again reopens and scrolls;
+  // the hash can name one too (F-0708), from the dashboard
+  const linked = params.get('marker')
+  const [marker, setMarker] = useState<{ id: string } | null>(() => (linked ? { id: linked } : null))
+  useEffect(() => {
+    if (linked) setMarker({ id: linked })
+  }, [linked])
+  // the process panel is fetched on the first opening of its blocks, or for a
+  // linked change the period does not hold
+  const [wanted, setWanted] = useState(false)
+  const inPeriod = r.markers.find((m) => m.id === marker?.id)
+  const needPanel = wanted || (!!marker && !inPeriod)
+  const process = useLiveLoad(() => (needPanel ? fetchProcessPerf() : Promise.resolve(null)), [needPanel])
+  const open = inPeriod ?? process.data?.markers.find((m) => m.id === marker?.id)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (marker) panel.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [marker])
+    if (marker && open) panel.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [marker, open?.id])
   const pick = (id: string) => setMarker({ id })
   const w = r.weights
   const context = (
@@ -153,8 +166,8 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
       </p>
     </div>
   )
-  const changes = r.coverage.stamped > 0 && (
-    <Detail title={t.costs.changes} count={r.markers.length} openOn={marker}>
+  const changes = (r.coverage.stamped > 0 || open) && (
+    <Detail title={t.costs.changes} count={r.markers.length} openOn={open ? marker : null}>
       <p className="muted">{t.costs.markersHelp}</p>
       {r.markers.length === 0 ? (
         <p className="muted">{t.costs.noMarkers}</p>
@@ -175,6 +188,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
       </p>
     </Detail>
   )
+  const history = <ProcessDetails data={process.data} failed={!!process.error} onOpen={() => setWanted(true)} />
   if (r.coverage.stamped === 0 || r.features.length === 0) {
     return (
       <>
@@ -195,6 +209,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
           </>
         )}
         {changes}
+        {history}
       </>
     )
   }
@@ -243,6 +258,29 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
       <CriticCuts r={r} />
       <PeriodTools r={r} />
       {changes}
+      {history}
+    </>
+  )
+}
+
+// ProcessDetails: what the process panel holds beyond this tab's period — the
+// whole series, every change and the rework — folded, fetched when opened
+// (F-0708).
+function ProcessDetails({ data, failed, onOpen }: { data: ProcessReport | null; failed: boolean; onOpen: () => void }) {
+  const { t } = useT()
+  const m = t.costs.process
+  const blocks = [
+    [m.series, data?.weeks.length, data && <ProcessSeriesBlock data={data} />],
+    [m.changes, data?.markers.length, data && <ProcessChanges data={data} />],
+    [m.rework, data?.rework.n, data && <ReworkBlock rework={data.rework} />],
+  ] as const
+  return (
+    <>
+      {blocks.map(([title, count, body]) => (
+        <Detail key={title} title={title} count={count} onOpen={onOpen}>
+          {body || (failed && <p className="form-error">{t.dashboard.cardError}</p>)}
+        </Detail>
+      ))}
     </>
   )
 }

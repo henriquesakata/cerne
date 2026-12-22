@@ -415,6 +415,7 @@ const ptBR = {
     amendedFields: { next: 'próximo passo', brief: 'brief', if: 'contingências' } as Record<string, string>,
   },
   costs: {
+    process: { series: 'Série do processo', changes: 'Antes e depois de cada mudança', rework: 'Retrabalho do ciclo' },
     title: 'Custos',
     subtitle:
       'Quanto o projeto gasta por feature entregue, como isso muda com o tempo e se uma mudança ajudou — lido das seções Custo dos results; somente leitura.',
@@ -3156,6 +3157,7 @@ const en: Messages = {
     amendedFields: { next: 'next step', brief: 'brief', if: 'contingencies' },
   },
   costs: {
+    process: { series: 'Process series', changes: 'Before and after each change', rework: 'Cycle rework' },
     title: 'Costs',
     subtitle:
       'How much the project spends per delivered feature, how that moves over time and whether a change helped — read from the Custo sections of the results; read-only.',
