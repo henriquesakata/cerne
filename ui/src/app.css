@@ -2778,7 +2778,7 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .heat-4 { background: var(--blue); }
 .heat-void { visibility: hidden; }
 
-@media (max-width: 60rem) {
+@media (max-width: 899px) {
   .dash-grid { grid-template-columns: 1fr; }
   .dash-span-2,
   .dash-span-half { grid-column: auto; }
@@ -5220,3 +5220,21 @@ a.usage-id { color: var(--link); }
 .usage-details-title ~ .usage-block > details { margin: 0; }
 .usage-block summary > h2 { display: inline; margin: 0; }
 .usage-block summary > .column-count { margin-left: 0.4rem; }
+
+/* Dashboard indicators and charts (F-0708). */
+.dash-kpis { display: flex; flex-wrap: wrap; gap: 0.75rem; list-style: none; padding: 0; margin: 0; }
+.dash-kpis li { position: relative; flex: 1 1 11rem; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0.75rem; border: 1px solid var(--border-card); border-radius: 8px; background: var(--surface); }
+.dash-kpis strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.dash-kpi-sub, .dash-kpi-delta { font-size: 0.8rem; color: var(--muted); }
+.dash-kpi-delta.worse { color: var(--danger); font-weight: 600; }
+/* A narrow screen scrolls the drawing inside its card, never the page. */
+.dash-charts .dash-card { overflow-x: auto; }
+.dash-charts .dash-span-full svg { min-width: 900px; }
+.dash-charts .costs-week-total { fill: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-charts a { color: var(--link); }
+.dash-charts h2 a { color: inherit; }
+.dash-charts .usage-bar-label a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.dash-charts .usage-bars { grid-template-columns: fit-content(60%) minmax(3rem, 1fr) max-content; }
+.dash-note { margin-top: 0; font-size: 0.85rem; }
+.dash-changes { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.85rem; }
+.dash-empty { margin: 0; }

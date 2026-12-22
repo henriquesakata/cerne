@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { DASH_ROLES, DASH_SEG } from './DashboardCharts'
 
 // F-0496: secondary text (--faint, the colour of .muted) passes WCAG AA 1.4.3
 // on every surface it sits on, in both theme blocks.
@@ -88,5 +89,23 @@ describe('stacked cost colours (F-0708)', () => {
       }
     }
     expect(close).toEqual([])
+  })
+})
+
+// F-0708 crit. 7, 21: the dashboard groups critic and judge into one "review"
+// part, so its columns put other colours side by side.
+describe("the dashboard's spend columns (F-0708)", () => {
+  // F-0708 crit. 21
+  it.each([
+    ['light', ':root'],
+    ['dark', "[data-theme='dark']"],
+  ])('%s: builder, review, main and other read apart where they touch', (_, selector) => {
+    const b = block(selector)
+    const stack = DASH_ROLES.map((r) => token(b, `cost-seg-${DASH_SEG[r].replace('costs-seg-', '')}`))
+    for (let i = 0; i < stack.length - 1; i++) {
+      expect(deltaE(stack[i], stack[i + 1], 'normal')).toBeGreaterThanOrEqual(15)
+      expect(deltaE(stack[i], stack[i + 1], 'protan')).toBeGreaterThanOrEqual(8)
+      expect(deltaE(stack[i], stack[i + 1], 'deutan')).toBeGreaterThanOrEqual(8)
+    }
   })
 })

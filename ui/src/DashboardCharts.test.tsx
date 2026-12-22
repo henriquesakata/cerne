@@ -1,0 +1,294 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import type { DashboardBase, DashboardCards, DashboardColumn, DashboardReport } from './api'
+import { DashboardGraphs, DashboardIndicators } from './DashboardCharts'
+import { I18nProvider } from './i18n'
+import { fmtSpan } from './costFormat'
+
+afterEach(() => {
+  cleanup()
+  localStorage.removeItem('cerne-lang')
+})
+
+const ind = (value: number | null, previous: number | null, n = 30, previous_n: number | null = previous === null ? null : 30) => ({ value, previous, n, previous_n })
+const col = (start: string, total: number, parts: Record<string, number> = {}): DashboardColumn => ({ start, total, parts })
+
+const cards: DashboardCards = {
+  delivered: [col('2026-04-27', 2, { feature: 1, bug: 1 }), col('2026-05-04', 3, { epic: 1, task: 2 })],
+  spend: [col('2026-04-27', 3e6, { builder: 2e6, review: 1e6 }), col('2026-05-04', 1e6, { main: 1e6 })],
+  cost_weeks: [
+    { week: '2026-W18', start: '2026-04-27T00:00:00Z', median: 4e6, n: 3, delivered: 3 },
+    { week: '2026-W19', start: '2026-05-04T00:00:00Z', median: 2e6, n: 2, delivered: 2 },
+  ],
+  rework_weeks: [
+    { week: '2026-W18', start: '2026-04-27T00:00:00Z', n: 4, median: 0, share: 0.25 },
+    { week: '2026-W19', start: '2026-05-04T00:00:00Z', n: 2, median: 0, share: 0 },
+  ],
+  changes: [
+    { id: 'D-0001', title: 'Old change', at: '2026-01-01T00:00:00Z', verdict: 'inconclusivo', code: 'small_sample', before: null, after: 1e6 },
+    { id: 'D-0002', title: 'Builder model', at: '2026-02-01T00:00:00Z', verdict: 'melhorou', code: 'cost', before: 2e6, after: 1.48e6 },
+    { id: 'D-0003', title: 'Noise', at: '2026-03-01T00:00:00Z', verdict: 'inconclusivo', code: 'within_noise', before: 2e6, after: 1.9e6 },
+    { id: 'D-0004', title: 'Cheaper, worse', at: '2026-04-01T00:00:00Z', verdict: 'piorou', code: 'quality_guard', before: 2e6, after: 1e6 },
+  ],
+  models: [{ model: 'model-a', weighted: 3e6 }, { model: 'unknown', weighted: 1e6 }],
+  top_cards: [{ id: 'F-0001', title: 'Big one', weighted: 3e6 }],
+}
+
+const report = (extra: Partial<DashboardReport> = {}): DashboardReport => ({
+  days: 28,
+  since: '2026-04-09',
+  until: '2026-05-06',
+  previous_since: '2026-03-12',
+  previous_until: '2026-04-08',
+  min_sample: 8,
+  bucket: 'week',
+  indicators: {
+    deliveries: ind(291, 289),
+    spend: ind(985e6, 797e6, 269, 254),
+    cost_median: ind(1.98e6, 1.75e6),
+    lead_median_seconds: ind(7200, 7416),
+    defeat_share: ind(0.14, 0.141),
+  },
+  cards,
+  base: null,
+  ...extra,
+})
+
+const empty: DashboardBase = {
+  live_total: 0, created: [], closed_works: [], themes: [], kinds: [], searches: null, notes: [], use_since: null,
+  work_spend: [], top_works: [], changes: [], agents: [], skills: [], runbooks: [], gaps: [],
+  attention: { unreviewed_notes: 0, stalled_runs: [], unanswered: 0, rarely_queried: false },
+}
+const base: DashboardBase = {
+  ...empty,
+  live_total: 240,
+  created: [col('2026-04-27', 4, { note: 3, reference: 1 }), col('2026-05-04', 2, { research: 2 })],
+  closed_works: [col('2026-04-27', 5, { work: 5 }), col('2026-05-04', 1, { work: 1 })],
+  themes: [{ component: 'billing', n: 18, new: 7 }],
+  kinds: [{ kind: 'note', n: 190 }, { kind: 'runbook', n: 50 }],
+  searches: { total: 10, read: 4, unread: 3, no_result: 2, no_session: 1, pending: 0 },
+  notes: [{ id: 'N-0001', title: 'Retry rule', count: 12, used: 3 }],
+  use_since: '2026-04-01T00:00:00Z',
+  work_spend: [col('2026-04-27', 1e6, { work: 1e6 }), col('2026-05-04', 2e6, { work: 2e6 })],
+  top_works: [{ id: 'W-0001', title: 'Investigate', weighted: 2e6 }],
+  changes: [{ id: 'D-0009', title: 'Change', at: '2026-05-01T00:00:00Z' }],
+  agents: [{ agent: 'main', calls: 200, failed: 11 }],
+  skills: [{ name: 'triage', calls: 4 }],
+  runbooks: [{ id: 'RB-0001', title: 'Restart', runs: 5, deviated: 1 }],
+  gaps: [{ query: 'queue retry', count: 3 }],
+}
+const off = (b: DashboardBase = base) =>
+  report({
+    cards: null,
+    base: b,
+    indicators: {
+      new_knowledge: ind(90, null),
+      searches: ind(150, null),
+      search_read_share: ind(41 / 120, null, 120),
+      works_closed: ind(12, 10),
+      work_spend: ind(4e6, null, 7),
+    },
+  })
+
+const item = (label: string) => screen.getByText(label).closest('li')!
+
+describe('indicators', () => {
+  // F-0708 crit. 3, 4, 5
+  it('shows the five numbers, each with its change in words or sign', () => {
+    render(<DashboardIndicators rep={report()} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(5)
+    expect(item('entregas')).toHaveTextContent('291')
+    expect(item('entregas')).toHaveTextContent('+1% · antes 289')
+    expect(item('tokens ponderados gastos')).toHaveTextContent('985 mi')
+    expect(item('tokens ponderados gastos')).toHaveTextContent('269 cards com custo')
+    expect(item('tokens ponderados gastos')).toHaveTextContent('+24%')
+    expect(item('custo mediano por card')).toHaveTextContent('+13%')
+    expect(item('do pedido à entrega, mediana')).toHaveTextContent('2 h')
+    expect(item('do pedido à entrega, mediana')).toHaveTextContent('−3%')
+    expect(item('perderam rodada no Gauntlet')).toHaveTextContent('14%')
+    expect(item('perderam rodada no Gauntlet')).toHaveTextContent('estável')
+  })
+
+  // F-0708 crit. 4
+  it('marks only a worse cost per card, time or defeat share', () => {
+    render(<DashboardIndicators rep={report()} />)
+    expect(item('custo mediano por card').querySelector('.worse')).toHaveTextContent('piorou')
+    for (const label of ['entregas', 'tokens ponderados gastos', 'do pedido à entrega, mediana']) expect(item(label).querySelector('.worse')).toBeNull()
+  })
+
+  // F-0708 crit. 4
+  it('says there are too few cards to compare a median or a share', () => {
+    const rep = report()
+    rep.indicators.cost_median = ind(2, 1, 7, 30)
+    rep.indicators.defeat_share = ind(0.5, 0.1, 30, 3)
+    rep.indicators.deliveries = ind(3, 1, 3, 1)
+    render(<DashboardIndicators rep={rep} />)
+    expect(item('custo mediano por card')).toHaveTextContent('poucos cards para comparar')
+    expect(item('perderam rodada no Gauntlet')).toHaveTextContent('poucos cards para comparar')
+    expect(item('entregas')).toHaveTextContent('+200%')
+  })
+
+  // F-0708 crit. 17
+  it('has no defeat share without the Gauntlet', () => {
+    const rep = report()
+    delete rep.indicators.defeat_share
+    render(<DashboardIndicators rep={rep} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+  })
+
+  // F-0708 crit. 25
+  it('shows the knowledge numbers, with no card in sight and no previous period said', () => {
+    const { container } = render(<DashboardIndicators rep={off()} />)
+    expect(item('conhecimentos na base')).toHaveTextContent('240')
+    expect(item('conhecimentos na base')).toHaveTextContent('90 novos no período')
+    expect(item('buscas e perguntas dos agentes')).toHaveTextContent('150')
+    expect(item('buscas e perguntas dos agentes')).toHaveTextContent('sem período anterior para comparar')
+    expect(item('buscas que levaram a uma leitura')).toHaveTextContent('41 de 120 buscas no cerne, de qualquer pessoa')
+    expect(item('trabalhos fechados')).toHaveTextContent('+20%')
+    expect(item('gasto dos trabalhos')).toHaveTextContent('7 trabalhos com custo')
+    expect(container.textContent).not.toMatch(/card|épico|Gauntlet|aprov/i)
+  })
+
+  // F-0708 crit. 5
+  it.each([
+    [20, '<1 min'],
+    [2040, '34 min'],
+    [7200, '2 h'],
+    [5400, '1,5 h'],
+    [259200, '3 d'],
+    [0, '0 min'],
+  ])('writes %i seconds as %s', (sec, text) => {
+    expect(fmtSpan(sec, 'pt-BR')).toBe(text)
+  })
+})
+
+const chart = (title: string) => screen.getByRole('link', { name: title }).closest('section')!
+
+describe('charts of the feature flow', () => {
+  // F-0708 crit. 6, 7, 8, 9, 22
+  it('titles each chart with a link to its detail and names what it shows', () => {
+    render(<DashboardGraphs rep={report()} />)
+    const links: [string, string][] = [
+      ['Evolução do consumo', '#/costs'],
+      ['Quanto entregamos?', '#/history'],
+      ['Para onde foi o gasto?', '#/costs'],
+      ['Estamos refazendo trabalho?', '#/costs'],
+      ['Quais modelos gastam?', '#/costs'],
+      ['Cards mais caros', '#/costs'],
+    ]
+    for (const [title, href] of links) expect(screen.getByRole('link', { name: title })).toHaveAttribute('href', href)
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  // F-0708 crit. 6, 7, 22
+  it('stacks the columns by type and role, with legends, totals and values without a mouse', () => {
+    render(<DashboardGraphs rep={report()} />)
+    const d = chart('Quanto entregamos?')
+    for (const name of ['features', 'bugs', 'épicos', 'tarefas']) expect(within(d).getAllByText(name, { exact: false }).length).toBeGreaterThan(0)
+    expect(d.querySelectorAll('rect.costs-seg-2')).toHaveLength(1)
+    expect([...d.querySelectorAll('.costs-week-total')].map((n) => n.textContent)).toEqual(['2', '3'])
+    expect(within(d).getByText(/W19.*parcial.*3 — épicos 1, tarefas 2/)).toBeInTheDocument()
+    const s = chart('Para onde foi o gasto?')
+    expect([...s.querySelectorAll('.costs-legend li')].map((n) => n.textContent)).toEqual(['construção', 'revisão', 'sessão principal'])
+  })
+
+  // F-0708 crit. 8
+  it('draws the whole history with the changes and says what each of the last three did', () => {
+    render(<DashboardGraphs rep={report()} />)
+    const e = chart('Evolução do consumo')
+    expect(e.querySelectorAll('circle')).toHaveLength(2)
+    expect(e.querySelectorAll('line[stroke-dasharray]')).toHaveLength(4)
+    const changes = within(e).getAllByRole('link').filter((a) => a.getAttribute('href')!.includes('marker='))
+    expect(changes.map((a) => a.getAttribute('href'))).toEqual(['#/costs?marker=D-0004', '#/costs?marker=D-0003', '#/costs?marker=D-0002'])
+    expect(changes[2]).toHaveTextContent(/D-0002 · Builder model · 01\/02\/2026 · custo por card caiu 26%/)
+    expect(changes[1]).toHaveTextContent('ainda não dá para dizer')
+    expect(changes[0]).toHaveTextContent('qualidade piorou')
+    expect(changes[0]).not.toHaveTextContent('custo por card caiu')
+    expect(within(chart('Estamos refazendo trabalho?')).getByText(/W18.*25%/)).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 9
+  it('bars the models with their share and links the costliest cards', () => {
+    render(<DashboardGraphs rep={report()} />)
+    expect(within(chart('Quais modelos gastam?')).getByText('75% · 3 mi')).toBeInTheDocument()
+    expect(within(chart('Cards mais caros')).getByRole('link', { name: 'F-0001 Big one' })).toHaveAttribute('href', '#/costs/F-0001')
+  })
+
+  // F-0708 crit. 10
+  it('marks the running day as partial when the columns are days', () => {
+    render(<DashboardGraphs rep={report({ bucket: 'day', cards: { ...cards, delivered: [col('2026-05-05', 1, { feature: 1 }), col('2026-05-06', 1, { feature: 1 })] } })} />)
+    const d = chart('Quanto entregamos?')
+    expect(within(d).getByText(/^05\/06 \(parcial\): 1/)).toBeInTheDocument()
+    expect(within(d).getByText(/^05\/05: 1/)).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 16
+  it('hides a column chart with under two valued columns and a bar list with no item', () => {
+    render(
+      <DashboardGraphs
+        rep={report({ cards: { ...cards, delivered: [col('2026-04-27', 0), col('2026-05-04', 3, { feature: 3 })], cost_weeks: cards.cost_weeks.slice(1), models: [] } })}
+      />,
+    )
+    for (const title of ['Quanto entregamos?', 'Evolução do consumo', 'Quais modelos gastam?']) expect(screen.queryByRole('link', { name: title })).toBeNull()
+    expect(chart('Cards mais caros')).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 16
+  it('says what will show up when nothing can be drawn yet', () => {
+    render(<DashboardGraphs rep={report({ cards: { delivered: [], spend: [], cost_weeks: [], rework_weeks: [], changes: [], models: [], top_cards: [] } })} />)
+    expect(screen.getByText(/Os gráficos aparecem aqui/)).toBeInTheDocument()
+    expect(document.querySelector('.dash-card')).toBeNull()
+  })
+})
+
+describe('charts of a project with no feature flow', () => {
+  // F-0708 crit. 26, 27
+  it('draws growth, works, themes and kinds, with runbooks and unanswered questions first', () => {
+    render(<DashboardGraphs rep={off()} />)
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      'A base está crescendo?',
+      'Quanto trabalho foi feito?',
+      'Sobre o que sabemos mais?',
+      'O que há na base?',
+      'Runbooks mais executados',
+      'Perguntas sem resposta',
+      'O que as buscas deram?',
+      'Notas mais entregues',
+      'Gasto dos trabalhos',
+      'Trabalhos mais caros',
+      'O que os agentes fazem?',
+      'Skills mais chamadas',
+    ])
+    expect(within(chart('Sobre o que sabemos mais?')).getByRole('link', { name: 'billing' })).toHaveAttribute('href', '#/search/billing')
+    expect(within(chart('Sobre o que sabemos mais?')).getByText('18 · 7 novos')).toBeInTheDocument()
+    expect(within(chart('Runbooks mais executados')).getByText('5 · 1 com desvio')).toBeInTheDocument()
+    expect(within(chart('Notas mais entregues')).getByText('12 · 3 usadas')).toBeInTheDocument()
+    expect(within(chart('O que os agentes fazem?')).getByText('200 · 11 falhas')).toBeInTheDocument()
+    expect(within(chart('O que as buscas deram?')).getByText('acharam e ninguém leu')).toBeInTheDocument()
+    const w = chart('Gasto dos trabalhos')
+    expect(w.querySelectorAll('line[stroke-dasharray]')).toHaveLength(1)
+    expect(within(w).getByText(/D-0009/, { selector: 'text' })).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 17, 27
+  it('shows only the blocks that have data, and never speaks of cards', () => {
+    render(<DashboardGraphs rep={off({ ...empty, kinds: [{ kind: 'note', n: 1 }] })} />)
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['O que há na base?'])
+    expect(document.body.textContent).not.toMatch(/card|épico|Gauntlet|aprov/i)
+  })
+
+  // F-0708 crit. 22
+  it('speaks English too', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    render(
+      <I18nProvider>
+        <DashboardGraphs rep={off()} />
+        <DashboardIndicators rep={off()} />
+      </I18nProvider>,
+    )
+    expect(screen.getByRole('link', { name: 'Is the base growing?' })).toBeInTheDocument()
+    expect(screen.getByText('searches and questions by agents')).toBeInTheDocument()
+    expect(screen.getByText('41 of 120 cerne searches, by anyone')).toBeInTheDocument()
+  })
+})

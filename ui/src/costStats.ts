@@ -84,7 +84,7 @@ const monday = (ms: number) => {
 }
 
 // isoWeek names a week by its Thursday: "2026-W40".
-function isoWeek(start: number): string {
+export function isoWeek(start: number): string {
   const thursday = new Date(start + 3 * DAY_MS)
   const year = thursday.getUTCFullYear()
   const n = 1 + Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / WEEK_MS)
@@ -115,8 +115,8 @@ export function weekSpend<T extends { weighted: number }>(items: T[], of = CARD_
 }
 
 // isPartial: the period cuts the week, or the week is not over yet.
-export function isPartial(start: number, since: string, until: string, now: number): boolean {
-  return start < Date.parse(`${since}T00:00:00Z`) || start + WEEK_MS > Math.min(Date.parse(`${until}T00:00:00Z`) + DAY_MS, now)
+export function isPartial(start: number, since: string, until: string, now: number, span = WEEK_MS): boolean {
+  return start < Date.parse(`${since}T00:00:00Z`) || start + span > Math.min(Date.parse(`${until}T00:00:00Z`) + DAY_MS, now)
 }
 
 export type LevelPosition = { small: number } | { rank: number; total: number; median: number; ratio: number | null; inGroup: boolean }

@@ -3100,3 +3100,63 @@ export async function decideDream(
   const body = (await r.json()) as Partial<DreamDecision>
   return { ok: true, id: body.id ?? '', diff: body.diff ?? '', memory_dir: body.memory_dir ?? '' }
 }
+
+// DashboardReport: GET /api/dashboard (F-0708) — espelho de app.DashboardReport.
+// cards com o fluxo de features ligado, base com ele desligado.
+export type DashboardIndicator = { value: number | null; previous: number | null; n: number; previous_n: number | null }
+export type DashboardColumn = { start: string; total: number; parts: Record<string, number> }
+export type DashboardChange = {
+  id: string
+  title: string
+  at: string
+  verdict: ProcessVerdict
+  code: ProcessMarker['code']
+  before: number | null
+  after: number | null
+}
+export type DashboardItem = { id: string; title: string; weighted: number }
+export type DashboardCards = {
+  delivered: DashboardColumn[]
+  spend: DashboardColumn[]
+  cost_weeks: ProcessReport['weeks']
+  rework_weeks: ReworkReport['weeks']
+  changes: DashboardChange[]
+  models: { model: string; weighted: number }[]
+  top_cards: DashboardItem[]
+}
+export type DashboardBase = {
+  live_total: number
+  created: DashboardColumn[]
+  closed_works: DashboardColumn[]
+  themes: { component: string; n: number; new: number }[]
+  kinds: { kind: string; n: number }[]
+  searches: { total: number; read: number; unread: number; no_result: number; no_session: number; pending: number } | null
+  notes: { id: string; title: string; count: number; used: number }[]
+  use_since: string | null
+  work_spend: DashboardColumn[]
+  top_works: DashboardItem[]
+  changes: { id: string; title: string; at: string }[]
+  agents: { agent: string; calls: number; failed: number }[]
+  skills: { name: string; calls: number }[]
+  runbooks: { id: string; title: string; runs: number; deviated: number }[]
+  gaps: { query: string; count: number }[]
+  attention: { unreviewed_notes: number; stalled_runs: string[]; unanswered: number; rarely_queried: boolean }
+}
+export type DashboardReport = {
+  days: number
+  since: string
+  until: string
+  previous_since: string
+  previous_until: string
+  min_sample: number
+  bucket: 'week' | 'day'
+  indicators: Record<string, DashboardIndicator>
+  cards: DashboardCards | null
+  base: DashboardBase | null
+}
+
+export async function fetchDashboard(days: number): Promise<DashboardReport> {
+  const r = await fetch(`${base()}/dashboard?days=${days}`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as DashboardReport
+}

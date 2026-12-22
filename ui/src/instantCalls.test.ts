@@ -15,7 +15,7 @@ const LISTED = ['Channel.tsx', 'WarRoom.tsx', 'FeatureAgents.tsx', 'FeaturePage.
 // Files whose toLocaleString calls are numbers (a count, a percentage) or a
 // window pinned to UTC; a call there that carries a time-of-day option and is
 // not pinned still fails.
-const NUMBERS = ['CostDetail.tsx', 'Costs.tsx', 'Dashboard.tsx', 'ProcessPanel.tsx', 'Stats.tsx']
+const NUMBERS = ['CostDetail.tsx', 'Costs.tsx', 'Dashboard.tsx', 'DashboardCharts.tsx', 'ProcessPanel.tsx', 'Stats.tsx']
 
 // Date-only calls (no hour) in the local zone that the spec leaves out: P-0068
 // holds them (limit accepted by the review); the cleanup drops this list.
