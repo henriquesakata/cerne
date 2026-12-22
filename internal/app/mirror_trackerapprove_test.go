@@ -336,6 +336,26 @@ func TestSyncRevertedApprovalHolds(t *testing.T) {
 	}
 }
 
+// An agent's revert of a tracker approval holds it too: the next sync must not
+// approve the card the agent just sent back.
+// F-0712 crit. 5
+func TestSyncAgentRevertedApprovalHolds(t *testing.T) {
+	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "Approved")
+	linkedCandidate(t, repoDir, pub, "F-0001", "Approved", false)
+	syncOrFail(t, repoDir, projDir)
+	asActor(t, "agent")
+	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionRevert, "", "rework the spec", nil); err != nil {
+		t.Fatalf("revert as agent: %v", err)
+	}
+	if f := reload(t, repoDir, "F-0001"); f.State != domain.StateCandidate || !f.ApprovalHeld {
+		t.Fatalf("after revert F-0001 = %s held %v, want candidate held", f.State, f.ApprovalHeld)
+	}
+	rep := syncOrFail(t, repoDir, projDir)
+	if f := reload(t, repoDir, "F-0001"); f.State != domain.StateCandidate || len(rep.Approved) != 0 {
+		t.Fatalf("after sync F-0001 = %s, approved %v, want still candidate", f.State, rep.Approved)
+	}
+}
+
 // TestNextStepTrackerGateWithoutStatuses: under the tracker gate, a linked
 // card whose tracker names no approval status cannot be approved by the sync,
 // so the next step is the person's typed approve (critic 5).
