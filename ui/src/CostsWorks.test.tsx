@@ -62,6 +62,7 @@ const report = (extra: Partial<WorkCostsReport> = {}): WorkCostsReport => ({
   active_seconds: 9000,
   closed: 4,
   measured: 2,
+  models: ['claude-opus-5-5', 'claude-sonnet-5'],
   ...extra,
 })
 
@@ -391,6 +392,18 @@ describe('Custos — aba Trabalhos: indicadores e gráficos (F-0706)', () => {
     expect(bars.map(seg)).toEqual(legend.map(seg))
     expect(new Set(bars.map(seg)).size).toBe(3)
   })
+  // F-0706 crit. 6
+  it('um modelo tem a mesma cor com e sem os outros no período', async () => {
+    const models = ['claude-fable-5-1', 'claude-sonnet-5-6']
+    const colour = (r: HTMLElement) => [...within(r).getByText('claude-sonnet-5-6').closest('li')!.querySelector('.costs-swatch')!.classList].find((c) => c.startsWith('costs-seg-'))
+    const legend = () => screen.getByRole('list', { name: 'Modelos no gasto semanal' })
+    const one = (by: Record<string, number>) => report({ works: [work('W-0001', { weighted: 2, weighted_by_model: by })], weighted: 2, closed: 1, measured: 1, models })
+    await load(one({ 'claude-sonnet-5-6': 1, 'claude-fable-5-1': 1 }))
+    const together = colour(legend())
+    cleanup()
+    await load(one({ 'claude-sonnet-5-6': 2 }))
+    expect(colour(legend())).toBe(together)
+  })
 
   // F-0706 crit. 7
   it('servidor antigo: semana sem divisão e o bloco por modelo diz que não há medida', async () => {
@@ -445,11 +458,11 @@ describe('Custos — aba Trabalhos: a tabela em detalhe (F-0706)', () => {
     view(hash)
     await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
   }
-  // F-0706 crit. 2, 8
+  // F-0706 crit. 2, 8, 12
   it('fica fechada por padrão, com a contagem no rótulo e os tokens brutos dentro', async () => {
     await open('#/costs?view=work')
     expect(details().open).toBe(false)
-    expect(details().querySelector('summary')).toHaveTextContent('Todos os trabalhos3')
+    expect(details().querySelector('summary')).toHaveTextContent('Trabalhos com registro de custo3')
     expect(flat(details())).toContain('Tokens brutos no período: 6 mi')
     expect(flat(screen.getByRole('group', { name: 'Total do período' }))).not.toContain('brutos')
   })

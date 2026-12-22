@@ -56,8 +56,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - `cerne ui`: the Works tab of Health > Costs opens with four numbers (weighted
   spend, median per work, share of the costliest work, active time), the spend
   by week of close and model, the five most expensive works and the spend by
-  model. The table is folded under All works. `GET /api/costs/work` adds
-  `weighted_by_model` to each work.
+  model. The table is folded below. `GET /api/costs/work` adds
+  `weighted_by_model` to each work, and `models`.
 
 ### Changed
 

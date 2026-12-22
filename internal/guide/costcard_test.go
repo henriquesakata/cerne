@@ -48,7 +48,7 @@ func TestCostliestWorksRanksFirst(t *testing.T) { // F-0706 crit. 15
 		if len(got) != 1 {
 			t.Fatalf("%q: no answer", q)
 		}
-		for _, want := range []string{"#/costs?view=work", "Most expensive works", "Spend by model", "week of close", "All works", "not measured"} {
+		for _, want := range []string{"#/costs?view=work", "Most expensive works", "Spend by model", "week of close", "Works with a cost record", "not measured"} {
 			if !strings.Contains(got[0].Text, want) {
 				t.Errorf("%q: rank 1 %q lacks %q within the cut: %s", q, got[0].Title, want, got[0].Text)
 			}
