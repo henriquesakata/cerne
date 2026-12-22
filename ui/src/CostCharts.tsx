@@ -189,6 +189,18 @@ export function WeekSpend({ features, since, until, now }: Period) {
   )
 }
 
+// labelRows gives each mark's label, written just right of its x, the first row
+// where it covers no other.
+export function labelRows(xs: number[], ids: string[]): number[] {
+  const ends: number[] = [] // per row, where its last label ends
+  return xs.map((at, i) => {
+    let row = ends.findIndex((end) => end < at)
+    if (row < 0) row = ends.push(0) - 1
+    ends[row] = at + 3 + 7.5 * ids[i].length
+    return row
+  })
+}
+
 // WeekColumns draws one column per week, stacked by the parts of its items: the
 // cards' roles (F-0703) or the works' models (F-0706).
 export function WeekColumns({
@@ -245,6 +257,7 @@ export function WeekColumns({
   const marked = marks
     .map((mark) => ({ ...mark, x: LEFT + ((Date.parse(mark.at) - weeks[0].start) / (span * weeks.length)) * (W0 - LEFT - RIGHT) }))
     .filter((mark) => mark.x >= LEFT && mark.x <= W0 - RIGHT)
+  const rows = labelRows(marked.map((mark) => mark.x), marked.map((mark) => mark.id))
   return (
     <div className="costs-weekspend">
       <div className="dash-process-scroll">
@@ -280,10 +293,10 @@ export function WeekColumns({
               </g>
             )
           })}
-          {marked.map((mark) => (
+          {marked.map((mark, i) => (
             <g key={mark.id} className="costs-mark">
               <line x1={mark.x} x2={mark.x} y1={COL_TOP} y2={COL_BASE} strokeDasharray="4 3" />
-              <text x={mark.x + 3} y={COL_TOP - 8}>
+              <text x={mark.x + 3} y={COL_TOP - 8 + 12 * rows[i]}>
                 {mark.id}
               </text>
             </g>

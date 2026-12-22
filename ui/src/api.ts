@@ -3105,6 +3105,7 @@ export type DashboardChange = {
   title: string
   at: string
   verdict: ProcessVerdict
+  guarded: boolean // both quality guards were measured
   code: ProcessMarker['code']
   before: number | null
   after: number | null

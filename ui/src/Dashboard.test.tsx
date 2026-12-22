@@ -459,6 +459,24 @@ describe('the dashboard page (F-0708)', () => {
     expect(await screen.findByText('Nada em andamento agora.')).toBeInTheDocument()
   })
 
+  // F-0708 crit. 12
+  it.each([undefined, 404])('does not claim nothing is in progress while the cards are unknown (%s)', async (state) => {
+    const { '/state': _, ...rest } = full
+    stub({ ...rest, '/work': { works: [] }, ...(state ? { '/state': state } : {}) })
+    render(<Dashboard />)
+    await screen.findByText(/437/)
+    expect(screen.queryByText('Nada em andamento agora.')).toBeNull()
+    expect(within(section('Em andamento')).getByText(state ? 'Erro ao carregar esta parte.' : 'Carregando…')).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 13
+  it('counts no event when the events did not load', async () => {
+    stub({ ...full, '/events': 404 })
+    render(<Dashboard />)
+    expect(await within(section('Ritmo do projeto')).findByText('Erro ao carregar esta parte.')).toBeInTheDocument()
+    expect(screen.queryByText(/0 evento/)).toBeNull()
+  })
+
   // F-0708 crit. 13
   it('keeps the heatmap, 52 weeks of it', async () => {
     stub({ ...full, '/events': { events: [{ id: '1', at: new Date().toISOString() }] } })
@@ -525,6 +543,15 @@ describe('the dashboard page (F-0708)', () => {
     render(<Dashboard />)
     await screen.findByRole('link', { name: 'W-1 T W-1' })
     expect(screen.queryByText('Está tudo em dia.')).toBeNull()
+  })
+
+  // F-0708 crit. 17
+  it('with the flow off names no card in a failure either', async () => {
+    mockFeatures = false
+    stub({ ...full, '/state': 404, '/lint': 404, '/dashboard': baseSummary({}) })
+    render(<Dashboard />)
+    await screen.findAllByText('Erro ao carregar esta parte.')
+    expect(document.body.textContent).not.toMatch(/card/i)
   })
 
   // F-0708 crit. 1, 14

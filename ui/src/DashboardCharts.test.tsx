@@ -26,10 +26,10 @@ const cards: DashboardCards = {
     { week: '2026-W19', start: '2026-05-04T00:00:00Z', n: 2, median: 0, share: 0 },
   ],
   changes: [
-    { id: 'D-0001', title: 'Old change', at: '2026-01-01T00:00:00Z', verdict: 'inconclusivo', code: 'small_sample', before: null, after: 1e6 },
-    { id: 'D-0002', title: 'Builder model', at: '2026-02-01T00:00:00Z', verdict: 'melhorou', code: 'cost', before: 2e6, after: 1.48e6 },
-    { id: 'D-0003', title: 'Noise', at: '2026-03-01T00:00:00Z', verdict: 'inconclusivo', code: 'within_noise', before: 2e6, after: 1.9e6 },
-    { id: 'D-0004', title: 'Cheaper, worse', at: '2026-04-01T00:00:00Z', verdict: 'piorou', code: 'quality_guard', before: 2e6, after: 1e6 },
+    { id: 'D-0001', title: 'Old change', at: '2026-01-01T00:00:00Z', verdict: 'inconclusivo', code: 'small_sample', guarded: true, before: null, after: 1e6 },
+    { id: 'D-0002', title: 'Builder model', at: '2026-02-01T00:00:00Z', verdict: 'melhorou', code: 'cost', guarded: true, before: 2e6, after: 1.48e6 },
+    { id: 'D-0003', title: 'Noise', at: '2026-03-01T00:00:00Z', verdict: 'inconclusivo', code: 'within_noise', guarded: true, before: 2e6, after: 1.9e6 },
+    { id: 'D-0004', title: 'Cheaper, worse', at: '2026-04-01T00:00:00Z', verdict: 'piorou', code: 'quality_guard', guarded: true, before: 2e6, after: 1e6 },
   ],
   models: [{ model: 'model-a', weighted: 3e6 }, { model: 'unknown', weighted: 1e6 }],
   top_cards: [{ id: 'F-0001', title: 'Big one', weighted: 3e6 }],
@@ -83,7 +83,7 @@ const off = (b: DashboardBase = base) =>
     cards: null,
     base: b,
     indicators: {
-      new_knowledge: ind(90, null),
+      new_knowledge: ind(90, 30),
       searches: ind(150, null),
       search_read_share: ind(41 / 120, null, 120),
       works_closed: ind(12, 10),
@@ -129,6 +129,18 @@ describe('indicators', () => {
     expect(item('entregas')).toHaveTextContent('+200%')
   })
 
+  // F-0708 crit. 4
+  it('says too few cards when only the cost is missing before, and no earlier period when there was none', () => {
+    const rep = report()
+    rep.indicators.cost_median = ind(2, null, 30, 0)
+    rep.indicators.spend = ind(60, null, 30, 0)
+    rep.indicators.lead_median_seconds = ind(null, 5, 0, 30)
+    rep.indicators.defeat_share = ind(0.5, null)
+    render(<DashboardIndicators rep={rep} />)
+    for (const label of ['custo mediano por card', 'tokens ponderados', 'do pedido à entrega, mediana']) expect(item(label)).toHaveTextContent('poucos cards para comparar')
+    expect(item('dos cards perderam rodada no Gauntlet')).toHaveTextContent('sem período anterior para comparar')
+  })
+
   // F-0708 crit. 17
   it('has no defeat share without the Gauntlet', () => {
     const rep = report()
@@ -142,6 +154,7 @@ describe('indicators', () => {
     const { container } = render(<DashboardIndicators rep={off()} />)
     expect(item('conhecimentos na base')).toHaveTextContent('240')
     expect(item('conhecimentos na base')).toHaveTextContent('90 novos no período')
+    expect(item('conhecimentos na base')).toHaveTextContent('+200% · antes 30 novos')
     expect(item('buscas e perguntas dos agentes')).toHaveTextContent('150')
     expect(item('buscas e perguntas dos agentes')).toHaveTextContent('sem período anterior para comparar')
     expect(item('buscas que levaram a uma leitura')).toHaveTextContent('41 de 120 buscas no cerne, de qualquer pessoa')
@@ -174,6 +187,25 @@ describe('charts of the feature flow', () => {
     cleanup()
     render(<DashboardGraphs rep={report({ cards: { ...cards, rework_weeks: [week(17, '2026-04-20', 0), week(19, '2026-05-04', 0)] } })} />)
     expect(screen.queryByRole('link', { name: 'Estamos refazendo trabalho?' })).toBeNull()
+  })
+
+  // F-0708 crit. 2, 10, 22
+  it('charts the rework over the weeks of the other charts, and never adds the shares up', () => {
+    const starts = ['2026-03-16', '2026-03-23', '2026-03-30', '2026-04-06', '2026-04-13', '2026-04-20', '2026-04-27', '2026-05-04']
+    render(<DashboardGraphs rep={report({ cards: { ...cards, delivered: starts.map((s) => col(s, 1, { feature: 1 })), rework_weeks: cards.rework_weeks.slice(0, 1).concat({ week: '2026-W17', start: '2026-04-20T00:00:00Z', n: 2, median: 0, share: 0.5 }) } })} />)
+    const r = chart('Estamos refazendo trabalho?')
+    expect(within(r).getAllByRole('listitem')).toHaveLength(8)
+    expect(within(r).getByText('W19 (parcial): sem entrega')).toBeInTheDocument()
+    expect(within(r).getByRole('img')).toHaveAccessibleName('Estamos refazendo trabalho? 8 semana(s)')
+  })
+
+  // F-0708 crit. 10, 16
+  it('keeps the rework in weeks when a young project has its columns in days', () => {
+    render(<DashboardGraphs rep={report({ bucket: 'day', cards: { ...cards, delivered: [col('2026-05-05', 1), col('2026-05-06', 1)] } })} />)
+    const r = chart('Estamos refazendo trabalho?')
+    expect(within(r).getByText('W18: 25%')).toBeInTheDocument()
+    expect(within(r).getByText('W19 (parcial): 0%')).toBeInTheDocument()
+    expect(within(r).getByRole('img')).toHaveAccessibleName('Estamos refazendo trabalho? 2 semana(s)')
   })
 
   // F-0708 crit. 6, 7, 8, 9, 22, 23
@@ -216,6 +248,25 @@ describe('charts of the feature flow', () => {
     expect(changes[0]).toHaveTextContent('qualidade piorou')
     expect(changes[0]).not.toHaveTextContent('custo por card caiu')
     expect(within(chart('Estamos refazendo trabalho?')).getByText(/W18.*25%/)).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 8
+  it('does not let a cheaper card read as proven while its quality guards are pending', () => {
+    const changes = cards.changes.map((c) => ({ ...c, guarded: false }))
+    render(<DashboardGraphs rep={report({ cards: { ...cards, changes } })} />)
+    expect(screen.getByRole('link', { name: /D-0002/ })).toHaveTextContent('custo por card caiu 26%; qualidade ainda sem medida completa')
+    expect(screen.getByRole('link', { name: /D-0004/ })).not.toHaveTextContent('medida completa')
+    cleanup()
+    render(<DashboardGraphs rep={report()} />)
+    expect(screen.getByRole('link', { name: /D-0002/ })).not.toHaveTextContent('medida completa')
+  })
+
+  // F-0708 crit. 10
+  it.each(['2026-05-04', '2026-05-10'])('names the running week partial on %s, in the drawing and in the list', (until) => {
+    render(<DashboardGraphs rep={report({ until })} />)
+    const e = chart('Evolução do consumo')
+    expect(within(e).getAllByText('parcial')).toHaveLength(1)
+    expect(within(e).getByText(/^2026-W19 \(parcial\): mediana/)).toBeInTheDocument()
   })
 
   // F-0708 crit. 8, 10
@@ -321,6 +372,15 @@ describe('charts of a project with no feature flow', () => {
     const w = chart('Gasto dos trabalhos')
     expect(w.querySelectorAll('line[stroke-dasharray]')).toHaveLength(1)
     expect(within(w).getByText(/D-0009/, { selector: 'text' })).toBeInTheDocument()
+    expect(within(w).getByRole('img')).toHaveAccessibleName(/D-0009/)
+  })
+
+  // F-0708 crit. 22, 27
+  it('gives close changes a line of their own each', () => {
+    const changes = ['D-0009', 'D-0010', 'D-0011'].map((id, i) => ({ id, title: id, at: `2026-05-0${i + 1}T00:00:00Z` }))
+    render(<DashboardGraphs rep={off({ ...base, changes })} />)
+    const ys = [...chart('Gasto dos trabalhos').querySelectorAll('.costs-mark text')].map((n) => n.getAttribute('y'))
+    expect(new Set(ys).size).toBe(3)
   })
 
   // F-0708 crit. 17, 27

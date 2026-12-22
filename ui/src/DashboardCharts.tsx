@@ -56,14 +56,17 @@ export function DashboardIndicators({ rep }: { rep: DashboardReport }) {
           ? fmtTok(v, lang)
           : num(v)
   const change = (key: string, i: DashboardIndicator): { text: string; worse: boolean } => {
-    if (i.value === null || i.previous === null) return { text: d.noPrevious, worse: false }
-    if (SAMPLED.includes(key) && Math.min(i.n, i.previous_n ?? 0) < rep.min_sample) return { text: rep.cards ? d.fewCards : d.fewSearches, worse: false }
+    // no period before, or (the works' spend) no measure of it
+    if (i.previous_n === null || (key === 'work_spend' && i.previous === null)) return { text: d.noPrevious, worse: false }
+    if (i.value === null || i.previous === null || (SAMPLED.includes(key) && Math.min(i.n, i.previous_n) < rep.min_sample))
+      return { text: rep.cards ? d.fewCards : d.fewSearches, worse: false }
+    const before = (key === 'new_knowledge' ? d.beforeNew : d.before)(format(key, i.previous))
     const share = SHARES.includes(key)
     // nothing to take a percentage of
-    if (!share && i.previous === 0) return { text: i.value === 0 ? d.steady : d.before(format(key, 0)), worse: false }
+    if (!share && i.previous === 0) return { text: i.value === 0 ? d.steady : before, worse: false }
     const diff = Math.round(share ? (i.value - i.previous) * 100 : (i.value / i.previous - 1) * 100)
     const signed = `${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}${share ? ` ${d.points}` : '%'}`
-    return { text: `${diff === 0 ? d.steady : signed} · ${d.before(format(key, i.previous))}`, worse: diff > 0 && WORSE_UP.includes(key) }
+    return { text: `${diff === 0 ? d.steady : signed} · ${before}`, worse: diff > 0 && WORSE_UP.includes(key) }
   }
   const sub = (key: string, i: DashboardIndicator) => {
     if (key === 'spend') return d.cardsWithCost(i.n)
@@ -119,7 +122,6 @@ function useColumns(rep: DashboardReport) {
   const { t, lang } = useT()
   const short = useDay()
   const d = t.dashboard.charts
-  const byDay = rep.bucket === 'day'
   return function draw(
     title: string,
     cols: (DashboardColumn & { empty?: boolean })[],
@@ -130,7 +132,8 @@ function useColumns(rep: DashboardReport) {
       whole,
       width = HALF,
       format,
-      marks,
+      marks = [],
+      shares = false,
     }: {
       parts?: readonly string[]
       name?: (part: string) => string
@@ -139,8 +142,10 @@ function useColumns(rep: DashboardReport) {
       width?: number
       format?: (v: number) => string
       marks?: { id: string; at: string }[]
+      shares?: boolean // each week's share: weeks even where the rest is in days, and nothing to add up
     },
   ) {
+    const byDay = rep.bucket === 'day' && !shares
     const columns: Column[] = cols.map((c) => {
       const start = Date.parse(`${c.start}T00:00:00Z`)
       return { week: byDay ? c.start : isoWeek(start), start, total: c.total, byRole: whole ? {} : c.parts, empty: c.empty }
@@ -164,7 +169,7 @@ function useColumns(rep: DashboardReport) {
         format={format}
         marks={marks}
         emptyText={d.noDelivery}
-        label={(n) => d.columnsLabel(title, n, byDay, (format ?? ((v: number) => fmtTok(v, lang)))(total))}
+        label={(n) => [d.columnsLabel(title, n, byDay), ...(shares ? [] : [`total ${fmtTok(total, lang)}`]), ...marks.map((m) => m.id)].join(', ')}
         partsName={d.legend(title)}
         weeksName={d.values(title)}
       />
@@ -198,7 +203,8 @@ function useCardBlocks(rep: DashboardReport) {
   const draw = useColumns(rep)
   const day = (iso: string) => new Date(iso).toLocaleDateString(lang, { timeZone: 'UTC' })
   // The sentence of a change, from the panel's own verdict: never a second one.
-  const effect = (c: DashboardChange) => {
+  const effect = (c: DashboardChange) => said(c) + (c.verdict === 'melhorou' && !c.guarded ? `; ${d.unguarded}` : '')
+  const said = (c: DashboardChange) => {
     const moved = () => {
       if (c.before === null || c.after === null || c.before === 0) return d.cannotTell
       const ratio = c.after / c.before
@@ -223,11 +229,12 @@ function useCardBlocks(rep: DashboardReport) {
   return (c: DashboardCards) => {
     const weeks = c.cost_weeks
     const last = weeks[weeks.length - 1]
-    // every week between the first and the last, one with no delivery empty
+    const running = (start: number) => start + 7 * DAY_MS > Date.parse(`${rep.until}T12:00:00Z`)
+    // the weeks of the other charts, to the running one; one with no delivery is empty
     const rework: (DashboardColumn & { empty?: boolean })[] = []
     const byStart = new Map(c.rework_weeks.map((w) => [Date.parse(w.start), w]))
-    const starts = [...byStart.keys()]
-    for (let at = Math.min(...starts); at <= Math.max(...starts); at += 7 * DAY_MS) {
+    const firsts = [...byStart.keys(), ...(rep.bucket === 'week' && c.delivered.length > 0 ? [Date.parse(c.delivered[0].start)] : [])]
+    for (let at = Math.min(...firsts); at <= Date.parse(rep.until); at += 7 * DAY_MS) {
       const w = byStart.get(at)
       rework.push({ start: new Date(at).toISOString().slice(0, 10), total: w ? Math.round(w.share * 100) : 0, parts: {}, empty: !w })
     }
@@ -254,12 +261,12 @@ function useCardBlocks(rep: DashboardReport) {
               report={{ weeks, markers: c.changes }}
               width={FULL}
               format={(v) => fmtTok(v, lang)}
-              partial={(start) => start + 7 * DAY_MS > Date.parse(`${rep.until}T00:00:00Z`) + DAY_MS}
+              partial={running}
             />
           </div>
           <ul className="sr-only">
             {weeks.map((w) => (
-              <li key={w.week}>{t.dashboard.processWeek(w.week, fmtTok(w.median, lang), w.n)}</li>
+              <li key={w.week}>{t.dashboard.processWeek(running(Date.parse(w.start)) ? `${w.week} (${t.costs.charts.partial})` : w.week, fmtTok(w.median, lang), w.n)}</li>
             ))}
           </ul>
           {c.changes.length > 0 && (
@@ -288,7 +295,7 @@ function useCardBlocks(rep: DashboardReport) {
       ),
       c.rework_weeks.length >= 2 && rework.some((w) => w.total > 0) && (
         <Block key="rework" title={d.rework} href="#/costs" span={SMALL} note={d.reworkNote}>
-          {draw(d.rework, rework, { whole: 'costs-seg-1', width: 360, format: (v) => `${Math.round(v)}%` })}
+          {draw(d.rework, rework, { whole: 'costs-seg-1', width: 360, format: (v) => `${Math.round(v)}%`, shares: true })}
         </Block>
       ),
       models.length > 0 && (

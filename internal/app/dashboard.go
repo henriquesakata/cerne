@@ -37,6 +37,7 @@ type DashboardChange struct {
 	Title   string    `json:"title"`
 	At      time.Time `json:"at"`
 	Verdict string    `json:"verdict"`
+	Guarded bool      `json:"guarded"` // both quality guards were measured
 	Code    string    `json:"code"`
 	Before  *float64  `json:"before"`
 	After   *float64  `json:"after"`
@@ -425,7 +426,7 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 		}
 	}
 	for _, m := range panel.Markers {
-		c := DashboardChange{ID: m.ID, Title: m.Title, At: m.At, Verdict: m.Verdict, Code: m.Code}
+		c := DashboardChange{ID: m.ID, Title: m.Title, At: m.At, Verdict: m.Verdict, Guarded: m.Guarded, Code: m.Code}
 		if m.Before.N > 0 {
 			c.Before = floatp(m.Before.Median)
 		}

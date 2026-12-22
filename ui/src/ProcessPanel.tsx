@@ -5,7 +5,7 @@ import {
   type ProcessSide,
   type ReworkReport,
 } from './api'
-import { written } from './CostCharts'
+import { labelRows, written } from './CostCharts'
 import { useT, type Messages } from './i18n'
 import { useLiveLoad } from './liveLoad'
 
@@ -171,18 +171,8 @@ export function ProcessSeries({
   const lo = Math.min(...weekStart, ...markerAt)
   const hi = Math.max(...weekStart.map((s) => s + 7 * DAY_MS), ...markerAt)
   const x = (ms: number) => LEFT + ((ms - lo) / Math.max(hi - lo, 1)) * (W - LEFT - RIGHT)
-  const ends: number[] = [] // per label row, where its last label ends
-  const rowOf = report.markers.map((m, i) => {
-    const at = x(markerAt[i])
-    let row = ends.findIndex((end) => end < at)
-    if (row < 0) {
-      row = ends.length
-      ends.push(0)
-    }
-    ends[row] = at + 3 + 7.5 * m.id.length
-    return row
-  })
-  const TOP = 20 + ROW * Math.max(ends.length, 1) // the change labels, then the tallest week's value
+  const rowOf = labelRows(markerAt.map(x), report.markers.map((m) => m.id))
+  const TOP = 20 + ROW * (Math.max(...rowOf, 0) + 1) // the change labels, then the tallest week's value
   const H = TOP + PLOT + BOTTOM
   const top = Math.max(...report.weeks.map((w) => w.median), 1)
   const y = (v: number) => TOP + PLOT - (v / top) * PLOT

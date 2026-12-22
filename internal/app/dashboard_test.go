@@ -232,7 +232,7 @@ func TestDashboardEvolutionModelsAndCostliestCards(t *testing.T) {
 	m := panel.Markers[0]
 	c := rep.Cards.Changes
 	if len(c) != 1 || c[0].ID != "D-0001" || c[0].Title != "New builder model" || !c[0].At.Equal(m.At) ||
-		c[0].Verdict != m.Verdict || c[0].Code != m.Code || c[0].Before != nil || *c[0].After != m.After.Median {
+		c[0].Verdict != m.Verdict || c[0].Guarded != m.Guarded || c[0].Code != m.Code || c[0].Before != nil || *c[0].After != m.After.Median {
 		t.Errorf("changes = %+v, panel = %+v", c, m)
 	}
 	if want := []DashboardModel{{Model: "model-a", Weighted: 1200}}; !reflect.DeepEqual(rep.Cards.Models, want) {

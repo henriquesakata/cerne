@@ -240,20 +240,20 @@ function HeatmapCard({ data, error }: { data: LifecycleEvent[] | null; error: st
           })}
         </div>
       </div>
-      <p className="dash-foot">{t.dashboard.heatmapFoot(total)}</p>
+      {!(error && !data) && <p className="dash-foot">{t.dashboard.heatmapFoot(total)}</p>}
     </section>
   )
 }
 
 // InProgress (F-0708): the cards in development, the active works and the open
 // epics. A concluded, rejected or superseded epic is not in progress.
-function InProgress({ flow, features, works, error }: { flow: boolean; features: Feature[]; works: Work[] | null; error: boolean }) {
+function InProgress({ flow, features, works, error }: { flow: boolean; features: Feature[] | undefined; works: Work[] | null; error: boolean }) {
   const { t } = useT()
   const d = t.dashboard
   const kids = new Map<string, Feature[]>()
-  for (const f of features) if (f.parent) kids.set(f.parent, [...(kids.get(f.parent) ?? []), f])
-  const epics = flow ? features.filter((f) => kids.has(f.id) && !['done', 'rejected', 'superseded'].includes(f.state)) : []
-  const cards = flow ? features.filter((f) => f.state === 'in_development' && !kids.has(f.id)) : []
+  for (const f of features ?? []) if (f.parent) kids.set(f.parent, [...(kids.get(f.parent) ?? []), f])
+  const epics = flow ? (features ?? []).filter((f) => kids.has(f.id) && !['done', 'rejected', 'superseded'].includes(f.state)) : []
+  const cards = flow ? (features ?? []).filter((f) => f.state === 'in_development' && !kids.has(f.id)) : []
   const active = (works ?? []).filter((w) => w.state === 'active')
   const feature = (f: Feature) => (
     <a className="dash-link" href={`#/f/${encodeURIComponent(f.id)}`}>{`${f.id} ${f.title}`}</a>
@@ -278,7 +278,9 @@ function InProgress({ flow, features, works, error }: { flow: boolean; features:
     <section className="dash-card dash-progress">
       <h2>{d.inProgress}</h2>
       {error && <p className="form-error">{d.cardError}</p>}
-      {works && cards.length + active.length + epics.length === 0 && <p className="muted">{d.nothingInProgress}</p>}
+      {!error && cards.length + active.length + epics.length === 0 && (
+        <p className="muted">{works && (features || !flow) ? d.nothingInProgress : t.common.loading}</p>
+      )}
       <div className="dash-progress-lists">
         {list(d.inDevelopment, cards, '#/kanban', feature)}
         {list(d.activeWorks, active, '#/activity', (w) => (
@@ -372,7 +374,7 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
         <p className="status dash-pending">{t.common.loading}</p>
       )}
       <HeatmapCard data={events.data} error={events.error} />
-      <InProgress flow={flow} features={features ?? []} works={work.data} error={!!work.error && !work.data} />
+      <InProgress flow={flow} features={features} works={work.data} error={(!!work.error && !work.data) || (flow && !!state.error && !features)} />
       <Footer days={days} />
     </main>
   )
