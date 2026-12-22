@@ -177,11 +177,12 @@ func runHookChannel(cmd *cobra.Command, point string) {
 	if err != nil {
 		return
 	}
-	writeHookChannel(cmd.OutOrStdout(), in, point)
+	writeHookChannel(cmd.OutOrStdout(), in, point, "claude")
 }
 
 // writeHookChannel is the contact point's text for the payload in, written to w.
-func writeHookChannel(w io.Writer, in hookInput, point string) {
+// format is the layer the call came through: claude, or the subagent hook's own.
+func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	// A subagent shares its parent's session id and a context that will be
 	// discarded: it peeks, so consuming there never steals the parent's
 	// background.
@@ -195,9 +196,10 @@ func writeHookChannel(w io.Writer, in hookInput, point string) {
 	if err != nil {
 		return
 	}
-	// Run by the .claude scripts: a duplicate of a live Copilot layer says
-	// nothing, and one the Copilot ignores consumes nothing (F-0625).
-	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && skipClaudeLayer(cacheDir, in, "claude") {
+	// Run by the .claude scripts, a duplicate of a live Copilot layer says
+	// nothing, and one the Copilot ignores consumes nothing (F-0625). The
+	// Copilot's own hook is no duplicate of itself (B-0147).
+	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && skipClaudeLayer(cacheDir, in, format) {
 		return
 	}
 	// F-0668: the size of each piece, to log what the start block weighs.
@@ -492,14 +494,16 @@ func startBlock(projectID, sess string, consume bool) string {
 // block, consuming it, at a tool call — an edit, a shell command (B-0054) —
 // where an addressed message already shown waits for the next turn (F-0490).
 // The prompt has its own (promptChannel). Fail-open: any error is no channel.
+// Inside a subagent (agent) it is block alone: the child carries its parent's
+// session id, so what it took would be the parent's (B-0147), and it had its
+// peek at SubagentStart — another at every call would repeat the same text.
 func channelThen(cacheDir, repoDir, sess, agent, block string) string {
-	now := time.Now().UTC()
-	ch, err := app.ChannelInjectTool(cacheDir, repoDir, sess, now)
-	block = withChannel(ch, err, block)
-	if agent != "" { // a subagent carries its parent's session id: the notices are the parent's
+	if agent != "" {
 		return block
 	}
-	return withChannel(app.TakeNotices(cacheDir, sess, now), nil, block)
+	now := time.Now().UTC()
+	ch, err := app.ChannelInjectTool(cacheDir, repoDir, sess, now)
+	return withChannel(app.TakeNotices(cacheDir, sess, now), nil, withChannel(ch, err, block))
 }
 
 // withChannel puts the channel block ch ahead of block; an error is no channel.

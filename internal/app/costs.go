@@ -122,6 +122,12 @@ type CostOptions struct {
 	Efforts []CostOption `json:"efforts"`
 }
 
+// CostUnstamped is a delivery of the period with no stamped cost (F-0703).
+type CostUnstamped struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 // CostTool is one tool's sum over the filtered cards (F-0685).
 type CostTool struct {
 	Name   string `json:"name"`
@@ -166,6 +172,9 @@ type CostsReport struct {
 	// filtered cards with a record (F-0688); "unknown" is no level / no component.
 	CriticByLevel     []CostCriticCut `json:"critic_by_level"`
 	CriticByComponent []CostCriticCut `json:"critic_by_component"`
+	// Unstamped: the period's deliveries with no stamped cost, epics out,
+	// before the filters: delivered − epics − stamped of them (F-0703).
+	Unstamped []CostUnstamped `json:"unstamped"`
 }
 
 // CostCriticCut is one level's or component's median of majors over the N
@@ -235,7 +244,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		}
 	}
 	rep := CostsReport{Since: q.Since.Format(time.DateOnly), Until: q.Until.Format(time.DateOnly), Weights: hubWeights(),
-		Features: []CostFeature{}, Weeks: []CostWeek{}, Roles: map[string]float64{}, Markers: []stats.MarkerReport{}}
+		Features: []CostFeature{}, Weeks: []CostWeek{}, Roles: map[string]float64{}, Markers: []stats.MarkerReport{}, Unstamped: []CostUnstamped{}}
 	ids, completed := completions(events)
 	// a card whose critic event is malformed reads as "no record" (F-0688)
 	passes, _ := criticPassesByID(events)
@@ -260,6 +269,8 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 			d.Critic = criticOf(passes[id])
 			all = append(all, d.CostFeature)
 			toolsOf[id] = d.Report.Tools
+		} else {
+			rep.Unstamped = append(rep.Unstamped, CostUnstamped{ID: id, Title: f.Title})
 		}
 	}
 	slices.SortFunc(all, func(a, b CostFeature) int {

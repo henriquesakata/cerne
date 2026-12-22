@@ -70,7 +70,11 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	if !claimCursorHookCall(cacheDir, "precompact", in) {
 		return
 	}
-	recordCompaction(cacheDir, in.SessionID, workID, time.Now().UTC())
+	// B-0148: a subagent's compaction carries its parent's session id; the
+	// parent did not compact, so there is nothing to record for it.
+	if in.AgentID == "" {
+		recordCompaction(cacheDir, in.SessionID, workID, time.Now().UTC())
+	}
 	// Cursor's preCompact is observational: it takes no additional_context
 	// and plain text on stdout breaks its hook host (R-0153, F-0525). Record
 	// only; the resume rides the first postToolUse after it. Copilot's is

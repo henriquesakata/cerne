@@ -67,7 +67,7 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 		rules = hooks.SubagentRules() + "\n" + strings.TrimSuffix(list.String(), "\n")
 	}
 	var channel bytes.Buffer
-	writeHookChannel(&channel, in, "subagent")
+	writeHookChannel(&channel, in, "subagent", format)
 	ctx := rules
 	if c := strings.TrimSuffix(channel.String(), "\n"); c != "" {
 		ctx += "\n\n" + c

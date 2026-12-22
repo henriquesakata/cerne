@@ -2852,16 +2852,11 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   border-radius: 6px;
 }
 
-/* Filtros: uma faixa entre filetes, campos em colunas iguais. */
-.costs-filters { min-width: 0; margin: 1.5rem 0 0; padding: 0 0 1.25rem; border: 0; border-bottom: 1px solid var(--border); }
-.costs-filters legend {
-  padding: 0;
-  margin-bottom: 0.75rem;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
+/* The period in view and the other filters folded, on one rule (F-0703). */
+.costs-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; margin: 1.5rem 0 0; padding: 0 0 1rem; border-bottom: 1px solid var(--border); }
+.costs-controls > .filter-disclosure { margin: 0; }
+.costs-controls > .filter-disclosure[open] { flex-basis: 100%; }
+.costs-controls .costs-filter-grid { margin-top: 0.75rem; }
 .costs-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1rem; align-items: start; }
 .costs-field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
 .costs-field label { font-size: 0.85rem; font-weight: 600; }
@@ -2892,6 +2887,7 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-top > div:last-child { padding-right: 0; margin-right: 0; border-right: 0; }
 .costs-top dt { font-size: 0.85rem; color: var(--muted); }
 .costs-top dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.costs-top .costs-top-note { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 /* The critic's cuts side by side, one column when narrow (F-0688). */
 .costs-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem 2rem; align-items: start; }
 .costs-cuts caption { padding: 0 0 0.25rem; caption-side: top; text-align: left; font-size: 0.85rem; color: var(--muted); }
@@ -2907,6 +2903,9 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-analysis { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 3rem; align-items: start; }
 .costs-compare-pick { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; }
 .costs-compare-pick select { width: auto; }
+.costs-look ul { margin: 0.5rem 0; }
+/* A folded block sits close to what it details (F-0703). */
+.costs section.usage-block { margin-top: 1rem; }
 
 /* Tabelas: cabeçalho calado, números à direita em algarismos tabulares. */
 .costs table { font-size: 0.9rem; }
@@ -3038,6 +3037,27 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-seg-7 { fill: var(--cost-seg-7); background: var(--cost-seg-7); }
 .costs-seg-unknown { fill: var(--cost-seg-unknown); background: var(--cost-seg-unknown); }
 
+/* F-0703: the new charts. Full width: a narrow screen scrolls the chart, never
+   the page; under 960px its 1100-unit drawing would shrink the text below 10px. */
+.costs .costs-dots,
+.costs .costs-columns { min-width: 960px; }
+.costs-dots-note { font-size: 0.85rem; }
+.costs .costs-dots circle { fill: var(--muted); cursor: pointer; forced-color-adjust: none; }
+.costs .costs-dots circle.out { fill: var(--danger); }
+.costs .costs-dots .costs-dots-median { stroke: var(--fg); stroke-width: 2.5; pointer-events: none; }
+.costs-columns rect { forced-color-adjust: none; }
+.costs .costs-week-total { fill: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The sr-only list stays inside the chart's box (N-0137). */
+.costs-weekspend { position: relative; }
+.costs-bars-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2rem; align-items: start; }
+/* The label takes what its text needs, up to most of the row: two models of one
+   family must not cut to the same words. */
+.costs-bars-grid .usage-bars { grid-template-columns: fit-content(60%) minmax(3rem, 1fr) max-content; }
+.costs-bars-grid a,
+.costs-look a { color: var(--link); }
+/* Inside the label's clipped box: an outer ring would be cut. */
+.costs-bars-grid a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+
 /* Mudanças e detalhe. */
 .costs-marker { cursor: pointer; }
 .costs-markers { list-style: none; padding: 0; margin: 0.75rem 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -3056,6 +3076,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   .costs-top > div:nth-child(2n) { border-right: 0; }
   .costs-top > div { display: flex; flex-direction: column; }
   .costs-top dt { flex: 1; }
+  /* with notes, an item without one would drop its value a line */
+  .costs-top:has(.costs-top-note) dt { flex: none; }
   .costs-top > div { padding-right: 0.75rem; margin-right: 0; }
   .costs th,
   .costs td { padding-left: 0.4rem; padding-right: 0.4rem; }
