@@ -195,29 +195,68 @@ describe('FeaturePage revert action (F-0262)', () => {
     }
   })
 
-  it('exige razão e envia a transição revert', async () => {
+  // F-0713 crit. 9: o caminho por teclado do gesto, com as mesmas opções e a mesma razão.
+  it('em approved, Reverter oferece as opções do motivo e envia a razão montada', async () => {
     payload = detail('approved')
     render(<FeaturePage id="F-0221" />)
     await waitFor(() => expect(screen.getByText('Reverter')).toBeInTheDocument())
 
     fireEvent.click(screen.getByText('Reverter'))
-    const confirm = await screen.findByText('Confirmar reverter')
-    expect(confirm).toBeDisabled()
+    const radios = (await screen.findAllByRole('radio')) as HTMLInputElement[]
+    expect(radios.map((r) => r.closest('label')!.textContent)).toEqual([
+      'Adiar o desenvolvimento',
+      'Rever a spec antes de começar',
+      'Falta uma decisão ou informação',
+      'Depende de outro card ou entrega',
+      'Aprovado por engano',
+      'Outro',
+    ])
+    expect(radios.some((r) => r.checked)).toBe(false)
+    expect(radios[0]).toHaveFocus()
 
-    fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), {
-      target: { value: 'spec precisa mudar' },
-    })
-    expect(confirm).toBeEnabled()
-    fireEvent.click(confirm)
+    fireEvent.click(screen.getByText('Confirmar reverter'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Escolha um motivo.')
+    expect(postTransition).not.toHaveBeenCalled()
 
+    fireEvent.click(screen.getByRole('radio', { name: 'Depende de outro card ou entrega' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Detalhe (opcional)' }), { target: { value: 'F-0712' } })
+    fireEvent.click(screen.getByText('Confirmar reverter'))
     await waitFor(() =>
       expect(postTransition).toHaveBeenCalledWith('F-0221', {
         action: 'revert',
         by: undefined,
-        reason: 'spec precisa mudar',
+        reason: 'Depende de outro card ou entrega: F-0712',
         from: 'approved',
       }),
     )
+  })
+
+  // F-0713 crit. 6, 9
+  it('em approved, Cancelar fecha sem enviar e a opção volta desmarcada', async () => {
+    payload = detail('approved')
+    render(<FeaturePage id="F-0221" />)
+    await waitFor(() => expect(screen.getByText('Reverter')).toBeInTheDocument())
+    fireEvent.click(screen.getByText('Reverter'))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Outro' }))
+    fireEvent.click(screen.getByText('Cancelar'))
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Reverter'))
+    for (const r of screen.getAllByRole('radio')) expect(r).not.toBeChecked()
+    expect(postTransition).not.toHaveBeenCalled()
+  })
+
+  // F-0713 crit. 9
+  it('nos outros estados o Reverter continua só com o campo obrigatório', async () => {
+    for (const state of ['in_development', 'implemented', 'done'] as FeatureState[]) {
+      cleanup()
+      payload = detail(state)
+      render(<FeaturePage id="F-0221" />)
+      await waitFor(() => expect(screen.getByText('Reverter')).toBeInTheDocument())
+      fireEvent.click(screen.getByText('Reverter'))
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Motivo (obrigatório)')).toBeInTheDocument()
+      expect(screen.getByText('Confirmar reverter')).toBeDisabled()
+    }
   })
 
   // F-0617 crit. 10: em desenvolvimento, o mesmo formulário de razão, ao lado de Concluir e Substituir.
