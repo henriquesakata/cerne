@@ -37,6 +37,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Fixed
 
+- Codex: the end-of-turn reminders reach the agent. Codex refused the output of
+  the Stop hook ("hook returned invalid stop hook JSON output") and dropped it;
+  `cerne hook stop-check --format codex` now answers with Codex's own envelope,
+  which continues the turn once. An installed `.codex/hooks.json` is rewritten
+  in place by the hook renewal, `cerne update` or `cerne hook install --provider
+  codex`; Codex asks you to review the changed hook again (`/hooks`) before it
+  runs. The work, research and findings reminders are not sent in Codex.
 - `cerne hook install` and `cerne init` write the git hooks (commit trailer,
   commit guard, skill sync) for every agent, not only Claude Code. In a project
   without it, `cerne harness` named that command as the fix for the missing
