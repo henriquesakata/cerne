@@ -2240,9 +2240,9 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 
 /* F-0713: opções do motivo, uma por linha. Depois de .action-form label, que
    empilha rótulo e campo. */
-.reason-options { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 0.3rem; }
-.reason-options legend { margin-bottom: 0.3rem; padding: 0; font-size: 0.85rem; color: var(--muted); }
-.reason-options label { flex-direction: row; align-items: center; gap: 0.45rem; color: var(--fg); cursor: pointer; }
+.reason-options { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.reason-options legend { margin-bottom: 0.2rem; padding: 0; font-size: 0.85rem; color: var(--muted); }
+.reason-options label { flex-direction: row; align-items: center; gap: 0.45rem; min-height: 1.5rem; color: var(--fg); cursor: pointer; }
 .reason-options input { margin: 0; }
 .reason-dialog {
   width: min(28rem, calc(100vw - 2rem));
@@ -2252,11 +2252,13 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
   border-radius: 10px;
   background: var(--surface);
   color: var(--fg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
 }
-.reason-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.reason-dialog::backdrop { background: rgba(31, 36, 33, 0.45); }
 .reason-dialog h2 { margin: 0; font-size: 1rem; }
 .reason-dialog .action-form { margin-top: 0.8rem; padding-top: 0; border-top: 0; }
 .reason-dialog-buttons { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.reason-dialog-buttons button { font-size: 0.85rem; padding: 0.4rem 0.9rem; }
 
 .form-error { margin: 0.6rem 0 0; font-size: 0.85rem; }
 
