@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -32,7 +33,7 @@ type Snippet struct {
 	Doc  string `json:"doc,omitempty"`
 	Text string `json:"text"`
 	// Historical marks a source that records the past rather than the present:
-	// any terminal-state entity, and implemented-feature prose (spec/plan/result
+	// any terminal-state entity, and delivered-feature prose (spec/plan/result
 	// describe the world at implementation time, not the current state).
 	Historical bool `json:"historical,omitempty"`
 	// Passages are the whole windows Text is made of, when the source was
@@ -70,22 +71,28 @@ type RetrieveOptions struct {
 
 var terminalStates = map[string]bool{"superseded": true, "rejected": true, "obsolete": true, "retired": true}
 
+// delivered reports a feature already built, accepted (done) or still waiting
+// for the accept (implemented).
+func delivered(kind, state string) bool {
+	return kind == "feature" && (state == string(domain.StateImplemented) || state == string(domain.StateDone))
+}
+
 // historical reports whether a (kind, state) pair is a historical record: every
-// terminal state, plus implemented-feature prose — a spec/plan/result is a
+// terminal state, plus delivered-feature prose — a spec/plan/result is a
 // snapshot of its implementation moment, never an authority on the present.
 func historical(kind, state string) bool {
-	return terminalStates[state] || (kind == "feature" && state == "implemented")
+	return terminalStates[state] || delivered(kind, state)
 }
 
 // vigencyTier ranks a source by how authoritative it is on the present, so a
 // strong BM25 match on old prose never outranks a live decision/runbook/note:
-// 0 = live non-feature entities, 1 = live features, 2 = implemented-feature
+// 0 = live non-feature entities, 1 = live features, 2 = delivered-feature
 // prose, 3 = terminal states (present only with --history).
 func vigencyTier(kind, state string) int {
 	switch {
 	case terminalStates[state]:
 		return 3
-	case kind == "feature" && state == "implemented":
+	case delivered(kind, state):
 		return 2
 	case kind == "feature":
 		return 1

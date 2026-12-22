@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,7 @@ func TestHistoricalFlag(t *testing.T) {
 		want        bool
 	}{
 		{"feature", "implemented", true},
+		{"feature", "done", true}, // B-0152
 		{"feature", "superseded", true},
 		{"feature", "approved", false},
 		{"feature", "candidate", false},
@@ -325,6 +327,40 @@ func TestRetrieveRanking(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("entity order = %v, want %v", got, want)
 		}
+	}
+}
+
+// B-0152: an accepted (done) feature is history like an implemented one. Each
+// round turns one of the two delivered features done; neither may move up to
+// the live tier, and both keep the historical flag.
+func TestRetrieveRanksDoneWithImplemented(t *testing.T) {
+	for _, id := range []string{"F-0002", "F-0003"} {
+		t.Run(id, func(t *testing.T) {
+			repoDir, dbPath := seedForRanking(t)
+			f, err := store.LoadFeature(repoDir, id)
+			if err != nil {
+				t.Fatalf("LoadFeature: %v", err)
+			}
+			f.State = domain.StateDone
+			if err := store.SaveFeature(repoDir, f); err != nil {
+				t.Fatalf("SaveFeature: %v", err)
+			}
+			if err := index.Rebuild(repoDir, dbPath, time.Time{}); err != nil {
+				t.Fatalf("index.Rebuild: %v", err)
+			}
+			snips, err := Retrieve(repoDir, dbPath, "ambiente", false, 10)
+			if err != nil {
+				t.Fatalf("Retrieve: %v", err)
+			}
+			if got, want := entityOrder(snips), []string{"D-0001", "F-0001", "F-0002", "F-0003"}; !slices.Equal(got, want) {
+				t.Errorf("entity order = %v, want %v", got, want)
+			}
+			for _, s := range snips {
+				if want := s.Source == "F-0002" || s.Source == "F-0003"; s.Historical != want {
+					t.Errorf("%s (%s) historical = %v, want %v", s.Source, s.State, s.Historical, want)
+				}
+			}
+		})
 	}
 }
 
