@@ -119,9 +119,9 @@ func TestUnreadAndSynonymsLeaveOutGuide(t *testing.T) {
 	rec(cache, at, "s", "guide", "como mudo o estado", 0)
 	rec(cache, at.Add(time.Minute), "s", "guide", "mover card", 2)
 	RecordRead(cache, at.Add(2*time.Minute), "F-0001", "cli", "agent", "s")
-	unread, outside, top := unreadSearches(cache, at.Add(-time.Hour), dreamNow)
-	if unread != 0 || outside != 0 || len(top) != 0 {
-		t.Errorf("unread = %d %d %+v", unread, outside, top)
+	out, top := unreadSearches(cache, at.Add(-time.Hour), dreamNow)
+	if out != (SearchOutcomes{}) || len(top) != 0 {
+		t.Errorf("searches = %+v %+v", out, top)
 	}
 	if got := synonymPairs(cache, nil, at.Add(-time.Hour), nil); len(got) != 0 {
 		t.Errorf("pairs = %+v", got)

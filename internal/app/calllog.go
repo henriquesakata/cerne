@@ -87,6 +87,14 @@ type DayCalls struct {
 	Measured bool   `json:"measured"`
 }
 
+// CommandErrors is the failed agent calls of one command and when it last
+// failed (F-0702).
+type CommandErrors struct {
+	Command string    `json:"cmd"`
+	Count   int       `json:"count"`
+	Last    time.Time `json:"last"`
+}
+
 // CallStats is the call log over a period (F-0591).
 type CallStats struct {
 	// Daily is the agent calls per day, oldest first (F-0702): Usage returns
@@ -101,6 +109,9 @@ type CallStats struct {
 	// AgentFindings is the agent calls that found problems (F-0665): out of
 	// AgentErrors, the rate and the lists.
 	AgentFindings int `json:"agent_findings"`
+	// ErrorsByCommand is every agent error summed per command, most first,
+	// uncut: it adds up to AgentErrors (F-0702).
+	ErrorsByCommand []CommandErrors `json:"errors_by_command"`
 	// TopAgentErrors is the most repeated agent errors, a human gate apart.
 	TopAgentErrors []CallError `json:"top_agent_errors"`
 	HumanGateHits  int         `json:"human_gate_hits"`
@@ -124,6 +135,7 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 	errs, gate := map[CallError]*CallError{}, map[CallError]*CallError{}
 	var all []CallRecord // agent lines before the cut too: a session may begin before the period
 	byDay := map[string]DayCalls{}
+	byCmd := map[string]CommandErrors{}
 	raw, _ := os.ReadFile(filepath.Join(cacheDir, callLogFile))
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var c CallRecord
@@ -170,6 +182,12 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 			continue
 		}
 		st.AgentErrors++
+		ce := byCmd[c.Command]
+		ce.Command, ce.Count = c.Command, ce.Count+1
+		if c.TS.After(ce.Last) {
+			ce.Last = c.TS
+		}
+		byCmd[c.Command] = ce
 		m := errs
 		if c.Class == CallHumanGate {
 			st.HumanGateHits++
@@ -192,6 +210,7 @@ func CallUsage(cacheDir string, since time.Time) CallStats {
 	for _, d := range byDay {
 		st.Daily = append(st.Daily, d)
 	}
+	st.ErrorsByCommand = rankCommandErrors(byCmd)
 	st.TopAgentErrors, st.HumanGate = rankCallErrors(errs), rankCallErrors(gate)
 	st.Sessions = callSessions(all, since)
 	st.GuideUnhelpful = guideUnhelpful(readQueries(cacheDir), all, since)
@@ -216,6 +235,25 @@ func periodDays(counted []DayCalls, logSince *time.Time, since time.Time, days i
 		}
 		out[i] = d
 	}
+	return out
+}
+
+// rankCommandErrors orders like rankCallErrors, with no cut; never nil.
+func rankCommandErrors(m map[string]CommandErrors) []CommandErrors {
+	out := make([]CommandErrors, 0, len(m))
+	for _, e := range m {
+		out = append(out, e)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if !a.Last.Equal(b.Last) {
+			return a.Last.After(b.Last)
+		}
+		return a.Command < b.Command
+	})
 	return out
 }
 

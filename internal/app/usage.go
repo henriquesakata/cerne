@@ -112,7 +112,8 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 		}
 	}
 	q := QueryUsage(cacheDir, since)
-	q.Unread, q.UnreadOutside, q.TopUnread = unreadSearches(cacheDir, since, now)
+	q.Searches, q.TopUnread = unreadSearches(cacheDir, since, now)
+	q.Unread, q.UnreadOutside = q.Searches.Unread, q.Searches.NoSession
 	q.SynonymPairs = synonymPairs(cacheDir, notes, since, q.TopNoResult)
 	top, tot := deliveredSince(cacheDir, since, notes)
 	calls := CallUsage(cacheDir, since)
