@@ -18,7 +18,7 @@ cerne is young and pre-1.0: commands and file formats can still change between r
 
 ## Not yet
 
-- **Semantic search.** Search is full-text (SQLite FTS5), with no embeddings.
+- **Semantic search outside `cerne ask`.** `cerne ask` can also order by embedding similarity, off by default and local, through Ollama. `cerne search` and `cerne context` are full-text only (SQLite FTS5).
 - **Agents beyond the [six supported](agent-integrations.md).** OpenCode, for example, has no integration: it can read `.docs/` and run the CLI, without the hooks.
 
 What the numbers do and do not measure is in [What is measured, and what is not](../explanation/what-cerne-does-not-do.md#what-is-measured-and-what-is-not).
