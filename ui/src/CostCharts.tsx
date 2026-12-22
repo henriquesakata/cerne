@@ -1,8 +1,8 @@
-import type { CostFeature } from './api'
+import type { CostDetail, CostFeature } from './api'
 import { fmtPct, fmtTok } from './costFormat'
-import { costliest, isPartial, median, ROLE_ORDER, roleSeg, spend, weekSpend, type Week } from './costStats'
+import { costBins, costliest, isPartial, median, ROLE_ORDER, roleSeg, spend, weekSpend, type LevelPosition, type Week } from './costStats'
 import { useT } from './i18n'
-import { Bars, scaleTop, type Bar } from './UsageCharts'
+import { Bars, scaleTop, useDay, type Bar } from './UsageCharts'
 
 // The charts #/costs adds to its two (F-0703), made by hand as they are: no
 // chart library, every number also in text.
@@ -247,5 +247,131 @@ export function CostBars({ features }: { features: CostFeature[] }) {
         </section>
       ))}
     </div>
+  )
+}
+
+const BINS = 20
+const BIN_TOP = 36 // the card's label has its own line above the columns
+const BIN_PLOT = 90
+const BIN_BASE = BIN_TOP + BIN_PLOT
+const EDGE = 150 // nearer a side than this, a label starts or ends at its mark
+
+const anchor = (x: number) => (x < EDGE ? 'start' : x > W - EDGE ? 'end' : 'middle')
+
+// LevelHistogram: the card among its level's cards (F-0704), on a log scale.
+// The card's label, the median's and the axis take a line each, so they never
+// collide, whichever band they fall in.
+export function LevelHistogram({
+  card,
+  group,
+  position,
+  level,
+  since,
+  until,
+}: {
+  card: { id: string; weighted: number }
+  group: CostFeature[]
+  position: Extract<LevelPosition, { rank: number }>
+  level: string
+  since: string
+  until: string
+}) {
+  const { t, lang } = useT()
+  const day = useDay()
+  const m = t.costs.card
+  const tok = (v: number) => fmtTok(v, lang)
+  const { lo, hi, counts, at } = costBins(group.map((f) => f.weighted), card.weighted, BINS)
+  const slot = (W - 2 * RIGHT) / BINS
+  const span = Math.log(hi / lo)
+  const x = (v: number) => RIGHT + (span === 0 ? 0.5 : Math.min(1, Math.max(0, Math.log(v / lo) / span || 0))) * (W - 2 * RIGHT)
+  const mine = at(card.weighted)
+  const tallest = Math.max(...counts, 1)
+  const height = (n: number) => Math.max((n / tallest) * BIN_PLOT, n > 0 ? 3 : 0)
+  const mineX = RIGHT + (mine + 0.5) * slot
+  const midX = x(position.median)
+  const decades = []
+  for (let v = 10 ** Math.ceil(Math.log10(lo)); v < hi; v *= 10) if (x(v) > 90 && x(v) < W - 90) decades.push(v)
+  const ratio = position.ratio === null ? '' : new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(position.ratio)
+  return (
+    <div className="costs-level-chart">
+      <p className="costs-position">
+        <strong>{position.inGroup ? m.position(position.rank, position.total) : m.outside(position.rank, position.total)}</strong>
+        {ratio && ` · ${m.times(ratio)}`}
+        {` · ${m.medianIs(tok(position.median))}`}
+      </p>
+      <div className="dash-process-scroll">
+        <svg
+          className="costs-histogram"
+          viewBox={`0 0 ${W} ${BIN_BASE + 40}`}
+          role="img"
+          aria-label={m.levelLabel(level, position.total, tok(card.weighted), position.rank, tok(position.median))}
+        >
+          {counts.map((n, i) => (
+            <rect
+              key={i}
+              className={i === mine ? 'mark' : undefined}
+              x={RIGHT + i * slot + 1}
+              y={BIN_BASE - (i === mine ? Math.max(height(n), 3) : height(n))}
+              width={slot - 2}
+              height={i === mine ? Math.max(height(n), 3) : height(n)}
+            />
+          ))}
+          <line className="costs-level-median" x1={midX} x2={midX} y1={BIN_TOP - 8} y2={BIN_BASE + 4} />
+          <line className="costs-level-mine" x1={mineX} x2={mineX} y1={18} y2={BIN_BASE - Math.max(height(counts[mine]), 3) - 18} />
+          <line className="tick" x1={RIGHT} x2={W - RIGHT} y1={BIN_BASE} y2={BIN_BASE} />
+          {counts.map(
+            (n, i) =>
+              n > 0 && (
+                <text key={i} className="costs-bin-count" x={RIGHT + (i + 0.5) * slot} y={BIN_BASE - height(n) - 4} textAnchor="middle">
+                  {n}
+                </text>
+              ),
+          )}
+          <text className="costs-level-this" x={mineX} y={14} textAnchor={anchor(mineX)}>
+            {m.thisCard(tok(card.weighted))}
+          </text>
+          <text className="costs-level-mid" x={midX} y={BIN_BASE + 18} textAnchor={anchor(midX)}>
+            {m.medianMark(tok(position.median))}
+          </text>
+          {[lo, ...decades, hi].map((v, i, all) => (
+            <text key={i} className="tick-label" x={x(v)} y={BIN_BASE + 36} textAnchor={i === 0 ? 'start' : i === all.length - 1 ? 'end' : 'middle'}>
+              {tok(v)}
+            </text>
+          ))}
+        </svg>
+      </div>
+      <ul className="sr-only" aria-label={m.bins}>
+        {counts.map(
+          (n, i) =>
+            n > 0 && <li key={i}>{m.bin(tok(lo * Math.exp((span * i) / BINS)), tok(lo * Math.exp((span * (i + 1)) / BINS)), n)}</li>,
+        )}
+      </ul>
+      <p className="muted costs-note">{m.group(day(since), day(until))}</p>
+    </div>
+  )
+}
+
+// ReviewTrail: the critic's passes in order, then the Gauntlet's rounds, each
+// outcome in words. A side with nothing says so; both empty, one sentence.
+export function ReviewTrail({ passes, rounds }: { passes: CostDetail['critic_passes']; rounds: CostDetail['round_list'] }) {
+  const { t } = useT()
+  const m = t.costs.card
+  const critic = passes ?? []
+  const played = rounds ?? []
+  if (critic.length === 0 && played.length === 0) return <p className="muted">{m.noReview}</p>
+  return (
+    <ol className="costs-trail" aria-label={m.review}>
+      {critic.length === 0 && <li className="muted">{t.costs.noCritic}</li>}
+      {critic.map((p) => {
+        const went = (['fixed', 'refuted', 'limits'] as const).flatMap((k) => ((p[k] ?? []).length ? [m[k](p[k]!.length)] : []))
+        return <li key={`p${p.n}`}>{`${m.pass(p.n, p.majors)}${went.length ? ` · ${went.join(', ')}` : ''}`}</li>
+      })}
+      {played.length === 0 && <li className="muted">{t.costs.noRounds}</li>}
+      {played.map((r) => (
+        <li key={`r${r.n}`} className={r.outcome === 'loss' ? 'costs-defeat' : undefined}>
+          {`${t.costs.round(r.n)} — ${t.costs.outcomes[r.outcome]}`}
+        </li>
+      ))}
+    </ol>
   )
 }
