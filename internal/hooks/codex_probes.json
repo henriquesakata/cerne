@@ -56,6 +56,11 @@
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Live board at session start",
         "note": ""
       },
+      "MCP server (cerne mcp)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one"
+      },
       "Network for pull and push (--network, F-0484, F-0512)": {
         "state": "not_run",
         "evidence": "",
@@ -195,6 +200,11 @@
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Live board at session start",
         "note": ""
       },
+      "MCP server (cerne mcp)": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one"
+      },
       "Network for pull and push (--network, F-0484, F-0512)": {
         "state": "not_run",
         "evidence": "",
@@ -330,6 +340,11 @@
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
       },
       "Live board at session start": {
+        "state": "not_run",
+        "evidence": "",
+        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
+      },
+      "MCP server (cerne mcp)": {
         "state": "not_run",
         "evidence": "",
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"

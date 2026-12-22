@@ -181,6 +181,7 @@ var notRunReasons = map[string]string{
 	"Wake an idle session (F-0491)": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt",
 	capSubagents:                    subagentNotRun,
 	"Network for pull and push (--network, F-0484, F-0512)": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session",
+	"MCP server (cerne mcp)": "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one",
 	"Plugin": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships",
 	"Lifecycle guidance (feature new/start, idea promote)": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output",
 	"Provenance reminder":                          "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout",

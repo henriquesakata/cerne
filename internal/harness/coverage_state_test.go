@@ -268,13 +268,14 @@ func captureFixture(t *testing.T) Options {
 
 // TestCaptureIsNot97Actions: the 97 of the capture are 5 things to install, the
 // limits and 73 items of other surfaces, never one number. F-0662 crit. 5
-// B-0151: the limits are 5, with the reminders and the plugin Codex lacks.
+// B-0151: the limits are 6, with the reminders, the MCP server and the plugin
+// Codex lacks.
 func TestCaptureIsNot97Actions(t *testing.T) {
 	c := coverageOf(t, Inspect(captureFixture(t)), "codex")
 	if c.State != CoverageNotDetected {
 		t.Errorf("state %q", c.State)
 	}
-	if want := (Counts{Installable: 5, Unsupported: 5, OtherSurfaces: 73}); c.Total != 16 || c.Counts != want {
+	if want := (Counts{Installable: 5, Unsupported: 6, OtherSurfaces: 73}); c.Total != 16 || c.Counts != want {
 		t.Errorf("total %d counts %+v, want 16 and %+v", c.Total, c.Counts, want)
 	}
 	var commands []string
