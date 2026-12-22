@@ -22,8 +22,6 @@ func paste(t *testing.T, body, text, cmd string) string {
 		return strings.Replace(body, header+"\n", header+"\n"+cmd+"\n", 1)
 	}
 	switch {
-	case strings.Contains(text, "inside the braces of set"):
-		return regexp.MustCompile(`set\s*=\s*\{`).ReplaceAllString(body, "set = { "+cmd+",")
 	case strings.Contains(text, "under [shell_environment_policy.set]"):
 		return under("[shell_environment_policy.set]")
 	case strings.Contains(text, "under [shell_environment_policy]"):
