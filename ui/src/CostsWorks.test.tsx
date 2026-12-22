@@ -334,7 +334,7 @@ describe('Custos — aba Trabalhos: indicadores e gráficos (F-0706)', () => {
     const parts = [
       screen.getByText('6 trabalho(s) fechado(s) no período, 3 com custo'),
       screen.getByRole('group', { name: 'Total do período' }),
-      screen.getByRole('heading', { name: 'Gasto por semana de fechamento e por modelo' }),
+      screen.getByRole('heading', { name: 'Gasto por semana de fechamento (UTC) e por modelo' }),
       screen.getByRole('heading', { name: 'Trabalhos mais caros' }),
       screen.getByRole('heading', { name: 'Gasto por modelo' }),
       screen.getByRole('table', { name: 'Trabalhos fechados no período' }),
@@ -345,15 +345,15 @@ describe('Custos — aba Trabalhos: indicadores e gráficos (F-0706)', () => {
   // F-0706 crit. 2, 9
   it('quatro indicadores sobre os medidos; a cobertura diz quantos ficaram sem medida', async () => {
     await load(split())
-    expect(kpis()).toEqual(['Gasto ponderado=10 mi', 'Mediana por trabalho=3 mi', 'Parte do mais caro=60%', 'Tempo ativo=2h 30min'])
+    expect(kpis()).toEqual(['Tokens ponderados=10 mi', 'Mediana por trabalho=3 mi', 'Parte do mais caro=60%', 'Tempo ativo=2h 30min'])
     expect(flat(screen.getByText('6 trabalho(s) fechado(s) no período, 3 com custo'))).toContain('· 3 sem medida')
   })
 
   // F-0706 crit. 3, 4, 9, 13
   it('colunas por semana de fechamento e modelo, com o total em cima, a parcial por texto e nome acessível', async () => {
     await load(split())
-    const chart = screen.getByRole('img', { name: /Gasto por semana de fechamento e por modelo/ })
-    expect(chart.getAttribute('aria-label')!.replace(/\s/g, ' ')).toBe('Gasto por semana de fechamento e por modelo: 10 mi em 2 semanas')
+    const chart = screen.getByRole('img', { name: /Gasto por semana de fechamento \(UTC\) e por modelo/ })
+    expect(chart.getAttribute('aria-label')!.replace(/\s/g, ' ')).toBe('Gasto por semana de fechamento (UTC) e por modelo: 10 mi em 2 semanas')
     expect([...chart.querySelectorAll('.costs-week-total')].map(flat)).toEqual(['6 mi', '4 mi']) // they add up to the spend
     expect(lines(WEEKS)).toEqual([
       'W41: 6 mi — claude-opus-5-5 5 mi, claude-sonnet-5 1 mi',
@@ -408,7 +408,7 @@ describe('Custos — aba Trabalhos: indicadores e gráficos (F-0706)', () => {
   // F-0706 crit. 7
   it('servidor antigo: semana sem divisão e o bloco por modelo diz que não há medida', async () => {
     await load(report({ works: [work('W-0001'), work('W-0002')], closed: 2 }))
-    expect(screen.getByRole('heading', { name: 'Gasto por semana de fechamento' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Gasto por semana de fechamento (UTC)' })).toBeInTheDocument()
     expect(lines(WEEKS)).toEqual(['W41: 5 mi'])
     expect(screen.getByRole('img', { name: /Gasto por semana/ }).querySelectorAll('rect')).toHaveLength(1)
     expect(screen.queryByRole('list', { name: 'Modelos no gasto semanal' })).toBeNull()

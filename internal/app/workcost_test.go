@@ -424,6 +424,11 @@ func TestWorkCostsNamesTheModelsInFirstUseOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// a work of one feature is that card's cost: its model takes no place here
+	if err := store.SaveWork(repoDir, store.Work{ID: "W-0009", Title: "Of a card", State: domain.WorkDone, Actor: "agent:x", Refs: []string{"F-0001"}, CreatedAt: at, UpdatedAt: at,
+		Cost: &store.WorkCost{Weighted: 1, ByModel: map[string]float64{"model-0": 1}, MeasuredAt: at}}); err != nil {
+		t.Fatal(err)
+	}
 	rep, err := WorkCosts(repoDir, at.AddDate(0, 0, 2), at.AddDate(0, 0, 2))
 	if err != nil {
 		t.Fatal(err)

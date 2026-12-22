@@ -3061,9 +3061,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-look a { color: var(--link); }
 /* Inside the label's clipped box: an outer ring would be cut. */
 .costs-bars-grid a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
-/* F-0706: a long title cuts on its own line; the linked cards stay below it. */
-.costs-work-title, .costs-work-refs { display: block; overflow: hidden; text-overflow: ellipsis; }
-.costs-work-refs { white-space: normal; }
+/* F-0706: a long title wraps, whole; the linked cards stay below it. */
+.costs-work-title, .costs-work-refs { display: block; white-space: normal; overflow-wrap: anywhere; }
 
 /* F-0704: a card among its level's cards, and its review. */
 .costs .costs-histogram { min-width: 960px; }
