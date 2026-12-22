@@ -10,7 +10,7 @@ Each lifecycle transition of a feature, the command that makes it, what the comm
 | approved → in_development | `cerne feature start <id>` | A real plan | No |
 | in_development → implemented | `cerne feature complete <id>` | A real result that cites every numbered criterion of the spec; with the Gauntlet on, also its `## Gauntlet` record | No |
 | implemented → done | `cerne feature accept <id>` | Nothing the command checks: accepting is your reading of the result | Yes, by default |
-| candidate, approved or in_development → rejected | `cerne feature reject <id> --reason "<why>"` | A reason | No |
+| candidate, approved, in_development or implemented → rejected | `cerne feature reject <id> --reason "<why>"` | A reason; past candidate, no other session working on the card (or `--force`) | No |
 | → superseded | `cerne feature supersede <id> --by <new-id> --reason "<why>"` | The feature that replaces it, and a reason | No |
 
 - **`--check`.** `cerne feature approve <id> --check` lists what still blocks the approval and changes nothing.

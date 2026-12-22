@@ -38,7 +38,14 @@ var transitionSpecs = []transitionSpec{
 			"  cerne push && cerne feature approve <id>\n" +
 			"  # an approved spec edited since its approval blocks the start until re-approved:\n" +
 			"  cerne feature approve <id>           # renews the approval with the current spec\n" + lifecycleSeq},
-	{"reject", "Reject a candidate feature (requires --reason)", domain.ActionReject, ""},
+	{"reject", "End a card nobody will finish: candidate, approved, in_development or implemented → rejected (requires --reason)", domain.ActionReject,
+		"  # terminal, with no way back; agent or human, no gate. Documents and\n" +
+			"  # delivery links stay, the card's works close, its pendings and ideas reopen\n" +
+			"  cerne feature reject <id> --reason \"the vendor API was discontinued\"\n" +
+			"  # refused while another session works on the card; confirm with it first:\n" +
+			"  cerne feature reject <id> --reason \"…\" --force\n" +
+			"  # done? undo the acceptance first (cerne feature revert). Replaced by\n" +
+			"  # another card? cerne feature supersede\n" + lifecycleSeq},
 	{"start", "Start development (requires a real plan)", domain.ActionStart,
 		"  # gate: the plan must be filled in (not the stub) and pushed\n" +
 			"  cerne push && cerne feature start <id>\n" + lifecycleSeq},
@@ -81,7 +88,7 @@ func newTransitionCmds(dir *string) []*cobra.Command {
 			cmd.Flags().StringVar(&reason, "reason", "", "reason for the transition (reject, supersede and revert)")
 			cmd.Flags().StringVar(&commit, "commit", "", "delivery commit: full URL, or bare SHA resolved via [delivery] commit_url (complete only)")
 			cmd.Flags().StringVar(&mr, "mr", "", "delivery MR/PR: full URL, or #<n>/!<n> via [delivery] pr_url (complete only)")
-			cmd.Flags().BoolVar(&force, "force", false, "approve with open [CLARIFY]/[ESCLARECER] clarifications (approve), or start or complete despite another session's active work (start, complete)")
+			cmd.Flags().BoolVar(&force, "force", false, "approve with open [CLARIFY]/[ESCLARECER] clarifications (approve), or start, complete or reject despite another session's active work (start, complete, reject)")
 			if ts.action == domain.ActionComplete {
 				cmd.Flags().StringVar(&ref, "ref", "", "branch or commit holding the delivery: read the test marks and the risk measurements from it, not from the checkout (F-0592)")
 				cmd.Flags().BoolVar(&noStamp, "no-stamp", false, "complete without stamping the cost; run 'cerne cost <id> --stamp' later (F-0402)")

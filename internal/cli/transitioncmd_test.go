@@ -376,6 +376,50 @@ func TestTransitionReject(t *testing.T) {
 	}
 }
 
+// TestAgentRejectsBeforeDone: an agent ends a feature, bug, epic or task from
+// any state before done, saying why; done is refused, and the help says from
+// where it works.
+// F-0711 crit. 2, 3, 8
+func TestAgentRejectsBeforeDone(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seed := func(id string, state domain.FeatureState) {
+		t.Helper()
+		if err := store.SaveFeature(repoDir, store.Feature{ID: id, Title: "Card " + id, State: state}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cards := map[string]domain.FeatureState{
+		"F-0101": domain.StateApproved, "F-0102": domain.StateInDevelopment, "F-0103": domain.StateImplemented,
+		"B-0101": domain.StateInDevelopment, "E-0101": domain.StateApproved, "T-0101": domain.StateImplemented,
+	}
+	for id, state := range cards {
+		seed(id, state)
+	}
+	seed("F-0104", domain.StateDone)
+	commitBackend(t, repoDir)
+	t.Setenv("CERNE_ACTOR", "agent")
+
+	if _, err := execCerne(t, "feature", "reject", "F-0101", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "--reason") {
+		t.Fatalf("reject without --reason: err = %v, want the reason required", err)
+	}
+	for id, state := range cards {
+		out, err := execCerne(t, "feature", "reject", id, "--reason", "ninguém vai fazer", "--dir", projDir)
+		if want := id + ": " + string(state) + " → rejected"; err != nil || !strings.Contains(out, want) {
+			t.Fatalf("reject %s: err = %v, output:\n%s\nwant %q", id, err, out, want)
+		}
+		if f, _ := store.LoadFeature(repoDir, id); f.State != domain.StateRejected || f.Reason != "ninguém vai fazer" {
+			t.Fatalf("%s = %+v, want rejected with the reason", id, f)
+		}
+	}
+	if _, err := execCerne(t, "feature", "reject", "F-0104", "--reason", "x", "--dir", projDir); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("reject done: err = %v, want ErrInvalidTransition", err)
+	}
+	help, err := execCerne(t, "feature", "reject", "--help")
+	if err != nil || !strings.Contains(help, "candidate, approved, in_development or implemented → rejected") {
+		t.Fatalf("help: err = %v, output:\n%s\nwant the states it rejects from", err, help)
+	}
+}
+
 func TestTransitionSubstituir(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := newFeature(t, projDir, "Feature A", 1)

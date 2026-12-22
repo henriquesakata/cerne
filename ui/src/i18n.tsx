@@ -1755,6 +1755,9 @@ const ptBR = {
     supersededByField: 'Substituída por (ID)',
     reasonRequired: 'Motivo (obrigatório)',
     confirmAction: (label: string) => `Confirmar ${label.toLowerCase()}`,
+    confirmReject: 'Rejeitar de vez',
+    rejectNote: (canRevert: boolean) =>
+      `Encerra o card: um card rejeitado não reabre. Os documentos ficam e o trabalho aberto nele fecha.${canRevert ? ' Para devolver a entrega ou voltar um passo, use Reverter.' : ''}`,
     // F-0498: the two gates that cannot be walked back ask a second click.
     confirmFinal: {
       complete: 'Confirmar conclusão',
@@ -4519,6 +4522,9 @@ const en: Messages = {
     supersededByField: 'Superseded by (ID)',
     reasonRequired: 'Reason (required)',
     confirmAction: (label: string) => `Confirm ${label.toLowerCase()}`,
+    confirmReject: 'Reject for good',
+    rejectNote: (canRevert: boolean) =>
+      `Ends the card: a rejected card does not reopen. Its documents stay and the work open on it closes.${canRevert ? ' To send a delivery back or go back one step, use Revert.' : ''}`,
     confirmFinal: {
       complete: 'Confirm completion',
       accept: 'Confirm acceptance (final)',

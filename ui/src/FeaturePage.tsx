@@ -1132,6 +1132,8 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
     // Revert é o desfazer deliberado da aprovação (F-0169): devolve ao Backlog
     // com razão registrada.
     { action: 'revert', form: 'reason' },
+    // F-0711: encerrar cabe em qualquer estado antes de Concluída.
+    { action: 'reject', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   in_development: [
@@ -1139,6 +1141,7 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
     { action: 'complete', form: 'confirm' },
     // F-0617: desfazer o start devolve a Aprovada, com razão registrada.
     { action: 'revert', form: 'reason' },
+    { action: 'reject', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   implemented: [
@@ -1146,6 +1149,7 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
     { action: 'accept', form: 'confirm' },
     // F-0499: entrega reprovada ou com bug volta ao desenvolvimento.
     { action: 'revert', form: 'reason' },
+    { action: 'reject', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   // F-0499: desfazer o aceite devolve a Pronta.
@@ -1383,7 +1387,9 @@ function ActionsPanel({
   const submit = (action: TransitionAction, by?: string, reason?: string) => {
     setBusy(action)
     setFormError(null)
-    void postTransition(id, transitionBody(action, by, reason)).then((res) => {
+    // from guards the acts with a typed reason: the card may move meanwhile
+    // (F-0617, F-0711). A bare click keeps the server's own answer (F-0506).
+    void postTransition(id, transitionBody(action, by, reason, reason === undefined ? undefined : state)).then((res) => {
       setBusy(null)
       if (res.ok) {
         setOpenForm(null)
@@ -1406,6 +1412,9 @@ function ActionsPanel({
   const toggleForm = (action: TransitionAction) => {
     setFormError(null)
     setRefused(null)
+    // F-0711: a reason typed for one action never arms another's confirm.
+    setBy('')
+    setReason('')
     setOpenForm((cur) => (cur === action ? null : action))
   }
 
@@ -1471,6 +1480,7 @@ function ActionsPanel({
       )}
       {spec && spec.form !== 'none' && spec.form !== 'confirm' && (
         <form
+          key={spec.action} // each action's form mounts anew, so the focus lands in it
           className="action-form"
           onSubmit={(e) => {
             e.preventDefault()
@@ -1492,9 +1502,16 @@ function ActionsPanel({
               />
             </label>
           )}
+          {/* F-0711: o único ato daqui sem volta diz isso antes da razão. */}
+          {spec.action === 'reject' && (
+            <p id="reject-note" className="action-note">
+              {t.feature.rejectNote(state !== 'candidate')}
+            </p>
+          )}
           <label>
             {t.feature.reasonRequired}
             <textarea
+              aria-describedby={spec.action === 'reject' ? 'reject-note' : undefined}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={3}
@@ -1502,10 +1519,16 @@ function ActionsPanel({
             />
           </label>
           {/* Razão é obrigatória no backend (422); bloquear aqui evita a ida perdida. */}
-          <button type="submit" disabled={busy !== null || reason.trim() === ''}>
+          <button
+            type="submit"
+            className={spec.action === 'reject' ? 'queue-btn-danger' : undefined}
+            disabled={busy !== null || reason.trim() === ''}
+          >
             {busy === spec.action
               ? t.feature.busyLabels[spec.action]
-              : t.feature.confirmAction(t.feature.actionLabels[spec.action])}
+              : spec.action === 'reject'
+                ? t.feature.confirmReject
+                : t.feature.confirmAction(t.feature.actionLabels[spec.action])}
           </button>
           <button type="button" disabled={busy !== null} onClick={() => toggleForm(spec.action)}>
             {t.common.cancel}
