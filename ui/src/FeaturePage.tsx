@@ -1387,7 +1387,9 @@ function ActionsPanel({
   const submit = (action: TransitionAction, by?: string, reason?: string) => {
     setBusy(action)
     setFormError(null)
-    void postTransition(id, transitionBody(action, by, reason, state)).then((res) => {
+    // from guards the acts with a typed reason: the card may move meanwhile
+    // (F-0617, F-0711). A bare click keeps the server's own answer (F-0506).
+    void postTransition(id, transitionBody(action, by, reason, reason === undefined ? undefined : state)).then((res) => {
       setBusy(null)
       if (res.ok) {
         setOpenForm(null)

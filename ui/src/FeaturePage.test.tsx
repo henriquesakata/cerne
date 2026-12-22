@@ -320,7 +320,6 @@ describe('FeaturePage aprovação vencida (F-0318)', () => {
         action: 'approve',
         by: undefined,
         reason: undefined,
-        from: 'approved',
       }),
     )
   })
@@ -369,7 +368,7 @@ describe('FeaturePage aprovação vencida (F-0318)', () => {
     expect(container.querySelector('.approval-delta')).toBeNull()
     fireEvent.click(record)
     await waitFor(() =>
-      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'approve', by: undefined, reason: undefined, from: 'approved' }),
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'approve', by: undefined, reason: undefined }),
     )
     expect(await screen.findByText('Linha de base da aprovação gravada')).toBeInTheDocument()
   })
