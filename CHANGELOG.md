@@ -11,114 +11,240 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
-- Codex: the three end-of-turn reminders. The Stop hook now asks a Codex
-  session to open a work, to record a web research and to log the findings of a
-  W-, with the text, thresholds and settings of Claude Code, reading the turn
-  from the session's rollout, subagents included. Each reminder costs one more
-  model step in the same turn. Probed with no model on codex-cli 0.169.0 `exec`
-  and the app-server.
-- Harness: each agent's coverage says why. A state (`not detected in project`,
-  with the paths looked for, `detected but incomplete` or `configured`), three
-  counts that are never added up (installable, unsupported, from other
-  surfaces), the agent's files with their real state and the steps to set it up,
-  in `cerne harness`, `--json` and the Harness screen. Codex lists its hook file,
-  shell environment, skill, `AGENTS.md` pointer and sandbox profile; Gemini
-  gains its four rows. A parity row now reads `supported`, not `configured`.
-  An agent that is not detected no longer lists every matrix row as a gap, and
-  Claude Code is detected by `.claude/`. A command is only offered where it
-  repairs: for a file the install would leave alone, a manual step names the
-  file and what is wrong.
-- `cerne hook install` no longer panics on an agent hook file or a Claude
-  `settings.json` holding `null`: it leaves the file and says so. The Codex
-  install also leaves alone a `config.toml` whose `permissions` is an inline
-  table or uses dotted keys: its profile there would make the file invalid.
-- `cerne ui`: Health > Agents usage opens with four numbers, what to do now and
-  eight charts (calls and error rate per day, the commands that fail most, what
-  each search led to, and more); every table is still there, folded below.
-  ([#517](https://github.com/henriquesakata/cerne/pull/517))
-- Codex: a subagent starts knowing the work. `cerne hook install --provider codex`
-  wires `SubagentStart`, and the subagent gets the cerne rules, the work or card
-  its parent session is bound to with `cerne context <id>`, the caveats and the
-  pending channel messages as the parent sees them, and no list of other sessions' work; the no-model probe
-  measures it on `exec` and the app-server. A work with no card now also gets a
-  `THIS SESSION'S WORK` line in a Claude Code and Copilot subagent's block.
-- Codex: the handoff survives a compaction. `cerne hook install --provider codex`
-  wires `PreCompact` (it only records), and the session-start block after a
-  compaction now names the work or card, its task, up to three out-of-scope
-  items of its spec, the last handoff and `cerne context <id>`; the same text
-  reaches Claude Code, Cursor and Copilot. The no-model probe measures it on
-  `exec` and the app-server.
-- Codex: a repeatable no-model probe (`go run ./internal/hooks/cmd/copilotprobe codex`)
-  measures what Codex 0.169.0 loads on `codex exec` and the app-server against
-  a scripted local endpoint; "Codex by surface" in the provider parity matrix
-  shows each run's version and date, and the proofs sit in
-  `internal/cli/testdata/codex/`.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
-- `cerne ui`: the Works tab of Health > Costs opens with four numbers (weighted
-  tokens, median per work, share of the costliest work, active time), the spend
-  by week of close and model, the five most expensive works and the spend by
-  model. The table is folded below. `GET /api/costs/work` adds
-  `weighted_by_model` to each work, and `models`.
+
+## [0.21.0] - 2026-12-22
+
+### Highlights
+
+- **Codex sessions get most of what Claude Code sessions get.** `cerne cost`
+  reads their tokens, a subagent starts knowing the work, the handoff survives
+  a compaction, and the end-of-turn reminders reach the agent.
+  ([#509](https://github.com/henriquesakata/cerne/pull/509),
+  [#515](https://github.com/henriquesakata/cerne/pull/515),
+  [#511](https://github.com/henriquesakata/cerne/pull/511),
+  [#529](https://github.com/henriquesakata/cerne/pull/529))
+- **Caveats: a dated warning that reaches every agent**, at session start and
+  right at the command or edit it is about.
+  ([#510](https://github.com/henriquesakata/cerne/pull/510))
+- **`cerne ui` answers with numbers and charts first.** The Dashboard opens
+  with what changed, and the usage and costs screens fold their tables below.
+  ([#530](https://github.com/henriquesakata/cerne/pull/530),
+  [#517](https://github.com/henriquesakata/cerne/pull/517),
+  [#521](https://github.com/henriquesakata/cerne/pull/521),
+  [#524](https://github.com/henriquesakata/cerne/pull/524),
+  [#528](https://github.com/henriquesakata/cerne/pull/528))
+- **Fewer notes per suggestion, each with its reason**: three by default, the
+  ones agents really read first.
+  ([#512](https://github.com/henriquesakata/cerne/pull/512))
+- **The Harness says why an agent is not fully connected**, and gives the
+  steps that fix it.
+  ([#518](https://github.com/henriquesakata/cerne/pull/518))
+
+### Added
+
+- Caveats, for a warning with an end date (production ahead of `main` until a
+  merge, for example): `cerne caveat new "<title>" --gist "<what to do or
+  avoid>" --until <date> [--when bash:<words>] [--when edit:<path>]`, up to 30
+  days away. Every agent of the project gets it at session start, in subagents
+  and in `CONTEXT.md`, and at a matching command or edit, above the notes
+  (after the tool on Cursor, Gemini, Copilot and Droid). It never blocks and
+  never expires by itself: `cerne caveat done`, `drop` or `extend` closes or
+  renews it, and past the date `cerne next` and `cerne lint` point at it.
+  ([#510](https://github.com/henriquesakata/cerne/pull/510))
+- Codex: `cerne cost`, the cost recorded on a card and the cost of a closed
+  work read the Codex sessions bound to them, subagents included. Tokens only:
+  Codex reports no price and cerne infers none. Only counters and ids are
+  decoded, never the conversation.
+  ([#509](https://github.com/henriquesakata/cerne/pull/509))
+- Codex: the three end-of-turn reminders. The Stop hook now asks a Codex
+  session to open a work, to record a web research and to log the findings of a
+  W-, with the text, thresholds and settings of Claude Code, reading the turn
+  from the session's rollout, subagents included. Each reminder costs one more
+  model step in the same turn.
+  ([#529](https://github.com/henriquesakata/cerne/pull/529))
+- Codex: a subagent starts knowing the work. `cerne hook install --provider codex`
+  wires `SubagentStart`, and the subagent gets the cerne rules, the work or card
+  its parent session is bound to with `cerne context <id>`, the caveats and the
+  pending channel messages as the parent sees them, and no list of other
+  sessions' work. A work with no card now also gets a `THIS SESSION'S WORK` line
+  in a Claude Code and Copilot subagent's block.
+  ([#515](https://github.com/henriquesakata/cerne/pull/515))
+- Codex: the handoff survives a compaction. `cerne hook install --provider codex`
+  wires `PreCompact` (it only records), and the session-start block after a
+  compaction now names the work or card, its task, up to three out-of-scope
+  items of its spec, the last handoff and `cerne context <id>`; the same text
+  reaches Claude Code, Cursor and Copilot.
+  ([#511](https://github.com/henriquesakata/cerne/pull/511))
+- Codex: "Codex by surface" in `docs/provider-parity.md` shows what Codex
+  0.169.0 loads on `codex exec` and the app-server, measured by a repeatable
+  probe that calls no model, with each run's version and date.
+  ([#508](https://github.com/henriquesakata/cerne/pull/508))
+- Harness: each agent's coverage says why. A state (`not detected in project`,
+  with the paths looked for, `detected but incomplete` or `configured`), three
+  counts that are never added up (installable, unsupported, from other
+  surfaces), the agent's files with their real state and the steps to set it up,
+  in `cerne harness`, `--json` and the Harness screen. Codex lists its hook file,
+  shell environment, skill, `AGENTS.md` pointer and sandbox profile; Gemini
+  gains its four rows. An agent that is not detected no longer lists every
+  matrix row as a gap, and Claude Code is detected by `.claude/`. A command is
+  only offered where it repairs: for a file the install would leave alone, a
+  manual step names the file and what is wrong.
+  ([#518](https://github.com/henriquesakata/cerne/pull/518))
 - `cerne ui`: the Dashboard opens with what changed. A period of 7, 28 or 90
   days, five numbers each compared with the period before, the history of the
   median cost per card with every process change and its measured effect,
   deliveries and spend by week, what is in progress and four footer numbers.
   With the feature flow off it shows whether the knowledge base grows, is read
-  and what the agents spend. The process series, the before and after of each
-  change and the rework tables moved to Health > Costs, Features tab. New
-  route `GET /api/projects/<pid>/dashboard?days=7|28|90`, local panel only.
-  Guide searches (`cerne guide`) no longer count as searches of the base, and
-  the stacked cost colours changed so that neighbours read apart.
+  and what the agents spend. New route
+  `GET /api/projects/<pid>/dashboard?days=7|28|90`, local panel only.
+  ([#530](https://github.com/henriquesakata/cerne/pull/530))
+- `cerne ui`: Health > Agents usage opens with four numbers, what to do now and
+  eight charts (calls and error rate per day, the commands that fail most, what
+  each search led to, and more); every table is still there, folded below.
+  ([#517](https://github.com/henriquesakata/cerne/pull/517))
+- `cerne ui`: the Features tab of Health > Costs adds four numbers, where to
+  look (cards far above the median of their level, deliveries with no recorded
+  cost) and charts of the spend by card, week, level and model. Its tables are
+  folded below. `GET /api/costs` adds `unstamped`.
+  ([#521](https://github.com/henriquesakata/cerne/pull/521))
+- `cerne ui`: the Works tab of Health > Costs opens with four numbers (weighted
+  tokens, median per work, share of the costliest work, active time), the spend
+  by week of close and model, the five most expensive works and the spend by
+  model. The table is folded below. `GET /api/costs/work` adds
+  `weighted_by_model` to each work, and `models`.
+  ([#528](https://github.com/henriquesakata/cerne/pull/528))
+- `cerne ui`: a card's cost page opens with whether it was expensive for its
+  level, where the cost went and how the review ran, its tables folded below.
+  It also says what stayed out: the tokens the card's sessions spent bound to
+  no card or work, never added to its cost.
+  ([#524](https://github.com/henriquesakata/cerne/pull/524),
+  [#525](https://github.com/henriquesakata/cerne/pull/525))
 
 ### Changed
 
+- `cerne feature start`, `cerne work start --ref`, `cerne handoff take`, a
+  subagent's start and the prompt reminder list at most three notes and close
+  with `and N more: cerne context <id>`. Each line ends with why it appeared,
+  notes that were read after delivery come first, and repeating the command for
+  the same task in a session prints one line instead of the list.
+  `cerne settings set notes.suggest_max <n>`, or Settings in `cerne ui`,
+  changes the number.
+  ([#512](https://github.com/henriquesakata/cerne/pull/512))
+- `cerne dream` reads the agent's last reply of each turn (redacted, up to 400
+  characters), so a problem the agent only told you about counts as a pattern.
+  A proposal shows an excerpt for each session it counts, and
+  `cerne dream --ingest` lists what the pass saw and left out, with the reason.
+  ([#513](https://github.com/henriquesakata/cerne/pull/513),
+  [#514](https://github.com/henriquesakata/cerne/pull/514))
+- `cerne ui`: the process series, the before and after of each process change
+  and the rework tables moved from the Dashboard to Health > Costs, Features
+  tab. The stacked cost colours changed so that neighbours read apart.
+  ([#530](https://github.com/henriquesakata/cerne/pull/530))
+- Guide searches (`cerne guide`) no longer count as searches of the base.
+  ([#530](https://github.com/henriquesakata/cerne/pull/530))
 - The agents usage report covers N calendar days in the machine's time zone,
   today included, instead of the last N×24 hours.
   ([#517](https://github.com/henriquesakata/cerne/pull/517))
+- `cerne harness`: a capability an agent has reads `supported`, not
+  `configured`.
+  ([#518](https://github.com/henriquesakata/cerne/pull/518))
 
 ### Fixed
 
 - Codex: cerne now knows which session a command runs in, a subagent's counting
   as its parent's. `cerne msg send` no longer fails with `no session`, and
-  handoffs, the parallel-work guard and document writes record it (B-0150).
+  handoffs, the parallel-work guard and document writes record it.
+  ([#527](https://github.com/henriquesakata/cerne/pull/527))
 - Codex: the end-of-turn reminders reach the agent. Codex refused the output of
   the Stop hook ("hook returned invalid stop hook JSON output") and dropped it;
   `cerne hook stop-check --format codex` now answers with Codex's own envelope,
-  which continues the turn once. An installed `.codex/hooks.json` is rewritten
-  in place by the hook renewal, `cerne update` or `cerne hook install --provider
-  codex`; Codex asks you to review the changed hook again (`/hooks`) before it
-  runs. A Stop line you edited by hand is kept and runs beside the new one:
-  remove it, or it can mark a reminder as sent that Codex then rejects.
-- `cerne feature wait` and `cerne feature accept --merged` no longer say an
-  acceptance was reverted when another cerne process recorded it while they
-  waited for the forge. (B-0149)
-- A project-channel message no longer disappears for a session when one of its
-  subagents runs a command or edits a file first: on Claude Code, Codex and
-  Copilot those hooks now leave the channel alone inside a subagent, so the
-  session gets the message at its own next tool call or prompt. The subagent
-  still gets its copy when it starts, and a Copilot subagent gets it from
-  Copilot's own hook again. A `cerne next`, `cerne status --active` or
-  `cerne msg read` that a subagent runs itself still consumes the session's
-  message. (B-0147)
+  which continues the turn once.
+  ([#523](https://github.com/henriquesakata/cerne/pull/523))
+- `cerne hook install` no longer panics on an agent hook file or a Claude
+  `settings.json` holding `null`: it leaves the file and says so. The Codex
+  install also leaves alone a `config.toml` whose `permissions` is an inline
+  table or uses dotted keys: its profile there would make the file invalid.
+  ([#518](https://github.com/henriquesakata/cerne/pull/518))
 - `cerne hook install` and `cerne init` write the git hooks (commit trailer,
   commit guard, skill sync) for every agent, not only Claude Code. In a project
   without it, `cerne harness` named that command as the fix for the missing
   hooks and it did not install them.
-- A subagent's context compaction no longer counts as its session's: the
-  end-of-turn reminder claimed "This session compacted" and asked for a handoff.
-  On Copilot, a subagent's tool call also no longer takes the resume text that
-  answers its session's own compaction. (B-0148)
+  ([#516](https://github.com/henriquesakata/cerne/pull/516))
 - Harness: what an agent does not get now reads as unsupported, with its reason,
   and is counted: the work, research and findings reminders in Cursor and
   Gemini, the MCP server in Codex and Gemini (cerne writes no entry there; the
   reason says how to add it by hand) and the plugin where cerne ships none. A
   capability that does not exist for an agent is no longer listed as supported.
   No agent's setup state changes.
+  ([#526](https://github.com/henriquesakata/cerne/pull/526))
+- A project-channel message no longer disappears for a session when one of its
+  subagents runs a command or edits a file first: on Claude Code, Codex and
+  Copilot those hooks now leave the channel alone inside a subagent, so the
+  session gets the message at its own next tool call or prompt. The subagent
+  still gets its copy when it starts, and a Copilot subagent gets it from
+  Copilot's own hook again.
+  ([#519](https://github.com/henriquesakata/cerne/pull/519))
+- A subagent's context compaction no longer counts as its session's: the
+  end-of-turn reminder claimed "This session compacted" and asked for a handoff.
+  On Copilot, a subagent's tool call also no longer takes the resume text that
+  answers its session's own compaction.
+  ([#520](https://github.com/henriquesakata/cerne/pull/520))
+- `cerne feature wait` and `cerne feature accept --merged` no longer say an
+  acceptance was reverted when another cerne process recorded it while they
+  waited for the forge.
+  ([#522](https://github.com/henriquesakata/cerne/pull/522))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.21.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.21.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Codex: renew the hooks, then review them.** Run `cerne hook install
+  --provider codex` (`cerne update` does it too) and commit
+  `.codex/hooks.json` if your git tracks it. Codex runs a new or changed hook
+  only after you review it with `/hooks`. A Stop line you edited by hand is
+  kept and runs beside the new one: remove it, or it can mark a reminder as
+  sent that Codex then rejects.
+- **Codex: the end-of-turn reminders are on by default**, and each costs one
+  more model step. `cerne settings set hooks.work_reminder false --scope
+  project` turns off the ones about opening a work and logging its findings,
+  and `hooks.research_reminder` the one about a web research.
+- **Codex sessions bound before this release stay out of `cerne cost`** and
+  are named there: they were recorded as `other`.
+- **A project without Claude Code** gets the git hooks at the next
+  `cerne hook install`; `cerne update` and the automatic renewal do not add
+  them.
+- **A script that reads `cerne harness --json`** finds `supported` where a
+  capability row said `configured`.
+- **The search index is rebuilt once** after the update, to add the caveats.
+- **The authoring guide changed** (caveats, and what a subagent leaves in the
+  channel). It renews on its own at the next agent session start, unless your
+  git tracks it or you edited it: then run `cerne skill install` and commit
+  what changed. Only the Codex hooks changed.
+
+### Known limitations
+
+- The Codex hooks were measured on codex-cli 0.169.0, `codex exec` and the
+  app-server, mostly against a scripted endpoint with no model. The interactive
+  TUI and the Codex Desktop app are not measured.
+- `cerne cost` does not time Codex sessions, and was not checked against a
+  live Codex model.
+- `configured` in the Harness means the files are in place. cerne does not
+  check that Codex trusts the project or that you reviewed its hooks.
+- In a subagent, a `cerne next`, `cerne status --active` or `cerne msg read`
+  that it runs itself still consumes the session's channel message.
+
+**Full changelog:** [v0.20.6...v0.21.0](https://github.com/henriquesakata/cerne/compare/v0.20.6...v0.21.0)
 
 ## [0.20.6] - 2026-12-21
 
@@ -3371,7 +3497,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.20.6...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/henriquesakata/cerne/compare/v0.20.6...v0.21.0
 [0.20.6]: https://github.com/henriquesakata/cerne/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/henriquesakata/cerne/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/henriquesakata/cerne/compare/v0.20.3...v0.20.4
