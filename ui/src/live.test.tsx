@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, act, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
@@ -299,17 +300,47 @@ describe('LiveProvider — projects event re-fetches the screens (B-0068)', () =
       onProjects = h.onProjects
       return () => {}
     })
+    const ask = vi.fn()
     function Version() {
-      return <span data-testid="v">{useLiveVersion()}</span>
+      const version = useLiveVersion()
+      useEffect(() => ask(version), [version])
+      return <span data-testid="v">{version}</span>
     }
     render(
       <LiveProvider>
         <Version />
       </LiveProvider>,
     )
-    const before = Number((await screen.findByTestId('v')).textContent)
+    await waitFor(() => expect(ask).toHaveBeenCalled()) // the screen has its data
+    const before = Number(screen.getByTestId('v').textContent)
     await act(async () => onProjects())
     await waitFor(() => expect(Number(screen.getByTestId('v').textContent)).toBeGreaterThan(before))
+  })
+
+  // F-0708 crit. 19: the stream's first "projects" can land between the first
+  // screen's commit and its effects. Nothing was asked yet, so nothing is stale.
+  it('asks once when the event lands before the first screen has asked', async () => {
+    let onProjects = () => {}
+    vi.mocked(subscribeLive).mockImplementation((h) => {
+      onProjects = h.onProjects
+      return () => {}
+    })
+    const ask = vi.fn()
+    function Screen() {
+      const version = useLiveVersion()
+      useLayoutEffect(() => onProjects(), [])
+      useEffect(() => ask(version), [version])
+      return <span data-testid="s" />
+    }
+    render(
+      <LiveProvider>
+        <Screen />
+      </LiveProvider>,
+    )
+    await waitFor(() => expect(ask).toHaveBeenCalled())
+    await act(async () => onProjects())
+    await waitFor(() => expect(ask.mock.calls.length).toBeGreaterThan(1))
+    expect(ask).toHaveBeenCalledTimes(2) // the first ask and this event, not the early one
   })
 })
 
