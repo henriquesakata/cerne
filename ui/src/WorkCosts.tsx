@@ -8,6 +8,7 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT } from './i18n'
 import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 import { Bars, type Bar } from './UsageCharts'
+import Detail from './UsageDetail'
 
 // Aba Trabalhos da tela de custos (F-0614): os W- fechados no período com o
 // custo que o `work done` gravou. Só lê o gravado — nunca uma transcrição.
@@ -200,7 +201,8 @@ export default function WorkCostsBody({
       {r.closed === 0 && <p className="muted">{t.costs.works.empty}</p>}
       {r.measured > 0 && <Charts r={r} />}
       {r.works.length > 0 && (
-        <>
+        <Detail title={t.costs.works.all} count={r.works.length} openOn={params.has('sort') || params.has('page')}>
+          {r.measured > 0 && <p className="muted">{t.costs.works.rawTokens(fmtTok(r.tokens, lang))}</p>}
           {/* The Features tab's ledger table: id, title, then the numbers; when and who last, so a
               narrow window scrolls past metadata, never past the cost. When comes before who: the
               table opens sorted by Fim, and a long actor would push that column out of view (F-0616). */}
@@ -255,7 +257,7 @@ export default function WorkCostsBody({
             </table>
           </div>
           <Pager page={page} pages={pages} total={sorted.length} onPage={onPage} />
-        </>
+        </Detail>
       )}
     </>
   )

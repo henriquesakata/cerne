@@ -436,3 +436,27 @@ describe('Custos — aba Trabalhos: sem medida (F-0706)', () => {
     expect(screen.queryByText('Nenhum trabalho fechado com custo no período.')).toBeNull()
   })
 })
+
+describe('Custos — aba Trabalhos: a tabela em detalhe (F-0706)', () => {
+  const details = () => screen.getByRole('table', { name: 'Trabalhos fechados no período' }).closest('details')!
+  const open = async (hash: string) => {
+    cleanup()
+    view(hash)
+    await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+  }
+  // F-0706 crit. 2, 8
+  it('fica fechada por padrão, com a contagem no rótulo e os tokens brutos dentro', async () => {
+    await open('#/costs?view=work')
+    expect(details().open).toBe(false)
+    expect(details().querySelector('summary')).toHaveTextContent('Todos os trabalhos3')
+    expect(flat(details())).toContain('Tokens brutos no período: 6 mi')
+    expect(flat(screen.getByRole('group', { name: 'Total do período' }))).not.toContain('brutos')
+  })
+  // F-0706 crit. 8
+  it('uma hash com sort ou page abre o detalhe', async () => {
+    for (const q of ['sort=id', 'page=2']) {
+      await open(`#/costs?view=work&${q}`)
+      expect(details().open).toBe(true)
+    }
+  })
+})
