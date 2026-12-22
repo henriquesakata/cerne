@@ -21,6 +21,7 @@ var brokenShapes = []struct {
 	link     bool // file is a symlink to an outside copy of body
 	local    bool // a local backend, whose folder is specific to the machine
 	want     string
+	advice   string // the repair the step asks for, followed by the test
 }{
 	{name: "claude settings invalid", provider: hooks.ProviderClaude, file: ".claude/settings.json", body: "{", want: ".claude/settings.json"},
 	{name: "claude hooks array", provider: hooks.ProviderClaude, file: ".claude/settings.json", body: `{"hooks":[]}`, want: ".claude/settings.json"},
@@ -31,7 +32,10 @@ var brokenShapes = []struct {
 	{name: "codex file null", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: `null`, want: ".codex/hooks.json"},
 	{name: "codex config invalid", provider: hooks.ProviderCodex, file: ".codex/config.toml", body: "a = = b\n", want: ".codex/config.toml"},
 	{name: "codex pointer unbalanced", provider: hooks.ProviderCodex, file: "AGENTS.md", body: "<!-- cerne:authoring-guide:begin (managed by `cerne skill install`; do not edit) -->\n", want: "AGENTS.md"},
-	{name: "codex pointer symlink", provider: hooks.ProviderCodex, file: "AGENTS.md", body: "# a\n", link: true, want: "AGENTS.md"},
+	{name: "codex pointer symlink", provider: hooks.ProviderCodex, file: "AGENTS.md", body: "# a\n", link: true, want: "AGENTS.md", advice: "replace it with a regular file"},
+	{name: "codex pointer not UTF-8", provider: hooks.ProviderCodex, file: "AGENTS.md", body: "# a\xff\n", want: "AGENTS.md", advice: "convert it to UTF-8"},
+	{name: "gemini pointer symlink", provider: hooks.ProviderGemini, file: "GEMINI.md", body: "# a\n", link: true, want: "GEMINI.md", advice: "replace it with a regular file"},
+	{name: "gemini pointer not UTF-8", provider: hooks.ProviderGemini, file: "GEMINI.md", body: "# a\xff\n", want: "GEMINI.md", advice: "convert it to UTF-8"},
 	{name: "codex default_permissions", provider: hooks.ProviderCodex, file: ".codex/config.toml", body: "default_permissions = \"mine\"\n[shell_environment_policy]\nset = { CERNE_PROVIDER = \"openai\" }\n", want: "default_permissions"},
 	{name: "codex local backend", provider: hooks.ProviderCodex, local: true, want: ".codex/config.toml"},
 	{name: "gemini hooks null", provider: hooks.ProviderGemini, file: ".gemini/settings.json", body: `{"hooks":null}`, want: ".gemini/settings.json"},
@@ -117,6 +121,10 @@ func TestRunStepsKeepTheirPromise(t *testing.T) {
 			}
 			named := false
 			for _, st := range after.Steps {
+				if s.advice != "" && st.Kind == StepManual && strings.Contains(st.Text, s.want) &&
+					(!strings.Contains(st.Text, s.advice) || strings.Contains(st.Text, "by hand")) {
+					t.Errorf("step %q, want %q and no line to add by hand", st.Text, s.advice)
+				}
 				if st.Kind == StepRun {
 					t.Errorf("run step left after running them all: %q", st.Command)
 				}
@@ -134,6 +142,9 @@ func TestRunStepsKeepTheirPromise(t *testing.T) {
 			}
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
+			}
+			if s.advice != "" {
+				writeFile(t, path, strings.ToValidUTF8(s.body, "?")) // its contents, as a regular UTF-8 file
 			}
 			runSteps(t, proj, coverageOf(t, Inspect(opts), string(s.provider)).Steps)
 			if c := coverageOf(t, Inspect(opts), string(s.provider)); c.State != CoverageConfigured {
