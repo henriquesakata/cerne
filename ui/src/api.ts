@@ -826,6 +826,8 @@ export type CostsReport = {
 }
 
 export type CostDetail = CostFeature & {
+  // F-0705: the unattributed tokens, weighted; absent from an older server.
+  weighted_unattributed?: number
   report: {
     source?: string
     counters: CostCounters

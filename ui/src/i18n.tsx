@@ -572,6 +572,9 @@ const ptBR = {
       noWeights: 'Sem os pesos da lista de Custos, o custo por tipo de token não se calcula.',
       tokenTables: 'Tokens por papel, modelo e esforço',
       other: 'Subagentes, não atribuído e provedores',
+      outside: (value: string) =>
+        `Fora deste custo: ${value} das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho da sessão.`,
+      seeOutside: 'Ver detalhe',
     },
     howStamp: 'O custo nasce quando a feature é concluída, antes do accept:',
     changes: 'Mudanças',
@@ -3291,6 +3294,9 @@ const en: Messages = {
       noWeights: "Without the Costs list's weights, the cost by token type cannot be computed.",
       tokenTables: 'Tokens by role, model and effort',
       other: 'Subagents, unattributed and providers',
+      outside: (value: string) =>
+        `Outside this cost: ${value} from the same sessions, bound to no card or work item. It may belong to other work in the session.`,
+      seeOutside: 'See the detail',
     },
     howStamp: 'The cost is stamped once the feature is completed, before the accept:',
     changes: 'Changes',
