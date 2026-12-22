@@ -32,6 +32,11 @@ func skillItems(opts Options, ls layerSet) []Item {
 	if cursorOnly {
 		install = fixSkillInstallCursor
 	}
+	// Without .claude/ a plain install leaves Claude Code out of a project of
+	// other agents, so its repair names it (F-0662).
+	if filepath.ToSlash(rel) == ".claude/skills" && !hooks.Detected(opts.ProjDir, hooks.ProviderClaude) {
+		install += " --provider claude"
+	}
 
 	stale := map[string]bool{}
 	for _, n := range skills.Stale(opts.ProjDir) {

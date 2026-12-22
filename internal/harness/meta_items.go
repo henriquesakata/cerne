@@ -510,6 +510,15 @@ func codexSandboxItem(projDir string) []Item {
 		read = it.Detail + "; " + read
 	}
 	it.Detail = read
+	// Where the install would skip it, no command repairs the row: the note is
+	// the manual step. A file that does not parse keeps "repair the file"
+	// (F-0563).
+	if state != hooks.FileOK && unreadableDetail(projDir, it.Path) == "" {
+		if byHand := hooks.CodexSandboxByHand(projDir); byHand != "" {
+			it.State, it.Fix = StateBroken, byHand
+			it.Detail = "the install does not write it; " + read
+		}
+	}
 	return []Item{it}
 }
 

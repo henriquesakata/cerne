@@ -184,7 +184,7 @@ const codexFilesystemHeader = "[permissions.cerne.filesystem]\n"
 // lacks under its filesystem table, keeping every folder and user line there,
 // and the network table when asked (F-0484). The result is validated before
 // writing; a profile without the table header is left for a manual edit.
-func updateCodexBlock(path, body string, portable []string, network bool) Result {
+func updateCodexBlock(path, body string, portable []string, network, dry bool) Result {
 	modes, _ := codexFilesystem(body)
 	var missing, other []string
 	for _, p := range portable {
@@ -238,6 +238,9 @@ func updateCodexBlock(path, body string, portable []string, network bool) Result
 	if got, st := codexProfile(out); st != FileOK || slices.ContainsFunc(portable, func(p string) bool { return !slices.Contains(got, p) }) {
 		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "the edit would not leave a valid cerne profile with every folder — add it manually: " + codexSandboxSnippet(portable, network)}
 	}
+	if dry {
+		return Result{Asset: codexSandboxAsset, Status: StatusUpdated}
+	}
 	if err := writeFileAtomic(path, []byte(out), 0o644); err != nil {
 		return Result{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "cannot write: " + err.Error()}
 	}
@@ -275,10 +278,22 @@ func codexSandboxSnippet(paths []string, network bool) string {
 	return b.String()
 }
 
+// CodexSandboxByHand is why `cerne hook install --provider codex` leaves the
+// sandbox profile to the person, with the text to add: empty when it writes it.
+// The install's own rules, run without writing (F-0662).
+func CodexSandboxByHand(projDir string) string {
+	for _, r := range installCodexSandbox(projDir, false, true) {
+		if r.Status == StatusSkipped {
+			return r.Note
+		}
+	}
+	return ""
+}
+
 // installCodexSandbox writes the managed sandbox block into the project's
 // .codex/config.toml, preserving the user's lines. Fail-closed: a file that is
 // not valid TOML, or would not be after the edit, is left untouched.
-func installCodexSandbox(projDir string, network bool) (rs []Result) {
+func installCodexSandbox(projDir string, network, dry bool) (rs []Result) {
 	portable, machine, notes, err := sandboxPaths(projDir)
 	defer func() { rs = withPathNotes(rs, codexSandboxAsset, notes) }()
 	if err != nil {
@@ -301,7 +316,7 @@ func installCodexSandbox(projDir string, network bool) (rs []Result) {
 	exists := rErr == nil
 	if exists {
 		if strings.Contains(string(raw), codexSandboxMarker) {
-			return []Result{updateCodexBlock(path, string(raw), portable, network)}
+			return []Result{updateCodexBlock(path, string(raw), portable, network, dry)}
 		}
 		var top map[string]any
 		if _, dErr := toml.Decode(string(raw), &top); dErr != nil {
@@ -326,6 +341,9 @@ func installCodexSandbox(projDir string, network bool) (rs []Result) {
 	var check map[string]any
 	if _, dErr := toml.Decode(out, &check); dErr != nil {
 		return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "adding the profile would make the file invalid (" + dErr.Error() + ") — add it manually: " + codexSandboxSnippet(portable, network)}}, results...)
+	}
+	if dry {
+		return results
 	}
 	if mErr := os.MkdirAll(filepath.Dir(path), 0o755); mErr != nil {
 		return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "cannot create directory: " + mErr.Error()}}, results...)

@@ -304,32 +304,120 @@ func TestInspectWritesNothing(t *testing.T) {
 	}
 }
 
-// TestClaudeHookFixNamesClaude: without .claude/, a plain `cerne hook install`
-// does not write Claude's hooks in a project of other agents, so the rows name
-// the provider; with .claude/ the text stays. F-0662 crit. 5
+// TestClaudeHookFixNamesClaude: without .claude/, a plain install command
+// leaves Claude Code out of a project of other agents, so the rows of its hooks
+// and skills name the provider; with .claude/ the text stays. F-0662 crit. 5
 func TestClaudeHookFixNamesClaude(t *testing.T) {
 	opts := stateFixture(t)
 	if err := os.MkdirAll(filepath.Join(opts.ProjDir, ".codex"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fixes := func() map[string]bool {
-		got := map[string]bool{}
+	fixes := func(class string) []string {
+		var got []string
 		for _, c := range Inspect(opts).Classes {
 			for _, it := range c.Items {
-				if c.Name == "hooks" && strings.HasPrefix(filepath.ToSlash(it.Path), ".claude/hooks/") {
-					got[it.Fix] = true
+				if c.Name == class && strings.HasPrefix(filepath.ToSlash(it.Path), ".claude/") && !slices.Contains(got, it.Fix) {
+					got = append(got, it.Fix)
 				}
 			}
 		}
 		return got
 	}
-	if got := fixes(); len(got) != 1 || !got["cerne hook install --provider claude"] {
-		t.Errorf("without .claude/: fixes %v", got)
+	check := func(class string, want ...string) {
+		t.Helper()
+		if got := fixes(class); !slices.Equal(got, want) {
+			t.Errorf("%s: fixes %q, want %q", class, got, want)
+		}
 	}
+	check("hooks", "cerne hook install --provider claude")
+	check("skills", "cerne skill install --provider claude")
 	if err := os.MkdirAll(filepath.Join(opts.ProjDir, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := fixes(); len(got) != 1 || !got["cerne hook install"] {
-		t.Errorf("with .claude/: fixes %v", got)
+	check("hooks", "cerne hook install")
+	check("skills", "cerne skill install")
+}
+
+// commandFixes are the install commands the inventory and the codex card show.
+func commandFixes(inv Inventory) []Step {
+	var out []Step
+	add := func(cmd string) {
+		if (strings.HasPrefix(cmd, "cerne hook ") || strings.HasPrefix(cmd, "cerne skill install")) &&
+			!slices.ContainsFunc(out, func(s Step) bool { return s.Command == cmd }) {
+			out = append(out, Step{Kind: StepRun, Command: cmd})
+		}
+	}
+	for _, c := range inv.Classes {
+		for _, it := range c.Items {
+			add(it.Fix)
+		}
+	}
+	for _, c := range inv.Coverage {
+		if c.Provider == "codex" {
+			for _, s := range c.Steps {
+				add(s.Command)
+			}
+		}
+	}
+	return out
+}
+
+// TestShownFixesRepair: in a Codex-only project, running every command the
+// inventory shows leaves nothing a command is still shown for, with a remote
+// backend and with one whose folder is specific to this machine.
+// F-0662 crit. 5
+func TestShownFixesRepair(t *testing.T) {
+	for name, backend := range map[string]string{"remote": "git@example.com:o/r.git", "local": ""} {
+		t.Run(name, func(t *testing.T) {
+			opts := stateFixture(t)
+			if backend == "" {
+				backend = filepath.ToSlash(filepath.Join(t.TempDir(), "backend.git"))
+				writeFile(t, filepath.Join(opts.ProjDir, ".cernerc"), "project_id = \"demo\"\nbackend = \""+backend+"\"\n")
+				// The sandbox only opens a local backend that is a repository.
+				if out, err := exec.Command("git", "init", "-q", "--bare", backend).CombinedOutput(); err != nil {
+					t.Fatalf("git init: %v\n%s", err, out)
+				}
+			}
+			if out, err := exec.Command("git", "init", "-q", opts.ProjDir).CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v\n%s", err, out)
+			}
+			if err := os.MkdirAll(filepath.Join(opts.ProjDir, ".codex"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// The git hook rows alone (B-0146): their command, on its own, writes
+			// them in a project without Claude Code.
+			gitHook := func() Item {
+				it, ok := findItem(Inspect(opts), "hooks", "commit-msg")
+				if !ok {
+					t.Fatal("no commit-msg row")
+				}
+				return it
+			}
+			if it := gitHook(); it.State != StateMissing || it.Fix != "cerne hook install" {
+				t.Fatalf("commit-msg %+v", it)
+			}
+			runSteps(t, opts.ProjDir, []Step{{Kind: StepRun, Command: gitHook().Fix}})
+			if it := gitHook(); it.State != StateOK {
+				t.Errorf("commit-msg after its command: %+v", it)
+			}
+
+			runSteps(t, opts.ProjDir, commandFixes(Inspect(opts)))
+
+			inv := Inspect(opts)
+			if left := commandFixes(inv); len(left) != 0 {
+				t.Errorf("still shown after running them: %+v", left)
+			}
+			c := coverageOf(t, inv, "codex")
+			if c.Counts.Installable != 0 {
+				t.Errorf("installable %d: %+v", c.Counts.Installable, c.Assets)
+			}
+			sandbox := codexAsset(t, opts.ProjDir, codexSandboxItemName)
+			switch {
+			case name == "remote" && sandbox.State != StateOK:
+				t.Errorf("sandbox %+v", sandbox)
+			case name == "local" && (sandbox.State != StateBroken || !strings.Contains(sandbox.Fix, "--add-dir") || !strings.Contains(sandbox.Fix, "~/.codex/config.toml")):
+				t.Errorf("sandbox %+v, want broken with the profile to add by hand", sandbox)
+			}
+		})
 	}
 }

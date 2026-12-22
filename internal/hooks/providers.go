@@ -349,7 +349,7 @@ func installCodex(projDir string, explicit, network bool) []Result {
 	results = append(results, ensureLineFile(envDst, "codex: config.toml (CERNE_ACTOR, CERNE_PROVIDER)", "CERNE_PROVIDER", CodexEnvFragment, false))
 
 	if explicit { // never on a renewal: see InstallNetwork (F-0562)
-		results = append(results, installCodexSandbox(projDir, network)...)
+		results = append(results, installCodexSandbox(projDir, network, false)...)
 	}
 
 	results = append(results, Result{Asset: "codex: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point"})
