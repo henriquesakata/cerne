@@ -303,3 +303,33 @@ func TestInspectWritesNothing(t *testing.T) {
 		}
 	}
 }
+
+// TestClaudeHookFixNamesClaude: without .claude/, a plain `cerne hook install`
+// does not write Claude's hooks in a project of other agents, so the rows name
+// the provider; with .claude/ the text stays. F-0662 crit. 5
+func TestClaudeHookFixNamesClaude(t *testing.T) {
+	opts := stateFixture(t)
+	if err := os.MkdirAll(filepath.Join(opts.ProjDir, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fixes := func() map[string]bool {
+		got := map[string]bool{}
+		for _, c := range Inspect(opts).Classes {
+			for _, it := range c.Items {
+				if c.Name == "hooks" && strings.HasPrefix(filepath.ToSlash(it.Path), ".claude/hooks/") {
+					got[it.Fix] = true
+				}
+			}
+		}
+		return got
+	}
+	if got := fixes(); len(got) != 1 || !got["cerne hook install --provider claude"] {
+		t.Errorf("without .claude/: fixes %v", got)
+	}
+	if err := os.MkdirAll(filepath.Join(opts.ProjDir, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := fixes(); len(got) != 1 || !got["cerne hook install"] {
+		t.Errorf("with .claude/: fixes %v", got)
+	}
+}
