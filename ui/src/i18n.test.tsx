@@ -453,7 +453,7 @@ describe('t.usage.calls (F-0591 crit. 11)', () => {
     expect(Object.keys(lp).length).toBeGreaterThan(10)
     expect(Object.keys(lp).sort()).toEqual(Object.keys(le).sort())
     for (const k of Object.keys(lp)) expect(lp[k], k).not.toBe(le[k])
-    expect(pt.dashboard.usageErrors).not.toBe(en.dashboard.usageErrors)
+    expect(pt.dashboard.footer.errorRate('1%')).not.toBe(en.dashboard.footer.errorRate('1%'))
   })
 })
 

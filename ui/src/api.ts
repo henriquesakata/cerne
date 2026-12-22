@@ -603,30 +603,6 @@ export async function fetchRecentQueries(): Promise<QueryRecord[]> {
   return (await r.json()) as QueryRecord[]
 }
 
-// Métricas de fluxo (F-0205): lead/cycle time por feature concluída, mediana +
-// p90, throughput mensal — espelho de stats.Metrics.
-export type FeatureFlowMetric = {
-  ID: string
-  Lead: number // nanoseconds (Go time.Duration)
-  Cycle: number
-}
-
-export type FlowMetrics = {
-  Features: FeatureFlowMetric[] | null
-  LeadMedian: number
-  LeadP90: number
-  CycleMedian: number
-  CycleP90: number
-  ThroughputByMonth: Record<string, number> | null
-  Excluded: number
-}
-
-export async function fetchFlowStats(): Promise<FlowMetrics> {
-  const r = await fetch(`${base()}/stats`)
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return (await r.json()) as FlowMetrics
-}
-
 // Painel de desempenho do processo (F-0321) — espelho de stats.ProcessReport.
 // Os vereditos são os literais da spec; a UI só os rotula.
 export type ProcessVerdict = 'melhorou' | 'piorou' | 'inconclusivo'

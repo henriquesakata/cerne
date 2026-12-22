@@ -1,76 +1,29 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useRef } from 'react'
 import {
-  fetchState,
+  fetchDashboard,
+  fetchEvents,
   fetchLint,
   fetchSavings,
-  fetchFlowStats,
-  fetchWork,
-  fetchEvents,
+  fetchState,
   fetchUsage,
+  fetchWork,
+  type DashboardReport,
   type Feature,
-  type FeatureState,
-  type Stats,
-  type FlowMetrics,
-  type Work,
   type LifecycleEvent,
+  type Work,
 } from './api'
-import { useLiveVersion, useProjects } from './live'
-import { useT, type Messages } from './i18n'
+import { DashboardGraphs, DashboardIndicators } from './DashboardCharts'
+import { useProjects } from './live'
+import { useLiveLoad, type LiveLoad } from './liveLoad'
+import { useT } from './i18n'
 
-// Dashboard (F-0132): a resposta de um olhar a "como está o projeto?".
-// Cada card tem fetch/erro próprios — um endpoint falhando não derruba a
-// página — e todos re-buscam pelo live refresh existente.
+// Dashboard (F-0132, F-0708): "how is the project doing?" in one look. The page
+// fetches the state, the events, the works and the lint once and hands them
+// down; the summary of the numbers has its own load, so nothing waits for it,
+// and each load fails on its own.
 
-const STATE_ORDER: FeatureState[] = [
-  'candidate',
-  'approved',
-  'in_development',
-  'implemented',
-  'done',
-  'rejected',
-  'superseded',
-]
-
-// useCard encapsula o padrão fetch+live+erro de um card independente.
-function useCard<T>(load: () => Promise<T>): { data: T | null; error: string | null } {
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const version = useLiveVersion()
-  useEffect(() => {
-    load()
-      .then((d) => {
-        setData(d)
-        setError(null)
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version])
-  return { data, error }
-}
-
-function Card({
-  title,
-  href,
-  error,
-  className,
-  children,
-}: {
-  title: string
-  href: string
-  error: string | null
-  className?: string
-  children: ReactNode
-}) {
-  const { t } = useT()
-  return (
-    <section className={className ? `dash-card ${className}` : 'dash-card'}>
-      <h2>
-        <a href={href}>{title}</a>
-      </h2>
-      {error ? <p className="form-error">{t.dashboard.cardError}</p> : children}
-    </section>
-  )
-}
+const PERIODS = [7, 28, 90]
+const LISTED = 8 // lines of each list in "in progress"; the rest is one link away
 
 // gateCounts extrai o que só um humano resolve: candidate aguarda approve,
 // implemented aguarda accept (F-0131), e o lint é a dívida documental aberta —
@@ -106,61 +59,6 @@ export function LocalBackendNotice({ path }: { path?: string }) {
     <p className="notice notice-warning dash-local-backend" role="status">
       {t.dashboard.localBackend(path)} <code>cerne backend move &lt;url&gt;</code>
     </p>
-  )
-}
-
-function LocalBackendBand() {
-  const { data } = useCard(fetchState)
-  return <LocalBackendNotice path={data?.local_backend} />
-}
-
-// AttentionBand (F-0233): a única coisa nesta tela que a CLI não faz sozinha.
-// Fica fora do .dash-grid de propósito — é uma linha de razão, não um nono card.
-function AttentionBand() {
-  const { t } = useT()
-  const state = useCard(fetchState)
-  const lint = useCard(fetchLint)
-
-  // Enquanto qualquer um dos dois não respondeu, não afirmamos "nada aguarda":
-  // uma faixa vazia por falta de dado mentiria sobre o estado do projeto.
-  if (!state.data || !lint.data) return null
-
-  const { approve, accept, lint: debts, total } = gateCounts(state.data.features, lint.data)
-
-  return (
-    <section className="dash-attention">
-      <h2>{t.dashboard.attention}</h2>
-      {total === 0 ? (
-        <p className="dash-attention-clear">{t.dashboard.attentionClear}</p>
-      ) : (
-        <ul className="dash-attention-list">
-          {approve > 0 && (
-            <li>
-              <a href="#/backlog">
-                <span className="chip chip-candidate">{t.state.candidate}</span>
-                <span className="dash-attention-label">{t.dashboard.attentionApprove(approve)}</span>
-              </a>
-            </li>
-          )}
-          {accept > 0 && (
-            <li>
-              <a href="#/kanban">
-                <span className="chip chip-implemented">{t.state.implemented}</span>
-                <span className="dash-attention-label">{t.dashboard.attentionAccept(accept)}</span>
-              </a>
-            </li>
-          )}
-          {debts > 0 && (
-            <li>
-              <a href="#/lint">
-                <span className="chip chip-lint">{t.dashboard.attentionLintChip}</span>
-                <span className="dash-attention-label">{t.dashboard.attentionLint(debts)}</span>
-              </a>
-            </li>
-          )}
-        </ul>
-      )}
-    </section>
   )
 }
 
@@ -201,93 +99,84 @@ export function FirstStepsBlock({ steps, knowledge }: { steps?: { key: string; d
   )
 }
 
-function FirstStepsBand() {
-  const { data } = useCard(fetchState)
-  return <FirstStepsBlock steps={data?.first_steps} knowledge={data?.knowledge} />
+// useSummary loads the report of the period, one request at a time.
+function useSummary(days: number): LiveLoad<DashboardReport> {
+  const flying = useRef<{ days: number; report: Promise<DashboardReport> } | null>(null)
+  return useLiveLoad(() => {
+    // ponytail: a change that lands mid-request shows on the next one
+    if (flying.current?.days !== days) {
+      const report = fetchDashboard(days).finally(() => {
+        flying.current = null
+      })
+      flying.current = { days, report }
+    }
+    return flying.current.report
+  }, [days])
 }
 
-export default function Dashboard() {
+// Attention (F-0233, F-0708): what waits for a person. With the flow off it is
+// what the knowledge base asks for.
+function Attention({
+  flow,
+  features,
+  findings,
+  summary,
+}: {
+  flow: boolean
+  features: Feature[] | undefined
+  findings: { rule: string; advisory?: boolean }[] | null
+  summary: LiveLoad<DashboardReport>
+}) {
   const { t } = useT()
-  // features.enabled = false (F-0589): sem fluxo de cards, a faixa de gates, o
-  // aviso do modo leve e os cartões de feature não têm o que mostrar.
-  const { projects, activePid } = useProjects()
-  const flow = projects.find((p) => p.pid === activePid)?.features !== false
+  const d = t.dashboard
+  // without both, "nothing waits for you" would be a guess
+  if (!features || !findings) return null
+  const { approve, accept, lint } = gateCounts(features, findings)
+  const base = summary.data?.base?.attention
+  const item = (on: unknown, href: string, text: string, chip?: [string, string]) => (on ? { href, text, chip } : null)
+  const debts = item(lint, '#/lint', d.attentionLint(lint), ['chip-lint', d.attentionLintChip])
+  const items = (
+    flow
+      ? [
+          item(approve, '#/backlog', d.attentionApprove(approve), ['chip-candidate', t.state.candidate]),
+          item(accept, '#/kanban', d.attentionAccept(accept), ['chip-implemented', t.state.implemented]),
+          debts,
+        ]
+      : [
+          item(base?.unreviewed_notes, '#/notes', d.unreviewedNotes(base?.unreviewed_notes ?? 0)),
+          item(base?.stalled_runs.length, '#/activity', d.stalledRuns(base?.stalled_runs.length ?? 0)),
+          debts,
+          item(base?.unanswered, '#/usage', d.unanswered(base?.unanswered ?? 0)),
+          item(base?.rarely_queried, '#/usage', d.rarelyQueried),
+        ]
+  ).filter((i) => i !== null)
+  const known = flow || !!base
+  if (items.length === 0 && !known) return null
   return (
-    <main className="page">
-      <h1>{t.dashboard.title}</h1>
-      <p className="counts">{t.dashboard.subtitle}</p>
-      <FirstStepsBand />
-      <LocalBackendBand />
-      {flow && <LightModeBand />}
-      {flow && <AttentionBand />}
-      {/* Composição (F-0233): a faixa de gates lidera fora do grid — é o único
-          trabalho que a CLI não faz por você. No grid, largura segue densidade:
-          linha 1 = heatmap (F-0145, intocado); linha 2 = contadores 1/3 cada
-          (F-0132, intocado); linha 3 = Épicos, o card mais denso, em largura
-          total; linha 4 = Atividade + Eventos, duas listas equivalentes ao
-          meio; linha 5 = Flow Metrics como faixa rasa de números, não card. */}
-      <div className="dash-grid">
-        <HeatmapCard />
-        {flow && <RosterCard />}
-        <LintCard />
-        <SavingsCard />
-        {/* 6 colunas: sem o fluxo ele fecha a linha de Lint e Acervo; com o
-            fluxo essa linha já tem Features, então ele ganha a linha inteira. */}
-        <UsageCard className={flow ? 'dash-span-full' : 'dash-span-2'} />
-        {flow && <EpicsCard />}
-        <ActivityCard />
-        <EventsCard />
-        {flow && <FlowStatsCard />}
-      </div>
-    </main>
-  )
-}
-
-// UsageCard (F-0590): os últimos 7 dias de uso da base pelos agentes, em
-// qualquer projeto — com o fluxo de features ligado ou desligado (E-0010).
-const usageWeek = () => fetchUsage(7)
-
-function UsageCard({ className }: { className: string }) {
-  const { t } = useT()
-  const { data, error } = useCard(usageWeek)
-  const created = data ? Object.values(data.knowledge.created).reduce((a, c) => a + c.agent + c.human, 0) : 0
-  // F-0591 crit. 10: sem chamada de agente na semana não há taxa a mostrar.
-  const calls = data?.calls
-  const errorRate = calls && calls.by_actor.agent > 0 ? `${Math.round(calls.agent_error_rate * 100)}%` : '—'
-  const rows: [string, number | string][] = [
-    [t.dashboard.usageKnowledge, created],
-    [t.dashboard.usageQueries, data?.queries.total ?? 0],
-    [t.dashboard.usageNoResult, data?.queries.no_result ?? 0],
-    [t.dashboard.usageErrors, errorRate],
-    [t.dashboard.usageFindings, calls && calls.by_actor.agent > 0 ? calls.agent_findings : '—'],
-  ]
-  return (
-    <Card title={t.dashboard.usage} href="#/usage" error={error} className={className}>
-      {data && (
-        <ul className="dash-list">
-          {rows.map(([label, n]) => (
-            <li key={label}>
-              <span>{label}</span>
-              <span className="dash-num">{n}</span>
+    <section className="dash-attention">
+      <h2>{flow ? d.attention : d.baseAttention}</h2>
+      {items.length === 0 ? (
+        <p className="dash-attention-clear">{flow ? d.attentionClear : d.baseClear}</p>
+      ) : (
+        <ul className="dash-attention-list">
+          {items.map((i) => (
+            <li key={`${i.href} ${i.text}`}>
+              <a href={i.href}>
+                {i.chip && <span className={`chip ${i.chip[0]}`}>{i.chip[1]}</span>}
+                <span className="dash-attention-label">{i.text}</span>
+              </a>
             </li>
           ))}
         </ul>
       )}
-      <p className="dash-foot">{t.dashboard.usageFoot}</p>
-    </Card>
+    </section>
   )
-}
-
-function LightModeBand() {
-  const { data } = useCard(fetchState)
-  return <LightModeNotice gauntlet={data?.gauntlet} />
 }
 
 // HeatmapCard (F-0145): contribution graph diário dos eventos de lifecycle —
 // 52 semanas em colunas (domingo→sábado), intensidade em 4 quartis do pico.
-function HeatmapCard() {
+function HeatmapCard({ data, error }: { data: LifecycleEvent[] | null; error: string | null }) {
   const { t, lang } = useT()
-  const { data, error } = useCard<LifecycleEvent[]>(fetchEvents)
 
   const dayKey = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -321,7 +210,11 @@ function HeatmapCard() {
   }
 
   return (
-    <Card title={t.dashboard.heatmap} href="#/history" error={error} className="dash-span-full">
+    <section className="dash-card">
+      <h2>
+        <a href="#/history">{t.dashboard.heatmap}</a>
+      </h2>
+      {error && !data && <p className="form-error">{t.dashboard.cardError}</p>}
       <div className="heatmap">
         <div className="heatmap-months">
           {months.map((m) => (
@@ -346,202 +239,139 @@ function HeatmapCard() {
         </div>
       </div>
       <p className="dash-foot">{t.dashboard.heatmapFoot(total)}</p>
-    </Card>
+    </section>
   )
 }
 
-function RosterCard() {
+// InProgress (F-0708): the cards in development, the active works and the open
+// epics. A concluded, rejected or superseded epic is not in progress.
+function InProgress({ flow, features, works, error }: { flow: boolean; features: Feature[]; works: Work[] | null; error: boolean }) {
   const { t } = useT()
-  const { data, error } = useCard(fetchState)
-  const features = data?.features ?? []
-  const counts = new Map<FeatureState, number>()
-  for (const f of features) counts.set(f.state, (counts.get(f.state) ?? 0) + 1)
+  const d = t.dashboard
+  const kids = new Map<string, Feature[]>()
+  for (const f of features) if (f.parent) kids.set(f.parent, [...(kids.get(f.parent) ?? []), f])
+  const epics = flow ? features.filter((f) => kids.has(f.id) && !['done', 'rejected', 'superseded'].includes(f.state)) : []
+  const cards = flow ? features.filter((f) => f.state === 'in_development' && !kids.has(f.id)) : []
+  const active = (works ?? []).filter((w) => w.state === 'active')
+  const feature = (f: Feature) => (
+    <a className="dash-link" href={`#/f/${encodeURIComponent(f.id)}`}>{`${f.id} ${f.title}`}</a>
+  )
+  const list = <T extends { id: string }>(title: string, items: T[], href: string, line: (item: T) => React.ReactNode) =>
+    items.length > 0 && (
+      <div>
+        <h3>{title}</h3>
+        <ul className="dash-list">
+          {items.slice(0, LISTED).map((i) => (
+            <li key={i.id}>{line(i)}</li>
+          ))}
+        </ul>
+        {items.length > LISTED && (
+          <p className="dash-foot">
+            <a href={href}>{d.more(items.length - LISTED)}</a>
+          </p>
+        )}
+      </div>
+    )
   return (
-    <Card title={t.dashboard.roster} href="#/kanban" error={error} className="dash-span-2">
-      <ul className="dash-list">
-        {STATE_ORDER.filter((s) => (counts.get(s) ?? 0) > 0).map((s) => (
-          <li key={s}>
-            <span className={`chip chip-${s}`}>{t.state[s]}</span>
-            <span className="dash-num">{counts.get(s)}</span>
-          </li>
+    <section className="dash-card dash-progress">
+      <h2>{d.inProgress}</h2>
+      {error && <p className="form-error">{d.cardError}</p>}
+      {works && cards.length + active.length + epics.length === 0 && <p className="muted">{d.nothingInProgress}</p>}
+      <div className="dash-progress-lists">
+        {list(d.inDevelopment, cards, '#/kanban', feature)}
+        {list(d.activeWorks, active, '#/activity', (w) => (
+          <a className="dash-link" href="#/activity">{`${w.id} ${w.title}`}</a>
         ))}
-      </ul>
-      <p className="dash-foot">{t.dashboard.totalFeatures(features.length)}</p>
-    </Card>
-  )
-}
-
-function EpicsCard() {
-  const { t } = useT()
-  const { data, error } = useCard(fetchState)
-  const features = data?.features ?? []
-  const byParent = new Map<string, Feature[]>()
-  for (const f of features) {
-    if (!f.parent) continue
-    byParent.set(f.parent, [...(byParent.get(f.parent) ?? []), f])
-  }
-  const epics = features.filter((f) => byParent.has(f.id))
-  return (
-    <Card title={t.dashboard.epics} href="#/kanban" error={error} className="dash-span-full">
-      {epics.length === 0 && <p className="muted">{t.dashboard.noEpics}</p>}
-      <ul className="dash-list">
-        {epics.slice(0, 6).map((e) => {
-          const kids = byParent.get(e.id) ?? []
-          const concluded = kids.filter(
-            (k) => k.state === 'implemented' || k.state === 'done',
-          ).length
+        {list(d.openEpics, epics, '#/kanban', (e) => {
+          const all = kids.get(e.id) ?? []
+          const done = all.filter((k) => k.state === 'implemented' || k.state === 'done').length
           return (
-            <li key={e.id}>
-              <a className="dash-link" href={`#/f/${encodeURIComponent(e.id)}`}>
-                {e.title}
-              </a>
-              <span className="dash-num">
-                {concluded}/{kids.length}
-              </span>
-            </li>
+            <>
+              {feature(e)}
+              <progress max={all.length} value={done} aria-label={e.title} />
+              <span className="dash-num">{`${done}/${all.length}`}</span>
+            </>
           )
         })}
-      </ul>
-      {epics.length > 0 && (
-        <p className="dash-foot">{t.dashboard.epicsFoot(Math.min(6, epics.length), epics.length)}</p>
-      )}
-    </Card>
+      </div>
+    </section>
   )
 }
 
-function LintCard() {
-  const { t } = useT()
-  const { data, error } = useCard(fetchLint)
-  const findings = data ?? []
-  const byRule = new Map<string, number>()
-  for (const f of findings) byRule.set(f.rule, (byRule.get(f.rule) ?? 0) + 1)
-  return (
-    <Card title={t.dashboard.lint} href="#/lint" error={error} className="dash-span-2">
-      {findings.length === 0 ? (
-        <p className="dash-ok">{t.dashboard.lintClean}</p>
-      ) : (
-        <ul className="dash-list">
-          {[...byRule.entries()].sort((a, b) => b[1] - a[1]).map(([rule, n]) => (
-            <li key={rule}>
-              <span className="badge">{rule}</span>
-              <span className="dash-num">{n}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  )
-}
-
-function SavingsCard() {
+// Footer: the reading numbers that are no chart, each with its screen.
+function Footer({ days }: { days: number }) {
   const { t, lang } = useT()
-  const { data, error } = useCard<Stats>(fetchSavings)
+  const d = t.dashboard.footer
+  const savings = useLiveLoad(fetchSavings)
+  const usage = useLiveLoad(() => fetchUsage(days), [days])
+  const u = usage.data
+  const pct = (v: number) => `${v.toLocaleString(lang, { maximumFractionDigits: 1 })}%`
+  const num = (v: number | undefined) => (v === undefined ? '—' : v.toLocaleString(lang))
+  const created = u ? Object.values(u.knowledge.created).reduce((a, c) => a + c.agent + c.human, 0) : undefined
+  const items: [string, string][] = [
+    ['#/stats', d.savings(savings.data ? pct(savings.data.saved_pct) : '—')],
+    ['#/usage', d.searches(num(u ? (u.queries.by_actor.agent ?? 0) : undefined))],
+    // no agent call, no rate (F-0591)
+    ['#/usage', d.errorRate(u && u.calls.by_actor.agent > 0 ? pct(Math.round(u.calls.agent_error_rate * 100)) : '—')],
+    ['#/usage', d.knowledge(num(created))],
+  ]
   return (
-    <Card title={t.dashboard.savings} href="#/stats" error={error} className="dash-span-2">
-      {data && (
+    <ul className="dash-footer" aria-label={d.name}>
+      {items.map(([href, text], i) => (
+        <li key={i}>
+          <a href={href}>{text}</a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export default function Dashboard({ hash = window.location.hash }: { hash?: string }) {
+  const { t } = useT()
+  const d = t.dashboard
+  // features.enabled = false (F-0589): no card flow, so no gates, no light-mode
+  // notice and no card anywhere.
+  const { projects, activePid } = useProjects()
+  const flow = projects.find((p) => p.pid === activePid)?.features !== false
+  const asked = Number(new URLSearchParams(hash.split('?')[1]).get('days'))
+  const days = PERIODS.includes(asked) ? asked : 28
+  const state = useLiveLoad(fetchState)
+  const lint = useLiveLoad(fetchLint)
+  const work = useLiveLoad(fetchWork)
+  const events = useLiveLoad(fetchEvents)
+  const summary = useSummary(days)
+  const features = state.data?.features
+  return (
+    <main className="page dash">
+      <div className="dash-head">
+        <h1>{d.title}</h1>
+        <nav className="dash-period" aria-label={d.period.name}>
+          {PERIODS.map((n) => (
+            <a key={n} href={`#/?days=${n}`} aria-current={n === days ? 'true' : undefined}>
+              {d.period.days(n)}
+            </a>
+          ))}
+        </nav>
+      </div>
+      <p className="counts">{d.period.compared(days)}</p>
+      <FirstStepsBlock steps={state.data?.first_steps} knowledge={state.data?.knowledge} />
+      <LocalBackendNotice path={state.data?.local_backend} />
+      {flow && <LightModeNotice gauntlet={state.data?.gauntlet} />}
+      {(state.error || lint.error) && !(features && lint.data) && <p className="form-error">{d.cardError}</p>}
+      <Attention flow={flow} features={features} findings={lint.data} summary={summary} />
+      {summary.data ? (
         <>
-          <p className="dash-big">
-            {data.saved_pct.toLocaleString(lang, { maximumFractionDigits: 1 })}%
-          </p>
-          <p className="dash-foot">
-            {t.dashboard.savingsFoot(
-              Math.round(data.saved_tokens_est / 1000),
-            )}
-          </p>
+          <DashboardIndicators rep={summary.data} />
+          <DashboardGraphs rep={summary.data} />
         </>
-      )}
-    </Card>
-  )
-}
-
-// fmtDays converts a Go time.Duration (nanoseconds) to a rounded-days label.
-function fmtDays(ns: number, lang: string): string {
-  const days = ns / (24 * 60 * 60 * 1e9)
-  return `${days.toLocaleString(lang, { maximumFractionDigits: 1 })}d`
-}
-
-function FlowStatsCard() {
-  const { t, lang } = useT()
-  const { data, error } = useCard<FlowMetrics>(fetchFlowStats)
-  const throughputValues = Object.values(data?.ThroughputByMonth ?? {})
-  const avgThroughput = throughputValues.length
-    ? throughputValues.reduce((a, b) => a + b, 0) / throughputValues.length
-    : 0
-  return (
-    <Card
-      title={t.dashboard.flowStats}
-      href="#/history"
-      error={error}
-      className="dash-span-full dash-band"
-    >
-      {data && (
-        (data.Features?.length ?? 0) === 0 ? (
-          <p className="muted">{t.dashboard.flowStatsEmpty}</p>
-        ) : (
-          // Três indicadores de igual peso: um número gigante para um deles
-          // implicaria uma hierarquia que os dados não têm (F-0233).
-          <dl className="dash-stats">
-            <div>
-              <dt>{t.dashboard.flowLead}</dt>
-              <dd>{fmtDays(data.LeadMedian, lang)}</dd>
-            </div>
-            <div>
-              <dt>{t.dashboard.flowCycle}</dt>
-              <dd>{fmtDays(data.CycleMedian, lang)}</dd>
-            </div>
-            <div>
-              <dt>{t.dashboard.flowThroughput}</dt>
-              <dd>{(Math.round(avgThroughput * 10) / 10).toLocaleString(lang)}</dd>
-            </div>
-          </dl>
-        )
-      )}
-    </Card>
-  )
-}
-
-function ActivityCard() {
-  const { t } = useT()
-  const { data, error } = useCard<Work[]>(fetchWork)
-  const active = (data ?? []).filter((w) => w.state === 'active')
-  return (
-    <Card title={t.dashboard.activity} href="#/activity" error={error} className="dash-span-half">
-      {active.length === 0 ? (
-        <p className="muted">{t.activity.emptyActive}</p>
+      ) : summary.error ? (
+        <p className="form-error">{d.summaryFailed}</p>
       ) : (
-        <ul className="dash-list">
-          {active.slice(0, 5).map((w) => (
-            <li key={w.id}>
-              <span className="card-id">{w.id}</span>
-              <span className="dash-work-title">{w.title}</span>
-            </li>
-          ))}
-        </ul>
+        <p className="status">{t.common.loading}</p>
       )}
-    </Card>
+      <HeatmapCard data={events.data} error={events.error} />
+      <InProgress flow={flow} features={features ?? []} works={work.data} error={!!work.error && !work.data} />
+      <Footer days={days} />
+    </main>
   )
 }
-
-function EventsCard() {
-  const { t, lang } = useT()
-  const { data, error } = useCard<LifecycleEvent[]>(fetchEvents)
-  // O endpoint já devolve newest-first (handleEvents inverte a ordem do log).
-  const recent = (data ?? []).slice(0, 5)
-  return (
-    <Card title={t.dashboard.events} href="#/history" error={error} className="dash-span-half">
-      {recent.length === 0 && <p className="muted">{t.dashboard.noEvents}</p>}
-      <ul className="dash-list">
-        {recent.map((ev, i) => (
-          <li key={i}>
-            <span className="card-id">{ev.entity_id}</span>
-            <span className="dash-event-type">{ev.type}</span>
-            <span className="dash-num muted">
-              {new Date(ev.at).toLocaleDateString(lang)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  )
-}
-
