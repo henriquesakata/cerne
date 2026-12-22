@@ -66,6 +66,73 @@ type DashboardCards struct {
 	TopCards    []DashboardItem    `json:"top_cards"`
 }
 
+// DashboardBase is what a project with no feature flow charts instead: the
+// knowledge base and the agents' use of it. A block with too little data to
+// show is an empty list, or null for Searches.
+type DashboardBase struct {
+	LiveTotal   int               `json:"live_total"`
+	Created     []DashboardColumn `json:"created"`      // by kind
+	ClosedWorks []DashboardColumn `json:"closed_works"` // part "work"
+	Themes      []DashboardTheme  `json:"themes"`
+	Kinds       []DashboardKind   `json:"kinds"` // the live items
+	// Searches is what the period's searches led to, from 8 searches on.
+	Searches  *SearchOutcomes    `json:"searches"`
+	Notes     []NoteCount        `json:"notes"`
+	UseSince  *time.Time         `json:"use_since"`
+	WorkSpend []DashboardColumn  `json:"work_spend"` // from two measured works on, with TopWorks and Changes
+	TopWorks  []DashboardItem    `json:"top_works"`
+	Changes   []stats.Marker     `json:"changes"`
+	Agents    []DashboardAgent   `json:"agents"`
+	Skills    []DashboardSkill   `json:"skills"`
+	Runbooks  []DashboardRunbook `json:"runbooks"`
+	Gaps      []Gap              `json:"gaps"`
+	Attention DashboardAttention `json:"attention"`
+}
+
+// DashboardTheme is one component's live items and those made in the period.
+type DashboardTheme struct {
+	Component string `json:"component"`
+	N         int    `json:"n"`
+	New       int    `json:"new"`
+}
+
+// DashboardKind is the live items of one kind.
+type DashboardKind struct {
+	Kind string `json:"kind"`
+	N    int    `json:"n"`
+}
+
+// DashboardAgent is one agent's tool calls in the period.
+type DashboardAgent struct {
+	Agent  string `json:"agent"`
+	Calls  int    `json:"calls"`
+	Failed int    `json:"failed"`
+}
+
+// DashboardSkill is one skill's calls in the period.
+type DashboardSkill struct {
+	Name  string `json:"name"`
+	Calls int    `json:"calls"`
+}
+
+// DashboardRunbook is one runbook's runs in the period, and those that
+// departed from it.
+type DashboardRunbook struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Runs     int    `json:"runs"`
+	Deviated int    `json:"deviated"`
+}
+
+// DashboardAttention is what asks for a person in a knowledge base; the
+// blocking lint is GET /api/lint's.
+type DashboardAttention struct {
+	UnreviewedNotes int      `json:"unreviewed_notes"`
+	StalledRuns     []string `json:"stalled_runs"` // work ids
+	Unanswered      int      `json:"unanswered"`
+	RarelyQueried   bool     `json:"rarely_queried"`
+}
+
 // DashboardReport is GET /api/dashboard (F-0708): the last Days UTC days
 // beside the Days before them.
 type DashboardReport struct {
@@ -78,7 +145,9 @@ type DashboardReport struct {
 	// Bucket is "week", or "day" for a project with under three weeks of data.
 	Bucket     string                        `json:"bucket"`
 	Indicators map[string]DashboardIndicator `json:"indicators"`
-	Cards      *DashboardCards               `json:"cards"`
+	// Cards with the feature flow on, Base with it off; the other is null.
+	Cards *DashboardCards `json:"cards"`
+	Base  *DashboardBase  `json:"base"`
 }
 
 const (
@@ -88,8 +157,9 @@ const (
 )
 
 // Dashboard builds the summary from the backend clone at repoDir for the
-// project at projDir, reading the events and the features once. Read-only: the
-// anchors and the results, never a transcript.
+// project at projDir, reading the events and the features once; a project with
+// no feature flow also reads this machine's logs beside the clone. Read-only:
+// the anchors and the results, never a transcript.
 func Dashboard(repoDir, projDir string, now time.Time, days int) (DashboardReport, error) {
 	now = now.UTC()
 	today := utcDay(now)
@@ -121,7 +191,13 @@ func Dashboard(repoDir, projDir string, now time.Time, days int) (DashboardRepor
 	if cfg, _, err := project.LoadConfig(projDir); err == nil {
 		gauntlet = cfg.Gates.GauntletEnabled()
 	}
-	if err := dashCards(&rep, p, repoDir, events, feats, now, gauntlet); err != nil {
+	rep.MinSample = stats.ComputeProcess(nil, nil, now).MinSample
+	if project.FeaturesEnabled(projDir) {
+		err = dashCards(&rep, p, repoDir, events, feats, now, gauntlet)
+	} else {
+		err = dashBase(&rep, p, repoDir, events, now)
+	}
+	if err != nil {
 		return DashboardReport{}, err
 	}
 	return rep, nil
@@ -285,7 +361,6 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 		return err
 	}
 	panel := stats.ComputeProcess(samples, markers, now)
-	rep.MinSample = panel.MinSample
 
 	out := &DashboardCards{Delivered: p.cols.empty(), Spend: p.cols.empty(), CostWeeks: panel.Weeks,
 		ReworkWeeks: []stats.ReworkWeek{}, Changes: []DashboardChange{}, Models: []DashboardModel{}, TopCards: []DashboardItem{}}

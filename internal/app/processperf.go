@@ -105,12 +105,7 @@ func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature) (
 	if err != nil {
 		return nil, nil, err
 	}
-	var markers []stats.Marker
-	for _, d := range decs {
-		if slices.Contains(d.Facets, "process") && slices.Contains(d.Components, "metric") {
-			markers = append(markers, stats.Marker{ID: d.ID, Title: d.Title, At: d.CreatedAt})
-		}
-	}
+	markers := processMarkers(decs)
 	var samples []stats.ProcessSample
 	for _, id := range ids {
 		w := rework[id]
@@ -147,4 +142,16 @@ func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature) (
 		})
 	}
 	return samples, markers, nil
+}
+
+// processMarkers is the process changes: decisions with facet process and
+// component metric, in any state.
+func processMarkers(decs []store.Decision) []stats.Marker {
+	var markers []stats.Marker
+	for _, d := range decs {
+		if slices.Contains(d.Facets, "process") && slices.Contains(d.Components, "metric") {
+			markers = append(markers, stats.Marker{ID: d.ID, Title: d.Title, At: d.CreatedAt})
+		}
+	}
+	return markers
 }

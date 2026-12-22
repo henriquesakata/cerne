@@ -46,7 +46,7 @@ func TestRunStalledFindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := runStalledFindings(dir, works)
+	got, err := RunStalledFindings(dir, works)
 	if err != nil {
 		t.Fatal(err)
 	}
