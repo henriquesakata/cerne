@@ -79,9 +79,12 @@ export default function Harness() {
         <section className="entity-group harness-coverage">
           <h2>{t.harness.coverageTitle}</h2>
           <div className="harness-coverage-grid">
-            {(inv.coverage ?? []).map((c) => (
-              <CoverageCard key={c.provider} cov={c} />
-            ))}
+            {/* O incompleto primeiro: é o único que pede ação. */}
+            {[...(inv.coverage ?? [])]
+              .sort((a, b) => Number(b.state === 'incomplete') - Number(a.state === 'incomplete'))
+              .map((c) => (
+                <CoverageCard key={c.provider} cov={c} />
+              ))}
           </div>
         </section>
       )}
@@ -137,7 +140,7 @@ function CoverageCard({ cov }: { cov: HarnessProviderCoverage }) {
   const others = degraded.filter((g) => g.class !== 'providers')
   const incomplete = cov.state === 'incomplete'
   return (
-    <div className="harness-coverage-card">
+    <div className={`harness-coverage-card${incomplete ? ' harness-coverage-wide' : ''}`}>
       <div className="harness-coverage-head">
         <h3 className="entity-title">{cov.provider}</h3>
         <span className={`tag harness-coverage-${cov.state}`}>

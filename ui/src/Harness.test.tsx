@@ -249,7 +249,7 @@ describe('Harness — cobertura por fornecedor (F-0662)', () => {
   // F-0662 crit. 2
   it('separa instaláveis, sem suporte e de outras superfícies', async () => {
     const el = await show()
-    expect(group(el, '5 instaláveis')).not.toHaveTextContent('Wake an idle session')
+    expect(group(el, 'arquivos do agente: 5 instaláveis')).not.toHaveTextContent('Wake an idle session')
     const unsupported = group(el, '1 sem suporte')
     expect(unsupported).toHaveTextContent('Wake an idle session')
     expect(unsupported).toHaveTextContent('no turn can be opened')
@@ -261,7 +261,7 @@ describe('Harness — cobertura por fornecedor (F-0662)', () => {
   // F-0662 crit. 3
   it('lista os arquivos do agente com caminho, escopo e estado', async () => {
     const el = await show()
-    const files = group(el, '5 instaláveis')
+    const files = group(el, 'arquivos do agente: 5 instaláveis')
     expect(files).toHaveTextContent('.codex/hooks.json')
     expect(files).toHaveTextContent('.agents/skills/cerne-authoring/SKILL.md')
     expect(within(files).getAllByText('projeto').length).toBe(2)
@@ -293,12 +293,26 @@ describe('Harness — cobertura por fornecedor (F-0662)', () => {
     expect(within(done).getByText('configurado')).toBeInTheDocument()
     expect(group(done, '2 itens que o cerne não verifica').open).toBe(false)
     // Nada a instalar: o grupo dos arquivos não se intitula "0 instaláveis".
-    expect(within(done).queryByText('0 instaláveis')).toBeNull()
+    expect(within(done).queryByText(/0 instaláveis/)).toBeNull()
 
     cleanup()
     const whole = capture()
     whole.coverage![0] = { ...whole.coverage![0], counts: { installable: 0, unsupported: 1, otherSurfaces: 73 } }
     expect(group(await show(whole), 'arquivos do agente')).toHaveTextContent('.codex/hooks.json')
+  })
+
+  // F-0662 crit. 4
+  it('põe o incompleto na frente, na linha inteira', async () => {
+    const inv = capture()
+    inv.coverage = [
+      cov('claude', { state: 'configured' }),
+      { ...inv.coverage![0], detected: true, state: 'incomplete' },
+      cov('gemini', { detected: false, state: 'not_detected' }),
+    ]
+    await show(inv)
+    const cards = [...document.querySelectorAll('.harness-coverage-card')]
+    expect(cards.map((c) => c.querySelector('h3')?.textContent)).toEqual(['codex', 'claude', 'gemini'])
+    expect(cards.map((c) => c.classList.contains('harness-coverage-wide'))).toEqual([true, false, false])
   })
 
   // F-0662 crit. 5
@@ -318,7 +332,7 @@ describe('Harness — cobertura por fornecedor (F-0662)', () => {
     const en = await card()
     expect(within(en).getByText('not detected in project')).toBeInTheDocument()
     expect(en).toHaveTextContent('looked for .codex/')
-    expect(group(en, '5 installable')).toBeInTheDocument()
+    expect(group(en, 'agent files: 5 installable')).toBeInTheDocument()
     expect(group(en, '1 unsupported')).toBeInTheDocument()
     expect(group(en, '73 from other surfaces')).toBeInTheDocument()
     expect(group(en, '6 steps to set up')).toHaveTextContent('Run in the project')
