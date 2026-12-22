@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { fetchRecentQueries, fetchUsage, type CallError, type QueryCount, type UnreadCount, type UsageKind, type UsageReport } from './api'
 import { entityHref } from './entityRoute'
 import { FixBlock } from './Harness'
 import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
-import GuideBlock, { GuideGaps, guideGaps, guideMisses } from './UsageGuide'
+import Detail from './UsageDetail'
+import GuideBlock, { GuideGaps, guideGaps, GuideMisses, guideMisses } from './UsageGuide'
 import HooksBlock from './UsageHooks'
-import SkillsBlock from './UsageSkills'
+import { Charts, Indicators } from './UsageOverview'
+import SkillsBlock, { neverCalled } from './UsageSkills'
 import ToolsBlock from './UsageTools'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
@@ -53,41 +55,51 @@ const REVIEW = 3
 // the word it did not know; never an argument value.
 export const tried = (e: CallError) => [e.cmd, e.word].filter(Boolean).join(' ')
 
+// F-0702: the numbers, what to do and the charts on top; every block of
+// before folds below, closed.
 export default function Usage() {
   const { t } = useT()
   const [days, setDays] = useState(7)
   const load = useLiveLoad(() => fetchUsage(days), [days])
+  const rep = load.data
   return (
     <main className="page">
-      <h1>{t.usage.title}</h1>
+      <div className="usage-head">
+        <h1>{t.usage.title}</h1>
+        <div className="usage-period" role="group" aria-label={t.usage.period}>
+          {PERIODS.map((n) => (
+            <button key={n} type="button" aria-pressed={n === days} className={n === days ? 'active' : undefined} onClick={() => setDays(n)}>
+              {t.usage.days(n)}
+            </button>
+          ))}
+        </div>
+      </div>
       <p className="counts">{t.usage.subtitle}</p>
-      <RecentQueries />
-      {load.data === null ? (
+      {rep === null ? (
         <LoadPending load={load} message={t.usage.loadError} />
       ) : (
         <>
           <LoadNotice load={load} />
-          <div className="usage-period" role="group" aria-label={t.usage.period}>
-            {PERIODS.map((n) => (
-              <button key={n} type="button" aria-pressed={n === days} className={n === days ? 'active' : undefined} onClick={() => setDays(n)}>
-                {t.usage.days(n)}
-              </button>
-            ))}
-          </div>
-          <Signals rep={load.data} />
-          <CallsBlock rep={load.data} />
-          <KnowledgeBlock rep={load.data} />
-          <QueriesBlock rep={load.data} />
-          <QueryTable title={t.usage.top} rows={load.data.queries.top} />
-          <div className="usage-pair">
-            <QueryTable title={t.usage.topNoResult} rows={load.data.queries.top_no_result} />
-            <UnreadTable rep={load.data} />
-          </div>
-          <GuideBlock rep={load.data} />
-          <DeliveredBlock rep={load.data} />
-          <HooksBlock rep={load.data} />
-          <SkillsBlock rep={load.data} />
-          <ToolsBlock rep={load.data} />
+          <Indicators rep={rep} />
+          <Signals rep={rep} />
+          <Charts rep={rep} />
+        </>
+      )}
+      <h2 className="usage-details-title">{t.usage.details}</h2>
+      <RecentQueries />
+      {rep !== null && (
+        <>
+          <CallsBlock rep={rep} />
+          <QueriesBlock rep={rep} />
+          <QueryTable title={t.usage.top} rows={rep.queries.top} />
+          <QueryTable title={t.usage.topNoResult} rows={rep.queries.top_no_result} />
+          <UnreadTable rep={rep} />
+          <GuideBlock rep={rep} />
+          <DeliveredBlock rep={rep} />
+          <KnowledgeBlock rep={rep} />
+          <HooksBlock rep={rep} />
+          <SkillsBlock rep={rep} />
+          <ToolsBlock rep={rep} />
         </>
       )}
     </main>
@@ -108,8 +120,7 @@ function RecentQueries() {
   }, [queries, reload])
   const rows = load.data
   return (
-    <section className="usage-block">
-      <h2 id="usage-recent">{t.usage.recent}</h2>
+    <Detail id="usage-recent" title={t.usage.recent} count={rows?.length}>
       <p className="muted">{t.usage.recentLive}</p>
       {rows === null ? (
         <LoadPending load={load} message={t.usage.loadError} />
@@ -147,14 +158,27 @@ function RecentQueries() {
           </tbody>
         </table>
       )}
-    </section>
+    </Detail>
   )
 }
 
-// Signals (critérios 6 a 9): cada sinal termina num comando ou num filtro.
+// Signal is one kind of thing to do: a closed line with its count; open, the
+// items and the commands to copy.
+function Signal({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="usage-signal">
+      <summary>{title}</summary>
+      {children}
+    </details>
+  )
+}
+
+// Signals (critérios 6 a 9): cada sinal termina num comando ou num filtro. Um
+// sinal aqui não se repete em outro bloco (F-0702).
 function Signals({ rep }: { rep: UsageReport }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const instant = useInstant()
+  const m = t.usage.signals
   const q = rep.queries
   // A gap a shown synonym pair came from has its answer under another word:
   // the pair's advice replaces the note one (F-0603).
@@ -163,15 +187,19 @@ function Signals({ rep }: { rep: UsageReport }) {
   const unread = q.top_unread.filter((c) => c.count >= 2 && c.top.length > 0)
   const silent = rep.knowledge.total > 0 && (q.agent_last === null || Date.now() - Date.parse(q.agent_last) > WEEK)
   const undelivered = rep.notes.undelivered
+  const misses = guideMisses(rep).length
+  const noSection = guideGaps(rep).length
+  const skills = rep.skills.unused > 0 ? (rep.skills.skills ?? []).filter(neverCalled) : []
+  const quiet = !silent && undelivered + misses + noSection + gaps.length + unread.length + pairs.length + rep.skills.unused === 0
   return (
-    <section className="usage-block">
+    <section className="usage-block usage-next">
       <h2>{t.usage.next}</h2>
       <p className="muted">
         {q.log_since === null ? t.usage.noLog : t.usage.countedSince(instant(q.log_since, 'datetime'))}
       </p>
-      {!silent && undelivered === 0 && gaps.length === 0 && unread.length === 0 && pairs.length === 0 && guideGaps(rep).length === 0 && guideMisses(rep).length === 0 && <p>{t.usage.nothingToDo}</p>}
+      {quiet && <p>{t.usage.nothingToDo}</p>}
       {silent && (
-        <div>
+        <Signal title={m.silent}>
           <p>{t.usage.silent}</p>
           <ul>
             <li>
@@ -181,15 +209,20 @@ function Signals({ rep }: { rep: UsageReport }) {
               <code>cerne mcp</code> — {t.usage.silentMcp}
             </li>
           </ul>
-        </div>
+        </Signal>
       )}
-      {undelivered > 0 && (
-        <p>
-          {t.usage.undelivered(undelivered)} <a href="#/notes?undelivered">{t.usage.undeliveredLink}</a>
-        </p>
+      {misses > 0 && (
+        <Signal title={m.misses(misses)}>
+          <GuideMisses rep={rep} />
+        </Signal>
+      )}
+      {noSection > 0 && (
+        <Signal title={m.noSection(noSection)}>
+          <GuideGaps rep={rep} />
+        </Signal>
       )}
       {gaps.length > 0 && (
-        <div>
+        <Signal title={m.gaps(gaps.length)}>
           <p>{t.usage.gaps}</p>
           <ul className="usage-gaps">
             {gaps.map((g) => (
@@ -199,10 +232,10 @@ function Signals({ rep }: { rep: UsageReport }) {
               </li>
             ))}
           </ul>
-        </div>
+        </Signal>
       )}
       {unread.length > 0 && (
-        <div>
+        <Signal title={m.unread(unread.length)}>
           <p>{t.usage.unread}</p>
           <ul className="usage-gaps">
             {unread.map((u) => {
@@ -215,10 +248,33 @@ function Signals({ rep }: { rep: UsageReport }) {
               )
             })}
           </ul>
-        </div>
+        </Signal>
       )}
-      <SynonymPairs rep={rep} />
-      <GuideGaps rep={rep} />
+      {pairs.length > 0 && (
+        <Signal title={m.synonyms(pairs.length)}>
+          <SynonymPairs rep={rep} />
+        </Signal>
+      )}
+      {undelivered > 0 && (
+        <Signal title={m.undelivered(undelivered)}>
+          <p>
+            {t.usage.undelivered(undelivered)} <a href="#/notes?undelivered">{t.usage.undeliveredLink}</a>
+          </p>
+        </Signal>
+      )}
+      {rep.skills.unused > 0 && (
+        <Signal title={m.skills(rep.skills.unused)}>
+          <p>{t.usage.skills.unused(rep.skills.unused, rep.days, new Intl.NumberFormat(lang).format(rep.skills.unused_bytes))}</p>
+          <ul className="usage-gaps">
+            {skills.map((s) => (
+              <li key={`${s.scope}|${s.name}`}>
+                <code>{s.name}</code>
+                {rep.skills.demote && s.id && <FixBlock command={`cerne skill demote ${s.id}`} label={t.usage.skills.copyDemote(s.name)} />}
+              </li>
+            ))}
+          </ul>
+        </Signal>
+      )}
     </section>
   )
 }
@@ -232,8 +288,7 @@ function CallsBlock({ rep }: { rep: UsageReport }) {
   const c = rep.calls
   const m = t.usage.calls
   return (
-    <section className="usage-block">
-      <h2 id="usage-calls">{m.title}</h2>
+    <Detail id="usage-calls" title={m.title} count={c.top_agent_errors.length}>
       <p className="muted">{c.log_since === null ? m.noLog : m.since(instant(c.log_since, 'datetime'))}</p>
       <p>{c.by_actor.agent === 0 ? m.noAgent : m.rate(Math.round(c.agent_error_rate * 100), c.agent_errors, c.by_actor.agent)}</p>
       {c.agent_findings > 0 && <p>{m.findings(c.agent_findings)}</p>}
@@ -288,7 +343,7 @@ function CallsBlock({ rep }: { rep: UsageReport }) {
         </div>
       )}
       <CallSessions rep={rep} />
-    </section>
+    </Detail>
   )
 }
 
@@ -296,8 +351,7 @@ function KnowledgeBlock({ rep }: { rep: UsageReport }) {
   const { t } = useT()
   const k = rep.knowledge
   return (
-    <section className="usage-block">
-      <h2>{t.usage.knowledge}</h2>
+    <Detail title={t.usage.knowledge} count={KINDS.reduce((n, kind) => n + (k.created[kind]?.agent ?? 0) + (k.created[kind]?.human ?? 0), 0)}>
       <table className="manage-table">
         <thead>
           <tr>
@@ -317,7 +371,7 @@ function KnowledgeBlock({ rep }: { rep: UsageReport }) {
         </tbody>
       </table>
       <p className="muted">{t.usage.corrections(k.superseded, k.kept)}</p>
-    </section>
+    </Detail>
   )
 }
 
@@ -338,15 +392,14 @@ function QueriesBlock({ rep }: { rep: UsageReport }) {
     </div>
   )
   return (
-    <section className="usage-block">
-      <h2>{t.usage.queries}</h2>
+    <Detail title={t.usage.queries} count={q.total}>
       <p>{t.usage.queriesTotal(q.total, q.no_result)}</p>
       <div className="usage-splits">
         {split(t.usage.byCommand, q.by_command, (k) => k)}
         {split(t.usage.byChannel, q.by_channel, (k) => t.usage.channel[k] ?? k)}
         {split(t.usage.byActor, q.by_actor, (k) => t.usage.actor[k] ?? k)}
       </div>
-    </section>
+    </Detail>
   )
 }
 
@@ -354,8 +407,7 @@ function QueryTable({ title, rows }: { title: string; rows: QueryCount[] }) {
   const { t } = useT()
   const instant = useInstant()
   return (
-    <section className="usage-block">
-      <h2>{title}</h2>
+    <Detail title={title} count={rows.length}>
       {rows.length === 0 ? (
         <p className="muted">{t.usage.none}</p>
       ) : (
@@ -380,7 +432,7 @@ function QueryTable({ title, rows }: { title: string; rows: QueryCount[] }) {
           </tbody>
         </table>
       )}
-    </section>
+    </Detail>
   )
 }
 
@@ -397,8 +449,7 @@ function UnreadTable({ rep }: { rep: UsageReport }) {
   // ones the listed queries do not account for.
   const notListed = q.unread - rows.reduce((n, r) => n + r.count, 0)
   return (
-    <section className="usage-block">
-      <h2>{t.usage.topUnread}</h2>
+    <Detail title={t.usage.topUnread} count={rows.length}>
       {rows.length === 0 ? (
         <p className="muted">{t.usage.none}</p>
       ) : (
@@ -440,7 +491,7 @@ function UnreadTable({ rep }: { rep: UsageReport }) {
           )}
         </p>
       )}
-    </section>
+    </Detail>
   )
 }
 
@@ -450,8 +501,7 @@ function DeliveredBlock({ rep }: { rep: UsageReport }) {
   const instant = useInstant()
   const { use_since: since, measured_deliveries: sent = 0, measured_used: used = 0 } = rep.notes
   return (
-    <section className="usage-block">
-      <h2>{t.usage.delivered}</h2>
+    <Detail title={t.usage.delivered} count={rows.length}>
       <p className="muted">{since ? t.usage.useSince(instant(since, 'datetime')) : t.usage.useNotMeasured}</p>
       {since && <p>{t.usage.useTotal(sent, used)}</p>}
       {rows.length === 0 ? (
@@ -480,6 +530,6 @@ function DeliveredBlock({ rep }: { rep: UsageReport }) {
           </tbody>
         </table>
       )}
-    </section>
+    </Detail>
   )
 }

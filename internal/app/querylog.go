@@ -64,6 +64,18 @@ type QueryCount struct {
 	Last  time.Time `json:"last"`
 }
 
+// SearchOutcomes is what each search of the period led to (F-0702); the five
+// parts add up to Total. NoSession and Pending are the unmeasured ones: no
+// session to follow, or the read window still open.
+type SearchOutcomes struct {
+	Total     int `json:"total"`
+	Read      int `json:"read"`
+	Unread    int `json:"unread"`
+	NoResult  int `json:"no_result"`
+	NoSession int `json:"no_session"`
+	Pending   int `json:"pending"`
+}
+
 // QueryStats is the query log over a period (F-0590).
 type QueryStats struct {
 	Total       int            `json:"total"`
@@ -75,6 +87,8 @@ type QueryStats struct {
 	TopNoResult []QueryCount   `json:"top_no_result"`
 	// LogSince is the first line of the log on this machine; nil without one.
 	LogSince *time.Time `json:"log_since"`
+	// Searches is filled by Usage (readlog.go).
+	Searches SearchOutcomes `json:"searches"`
 	// AgentLast is the newest agent query, in any period; nil without one.
 	AgentLast *time.Time `json:"agent_last"`
 	// Unread is the searches with results that led to no read (F-0602) and

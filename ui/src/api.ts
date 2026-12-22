@@ -512,6 +512,7 @@ export type UsageReport = {
     top_unread: UnreadCount[]
     synonym_pairs: SynonymPair[]
     guide_no_section: QueryCount[]
+    searches?: SearchOutcomes // F-0702; absent in an older cerne
   }
   notes: {
     top_delivered: { id: string; title: string; count: number; used?: number }[]
@@ -569,7 +570,13 @@ export type CallSessions = {
 // GuideMiss (F-0666): espelho de app.GuideMiss, uma pergunta ao guide seguida de
 // uma falha de comando na mesma sessão; first vazio quando nenhuma seção voltou.
 export type GuideMiss = { query: string; first: string; cmd: string; word?: string; class: CallClass; count: number; last: string }
+// F-0702: an older cerne sends none of the three.
+export type DayCalls = { day: string; calls: number; errors: number; measured: boolean }
+export type CommandErrors = { cmd: string; count: number; last: string }
+export type SearchOutcomes = { total: number; read: number; unread: number; no_result: number; no_session: number; pending: number }
 export type CallStats = {
+  daily?: DayCalls[]
+  errors_by_command?: CommandErrors[]
   total: number
   by_command: Record<string, { agent: number; human: number }>
   by_actor: { agent: number; human: number }
