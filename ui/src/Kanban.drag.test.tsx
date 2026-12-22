@@ -18,7 +18,6 @@ const feature = (id: string, state: Feature['state']): Feature => ({
 let payload: StateResponse
 const mkState = (open?: Record<string, number>): StateResponse => ({
   project: { name: 'Demo', modules: [] },
-  // F-0003 é o card sem gesto: Aprovada não é origem de arraste (Em desenvolvimento passou a ser, F-0617).
   features: [feature('F-0001', 'candidate'), feature('F-0002', 'implemented'), feature('F-0003', 'approved')],
   decisions: [],
   references: [],
@@ -45,6 +44,11 @@ const dt = () => ({ data: {} as Record<string, string>, dropEffect: 'move', effe
   setData(k: string, v: string) { this.data[k] = v }, getData(k: string) { return this.data[k] ?? '' } })
 
 const cardOf = (id: string) => screen.getAllByText(id).map((e) => e.closest('a.card')).find(Boolean) as HTMLElement
+const backlogEl = () => screen.getByRole('heading', { name: /Backlog/ }).closest('details') as HTMLElement
+// Todo estado vivo é origem de algum gesto (F-0713): o card sem gesto é um
+// rejeitado, à vista com "mostrar encerradas".
+const withRejected = () => ({ ...mkState(), features: [...mkState().features, feature('F-0004', 'rejected')] })
+const showClosed = () => fireEvent.click(screen.getByLabelText(/fechad|encerrad/i))
 const columnOf = (name: string) => screen.getByRole('heading', { name: new RegExp(name) }).closest('section') as HTMLElement
 
 const dialog = () => screen.queryByRole('dialog') as HTMLDialogElement | null
@@ -163,12 +167,14 @@ describe('Kanban drag (F-0388)', () => {
   })
 
   it('card arrastavel tem aria-description; os demais nao', async () => {
+    payload = withRejected()
     render(<Kanban />)
     await screen.findByText('F-0001')
+    showClosed()
     expect(cardOf('F-0001')).toHaveAttribute('draggable', 'true')
     expect(cardOf('F-0001').getAttribute('aria-description')).toMatch(/página da feature/)
     expect(cardOf('F-0002')).toHaveAttribute('draggable', 'true')
-    expect(cardOf('F-0003')).not.toHaveAttribute('draggable')
+    expect(cardOf('F-0004')).not.toHaveAttribute('draggable')
   })
 
   it('o pedido passa pelo transitionBody compartilhado com a pagina', async () => {
@@ -181,23 +187,27 @@ describe('Kanban drag (F-0388)', () => {
   })
 
   it('arraste cancelado (dragend sem drop): arraste de card nao arrastavel nao aprova', async () => {
+    payload = withRejected()
     render(<Kanban />)
     await screen.findByText('F-0001')
+    showClosed()
     fireEvent.dragStart(cardOf('F-0001'), { dataTransfer: dt() })
     fireEvent.dragEnd(cardOf('F-0001'))
     const other = dt()
-    fireEvent.dragStart(cardOf('F-0003'), { dataTransfer: other })
+    fireEvent.dragStart(cardOf('F-0004'), { dataTransfer: other })
     fireEvent.dragOver(columnOf('Aprovadas'), { dataTransfer: other })
     fireEvent.drop(columnOf('Aprovadas'), { dataTransfer: other })
     expect(post).not.toHaveBeenCalled()
   })
 
   it('drop de card nao arrastavel sem dragend previo tambem nao aprova', async () => {
+    payload = withRejected()
     render(<Kanban />)
     await screen.findByText('F-0001')
+    showClosed()
     fireEvent.dragStart(cardOf('F-0001'), { dataTransfer: dt() })
     const other = dt()
-    fireEvent.dragStart(cardOf('F-0003'), { dataTransfer: other })
+    fireEvent.dragStart(cardOf('F-0004'), { dataTransfer: other })
     fireEvent.drop(columnOf('Aprovadas'), { dataTransfer: other })
     expect(post).not.toHaveBeenCalled()
   })
@@ -212,14 +222,16 @@ describe('Kanban drag (F-0388)', () => {
 
   it('drop em coluna recusada e depois outro drop: nao reaproveita o arraste', async () => {
     post.mockResolvedValue({ ok: true, data: { id: 'F-0001', from: 'candidate', to: 'approved' } })
+    payload = withRejected()
     render(<Kanban />)
     await screen.findByText('F-0001')
+    showClosed()
     const a = dt()
     fireEvent.dragStart(cardOf('F-0001'), { dataTransfer: a })
     fireEvent.drop(columnOf('Conclu'), { dataTransfer: a })
     fireEvent.dragEnd(cardOf('F-0001'))
     const b = dt()
-    fireEvent.dragStart(cardOf('F-0003'), { dataTransfer: b })
+    fireEvent.dragStart(cardOf('F-0004'), { dataTransfer: b })
     fireEvent.drop(columnOf('Aprovadas'), { dataTransfer: b })
     expect(post).not.toHaveBeenCalled()
   })
@@ -319,7 +331,7 @@ describe('Kanban drag (F-0388)', () => {
 })
 
 describe('destaque de destino (F-0415)', () => {
-  const backlog = () => screen.getByRole('heading', { name: /Backlog/ }).closest('details') as HTMLElement
+  const backlog = backlogEl
   const start = (id: string) => {
     const dataTransfer = dt()
     fireEvent.dragStart(cardOf(id), { dataTransfer })
@@ -409,11 +421,13 @@ describe('destaque de destino (F-0415)', () => {
   })
 
   it('critério 6: só os cards arrastáveis têm o cursor de agarrar', async () => {
+    payload = withRejected()
     render(<Kanban />)
     await screen.findByText('F-0001')
+    showClosed()
     expect(cardOf('F-0001')).toHaveClass('card-draggable')
     expect(cardOf('F-0002')).toHaveClass('card-draggable')
-    expect(cardOf('F-0003')).not.toHaveClass('card-draggable')
+    expect(cardOf('F-0004')).not.toHaveClass('card-draggable')
     expect(readFileSync('src/app.css', 'utf8')).toMatch(/\.card-draggable\s*\{[^}]*cursor:\s*grab/)
   })
 
@@ -890,5 +904,130 @@ describe('diálogo do motivo (F-0713)', () => {
     click('Devolver')
     expect(vi.mocked(transitionBody)).toHaveBeenLastCalledWith('revert', undefined, 'bug', 'implemented')
     live.version = 0
+  })
+})
+
+// F-0713: um card Aprovado volta para o Backlog arrastando.
+describe('Aprovadas volta para o Backlog (F-0713)', () => {
+  const OPTIONS = [
+    'Adiar o desenvolvimento',
+    'Rever a spec antes de começar',
+    'Falta uma decisão ou informação',
+    'Depende de outro card ou entrega',
+    'Aprovado por engano',
+    'Outro',
+  ]
+  const open = async () => {
+    render(<Kanban />)
+    await screen.findByText('F-0003')
+    await drag('F-0003', backlogEl())
+  }
+  const pick = (name: string) => fireEvent.click(within(dialog()!).getByRole('radio', { name }))
+
+  // F-0713 crit. 1
+  it('soltar no Backlog, aberto ou recolhido, abre o diálogo sem chamar a API', async () => {
+    for (const collapsed of [false, true]) {
+      cleanup()
+      localStorage.setItem('cerne.kanban.backlogOpen', String(!collapsed))
+      await open()
+      expect(backlogEl().hasAttribute('open')).toBe(!collapsed)
+      expect(dialog()).toHaveAccessibleName('F-0003 volta para Candidata')
+    }
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  // F-0713 crit. 2, 3
+  it('o diálogo oferece as seis opções na ordem, nenhuma marcada, e o campo de detalhe', async () => {
+    await open()
+    const radios = within(dialog()!).getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((r) => r.closest('label')!.textContent)).toEqual(OPTIONS)
+    expect(radios.some((r) => r.checked)).toBe(false)
+    expect(within(dialog()!).getByRole('textbox', { name: 'Detalhe (opcional)' })).toBeInTheDocument()
+    pick('Outro')
+    expect(within(dialog()!).getByRole('textbox', { name: 'Motivo (obrigatório)' })).toBeInTheDocument()
+  })
+
+  // F-0713 crit. 4
+  it('confirmar envia o revert com a opção, o detalhe e o estado visto, e avisa', async () => {
+    post.mockResolvedValue({ ok: true, data: { id: 'F-0003', from: 'approved', to: 'candidate' } })
+    for (const [option, detail, reason] of [
+      ['Adiar o desenvolvimento', '', 'Adiar o desenvolvimento'],
+      ['Depende de outro card ou entrega', ' F-0712 ', 'Depende de outro card ou entrega: F-0712'],
+      ['Outro', 'o cliente desistiu', 'o cliente desistiu'],
+    ]) {
+      cleanup()
+      await open()
+      pick(option)
+      giveBack(detail)
+      expect(vi.mocked(transitionBody)).toHaveBeenLastCalledWith('revert', undefined, reason, 'approved')
+      await waitFor(() => expect(noticeEl()).toHaveTextContent('Aprovada → Candidata'))
+    }
+    expect(post).toHaveBeenCalledTimes(3)
+    expect(post).toHaveBeenCalledWith('F-0003', { action: 'revert', sentinel: true })
+  })
+
+  // F-0713 crit. 5
+  it('sem opção, ou Outro em branco: o diálogo fica, diz o que falta e não chama', async () => {
+    await open()
+    click('Devolver')
+    expect(within(dialog()!).getByRole('alert')).toHaveTextContent('Escolha um motivo.')
+    pick('Outro')
+    giveBack('   ')
+    expect(within(dialog()!).getByRole('alert')).toHaveTextContent('Escreva o motivo.')
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  // F-0713 crit. 6, 10
+  it('Cancelar não muda nada, e o foco entra na primeira opção e volta ao card', async () => {
+    await open()
+    expect(within(dialog()!).getByRole('radio', { name: 'Adiar o desenvolvimento' })).toHaveFocus()
+    pick('Aprovado por engano')
+    click('Cancelar')
+    expect(dialog()).not.toBeInTheDocument()
+    expect(cardOf('F-0003')).toHaveFocus()
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  // F-0713 crit. 8
+  it('durante o arraste, o Backlog é o destino com a dica; as demais ficam sem gesto', async () => {
+    for (const collapsed of [false, true]) {
+      cleanup()
+      localStorage.setItem('cerne.kanban.backlogOpen', String(!collapsed))
+      render(<Kanban />)
+      await screen.findByText('F-0003')
+      const dataTransfer = dt()
+      fireEvent.dragStart(cardOf('F-0003'), { dataTransfer })
+      expect(backlogEl()).toHaveClass('drop-ready')
+      // a dica vai no <summary>, que é o que a tira recolhida mostra
+      expect(backlogEl().querySelector('summary')).toHaveTextContent('Solte para devolver')
+      for (const name of ['Em desenvolvimento', 'Prontas', 'Conclu']) {
+        expect(columnOf(name), name).toHaveClass('drop-off')
+        fireEvent.dragOver(columnOf(name), { dataTransfer })
+        expect(dataTransfer.dropEffect, name).toBe('none')
+      }
+      expect(columnOf('Aprovadas')).not.toHaveClass('drop-off')
+      fireEvent.dragOver(backlogEl(), { dataTransfer })
+      expect(backlogEl()).toHaveClass('drop-active')
+      fireEvent.dragEnd(cardOf('F-0003'))
+      expect(backlogEl()).not.toHaveClass('drop-active')
+    }
+  })
+
+  // F-0713 crit. 8
+  it('Backlog -> Aprovadas continua aprovando, e o esclarecimento pendente recusa', async () => {
+    post.mockResolvedValue({ ok: true, data: { id: 'F-0001', from: 'candidate', to: 'approved' } })
+    render(<Kanban />)
+    await screen.findByText('F-0001')
+    await drag('F-0001', columnOf('Aprovadas'))
+    expect(dialog()).not.toBeInTheDocument()
+    expect(post).toHaveBeenCalledWith('F-0001', { action: 'approve', sentinel: true })
+    cleanup()
+    post.mockClear()
+    payload = mkState({ 'F-0001': 1 })
+    render(<Kanban />)
+    await screen.findByText('F-0001')
+    await drag('F-0001', columnOf('Aprovadas'))
+    expect(await findNotice()).toHaveTextContent('antes de aprovar')
+    expect(post).not.toHaveBeenCalled()
   })
 })

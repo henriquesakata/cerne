@@ -427,7 +427,7 @@ function Columns({
   }
   const dropProps = (target: FeatureState) => {
     if (!DROPS[target]) {
-      // Coluna sem gesto (Backlog, fechadas): cursor "não permitido".
+      // Coluna sem gesto (fechadas): cursor "não permitido".
       return { onDragOver: (e: DragEvent) => void (e.dataTransfer.dropEffect = 'none') }
     }
     const okPair = () => ruleFor(target, dragging.current?.state) !== undefined
@@ -494,7 +494,8 @@ function Columns({
     {asking && (
       <RevertDialog
         title={t.kanban.drag.dialogTitle(asking.f.id, t.state[asking.target])}
-        options={[]}
+        // Só a volta ao Backlog tem opções prontas (F-0713).
+        options={asking.target === 'candidate' ? t.reasonField.approved : []}
         onCancel={() => setAsking(null)}
         onConfirm={(reason) => {
           setAsking(null)
@@ -524,6 +525,8 @@ function Columns({
       <BacklogColumn
         onDragStart={beginGesture}
         dragClass={dragClass('candidate')}
+        hint={dropHint('candidate')}
+        dropProps={dropProps('candidate')}
         ghost={ghost}
         candidates={byState.get('candidate') ?? []}
         total={features.filter((f) => f.state === 'candidate').length}
@@ -664,6 +667,8 @@ function RevertDialog({
 // origem, e o de uma Pronta é Concluída, à direita.
 type DropRule = { from: FeatureState; action: 'approve' | 'accept' | 'revert' }
 const DROPS: Partial<Record<FeatureState, DropRule[]>> = {
+  // F-0713: a aprovação desfeita, de volta para o Backlog.
+  candidate: [{ from: 'approved', action: 'revert' }],
   approved: [
     { from: 'candidate', action: 'approve' },
     // F-0617: o start desfeito, de volta para Aprovadas.
@@ -726,10 +731,18 @@ function BacklogColumn({
   activeWorkFor,
   onDragStart,
   dragClass,
+  hint,
+  dropProps,
   ghost,
 }: {
   onDragStart: (f: Feature) => void
   dragClass: string
+  hint: string | null
+  dropProps: {
+    onDragOver: (e: DragEvent) => void
+    onDragLeave?: (e: DragEvent) => void
+    onDrop?: (e: DragEvent) => void
+  }
   ghost: string | null
   candidates: Feature[]
   total: number
@@ -750,13 +763,15 @@ function BacklogColumn({
     <details
       className={`column backlog-column ${dragClass}`.trim()}
       open={open}
-      onDragOver={(e) => (e.dataTransfer.dropEffect = 'none')}
+      {...dropProps}
     >
       <summary onClick={toggle}>
         <h2>
           {t.kanban.backlogColumn}{' '}
           <span className="column-count">{candidates.length}</span>
         </h2>
+        {/* No <summary>: a tira recolhida também mostra a dica. */}
+        {hint && <p className="drop-hint">{hint}</p>}
       </summary>
       {open && (
         <>
