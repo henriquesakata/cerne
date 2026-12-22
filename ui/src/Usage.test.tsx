@@ -639,7 +639,7 @@ describe('Questions to cerne guide (F-0666)', () => {
   const withMiss = (guide_unhelpful: typeof miss) => {
     reports[7] = report({ guide_no_section: noSection }, { calls: { ...report().calls, guide_unhelpful } })
   }
-  const guideBlock = async () => (await screen.findByRole('heading', { name: 'Perguntas ao cerne guide' })).closest('section')!
+  const guideBlock = async () => (await screen.findByRole('heading', { name: 'Perguntas ao cerne guide sem seção' })).closest('section')!
   const next = async () => (await screen.findByRole('heading', { name: 'O que fazer agora' })).closest('section')!
 
   // F-0666 crit. 2
@@ -714,7 +714,7 @@ describe('Questions to cerne guide (F-0666)', () => {
     localStorage.setItem('cerne-lang', 'en')
     withMiss(miss)
     render(<Usage />, { wrapper: I18nProvider })
-    const g = (await screen.findByRole('heading', { name: 'Questions to cerne guide' })).closest('section')!
+    const g = (await screen.findByRole('heading', { name: 'Questions to cerne guide with no section' })).closest('section')!
     expect(within(g).getByRole('heading', { name: 'No section found' })).toBeInTheDocument()
     expect(screen.getByText(/"zzqx" returned/)).toHaveTextContent('no section')
     expect(screen.getByRole('button', { name: 'Copy the guide command for "zzqx helm"' })).toBeInTheDocument()
@@ -1188,7 +1188,7 @@ describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () =
     expect([follows(period, kpis), follows(kpis, next), follows(next, chart), follows(chart, details)]).toEqual([true, true, true, true])
     expect(document.querySelectorAll('details[open]')).toHaveLength(0)
     await screen.findByText('newest one')
-    for (const name of ['Últimas consultas', 'Onde os agentes erram', 'Consultas', 'Dúvidas mais pesquisadas', 'Perguntas sem resposta', 'Achou, mas não serviu', 'Perguntas ao cerne guide', 'Notas mais entregues a agentes', 'Conhecimento registrado', 'O que o cerne põe no prompt', 'Skills', 'Ferramentas']) {
+    for (const name of ['Últimas consultas', 'Onde os agentes erram', 'Consultas', 'Dúvidas mais pesquisadas', 'Perguntas sem resposta', 'Achou, mas não serviu', 'Perguntas ao cerne guide sem seção', 'Notas mais entregues a agentes', 'Conhecimento registrado', 'O que o cerne põe no prompt', 'Skills', 'Ferramentas']) {
       const h = screen.getByRole('heading', { name })
       expect(h.closest('summary'), name).not.toBeNull()
       expect(follows(details, h), name).toBe(true)
@@ -1246,6 +1246,29 @@ describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () =
     await loaded()
     expect(screen.getAllByText(/^Só um dia medido/)).toHaveLength(2)
     expect(screen.queryByText(/^Primeiro dia medido/)).toBeNull()
+  })
+
+  // F-0702 crit. 4
+  it('F-0702 crit. 4: measured days with calls on only one of them are not called one measured day', async () => {
+    reports[7] = full({}, { daily: [dayCalls(16, 0, 0), dayCalls(17, 60, 10)] })
+    render(<Usage />)
+    await loaded()
+    expect(screen.queryByText(/^Só um dia medido/)).toBeNull()
+    expect(screen.getByText(/^Só um dia com chamadas/)).toBeInTheDocument()
+  })
+
+  // F-0702 crit. 7
+  it('F-0702 crit. 7: a small share of reads is not rounded to none, and one search is singular', async () => {
+    reports[7] = full({}, {}, { searches: { total: 100, read: 4, unread: 96, no_result: 0, no_session: 0, pending: 0 } })
+    const { unmount } = render(<Usage />)
+    await loaded()
+    expect(screen.getByText(/^100 buscas; menos de 1 em cada 10 levou a uma leitura\./)).toBeInTheDocument()
+    unmount()
+    reports[7] = full({}, {}, { searches: { total: 1, read: 0, unread: 1, no_result: 0, no_session: 0, pending: 0 } })
+    render(<Usage />)
+    await loaded()
+    expect(screen.getByText(/^1 busca no período\./)).toBeInTheDocument()
+    expect(screen.getByText(/0 de 1 busca\b/)).toBeInTheDocument()
   })
 
   // F-0702 crit. 6

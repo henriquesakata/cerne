@@ -725,7 +725,7 @@ const ptBR = {
       used: 'Notas entregues que foram usadas',
       period: (n: number) => `em ${n} dias`,
       errors: (n: number) => (n === 1 ? '1 erro' : `${n} erros`),
-      searches: (r: number, n: number) => `${r} de ${n} buscas`,
+      searches: (r: number, n: number) => `${r} de ${n} ${n === 1 ? 'busca' : 'buscas'}`,
       noMeasure: (n: number) => `${n} sem medida`,
       deliveries: (u: number, n: number) => `${u} de ${n} entregas`,
       notMeasured: 'ainda não medido',
@@ -749,6 +749,7 @@ const ptBR = {
       callsTake: (peak: string, day: string, today: string) => `Pico de ${peak} em ${day}; hoje, até agora, ${today}.`,
       noCallsInPeriod: 'Nenhuma chamada de agente no período, então não há o que desenhar.',
       oneDay: 'Só um dia medido: ainda não dá para comparar.',
+      oneDayWithCalls: 'Só um dia com chamadas: ainda não dá para comparar.',
       rate: 'Taxa de erro por dia',
       rateTake: (from: string, a: string, to: string, b: string) => `Primeiro dia medido (${from}): ${a}. Último (${to}): ${b}.`,
       errors: 'Comandos que mais falham',
@@ -757,7 +758,12 @@ const ptBR = {
       noErrors: 'Nenhum comando falhou no período.',
       otherCommands: (n: number) => (n === 1 ? 'outro comando' : `outros ${n} comandos`),
       searches: 'O que aconteceu com cada busca',
-      searchesTake: (of10: number, total: number) => `${total} buscas; cerca de ${of10} em cada 10 levaram a uma leitura.`,
+      searchesTake: (read: number, total: number) => {
+        const of10 = Math.round((read / total) * 10)
+        if (total === 1) return '1 busca no período.'
+        if (read === 0) return `${total} buscas; nenhuma levou a uma leitura.`
+        return `${total} buscas; ${of10 === 0 ? 'menos de 1' : `cerca de ${of10}`} em cada 10 ${of10 > 1 ? 'levaram' : 'levou'} a uma leitura.`
+      },
       noSearches: 'Nenhuma busca no período.',
       outcome: { read: 'Levou a uma leitura', unread: 'Achou e ninguém leu', noResult: 'Não achou nada', noMeasure: 'Sem medida' },
       notes: 'Notas mais entregues e quantas foram usadas',
@@ -886,7 +892,7 @@ const ptBR = {
     },
     // F-0666: as perguntas ao cerne guide.
     guide: {
-      title: 'Perguntas ao cerne guide',
+      title: 'Perguntas ao cerne guide sem seção',
       noSection: 'Sem nenhuma seção',
       misses:
         'Respostas do `cerne guide` que não serviram: logo depois da pergunta, na mesma sessão, um comando falhou. Corrija a seção que voltou primeiro, ou escreva a entrada que deveria vencer, e confira com o comando que ela vem em primeiro:',
@@ -3349,7 +3355,7 @@ const en: Messages = {
       used: 'Delivered notes that were used',
       period: (n: number) => `in ${n} days`,
       errors: (n: number) => (n === 1 ? '1 error' : `${n} errors`),
-      searches: (r: number, n: number) => `${r} of ${n} searches`,
+      searches: (r: number, n: number) => `${r} of ${n} ${n === 1 ? 'search' : 'searches'}`,
       noMeasure: (n: number) => `${n} not measured`,
       deliveries: (u: number, n: number) => `${u} of ${n} deliveries`,
       notMeasured: 'not measured yet',
@@ -3371,6 +3377,7 @@ const en: Messages = {
       callsTake: (peak: string, day: string, today: string) => `Peak of ${peak} on ${day}; today, so far, ${today}.`,
       noCallsInPeriod: 'No agent call in the period, so there is nothing to draw.',
       oneDay: 'Only one day measured: nothing to compare yet.',
+      oneDayWithCalls: 'Only one day with calls: nothing to compare yet.',
       rate: 'Error rate per day',
       rateTake: (from: string, a: string, to: string, b: string) => `First measured day (${from}): ${a}. Latest (${to}): ${b}.`,
       errors: 'Commands that fail the most',
@@ -3378,7 +3385,12 @@ const en: Messages = {
       noErrors: 'No command failed in the period.',
       otherCommands: (n: number) => (n === 1 ? '1 other command' : `${n} other commands`),
       searches: 'What happened to each search',
-      searchesTake: (of10: number, total: number) => `${total} searches; about ${of10} in every 10 led to a read.`,
+      searchesTake: (read: number, total: number) => {
+        const of10 = Math.round((read / total) * 10)
+        if (total === 1) return '1 search in the period.'
+        if (read === 0) return `${total} searches; none led to a read.`
+        return `${total} searches; ${of10 === 0 ? 'fewer than 1' : `about ${of10}`} in every 10 led to a read.`
+      },
       noSearches: 'No search in the period.',
       outcome: { read: 'Led to a read', unread: 'Found, nobody read', noResult: 'Found nothing', noMeasure: 'Not measured' },
       notes: 'Most delivered notes and how many were used',
@@ -3502,7 +3514,7 @@ const en: Messages = {
       } as Record<string, string>,
     },
     guide: {
-      title: 'Questions to cerne guide',
+      title: 'Questions to cerne guide with no section',
       noSection: 'No section found',
       misses:
         'Answers from `cerne guide` that did not help: right after the question, in the same session, a command failed. Fix the section that came first, or write the entry that should win, and check with the command that it comes first:',

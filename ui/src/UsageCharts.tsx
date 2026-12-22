@@ -69,7 +69,10 @@ export function DayColumns({ name, points, format, tone }: { name: string; point
   const y = (v: number) => BASE - (v / top) * PLOT
   const peak = valued.reduce((a, b) => (b.value > a.value ? b : a), valued[0])
   const last = valued[valued.length - 1]
-  const labelled = (p: DayPoint) => n <= ALL_LABELS || p === peak || p === last
+  // The last value gives way when it would print over the peak's: the chart's
+  // own sentence says it.
+  const collides = last && last !== peak && (points.indexOf(last) - points.indexOf(peak)) * slot < 36 && y(last.value) - y(peak.value) < 12
+  const labelled = (p: DayPoint) => n <= ALL_LABELS || p === peak || (p === last && !collides)
   // Each run of unmeasured days gets one "not measured" over it.
   const runs: { from: number; to: number }[] = []
   points.forEach((p, i) => {
@@ -84,7 +87,8 @@ export function DayColumns({ name, points, format, tone }: { name: string; point
   return (
     <div className="usage-cols">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-        {[0, top / 2, top].map((v) => (
+        {/* Half a call is no value to mark: an odd scale has no middle line. */}
+        {(Number.isInteger(top / 2) ? [0, top / 2, top] : [0, top]).map((v) => (
           <g key={v}>
             <line className="usage-col-grid" x1={LEFT} x2={W - RIGHT} y1={y(v)} y2={y(v)} />
             <text className="usage-col-tick" x={LEFT - 6} y={y(v) + 4} textAnchor="end">

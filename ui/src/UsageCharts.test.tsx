@@ -56,6 +56,28 @@ describe('Usage charts (F-0702)', () => {
     expect(svgText(container.querySelector('svg')!, 'usage-col-day')[0]).toBe('12/15')
   })
 
+  // F-0702 crit. 4
+  it('F-0702 crit. 4: the middle grid line is left out when half the scale is not a whole number', () => {
+    const ticks = (peak: number) => {
+      const { container } = render(<DayColumns name="Calls" points={[point(20, peak), point(21, 1)]} format={format} />)
+      return svgText(container.querySelector('svg')!, 'usage-col-tick')
+    }
+    expect(ticks(1)).toEqual(['0', '1'])
+    expect(ticks(3)).toEqual(['0', '3'])
+    expect(ticks(40)).toEqual(['0', '20', '40'])
+  })
+
+  // F-0702 crit. 4
+  it('F-0702 crit. 4: in 30 days the last value gives way when it would print over the peak', () => {
+    const values = (yesterday: number, today: number) => {
+      const points = Array.from({ length: 30 }, (_, i) => point(i + 1, i === 28 ? yesterday : i === 29 ? today : 1))
+      const { container } = render(<DayColumns name="Calls" points={points} format={format} />)
+      return svgText(container.querySelector('svg')!, 'usage-col-value')
+    }
+    expect(values(100, 98)).toEqual(['100'])
+    expect(values(100, 40)).toEqual(['100', '40'])
+  })
+
   // F-0702 crit. 8
   it('F-0702 crit. 8: the bars of a chart share one scale, and zero draws none', () => {
     render(<Bars name="Kinds" bars={[{ key: 'a', label: 'Notes', value: 0, text: '0' }]} />)

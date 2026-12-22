@@ -142,7 +142,7 @@ function DayCharts({ rep }: { rep: UsageReport }) {
       <Chart
         title={m.rate}
         empty={none}
-        take={withCalls.length < 2 ? m.oneDay : m.rateTake(day(first.day), first.text, day(last.day), last.text)}
+        take={measured.length < 2 ? m.oneDay : withCalls.length < 2 ? m.oneDayWithCalls : m.rateTake(day(first.day), first.text, day(last.day), last.text)}
         since={since(rep.calls.log_since)}
       >
         <DayColumns name={m.rate} points={rates} format={(v) => pct(v, 100, 1)} tone="danger" />
@@ -208,7 +208,7 @@ function SearchesChart({ rep }: { rep: UsageReport }) {
     <Chart
       title={m.searches}
       empty={s.total === 0 && m.noSearches}
-      take={m.searchesTake(Math.round((s.read / Math.max(s.total, 1)) * 10), s.total)}
+      take={m.searchesTake(s.read, s.total)}
       since={since(rep.queries.log_since)}
     >
       <Bars
