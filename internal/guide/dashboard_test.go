@@ -20,7 +20,8 @@ func TestGuideExplainsTheDashboard(t *testing.T) {
 		if len(got) != 1 || !strings.Contains(got[0].Text, "compared with the period before") {
 			t.Fatalf("%q: rank 1 = %+v, want the Dashboard entry", q, got)
 		}
-		for _, want := range []string{"#/?days=", "knowledge", "cerne decision new"} {
+		// T-0023 crit. 4: the heatmap comes right below the gates
+		for _, want := range []string{"below it the heatmap; then five numbers", "#/?days=", "knowledge", "cerne decision new"} {
 			if !strings.Contains(got[0].Text, want) {
 				t.Errorf("%q: the Dashboard entry does not say %q", q, want)
 			}
