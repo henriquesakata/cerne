@@ -250,6 +250,8 @@ var f0675Rewritten = []string{
 	"Details of `cerne show` (`--doc`, `--all`): reference/lifecycle.md.",
 	// F-0683: the Gauntlet verb list gains `cerne gauntlet usage`.
 	"- **Gauntlet:** cerne gauntlet artifact, cerne gauntlet critic, cerne gauntlet judge-pack,",
+	// F-0710: the Notes verb list gains `cerne note feedback`.
+	"- **Notes:** cerne note new, cerne note list, cerne note show,",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
