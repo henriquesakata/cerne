@@ -92,8 +92,8 @@ var AgentWriteTools = []string{"Bash(cerne:*)"}
 // prefix rule is brittle (a flag before the verb, command chaining, spacing).
 // agentRun puts two stamps on every command the agent runs: under
 // DenyLifecycleEnv the binary refuses every lifecycle verb (B-0040), and under
-// CERNE_ACTOR=agent app.CheckHumanGate refuses approve/accept/revert, so the
-// lifecycle survives a harness rule that fails to match.
+// CERNE_ACTOR=agent app.CheckHumanGate refuses approve, accept and the revert
+// of a done card, so the lifecycle survives a harness rule that fails to match.
 var AgentDeniedCommands []string
 
 // AgentDeniedPaths are the --disallowedTools rules that keep an authorized
