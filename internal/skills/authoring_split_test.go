@@ -250,6 +250,8 @@ var f0675Rewritten = []string{
 	"Details of `cerne show` (`--doc`, `--all`): reference/lifecycle.md.",
 	// F-0683: the Gauntlet verb list gains `cerne gauntlet usage`.
 	"- **Gauntlet:** cerne gauntlet artifact, cerne gauntlet critic, cerne gauntlet judge-pack,",
+	// F-0710: the Notes verb list gains `cerne note feedback`.
+	"- **Notes:** cerne note new, cerne note list, cerne note show,",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
@@ -429,4 +431,22 @@ func TestSkillDescriptionNamesCerneGuide(t *testing.T) {
 	if grew := len(desc) - skillDescriptionBase; grew > 160 {
 		t.Errorf("description grew %d characters, the cap is 160", grew)
 	}
+}
+
+// F-0710 crit. 7: the closing of a card names the command that answers which
+// notes helped.
+func TestSkillClosingParagraphNamesNoteFeedback(t *testing.T) {
+	b, err := os.ReadFile("../../skills/cerne-authoring/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "**Closing includes triaging the learnings") {
+			if !strings.Contains(line, "cerne note feedback <id> --helped") {
+				t.Fatalf("the closing paragraph lacks the command:\n%s", line)
+			}
+			return
+		}
+	}
+	t.Fatal("no closing paragraph")
 }

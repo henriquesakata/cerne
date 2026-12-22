@@ -36,6 +36,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newNoteGistCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteKeepCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteHarvestCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
@@ -338,6 +339,10 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return fmt.Errorf("note %s: %w", id, err)
 	}
 	recordNoteUse(cmd, ctx.repoDir, id)
+	feedback, err := app.NoteFeedback(ctx.repoDir, id)
+	if err != nil { // the note is the point: an unreadable event log only hides its counts
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: note feedback left out: %v\n", err)
+	}
 	w := cmd.OutOrStdout()
 	if asJSON {
 		body, err := store.LoadNoteContent(ctx.repoDir, id)
@@ -352,10 +357,11 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return enc.Encode(struct {
 			store.Note
 			deliveryFields
-			ByChannel map[string]int       `json:"by_channel,omitempty"`
-			Recent    []app.RecentDelivery `json:"recent_deliveries,omitempty"`
-			Body      string               `json:"body"`
-		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), body})
+			ByChannel map[string]int        `json:"by_channel,omitempty"`
+			Recent    []app.RecentDelivery  `json:"recent_deliveries,omitempty"`
+			Feedback  []app.ContextFeedback `json:"feedback,omitempty"`
+			Body      string                `json:"body"`
+		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), feedback, body})
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -410,6 +416,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	}
 	if measured {
 		fmt.Fprintf(w, "spontaneous reads: %d\n", d.Spontaneous)
+	}
+	for _, f := range feedback {
+		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
 	}
 	if n.SupersededBy != "" {
 		fmt.Fprintf(w, "superseded by: %s\n", n.SupersededBy)

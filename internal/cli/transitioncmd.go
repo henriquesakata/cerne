@@ -275,6 +275,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 			fmt.Fprintln(cmd.OutOrStdout(), completeStampLine(id, o, serr, out.To == domain.StateDone))
 		}
 		printCompleteLearnings(cmd.OutOrStdout(), ctx.repoDir, id)
+		printCompleteNotes(cmd.OutOrStdout(), ctx.repoDir, id)
 	}
 	if action == domain.ActionStart {
 		printTaskAdvice(cmd.OutOrStdout(), ctx, id) // a task has no approve check (T-0007)

@@ -45,6 +45,7 @@ import {
 } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT, type Lang } from './i18n'
+import ReasonField, { reasonOf } from './ReasonField'
 import { pageName } from './Nav'
 
 // Carregados sob demanda: o bundle do mermaid só chega ao
@@ -1344,6 +1345,9 @@ function ActionsPanel({
   const [openForm, setOpenForm] = useState<TransitionAction | null>(null)
   const [by, setBy] = useState('')
   const [reason, setReason] = useState('')
+  // F-0713: a opção marcada e a falta já cobrada no Reverter de approved.
+  const [pick, setPick] = useState<number | null>(null)
+  const [tried, setTried] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<TransitionAction | null>(null)
   // A form opened for another state (complete open when the card moved on)
@@ -1353,6 +1357,8 @@ function ActionsPanel({
   if (formState !== state) {
     setFormState(state)
     setOpenForm(null)
+    setPick(null)
+    setTried(false)
   }
 
   // F-0318: em approved, o approve é o Reaprovar (aprovação vencida) ou o
@@ -1395,6 +1401,8 @@ function ActionsPanel({
         setOpenForm(null)
         setBy('')
         setReason('')
+        setPick(null)
+        setTried(false)
         setRefused(null)
         onDone(res.data)
       } else {
@@ -1415,10 +1423,14 @@ function ActionsPanel({
     // F-0711: a reason typed for one action never arms another's confirm.
     setBy('')
     setReason('')
+    setPick(null)
+    setTried(false)
     setOpenForm((cur) => (cur === action ? null : action))
   }
 
   const spec = actions.find((a) => a.action === openForm)
+  // F-0713: desfazer a aprovação tem as opções prontas do arraste ao Backlog.
+  const readyReasons = state === 'approved' && spec?.action === 'revert' ? t.reasonField.approved : null
   // F-0495: the first action that moves the cycle forward is the page's one
   // primary control; going sideways or back (supersede, revert, reject) stays
   // in the outline style.
@@ -1484,10 +1496,15 @@ function ActionsPanel({
           className="action-form"
           onSubmit={(e) => {
             e.preventDefault()
+            const ready = readyReasons && reasonOf(readyReasons, { pick, text: reason })
+            if (ready?.missing) {
+              setTried(true)
+              return
+            }
             submit(
               spec.action,
               spec.form === 'supersede' ? by : undefined,
-              reason,
+              ready ? ready.reason : reason,
             )
           }}
         >
@@ -1508,21 +1525,35 @@ function ActionsPanel({
               {t.feature.rejectNote(state !== 'candidate')}
             </p>
           )}
-          <label>
-            {t.feature.reasonRequired}
-            <textarea
-              aria-describedby={spec.action === 'reject' ? 'reject-note' : undefined}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={3}
-              autoFocus={spec.form !== 'supersede'}
+          {readyReasons ? (
+            <ReasonField
+              options={readyReasons}
+              value={{ pick, text: reason }}
+              onChange={(v) => {
+                setPick(v.pick)
+                setReason(v.text)
+              }}
+              showMissing={tried}
+              autoFocus
             />
-          </label>
-          {/* Razão é obrigatória no backend (422); bloquear aqui evita a ida perdida. */}
+          ) : (
+            <label>
+              {t.feature.reasonRequired}
+              <textarea
+                aria-describedby={spec.action === 'reject' ? 'reject-note' : undefined}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+                autoFocus={spec.form !== 'supersede'}
+              />
+            </label>
+          )}
+          {/* Razão é obrigatória no backend (422); bloquear aqui evita a ida perdida.
+              Com opções, o clique é que diz o que falta. */}
           <button
             type="submit"
             className={spec.action === 'reject' ? 'queue-btn-danger' : undefined}
-            disabled={busy !== null || reason.trim() === ''}
+            disabled={busy !== null || (!readyReasons && reason.trim() === '')}
           >
             {busy === spec.action
               ? t.feature.busyLabels[spec.action]

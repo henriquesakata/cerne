@@ -29,3 +29,18 @@ func TestGuideAnswersRevertAfterDelivery(t *testing.T) {
 		}
 	}
 }
+
+// An approved card also goes back to the Backlog by drag, with ready-made
+// reasons, and the entry says so within the text the guide prints.
+// F-0713 crit. 11
+func TestGuideAnswersDragBackToBacklog(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "drag an approved card back to the Backlog", 3)
+	if len(got) == 0 || got[0].Source != "faq" || !strings.Contains(got[0].Title, "Done to Ready") {
+		t.Fatalf("rank 1 is not the revert entry: %+v", got)
+	}
+	for _, want := range []string{"drags the card back", "Approved to the Backlog, with ready-made reasons"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("entry lacks %q", want)
+		}
+	}
+}
