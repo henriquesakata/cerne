@@ -75,7 +75,7 @@ func (f *fakeForge) PullRequest(_ context.Context, n int) (forge.PullRequest, er
 	return f.pr, f.err
 }
 
-func useFakeForge(t *testing.T, f *fakeForge) {
+func useFakeForge(t *testing.T, f forge.DeliveryForge) {
 	t.Helper()
 	old := NewDeliveryForge
 	t.Cleanup(func() { NewDeliveryForge = old })
