@@ -54,7 +54,9 @@ func eventGroup(matcher string, invocations ...string) map[string]any {
 func decodeHookConfig(raw []byte, exists bool) (root, events map[string]any, why string) {
 	root = map[string]any{}
 	if exists {
-		if err := json.Unmarshal(raw, &root); err != nil {
+		if err := json.Unmarshal(raw, &root); err != nil && json.Valid(raw) {
+			return nil, nil, "existing file is not a JSON object — add the cerne hook entries manually"
+		} else if err != nil {
 			return nil, nil, "existing file is not valid JSON — add the cerne hook entries manually"
 		}
 		if root == nil { // the document is null

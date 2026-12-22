@@ -30,7 +30,7 @@ var brokenShapes = []struct {
 	{name: "cursor hook entry not an object", provider: hooks.ProviderCursor, file: ".cursor/hooks.json", body: `{"hooks":{"preToolUse":["s"]}}`, want: ".cursor/hooks.json"},
 	{name: "codex hooks invalid", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: "{", want: ".codex/hooks.json"},
 	{name: "codex hooks null", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: `{"hooks":null}`, want: ".codex/hooks.json"},
-	{name: "codex hooks array", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: `[]`, want: ".codex/hooks.json"},
+	{name: "codex hooks array", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: `[]`, want: ".codex/hooks.json", advice: "not a JSON object"},
 	{name: "codex file null", provider: hooks.ProviderCodex, file: ".codex/hooks.json", body: `null`, want: ".codex/hooks.json"},
 	{name: "codex config invalid", provider: hooks.ProviderCodex, file: ".codex/config.toml", body: "a = = b\n", want: ".codex/config.toml"},
 	{name: "codex pointer unbalanced", provider: hooks.ProviderCodex, file: "AGENTS.md", body: "<!-- cerne:authoring-guide:begin (managed by `cerne skill install`; do not edit) -->\n", want: "AGENTS.md"},
@@ -41,7 +41,7 @@ var brokenShapes = []struct {
 	{name: "codex default_permissions", provider: hooks.ProviderCodex, file: ".codex/config.toml", body: "default_permissions = \"mine\"\n[shell_environment_policy]\nset = { CERNE_PROVIDER = \"openai\" }\n", want: "default_permissions"},
 	{name: "codex local backend", provider: hooks.ProviderCodex, local: true, want: ".codex/config.toml"},
 	{name: "gemini hooks null", provider: hooks.ProviderGemini, file: ".gemini/settings.json", body: `{"hooks":null}`, want: ".gemini/settings.json"},
-	{name: "gemini hooks array", provider: hooks.ProviderGemini, file: ".gemini/settings.json", body: `[]`, want: ".gemini/settings.json"},
+	{name: "gemini hooks array", provider: hooks.ProviderGemini, file: ".gemini/settings.json", body: `[]`, want: ".gemini/settings.json", advice: "not a JSON object"},
 	{name: "gemini pointer unbalanced", provider: hooks.ProviderGemini, file: "GEMINI.md", body: "<!-- cerne:authoring-guide:end -->\n", want: "GEMINI.md"},
 	{name: "droid settings null", provider: hooks.ProviderDroid, file: ".factory/settings.json", body: `{"hooks":null}`, want: ".factory/settings.json"},
 	{name: "droid hooks.json outranks", provider: hooks.ProviderDroid, file: ".factory/hooks.json", body: `{}`, want: ".factory/hooks.json"},
@@ -124,8 +124,8 @@ func TestRunStepsKeepTheirPromise(t *testing.T) {
 			named := false
 			for _, st := range after.Steps {
 				if s.advice != "" && st.Kind == StepManual && strings.Contains(st.Text, s.want) &&
-					(!strings.Contains(st.Text, s.advice) || strings.Contains(st.Text, "by hand")) {
-					t.Errorf("step %q, want %q and no line to add by hand", st.Text, s.advice)
+					(!strings.Contains(st.Text, s.advice) || strings.Contains(st.Text, "add this line") || strings.Contains(st.Text, "not valid JSON")) {
+					t.Errorf("step %q, want %q", st.Text, s.advice)
 				}
 				if st.Kind == StepRun {
 					t.Errorf("run step left after running them all: %q", st.Command)
@@ -145,7 +145,7 @@ func TestRunStepsKeepTheirPromise(t *testing.T) {
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
-			if s.advice != "" {
+			if s.link || strings.HasSuffix(s.body, "\xff\n") {
 				writeFile(t, path, strings.ToValidUTF8(s.body, "?")) // its contents, as a regular UTF-8 file
 			}
 			runSteps(t, proj, coverageOf(t, Inspect(opts), string(s.provider)).Steps)
