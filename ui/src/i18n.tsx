@@ -573,7 +573,7 @@ const ptBR = {
       tokenTables: 'Tokens por papel, modelo e esforço',
       other: 'Subagentes, não atribuído e provedores',
       leftOut: (value: string) =>
-        `Fora deste custo: ${value} das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho da sessão.`,
+        `Fora deste custo: ${value} das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho dessas sessões.`,
       seeLeftOut: 'Ver detalhe',
       noMain: 'Nenhum gasto do TL (main), a thread principal, foi ligado a este card.',
     },
@@ -3296,7 +3296,7 @@ const en: Messages = {
       tokenTables: 'Tokens by role, model and effort',
       other: 'Subagents, unattributed and providers',
       leftOut: (value: string) =>
-        `Outside this cost: ${value} from the same sessions, bound to no card or work item. It may belong to other work in the session.`,
+        `Outside this cost: ${value} from the same sessions, bound to no card or work item. It may belong to other work in those sessions.`,
       seeLeftOut: 'See the detail',
       noMain: 'No spend of the TL (main), the main thread, was bound to this card.',
     },

@@ -120,8 +120,9 @@ export function CostDetailPage({ id }: { id: string }) {
                 listLabel={t.costs.byRole}
                 segOf={roleSeg}
               />
-              {/* F-0705: with no main thread bound, the shares are of the others only */}
-              {!d.weighted_by_role.main && <p className="muted">{m.noMain}</p>}
+              {/* F-0705: with no main thread bound, the shares are of the others only; an
+                  unmeasured part may hold it, so then nothing is said */}
+              {!d.weighted_by_role.main && !d.weighted_by_role.unknown && <p className="muted">{m.noMain}</p>}
             </>
           ) : (
             <p className="muted">{t.costs.notMeasured}</p>

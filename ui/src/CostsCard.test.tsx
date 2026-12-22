@@ -283,7 +283,7 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     await open(withLoose())
     const line = outside()!
     expect(text(line)).toBe(
-      'Fora deste custo: 60,2 mi das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho da sessão. Ver detalhe',
+      'Fora deste custo: 60,2 mi das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho dessas sessões. Ver detalhe',
     )
     expect(screen.getByRole('group', { name: 'Resumo' }).nextElementSibling).toBe(line)
     expect(line.closest('details')).toBeNull()
@@ -303,7 +303,7 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     )
     await screen.findByRole('heading', { level: 1 })
     expect(text(outside()!)).toBe(
-      'Outside this cost: 60.2M from the same sessions, bound to no card or work item. It may belong to other work in the session. See the detail',
+      'Outside this cost: 60.2M from the same sessions, bound to no card or work item. It may belong to other work in those sessions. See the detail',
     )
   })
 
@@ -349,6 +349,12 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
       await open(detail({ weighted_by_role }))
       expect(within(block('Por papel')).getByText(noMain)).toBeInTheDocument()
     }
+  })
+
+  // F-0705 crit. 4
+  it('com parte do custo sem papel medido, não diz: o TL pode estar nela', async () => {
+    await open(detail({ by_role: { critic: tokens, unknown: tokens }, weighted_by_role: { critic: 100, unknown: 900 } }))
+    expect(screen.queryByText(noMain)).toBeNull()
   })
 
   // F-0705 crit. 3
