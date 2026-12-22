@@ -1,4 +1,4 @@
-import { Fragment, useId, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   fetchCostDetail,
   fetchCosts,
@@ -17,7 +17,10 @@ import { useInstant, useT } from './i18n'
 import { fmtDur, fmtPct, fmtTok } from './costFormat'
 import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 import WorkCostsBody from './WorkCosts'
-import { ROLE_ORDER, roleSeg } from './costStats'
+import { outliers, ROLE_ORDER, roleSeg, spend, topShare } from './costStats'
+import { CardDots, CostBars, WeekSpend } from './CostCharts'
+import { entityHref } from './entityRoute'
+import Detail from './UsageDetail'
 
 // Área Custos (F-0391): somente leitura. O servidor (GET /api/costs) já filtra
 // e agrega — média, mediana, semanas, composição, cobertura — a partir dos
@@ -140,103 +143,178 @@ function FeaturesTab({ params }: { params: URLSearchParams }) {
 
 function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
   const { t, lang } = useT()
-  const [marker, setMarker] = useState<string | null>(null)
-  const open = r.markers.find((m) => m.id === marker)
+  // a new object per click: the same line clicked again reopens and scrolls
+  const [marker, setMarker] = useState<{ id: string } | null>(null)
+  const open = r.markers.find((m) => m.id === marker?.id)
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (marker) panel.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [marker])
+  const pick = (id: string) => setMarker({ id })
   const w = r.weights
+  const context = (
+    <div className="costs-context">
+      <p>{t.costs.coverage(r.coverage.stamped, r.coverage.delivered, r.coverage.epics)}</p>
+      <p className="costs-weights">
+        {t.costs.weights(
+          COUNTERS.map((k) => `${t.costs.weightNames[k]} ${w[k].toLocaleString(lang)}`).join(' · '),
+        )}
+      </p>
+    </div>
+  )
+  const changes = r.coverage.stamped > 0 && (
+    <Detail title={t.costs.changes} count={r.markers.length} openOn={marker}>
+      <p className="muted">{t.costs.markersHelp}</p>
+      {r.markers.length === 0 ? (
+        <p className="muted">{t.costs.noMarkers}</p>
+      ) : (
+        <ul className="costs-markers">
+          {r.markers.map((m) => (
+            <li key={m.id}>
+              <button type="button" className="filter" onClick={() => pick(m.id)}>
+                {m.id} · {new Date(m.at).toLocaleDateString(lang, { timeZone: 'UTC' })} · {m.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div ref={panel}>{open && <MarkerPanel m={open} r={r} onClose={() => setMarker(null)} />}</div>
+      <p className="muted">
+        {t.costs.howMarker} <code>cerne decision new "…" --facet process --component metric</code>
+      </p>
+    </Detail>
+  )
+  if (r.coverage.stamped === 0 || r.features.length === 0) {
+    return (
+      <>
+        <Filters r={r} params={params} />
+        {context}
+        {r.coverage.stamped === 0 ? (
+          <>
+            <p className="muted">{t.costs.empty}</p>
+            <p className="muted">
+              {t.costs.howStamp} <code>cerne cost F-NNNN --stamp</code>
+            </p>
+          </>
+        ) : (
+          <p className="muted">{t.costs.noMatch}</p>
+        )}
+        {changes}
+      </>
+    )
+  }
+  const curve = outliers(r.features, r.min_sample)
   return (
     <>
       <Filters r={r} params={params} />
-      <div className="costs-context">
-        <p>{t.costs.coverage(r.coverage.stamped, r.coverage.delivered, r.coverage.epics)}</p>
-        <p className="costs-weights">
-          {t.costs.weights(
-            COUNTERS.map((k) => `${t.costs.weightNames[k]} ${w[k].toLocaleString(lang)}`).join(' · '),
-          )}
-        </p>
-      </div>
-      {r.coverage.stamped === 0 ? (
-        <>
-          <p className="muted">{t.costs.empty}</p>
-          <p className="muted">
-            {t.costs.howStamp} <code>cerne cost F-NNNN --stamp</code>
-          </p>
-        </>
-      ) : r.features.length === 0 ? (
-        <p className="muted">{t.costs.noMatch}</p>
-      ) : (
-        <>
-          {r.coverage.matched !== r.coverage.stamped && (
-            <p className="muted">{t.costs.matched(r.coverage.matched, r.coverage.stamped)}</p>
-          )}
-          <dl className="costs-top" role="group" aria-label={t.costs.summary}>
-            <div>
-              <dt>{t.costs.mean}</dt>
-              <dd>{fmtTok(r.mean, lang)}</dd>
-            </div>
-            <div>
-              <dt>{t.costs.median}</dt>
-              <dd>{fmtTok(r.median, lang)}</dd>
-            </div>
-            <div>
-              <dt>{t.costs.cacheMedian}</dt>
-              <dd>{fmtRate(r.cache_rate_median)}</dd>
-            </div>
-            <div>
-              <dt>{t.costs.count}</dt>
-              <dd>{r.features.length}</dd>
-            </div>
-          </dl>
-          <div className="costs-analysis">
-            <section>
-              <h2>{t.costs.weekly}</h2>
-              <Weekly r={r} onMarker={setMarker} />
-              <Compare weeks={r.weeks} />
-            </section>
-            <section className="costs-composition">
-              <h2>{t.costs.composition}</h2>
-              <Stacked
-                entries={ordered(r.roles).map(([role, v]) => [role, t.costs.roles[role] ?? role, v])}
-                label={t.costs.compositionLabel}
-                listLabel={t.costs.composition}
-                segOf={roleSeg}
-              />
-              <p className="muted">
-                {t.costs.rolesCoverage(
-                  r.features.filter((f) => f.by_role && Object.keys(f.by_role).length > 0).length,
-                  r.features.length,
-                )}
-              </p>
-            </section>
-          </div>
-          <PeriodTools r={r} />
-          <CriticCuts r={r} />
-          <FeatureTable features={r.features} params={params} />
-        </>
-      )}
-      {r.coverage.stamped > 0 && (
+      <Indicators r={r} />
+      {context}
+      {r.coverage.matched !== r.coverage.stamped && <p className="muted">{t.costs.matched(r.coverage.matched, r.coverage.stamped)}</p>}
+      <Look r={r} curve={curve} />
+      <div className="costs-analysis">
         <section>
-          <h2>{t.costs.changes}</h2>
-          <p className="muted">{t.costs.markersHelp}</p>
-          {r.markers.length === 0 ? (
-            <p className="muted">{t.costs.noMarkers}</p>
-          ) : (
-            <ul className="costs-markers">
-              {r.markers.map((m) => (
-                <li key={m.id}>
-                  <button type="button" className="filter" onClick={() => setMarker(m.id)}>
-                    {m.id} · {new Date(m.at).toLocaleDateString(lang, { timeZone: 'UTC' })} · {m.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {open && <MarkerPanel m={open} r={r} onClose={() => setMarker(null)} />}
+          <h2>{t.costs.weekly}</h2>
+          <Weekly r={r} onMarker={pick} />
+        </section>
+        <section className="costs-composition">
+          <h2>{t.costs.composition}</h2>
+          <Stacked
+            entries={ordered(r.roles).map(([role, v]) => [role, t.costs.roles[role] ?? role, v])}
+            label={t.costs.compositionLabel}
+            listLabel={t.costs.composition}
+            segOf={roleSeg}
+          />
           <p className="muted">
-            {t.costs.howMarker} <code>cerne decision new "…" --facet process --component metric</code>
+            {t.costs.rolesCoverage(
+              r.features.filter((f) => f.by_role && Object.keys(f.by_role).length > 0).length,
+              r.features.length,
+            )}
           </p>
         </section>
-      )}
+      </div>
+      <section>
+        <h2>{t.costs.charts.dots}</h2>
+        <CardDots features={r.features} outliers={new Set(curve.cards.map((f) => f.id))} since={r.since} until={r.until} />
+      </section>
+      <section>
+        <h2>{t.costs.charts.spend}</h2>
+        <WeekSpend features={r.features} since={r.since} until={r.until} />
+      </section>
+      <CostBars features={r.features} />
+      <h2 className="usage-details-title">{t.costs.details}</h2>
+      <Detail title={t.costs.table} count={r.features.length} openOn={params.has('sort') || params.has('page')}>
+        <FeatureTable features={r.features} params={params} />
+      </Detail>
+      <CriticCuts r={r} />
+      <PeriodTools r={r} />
+      {changes}
     </>
+  )
+}
+
+// Indicators: the four numbers of the period (F-0703), each with what it counts.
+function Indicators({ r }: { r: CostsReport }) {
+  const { t, lang } = useT()
+  const top = topShare(r.features)
+  const items: [string, string, string?][] = [
+    [t.costs.spend, fmtTok(spend(r.features), lang), t.costs.cards(r.features.length)],
+    [t.costs.median, fmtTok(r.median, lang), t.costs.meanOf(fmtTok(r.mean, lang))],
+    [t.costs.topShare, top ? fmtPct(top.share) : '—', top ? t.costs.cards(top.n) : undefined],
+    [t.costs.cacheMedian, fmtRate(r.cache_rate_median)],
+  ]
+  return (
+    <dl className="costs-top" role="group" aria-label={t.costs.summary}>
+      {items.map(([name, value, note]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+          {note && <dd className="costs-top-note">{note}</dd>}
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// Look: one closed line per thing worth opening, with its count (F-0703). The
+// deliveries with no cost have no card to filter, so they follow the period only.
+function Look({ r, curve }: { r: CostsReport; curve: ReturnType<typeof outliers> }) {
+  const { t, lang } = useT()
+  const m = t.costs.look
+  const unstamped = r.unstamped ?? [] // absent on an older server
+  return (
+    <section className="usage-next costs-look">
+      <h2>{m.title}</h2>
+      {curve.cards.length === 0 && unstamped.length === 0 && <p className="muted">{m.none}</p>}
+      {curve.cards.length > 0 && (
+        <details className="usage-signal">
+          <summary>{m.outliers(curve.cards.length, fmtPct(curve.share))}</summary>
+          <ul>
+            {curve.cards.map((f) => (
+              <li key={f.id}>
+                <a href={`#/costs/${encodeURIComponent(f.id)}`}>{`${f.id} ${f.title}`}</a>{' '}
+                <span className="muted">{`${t.costs.levels[f.level] ?? f.level} · ${fmtTok(f.weighted, lang)}`}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {unstamped.length > 0 && (
+        <details className="usage-signal">
+          <summary>{m.unstamped(unstamped.length)}</summary>
+          <p className="muted">{m.periodOnly}</p>
+          <p>
+            {t.costs.howRecord} <code>cerne cost F-NNNN --stamp</code>
+          </p>
+          <ul>
+            {unstamped.map((f) => (
+              <li key={f.id}>
+                <a href={entityHref(f.id) ?? undefined}>{f.id}</a> {f.title}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   )
 }
 
@@ -266,42 +344,48 @@ function Filters({ r, params }: { r: CostsReport; params: URLSearchParams }) {
     { key: 'vendor', options: r.options.vendors, covered: r.coverage.vendor },
     { key: 'effort', options: r.options.efforts, covered: r.coverage.effort },
   ]
+  const active = filters.filter((f) => params.get(f.key)).length
   return (
-    <fieldset className="costs-filters">
-      <legend>{t.costs.filters}</legend>
-      <div className="costs-filter-grid">
-        {(['since', 'until'] as const).map((k) => (
-          <div key={k} className="costs-field">
-            <label htmlFor={`${id}-${k}`}>{t.costs[k]}</label>
-            <input
-              id={`${id}-${k}`}
-              type="date"
-              value={params.get(k) ?? r[k]}
-              onChange={(e) => setParam(params, k, e.target.value)}
-            />
-          </div>
-        ))}
-        {filters.map(({ key, options, covered }) => {
-          const value = params.get(key) ?? ''
-          // A value from the hash the period does not hold still shows, with n 0.
-          const shown = value && !options.some((o) => o.value === value) ? [...options, { value, n: 0 }] : options
-          return (
-            <div key={key} className="costs-field">
-              <label htmlFor={`${id}-${key}`}>{t.costs.filterNames[key]}</label>
-              <select id={`${id}-${key}`} value={value} onChange={(e) => setParam(params, key, e.target.value)}>
-                <option value="">{t.costs.all}</option>
-                {shown.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {`${label(key, o.value)} (${o.n})`}
-                  </option>
-                ))}
-              </select>
-              <small>{t.costs.filterCoverage[key](covered, of)}</small>
-            </div>
-          )
-        })}
-      </div>
-    </fieldset>
+    <div className="costs-controls">
+      {(['since', 'until'] as const).map((k) => (
+        <div key={k} className="costs-field">
+          <label htmlFor={`${id}-${k}`}>{t.costs[k]}</label>
+          <input
+            id={`${id}-${k}`}
+            type="date"
+            value={params.get(k) ?? r[k]}
+            onChange={(e) => setParam(params, k, e.target.value)}
+          />
+        </div>
+      ))}
+      <details className="filter-disclosure" open={active > 0}>
+        <summary>
+          {t.costs.filters}
+          <span className="column-count">{active}</span>
+        </summary>
+        <div className="costs-filter-grid">
+          {filters.map(({ key, options, covered }) => {
+            const value = params.get(key) ?? ''
+            // A value from the hash the period does not hold still shows, with n 0.
+            const shown = value && !options.some((o) => o.value === value) ? [...options, { value, n: 0 }] : options
+            return (
+              <div key={key} className="costs-field">
+                <label htmlFor={`${id}-${key}`}>{t.costs.filterNames[key]}</label>
+                <select id={`${id}-${key}`} value={value} onChange={(e) => setParam(params, key, e.target.value)}>
+                  <option value="">{t.costs.all}</option>
+                  {shown.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {`${label(key, o.value)} (${o.n})`}
+                    </option>
+                  ))}
+                </select>
+                <small>{t.costs.filterCoverage[key](covered, of)}</small>
+              </div>
+            )
+          })}
+        </div>
+      </details>
+    </div>
   )
 }
 
@@ -321,28 +405,35 @@ function Weekly({ r, onMarker }: { r: CostsReport; onMarker: (id: string) => voi
           <WeeklyChart r={r} onMarker={onMarker} />
         </div>
       )}
-      <div className="dash-process-scroll">
-        <table aria-label={t.costs.weekly}>
-          <thead>
-            <tr>
-              <th>{t.dashboard.processWeekCols.week}</th>
-              <th className="num">{t.costs.compareRows.median}</th>
-              <th className="num">{t.costs.compareRows.mean}</th>
-              <th className="num">{t.costs.compareRows.n}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.weeks.map((w) => (
-              <tr key={w.week}>
-                <td>{w.week}</td>
-                <td className="num">{fmtTok(w.median, lang)}</td>
-                <td className="num">{fmtTok(w.mean, lang)}</td>
-                <td className="num">{w.n}</td>
+      <details className="filter-disclosure">
+        <summary>
+          {t.costs.weeksDetail}
+          <span className="column-count">{r.weeks.length}</span>
+        </summary>
+        <div className="dash-process-scroll">
+          <table aria-label={t.costs.weekly}>
+            <thead>
+              <tr>
+                <th>{t.dashboard.processWeekCols.week}</th>
+                <th className="num">{t.costs.compareRows.median}</th>
+                <th className="num">{t.costs.compareRows.mean}</th>
+                <th className="num">{t.costs.compareRows.n}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {r.weeks.map((w) => (
+                <tr key={w.week}>
+                  <td>{w.week}</td>
+                  <td className="num">{fmtTok(w.median, lang)}</td>
+                  <td className="num">{fmtTok(w.mean, lang)}</td>
+                  <td className="num">{w.n}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Compare weeks={r.weeks} />
+      </details>
     </>
   )
 }
@@ -566,8 +657,7 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
   const sorted = sortRows(features, sortValue[sort.key], sort.dir, (f) => f.id)
   const { rows, page, pages } = pageRows(sorted, want)
   return (
-    <section>
-      <h2>{t.costs.table}</h2>
+    <>
       <div className="dash-process-scroll" ref={topRef} tabIndex={-1}>
         <table className="costs-features" aria-label={t.costs.table}>
           <thead>
@@ -640,7 +730,7 @@ function FeatureTable({ features, params }: { features: CostFeature[]; params: U
         </table>
       </div>
       <Pager page={page} pages={pages} total={sorted.length} onPage={onPage} />
-    </section>
+    </>
   )
 }
 
@@ -923,8 +1013,7 @@ function CriticCuts({ r }: { r: CostsReport }) {
   const rec = r.features.flatMap((f) => (f.critic ? [f.critic] : []))
   const sum = (k: 'majors' | 'fixed' | 'refuted' | 'limits') => rec.reduce((n, c) => n + c[k], 0)
   return (
-    <section>
-      <h2>{t.costs.cols.critic}</h2>
+    <Detail title={t.costs.cols.critic} count={rec.length}>
       <p>
         {t.costs.criticSummary(sum('majors'), rec.length, sum('fixed'), sum('refuted'), sum('limits'), r.features.length - rec.length)}
       </p>
@@ -932,7 +1021,7 @@ function CriticCuts({ r }: { r: CostsReport }) {
         {levels.length > 0 && table(t.costs.criticByLevel, t.costs.cols.level, levels, t.costs.criticNoLevel, (v) => t.costs.levels[v] ?? v)}
         {components.length > 0 && table(t.costs.criticByComponent, t.costs.criticCols.component, components, t.costs.criticNoComponent, (v) => v)}
       </div>
-    </section>
+    </Detail>
   )
 }
 
@@ -1310,19 +1399,17 @@ function PeriodTools({ r }: { r: CostsReport }) {
   const m = t.costs.tools
   const tl = r.tools
   if (!tl) return null // um servidor mais antigo não manda a soma
-  if (tl.measured === 0) {
-    return (
-      <section>
-        <h2>{m.periodTitle}</h2>
-        <p className="muted">{m.periodNotMeasured(tl.not_measured)}</p>
-      </section>
-    )
-  }
+  const cards = tl.measured + tl.not_measured
   return (
-    <section>
-      <h2>{m.periodTitle}</h2>
-      {tl.not_measured > 0 && <p className="muted">{m.periodGap(tl.not_measured, tl.measured + tl.not_measured)}</p>}
-      <ToolTable label={m.periodTitle} rows={tl.top} />
-    </section>
+    <Detail title={m.periodTitle} count={m.periodCount(tl.measured, cards)}>
+      {tl.measured === 0 ? (
+        <p className="muted">{m.periodNotMeasured(tl.not_measured)}</p>
+      ) : (
+        <>
+          {tl.not_measured > 0 && <p className="muted">{m.periodGap(tl.not_measured, cards)}</p>}
+          <ToolTable label={m.periodTitle} rows={tl.top} />
+        </>
+      )}
+    </Detail>
   )
 }

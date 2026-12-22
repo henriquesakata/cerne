@@ -2852,16 +2852,11 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
   border-radius: 6px;
 }
 
-/* Filtros: uma faixa entre filetes, campos em colunas iguais. */
-.costs-filters { min-width: 0; margin: 1.5rem 0 0; padding: 0 0 1.25rem; border: 0; border-bottom: 1px solid var(--border); }
-.costs-filters legend {
-  padding: 0;
-  margin-bottom: 0.75rem;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
+/* The period in view and the other filters folded, on one rule (F-0703). */
+.costs-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; margin: 1.5rem 0 0; padding: 0 0 1rem; border-bottom: 1px solid var(--border); }
+.costs-controls > .filter-disclosure { margin: 0; }
+.costs-controls > .filter-disclosure[open] { flex-basis: 100%; }
+.costs-controls .costs-filter-grid { margin-top: 0.75rem; }
 .costs-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1rem; align-items: start; }
 .costs-field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
 .costs-field label { font-size: 0.85rem; font-weight: 600; }
@@ -2892,6 +2887,7 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-top > div:last-child { padding-right: 0; margin-right: 0; border-right: 0; }
 .costs-top dt { font-size: 0.85rem; color: var(--muted); }
 .costs-top dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.costs-top .costs-top-note { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 /* The critic's cuts side by side, one column when narrow (F-0688). */
 .costs-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem 2rem; align-items: start; }
 .costs-cuts caption { padding: 0 0 0.25rem; caption-side: top; text-align: left; font-size: 0.85rem; color: var(--muted); }
@@ -2907,6 +2903,9 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-analysis { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 3rem; align-items: start; }
 .costs-compare-pick { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; }
 .costs-compare-pick select { width: auto; }
+.costs-look ul { margin: 0.5rem 0; }
+/* A folded block sits close to what it details (F-0703). */
+.costs section.usage-block { margin-top: 1rem; }
 
 /* Tabelas: cabeçalho calado, números à direita em algarismos tabulares. */
 .costs table { font-size: 0.9rem; }

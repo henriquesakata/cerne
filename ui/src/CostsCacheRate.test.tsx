@@ -104,7 +104,7 @@ describe('Custos — taxa de cache (F-0686)', () => {
     api.fetchCosts.mockResolvedValue(periodReport(0.73))
     const { unmount } = render(<Costs hash="#/costs" />)
     const label = await screen.findByText('Lido do cache (mediana)')
-    expect(label.closest('dl')).toContainElement(screen.getByText('Mediana por feature'))
+    expect(label.closest('dl')).toContainElement(screen.getByText('Mediana por card'))
     expect(label.nextElementSibling).toHaveTextContent('73%')
     unmount()
     api.fetchCosts.mockResolvedValue(periodReport(null))

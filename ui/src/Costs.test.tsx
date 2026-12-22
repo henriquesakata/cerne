@@ -169,9 +169,9 @@ describe('Custos — topo e pesos (crit. 1)', () => {
   it('mostra média, mediana, n, a cobertura e os pesos', async () => {
     render(<Costs hash="#/costs" />)
     const top = await screen.findByRole('group', { name: 'Resumo' })
-    expect(within(top).getByText('Média por feature').nextSibling).toHaveTextContent('475')
-    expect(within(top).getByText('Mediana por feature').nextSibling).toHaveTextContent('400')
-    expect(within(top).getByText('Features').nextSibling).toHaveTextContent('4')
+    expect(within(top).getByText('média 475')).toBeInTheDocument()
+    expect(within(top).getByText('Mediana por card').nextSibling).toHaveTextContent('400')
+    expect(within(top).getByText('4 cards')).toBeInTheDocument()
     expect(screen.getByText(/4 de 6 entregue\(s\) no período com custo carimbado · 1 épico\(s\) fora/)).toBeInTheDocument()
     expect(screen.getByText(/entrada 1 · escrita de cache 1,25 · leitura de cache 0,1 · saída 5/)).toBeInTheDocument()
     expect(api.fetchCosts).toHaveBeenCalledWith('')
@@ -418,7 +418,7 @@ describe('Custos — ordem, entrega e páginas (F-0616)', () => {
     const nav = screen.getByRole('navigation', { name: 'Páginas da tabela' })
     expect(nav).toHaveTextContent('linhas 101–200 de 250')
     expect(within(nav).getByRole('button', { name: 'Página 2' })).toHaveAttribute('aria-current', 'page')
-    expect(within(screen.getByRole('group', { name: 'Resumo' })).getByText('Features').nextSibling).toHaveTextContent(/^250$/) // the count is over all features
+    expect(within(screen.getByRole('group', { name: 'Resumo' })).getByText('250 cards')).toBeInTheDocument() // the count is over all features
     expect(screen.getByRole('list', { name: 'Composição por papel' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^D-0001 · .* · Modelo novo do dev$/ })).toBeInTheDocument()
     expect(api.fetchCosts).toHaveBeenCalledWith('') // sort and page never reach the server
@@ -751,5 +751,188 @@ describe('Custos — tempo ativo (F-0528 crit. 12, 14)', () => {
     render(<CostDetailPage id="F-0001" />)
     expect(await screen.findByText('Tempo ativo: sem medida.')).toBeInTheDocument()
     expect(screen.queryByRole('table', { name: 'Tempo por fase' })).toBeNull()
+  })
+})
+
+// F-0703: the order of the page, the indicators, the signals and the closed details.
+const card = (summary: string | RegExp) => screen.getByText(summary, { selector: 'summary, summary *' }).closest('details')!
+const indicator = (label: string) =>
+  Array.from(within(screen.getByRole('group', { name: 'Resumo' })).getByText(label).parentElement!.querySelectorAll('dd'), (d) =>
+    d.textContent!.replace(/\s/g, ' '),
+  )
+const cardsDetail = () => screen.getByRole('heading', { name: 'Features do período' }).closest('details')!
+const unstamped = [
+  { id: 'F-0900', title: 'Sem carimbo' },
+  { id: 'F-0901', title: 'Outro sem carimbo' },
+]
+// eight light cards at 10 and one at 900, over 3 times the level's median
+const curve = () =>
+  report({
+    features: [...Array.from({ length: 8 }, (_, i) => feat(`F-010${i}`, 10, { level: 'leve' })), feat('F-0200', 900, { level: 'leve' })],
+    unstamped,
+  })
+
+describe('Custos — ordem da página (F-0703)', () => {
+  // F-0703 crit. 1, 2
+  it('período, indicadores, onde olhar, os dois gráficos de hoje, os novos e os detalhes', async () => {
+    render(<Costs hash="#/costs" />)
+    const heading = (name: string) => screen.getByRole('heading', { name })
+    await screen.findByRole('group', { name: 'Resumo' })
+    const order = [
+      screen.getByRole('tablist'),
+      screen.getByLabelText('De'),
+      screen.getByRole('group', { name: 'Resumo' }),
+      heading('Onde olhar'),
+      heading('Mediana semanal do custo por feature'),
+      heading('Composição por papel'),
+      heading('Cada card, por semana de entrega'),
+      heading('Gasto por semana e por papel'),
+      heading('Cards mais caros'),
+      heading('Detalhes'),
+      heading('Features do período'),
+      heading('Mudanças'),
+    ]
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING, `bloco ${i}`).toBeTruthy()
+    }
+    // the two charts of before stay side by side, outside any detail
+    for (const name of [/Mediana semanal/, /Composição do custo por papel/]) {
+      const chart = screen.getByRole('img', { name })
+      expect(chart.closest('details')).toBeNull()
+      expect(chart.closest('.costs-analysis')).not.toBeNull()
+    }
+    expect(document.querySelectorAll('details[open]')).toHaveLength(0)
+  })
+
+  // F-0703 crit. 4
+  it('quatro indicadores; com menos de 10 cards a fatia dos mais caros é traço', async () => {
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('group', { name: 'Resumo' })
+    expect(screen.getByRole('group', { name: 'Resumo' }).querySelectorAll('dt')).toHaveLength(4)
+    expect(indicator('Gasto no período')).toEqual(['1,9 mil', '4 cards'])
+    expect(indicator('Mediana por card')).toEqual(['400', 'média 475'])
+    expect(indicator('Nos 10% mais caros')).toEqual(['—'])
+    expect(indicator('Lido do cache (mediana)')).toEqual(['—'])
+    cleanup()
+    api.fetchCosts.mockResolvedValue(report({ features: manyFeatures(10), cache_rate_median: 0.98 }))
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('group', { name: 'Resumo' })
+    expect(indicator('Nos 10% mais caros')).toEqual(['18%', '1 card'])
+    expect(indicator('Lido do cache (mediana)')).toEqual(['98%'])
+  })
+
+  // F-0703 crit. 5, 6, 10
+  it('onde olhar: os cards fora da curva e as entregas sem custo, cada um com a sua lista', async () => {
+    api.fetchCosts.mockResolvedValue(curve())
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('group', { name: 'Resumo' })
+    const out = card('1 card acima de 3× a mediana do nível: 92% do gasto')
+    expect(out).not.toHaveAttribute('open')
+    expect(within(out).getByRole('link', { name: 'F-0200 Feature F-0200', hidden: true })).toHaveAttribute('href', '#/costs/F-0200')
+    const none = card('2 entregas sem custo registrado')
+    expect(none).toHaveTextContent('Segue só o período, não os filtros.')
+    expect(none).toHaveTextContent('cerne cost F-NNNN --stamp')
+    expect(within(none).getByRole('link', { name: 'F-0900', hidden: true })).toHaveAttribute('href', '#/f/F-0900')
+    expect(none).toHaveTextContent('Outro sem carimbo')
+    const dot = screen.getByRole('img', { name: /Cada card.*1 fora da curva/ }).querySelector('circle[data-id="F-0200"]')
+    expect(dot).toHaveClass('out')
+  })
+
+  // F-0703 crit. 5
+  it('um nível abaixo da amostra mínima não gera sinal; sem sinal, uma frase', async () => {
+    api.fetchCosts.mockResolvedValue({ ...curve(), min_sample: 10, unstamped: [] })
+    render(<Costs hash="#/costs" />)
+    expect(await screen.findByText('Nenhum sinal neste período.')).toBeInTheDocument()
+    expect(screen.queryByText(/a mediana do nível:/)).toBeNull()
+    expect(screen.queryByText(/sem custo registrado/)).toBeNull()
+  })
+
+  // F-0703 crit. 13
+  it('um servidor antigo, sem o campo unstamped, não mostra o sinal nem quebra', async () => {
+    const { unstamped: _, ...old } = curve()
+    api.fetchCosts.mockResolvedValue(old)
+    render(<Costs hash="#/costs" />)
+    await screen.findByText(/a mediana do nível:/)
+    expect(screen.queryByText(/sem custo registrado/)).toBeNull()
+  })
+
+  // F-0703 crit. 10
+  it('o período fica à vista; os outros filtros ficam fechados, com o número de ativos, e abertos quando há algum', async () => {
+    render(<Costs hash="#/costs" />)
+    const vendor = await screen.findByLabelText('Vendor')
+    const filters = vendor.closest('details')!
+    expect(filters).not.toHaveAttribute('open')
+    expect(filters.querySelector('summary')).toHaveTextContent('Filtros0')
+    for (const name of ['De', 'Até']) expect(screen.getByLabelText(name).closest('details')).toBeNull()
+    cleanup()
+    render(<Costs hash="#/costs?vendor=anthropic&level=leve&since=2026-09-28" />)
+    const open = (await screen.findByLabelText('Vendor')).closest('details')!
+    expect(open).toHaveAttribute('open')
+    expect(open.querySelector('summary')).toHaveTextContent('Filtros2')
+  })
+
+  // F-0703 crit. 11
+  it('as tabelas e listas de hoje ficam em detalhes fechados, com a contagem', async () => {
+    api.fetchCosts.mockResolvedValue(
+      report({
+        features: report().features.map((f, i) => (i < 2 ? { ...f, critic: { passes: 1, majors: 1, fixed: 1, refuted: 0, limits: 0 } } : f)),
+        critic_by_level: [{ value: 'leve', n: 1, majors: 1, median: 1 }],
+        tools: { measured: 3, not_measured: 1, top: [{ name: 'Bash', calls: 1, failed: 0, bytes: 1, images: 0 }] },
+      }),
+    )
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('group', { name: 'Resumo' })
+    for (const [title, count] of [
+      ['Semanas e comparação', '3'],
+      ['Features do período', '4'],
+      ['Achados do crítico', '2'],
+      ['Ferramentas do período', '3 de 4'],
+      ['Mudanças', '1'],
+    ]) {
+      const d = card(title)
+      expect(d, title).not.toHaveAttribute('open')
+      expect(d.querySelector('summary .column-count'), title).toHaveTextContent(count)
+    }
+    const weeks = card('Semanas e comparação')
+    expect(within(weeks).getByRole('table', { name: 'Comparar semanas', hidden: true })).toBeInTheDocument()
+    expect(weeks.closest('section')!.querySelector('svg')).not.toBeNull() // right under the weekly chart
+  })
+
+  // F-0703 crit. 11
+  it.each(['sort=id', 'page=2'])('uma hash com %s abre o detalhe dos cards, que segue aberto ao voltar à página 1', async (q) => {
+    api.fetchCosts.mockResolvedValue(report({ features: manyFeatures(150) }))
+    const { rerender } = render(<Costs hash={`#/costs?${q}`} />)
+    await screen.findByRole('group', { name: 'Resumo' })
+    expect(cardsDetail()).toHaveAttribute('open')
+    rerender(<Costs hash="#/costs" />)
+    expect(cardsDetail()).toHaveAttribute('open')
+  })
+
+  // F-0703 crit. 12
+  it('clicar numa linha de mudança abre o detalhe de mudanças com o quadro à vista', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    render(<Costs hash="#/costs" />)
+    const chart = await screen.findByRole('img', { name: /Mediana semanal/ })
+    fireEvent.click(chart.querySelector('g.costs-marker')!)
+    const panel = screen.getByRole('region', { name: /D-0001/ })
+    expect(panel.closest('details')).toHaveAttribute('open')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    // closed by hand, the same line opens it again
+    panel.closest('details')!.removeAttribute('open')
+    fireEvent.click(chart.querySelector('g.costs-marker')!)
+    expect(panel.closest('details')).toHaveAttribute('open')
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  })
+
+  // F-0703 crit. 8, 15
+  it('cada gráfico novo tem nome acessível', async () => {
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('group', { name: 'Resumo' })
+    expect(screen.getByRole('img', { name: /Cada card por semana de entrega: 4 cards/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Gasto por semana e por papel: 1,9\smil/ })).toBeInTheDocument()
+    for (const name of ['Cards mais caros', 'Mediana por nível', 'Gasto por modelo']) {
+      expect(screen.getByRole('list', { name })).toBeInTheDocument()
+    }
   })
 })
