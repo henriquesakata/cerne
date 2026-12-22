@@ -203,6 +203,7 @@ describe('LevelHistogram', () => {
     expect(text(document.body)).toMatch(/1º mais caro de 4/)
     expect(text(document.body)).toMatch(/95,2× a mediana do nível/)
     expect(text(document.body)).toMatch(/período padrão.*(28\/09.*18\/10|09\/28.*10\/18)/)
+    expect(text(document.body)).toMatch(/Escala logarítmica/)
   })
 
   // F-0704 crit. 13
