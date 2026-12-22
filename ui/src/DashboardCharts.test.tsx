@@ -153,8 +153,8 @@ describe('indicators', () => {
   it('shows the knowledge numbers, with no card in sight and no previous period said', () => {
     const { container } = render(<DashboardIndicators rep={off()} />)
     expect(item('conhecimentos na base')).toHaveTextContent('240')
-    expect(item('conhecimentos na base')).toHaveTextContent('90 novos no período')
-    expect(item('conhecimentos na base')).toHaveTextContent('+200% · antes 30 novos')
+    expect(item('conhecimentos na base')).toHaveTextContent('90 criados no período')
+    expect(item('conhecimentos na base')).toHaveTextContent('+200% · antes 30 criados')
     expect(item('buscas e perguntas dos agentes')).toHaveTextContent('150')
     expect(item('buscas e perguntas dos agentes')).toHaveTextContent('sem período anterior para comparar')
     expect(item('buscas que levaram a uma leitura')).toHaveTextContent('41 de 120 buscas no cerne, de qualquer pessoa')
