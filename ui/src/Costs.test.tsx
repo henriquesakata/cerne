@@ -652,7 +652,8 @@ describe('Custos — detalhe da feature (crit. 5)', () => {
   it('sem rodada, diz isso sem markdown', async () => {
     api.fetchCostDetail.mockResolvedValue({ ...detail, round_list: [] })
     render(<CostDetailPage id="F-0001" />)
-    expect(await screen.findByText('Sem rodada registrada na seção Gauntlet.')).toBeInTheDocument()
+    // F-0704 crit. 9: with no pass either, the review is one sentence.
+    expect(await screen.findByText('Sem passada do crítico e sem rodada do Gauntlet registradas.')).toBeInTheDocument()
   })
 
   it('sem data de conclusão, mostra — em vez de uma data', async () => {

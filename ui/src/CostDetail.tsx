@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
-import { fetchCostDetail, type CostCounters, type CostDetail, type CostFeature } from './api'
+import { fetchCostDetail, fetchCosts, type CostCounters, type CostDetail, type CostFeature, type CostsReport } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
-import { fmtBytes, fmtDur, fmtPct, fmtRate, fmtTok } from './costFormat'
-import { ROLE_ORDER } from './costStats'
+import { fmtBytes, fmtDur, fmtPct, fmtRate, fmtShare, fmtTok } from './costFormat'
+import { activityTime, agentSeconds, levelPosition, ROLE_ORDER, roleSeg, tokenTypes, topTools, type LevelPosition } from './costStats'
+import { LevelHistogram, ReviewTrail } from './CostCharts'
+import { Bars } from './UsageCharts'
+import Detail from './UsageDetail'
 import { COUNTERS, modelList, ordered, Stacked, ToolTable, type ToolRow } from './Costs'
 
 // The cost page of one card (#/costs/<id>), read only.
@@ -24,10 +27,238 @@ export function CostDetailPage({ id }: { id: string }) {
   const { t, lang } = useT()
   const load = useLiveLoad(() => fetchCostDetail(id), [id])
   const d = load.data
+  // The list gives the level's cards, the weights and the minimum sample. It is
+  // ten times slower than the card (F-0704), so it starts after it and nothing
+  // waits for it.
+  const query = d ? new URLSearchParams({ level: d.level || 'unknown' }).toString() : ''
+  const list = useLiveLoad(async () => (query ? fetchCosts(query) : new Promise<CostsReport>(() => {})), [query])
   if (!d) return <LoadPending load={load} message={t.costs.loadOneError} />
+  const m = t.costs.card
+  const level = d.level ? (t.costs.levels[d.level] ?? d.level) : ''
+  // An answer without the fields (another server) counts as a failure.
+  const cmp = list.data?.features && list.data.weights ? list.data : null
+  const failure = list.error ?? (list.data && !cmp ? m.incomplete : null)
+  const position = cmp && d.level ? levelPosition(d, cmp.features, cmp.min_sample) : null
+  const tokens = tokenTypes(d.tokens, cmp?.weights)
+  const agent = d.time ? agentSeconds(d.time) : 0
+  const activity = activityTime(d.time)
+  const tools = topTools(d.report.tools)
+  const byRole = d.by_role && Object.keys(d.by_role).length > 0
+  const name = (k: string) => (k === 'unknown' ? t.costs.unknownValue : k)
+  const role = (k: string) => t.costs.roles[k] ?? k
+  return (
+    <main className="page costs dash-process">
+      <LoadNotice load={load} />
+      <a className="back" href="#/costs">
+        {t.costs.back}
+      </a>
+      <header className="feature-header">
+        <h1>
+          <span className="feature-id">{d.id}</span> {d.title}
+        </h1>
+        <p className="feature-meta">
+          {t.costs.meta(
+            d.completed_at ? new Date(d.completed_at).toLocaleDateString(lang, { timeZone: 'UTC' }) : '—',
+            d.report.sessions,
+            d.report.messages,
+          )}
+          {' · '}
+          {`${t.costs.filterNames.level}: ${level || t.costs.unknownValue}`}
+          {' · '}
+          {d.effort_source === 'measured'
+            ? t.costs.effortMeasured(modelEfforts(d))
+            : d.effort_source === 'declared'
+              ? t.costs.effortDeclared(d.efforts[0])
+              : t.costs.effortUnknown}
+          {' · '}
+          {t.costs.filterNames.vendor}: {d.vendors.length ? d.vendors.map((v) => t.costs.vendors[v] ?? v).join(', ') : t.costs.unknownValue}
+        </p>
+        <p>
+          <a href={`#/f/${encodeURIComponent(d.id)}`}>{t.costs.openFeature}</a>
+        </p>
+      </header>
+      <Indicators d={d} position={position} />
+      <section className="costs-compare-level">
+        <h2>{d.level ? m.level(level) : m.noLevelTitle}</h2>
+        {!d.level ? (
+          <p className="muted">{m.noLevel}</p>
+        ) : failure ? (
+          <p className="muted">{m.failed(failure)}</p>
+        ) : !cmp || !position ? (
+          <p className="muted costs-reserved" role="status">
+            {m.loading}
+          </p>
+        ) : 'small' in position ? (
+          <p className="muted">{m.small(position.small, level, cmp.min_sample)}</p>
+        ) : (
+          <LevelHistogram card={d} group={cmp.features} position={position} level={level} since={cmp.since} until={cmp.until} />
+        )}
+      </section>
+      <div className="costs-three">
+        <section>
+          <h2>{t.costs.byRole}</h2>
+          {byRole ? (
+            <Stacked
+              entries={ordered(d.weighted_by_role).map(([k, v]) => [k, role(k), v])}
+              label={(parts) => `${t.costs.byRole}: ${parts}`}
+              listLabel={t.costs.byRole}
+              segOf={roleSeg}
+            />
+          ) : (
+            <p className="muted">{t.costs.notMeasured}</p>
+          )}
+        </section>
+        {(
+          [
+            [t.costs.byModel, d.weighted_by_model],
+            [t.costs.byEffort, d.weighted_by_effort],
+          ] as const
+        ).map(([title, weighted]) => (
+          <section key={title}>
+            <h2>{title}</h2>
+            <Stacked entries={ordered(weighted).map(([k, v]) => [k, name(k), v])} label={(parts) => `${title}: ${parts}`} listLabel={title} />
+          </section>
+        ))}
+      </div>
+      <div className="costs-bars-grid costs-pairs">
+        <section>
+          <h2>{m.byToken}</h2>
+          {tokens ? (
+            <Bars
+              name={m.byToken}
+              bars={tokens.map((x) => ({
+                key: x.key,
+                label: t.costs.weightNames[x.key as keyof CostCounters],
+                value: x.value,
+                text: `${fmtShare(x.value / (d.weighted || 1))} · ${fmtTok(x.value, lang)}`,
+              }))}
+            />
+          ) : (
+            <p className="muted">{failure ? m.noWeights : m.weightsLoading}</p>
+          )}
+        </section>
+        <section>
+          <h2>{m.byActivity}</h2>
+          {activity ? (
+            <Bars
+              name={m.byActivity}
+              bars={activity.map((x) => ({
+                key: x.key,
+                label: t.costs.activityNames[x.key] ?? x.key,
+                value: x.value,
+                text: `${fmtShare(x.value / (agent || 1))} · ${fmtDur(x.value)}`,
+              }))}
+            />
+          ) : (
+            <p className="muted">{t.costs.notMeasured}</p>
+          )}
+        </section>
+        <section>
+          <h2>{m.topTools}</h2>
+          {tools ? (
+            <Bars
+              name={m.topTools}
+              bars={[
+                ...tools.top.map((x) => ({
+                  key: x.name,
+                  label: <code>{x.name}</code>,
+                  title: x.name,
+                  value: x.calls,
+                  text: m.toolValue(x.calls, x.failed),
+                })),
+                ...(tools.rest
+                  ? [
+                      {
+                        key: '',
+                        label: t.costs.tools.other(tools.rest.n),
+                        value: tools.rest.calls,
+                        text: m.toolValue(tools.rest.calls, tools.rest.failed),
+                        tone: 'faint' as const,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          ) : (
+            <p className="muted">{t.costs.notMeasured}</p>
+          )}
+        </section>
+        <section>
+          <h2>{m.review}</h2>
+          <ReviewTrail passes={d.critic_passes} rounds={d.round_list} />
+        </section>
+      </div>
+      <h2 className="usage-details-title">{t.costs.details}</h2>
+      <Detail title={m.tokenTables}>
+        <TokenTables d={d} />
+      </Detail>
+      <Detail title={t.costs.time}>
+        <TimeSection d={d} />
+      </Detail>
+      <Detail title={t.costs.tools.title} count={tools ? tools.top.length + (tools.rest?.n ?? 0) : undefined}>
+        <ToolsSection d={d} />
+      </Detail>
+      <Detail title={t.costs.friction.title}>
+        <FrictionSection d={d} />
+      </Detail>
+      <Detail title={t.costs.cerne.title}>
+        <CerneSection d={d} />
+      </Detail>
+      <Detail title={t.costs.criticPasses} count={(d.critic_passes ?? []).length}>
+        <CriticPasses d={d} />
+      </Detail>
+      <Detail title={t.costs.reworkTitle} count={d.rework?.total}>
+        <ReworkSection d={d} />
+      </Detail>
+      <Detail title={m.other}>
+        <Others d={d} />
+      </Detail>
+    </main>
+  )
+}
+
+// Indicators: the card's four numbers (F-0704), each with what gives it sense.
+// A measure the card does not have says so, never zero.
+function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | null }) {
+  const { t, lang } = useT()
+  const m = t.costs.card
+  const none = t.costs.notMeasured
+  const ratio = position && !('small' in position) ? position.ratio : null
+  const compactions = d.report.friction?.compactions
+  const played = d.round_list ?? []
+  const items: [string, string, string?][] = [
+    [
+      t.costs.cols.weighted,
+      fmtTok(d.weighted, lang),
+      ratio === null ? undefined : m.times(new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(ratio)),
+    ],
+    [t.costs.cols.active, d.time ? fmtDur(agentSeconds(d.time)) : none, d.time ? m.subagents(fmtDur(d.time.sidechain_time?.active_seconds ?? 0)) : undefined],
+    [t.costs.cols.cache, fmtRate(d.cache_rate), compactions === undefined ? m.noCompactions : m.compactions(compactions)],
+    [
+      t.costs.cols.gauntlet,
+      d.gauntlet_share === null ? none : fmtPct(d.gauntlet_share),
+      played.length === 0 ? m.noRound : m.rounds(played.length, t.costs.outcomes[played[played.length - 1].outcome]),
+    ],
+  ]
+  return (
+    <dl className="costs-top" role="group" aria-label={t.costs.summary}>
+      {items.map(([name, value, note]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+          {note && <dd className="costs-top-note">{note}</dd>}
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// TokenTables: the raw counters behind the three bars.
+function TokenTables({ d }: { d: CostDetail }) {
+  const { t, lang } = useT()
   // Weighted values carry the 0.1 of a cache read: whole tokens are enough.
   const num = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 0 })
-  const breakdown = (
+  const table = (
     title: string,
     raw: Record<string, CostCounters> | null,
     weighted: Record<string, number>,
@@ -41,13 +272,8 @@ export function CostDetailPage({ id }: { id: string }) {
       ? [['unknown', d.tokens]]
       : ordered(weighted).map(([k]) => [k, raw[k] ?? { input: 0, cache_creation: 0, cache_read: 0, output: 0 }])
     return (
-      <section>
-        <h2>{title}</h2>
-        <Stacked
-          entries={rows.map(([k]) => [k, name(k), weighted[k] ?? 0])}
-          label={(parts) => `${title}: ${parts}`}
-          listLabel={title}
-        />
+      <>
+        <h3>{title}</h3>
         <div className="dash-process-scroll">
           <table aria-label={title}>
             <thead>
@@ -91,122 +317,69 @@ export function CostDetailPage({ id }: { id: string }) {
             </tbody>
           </table>
         </div>
-      </section>
+      </>
     )
   }
-  const line = (c: CostCounters) => COUNTERS.map((k) => `${t.costs.weightNames[k]} ${num(c[k])}`).join(' · ')
+  const name = (k: string) => (k === 'unknown' ? t.costs.unknownValue : k)
   return (
-    <main className="page costs dash-process">
-      <LoadNotice load={load} />
-      <a className="back" href="#/costs">
-        {t.costs.back}
-      </a>
-      <header className="feature-header">
-        <h1>
-          <span className="feature-id">{d.id}</span> {d.title}
-        </h1>
-        <p className="feature-meta">
-          {t.costs.meta(
-            d.completed_at ? new Date(d.completed_at).toLocaleDateString(lang, { timeZone: 'UTC' }) : '—',
-            d.report.sessions,
-            d.report.messages,
+    <>
+      {table(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k, d.cache_rate_by_role)}
+      {table(t.costs.byModel, d.by_model, d.weighted_by_model, name, d.cache_rate_by_model)}
+      {table(t.costs.byEffort, d.by_effort, d.weighted_by_effort, name)}
+    </>
+  )
+}
+
+function CriticPasses({ d }: { d: CostDetail }) {
+  const { t } = useT()
+  if ((d.critic_passes ?? []).length === 0) return <p className="muted">{t.costs.noCritic}</p>
+  return (
+    <ul aria-label={t.costs.criticPasses}>
+      {d.critic_passes?.map((p) => (
+        <li key={p.n} aria-label={t.costs.criticPass(p.n, p.majors)}>
+          {t.costs.criticPass(p.n, p.majors)}
+          {(['fixed', 'refuted', 'limits'] as const).map(
+            (k) =>
+              (p[k] ?? []).length > 0 && (
+                <div key={k}>
+                  <strong>{t.costs.criticDispositions[k]}</strong>
+                  <ul>
+                    {(p[k] ?? []).map((x, i) => (
+                      <li key={i}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+              ),
           )}
-          {' · '}
-          {`${t.costs.filterNames.level}: ${d.level ? (t.costs.levels[d.level] ?? d.level) : t.costs.unknownValue}`}
-          {' · '}
-          {d.effort_source === 'measured'
-            ? t.costs.effortMeasured(modelEfforts(d))
-            : d.effort_source === 'declared'
-              ? t.costs.effortDeclared(d.efforts[0])
-              : t.costs.effortUnknown}
-          {' · '}
-          {t.costs.filterNames.vendor}: {d.vendors.length ? d.vendors.map((v) => t.costs.vendors[v] ?? v).join(', ') : t.costs.unknownValue}
-        </p>
-        <p>
-          <a href={`#/f/${encodeURIComponent(d.id)}`}>{t.costs.openFeature}</a>
-        </p>
-      </header>
-      <dl className="costs-top">
-        <div>
-          <dt>{t.costs.cols.weighted}</dt>
-          <dd>{fmtTok(d.weighted, lang)}</dd>
-        </div>
-        <div>
-          <dt>{t.costs.cols.cache}</dt>
-          <dd>{fmtRate(d.cache_rate)}</dd>
-        </div>
-        <div>
-          <dt>{t.costs.cols.gauntlet}</dt>
-          <dd>{d.gauntlet_share === null ? '—' : fmtPct(d.gauntlet_share)}</dd>
-        </div>
-      </dl>
-      <TimeSection d={d} />
-      <FrictionSection d={d} />
-      <CerneSection d={d} />
-      <ToolsSection d={d} />
-      {breakdown(t.costs.byRole, d.by_role, d.weighted_by_role, (k) => t.costs.roles[k] ?? k, d.cache_rate_by_role)}
-      {breakdown(t.costs.byModel, d.by_model, d.weighted_by_model, (k) => (k === 'unknown' ? t.costs.unknownValue : k), d.cache_rate_by_model)}
-      {breakdown(t.costs.byEffort, d.by_effort, d.weighted_by_effort, (k) => (k === 'unknown' ? t.costs.unknownValue : k))}
-      <dl className="costs-raw">
-        <div>
-          <dt>{t.costs.sidechain}</dt>
-          <dd>{line(d.report.sidechain)}</dd>
-        </div>
-        <div>
-          <dt>{t.costs.unattributed}</dt>
-          <dd>
-            {line(d.report.unattributed)} <span className="muted">({t.costs.unattributedNote})</span>
-          </dd>
-        </div>
-        <div>
-          <dt>{t.costs.writeProviders}</dt>
-          <dd>
-            {(d.write_providers ?? []).length ? d.write_providers.join(', ') : '—'}{' '}
-            <span className="muted">({t.costs.writeProvidersNote})</span>
-          </dd>
-        </div>
-      </dl>
-      <section>
-        <h2>{t.costs.criticPasses}</h2>
-        {(d.critic_passes ?? []).length === 0 ? (
-          <p className="muted">{t.costs.noCritic}</p>
-        ) : (
-          <ul aria-label={t.costs.criticPasses}>
-            {d.critic_passes?.map((p) => (
-              <li key={p.n} aria-label={t.costs.criticPass(p.n, p.majors)}>
-                {t.costs.criticPass(p.n, p.majors)}
-                {(['fixed', 'refuted', 'limits'] as const).map(
-                  (k) =>
-                    (p[k] ?? []).length > 0 && (
-                      <div key={k}>
-                        <strong>{t.costs.criticDispositions[k]}</strong>
-                        <ul>
-                          {(p[k] ?? []).map((x, i) => (
-                            <li key={i}>{x}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ),
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <ReworkSection d={d} />
-      <section>
-        <h2>{t.costs.rounds}</h2>
-        {(d.round_list ?? []).length === 0 ? (
-          <p className="muted">{t.costs.noRounds}</p>
-        ) : (
-          <ul aria-label={t.costs.rounds}>
-            {d.round_list?.map((rd) => (
-              <li key={rd.n}>{`${t.costs.round(rd.n)} — ${t.costs.outcomes[rd.outcome]}`}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </main>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Others({ d }: { d: CostDetail }) {
+  const { t, lang } = useT()
+  const line = (c: CostCounters) => COUNTERS.map((k) => `${t.costs.weightNames[k]} ${c[k].toLocaleString(lang, { maximumFractionDigits: 0 })}`).join(' · ')
+  return (
+    <dl className="costs-raw">
+      <div>
+        <dt>{t.costs.sidechain}</dt>
+        <dd>{line(d.report.sidechain)}</dd>
+      </div>
+      <div>
+        <dt>{t.costs.unattributed}</dt>
+        <dd>
+          {line(d.report.unattributed)} <span className="muted">({t.costs.unattributedNote})</span>
+        </dd>
+      </div>
+      <div>
+        <dt>{t.costs.writeProviders}</dt>
+        <dd>
+          {(d.write_providers ?? []).length ? d.write_providers.join(', ') : '—'}{' '}
+          <span className="muted">({t.costs.writeProvidersNote})</span>
+        </dd>
+      </div>
+    </dl>
   )
 }
 
@@ -217,10 +390,9 @@ function TimeSection({ d }: { d: CostDetail }) {
   const tm = d.time
   if (!tm) {
     return (
-      <section>
-        <h2>{t.costs.time}</h2>
+      <>
         <p className="muted">{t.costs.timeNotMeasured}</p>
-      </section>
+      </>
     )
   }
   const table = (title: string, m: Record<string, number>, names: Record<string, string>, order?: string[]) => {
@@ -252,13 +424,12 @@ function TimeSection({ d }: { d: CostDetail }) {
   }
   const side = tm.sidechain_time
   return (
-    <section>
-      <h2>{t.costs.time}</h2>
+    <>
       <p>{t.costs.timeLine(fmtDur(tm.active_seconds), fmtDur(tm.wall_seconds), fmtDur(tm.human_wait_seconds))}</p>
       {table(t.costs.timeByPhase, tm.by_phase, t.costs.phaseNames, ['spec', 'plano', 'implementação', 'revisão', 'sem fase'])}
       {table(t.costs.timeByActivity, tm.by_activity, t.costs.activityNames)}
       {side && <p className="muted">{t.costs.timeSidechain(fmtDur(side.active_seconds))}</p>}
-    </section>
+    </>
   )
 }
 
@@ -272,10 +443,9 @@ function FrictionSection({ d }: { d: CostDetail }) {
   const fr = d.report.friction
   if (!fr) {
     return (
-      <section>
-        <h2>{m.title}</h2>
+      <>
         <p className="muted">{m.notMeasured}</p>
-      </section>
+      </>
     )
   }
   const num = (n: number) => new Intl.NumberFormat(lang).format(n)
@@ -288,8 +458,7 @@ function FrictionSection({ d }: { d: CostDetail }) {
     [m.rereads, fr.rereads],
   ]
   return (
-    <section>
-      <h2>{m.title}</h2>
+    <>
       <dl className="costs-top costs-top-quiet">
         {terms.map(([name, n]) => (
           <div key={name}>
@@ -320,7 +489,7 @@ function FrictionSection({ d }: { d: CostDetail }) {
           </table>
         </div>
       )}
-    </section>
+    </>
   )
 }
 
@@ -344,12 +513,11 @@ function ReworkSection({ d }: { d: CostDetail }) {
         .join(' · ')
     : ''
   return (
-    <section>
-      <h2>{t.costs.reworkTitle}</h2>
+    <>
       <p className={r && r.total > 0 ? undefined : 'muted'}>
         {!r ? t.costs.reworkNotMeasured : r.total === 0 ? t.costs.reworkNone : `${t.dashboard.reworkTopTotal(r.total)} — ${list}`}
       </p>
-    </section>
+    </>
   )
 }
 
@@ -362,10 +530,9 @@ function CerneSection({ d }: { d: CostDetail }) {
   const c = d.report.cerne
   if (!c) {
     return (
-      <section>
-        <h2>{m.title}</h2>
+      <>
         <p className="muted">{m.notMeasured}</p>
-      </section>
+      </>
     )
   }
   const num = (n: number) => new Intl.NumberFormat(lang).format(n)
@@ -406,8 +573,7 @@ function CerneSection({ d }: { d: CostDetail }) {
   const cmdRest: [string, string] | undefined =
     left.length > 0 ? [m.moreCommands(left.length), num(left.reduce((n, [, v]) => n + v, 0))] : undefined
   return (
-    <section>
-      <h2>{m.title}</h2>
+    <>
       <dl className="costs-top costs-top-quiet">
         <div>
           <dt>{m.calls}</dt>
@@ -445,7 +611,7 @@ function CerneSection({ d }: { d: CostDetail }) {
       <p className="muted">{m.note}</p>
       <p className="muted">{m.failureNote}</p>
       {c.sessions_without_log > 0 && <p className="muted">{m.partial(c.sessions_without_log)}</p>}
-    </section>
+    </>
   )
 }
 
@@ -458,17 +624,15 @@ function ToolsSection({ d }: { d: CostDetail }) {
   const tl = d.report.tools
   if (!tl) {
     return (
-      <section>
-        <h2>{m.title}</h2>
+      <>
         <p className="muted">{m.notMeasured}</p>
-      </section>
+      </>
     )
   }
   const roles = Object.keys(tl.by_role).sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b))
   const subs = Object.entries(tl.subagents ?? {}).sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
   return (
-    <section>
-      <h2>{m.title}</h2>
+    <>
       {roles.map((role) => {
         const all: ToolRow[] = Object.entries(tl.by_role[role])
           .map(([name, s]) => ({ name, calls: s.calls, failed: s.failed ?? 0, bytes: s.bytes ?? 0, images: s.images ?? 0 }))
@@ -521,6 +685,6 @@ function ToolsSection({ d }: { d: CostDetail }) {
         </>
       )}
       <p className="muted">{m.note}</p>
-    </section>
+    </>
   )
 }

@@ -146,7 +146,7 @@ describe('Custos — achados do crítico (F-0688)', () => {
     api.fetchCostDetail.mockResolvedValue(detail({ critic: null, critic_passes: [] }))
     render(<CostDetailPage id="F-0001" />)
     const h = await screen.findByRole('heading', { name: 'Passadas do crítico' })
-    expect(h.parentElement).toHaveTextContent('sem registro')
+    expect(h.closest('section')).toHaveTextContent('sem registro')
   })
 
   // F-0688 crit. 4

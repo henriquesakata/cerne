@@ -1,0 +1,249 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { CostDetailPage } from './CostDetail'
+import type { CostDetail, CostsReport } from './api'
+import { yieldingClock } from './yieldingClock'
+
+yieldingClock()
+
+// F-0704: the cost page of one card, with charts first and the tables folded.
+
+const api = vi.hoisted(() => ({
+  fetchCosts: vi.fn<(q: string) => Promise<CostsReport>>(),
+  fetchCostDetail: vi.fn<(id: string) => Promise<CostDetail>>(),
+}))
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./api')>()),
+  fetchCosts: api.fetchCosts,
+  fetchCostDetail: api.fetchCostDetail,
+}))
+vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
+
+const zero = { input: 0, cache_creation: 0, cache_read: 0, output: 0 }
+const tokens = { input: 100, cache_creation: 0, cache_read: 8000, output: 20 }
+
+const detail = (extra: Partial<CostDetail> = {}) =>
+  ({
+    id: 'F-0001',
+    title: 'Primeira',
+    level: 'padrão',
+    state: 'implemented',
+    completed_at: '2026-10-01T12:00:00Z',
+    weighted: 1000,
+    tokens,
+    by_role: { builder: tokens },
+    by_model: { 'claude-opus-5-5': tokens },
+    by_effort: {},
+    weighted_by_role: { judge: 1000 },
+    weighted_by_model: { 'claude-opus-5-5': 1000 },
+    weighted_by_effort: { unknown: 1000 },
+    gauntlet_share: 0.09,
+    has_gauntlet: true,
+    rounds: 1,
+    defeats: 0,
+    efforts: [],
+    model_efforts: null,
+    effort_source: 'unknown',
+    vendors: ['anthropic'],
+    cache_rate: 0.98,
+    time: {
+      active_seconds: 3300,
+      wall_seconds: 3300,
+      human_wait_seconds: 0,
+      by_phase: {},
+      by_activity: { código: 3300 },
+      sidechain_time: { active_seconds: 600, by_activity: { pesquisa: 600 } },
+    },
+    report: {
+      counters: tokens,
+      sidechain: zero,
+      messages: 1,
+      sessions: 1,
+      unattributed: zero,
+      tools: {
+        by_role: {
+          main: { Bash: { calls: 10, failed: 2 }, Read: { calls: 9 } },
+          builder: { Bash: { calls: 5 }, Edit: { calls: 4 }, Write: { calls: 3 }, Grep: { calls: 2 }, Glob: { calls: 1 } },
+        },
+      },
+      friction: { prompts: 1, interrupts: 0, compactions: 3, reads: 1, distinct_files: 1, rereads: 0 },
+    },
+    round_list: [{ n: 1, outcome: 'win' }],
+    critic_passes: [{ n: 1, majors: 2, fixed: ['a', 'b'], refuted: [], limits: [] }],
+    rework: { amendments: {}, reverts: 0, renewed: 0, total: 0 },
+    write_providers: [],
+    ...extra,
+  }) as unknown as CostDetail
+
+const list = (weights: unknown = { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 }, extra: object = {}) =>
+  ({
+    since: '2026-09-28',
+    until: '2026-10-18',
+    weights,
+    min_sample: 3,
+    features: ['F-0001', 'F-0002', 'F-0003', 'F-0004'].map((id, i) => ({ id, level: 'padrão', weighted: [1000, 100, 200, 300][i] })),
+    ...extra,
+  }) as unknown as CostsReport
+
+const open = async (d: CostDetail = detail()) => {
+  api.fetchCostDetail.mockResolvedValue(d)
+  render(<CostDetailPage id="F-0001" />)
+  await screen.findByRole('heading', { level: 1 })
+}
+const text = (el: Element) => el.textContent!.replace(/\s/g, ' ')
+const indicator = (label: string) =>
+  Array.from(within(screen.getByRole('group', { name: 'Resumo' })).getByText(label).parentElement!.querySelectorAll('dd'), text)
+const bars = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('listitem').map(text)
+const block = (title: string) => screen.getByRole('heading', { level: 2, name: title }).closest('section')!
+
+beforeEach(() => {
+  cleanup()
+  api.fetchCosts.mockReset().mockResolvedValue(list())
+  api.fetchCostDetail.mockReset()
+  window.location.hash = ''
+  localStorage.setItem('cerne-lang', 'pt-BR')
+})
+afterEach(() => localStorage.clear())
+
+describe('Custos — a página de um card (F-0704)', () => {
+  // F-0704 crit. 1, 2
+  it('cabeçalho, indicadores, posição no nível, as barras de hoje, os gráficos novos e os detalhes, nesta ordem', async () => {
+    await open()
+    await screen.findByRole('img', { name: /Custo de 4 cards/ })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Entre os cards de nível padrão',
+      'Por papel',
+      'Por modelo',
+      'Por esforço',
+      'Em que tipo de token',
+      'Tempo de agente por atividade',
+      'Ferramentas mais chamadas',
+      'Revisão',
+      'Detalhes',
+      'Tokens por papel, modelo e esforço',
+      'Tempo ativo',
+      'Ferramentas',
+      'Atrito da sessão',
+      'Atrito do cerne',
+      'Passadas do crítico',
+      'Retrabalho do ciclo',
+      'Subagentes, não atribuído e provedores',
+    ])
+    const summary = screen.getByRole('group', { name: 'Resumo' })
+    const level = screen.getByRole('img', { name: /Custo de 4 cards/ })
+    expect(summary.compareDocumentPosition(level) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  // F-0704 crit. 2
+  it('a barra por papel usa a cor do papel da lista, não a da posição', async () => {
+    await open()
+    const legend = screen.getByRole('list', { name: 'Por papel' })
+    expect(legend.querySelector('.costs-swatch')).toHaveClass('costs-seg-3')
+  })
+
+  // F-0704 crit. 3, 4
+  it('os quatro indicadores, com a razão à mediana, os subagentes, as compactações e o resultado do Gauntlet', async () => {
+    await open()
+    await screen.findByRole('img', { name: /Custo de 4 cards/ })
+    expect(indicator('Custo ponderado')).toEqual(['1 mil', '4× a mediana do nível'])
+    expect(indicator('Tempo de agente')).toEqual(['1h 5min', 'subagentes 10min'])
+    expect(indicator('Lido do cache')).toEqual(['98%', '3 compactações'])
+    expect(indicator('Fração do Gauntlet')).toEqual(['9%', '1 rodada · última: vitória'])
+    expect(api.fetchCosts).toHaveBeenCalledWith('level=padr%C3%A3o')
+  })
+
+  // F-0704 crit. 5
+  it('a comparação pendente não segura a página', async () => {
+    api.fetchCosts.mockReturnValue(new Promise(() => {}))
+    await open()
+    expect(screen.getByText('Carregando a comparação com o nível…')).toBeInTheDocument()
+    expect(bars('Tempo de agente por atividade')).toHaveLength(2)
+    expect(indicator('Custo ponderado')).toEqual(['1 mil'])
+    expect(within(block('Em que tipo de token')).getByText('Carregando os pesos…')).toBeInTheDocument()
+  })
+
+  // F-0704 crit. 5
+  it('a falha da comparação mostra uma frase no lugar', async () => {
+    api.fetchCosts.mockRejectedValue(new Error('boom'))
+    await open()
+    expect(await screen.findByText(/A comparação com o nível não carregou: boom/)).toBeInTheDocument()
+    expect(within(block('Em que tipo de token')).getByText(/Sem os pesos/)).toBeInTheDocument()
+    expect(indicator('Custo ponderado')).toEqual(['1 mil'])
+  })
+
+  // F-0704 crit. 5, 6
+  it('uma resposta sem os campos não derruba a página', async () => {
+    api.fetchCosts.mockResolvedValue({} as CostsReport)
+    await open()
+    expect(await screen.findByText(/A comparação com o nível não carregou/)).toBeInTheDocument()
+    expect(within(block('Em que tipo de token')).getByText(/Sem os pesos/)).toBeInTheDocument()
+  })
+
+  // F-0704 crit. 5
+  it('card sem nível diz o motivo, ainda com os pesos; nível pequeno também', async () => {
+    await open(detail({ level: '' }))
+    expect(await screen.findByText('Este card não tem nível: não há com quem comparar.')).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Em que tipo de token' })).toBeInTheDocument()
+    expect(api.fetchCosts).toHaveBeenCalledWith('level=unknown')
+    cleanup()
+    api.fetchCosts.mockResolvedValue(list(undefined, { min_sample: 8 }))
+    await open()
+    expect(await screen.findByText('Só 4 cards de nível padrão no período; a comparação pede pelo menos 8.')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /Custo de/ })).toBeNull()
+    expect(indicator('Custo ponderado')).toEqual(['1 mil'])
+  })
+
+  // F-0704 crit. 6, 7, 8, 13
+  it('as barras de tipo de token, tempo e ferramentas fecham os totais, com rótulo e valor', async () => {
+    await open()
+    await screen.findByRole('list', { name: 'Em que tipo de token' })
+    expect(bars('Em que tipo de token')).toEqual(['leitura de cache80% · 800', 'entrada10% · 100', 'saída10% · 100'])
+    expect(bars('Tempo de agente por atividade')).toEqual(['código85% · 55min', 'pesquisa15% · 10min'])
+    expect(bars('Ferramentas mais chamadas')).toEqual([
+      'Bash15 chamadas · 2 falhas',
+      'Read9 chamadas · 0 falhas',
+      'Edit4 chamadas · 0 falhas',
+      'Write3 chamadas · 0 falhas',
+      'Grep2 chamadas · 0 falhas',
+      'outras 1 ferramenta1 chamada · 0 falhas',
+    ])
+  })
+
+  // F-0704 crit. 10
+  it('um card sem tempo, ferramentas, atrito nem papel diz sem medida, nunca zero', async () => {
+    const d = detail({ time: null, by_role: null, cache_rate: null, gauntlet_share: null, rounds: 0, round_list: [], critic_passes: [] })
+    delete d.report.tools
+    delete d.report.friction
+    await open(d)
+    expect(indicator('Tempo de agente')).toEqual(['sem medida'])
+    expect(indicator('Lido do cache')).toEqual(['—', 'compactações: sem medida'])
+    expect(indicator('Fração do Gauntlet')).toEqual(['sem medida', 'sem rodada'])
+    for (const title of ['Por papel', 'Tempo de agente por atividade', 'Ferramentas mais chamadas']) {
+      expect(within(block(title)).getByText('sem medida')).toBeInTheDocument()
+      expect(within(block(title)).queryByRole('list')).toBeNull()
+    }
+  })
+
+  // F-0704 crit. 11
+  it('os detalhes começam fechados, com a contagem no rótulo', async () => {
+    await open()
+    const closed = (title: string) => {
+      const d = block(title).querySelector('details')!
+      expect(d.open).toBe(false)
+      return d.querySelector('summary .column-count')?.textContent
+    }
+    expect(closed('Tokens por papel, modelo e esforço')).toBeUndefined()
+    expect(closed('Tempo ativo')).toBeUndefined()
+    expect(closed('Ferramentas')).toBe('6')
+    expect(closed('Atrito da sessão')).toBeUndefined()
+    expect(closed('Atrito do cerne')).toBeUndefined()
+    expect(closed('Passadas do crítico')).toBe('1')
+    expect(closed('Retrabalho do ciclo')).toBe('0')
+    expect(closed('Subagentes, não atribuído e provedores')).toBeUndefined()
+    const tables = block('Tokens por papel, modelo e esforço')
+    expect(within(tables).getByRole('table', { name: 'Por papel' })).toBeInTheDocument()
+    expect(within(tables).getByRole('table', { name: 'Por modelo' })).toBeInTheDocument()
+    expect(within(tables).getByRole('table', { name: 'Por esforço' })).toBeInTheDocument()
+  })
+})

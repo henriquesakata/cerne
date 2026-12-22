@@ -13,6 +13,8 @@ export const fmtDur = (sec: number) => {
 }
 
 export const fmtPct = (v: number) => `${Math.round(v * 100)}%`
+// fmtShare: a small part is not nothing.
+export const fmtShare = (v: number) => (v < 0.005 ? '<1%' : fmtPct(v))
 
 // "—" when nothing went in: no rate, never 0% (F-0686).
 export const fmtRate = (v: number | null | undefined) => (v == null ? '—' : fmtPct(v))

@@ -1,5 +1,5 @@
 import type { CostDetail, CostFeature } from './api'
-import { fmtPct, fmtTok } from './costFormat'
+import { fmtShare, fmtTok } from './costFormat'
 import { costBins, costliest, isPartial, median, ROLE_ORDER, roleSeg, spend, weekSpend, type LevelPosition, type Week } from './costStats'
 import { useT } from './i18n'
 import { Bars, scaleTop, useDay, type Bar } from './UsageCharts'
@@ -222,7 +222,6 @@ export function CostBars({ features }: { features: CostFeature[] }) {
   })
   const byModel: Record<string, number> = {}
   for (const f of features) for (const [model, v] of Object.entries(f.weighted_by_model)) byModel[model] = (byModel[model] ?? 0) + v
-  const share = (v: number) => (v / total < 0.005 ? '<1%' : fmtPct(v / total))
   const models: Bar[] = Object.entries(byModel)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([model, v]) => ({
@@ -230,7 +229,7 @@ export function CostBars({ features }: { features: CostFeature[] }) {
       label: model === 'unknown' ? t.costs.unknownValue : model,
       title: model,
       value: v,
-      text: `${share(v)} · ${fmtTok(v, lang)}`,
+      text: `${fmtShare(v / total)} · ${fmtTok(v, lang)}`,
     }))
   return (
     <div className="costs-bars-grid">

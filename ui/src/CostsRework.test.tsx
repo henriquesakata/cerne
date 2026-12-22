@@ -76,7 +76,7 @@ describe('Custos — retrabalho do ciclo e leituras (F-0691)', () => {
     api.fetchCostDetail.mockResolvedValue(rework({ amendments: { spec: 1 }, reverts: 0, renewed: 1, total: 2 }))
     render(<CostDetailPage id="F-0001" />)
     const h = await screen.findByRole('heading', { name: 'Retrabalho do ciclo' })
-    expect(h.parentElement).toHaveTextContent('2 no total — emendas na spec 1 · aprovações renovadas 1')
+    expect(h.closest('section')).toHaveTextContent('2 no total — emendas na spec 1 · aprovações renovadas 1')
     const critic = screen.getByRole('heading', { name: 'Passadas do crítico' })
     expect(critic.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -86,13 +86,13 @@ describe('Custos — retrabalho do ciclo e leituras (F-0691)', () => {
     api.fetchCostDetail.mockResolvedValue(rework({ amendments: {}, reverts: 0, renewed: 0, total: 0 }))
     const { unmount } = render(<CostDetailPage id="F-0001" />)
     let h = await screen.findByRole('heading', { name: 'Retrabalho do ciclo' })
-    expect(h.parentElement).toHaveTextContent('sem retrabalho')
+    expect(h.closest('section')).toHaveTextContent('sem retrabalho')
     unmount()
     api.fetchCostDetail.mockResolvedValue(rework(null))
     render(<CostDetailPage id="F-0001" />)
     h = await screen.findByRole('heading', { name: 'Retrabalho do ciclo' })
-    expect(h.parentElement).toHaveTextContent('sem medida')
-    expect(h.parentElement).not.toHaveTextContent('sem retrabalho')
+    expect(h.closest('section')).toHaveTextContent('sem medida')
+    expect(h.closest('section')).not.toHaveTextContent('sem retrabalho')
   })
 
   // F-0691 crit. 4
@@ -107,8 +107,8 @@ describe('Custos — retrabalho do ciclo e leituras (F-0691)', () => {
     )
     render(<CostDetailPage id="F-0001" />)
     const h = await screen.findByRole('heading', { name: 'Atrito do cerne' })
-    expect(h.parentElement).toHaveTextContent(/Ferramentas, o Bash conta como falha todo comando que saiu com erro, incluídos achados e comandos de fora do cerne/)
-    expect(h.parentElement).toHaveTextContent(/só comandos do cerne, e achado não é falha/)
+    expect(h.closest('section')).toHaveTextContent(/Ferramentas, o Bash conta como falha todo comando que saiu com erro, incluídos achados e comandos de fora do cerne/)
+    expect(h.closest('section')).toHaveTextContent(/só comandos do cerne, e achado não é falha/)
   })
 
   // F-0691 crit. 5

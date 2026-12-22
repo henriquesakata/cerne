@@ -3074,6 +3074,11 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-trail { margin: 0; padding-left: 1.25rem; }
 .costs-trail li { padding: 0.15rem 0; }
 
+.costs-compare-level .costs-reserved { min-height: 14rem; margin: 0; }
+.costs-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2rem; align-items: start; }
+.costs-three .costs-legend { margin-bottom: 0; }
+.costs-pairs { grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); }
+
 /* Mudanças e detalhe. */
 .costs-marker { cursor: pointer; }
 .costs-markers { list-style: none; padding: 0; margin: 0.75rem 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
