@@ -488,6 +488,18 @@ describe('the dashboard page (F-0708)', () => {
     expect(document.querySelectorAll('.heatmap-grid .heat-4')).toHaveLength(1)
   })
 
+  // T-0023 crit. 5
+  it('opens the heatmap on the latest weeks when it does not fit', () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(725)
+    try {
+      stub(full)
+      render(<Dashboard />)
+      expect(document.querySelector('.heatmap')!.scrollLeft).toBe(725)
+    } finally {
+      wide.mockRestore()
+    }
+  })
+
   // F-0708 crit. 14
   it('ends with four numbers, each leading to its screen', async () => {
     stub(full)

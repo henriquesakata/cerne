@@ -21,7 +21,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 ### Changed
 
 - The Dashboard shows the project rhythm (the activity heatmap) at the top
-  again, right below "Waiting on you" and before the numbers.
+  again, right below "Waiting on you" and before the numbers. On a narrow
+  screen it opens on the latest weeks.
 
 ## [0.21.0] - 2026-12-22
 
