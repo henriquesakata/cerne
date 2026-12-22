@@ -138,7 +138,7 @@ func feedbackEvents(t *testing.T, repo string) []domain.Event {
 func TestNoteFeedbackRecordsAndCounts(t *testing.T) {
 	cache, repo, proj := feedbackBackend(t)
 	before := headCommits(t, repo)
-	if err := RecordNoteFeedback(repo, proj, cache, "f-0001", []string{"n-0001", "N-0001"}, []string{"N-0002", "N-0003"}, ccAt(30)); err != nil {
+	if _, _, err := RecordNoteFeedback(repo, proj, cache, "f-0001", []string{"n-0001", "N-0001"}, []string{"N-0002", "N-0003"}, ccAt(30)); err != nil {
 		t.Fatal(err)
 	}
 	if got := headCommits(t, repo) - before; got != 1 {
@@ -153,10 +153,10 @@ func TestNoteFeedbackRecordsAndCounts(t *testing.T) {
 	}
 	// F-0003 says N-0001 helped too; then F-0001 is answered again: N-0002
 	// changes side and N-0003 is withdrawn.
-	if err := RecordNoteFeedback(repo, proj, cache, "F-0003", []string{"N-0001"}, nil, ccAt(31)); err != nil {
+	if _, _, err := RecordNoteFeedback(repo, proj, cache, "F-0003", []string{"N-0001"}, nil, ccAt(31)); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordNoteFeedback(repo, proj, cache, "F-0001", []string{"N-0002"}, []string{"N-0001"}, ccAt(32)); err != nil {
+	if _, _, err := RecordNoteFeedback(repo, proj, cache, "F-0001", []string{"N-0002"}, []string{"N-0001"}, ccAt(32)); err != nil {
 		t.Fatal(err)
 	}
 	for note, want := range map[string][]ContextFeedback{
@@ -188,7 +188,7 @@ func TestNoteFeedbackRefusals(t *testing.T) {
 		"no card":     {"F-0099", []string{"N-0001"}, nil, []error{ErrNoSuchFeature}},
 		"all at once": {"F-0001", []string{"N-0001", "N-0004"}, []string{"N-0001"}, []error{errNoteNotShown, errNoteOnBothSides}},
 	} {
-		err := RecordNoteFeedback(repo, proj, cache, c.card, c.helped, c.noise, ccAt(30))
+		_, _, err := RecordNoteFeedback(repo, proj, cache, c.card, c.helped, c.noise, ccAt(30))
 		for _, want := range c.want {
 			if !errors.Is(err, want) {
 				t.Errorf("%s: err = %v, want %v", name, err, want)
@@ -207,7 +207,7 @@ func TestNoteFeedbackAcceptsASupersededNote(t *testing.T) {
 	if _, err := gitback.CommitAndPush(repo, "supersede"); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordNoteFeedback(repo, proj, cache, "F-0001", []string{"N-0001"}, nil, ccAt(30)); err != nil {
+	if _, _, err := RecordNoteFeedback(repo, proj, cache, "F-0001", []string{"N-0001"}, nil, ccAt(30)); err != nil {
 		t.Fatal(err)
 	}
 	if ev := feedbackEvents(t, repo); len(ev) != 1 {

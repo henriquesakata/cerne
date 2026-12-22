@@ -35,10 +35,11 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 			}
 			id := domain.CanonicalID(args[0])
 			h, n := splitInforms(helped), splitInforms(noise)
-			if err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now()); err != nil {
+			nh, nn, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
+			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "✓ note feedback recorded on %s: %d helped, %d noise\n", id, len(h), len(n))
+			fmt.Fprintf(cmd.OutOrStdout(), "✓ note feedback recorded on %s: %d helped, %d noise\n", id, nh, nn)
 			return nil
 		},
 	}

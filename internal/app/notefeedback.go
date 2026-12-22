@@ -119,11 +119,12 @@ const eventNoteFeedback = "feature.note_feedback"
 
 // RecordNoteFeedback records which notes shown to card id helped and which
 // were noise: one event, one backend commit, with the contexts each cited note
-// was shown in. Any refusal writes nothing and every one is reported.
-func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) error {
+// was shown in. Any refusal writes nothing and every one is reported. It returns
+// how many notes it recorded on each side: a repeated id counts once.
+func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) (nHelped, nNoise int, err error) {
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
-	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		refusals := []error{checkFeedbackCard(repoDir, id)}
 		if len(helped)+len(noise) == 0 {
 			refusals = append(refusals, errEmptyFeedback)
@@ -162,6 +163,7 @@ func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []s
 		}
 		return "cerne: note feedback on " + id, nil
 	})
+	return len(helped), len(noise), err
 }
 
 // canonicalNotes are the ids in canonical form, in order, without repeats.
