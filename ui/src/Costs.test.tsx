@@ -265,6 +265,39 @@ describe('Custos — cor da composição (F-0424 crit. 6)', () => {
   })
 })
 
+const lastPoint = () => {
+  const chart = screen.getByRole('img', { name: /Mediana semanal/ })
+  const points = chart.querySelectorAll('circle')
+  const [, , width] = chart.getAttribute('viewBox')!.split(' ').map(Number)
+  return { cx: Number(points[points.length - 1].getAttribute('cx')), r: Number(points[points.length - 1].getAttribute('r')), width }
+}
+
+describe('Custos — semana em andamento (F-0703)', () => {
+  // F-0703 crit. 3
+  it('com o período terminando numa segunda-feira, o último ponto fica inteiro dentro do gráfico', async () => {
+    api.fetchCosts.mockResolvedValue(report({ until: '2026-10-12' })) // Monday of 2026-W42
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('img', { name: /Mediana semanal/ })
+    const { cx, r, width } = lastPoint()
+    expect(cx + r).toBeLessThanOrEqual(width - 16)
+  })
+})
+
+describe('Custos — cor por papel (F-0703)', () => {
+  // F-0703 crit. 2, 7
+  it('um papel ausente não troca a cor dos outros', async () => {
+    api.fetchCosts.mockResolvedValue(report({ roles: { builder: 10, judge: 5, main: 5, unknown: 1 } }))
+    render(<Costs hash="#/costs" />)
+    const legend = await screen.findByRole('list', { name: 'Composição por papel' })
+    expect(Array.from(legend.querySelectorAll('.costs-swatch'), (s) => s.classList[1])).toEqual([
+      'costs-seg-1',
+      'costs-seg-3',
+      'costs-seg-4',
+      'costs-seg-unknown',
+    ])
+  })
+})
+
 // Routed follows the hash like App does, so a click that writes the hash re-renders the screen.
 function Routed() {
   const [h, setH] = useState(window.location.hash)

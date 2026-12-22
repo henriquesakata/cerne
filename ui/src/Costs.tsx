@@ -17,6 +17,7 @@ import { useInstant, useT } from './i18n'
 import { fmtDur, fmtTok } from './costFormat'
 import { instantMs, pageRows, Pager, sortRows, useSortPage } from './sortPage'
 import WorkCostsBody from './WorkCosts'
+import { ROLE_ORDER, roleSeg } from './costStats'
 
 // Área Custos (F-0391): somente leitura. O servidor (GET /api/costs) já filtra
 // e agrega — média, mediana, semanas, composição, cobertura — a partir dos
@@ -28,7 +29,6 @@ const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 's
 type Key = (typeof KEYS)[number]
 type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page'>
 
-const ROLE_ORDER = ['builder', 'critic', 'judge', 'main', 'other', 'unknown']
 const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
 // Segment colours are theme tokens (app.css, .costs-seg-N); "unknown" is not a
 // role or a model, so it takes the neutral one wherever it falls (F-0424).
@@ -199,6 +199,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
                 entries={ordered(r.roles).map(([role, v]) => [role, t.costs.roles[role] ?? role, v])}
                 label={t.costs.compositionLabel}
                 listLabel={t.costs.composition}
+                segOf={roleSeg}
               />
               <p className="muted">
                 {t.costs.rolesCoverage(
@@ -356,7 +357,8 @@ function WeeklyChart({ r, onMarker }: { r: CostsReport; onMarker: (id: string) =
   const PLOT = 140
   const H = TOP + PLOT + 18
   const lo = Date.parse(`${r.since}T00:00:00Z`)
-  const hi = Date.parse(`${r.until}T00:00:00Z`) + DAY_MS
+  // the running week ends after `until`: its point sits mid-week and needs the room
+  const hi = Math.max(Date.parse(`${r.until}T00:00:00Z`) + DAY_MS, ...r.weeks.map((w) => Date.parse(w.start) + 7 * DAY_MS))
   const x = (ms: number) => LEFT + ((ms - lo) / Math.max(hi - lo, 1)) * (W - LEFT - RIGHT)
   const top = Math.max(...r.weeks.map((w) => w.median), 1)
   const y = (v: number) => TOP + PLOT - (v / top) * PLOT
@@ -473,10 +475,12 @@ function Stacked({
   entries,
   label,
   listLabel,
+  segOf,
 }: {
   entries: [string, string, number][]
   label: (parts: string) => string
   listLabel: string
+  segOf?: (key: string) => string // a fixed colour per key; without it, by position
 }) {
   const { lang } = useT()
   const total = entries.reduce((s, [, , v]) => s + v, 0)
@@ -484,7 +488,9 @@ function Stacked({
   const tok = entries.map(([, , v]) => fmtTok(v, lang))
   const parts = entries.map(([, name], i) => `${name} ${pct[i]} · ${tok[i]}`)
   let n = 0
-  const seg = entries.map(([key]) => (key === 'unknown' ? 'costs-seg-unknown' : `costs-seg-${(n++ % SEG_COUNT) + 1}`))
+  const seg = entries.map(([key]) =>
+    segOf ? segOf(key) : key === 'unknown' ? 'costs-seg-unknown' : `costs-seg-${(n++ % SEG_COUNT) + 1}`,
+  )
   let at = 0
   return (
     <>
