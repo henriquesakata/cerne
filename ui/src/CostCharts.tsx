@@ -191,6 +191,7 @@ export function WeekColumns({
   labelOf = weekLabel,
   span = 7 * 24 * 60 * 60 * 1000,
   marks = [],
+  emptyText,
 }: {
   weeks: Column[]
   total: number
@@ -209,6 +210,7 @@ export function WeekColumns({
   labelOf?: (w: Column) => string
   span?: number // a column's length in ms
   marks?: { id: string; at: string }[] // a dashed line at each date inside the chart
+  emptyText?: string // what an empty column says in the list
 }) {
   const { t, lang } = useT()
   const m = t.costs.charts
@@ -286,7 +288,7 @@ export function WeekColumns({
           const parts = partsOf(w.byRole).map((p) => `${name(p)} ${fmt(w.byRole[p])}`)
           return (
             <li key={w.week}>
-              {`${labelOf(w)}${partial(w) ? ` (${m.partial})` : ''}: ${w.empty ? m.noData : fmt(w.total)}${parts.length ? ` — ${parts.join(', ')}` : ''}`}
+              {`${labelOf(w)}${partial(w) ? ` (${m.partial})` : ''}: ${w.empty ? emptyText : fmt(w.total)}${parts.length ? ` — ${parts.join(', ')}` : ''}`}
             </li>
           )
         })}

@@ -166,7 +166,17 @@ describe('indicators', () => {
 const chart = (title: string) => screen.getByRole('link', { name: title }).closest('section')!
 
 describe('charts of the feature flow', () => {
-  // F-0708 crit. 6, 7, 8, 9, 22
+  // F-0708 crit. 8, 16
+  it('leaves a week with no delivery without a share, and hides a chart with no rework at all', () => {
+    const week = (w: number, day: string, share: number) => ({ week: `2026-W${w}`, start: `${day}T00:00:00Z`, n: 2, median: 0, share })
+    render(<DashboardGraphs rep={report({ cards: { ...cards, rework_weeks: [week(17, '2026-04-20', 0.5), week(19, '2026-05-04', 0)] } })} />)
+    expect(within(chart('Estamos refazendo trabalho?')).getByText(/^W18: sem entrega$/)).toBeInTheDocument()
+    cleanup()
+    render(<DashboardGraphs rep={report({ cards: { ...cards, rework_weeks: [week(17, '2026-04-20', 0), week(19, '2026-05-04', 0)] } })} />)
+    expect(screen.queryByRole('link', { name: 'Estamos refazendo trabalho?' })).toBeNull()
+  })
+
+  // F-0708 crit. 6, 7, 8, 9, 22, 23
   it('titles each chart with a link to its detail and names what it shows', () => {
     render(<DashboardGraphs rep={report()} />)
     const links: [string, string][] = [

@@ -115,7 +115,7 @@ function useColumns(rep: DashboardReport) {
   const byDay = rep.bucket === 'day'
   return function draw(
     title: string,
-    cols: DashboardColumn[],
+    cols: (DashboardColumn & { empty?: boolean })[],
     {
       parts = [],
       name = (p: string) => p,
@@ -134,9 +134,9 @@ function useColumns(rep: DashboardReport) {
       marks?: { id: string; at: string }[]
     },
   ) {
-    const columns: (Column & { empty?: boolean })[] = cols.map((c) => {
+    const columns: Column[] = cols.map((c) => {
       const start = Date.parse(`${c.start}T00:00:00Z`)
-      return { week: byDay ? c.start : isoWeek(start), start, total: c.total, byRole: whole ? {} : c.parts }
+      return { week: byDay ? c.start : isoWeek(start), start, total: c.total, byRole: whole ? {} : c.parts, empty: c.empty }
     })
     const total = columns.reduce((a, c) => a + c.total, 0)
     return (
@@ -156,6 +156,7 @@ function useColumns(rep: DashboardReport) {
         width={width}
         format={format}
         marks={marks}
+        emptyText={d.noDelivery}
         label={(n) => d.columnsLabel(title, n, byDay, (format ?? ((v: number) => fmtTok(v, lang)))(total))}
         partsName={d.legend(title)}
         weeksName={d.values(title)}
@@ -205,12 +206,12 @@ function useCardBlocks(rep: DashboardReport) {
     const weeks = c.cost_weeks
     const last = weeks[weeks.length - 1]
     // every week between the first and the last, one with no delivery empty
-    const rework: DashboardColumn[] = []
+    const rework: (DashboardColumn & { empty?: boolean })[] = []
     const byStart = new Map(c.rework_weeks.map((w) => [Date.parse(w.start), w]))
     const starts = [...byStart.keys()]
     for (let at = Math.min(...starts); at <= Math.max(...starts); at += 7 * DAY_MS) {
       const w = byStart.get(at)
-      rework.push({ start: new Date(at).toISOString().slice(0, 10), total: w ? Math.round(w.share * 100) : 0, parts: {} })
+      rework.push({ start: new Date(at).toISOString().slice(0, 10), total: w ? Math.round(w.share * 100) : 0, parts: {}, empty: !w })
     }
     const spent = c.models.reduce((a, m) => a + m.weighted, 0)
     const models: Bar[] = c.models.map((m) => ({
@@ -262,9 +263,9 @@ function useCardBlocks(rep: DashboardReport) {
           {draw(d.spend, c.spend, { parts: DASH_ROLES, name: (p) => d.roles[p] ?? p, seg: (p) => DASH_SEG[p] ?? 'costs-seg-unknown' })}
         </Block>
       ),
-      c.rework_weeks.length >= 2 && (
+      c.rework_weeks.length >= 2 && rework.some((w) => w.total > 0) && (
         <Block key="rework" title={d.rework} href="#/costs" span="dash-span-2" note={d.reworkNote}>
-          {draw(d.rework, rework.map((w) => ({ ...w })), { whole: 'costs-seg-1', width: 360, format: (v) => `${Math.round(v)}%` })}
+          {draw(d.rework, rework, { whole: 'costs-seg-1', width: 360, format: (v) => `${Math.round(v)}%` })}
         </Block>
       ),
       models.length > 0 && (
