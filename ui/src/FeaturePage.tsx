@@ -1132,6 +1132,8 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
     // Revert é o desfazer deliberado da aprovação (F-0169): devolve ao Backlog
     // com razão registrada.
     { action: 'revert', form: 'reason' },
+    // F-0711: encerrar cabe em qualquer estado antes de Concluída.
+    { action: 'reject', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   in_development: [
@@ -1139,6 +1141,7 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
     { action: 'complete', form: 'confirm' },
     // F-0617: desfazer o start devolve a Aprovada, com razão registrada.
     { action: 'revert', form: 'reason' },
+    { action: 'reject', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   implemented: [
@@ -1146,6 +1149,7 @@ const ACTIONS_BY_STATE: Record<FeatureState, ActionSpec[]> = {
     { action: 'accept', form: 'confirm' },
     // F-0499: entrega reprovada ou com bug volta ao desenvolvimento.
     { action: 'revert', form: 'reason' },
+    { action: 'reject', form: 'reason' },
     { action: 'supersede', form: 'supersede' },
   ],
   // F-0499: desfazer o aceite devolve a Pronta.

@@ -1126,15 +1126,47 @@ describe('acabamento da página (B-0064)', () => {
   })
 })
 
+// F-0711 crit. 7: encerrar um card cabe em qualquer estado antes de Concluída.
+describe('FeaturePage reject action (F-0711)', () => {
+  it('oferece Rejeitar até o card ser concluído', async () => {
+    for (const state of ['candidate', 'approved', 'in_development', 'implemented'] as FeatureState[]) {
+      cleanup()
+      payload = detail(state)
+      render(<FeaturePage id="F-0221" />)
+      expect(await screen.findByRole('button', { name: 'Rejeitar' })).not.toHaveClass('queue-btn-primary')
+    }
+    for (const state of ['done', 'rejected', 'superseded'] as FeatureState[]) {
+      cleanup()
+      payload = detail(state)
+      render(<FeaturePage id="F-0221" />)
+      await waitFor(() => expect(screen.getByText('F-0221')).toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: 'Rejeitar' })).not.toBeInTheDocument()
+    }
+  })
+
+  it.each<FeatureState>(['approved', 'in_development', 'implemented'])('em %s, exige razão e envia reject', async (state) => {
+    payload = detail(state)
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const confirm = await screen.findByText('Confirmar rejeitar')
+    expect(confirm).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), { target: { value: 'ninguém vai fazer' } })
+    fireEvent.click(confirm)
+    await waitFor(() =>
+      expect(postTransition).toHaveBeenCalledWith('F-0221', expect.objectContaining({ action: 'reject', reason: 'ninguém vai fazer' })),
+    )
+  })
+})
+
 // F-0495: the forward action is the page's primary control, and a closed
 // record shows no live control besides what it already holds.
 describe('FeaturePage gate hierarchy (F-0495)', () => {
   // F-0495 crit. 1
   it.each<[FeatureState, string, string[]]>([
     ['candidate', 'Aprovar', ['Rejeitar', 'Substituir']],
-    ['approved', 'Iniciar', ['Reverter', 'Substituir']],
-    ['in_development', 'Concluir', ['Substituir']],
-    ['implemented', 'Aceitar', ['Substituir']],
+    ['approved', 'Iniciar', ['Reverter', 'Rejeitar', 'Substituir']],
+    ['in_development', 'Concluir', ['Rejeitar', 'Substituir']],
+    ['implemented', 'Aceitar', ['Rejeitar', 'Substituir']],
   ])('em %s, %s é o primário e o resto fica no contorno', async (state, primary, others) => {
     payload = detail(state)
     render(<FeaturePage id="F-0221" />)
