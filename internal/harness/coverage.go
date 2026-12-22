@@ -1,10 +1,12 @@
 package harness
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/skills"
 )
 
 // Gap is one artifact or capability a provider does not get (F-0259).
@@ -91,12 +93,21 @@ func coverage(opts Options, classes []Class) []ProviderCoverage {
 			}
 		}
 
+		blocked := map[string]bool{}
 		for _, it := range providerAssets(opts, agent, classes) {
 			it.Consumers = []string{p}
 			// Without --provider the installs take only the agents the project
 			// has, so an undetected one has to be named.
 			if !pc.Detected && (it.Fix == fixHookInstall || it.Fix == fixSkillInstall) {
 				it.Fix += " --provider " + p
+			}
+			// A command the install would refuse is no repair: the row says what
+			// is wrong with the file, and the command comes back once it is
+			// repaired.
+			if why, paste := blocker(opts.ProjDir, it); why != "" {
+				text := why + " — once repaired, run `" + it.Fix + "`"
+				it.State, it.Detail, it.Fix = StateBroken, text, paste
+				blocked[text] = true
 			}
 			pc.Assets = append(pc.Assets, it)
 			// A managed file of the install that is missing or divergent
@@ -119,7 +130,7 @@ func coverage(opts Options, classes []Class) []ProviderCoverage {
 		}
 
 		pc.State = coverageState(pc)
-		pc.Steps = steps(opts.ProjDir, agent, pc)
+		pc.Steps = steps(opts.ProjDir, agent, pc, blocked)
 		out = append(out, pc)
 	}
 	return out
@@ -139,17 +150,49 @@ func coverageState(pc ProviderCoverage) string {
 	return CoverageConfigured
 }
 
-// steps is the setup sequence: each command once, in the order of the assets;
-// then what no command repairs; then, on Codex, what cerne cannot check.
-func steps(projDir string, p hooks.Provider, pc ProviderCoverage) []Step {
-	var run, manual []Step
+// blocker says why the command in it.Fix would leave the row as it is, and what
+// to paste when something can be.
+func blocker(projDir string, it Item) (why, paste string) {
+	if it.State != StateMissing && it.State != StateDivergent {
+		return "", ""
+	}
+	switch {
+	// The environment row shares the sandbox profile's file, and an absent file
+	// is always written.
+	case filepath.ToSlash(it.Path) == ".codex/config.toml" && it.Name != "codex: sandbox profile":
+	case strings.HasPrefix(it.Fix, fixHookInstall):
+		claude := strings.HasSuffix(it.Fix, "--provider claude") ||
+			it.Fix == fixHookInstall && slices.Contains(hooks.DefaultProviders(projDir), hooks.ProviderClaude)
+		if claude {
+			if why = hooks.ClaudeInstallBlocker(projDir); why != "" {
+				return why, ""
+			}
+		}
+		return hooks.InstallBlocker(projDir, filepath.ToSlash(it.Path))
+	case strings.HasPrefix(it.Fix, fixSkillInstall) && !strings.HasPrefix(filepath.ToSlash(it.Path), ".claude/"):
+		return skills.InstallBlocker(projDir, it.Path), ""
+	}
+	return "", ""
+}
+
+// steps is the setup sequence: the files to repair before a command can work;
+// each command once, in the order of the assets; then what no command repairs;
+// then, on Codex, what cerne cannot check. blocked holds the details of the
+// rows of the first group, each of them one step however many rows share it.
+func steps(projDir string, p hooks.Provider, pc ProviderCoverage, blocked map[string]bool) []Step {
+	var first, run, manual []Step
+	add := func(to *[]Step, s Step) {
+		if !slices.Contains(*to, s) {
+			*to = append(*to, s)
+		}
+	}
 	for _, it := range pc.Assets {
 		switch {
 		case !needsRepair(it):
+		case blocked[it.Detail]:
+			add(&first, Step{Kind: StepManual, Text: it.Detail, Command: it.Fix})
 		case it.State != StateBroken && strings.HasPrefix(it.Fix, "cerne "):
-			if !slices.ContainsFunc(run, func(s Step) bool { return s.Command == it.Fix }) {
-				run = append(run, Step{Kind: StepRun, Text: "run in the project", Command: it.Fix})
-			}
+			add(&run, Step{Kind: StepRun, Text: "run in the project", Command: it.Fix})
 		default:
 			text := it.Name
 			if it.Detail != "" {
@@ -158,7 +201,7 @@ func steps(projDir string, p hooks.Provider, pc ProviderCoverage) []Step {
 			manual = append(manual, Step{Kind: StepManual, Text: text, Command: it.Fix})
 		}
 	}
-	out := append(run, manual...)
+	out := slices.Concat(first, run, manual)
 	if p != hooks.ProviderCodex {
 		return out
 	}

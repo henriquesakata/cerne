@@ -616,6 +616,9 @@ func mergeSettings(raw []byte) ([]byte, bool, error) {
 		if err := json.Unmarshal(raw, &root); err != nil {
 			return nil, false, fmt.Errorf("hooks: invalid settings.json, will not overwrite: %w", err)
 		}
+		if root == nil { // the document is null
+			return nil, false, errors.New("hooks: settings.json is not a JSON object, will not overwrite")
+		}
 	}
 
 	// Detect structure + idempotency from the parsed map (this is also the

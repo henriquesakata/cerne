@@ -48,6 +48,30 @@ func eventGroup(matcher string, invocations ...string) map[string]any {
 	return g
 }
 
+// decodeHookConfig reads an agent's hook file into its root and "hooks" table
+// (both new for an absent file). why is set when the install has to leave the
+// file as it is.
+func decodeHookConfig(raw []byte, exists bool) (root, events map[string]any, why string) {
+	root = map[string]any{}
+	if exists {
+		if err := json.Unmarshal(raw, &root); err != nil {
+			return nil, nil, "existing file is not valid JSON — add the cerne hook entries manually"
+		}
+		if root == nil { // the document is null
+			return nil, nil, "existing file is not a JSON object — add the cerne hook entries manually"
+		}
+	}
+	events, _ = root["hooks"].(map[string]any)
+	if events == nil {
+		if _, has := root["hooks"]; has {
+			return nil, nil, `existing "hooks" key has an unexpected type — add the cerne hook entries manually`
+		}
+		events = map[string]any{}
+		root["hooks"] = events
+	}
+	return root, events, ""
+}
+
 // mergeProviderJSON folds wanted event groups into the JSON file at path
 // (creating it from base when absent). Presence is detected by invocation
 // substring, so a re-run is idempotent and a hand-edited file keeps every
@@ -57,25 +81,15 @@ func eventGroup(matcher string, invocations ...string) map[string]any {
 func mergeProviderJSON(path string, base map[string]any, wanted map[string][]map[string]any) Result {
 	asset := filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 	raw, err := os.ReadFile(path)
-	root := map[string]any{}
 	exists := err == nil
-	if exists {
-		if uErr := json.Unmarshal(raw, &root); uErr != nil {
-			return Result{Asset: asset, Status: StatusSkipped, Note: "existing file is not valid JSON — add the cerne hook entries manually"}
-		}
-	} else {
+	root, hooksVal, why := decodeHookConfig(raw, exists)
+	if why != "" {
+		return Result{Asset: asset, Status: StatusSkipped, Note: why}
+	}
+	if !exists {
 		for k, v := range base {
 			root[k] = v
 		}
-	}
-
-	hooksVal, _ := root["hooks"].(map[string]any)
-	if hooksVal == nil {
-		if _, has := root["hooks"]; has {
-			return Result{Asset: asset, Status: StatusSkipped, Note: `existing "hooks" key has an unexpected type — add the cerne hook entries manually`}
-		}
-		hooksVal = map[string]any{}
-		root["hooks"] = hooksVal
 	}
 
 	changed := !exists
@@ -195,23 +209,13 @@ func cursorWanted() map[string][]map[string]any {
 func mergeCursorHooksJSON(path string, wanted map[string][]map[string]any) Result {
 	asset := filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 	raw, err := os.ReadFile(path)
-	root := map[string]any{}
 	exists := err == nil
-	if exists {
-		if uErr := json.Unmarshal(raw, &root); uErr != nil {
-			return Result{Asset: asset, Status: StatusSkipped, Note: "existing file is not valid JSON — add the cerne hook entries manually"}
-		}
-	} else {
-		root["version"] = 1
+	root, hooksVal, why := decodeHookConfig(raw, exists)
+	if why != "" {
+		return Result{Asset: asset, Status: StatusSkipped, Note: why}
 	}
-
-	hooksVal, _ := root["hooks"].(map[string]any)
-	if hooksVal == nil {
-		if _, has := root["hooks"]; has {
-			return Result{Asset: asset, Status: StatusSkipped, Note: `existing "hooks" key has an unexpected type — add the cerne hook entries manually`}
-		}
-		hooksVal = map[string]any{}
-		root["hooks"] = hooksVal
+	if !exists {
+		root["version"] = 1
 	}
 
 	changed := !exists
@@ -280,7 +284,7 @@ func installCursor(projDir string, explicit, network bool) []Result {
 		cursorWanted(),
 	))
 	if explicit { // never on a renewal: see InstallNetwork
-		results = append(results, installCursorSandbox(projDir, network), cursorMCP(projDir))
+		results = append(results, installCursorSandbox(projDir, network, false), cursorMCP(projDir))
 	}
 
 	// Not installed: reported, with their reason, never silent.
@@ -605,7 +609,7 @@ func copilotMCPServerWith(names []string) map[string]any {
 func copilotMCP(projDir string) (Result, string) {
 	server := copilotMCPServer()
 	blockRaw, _ := marshalIndentNoHTML(map[string]any{"mcpServers": map[string]any{"cerne": server}}, "", "  ")
-	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, copilotOwnEntry, "add the cerne server by hand (block below)")
+	r := mergeMCPServer("copilot: .mcp.json", filepath.Join(projDir, ".mcp.json"), server, copilotOwnEntry, "add the cerne server by hand (block below)", false)
 	if r.Status == StatusCreated || r.Status == StatusUpdated {
 		r.Note = "cerne server (reads, and writes notes, references and runbooks), also read by Claude Code from this file"
 	}
@@ -656,7 +660,7 @@ func decodeObject(raw []byte) (map[string]any, bool) {
 // entry replaces accepts (an older form cerne wrote; nil for none) is
 // updated; any other different cerne entry or an unreadable file stays
 // untouched, reported skipped with manual, the step to do by hand.
-func mergeMCPServer(asset, path string, server map[string]any, replaces func(any) bool, manual string) Result {
+func mergeMCPServer(asset, path string, server map[string]any, replaces func(any) bool, manual string, dry bool) Result {
 	skip := func(note string) Result { return Result{Asset: asset, Status: StatusSkipped, Note: note} }
 	root := map[string]any{}
 	raw, err := os.ReadFile(path)
@@ -695,6 +699,9 @@ func mergeMCPServer(asset, path string, server map[string]any, replaces func(any
 	out, err := marshalIndentNoHTML(root, "", "  ")
 	if err != nil {
 		return skip("cannot render config: " + err.Error())
+	}
+	if dry {
+		return Result{Asset: asset, Status: StatusUpdated}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return skip("cannot create directory: " + err.Error())

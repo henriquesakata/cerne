@@ -415,7 +415,7 @@ func TestShownFixesRepair(t *testing.T) {
 			switch {
 			case name == "remote" && sandbox.State != StateOK:
 				t.Errorf("sandbox %+v", sandbox)
-			case name == "local" && (sandbox.State != StateBroken || !strings.Contains(sandbox.Fix, "--add-dir") || !strings.Contains(sandbox.Fix, "~/.codex/config.toml")):
+			case name == "local" && (sandbox.State != StateBroken || !strings.Contains(sandbox.Fix, "[permissions.cerne.filesystem]") || !strings.Contains(sandbox.Detail, "~/.codex/config.toml")):
 				t.Errorf("sandbox %+v, want broken with the profile to add by hand", sandbox)
 			}
 		})

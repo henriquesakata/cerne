@@ -213,12 +213,23 @@ func Inspect(opts Options) Inventory {
 		usesCopilot = usesCopilot || p == hooks.ProviderCopilot
 	}
 	annotateConsumers(classes, usesCopilot)
-	return Inventory{
+	inv := Inventory{
 		Version:  version.Short(),
 		Classes:  classes,
 		Layers:   ls.layers,
 		Coverage: coverage(opts, classes),
 	}
+	// The rows keep their state and command; one whose file the command would
+	// leave alone says so, the convention of unreadableDetail (F-0563).
+	for ci := range classes {
+		for ii := range classes[ci].Items {
+			it := &classes[ci].Items[ii]
+			if why, _ := blocker(opts.ProjDir, *it); why != "" && it.Detail == "" {
+				it.Detail = why + " — repair the file, then run the fix"
+			}
+		}
+	}
+	return inv
 }
 
 // CopilotHomeDir resolves the Copilot user layer (one rule, in hooks).

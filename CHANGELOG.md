@@ -19,7 +19,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   shell environment, skill, `AGENTS.md` pointer and sandbox profile; Gemini
   gains its four rows. A parity row now reads `supported`, not `configured`.
   An agent that is not detected no longer lists every matrix row as a gap, and
-  Claude Code is detected by `.claude/`.
+  Claude Code is detected by `.claude/`. A command is only offered where it
+  repairs: for a file the install would leave alone, a manual step names the
+  file and what is wrong.
+- `cerne hook install` no longer panics on an agent hook file or a Claude
+  `settings.json` holding `null`: it leaves the file and says so.
 - Codex: a subagent starts knowing the work. `cerne hook install --provider codex`
   wires `SubagentStart`, and the subagent gets the cerne rules, the work or card
   its parent session is bound to with `cerne context <id>`, the caveats and the

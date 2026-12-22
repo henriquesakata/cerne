@@ -514,9 +514,9 @@ func codexSandboxItem(projDir string) []Item {
 	// the manual step. A file that does not parse keeps "repair the file"
 	// (F-0563).
 	if state != hooks.FileOK && unreadableDetail(projDir, it.Path) == "" {
-		if byHand := hooks.CodexSandboxByHand(projDir); byHand != "" {
-			it.State, it.Fix = StateBroken, byHand
-			it.Detail = "the install does not write it; " + read
+		if why, paste := hooks.CodexSandboxByHand(projDir); why != "" {
+			it.State, it.Fix = StateBroken, paste
+			it.Detail = why + "; " + read
 		}
 	}
 	return []Item{it}

@@ -279,15 +279,53 @@ func codexSandboxSnippet(paths []string, network bool) string {
 }
 
 // CodexSandboxByHand is why `cerne hook install --provider codex` leaves the
-// sandbox profile to the person, with the text to add: empty when it writes it.
-// The install's own rules, run without writing (F-0662).
-func CodexSandboxByHand(projDir string) string {
+// sandbox profile to the person, and what to paste where why says: both empty
+// when the install writes it. The install's own rules, run without writing
+// (F-0662).
+func CodexSandboxByHand(projDir string) (why, paste string) {
+	skipped := ""
 	for _, r := range installCodexSandbox(projDir, false, true) {
 		if r.Status == StatusSkipped {
-			return r.Note
+			skipped = r.Note
+			break
 		}
 	}
-	return ""
+	if skipped == "" {
+		return "", ""
+	}
+	// The install's note without the snippet it prints after it.
+	skipped, _, _ = strings.Cut(skipped, "start Codex with")
+	skipped, _, _ = strings.Cut(skipped, " — add ")
+	skipped = strings.TrimRight(skipped, " ;:—")
+
+	portable, machine, _, err := sandboxPaths(projDir)
+	if err != nil {
+		return skipped, ""
+	}
+	// A folder of this machine goes to the user's file, never the versioned one.
+	target, name := filepath.Join(projDir, ".codex", "config.toml"), ".codex/config.toml"
+	if len(machine) > 0 {
+		target, name = filepath.Join(codexHome(), "config.toml"), "~/.codex/config.toml"
+	}
+	raw, _ := os.ReadFile(target)
+	modes, state := codexFilesystem(string(raw))
+	need := slices.Concat(portable, machine)
+	switch state {
+	case FileDivergent:
+		return skipped + ": " + name + " is not valid TOML — repair the file", ""
+	case FileOK: // the profile is there: only its folder lines
+		var lines []string
+		for _, p := range need {
+			if modes[p] != "write" {
+				lines = append(lines, strconv.Quote(p)+" = \"write\"")
+			}
+		}
+		return skipped + ": in " + name + ", put these lines under " + strings.TrimSpace(codexFilesystemHeader) + ", in place of a line of the same folder", strings.Join(lines, "\n")
+	}
+	if strings.TrimSpace(string(raw)) == "" {
+		return skipped + ": put this in " + name, "default_permissions = \"cerne\"\n\n" + codexProfileTables(need, false)
+	}
+	return skipped + ": add this at the end of " + name + `; the profile is used with default_permissions = "cerne", above the first table`, codexProfileTables(need, false)
 }
 
 // installCodexSandbox writes the managed sandbox block into the project's
