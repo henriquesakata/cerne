@@ -112,6 +112,8 @@ func TestPasteRepairs(t *testing.T) {
 		{name: "env header inside a string", row: env, project: "note = \"\"\"\n[shell_environment_policy.set]\n\"\"\"\n"},
 		{name: "profile inline filesystem", row: profile, project: "default_permissions = \"mine\"\n[permissions.cerne]\nfilesystem = { \"/x\" = \"read\" }\n", noPaste: []string{".codex/config.toml", "permissions.cerne.filesystem", "= \"write\"", "keep the form"}},
 		{name: "profile inline permissions", row: profile, project: "default_permissions = \"mine\"\npermissions = { other = {} }\n", noPaste: []string{".codex/config.toml", "permissions.cerne.filesystem", "= \"write\"", "keep the form"}},
+		{name: "profile over inline permissions", row: profile, project: "permissions = {}\n", noPaste: []string{".codex/config.toml", "permissions.cerne.filesystem", "= \"write\"", "keep the form"}},
+		{name: "profile over dotted permissions", row: profile, project: "permissions.other.extends = \":workspace\"\n", noPaste: []string{".codex/config.toml", "permissions.cerne.filesystem", "= \"write\"", "keep the form"}},
 		{name: "profile without filesystem", row: profile, project: "default_permissions = \"mine\"\n[permissions.cerne]\nextends = \":workspace\"\n"},
 	}
 	for _, c := range cases {

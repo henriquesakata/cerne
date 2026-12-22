@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -296,6 +297,7 @@ func CodexSandboxByHand(projDir string) (why, paste string) {
 	// The install's note without the snippet it prints after it.
 	skipped, _, _ = strings.Cut(skipped, "start Codex with")
 	skipped, _, _ = strings.Cut(skipped, " — add ")
+	skipped, _, _ = strings.Cut(skipped, " (toml: ") // a line of the file it would write, not of the person's
 	skipped = strings.TrimRight(skipped, " ;:—")
 
 	portable, machine, _, err := sandboxPaths(projDir)
@@ -385,6 +387,10 @@ func CodexEnvByHand(projDir string) (why, paste string) {
 	return lead + "in .codex/config.toml, shell_environment_policy.set must end up with " + strings.Join(keys, " and ") + "; keep the form the file already uses", ""
 }
 
+// permissionsKey is permissions assigned as a value or as the start of a dotted
+// key, not as a header.
+var permissionsKey = regexp.MustCompile(`(?m)^[ \t]*permissions[ \t]*[.=]`)
+
 // installCodexSandbox writes the managed sandbox block into the project's
 // .codex/config.toml, preserving the user's lines. Fail-closed: a file that is
 // not valid TOML, or would not be after the edit, is left untouched.
@@ -419,6 +425,10 @@ func installCodexSandbox(projDir string, network, dry bool) (rs []Result) {
 		}
 		if _, has := top["default_permissions"]; has {
 			return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "default_permissions is already set — not overwritten; " + codexSandboxSnippet(portable, network)}}, results...)
+		}
+		// The decoder below accepts a table over these forms; Codex does not.
+		if permissionsKey.Match(raw) && tomlTablePlace(top, tomlSections(string(raw)), "permissions", "cerne") == tableClosed {
+			return append([]Result{{Asset: codexSandboxAsset, Status: StatusSkipped, Note: "permissions is written as an inline table or with dotted keys, which takes no profile table — add it manually: " + codexSandboxSnippet(portable, network)}}, results...)
 		}
 	}
 
