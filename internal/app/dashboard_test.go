@@ -301,3 +301,17 @@ func TestDashboardWithoutTheGauntletHasNoDefeatShare(t *testing.T) {
 		t.Errorf("indicators = %v", rep.Indicators)
 	}
 }
+
+// F-0708 crit. 7: an anchor backfilled in the errata is the card's cost, as on
+// #/costs (F-0448).
+func TestDashboardSpendTakesTheErrataAnchor(t *testing.T) {
+	repoDir := seedDashboard(t)
+	backfill, err := cost.Stamp("", cost.Report{ID: "F-0004", Counters: cost.Counters{Input: 900}, Messages: 1, Sessions: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AppendErrata(repoDir, "F-0004", backfill, "test", dashNow); err != nil {
+		t.Fatal(err)
+	}
+	indicator(t, dashboard(t, repoDir, 7), "spend", "1900", "800", 2, "2")
+}

@@ -619,6 +619,13 @@ func readAnchor(repoDir, id string) (share, bool) {
 // result of a done feature is immutable, so a backfill lands in its errata).
 // section is the block as written; inResult tells where it lives.
 func newestCusto(repoDir, id string) (section string, a share, inResult, ok bool) {
+	return newestCustoIn(repoDir, id, func() ([]byte, error) {
+		return os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
+	})
+}
+
+// newestCustoIn is newestCusto with the result read by the caller's result.
+func newestCustoIn(repoDir, id string, result func() ([]byte, error)) (section string, a share, inResult, ok bool) {
 	read := func(doc string) (string, share, bool) {
 		start, end, raw, found := custoSection(doc)
 		var a share
@@ -635,7 +642,7 @@ func newestCusto(repoDir, id string) (section string, a share, inResult, ok bool
 			}
 		}
 	}
-	raw, err := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
+	raw, err := result()
 	if err != nil {
 		return "", share{}, false, false
 	}

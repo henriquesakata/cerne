@@ -79,12 +79,13 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	return samplesFrom(repoDir, events, feats)
+	return samplesFrom(repoDir, events, feats, nil)
 }
 
 // samplesFrom is processSamples over events and features already read, for a
-// caller that needs both for more than the panel (F-0708).
-func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature) ([]stats.ProcessSample, []stats.Marker, error) {
+// caller that needs both for more than the panel (F-0708). A non-nil bodies
+// keeps each result it reads, for that caller to parse its cost from.
+func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature, bodies map[string][]byte) ([]stats.ProcessSample, []stats.Marker, error) {
 	rework := reworkOf(events)
 	ids, completed := completions(events)
 	fixes := map[string][]time.Time{}
@@ -121,6 +122,9 @@ func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature) (
 		body, err := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, fmt.Errorf("process panel: read the result of %s: %w", id, err)
+		}
+		if bodies != nil {
+			bodies[id] = body
 		}
 		c, u, ok := cost.AnchorCounters(string(body))
 		has, derrotas := lint.GauntletRounds(body)

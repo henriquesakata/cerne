@@ -2,10 +2,12 @@ package app
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/stats"
@@ -356,7 +358,8 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 			created[ev.EntityID] = ev.At
 		}
 	}
-	samples, markers, err := samplesFrom(repoDir, events, feats)
+	bodies := map[string][]byte{}
+	samples, markers, err := samplesFrom(repoDir, events, feats, bodies)
 	if err != nil {
 		return err
 	}
@@ -383,22 +386,21 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 		if epic[id] {
 			continue
 		}
-		d, ok, err := readCost(repoDir, f, at)
-		if err != nil {
-			return err
-		}
-		if !ok {
+		r, ok := cost.StampedReportFrom(repoDir, id, bodies[id])
+		if !ok || r.Counters == (cost.Counters{}) {
 			continue
 		}
-		spend.add(side, d.Weighted)
-		for role, v := range d.WeightedByRole {
-			p.cols.add(out.Spend, at, roleGroup(role), v)
+		weighted := weigh(r.Counters)
+		spend.add(side, weighted)
+		byRole := weighedBy(r.ByRole, weighted)
+		for _, role := range slices.Sorted(maps.Keys(byRole)) { // one order, so two reads sum the same
+			p.cols.add(out.Spend, at, roleGroup(role), byRole[role])
 		}
 		if side == 1 {
-			for m, v := range d.WeightedByModel {
+			for m, v := range weighedBy(r.ByModel, weighted) {
 				models[m] += v
 			}
-			out.TopCards = append(out.TopCards, DashboardItem{ID: id, Title: f.Title, Weighted: d.Weighted})
+			out.TopCards = append(out.TopCards, DashboardItem{ID: id, Title: f.Title, Weighted: weighted})
 		}
 	}
 	for _, s := range samples {
