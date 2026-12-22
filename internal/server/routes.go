@@ -49,6 +49,10 @@ func dataRoutes() []dataRoute {
 		{"GET", "/process-perf", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
 			handleProcessPerf(w, repoDir)
 		}},
+		// The dashboard summary (F-0708): it carries cost, so local like /costs.
+		{"GET", "/dashboard", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleDashboard(w, r, repoDir, projDir)
+		}},
 		// Costs (F-0391): read-only and local, like the process panel it extends.
 		{"GET", "/costs", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleCosts(w, r, repoDir)

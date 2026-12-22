@@ -64,6 +64,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   by week of close and model, the five most expensive works and the spend by
   model. The table is folded below. `GET /api/costs/work` adds
   `weighted_by_model` to each work, and `models`.
+- `cerne ui`: the Dashboard opens with what changed. A period of 7, 28 or 90
+  days, five numbers each compared with the period before, the history of the
+  median cost per card with every process change and its measured effect,
+  deliveries and spend by week, what is in progress and four footer numbers.
+  With the feature flow off it shows whether the knowledge base grows, is read
+  and what the agents spend. The process series, the before and after of each
+  change and the rework tables moved to Health > Costs, Features tab. New
+  route `GET /api/projects/<pid>/dashboard?days=7|28|90`, local panel only.
+  Guide searches (`cerne guide`) no longer count as searches of the base, and
+  the stacked cost colours changed so that neighbours read apart.
 
 ### Changed
 

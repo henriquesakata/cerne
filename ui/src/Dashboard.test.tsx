@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Dashboard, { gateCounts, LightModeNotice, LocalBackendNotice, FirstStepsBlock } from './Dashboard'
@@ -223,34 +223,28 @@ describe('Dashboard first steps wiring', () => {
   })
 })
 
-// F-0589 crit. 4, 9: with the feature flow off the gates strip, the light-mode
-// notice and the Features, Epics, Flow and Process cards go; the other cards
-// stay, and turning the flow on brings them back.
+// F-0589 crit. 4, 9: with the feature flow off the gates strip and the
+// light-mode notice go; turning the flow on brings them back.
 describe('Dashboard with features.enabled (F-0589)', () => {
-  const stubState = () =>
-    vi.stubGlobal('fetch', (url: string) =>
-      String(url).endsWith('/state')
-        ? Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [], gauntlet: 'off', first_steps: [] }) })
-        : new Promise(() => {}),
-    )
-  const flowTitles = ['Aguardando você', 'Features por estado', 'Épicos', 'Métricas de fluxo', 'Desempenho do processo']
+  const stubState = () => {
+    const state = { features: [], gauntlet: 'off', first_steps: [] }
+    stub({ '/state': state, '/lint': { findings: [] } })
+  }
 
-  it('F-0589 crit. 4: off hides the flow cards and keeps the others', async () => {
+  it('F-0589 crit. 4: off hides the gates strip and keeps the rest', async () => {
     mockFeatures = false
     stubState()
     render(<Dashboard />)
     expect(await screen.findByText('Ritmo do projeto')).toBeInTheDocument()
-    expect(screen.getByText('Débitos de lint')).toBeInTheDocument()
-    for (const title of flowTitles) expect(screen.queryByText(title)).toBeNull()
+    expect(screen.queryByText('Aguardando você')).toBeNull()
     expect(document.querySelector('.dash-light-mode')).toBeNull()
   })
 
-  it.each([true, undefined])('F-0589 crit. 9: features=%s shows the flow cards', async (value) => {
+  it.each([true, undefined])('F-0589 crit. 9: features=%s shows the gates strip', async (value) => {
     mockFeatures = value
     stubState()
     render(<Dashboard />)
-    expect(await screen.findByText('Features por estado')).toBeInTheDocument()
-    for (const title of flowTitles.slice(1)) expect(screen.getByText(title)).toBeInTheDocument()
+    expect(await screen.findByText('Aguardando você')).toBeInTheDocument()
     expect(await screen.findByText(/Modo leve: sem Gauntlet/)).toBeInTheDocument()
   })
 })
@@ -283,125 +277,294 @@ describe('Dashboard first steps with features.enabled off (F-0589)', () => {
 })
 
 
-// F-0590 crit. 10, 11 (E-0010 risk): the usage card shows the last 7 days and
-// leads to #/usage in any project, with the feature flow on or off.
-describe('Dashboard usage card (F-0590)', () => {
-  const usage = {
-    days: 7,
-    since: '2026-12-05T00:00:00Z',
-    knowledge: {
-      created: {
-        note: { agent: 3, human: 1 },
-        reference: { agent: 0, human: 2 },
-        runbook: { agent: 0, human: 0 },
-        decision: { agent: 0, human: 0 },
-        research: { agent: 1, human: 0 },
-      },
-      superseded: 0,
-      kept: 0,
-      total: 20,
-    },
-    queries: { total: 12, no_result: 4, by_command: {}, by_channel: {}, by_actor: {}, top: [], top_no_result: [], log_since: null, agent_last: null },
-    notes: { top_delivered: [], undelivered: 0 },
-    calls: {
-      total: 9,
-      by_command: {},
-      by_actor: { agent: 8, human: 1 },
-      agent_errors: 2,
-      agent_error_rate: 0.25,
-      agent_findings: 3,
-      top_agent_errors: [],
-      human_gate_hits: 0,
-      human_gate: [],
-      log_since: null as string | null,
-    },
-  }
-  const stub = () =>
-    vi.stubGlobal('fetch', (url: string) => {
-      const u = String(url)
-      if (u.endsWith('/state')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [], first_steps: [] }) })
-      if (u.endsWith('/usage?days=7')) return Promise.resolve({ ok: true, json: () => Promise.resolve(usage) })
-      return new Promise(() => {})
-    })
-
-  it.each([false, true, undefined])('F-0590 crit. 10: features=%s shows the card', async (value) => {
-    mockFeatures = value
-    stub()
-    render(<Dashboard />)
-    const link = await screen.findByRole('link', { name: 'Uso dos agentes' })
-    expect(link).toHaveAttribute('href', '#/usage')
-    const card = link.closest('section')!
-    const row = (label: string) => within(card).getByText(label).closest('li')!
-    expect(await within(card).findByText('7')).toBeInTheDocument()
-    expect(row('Conhecimento novo')).toHaveTextContent('7')
-    expect(row('Consultas')).toHaveTextContent('12')
-    expect(row('Consultas sem resultado')).toHaveTextContent('4')
-    expect(within(card).getByText('Últimos 7 dias')).toBeInTheDocument()
+// F-0708: the page composes the state, the events, the works and the lint it
+// fetches once with the summary, which has its own load.
+const urls: string[] = []
+const never = new Promise<never>(() => {})
+function stub(answers: Record<string, unknown>) {
+  urls.length = 0
+  vi.stubGlobal('fetch', (url: string) => {
+    const u = String(url).replace(/^.*\/projects\/[^/]*/, '')
+    urls.push(u)
+    const key = Object.keys(answers).find((k) => u === k || u.startsWith(`${k}?`))
+    if (!key) return never
+    const body = answers[key]
+    if (body === 404) return Promise.resolve({ ok: false, status: 404, json: () => Promise.reject(new Error('not json')) })
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
   })
+}
 
-  // F-0591 crit. 10
-  it('F-0591 crit. 10: the card shows the agent calls error rate of the last 7 days', async () => {
-    mockFeatures = true
-    stub()
-    render(<Dashboard />)
-    const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
-    expect((await within(card).findByText('Erros dos agentes')).closest('li')).toHaveTextContent('25%')
+const card = (id: string, state: string, parent?: string) => ({ id, title: `T ${id}`, state, parent })
+const work = (id: string, state: string) => ({ id, title: `T ${id}`, state })
+const usage = {
+  knowledge: { created: { note: { agent: 60, human: 3 }, reference: { agent: 0, human: 20 } } },
+  queries: { total: 500, by_actor: { agent: 437 } },
+  calls: { by_actor: { agent: 100, human: 1 }, agent_error_rate: 0.05 },
+}
+const ind = (value: number) => ({ value, previous: value, n: 30, previous_n: 30 })
+const summary = {
+  days: 28,
+  since: '2026-11-25',
+  until: '2026-12-22',
+  min_sample: 8,
+  bucket: 'week',
+  indicators: { deliveries: ind(291) },
+  cards: { delivered: [], spend: [], cost_weeks: [], rework_weeks: [], changes: [], models: [], top_cards: [] },
+  base: null,
+}
+const baseSummary = (attention: Record<string, unknown>) => ({
+  ...summary,
+  cards: null,
+  indicators: {},
+  base: {
+    live_total: 0, created: [], closed_works: [], themes: [], kinds: [], searches: null, notes: [], use_since: null,
+    work_spend: [], top_works: [], changes: [], agents: [], skills: [], runbooks: [], gaps: [],
+    attention: { unreviewed_notes: 0, stalled_runs: [], unanswered: 0, rarely_queried: false, ...attention },
+  },
+})
+const full = {
+  '/state': {
+    features: [
+      card('F-1', 'candidate'),
+      card('F-2', 'in_development'),
+      card('E-1', 'in_development'),
+      card('F-3', 'done', 'E-1'),
+      card('F-4', 'candidate', 'E-1'),
+      card('E-2', 'done'),
+      card('F-5', 'done', 'E-2'),
+      card('E-3', 'superseded'),
+      card('F-6', 'done', 'E-3'),
+    ],
+    first_steps: [],
+  },
+  '/events': { events: [] },
+  '/work': { works: [work('W-1', 'active'), work('W-2', 'done')] },
+  '/lint': { findings: [{ rule: 'x' }, { rule: 'y', advisory: true }] },
+  '/savings': { saved_pct: 95.2 },
+  '/usage': usage,
+  '/dashboard': summary,
+}
+const headings = () => [...document.querySelectorAll('h1, h2')].map((h) => h.textContent)
+const section = (name: string) => screen.getByRole('heading', { name }).closest('section')!
+
+describe('the dashboard page (F-0708)', () => {
+  beforeEach(() => {
+    mockFeatures = undefined
   })
-
-  // F-0591 crit. 10
-  it('F-0591 crit. 10: no agent call shows no rate', async () => {
-    mockFeatures = true
-    const saved = usage.calls
-    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0 }
-    stub()
-    render(<Dashboard />)
-    const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
-    expect((await within(card).findByText('Erros dos agentes')).closest('li')).toHaveTextContent('—')
-    usage.calls = saved
-  })
-
-  it('F-0665 crit. 1: the card shows the calls that found problems apart from the error rate', async () => {
-    mockFeatures = true
-    stub()
-    render(<Dashboard />)
-    const card = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
-    expect((await within(card).findByText('Pendências encontradas')).closest('li')).toHaveTextContent('3')
-    expect(within(card).getByText('Erros dos agentes').closest('li')).toHaveTextContent('25%')
-    cleanup()
-    const saved = usage.calls
-    usage.calls = { ...saved, by_actor: { agent: 0, human: 1 }, agent_errors: 0, agent_error_rate: 0, agent_findings: 0 }
-    stub()
-    render(<Dashboard />)
-    const empty = (await screen.findByRole('link', { name: 'Uso dos agentes' })).closest('section')!
-    expect((await within(empty).findByText('Pendências encontradas')).closest('li')).toHaveTextContent('—')
-    expect(within(empty).getByText('Erros dos agentes').closest('li')).toHaveTextContent('—')
-    usage.calls = saved
-    cleanup()
-    localStorage.setItem('cerne-lang', 'en')
-    stub()
-    render(
-      <I18nProvider>
-        <Dashboard />
-      </I18nProvider>,
-    )
-    const en = (await screen.findByRole('link', { name: 'Agents usage' })).closest('section')!
-    expect((await within(en).findByText('Findings reported')).closest('li')).toHaveTextContent('3')
-  })
-
-  it('F-0590 crit. 11: the card speaks English too', async () => {
-    mockFeatures = false
-    localStorage.setItem('cerne-lang', 'en')
-    stub()
-    render(
-      <I18nProvider>
-        <Dashboard />
-      </I18nProvider>,
-    )
-    const card = (await screen.findByRole('link', { name: 'Agents usage' })).closest('section')!
-    expect(await within(card).findByText('New knowledge')).toBeInTheDocument()
-    expect(within(card).getByText('Queries with no result')).toBeInTheDocument()
-    expect(within(card).getByText('Last 7 days')).toBeInTheDocument()
-    expect(within(card).getByText('Agent errors').closest('li')).toHaveTextContent('25%') // F-0591 crit. 11
+  afterEach(() => {
     localStorage.removeItem('cerne-lang')
+  })
+
+  // F-0708 crit. 1, 11, 29
+  it('puts the period, the gates, the numbers, the heatmap, what is in progress and the footer in order', async () => {
+    stub(full)
+    render(<Dashboard />)
+    await screen.findByText('entregas')
+    await screen.findByText('Aguardando você')
+    expect(headings()).toEqual(['Dashboard', 'Aguardando você', 'Ritmo do projeto', 'Em andamento'])
+    const order = [...document.querySelectorAll('.dash-period, .dash-attention, .dash-kpis, .dash-empty, .heatmap, .dash-progress, .dash-footer')]
+    expect(order.map((n) => n.classList[0])).toEqual(['dash-period', 'dash-attention', 'dash-kpis', 'muted', 'heatmap', 'dash-card', 'dash-footer'])
+    const gates = section('Aguardando você')
+    expect(within(gates).getByRole('link', { name: /2.*aprova/i })).toHaveAttribute('href', '#/backlog')
+    expect(within(gates).getByRole('link', { name: /1 em aberto/ })).toHaveAttribute('href', '#/lint')
+    expect(screen.queryByText('Pede atenção')).toBeNull()
+  })
+
+  // F-0708 crit. 2
+  it.each([
+    ['#/', 28],
+    ['#/?days=7', 7],
+    ['#/?days=90', 90],
+    ['#/?days=12', 28],
+  ])('reads the period from %s', async (hash, days) => {
+    stub(full)
+    render(<Dashboard hash={hash} />)
+    expect(screen.getByRole('link', { name: `${days} dias` })).toHaveAttribute('aria-current', 'true')
+    for (const d of [7, 28, 90]) expect(screen.getByRole('link', { name: `${d} dias` })).toHaveAttribute('href', `#/?days=${d}`)
+    expect(screen.getByText(`comparado com os ${days} dias anteriores`)).toBeInTheDocument()
+    await screen.findByText('entregas')
+    expect(urls).toContain(`/dashboard?days=${days}`)
+    expect(urls).toContain(`/usage?days=${days}`)
+  })
+
+  // F-0708 crit. 2, 25
+  it('says once, by the title, that there is no earlier period, instead of on every number', async () => {
+    const indicators = { deliveries: { value: 5, previous: null, n: 5, previous_n: null }, spend: { value: 1e6, previous: null, n: 5, previous_n: null } }
+    stub({ ...full, '/dashboard': { ...summary, indicators } })
+    render(<Dashboard />)
+    await screen.findByText('entregas')
+    expect(screen.getByText('ainda sem os 28 dias anteriores para comparar')).toBeInTheDocument()
+    expect(screen.queryByText('comparado com os 28 dias anteriores')).toBeNull()
+    expect(screen.queryByText('sem período anterior para comparar')).toBeNull()
+  })
+
+  // F-0708 crit. 19
+  it('fetches each address once on one opening', async () => {
+    stub(full)
+    render(<Dashboard />)
+    await screen.findByText('entregas')
+    await screen.findByText(/437/)
+    expect([...urls].sort()).toEqual(['/dashboard?days=28', '/events', '/lint', '/savings', '/state', '/usage?days=28', '/work'])
+  })
+
+  // F-0708 crit. 19
+  it('does not hold the gates, the heatmap or what is in progress for the summary', async () => {
+    const { '/dashboard': _, ...rest } = full
+    stub(rest)
+    render(<Dashboard />)
+    expect(await screen.findByText('Aguardando você')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'W-1 T W-1' })).toBeInTheDocument()
+    expect(screen.getByText('Ritmo do projeto')).toBeInTheDocument()
+    expect(screen.queryByText('entregas')).toBeNull()
+  })
+
+  // F-0708 crit. 11, 19
+  it('shows the gates it knows while the slow lint is on its way, and does not claim all clear', async () => {
+    const { '/lint': _, ...rest } = full
+    stub(rest)
+    render(<Dashboard />)
+    const gates = (await screen.findByText('Aguardando você')).closest('section')!
+    expect(await within(gates).findByRole('link', { name: /2.*aprova/i })).toBeInTheDocument()
+    expect(within(gates).getByText('Carregando…')).toBeInTheDocument()
+    expect(within(gates).queryByRole('link', { name: /em aberto/ })).toBeNull()
+  })
+
+  // F-0708 crit. 20
+  it('says so in place of the numbers when the server has no summary', async () => {
+    stub({ ...full, '/dashboard': 404 })
+    render(<Dashboard />)
+    expect(await screen.findByText(/Os indicadores e gráficos não carregaram/)).toBeInTheDocument()
+    expect(await screen.findByText('Aguardando você')).toBeInTheDocument()
+    expect(screen.getByText('Ritmo do projeto')).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 12
+  it('lists the cards in development, the active works and the open epics with their progress', async () => {
+    stub(full)
+    render(<Dashboard />)
+    const now = section('Em andamento')
+    expect(await within(now).findByRole('link', { name: 'F-2 T F-2' })).toHaveAttribute('href', '#/f/F-2')
+    expect(await within(now).findByRole('link', { name: 'W-1 T W-1' })).toBeInTheDocument()
+    const epic = within(now).getByRole('link', { name: 'E-1 T E-1' }).closest('li')!
+    expect(epic).toHaveTextContent('1/2')
+    expect(epic.querySelector('progress')).toHaveAttribute('value', '1')
+    expect(epic.querySelector('progress')).toHaveAttribute('max', '2')
+    for (const gone of ['E-2', 'E-3', 'W-2']) expect(now).not.toHaveTextContent(gone)
+  })
+
+  // F-0708 crit. 12
+  it('says that nothing is in progress', async () => {
+    stub({ ...full, '/state': { features: [], first_steps: [] }, '/work': { works: [] } })
+    render(<Dashboard />)
+    expect(await screen.findByText('Nada em andamento agora.')).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 12
+  it.each([undefined, 404])('does not claim nothing is in progress while the cards are unknown (%s)', async (state) => {
+    const { '/state': _, ...rest } = full
+    stub({ ...rest, '/work': { works: [] }, ...(state ? { '/state': state } : {}) })
+    render(<Dashboard />)
+    await screen.findByText(/437/)
+    expect(screen.queryByText('Nada em andamento agora.')).toBeNull()
+    expect(within(section('Em andamento')).getByText(state ? 'Erro ao carregar esta parte.' : 'Carregando…')).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 13
+  it('counts no event when the events did not load', async () => {
+    stub({ ...full, '/events': 404 })
+    render(<Dashboard />)
+    expect(await within(section('Ritmo do projeto')).findByText('Erro ao carregar esta parte.')).toBeInTheDocument()
+    expect(screen.queryByText(/0 evento/)).toBeNull()
+  })
+
+  // F-0708 crit. 13
+  it('keeps the heatmap, 52 weeks of it', async () => {
+    stub({ ...full, '/events': { events: [{ id: '1', at: new Date().toISOString() }] } })
+    render(<Dashboard />)
+    await screen.findByText(/1 evento/)
+    expect(document.querySelectorAll('.heatmap-grid .heat')).toHaveLength(52 * 7)
+    expect(document.querySelectorAll('.heatmap-grid .heat-4')).toHaveLength(1)
+  })
+
+  // F-0708 crit. 14
+  it('ends with four numbers, each leading to its screen', async () => {
+    stub(full)
+    render(<Dashboard />)
+    const foot = document.querySelector<HTMLElement>('.dash-footer')!
+    const links: [RegExp, string][] = [
+      [/acervo reduzido em 95,2%/, '#/stats'],
+      [/437 consultas dos agentes ao cerne/, '#/usage'],
+      [/5% de erro dos agentes/, '#/usage'],
+      [/83 conhecimentos novos/, '#/usage'],
+    ]
+    for (const [name, href] of links) expect(await within(foot).findByRole('link', { name })).toHaveAttribute('href', href)
+  })
+
+  // F-0708 crit. 14
+  it('shows no error rate without an agent call, and keeps the footer when one address fails', async () => {
+    stub({ ...full, '/savings': 404, '/usage': { ...usage, calls: { by_actor: { agent: 0, human: 1 }, agent_error_rate: 0 } } })
+    render(<Dashboard />)
+    const foot = document.querySelector<HTMLElement>('.dash-footer')!
+    expect(await within(foot).findByRole('link', { name: '— de erro dos agentes' })).toBeInTheDocument()
+    expect(within(foot).getByRole('link', { name: 'acervo reduzido em —' })).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 16
+  it('opens a new project on the first steps and says what will appear', async () => {
+    stub({ ...full, '/state': { features: [], first_steps: [{ key: 'ask', done: false }] }, '/work': { works: [] }, '/lint': { findings: [] } })
+    render(<Dashboard />)
+    expect(await screen.findByText('Primeiros passos')).toBeInTheDocument()
+    expect(await screen.findByText(/Os gráficos aparecem aqui/)).toBeInTheDocument()
+  })
+
+  // F-0708 crit. 17, 28
+  it('with the flow off asks for attention on the knowledge, and never names a card', async () => {
+    mockFeatures = false
+    stub({ ...full, '/dashboard': baseSummary({ unreviewed_notes: 4, stalled_runs: ['W-9'], unanswered: 2, rarely_queried: true }) })
+    render(<Dashboard />)
+    await screen.findByText(/4 nota/)
+    const gates = section('Pede atenção')
+    const links = within(gates).getAllByRole('link').map((a) => a.getAttribute('href'))
+    expect(links).toEqual(['#/notes', '#/activity', '#/lint', '#/usage', '#/usage'])
+    expect(gates).toHaveTextContent('quase não consultam a base')
+    expect(await screen.findByRole('link', { name: 'W-1 T W-1' })).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/card|épico|Gauntlet|aprov|F-2/i)
+  })
+
+  // F-0708 crit. 28
+  it('with the flow off says all is well only once everything answered', async () => {
+    mockFeatures = false
+    stub({ ...full, '/lint': { findings: [] }, '/dashboard': baseSummary({}) })
+    render(<Dashboard />)
+    expect(await screen.findByText('Está tudo em dia.')).toBeInTheDocument()
+    cleanup()
+    const { '/dashboard': _, ...rest } = full
+    stub({ ...rest, '/lint': { findings: [] } })
+    render(<Dashboard />)
+    await screen.findByRole('link', { name: 'W-1 T W-1' })
+    expect(screen.queryByText('Está tudo em dia.')).toBeNull()
+  })
+
+  // F-0708 crit. 17
+  it('with the flow off names no card in a failure either', async () => {
+    mockFeatures = false
+    stub({ ...full, '/state': 404, '/lint': 404, '/dashboard': baseSummary({}) })
+    render(<Dashboard />)
+    await screen.findAllByText('Erro ao carregar esta parte.')
+    expect(document.body.textContent).not.toMatch(/card/i)
+  })
+
+  // F-0708 crit. 1, 14
+  it('speaks English too', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    stub(full)
+    render(
+      <I18nProvider>
+        <Dashboard />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('compared with the 28 days before')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '437 agent queries to cerne' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'In progress' })).toBeInTheDocument()
   })
 })

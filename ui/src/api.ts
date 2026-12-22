@@ -421,10 +421,26 @@ export async function restartPanel(): Promise<void> {
   if (!r.ok) throw new Error(await errorMessage(r))
 }
 
-export async function fetchState(): Promise<StateResponse> {
-  const r = await fetch(`${base()}/state`)
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return (await r.json()) as StateResponse
+// sameInstant answers with one request the callers that ask for the same address
+// at once: the shell and the screen, as the page opens (F-0708). A call made any
+// later is a new request, so nobody gets an answer older than their question.
+const asked = new Map<string, Promise<unknown>>()
+function sameInstant<T>(url: string, load: () => Promise<T>): Promise<T> {
+  const running = asked.get(url)
+  if (running) return running as Promise<T>
+  const p = load()
+  asked.set(url, p)
+  setTimeout(() => asked.delete(url), 0)
+  return p
+}
+
+export function fetchState(): Promise<StateResponse> {
+  const url = `${base()}/state`
+  return sameInstant(url, async () => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(await errorMessage(r))
+    return (await r.json()) as StateResponse
+  })
 }
 
 // Métrica de redução do acervo (F-0127): acervo completo vs projeção
@@ -601,30 +617,6 @@ export async function fetchRecentQueries(): Promise<QueryRecord[]> {
   const r = await fetch(`${base()}/usage/recent`)
   if (!r.ok) throw new Error(await errorMessage(r))
   return (await r.json()) as QueryRecord[]
-}
-
-// Métricas de fluxo (F-0205): lead/cycle time por feature concluída, mediana +
-// p90, throughput mensal — espelho de stats.Metrics.
-export type FeatureFlowMetric = {
-  ID: string
-  Lead: number // nanoseconds (Go time.Duration)
-  Cycle: number
-}
-
-export type FlowMetrics = {
-  Features: FeatureFlowMetric[] | null
-  LeadMedian: number
-  LeadP90: number
-  CycleMedian: number
-  CycleP90: number
-  ThroughputByMonth: Record<string, number> | null
-  Excluded: number
-}
-
-export async function fetchFlowStats(): Promise<FlowMetrics> {
-  const r = await fetch(`${base()}/stats`)
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return (await r.json()) as FlowMetrics
 }
 
 // Painel de desempenho do processo (F-0321) — espelho de stats.ProcessReport.
@@ -1401,10 +1393,13 @@ export type LifecycleEvent = {
   actor: string
 }
 
-export async function fetchEvents(): Promise<LifecycleEvent[]> {
-  const r = await fetch(`${base()}/events`)
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return ((await r.json()) as { events: LifecycleEvent[] }).events
+export function fetchEvents(): Promise<LifecycleEvent[]> {
+  const url = `${base()}/events`
+  return sameInstant(url, async () => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(await errorMessage(r))
+    return ((await r.json()) as { events: LifecycleEvent[] }).events
+  })
 }
 
 // fetchEventsFor lê o log de um projeto explícito (F-0161): a camada de
@@ -3099,4 +3094,65 @@ export async function decideDream(
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   const body = (await r.json()) as Partial<DreamDecision>
   return { ok: true, id: body.id ?? '', diff: body.diff ?? '', memory_dir: body.memory_dir ?? '' }
+}
+
+// DashboardReport: GET /api/dashboard (F-0708) — espelho de app.DashboardReport.
+// cards com o fluxo de features ligado, base com ele desligado.
+export type DashboardIndicator = { value: number | null; previous: number | null; n: number; previous_n: number | null }
+export type DashboardColumn = { start: string; total: number; parts: Record<string, number> }
+export type DashboardChange = {
+  id: string
+  title: string
+  at: string
+  verdict: ProcessVerdict
+  guarded: boolean // both quality guards were measured
+  code: ProcessMarker['code']
+  before: number | null
+  after: number | null
+}
+export type DashboardItem = { id: string; title: string; weighted: number }
+export type DashboardCards = {
+  delivered: DashboardColumn[]
+  spend: DashboardColumn[]
+  cost_weeks: ProcessReport['weeks']
+  rework_weeks: ReworkReport['weeks']
+  changes: DashboardChange[]
+  models: { model: string; weighted: number }[]
+  top_cards: DashboardItem[]
+}
+export type DashboardBase = {
+  live_total: number
+  created: DashboardColumn[]
+  closed_works: DashboardColumn[]
+  themes: { component: string; n: number; new: number }[]
+  kinds: { kind: string; n: number }[]
+  searches: { total: number; read: number; unread: number; no_result: number; no_session: number; pending: number } | null
+  notes: { id: string; title: string; count: number; used: number }[]
+  use_since: string | null
+  work_spend: DashboardColumn[]
+  top_works: DashboardItem[]
+  changes: { id: string; title: string; at: string }[]
+  agents: { agent: string; calls: number; failed: number }[]
+  skills: { name: string; calls: number }[]
+  runbooks: { id: string; title: string; runs: number; deviated: number }[]
+  gaps: { query: string; count: number }[]
+  attention: { unreviewed_notes: number; stalled_runs: string[]; unanswered: number; rarely_queried: boolean }
+}
+export type DashboardReport = {
+  days: number
+  since: string
+  until: string
+  previous_since: string
+  previous_until: string
+  min_sample: number
+  bucket: 'week' | 'day'
+  indicators: Record<string, DashboardIndicator>
+  cards: DashboardCards | null
+  base: DashboardBase | null
+}
+
+export async function fetchDashboard(days: number): Promise<DashboardReport> {
+  const r = await fetch(`${base()}/dashboard?days=${days}`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as DashboardReport
 }

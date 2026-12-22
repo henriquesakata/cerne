@@ -18,10 +18,46 @@ const href = (id: string) => `#/costs/${encodeURIComponent(id)}`
 // written: which weeks have room for their text, counted from the last one, so
 // a long period spaces the labels and still names the week in progress.
 const LABEL = 52 // the widest week total, "260,5 mi", with a gap
-const written = (i: number, n: number, slot: number) => (n - 1 - i) % Math.ceil(LABEL / slot) === 0
+export const written = (i: number, n: number, slot: number) => (n - 1 - i) % Math.ceil(LABEL / slot) === 0
+
+// totalsWritten picks the columns whose total has room: the tallest always, the
+// others at the pace of the week labels, unless a taller neighbour stands where
+// the text goes. Every total is in the list below the drawing anyway.
+function totalsWritten(weeks: Column[], slot: number, width: number): Set<number> {
+  const out = new Set<number>()
+  if (slot >= LABEL) {
+    weeks.forEach((w, i) => !w.empty && out.add(i))
+    return out
+  }
+  const tallest = weeks.reduce((a, w, i) => (w.total > weeks[a].total ? i : a), 0)
+  const fits = (i: number) =>
+    weeks.every((w, j) => j === i || ((Math.abs(j - i) * slot >= (LABEL + width) / 2 || w.total <= weeks[i].total) && (!out.has(j) || Math.abs(j - i) * slot >= LABEL)))
+  for (const i of [tallest, ...weeks.keys()]) {
+    if (!weeks[i].empty && weeks[i].total > 0 && (i === tallest || written(i, weeks.length, slot)) && fits(i)) out.add(i)
+  }
+  return out
+}
+
+// Column is one column: a week of the costs screen, or a week or day of the
+// dashboard (F-0708). week names it; empty has nothing to write on it.
+export type Column = { week: string; start: number; total: number; byRole: Record<string, number>; empty?: boolean }
+
+const weekLabel = (w: Column) => w.week.slice(5)
 
 // WeekLabels writes each week under its column, "partial" below the cut ones.
-function WeekLabels({ weeks, slot, y, partial }: { weeks: Week<unknown>[]; slot: number; y: number; partial: (w: Week<unknown>) => boolean }) {
+function WeekLabels({
+  weeks,
+  slot,
+  y,
+  partial,
+  labelOf = weekLabel,
+}: {
+  weeks: Column[]
+  slot: number
+  y: number
+  partial: (w: Column) => boolean
+  labelOf?: (w: Column) => string
+}) {
   const { t } = useT()
   return (
     <>
@@ -30,7 +66,7 @@ function WeekLabels({ weeks, slot, y, partial }: { weeks: Week<unknown>[]; slot:
           written(i, weeks.length, slot) && (
             <g key={w.week}>
               <text x={LEFT + (i + 0.5) * slot} y={y} textAnchor="middle">
-                {w.week.slice(5)}
+                {labelOf(w)}
               </text>
               {partial(w) && (
                 <text x={LEFT + (i + 0.5) * slot} y={y + 15} textAnchor="middle">
@@ -153,6 +189,18 @@ export function WeekSpend({ features, since, until, now }: Period) {
   )
 }
 
+// labelRows gives each mark's label, written just right of its x, the first row
+// where it covers no other.
+export function labelRows(xs: number[], ids: string[]): number[] {
+  const ends: number[] = [] // per row, where its last label ends
+  return xs.map((at, i) => {
+    let row = ends.findIndex((end) => end < at)
+    if (row < 0) row = ends.push(0) - 1
+    ends[row] = at + 3 + 7.5 * ids[i].length
+    return row
+  })
+}
+
 // WeekColumns draws one column per week, stacked by the parts of its items: the
 // cards' roles (F-0703) or the works' models (F-0706).
 export function WeekColumns({
@@ -168,8 +216,14 @@ export function WeekColumns({
   label,
   partsName,
   weeksName,
+  width: W0 = W,
+  format,
+  labelOf = weekLabel,
+  span = 7 * 24 * 60 * 60 * 1000,
+  marks = [],
+  emptyText,
 }: {
-  weeks: Week<unknown>[]
+  weeks: Column[]
   total: number
   since: string
   until: string
@@ -181,26 +235,38 @@ export function WeekColumns({
   label: (weeks: number) => string
   partsName: string
   weeksName: string
+  width?: number // the drawing's own width, so a narrow card keeps its text size
+  format?: (v: number) => string // default: compact tokens
+  labelOf?: (w: Column) => string
+  span?: number // a column's length in ms
+  marks?: { id: string; at: string }[] // a dashed line at each date inside the chart
+  emptyText?: string // what an empty column says in the list
 }) {
   const { t, lang } = useT()
   const m = t.costs.charts
   if (total === 0) return <p className="muted">{m.noData}</p>
-  const slot = (W - LEFT - RIGHT) / weeks.length
+  const slot = (W0 - LEFT - RIGHT) / weeks.length
   const width = Math.min(slot * 0.6, 64)
+  const fmt = format ?? ((v: number) => fmtTok(v, lang))
   const top = scaleTop(Math.max(...weeks.map((w) => w.total), 1))
   const h = (v: number) => (v / top) * COL_PLOT
   const partsOf = (by: Record<string, number>) => Object.keys(by).filter((k) => by[k] > 0).sort(order)
   const present = partsOf(Object.fromEntries(weeks.flatMap((w) => Object.entries(w.byRole).filter(([, v]) => v > 0))))
-  const partial = (w: Week<unknown>) => isPartial(w.start, since, until, now)
+  const partial = (w: Column) => isPartial(w.start, since, until, now, span)
+  const totals = totalsWritten(weeks, slot, width)
+  const marked = marks
+    .map((mark) => ({ ...mark, x: LEFT + ((Date.parse(mark.at) - weeks[0].start) / (span * weeks.length)) * (W0 - LEFT - RIGHT) }))
+    .filter((mark) => mark.x >= LEFT && mark.x <= W0 - RIGHT)
+  const rows = labelRows(marked.map((mark) => mark.x), marked.map((mark) => mark.id))
   return (
     <div className="costs-weekspend">
       <div className="dash-process-scroll">
-        <svg className="costs-columns" viewBox={`0 0 ${W} ${COL_BASE + 36}`} role="img" aria-label={label(weeks.length)}>
+        <svg className="costs-columns" viewBox={`0 0 ${W0} ${COL_BASE + 36}`} role="img" aria-label={label(weeks.length)}>
           {[0, top / 2, top].map((v) => (
             <g key={v}>
-              <line className="tick" x1={LEFT} x2={W - RIGHT} y1={COL_BASE - h(v)} y2={COL_BASE - h(v)} />
+              <line className="tick" x1={LEFT} x2={W0 - RIGHT} y1={COL_BASE - h(v)} y2={COL_BASE - h(v)} />
               <text className="tick-label" x={LEFT - 6} y={COL_BASE - h(v) + 4} textAnchor="end">
-                {fmtTok(v, lang)}
+                {fmt(v)}
               </text>
             </g>
           ))}
@@ -219,15 +285,23 @@ export function WeekColumns({
                 {whole && parts.length === 0 && w.total > 0 && (
                   <rect className={whole} x={cx - width / 2} y={COL_BASE - h(w.total)} width={width} height={h(w.total)} />
                 )}
-                {written(i, weeks.length, slot) && (
+                {totals.has(i) && (
                   <text className="costs-week-total" x={cx} y={COL_BASE - h(w.total) - 5} textAnchor="middle">
-                    {fmtTok(w.total, lang)}
+                    {fmt(w.total)}
                   </text>
                 )}
               </g>
             )
           })}
-          <WeekLabels weeks={weeks} slot={slot} y={COL_BASE + 16} partial={partial} />
+          {marked.map((mark, i) => (
+            <g key={mark.id} className="costs-mark">
+              <line x1={mark.x} x2={mark.x} y1={COL_TOP} y2={COL_BASE} strokeDasharray="4 3" />
+              <text x={mark.x + 3} y={COL_TOP - 8 + 12 * rows[i]}>
+                {mark.id}
+              </text>
+            </g>
+          ))}
+          <WeekLabels weeks={weeks} slot={slot} y={COL_BASE + 16} partial={partial} labelOf={labelOf} />
         </svg>
       </div>
       {present.length > 0 && (
@@ -243,10 +317,10 @@ export function WeekColumns({
       {/* the segments' values, without a mouse */}
       <ul className="sr-only" aria-label={weeksName}>
         {weeks.map((w) => {
-          const parts = partsOf(w.byRole).map((p) => `${name(p)} ${fmtTok(w.byRole[p], lang)}`)
+          const parts = partsOf(w.byRole).map((p) => `${name(p)} ${fmt(w.byRole[p])}`)
           return (
             <li key={w.week}>
-              {`${w.week.slice(5)}${partial(w) ? ` (${m.partial})` : ''}: ${fmtTok(w.total, lang)}${parts.length ? ` — ${parts.join(', ')}` : ''}`}
+              {`${labelOf(w)}${partial(w) ? ` (${m.partial})` : ''}: ${w.empty ? emptyText : fmt(w.total)}${parts.length ? ` — ${parts.join(', ')}` : ''}`}
             </li>
           )
         })}

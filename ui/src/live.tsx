@@ -78,6 +78,12 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   // for the boot-error page — the current list and screens stay, with a notice.
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const booted = useRef(false)
+  // True once the first screens' effects ran: a child's effect runs before this
+  // one, so until then no screen has asked for anything (F-0708).
+  const asked = useRef(false)
+  useEffect(() => {
+    if (ready) asked.current = true
+  }, [ready])
   const { t } = useT()
 
   // F-0478: o binário que serve o painel e o que o comando dele resolve hoje
@@ -234,7 +240,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       // the shared stream passed to another tab is lost (B-0068): re-fetch the
       // screens too, not only the list.
       onProjects: () => {
-        setVersion((v) => v + 1)
+        if (asked.current) setVersion((v) => v + 1)
         void reload()
       },
       onModels: setModelsChange,

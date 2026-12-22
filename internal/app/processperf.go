@@ -75,12 +75,19 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	rework := reworkOf(events)
-	ids, completed := completions(events)
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return nil, nil, err
 	}
+	return samplesFrom(repoDir, events, feats, nil)
+}
+
+// samplesFrom is processSamples over events and features already read, for a
+// caller that needs both for more than the panel (F-0708). A non-nil bodies
+// keeps each result it reads, for that caller to parse its cost from.
+func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature, bodies map[string][]byte) ([]stats.ProcessSample, []stats.Marker, error) {
+	rework := reworkOf(events)
+	ids, completed := completions(events)
 	fixes := map[string][]time.Time{}
 	epic := map[string]bool{}
 	facets := map[string][]string{}
@@ -99,12 +106,7 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	var markers []stats.Marker
-	for _, d := range decs {
-		if slices.Contains(d.Facets, "process") && slices.Contains(d.Components, "metric") {
-			markers = append(markers, stats.Marker{ID: d.ID, Title: d.Title, At: d.CreatedAt})
-		}
-	}
+	markers := processMarkers(decs)
 	var samples []stats.ProcessSample
 	for _, id := range ids {
 		w := rework[id]
@@ -121,12 +123,17 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, nil, fmt.Errorf("process panel: read the result of %s: %w", id, err)
 		}
+		if bodies != nil {
+			bodies[id] = body
+		}
 		c, u, ok := cost.AnchorCounters(string(body))
+		has, derrotas := lint.GauntletRounds(body)
 		if !ok || c == (cost.Counters{}) {
-			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "no_cost", Rework: w})
+			// the panel's guard reads sampled deliveries only; the dashboard
+			// counts the record of this one too (F-0708)
+			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "no_cost", Rework: w, HasGauntlet: has, Returned: derrotas > 0})
 			continue
 		}
-		has, derrotas := lint.GauntletRounds(body)
 		samples = append(samples, stats.ProcessSample{
 			ID:           id,
 			CompletedAt:  completed[id],
@@ -139,4 +146,16 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 		})
 	}
 	return samples, markers, nil
+}
+
+// processMarkers is the process changes: decisions with facet process and
+// component metric, in any state.
+func processMarkers(decs []store.Decision) []stats.Marker {
+	var markers []stats.Marker
+	for _, d := range decs {
+		if slices.Contains(d.Facets, "process") && slices.Contains(d.Components, "metric") {
+			markers = append(markers, stats.Marker{ID: d.ID, Title: d.Title, At: d.CreatedAt})
+		}
+	}
+	return markers
 }

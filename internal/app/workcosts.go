@@ -49,14 +49,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 	}
 	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}, Models: []string{}}
 	to := until.AddDate(0, 0, 1)
-	// A recorded cost dates the close; UpdatedAt moves with any later write.
-	endOf := func(w store.Work) time.Time {
-		if w.Cost != nil {
-			return w.Cost.MeasuredAt
-		}
-		return w.UpdatedAt
-	}
-	slices.SortFunc(works, func(a, b store.Work) int { return endOf(b).Compare(endOf(a)) })
+	slices.SortFunc(works, func(a, b store.Work) int { return workEnd(b).Compare(workEnd(a)) })
 	for _, w := range slices.Backward(works) {
 		if w.Cost == nil || !costStaysOnWork(w) {
 			continue
@@ -69,7 +62,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 	}
 	for _, w := range works {
 		closed := w.State == domain.WorkDone || w.State == domain.WorkAbandoned
-		if end := endOf(w); !closed || end.Before(since) || !end.Before(to) || !costStaysOnWork(w) {
+		if end := workEnd(w); !closed || end.Before(since) || !end.Before(to) || !costStaysOnWork(w) {
 			continue
 		}
 		rep.Closed++
@@ -78,7 +71,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 			continue // closed before the cost was recorded: counted, not listed
 		}
 		row := WorkCostRow{ID: w.ID, Title: w.Title, Actor: w.Actor, State: string(w.State), Refs: append([]string{}, w.Refs...),
-			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: endOf(w).UTC().Format(time.RFC3339),
+			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: workEnd(w).UTC().Format(time.RFC3339),
 			ActiveSeconds: c.ActiveSeconds, Weighted: c.Weighted, WeightedByModel: c.ByModel, Unmeasured: c.Unmeasured,
 			Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output}
 		if c.Unmeasured == "" {
@@ -92,4 +85,13 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		rep.Works = append(rep.Works, row)
 	}
 	return rep, nil
+}
+
+// workEnd is when a closed work ended. A recorded cost dates the close;
+// UpdatedAt moves with any later write.
+func workEnd(w store.Work) time.Time {
+	if w.Cost != nil {
+		return w.Cost.MeasuredAt
+	}
+	return w.UpdatedAt
 }

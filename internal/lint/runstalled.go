@@ -8,10 +8,10 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// runStalledFindings flags an active run (F-0873) that stopped on a PARE or has
+// RunStalledFindings flags an active run (F-0873) that stopped on a PARE or has
 // an ok on every step but was never closed: a state that would sit on the board
 // as if the window were still going. Advisory.
-func runStalledFindings(repoDir string, works []store.Work) ([]Finding, error) {
+func RunStalledFindings(repoDir string, works []store.Work) ([]Finding, error) {
 	var out []Finding
 	for _, w := range works {
 		if w.State != domain.WorkActive {

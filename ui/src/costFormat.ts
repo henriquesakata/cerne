@@ -31,3 +31,12 @@ export function fmtBytes(n: number, lang: string): string {
   // ponytail: 1000 como corte, não 1024 — "1.008 B" se lê como um número com decimais
   return n < 1000 ? `${f(n)} B` : n < 1000 * 1024 ? `${f(n / 1024)} KB` : `${f(n / (1024 * 1024))} MB`
 }
+
+// fmtSpan: a duration in the unit that reads (F-0708): min, h from an hour, d
+// from two days; anything above zero is never "0".
+export function fmtSpan(sec: number, lang: string): string {
+  const f = (v: number) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(v)
+  if (sec > 0 && sec < 60) return '<1 min'
+  if (sec < 3600) return `${f(Math.round(sec / 60))} min`
+  return sec < 48 * 3600 ? `${f(sec / 3600)} h` : `${f(sec / 86400)} d`
+}

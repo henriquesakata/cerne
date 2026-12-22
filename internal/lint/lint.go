@@ -498,7 +498,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 	}
 	findings = append(findings, preFindings...)
 
-	stalled, err := runStalledFindings(repoDir, works)
+	stalled, err := RunStalledFindings(repoDir, works)
 	if err != nil {
 		return nil, err
 	}

@@ -338,6 +338,17 @@ func Stamped(repoDir, id string) bool {
 // durable record, never the transcripts. false with no real anchor.
 func StampedReport(repoDir, id string) (Report, bool) {
 	a, ok := readAnchor(repoDir, id)
+	return stampedReport(a, ok)
+}
+
+// StampedReportFrom is StampedReport for a caller that already read id's
+// result (nil with none).
+func StampedReportFrom(repoDir, id string, result []byte) (Report, bool) {
+	_, a, _, ok := newestCustoIn(repoDir, id, func() ([]byte, error) { return result, nil })
+	return stampedReport(a, ok)
+}
+
+func stampedReport(a share, ok bool) (Report, bool) {
 	if !ok {
 		return Report{}, false
 	}

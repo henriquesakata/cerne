@@ -483,8 +483,8 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 	d := CostDetail{Report: r, RoundList: lint.GauntletRoundList(body), WeightedUnattributed: weigh(r.Unattributed)}
 	d.CostFeature = CostFeature{ID: f.ID, Title: f.Title, Level: level, State: f.State, CompletedAt: at,
 		Weighted: weigh(r.Counters), Tokens: r.Counters, ByRole: r.ByRole, ByModel: r.ByModel, ByEffort: r.ByEffort,
-		WeightedByRole: map[string]float64{}, WeightedByModel: map[string]float64{}, WeightedByEffort: map[string]float64{},
-		CacheRate: cacheRate(r.Counters), HasGauntlet: has, Rounds: len(d.RoundList), Defeats: defeats, Efforts: []string{}, ModelEfforts: r.ModelEfforts, EffortSource: "unknown", Time: r.Timing}
+		WeightedByEffort: map[string]float64{},
+		CacheRate:        cacheRate(r.Counters), HasGauntlet: has, Rounds: len(d.RoundList), Defeats: defeats, Efforts: []string{}, ModelEfforts: r.ModelEfforts, EffortSource: "unknown", Time: r.Timing}
 	if fr := r.Friction; fr != nil {
 		n := fr.Prompts + fr.Interrupts
 		d.Interventions = &n
@@ -509,25 +509,17 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 	} else if e := restmpl.DeclaredEffort(body); e != "" {
 		d.Efforts, d.EffortSource = []string{e}, "declared"
 	}
-	for role, c := range r.ByRole {
-		d.WeightedByRole[role] = weigh(c)
-	}
-	if len(r.ByRole) == 0 {
-		d.WeightedByRole["unknown"] = d.Weighted
-	} else {
+	d.WeightedByRole, d.WeightedByModel = weighedBy(r.ByRole, d.Weighted), weighedBy(r.ByModel, d.Weighted)
+	if len(r.ByRole) > 0 {
 		share := (d.WeightedByRole["critic"] + d.WeightedByRole["judge"]) / d.Weighted
 		d.GauntletShare = &share
 	}
 	// The vendor is the cost's: only the models that spent these tokens.
 	vendors := map[string]bool{}
-	for m, c := range r.ByModel {
-		d.WeightedByModel[m] = weigh(c)
+	for m := range r.ByModel {
 		vendors[modelVendor(m)] = true
 	}
 	delete(vendors, "")
-	if len(r.ByModel) == 0 {
-		d.WeightedByModel["unknown"] = d.Weighted
-	}
 	d.Vendors = slices.Sorted(maps.Keys(vendors))
 	d.CacheRateByModel, d.CacheRateByRole = rates(r.ByModel), rates(r.ByRole)
 	return d, true, nil
@@ -679,6 +671,19 @@ func medianRate(fs []CostFeature) *float64 {
 	}
 	m := stats.Median(v)
 	return &m
+}
+
+// weighedBy is each part's weighted cost; with no breakdown the whole is
+// "unknown".
+func weighedBy(parts map[string]cost.Counters, whole float64) map[string]float64 {
+	out := make(map[string]float64, len(parts))
+	for k, c := range parts {
+		out[k] = weigh(c)
+	}
+	if len(parts) == 0 {
+		out["unknown"] = whole
+	}
+	return out
 }
 
 func weigh(c cost.Counters) float64 {
