@@ -21,7 +21,7 @@ const LABEL = 52 // the widest week total, "260,5 mi", with a gap
 const written = (i: number, n: number, slot: number) => (n - 1 - i) % Math.ceil(LABEL / slot) === 0
 
 // WeekLabels writes each week under its column, "partial" below the cut ones.
-function WeekLabels({ weeks, slot, y, partial }: { weeks: Week[]; slot: number; y: number; partial: (w: Week) => boolean }) {
+function WeekLabels({ weeks, slot, y, partial }: { weeks: Week<unknown>[]; slot: number; y: number; partial: (w: Week<unknown>) => boolean }) {
   const { t } = useT()
   return (
     <>
@@ -131,25 +131,71 @@ const COL_BASE = COL_TOP + COL_PLOT
 const GAP = 2
 
 // WeekSpend: each week's spend as a column stacked by role, the total on top.
-export function WeekSpend({ features, since, until, now = Date.now() }: Period) {
+export function WeekSpend({ features, since, until, now }: Period) {
   const { t, lang } = useT()
   const m = t.costs.charts
+  const rank = (role: string) => ROLE_ORDER.indexOf(role) + 1 || ROLE_ORDER.length + 1
   const total = spend(features)
+  return (
+    <WeekColumns
+      weeks={weekSpend(features)}
+      total={total}
+      since={since}
+      until={until}
+      now={now}
+      order={(a, b) => rank(a) - rank(b) || a.localeCompare(b)}
+      name={(role) => t.costs.roles[role] ?? role}
+      seg={roleSeg}
+      label={(weeks) => m.spendLabel(weeks, fmtTok(total, lang))}
+      partsName={m.spendRoles}
+      weeksName={m.spendWeeks}
+    />
+  )
+}
+
+// WeekColumns draws one column per week, stacked by the parts of its items: the
+// cards' roles (F-0703) or the works' models (F-0706).
+export function WeekColumns({
+  weeks,
+  total,
+  since,
+  until,
+  now = Date.now(),
+  order,
+  name,
+  seg,
+  whole,
+  label,
+  partsName,
+  weeksName,
+}: {
+  weeks: Week<unknown>[]
+  total: number
+  since: string
+  until: string
+  now?: number
+  order: (a: string, b: string) => number
+  name: (part: string) => string
+  seg: (part: string) => string
+  whole?: string // the class of a column with no parts to stack
+  label: (weeks: number) => string
+  partsName: string
+  weeksName: string
+}) {
+  const { t, lang } = useT()
+  const m = t.costs.charts
   if (total === 0) return <p className="muted">{m.noData}</p>
-  const weeks = weekSpend(features)
   const slot = (W - LEFT - RIGHT) / weeks.length
   const width = Math.min(slot * 0.6, 64)
   const top = scaleTop(Math.max(...weeks.map((w) => w.total), 1))
   const h = (v: number) => (v / top) * COL_PLOT
-  const rank = (role: string) => (ROLE_ORDER.indexOf(role) + 1 || ROLE_ORDER.length + 1)
-  const rolesOf = (byRole: Record<string, number>) => Object.keys(byRole).filter((r) => byRole[r] > 0).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-  const name = (role: string) => t.costs.roles[role] ?? role
-  const present = rolesOf(Object.fromEntries(weeks.flatMap((w) => Object.entries(w.byRole).filter(([, v]) => v > 0))))
-  const partial = (w: Week) => isPartial(w.start, since, until, now)
+  const partsOf = (by: Record<string, number>) => Object.keys(by).filter((k) => by[k] > 0).sort(order)
+  const present = partsOf(Object.fromEntries(weeks.flatMap((w) => Object.entries(w.byRole).filter(([, v]) => v > 0))))
+  const partial = (w: Week<unknown>) => isPartial(w.start, since, until, now)
   return (
     <div className="costs-weekspend">
       <div className="dash-process-scroll">
-        <svg className="costs-columns" viewBox={`0 0 ${W} ${COL_BASE + 36}`} role="img" aria-label={m.spendLabel(weeks.length, fmtTok(total, lang))}>
+        <svg className="costs-columns" viewBox={`0 0 ${W} ${COL_BASE + 36}`} role="img" aria-label={label(weeks.length)}>
           {[0, top / 2, top].map((v) => (
             <g key={v}>
               <line className="tick" x1={LEFT} x2={W - RIGHT} y1={COL_BASE - h(v)} y2={COL_BASE - h(v)} />
@@ -160,15 +206,19 @@ export function WeekSpend({ features, since, until, now = Date.now() }: Period) 
           ))}
           {weeks.map((w, i) => {
             const cx = LEFT + (i + 0.5) * slot
+            const parts = partsOf(w.byRole)
             let at = 0
             return (
               <g key={w.week}>
-                {rolesOf(w.byRole).map((role) => {
-                  const size = h(w.byRole[role])
+                {parts.map((part) => {
+                  const size = h(w.byRole[part])
                   const gap = at > 0 ? GAP : 0
                   at += size
-                  return <rect key={role} className={roleSeg(role)} x={cx - width / 2} y={COL_BASE - at} width={width} height={Math.max(size - gap, 0.5)} />
+                  return <rect key={part} className={seg(part)} x={cx - width / 2} y={COL_BASE - at} width={width} height={Math.max(size - gap, 0.5)} />
                 })}
+                {whole && parts.length === 0 && w.total > 0 && (
+                  <rect className={whole} x={cx - width / 2} y={COL_BASE - h(w.total)} width={width} height={h(w.total)} />
+                )}
                 {written(i, weeks.length, slot) && (
                   <text className="costs-week-total" x={cx} y={COL_BASE - h(w.total) - 5} textAnchor="middle">
                     {fmtTok(w.total, lang)}
@@ -180,18 +230,20 @@ export function WeekSpend({ features, since, until, now = Date.now() }: Period) 
           <WeekLabels weeks={weeks} slot={slot} y={COL_BASE + 16} partial={partial} />
         </svg>
       </div>
-      <ul className="costs-legend" aria-label={m.spendRoles}>
-        {present.map((role) => (
-          <li key={role}>
-            <span className={`costs-swatch ${roleSeg(role)}`} aria-hidden="true" />
-            {name(role)}
-          </li>
-        ))}
-      </ul>
+      {present.length > 0 && (
+        <ul className="costs-legend" aria-label={partsName}>
+          {present.map((part) => (
+            <li key={part}>
+              <span className={`costs-swatch ${seg(part)}`} aria-hidden="true" />
+              {name(part)}
+            </li>
+          ))}
+        </ul>
+      )}
       {/* the segments' values, without a mouse */}
-      <ul className="sr-only" aria-label={m.spendWeeks}>
+      <ul className="sr-only" aria-label={weeksName}>
         {weeks.map((w) => {
-          const parts = rolesOf(w.byRole).map((r) => `${name(r)} ${fmtTok(w.byRole[r], lang)}`)
+          const parts = partsOf(w.byRole).map((p) => `${name(p)} ${fmtTok(w.byRole[p], lang)}`)
           return (
             <li key={w.week}>
               {`${w.week.slice(5)}${partial(w) ? ` (${m.partial})` : ''}: ${fmtTok(w.total, lang)}${parts.length ? ` — ${parts.join(', ')}` : ''}`}

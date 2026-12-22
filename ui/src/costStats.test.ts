@@ -62,6 +62,19 @@ describe('weekSpend', () => {
   })
 })
 
+// F-0706 crit. 3
+it('weekSpend soma qualquer item datado, pela data e pelas partes que o chamador dá', () => {
+  const items = [
+    { weighted: 30, ended: '2026-10-05T10:00:00Z', split: { a: 10, b: 20 } as Record<string, number> },
+    { weighted: 5, ended: '2026-10-12T10:00:00Z', split: {} },
+  ]
+  const got = weekSpend(items, { date: (w) => w.ended, parts: (w) => w.split })
+  expect(got.map((w) => [w.week, w.total, w.byRole, w.cards.length])).toEqual([
+    ['2026-W41', 30, { a: 10, b: 20 }, 1],
+    ['2026-W42', 5, {}, 1],
+  ])
+})
+
 describe('isPartial', () => {
   const monday = Date.parse('2026-10-05T00:00:00Z')
   const later = Date.parse('2026-12-01T00:00:00Z')

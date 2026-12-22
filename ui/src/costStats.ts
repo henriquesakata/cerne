@@ -56,7 +56,14 @@ export function outliers(features: CostFeature[], minSample: number): { cards: C
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * DAY_MS
 
-export type Week = { week: string; start: number; total: number; median: number; byRole: Record<string, number>; cards: CostFeature[] }
+// Week is one UTC ISO week of dated items; byRole sums their parts, by role for
+// the cards and by model for the works (F-0706), and cards holds the items.
+export type Week<T = CostFeature> = { week: string; start: number; total: number; median: number; byRole: Record<string, number>; cards: T[] }
+
+// WeekOf says where an item's week and parts come from.
+export type WeekOf<T> = { date: (item: T) => string | null | undefined; parts: (item: T) => Record<string, number> }
+
+const CARD_WEEK: WeekOf<CostFeature> = { date: (f) => f.completed_at, parts: (f) => f.weighted_by_role }
 
 // monday is 00:00 UTC of the instant's ISO week, the server's rule for r.weeks.
 const monday = (ms: number) => {
@@ -74,18 +81,24 @@ function isoWeek(start: number): string {
 
 // weekSpend runs from the first delivery's week to the last's, so a week with
 // no delivery in between shows as zero and never closes the gap.
-export function weekSpend(features: CostFeature[]): Week[] {
-  const dated = features.filter((f) => f.completed_at).map((f) => ({ f, start: monday(Date.parse(f.completed_at!)) }))
+export function weekSpend(features: CostFeature[]): Week[]
+export function weekSpend<T extends { weighted: number }>(items: T[], of: WeekOf<T>): Week<T>[]
+export function weekSpend<T extends { weighted: number }>(items: T[], of = CARD_WEEK as unknown as WeekOf<T>): Week<T>[] {
+  const dated = items.flatMap((item) => {
+    const at = of.date(item)
+    return at ? [{ item, start: monday(Date.parse(at)) }] : []
+  })
   if (dated.length === 0) return []
   const starts = dated.map((d) => d.start)
   const first = Math.min(...starts)
   const length = (Math.max(...starts) - first) / WEEK_MS + 1
   return Array.from({ length }, (_, i) => {
     const start = first + i * WEEK_MS
-    const cards = dated.filter((d) => d.start === start).map((d) => d.f)
+    const cards = dated.filter((d) => d.start === start).map((d) => d.item)
     const byRole: Record<string, number> = {}
-    for (const f of cards) for (const [role, v] of Object.entries(f.weighted_by_role)) byRole[role] = (byRole[role] ?? 0) + v
-    return { week: isoWeek(start), start, total: spend(cards), median: median(cards.map((f) => f.weighted)), byRole, cards }
+    for (const item of cards) for (const [part, v] of Object.entries(of.parts(item))) byRole[part] = (byRole[part] ?? 0) + v
+    const costs = cards.map((c) => c.weighted)
+    return { week: isoWeek(start), start, total: sum(costs), median: median(costs), byRole, cards }
   })
 }
 
