@@ -1247,6 +1247,21 @@ const ptBR = {
       noPrompt: 'Este navegador não abre a caixa do motivo: reverta pela página da feature.',
     },
   },
+  // F-0713: o campo do motivo de voltar um passo.
+  reasonField: {
+    legend: 'Motivo',
+    approved: [
+      'Adiar o desenvolvimento',
+      'Rever a spec antes de começar',
+      'Falta uma decisão ou informação',
+      'Depende de outro card ou entrega',
+      'Aprovado por engano',
+    ],
+    other: 'Outro',
+    detail: 'Detalhe (opcional)',
+    needOption: 'Escolha um motivo.',
+    needText: 'Escreva o motivo.',
+  },
   // Linha de fila recolhível (F-0416), compartilhada por Ideias e Pendências.
   queue: { expandAll: 'Expandir tudo', collapseAll: 'Recolher tudo' },
   pendings: {
@@ -4032,6 +4047,20 @@ const en: Messages = {
       reasonRequired: 'Nothing changed: the reason is required.',
       noPrompt: 'This browser does not open the reason box: revert from the feature page.',
     },
+  },
+  reasonField: {
+    legend: 'Reason',
+    approved: [
+      'Postpone the development',
+      'Revisit the spec before starting',
+      'A decision or information is missing',
+      'Depends on another card or delivery',
+      'Approved by mistake',
+    ],
+    other: 'Other',
+    detail: 'Detail (optional)',
+    needOption: 'Choose a reason.',
+    needText: 'Write the reason.',
   },
   queue: { expandAll: 'Expand all', collapseAll: 'Collapse all' },
   pendings: {
