@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import {
   fetchDashboard,
   fetchEvents,
@@ -179,6 +179,11 @@ function Attention({
 // 52 semanas em colunas (domingo→sábado), intensidade em 4 quartis do pico.
 function HeatmapCard({ data, error }: { data: LifecycleEvent[] | null; error: string | null }) {
   const { t, lang } = useT()
+  // A narrow screen opens on the latest weeks, as the charts do (T-0023).
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth
+  }, [])
 
   const dayKey = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -217,7 +222,7 @@ function HeatmapCard({ data, error }: { data: LifecycleEvent[] | null; error: st
         <a href="#/history">{t.dashboard.heatmap}</a>
       </h2>
       {error && !data && <p className="form-error">{t.dashboard.cardError}</p>}
-      <div className="heatmap">
+      <div className="heatmap" ref={box}>
         <div className="heatmap-months">
           {months.map((m) => (
             <span key={m.col} style={{ gridColumn: `${m.col + 1} / span 3` }}>
@@ -363,6 +368,7 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
       {flow && <LightModeNotice gauntlet={state.data?.gauntlet} />}
       {(state.error || lint.error) && !(features && lint.data) && <p className="form-error">{d.cardError}</p>}
       <Attention flow={flow} features={features} findings={lint.data} failed={!!(state.error || lint.error || (!flow && summary.error))} summary={summary} />
+      <HeatmapCard data={events.data} error={events.error} />
       {summary.data ? (
         <>
           <DashboardIndicators rep={summary.data} />
@@ -373,7 +379,6 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
       ) : (
         <p className="status dash-pending">{t.common.loading}</p>
       )}
-      <HeatmapCard data={events.data} error={events.error} />
       <InProgress flow={flow} features={features} works={work.data} error={(!!work.error && !work.data) || (flow && !!state.error && !features)} />
       <Footer days={days} />
     </main>
