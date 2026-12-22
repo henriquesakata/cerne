@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { CostDetailPage } from './CostDetail'
+import { I18nProvider } from './i18n'
 import type { CostDetail, CostsReport } from './api'
 import { yieldingClock } from './yieldingClock'
 
@@ -268,5 +269,114 @@ describe('Custos — a página de um card (F-0704)', () => {
     expect(within(tables).getByRole('table', { name: 'Por papel' })).toBeInTheDocument()
     expect(within(tables).getByRole('table', { name: 'Por modelo' })).toBeInTheDocument()
     expect(within(tables).getByRole('table', { name: 'Por esforço' })).toBeInTheDocument()
+  })
+})
+
+describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
+  const loose = { input: 500, cache_creation: 0, cache_read: 12000, output: 40 }
+  const withLoose = (extra: Partial<CostDetail> = {}) =>
+    detail({ weighted_unattributed: 60_200_000, report: { ...detail().report, unattributed: loose }, ...extra })
+  const outside = () => document.querySelector('.costs-outside')
+
+  // F-0705 crit. 1, 2
+  it('a linha vem logo abaixo dos indicadores, neutra, e não muda o custo do card', async () => {
+    await open(withLoose())
+    const line = outside()!
+    expect(text(line)).toBe(
+      'Fora deste custo: 60,2 mi das mesmas sessões, sem ligação com nenhum card ou trabalho. Podem ser de outro trabalho ou deste card: a medida não diz. Ver detalhe',
+    )
+    expect(screen.getByRole('group', { name: 'Resumo' }).nextElementSibling).toBe(line)
+    expect(line.closest('details')).toBeNull()
+    expect(line).toHaveClass('muted')
+    expect(line.getAttribute('role')).toBeNull()
+    expect(indicator('Custo ponderado')).toEqual(['1 mil'])
+  })
+
+  // F-0705 crit. 1, 2
+  it('em inglês', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    api.fetchCostDetail.mockResolvedValue(withLoose())
+    render(
+      <I18nProvider>
+        <CostDetailPage id="F-0001" />
+      </I18nProvider>,
+    )
+    await screen.findByRole('heading', { level: 1 })
+    expect(text(outside()!)).toBe(
+      'Outside this cost: 60.2M from the same sessions, bound to no card or work item. It may belong to other work or to this card: the measure does not say. See the detail',
+    )
+  })
+
+  // F-0705 crit. 6
+  it('a linha não espera a comparação com o nível', async () => {
+    api.fetchCosts.mockReturnValue(new Promise(() => {}))
+    await open(withLoose())
+    expect(text(outside()!)).toContain('60,2 mi')
+  })
+
+  // F-0705 crit. 5
+  it('com zero, ou sem o campo de um servidor antigo, não há linha', async () => {
+    for (const weighted_unattributed of [0, undefined]) {
+      cleanup()
+      await open(detail({ weighted_unattributed }))
+      expect(outside()).toBeNull()
+    }
+  })
+
+  // F-0705 crit. 7
+  it('o controle da linha abre o detalhe, mesmo de novo depois de fechado, e leva o foco a ele', async () => {
+    await open(withLoose())
+    const section = block('Subagentes, não atribuído e provedores')
+    const details = section.querySelector('details')!
+    const button = within(outside() as HTMLElement).getByRole('button', { name: 'Ver detalhe' })
+    for (let i = 0; i < 2; i++) {
+      expect(details.open).toBe(false)
+      act(() => button.click())
+      expect(details.open).toBe(true)
+      expect(document.activeElement).toBe(details.querySelector('summary'))
+      details.open = false
+      ;(document.activeElement as HTMLElement).blur()
+    }
+  })
+
+  const noMain = 'Nenhum gasto do TL (main), a thread principal, foi ligado a este card.'
+
+  // F-0705 crit. 3
+  it('com divisão por papel e sem a thread principal, diz isso junto das barras', async () => {
+    const cases: Record<string, number>[] = [{ builder: 1000 }, { builder: 1000, main: 0 }]
+    for (const weighted_by_role of cases) {
+      cleanup()
+      await open(detail({ weighted_by_role }))
+      expect(within(block('Por papel')).getByText(noMain)).toBeInTheDocument()
+    }
+  })
+
+  // F-0705 crit. 4
+  it('com parte do custo sem papel medido, não diz: o TL pode estar nela', async () => {
+    await open(detail({ by_role: { critic: tokens, unknown: tokens }, weighted_by_role: { critic: 100, unknown: 900 } }))
+    expect(screen.queryByText(noMain)).toBeNull()
+  })
+
+  // F-0705 crit. 3
+  it('com a thread principal, não diz', async () => {
+    await open(detail({ weighted_by_role: { builder: 600, main: 400 } }))
+    expect(screen.queryByText(noMain)).toBeNull()
+  })
+
+  // F-0705 crit. 4
+  it('sem divisão por papel, só diz sem medida', async () => {
+    for (const by_role of [null, {}]) {
+      cleanup()
+      await open(detail({ by_role, weighted_by_role: { unknown: 1000 } }))
+      expect(within(block('Por papel')).getByText('sem medida')).toBeInTheDocument()
+      expect(screen.queryByText(noMain)).toBeNull()
+    }
+  })
+
+  // F-0705 crit. 7
+  it('o detalhe mantém as contagens por tipo e ganha o valor ponderado', async () => {
+    await open(withLoose())
+    const row = within(block('Subagentes, não atribuído e provedores')).getByText(/^Não atribuído/).parentElement!
+    expect(text(row.querySelector('dd')!)).toContain('Ponderado 60,2 mi · entrada 500 · escrita de cache 0 · leitura de cache 12.000 · saída 40')
   })
 })

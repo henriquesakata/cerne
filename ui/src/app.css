@@ -2888,6 +2888,10 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs-top dt { font-size: 0.85rem; color: var(--muted); }
 .costs-top dd { margin: 0.2rem 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .costs-top .costs-top-note { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+/* What the card's sessions spent outside its cost: a sentence, no alert (F-0705). */
+.costs-outside { max-width: 75ch; margin: 1rem 0 0; }
+.costs-outside button { padding: 0; border: 0; background: none; font: inherit; color: var(--link); text-decoration: underline; cursor: pointer; }
+.costs-outside button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
 /* The critic's cuts side by side, one column when narrow (F-0688). */
 .costs-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem 2rem; align-items: start; }
 .costs-cuts caption { padding: 0 0 0.25rem; caption-side: top; text-align: left; font-size: 0.85rem; color: var(--muted); }

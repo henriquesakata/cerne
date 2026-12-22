@@ -202,6 +202,9 @@ type CostDetail struct {
 	// Rework: the card's cycle rework by the process panel's own rule (F-0691);
 	// null with no feature.created (not measured), a measured zero otherwise.
 	Rework *CostRework `json:"rework"`
+	// WeightedUnattributed: what the card's sessions spent outside any binding,
+	// by the card's own weights (F-0705); never part of Weighted.
+	WeightedUnattributed float64 `json:"weighted_unattributed"`
 }
 
 // CostRework is stats.Rework as the detail's JSON (F-0691).
@@ -477,7 +480,7 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 	}
 	level, _ := doccheck.SpecLevel(spec)
 	has, defeats := lint.GauntletRounds(body)
-	d := CostDetail{Report: r, RoundList: lint.GauntletRoundList(body)}
+	d := CostDetail{Report: r, RoundList: lint.GauntletRoundList(body), WeightedUnattributed: weigh(r.Unattributed)}
 	d.CostFeature = CostFeature{ID: f.ID, Title: f.Title, Level: level, State: f.State, CompletedAt: at,
 		Weighted: weigh(r.Counters), Tokens: r.Counters, ByRole: r.ByRole, ByModel: r.ByModel, ByEffort: r.ByEffort,
 		WeightedByRole: map[string]float64{}, WeightedByModel: map[string]float64{}, WeightedByEffort: map[string]float64{},

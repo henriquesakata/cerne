@@ -220,3 +220,35 @@ func TestFeatureCostCarriesTheCerneFriction(t *testing.T) { // F-0689 crit. 4, 5
 		t.Fatalf("an anchor without the block: %+v err %v, want nil", d.Report.Cerne, err)
 	}
 }
+
+// F-0705 crit. 6: the detail weighs the stamp's unattributed tokens by the
+// card's own weights, leaves the card's cost alone, and reads zero with none.
+func TestFeatureCostWeighsTheUnattributed(t *testing.T) { // F-0705 crit. 6
+	repo := t.TempDir()
+	day := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	mine := cost.Counters{Input: 100, CacheCreation: 40, CacheRead: 1000, Output: 10}
+	for id, loose := range map[string]cost.Counters{"F-0001": mine, "F-0002": {}} {
+		if err := store.SaveFeature(repo, store.Feature{ID: id, Title: id, State: domain.StateImplemented, CreatedAt: day, UpdatedAt: day}); err != nil {
+			t.Fatal(err)
+		}
+		body, err := cost.Stamp("# "+id+"\n\n## Resultado\n\nOk.\n", cost.Report{ID: id, Counters: mine, Unattributed: loose, Messages: 1, Sessions: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(repo, "content", "features", id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "result.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := FeatureCost(repo, "F-0001")
+	if err != nil || d.Weighted == 0 || d.WeightedUnattributed != d.Weighted {
+		t.Fatalf("unattributed equal to the card's tokens weighs %v, the card %v, err %v", d.WeightedUnattributed, d.Weighted, err)
+	}
+	none, err := FeatureCost(repo, "F-0002")
+	if err != nil || none.WeightedUnattributed != 0 || none.Weighted != d.Weighted {
+		t.Fatalf("no unattributed: %v weighted %v (want %v) err %v", none.WeightedUnattributed, none.Weighted, d.Weighted, err)
+	}
+}

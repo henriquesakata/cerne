@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { fetchCostDetail, fetchCosts, type CostCounters, type CostDetail, type CostFeature, type CostsReport } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
@@ -27,6 +27,12 @@ export function CostDetailPage({ id }: { id: string }) {
   const { t, lang } = useT()
   const load = useLiveLoad(() => fetchCostDetail(id), [id])
   const d = load.data
+  // How many times the line above asked for the unattributed detail (F-0705).
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    // after Detail opened itself
+    if (asked) document.getElementById('costs-other')!.closest('summary')!.focus()
+  }, [asked])
   // The list gives the level's cards, the weights and the minimum sample. It is
   // ten times slower than the card (F-0704), so it starts after it and nothing
   // waits for it.
@@ -79,6 +85,14 @@ export function CostDetailPage({ id }: { id: string }) {
         </p>
       </header>
       <Indicators d={d} position={position} />
+      {!!d.weighted_unattributed && (
+        <p className="muted costs-outside">
+          {m.leftOut(fmtTok(d.weighted_unattributed, lang))}{' '}
+          <button type="button" onClick={() => setAsked(asked + 1)}>
+            {m.seeLeftOut}
+          </button>
+        </p>
+      )}
       <section className="costs-compare-level">
         <h2>{d.level ? m.level(level) : m.noLevelTitle}</h2>
         {!d.level ? (
@@ -99,12 +113,17 @@ export function CostDetailPage({ id }: { id: string }) {
         <section>
           <h2>{t.costs.byRole}</h2>
           {byRole ? (
-            <Stacked
-              entries={ordered(d.weighted_by_role).map(([k, v]) => [k, role(k), v])}
-              label={(parts) => `${t.costs.byRole}: ${parts}`}
-              listLabel={t.costs.byRole}
-              segOf={roleSeg}
-            />
+            <>
+              <Stacked
+                entries={ordered(d.weighted_by_role).map(([k, v]) => [k, role(k), v])}
+                label={(parts) => `${t.costs.byRole}: ${parts}`}
+                listLabel={t.costs.byRole}
+                segOf={roleSeg}
+              />
+              {/* F-0705: with no main thread bound, the shares are of the others only; an
+                  unmeasured part may hold it, so then nothing is said */}
+              {!d.weighted_by_role.main && !d.weighted_by_role.unknown && <p className="muted">{m.noMain}</p>}
+            </>
           ) : (
             <p className="muted">{t.costs.notMeasured}</p>
           )}
@@ -211,7 +230,7 @@ export function CostDetailPage({ id }: { id: string }) {
       <Detail title={t.costs.reworkTitle} count={d.rework?.total}>
         <ReworkSection d={d} />
       </Detail>
-      <Detail title={m.other}>
+      <Detail id="costs-other" title={m.other} openOn={asked}>
         <Others d={d} />
       </Detail>
     </main>
@@ -370,6 +389,7 @@ function Others({ d }: { d: CostDetail }) {
       <div>
         <dt>{t.costs.unattributed}</dt>
         <dd>
+          {d.weighted_unattributed !== undefined && `${t.costs.rawCols.weighted} ${fmtTok(d.weighted_unattributed, lang)} · `}
           {line(d.report.unattributed)} <span className="muted">({t.costs.unattributedNote})</span>
         </dd>
       </div>
