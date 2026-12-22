@@ -79,7 +79,7 @@ The state measured by the live probe (`scripts/copilot-probe.sh`), from the late
 
 The state measured by the no-model probe (`go run ./internal/hooks/cmd/copilotprobe codex`, plan: scripted (no model)): Codex ran against a scripted local endpoint, so no Codex model was called, and the session rollout shows what reached it. exec is `codex exec`; app-server is the connection the IDE extension and the desktop app use; the TUI is not driven, so every cli cell is not_run with the way to redo it by hand. A not_run cell was out of the probe's reach: it is not a pass and not a failure. The columns carry the version and date of each run; the proofs are in `internal/cli/testdata/codex/`.
 
-| Capability | cli 0.169.0 (2026-12-21) | exec 0.169.0 (2026-12-22) | app-server 0.169.0 (2026-12-22) |
+| Capability | cli 0.169.0 (2026-12-21) | exec 0.169.0 (2026-12-21) | app-server 0.169.0 (2026-12-21) |
 |---|---|---|---|
 | Static registration rules (floor) | not_run | verified | verified |
 | Live board at session start | not_run | verified | verified |
@@ -89,13 +89,13 @@ The state measured by the no-model probe (`go run ./internal/hooks/cmd/copilotpr
 | Provenance reminder | not_run | not_run | not_run |
 | Stop closeout | not_run | verified | verified |
 | Incomplete card reminder (end of turn) | not_run | not_run | not_run |
-| Work reminder (end of turn) | not_run | verified | verified |
-| Research reminder (end of turn) | not_run | verified | verified |
-| Findings reminder (end of turn) | not_run | verified | verified |
+| Work reminder (end of turn) | not_run | verified (0.169.0, 2026-12-22) | verified (0.169.0, 2026-12-22) |
+| Research reminder (end of turn) | not_run | verified (0.169.0, 2026-12-22) | verified (0.169.0, 2026-12-22) |
+| Findings reminder (end of turn) | not_run | verified (0.169.0, 2026-12-22) | verified (0.169.0, 2026-12-22) |
 | Handoff code through compaction | not_run | verified | verified |
 | Notes matching the prompt (B-0020) | not_run | verified | verified |
 | Notes by declared trigger (F-0457) | not_run | not_run | not_run |
-| Caveats (CV-) | not_run | not_run | not_run |
+| Caveats (CV-) | not_run | verified | not_run |
 | Project channel mid-session (F-0325, B-0054) | not_run | not_run | not_run |
 | Wake an idle session (F-0491) | not_run | not_run | not_run |
 | CERNE_ACTOR=agent (human gates) | not_run | verified | verified |

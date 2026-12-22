@@ -452,140 +452,21 @@
     "date": "2026-12-22",
     "cerne_version": "dev",
     "plan": "scripted (no model)",
+    "partial": true,
     "cells": {
-      "Agent sandbox: cache and local backend writable (F-0474, F-0512)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Agent sandbox: cache and local backend writable (F-0474, F-0512)",
-        "note": ""
-      },
-      "Authoring guide": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Authoring guide",
-        "note": ""
-      },
-      "CERNE_ACTOR=agent (human gates)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#CERNE_ACTOR=agent (human gates)",
-        "note": ""
-      },
-      "Caveats (CV-)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "not exercised by the scripted probe; redo by hand in a Codex session that reaches it and read the session rollout"
-      },
-      "Document author (CERNE_PROVIDER, F-0375)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Document author (CERNE_PROVIDER, F-0375)",
-        "note": ""
-      },
       "Findings reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Findings reminder (end of turn)",
         "note": ""
-      },
-      "Handoff code through compaction": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Handoff code through compaction",
-        "note": ""
-      },
-      "Incomplete card reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout"
-      },
-      "Lifecycle guidance (feature new/start, idea promote)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output"
-      },
-      "Live board at session start": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Live board at session start",
-        "note": ""
-      },
-      "MCP server (cerne mcp)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one"
-      },
-      "Network for pull and push (--network, F-0484, F-0512)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session"
-      },
-      "Notes by declared trigger (F-0457)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages"
-      },
-      "Notes matching the prompt (B-0020)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Notes matching the prompt (B-0020)",
-        "note": ""
-      },
-      "Plugin": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships"
-      },
-      "Project channel mid-session (F-0325, B-0054)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout"
-      },
-      "Provenance reminder": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout"
       },
       "Research reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Research reminder (end of turn)",
         "note": ""
       },
-      "Session→work binding": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Session→work binding",
-        "note": ""
-      },
-      "Static registration rules (floor)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Static registration rules (floor)",
-        "note": ""
-      },
-      "Stop closeout": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Stop closeout",
-        "note": ""
-      },
-      "Subagents with live board": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Subagents with live board",
-        "note": ""
-      },
-      "Trust prerequisite": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Trust prerequisite",
-        "note": ""
-      },
-      "Wake an idle session (F-0491)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt"
-      },
-      "Work gate (deny unregistered edits)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Work gate (deny unregistered edits)",
-        "note": ""
-      },
       "Work reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Work reminder (end of turn)",
-        "note": ""
-      },
-      "source:codex-hooks": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#source:codex-hooks",
         "note": ""
       }
     }
@@ -596,140 +477,21 @@
     "date": "2026-12-22",
     "cerne_version": "dev",
     "plan": "scripted (no model)",
+    "partial": true,
     "cells": {
-      "Agent sandbox: cache and local backend writable (F-0474, F-0512)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Agent sandbox: cache and local backend writable (F-0474, F-0512)",
-        "note": ""
-      },
-      "Authoring guide": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Authoring guide",
-        "note": ""
-      },
-      "CERNE_ACTOR=agent (human gates)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#CERNE_ACTOR=agent (human gates)",
-        "note": ""
-      },
-      "Caveats (CV-)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "not exercised by the scripted probe; redo by hand in a Codex session that reaches it and read the session rollout"
-      },
-      "Document author (CERNE_PROVIDER, F-0375)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Document author (CERNE_PROVIDER, F-0375)",
-        "note": ""
-      },
       "Findings reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Findings reminder (end of turn)",
         "note": ""
-      },
-      "Handoff code through compaction": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Handoff code through compaction",
-        "note": ""
-      },
-      "Incomplete card reminder (end of turn)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout"
-      },
-      "Lifecycle guidance (feature new/start, idea promote)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output"
-      },
-      "Live board at session start": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Live board at session start",
-        "note": ""
-      },
-      "MCP server (cerne mcp)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one"
-      },
-      "Network for pull and push (--network, F-0484, F-0512)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session"
-      },
-      "Notes by declared trigger (F-0457)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages"
-      },
-      "Notes matching the prompt (B-0020)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Notes matching the prompt (B-0020)",
-        "note": ""
-      },
-      "Plugin": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships"
-      },
-      "Project channel mid-session (F-0325, B-0054)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout"
-      },
-      "Provenance reminder": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout"
       },
       "Research reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Research reminder (end of turn)",
         "note": ""
       },
-      "Session→work binding": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Session→work binding",
-        "note": ""
-      },
-      "Static registration rules (floor)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Static registration rules (floor)",
-        "note": ""
-      },
-      "Stop closeout": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Stop closeout",
-        "note": ""
-      },
-      "Subagents with live board": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Subagents with live board",
-        "note": ""
-      },
-      "Trust prerequisite": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Trust prerequisite",
-        "note": ""
-      },
-      "Wake an idle session (F-0491)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt"
-      },
-      "Work gate (deny unregistered edits)": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Work gate (deny unregistered edits)",
-        "note": ""
-      },
       "Work reminder (end of turn)": {
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Work reminder (end of turn)",
-        "note": ""
-      },
-      "source:codex-hooks": {
-        "state": "verified",
-        "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#source:codex-hooks",
         "note": ""
       }
     }
