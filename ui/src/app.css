@@ -2213,6 +2213,8 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
   border-top: 1px solid var(--border-card);
 }
 
+.action-note { margin: 0; font-size: 0.85rem; }
+
 .action-form label {
   display: flex;
   flex-direction: column;

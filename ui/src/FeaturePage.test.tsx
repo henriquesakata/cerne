@@ -215,6 +215,7 @@ describe('FeaturePage revert action (F-0262)', () => {
         action: 'revert',
         by: undefined,
         reason: 'spec precisa mudar',
+        from: 'approved',
       }),
     )
   })
@@ -241,7 +242,7 @@ describe('FeaturePage revert action (F-0262)', () => {
     fireEvent.change(screen.getByLabelText('Motivo (obrigatório)'), { target: { value: 'card errado' } })
     fireEvent.click(screen.getByText('Confirmar reverter'))
     await waitFor(() =>
-      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'revert', by: undefined, reason: 'card errado' }),
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'revert', by: undefined, reason: 'card errado', from: 'in_development' }),
     )
   })
 
@@ -1126,15 +1127,73 @@ describe('acabamento da página (B-0064)', () => {
   })
 })
 
+// F-0711 crit. 7: encerrar um card cabe em qualquer estado antes de Concluída.
+describe('FeaturePage reject action (F-0711)', () => {
+  it('oferece Rejeitar até o card ser concluído', async () => {
+    for (const state of ['candidate', 'approved', 'in_development', 'implemented'] as FeatureState[]) {
+      cleanup()
+      payload = detail(state)
+      render(<FeaturePage id="F-0221" />)
+      expect(await screen.findByRole('button', { name: 'Rejeitar' })).not.toHaveClass('queue-btn-primary')
+    }
+    for (const state of ['done', 'rejected', 'superseded'] as FeatureState[]) {
+      cleanup()
+      payload = detail(state)
+      render(<FeaturePage id="F-0221" />)
+      await waitFor(() => expect(screen.getByText('F-0221')).toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: 'Rejeitar' })).not.toBeInTheDocument()
+    }
+  })
+
+  it.each<FeatureState>(['approved', 'in_development', 'implemented'])('em %s, exige razão e envia reject', async (state) => {
+    payload = detail(state)
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const confirm = await screen.findByRole('button', { name: 'Rejeitar de vez' })
+    expect(confirm).toBeDisabled()
+    expect(confirm).toHaveClass('queue-btn-danger')
+    // o ato não tem volta, e quem quer devolver a entrega é mandado ao Reverter
+    const field = screen.getByLabelText('Motivo (obrigatório)')
+    expect(field).toHaveFocus()
+    expect(field).toHaveAccessibleDescription(/não reabre.*use Reverter/)
+    fireEvent.change(field, { target: { value: 'ninguém vai fazer' } })
+    fireEvent.click(confirm)
+    // from: um card que andou enquanto a razão era escrita é recusado
+    await waitFor(() =>
+      expect(postTransition).toHaveBeenCalledWith('F-0221', { action: 'reject', by: undefined, reason: 'ninguém vai fazer', from: state }),
+    )
+  })
+
+  it('candidata avisa que é de vez, sem citar o Reverter que ela não tem', async () => {
+    payload = detail('candidate')
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const field = await screen.findByLabelText('Motivo (obrigatório)')
+    expect(field).toHaveAccessibleDescription(/não reabre/)
+    expect(field).not.toHaveAccessibleDescription(/Reverter/)
+  })
+
+  it('a razão escrita para Reverter não segue para o Rejeitar', async () => {
+    payload = detail('in_development')
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverter' }))
+    fireEvent.change(await screen.findByLabelText('Motivo (obrigatório)'), { target: { value: 'card errado' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rejeitar' }))
+    expect(screen.getByLabelText('Motivo (obrigatório)')).toHaveValue('')
+    expect(screen.getByLabelText('Motivo (obrigatório)')).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Rejeitar de vez' })).toBeDisabled()
+  })
+})
+
 // F-0495: the forward action is the page's primary control, and a closed
 // record shows no live control besides what it already holds.
 describe('FeaturePage gate hierarchy (F-0495)', () => {
   // F-0495 crit. 1
   it.each<[FeatureState, string, string[]]>([
     ['candidate', 'Aprovar', ['Rejeitar', 'Substituir']],
-    ['approved', 'Iniciar', ['Reverter', 'Substituir']],
-    ['in_development', 'Concluir', ['Substituir']],
-    ['implemented', 'Aceitar', ['Substituir']],
+    ['approved', 'Iniciar', ['Reverter', 'Rejeitar', 'Substituir']],
+    ['in_development', 'Concluir', ['Rejeitar', 'Substituir']],
+    ['implemented', 'Aceitar', ['Rejeitar', 'Substituir']],
   ])('em %s, %s é o primário e o resto fica no contorno', async (state, primary, others) => {
     payload = detail(state)
     render(<FeaturePage id="F-0221" />)

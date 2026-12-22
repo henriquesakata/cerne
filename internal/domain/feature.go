@@ -28,7 +28,9 @@ const (
 	ActionStart    Action = "start"
 	ActionComplete Action = "complete"
 	// ActionAccept is the human validation gate (F-0131): implemented → done.
-	ActionAccept    Action = "accept"
+	ActionAccept Action = "accept"
+	// ActionReject ends a card nobody will finish, from any state before done
+	// (F-0711): giving up needs no successor, unlike supersede.
 	ActionReject    Action = "reject"
 	ActionSupersede Action = "supersede"
 	// ActionRevert walks one step back (F-0169): approved → candidate,
@@ -55,16 +57,19 @@ var transitions = map[FeatureState]map[Action]FeatureState{
 		// core refuses it while there is nothing to renew.
 		ActionApprove:   StateApproved,
 		ActionStart:     StateInDevelopment,
+		ActionReject:    StateRejected,
 		ActionSupersede: StateSuperseded,
 		ActionRevert:    StateCandidate,
 	},
 	StateInDevelopment: {
 		ActionComplete:  StateImplemented,
+		ActionReject:    StateRejected,
 		ActionSupersede: StateSuperseded,
 		ActionRevert:    StateApproved,
 	},
 	StateImplemented: {
 		ActionAccept:    StateDone,
+		ActionReject:    StateRejected,
 		ActionSupersede: StateSuperseded,
 		ActionRevert:    StateInDevelopment,
 	},
