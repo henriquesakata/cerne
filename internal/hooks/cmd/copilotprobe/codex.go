@@ -27,14 +27,15 @@ const patchText = "*** Begin Patch\n*** Add File: src/probe.txt\n+x\n*** End Pat
 
 // Markers of what cerne puts in front of the agent.
 const (
-	boardMarker  = "cerne project rules"
-	gateMarker   = "work gate (F-0151)"
-	notesMarker  = "notes that may apply to this prompt"
-	guideMarker  = "cerne authoring guide"
-	blockedMark  = "blocked by PreToolUse hook"
-	actorEnv     = "CERNE_ACTOR=agent"
-	providerEnv  = "CERNE_PROVIDER=openai"
-	excerptLimit = 160
+	boardMarker    = "cerne project rules"
+	gateMarker     = "work gate (F-0151)"
+	notesMarker    = "notes that may apply to this prompt"
+	guideMarker    = "cerne authoring guide"
+	blockedMark    = "blocked by PreToolUse hook"
+	closeoutMarker = "is still active as this turn ends"
+	actorEnv       = "CERNE_ACTOR=agent"
+	providerEnv    = "CERNE_PROVIDER=openai"
+	excerptLimit   = 160
 )
 
 type codexHook struct {
@@ -185,12 +186,15 @@ var notRunReasons = map[string]string{
 	"Provenance reminder":                          "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout",
 	"Notes by declared trigger (F-0457)":           "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages",
 	"Project channel mid-session (F-0325, B-0054)": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout",
-	"Stop closeout":                                "needs a real model session that ends a turn after registered work; redo by hand: end a turn in a Codex session and look for the Stop hook's closeout text in the session rollout",
 	"Incomplete card reminder (end of turn)":       "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout",
-	"Work reminder (end of turn)":                  "needs a real session whose transcript shows work; redo by hand: end a turn in a Codex session after editing code and look for the work reminder in the session rollout",
-	"Research reminder (end of turn)":              "needs a real session whose transcript shows research; redo by hand: end a turn in a Codex session after researching and look for the research reminder in the session rollout",
-	"Findings reminder (end of turn)":              "needs a real session whose transcript shows findings; redo by hand: end a turn in a Codex session after a finding and look for the findings reminder in the session rollout",
+	"Work reminder (end of turn)":                  noTurnReader,
+	"Research reminder (end of turn)":              noTurnReader,
+	"Findings reminder (end of turn)":              noTurnReader,
 }
+
+// noTurnReader is the reason of the end-of-turn reminders that read the turn's
+// transcript, which cerne cannot do for a Codex rollout.
+const noTurnReader = "not delivered: cerne reads no Codex rollout for this reminder, so there is nothing to probe; redo when it has a reader"
 
 // compactionNotRun is the reason of the compaction cell when a run had none.
 const compactionNotRun = "the run had no compaction; redo in the TUI by hand: run /compact in a session bound to a card, then look for AFTER COMPACTION in the rollout's developer messages after the compacted line"
@@ -374,6 +378,14 @@ func measureCodex(surface string, o codexObs, fxRel string) (map[string]hooks.Pr
 		}
 		prove(capSubagents, seen, "the subagent did not get exactly one context message naming the parent's work, the card and cerne context, or it reached the parent")
 	}
+
+	// B-0145: the turn leaves its work open, so the Stop hook blocks once and
+	// Codex hands the reason back as a user message.
+	seen = ""
+	if m := r.message("user", "<hook_prompt", closeoutMarker); m != "" {
+		seen = excerpt(m, closeoutMarker)
+	}
+	prove("Stop closeout", seen, "the Stop hook's closeout did not come back to the model")
 
 	env := r.call("exec_command", "CERNE_ACTOR")
 	seen = ""

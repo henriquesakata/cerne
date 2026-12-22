@@ -26,6 +26,9 @@
   "Static registration rules (floor)": {
     "seen": "cerne authoring guide: before creating or managing cerne features, decisions or references, read `.agents/skills/cerne-authoring/SKILL.md`. \u003c!-- cerne:authoring"
   },
+  "Stop closeout": {
+    "seen": "is still active as this turn ends. Close it — `cerne work done W-0006 --note \"\u0026lt;outcome\u0026gt;\"` (or `cerne work abandon W-0006 --reason \"...\"`) — or leave it op"
+  },
   "Subagents with live board": {
     "seen": "one developer message in the subagent's rollout: the rules, the parent session's work and card, and cerne context F-0004; its shell prints CERNE_ACTOR=agent; none in the parent"
   },

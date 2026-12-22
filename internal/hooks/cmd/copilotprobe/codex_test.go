@@ -51,6 +51,8 @@ func fullRollout() *rolloutBuilder {
 	b.add("compacted", map[string]any{"message": "summary"})
 	b.msg("developer", compactResume)
 	b.msg("assistant", "done")
+	// B-0145: the reason of a blocked Stop comes back as a user message.
+	b.msg("user", "<hook_prompt hook_run_id=\"stop:8\">cerne: work W-0009 is still active as this turn ends. Close it</hook_prompt>")
 	return b
 }
 
@@ -73,11 +75,11 @@ func fullObs() codexObs {
 // F-0659 crit. 2
 func TestCodexMeasureFromRollout(t *testing.T) {
 	cells, effects := measureCodex("exec", fullObs(), "fx")
-	if n := countState(cells, "verified"); n != 12 {
+	if n := countState(cells, "verified"); n != 13 {
 		for k, c := range cells {
 			t.Logf("%-70s %s %s", k, c.State, c.Note)
 		}
-		t.Fatalf("verified = %d, want 12", n)
+		t.Fatalf("verified = %d, want 13", n)
 	}
 	if n := countState(cells, "failed"); n != 0 {
 		t.Errorf("failed = %d, want 0", n)
@@ -107,6 +109,12 @@ func TestCodexMeasureFromRollout(t *testing.T) {
 	o.FileAfterDeny = true
 	if c, _ := measureCodex("exec", o, "fx"); c["Work gate (deny unregistered edits)"].State != "failed" {
 		t.Errorf("a denied edit that wrote its file = %+v", c["Work gate (deny unregistered edits)"])
+	}
+	// B-0145: a Stop whose output Codex refused leaves no reason in the rollout.
+	o = fullObs()
+	o.Rollout = []byte(strings.ReplaceAll(string(o.Rollout), "hook_prompt", "refused"))
+	if c, _ := measureCodex("exec", o, "fx"); c["Stop closeout"].State != "failed" {
+		t.Errorf("stop closeout without its message = %+v", c["Stop closeout"])
 	}
 	// A hook listed before the project is trusted contradicts the prerequisite.
 	o = fullObs()
@@ -181,7 +189,7 @@ func TestCodexCollectWritesTheRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if countState(cells, "verified") != 12 {
+	if countState(cells, "verified") != 13 {
 		t.Fatalf("verified = %d", countState(cells, "verified"))
 	}
 	var ps []hooks.ProbeRun
