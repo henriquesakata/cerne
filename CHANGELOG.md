@@ -11,6 +11,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- `cerne ui`: Health > Agents usage opens with four numbers, what to do now and
+  eight charts (calls and error rate per day, the commands that fail most, what
+  each search led to, and more); every table is still there, folded below.
+  ([#517](https://github.com/henriquesakata/cerne/pull/517))
 - Codex: a subagent starts knowing the work. `cerne hook install --provider codex`
   wires `SubagentStart`, and the subagent gets the cerne rules, the work or card
   its parent session is bound to with `cerne context <id>`, the caveats and the
@@ -35,8 +39,17 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+### Changed
+
+- The agents usage report covers N calendar days in the machine's time zone,
+  today included, instead of the last N×24 hours.
+  ([#517](https://github.com/henriquesakata/cerne/pull/517))
+
 ### Fixed
 
+- `cerne feature wait` and `cerne feature accept --merged` no longer say an
+  acceptance was reverted when another cerne process recorded it while they
+  waited for the forge. (B-0149)
 - `cerne hook install` and `cerne init` write the git hooks (commit trailer,
   commit guard, skill sync) for every agent, not only Claude Code. In a project
   without it, `cerne harness` named that command as the fix for the missing
