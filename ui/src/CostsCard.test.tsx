@@ -366,4 +366,11 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
       expect(screen.queryByText(noMain)).toBeNull()
     }
   })
+
+  // F-0705 crit. 7
+  it('o detalhe mantém as contagens por tipo e ganha o valor ponderado', async () => {
+    await open(withLoose())
+    const row = within(block('Subagentes, não atribuído e provedores')).getByText(/^Não atribuído/).parentElement!
+    expect(text(row.querySelector('dd')!)).toContain('Ponderado 60,2 mi · entrada 500 · escrita de cache 0 · leitura de cache 12.000 · saída 40')
+  })
 })

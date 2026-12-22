@@ -388,6 +388,7 @@ function Others({ d }: { d: CostDetail }) {
       <div>
         <dt>{t.costs.unattributed}</dt>
         <dd>
+          {d.weighted_unattributed !== undefined && `${t.costs.rawCols.weighted} ${fmtTok(d.weighted_unattributed, lang)} · `}
           {line(d.report.unattributed)} <span className="muted">({t.costs.unattributedNote})</span>
         </dd>
       </div>
