@@ -504,6 +504,8 @@ const ptBR = {
     works: {
       subtitle:
         'O que os trabalhos fora de feature (pesquisa, troubleshooting, perguntas) gastaram, gravado no fechamento com cerne work done — somente leitura.',
+      // F-0706: com o fluxo de features desligado, nada de citar o que o projeto não tem.
+      subtitleSolo: 'O que os trabalhos (pesquisa, troubleshooting, perguntas) gastaram, gravado no fechamento com cerne work done — somente leitura.',
       loadError: (e: string) => `Erro ao carregar os custos dos trabalhos: ${e}`,
       table: 'Trabalhos fechados no período',
       coverage: (closed: number, measured: number) => `${closed} trabalho(s) fechado(s) no período, ${measured} com custo`,
@@ -512,6 +514,20 @@ const ptBR = {
       cols: { id: 'Id', title: 'Título', actor: 'Quem', start: 'Início', end: 'Fim', state: 'Estado', active: 'Tempo ativo', weighted: 'Tokens ponderados', tokens: 'Tokens', refs: 'Refs' },
       states: { done: 'concluído', abandoned: 'abandonado' } as Record<string, string>,
       unmeasured: (why: string) => `não medido: ${why}`,
+      // F-0706: indicadores e gráficos.
+      unmeasuredCount: (n: number) => `${n} sem medida`,
+      kpi: { spend: 'Tokens ponderados', median: 'Mediana por trabalho', top: 'Parte do mais caro', active: 'Tempo ativo' },
+      week: 'Gasto por semana de fechamento (UTC) e por modelo',
+      weekWhole: 'Gasto por semana de fechamento (UTC)',
+      weekLabel: (title: string, total: string, n: number) => `${title}: ${total} em ${n} ${n === 1 ? 'semana' : 'semanas'}`,
+      weekModels: 'Modelos no gasto semanal',
+      weekList: 'Gasto de cada semana de fechamento',
+      top: 'Trabalhos mais caros',
+      models: 'Gasto por modelo',
+      noModels: 'Sem medida por modelo.',
+      all: 'Trabalhos com registro de custo',
+      rawTokens: (v: string) => `Tokens brutos no período: ${v}`,
+      none: (closed: number) => `${closed} trabalho(s) fechado(s) no período, nenhum com custo medido. O custo é gravado ao fechar o trabalho; os fechados antes desse registro ficam sem medida.`,
     },
     // F-0703: os gráficos novos.
     charts: {
@@ -3228,6 +3244,8 @@ const en: Messages = {
     works: {
       subtitle:
         'What the works outside a feature (research, troubleshooting, questions) spent, recorded when closed with cerne work done — read-only.',
+      // F-0706: with the features flow off, nothing names what the project does not have.
+      subtitleSolo: 'What the works (research, troubleshooting, questions) spent, recorded when closed with cerne work done — read-only.',
       loadError: (e: string) => `Failed to load the works costs: ${e}`,
       table: 'Works closed in the period',
       coverage: (closed: number, measured: number) => `${closed} work(s) closed in the period, ${measured} with a cost`,
@@ -3236,6 +3254,20 @@ const en: Messages = {
       cols: { id: 'Id', title: 'Title', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', tokens: 'Tokens', refs: 'Refs' },
       states: { done: 'done', abandoned: 'abandoned' } as Record<string, string>,
       unmeasured: (why: string) => `not measured: ${why}`,
+      // F-0706: indicators and charts.
+      unmeasuredCount: (n: number) => `${n} not measured`,
+      kpi: { spend: 'Weighted tokens', median: 'Median per work', top: 'Costliest work share', active: 'Active time' },
+      week: 'Spend by week of close (UTC) and model',
+      weekWhole: 'Spend by week of close (UTC)',
+      weekLabel: (title: string, total: string, n: number) => `${title}: ${total} in ${n} ${n === 1 ? 'week' : 'weeks'}`,
+      weekModels: 'Models in the weekly spend',
+      weekList: 'Spend of each week of close',
+      top: 'Most expensive works',
+      models: 'Spend by model',
+      noModels: 'Not measured by model.',
+      all: 'Works with a cost record',
+      rawTokens: (v: string) => `Raw tokens in the period: ${v}`,
+      none: (closed: number) => `${closed} work(s) closed in the period, none with a measured cost. The cost is recorded when the work is closed; works closed before that recording have none.`,
     },
     // F-0703: the new charts.
     charts: {

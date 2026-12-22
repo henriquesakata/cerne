@@ -871,6 +871,7 @@ export type WorkCostRow = {
   weighted: number
   tokens: number
   unmeasured?: string
+  weighted_by_model?: Record<string, number> | null // absent from an older server (F-0706)
 }
 export type WorkCostsReport = {
   since: string
@@ -881,6 +882,7 @@ export type WorkCostsReport = {
   active_seconds: number
   closed: number
   measured: number
+  models?: string[] // the project's, by first use; absent from an older server (F-0706)
 }
 
 export async function fetchWorkCosts(query: string): Promise<WorkCostsReport> {

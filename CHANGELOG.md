@@ -53,6 +53,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+- `cerne ui`: the Works tab of Health > Costs opens with four numbers (weighted
+  tokens, median per work, share of the costliest work, active time), the spend
+  by week of close and model, the five most expensive works and the spend by
+  model. The table is folded below. `GET /api/costs/work` adds
+  `weighted_by_model` to each work, and `models`.
 
 ### Changed
 

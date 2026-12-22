@@ -382,3 +382,58 @@ func TestImplementedOwesStampsCodexCard(t *testing.T) { // F-0669 crit. 4
 		t.Fatalf("cmds = %v, problem %v", cmds, problem)
 	}
 }
+
+// F-0706 crit. 7: each row carries the weighted total by model, as recorded on
+// the work; a work with no measure or no split carries none.
+func TestWorkCostsCarriesTheWeightedByModel(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	at := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for id, c := range map[string]*store.WorkCost{
+		"W-0001": {Weighted: 150, ByModel: map[string]float64{"claude-opus-5-5": 100, "claude-sonnet-5": 50}},
+		"W-0002": {Weighted: 10},
+		"W-0003": {Unmeasured: "no tokens found"},
+	} {
+		c.MeasuredAt = at
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: "Work " + id, State: domain.WorkDone, Actor: "agent:x", CreatedAt: at, UpdatedAt: at, Cost: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := WorkCosts(repoDir, at.AddDate(0, 0, -1), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]map[string]float64{}
+	for _, w := range rep.Works {
+		got[w.ID] = w.WeightedByModel
+	}
+	if got["W-0001"]["claude-opus-5-5"] != 100 || got["W-0001"]["claude-sonnet-5"] != 50 || got["W-0002"] != nil || got["W-0003"] != nil {
+		t.Fatalf("weighted by model = %v", got)
+	}
+}
+
+// F-0706 crit. 6: the report names every model of the project's works, in the
+// order each was first recorded, whatever the period, so a colour can follow it.
+func TestWorkCostsNamesTheModelsInFirstUseOrder(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	at := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for i, by := range []map[string]float64{{"model-c": 1}, {"model-b": 1, "model-a": 1, "unknown": 1}, {"model-c": 1, "model-d": 1}} {
+		id := fmt.Sprintf("W-%04d", i+1)
+		end := at.AddDate(0, 0, i)
+		if err := store.SaveWork(repoDir, store.Work{ID: id, Title: "Work " + id, State: domain.WorkDone, Actor: "agent:x", CreatedAt: end, UpdatedAt: end,
+			Cost: &store.WorkCost{Weighted: 2, ByModel: by, MeasuredAt: end}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a work of one feature is that card's cost: its model takes no place here
+	if err := store.SaveWork(repoDir, store.Work{ID: "W-0009", Title: "Of a card", State: domain.WorkDone, Actor: "agent:x", Refs: []string{"F-0001"}, CreatedAt: at, UpdatedAt: at,
+		Cost: &store.WorkCost{Weighted: 1, ByModel: map[string]float64{"model-0": 1}, MeasuredAt: at}}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := WorkCosts(repoDir, at.AddDate(0, 0, 2), at.AddDate(0, 0, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"model-c", "model-a", "model-b", "model-d"}; !slices.Equal(rep.Models, want) || len(rep.Works) != 1 {
+		t.Fatalf("models = %v, want %v (%d works)", rep.Models, want, len(rep.Works))
+	}
+}

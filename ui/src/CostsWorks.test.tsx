@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import Costs from './Costs'
 import { formatInstant, readStored, resolvePrefs } from './datetime'
 import type { CostsReport, WorkCostsReport } from './api'
+import { I18nProvider } from './i18n'
 
 // F-0614: a aba Trabalhos da tela de custos lê só o que o fechamento gravou no W-.
 
@@ -61,6 +62,7 @@ const report = (extra: Partial<WorkCostsReport> = {}): WorkCostsReport => ({
   active_seconds: 9000,
   closed: 4,
   measured: 2,
+  models: ['claude-opus-5-5', 'claude-sonnet-5'],
   ...extra,
 })
 
@@ -104,8 +106,9 @@ describe('Custos — aba Trabalhos', () => {
     expect(cells).toContain((3_000_000).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })) // raw tokens
     expect(cells).toContain((2_500_000).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }))
     expect(screen.getByText('abandonado')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/f/F-0001')
-    expect(screen.getByRole('link', { name: 'F-0002' })).toHaveAttribute('href', '#/f/F-0002')
+    const listed = within(screen.getByRole('table', { name: 'Trabalhos fechados no período' })) // the costliest bars link them too (F-0706)
+    expect(listed.getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/f/F-0001')
+    expect(listed.getByRole('link', { name: 'F-0002' })).toHaveAttribute('href', '#/f/F-0002')
     expect(screen.getByText('não medido: no session transcript')).toBeInTheDocument()
     expect(screen.getByText('4 trabalho(s) fechado(s) no período, 2 com custo')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Total do período' })).toHaveTextContent('2h 30min')
@@ -299,5 +302,201 @@ describe('Custos — aba Trabalhos: ordem e páginas (F-0616)', () => {
     await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
     fireEvent.click(within(worksTable()).getByRole('button', { name: 'Título' }))
     expect(window.location.hash).toBe('#/costs?view=work&sort=title&dir=asc')
+  })
+})
+
+// F-0706: indicadores e gráficos acima da tabela.
+const split = () => {
+  const measured = [
+    work('W-0001', { ended_at: '2026-10-06T10:00:00Z', weighted: 6_000_000, refs: ['F-0001', 'W-0009'], weighted_by_model: { 'claude-opus-5-5': 5_000_000, 'claude-sonnet-5': 1_000_000 } }),
+    work('W-0002', { ended_at: '2026-10-13T10:00:00Z', weighted: 3_000_000, weighted_by_model: { 'claude-opus-5-5': 3_000_000 } }),
+    work('W-0003', { ended_at: '2026-10-13T11:00:00Z', weighted: 1_000_000, weighted_by_model: null }),
+  ]
+  const unmeasured = work('W-0004', { unmeasured: 'no session transcript', weighted: 0, tokens: 0, active_seconds: null, weighted_by_model: null })
+  return report({ until: '2026-10-14', works: [...measured, unmeasured], weighted: 10_000_000, closed: 6, measured: 3 })
+}
+
+// Intl separates a number from its unit with a no-break space.
+const flat = (el: Element) => el.textContent!.replace(/\s/g, ' ')
+const lines = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('listitem').map(flat)
+const WEEKS = 'Gasto de cada semana de fechamento'
+const kpis = () => [...screen.getByRole('group', { name: 'Total do período' }).children].map((d) => flat(d.querySelector('dt')!) + '=' + flat(d.querySelector('dd')!))
+const load = async (r: WorkCostsReport, features?: boolean) => {
+  api.fetchWorkCosts.mockResolvedValue(r)
+  view('#/costs?view=work', features)
+  await screen.findByRole('group', { name: 'Total do período' })
+}
+
+describe('Custos — aba Trabalhos: indicadores e gráficos (F-0706)', () => {
+  // F-0706 crit. 1
+  it('mostra cobertura, indicadores, semana, mais caros, modelos e detalhes, nessa ordem', async () => {
+    await load(split())
+    const parts = [
+      screen.getByText('6 trabalho(s) fechado(s) no período, 3 com custo'),
+      screen.getByRole('group', { name: 'Total do período' }),
+      screen.getByRole('heading', { name: 'Gasto por semana de fechamento (UTC) e por modelo' }),
+      screen.getByRole('heading', { name: 'Trabalhos mais caros' }),
+      screen.getByRole('heading', { name: 'Gasto por modelo' }),
+      screen.getByRole('table', { name: 'Trabalhos fechados no período' }),
+    ]
+    parts.slice(1).forEach((el, i) => expect(parts[i].compareDocumentPosition(el)).toBe(Node.DOCUMENT_POSITION_FOLLOWING))
+  })
+
+  // F-0706 crit. 2, 9
+  it('quatro indicadores sobre os medidos; a cobertura diz quantos ficaram sem medida', async () => {
+    await load(split())
+    expect(kpis()).toEqual(['Tokens ponderados=10 mi', 'Mediana por trabalho=3 mi', 'Parte do mais caro=60%', 'Tempo ativo=2h 30min'])
+    expect(flat(screen.getByText('6 trabalho(s) fechado(s) no período, 3 com custo'))).toContain('· 3 sem medida')
+  })
+
+  // F-0706 crit. 3, 4, 9, 13
+  it('colunas por semana de fechamento e modelo, com o total em cima, a parcial por texto e nome acessível', async () => {
+    await load(split())
+    const chart = screen.getByRole('img', { name: /Gasto por semana de fechamento \(UTC\) e por modelo/ })
+    expect(chart.getAttribute('aria-label')!.replace(/\s/g, ' ')).toBe('Gasto por semana de fechamento (UTC) e por modelo: 10 mi em 2 semanas')
+    expect([...chart.querySelectorAll('.costs-week-total')].map(flat)).toEqual(['6 mi', '4 mi']) // they add up to the spend
+    expect(lines(WEEKS)).toEqual([
+      'W41: 6 mi — claude-opus-5-5 5 mi, claude-sonnet-5 1 mi',
+      'W42 (parcial): 4 mi — claude-opus-5-5 3 mi, desconhecido 1 mi',
+    ])
+    expect(lines('Modelos no gasto semanal')).toEqual(['claude-opus-5-5', 'claude-sonnet-5', 'desconhecido'])
+  })
+
+  // F-0706 crit. 5, 9, 13
+  it('os 5 trabalhos mais caros, com id, título, valor, parte e os cards ligados', async () => {
+    await load(split())
+    expect(lines('Trabalhos mais caros')).toEqual([
+      'W-0001 Investigar W-0001F-0001, W-00096 mi · 60%',
+      'W-0002 Investigar W-00023 mi · 30%',
+      'W-0003 Investigar W-00031 mi · 10%',
+    ])
+    const top = within(screen.getByRole('list', { name: 'Trabalhos mais caros' }))
+    expect(top.getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/f/F-0001')
+    expect(top.getAllByRole('link')).toHaveLength(1) // a W- has no page: text, never a dead link
+    cleanup()
+    const long = 'Investigar um título longo demais para uma linha do gráfico '.repeat(4).trim()
+    const works = many(8)
+    works[7].title = long
+    await load(report({ works, weighted: 360, closed: 8, measured: 8 }))
+    expect(lines('Trabalhos mais caros')).toHaveLength(5)
+    expect(screen.getByTitle(`W-0008 ${long}`)).toBeInTheDocument()
+  })
+
+  // F-0706 crit. 6, 13
+  it('gasto por modelo com valor, parte e a mesma cor do gráfico semanal', async () => {
+    await load(split())
+    expect(lines('Gasto por modelo')).toEqual(['claude-opus-5-58 mi · 80%', 'claude-sonnet-51 mi · 10%', 'desconhecido1 mi · 10%'])
+    const bars = [...screen.getByRole('list', { name: 'Gasto por modelo' }).querySelectorAll('.usage-bar-fill')]
+    const legend = [...screen.getByRole('list', { name: 'Modelos no gasto semanal' }).querySelectorAll('.costs-swatch')]
+    const seg = (el: Element) => [...el.classList].find((c) => c.startsWith('costs-seg-'))
+    expect(bars.map(seg)).toEqual(legend.map(seg))
+    expect(new Set(bars.map(seg)).size).toBe(3)
+  })
+  // F-0706 crit. 6
+  it('um modelo tem a mesma cor com e sem os outros no período', async () => {
+    const models = ['claude-fable-5-1', 'claude-sonnet-5-6']
+    const colour = (r: HTMLElement) => [...within(r).getByText('claude-sonnet-5-6').closest('li')!.querySelector('.costs-swatch')!.classList].find((c) => c.startsWith('costs-seg-'))
+    const legend = () => screen.getByRole('list', { name: 'Modelos no gasto semanal' })
+    const one = (by: Record<string, number>) => report({ works: [work('W-0001', { weighted: 2, weighted_by_model: by })], weighted: 2, closed: 1, measured: 1, models })
+    await load(one({ 'claude-sonnet-5-6': 1, 'claude-fable-5-1': 1 }))
+    const together = colour(legend())
+    cleanup()
+    await load(one({ 'claude-sonnet-5-6': 2 }))
+    expect(colour(legend())).toBe(together)
+  })
+
+  // F-0706 crit. 7
+  it('servidor antigo: semana sem divisão e o bloco por modelo diz que não há medida', async () => {
+    await load(report({ works: [work('W-0001'), work('W-0002')], closed: 2 }))
+    expect(screen.getByRole('heading', { name: 'Gasto por semana de fechamento (UTC)' })).toBeInTheDocument()
+    expect(lines(WEEKS)).toEqual(['W41: 5 mi'])
+    expect(screen.getByRole('img', { name: /Gasto por semana/ }).querySelectorAll('rect')).toHaveLength(1)
+    expect(screen.queryByRole('list', { name: 'Modelos no gasto semanal' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Gasto por modelo' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Gasto por modelo' }).parentElement).toHaveTextContent('Sem medida por modelo.')
+  })
+
+  // F-0706 crit. 11
+  it('um só trabalho medido: uma coluna, uma barra em cada lista', async () => {
+    await load(report({ works: [work('W-0001', { weighted_by_model: { 'claude-opus-5-5': 2_500_000 } })], weighted: 2_500_000, closed: 1, measured: 1 }))
+    expect(screen.getByRole('img', { name: /em 1 semana$/ }).querySelectorAll('rect')).toHaveLength(1)
+    expect(lines('Trabalhos mais caros')).toHaveLength(1)
+    expect(lines('Gasto por modelo')).toEqual(['claude-opus-5-52,5 mi · 100%'])
+  })
+})
+
+describe('Custos — aba Trabalhos: sem medida (F-0706)', () => {
+  const none = 'trabalho(s) fechado(s) no período, nenhum com custo medido. O custo é gravado ao fechar o trabalho; os fechados antes desse registro ficam sem medida.'
+  // F-0706 crit. 9, 10
+  it('fechados sem nenhum custo medido: uma frase no lugar dos indicadores e gráficos; a tabela diz os motivos', async () => {
+    api.fetchWorkCosts.mockResolvedValue(
+      report({ works: [work('W-0003', { unmeasured: 'no session transcript', weighted: 0, tokens: 0, active_seconds: null })], weighted: 0, tokens: 0, active_seconds: 0, closed: 25, measured: 0 }),
+    )
+    view('#/costs?view=work')
+    expect(await screen.findByText(`25 ${none}`)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Total do período' })).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Trabalhos mais caros' })).toBeNull()
+    expect(screen.queryByText(/25 com custo|, 0 com custo/)).toBeNull() // said once
+    expect(screen.getByText('não medido: no session transcript')).toBeInTheDocument()
+  })
+
+  // F-0706 crit. 10
+  it('fechados sem nenhum registro de custo: a mesma frase, sem tabela e sem "nenhum fechado"', async () => {
+    api.fetchWorkCosts.mockResolvedValue(report({ works: [], weighted: 0, tokens: 0, active_seconds: 0, closed: 25, measured: 0 }))
+    view('#/costs?view=work')
+    expect(await screen.findByText(`25 ${none}`)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText('Nenhum trabalho fechado com custo no período.')).toBeNull()
+  })
+})
+
+describe('Custos — aba Trabalhos: a tabela em detalhe (F-0706)', () => {
+  const details = () => screen.getByRole('table', { name: 'Trabalhos fechados no período' }).closest('details')!
+  const open = async (hash: string) => {
+    cleanup()
+    view(hash)
+    await screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+  }
+  // F-0706 crit. 2, 8, 12
+  it('fica fechada por padrão, com a contagem no rótulo e os tokens brutos dentro', async () => {
+    await open('#/costs?view=work')
+    expect(details().open).toBe(false)
+    expect(details().querySelector('summary')).toHaveTextContent('Trabalhos com registro de custo3')
+    expect(flat(details())).toContain('Tokens brutos no período: 6 mi')
+    expect(flat(screen.getByRole('group', { name: 'Total do período' }))).not.toContain('brutos')
+  })
+  // F-0706 crit. 8
+  it('uma hash com sort ou page abre o detalhe', async () => {
+    for (const q of ['sort=id', 'page=2']) {
+      await open(`#/costs?view=work&${q}`)
+      expect(details().open).toBe(true)
+    }
+  })
+})
+
+describe('Custos — aba Trabalhos com o fluxo de features desligado (F-0706)', () => {
+  // F-0706 crit. 14
+  it.each(['pt-BR', 'en'] as const)('mesmo conteúdo, sem citar cards nem a aba Features (%s)', async (lang) => {
+    localStorage.setItem('cerne-lang', lang)
+    for (const r of [split(), report({ works: [], closed: 2, measured: 0 }), report({ works: [], closed: 0, measured: 0 })]) {
+      cleanup()
+      api.fetchWorkCosts.mockResolvedValue(r)
+      render(
+        <I18nProvider>
+          <Costs hash="#/costs" features={false} />
+        </I18nProvider>,
+      )
+      await waitFor(() => expect(document.querySelector('.costs-context')).not.toBeNull())
+      expect(document.querySelector('main')!.textContent).not.toMatch(/card|feature/i)
+      expect(screen.queryByRole('tablist')).toBeNull()
+      // the accessible names say no more than the text
+      for (const el of document.querySelectorAll('[aria-label]')) expect(el.getAttribute('aria-label')).not.toMatch(/card|feature/i)
+    }
+  })
+  // F-0706 crit. 14
+  it('um trabalho com refs continua com o link', async () => {
+    await load(split(), false)
+    expect(within(screen.getByRole('list', { name: 'Trabalhos mais caros' })).getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/f/F-0001')
   })
 })

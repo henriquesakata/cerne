@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CostFeature } from './api'
-import { activityTime, agentSeconds, costBins, isPartial, levelPosition, outliers, tokenTypes, topShare, topTools, weekSpend } from './costStats'
+import { activityTime, agentSeconds, costBins, isPartial, levelPosition, outliers, modelSeg, tokenTypes, topShare, topTools, weekSpend } from './costStats'
 
 const card = (id: string, weighted: number, extra: Partial<CostFeature> = {}) =>
   ({ id, weighted, level: 'padrão', completed_at: '2026-09-29T12:00:00Z', weighted_by_role: { builder: weighted }, ...extra }) as CostFeature
@@ -60,6 +60,31 @@ describe('weekSpend', () => {
     expect(weekSpend([card('a', 1, { completed_at: '2027-01-01T12:00:00Z' })])[0].week).toBe('2026-W53')
     expect(weekSpend([])).toEqual([])
   })
+})
+
+// F-0706 crit. 3
+it('weekSpend soma qualquer item datado, pela data e pelas partes que o chamador dá', () => {
+  const items = [
+    { weighted: 30, ended: '2026-10-05T10:00:00Z', split: { a: 10, b: 20 } as Record<string, number> },
+    { weighted: 5, ended: '2026-10-12T10:00:00Z', split: {} },
+  ]
+  const got = weekSpend(items, { date: (w) => w.ended, parts: (w) => w.split })
+  expect(got.map((w) => [w.week, w.total, w.byRole, w.cards.length])).toEqual([
+    ['2026-W41', 30, { a: 10, b: 20 }, 1],
+    ['2026-W42', 5, {}, 1],
+  ])
+})
+
+// F-0706 crit. 6
+it('modelSeg dá a cor pela ordem dos modelos do projeto; o período não entra; desconhecido é neutro', () => {
+  const seg = modelSeg(['claude-sonnet-5-6', 'claude-fable-5-1', 'claude-haiku-5'])
+  expect(['claude-sonnet-5-6', 'claude-fable-5-1', 'claude-haiku-5'].map(seg)).toEqual(['costs-seg-1', 'costs-seg-2', 'costs-seg-3'])
+  expect(seg('unknown')).toBe('costs-seg-unknown')
+  // a model used later goes to the end and moves nobody; past seven the colours start over
+  const more = modelSeg(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+  expect(more('a')).toBe('costs-seg-1')
+  expect(more('g')).toBe('costs-seg-7')
+  expect(more('h')).toBe('costs-seg-1')
 })
 
 describe('isPartial', () => {
