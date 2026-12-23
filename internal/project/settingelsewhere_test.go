@@ -140,6 +140,12 @@ func TestSettingsElsewhereSkipsAndBudget(t *testing.T) {
 	ElsewhereBudget = 200 * time.Millisecond // the read never ends on its own
 	got, others = SettingsElsewhere(proj, "dream.enabled")
 	close(release)
+	for range 3 { // on, broken, wrongtype: the late scan reads no more after them
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second): // git itself ran past the budget
+		}
+	}
 	if got != nil || others {
 		t.Fatalf("past the budget: %v others=%v", got, others)
 	}
@@ -231,5 +237,8 @@ func TestSettingsElsewhereHidesURLSecrets(t *testing.T) {
 	got, _ := SettingsElsewhere(proj, "llm.base_url")
 	if d := got["llm.base_url"]; len(d) != 1 || d[0].Value != "https://llm.example/v1" {
 		t.Fatalf("got %v", got)
+	}
+	if v := withoutSecrets("https://user:SE%ss@llm.example"); v != "(unreadable URL)" {
+		t.Errorf("a URL that does not parse = %v", v)
 	}
 }

@@ -180,7 +180,10 @@ func projectValue(s Setting, file map[string]any) (any, bool) {
 func withoutSecrets(v any) any {
 	s, _ := v.(string)
 	u, err := url.Parse(s)
-	if err != nil || u.Host == "" {
+	switch {
+	case err != nil && strings.Contains(s, "://"):
+		return "(unreadable URL)"
+	case err != nil || u.Host == "":
 		return v
 	}
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()

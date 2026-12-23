@@ -1295,7 +1295,8 @@ describe('Settings — cabeçalho de escopo, busca e confirmação (F-0413)', ()
     render(<Settings group="interface" />)
     const r = await interfaceRow('Grafo')
     fireEvent.click(within(r).getByRole('checkbox', { name: 'Grafo' }))
-    expect(await within(r).findByText('Salvo no .cernerc — lembre de commitar.')).toHaveAttribute('aria-live', 'polite')
+    // F-0728 crit. 1: the write reached this copy only.
+    expect(await within(r).findByText('Salvo só no .cernerc desta cópia — lembre de commitar: as outras recebem depois do merge.')).toHaveAttribute('aria-live', 'polite')
   })
 
   it('a confirmação some na próxima interação com a linha', async () => {
