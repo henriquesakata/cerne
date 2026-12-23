@@ -21,13 +21,14 @@ import (
 )
 
 // DraftBase is what a command knows of the version its draft started from
-// (F-0714). Only 'cerne feature spec' and 'cerne feature amend' pass one; a
-// write without it is not checked.
+// (F-0714). Only 'cerne feature spec', 'cerne feature amend' and a 'cerne push'
+// of a file with a cerne_base line pass one; a write without it is not checked.
 type DraftBase struct {
 	Hash     string // 12 or more hex characters of the version's ContentHash; "": the draft names none
 	Declared bool   // Hash is the --base flag
 	Warning  string // one line to print after the write, set by it
 	Refusal  error  // why the command cannot tell the version: returned by a write that would change the text
+	Pushed   bool   // the draft is a .docs/ file 'cerne push' sends, which has no --base (B-0154)
 }
 
 // draftOf is the DraftBase of an optional parameter.
@@ -72,7 +73,7 @@ func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byt
 		d.Warning = v.warn
 		return nil, nil
 	}
-	return nil, draftRefusal(refusalText(repoDir, f, doc, cur, d.Hash, v))
+	return nil, draftRefusal(refusalText(repoDir, f, doc, cur, d, v))
 }
 
 // draftHistory is the writes of doc a draft has not seen: those after the
@@ -158,8 +159,8 @@ func stubLines(repoDir string, f store.Feature, doc string) func(string) bool {
 
 // refusalText is what a refused draft says: the lines it would erase, whose
 // they are, what writing would cause and the two ways on.
-func refusalText(repoDir string, f store.Feature, doc string, cur []byte, base string, v draftVerdict) string {
-	now := ContentHash(cur)[:12]
+func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *DraftBase, v draftVerdict) string {
+	now, base := ContentHash(cur)[:12], d.Hash
 	var b strings.Builder
 	header := `your draft would drop what was written since then ("-": missing from it, "+": removed there, back in it):`
 	if base == "" {
@@ -181,7 +182,11 @@ func refusalText(repoDir string, f store.Feature, doc string, cur []byte, base s
 		fmt.Fprintf(&b, "(%d more not shown)\n", n)
 	}
 	fmt.Fprintf(&b, "bring these lines into your draft and run the command again, or start over from 'cerne show %s --doc %s > <file>'\n", f.ID, doc)
-	fmt.Fprintf(&b, "to replace them on purpose, add --base %s", now)
+	onPurpose := "add --base " + now
+	if d.Pushed {
+		onPurpose = "change the draft's cerne_base line to " + now
+	}
+	fmt.Fprintf(&b, "to replace them on purpose, %s", onPurpose)
 	return b.String()
 }
 

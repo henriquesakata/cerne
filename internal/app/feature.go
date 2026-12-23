@@ -940,9 +940,10 @@ func AmendFeatureResultFromDraft(repoDir, projDir, id, body, reason string, from
 // whose hash is baseSum, "" when .docs/ never received one (F-0555, push):
 // inside the same locked read that fast-forwards to origin, a stored result
 // that is neither that copy nor already the body is ErrAmendBaseMoved, and
-// nothing is written.
-func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum, nil)
+// nothing is written. from is the version the body's own cerne_base line names
+// (B-0154), nil when it has none.
+func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string, from *DraftBase) (store.Feature, bool, error) {
+	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum, from)
 }
 
 // AmendCompletedResult is AmendFeatureResult for the card a complete has just

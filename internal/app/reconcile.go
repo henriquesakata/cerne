@@ -14,6 +14,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
@@ -32,13 +33,19 @@ type FileChange struct {
 	// document at the base (a stub is fine), so one that exists there is a
 	// conflict, not an overwrite.
 	New bool
+	// Draft, when set, is the version the cerne_base line of this feature
+	// document names, and By who writes it (B-0154). BaseSum cannot tell a
+	// draft put in .docs/ after a pull from the copy that pull left there.
+	Draft *DraftBase
+	By    DocAuthor
 }
 
 // Conflict names a document whose change collides with a different remote change
 // to the same document, with a short diff of mine vs. theirs.
 type Conflict struct {
-	Path string
-	Diff string
+	Path  string
+	Diff  string
+	Draft bool // Diff is the refusal of a draft of an old version, ways out included (B-0154)
 }
 
 // ErrConflict is the sentinel a ConflictError matches via errors.Is.
@@ -639,7 +646,8 @@ func confirmElidedHead(op *telemetry.Op, repoDir, theirs string) (bool, error) {
 
 // plan3Way decides, per change, what to apply given the base and remote (theirs)
 // blobs. Disjoint documents take mine; append-only logs union-merge; a same-doc
-// divergence is a conflict (nothing is written here — pure git reads).
+// divergence is a conflict, and so is a draft of an old version (nothing is
+// written here — pure git reads).
 func plan3Way(repoDir, base, theirs string, changes []FileChange) (apply []FileChange, conflicts []Conflict, err error) {
 	for _, ch := range changes {
 		var baseBlob []byte
@@ -676,6 +684,14 @@ func plan3Way(repoDir, base, theirs string, changes []FileChange) (apply []FileC
 				ch.New && baseExists && doccheck.HasRealContent(baseBlob): // base has a real document I never received
 				conflicts = append(conflicts, Conflict{Path: ch.Path, Diff: shortDiff(ch.Content, theirsBlob)})
 			case bytes.Equal(theirsBlob, baseBlob): // remote untouched: take mine
+				err := ch.checkDraft(repoDir, baseBlob)
+				if errors.Is(err, ErrContentConflict) {
+					conflicts = append(conflicts, Conflict{Path: ch.Path, Diff: err.Error(), Draft: true})
+					continue
+				}
+				if err != nil {
+					return nil, nil, err
+				}
 				apply = append(apply, FileChange{Path: ch.Path, Content: ch.Content})
 			case bytes.Equal(ch.Content, baseBlob): // I did not change it: keep theirs
 			default:
@@ -684,6 +700,22 @@ func plan3Way(repoDir, base, theirs string, changes []FileChange) (apply []FileC
 		}
 	}
 	return apply, conflicts, nil
+}
+
+// checkDraft refuses, by the rule of the amend (F-0714), a draft that would
+// erase what someone else wrote over cur after the version it names. The tree
+// is at the base, whose history holds every version up to cur.
+func (ch FileChange) checkDraft(repoDir string, cur []byte) error {
+	id, doc, ok := pushedFeatureDoc(ch)
+	if ch.Draft == nil || !ok {
+		return nil
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return err
+	}
+	_, err = ch.Draft.check(repoDir, f, doc, cur, string(ch.Content), ch.By)
+	return err
 }
 
 // isAppendOnly reports whether path is a partitioned, append-only event log,
