@@ -98,6 +98,14 @@ func newSettingsGetCmd(dir *string) *cobra.Command {
 				}
 			}
 			defer printSettingProblems(cmd.ErrOrStderr(), view, s.ID)
+			// F-0728: stderr only, so stdout stays the value.
+			if diffs, _ := project.SettingsElsewhere(*dir, s.ID); len(diffs[s.ID]) > 0 {
+				where := "another worktree"
+				if n := len(diffs[s.ID]); n > 1 {
+					where = fmt.Sprintf("%d other worktrees", n)
+				}
+				fmt.Fprintf(cmd.ErrOrStderr(), "note: %s has another value in %s, not in effect here: %s\n", s.ID, where, project.DescribeElsewhere(diffs[s.ID]))
+			}
 			// The effective value or, with --all, every scope's in precedence
 			// order (git config --get-all); a key no scope sets is its default.
 			scopes, values := []string{s.Origin}, []any{s.Value}
@@ -156,6 +164,7 @@ func newSettingsSetCmd(dir *string) *cobra.Command {
 				// Only the project scope outranks another: say why the value did not take.
 				fmt.Fprintf(out, "note: overridden by %s scope (effective: %v)\n", s.Origin, s.Value)
 			}
+			printOnlyThisCopy(out, *dir, scope, file)
 			return nil
 		},
 	}
@@ -182,12 +191,26 @@ func newSettingsUnsetCmd(dir *string) *cobra.Command {
 			s, file, warn := writtenSetting(cmd, *dir, args[0], scope)
 			defer warn()
 			fmt.Fprintf(cmd.OutOrStdout(), "unset %s from %s scope (%s)\neffective: %v (%s)\n", args[0], scope, file, s.Value, s.Origin)
+			printOnlyThisCopy(cmd.OutOrStdout(), *dir, scope, file)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&scope, "scope", "", "where to remove it from: project (.cernerc) or host (settings.toml)")
 	cmd.MarkFlagRequired("scope")
 	return cmd
+}
+
+// printOnlyThisCopy says, after a project write in a repository with other
+// worktrees, that they do not see it yet (F-0728).
+func printOnlyThisCopy(w io.Writer, dir, scope, file string) {
+	if scope != project.ScopeProject {
+		return
+	}
+	if _, others := project.SettingsElsewhere(dir); others {
+		// A worktree with no .cernerc of its own reads the main checkout's, so
+		// only those with one are said to wait for the merge.
+		fmt.Fprintf(w, "note: this write changed only %s; worktrees with their own .cernerc get it once it is committed and merged\n", file)
+	}
 }
 
 // scopeRank orders the origins by precedence.

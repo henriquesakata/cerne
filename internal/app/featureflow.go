@@ -18,5 +18,5 @@ func RequireFeatureFlow(projDir string) error {
 	if project.FeaturesEnabled(projDir) {
 		return nil
 	}
-	return fmt.Errorf("%w: features.enabled is off in this project; a person turns it on with: cerne settings set features.enabled true --scope project", ErrFeaturesDisabled)
+	return project.WithElsewhere(fmt.Errorf("%w: features.enabled is off in this project; a person turns it on with: cerne settings set features.enabled true --scope project", ErrFeaturesDisabled), projDir, "features.enabled")
 }

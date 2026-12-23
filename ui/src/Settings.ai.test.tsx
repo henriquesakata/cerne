@@ -138,3 +138,24 @@ describe('Settings, ai group (F-0414)', () => {
     await waitFor(() => expect(pressed()[0]).toMatch(/Projeto/))
   })
 })
+
+// F-0728 crit. 8: the panel edits the llm.* keys, so it carries their notice.
+it('the ai page says where an llm.* key has another value', async () => {
+  const mode = view.settings[0]
+  mode.elsewhere = [{ value: 'byo-key', dir: '/w/on', branch: 'on' }]
+  try {
+    render(
+      <I18nProvider>
+        <Settings group="ai" />
+      </I18nProvider>,
+    )
+    await screen.findByText(/Em uso:/)
+    const panel = screen.getByRole('region')
+    expect(panel.textContent).toContain('llm.mode')
+    expect(panel.textContent).toContain('sem valer aqui')
+    expect(panel.textContent).toContain('byo-key em /w/on (branch on)')
+    expect(panel.textContent).not.toContain('llm.provider —')
+  } finally {
+    delete mode.elsewhere
+  }
+})
