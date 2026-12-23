@@ -3099,11 +3099,13 @@ export interface DreamProposal {
   lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have
   stale_note?: string
   stale_why?: 'inactive' | 'changed' // set: a note it depends on is not what the pass read
-  notes?: { id: string; chars: number; deliveries: number; uses: number }[]
+  // helped, noise and feedback are what the cards answered about the note (F-0730), in cards
+  notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; noise: number; feedback?: { context: string; helped: number; noise: number }[] }[]
   unmeasured?: boolean // this machine recorded no delivery, so the zeros say nothing
   cited_files?: string[]
   cited_docs?: string[]
   cites_unread?: boolean
+  feedback_unread?: boolean // the event log did not open, so the notes' answers say nothing
 }
 
 export async function fetchDreamProposals(): Promise<DreamProposal[]> {

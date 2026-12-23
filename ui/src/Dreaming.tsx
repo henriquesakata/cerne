@@ -289,6 +289,7 @@ function Evidence({ p }: { p: DreamProposal }) {
   const files = p.cited_files ?? []
   const docs = p.cited_docs ?? []
   const file = (f: string) => <li key={f}><code>{f}</code></li>
+  const answered = (p.notes ?? []).filter((n) => n.helped + n.noise > 0)
   return (
     <>
       {p.gist && (
@@ -323,6 +324,23 @@ function Evidence({ p }: { p: DreamProposal }) {
         <>
           <h3>{t.dream.removed}</h3>
           {p.removed?.length ? <ul className="dream-excerpts">{p.removed.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p>{t.dream.removedNone}</p>}
+        </>
+      )}
+      {(p.feedback_unread || answered.length > 0) && (
+        <>
+          <h3>{t.dream.cards}</h3>
+          {p.feedback_unread ? (
+            <p>{t.dream.cardsUnread}</p>
+          ) : (
+            <ul className="dream-excerpts">
+              {answered.map((n) => (
+                <li key={n.id}>
+                  <Entity id={n.id} />: {t.dream.cardsSaid(n.helped, n.noise)}
+                  {!!n.feedback?.length && ` (${n.feedback.map((f) => t.dream.cardsContext(f.context, f.helped, f.noise)).join('; ')})`}
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
       {!p.stale_why && (

@@ -359,12 +359,12 @@ describe('Dreaming', () => {
     ...base, n: 6, kind: 'merge', target: 'N-0001,N-0002', target_title: 'Primeira', text: 'Um texto só.', reason: 'usadas no mesmo momento', current: 'O texto velho.',
     count: 0, sessions: [], excerpts: [], from: 'notes', gist: 'Faça os dois.', removed: ['a história da nota'],
     proof: [{ note: 'N-0001', text: 'o trecho da primeira' }, { note: 'N-0002', text: 'o trecho da segunda' }],
-    notes: [{ id: 'N-0001', chars: 900, deliveries: 10, uses: 1 }, { id: 'N-0002', chars: 100, deliveries: 2, uses: 2 }],
+    notes: [{ id: 'N-0001', chars: 900, deliveries: 10, uses: 1, helped: 0, noise: 0 }, { id: 'N-0002', chars: 100, deliveries: 2, uses: 2, helped: 0, noise: 0 }],
     cited_files: ['internal/app/dream.go'], cited_docs: ['D-0010'],
   }
   const retire: DreamProposal = {
     ...review, n: 7, kind: 'retire', target: 'N-0003', target_title: 'Terceira', text: '', gist: undefined, removed: undefined, why: 'in-code',
-    proof: [{ file: 'a.go', text: 'func Retry()' }], notes: [{ id: 'N-0003', chars: 50, deliveries: 1, uses: 0 }], cited_files: undefined, cited_docs: undefined,
+    proof: [{ file: 'a.go', text: 'func Retry()' }], notes: [{ id: 'N-0003', chars: 50, deliveries: 1, uses: 0, helped: 0, noise: 0 }], cited_files: undefined, cited_docs: undefined,
   }
   const stale: DreamProposal = { ...retire, n: 8, target: 'N-0004', target_title: 'Quarta', stale_note: 'N-0004', stale_why: 'changed', notes: undefined }
 
@@ -498,5 +498,41 @@ describe('Dreaming', () => {
     cleanup()
     open('en', '7')
     expect(within(await panel()).getByRole('heading', { name: 'What is lost with the note' })).toBeInTheDocument()
+  })
+
+  // F-0730 crit. 4, 5, 6
+  it('says what the cards answered about each note of a proposal of the notes, or that it was not read', async () => {
+    const note = { chars: 50, deliveries: 0, uses: 0 }
+    const answered: DreamProposal = {
+      ...retire, n: 9, target: 'N-0001,N-0002,N-0003', unmeasured: true, notes: [
+        { ...note, id: 'N-0001', helped: 3, noise: 1, feedback: [{ context: 'component:ui', helped: 1, noise: 1 }, { context: 'prompt', helped: 2, noise: 0 }] },
+        { ...note, id: 'N-0002', helped: 1, noise: 2 },
+        { ...note, id: 'N-0003', helped: 0, noise: 0 },
+      ],
+    }
+    const silent: DreamProposal = { ...retire, n: 10, notes: [{ ...note, id: 'N-0003', helped: 0, noise: 0 }] }
+    const unread: DreamProposal = { ...silent, n: 11, feedback_unread: true }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([answered, silent, unread])
+    open('pt-BR', '9')
+    const p = await panel()
+    const h = within(p).getByRole('heading', { name: 'O que os cards responderam' })
+    expect(h.compareDocumentPosition(within(p).getByRole('heading', { name: 'Quem ainda cita' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const lines = () => Array.from(h.nextElementSibling!.querySelectorAll('li'), (li) => li.textContent)
+    expect(lines()).toEqual([
+      'N-0001: ajudou em 3 cards, foi ruído em 1 card (component:ui: ajudou 1, ruído 1; prompt: ajudou 2, ruído 0)',
+      'N-0002: ajudou em 1 card, foi ruído em 2 cards',
+    ])
+    expect(within(h.nextElementSibling as HTMLElement).getByRole('link', { name: 'N-0001' })).toHaveAttribute('href', '#/n/N-0001')
+    fireEvent.click(rows()[1])
+    await waitFor(() => expect(within(p).queryByRole('heading', { name: 'O que os cards responderam' })).not.toBeInTheDocument())
+    fireEvent.click(rows()[2])
+    expect(await within(p).findByText(/As respostas dos cards não foram lidas/)).toBeInTheDocument()
+    cleanup()
+    open('en', '9')
+    const en = await panel()
+    const eh = within(en).getByRole('heading', { name: 'What the cards answered' })
+    expect(eh.nextElementSibling).toHaveTextContent('N-0001: helped on 3 cards, noise on 1 card (component:ui: helped 1, noise 1; prompt: helped 2, noise 0)')
+    fireEvent.click(rows()[2])
+    expect(await within(en).findByText(/The cards’ answers were not read/)).toBeInTheDocument()
   })
 })
