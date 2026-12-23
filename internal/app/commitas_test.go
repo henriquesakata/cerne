@@ -29,7 +29,7 @@ func signingHome(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	// cerne drops GIT_CONFIG_GLOBAL (scrubbedEnv); point it at the same file so
+	// cerne drops GIT_CONFIG_GLOBAL (ScrubbedEnv); point it at the same file so
 	// the test's own git log verifies with this config (preflight sets /dev/null).
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	key := filepath.Join(home, "signing")

@@ -60,6 +60,20 @@ func (b *Binder) Sessions(id string) []string {
 	return out
 }
 
+// FirstBind is the instant of the first binding that resolves to id; zero
+// with none.
+func (b *Binder) FirstBind(id string) time.Time {
+	var first time.Time
+	for _, bs := range b.bySess {
+		for _, x := range bs {
+			if b.att.res.resolve(x.Entity) == id && (first.IsZero() || x.TS.Before(first)) {
+				first = x.TS
+			}
+		}
+	}
+	return first
+}
+
 // CardOf is the card a recorded id names: itself, or the single card ref of a
 // work, as a binding resolves it; "" for anything else.
 func (b *Binder) CardOf(id string) string {
