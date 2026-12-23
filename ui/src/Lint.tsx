@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { fetchLintStatus, type LintFinding } from './api'
+import LintQuestions, { findingKey } from './LintQuestions'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
 
@@ -19,7 +21,10 @@ const RULE_ORDER = [
 
 export default function Lint() {
   const load = useLiveLoad(fetchLintStatus)
-  const findings = load.data?.findings ?? null
+  // F-0726: what the person just answered leaves at once; the server's cached
+  // lint pass catches up behind.
+  const [answered, setAnswered] = useState<string[]>([])
+  const findings = load.data?.findings.filter((f) => !answered.includes(findingKey(f))) ?? null
   const stale = load.data?.stale ?? false
   const { t } = useT()
 
@@ -59,6 +64,13 @@ export default function Lint() {
       <h1>
         {t.lint.title} {staleBadge}
       </h1>
+      <LintQuestions
+        findings={findings}
+        onAnswered={(f) => {
+          setAnswered((all) => [...all, findingKey(f)])
+          void load.reload()
+        }}
+      />
       <p className="counts">
         {t.lint.counts(findings.length - advisory)}
         {advisory > 0 && ` · ${t.lint.advisoryCount(advisory)}`}

@@ -1,7 +1,7 @@
 import { createContext, useContext, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { markerSpans, parseClarification, type MarkerSpan } from './clarify'
+import { markerSpans, parseClarification, type ClarifyInfo, type MarkerSpan } from './clarify'
 import { useT } from './i18n'
 import { entityHref } from './entityRoute'
 import { remarkWikiLink } from './remarkWikiLink'
@@ -187,7 +187,6 @@ function ClarifyChip({
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  const [other, setOther] = useState(false)
   const titleId = useId()
   const chipRef = useRef<HTMLButtonElement>(null)
   const info = parseClarification(raw)
@@ -195,7 +194,6 @@ function ClarifyChip({
   // B-0088: one close path for Cancelar and Esc; focus returns to the chip.
   const cancel = () => {
     setOpen(false)
-    setOther(false)
     setText('')
     chipRef.current?.focus()
   }
@@ -209,7 +207,6 @@ function ClarifyChip({
     handler?.(raw, offset, answer)
     setOpen(false)
     setText('')
-    setOther(false)
   }
   if (info.resolved) {
     const trail = info.question ? `${info.question} → ${info.answers.join(' → ')}` : info.answers.join(' → ')
@@ -261,9 +258,6 @@ function ClarifyChip({
     )
   }
   const label = info.question || t.clarify.noQuestion
-  const hasOptions = info.options.length > 0
-  const optionOrder = info.options.map((_, i) => i)
-  if (info.recommended > 0) optionOrder.unshift(...optionOrder.splice(info.recommended - 1, 1))
   if (!onAnswer) {
     return <span className="clarify-chip clarify-open">? {label}</span>
   }
@@ -281,47 +275,74 @@ function ClarifyChip({
       {open && (
         <span className="clarify-pop" role="dialog" aria-labelledby={titleId}>
           <span id={titleId} className="clarify-pop-question">{label}</span>
-          {/* F-0517: a recomendada vai primeiro, com o selo; as outras na ordem escrita. */}
-          {optionOrder.map((i) => (
-            <button
-              type="button"
-              key={i}
-              className="clarify-option"
-              aria-label={i === info.recommended - 1 ? `${info.options[i]}, ${t.clarify.recommended}` : undefined}
-              onClick={() => submit(info.options[i])}
-            >
-              {info.options[i]}
-              {i === info.recommended - 1 && <span className="clarify-badge">{t.clarify.recommended}</span>}
-            </button>
-          ))}
-          {hasOptions && !other && (
-            <button type="button" className="clarify-option" onClick={() => setOther(true)}>
-              {t.clarify.otherEntry}
-            </button>
-          )}
-          {(!hasOptions || other) && (
-            <textarea
-              className="clarify-free"
-              rows={3}
-              autoFocus={hasOptions}
-              placeholder={hasOptions ? t.clarify.otherAnswer : t.clarify.answerPlaceholder}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          )}
-          <span className="clarify-pop-actions">
-            {(!hasOptions || other) && (
-              <button type="button" disabled={text.trim() === ''} onClick={() => submit(text.trim())}>
-                {t.clarify.confirm}
-              </button>
-            )}
-            <button type="button" onClick={cancel}>
-              {t.common.cancel}
-            </button>
-          </span>
+          <ClarifyAnswers info={info} onSubmit={submit} onCancel={cancel} />
         </span>
       )}
     </span>
+  )
+}
+
+// ClarifyAnswers is how an open marker is answered: its options as buttons, the
+// recommended one first (F-0517), and a free answer. The chip's popover and
+// the Lint screen (F-0726) share it.
+export function ClarifyAnswers({
+  info,
+  onSubmit,
+  onCancel,
+}: {
+  info: ClarifyInfo
+  onSubmit: (answer: string) => void
+  onCancel?: () => void
+}) {
+  const { t } = useT()
+  const [text, setText] = useState('')
+  const [other, setOther] = useState(false)
+  const hasOptions = info.options.length > 0
+  const optionOrder = info.options.map((_, i) => i)
+  if (info.recommended > 0) optionOrder.unshift(...optionOrder.splice(info.recommended - 1, 1))
+  return (
+    <>
+      {optionOrder.map((i) => (
+        <button
+          type="button"
+          key={i}
+          className="clarify-option"
+          aria-label={i === info.recommended - 1 ? `${info.options[i]}, ${t.clarify.recommended}` : undefined}
+          onClick={() => onSubmit(info.options[i])}
+        >
+          {info.options[i]}
+          {i === info.recommended - 1 && <span className="clarify-badge">{t.clarify.recommended}</span>}
+        </button>
+      ))}
+      {hasOptions && !other && (
+        <button type="button" className="clarify-option" onClick={() => setOther(true)}>
+          {t.clarify.otherEntry}
+        </button>
+      )}
+      {(!hasOptions || other) && (
+        <textarea
+          className="clarify-free"
+          rows={3}
+          autoFocus={hasOptions}
+          aria-label={hasOptions ? t.clarify.otherAnswer : t.clarify.answerPlaceholder}
+          placeholder={hasOptions ? t.clarify.otherAnswer : t.clarify.answerPlaceholder}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      )}
+      <span className="clarify-pop-actions">
+        {(!hasOptions || other) && (
+          <button type="button" disabled={text.trim() === ''} onClick={() => onSubmit(text.trim())}>
+            {t.clarify.confirm}
+          </button>
+        )}
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            {t.common.cancel}
+          </button>
+        )}
+      </span>
+    </>
   )
 }
 

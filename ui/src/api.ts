@@ -1403,6 +1403,36 @@ export type LintFinding = {
   // Consultivo (F-0322, F-0316): aparece, mas nunca bloqueia nem conta como
   // dívida aberta.
   advisory?: boolean
+  // F-0726: who can clear it and, for the person's, the answers, what each
+  // acts on and whether it was deferred on this computer.
+  owner?: 'agent' | 'person'
+  answers?: LintAnswer[]
+  targets?: { id: string; title?: string }[]
+  deferred?: boolean
+}
+
+export type LintAnswer =
+  | 'keep'
+  | 'retire'
+  | 'resolve'
+  | 'drop'
+  | 'ack'
+  | 'accept'
+  | 'send-back'
+  | 'reapprove'
+  | 'backlog'
+  | 'answer'
+
+// postLint runs one of the person's answers to a finding (F-0726): path is the
+// route under the project, the same write the CLI makes.
+export async function postLint(path: string, body: object): Promise<SaveOutcome> {
+  const r = await fetch(`${base()}/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  return { ok: true }
 }
 
 export async function fetchLint(): Promise<LintFinding[]> {

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState, type MouseEvent } from 'react'
 import Markdown from './Markdown'
 import { lineDiff } from './lineDiff'
+import ApprovalDiff from './ApprovalDiff'
 import { countOpen } from './clarify'
 import { appendAssistantToFeatureChat } from './useBacklogChats'
 import ErrataSection from './ErrataSection'
@@ -1242,22 +1243,8 @@ function ApprovalPanel({
   return (
     <section className="approval">
       <h2>{t.feature.approval}</h2>
-      {staleApproval && (
-        // F-0318 critério 9: o aviso da F-0262 vira o título do delta — só as
-        // linhas alteradas desde a aprovação, sem reler a spec inteira.
-        <div className="approval-delta">
-          <p className="form-error">{t.feature.staleApproval}</p>
-          <pre className="proposal-draft-diff">
-            {lineDiff(approvalDelta?.approved ?? '', approvalDelta?.current ?? '')
-              .filter((l) => l.kind !== 'same')
-              .map((l, i) => (
-                <span key={i} className={`diff-${l.kind}`}>
-                  {(l.kind === 'add' ? '+ ' : '- ') + l.text}
-                </span>
-              ))}
-          </pre>
-        </div>
-      )}
+      {/* F-0318 critério 9: o aviso da F-0262 vira o título do delta. */}
+      {staleApproval && <ApprovalDiff delta={approvalDelta} />}
       {showReadiness && (
         <div className="approve-readiness">
           {bar && (
