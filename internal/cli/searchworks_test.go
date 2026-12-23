@@ -119,7 +119,7 @@ func TestSearchWorksSeesWritesWithoutRebuild(t *testing.T) {
 		}
 	}
 	for _, q := range []string{"cofre", "snapshotmirror", "vaultkey"} {
-		out, err := execCerne(t, "search", q, "--dir", projDir)
+		out, err := execCerne(t, "search", q, "--details", "--dir", projDir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -227,7 +227,7 @@ func manyWorksFixture(t *testing.T) string {
 // Round 2: a capped group never hides silently; --json carries the total.
 func TestSearchWorksMoreLineAndTotal(t *testing.T) {
 	projDir := manyWorksFixture(t)
-	out, err := execCerne(t, "search", "kpack", "--dir", projDir)
+	out, err := execCerne(t, "search", "kpack", "--details", "--dir", projDir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -136,7 +136,7 @@ func TestPullRebuildsIndex(t *testing.T) {
 		t.Fatalf("second pull: %v\noutput: %s", err, out)
 	}
 
-	out, err := execCerne(t, "search", "cronograma", "--dir", projDir)
+	out, err := execCerne(t, "search", "cronograma", "--details", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("search: %v\noutput: %s", err, out)
 	}

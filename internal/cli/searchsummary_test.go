@@ -1,0 +1,181 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// seedNote writes a note straight into the cached clone: search is offline and
+// reads it as-is.
+func seedNote(t *testing.T, repoDir, id string, state domain.NoteState, title, body string) {
+	t.Helper()
+	now := time.Now().UTC()
+	if err := store.SaveNote(repoDir, store.Note{ID: id, Title: title, State: state, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatalf("SaveNote: %v", err)
+	}
+	p := filepath.Join(repoDir, "content", "notes", id+".md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// summaryFixture: cards F-0001..F-<cards> with "parcelas" in the spec, one
+// active note about it, and one active and one closed work.
+func summaryFixture(t *testing.T, cards int) (projDir, repoDir string) {
+	t.Helper()
+	projDir, _, repoDir = setupProject(t)
+	var ids []string
+	for i := 1; i <= cards; i++ { // all first: feature new resets uncommitted docs
+		ids = append(ids, newFeature(t, projDir, fmt.Sprintf("Cartao %d", i), i))
+	}
+	for _, id := range ids {
+		writeDoc(t, repoDir, id, "spec.md", realDoc(id, "As parcelas do cartao no extrato."))
+	}
+	seedNote(t, repoDir, "N-0001", domain.NoteActive, "Parcelas sem juros", "Nunca cobrar juros nas parcelas.")
+	commitBackend(t, repoDir)
+	for _, title := range []string{"Conciliar parcelas", "Fechar parcelas antigas"} {
+		if _, err := execCerne(t, "work", "start", title, "--agent", "ana", "--dir", projDir); err != nil {
+			t.Fatalf("work start: %v", err)
+		}
+	}
+	if out, err := execCerne(t, "work", "done", "W-0002", "--dir", projDir); err != nil {
+		t.Fatalf("work done: %v\n%s", err, out)
+	}
+	_ = os.Remove(indexPathFor(repoDir))
+	if _, err := execCerne(t, "search", "nada", "--dir", projDir); err != nil { // builds the index
+		t.Fatal(err)
+	}
+	return projDir, repoDir
+}
+
+const (
+	groupTitle = "In force now:\n"
+	group      = groupTitle + "N-0001 [active] Parcelas sem juros\n"
+)
+
+func cardLines(n int) string {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&b, "F-%04d [candidate] Cartao %d\n", i, i)
+	}
+	return b.String()
+}
+
+func search(t *testing.T, projDir string, args ...string) string {
+	t.Helper()
+	out, err := execCerne(t, append(append([]string{"search"}, args...), "--dir", projDir)...)
+	if err != nil {
+		t.Fatalf("search %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+// F-0720 crit. 1, 2, 3, 4, 5: the default answer is the group in force, then
+// five of the rest without it, the active works, and what was left out.
+func TestSearchSummary(t *testing.T) {
+	projDir, _ := summaryFixture(t, 7)
+	want := group + "\nOther results:\n" + cardLines(5) +
+		"\nWorks:\nW-0001 [active] ana — Conciliar parcelas\n" +
+		"2 more results and 1 closed work: cerne search 'parcelas' --details; read one with cerne show <id>\n"
+	if got := search(t, projDir, "parcelas"); got != want {
+		t.Fatalf("summary =\n%s\nwant:\n%s", got, want)
+	}
+	// --limit sizes the list, not the group.
+	want = group + "\nOther results:\n" + cardLines(2) +
+		"\nWorks:\nW-0001 [active] ana — Conciliar parcelas\n" +
+		"5 more results and 1 closed work: cerne search 'parcelas' --details; read one with cerne show <id>\n"
+	if got := search(t, projDir, "parcelas", "--limit", "2"); got != want {
+		t.Fatalf("--limit 2 =\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// F-0720 crit. 3, 5: with no knowledge above the floor there is no group title
+// nor a list title; with nothing left out there is no closing line.
+func TestSearchSummaryWithoutGroupOrLeftovers(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Cartao 1", 1)
+	writeDoc(t, repoDir, id, "spec.md", realDoc(id, "As parcelas do cartao no extrato."))
+	want := "Building index...\n" + cardLines(1)
+	if got := search(t, projDir, "parcelas"); got != want {
+		t.Fatalf("summary = %q, want %q", got, want)
+	}
+}
+
+// F-0720 crit. 1: a superseded entity says by which, on its one line.
+func TestSearchSummarySuperseded(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	now := time.Now().UTC()
+	for _, f := range []store.Feature{
+		{ID: "F-0001", Title: "Boletos", State: domain.StateSuperseded, SupersededBy: "F-0002", CreatedAt: now, UpdatedAt: now},
+		{ID: "F-0002", Title: "Pagamentos", State: domain.StateCandidate, CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeDoc(t, repoDir, "F-0001", "spec.md", realDoc("F-0001", "Emitir boleto."))
+	want := "Building index...\nF-0001 [superseded → F-0002] Boletos\n"
+	if got := search(t, projDir, "boleto"); got != want {
+		t.Fatalf("summary = %q, want %q", got, want)
+	}
+}
+
+// F-0720 crit. 5: the printed next step runs as written, whatever the term has.
+func TestSearchSummaryCommandRuns(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	term := `parcelas "$HOME" it's`
+	var ids []string
+	for i := 1; i <= 7; i++ {
+		ids = append(ids, newFeature(t, projDir, fmt.Sprintf("Cartao %d", i), i))
+	}
+	for _, id := range ids {
+		writeDoc(t, repoDir, id, "spec.md", realDoc(id, term))
+	}
+	out := search(t, projDir, term)
+	_, line, ok := strings.Cut(out, ": cerne ")
+	line, _, ok2 := strings.Cut(line, "; read one with")
+	if !ok || !ok2 {
+		t.Fatalf("no closing line:\n%s", out)
+	}
+	raw, err := exec.Command("sh", "-c", `printf '%s\0' `+line).Output()
+	if err != nil {
+		t.Fatalf("sh %q: %v", line, err)
+	}
+	args := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+	if len(args) != 3 || args[0] != "search" || args[1] != term || args[2] != "--details" {
+		t.Fatalf("printed %q runs as %q", line, args)
+	}
+}
+
+// F-0720 crit. 6: --details is the group and then the answer of before this
+// feature, byte for byte (the golden was captured with it).
+func TestSearchDetails(t *testing.T) {
+	projDir, _ := summaryFixture(t, 7)
+	today, err := os.ReadFile(filepath.Join("testdata", "search_details.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := group + "\n" + string(today)
+	if got := search(t, projDir, "parcelas", "--details"); got != want {
+		t.Fatalf("--details =\n%s\nwant:\n%s", got, want)
+	}
+	for _, flag := range []string{"--per-doc", "--works"} {
+		if out, err := execCerne(t, "search", "parcelas", "--details", flag, "--dir", projDir); err == nil {
+			t.Errorf("--details %s accepted:\n%s", flag, out)
+		}
+	}
+	if a, b := search(t, projDir, "parcelas", "--json"), search(t, projDir, "parcelas", "--json", "--details"); a != b {
+		t.Errorf("--details changed --json:\n%s\nvs\n%s", a, b)
+	}
+}

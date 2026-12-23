@@ -41,7 +41,7 @@ func TestSearchAutoBuildsIndexAndFindsSpec(t *testing.T) {
 		t.Fatalf("CommitAndPush: %v", err)
 	}
 
-	out, err := execCerne(t, "search", "parcelas", "--dir", projDir)
+	out, err := execCerne(t, "search", "parcelas", "--details", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("search: %v\noutput: %s", err, out)
 	}
@@ -59,7 +59,7 @@ func TestSearchAutoBuildsIndexAndFindsSpec(t *testing.T) {
 	}
 
 	// Second run: the index already exists, no rebuild message.
-	out, err = execCerne(t, "search", "parcelas", "--dir", projDir)
+	out, err = execCerne(t, "search", "parcelas", "--details", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("second search: %v\noutput: %s", err, out)
 	}
@@ -91,7 +91,7 @@ func TestSearchSupersededArrowAndKinds(t *testing.T) {
 		t.Fatalf("SaveDecision: %v", err)
 	}
 
-	out, err := execCerne(t, "search", "boleto", "--dir", projDir)
+	out, err := execCerne(t, "search", "boleto", "--details", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("search: %v\noutput: %s", err, out)
 	}

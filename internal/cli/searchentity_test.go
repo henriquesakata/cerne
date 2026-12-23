@@ -46,7 +46,7 @@ func TestSearchPerDocGolden(t *testing.T) {
 
 // F-0367 criterion 1 (text): one line per entity with the documents that matched.
 func TestSearchOneLinePerEntity(t *testing.T) {
-	out, err := execCerne(t, "search", "parcelas", "--dir", perDocFixture(t))
+	out, err := execCerne(t, "search", "parcelas", "--details", "--dir", perDocFixture(t))
 	if err != nil {
 		t.Fatalf("search: %v\n%s", err, out)
 	}

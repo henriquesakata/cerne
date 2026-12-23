@@ -55,7 +55,7 @@ func pairCommand(p SynonymPair, notes []store.Note) string {
 		}
 	}
 	if term == nil {
-		cmd := `cerne note new ` + quoteArg(p.Found) + ` --component glossary --gist '<…>' --forbid ` + quoteArg(p.Missed)
+		cmd := `cerne note new ` + QuoteArg(p.Found) + ` --component glossary --gist '<…>' --forbid ` + QuoteArg(p.Missed)
 		// The term is often the start of the note's title, so note new's
 		// duplicate guard (similarNotes) would refuse the command as shown.
 		if len(similarNotes(notes, p.Found, nil)) > 0 {
@@ -66,7 +66,7 @@ func pairCommand(p SynonymPair, notes []store.Note) string {
 	args := []string{"cerne note forbid", term.ID}
 	for _, w := range append(slices.Clone(term.Forbid), p.Missed) {
 		if strings.ContainsFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-			w = quoteArg(w)
+			w = QuoteArg(w)
 		}
 		args = append(args, w)
 	}
@@ -75,7 +75,8 @@ func pairCommand(p SynonymPair, notes []store.Note) string {
 
 // quoteArg is s in single quotes for the shell, where nothing expands (! $ `
 // stay inert in bash and zsh); a quote inside closes, escapes and reopens.
-func quoteArg(s string) string { return `'` + strings.ReplaceAll(s, `'`, `'\''`) + `'` }
+// QuoteArg is s as one single-quoted shell argument, for a command cerne prints.
+func QuoteArg(s string) string { return `'` + strings.ReplaceAll(s, `'`, `'\''`) + `'` }
 
 // synonymPairs is the pairs from since on, the most repeated first, then the
 // most recent, at most topQueries; never nil. A search with no result pairs
