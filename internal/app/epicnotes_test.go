@@ -202,6 +202,10 @@ func TestEpicNoteCutUnreadable(t *testing.T) {
 	if err := os.Remove(log); err != nil {
 		t.Fatal(err)
 	}
+	RecordNoteUse(cache, "N-0099", "start", ccAt(0))
+	received(cache, "F-0001", 1, "N-0002") // ignored by two: a cut the events do not feed
+	received(cache, "F-0002", 2, "N-0002")
+	wantCut(t, cache, repo, "F-0009", "N-0001", "N-0002")
 	if err := os.WriteFile(filepath.Join(repo, "events", "9999-99.ndjson"), []byte("{torn\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
