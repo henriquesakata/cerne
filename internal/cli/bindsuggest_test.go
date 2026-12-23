@@ -179,9 +179,10 @@ func TestBindingPointLogsTheCutNotes(t *testing.T) {
 	noSession(t)
 	projDir, _, repoDir := setupProject(t)
 	id := approvedWithPlan(t, projDir, repoDir)
-	seedInformingNotes(t, repoDir, id, 5)
 	t.Setenv("CERNE_SESSION", "sess-cut")
 	var b strings.Builder
+	printTaskIndex(&b, projDir, repoDir, id, "", true) // no note informs it yet
+	seedInformingNotes(t, repoDir, id, 5)
 	printTaskIndex(&b, projDir, repoDir, id, "", true)
 	cache := filepath.Dir(repoDir)
 	raw, err := os.ReadFile(filepath.Join(cache, "notecut.ndjson"))
@@ -190,6 +191,9 @@ func TestBindingPointLogsTheCutNotes(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"card":"`+id+`","session":"sess-cut","shown":3,"cut":["N-0004","N-0005"]`) {
 		t.Fatalf("cut log: %s", raw)
+	}
+	if !strings.Contains(string(raw), `"card":"`+id+`","session":"sess-cut","shown":0,"cut":[]`) {
+		t.Fatalf("a binding point with nothing to show left no line: %s", raw)
 	}
 	dl, err := os.ReadFile(filepath.Join(cache, "notedelivery.ndjson"))
 	if err != nil {

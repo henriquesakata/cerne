@@ -48,10 +48,14 @@ func knowledgeFixture(t *testing.T) (projDir string) {
 			version = "0.22.0"
 		}
 		record := func(times int) map[string]string {
+			cut := "2"
+			if i == 3 { // its sessions ran on a cerne without the cut log
+				cut = "null"
+			}
 			return map[string]string{"record": fmt.Sprintf(`{"v":1,"cerne":%q,"suggest_max":3,`+
 				`"shown":[{"id":"N-0001","contexts":["link"],"times":%d,"opened":true},{"id":"N-0002","contexts":["link"],"times":1}],`+
-				`"cut":2,"cut_opened":[{"id":"N-0004","position":4}],`+
-				`"searches":{"total":1,"no_result":0,"unread":0,"reads_by_position":{"2":1}},"opened":["N-0001","N-0004"]}`, version, times)}
+				`"cut":%s,"cut_opened":[{"id":"N-0004","position":4}],`+
+				`"searches":{"total":1,"no_result":0,"unread":0,"reads_by_position":{"2":1}},"opened":["N-0001","N-0004"]}`, version, times, cut)}
 		}
 		if i == 1 { // an older record, replaced by the newer
 			event(id, "feature.usage", at.Add(-time.Hour), map[string]string{"record": `{"v":1,"cerne":"0.1.0","suggest_max":9,"cut":0,"searches":{}}`})
@@ -91,6 +95,7 @@ type knowledgeJSON struct {
 		Shown     int            `json:"notes_shown"`
 		Opened    int            `json:"notes_opened"`
 		Cut       int            `json:"notes_cut"`
+		CutCards  int            `json:"cards_with_cut_measured"`
 		CutOpened map[string]int `json:"cut_opened_by_position"`
 		Reads     map[string]int `json:"reads_by_search_position"`
 	} `json:"totals"`
@@ -128,7 +133,7 @@ func TestStatsKnowledgeSummary(t *testing.T) {
 		t.Fatalf("with %d without %d", got.With, got.Without)
 	}
 	tot := got.Totals
-	if tot.Shown != 30 || tot.Opened != 15 || tot.Cut != 30 || !reflect.DeepEqual(tot.CutOpened, map[string]int{"4": 15}) || !reflect.DeepEqual(tot.Reads, map[string]int{"2": 15}) {
+	if tot.Shown != 30 || tot.Opened != 15 || tot.Cut != 28 || tot.CutCards != 14 || !reflect.DeepEqual(tot.CutOpened, map[string]int{"4": 15}) || !reflect.DeepEqual(tot.Reads, map[string]int{"2": 15}) {
 		t.Fatalf("totals = %+v", tot)
 	}
 	if len(got.ByVersion) != 2 || got.ByVersion[0].Value != "0.21.1" || got.ByVersion[0].Cards != 8 || got.ByVersion[1].Cards != 7 {

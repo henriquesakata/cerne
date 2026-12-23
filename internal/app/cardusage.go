@@ -55,7 +55,9 @@ type CardUsage struct {
 	Cerne      string       `json:"cerne"`
 	SuggestMax int          `json:"suggest_max"`
 	Shown      []CardNote   `json:"shown,omitempty"`
-	Cut        int          `json:"cut"`
+	// Cut is null when no binding point of the card logged what it left out: an
+	// older cerne, or a harness with none.
+	Cut        *int         `json:"cut"`
 	CutOpened  []CutNote    `json:"cut_opened,omitempty"`
 	Searches   CardSearches `json:"searches"`
 	Opened     []string     `json:"opened,omitempty"`
@@ -128,7 +130,7 @@ func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*Card
 	if err != nil {
 		return nil, err
 	}
-	cuts, err := decodeLines(filepath.Join(cacheDir, noteCutFile), since, func(c noteCut) bool { return len(c.Cut) > 0 })
+	cuts, err := decodeLines(filepath.Join(cacheDir, noteCutFile), since, func(c noteCut) bool { return c.Card != "" })
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +171,7 @@ func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*Card
 		u.Opened = append(u.Opened, x)
 	}
 	slices.Sort(u.Opened)
-	if len(u.Shown)+u.Cut+u.Searches.Total+len(u.Opened) == 0 {
+	if len(u.Shown)+u.Searches.Total+len(u.Opened) == 0 && (u.Cut == nil || *u.Cut == 0) {
 		return nil, nil
 	}
 	return u, nil
@@ -241,13 +243,16 @@ func addCutNotes(u *CardUsage, cuts []noteCut, shown map[string]*ShownNote, open
 		if !mine(c.Card, c.Session, c.TS) {
 			continue
 		}
+		if u.Cut == nil {
+			u.Cut = new(int)
+		}
 		for i, raw := range c.Cut {
 			x := domain.CanonicalID(raw)
 			if seen[x] || shown[x] != nil || !noteIDRe.MatchString(x) {
 				continue
 			}
 			seen[x] = true
-			u.Cut++
+			*u.Cut++
 			if opened[x] {
 				u.CutOpened = append(u.CutOpened, CutNote{x, c.Shown + i + 1})
 			}

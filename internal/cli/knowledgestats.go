@@ -43,7 +43,7 @@ func renderKnowledgeStats(out io.Writer, r app.KnowledgeReport) {
 	if r.With == 0 {
 		return
 	}
-	printUsageTotals(out, "", r.Totals)
+	printUsageTotals(out, "", r.With, r.Totals)
 	printUsageGroups(out, "By cerne version", r.ByVersion)
 	printUsageGroups(out, "By notes.suggest_max", r.BySuggestMax)
 	fmt.Fprintln(out, "\nThese are counts: they do not show that a note changed an outcome.")
@@ -58,12 +58,20 @@ func printUsageGroups(out io.Writer, title string, groups []app.UsageGroup) {
 			note = fmt.Sprintf(" — too few cards to compare (%d of %d)", g.Cards, app.MinCardGroup)
 		}
 		fmt.Fprintf(out, "  %s (%d cards)%s\n", g.Value, g.Cards, note)
-		printUsageTotals(out, "    ", g.UsageTotals)
+		printUsageTotals(out, "    ", g.Cards, g.UsageTotals)
 	}
 }
 
-func printUsageTotals(out io.Writer, indent string, t app.UsageTotals) {
-	fmt.Fprintf(out, "%s%d notes shown, %d opened; %d cut by the limit\n", indent, t.NotesShown, t.NotesOpened, t.NotesCut)
+func printUsageTotals(out io.Writer, indent string, cards int, t app.UsageTotals) {
+	cut := fmt.Sprintf("%d cut by the limit", t.NotesCut)
+	switch t.CutCards {
+	case cards:
+	case 0:
+		cut = "cut by the limit: not measured"
+	default:
+		cut += fmt.Sprintf(" (measured on %d of %d cards)", t.CutCards, cards)
+	}
+	fmt.Fprintf(out, "%s%d notes shown, %d opened; %s\n", indent, t.NotesShown, t.NotesOpened, cut)
 	fmt.Fprintf(out, "%scut notes opened anyway: %s\n", indent, byPosition(t.CutOpened))
 	fmt.Fprintf(out, "%sreads by search position: %s\n", indent, byPosition(t.Reads))
 }

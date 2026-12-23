@@ -52,6 +52,10 @@ func TestRecordNoteCut(t *testing.T) {
 	if string(raw) != want {
 		t.Fatalf("line: %s", raw)
 	}
+	RecordNoteCut(dir, qlT0, "F-0002", "s1", 1, nil)
+	if raw, _ = os.ReadFile(filepath.Join(dir, "notecut.ndjson")); !strings.HasSuffix(string(raw), `"shown":1,"cut":[]}`+"\n") {
+		t.Fatalf("a binding point that cut nothing: %s", raw)
+	}
 	if _, err := os.Stat(filepath.Join(dir, "notedelivery.ndjson")); err == nil {
 		t.Fatal("a cut is no delivery")
 	}

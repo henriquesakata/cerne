@@ -21,9 +21,10 @@ type noteCut struct {
 }
 
 // RecordNoteCut logs the ids a binding point of card left out of its list, in
-// order, after the shown ones. It swallows every error, like the other logs.
+// order, after the shown ones; one that left none out logs that too, so a card
+// with no line was not measured. It swallows every error, like the other logs.
 func RecordNoteCut(cacheDir string, now time.Time, card, sess string, shown int, cut []string) {
-	line, err := json.Marshal(noteCut{now.UTC(), card, sess, shown, cut})
+	line, err := json.Marshal(noteCut{now.UTC(), card, sess, shown, append([]string{}, cut...)})
 	if err != nil {
 		return
 	}

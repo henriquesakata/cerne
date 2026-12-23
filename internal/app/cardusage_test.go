@@ -57,7 +57,7 @@ func TestCardUsageFields(t *testing.T) {
 			{ID: "N-0001", Contexts: []string{"link"}, Times: 2, Opened: true},
 			{ID: "N-0002", Contexts: []string{"link"}, Times: 1},
 		},
-		Cut:       3, // N-0001 was shown, so it is no cut note
+		Cut:       new(3), // N-0001 was shown, so it is no cut note
 		CutOpened: []CutNote{{ID: "N-0004", Position: 4}, {ID: "N-0005", Position: 5}},
 		Searches:  CardSearches{Total: 3, NoResult: 1, Unread: 1, ReadsByPosition: map[int]int{1: 1, 2: 1}},
 		Opened:    []string{"D-0001", "F-0009", "N-0001", "N-0004", "N-0005", "Q-0001"},
@@ -66,6 +66,20 @@ func TestCardUsageFields(t *testing.T) {
 		g, _ := json.Marshal(got)
 		w, _ := json.Marshal(want)
 		t.Fatalf("got  %s\nwant %s", g, w)
+	}
+}
+
+// F-0721 crit. 2: a card whose sessions ran on a cerne without the cut log has
+// no count of cut notes, never zero.
+func TestCardUsageCutNotMeasured(t *testing.T) {
+	cache, repo := feedbackFixture(t)
+	deliver(cache, 11, DeliveryContext, "F-0001", "s1", "link", "N-0001")
+	if got := usageOf(t, cache, repo, t.TempDir(), "F-0001"); got.Cut != nil {
+		t.Fatalf("no binding point logged its cut, and the record says %d", *got.Cut)
+	}
+	RecordNoteCut(cache, ccAt(12), "F-0001", "s1", 1, nil)
+	if got := usageOf(t, cache, repo, t.TempDir(), "F-0001"); got.Cut == nil || *got.Cut != 0 {
+		t.Fatalf("a binding point that cut nothing: %v, want 0", got.Cut)
 	}
 }
 
@@ -107,7 +121,7 @@ func TestCardUsageAttribution(t *testing.T) {
 	RecordNoteCut(cache, ccAt(21), "F-0002", "s1", 3, []string{"N-0001"})
 
 	got := usageOf(t, cache, repo, t.TempDir(), "F-0001")
-	if !reflect.DeepEqual(got.Opened, []string{"N-0001", "N-0003"}) || got.Searches.Total != 0 || got.Cut != 0 {
+	if !reflect.DeepEqual(got.Opened, []string{"N-0001", "N-0003"}) || got.Searches.Total != 0 || got.Cut != nil {
 		t.Fatalf("F-0001 = %+v", got)
 	}
 }
@@ -253,7 +267,7 @@ func TestCardUsageReadsFromTheFirstBinding(t *testing.T) {
 		search(cache, min, "s1", 0, nil)
 	}
 	got := usageOf(t, cache, repo, t.TempDir(), "F-0001")
-	if len(got.Shown) != 1 || got.Shown[0].ID != "N-0002" || got.Cut != 1 || got.Searches.Total != 1 || !reflect.DeepEqual(got.Opened, []string{"N-0002"}) {
+	if len(got.Shown) != 1 || got.Shown[0].ID != "N-0002" || got.Cut == nil || *got.Cut != 1 || got.Searches.Total != 1 || !reflect.DeepEqual(got.Opened, []string{"N-0002"}) {
 		t.Fatalf("got %+v", got)
 	}
 }
