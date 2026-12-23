@@ -117,3 +117,16 @@ func TestNoteCitationsUnreadAndNone(t *testing.T) {
 		t.Fatalf("unread told as nothing:\n%s", out)
 	}
 }
+
+// F-0725 crit. 8: note_supersede of the MCP answers with the same list.
+func TestMCP_NoteSupersedeListsWhoCites(t *testing.T) {
+	projDir, _, write := citeProject(t, 1)
+	write("a.go", "// N-0001\n")
+	mustCerne(t, "decision", "new", "regra que segue N-0001", "--dir", projDir)
+	cs, _, stop := startMCP(t, projDir)
+	text := callTool(t, cs, "note_supersede", map[string]any{"id": "N-0001", "reason": "obsoleta"})
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	wants(t, text, "N-0001: active → superseded", "a.go:1  N-0001", "D-0001  N-0001")
+}
