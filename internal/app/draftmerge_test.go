@@ -259,7 +259,8 @@ func TestDraftMergeRulesApplyToTheMergedText(t *testing.T) {
 			// The section is the current text's: the message blames no draft line.
 			show := "'cerne show F-0001 --doc " + doc + " > <file>'"
 			want := "the current " + doc + " of F-0001 holds an amendment appended as a section, which --merge would bring into your draft: nothing was written. " +
-				"Write that section into the text it changes first (" + show + ", edit, 'cerne feature amend F-0001 --doc " + doc + ` --file <file> --reason "<why>"'), then run your command again`
+				"Write that section into the text it changes first (" + show + ", edit, 'cerne feature amend F-0001 --doc " + doc + ` --file <file> --reason "<why>"'), then run your command again` +
+				" with --merge naming the new current version, which 'cerne show F-0001 --doc " + doc + "' prints in its cerne_base line"
 			if err.Error() != want {
 				t.Errorf("%s:\n%v\nwant:\n%s", doc, err, want)
 			}

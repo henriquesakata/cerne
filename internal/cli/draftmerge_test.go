@@ -334,3 +334,44 @@ func TestDraftMergeCLIOfferAfterABaseFlag(t *testing.T) {
 		})
 	}
 }
+
+// The message of a section the merge would bring, followed to the letter: the
+// text is rewritten, the old version stores nothing, and the one the message
+// points to stores both edits.
+//
+// F-0719 crit. 6
+func TestDraftMergeCLISectionMessageFollowed(t *testing.T) {
+	projDir, repoDir, draft := draftMergeCLI(t, domain.StateInDevelopment)
+	writeDocRaw(t, repoDir, "F-0001", "spec.md", strings.Replace(backendDoc(t, repoDir, "F-0001", "spec"), "Delta.", "Delta.\n\n## Emenda\n\nDeles.", 1))
+	commitBackend(t, repoDir)
+	old := versionOf(t, repoDir)
+	file := bodyFile(t, draft)
+	_, err := tryAmend(t, projDir, file, "--merge", old)
+	if !errors.Is(err, app.ErrAppendedAmendment) {
+		t.Fatalf("no section refusal: %v", err)
+	}
+	where := regexp.MustCompile(`--merge naming the new current version, which '(cerne show [^'>]+)' prints in its cerne_base line`).FindStringSubmatch(err.Error())
+	if where == nil {
+		t.Fatalf("the message does not say which version to use:\n%v", err)
+	}
+
+	sessionWrite(t, projDir, "sess-me", "## Emenda\n\n", "")
+	before := backendDoc(t, repoDir, "F-0001", "spec")
+	if _, err := tryAmend(t, projDir, file, "--merge", old); !errors.Is(err, app.ErrContentConflict) || backendDoc(t, repoDir, "F-0001", "spec") != before {
+		t.Fatalf("the old version: %v", err)
+	}
+	out, err := execCerne(t, append(strings.Fields(where[1])[1:], "--dir", projDir)...)
+	if err != nil {
+		t.Fatalf("%s: %v\n%s", where[1], err, out)
+	}
+	version, ok := app.DraftBaseLine(out)
+	if !ok {
+		t.Fatalf("no cerne_base line:\n%s", out)
+	}
+	if out, err := tryAmend(t, projDir, file, "--merge", version); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := backendDoc(t, repoDir, "F-0001", "spec"); !strings.Contains(got, "Alpha mine.") || !strings.Contains(got, "Deles.") {
+		t.Errorf("stored:\n%s", got)
+	}
+}

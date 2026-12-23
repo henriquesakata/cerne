@@ -1124,8 +1124,9 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
 		}
 		if appended(text) != nil { // the draft passed it: the section is the current text's
 			return "", mergedAmendment(fmt.Sprintf("the current %s of %s holds an amendment appended as a section, which --merge would bring into your draft: nothing was written. "+
-				"Write that section into the text it changes first ('cerne show %s --doc %s > <file>', edit, 'cerne feature amend %s --doc %s --file <file> --reason \"<why>\"'), then run your command again",
-				doc, id, id, doc, id, doc))
+				"Write that section into the text it changes first ('cerne show %s --doc %s > <file>', edit, 'cerne feature amend %s --doc %s --file <file> --reason \"<why>\"'), then run your command again with --merge naming the new current version, "+
+				"which 'cerne show %s --doc %s' prints in its cerne_base line",
+				doc, id, id, doc, id, doc, id, doc))
 		}
 		// Before any write, so a refused amend leaves no revision behind.
 		crossed, guardNotes, err := guardAmend(repoDir, f, doc, force)
