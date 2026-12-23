@@ -505,7 +505,7 @@ describe('Dreaming', () => {
     const note = { chars: 50, deliveries: 0, uses: 0 }
     const answered: DreamProposal = {
       ...retire, n: 9, target: 'N-0001,N-0002,N-0003', unmeasured: true, notes: [
-        { ...note, id: 'N-0001', helped: 3, noise: 1, feedback: [{ context: 'component:ui', helped: 1, noise: 1 }, { context: 'prompt', helped: 2, noise: 0 }] },
+        { ...note, id: 'N-0001', helped: 3, noise: 1, feedback: [{ context: 'component:ui', helped: 1, noise: 1 }, { context: 'path:a.go', helped: 0, noise: 1 }, { context: 'link', helped: 1, noise: 0 }, { context: 'prompt', helped: 2, noise: 0 }] },
         { ...note, id: 'N-0002', helped: 1, noise: 2 },
         { ...note, id: 'N-0003', helped: 0, noise: 0 },
       ],
@@ -517,9 +517,16 @@ describe('Dreaming', () => {
     const p = await panel()
     const h = within(p).getByRole('heading', { name: 'O que os cards responderam' })
     expect(h.compareDocumentPosition(within(p).getByRole('heading', { name: 'Quem ainda cita' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const lines = () => Array.from(h.nextElementSibling!.querySelectorAll('li'), (li) => li.textContent)
-    expect(lines()).toEqual([
-      'N-0001: ajudou em 3 cards, foi ruído em 1 card (component:ui: ajudou 1, ruído 1; prompt: ajudou 2, ruído 0)',
+    const contexts = within(h.nextElementSibling as HTMLElement).getByRole('list')
+    expect(Array.from(contexts.children, (li) => li.textContent)).toEqual([
+      'component:ui: ajudou 1, ruído 1',
+      'a.go: ajudou 0, ruído 1',
+      'ligação com o card: ajudou 1, ruído 0',
+      'lembrete no prompt: ajudou 2, ruído 0',
+    ])
+    contexts.remove()
+    expect(Array.from(h.nextElementSibling!.children, (li) => li.textContent)).toEqual([
+      'N-0001: ajudou em 3 cards, foi ruído em 1 card',
       'N-0002: ajudou em 1 card, foi ruído em 2 cards',
     ])
     expect(within(h.nextElementSibling as HTMLElement).getByRole('link', { name: 'N-0001' })).toHaveAttribute('href', '#/n/N-0001')
@@ -531,7 +538,9 @@ describe('Dreaming', () => {
     open('en', '9')
     const en = await panel()
     const eh = within(en).getByRole('heading', { name: 'What the cards answered' })
-    expect(eh.nextElementSibling).toHaveTextContent('N-0001: helped on 3 cards, noise on 1 card (component:ui: helped 1, noise 1; prompt: helped 2, noise 0)')
+    expect(eh.nextElementSibling).toHaveTextContent('N-0001: helped on 3 cards, noise on 1 card')
+    expect(eh.nextElementSibling).toHaveTextContent('link to the card: helped 1, noise 0')
+    expect(eh.nextElementSibling).toHaveTextContent('prompt reminder: helped 2, noise 0')
     fireEvent.click(rows()[2])
     expect(await within(en).findByText(/The cards’ answers were not read/)).toBeInTheDocument()
   })

@@ -336,7 +336,11 @@ function Evidence({ p }: { p: DreamProposal }) {
               {answered.map((n) => (
                 <li key={n.id}>
                   <Entity id={n.id} />: {t.dream.cardsSaid(n.helped, n.noise)}
-                  {!!n.feedback?.length && ` (${n.feedback.map((f) => t.dream.cardsContext(f.context, f.helped, f.noise)).join('; ')})`}
+                  {!!n.feedback?.length && (
+                    <ul className="dream-contexts">
+                      {n.feedback.map((f) => <li key={f.context}><Where context={f.context} />: {t.dream.cardsContext(f.helped, f.noise)}</li>)}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
@@ -373,6 +377,14 @@ function Evidence({ p }: { p: DreamProposal }) {
 function Entity({ id }: { id: string }) {
   const href = entityHref(id)
   return href ? <a href={href}><code>{id}</code></a> : <code>{id}</code>
+}
+
+// Where names the context a note was shown in: a channel in words, a file by its
+// path, a component as cerne writes it.
+function Where({ context }: { context: string }) {
+  const { t } = useT()
+  const labels: Record<string, string> = { ...t.notes.channelLabels, link: t.dream.cardsLink }
+  return labels[context] ? <>{labels[context]}</> : <code>{context.replace(/^path:/, '')}</code>
 }
 
 // Excerpts is where a proposal of the pass over the sessions came from.
