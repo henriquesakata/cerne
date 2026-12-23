@@ -714,7 +714,7 @@ func (ch FileChange) checkDraft(repoDir string, cur []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = ch.Draft.check(repoDir, f, doc, cur, string(ch.Content), ch.By)
+	_, _, err = ch.Draft.check(repoDir, f, doc, cur, string(ch.Content), ch.By)
 	return err
 }
 

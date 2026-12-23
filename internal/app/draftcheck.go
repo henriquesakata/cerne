@@ -29,6 +29,17 @@ type DraftBase struct {
 	Warning  string // one line to print after the write, set by it
 	Refusal  error  // why the command cannot tell the version: returned by a write that would change the text
 	Pushed   bool   // the draft is a .docs/ file 'cerne push' sends, which has no --base (B-0154)
+	Merge    string // the version --merge names, 12 or more hex characters; "": no --merge (F-0719)
+	// Merged is set by a write that stored the draft merged with that version.
+	Merged *DraftMerge
+}
+
+// DraftMerge is what a merge brought into a draft.
+type DraftMerge struct {
+	Version   string // the version merged in, 12 characters
+	LastWrite string // who wrote it last, in the refusal's words
+	Approved  string // when a human approved that spec text, "" when none did
+	Diff      string // the lines the merge added to ("+ ") and removed from ("- ") the draft
 }
 
 // draftOf is the DraftBase of an optional parameter.
@@ -50,37 +61,75 @@ func (e draftRefusal) Is(target error) bool { return target == ErrContentConflic
 const maxLostLines = 20
 
 // check refuses, inside the write's lock, a draft of f's doc that would erase
-// what someone else wrote over cur, and returns what the write's event carries.
-func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byte, draft string, by DocAuthor) (map[string]string, error) {
+// what someone else wrote over cur. It returns the text to store, which is
+// draft unless --merge brought cur's changes into it, and what the write's
+// event carries.
+func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byte, draft string, by DocAuthor) (string, map[string]string, error) {
 	if d == nil {
-		return nil, nil
+		return draft, nil, nil
 	}
 	if d.Refusal != nil {
-		return nil, d.Refusal
+		return "", nil, d.Refusal
 	}
-	d.Warning = "" // the write reruns after a rebase retry
+	d.Warning, d.Merged = "", nil // the write reruns after a rebase retry
 	now := ContentHash(cur)
 	if d.Hash != "" && strings.HasPrefix(now, d.Hash) {
 		if d.Declared {
-			return map[string]string{"base": "declared"}, nil
+			return draft, map[string]string{"base": "declared"}, nil
 		}
-		return nil, nil
+		return draft, nil, nil
 	}
-	writes, mode := draftHistory(repoDir, f.ID, doc, d.Hash)
+	writes, base, mode := draftHistory(repoDir, f.ID, doc, d.Hash)
 	who := draftWriter{session: by.payload()["session"], actor: domain.ActorLabel(EventActor())}
 	v := judgeDraft(writes, cur, []byte(draft), who, stubLines(repoDir, f, doc), mode)
-	if !v.refuse {
+	if d.Merge != "" { // the draft is merged, or nothing is written
+		current := strings.HasPrefix(now, d.Merge)
+		if current && mode == draftBased {
+			if merged, ok := mergeDraft(f.ID, doc, base, draft, cur); ok {
+				d.Merged = &DraftMerge{Version: now[:12], LastWrite: lastWriteLine(v.last), Diff: SpecLineDiff(draft, merged)}
+				if at, ok := humanApproval(repoDir, f.ID, cur); ok && doc == "spec" {
+					d.Merged.Approved = utcMinute(at)
+				}
+				return merged, map[string]string{"merged": d.Merged.Version}, nil
+			}
+		}
+		if !v.refuse {
+			why := "the two edits could not be merged"
+			switch {
+			case d.Hash == "":
+				why = "your draft does not say which version it starts from"
+			case mode != draftBased:
+				why = "the version your draft starts from (" + d.Hash[:12] + ") was not found in the history"
+			case !current:
+				why = "--merge names " + d.Merge[:12] + ", which is not the current version"
+			}
+			return "", nil, draftRefusal(fmt.Sprintf("%s (the current version of the %s of %s is %s): nothing was written", why, doc, f.ID, now[:12]))
+		}
+	} else if !v.refuse {
 		d.Warning = v.warn
-		return nil, nil
+		return draft, nil, nil
 	}
-	return nil, draftRefusal(refusalText(repoDir, f, doc, cur, d, v))
+	return "", nil, draftRefusal(refusalText(repoDir, f, doc, cur, d, v))
+}
+
+// mergeDraft is the draft with what cur changed since base, by the merge of
+// 'cerne pull', in the form a write stores; false when the two edits cross or
+// the merge could not run.
+func mergeDraft(id, doc string, base []byte, draft string, cur []byte) (string, bool) {
+	out, ok := gitback.MergeFile(base, []byte(draft), cur)
+	if !ok {
+		return "", false
+	}
+	merged, err := stampedDoc(id, doc, string(out), false)
+	return merged, err == nil
 }
 
 // draftHistory is the writes of doc a draft has not seen: those after the
 // version hash names (its oldest occurrence, which compares the most), every
-// one when no version hashes so, the last one when hash is "". A history that
-// cannot be read is empty: the current text then counts as nobody's.
-func draftHistory(repoDir, id, doc, hash string) ([]draftWrite, draftMode) {
+// one when no version hashes so, the last one when hash is "". base is that
+// version's content, when the mode is draftBased. A history that cannot be read
+// is empty: the current text then counts as nobody's.
+func draftHistory(repoDir, id, doc, hash string) (writes []draftWrite, base []byte, mode draftMode) {
 	path := "content/features/" + id + "/" + doc + ".md"
 	mode, limit := draftNoBase, 1
 	if hash != "" {
@@ -88,7 +137,7 @@ func draftHistory(repoDir, id, doc, hash string) ([]draftWrite, draftMode) {
 	}
 	versions, err := gitback.FileVersions(repoDir, path, limit)
 	if err != nil {
-		return nil, mode
+		return nil, nil, mode
 	}
 	for i := len(versions) - 1; hash != "" && i >= 0; i-- {
 		if versions[i].Content == nil || !strings.HasPrefix(ContentHash(versions[i].Content), hash) {
@@ -98,15 +147,15 @@ func draftHistory(repoDir, id, doc, hash string) ([]draftWrite, draftMode) {
 		if err != nil {
 			break
 		}
+		base, mode = versions[i].Content, draftBased
 		versions = slices.DeleteFunc(versions, func(v gitback.FileVersion) bool { return !since[v.SHA] })
-		mode = draftBased
 		break
 	}
-	writes := make([]draftWrite, len(versions))
+	writes = make([]draftWrite, len(versions))
 	for i, v := range versions {
 		writes[i] = draftWrite{before: v.Before, after: v.Content, ev: docEditedIn(v.Events, id, doc), subject: v.Subject, at: v.At}
 	}
-	return writes, mode
+	return writes, base, mode
 }
 
 // docEditedIn is the feature.doc_edited event of id's doc among a commit's
