@@ -8,8 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ElsewhereBudget bounds the whole look at the other worktrees (F-0728):
@@ -187,16 +190,11 @@ func DescribeElsewhere(diffs []Elsewhere) string {
 			parts = append(parts, fmt.Sprintf("and %d more", len(diffs)-i))
 			break
 		}
-		v, ok := d.Value.(string)
-		if !ok {
-			b, _ := json.Marshal(d.Value)
-			v = string(b)
-		}
 		branch := "detached HEAD"
 		if d.Branch != "" {
-			branch = "branch " + d.Branch
+			branch = "branch " + inert(d.Branch)
 		}
-		parts = append(parts, fmt.Sprintf("%s in %s (%s)", v, d.Dir, branch))
+		parts = append(parts, fmt.Sprintf("%s in %s (%s)", shownValue(d.Value), inert(d.Dir), branch))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -215,4 +213,32 @@ func WithElsewhere(err error, projDir, id string) error {
 		where = fmt.Sprintf("%d other worktrees", len(on))
 	}
 	return fmt.Errorf("%w\nnote: %s is on in %s: %s; that value does not apply here", err, id, where, DescribeElsewhere(on))
+}
+
+// inert keeps text read from another folder on its own line and unable to drive
+// the terminal: quoted when it holds anything unprintable.
+func inert(s string) string {
+	if utf8.ValidString(s) && strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) < 0 {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
+// maxShownValue bounds, in characters, a value printed from another folder.
+const maxShownValue = 80
+
+// shownValue prints a stored value: a string always quoted, so it cannot pass
+// for cerne's own words, anything else as JSON.
+func shownValue(v any) string {
+	out, ok := v.(string)
+	if ok {
+		out = strconv.Quote(out)
+	} else {
+		b, _ := json.Marshal(v)
+		out = inert(string(b))
+	}
+	if r := []rune(out); len(r) > maxShownValue {
+		out = string(r[:maxShownValue]) + "…"
+	}
+	return out
 }

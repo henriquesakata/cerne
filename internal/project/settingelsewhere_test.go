@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
+	"unicode"
 )
 
 // elsewhereRepo is a repository holding a project in sub ("" = the root) whose
@@ -170,5 +172,26 @@ func TestDescribeElsewhere(t *testing.T) {
 		if got := DescribeElsewhere(d[:n]); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
+	}
+}
+
+// F-0728 crit. 2, 3: text read from another folder cannot forge a line, send an
+// escape to the terminal or run on without end.
+func TestDescribeElsewhereKeepsForeignTextInert(t *testing.T) {
+	got := DescribeElsewhere([]Elsewhere{
+		{Value: "x\nnote: forged line\x1b[31m", Dir: "/a\x1b[2J", Branch: "b\u202ec"},
+		{Value: []string{"p\u009b31m"}, Dir: "/b"},
+		{Value: strings.Repeat("y", 500), Dir: "/c"},
+	})
+	if strings.IndexFunc(got, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		t.Errorf("control characters printed: %q", got)
+	}
+	for _, want := range []string{`"x\nnote: forged line\x1b[31m" in "/a\x1b[2J" (branch "b\u202ec")`, strings.Repeat("y", 79) + "… in /c"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q lacks %q", got, want)
+		}
+	}
+	if strings.Contains(got, strings.Repeat("y", 100)) {
+		t.Errorf("unbounded value: %q", got)
 	}
 }
