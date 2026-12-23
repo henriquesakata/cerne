@@ -10,21 +10,25 @@ import (
 )
 
 // RuleDeadTrigger: an edit: trigger of an active note or caveat that matches no
-// versioned file of the project (F-0727), so it never fires. Advisory: the file
-// may be on a branch not merged yet.
+// file of the project's repository (F-0727). Advisory: the file may be in
+// another repository of the project, or on a branch not merged yet.
 const RuleDeadTrigger = "dead-trigger"
 
 // DeadTriggerFindings is one finding per dead edit: trigger. files are the
-// versioned paths as the edit hook sees them; this package never asks git, and
-// with no files it accuses nothing.
+// repository's paths as the edit hook sees them, one ending in "/" being a
+// folder whose content is unknown; this package never asks git, and with no
+// files it accuses nothing.
 func DeadTriggerFindings(notes []store.Note, caveats []store.Caveat, files []string) []Finding {
 	if len(files) == 0 {
 		return nil
 	}
 	// The match is the edit hook's own, so the rule and the hook never disagree.
 	alive := func(trig string) bool {
-		return !strings.HasPrefix(trig, "edit:") ||
-			slices.ContainsFunc(files, func(f string) bool { return domain.PathTriggerScore(trig, f) > 0 })
+		g, edit := strings.CutPrefix(trig, "edit:")
+		base := strings.TrimSuffix(g, "/**") + "/"
+		return !edit || slices.ContainsFunc(files, func(f string) bool {
+			return domain.PathTriggerScore(trig, f) > 0 || strings.HasSuffix(f, "/") && strings.HasPrefix(base, f)
+		})
 	}
 	var out []Finding
 	add := func(id, trig, fix, how string) {

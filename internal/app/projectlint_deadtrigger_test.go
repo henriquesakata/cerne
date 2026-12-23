@@ -62,15 +62,15 @@ func repoWith(t *testing.T, files ...string) string {
 	return dir
 }
 
-// F-0727 crit. 1, 2: the versioned files of the project decide; an untracked
-// file does not keep a trigger alive.
+// F-0727 crit. 1, 2: the files of the project decide; a file not added yet keeps
+// its trigger alive, because the edit hook fires on it.
 func TestProjectLintDeadTrigger(t *testing.T) {
 	dir := repoWith(t, "src/a.go")
 	if err := os.WriteFile(filepath.Join(dir, "src", "untracked.go"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got := deadTriggers(t, dir, "edit:src/a.go", "edit:src/untracked.go", "edit:old/**")
-	if want := []string{"edit:old/**", "edit:src/untracked.go"}; !slices.Equal(got, want) {
+	if want := []string{"edit:old/**"}; !slices.Equal(got, want) {
 		t.Fatalf("dead = %v, want %v", got, want)
 	}
 }
@@ -125,5 +125,55 @@ func TestProjectLintDeadTriggerCallsGitOnlyWhenNeeded(t *testing.T) {
 	deadTriggers(t, dir, "edit:a.go", "edit:gone.go")
 	if calls != 1 {
 		t.Fatalf("calls = %d, want 1", calls)
+	}
+}
+
+func gitDo(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	full := append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always"}, args...)
+	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func put(t *testing.T, dir string, files ...string) {
+	t.Helper()
+	for _, f := range files {
+		p := filepath.Join(dir, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// F-0727 crit. 1: the edit hook fires on any file on disk, so an ignored file
+// or folder, a new file or folder and what a submodule holds are never accused.
+func TestProjectLintDeadTriggerSparesWhatTheHookShows(t *testing.T) {
+	sub := repoWith(t, "l.go")
+	gitDo(t, sub, "commit", "-qm", "sub")
+	dir := repoWith(t, "src/a.go")
+	gitDo(t, dir, "submodule", "add", "-q", sub, "vendor/lib")
+	put(t, dir, "secret.env", "gen/deep/g.go", "src/new.go", "newdir/n.go")
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("secret.env\ngen/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := deadTriggers(t, dir,
+		"edit:secret.env", "edit:gen/**", "edit:gen/deep/g.go", "edit:src/new.go", "edit:newdir/**", "edit:newdir/n.go",
+		"edit:vendor/lib/**", "edit:vendor/lib/l.go", "edit:vendor/**",
+		"edit:old/**", "edit:src/gone.go", "edit:ge/**")
+	if want := []string{"edit:ge/**", "edit:old/**", "edit:src/gone.go"}; !slices.Equal(got, want) {
+		t.Fatalf("dead = %v, want %v", got, want)
+	}
+}
+
+// F-0727 crit. 4: untracked files alone do not make a project listed.
+func TestProjectLintDeadTriggerUntrackedOnly(t *testing.T) {
+	dir := repoWith(t)
+	put(t, dir, "a.go")
+	if got := deadTriggers(t, dir, "edit:gone.go"); got != nil {
+		t.Fatalf("nothing versioned: %v", got)
 	}
 }

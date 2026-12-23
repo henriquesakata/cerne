@@ -70,17 +70,20 @@ func undeliveredFindings(repoDir string, cfg project.Config) []lint.Finding {
 // is skipped.
 const gitLsFilesBudget = 2 * time.Second
 
-// gitLsFiles lists every versioned file of the repository holding dir,
-// relative to its root. A var so a test can count or fail the call.
+// gitLsFiles lists, relative to the root of the repository holding dir, what
+// git tracks (with its mode) and, without one, what it does not: untracked and
+// ignored files, a folder of them collapsed into one entry ending in "/". A var
+// so a test can count or fail the call.
 var gitLsFiles = func(ctx context.Context, dir string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitLsFilesBudget)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z", "--full-name", "--", ":/")
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z", "--stage", "--cached", "--others",
+		"--directory", "--no-empty-directory", "--full-name", "--", ":/")
 	cmd.Env = gitback.ScrubbedEnv() // inside a hook git's variables override -C
 	return cmd.Output()
 }
 
-// deadTriggerFindings feeds the lint rule the project's versioned files, which
+// deadTriggerFindings feeds the lint rule the repository's paths, which
 // internal/lint cannot list (F-0727). They come from projDir, never from
 // repoDir, and git is asked only when an active edit: trigger exists. Any
 // failure only drops the rule.
@@ -100,15 +103,17 @@ func deadTriggerFindings(repoDir, projDir string) []lint.Finding {
 		}) {
 		return nil
 	}
-	return lint.DeadTriggerFindings(notes, caveats, versionedFiles(projDir))
+	return lint.DeadTriggerFindings(notes, caveats, repoPaths(projDir))
 }
 
-// versionedFiles is the project's versioned paths, both from the repository
-// root (how triggers are written) and from the project folder (what the edit
-// hook matches): a trigger is dead only when neither has it. Nil outside git,
-// when git fails, or when nothing under the project folder is versioned (an
-// unversioned folder inside someone else's repository).
-func versionedFiles(projDir string) []string {
+// repoPaths is what a trigger can match, both from the repository root (how
+// triggers are written) and from the project folder (what the edit hook
+// matches): a trigger is dead only when neither has it. The hook fires on any
+// file on disk, so untracked and ignored ones count; a folder git does not list
+// into (submodule, ignored or new) ends in "/". Nil outside git, when git
+// fails, or when nothing under the project folder is versioned (an unversioned
+// folder inside someone else's repository).
+func repoPaths(projDir string) []string {
 	if _, root, err := project.LoadConfig(projDir); err == nil {
 		projDir = root
 	}
@@ -142,16 +147,25 @@ func versionedFiles(projDir string) []string {
 		prefix = ""
 	}
 	var files, inProject []string
+	versioned := false
 	for _, f := range strings.Split(string(out), "\x00") {
-		if f == "" {
+		// a tracked entry is "<mode> <object> <stage>\t<path>", any other the path
+		meta, path, tracked := strings.Cut(f, "\t")
+		if !tracked {
+			path = f
+		} else if strings.HasPrefix(meta, "160000 ") {
+			path += "/" // a submodule
+		}
+		if path == "" {
 			continue
 		}
-		files = append(files, f)
-		if rest, ok := strings.CutPrefix(f, prefix); ok {
+		files = append(files, path)
+		if rest, ok := strings.CutPrefix(path, prefix); ok {
 			inProject = append(inProject, rest)
+			versioned = versioned || tracked
 		}
 	}
-	if len(inProject) == 0 {
+	if !versioned {
 		return nil
 	}
 	if prefix != "" {

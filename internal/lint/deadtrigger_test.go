@@ -62,6 +62,17 @@ func TestDeadTriggerMatchesAsTheHook(t *testing.T) {
 	}
 }
 
+// F-0727 crit. 1: an entry ending in "/" is a folder git does not list into (a
+// submodule, an ignored or new folder): a trigger on it or inside it is alive.
+func TestDeadTriggerOpaqueFolders(t *testing.T) {
+	got := DeadTriggerFindings([]store.Note{note("N-0001",
+		"edit:vendor/lib/**", "edit:vendor/lib/l.go", "edit:gen/**", "edit:gen/a/b.go", "edit:ge/**", "edit:generated.go")},
+		nil, []string{"vendor/lib/", "gen/"})
+	if len(got) != 2 || !strings.Contains(got[0].Detail, "'edit:ge/**'") || !strings.Contains(got[1].Detail, "'edit:generated.go'") {
+		t.Fatalf("findings = %+v, want only edit:ge/** and edit:generated.go", got)
+	}
+}
+
 // F-0727 crit. 3: the finding is a warning.
 func TestDeadTriggerIsAdvisory(t *testing.T) {
 	if !Advisory(RuleDeadTrigger) || !slices.Contains(RuleOrder, RuleDeadTrigger) || RuleOrder[ruleRank[RuleDeadTrigger]] != RuleDeadTrigger {
