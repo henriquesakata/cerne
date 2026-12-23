@@ -97,6 +97,7 @@ type amendmentJSON struct {
 	At     time.Time `json:"at"`
 	Actor  string    `json:"actor"`
 	Reason string    `json:"reason"`
+	Merged string    `json:"merged,omitempty"` // the version --merge brought in (F-0719)
 }
 
 // addAmendments reads the amend events of feature id (feature.doc_edited with
@@ -114,9 +115,12 @@ func (r *showResult) addAmendments(repoDir, id string) error {
 		if ev.EntityID != id || ev.Type != "feature.doc_edited" || err != nil {
 			continue
 		}
-		a := amendmentJSON{ev.Payload["doc"], rev, ev.At, ev.Actor, ev.Payload["reason"]}
+		a := amendmentJSON{ev.Payload["doc"], rev, ev.At, ev.Actor, ev.Payload["reason"], ev.Payload["merged"]}
 		r.amendments = append(r.amendments, a)
 		lines = append(lines, fmt.Sprintf("%s r%d · %s · %s · %s", a.Doc, a.Rev, a.At.Format(time.DateOnly), a.Actor, a.Reason))
+		if a.Merged != "" {
+			lines[len(lines)-1] += " · merged with " + a.Merged
+		}
 	}
 	if len(lines) > 0 {
 		lines = append(lines, "read one: cerne show "+id+" --doc <doc> --rev N")

@@ -150,7 +150,9 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
 			"re-approves (F-0318). Past approval it is refused.\n" +
 			"A draft that would erase what someone else wrote after the version it started from (--base, else the " +
 			"cerne_base line 'cerne show <id> --doc spec' put in it) is refused, showing those lines: bring them into " +
-			"the draft, or name the current version with --base to replace them.",
+			"the draft, or name the current version with --base to replace them.\n" +
+			"When the two edits do not cross, the refusal also offers --merge <current version>: it stores the draft " +
+			"together with what changed since it started, and lists the lines it brought in.",
 		Example: "  cerne feature spec F-0001 --file spec.md\n" +
 			"  cat spec.md | cerne feature spec F-0001",
 		Args: cobra.ExactArgs(1),
@@ -160,6 +162,7 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&file, "file", "", "file with the full spec body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&base, "base", "", baseHelp)
+	addMergeFlag(cmd)
 	return verbs.MarkChatTool(cmd)
 }
 
@@ -174,6 +177,9 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
 	from, err := draftBase(cmd, base, body)
 	if err != nil {
 		return err
+	}
+	if inChat() && from.Merge != "" {
+		return errMergeInChat
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -192,6 +198,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s spec unchanged — nothing to update.\n", f.ID)
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s spec updated (%s) — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+		printMerge(cmd.OutOrStdout(), from, f.ID, "spec")
 	}
 	printDraftWarning(cmd.OutOrStdout(), from)
 	if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale {
@@ -222,7 +229,9 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 			"All three forms refuse a draft that would erase what someone else wrote after the version it started from " +
 			"(--base, else the cerne_base line 'cerne show' put in it, else the .docs/ copy's): the refusal shows those " +
 			"lines. Bring them into the draft, or name the current version with --base to replace them; --force does not " +
-			"skip this.\n" +
+			"skip this. When the two edits do not cross, the refusal also offers --merge <current version>: it stores " +
+			"the draft together with what changed since it started, and lists the lines it brought in; --force does " +
+			"not stand for it, nor it for --force.\n" +
 			"Start from the stored text: 'cerne show <id> --doc <doc> > <doc>.md'. Before the approve a spec is a " +
 			"draft (pull/push); anything else is corrected with 'cerne feature errata'.",
 		Example: "  cerne feature amend F-0001 --file result.md --reason \"criterion 2 had no evidence\"\n" +
@@ -238,6 +247,7 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the full document body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why the document is amended (required; recorded on the event)")
 	cmd.Flags().StringVar(&base, "base", "", baseHelp)
+	addMergeFlag(cmd)
 	return cmd
 }
 
@@ -266,6 +276,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s %s amended (%s) — revision %d keeps the previous text: 'cerne show %s --doc %s --rev %d'. Run 'cerne pull' to refresh .docs/.\n",
 			f.ID, doc, f.State, rev, f.ID, doc, rev)
+		printMerge(cmd.OutOrStdout(), from, f.ID, doc)
 		printDraftWarning(cmd.OutOrStdout(), from)
 		for _, n := range notes {
 			fmt.Fprintln(cmd.OutOrStdout(), n)
@@ -280,6 +291,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
 		fmt.Fprintf(cmd.OutOrStdout(), "%s result unchanged — nothing to amend.\n", f.ID)
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s result amended (%s) — already synced. Read it with 'cerne show %s --doc result'.\n", f.ID, f.State, f.ID)
+		printMerge(cmd.OutOrStdout(), from, f.ID, "result")
 	}
 	printDraftWarning(cmd.OutOrStdout(), from)
 	// An amend read from the .docs/ copy leaves that copy behind: push refuses it

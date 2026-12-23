@@ -390,6 +390,7 @@ func stubOf(t *testing.T, b draftBackend) string {
 // approved text would be gone.
 //
 // F-0714 crit. 4, 5
+// F-0719 crit. 2
 func TestDraftCheckOldDraftOverAnApprovedAmend(t *testing.T) {
 	read := func(name string) string {
 		data, err := os.ReadFile(filepath.Join("testdata", "f0714", name))
@@ -421,6 +422,9 @@ func TestDraftCheckOldDraftOverAnApprovedAmend(t *testing.T) {
 		"in_development: the spec amend takes effect at once, with no re-approval",
 		"- 2. WHEN a shelf is below its minimum, THE SYSTEM SHALL open the report with it. The opening block is not counted as a shelf line.\n",
 		"- - The opening block adds no shelf line to the count (criterion 2).\n")
+	if strings.Contains(msg, "--merge") {
+		t.Errorf("the two edits cross: no merge to offer:\n%s", msg)
+	}
 	if got := strings.Count(msg, "\n- "); got != 4 {
 		t.Errorf("lost lines = %d, want 4:\n%s", got, msg)
 	}

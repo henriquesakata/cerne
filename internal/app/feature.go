@@ -882,11 +882,14 @@ func updateSpec(repoDir, projDir, id, specBody string, by DocAuthor, from *Draft
 		if readErr == nil && string(stored) == content {
 			return "", fmt.Errorf("%w: %s/spec.md", gitback.ErrNothingToCommit, id)
 		}
-		extra, err := from.check(repoDir, f, "spec", stored, content, by)
+		text, extra, err := from.check(repoDir, f, "spec", stored, content, by)
 		if err != nil {
 			return "", err
 		}
-		if _, err := writeSpecBody(repoDir, id, specBody, false); err != nil {
+		if readErr == nil && string(stored) == text { // a merge can add up to it
+			return "", fmt.Errorf("%w: %s/spec.md", gitback.ErrNothingToCommit, id)
+		}
+		if _, err := writeSpecBody(repoDir, id, text, false); err != nil {
 			return "", err
 		}
 		// Same trail as the feature-page editor (F-0262): the backend commit is not
@@ -984,11 +987,14 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase
 		if readErr == nil && string(stored) == content {
 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
 		}
-		extra, err := from.check(repoDir, f, "result", stored, content, by)
+		text, extra, err := from.check(repoDir, f, "result", stored, content, by)
 		if err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		if readErr == nil && string(stored) == text { // a merge can add up to it
+			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			return "", err
 		}
 		if err := CheckResultRecord(repoDir, f, projectGates(projDir)); err != nil {
@@ -1017,6 +1023,13 @@ var ErrAmendDocState = errors.New("only the spec or plan of an approved or in-de
 // ErrAppendedAmendment is returned by AmendFeatureDoc for a body that appends
 // an amendment as a section (lint.AmendmentLines) instead of rewriting the text.
 var ErrAppendedAmendment = errors.New("the body appends an amendment as a section")
+
+// mergedAmendment is the refusal of a section --merge would bring in: it matches
+// ErrAppendedAmendment without its words about the body.
+type mergedAmendment string
+
+func (e mergedAmendment) Error() string        { return string(e) }
+func (e mergedAmendment) Is(target error) bool { return target == ErrAppendedAmendment }
 
 // ErrAmendNoDoc is returned by AmendFeatureDoc for a spec or plan that is
 // absent or still the template stub: there is no text to amend, and archiving
@@ -1058,8 +1071,14 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
 	if strings.TrimSpace(body) == "" {
 		return store.Feature{}, 0, false, nil, emptyBody
 	}
-	if lines := lint.AmendmentLines(strings.ReplaceAll(body, "\r\n", "\n")); len(lines) > 0 {
-		return store.Feature{}, 0, false, nil, fmt.Errorf("%w (line %d): write the amendment into the criterion or task it changes, then amend the whole %s", ErrAppendedAmendment, lines[0], doc)
+	appended := func(text string) error {
+		if lines := lint.AmendmentLines(strings.ReplaceAll(text, "\r\n", "\n")); len(lines) > 0 {
+			return fmt.Errorf("%w (line %d): write the amendment into the criterion or task it changes, then amend the whole %s", ErrAppendedAmendment, lines[0], doc)
+		}
+		return nil
+	}
+	if err := appended(body); err != nil {
+		return store.Feature{}, 0, false, nil, err
 	}
 	content, err := stampedDoc(id, doc, body, false)
 	if err != nil {
@@ -1096,9 +1115,18 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
 		if string(lint.SpecContent(cur)) == string(lint.SpecContent([]byte(content))) {
 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
 		}
-		base, err := draftOf(from).check(repoDir, f, doc, cur, content, by)
+		text, base, err := draftOf(from).check(repoDir, f, doc, cur, content, by)
 		if err != nil {
 			return "", err
+		}
+		if string(lint.SpecContent(cur)) == string(lint.SpecContent([]byte(text))) { // a merge can add up to it
+			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
+		}
+		if appended(text) != nil { // the draft passed it: the section is the current text's
+			return "", mergedAmendment(fmt.Sprintf("the current %s of %s holds an amendment appended as a section, which --merge would bring into your draft: nothing was written. "+
+				"Write that section into the text it changes first ('cerne show %s --doc %s > <file>', edit, 'cerne feature amend %s --doc %s --file <file> --reason \"<why>\"'), then run your command again with --merge naming the new current version, "+
+				"which 'cerne show %s --doc %s' prints in its cerne_base line",
+				doc, id, id, doc, id, doc, id, doc))
 		}
 		// Before any write, so a refused amend leaves no revision behind.
 		crossed, guardNotes, err := guardAmend(repoDir, f, doc, force)
@@ -1112,7 +1140,7 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			return "", err
 		}
 		extra := map[string]string{"reason": reason, "rev": strconv.Itoa(rev)}
@@ -1120,7 +1148,7 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
 			extra["guard"] = "forced"
 			extra["works"] = strings.Join(crossed, ",")
 		}
-		maps.Copy(extra, planSpecDigest(repoDir, id, doc, []byte(content), nil))
+		maps.Copy(extra, planSpecDigest(repoDir, id, doc, []byte(text), nil))
 		maps.Copy(extra, base)
 		if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
 			return "", err
