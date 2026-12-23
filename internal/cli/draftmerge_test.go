@@ -282,3 +282,55 @@ func TestDraftMergeCLIHelpAndLifecycle(t *testing.T) {
 		t.Errorf("lifecycle.md: %v", err)
 	}
 }
+
+// A version given by --base is followed to the letter from the refusal: set
+// the draft's cerne_base line to it, and --merge in place of --base.
+//
+// F-0719 crit. 1, 3
+func TestDraftMergeCLIOfferAfterABaseFlag(t *testing.T) {
+	printed := regexp.MustCompile(`set the cerne_base line in the block that opens your draft to ([0-9a-f]{12}) .*then use --merge ([0-9a-f]{12}) in place of --base\n`)
+	line := regexp.MustCompile(`(?m)^cerne_base: .*\n`)
+	for _, shape := range []string{"no block", "block without the line", "older line"} {
+		t.Run(shape, func(t *testing.T) {
+			projDir, repoDir, _ := draftMergeCLI(t, domain.StateInDevelopment)
+			older := versionOf(t, repoDir)
+			sessionWrite(t, projDir, "sess-them", "Delta.", "Delta.\n\nReplaced on purpose.")
+			from := versionOf(t, repoDir)
+			// The draft started at from: it drops that line and edits Alpha.
+			draft := strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Alpha.", "Alpha mine.", 1)
+			draft = line.ReplaceAllString(strings.Replace(draft, "\n\nReplaced on purpose.", "", 1), "")
+			switch shape {
+			case "no block":
+				_, draft, _ = strings.Cut(draft, "---\n\n")
+			case "older line":
+				draft = strings.Replace(draft, "cerne_id: F-0001\n", "cerne_id: F-0001\ncerne_base: "+older+"\n", 1)
+			}
+			sessionWrite(t, projDir, "sess-them", "Charlie.", "Charlie theirs.")
+
+			_, err := tryAmend(t, projDir, bodyFile(t, draft), "--base", from)
+			if !errors.Is(err, app.ErrContentConflict) {
+				t.Fatalf("no refusal: %v", err)
+			}
+			m := printed.FindStringSubmatch(err.Error())
+			if m == nil || m[1] != from {
+				t.Fatalf("instruction for %s:\n%v", from, err)
+			}
+			set := "cerne_base: " + m[1] + "\n"
+			switch {
+			case line.MatchString(draft):
+				draft = line.ReplaceAllString(draft, set)
+			case strings.HasPrefix(draft, "---\n"):
+				draft = strings.Replace(draft, "cerne_id: F-0001\n", "cerne_id: F-0001\n"+set, 1)
+			default:
+				draft = "---\ncerne_id: F-0001\n" + set + "---\n" + draft
+			}
+			if out, err := tryAmend(t, projDir, bodyFile(t, draft), "--merge", m[2]); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			got := backendDoc(t, repoDir, "F-0001", "spec")
+			if !strings.Contains(got, "Alpha mine.") || !strings.Contains(got, "Charlie theirs.") || strings.Contains(got, "Replaced on purpose.") {
+				t.Errorf("stored:\n%s", got)
+			}
+		})
+	}
+}

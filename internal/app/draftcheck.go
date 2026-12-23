@@ -245,7 +245,14 @@ func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *Dra
 		onPurpose = "change the draft's cerne_base line to " + now
 	}
 	if offer {
-		fmt.Fprintf(&b, "the two edits touch separate parts: to store your draft with these changes in it, add --merge %s\n", now)
+		how := "add --merge " + now
+		if d.Declared { // --merge excludes --base and reads the start from the draft
+			from := base[:12]
+			how = fmt.Sprintf("set the cerne_base line in the block that opens your draft to %s (add the line if the block lacks it; "+
+				"a draft with no block starts with the lines '---', 'cerne_id: %s', 'cerne_base: %s', '---'), then use --merge %s in place of --base",
+				from, f.ID, from, now)
+		}
+		fmt.Fprintf(&b, "the two edits touch separate parts: to store your draft with these changes in it, %s\n", how)
 	}
 	fmt.Fprintf(&b, "to replace them on purpose, %s", onPurpose)
 	return b.String()
