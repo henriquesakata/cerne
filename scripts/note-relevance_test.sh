@@ -1,0 +1,197 @@
+#!/bin/sh
+# Tests for scripts/note-relevance.sh against an invented backend (F-0715).
+#   sh scripts/note-relevance_test.sh
+# Fake binaries read the backend the script rebuilt for each card, so what they
+# print shows what a card could see at its start. The last block runs the real
+# cerne, built here, to pin the JSON the script reads.
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+has() { # has <name> <file> <exact line>
+  grep -qxF -- "$3" "$2" && ok "$1" || { bad "$1: no line '$3'"; sed 's/^/     | /' "$2"; }
+}
+
+# Built while the fake rounds run.
+command -v go >/dev/null && { (cd "$root" && go build -ldflags="-s -w" -o "$tmp/cerne" ./cmd/cerne) & }
+
+# --- the invented backend: one commit per step, a day apart ---
+python3 - "$tmp" <<'PY'
+import json, os, subprocess, sys
+tmp = sys.argv[1]
+cache = f"{tmp}/cache/fix"
+repo = f"{cache}/repo"
+os.makedirs(repo)
+env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+           GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+day = 0
+
+def write(path, text):
+    os.makedirs(os.path.dirname(f"{repo}/{path}"), exist_ok=True)
+    open(f"{repo}/{path}", "w").write(text)
+
+def git(*a):
+    subprocess.run(["git", "-C", repo, *a], check=True, env=env, stdout=subprocess.DEVNULL)
+
+def commit(msg):
+    global day
+    day += 1
+    env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = f"2026-01-{day:02d}T12:00:00Z"
+    git("add", "-A")
+    git("commit", "-qm", msg)
+
+def event(kind, entity, **payload):
+    path = f"{repo}/events/2026-01.ndjson"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    line = {"id": f"e{os.path.getsize(path) if os.path.exists(path) else 0}", "at": f"2026-01-{day + 1:02d}T12:00:00Z",
+            "entity_id": entity, "type": kind, "payload": payload or None}
+    open(path, "a").write(json.dumps(line) + "\n")
+
+STAMP = {"created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+
+def note(n, state="active", informs=(), components=("store",)):
+    write(f"entities/notes/N-{n:04d}.json", json.dumps({"id": f"N-{n:04d}", "title": f"Note {n}", "state": state,
+          "informs": list(informs), "components": list(components), **STAMP}))
+    write(f"content/notes/N-{n:04d}.md", f"# Note {n}\n\nBody of note {n}.\n")
+
+def card(id, state, components=("store",)):
+    write(f"entities/features/{id}.json", json.dumps({"id": id, "title": f"Card {id}", "state": state, "components": list(components), **STAMP}))
+
+def doc(id, name, text):
+    write(f"content/features/{id}/{name}.md", f"---\ncerne_id: {id}\n---\n\n{text}\n")
+
+def start(id):
+    card(id, "in_development"); event("feature.started", id); commit(f"start {id}")
+
+def deliver(id, result):
+    card(id, "done"); doc(id, "result", result); event("feature.completed", id); commit(f"complete {id}")
+
+git("init", "-q", "-b", "main")
+write("project.json", json.dumps({"name": "Fix", "modules": None}))
+for n in (1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
+    note(n)
+for id in ("F-0001", "F-0002", "F-0003", "B-0004", "F-0005"):
+    card(id, "approved"); doc(id, "spec", "# Spec\n\n## Problem\n\nx\n"); doc(id, "plan", "# Plan\n\nSee [[N-0003]].\n")
+note(9, informs=["F-0005"])
+commit("seed")
+note(4, state="obsolete"); commit("retire N-0004")
+start("F-0001")
+note(2); commit("N-0002 is born after the start")
+event("feature.note_feedback", "F-0001", helped="N-0008", noise="N-0001")
+event("feature.note_feedback", "F-0001", helped="N-0007,N-0002", noise="")
+deliver("F-0001", "## Result\n\nUsed N-0001 and [[N-0005]], N-0001 again; N-0002, N-0003 and N-0004 too.\n<!-- N-0010 -->\n\n"
+        "## Custo\n\nN-0006 in a stamp.\n\n## Entrega\n\nPR.")
+note(5, informs=["F-0001"]); commit("link N-0005 to the delivered card")
+start("F-0002"); deliver("F-0002", "## Result\n\nNo note here.")
+deliver("F-0003", "## Result\n\nDelivered with no start: N-0001.")
+start("B-0004"); deliver("B-0004", "## Result\n\nUsed N-0011.")
+start("F-0005"); deliver("F-0005", "## Result\n\nUsed N-0009 and N-0012.")
+start("F-0007")  # never delivered
+start("F-0006"); deliver("F-0006", "## Result\n\nBorn already started: N-0001.")
+# After the cut-off date: another edit of a result, and another card.
+doc("F-0005", "result", "## Result\n\nUsed N-0009, N-0012 and N-0001."); commit("late edit")
+write("content/features/F-0002/result.md", "Used N-0001."); commit("late edit 2")
+open(f"{cache}/notedelivery.ndjson", "w").write('{"note":"N-0001"}\n')
+PY
+[ -d "$tmp/cache/fix/repo/.git" ] || { bad "the fixture was not built"; exit 1; }
+
+# --- fake binaries: the notes of the rebuilt backend, linked ones in ring a ---
+cat >"$tmp/fake.py" <<'PY'
+import glob, json, os, sys
+mode, args = sys.argv[1], sys.argv[2:]
+assert not [k for k in os.environ if k.startswith("CERNE_") and k != "CERNE_CACHE_DIR"], "the caller's environment leaked"
+repo = os.environ["CERNE_CACHE_DIR"] + "/fix/repo"
+if args[0] == "search":
+    open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db", "x").write("index")  # refuses another binary's index
+    sys.exit()
+assert args[0] == "context" and "--json" in args and os.path.exists(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db")
+id = args[1]
+if id == "B-0004" and mode != "steady":
+    print("boom: cannot read the card", file=sys.stderr); sys.exit(3)
+open(os.environ["CERNE_CACHE_DIR"] + "/fix/notedelivery.ndjson", "a").write("delivered\n")
+card = json.load(open(f"{repo}/entities/features/{id}.json"))
+notes = [json.load(open(f)) for f in sorted(glob.glob(f"{repo}/entities/notes/*.json"))]
+notes = [n for n in notes if n["state"] == "active"]
+if mode == "b":  # another order; N-0012 gained, N-0001 lost
+    notes = [n for n in reversed(notes) if n["id"] != "N-0001"]
+else:
+    notes = [n for n in notes if n["id"] != "N-0012"]
+items = [{"id": "D-0001", "kind": "decision", "ring": "a"}]
+items += [{"id": n["id"], "kind": "note", "ring": "a"} for n in notes if id in n["informs"]]
+items += [{"id": n["id"], "kind": "note", "ring": "c"} for n in notes if id not in n["informs"]]
+print(json.dumps({"id": card["id"], "items": items}))
+PY
+for m in a b steady; do
+  printf '#!/bin/sh\nexec python3 "%s" %s "$@"\n' "$tmp/fake.py" "$m" >"$tmp/bin-$m"
+  chmod +x "$tmp/bin-$m"
+done
+snap() { (cd "$tmp/cache" && find . -type f -exec cksum {} + | sort -k3); }
+run() { CERNE_SESSION=leak bash "$here/note-relevance.sh" "$@"; }
+until=2026-01-16
+
+snap >"$tmp/before"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until >"$tmp/one" 2>"$tmp/one.err" || { bad "one binary: exit $?"; cat "$tmp/one.err"; }
+
+# F-0715 crit. 1: N-0002 (born later), N-0003 (in the plan), N-0004 (retired),
+# N-0006 (cost section), N-0008 (an older feedback) and N-0010 (a comment) are
+# not expected; F-0002, F-0003 and F-0007 are no case.
+# F-0715 crit. 3: position among the notes, "-" for a missing one, and the ring.
+# F-0715 crit. 2: N-0005, linked to the card after the delivery, is in ring c.
+has "expected notes and positions" "$tmp/one" "F-0001  N-0001 1c  N-0005 3c  N-0007 5c"
+has "a linked note and a missing one" "$tmp/one" "F-0005  N-0009 1a  N-0012 -"
+grep -qE '^(F-0002|F-0003|F-0007) ' "$tmp/one" && bad "a card that is no case was measured" || ok "only started and delivered cards with expected notes"
+has "top 3" "$tmp/one" "expected notes in the top 3: 3/5 (60.0%)"
+has "top 5" "$tmp/one" "expected notes in the top 5: 4/5 (80.0%)"
+has "top 10" "$tmp/one" "expected notes in the top 10: 4/5 (80.0%)"
+has "whole package" "$tmp/one" "expected notes in the package: 4/5 (80.0%)"
+# F-0001 sees 9 notes (12 seeded less N-0002, N-0004 and N-0012), F-0005 10.
+has "notes per card" "$tmp/one" "notes delivered per card: 9.5"
+has "by ring" "$tmp/one" "expected notes by ring: a 1, c 3, missing 1"
+
+# F-0715 crit. 5
+has "cut-off and cases" "$tmp/one" "until 2026-01-16 (UTC): 2 cases measured, 2 left out"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --jobs 1 >"$tmp/again" 2>/dev/null
+cmp -s "$tmp/one" "$tmp/again" && ok "the same round prints the same bytes" || bad "a second round differs"
+run "$tmp/cache/fix" "$tmp/bin-a" --until 2026-01-31 2>/dev/null | grep -q '^F-0005  N-0001 2c  N-0009 1a  N-0012 -$' \
+  && ok "a later cut-off reads the later result" || bad "a later cut-off does not read the later result"
+run "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/out" 2>&1 && bad "no --until was accepted" || ok "--until is required"
+run "$tmp/cache/fix" "$tmp/bin-a" --until yesterday >"$tmp/out" 2>&1 && bad "a bad date was accepted" || ok "a bad date is refused"
+
+# F-0715 crit. 7: named with the reason, counted apart, and the rest goes on.
+has "a failing binary leaves the card out" "$tmp/one" "left out: B-0004: A failed: boom: cannot read the card"
+has "a card the start commit does not hold" "$tmp/one" "left out: F-0006: the backend did not hold the card before its start"
+
+# F-0715 crit. 4: the same cases, totals side by side, gains and losses per cut.
+run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" --until $until >"$tmp/two" 2>/dev/null || bad "two binaries: exit $?"
+has "both positions" "$tmp/two" "F-0001  N-0001 1c/-  N-0005 3c/8c  N-0007 5c/6c"
+has "totals side by side" "$tmp/two" "expected notes in the top 3: A 3/5 (60.0%)  B 2/5 (40.0%)  diff -20.0 points"
+has "a gain and a loss in the same total" "$tmp/two" "expected notes in the package: A 4/5 (80.0%)  B 4/5 (80.0%)  diff +0.0 points"
+has "gained" "$tmp/two" "  B gained: F-0005 N-0012"
+has "lost" "$tmp/two" "  B lost: F-0001 N-0001"
+# F-0715 crit. 7: the card that fails in one leaves both.
+run "$tmp/cache/fix" "$tmp/bin-steady" --until $until 2>/dev/null | grep -q '^B-0004 ' && ok "the steady binary measures B-0004" || bad "steady lost B-0004"
+run "$tmp/cache/fix" "$tmp/bin-steady" "$tmp/bin-b" --until $until >"$tmp/mixed" 2>/dev/null
+grep -q '^B-0004 ' "$tmp/mixed" && bad "a card that failed in B was measured" || ok "a card that fails in one leaves both"
+has "names the side that failed" "$tmp/mixed" "left out: B-0004: B failed: boom: cannot read the card"
+
+# F-0715 crit. 6
+snap >"$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" && ok "cache, backend and delivery log untouched" || bad "the measured project changed"
+
+# The real binary: same backend, no network, no agent identity.
+if command -v go >/dev/null; then
+  wait
+  run "$tmp/cache/fix" "$tmp/cerne" --until $until >"$tmp/real" 2>"$tmp/real.err" || { bad "the real cerne: exit $?"; cat "$tmp/real.err"; }
+  # F-0715 crit. 2: a note linked later comes by the shared component only; the
+  # plan's N-0003 opens ring a, ahead of N-0009, which informs the card.
+  grep -qE '^F-0001  N-0001 [0-9]+c  N-0005 [0-9]+c  N-0007 [0-9]+c$' "$tmp/real" && grep -qE '^F-0005  N-0009 2a' "$tmp/real" \
+    && ok "the real cerne is measured" || { bad "the real cerne"; cat "$tmp/real"; }
+  snap | cmp -s "$tmp/before" - && ok "the real cerne leaves the project untouched" || bad "the real cerne changed the project"
+else
+  echo "skip the real cerne: no go"
+fi
+
+[ $fail = 0 ]
