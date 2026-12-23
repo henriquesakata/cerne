@@ -227,14 +227,14 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		for _, r := range list {
 			shown[r.EntityID] = true
 		}
-		left, beyond := 0, false // what --details adds, and whether more matched
+		left, beyond := 0, 0 // what --details adds, and what matched past it, as far as fetched
 		for i, r := range results {
 			switch {
 			case shown[r.EntityID]:
 			case i < len(full):
 				left++
 			default:
-				beyond = true
+				beyond++
 			}
 		}
 		printSummaryLeftOut(out, query, left, beyond, listLimit, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits)
@@ -345,10 +345,9 @@ func printCurrent(out io.Writer, current []index.EntityResult) {
 // printSummaryLeftOut closes a summary that left something out: how much, the
 // command that shows it, quoted to run as printed, and how to read one. The
 // works go to --works when --details, which lists maxWorkHits, would not show
-// them all. beyond says that more results matched than --details lists: the
-// count is then a floor ("5+"), or, when --details adds none, the step is a
-// larger --limit.
-func printSummaryLeftOut(out io.Writer, query string, results int, beyond bool, limit, active, closed int, manyWorks bool) {
+// them all. beyond counts results past what --details lists: the count is then
+// a floor ("5+"), and when --details adds none the step is a larger --limit.
+func printSummaryLeftOut(out io.Writer, query string, results, beyond, limit, active, closed int, manyWorks bool) {
 	count := func(parts []string, n int, one, many string) []string {
 		switch {
 		case n == 1:
@@ -359,7 +358,7 @@ func printSummaryLeftOut(out io.Writer, query string, results int, beyond bool, 
 		return parts
 	}
 	inDetails := count(nil, results, "more result", "more results")
-	if beyond && results > 0 {
+	if beyond > 0 && results > 0 {
 		inDetails = []string{fmt.Sprintf("%d+ more results", results)}
 	}
 	works := count(nil, active, "more active work", "more active works")
@@ -378,8 +377,8 @@ func printSummaryLeftOut(out io.Writer, query string, results int, beyond bool, 
 		}
 		steps = append(steps, strings.Join(parts, " and ")+": cerne search "+args)
 	}
-	if beyond && results == 0 {
-		step([]string{"more results"}, fmt.Sprintf("--limit %d", 2*limit))
+	if beyond > 0 && results == 0 {
+		step([]string{fmt.Sprintf("%d+ more results", beyond)}, fmt.Sprintf("--limit %d", 2*limit))
 	}
 	step(inDetails, "--details")
 	step(works, "--works")

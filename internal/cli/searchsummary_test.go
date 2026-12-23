@@ -286,7 +286,7 @@ func TestSearchSummaryManyWorks(t *testing.T) {
 		t.Fatalf("works only =\n%s", out)
 	}
 	// A --limit past --details leaves the rest to a larger one.
-	if out := search(t, projDir, "cartao", "--limit", "10"); !strings.Contains(out, "\nmore results: cerne search 'cartao' --limit 20; 2 more active works") {
+	if out := search(t, projDir, "cartao", "--limit", "10"); !strings.Contains(out, "\n2+ more results: cerne search 'cartao' --limit 20; 2 more active works") {
 		t.Fatalf("--limit 10 =\n%s", out)
 	}
 	if out := search(t, projDir, "cartao", "--limit", "0"); strings.Contains(out, "Nothing found") {
@@ -297,6 +297,16 @@ func TestSearchSummaryManyWorks(t *testing.T) {
 	}
 	if log := app.RecentQueries(filepath.Dir(repoDir), 1); log[0].Results != 12+maxWorkHits {
 		t.Fatalf("the log of --limit 12 counts %d", log[0].Results)
+	}
+	// Crit. 6: --details lists ten, or --limit.
+	for args, n := range map[string]int{"": 10, "3": 3} {
+		cmd := []string{"cartao", "--details"}
+		if args != "" {
+			cmd = append(cmd, "--limit", args)
+		}
+		if out := search(t, projDir, cmd...); strings.Count(out, "[candidate] Cartao") != n {
+			t.Fatalf("%v lists other than %d:\n%s", cmd, n, out)
+		}
 	}
 	// Crit. 3: --limit -1 lists every match, as before.
 	if out := search(t, projDir, "cartao", "--limit", "-1"); strings.Count(out, "[candidate] Cartao") != 12 {
