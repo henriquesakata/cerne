@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchLintStatus, type LintFinding } from './api'
 import LintQuestions, { keyed } from './LintQuestions'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
@@ -20,7 +20,12 @@ const RULE_ORDER = [
 ]
 
 export default function Lint() {
-  const load = useLiveLoad(fetchLintStatus)
+  // Counts the answers, to tell a pass asked for before the last one.
+  const answers = useRef(0)
+  const load = useLiveLoad(() => {
+    const before = answers.current
+    return fetchLintStatus().then((d) => ({ ...d, before }))
+  })
   // F-0726: what the person just answered leaves at once; the server's cached
   // lint pass catches up behind.
   const [answered, setAnswered] = useState<string[]>([])
@@ -28,7 +33,7 @@ export default function Lint() {
   const stale = load.data?.stale ?? false
   // A current pass is the truth: what it still reports is open again.
   useEffect(() => {
-    if (load.data && !load.data.stale) setAnswered([])
+    if (load.data && !load.data.stale && load.data.before === answers.current) setAnswered([])
   }, [load.data])
   const { t } = useT()
 
@@ -71,6 +76,7 @@ export default function Lint() {
       <LintQuestions
         findings={findings}
         onAnswered={(f) => {
+          answers.current++
           setAnswered((all) => [...all, f.key])
           void load.reload()
         }}

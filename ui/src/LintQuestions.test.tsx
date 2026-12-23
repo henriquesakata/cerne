@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Lint from './Lint'
 import {
@@ -320,4 +320,27 @@ describe('Lint — perguntas do dono', () => {
     expect(confirm.parentElement).toHaveClass('dream-actions')
     expect(within(row).getByRole('button', { name: 'Cancelar' })).toHaveClass('queue-btn')
   })
+
+  // F-0726 crit. 6: a load that left before the answer cannot undo it.
+  it('um lint pedido antes da resposta não faz a linha voltar', async () => {
+    let landFirst: () => void = () => {}
+    const both = { findings: [note(1), note(2)], stale: false }
+    vi.mocked(fetchLintStatus)
+      .mockReset()
+      .mockResolvedValueOnce(both)
+      // The reload after the first answer: still in flight at the second one.
+      .mockImplementationOnce(
+        () => new Promise((r) => (landFirst = () => r({ findings: [note(2)], stale: false }))),
+      )
+      .mockImplementation(() => new Promise(() => {}))
+    render(<Lint />)
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Manter' }))
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Manter' }))
+    await waitFor(() => expect(rows()).toHaveLength(0))
+    await act(async () => landFirst())
+    expect(rows()).toHaveLength(0)
+  })
 })
+
