@@ -583,7 +583,11 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		if all {
 			printFindings(out, findings)
 		} else {
-			printNextDoses(out, findings, person, findingTimes(ctx.repoDir, findings))
+			states := map[string]domain.FeatureState{}
+			for _, f := range features {
+				states[f.ID] = f.State
+			}
+			printNextDoses(out, findings, person, entityTimes(ctx.repoDir, features, findings), states)
 		}
 	}
 

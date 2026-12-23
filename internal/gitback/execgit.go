@@ -25,7 +25,6 @@ import (
 	"runtime"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -614,33 +613,4 @@ func MergeFile(base, mine, theirs []byte) (merged []byte, ok bool) {
 		return nil, false
 	}
 	return []byte(builderText(cmd.Stdout)), true
-}
-
-// RecentCommitTimes dates each of paths by the last of the newest limit commits
-// that changed it; a path none of them touched is left out. One 'git log' with
-// no pathspec: LastCommitTimes walks with go-git until it finds every path,
-// which took 45s on a backend of 13,000 commits (F-0726).
-func RecentCommitTimes(workdir string, paths []string, limit int) (map[string]time.Time, error) {
-	out, err := gitRun(workdir, "log", "--format=%x01%ct", "--name-only", "-n", strconv.Itoa(limit))
-	if err != nil {
-		return nil, err
-	}
-	wanted := map[string]bool{}
-	for _, p := range paths {
-		wanted[p] = true
-	}
-	times := map[string]time.Time{}
-	var at time.Time
-	for _, line := range strings.Split(out, "\n") {
-		if stamp, ok := strings.CutPrefix(line, "\x01"); ok {
-			sec, err := strconv.ParseInt(stamp, 10, 64)
-			if err != nil {
-				return nil, err
-			}
-			at = time.Unix(sec, 0)
-		} else if _, seen := times[line]; wanted[line] && !seen {
-			times[line] = at
-		}
-	}
-	return times, nil
 }
