@@ -405,7 +405,7 @@ In the first setup, the agent follows this order:
 3. Interview the human: `cerne guide "interview"`.
 4. Slim the instruction file: `cerne guide "what stays in CLAUDE.md"`.
 5. Look at what this machine's agent memory knows about the project: `cerne note harvest`.
-6. Register the first feature, or the work in progress, and write its spec.
+6. Register the first feature, or the work in progress, and write its spec; a knowledge-only project has no cards, skip this.
 7. Commit the files `init` names. Never commit `.docs/`.
 
 The human's part: where the backend lives, the yes to each table before you write, the approve, the accept, the merge and the `[gates]` settings.

@@ -42,7 +42,7 @@ func TestGuideAnswersTheFirstSetup(t *testing.T) {
 	for _, q := range []string{"first setup", "how do I set up cerne in a new project", "set up cerne in this project"} {
 		text := firstWhole(t, corpus, q, "First setup:")
 		inOrder(t, q, text, "1. `cerne init`", "2. Connect", "3. Interview the human", "4. Slim the instruction file",
-			"5. Look at what", "6. Register the first feature", "7. Commit the files", "The human's part")
+			"5. Look at what", "6. Register the first feature", "a knowledge-only project has no cards", "7. Commit the files", "The human's part")
 	}
 }
 
@@ -60,8 +60,9 @@ func TestGuideAnswersWhatStaysInTheInstructionFile(t *testing.T) {
 		text := firstWhole(t, corpus, q, "What stays in CLAUDE.md or AGENTS.md")
 		for _, want := range []string{
 			"how to build, test and run", "the conventions of every task", "what only the human does", "on using cerne",
-			"cerne note new", `--when "edit:<dir>/**"`, "cerne decision new", "cerne runbook new", "cerne reference new",
-			"nowhere, just remove it",
+			"a rule for one part of the code: a note shown when that part is edited, `cerne note new \"<title>\" --file <body.md> --when \"edit:<dir>/**\"`",
+			"a choice and its why: `cerne decision new`", "a procedure: `cerne runbook new`", "a source: `cerne reference new`",
+			"what the code, a test or CI already says: nowhere, just remove it",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%q: lacks %q:\n%s", q, want, text)

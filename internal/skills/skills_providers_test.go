@@ -249,7 +249,7 @@ func block(skill string) string {
 	return pointerBegin + "\n" + skillLine(skill) + "\n" +
 		"- Start with `cerne next`; open a card with `cerne context <id>`.\n" +
 		"- Before you decide or debug something, run `cerne search \"<topic>\"`: it may be settled already.\n" +
-		"- Register the work before you start it (`cerne feature new`, `cerne bug new`, `cerne work start`).\n" +
+		"- Register the work before you start it: a card (`cerne feature new`, `cerne bug new`) when the project keeps cards, else `cerne work start`.\n" +
 		"- Record what the code does not tell with `cerne note new`, not in this file.\n" +
 		"- Anything else: `cerne guide \"<question>\"`.\n" +
 		pointerEnd
