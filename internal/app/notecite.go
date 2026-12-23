@@ -78,6 +78,14 @@ func WhoCites(repoDir, projDir string, ids []string) NoteCitations {
 	return out
 }
 
+// AddSuccessor adds the note that takes the place, written after the reading,
+// when its own text cites one that leaves.
+func (c *NoteCitations) AddSuccessor(who string, text ...string) {
+	if cited := citedIDs([]byte(strings.Join(text, "\n")), c.IDs); len(cited) > 0 {
+		c.Docs = append(c.Docs, NoteCite{who, cited})
+	}
+}
+
 // citeUnindexed reads what the search index does not hold and still cites: the
 // gist of each active note, which reaches agents, and every errata, which lint
 // reads whatever the state of its entity.

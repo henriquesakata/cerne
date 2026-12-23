@@ -132,14 +132,15 @@ func NoteCiteExcluded(projDir string) []string {
 }
 
 // NoteCitePattern is the extended regular expression of a citation of ids, for
-// a case-insensitive grep: an id glued to a letter, a digit or an underscore,
-// or after a dash, is another word. citedIDs reads by the same rule.
+// a case-insensitive grep: an id glued to a letter or a digit, also through an
+// underscore ("N-0001_v2"), or after a dash, is another word; the underscores of
+// an emphasis ("_N-0001_") are not. citedIDs reads by the same rule.
 func NoteCitePattern(ids []string) string {
 	quoted := make([]string, len(ids))
 	for i, id := range ids {
 		quoted[i] = regexp.QuoteMeta(id)
 	}
-	return "(^|[^A-Za-z0-9_-])(" + strings.Join(quoted, "|") + ")($|[^A-Za-z0-9_])"
+	return "(^|[^A-Za-z0-9_-])_*(" + strings.Join(quoted, "|") + ")_*($|[^A-Za-z0-9_])"
 }
 
 // noteCiteLines is the lines of the versioned files of the project that cite
@@ -186,7 +187,8 @@ func citedIDs(text []byte, ids []string) []string {
 	for _, m := range noteIDInText.FindAllIndex(text, -1) {
 		id := strings.ToUpper(string(text[m[0]:m[1]]))
 		// a longer word ("RN-0001", "N-0001a") is another one: NoteCitePattern's rule
-		if m[0] > 0 && (text[m[0]-1] == '-' || wordByte(text[m[0]-1])) || m[1] < len(text) && wordByte(text[m[1]]) {
+		before, after := bytes.TrimRight(text[:m[0]], "_"), bytes.TrimLeft(text[m[1]:], "_")
+		if n := len(before); n > 0 && (before[n-1] == '-' || wordByte(before[n-1])) || len(after) > 0 && wordByte(after[0]) {
 			continue
 		}
 		if slices.Contains(ids, id) && !slices.Contains(cited, id) {

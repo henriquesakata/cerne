@@ -44,7 +44,7 @@ func printNoteCitations(w io.Writer, c app.NoteCitations, successor, folder stri
 		files += " under " + folder
 	}
 	if len(c.Code)+len(c.Docs) == 0 && !c.CodeUnread && !c.DocsUnread {
-		fmt.Fprintf(w, "Nothing cites %s in the %s, in live cards, decisions, notes, runbooks, references, research or caveats (HTML comments aside), or in any errata.\n", ids, files)
+		fmt.Fprintf(w, "Nothing cites %s in the %s, in live cards, decisions, notes, runbooks, references, research or caveats (HTML comments, ideas and pendings aside), or in any errata.\n", ids, files)
 		return
 	}
 	if successor == "" {
@@ -81,6 +81,6 @@ func printNoteCitations(w io.Writer, c app.NoteCitations, successor, folder stri
 	}
 	list("In the "+files, "Nothing in the "+files+" cites", c.Code, c.CodeUnread,
 		grep(c.Project, append([]string{"."}, app.NoteCiteExcluded(c.Project)...)...))
-	list("In live cards, decisions, notes, runbooks, references, research, caveats, and errata", "No live card, decision, note, runbook, reference, research or caveat (HTML comments aside), and no errata, cites", c.Docs, c.DocsUnread,
+	list("In live cards, decisions, notes, runbooks, references, research, caveats, and errata", "No live card, decision, note, runbook, reference, research or caveat (HTML comments, ideas and pendings aside), and no errata, cites", c.Docs, c.DocsUnread,
 		grep(c.Backend, "content", "entities"))
 }

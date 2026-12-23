@@ -60,11 +60,21 @@ func TestNoteLeavingListsWhoCites(t *testing.T) {
 	wants(t, out, "N-0002: active → superseded", "N-0003 takes the place", "a.go:2  N-0002", "D-0001  N-0002")
 
 	body := filepath.Join(t.TempDir(), "b.md")
-	if err := os.WriteFile(body, []byte("# junta das duas\n\nCorpo.\n"), 0o644); err != nil {
+	if err := os.WriteFile(body, []byte("# junta das duas\n\nJunta a N-0004.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out = mustCerne(t, "note", "merge", "N-0004", "N-0005", "--reason", "uma só", "--file", body, "--dir", projDir)
-	wants(t, out, "N-0007 takes the place", "a.go:2  N-0004, N-0005", "D-0001  N-0004, N-0005")
+	wants(t, out, "N-0007 takes the place", "a.go:2  N-0004, N-0005", "D-0001  N-0004, N-0005", "N-0007  N-0004\n")
+
+	// The successor written in the act cites too, also when nothing else does.
+	for _, dry := range []bool{true, false} {
+		args := []string{"note", "supersede", "N-0006", "--reason", "errada", "--file", body, "--title", "no lugar da N-0006", "--dir", projDir}
+		who := "N-0008  N-0006\n"
+		if dry {
+			args, who = append(args, "--dry-run"), "the new note  N-0006\n"
+		}
+		wants(t, mustCerne(t, args...), who)
+	}
 }
 
 // F-0725 crit. 5: up to 10 lines of each kind, the count of the rest and the
@@ -83,7 +93,7 @@ func TestNoteCitationsAreCutAtTen(t *testing.T) {
 		if got := strings.Count(out, "D-00"); got != 10 {
 			t.Fatalf("%d document lines of %d:\n%s", got, n, out)
 		}
-		rest := []string{"2 more: git -C '", "' grep -n -i -E -e '(^|[^A-Za-z0-9_-])(N-0001)($|[^A-Za-z0-9_])' -- content entities"}
+		rest := []string{"2 more: git -C '", "' grep -n -i -E -e '(^|[^A-Za-z0-9_-])_*(N-0001)_*($|[^A-Za-z0-9_])' -- content entities"}
 		for _, r := range rest {
 			if strings.Contains(out, r) != (n == 12) {
 				t.Fatalf("with %d, %q:\n%s", n, r, out)
@@ -98,7 +108,7 @@ func TestNoteCitationsUnreadAndNone(t *testing.T) {
 	projDir, _, write := citeProject(t, 1)
 	write("a.go", "package a\n")
 	out := mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dir", projDir)
-	wants(t, out, "Nothing cites N-0001 in the versioned files, in live cards, decisions, notes, runbooks, references, research or caveats (HTML comments aside), or in any errata.\n")
+	wants(t, out, "Nothing cites N-0001 in the versioned files, in live cards, decisions, notes, runbooks, references, research or caveats (HTML comments, ideas and pendings aside), or in any errata.\n")
 	var said []string
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
 		if !strings.HasPrefix(l, "cerne: wrote to") {
@@ -112,7 +122,7 @@ func TestNoteCitationsUnreadAndNone(t *testing.T) {
 	other, _, _ := setupProject(t) // no git
 	mustCerne(t, "note", "new", "sem repositorio", "--dir", other)
 	out = mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dir", other)
-	wants(t, out, "N-0001 retired", "In the versioned files: not read", "No live card, decision, note, runbook, reference, research or caveat (HTML comments aside), and no errata, cites N-0001.")
+	wants(t, out, "N-0001 retired", "In the versioned files: not read", "No live card, decision, note, runbook, reference, research or caveat (HTML comments, ideas and pendings aside), and no errata, cites N-0001.")
 	if strings.Contains(out, "Nothing cites") {
 		t.Fatalf("unread told as nothing:\n%s", out)
 	}

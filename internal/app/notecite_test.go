@@ -185,13 +185,14 @@ func TestWhoCitesLeavesOutInstalledSkills(t *testing.T) {
 func TestWhoCitesGluedIDs(t *testing.T) {
 	proj := t.TempDir()
 	citeGit(t, proj, "init", "-q")
-	citeFile(t, proj, "a.go", "N-0001a N-0001_v2 _N-0001\nsee N-0001-slug.md, notes/N-0001.\n")
+	citeFile(t, proj, "a.go", "N-0001a N-0001_v2 x_N-0001\nsee N-0001-slug.md, notes/N-0001.\n_N-0001_ or __see N-0001__\n")
 	citeGit(t, proj, "add", "-A")
 	repo := citeBackend(t, map[string]domain.NoteState{"N-0001": domain.NoteActive, "N-0002": domain.NoteActive, "N-0003": domain.NoteActive},
-		map[string]string{"content/notes/N-0002.md": "N-0001a and N-0001_v2\n", "content/errata/N-0003.md": "N-0001b\n"})
+		map[string]string{"content/notes/N-0002.md": "N-0001a and N-0001_v2\n", "content/errata/N-0003.md": "N-0001b\n", "content/notes/N-0003.md": "_n-0001_\n"})
 	got := WhoCites(repo, proj, []string{"N-0001"})
-	if want := []NoteCite{{"a.go:2", []string{"N-0001"}}}; !reflect.DeepEqual(got.Code, want) || len(got.Docs) != 0 {
-		t.Fatalf("code = %v docs = %v, want %v and none", got.Code, got.Docs, want)
+	if want := []NoteCite{{"a.go:2", []string{"N-0001"}}, {"a.go:3", []string{"N-0001"}}}; !reflect.DeepEqual(got.Code, want) ||
+		!reflect.DeepEqual(got.Docs, []NoteCite{{"N-0003", []string{"N-0001"}}}) {
+		t.Fatalf("code = %v docs = %v, want %v and N-0003", got.Code, got.Docs, want)
 	}
 }
 

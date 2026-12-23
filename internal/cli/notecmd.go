@@ -907,6 +907,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 		successor := by
 		if withBody {
 			successor = "the new note"
+			cites.AddSuccessor(successor, title, body, gist)
 			err = app.CheckNoteSupersede(ctx.repoDir, ctx.projDir, []string{id}, title, body, gist, reason, false, false)
 		} else {
 			err = app.CheckNoteTransition(ctx.repoDir, ctx.projDir, id, by, reason)
@@ -938,6 +939,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "  %s inherits from %s: facets %s · components %s · informs %s · when %s; gist: %s\n",
 			succ.ID, out.ID, list(succ.Facets), list(succ.Components), list(succ.Informs), list(succ.When), g)
+		cites.AddSuccessor(succ.ID, succ.Title, body, succ.Gist)
 		printNoteCitations(cmd.OutOrStdout(), cites, succ.ID, citeFolder(cites, dir))
 		return nil
 	}
@@ -1017,6 +1019,7 @@ func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, f
 		if err := app.CheckNoteSupersede(ctx.repoDir, ctx.projDir, ids, title, body, gist, reason, true, force); err != nil {
 			return err
 		}
+		cites.AddSuccessor("the new note", title, body, gist)
 		printDryRun(cmd.OutOrStdout(), cites, "the new note", citeFolder(cites, dir))
 		return nil
 	}
@@ -1025,6 +1028,7 @@ func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, f
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) — already synced. Superseded: %s\n", succ.ID, strings.Join(ids, ", "))
+	cites.AddSuccessor(succ.ID, succ.Title, body, succ.Gist)
 	printNoteCitations(cmd.OutOrStdout(), cites, succ.ID, citeFolder(cites, dir))
 	return nil
 }
