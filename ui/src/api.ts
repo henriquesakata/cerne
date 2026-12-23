@@ -1357,7 +1357,8 @@ export type SearchHit = {
 // SearchSwap espelha app.Swap (F-0603): a palavra que uma nota do glossário
 // proíbe, trocada pelo termo da nota, e a nota.
 export type SearchSwap = { from: string; to: string; note: string }
-export type SearchResponse = { results: SearchHit[]; swaps?: SearchSwap[] }
+// current é o grupo do que vale hoje (F-0720); um servidor anterior não o manda.
+export type SearchResponse = { current?: SearchHit[]; results: SearchHit[]; swaps?: SearchSwap[] }
 
 export async function search(q: string, limit = 20): Promise<SearchResponse> {
   const r = await fetch(

@@ -10,6 +10,7 @@ import { IdRef } from './Usage'
 export default function Search({ initialQuery }: { initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery ?? '')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
+  const [current, setCurrent] = useState<SearchHit[]>([])
   const [swaps, setSwaps] = useState<SearchSwap[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -22,7 +23,10 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
     setError(null)
     search(q)
       .then((r) => {
-        setHits(r.results)
+        const group = r.current ?? []
+        const shown = new Set(group.map((h) => h.entity_id))
+        setCurrent(group)
+        setHits(r.results.filter((h) => !shown.has(h.entity_id)))
         setSwaps(r.swaps ?? [])
         setBusy(false)
       })
@@ -67,40 +71,54 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
             {t.search.swap(s.from, s.to)} <IdRef id={s.note} />
           </p>
         ))}
-      {hits && hits.length === 0 && <p className="muted">{t.search.nothing}</p>}
-      {hits && hits.length > 0 && (
-        <ul className="entity-list">
-          {hits.map((h, i) => {
-            // An entity kind with no page of its own is a text row, not a link.
-            const href = entityHref(h.entity_id)
-            const row = (
-              <>
-                <span className="card-id">{h.entity_id}</span>
-                <span className="badge">
-                  {t.search.docLabels[h.doc] ??
-                    `${(t.search.kindLabels as Record<string, string>)[h.kind] ?? h.kind}${h.doc ? `/${h.doc}` : ''}`}
-                </span>
-                <span className="entity-title">{h.title}</span>
-                {h.superseded_by && (
-                  <span className="card-superseded-by">→ {h.superseded_by}</span>
-                )}
-              </>
-            )
-            return (
-              <li key={`${h.entity_id}-${h.doc}-${i}`}>
-                {href ? (
-                  <a className="entity-row" href={href}>
-                    {row}
-                  </a>
-                ) : (
-                  <div className="entity-row">{row}</div>
-                )}
-                {h.snippet && <p className="search-snippet">{h.snippet}</p>}
-              </li>
-            )
-          })}
-        </ul>
+      {hits && current.length === 0 && hits.length === 0 && (
+        <p className="muted">{t.search.nothing}</p>
       )}
+      {hits && current.length > 0 && (
+        <>
+          <h2>{t.search.current}</h2>
+          <HitList hits={current} />
+          {hits.length > 0 && <h2>{t.search.others}</h2>}
+        </>
+      )}
+      {hits && hits.length > 0 && <HitList hits={hits} />}
     </main>
+  )
+}
+
+function HitList({ hits }: { hits: SearchHit[] }) {
+  const { t } = useT()
+  return (
+    <ul className="entity-list">
+      {hits.map((h, i) => {
+        // An entity kind with no page of its own is a text row, not a link.
+        const href = entityHref(h.entity_id)
+        const row = (
+          <>
+            <span className="card-id">{h.entity_id}</span>
+            <span className="badge">
+              {t.search.docLabels[h.doc] ??
+                `${(t.search.kindLabels as Record<string, string>)[h.kind] ?? h.kind}${h.doc ? `/${h.doc}` : ''}`}
+            </span>
+            <span className="entity-title">{h.title}</span>
+            {h.superseded_by && (
+              <span className="card-superseded-by">→ {h.superseded_by}</span>
+            )}
+          </>
+        )
+        return (
+          <li key={`${h.entity_id}-${h.doc}-${i}`}>
+            {href ? (
+              <a className="entity-row" href={href}>
+                {row}
+              </a>
+            ) : (
+              <div className="entity-row">{row}</div>
+            )}
+            {h.snippet && <p className="search-snippet">{h.snippet}</p>}
+          </li>
+        )
+      })}
+    </ul>
   )
 }

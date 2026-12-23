@@ -846,6 +846,7 @@ type searchHit struct {
 
 // searchResponse is the GET /api/search payload.
 type searchResponse struct {
+	Current   []searchHit `json:"current"` // the group of knowledge in force, never null (F-0720)
 	Results   []searchHit `json:"results"`
 	Broadened bool        `json:"broadened,omitempty"` // F-0343: no document had every term
 	Swaps     []app.Swap  `json:"swaps,omitempty"`     // F-0603: the glossary swaps the search made
@@ -899,6 +900,11 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		ids[i] = res.EntityID
 	}
 	recordUIQuery(r, repoDir, "search", query, ids)
+	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps})
+}
+
+// searchHits projects index results to the API's shape, [] when none.
+func searchHits(results []index.EntityResult) []searchHit {
 	hits := make([]searchHit, len(results))
 	for i, res := range results {
 		hits[i] = searchHit{
@@ -912,7 +918,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 			Docs:         res.Docs,
 		}
 	}
-	writeJSON(w, http.StatusOK, searchResponse{Results: hits, Broadened: broadened, Swaps: swaps})
+	return hits
 }
 
 // recordUIQuery appends a Search or Ask screen query to the local query log

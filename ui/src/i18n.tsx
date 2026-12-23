@@ -2390,6 +2390,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     button: 'Buscar',
     error: (e: string) => `Erro na busca: ${e}`,
     nothing: 'Nada encontrado.',
+    // F-0720: o conhecimento vigente que abre o resultado, e o resto.
+    current: 'Vale hoje',
+    others: 'Outros resultados',
     // F-0603: a palavra que o glossário proíbe, trocada pelo termo da nota.
     swap: (from: string, to: string) => `Buscou também por "${to}" no lugar de "${from}", pela nota do glossário`,
   },
@@ -5169,6 +5172,8 @@ mergeDone: (id: string) => `Note ${id} created.`,
     button: 'Search',
     error: (e: string) => `Search failed: ${e}`,
     nothing: 'Nothing found.',
+    current: 'In force now',
+    others: 'Other results',
     swap: (from: string, to: string) => `Also searched with "${to}" in place of "${from}", by the glossary note`,
   },
   lint: {

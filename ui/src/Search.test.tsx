@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Search from './Search'
+import { I18nProvider } from './i18n'
 import { search } from './api'
 import type { SearchHit } from './api'
 
@@ -23,10 +24,18 @@ const routeHits: SearchHit[] = [
   { entity_id: 'W-0001', kind: 'work', state: '', doc: '', title: 'Sem rota', snippet: '' },
 ]
 
+const current: SearchHit[] = [
+  { entity_id: 'N-0007', kind: 'note', state: 'active', doc: 'doc', title: 'Nota vigente', snippet: 'vale' },
+]
+
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   search: vi.fn(async (q: string) =>
-    q === 'timezone'
+    q === 'vale'
+      ? { current, results: [...hits, ...current] }
+      : q === 'so-grupo'
+        ? { current, results: current }
+        : q === 'timezone'
       ? { results: routeHits.slice(0, 1), swaps: [{ from: 'timezone', to: 'Fuso horário', note: 'N-0009' }] }
       : { results: q === 'rotas' ? routeHits : hits },
   ),
@@ -78,5 +87,44 @@ describe('Search — troca do glossário', () => {
     render(<Search initialQuery="badge" />)
     await screen.findByText('F-0195')
     expect(screen.queryByText(/no lugar de/)).toBeNull()
+  })
+})
+
+// F-0720 crit. 9: o grupo do que vale hoje vem antes da lista, com título nos
+// dois idiomas, e a lista não repete a entidade dele.
+describe('Search — o grupo do que vale hoje', () => {
+  afterEach(() => localStorage.clear())
+
+  it.each([
+    ['pt-BR', 'Vale hoje', 'Outros resultados'],
+    ['en', 'In force now', 'Other results'],
+  ])('%s: grupo com título antes da lista, sem repetir', async (lang, group, others) => {
+    localStorage.setItem('cerne-lang', lang)
+    render(
+      <I18nProvider>
+        <Search initialQuery="vale" />
+      </I18nProvider>,
+    )
+    await screen.findByText('F-0195')
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([group, others])
+    expect(screen.getAllByText('N-0007')).toHaveLength(1)
+    const rows = screen.getAllByRole('link').map((a) => a.textContent)
+    expect(rows[0]).toContain('N-0007')
+    expect(screen.getByText('vale')).toBeInTheDocument()
+    expect(screen.getByText('trecho')).toBeInTheDocument()
+  })
+
+  it('só o grupo: sem título de lista e sem "nada encontrado"', async () => {
+    render(<Search initialQuery="so-grupo" />)
+    await screen.findByText('N-0007')
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    expect(screen.queryByText('Nada encontrado.')).toBeNull()
+  })
+
+  // Um servidor antigo não manda o campo: a tela continua como antes.
+  it('sem o campo current, nenhum título', async () => {
+    render(<Search initialQuery="badge" />)
+    await screen.findByText('F-0195')
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
   })
 })
