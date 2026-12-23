@@ -11,7 +11,19 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/domain"
 )
+
+// SourceState reports whether a feature in state s feeds the wiki. Unlike lint
+// and materialize (which target the current-work view), the wiki synthesizes
+// the DELIVERED system, so implemented and done count (F-0716).
+func SourceState(s domain.FeatureState) bool {
+	switch s {
+	case domain.StateCandidate, domain.StateApproved, domain.StateInDevelopment, domain.StateImplemented, domain.StateDone:
+		return true
+	}
+	return false
+}
 
 // Source is one live entity feeding a wiki page. ContentHash is a digest of
 // the entity's content (empty when it has none); State is the lifecycle state.

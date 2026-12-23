@@ -16,4 +16,6 @@ cerne compile
 Contract in .docs/wiki/.pending/manifest.json: write each response_path (echoing run_id: <id> in the frontmatter) and run 'cerne compile --ingest'.
 ```
 
+A page covers what is in progress and the most recent deliveries, accepted ones included, up to a fixed size. When some do not fit, the page says how many under its title, and `cerne search` finds them. A page whose module has no feature left is removed by the next compile.
+
 Whether `compile` calls a model itself is in [How compile picks a model](../reference/how-compile-picks-a-model.md).
