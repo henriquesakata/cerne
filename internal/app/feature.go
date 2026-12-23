@@ -853,13 +853,17 @@ func saveFeatureDoc(repoDir, projDir, id, doc, content, base, reason string, by 
 // SaveFeatureDoc's byte-identical write — judged against origin, not a clone
 // that may trail it (mutateAndSnapshotLatest). Returns the feature as stored.
 // The writer is this process's (docAuthor, F-0375).
-func UpdateCandidateSpec(repoDir, projDir, id, specBody string) (f store.Feature, changed bool, err error) {
-	return UpdateCandidateSpecBy(repoDir, projDir, id, specBody, docAuthor(projDir))
+func UpdateCandidateSpec(repoDir, projDir, id, specBody string, from ...*DraftBase) (f store.Feature, changed bool, err error) {
+	return updateSpec(repoDir, projDir, id, specBody, docAuthor(projDir), draftOf(from))
 }
 
 // UpdateCandidateSpecBy is UpdateCandidateSpec with the writer named by the
 // caller (F-0375): the chat confirmation is the [llm] config it called.
 func UpdateCandidateSpecBy(repoDir, projDir, id, specBody string, by DocAuthor) (f store.Feature, changed bool, err error) {
+	return updateSpec(repoDir, projDir, id, specBody, by, nil)
+}
+
+func updateSpec(repoDir, projDir, id, specBody string, by DocAuthor, from *DraftBase) (f store.Feature, changed bool, err error) {
 	if f, err = loadCandidate(repoDir, id); err != nil {
 		return store.Feature{}, false, err
 	}
@@ -869,19 +873,27 @@ func UpdateCandidateSpecBy(repoDir, projDir, id, specBody string, by DocAuthor) 
 			return "", err
 		}
 		f = cur
-		// Detected here, not by captureChanges: the event below is itself a change.
-		wrote, err := writeSpecBody(repoDir, id, specBody, false)
+		content, err := stampedDoc(id, "spec", specBody, false)
 		if err != nil {
 			return "", err
 		}
-		if !wrote {
+		// Detected here, not by captureChanges: the event below is itself a change.
+		stored, readErr := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md"))
+		if readErr == nil && string(stored) == content {
 			return "", fmt.Errorf("%w: %s/spec.md", gitback.ErrNothingToCommit, id)
+		}
+		extra, err := from.check(repoDir, f, "spec", stored, content, by)
+		if err != nil {
+			return "", err
+		}
+		if _, err := writeSpecBody(repoDir, id, specBody, false); err != nil {
+			return "", err
 		}
 		// Same trail as the feature-page editor (F-0262): the backend commit is not
 		// queryable by lint or by the entity history, so the write announces itself.
 		// It matters more here since F-0265 — the writer can be the agent, and the
 		// actor is what tells a spec the agent rewrote from one the human did.
-		if err := by.recordDocEdited(repoDir, id, "spec", f.State, nil); err != nil {
+		if err := by.recordDocEdited(repoDir, id, "spec", f.State, extra); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: update %s/spec.md", id), nil
@@ -915,7 +927,13 @@ var ErrAmendBaseMoved = errors.New("the result changed in the backend after your
 // (mutateAndSnapshotLatest). Returns the feature as stored
 // (state unchanged).
 func AmendFeatureResult(repoDir, projDir, id, body, reason string) (f store.Feature, changed bool, err error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, false, "")
+	return amendResult(repoDir, projDir, id, body, reason, false, false, "", nil)
+}
+
+// AmendFeatureResultFromDraft is AmendFeatureResult for the command that takes
+// a draft (F-0714): from says which version it started from.
+func AmendFeatureResultFromDraft(repoDir, projDir, id, body, reason string, from *DraftBase) (store.Feature, bool, error) {
+	return amendResult(repoDir, projDir, id, body, reason, false, false, "", from)
 }
 
 // AmendFeatureResultOnBase is AmendFeatureResult for a body edited from a copy
@@ -924,7 +942,7 @@ func AmendFeatureResult(repoDir, projDir, id, body, reason string) (f store.Feat
 // that is neither that copy nor already the body is ErrAmendBaseMoved, and
 // nothing is written.
 func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum)
+	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum, nil)
 }
 
 // AmendCompletedResult is AmendFeatureResult for the card a complete has just
@@ -932,10 +950,10 @@ func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string
 // the complete runs after the transition, writes through it. The caller is the
 // complete path alone; a done card a human accepted stays closed to amends.
 func AmendCompletedResult(repoDir, projDir, id, body, reason string) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, true, false, "")
+	return amendResult(repoDir, projDir, id, body, reason, true, false, "", nil)
 }
 
-func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase bool, baseSum string) (f store.Feature, changed bool, err error) {
+func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase bool, baseSum string, from *DraftBase) (f store.Feature, changed bool, err error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return store.Feature{}, false, errors.New("an amend needs a reason: pass --reason \"<why>\"")
@@ -961,8 +979,13 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase
 			return "", fmt.Errorf("%w: %s/result.md was amended elsewhere — run 'cerne pull' (it merges, or stashes the remote copy under .docs/.conflicts/), then push again", ErrAmendBaseMoved, id)
 		}
 		// Detected here, not by captureChanges: the event below is itself a change.
-		if cur, err := os.ReadFile(path); err == nil && string(cur) == content {
+		stored, readErr := os.ReadFile(path)
+		if readErr == nil && string(stored) == content {
 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
+		}
+		extra, err := from.check(repoDir, f, "result", stored, content, by)
+		if err != nil {
+			return "", err
 		}
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 			return "", err
@@ -970,7 +993,9 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase
 		if err := CheckResultRecord(repoDir, f, projectGates(projDir)); err != nil {
 			return "", err // an amend does not trade one debt for another
 		}
-		if err := by.recordDocEdited(repoDir, id, "result", f.State, map[string]string{"reason": reason}); err != nil {
+		payload := map[string]string{"reason": reason}
+		maps.Copy(payload, extra)
+		if err := by.recordDocEdited(repoDir, id, "result", f.State, payload); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: amend %s/result.md", id), nil
@@ -1017,7 +1042,7 @@ var ErrAmendNoDoc = errors.New("no document to amend yet")
 // guard: forced and the crossed works' ids. notes are the lines to print after
 // a write: warnings, the crossed works, and in development what the amend
 // changes at once.
-func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool) (f store.Feature, rev int, changed bool, notes []string, err error) {
+func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool, from ...*DraftBase) (f store.Feature, rev int, changed bool, notes []string, err error) {
 	if doc != "spec" && doc != "plan" {
 		return store.Feature{}, 0, false, nil, fmt.Errorf("%w: %q (amend takes spec or plan; the result has its own amend)", ErrUnknownDoc, doc)
 	}
@@ -1070,6 +1095,10 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 		if string(lint.SpecContent(cur)) == string(lint.SpecContent([]byte(content))) {
 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
 		}
+		base, err := draftOf(from).check(repoDir, f, doc, cur, content, by)
+		if err != nil {
+			return "", err
+		}
 		// Before any write, so a refused amend leaves no revision behind.
 		crossed, guardNotes, err := guardAmend(repoDir, f, doc, force)
 		if err != nil {
@@ -1091,6 +1120,7 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool)
 			extra["works"] = strings.Join(crossed, ",")
 		}
 		maps.Copy(extra, planSpecDigest(repoDir, id, doc, []byte(content), nil))
+		maps.Copy(extra, base)
 		if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
 			return "", err
 		}
