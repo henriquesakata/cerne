@@ -370,7 +370,7 @@ function FeatureView({ id }: { id: string }) {
             <Tag key={`c-${x}`} axis="component" value={x} />
           ))}
           <GateBadges feature={f} />
-          {/* F-0674: card aprovado que um agente já planejou. */}
+          {/* F-0674: card aprovado que um agente segura para implementar. */}
           {f.state === 'approved' && (detail.active_work?.length ?? 0) > 0 && (
             <PlannedMark works={detail.active_work ?? []} detailed />
           )}

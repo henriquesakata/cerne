@@ -205,6 +205,9 @@ type activeWorkItem struct {
 	// Handoff is the work's pending HO- (B-0140): the card waits for someone
 	// to take it, nobody holds it.
 	Handoff *pendingHandoff `json:"handoff,omitempty"`
+	// NoPlan says the card this item is listed under has no filled plan
+	// (B-0159): the agent holds it in the queue, it did not plan it yet.
+	NoPlan bool `json:"no_plan,omitempty"`
 }
 
 // pendingHandoff is what the board says of a handoff nobody took (B-0140):
@@ -246,7 +249,12 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 			}
 		}
 		for _, ref := range w.Refs {
-			byRef[ref] = append(byRef[ref], item)
+			it := item
+			if domain.IsFeatureID(ref) {
+				ds, err := app.FeatureDocSet(repoDir, ref)
+				it.NoPlan = err == nil && !ds.HasPlan
+			}
+			byRef[ref] = append(byRef[ref], it)
 		}
 	}
 	return byRef

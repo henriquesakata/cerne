@@ -200,6 +200,8 @@ export type ActiveWorkItem = {
   last_signal?: string
   // B-0140: passagem pendente do W- (ninguém a tomou): o card espera um agente.
   handoff?: { id: string; at: string; next?: string }
+  // B-0159: o card deste item não tem plano preenchido (está só na fila).
+  no_plan?: boolean
 }
 
 export type FeatureDetail = {
