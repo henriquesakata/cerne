@@ -48,6 +48,8 @@ A note whose components include the reserved slug **`convention`** is a **conven
 
 **Renumbering or dropping a numbered rule of a note?** Run `cerne lint` in the project afterwards: a project hook may cite it ("regra K da N-xxxx"), and `hook-cites-missing-rule` fails the lint when the note is gone, not active, or has fewer rules than the hook cites (F-0340). Rules are the unindented numbered-list items of the body.
 
+**What did not serve leaves the suggestions (F-0717).** Binding points leave out a note that the delivered sibling cards of an open epic, or the delivered cards that got it in the same context (a cited file or component, not a link) in the last 30 days, answered `noise` for, or that the last two to receive it never opened; the prompt reminder uses only the epic. `cerne context <id>` still lists it. To keep one for your card, cite it `[[N-NNNN]]` in the spec or plan.
+
 ### Links a document mentions without linking (F-0502)
 
 `cerne links suggest [id...]` asks the project's LLM for the relations a document mentions in prose without a `[[id]]` link. It spends tokens, so **only the project owner turns it on** (`cerne settings set links.suggest true`; an agent cannot) and it shows the document count and a token estimate before sending anything (`--yes` skips the question). Nothing else in cerne asks the LLM for links.

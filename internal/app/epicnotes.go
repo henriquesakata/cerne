@@ -1,0 +1,278 @@
+package app
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// contextWindow is how far back the context group looks (F-0717).
+const contextWindow = 30 * 24 * time.Hour
+
+// NoteRejection says which groups reject a note.
+type NoteRejection struct{ Epic, Context bool }
+
+// noteReceipt is one measurable context delivery of a note to a card.
+type noteReceipt struct {
+	note, card, context string
+	at                  time.Time
+	// read is the card's last read of the note, after any of its deliveries of
+	// it, whatever the context; zero when it never read it.
+	read time.Time
+}
+
+// noteAnswer is the standing feedback of one card.
+type noteAnswer struct {
+	at            time.Time
+	noise, helped []string
+	contexts      map[string][]string // note -> the contexts it was shown in
+}
+
+// NoteCut returns the notes to leave out of card id's suggestions, and the
+// card's epic (F-0717). Two groups of delivered cards decide, each alone: the
+// siblings, while the epic is open; and, for a note whose context in contexts is
+// a file or a component, the cards of the project that got it in that context in
+// the last contextWindow. A group rejects a note when the newest standing feedback of
+// its cards that cites it says noise and none of them read it since, or, with
+// no such feedback, when the two that received it last did not read it. A note
+// the card links itself stays, and only notes are cut. It only reads, and any
+// error cuts nothing (N-0021).
+func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) (map[string]NoteRejection, string) {
+	id = domain.CanonicalID(id)
+	card, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return nil, ""
+	}
+	epic := ""
+	if card.Parent != "" {
+		e, err := store.LoadFeature(repoDir, card.Parent)
+		if err != nil {
+			return nil, ""
+		}
+		switch e.State {
+		case domain.StateImplemented, domain.StateDone, domain.StateRejected, domain.StateSuperseded:
+		default:
+			epic = e.ID
+		}
+	}
+	// Only a file or a component groups cards of the project: a link says nothing
+	// they have in common (F-0717, the owner's call).
+	grouped := maps.Clone(contexts)
+	maps.DeleteFunc(grouped, func(_, c string) bool {
+		return !strings.HasPrefix(c, "path:") && !strings.HasPrefix(c, "component:")
+	})
+	if epic == "" && len(grouped) == 0 {
+		return nil, ""
+	}
+	receipts, answers, err := noteHistory(cacheDir, repoDir)
+	if err != nil {
+		return nil, ""
+	}
+
+	type delivered struct {
+		ok     bool
+		parent string
+	}
+	known := map[string]delivered{} // only the cards the log or an answer names are loaded
+	other := func(c string) delivered {
+		d, seen := known[c]
+		if !seen {
+			f, err := store.LoadFeature(repoDir, c)
+			d = delivered{err == nil && c != id && (f.State == domain.StateImplemented || f.State == domain.StateDone), f.Parent}
+			known[c] = d
+		}
+		return d
+	}
+
+	cut := map[string]NoteRejection{}
+	if epic != "" {
+		sibling := func(c string) bool { d := other(c); return d.ok && d.parent == card.Parent }
+		for note := range groupRejects(receipts, answers,
+			func(r noteReceipt) bool { return sibling(r.card) },
+			func(c string, _ noteAnswer, _ string) bool { return sibling(c) }) {
+			cut[note] = NoteRejection{Epic: true}
+		}
+	}
+	if len(grouped) > 0 {
+		from := now.Add(-contextWindow)
+		for note := range groupRejects(receipts, answers,
+			func(r noteReceipt) bool {
+				return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
+			},
+			func(c string, a noteAnswer, note string) bool {
+				return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
+			}) {
+			r := cut[note]
+			r.Context = true
+			cut[note] = r
+		}
+	}
+	// Notes only: a runbook can be delivered and answered too, and is never cut.
+	maps.DeleteFunc(cut, func(n string, _ NoteRejection) bool { return !strings.HasPrefix(n, "N-") })
+	if len(cut) == 0 {
+		return nil, ""
+	}
+
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return nil, ""
+	}
+	confirmed, err := store.ConfirmedLinks(repoDir)
+	if err != nil {
+		return nil, ""
+	}
+	for _, own := range linkedTo(repoDir, id, realDocs(repoDir, id), false, notes, nil, nil, confirmed) {
+		delete(cut, domain.CanonicalID(own))
+	}
+	return cut, epic
+}
+
+// noteHistory reads the log and the events once: the receipts in time order and
+// the standing answer of each card. A missing log has no receipt; a log or
+// events that cannot be read are an error.
+func noteHistory(cacheDir, repoDir string) ([]noteReceipt, map[string]noteAnswer, error) {
+	log, err := loadNoteLog(cacheDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, err
+	}
+	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// A delivery with no session, or older than the first use line, has no
+	// reading to measure: it does not count as received.
+	var since time.Time
+	lastUse := map[[2]string]time.Time{} // note, session
+	for _, d := range log {
+		if d.Channel == DeliveryUse {
+			if since.IsZero() {
+				since = d.TS
+			}
+			lastUse[[2]string{domain.CanonicalID(d.Note), d.Session}] = d.TS
+		}
+	}
+	var receipts []noteReceipt
+	read := map[[2]string]time.Time{} // note, card
+	for _, d := range log {
+		if d.Channel != DeliveryContext || d.Session == "" || since.IsZero() || d.TS.Before(since) {
+			continue
+		}
+		r := noteReceipt{note: domain.CanonicalID(d.Note), card: domain.CanonicalID(d.Target), context: d.Context, at: d.TS}
+		k := [2]string{r.note, r.card}
+		if u := lastUse[[2]string{r.note, d.Session}]; u.After(d.TS) && u.After(read[k]) {
+			read[k] = u
+		}
+		receipts = append(receipts, r)
+	}
+	// Read is per card: set before a group drops any of its receipts.
+	for i, r := range receipts {
+		receipts[i].read = read[[2]string{r.note, r.card}]
+	}
+
+	latest := map[string]domain.Event{}
+	for _, ev := range events {
+		if from := domain.CanonicalID(ev.EntityID); !ev.At.Before(latest[from].At) {
+			latest[from] = ev
+		}
+	}
+	answers := map[string]noteAnswer{}
+	for from, ev := range latest {
+		a := noteAnswer{at: ev.At, noise: canonicalList(ev.Payload["noise"]), helped: canonicalList(ev.Payload["helped"])}
+		_ = json.Unmarshal([]byte(ev.Payload["contexts"]), &a.contexts) // none recorded: no context counts
+		answers[from] = a
+	}
+	return receipts, answers, nil
+}
+
+// canonicalList is the note ids of a comma list, in canonical form.
+func canonicalList(list string) []string {
+	var out []string
+	for _, n := range strings.Split(list, ",") {
+		if n = domain.CanonicalID(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// groupRejects is the rule of one group (F-0717): receives says whether a
+// receipt counts in it, and answered whether card c's answer on note does.
+func groupRejects(receipts []noteReceipt, answers map[string]noteAnswer,
+	receives func(noteReceipt) bool, answered func(c string, a noteAnswer, note string) bool) map[string]bool {
+	type got struct {
+		at   time.Time // the last delivery
+		read bool
+	}
+	cards := map[string]map[string]*got{} // note, card
+	readAt := map[string]time.Time{}      // note: the last read by the group
+	for _, r := range receipts {
+		if !receives(r) {
+			continue
+		}
+		if cards[r.note] == nil {
+			cards[r.note] = map[string]*got{}
+		}
+		g := cards[r.note][r.card]
+		if g == nil {
+			g = &got{}
+			cards[r.note][r.card] = g
+		}
+		g.at = r.at
+		if !r.read.IsZero() {
+			g.read = true
+			if r.read.After(readAt[r.note]) {
+				readAt[r.note] = r.read
+			}
+		}
+	}
+
+	type said struct {
+		at    time.Time
+		noise bool
+	}
+	newest := map[string]said{}
+	for c, a := range answers {
+		for _, side := range []struct {
+			notes []string
+			noise bool
+		}{{a.noise, true}, {a.helped, false}} {
+			for _, note := range side.notes {
+				if !answered(c, a, note) {
+					continue
+				}
+				prev, ok := newest[note]
+				if !ok || a.at.After(prev.at) || a.at.Equal(prev.at) && !side.noise { // helped wins a tie
+					newest[note] = said{a.at, side.noise}
+				}
+			}
+		}
+	}
+
+	out := map[string]bool{}
+	for note, s := range newest {
+		if s.noise && !readAt[note].After(s.at) {
+			out[note] = true
+		}
+	}
+	for note, by := range cards {
+		if _, cited := newest[note]; cited || len(by) < 2 {
+			continue
+		}
+		ids := slices.SortedFunc(maps.Keys(by), func(a, b string) int {
+			return cmp.Or(by[b].at.Compare(by[a].at), cmp.Compare(a, b))
+		})
+		if !by[ids[0]].read && !by[ids[1]].read {
+			out[note] = true
+		}
+	}
+	return out
+}

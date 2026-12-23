@@ -9,6 +9,18 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 )
 
+// packContexts is the context the binding point gives each note of task id
+// (F-0717): read from its index, since the package's glossary ring claims notes
+// the index lists by path or component. A note outside the index has none.
+func packContexts(repoDir, id string) map[string]string {
+	out := map[string]string{}
+	items, _ := app.TaskIndex(repoDir, id) // on error, no context (N-0021)
+	for _, it := range items {
+		_, out[it.ID] = indexReason(it, id)
+	}
+	return out
+}
+
 // newContextCmd is the task package (E-0005): what a task needs to start, in
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
@@ -45,7 +57,7 @@ func newContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, nil)
+			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, packContexts(ctx.repoDir, p.ID))
 			recordRead(cmd, ctx.repoDir, p.ID)
 			if asJSON {
 				enc := json.NewEncoder(cmd.OutOrStdout())

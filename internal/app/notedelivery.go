@@ -35,6 +35,9 @@ type noteDelivery struct {
 	// Context is why the note reached the agent: link, path:<file>,
 	// component:<name>, prompt[:<component>] (F-0700). Old lines have none.
 	Context string `json:"context,omitempty"`
+	// Pack marks a line of the task package (cerne context): it says why the
+	// note was listed, and is no measure of use (F-0717).
+	Pack bool `json:"pack,omitempty"`
 }
 
 // DeliveryStat is what the log says of one note: how many times it reached an
@@ -117,9 +120,19 @@ func RecordNoteDeliveries(cacheDir string, now time.Time, channel, target, sess 
 // RecordContextDeliveries is RecordNoteDeliveries with the context of each id
 // (F-0700); an id missing from contexts is recorded without one.
 func RecordContextDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string) {
+	recordDeliveries(cacheDir, now, channel, target, sess, ids, contexts, false)
+}
+
+// RecordPackDeliveries is RecordContextDeliveries for the task package, each
+// line marked as the package's (F-0717).
+func RecordPackDeliveries(cacheDir string, now time.Time, target, sess string, ids []string, contexts map[string]string) {
+	recordDeliveries(cacheDir, now, DeliveryContext, target, sess, ids, contexts, true)
+}
+
+func recordDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, pack bool) {
 	var buf bytes.Buffer
 	for _, id := range ids {
-		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id]})
+		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id], pack})
 		if err != nil {
 			return
 		}
@@ -193,9 +206,16 @@ func NoteUseSince(cacheDir string) time.Time {
 // readNoteLog is the valid lines of the log in time order; a torn line is
 // skipped and a missing log reads as empty.
 func readNoteLog(cacheDir string) []noteDelivery {
+	all, _ := loadNoteLog(cacheDir)
+	return all
+}
+
+// loadNoteLog is readNoteLog for a caller that tells a missing log from one it
+// cannot read (F-0717).
+func loadNoteLog(cacheDir string) ([]noteDelivery, error) {
 	raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var all []noteDelivery
 	for _, l := range bytes.Split(raw, []byte("\n")) {
@@ -205,7 +225,7 @@ func readNoteLog(cacheDir string) []noteDelivery {
 		}
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].TS.Before(all[j].TS) })
-	return all
+	return all, nil
 }
 
 // noteUse is one delivery with the first read of the same session after it
@@ -291,7 +311,7 @@ func NoteUseByContext(cacheDir string) map[NoteContext]ContextUse {
 	out := map[NoteContext]ContextUse{}
 	deliveries, _ := attributeUses(readNoteLog(cacheDir))
 	for _, d := range deliveries {
-		if d.Context == "" {
+		if d.Context == "" || d.Pack {
 			continue
 		}
 		k := NoteContext{d.Note, d.Context}
