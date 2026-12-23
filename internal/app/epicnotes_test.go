@@ -89,6 +89,17 @@ func TestEpicNoteCutDeclaredNoise(t *testing.T) {
 	wantCut(t, cache, repo, "F-0009", "N-0004")
 }
 
+// F-0717 crit. 1, 4: at one instant helped wins over noise, and a read is not
+// after the noise answer, so the note stays cut.
+func TestEpicNoteCutTies(t *testing.T) {
+	cache, repo := epicFixture(t)
+	answer(t, repo, "F-0001", 10, "", "N-0001,N-0002")
+	answer(t, repo, "F-0002", 10, "N-0001", "")
+	received(cache, "F-0003", 2, "N-0002")
+	opened(cache, "F-0003", 10, "N-0002")
+	wantCut(t, cache, repo, "F-0009", "N-0002")
+}
+
 // F-0717 crit. 1, 4: with no answer, the two siblings that received the note
 // last must both have left it unread.
 func TestEpicNoteCutIgnored(t *testing.T) {
