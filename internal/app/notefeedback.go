@@ -247,6 +247,20 @@ type NoteCards struct {
 	Feedback []ContextFeedback `json:"feedback,omitempty"`
 }
 
+// Line is c as the review request and 'cerne dream pending' write it: the
+// outer numbers are cards, the inner ones the cards of that context.
+func (c NoteCards) Line() string {
+	line := fmt.Sprintf("helped on %d, noise on %d", c.Helped, c.Noise)
+	var contexts []string
+	for _, f := range c.Feedback {
+		contexts = append(contexts, fmt.Sprintf("%s: helped %d, noise %d", f.Context, f.Helped, f.Noise))
+	}
+	if len(contexts) > 0 {
+		line += " (" + strings.Join(contexts, "; ") + ")"
+	}
+	return line
+}
+
 // noteCardCounts is NoteCards of every note some card answered about, from one
 // read of the events.
 func noteCardCounts(repoDir string) (map[string]NoteCards, error) {

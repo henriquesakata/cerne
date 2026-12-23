@@ -110,6 +110,7 @@ func TestFilterDreamNotes_EveryProofAndEveryDrop(t *testing.T) {
 		"two targets to retire":               {retire("N-0001,N-0002", "in-code", inCode), DreamDropTarget},
 		"no why":                              {retire("N-0001", "", inCode), DreamDropNoWhy},
 		"little use is no why":                {retire("N-0001", "unused", inCode), DreamDropNoWhy},
+		"noise is no why":                     {retire("N-0001", "noise", inCode), DreamDropNoWhy}, // F-0730 crit. 3
 		"no reason":                           {with(retire("N-0001", "in-code", inCode), `"reason":"r"`, `"reason":" "`), DreamDropNoReason},
 		"no proof":                            {retire("N-0001", "in-code", ""), DreamDropNoProof},
 		"a proof of nowhere":                  {retire("N-0001", "in-code", `{"text":"func Retry() { backoff(3) }"}`), DreamDropNoProof},
