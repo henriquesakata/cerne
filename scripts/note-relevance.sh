@@ -4,26 +4,31 @@
 # Offline and read-only: each delivered card is measured on a throwaway copy of
 # the backend as it was right before the card started.
 #
-# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary] [binary-b] --until YYYY-MM-DD [--sample N] [--jobs N]
+# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary]... --until YYYY-MM-DD [--sample N] [--jobs N]
 #   cache-dir      a cerne project cache (holds repo/), e.g. ~/Library/Caches/cerne/cerne
-#   cerne-binary   defaults to `cerne` on PATH; with binary-b, both are measured on the same cards
+#   cerne-binary   defaults to `cerne` on PATH; with more than one, all are measured on
+#                  the same cards and each is compared with the first
 #   --until        cut-off, the whole day in UTC: later commits are ignored, so a round can be repeated
 #   --sample       measure only N cards, always the same ones for the same N: a quick
 #                  answer whose command repeats its figures (default: every card)
-#   --jobs         cards measured at once (default: half the cores); a card costs some 10 s of CPU per binary
+#   --jobs         cards measured at once (default: half the cores); a card costs some 9 s
+#                  of CPU for the search index, once for the binaries that build the same one,
+#                  and 2 s per binary
 #
 # The expected notes of a card are the ones its result cites (the cost section
 # aside) plus the `helped` of its latest note feedback, when the note was active
 # at the start and neither the spec nor the plan of that moment cites it.
 #
 # Prints, per card, the position of each expected note among the notes of the
-# package and its ring ("-" when absent), then the totals. Progress goes to stderr.
+# package and its ring ("-" when absent), then the totals; a difference comes with
+# its 95% interval (bootstrap over the cards). Progress goes to stderr.
 set -euo pipefail
 exec python3 -I - "$@" <<'PY'
-import argparse, collections, datetime, hashlib, json, os, queue, re, shutil, signal, subprocess, sys, tempfile
+import argparse, collections, datetime, hashlib, json, os, queue, random, re, shutil, signal, string, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 CUTS = (3, 5, 10, None)
+NAMES = string.ascii_uppercase
 NOTE = re.compile(r"\bN-\d{4,}\b", re.I)
 
 ap = argparse.ArgumentParser(prog="scripts/note-relevance.sh")
@@ -35,8 +40,8 @@ ap.add_argument("--sample", type=int, metavar="N")
 args = ap.parse_intermixed_args()
 if args.sample is not None and args.sample < 1:
     ap.error("--sample takes 1 or more")
-if len(args.bins) > 2:
-    ap.error("at most two binaries")
+if len(args.bins) > 26:
+    ap.error("at most 26 binaries")
 bins = []
 for b in args.bins or ["cerne"]:
     path = shutil.which(b)
@@ -142,23 +147,50 @@ def find_cases(repo, cut):
     return cases, out
 
 
-def package(binary, slot, id):
-    """The (note, ring) list `binary` delivers for the card, on its own fresh index."""
+def run(binary, slot, *a):
+    p = subprocess.run(["nice", binary, *a], cwd=f"{slot}/proj", env={**env, "CERNE_CACHE_DIR": f"{slot}/cache"},
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=300)
+    if p.returncode:
+        raise RuntimeError((p.stderr.strip() or f"exit {p.returncode}").splitlines()[0])
+    return p.stdout
+
+
+def clean(slot, *keep):
     cache = f"{slot}/cache/{project}"
     for name in os.listdir(cache):
-        if name != "repo":
+        if name not in ("repo", *keep):
             path = f"{cache}/{name}"
             shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
 
-    def run(*a):
-        p = subprocess.run(["nice", binary, *a], cwd=f"{slot}/proj", env={**env, "CERNE_CACHE_DIR": f"{slot}/cache"},
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=300)
-        if p.returncode:
-            raise RuntimeError((p.stderr.strip() or f"exit {p.returncode}").splitlines()[0])
-        return p.stdout
 
-    run("search", "--json", "--limit", "1", "index")  # context reads the index and never builds it
-    return [(i["id"], i.get("ring", "?")) for i in json.loads(run("context", id, "--json"))["items"] if i["kind"] == "note"]
+def build_index(binary, slot):
+    clean(slot)
+    run(binary, slot, "search", "--json", "--limit", "1", "index")  # context reads the index and never builds it
+
+
+def package(binary, slot, id):
+    """The (note, ring) list `binary` delivers for the card, on the slot's index."""
+    clean(slot, "index.db")
+    return [(i["id"], i.get("ring", "?")) for i in json.loads(run(binary, slot, "context", id, "--json"))["items"] if i["kind"] == "note"]
+
+
+def index_builders(slot, before):
+    """Per binary, the first one that builds the same index, byte for byte.
+
+    ponytail: compared on one card's backend; a binary whose index differs only
+    on other content would share one that is not its own.
+    """
+    git(f"{slot}/cache/{project}/repo", "checkout", "-q", "-f", "-B", "main", before)
+    seen, builders = {}, []
+    for n, binary in enumerate(bins):
+        try:
+            build_index(binary, slot)
+            with open(f"{slot}/cache/{project}/index.db", "rb") as f:
+                key = hashlib.sha256(f.read()).digest()
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+            key = n  # the measurement names the failure
+        builders.append(seen.setdefault(key, n))
+    return builders
 
 
 def measure(case):
@@ -167,10 +199,14 @@ def measure(case):
     try:
         repo = f"{slot}/cache/{project}/repo"
         git(repo, "checkout", "-q", "-f", "-B", "main", before)
-        packs = []
-        for name, binary in zip("AB", bins):
+        packs, built = [None] * len(bins), None
+        for builder, n in sorted(zip(builders, range(len(bins)))):  # one build per distinct index
+            name = NAMES[n]
             try:
-                packs.append(package(binary, slot, id))
+                if built != builder:
+                    build_index(bins[builder], slot)
+                    built = builder
+                packs[n] = package(bins[n], slot, id)
             except subprocess.TimeoutExpired:
                 return f"{name} failed: no answer in 300 s"
             except (RuntimeError, OSError) as e:  # the slot varies from round to round
@@ -199,7 +235,7 @@ try:
     if not cut:
         sys.exit(f"the backend has no commit until {args.until}")
     cases, left = find_cases(base, cut)
-    found = len(cases)
+    found, newest = len(cases), cases[-1:]
     if args.sample and args.sample < found:
         cases = sorted(cases, key=lambda case: hashlib.sha256(case[0].encode()).digest())[:args.sample]
     slots = queue.Queue()
@@ -211,6 +247,7 @@ try:
         with open(f"{slot}/proj/.cernerc", "w") as f:
             f.write(f"project_id = {json.dumps(project)}\nbackend = {json.dumps(repo)}\n")
         slots.put(slot)
+    builders = index_builders(slot, newest[0][1]) if len(bins) > 1 and newest else [0]
     measured = []
     with ThreadPoolExecutor(jobs) as pool:
         try:
@@ -231,7 +268,7 @@ print(f"until {args.until} (UTC): {len(measured)} cases measured, {len(left)} le
 if len(cases) < found:
     print(f"sample: {len(cases)} of {found} cases (the same ones for the same --sample)")
 print("An agent cites more the notes it received: compare two binaries, do not read a figure as a grade.")
-for name, binary in zip("AB", bins):
+for name, binary in zip(NAMES, bins):
     print(f"{name} = {binary}")
 print()
 places = [{} for _ in bins]  # per binary: (card, note) -> (position, ring)
@@ -251,22 +288,45 @@ if not measured:
 print()
 
 total = len(places[0])
+
+
+def margin(gain):
+    """The 95% interval of a difference, in points, over resampled cards."""
+    draw, points = random.Random(0), []
+    for _ in range(2000):
+        cards = draw.choices(measured, k=len(measured))
+        points.append(100 * sum(gain[c[0]] for c in cards) / sum(len(c[1]) for c in cards))
+    points.sort()
+    return f"[{points[50]:+.1f}, {points[-51]:+.1f}]"
+
+
 for top in CUTS:
     hits = [{k for k, (pos, _) in side.items() if pos and (top is None or pos <= top)} for side in places]
-    where = f"top {top}" if top else "package"
-    shares = [f"{len(h)}/{total} ({100 * len(h) / total:.1f}%)" for h in hits]
-    if len(bins) == 1:
-        print(f"expected notes in the {where}: {shares[0]}")
-        continue
-    a, b = hits
-    print(f"expected notes in the {where}: A {shares[0]}  B {shares[1]}  diff {100 * (len(b) - len(a)) / total:+.1f} points")
-    for verb, keys in (("gained", b - a), ("lost", a - b)):
-        if keys:
-            print(f"  B {verb}: " + ", ".join(f"{id} {note}" for id, note in sorted(keys)))
-if len(bins) == 2:
-    same = sum(a == b for a, b in ([[id for id, _ in pack] for pack in packs] for _, _, packs in measured))
-    print(f"same notes in the same order: {same} of {len(measured)} cards")
-labels = ["A ", "B "] if len(bins) == 2 else [""]
+    first = hits[0]
+    cells, moves = [], []
+    for n, (name, hit) in enumerate(zip(NAMES, hits)):
+        cell = f"{len(hit)}/{total} ({100 * len(hit) / total:.1f}%)"
+        if len(bins) > 1:
+            cell = f"{name} {cell}"
+        if n:
+            gain = collections.Counter(id for id, _ in hit)
+            gain.subtract(id for id, _ in first)
+            cell += f" diff {100 * (len(hit) - len(first)) / total:+.1f} {margin(gain)}"
+            for verb, keys, side in (("gained", hit - first, places[n]), ("lost", first - hit, places[0])):
+                if keys:
+                    moves.append(f"  {name} {verb}: " + ", ".join("{} {} ({}{})".format(*k, *side[k]) for k in sorted(keys)))
+        cells.append(cell)
+    print(f"expected notes in the {f'top {top}' if top else 'package'}: " + "  ".join(cells))
+    for move in moves:
+        print(move)
+for n in range(1, len(bins)):
+    pairs = [(id, [note for note, _ in packs[0]], [note for note, _ in packs[n]]) for id, _, packs in sorted(measured)]
+    changed = [id for id, a, b in pairs if a != b]
+    line = f"{NAMES[n]} kept the same notes in the same order in {len(pairs) - len(changed)} of {len(pairs)} cards"
+    if changed:
+        line += f"; notes in {sum(len({*b} - {*a}) for _, a, b in pairs)}, out {sum(len({*a} - {*b}) for _, a, b in pairs)}; changed: {' '.join(changed)}"
+    print(line)
+labels = [f"{name} " for name in NAMES[:len(bins)]] if len(bins) > 1 else [""]
 means = [sum(len(packs[n]) for _, _, packs in measured) / len(measured) for n in range(len(bins))]
 print("notes delivered per card: " + "  ".join(f"{label}{mean:.1f}" for label, mean in zip(labels, means)))
 for label, side in zip(labels, places):

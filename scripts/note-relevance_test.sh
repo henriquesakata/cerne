@@ -108,9 +108,12 @@ mode, args = sys.argv[1], sys.argv[2:]
 assert not [k for k in os.environ if k.startswith("CERNE_") and k != "CERNE_CACHE_DIR"], "the caller's environment leaked"
 repo = os.environ["CERNE_CACHE_DIR"] + "/fix/repo"
 if args[0] == "search":
-    open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db", "x").write("index")  # refuses another binary's index
+    open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db", "x").write("index of b" if mode == "b" else "index")  # refuses a leftover one
+    open(os.path.dirname(os.path.abspath(__file__)) + "/builds", "a").write(mode + "\n")
     sys.exit()
-assert args[0] == "context" and "--json" in args and os.path.exists(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db")
+assert args[0] == "context" and "--json" in args
+assert open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db").read() == ("index of b" if mode == "b" else "index"), "another binary's index"
+assert not os.path.exists(os.environ["CERNE_CACHE_DIR"] + "/fix/notedelivery.ndjson"), "another binary's delivery log"
 id = args[1]
 if id == "B-0004" and mode != "steady":
     print("boom in " + os.getcwd(), file=sys.stderr); sys.exit(3)
@@ -194,12 +197,19 @@ has "a card the start commit does not hold" "$tmp/one" "left out: F-0006: the ba
 # F-0715 crit. 4: the same cases, totals side by side, gains and losses per cut.
 run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" --until $until >"$tmp/two" 2>/dev/null || bad "two binaries: exit $?"
 has "both positions" "$tmp/two" "F-0001  N-0001 1c/-  N-0005 3c/8c  N-0007 5c/6c"
-has "totals side by side" "$tmp/two" "expected notes in the top 3: A 3/5 (60.0%)  B 2/5 (40.0%)  diff -20.0 points"
-has "a gain and a loss in the same total" "$tmp/two" "expected notes in the package: A 4/5 (80.0%)  B 4/5 (80.0%)  diff +0.0 points"
-has "how many packages changed" "$tmp/two" "same notes in the same order: 0 of 2 cards"
-run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-a" --until $until 2>/dev/null | grep -qx 'same notes in the same order: 2 of 2 cards' && ok "a binary against itself changes no package" || bad "a binary against itself"
-has "gained" "$tmp/two" "  B gained: F-0005 N-0012"
-has "lost" "$tmp/two" "  B lost: F-0001 N-0001"
+has "totals side by side" "$tmp/two" "expected notes in the top 3: A 3/5 (60.0%)  B 2/5 (40.0%) diff -20.0 [-66.7, +50.0]"
+has "a gain and a loss in the same total" "$tmp/two" "expected notes in the package: A 4/5 (80.0%)  B 4/5 (80.0%) diff +0.0 [-33.3, +50.0]"
+has "how many packages changed" "$tmp/two" "B kept the same notes in the same order in 0 of 2 cards; notes in 2, out 2; changed: F-0001 F-0005"
+run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-a" --until $until 2>/dev/null | grep -qx 'B kept the same notes in the same order in 2 of 2 cards' && ok "a binary against itself changes no package" || bad "a binary against itself"
+has "gained" "$tmp/two" "  B gained: F-0005 N-0012 (2c)"
+has "lost" "$tmp/two" "  B lost: F-0001 N-0001 (1c)"
+# One round takes several binaries, each against the first, and binaries that
+# build the same index share it: 3 cards and the check on one of them (B-0004
+# fails in bin-a, before bin-b builds).
+: >"$tmp/builds"
+run "$tmp/cache/fix" "$tmp/bin-steady" "$tmp/bin-b" "$tmp/bin-a" --until $until >"$tmp/three" 2>/dev/null || bad "three binaries: exit $?"
+has "each binary against the first" "$tmp/three" "expected notes in the top 3: A 3/5 (60.0%)  B 2/5 (40.0%) diff -20.0 [-66.7, +50.0]  C 3/5 (60.0%) diff +0.0 [+0.0, +0.0]"
+[ "$(sort "$tmp/builds" | uniq -c | tr -s ' \n' ' ')" = " 1 a 3 b 4 steady " ] && ok "equal indexes are built once, another one apart" || { bad "index builds"; sort "$tmp/builds" | uniq -c; }
 # F-0715 crit. 7: the card that fails in one leaves both.
 run "$tmp/cache/fix" "$tmp/bin-steady" --until $until 2>/dev/null | grep -q '^B-0004 ' && ok "the steady binary measures B-0004" || bad "steady lost B-0004"
 run "$tmp/cache/fix" "$tmp/bin-steady" "$tmp/bin-b" --until $until >"$tmp/mixed" 2>/dev/null
