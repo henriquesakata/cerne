@@ -154,6 +154,10 @@ func printDreamNotesSums(out io.Writer, views []app.DreamView) {
 	}
 }
 
+// dreamCitedFilesMax is how many of the files that cite a note pending names;
+// the Dreaming screen opens with as many (citedFilesMax in Dreaming.tsx).
+const dreamCitedFilesMax = 5
+
 // printDreamNote is one proposal of the pass over the notes as a person decides it.
 func printDreamNote(out io.Writer, v app.DreamView) {
 	title := v.TargetTitle
@@ -210,7 +214,11 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 	if v.CitesUnread {
 		line("cited by", "not read (git or the search index did not answer)")
 	} else {
-		line("files that cite it", dreamList(v.CitedFiles, ", "))
+		if n := len(v.CitedFiles); n > dreamCitedFilesMax {
+			line(fmt.Sprintf("files that cite it (%d)", n), fmt.Sprintf("%s and %d more: 'cerne dream pending --json' lists all", strings.Join(v.CitedFiles[:dreamCitedFilesMax], ", "), n-dreamCitedFilesMax))
+		} else {
+			line("files that cite it", dreamList(v.CitedFiles, ", "))
+		}
 		line("documents that cite it", dreamList(v.CitedDocs, ", "))
 	}
 	block("before", v.Current)

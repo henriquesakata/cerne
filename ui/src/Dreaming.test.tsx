@@ -463,6 +463,28 @@ describe('Dreaming', () => {
   })
 
   // F-0724 crit. 8
+  it('shows the documents and five files, and keeps the other files behind a count', async () => {
+    const files = Array.from({ length: 212 }, (_, i) => `f${i + 1}.go`)
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, cited_files: files }, { ...retire, cited_files: files.slice(0, 5) }, { ...retire, n: 9, cited_files: files.slice(0, 6) }])
+    open('pt-BR', '6')
+    const p = await panel()
+    const more = within(p).getByText('Mais 207 arquivos')
+    const details = more.closest('details')!
+    expect(more.tagName).toBe('SUMMARY')
+    expect(details.open).toBe(false)
+    expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(207)
+    expect(details).not.toContainElement(within(p).getByText('f5.go'))
+    expect(details).toContainElement(within(p).getByText('f6.go'))
+    expect(details).not.toContainElement(within(p).getByText('D-0010'))
+    fireEvent.click(rows()[1])
+    await waitFor(() => expect(p.querySelector('details')).toBeNull())
+    expect(within(p).getByText('f5.go')).toBeInTheDocument()
+    cleanup()
+    open('en', '9')
+    expect(within(await panel()).getByText('1 more file')).toBeInTheDocument()
+  })
+
+  // F-0724 crit. 8
   it('says what only the repeated note had', async () => {
     const dup = { ...retire, why: 'duplicate' as const, proof: [{ note: 'N-0001' }] }
     vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...dup, lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] } }, { ...dup, n: 9 }])

@@ -258,6 +258,21 @@ func TestPrintDreamNote_WhatIsLost(t *testing.T) {
 	}
 }
 
+// F-0724 crit. 8: a long list of files is cut, with the count and where the rest is.
+func TestPrintDreamNote_ManyFiles(t *testing.T) {
+	files := []string{"f1", "f2", "f3", "f4", "f5", "f6", "f7"}
+	for n, want := range map[int]string{
+		5: "files that cite it: f1, f2, f3, f4, f5\n",
+		7: "files that cite it (7): f1, f2, f3, f4, f5 and 2 more: 'cerne dream pending --json' lists all\n",
+	} {
+		var b strings.Builder
+		printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 1, Kind: "retire", Target: "N-0002", From: store.DreamFromNotes}, CitedFiles: files[:n]})
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("lacks %q:\n%s", want, b.String())
+		}
+	}
+}
+
 // F-0724 crit. 12: an agent accepts none of the numbers it lists, and nothing is written.
 func TestDreamAccept_SeveralIsHumanToo(t *testing.T) {
 	projDir, repoDir := dreamNotesProject(t, "delegation", "Alpha body.", "Bravo body.", "Charlie body.")

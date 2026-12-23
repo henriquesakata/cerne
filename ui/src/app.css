@@ -5279,6 +5279,11 @@ a.usage-id { color: var(--link); }
    docs use, not the UA blue (unreadable on the dark theme). */
 .dream-excerpts a { color: var(--link); text-decoration: none; }
 .dream-excerpts a:hover { text-decoration: underline; }
+.dream-more { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.dream-more summary { width: fit-content; padding: 0.25rem 0; color: var(--muted); cursor: pointer; }
+.dream-more summary:hover { color: var(--fg); }
+.dream-more summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.dream-more .dream-excerpts { font-size: inherit; }
 .dream-actions { display: flex; gap: 0.5rem; align-items: center; }
 .dream-diff { overflow-x: auto; font-size: 0.78rem; }
 

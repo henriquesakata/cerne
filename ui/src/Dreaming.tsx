@@ -278,12 +278,17 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
   )
 }
 
+// citedFilesMax is how many citing files show before the disclosure; the same
+// in 'cerne dream pending' (dreamCitedFilesMax).
+const citedFilesMax = 5
+
 // Evidence is what a proposal of the pass over the notes stands on (F-0724):
 // the quotes cerne checked, what the new text drops and who cites the old id.
 function Evidence({ p }: { p: DreamProposal }) {
   const { t } = useT()
   const files = p.cited_files ?? []
   const docs = p.cited_docs ?? []
+  const file = (f: string) => <li key={f}><code>{f}</code></li>
   return (
     <>
       {p.gist && (
@@ -328,10 +333,18 @@ function Evidence({ p }: { p: DreamProposal }) {
           ) : files.length + docs.length === 0 ? (
             <p>{t.dream.citesNone}</p>
           ) : (
-            <ul className="dream-excerpts">
-              {docs.map((id) => <li key={id}><Entity id={id} /></li>)}
-              {files.map((f) => <li key={f}><code>{f}</code></li>)}
-            </ul>
+            <>
+              <ul className="dream-excerpts">
+                {docs.map((id) => <li key={id}><Entity id={id} /></li>)}
+                {files.slice(0, citedFilesMax).map(file)}
+              </ul>
+              {files.length > citedFilesMax && (
+                <details className="dream-more">
+                  <summary>{t.dream.citesMore(files.length - citedFilesMax)}</summary>
+                  <ul className="dream-excerpts">{files.slice(citedFilesMax).map(file)}</ul>
+                </details>
+              )}
+            </>
           )}
         </>
       )}
