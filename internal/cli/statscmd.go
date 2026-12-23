@@ -15,7 +15,7 @@ import (
 
 func newStatsCmd() *cobra.Command {
 	var dir, since string
-	var asJSON, process bool
+	var asJSON, process, knowledge bool
 	cmd := &cobra.Command{
 		Use:   "stats",
 		Short: "Flow metrics (lead time, cycle time, throughput) from the event log",
@@ -25,9 +25,15 @@ func newStatsCmd() *cobra.Command {
 			"that date/duration (e.g. \"2026-01-01\" or \"90d\"); default is all time. --json for structured output. " +
 			"--process prints the process panel instead (F-0321): the weekly median of weighted tokens per delivered " +
 			"feature, from the stamped cost anchors, and each change marker (a decision with facet process + component " +
-			"metric) judged before/after with its reason and quality guard.",
+			"metric) judged before/after with its reason and quality guard. " +
+			"--knowledge prints what the delivered cards used, from the record complete writes on each (usage.card_record): " +
+			"notes shown, opened and cut, and reads by search position, by cerne version and notes.suggest_max; with --json, " +
+			"one line per card with its record and how its delivery went, null where not measured (F-0721).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if knowledge {
+				return runKnowledgeStats(cmd, dir, since, asJSON)
+			}
 			if process {
 				return runProcessStats(cmd, dir, asJSON)
 			}
@@ -39,7 +45,9 @@ func newStatsCmd() *cobra.Command {
 	cmd.Flags().StringVar(&since, "since", "", `restrict to features completed since this date (YYYY-MM-DD) or duration (e.g. "90d")`)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&process, "process", false, "process performance: weighted tokens per delivered feature, quality guard and change markers (F-0321)")
+	cmd.Flags().BoolVar(&knowledge, "knowledge", false, "the knowledge each delivered card used, beside its outcome (F-0721)")
 	cmd.MarkFlagsMutuallyExclusive("process", "since")
+	cmd.MarkFlagsMutuallyExclusive("process", "knowledge")
 	return cmd
 }
 
