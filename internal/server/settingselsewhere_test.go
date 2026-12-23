@@ -41,7 +41,7 @@ func TestSettingsEndpointCarriesElsewhere(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(wt, ".cernerc"), []byte("[dream]\nenabled = true\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(wt, ".cernerc"), []byte("project_id = \"p\"\n[dream]\nenabled = true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var view project.SettingsView

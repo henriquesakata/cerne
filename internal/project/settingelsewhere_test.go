@@ -195,3 +195,15 @@ func TestDescribeElsewhereKeepsForeignTextInert(t *testing.T) {
 		t.Errorf("unbounded value: %q", got)
 	}
 }
+
+// F-0728 crit. 4: a .cernerc of another project_id is another project.
+func TestSettingsElsewhereOtherProject(t *testing.T) {
+	proj, add := elsewhereRepo(t, "")
+	other := add("other", dreamOn, day)
+	if err := os.WriteFile(filepath.Join(other, ".cernerc"), []byte("project_id = \"q\"\nbackend = \"/tmp/b\"\n"+dreamOn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, others := SettingsElsewhere(proj, "dream.enabled"); !others || len(got) != 0 {
+		t.Fatalf("got %v others=%v, want no difference", got, others)
+	}
+}

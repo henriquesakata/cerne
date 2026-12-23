@@ -87,6 +87,11 @@ func scanWorktrees(ctx context.Context, projDir string, ids []string) (map[strin
 		return nil, false
 	}
 
+	own, err := readTOMLFile(cfg)
+	if err != nil {
+		return nil, false
+	}
+
 	type found struct {
 		Elsewhere
 		id string
@@ -119,7 +124,7 @@ func scanWorktrees(ctx context.Context, projDir string, ids []string) (map[strin
 			continue
 		}
 		file, err := readElsewhere(path)
-		if err != nil {
+		if err != nil || file["project_id"] != own["project_id"] { // another project
 			continue
 		}
 		for _, s := range view.Settings {
