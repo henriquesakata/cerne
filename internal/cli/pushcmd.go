@@ -363,17 +363,27 @@ func syncedSnapshot(projDir string) (string, error) {
 // remote edit, so sending the doc would erase it without a conflict. Deleting
 // the stashed copy is what marks the document reconciled.
 func checkReconciled(docsDir string, docs []pushedDoc) error {
-	var open []string
+	var rels []string
 	for _, d := range docs {
-		if _, err := os.Stat(conflictCopyPath(docsDir, d.rel)); err == nil {
-			open = append(open, fmt.Sprintf("  %s — the remote version is in .docs/.conflicts/%s", d.rel, d.rel))
+		rels = append(rels, d.rel)
+	}
+	if open := unreconciled(docsDir, rels...); len(open) > 0 {
+		return fmt.Errorf("%w in %d document(s), nothing sent:\n%s\nFold the remote changes you want to keep into your file, delete its copy under .docs/.conflicts/, and run 'cerne push' again; 'cerne push --force' sends your version over the remote one",
+			errUnreconciledConflict, len(open), strings.Join(open, "\n"))
+	}
+	return nil
+}
+
+// unreconciled lists, one line each, the docs of rels whose remote version a
+// pull stashed under .docs/.conflicts/ and nobody has reconciled.
+func unreconciled(docsDir string, rels ...string) []string {
+	var open []string
+	for _, rel := range rels {
+		if _, err := os.Stat(conflictCopyPath(docsDir, rel)); err == nil {
+			open = append(open, fmt.Sprintf("  %s — the remote version is in .docs/.conflicts/%s", rel, rel))
 		}
 	}
-	if len(open) == 0 {
-		return nil
-	}
-	return fmt.Errorf("%w in %d document(s), nothing sent:\n%s\nFold the remote changes you want to keep into your file, delete its copy under .docs/.conflicts/, and run 'cerne push' again; 'cerne push --force' sends your version over the remote one",
-		errUnreconciledConflict, len(open), strings.Join(open, "\n"))
+	return open
 }
 
 // checkContextUntouched errors when the generated CONTEXT.md was edited

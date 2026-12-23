@@ -355,3 +355,96 @@ func TestDraftBaseHelpAndLifecycleExplainTheRefusal(t *testing.T) {
 		t.Errorf("lifecycle.md: %v", err)
 	}
 }
+
+// After a conflicting pull the manifest holds the other writer's hash while the
+// .docs/ file is still the old draft: it says nothing until it is reconciled.
+//
+// F-0714 crit. 3
+func TestDraftBaseUnreconciledDocsCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, doc string
+		state         domain.FeatureState
+		command       []string
+	}{
+		{"feature spec", "F-0001", "spec", domain.StateApproved, []string{"feature", "spec", "F-0001"}},
+		{"amend spec", "F-0001", "spec", domain.StateInDevelopment, []string{"feature", "amend", "F-0001", "--doc", "spec", "--reason", "r"}},
+		{"amend plan", "F-0001", "plan", domain.StateInDevelopment, []string{"feature", "amend", "F-0001", "--doc", "plan", "--reason", "r"}},
+		{"amend result", "F-0001", "result", domain.StateImplemented, []string{"feature", "amend", "F-0001", "--reason", "r"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var projDir, repoDir, shared string
+			if tc.doc == "result" {
+				projDir, _, repoDir, _, _ = implementedResultProject(t)
+				shared = "critério 2 provado."
+			} else {
+				projDir, _, repoDir = setupProject(t)
+				seedDocFeature(t, repoDir, "F-0001", tc.state, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
+				shared = map[string]string{"spec": "Spec.", "plan": "Plan."}[tc.doc]
+			}
+			theirs := "Deles: " + shared
+			run := func(args ...string) (string, error) {
+				return execCerne(t, append(args, "--dir", projDir)...)
+			}
+			if out, err := run("pull"); err != nil {
+				t.Fatalf("pull: %v\n%s", err, out)
+			}
+			matches, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", tc.id+"-*", tc.doc+".md"))
+			if len(matches) != 1 {
+				t.Fatalf("materialized %s: %v", tc.doc, matches)
+			}
+			local := matches[0]
+			edit := func(old, new string) {
+				body, err := os.ReadFile(local)
+				if err != nil || !strings.Contains(string(body), old) {
+					t.Fatalf("edit %q: %v\n%s", old, err, body)
+				}
+				mustWrite(t, local, strings.Replace(string(body), old, new, 1))
+			}
+			t.Setenv("CERNE_ACTOR", "agent:m")
+			t.Setenv("CERNE_SESSION", "sess-a")
+			edit(shared, shared+" Meu.")
+
+			t.Setenv("CERNE_SESSION", "sess-b")
+			other := strings.Replace(showDocOut(t, projDir, tc.id, tc.doc), shared, theirs, 1)
+			if out, err := run(append(tc.command, "--file", bodyFile(t, other))...); err != nil {
+				t.Fatalf("theirs: %v\n%s", err, out)
+			}
+			// A write sends a Ready or approved card's document on: keep the state.
+			after := backendDoc(t, repoDir, tc.id, tc.doc)
+			mine := append(tc.command, "--file", local)
+
+			t.Setenv("CERNE_SESSION", "sess-a")
+			if _, err := run(mine...); !errors.Is(err, app.ErrContentConflict) {
+				t.Fatalf("before the pull: %v", err)
+			}
+			rel, _ := filepath.Rel(filepath.Join(projDir, ".docs"), local)
+			stash := filepath.Join(projDir, ".docs", ".conflicts", rel)
+			for _, pull := range []string{"conflicting pull", "second pull"} {
+				if out, err := run("pull"); err != nil && !strings.Contains(err.Error(), "in conflict on pull") {
+					t.Fatalf("%s: %v\n%s", pull, err, out)
+				}
+				if _, err := os.Stat(stash); err != nil {
+					t.Fatalf("%s: no stash: %v", pull, err)
+				}
+				_, err := run(mine...)
+				if !errors.Is(err, errUnreconciledConflict) || !strings.Contains(err.Error(), ".docs/.conflicts/"+filepath.ToSlash(rel)) {
+					t.Fatalf("%s: err = %v", pull, err)
+				}
+				if got := backendDoc(t, repoDir, tc.id, tc.doc); got != after {
+					t.Fatalf("%s: the backend changed:\n%s", pull, got)
+				}
+			}
+
+			edit(shared+" Meu.", theirs+" Meu.")
+			if err := os.Remove(stash); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := run(mine...); err != nil {
+				t.Fatalf("reconciled: %v\n%s", err, out)
+			}
+			if got := backendDoc(t, repoDir, tc.id, tc.doc); !strings.Contains(got, theirs+" Meu.") {
+				t.Fatalf("stored:\n%s", got)
+			}
+		})
+	}
+}
