@@ -137,7 +137,7 @@ const topQueries = 10
 // readQueries is every valid line of the log, in file order; a torn line is
 // skipped and a missing or unreadable log reads as empty.
 func readQueries(cacheDir string) []QueryRecord {
-	out, _ := decodeLines(filepath.Join(cacheDir, queryLogFile), loggedQuery)
+	out, _ := decodeLines(filepath.Join(cacheDir, queryLogFile), time.Time{}, loggedQuery)
 	return out
 }
 

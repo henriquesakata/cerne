@@ -2,15 +2,14 @@ package app
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +61,11 @@ type CardUsage struct {
 	Opened     []string     `json:"opened,omitempty"`
 }
 
+// beforeFirstBind is how far back from a card's first binding the logs are
+// read: a binding point logs what it showed just before the hook binds, and
+// what a session did before it counts on the card it binds next.
+const beforeFirstBind = 24 * time.Hour
+
 // The ids the record copies from a log, a file anyone can edit.
 var (
 	noteIDRe      = regexp.MustCompile(`^N-\d{4,6}$`)
@@ -106,19 +110,21 @@ func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*Card
 	if len(sessions) == 0 {
 		return nil, nil
 	}
-	notes, err := loadNoteLog(cacheDir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	reads, err := decodeLines(filepath.Join(cacheDir, readLogFile), func(r readRecord) bool { return r.ID != "" })
+	since := b.FirstBind(id).Add(-beforeFirstBind)
+	notes, err := decodeLines(filepath.Join(cacheDir, deliveryFile), since, func(d noteDelivery) bool { return d.Note != "" })
 	if err != nil {
 		return nil, err
 	}
-	queries, err := decodeLines(filepath.Join(cacheDir, queryLogFile), loggedQuery)
+	slices.SortStableFunc(notes, func(a, b noteDelivery) int { return a.TS.Compare(b.TS) })
+	reads, err := decodeLines(filepath.Join(cacheDir, readLogFile), since, loggedRead)
 	if err != nil {
 		return nil, err
 	}
-	cuts, err := decodeLines(filepath.Join(cacheDir, noteCutFile), func(c noteCut) bool { return len(c.Cut) > 0 })
+	queries, err := decodeLines(filepath.Join(cacheDir, queryLogFile), since, loggedQuery)
+	if err != nil {
+		return nil, err
+	}
+	cuts, err := decodeLines(filepath.Join(cacheDir, noteCutFile), since, func(c noteCut) bool { return len(c.Cut) > 0 })
 	if err != nil {
 		return nil, err
 	}
@@ -247,49 +253,56 @@ func addCutNotes(u *CardUsage, cuts []noteCut, shown map[string]*ShownNote, open
 }
 
 // addSearches counts the card's searches as the usage screen does, and each
-// result opened by its position, on the latest search that had shown it.
+// result opened by its position, on the latest search that had shown it. Both
+// ways look only at the lines within readWindow, so the cost stays linear in
+// the logs.
 func addSearches(u *CardUsage, queries []QueryRecord, sessionReads map[string][]readRecord, cardReads []readRecord, mine func(string, string, time.Time) bool, now time.Time) {
-	detailed := map[string][]QueryRecord{}
+	readAt := func(r readRecord) time.Time { return r.TS }
+	queryAt := func(q QueryRecord) time.Time { return q.TS }
+	for _, rs := range sessionReads {
+		slices.SortStableFunc(rs, func(a, b readRecord) int { return a.TS.Compare(b.TS) })
+	}
+	slices.SortStableFunc(queries, func(a, b QueryRecord) int { return a.TS.Compare(b.TS) })
+	detailed, own := map[string][]QueryRecord{}, map[string][]QueryRecord{}
 	for _, q := range queries {
 		if q.Command == "search" && q.Details {
 			detailed[q.Session] = append(detailed[q.Session], q)
 		}
 	}
-	var own []QueryRecord
 	for _, q := range queries {
 		if q.Command != "search" || q.Actor != "agent" || !mine("", q.Session, q.TS) {
 			continue
 		}
-		own = append(own, q)
+		own[q.Session] = append(own[q.Session], q)
 		u.Searches.Total++
+		end := q.TS.Add(readWindow)
 		switch {
 		case q.Results == 0:
 			u.Searches.NoResult++
-		case followed(q, sessionReads[q.Session]) || askedDetails(q, detailed[q.Session]):
+		case followed(q, within(sessionReads[q.Session], readAt, q.TS, end)) || askedDetails(q, within(detailed[q.Session], queryAt, q.TS, end)):
 		case now.Sub(q.TS) >= readWindow:
 			u.Searches.Unread++
 		}
 	}
 	type hit struct {
-		search int
-		id     string
+		session string
+		search  int
+		id      string
 	}
 	counted := map[hit]bool{}
 	for _, r := range cardReads {
-		for i := len(own) - 1; i >= 0; i-- {
-			q := own[i]
-			if d := r.TS.Sub(q.TS); q.Session != r.Session || d < 0 || d > readWindow {
-				continue
-			}
-			ids := q.Shown
+		qs := own[r.Session]
+		i := sort.Search(len(qs), func(i int) bool { return qs[i].TS.After(r.TS) })
+		for i--; i >= 0 && r.TS.Sub(qs[i].TS) <= readWindow; i-- {
+			ids := qs[i].Shown
 			if ids == nil { // a line from before F-0721
-				ids = slices.Concat(q.Current, q.Top)
+				ids = slices.Concat(qs[i].Current, qs[i].Top)
 			}
 			pos := slices.Index(ids, r.ID)
 			if pos < 0 {
 				continue
 			}
-			if h := (hit{i, r.ID}); !counted[h] {
+			if h := (hit{r.Session, i, r.ID}); !counted[h] {
 				counted[h] = true
 				if u.Searches.ReadsByPosition == nil {
 					u.Searches.ReadsByPosition = map[int]int{}
@@ -299,6 +312,13 @@ func addSearches(u *CardUsage, queries []QueryRecord, sessionReads map[string][]
 			break
 		}
 	}
+}
+
+// within is the part of s, sorted by at, between from and to, both ends in.
+func within[T any](s []T, at func(T) time.Time, from, to time.Time) []T {
+	lo := sort.Search(len(s), func(i int) bool { return !at(s[i]).Before(from) })
+	hi := sort.Search(len(s), func(i int) bool { return at(s[i]).After(to) })
+	return s[lo:max(lo, hi)]
 }
 
 // recordContext is a delivery context in the only forms the record takes. A

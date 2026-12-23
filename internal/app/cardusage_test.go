@@ -239,3 +239,34 @@ func TestCardUsageRefusesAnUnknownPath(t *testing.T) {
 		t.Fatalf("contexts = %q", got.Shown[0].Contexts)
 	}
 }
+
+// F-0721 crit. 3: the logs are read from the card's first binding on, with a
+// day before it: what the binding point logged just before it still counts.
+func TestCardUsageReadsFromTheFirstBinding(t *testing.T) {
+	cache, repo := feedbackFixture(t) // the first binding of F-0001 is at +0
+	const day = 24 * 60
+	for i, min := range []int{-day - 60, -60} {
+		n := []string{"N-0001", "N-0002"}[i]
+		read(cache, min, "s1", n)
+		deliver(cache, min, DeliveryContext, "F-0001", "s1", "link", n)
+		RecordNoteCut(cache, ccAt(min), "F-0001", "s1", 1, []string{[]string{"N-0003", "N-0004"}[i]})
+		search(cache, min, "s1", 0, nil)
+	}
+	got := usageOf(t, cache, repo, t.TempDir(), "F-0001")
+	if len(got.Shown) != 1 || got.Shown[0].ID != "N-0002" || got.Cut != 1 || got.Searches.Total != 1 || !reflect.DeepEqual(got.Opened, []string{"N-0002"}) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// F-0721 crit. 2: a result opened counts on the latest search that showed it,
+// in whatever order the lines were written.
+func TestCardUsagePositionOfTheLatestSearch(t *testing.T) {
+	cache, repo := feedbackFixture(t)
+	read(cache, 15, "s1", "N-0002")
+	search(cache, 14, "s1", 2, nil, "N-0001", "N-0002")
+	search(cache, 13, "s1", 1, nil, "N-0002")
+	got := usageOf(t, cache, repo, t.TempDir(), "F-0001")
+	if !reflect.DeepEqual(got.Searches.ReadsByPosition, map[int]int{2: 1}) || got.Searches.Unread != 0 {
+		t.Fatalf("searches = %+v", got.Searches)
+	}
+}
