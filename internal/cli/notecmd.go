@@ -555,6 +555,11 @@ func runNoteFromIdea(cmd *cobra.Command, dir string, args []string, ideaID, body
 // readOptionalBody lives in stdinbody.go (F-0157): same contract, plus the
 // readiness window that keeps an open silent stdin pipe from blocking forever.
 
+// addDryRun adds --dry-run to a command that takes notes out (F-0725 crit. 4).
+func addDryRun(cmd *cobra.Command) {
+	cmd.Flags().Bool("dry-run", false, "show who cites the notes and write nothing")
+}
+
 func newNoteRetireCmd(dir *string) *cobra.Command {
 	var reason string
 	cmd := &cobra.Command{
@@ -570,6 +575,7 @@ func newNoteRetireCmd(dir *string) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "reason for retiring (required)")
+	addDryRun(cmd)
 	return verbs.MarkLifecycle(cmd)
 }
 
@@ -585,6 +591,13 @@ func runNoteRetire(cmd *cobra.Command, dir, id, reason string) error {
 	}
 	// read before the write and outside the backend lock (F-0725)
 	cites := app.WhoCites(ctx.repoDir, ctx.projDir, []string{id})
+	if isDryRun(cmd) {
+		if err := app.CheckNoteTransition(ctx.repoDir, ctx.projDir, id, "", reason); err != nil {
+			return err
+		}
+		printDryRun(cmd.OutOrStdout(), cites, "")
+		return nil
+	}
 	out, err := app.TransitionNote(ctx.repoDir, ctx.projDir, id, "", reason)
 	if err != nil {
 		return err
@@ -852,6 +865,7 @@ func newNoteSupersedeCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&title, "title", "", "title of the successor a body creates (default: the body's '# ' heading, else the old title)")
 	cmd.Flags().StringVar(&file, "file", "", "file with the successor's body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&gist, "gist", "", "the successor's one line (at most 160 runes) an agent needs when the note shows up; with a body only")
+	addDryRun(cmd)
 	return verbs.MarkLifecycle(cmd)
 }
 
@@ -889,6 +903,20 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 	}
 	// read before the write and outside the backend lock (F-0725)
 	cites := app.WhoCites(ctx.repoDir, ctx.projDir, []string{id})
+	if isDryRun(cmd) {
+		successor := by
+		if withBody {
+			successor = "the new note"
+			err = app.CheckNoteSupersede(ctx.repoDir, ctx.projDir, []string{id}, title, body, gist, reason, false, false)
+		} else {
+			err = app.CheckNoteTransition(ctx.repoDir, ctx.projDir, id, by, reason)
+		}
+		if err != nil {
+			return err
+		}
+		printDryRun(cmd.OutOrStdout(), cites, successor)
+		return nil
+	}
 	if withBody {
 		out, succ, err := app.SupersedeNoteWithContent(ctx.repoDir, ctx.projDir, id, title, body, gist, reason)
 		if err != nil {
@@ -957,6 +985,7 @@ func newNoteMergeCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the new note's body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&gist, "gist", "", "the new note's one line (at most 160 runes); empty = none")
 	cmd.Flags().BoolVar(&force, "force", false, "register even when a similar live note exists")
+	addDryRun(cmd)
 	return cmd
 }
 
@@ -984,6 +1013,13 @@ func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, f
 	}
 	// read before the write and outside the backend lock (F-0725)
 	cites := app.WhoCites(ctx.repoDir, ctx.projDir, ids)
+	if isDryRun(cmd) {
+		if err := app.CheckNoteSupersede(ctx.repoDir, ctx.projDir, ids, title, body, gist, reason, true, force); err != nil {
+			return err
+		}
+		printDryRun(cmd.OutOrStdout(), cites, "the new note")
+		return nil
+	}
 	_, succ, err := app.MergeNotes(ctx.repoDir, ctx.projDir, ids, title, body, gist, reason, force)
 	if err != nil {
 		return err

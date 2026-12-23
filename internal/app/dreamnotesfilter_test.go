@@ -270,7 +270,7 @@ func TestDreamStale_WhatTheProofQuotes(t *testing.T) {
 			return err
 		}, "N-0004", DreamStaleChanged},
 		"the quoted note left": {byNote, func(t *testing.T, repo, proj string) error {
-			_, err := transitionNote(repo, proj, "N-0004", "", "gone", nil)
+			_, err := transitionNote(repo, proj, "N-0004", "", "gone", nil, false)
 			return err
 		}, "N-0004", DreamStaleInactive},
 		"the quote left the card":    {byCard, spec("Never on Mondays.\n"), "F-0001", DreamStaleChanged},

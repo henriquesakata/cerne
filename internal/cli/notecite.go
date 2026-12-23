@@ -5,11 +5,23 @@ import (
 	"io"
 	"strings"
 
+	"github.com/spf13/cobra"
+
 	"github.com/henriquesakata/cerne/internal/app"
 )
 
 // noteCiteShown is how many citations of each kind are listed (F-0725 crit. 5).
 const noteCiteShown = 10
+
+func isDryRun(cmd *cobra.Command) bool {
+	dry, _ := cmd.Flags().GetBool("dry-run")
+	return dry
+}
+
+func printDryRun(w io.Writer, c app.NoteCitations, successor string) {
+	fmt.Fprintln(w, "Dry run: nothing written.")
+	printNoteCitations(w, c, successor)
+}
 
 // printNoteCitations says who still cites the notes that left; successor names
 // what takes their place, "" when nothing does.

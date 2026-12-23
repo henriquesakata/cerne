@@ -204,13 +204,42 @@ func checkGlossaryCollision(repoDir string, self []string, term string, words []
 // given, applies the domain transition, persists state+superseded_by+reason,
 // appends the note.superseded event and syncs the backend + docs.lock in projDir.
 func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error) {
-	return transitionNote(repoDir, projDir, id, by, reason, nil)
+	return transitionNote(repoDir, projDir, id, by, reason, nil, false)
+}
+
+// errDryRun stops a note change after its last check and before its first
+// write (F-0725 crit. 4).
+var errDryRun = errors.New("dry run")
+
+// CheckNoteTransition is TransitionNote's refusals with nothing written.
+func CheckNoteTransition(repoDir, projDir, id, by, reason string) error {
+	_, err := transitionNote(repoDir, projDir, id, by, reason, nil, true)
+	return dryResult(err)
+}
+
+// CheckNoteSupersede is SupersedeNoteWithContent's refusals, or with merge
+// MergeNotes', with nothing written and no id spent.
+func CheckNoteSupersede(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool) error {
+	var err error
+	if merge {
+		_, _, err = mergeNotes(repoDir, projDir, ids, title, body, gist, reason, force, nil, nil, true)
+	} else {
+		_, _, err = supersedeNotes(repoDir, projDir, ids, title, body, gist, reason, false, false, nil, nil, true)
+	}
+	return dryResult(err)
+}
+
+func dryResult(err error) error {
+	if errors.Is(err, errDryRun) {
+		return nil
+	}
+	return err
 }
 
 // transitionNote is TransitionNote with check, run first inside the backend
 // lock when it is not nil, on the backend's latest state: its error writes
 // nothing (F-0724).
-func transitionNote(repoDir, projDir, id, by, reason string, check func() error) (NoteOutcome, error) {
+func transitionNote(repoDir, projDir, id, by, reason string, check func() error, dry bool) (NoteOutcome, error) {
 	var out NoteOutcome
 	if strings.TrimSpace(reason) == "" {
 		return out, fmt.Errorf("--reason is required")
@@ -243,6 +272,9 @@ func transitionNote(repoDir, projDir, id, by, reason string, check func() error)
 		if err != nil {
 			return "", err
 		}
+		if dry {
+			return "", errDryRun
+		}
 		oldState := n.State
 		n.State = newState
 		n.SupersededBy = by
@@ -272,7 +304,7 @@ func transitionNote(repoDir, projDir, id, by, reason string, check func() error)
 // none). The duplicate guard skips id, so the correction may keep the title,
 // and still refuses any other live similar note.
 func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason string) (NoteOutcome, store.Note, error) {
-	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false, nil, nil)
+	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false, nil, nil, false)
 	if err != nil {
 		return NoteOutcome{}, store.Note{}, err
 	}
@@ -284,7 +316,7 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 // of their tags, triggers and forbidden words. With merge, a note that is not
 // active is refused by name, and the live references and active decisions
 // informing one of the notes inform the successor too. check is transitionNote's.
-func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool, link []string, check func() error) ([]NoteOutcome, store.Note, error) {
+func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool, link []string, check func() error, dry bool) ([]NoteOutcome, store.Note, error) {
 	if strings.TrimSpace(reason) == "" {
 		return nil, store.Note{}, fmt.Errorf("--reason is required")
 	}
@@ -369,6 +401,9 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 			if err := checkGlossaryCollision(repoDir, ids, t, forbid); err != nil {
 				return "", err
 			}
+		}
+		if dry {
+			return "", errDryRun
 		}
 		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: informs, Facets: facets,
 			Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
