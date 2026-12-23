@@ -159,6 +159,9 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 		res, match, err = coverageRank(db, terms, currentKnowledge)
 		n := min(len(terms), maxCoverageTerms)
 		res = slices.DeleteFunc(res, func(r EntityResult) bool { return 2*r.Coverage < n })
+		for i := range res {
+			res[i].Partial = res[i].Coverage < n
+		}
 	} else {
 		var hits []rankedRow
 		hits, match, err = exactRows(db, query, currentKnowledge)

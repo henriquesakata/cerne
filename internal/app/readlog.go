@@ -104,7 +104,13 @@ func unreadSearches(cacheDir string, since, now time.Time) (out SearchOutcomes, 
 			out.Unread++
 			key := normalizeQuery(q.Query)
 			if c := counts[key]; c == nil || !q.TS.Before(c.Last) {
-				last[key] = append(slices.Clone(q.Current), q.Top...)
+				ids := slices.Clone(q.Current)
+				for _, id := range q.Top { // --details and --json list the group's too
+					if !slices.Contains(ids, id) {
+						ids = append(ids, id)
+					}
+				}
+				last[key] = ids
 			}
 			countQuery(counts, q.Query, q.TS)
 		}

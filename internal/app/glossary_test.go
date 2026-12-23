@@ -150,6 +150,23 @@ func TestSearchWithGlossaryCurrent(t *testing.T) {
 	if ans, err = SearchWithGlossary(repo, db, "timezone", 10, false); err != nil || len(ans.Current) != 5 {
 		t.Fatalf("current = %v, %v; want 5", ids(ans), err)
 	}
+	// Five notes with half of the typed words do not shut out the one that has
+	// every word of the swapped query, which opens the group.
+	for _, n := range []store.Note{
+		{ID: "N-0201", Title: "Boletim um"}, {ID: "N-0202", Title: "Boletim dois"}, {ID: "N-0203", Title: "Boletim tres"},
+		{ID: "N-0204", Title: "Boletim quatro"}, {ID: "N-0205", Title: "Boletim cinco"}, {ID: "N-0206", Title: "Boletim no fuso horário"},
+	} {
+		n.State, n.CreatedAt, n.UpdatedAt = domain.NoteActive, now, now
+		if err := store.SaveNote(repo, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if ans, err = SearchWithGlossary(repo, db, "timezone boletim", 10, false); err != nil || len(ans.Current) != 5 || ans.Current[0].EntityID != "N-0206" {
+		t.Fatalf("current = %v, %v; want 5 opening with N-0206", ids(ans), err)
+	}
 }
 
 // F-0603 crit. 2: a query in explicit FTS5 syntax is searched as written, with

@@ -158,7 +158,7 @@ func TestUsageUnreadGroupAndDetails(t *testing.T) {
 	search(11, "s7", "too late", true, []string{"F-8"}, nil)
 	RecordRead(cache, at(12), "F-8", "cli", "agent", "s7")
 	search(0, "s8", "plain again", false, nil, []string{"N-9"})
-	search(1, "s8", "plain again", false, nil, []string{"N-9"})
+	search(1, "s8", "plain again", false, []string{"N-9"}, []string{"N-9"}) // --json: the list has the group too
 	// A line written before F-0720.
 	RecordSessionQuery(cache, qlT0, "s9", "search", "cli", "agent", "old line", 1, []string{"N-10"})
 	RecordRead(cache, at(1), "N-10", "cli", "agent", "s9")

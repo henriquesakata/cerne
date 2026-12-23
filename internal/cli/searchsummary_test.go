@@ -13,6 +13,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -270,7 +271,8 @@ func TestSearchSummaryManyWorks(t *testing.T) {
 		}
 	}
 	out := search(t, projDir, "cartao")
-	want := "5 more results: cerne search 'cartao' --details; 2 more active works and 2 closed works: cerne search 'cartao' --works; read one with cerne show <id>\n"
+	// Two of the twelve are past what --details lists: the count is a floor.
+	want := "5+ more results: cerne search 'cartao' --details; 2 more active works and 2 closed works: cerne search 'cartao' --works; read one with cerne show <id>\n"
 	if !strings.HasSuffix(out, want) {
 		t.Fatalf("summary =\n%s\nwant the end:\n%s", out, want)
 	}
@@ -282,6 +284,19 @@ func TestSearchSummaryManyWorks(t *testing.T) {
 	if strings.Contains(out, "--details") || strings.Contains(out, "Nothing found") ||
 		!strings.HasSuffix(out, "\n2 more active works and 2 closed works: cerne search 'lote' --works; read one with cerne show <id>\n") {
 		t.Fatalf("works only =\n%s", out)
+	}
+	// A --limit past --details leaves the rest to a larger one.
+	if out := search(t, projDir, "cartao", "--limit", "10"); !strings.Contains(out, "\nmore results: cerne search 'cartao' --limit 20; 2 more active works") {
+		t.Fatalf("--limit 10 =\n%s", out)
+	}
+	if out := search(t, projDir, "cartao", "--limit", "0"); strings.Contains(out, "Nothing found") {
+		t.Fatalf("--limit 0 =\n%s", out)
+	}
+	if out := search(t, projDir, "cartao", "--limit", "12"); strings.Contains(out, "more results") {
+		t.Fatalf("--limit 12 =\n%s", out)
+	}
+	if log := app.RecentQueries(filepath.Dir(repoDir), 1); log[0].Results != 12+maxWorkHits {
+		t.Fatalf("the log of --limit 12 counts %d", log[0].Results)
 	}
 	// Crit. 3: --limit -1 lists every match, as before.
 	if out := search(t, projDir, "cartao", "--limit", "-1"); strings.Count(out, "[candidate] Cartao") != 12 {
@@ -312,5 +327,13 @@ func TestSearchDetailsGroupOnly(t *testing.T) {
 	out := search(t, projDir, "estornar", "--details")
 	if !strings.Contains(out, "N-0001 [active] Valor estornado") || strings.Contains(out, "Nothing found") {
 		t.Fatalf("--details =\n%s", out)
+	}
+}
+
+// F-0720 crit. 1: a research has no state, so its line has no brackets.
+func TestSummaryLineWithoutState(t *testing.T) {
+	r := index.EntityResult{Result: index.Result{EntityID: "Q-0001", Kind: "research", Title: "Pergunta"}}
+	if got := summaryLine(r); got != "Q-0001 Pergunta" {
+		t.Fatalf("line = %q", got)
 	}
 }

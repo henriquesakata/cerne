@@ -127,6 +127,21 @@ type SearchAnswer struct {
 // currentLimit caps the group in force; --limit sizes the list only.
 const currentLimit = 5
 
+// exactFirst puts the lines with every term of their query before the partial
+// ones, so the partial lines of the query as typed never cut an exact line of
+// the swapped one.
+func exactFirst(rs []index.EntityResult) {
+	slices.SortStableFunc(rs, func(a, b index.EntityResult) int {
+		switch {
+		case a.Partial == b.Partial:
+			return 0
+		case b.Partial:
+			return -1
+		}
+		return 1
+	})
+}
+
 // SearchWithGlossary is the search of cerne search, the MCP search tool and
 // the Search screen (F-0603): the query as typed and, when the glossary swaps
 // a word, the swapped query too, joined without repeating an id (an id and a
@@ -147,7 +162,7 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 	alt, swaps := ExpandWithGlossary(repoDir, query)
 	current := []index.EntityResult{}
 	if !perDoc {
-		seen := map[string]bool{}
+		var groups []index.EntityResult
 		for _, q := range []string{query, alt} {
 			if q == "" {
 				continue
@@ -156,11 +171,16 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 			if err != nil {
 				return SearchAnswer{}, err
 			}
-			for _, r := range group {
-				if !seen[r.EntityID] && len(current) < currentLimit {
-					seen[r.EntityID] = true
-					current = append(current, r)
-				}
+			groups = append(groups, group...)
+		}
+		if alt != "" {
+			exactFirst(groups)
+		}
+		seen := map[string]bool{}
+		for _, r := range groups {
+			if !seen[r.EntityID] && len(current) < currentLimit {
+				seen[r.EntityID] = true
+				current = append(current, r)
 			}
 		}
 	}
@@ -176,15 +196,7 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 		return SearchAnswer{}, err
 	}
 	all := append(res, more...)
-	slices.SortStableFunc(all, func(a, b index.EntityResult) int {
-		switch {
-		case a.Partial == b.Partial:
-			return 0
-		case b.Partial:
-			return -1
-		}
-		return 1
-	})
+	exactFirst(all)
 	seen := map[string]bool{}
 	out := []index.EntityResult{}
 	for _, r := range all {

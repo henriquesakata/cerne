@@ -17,6 +17,9 @@ N-0007 [active] Retry a payment only once
 Other results:
 F-0012 [implemented] Payment retry
 F-0019 [candidate] Payment reports
+F-0008 [done] Payment by card
+B-0003 [done] Retry button stays disabled
+F-0021 [approved] Retry failed webhooks
 3 more results and 1 closed work: cerne search 'payment retry' --details; read one with cerne show <id>
 ```
 

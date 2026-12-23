@@ -141,8 +141,8 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	}
 
 	// The summary lists summaryLimit entities (or --limit) after dropping the
-	// group's, so it asks for enough; --details would show the first
-	// defaultSearchLimit of the same answer.
+	// group's, so it asks for enough, and for one more to know whether the
+	// answer ends there; --details would show the first defaultSearchLimit.
 	summary := !asJSON && !perDoc && !details
 	listLimit, fetch, worksLimit := limit, limit, maxWorkHits
 	if summary {
@@ -150,7 +150,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			listLimit = summaryLimit
 		}
 		if listLimit >= 0 { // negative is unlimited, as in --details
-			fetch = max(listLimit+summaryLimit, defaultSearchLimit)
+			fetch = max(listLimit+summaryLimit, defaultSearchLimit) + 1
 		}
 		worksLimit = maxWorksOnly // to pick the active ones
 	}
@@ -190,11 +190,15 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		for _, w := range shownWorks {
 			top = append(top, w.ID)
 		}
-		n := max(len(full)+min(len(works), maxWorkHits), len(answer.Current))
+		matched := len(results)
+		if listLimit >= 0 {
+			matched = min(matched, max(listLimit, defaultSearchLimit))
+		}
+		n := max(matched+min(len(works), maxWorkHits), len(answer.Current))
 		recordSearch(cmd, ctx.repoDir, query, n, top, answer.Current, false)
 
 		printSwaps(out, swaps)
-		if len(answer.Current) == 0 && len(list) == 0 && worksTotal == 0 {
+		if len(answer.Current) == 0 && len(results) == 0 && worksTotal == 0 {
 			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
 		}
 		printCurrent(out, answer.Current)
@@ -223,13 +227,17 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		for _, r := range list {
 			shown[r.EntityID] = true
 		}
-		left := 0
-		for _, r := range full {
-			if !shown[r.EntityID] {
+		left, beyond := 0, false // what --details adds, and whether more matched
+		for i, r := range results {
+			switch {
+			case shown[r.EntityID]:
+			case i < len(full):
 				left++
+			default:
+				beyond = true
 			}
 		}
-		printSummaryLeftOut(out, query, left, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits)
+		printSummaryLeftOut(out, query, left, beyond, listLimit, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits)
 		return nil
 	}
 
@@ -337,8 +345,10 @@ func printCurrent(out io.Writer, current []index.EntityResult) {
 // printSummaryLeftOut closes a summary that left something out: how much, the
 // command that shows it, quoted to run as printed, and how to read one. The
 // works go to --works when --details, which lists maxWorkHits, would not show
-// them all.
-func printSummaryLeftOut(out io.Writer, query string, results, active, closed int, manyWorks bool) {
+// them all. beyond says that more results matched than --details lists: the
+// count is then a floor ("5+"), or, when --details adds none, the step is a
+// larger --limit.
+func printSummaryLeftOut(out io.Writer, query string, results int, beyond bool, limit, active, closed int, manyWorks bool) {
 	count := func(parts []string, n int, one, many string) []string {
 		switch {
 		case n == 1:
@@ -349,6 +359,9 @@ func printSummaryLeftOut(out io.Writer, query string, results, active, closed in
 		return parts
 	}
 	inDetails := count(nil, results, "more result", "more results")
+	if beyond && results > 0 {
+		inDetails = []string{fmt.Sprintf("%d+ more results", results)}
+	}
 	works := count(nil, active, "more active work", "more active works")
 	works = count(works, closed, "closed work", "closed works")
 	if !manyWorks {
@@ -364,6 +377,9 @@ func printSummaryLeftOut(out io.Writer, query string, results, active, closed in
 			args = flag + " -- " + app.QuoteArg(query)
 		}
 		steps = append(steps, strings.Join(parts, " and ")+": cerne search "+args)
+	}
+	if beyond && results == 0 {
+		step([]string{"more results"}, fmt.Sprintf("--limit %d", 2*limit))
 	}
 	step(inDetails, "--details")
 	step(works, "--works")
@@ -422,8 +438,11 @@ func resultHeader(r index.Result) string {
 
 // summaryLine renders one entity of the summary (F-0720):
 // "F-0007 [superseded → F-0009] Bills (boletos)". The arrow appears only on
-// superseded entities.
+// superseded entities; a research has no state, so no brackets.
 func summaryLine(r index.EntityResult) string {
+	if r.State == "" {
+		return r.EntityID + " " + r.Title
+	}
 	line := r.EntityID + " [" + r.State
 	if r.SupersededBy != "" {
 		line += " → " + r.SupersededBy
