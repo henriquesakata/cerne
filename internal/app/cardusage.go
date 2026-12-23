@@ -72,6 +72,10 @@ var (
 	knowledgeIDRe = regexp.MustCompile(`^(?:N|D|RB|R|Q|` + domain.FeatureIDPrefix() + `)-\d{4,6}$`)
 )
 
+// buildRecord is BuildCardUsage; a var so the test of the recover can make it
+// panic.
+var buildRecord = BuildCardUsage
+
 // cardRecord is the record complete writes for card id, as JSON; "" for an
 // epic or a card with no use here. It runs outside the backend lock, and a
 // panic is one more reason not to write it: the card concludes either way.
@@ -85,7 +89,7 @@ func cardRecord(repoDir, projDir, id string) (record string, err error) {
 	if err != nil || lint.IsEpic(domain.CanonicalID(id), all) {
 		return "", err
 	}
-	u, err := BuildCardUsage(filepath.Dir(repoDir), repoDir, projDir, id)
+	u, err := buildRecord(filepath.Dir(repoDir), repoDir, projDir, id)
 	if err != nil || u == nil {
 		return "", err
 	}
