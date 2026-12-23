@@ -24,34 +24,48 @@ const authorTail = 1 << 20
 // has no tool_result yet, in the main file or in a
 // subagent's — the CLI does not know which subagent called it, so the pending
 // call is what tells them apart. Pending calls with different models are
-// ambiguous and give "" (never a guess); no pending call gives the model of
-// the session's last assistant message. The effort is read from the same
-// line as the model (F-0670): pending calls with the same model and different
-// efforts give the model and ""; a line without effort gives "". found is false when the session has
-// no readable transcript with an assistant message.
+// ambiguous and give "" (never a guess). With no pending call — Claude Code
+// may append the line after cerne has read (B-0160) — the files in use answer
+// with their last assistant message, under the same rule: the main one, and
+// each subagent's whose last turn has not ended (a final answer or an
+// interrupt ends it, so a finished subagent does not count). The effort is
+// read from the same line as the model (F-0670): the same model with different
+// efforts gives the model and ""; a line without effort gives "". found is
+// false when the session has no readable transcript with an assistant message.
 func AuthorModel(roots []string, sess string, args []string) (model, effort string, found bool) {
 	files, err := sessionFiles(roots, []string{sess})
 	if err != nil {
 		return "", "", false
 	}
-	var pending []authorCall
-	var last time.Time
+	var pending, inUse []authorCall
+	var main authorCall
+	var mainTS time.Time
 	for _, f := range files[sess] {
-		p, lm, lts, ok := scanAuthor(f.abs, sess, args)
+		t, ok := scanAuthor(f.abs, sess, args)
 		if !ok {
 			continue
 		}
-		pending = append(pending, p...)
-		if !found || lts.After(last) {
-			model, effort, last, found = lm.model, lm.effort, lts, true
+		found = true
+		pending = append(pending, t.pending...)
+		switch {
+		case strings.Contains(f.rel, "/subagents/"):
+			if !t.ended {
+				inUse = append(inUse, t.last)
+			}
+		case main.model == "" || t.lastTS.After(mainTS): // a moved session leaves an older copy
+			main, mainTS = t.last, t.lastTS
 		}
+	}
+	if len(pending) == 0 {
+		if main.model == "" { // the main thread is always in use: unread, nothing agrees
+			return "", "", found
+		}
+		pending = append(inUse, main)
 	}
 	slices.SortFunc(pending, func(a, b authorCall) int {
 		return strings.Compare(a.model+"\x00"+a.effort, b.model+"\x00"+b.effort)
 	})
 	switch pending = slices.Compact(pending); {
-	case len(pending) == 0:
-		return model, effort, found
 	case pending[0].model != pending[len(pending)-1].model:
 		return "", "", true
 	case len(pending) > 1: // same model, different efforts: never a guess
@@ -70,17 +84,19 @@ type authorLine struct {
 	SessionID string `json:"sessionId"`
 	Effort    string `json:"effort"` // B-0024; "" on older lines
 	Message   struct {
-		Model   string          `json:"model"`
-		Content json.RawMessage `json:"content"`
+		Model      string          `json:"model"`
+		StopReason string          `json:"stop_reason"`
+		Content    json.RawMessage `json:"content"`
 	} `json:"message"`
 }
 
-// authorBlock is one content block: a tool_use or a tool_result.
+// authorBlock is one content block: a text, a tool_use or a tool_result.
 type authorBlock struct {
 	Type      string `json:"type"`
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	ToolUseID string `json:"tool_use_id"`
+	Text      string `json:"text"`
 	Input     struct {
 		Command string `json:"command"`
 	} `json:"input"`
@@ -91,17 +107,24 @@ var (
 	toolResultKey = []byte(`"tool_result"`)
 )
 
-// scanAuthor reads the tail of one transcript file: the models of its pending
-// Bash calls running cerne with args' verb, and its last assistant message.
-// ok is false when the tail holds no assistant message of sess.
-func scanAuthor(path, sess string, args []string) (pending []authorCall, last authorCall, lastTS time.Time, ok bool) {
+// authorFile is what the tail of one transcript file tells AuthorModel.
+type authorFile struct {
+	pending []authorCall // calls running cerne with this verb, unanswered
+	last    authorCall   // the last assistant message
+	lastTS  time.Time
+	ended   bool // the last turn is over: a final answer or an interrupt
+}
+
+// scanAuthor reads the tail of one transcript file. ok is false when the tail
+// holds no assistant message of sess.
+func scanAuthor(path, sess string, args []string) (file authorFile, ok bool) {
 	tail, err := readTail(path, authorTail)
 	if err != nil {
-		return nil, authorCall{}, time.Time{}, false
+		return authorFile{}, false
 	}
 	calls := map[string]authorCall{} // tool_use id → model and effort, while unanswered
 	for line := range bytes.SplitSeq(tail, []byte("\n")) {
-		if !bytes.Contains(line, assistantKey) && !bytes.Contains(line, toolResultKey) {
+		if !bytes.Contains(line, assistantKey) && !bytes.Contains(line, userKey) {
 			continue
 		}
 		var l authorLine
@@ -112,9 +135,10 @@ func scanAuthor(path, sess string, args []string) (pending []authorCall, last au
 		_ = json.Unmarshal(l.Message.Content, &blocks) // a string content has no blocks
 		switch {
 		case l.Type == "assistant" && l.Message.Model != "" && l.Message.Model != "<synthetic>":
+			file.ended = l.Message.StopReason == "end_turn"
 			ts, _ := time.Parse(time.RFC3339Nano, l.Timestamp)
-			if !ok || !ts.Before(lastTS) {
-				last, lastTS, ok = authorCall{l.Message.Model, l.Effort}, ts, true
+			if !ok || !ts.Before(file.lastTS) {
+				file.last, file.lastTS, ok = authorCall{l.Message.Model, l.Effort}, ts, true
 			}
 			for _, b := range blocks {
 				if b.Type == "tool_use" && b.Name == "Bash" && Runs(b.Input.Command, args) {
@@ -122,6 +146,9 @@ func scanAuthor(path, sess string, args []string) (pending []authorCall, last au
 				}
 			}
 		case l.Type == "user":
+			file.ended = slices.ContainsFunc(blocks, func(b authorBlock) bool {
+				return strings.HasPrefix(b.Text, "[Request interrupted by user")
+			})
 			for _, b := range blocks {
 				if b.Type == "tool_result" {
 					delete(calls, b.ToolUseID)
@@ -130,14 +157,20 @@ func scanAuthor(path, sess string, args []string) (pending []authorCall, last au
 		}
 	}
 	for _, m := range calls {
-		pending = append(pending, m)
+		file.pending = append(file.pending, m)
 	}
-	return pending, last, lastTS, ok
+	return file, ok
 }
+
+// Wrappers is the regexp of the commands that run the command after them
+// (B-0070, B-0160).
+const Wrappers = `(?:rtk(?:\s+proxy)?|time|nice|command|env)`
+
+var wrapperRe = regexp.MustCompile(`^` + Wrappers + `$`)
 
 // Runs reports whether a shell command calls cerne with the verb words of
 // args: a simple command that starts with cerne (any path ending in /cerne),
-// after VAR=value or env prefixes, whose own verb words begin with those.
+// after VAR=value prefixes and Wrappers, whose own verb words begin with those.
 // Text in quotes or in another command's arguments is no call, and args
 // with no verb words match nothing.
 func Runs(command string, args []string) bool {
@@ -146,10 +179,7 @@ func Runs(command string, args []string) bool {
 		return false
 	}
 	for _, seg := range commandSegments(stripHeredocs(command)) {
-		i := 0
-		for i < len(seg) && (seg[i] == "env" || envAssign.MatchString(seg[i])) {
-			i++
-		}
+		i := skipPrefixes(seg)
 		if i < len(seg) && isCerne(filepath.Base(seg[i])) {
 			if got := verbWords(seg[i+1:]); len(got) >= len(want) && slices.Equal(got[:len(want)], want) {
 				return true
@@ -157,6 +187,22 @@ func Runs(command string, args []string) bool {
 		}
 	}
 	return false
+}
+
+// skipPrefixes is the index of the word a simple command really runs.
+func skipPrefixes(seg []string) int {
+	i := 0
+	for i < len(seg) {
+		switch {
+		case i+1 < len(seg) && wrapperRe.MatchString(seg[i]+" "+seg[i+1]): // "rtk proxy"
+			i += 2
+		case wrapperRe.MatchString(seg[i]), envAssign.MatchString(seg[i]):
+			i++
+		default:
+			return i
+		}
+	}
+	return i
 }
 
 func isCerne(base string) bool { return base == "cerne" || base == "cerne.exe" }
