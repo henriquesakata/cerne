@@ -154,9 +154,9 @@ func ResearchDocPath(repoDir, id string) string {
 // headings in the documents' language.
 func researchModel(l doclang.Lang) string {
 	s := doclang.Sections(doclang.Research, l)
-	return "## " + s[0] + "\n<how it was searched: queries, sources, order>\n\n" +
+	return "## " + s[0] + "\n<how it was searched: queries, sources, order; if it tested something, the strategy you tested>\n\n" +
 		"## " + s[1] + "\n<what it found, with the sources>\n\n" +
-		"## " + s[2] + "\n<what was searched and not found; \"none\" is valid>"
+		"## " + s[2] + "\n<what was searched and not found, and the strategies you did not test that could change the result; \"none\" is valid>"
 }
 
 // hasSectionsWithText reports whether every one of names is a level-2 heading
