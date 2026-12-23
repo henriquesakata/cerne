@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -381,4 +382,46 @@ func stubOf(t *testing.T, b draftBackend) string {
 	}
 	_, stub, _ := strings.Cut(b.read("spec"), "---\n\n")
 	return stub
+}
+
+// The case that motivated F-0714, in invented text of the same shape: one
+// session takes a draft, another amends, the owner approves that text, the card
+// starts and the first session amends with its old draft. Four lines of the
+// approved text would be gone.
+//
+// F-0714 crit. 4, 5
+func TestDraftCheckOldDraftOverAnApprovedAmend(t *testing.T) {
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join("testdata", "f0714", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "---\ncerne_id: F-0001\n---\n\n" + string(data)
+	}
+	b := newDraftBackend(t, domain.StateApproved)
+	as(t, "sess-a")
+	b.must("spec", read("base.md"), nil)
+	draftedAt := b.base("spec")
+	as(t, "sess-b")
+	b.must("spec", read("theirs.md"), &DraftBase{Hash: draftedAt})
+	asPerson(t)
+	b.approve()
+	f, err := store.LoadFeature(b.repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.State = domain.StateInDevelopment
+	if err := store.SaveFeature(b.repoDir, f); err != nil {
+		t.Fatal(err)
+	}
+	b.commit("cerne: start F-0001")
+	as(t, "sess-a")
+	msg := b.refused("spec", read("draft.md"), &DraftBase{Hash: draftedAt},
+		"last written by agent:m, session sess-b, ", "a human approved this text on ",
+		"in_development: the spec amend takes effect at once, with no re-approval",
+		"- 2. WHEN a shelf is below its minimum, THE SYSTEM SHALL open the report with it. The opening block is not counted as a shelf line.\n",
+		"- - The opening block adds no shelf line to the count (criterion 2).\n")
+	if got := strings.Count(msg, "\n- "); got != 4 {
+		t.Errorf("lost lines = %d, want 4:\n%s", got, msg)
+	}
 }

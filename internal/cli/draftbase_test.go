@@ -335,3 +335,17 @@ func TestDraftBaseAmendResultOnTheCommand(t *testing.T) {
 		t.Fatalf("mine over theirs: %v", err)
 	}
 }
+
+// F-0714 crit. 11
+func TestDraftBaseHelpAndLifecycleExplainTheRefusal(t *testing.T) {
+	for _, args := range [][]string{{"feature", "spec", "--help"}, {"feature", "amend", "--help"}} {
+		out, err := execCerne(t, args...)
+		if err != nil || !strings.Contains(out, "would erase what someone else wrote") || !strings.Contains(out, "--base") {
+			t.Errorf("%v: %v\n%s", args, err, out)
+		}
+	}
+	doc, err := os.ReadFile(filepath.Join("..", "..", "skills", "cerne-authoring", "reference", "lifecycle.md"))
+	if err != nil || !strings.Contains(string(doc), "An old draft never erases another writer's text") || !strings.Contains(string(doc), "--base <current version>") {
+		t.Errorf("lifecycle.md: %v", err)
+	}
+}
