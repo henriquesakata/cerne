@@ -23,6 +23,7 @@ type FileVersion struct {
 // FileVersions returns the versions of path in the history of HEAD, newest
 // first; limit (0: all) keeps the newest ones and no merge. Both sides of two writes made in
 // parallel are versions; a merge is one only when its file is neither side's.
+// A limit skips every merge, that one too: cerne never makes one in a backend.
 func FileVersions(repoDir, path string, limit int) ([]FileVersion, error) {
 	if gitBin() == "" {
 		return nil, errors.New("no git binary to read the history with")
