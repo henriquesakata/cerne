@@ -23,7 +23,9 @@ for name in \
   TestNewCardNextStep_HarnessIndependent \
   TestRuntimeOutputIsEnglish \
   TestSkillInstallKeepsTodaysDelivery \
-  TestInitEmptyDirKeepsTodaysOutput; do
+  TestInitEmptyDirKeepsTodaysOutput \
+  TestDecodeHookInput_CopilotCamelCase \
+  TestMCP_ToolMatchesJSONCommand; do
   grep -q "^func $name(" "$root"/internal/cli/*_test.go "$root"/internal/app/*_test.go \
     || { bad "$name: no such test in internal/cli or internal/app"; continue; }
   [ -n "$guards" ] && echo "$name" | grep -qE -- "$guards" && ok "$name" || bad "$name: GUARDS does not run it"
