@@ -962,3 +962,4 @@ can the agent warn me when there is a new version of cerne	faq	How do I get told
 how does an agent set up a new project with cerne	faq	First setup: how do I set up cerne in a new project?
 which rules belong in CLAUDE.md and which in cerne notes	faq	What stays in CLAUDE.md or AGENTS.md
 how do I mark an approved card I will implement later	faq	How do I mark an approved card I will implement later?
+who is supposed to clear each lint finding, me or the person?	faq	Why does cerne next show only three lint findings? Which lint findings are mine to clear, which wait for a person, and where does the person answer them?
