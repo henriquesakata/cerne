@@ -163,3 +163,30 @@ func TestNoteCutContextOwnAndUnreadable(t *testing.T) {
 	}
 	wantRejected(t, cache, repo, "F-0009", inLink, 100, nil)
 }
+
+// inPath is N-0001 reaching the asking card through a cited file.
+var inPath = map[string]string{"N-0001": "path:a.go"}
+
+// F-0717 crit. 1: a card read the note when any of its deliveries was followed
+// by the read, not only the ones in the context that puts it in the group.
+func TestNoteCutContextReadInAnotherContext(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	for i, card := range []string{"F-0101", "F-0102"} {
+		deliver(cache, 1+i, DeliveryContext, card, "a-"+card, "path:a.go", "N-0001")
+		deliver(cache, 5+i, DeliveryContext, card, "b-"+card, "component:x", "N-0001")
+		RecordNoteUse(cache, "N-0001", "b-"+card, ccAt(8+i))
+	}
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
+}
+
+// F-0717 crit. 4: a read after the noise answer lifts it, whatever the context
+// of the delivery it followed.
+func TestNoteCutContextNoiseLiftedByReadInAnotherContext(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	answerIn(t, repo, "F-0101", 10, "", "N-0001", map[string][]string{"N-0001": {"path:a.go"}})
+	deliver(cache, 2, DeliveryContext, "F-0102", "a", "path:a.go", "N-0001")
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{"N-0001": byContext})
+	deliver(cache, 11, DeliveryContext, "F-0102", "b", "component:x", "N-0001")
+	RecordNoteUse(cache, "N-0001", "b", ccAt(12))
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
+}

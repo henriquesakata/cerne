@@ -23,7 +23,10 @@ type NoteRejection struct{ Epic, Context bool }
 // noteReceipt is one measurable context delivery of a note to a card.
 type noteReceipt struct {
 	note, card, context string
-	at, read            time.Time // read is zero when the session did not read it
+	at                  time.Time
+	// read is the card's last read of the note, after any of its deliveries of
+	// it, whatever the context; zero when it never read it.
+	read time.Time
 }
 
 // noteAnswer is the standing feedback of one card.
@@ -152,15 +155,21 @@ func noteHistory(cacheDir, repoDir string) ([]noteReceipt, map[string]noteAnswer
 		}
 	}
 	var receipts []noteReceipt
+	read := map[[2]string]time.Time{} // note, card
 	for _, d := range log {
 		if d.Channel != DeliveryContext || d.Session == "" || since.IsZero() || d.TS.Before(since) {
 			continue
 		}
 		r := noteReceipt{note: domain.CanonicalID(d.Note), card: domain.CanonicalID(d.Target), context: d.Context, at: d.TS}
-		if u := lastUse[[2]string{r.note, d.Session}]; u.After(d.TS) {
-			r.read = u
+		k := [2]string{r.note, r.card}
+		if u := lastUse[[2]string{r.note, d.Session}]; u.After(d.TS) && u.After(read[k]) {
+			read[k] = u
 		}
 		receipts = append(receipts, r)
+	}
+	// Read is per card: set before a group drops any of its receipts.
+	for i, r := range receipts {
+		receipts[i].read = read[[2]string{r.note, r.card}]
 	}
 
 	latest := map[string]domain.Event{}
