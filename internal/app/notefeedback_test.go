@@ -316,6 +316,19 @@ func TestNoteFeedbackCountsOfEveryNote(t *testing.T) {
 	}
 }
 
+// F-0730 crit. 1: the ids of each side go in order, however many cards answered.
+func TestNoteFeedbackCountsNameTheCardsInOrder(t *testing.T) {
+	repo := t.TempDir()
+	cards := []string{"B-0001", "F-0002", "F-0003", "F-0004", "F-0005", "F-0006", "T-0007", "T-0008"}
+	for i, card := range cards {
+		answerCard(t, repo, card, 20-i, "N-0001", "N-0002", "")
+	}
+	got, err := noteCardCounts(repo)
+	if err != nil || !reflect.DeepEqual(got["N-0001"].HelpedCards, cards) || !reflect.DeepEqual(got["N-0002"].NoiseCards, cards) {
+		t.Errorf("counts = %+v, %v; want the cards %v on each side", got, err, cards)
+	}
+}
+
 // F-0730 crit. 1: the context with more noise goes first, whatever its name.
 func TestNoteFeedbackCountsPutTheNoisiestContextFirst(t *testing.T) {
 	repo := t.TempDir()
