@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 )
@@ -66,7 +67,7 @@ func doseLine(f lint.Finding) string {
 	}
 	if command == "" || utf8.RuneCountInString(command) > nextDoseCommand {
 		command = "cerne lint"
-		if strings.HasPrefix(f.Entity, "F-") || strings.HasPrefix(f.Entity, "T-") {
+		if domain.IsFeatureID(f.Entity) {
 			command += " --feature " + f.Entity
 		}
 	}

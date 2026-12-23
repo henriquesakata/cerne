@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -72,7 +73,8 @@ func entityTitle(repoDir, id string) string {
 	case "P":
 		p, _ := store.LoadPending(repoDir, id)
 		return p.Title
-	case "F", "E", "T", "B":
+	}
+	if domain.IsFeatureID(id) {
 		f, _ := store.LoadFeature(repoDir, id)
 		return f.Title
 	}
