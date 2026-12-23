@@ -134,7 +134,20 @@ func callTool(t *testing.T, cs *sdk.ClientSession, name string, args map[string]
 		t.Fatalf("tools/call %s %v: %v", name, args, err)
 	}
 	if res.IsError || len(res.Content) != 1 {
-		t.Fatalf("tools/call %s %v: %+v", name, args, res)
+		var text strings.Builder
+		for _, c := range res.Content {
+			if tc, ok := c.(*sdk.TextContent); ok {
+				text.WriteString(tc.Text)
+			}
+		}
+		hint := ""
+		if strings.Contains(text.String(), "unknown flag: --dir") {
+			hint = "\ncerne mcp appends --dir to every tool: the command the tool runs must accept --dir " +
+				"(declare it on that command in internal/cli, hidden and ignored if it uses no project). " +
+				"A new tool also goes in the allCalls table and in the tool list of TestMCP_NoWriteTools, " +
+				"both in internal/cli/mcpcmd_test.go."
+		}
+		t.Fatalf("tools/call %s %v: isError=%v, %d content: %s%s", name, args, res.IsError, len(res.Content), text.String(), hint)
 	}
 	return res.Content[0].(*sdk.TextContent).Text
 }
@@ -174,6 +187,7 @@ var allCalls = []struct {
 // TestMCP_ToolMatchesJSONCommand: F-0536 crit. 1; criterion 2 — every tool answers exactly the
 // bytes its command prints with --json, and a second call with other arguments
 // is not polluted by the first (fresh cli.Root per call).
+// F-0729 crit. 1, 3: callTool says the fix; the preflight runs this test.
 func TestMCP_ToolMatchesJSONCommand(t *testing.T) {
 	projDir, _, _ := mcpFixture(t)
 	cs, _, stop := startMCP(t, projDir)

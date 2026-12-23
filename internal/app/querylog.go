@@ -1,10 +1,10 @@
 package app
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +34,10 @@ type QueryRecord struct {
 	// every line written before them.
 	Current []string `json:"current,omitempty"`
 	Details bool     `json:"details,omitempty"`
+	// Shown is every id a search showed, in order: the group in force, then
+	// the list (F-0721). Absent in every line written before it, and in an
+	// ask or a guide question.
+	Shown []string `json:"shown,omitempty"`
 }
 
 // RecordQuery appends one line for a search or ask that answered: cmd is
@@ -57,7 +61,13 @@ func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, a
 // tool, with the ids of the group in force and whether it asked for the whole
 // answer (F-0720).
 func RecordSearch(cacheDir string, now time.Time, session, channel, actor, text string, n int, top, current []string, details bool) {
-	record(cacheDir, QueryRecord{now.UTC(), "search", channel, actor, text, n, top, session, current, details})
+	var shown []string
+	for _, id := range slices.Concat(current, top) {
+		if !slices.Contains(shown, id) {
+			shown = append(shown, id)
+		}
+	}
+	record(cacheDir, QueryRecord{now.UTC(), "search", channel, actor, text, n, top, session, current, details, shown})
 }
 
 func record(cacheDir string, q QueryRecord) {
@@ -127,19 +137,12 @@ const topQueries = 10
 // readQueries is every valid line of the log, in file order; a torn line is
 // skipped and a missing or unreadable log reads as empty.
 func readQueries(cacheDir string) []QueryRecord {
-	raw, err := os.ReadFile(filepath.Join(cacheDir, queryLogFile))
-	if err != nil {
-		return nil
-	}
-	var out []QueryRecord
-	for _, l := range bytes.Split(raw, []byte("\n")) {
-		var q QueryRecord
-		if json.Unmarshal(l, &q) == nil && q.Command != "" {
-			out = append(out, q)
-		}
-	}
+	out, _ := decodeLines(filepath.Join(cacheDir, queryLogFile), time.Time{}, loggedQuery)
 	return out
 }
+
+// loggedQuery tells a line of the query log from any other JSON.
+func loggedQuery(q QueryRecord) bool { return q.Command != "" }
 
 // queryVariant is a query as the report shows it: lower case, edge spaces
 // dropped, inner runs of spaces made one.

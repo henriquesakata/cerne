@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// EscapeWindow is how long after a delivery a fix linked to it counts as its
+// escaped defect (F-0721 reads it beside each card).
+const EscapeWindow = window
+
 // The process panel's rule (F-0321): constants, not config, until a real
 // project asks to calibrate them.
 const (

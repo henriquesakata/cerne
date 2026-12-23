@@ -379,6 +379,11 @@ var settingsRegistry = []Setting{
 		Description: "On, an agent's session start asks GitHub for the latest release at most once a day, and tells one agent per machine, once per version, to ask you to run cerne update. Off, no session asks. CERNE_NO_UPDATE_NOTIFIER or CI turns it off whatever this says. It applies to every project on this machine.",
 	},
 	{
+		ID: "usage.card_record", Group: "process", Title: "Record the knowledge each card used", Type: "bool", Default: true,
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "On, cerne feature complete writes into this project's backend a small record of the knowledge the card used, as this machine saw it: ids, counts, the project files that brought a note up and the cerne version. It holds no text of a search, prompt or command, no session id and no person's name. cerne stats --knowledge reads it. Off, nothing new is written and the records already there stay readable. An agent cannot change this key through cerne settings: what goes into the backend is the project owner's decision.",
+	},
+	{
 		ID: "wiki.enabled", Group: "interface", Title: "Wiki", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "On keeps the wiki live: when compile_on_push is set, a push recompiles the dirty pages, and wiki lint debt counts as pending work in 'cerne next'. Off stops both; the wiki stays readable, with a stale banner and an on-demand recompile.",
@@ -1277,6 +1282,25 @@ func DreamDeliveredCards(projDir string) bool {
 		}
 	}
 	return false
+}
+
+// CardRecordEnabled is usage.card_record: whether complete records the
+// knowledge a card used (F-0721). It sends usage to a shared backend, so any
+// doubt in the project scope is off (projectOptIn); why says so when the
+// stored value is not a boolean, "" otherwise.
+func CardRecordEnabled(projDir string) (on bool, why string) {
+	const id = "usage.card_record"
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID != id {
+			continue
+		}
+		for _, p := range s.Invalid {
+			if p.Scope == ScopeProject {
+				why = fmt.Sprintf("%s is %s in %s, not true or false, so it reads as off", id, p.Raw, p.File)
+			}
+		}
+	}
+	return projectOptIn(projDir, id), why
 }
 
 // NoteSuggestMax is notes.suggest_max: the notes a binding point and the

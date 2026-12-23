@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -345,5 +347,22 @@ func TestSummaryLineWithoutState(t *testing.T) {
 	r := index.EntityResult{Result: index.Result{EntityID: "Q-0001", Kind: "research", Title: "Pergunta"}}
 	if got := summaryLine(r); got != "Q-0001 Pergunta" {
 		t.Fatalf("line = %q", got)
+	}
+}
+
+// F-0721 crit. 5: the shown ids are the ones printed, in print order: --per-doc
+// computes and prints no group in force, so none goes first.
+func TestSearchPerDocLogsWhatItPrinted(t *testing.T) {
+	projDir, repoDir := summaryFixture(t, 3)
+	out := search(t, projDir, "parcelas", "--per-doc")
+	var printed []string
+	for _, m := range regexp.MustCompile(`(?m)^([A-Z]+-\d{4})\b`).FindAllStringSubmatch(out, -1) {
+		if !slices.Contains(printed, m[1]) {
+			printed = append(printed, m[1])
+		}
+	}
+	line := app.RecentQueries(filepath.Dir(repoDir), 1)[0]
+	if len(printed) == 0 || !reflect.DeepEqual(line.Shown, printed) {
+		t.Fatalf("shown = %v, printed = %v\n%s", line.Shown, printed, out)
 	}
 }

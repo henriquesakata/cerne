@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -37,18 +36,42 @@ func RecordRead(cacheDir string, now time.Time, id, channel, actor, session stri
 // readReads is every valid line of the log, in file order; a torn line is
 // skipped and a missing or unreadable log reads as empty.
 func readReads(cacheDir string) []readRecord {
-	raw, err := os.ReadFile(filepath.Join(cacheDir, readLogFile))
-	if err != nil {
-		return nil
-	}
-	var out []readRecord
-	for _, l := range bytes.Split(raw, []byte("\n")) {
-		var r readRecord
-		if json.Unmarshal(l, &r) == nil && r.ID != "" {
-			out = append(out, r)
+	out, _ := decodeLines(filepath.Join(cacheDir, readLogFile), time.Time{}, loggedRead)
+	return out
+}
+
+// loggedRead tells a line of the read log from any other JSON.
+func loggedRead(r readRecord) bool { return r.ID != "" }
+
+// decodeLines is logLines decoded: the lines that read as a T and pass valid.
+// A line stamped before since is skipped without being decoded: the logs never
+// rotate, and decoding is what reading them costs (F-0721). The stamp is the
+// first field of every line cerne writes.
+func decodeLines[T any](path string, since time.Time, valid func(T) bool) ([]T, error) {
+	lines, err := logLines(path)
+	var out []T
+	for _, l := range lines {
+		if stampedBefore(l, since) {
+			continue
+		}
+		var v T
+		if json.Unmarshal(l, &v) == nil && valid(v) {
+			out = append(out, v)
 		}
 	}
-	return out
+	return out, err
+}
+
+// stampedBefore is whether line opens with a ts before since; false for a line
+// that opens with anything else.
+func stampedBefore(line []byte, since time.Time) bool {
+	rest, ok := bytes.CutPrefix(line, []byte(`{"ts":"`))
+	if !ok || since.IsZero() {
+		return false
+	}
+	stamp, _, ok := bytes.Cut(rest, []byte(`"`))
+	at, err := time.Parse(time.RFC3339Nano, string(stamp))
+	return ok && err == nil && at.Before(since)
 }
 
 // UnreadCount is one search text that found something and led to no read in

@@ -131,7 +131,7 @@ func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature, b
 		if !ok || c == (cost.Counters{}) {
 			// the panel's guard reads sampled deliveries only; the dashboard
 			// counts the record of this one too (F-0708)
-			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "no_cost", Rework: w, HasGauntlet: has, Returned: derrotas > 0})
+			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "no_cost", Rework: w, HasGauntlet: has, Returned: derrotas > 0, Fixes: fixes[id]})
 			continue
 		}
 		samples = append(samples, stats.ProcessSample{

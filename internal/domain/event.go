@@ -18,6 +18,13 @@ type Event struct {
 	Actor    string            `json:"actor"`
 }
 
+// EventCardUsage is the record of the knowledge a card used (F-0721).
+const EventCardUsage = "feature.usage"
+
+// Counting tells an event that only feeds a count: it is no activity, so no
+// history, Activity view or bell lists it (F-0721).
+func (e Event) Counting() bool { return e.Type == EventCardUsage }
+
 var (
 	// ErrSupersedeByRequired is the sentinel for a supersede payload missing "by".
 	ErrSupersedeByRequired = errors.New(`supersede payload requires non-empty "by"`)
