@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +68,7 @@ func TestNextDosesCommandComesFromNoText(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: no command:\n%s", rule, out)
 			}
-			for _, banned := range []string{"approve", "accept", "retire", "dream", "links reject", "rm -rf", "<why"} {
+			for _, banned := range []string{"approve", "accept", "retire", "dream", "links reject", "rm -rf"} {
 				if strings.Contains(command, banned) {
 					t.Errorf("%s with Fix %q suggests %q", rule, fix, command)
 				}
@@ -77,7 +80,8 @@ func TestNextDosesCommandComesFromNoText(t *testing.T) {
 // F-0726 crit. 2: what solves each finding: a command that runs as printed, the
 // document to edit while the card is open, or the entity to read.
 func TestNextDosesCommandPerRule(t *testing.T) {
-	spec := "content/features/F-0001/spec.md"
+	doc := func(id, name string) string { return "content/features/" + id + "/" + name + ".md" }
+	const dev, done = domain.StateInDevelopment, domain.StateDone
 	for _, c := range []struct {
 		f     lint.Finding
 		state domain.FeatureState
@@ -86,12 +90,39 @@ func TestNextDosesCommandPerRule(t *testing.T) {
 		{lint.Finding{Rule: lint.RuleStaleWork, Entity: "W-0001"}, "", "cerne work done W-0001"},
 		{lint.Finding{Rule: lint.RuleWorkOutlivedFeature, Entity: "W-0002", Fix: `cerne work done W-0002 --note "feature done"`}, "", `cerne work done W-0002 --note "feature done"`},
 		{lint.Finding{Rule: lint.RuleErrataPending, Entity: "RB-0001", Fix: "cerne runbook merge RB-0001"}, "", "cerne runbook merge RB-0001"},
-		{lint.Finding{Rule: lint.RuleErrataPending, Entity: "RB-0001", Fix: `cerne runbook decide RB-0001 1 --by <alias> --quote "<decision>"`}, "", "cerne show RB-0001"},
-		{lint.Finding{Rule: lint.RuleSpecMissingBar, Entity: "F-0001", File: spec}, domain.StateCandidate, "edit .docs/current/features/F-0001-*/spec.md, then cerne push"},
-		{lint.Finding{Rule: lint.RuleResultMissingGauntlet, Entity: "F-0001", File: "content/features/F-0001/result.md"}, domain.StateImplemented, "cerne show F-0001"},
-		{lint.Finding{Rule: lint.RuleUntaggedLive, Entity: "N-0003"}, "", "cerne show N-0003"},
+		{lint.Finding{Rule: lint.RuleErrataPending, Entity: "RB-0001", File: "content/errata/RB-0001.md", Fix: `cerne runbook decide RB-0001 1 --by <alias> --quote "<decision>"`}, "", "cerne show RB-0001"},
 		{lint.Finding{Rule: lint.RuleInstructionBrokenPath, File: "CLAUDE.md"}, "", "edit CLAUDE.md"},
 		{lint.Finding{Rule: lint.RuleNoteUndelivered}, "", "cerne lint"},
+		// cited-code-changed: read, then confirm or correct.
+		{lint.Finding{Rule: lint.RuleCitedCodeChanged, Entity: "N-0001"}, "", `cerne show N-0001, then cerne note keep N-0001 (still right) or cerne note errata N-0001 "<what changed>"`},
+		{lint.Finding{Rule: lint.RuleCitedCodeChanged, Entity: "D-0001"}, "", `cerne show D-0001, then cerne decision keep D-0001 (still right) or cerne decision errata D-0001 "<what changed>"`},
+		// criterion-without-test
+		{lint.Finding{Rule: lint.RuleCriterionWithoutTest, Entity: "F-0001"}, done, "mark the test that proves it: // F-0001 crit. <n>"},
+		{lint.Finding{Rule: lint.RuleCriterionWithoutTest, Entity: "F-0001"}, dev, "mark the test that proves it: // F-0001 crit. <n>, or edit .docs/current/features/F-0001-*/spec.md, then cerne push"},
+		{lint.Finding{Rule: lint.RuleCriterionWithoutTest, Entity: "B-0001"}, done, "mark the test that proves it: // B-0001"},
+		// a live document of a note, decision, runbook or reference
+		{lint.Finding{Rule: lint.RuleRefToSuperseded, Entity: "N-0001", File: "content/notes/N-0001.md"}, "", "edit .docs/current/notes/N-0001-*.md, then cerne push"},
+		{lint.Finding{Rule: lint.RuleBrokenLink, Entity: "D-0001", File: "content/decisions/D-0001.md"}, "", "edit .docs/current/decisions/D-0001-*.md, then cerne push"},
+		{lint.Finding{Rule: lint.RuleUnregisteredSource, Entity: "R-0001", File: "content/references/R-0001.md"}, "", "edit .docs/current/references/R-0001-*.md, then cerne push"},
+		{lint.Finding{Rule: lint.RuleIncompleteDoc, File: "content/runbooks/RB-0001.md"}, "", "edit .docs/current/runbooks/RB-0001-*.md, then cerne push"},
+		{lint.Finding{Rule: lint.RuleIncompleteDoc, File: "content/decisions/D-0001.md"}, "", "edit .docs/current/decisions/D-0001-*.md, then cerne push"},
+		// append-only errata
+		{lint.Finding{Rule: lint.RuleRefToSuperseded, Entity: "F-0001", File: "content/errata/F-0001.md", Fix: "cerne feature errata F-0001 '<!-- lint:ok-superseded N-0002 --> <why it is history; what is current>'"}, done, "cerne feature errata F-0001 '<!-- lint:ok-superseded N-0002 --> <why it is history; what is current>'"},
+		{lint.Finding{Rule: lint.RuleRefToSuperseded, Entity: "RB-0001", File: "content/errata/RB-0001.md", Fix: "cerne runbook errata RB-0001 '<!-- lint:ok-superseded N-0002 --> <why it is history; what is current>'"}, "", "cerne runbook errata RB-0001 '<!-- lint:ok-superseded N-0002 --> <why it is history; what is current>' --no-step"},
+		{lint.Finding{Rule: lint.RuleBrokenLink, Entity: "N-0001", File: "content/errata/N-0001.md", Fix: "cerne note errata N-0001 '<!-- lint:ok-broken-link x'; rm -rf y --> <why>'"}, "", "cerne note errata N-0001 '<!-- lint:ok-broken-link <target> --> <why it is history; what is current>'"},
+		// a card's documents, by state
+		{lint.Finding{Rule: lint.RuleSpecMissingBar, Entity: "F-0001", File: doc("F-0001", "spec")}, domain.StateCandidate, "edit .docs/current/features/F-0001-*/spec.md, then cerne push"},
+		{lint.Finding{Rule: lint.RuleResultMissingGauntlet, Entity: "F-0001", File: doc("F-0001", "result")}, done, "cerne feature errata F-0001 --file <errata.md>"},
+		{lint.Finding{Rule: lint.RuleResultMissingEvidence, Entity: "F-0001", File: doc("F-0001", "result")}, domain.StateImplemented, `cerne feature amend F-0001 --file <result.md> --reason "<why>"`},
+		// tags and the rules with a constant Fix
+		{lint.Finding{Rule: lint.RuleUntaggedLive, Entity: "N-0003"}, "", "cerne note retag N-0003 --facet <f> --component <c>"},
+		{lint.Finding{Rule: lint.RuleUntaggedLive, Entity: "R-0003"}, "", "cerne reference retag R-0003 --facet <f> --component <c>"},
+		{lint.Finding{Rule: lint.RuleUntaggedLive, Entity: "F-0003"}, dev, "cerne feature retag F-0003 --facet <f> --component <c>"},
+		{lint.Finding{Rule: lint.RuleComponentSingleUse, Fix: "cerne tags"}, "", "cerne tags"},
+		{lint.Finding{Rule: lint.RuleComponentNoteOnly, Fix: "cerne tags"}, "", "cerne tags"},
+		{lint.Finding{Rule: lint.RuleComponentSameRoot, Fix: "cerne tags"}, "", "cerne tags"},
+		{lint.Finding{Rule: lint.RuleNoteUnreachable, Fix: "cerne note link <id> --informs <F-…>"}, "", "cerne note link <id> --informs <F-…>"},
+		{lint.Finding{Rule: lint.RuleNoteUndelivered, Fix: `cerne note gist <id> "<one line>"`}, "", `cerne note gist <id> "<one line>"`},
 	} {
 		var states []domain.FeatureState
 		if c.state != "" {
@@ -157,6 +188,76 @@ func TestNextDosesFitsTheBudget(t *testing.T) {
 	}
 }
 
+// F-0726 crit. 4: a very long path breaks neither the block nor the command.
+func TestNextDosesLongInstructionPath(t *testing.T) {
+	var findings []lint.Finding
+	for i := range 3 {
+		findings = append(findings, lint.Finding{Rule: lint.RuleInstructionBrokenPath,
+			File: fmt.Sprintf("%s/%d/CLAUDE.md", strings.Repeat("pasta/", 40), i), Detail: strings.Repeat("x ", 200)})
+	}
+	out := "DEBTS (cerne lint):\n" + dose(findings, 9999, nil)
+	if n := utf8.RuneCountInString(out); n > 1200 {
+		t.Fatalf("block has %d characters:\n%s", n, out)
+	}
+	if strings.Contains(out, "→ edit ") {
+		t.Errorf("a path too long to print whole is not a command:\n%s", out)
+	}
+}
+
+// F-0726 crit. 2: each longer form is accepted by the real command, and the
+// document it says to edit is there and is what push sends.
+func TestNextDosesFormsRun(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	mustExec(t, projDir, "feature", "new", "um card", "--context", "why")
+	mustExec(t, projDir, "note", "new", "uma nota", "--gist", "g")
+	mustExec(t, projDir, "decision", "new", "uma decisão")
+	mustExec(t, projDir, "reference", "new", "uma referência", "--url", "https://example.com/a")
+	mustExec(t, projDir, "runbook", "new", "um roteiro")
+	mustExec(t, projDir, "pull")
+	fill := strings.NewReplacer(`"<what changed>"`, "mudou", "<f>", "code", "<c>", "lint")
+	clause := regexp.MustCompile(`cerne (show|note|decision|reference|runbook|feature) [^,(]+`)
+	edit := regexp.MustCompile(`edit (\.docs/current/[^ ,]+), then cerne push`)
+	for _, f := range []lint.Finding{
+		{Rule: lint.RuleCitedCodeChanged, Entity: "N-0001"},
+		{Rule: lint.RuleCitedCodeChanged, Entity: "D-0001"},
+		{Rule: lint.RuleUntaggedLive, Entity: "N-0001"},
+		{Rule: lint.RuleUntaggedLive, Entity: "F-0001"},
+		{Rule: lint.RuleBrokenLink, Entity: "N-0001", File: "content/notes/N-0001.md"},
+		{Rule: lint.RuleBrokenLink, Entity: "D-0001", File: "content/decisions/D-0001.md"},
+		{Rule: lint.RuleBrokenLink, Entity: "RB-0001", File: "content/runbooks/RB-0001.md"},
+		{Rule: lint.RuleBrokenLink, Entity: "R-0001", File: "content/references/R-0001.md"},
+	} {
+		line := strings.SplitN(dose([]lint.Finding{f}, 0, nil), "\n", 2)[0]
+		_, command, _ := strings.Cut(line, " → ")
+		for _, c := range clause.FindAllString(fill.Replace(command), -1) {
+			args := strings.Fields(strings.TrimSuffix(strings.TrimSpace(c), " or"))[1:]
+			if out, err := execCerne(t, append(args, "--dir", projDir)...); err != nil {
+				t.Errorf("%q does not run: %v\n%s", c, err, out)
+			}
+		}
+		m := edit.FindStringSubmatch(command)
+		if m == nil {
+			continue
+		}
+		files, err := filepath.Glob(filepath.Join(projDir, m[1]))
+		if err != nil || len(files) != 1 {
+			t.Fatalf("%s: %v %v", m[1], files, err)
+		}
+		mark := "editado " + f.Entity + " " + f.Rule
+		body, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(files[0], append(body, "\n\n"+mark+"\n"...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, projDir, "push")
+		if out, _ := execCerne(t, "show", f.Entity, "--dir", projDir); !strings.Contains(out, mark) {
+			t.Errorf("push did not send the edit of %s:\n%s", m[1], out)
+		}
+	}
+}
+
 // F-0726 crit. 2: every suggested command runs as printed.
 func TestNextDosesCommandsRun(t *testing.T) {
 	projDir, _, _ := setupProject(t)
@@ -174,6 +275,7 @@ func TestNextDosesCommandsRun(t *testing.T) {
 		if strings.Contains(command, "accept") {
 			t.Fatalf("the title reached the command: %q", command)
 		}
+		command = strings.NewReplacer("<f>", "code", "<c>", "lint").Replace(command)
 		if args, cerne := strings.CutPrefix(command, "cerne "); cerne {
 			ran++
 			if out, err := execCerne(t, append(strings.Fields(args), "--dir", projDir)...); err != nil {

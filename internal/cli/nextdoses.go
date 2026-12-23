@@ -22,6 +22,7 @@ const (
 	nextDoses       = 3
 	nextDoseLine    = 330
 	nextDoseCommand = 160
+	nextDosePos     = 100
 )
 
 // printNextDoses prints up to nextDoses of the agent's findings, blocking
@@ -57,7 +58,11 @@ func printNextDoses(out io.Writer, findings []lint.Finding, person int, changed 
 // doseLine is one finding on one line: the Detail is cut to fit, the command
 // never is.
 func doseLine(f lint.Finding, state domain.FeatureState) string {
-	head := "  " + strings.ToUpper(f.Rule) + " " + findingPos(f)
+	pos := []rune(findingPos(f))
+	if len(pos) > nextDosePos {
+		pos = append([]rune{'…'}, pos[len(pos)-nextDosePos+1:]...)
+	}
+	head := "  " + strings.ToUpper(f.Rule) + " " + string(pos)
 	tail := " → " + doseCommand(f, state)
 	detail := []rune(strings.Join(strings.Fields(f.Detail), " "))
 	room := nextDoseLine - utf8.RuneCountInString(head+tail) - len(" — ")
@@ -71,41 +76,138 @@ func doseLine(f lint.Finding, state domain.FeatureState) string {
 }
 
 var (
-	entityID   = regexp.MustCompile(`^[A-Z]{1,2}-\d+$`)
-	featureDoc = regexp.MustCompile(`^content/features/([A-Z]-\d+)/(spec|plan|result)\.md$`)
+	entityID    = regexp.MustCompile(`^[A-Z]{1,2}-\d+$`)
+	dosedDoc    = regexp.MustCompile(`^content/(notes|decisions|runbooks|references|errata)/([A-Z]{1,2}-\d+)\.md$`)
+	featureDoc  = regexp.MustCompile(`^content/features/([A-Z]-\d+)/(spec|plan|result)\.md$`)
+	supersedeOk = regexp.MustCompile(`<!-- lint:ok-superseded ([A-Z]{1,2}-\d+) -->`)
 )
 
-// doseCommand is what solves f, built from the rule and ids only. A title or a
-// document's text never reaches it, and it is never a person's act (approve,
-// accept, retire, deciding): Detail is not read, and a Fix is taken only from
-// the rules whose Fix is an agent's command that runs as printed.
+// kindOf names the command group of an entity; "" when the id is of another one.
+func kindOf(id string) string {
+	if domain.IsFeatureID(id) {
+		return "feature"
+	}
+	prefix, _, _ := strings.Cut(id, "-")
+	return map[string]string{"N": "note", "D": "decision", "R": "reference", "RB": "runbook"}[prefix]
+}
+
+// editDoc is the edit of a live note, decision, runbook or reference.
+func editDoc(id string) string {
+	return fmt.Sprintf("edit .docs/current/%ss/%s-*.md, then cerne push", kindOf(id), id)
+}
+
+// errataCommand appends text to id's errata; "" for a kind that has none. A
+// runbook erratum declares its step, so one that changes none says so.
+func errataCommand(id, text string) string {
+	switch kind := kindOf(id); kind {
+	case "reference", "":
+		return ""
+	case "runbook":
+		return "cerne runbook errata " + id + " " + text + " --no-step"
+	default:
+		return "cerne " + kind + " errata " + id + " " + text
+	}
+}
+
+// doseCommand is what solves f, built from the rule, the ids, the file path and
+// the state only. A title or a document's text never reaches it, and it is
+// never a person's act (approve, accept, retire, deciding): Detail is not read,
+// and a Fix is only compared, or used when it holds ids alone.
 func doseCommand(f lint.Finding, state domain.FeatureState) string {
 	id := f.Entity
 	if !entityID.MatchString(id) {
 		id = ""
 	}
-	switch {
-	case f.Rule == lint.RuleStaleWork && id != "":
-		return "cerne work done " + id
-	case (f.Rule == lint.RuleWorkOutlivedFeature && strings.HasPrefix(f.Fix, "cerne work done "+id+" ") ||
-		f.Rule == lint.RuleErrataPending && f.Fix == "cerne runbook merge "+id) &&
-		utf8.RuneCountInString(f.Fix) <= nextDoseCommand:
-		return f.Fix
-	// An instruction file is edited where it is.
-	case (f.Rule == lint.RuleInstructionBrokenPath || f.Rule == lint.RuleInstructionFileLagging) && f.File != "":
-		return "edit " + f.File
-	}
-	// An open card's documents are edited in .docs/ and pushed; past that the
-	// document does not come back there (lint.Correction).
-	if m := featureDoc.FindStringSubmatch(f.File); m != nil && m[1] == id {
-		if kind, _ := lint.Correction(state, id, m[2]); kind == lint.CorrectByPush {
-			return fmt.Sprintf("edit .docs/current/features/%s-*/%s.md, then cerne push", id, m[2])
+	var docDir, docID string
+	if m := dosedDoc.FindStringSubmatch(f.File); m != nil {
+		docDir, docID = m[1], m[2]
+		if f.Entity == "" { // a finding about the file itself
+			id = docID
 		}
 	}
-	if id != "" {
+	switch f.Rule {
+	case lint.RuleStaleWork:
+		if id != "" {
+			return "cerne work done " + id
+		}
+	case lint.RuleWorkOutlivedFeature:
+		if strings.HasPrefix(f.Fix, "cerne work done "+id+" ") && utf8.RuneCountInString(f.Fix) <= nextDoseCommand {
+			return f.Fix
+		}
+	case lint.RuleErrataPending:
+		// Deciding is a person's act: only the merge is the agent's.
+		if f.Fix == "cerne runbook merge "+id {
+			return f.Fix
+		}
 		return "cerne show " + id
+	case lint.RuleInstructionBrokenPath, lint.RuleInstructionFileLagging:
+		// An instruction file is edited where it is.
+		if c := "edit " + f.File; f.File != "" && utf8.RuneCountInString(c) <= nextDoseCommand {
+			return c
+		}
+	case lint.RuleUntaggedLive:
+		if kindOf(id) != "" {
+			return fmt.Sprintf("cerne %s retag %s --facet <f> --component <c>", kindOf(id), id)
+		}
+	// These three rules have one Fix each, whatever they found.
+	case lint.RuleComponentSingleUse, lint.RuleComponentSameRoot, lint.RuleComponentNoteOnly:
+		return "cerne tags"
+	case lint.RuleNoteUnreachable:
+		if f.Fix != "" {
+			return "cerne note link <id> --informs <F-…>"
+		}
+	case lint.RuleNoteUndelivered:
+		if f.Fix != "" {
+			return `cerne note gist <id> "<one line>"`
+		}
+	case lint.RuleCitedCodeChanged:
+		// Only notes and decisions cite code (app.CitedCodeFindings).
+		if kind := kindOf(id); kind == "note" || kind == "decision" {
+			return fmt.Sprintf(`cerne show %s, then cerne %s keep %s (still right) or %s`, id, kind, id, errataCommand(id, `"<what changed>"`))
+		}
+	case lint.RuleCriterionWithoutTest:
+		if strings.HasPrefix(id, "B-") {
+			return "mark the test that proves it: // " + id
+		}
+		if id != "" {
+			mark := "mark the test that proves it: // " + id + " crit. <n>"
+			if kind, _ := lint.Correction(state, id, "spec"); kind == lint.CorrectByPush {
+				mark += fmt.Sprintf(", or edit .docs/current/features/%s-*/spec.md, then cerne push", id)
+			}
+			return mark
+		}
 	}
-	return "cerne lint"
+	if id == "" {
+		return "cerne lint"
+	}
+	// A card's documents are corrected as its state allows (lint.Correction).
+	if m := featureDoc.FindStringSubmatch(f.File); m != nil && m[1] == id && state != "" {
+		switch kind, command := lint.Correction(state, id, m[2]); kind {
+		case lint.CorrectByPush:
+			return fmt.Sprintf("edit .docs/current/features/%s-*/%s.md, then cerne push", id, m[2])
+		case lint.CorrectByAmend, lint.CorrectByErrata:
+			return command
+		}
+	}
+	switch {
+	case docID != id:
+	case docDir != "errata":
+		return editDoc(id)
+	case f.Rule == lint.RuleRefToSuperseded || f.Rule == lint.RuleBrokenLink:
+		// The marker names what is acknowledged: an id from the rule's Fix, or
+		// a placeholder, never the link's own text.
+		marker := "ok-broken-link <target>"
+		if f.Rule == lint.RuleRefToSuperseded {
+			marker = "ok-superseded <id>"
+			if m := supersedeOk.FindStringSubmatch(f.Fix); m != nil {
+				marker = "ok-superseded " + m[1]
+			}
+		}
+		if c := errataCommand(id, "'<!-- lint:"+marker+" --> <why it is history; what is current>'"); c != "" {
+			return c
+		}
+	}
+	return "cerne show " + id
 }
 
 // countPerson counts what waits for the person, before cerne next filters its
