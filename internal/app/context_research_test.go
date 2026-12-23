@@ -66,9 +66,13 @@ func wantRingA(t *testing.T, repo string, want ...string) {
 func TestTaskContextListsACitedResearch(t *testing.T) {
 	repo := researchRepo(t, "See [[Q-0001]] and [[I-0001]].")
 	seedResearch(t, repo, "Q-0001", nil)
+	writeRepoFile(t, repo, "content/research/Q-0001.md", "## Findings\nMARKER-OF-THE-BODY\n")
 	cardIdea(t, repo, "I-0001", "")
 	wantRingA(t, repo, "I-0001", "Q-0001")
 	p, _ := TaskContext(repo, "F-0001", DefaultContextBudget)
+	if raw, _ := json.Marshal(p); strings.Contains(p.Text()+string(raw), "MARKER-OF-THE-BODY") {
+		t.Fatalf("the package carries the research body:\n%s", p.Text())
+	}
 	if !strings.Contains(p.Text(), "[a] Q-0001  research  Question Q-0001\n") {
 		t.Fatalf("no research line:\n%s", p.Text())
 	}
@@ -81,6 +85,14 @@ func TestTaskContextListsAResearchThatInforms(t *testing.T) {
 	seedResearch(t, repo, "Q-0002", []string{"E-0001"})
 	seedResearch(t, repo, "Q-0003", []string{"F-0099"})
 	wantRingA(t, repo, "Q-0001", "Q-0002")
+}
+
+// F-0718 crit. 1: the epic's own documents count as the card's do.
+func TestTaskContextListsAResearchTheEpicCites(t *testing.T) {
+	repo := researchRepo(t, "Nothing cited.")
+	writeSlot(t, repo, "E-0001", "spec", "The epic follows [[Q-0001]].")
+	seedResearch(t, repo, "Q-0001", nil)
+	wantRingA(t, repo, "Q-0001")
 }
 
 // F-0718 crit. 2: a delivered card resolves its idea and keeps it as its own;
@@ -223,27 +235,46 @@ func writeRepoFile(t *testing.T, repo, rel, body string) {
 	}
 }
 
-// F-0718 crit. 2: a card with no research and no idea of its own gets the
-// package it got before, whatever the backend holds for others.
+// F-0718 crit. 2: a card with no research and no idea of its own gets, text
+// and JSON, what b61dca0e4 (before this feature) printed for the same backend.
 func TestTaskContextUnchangedWithoutResearchOrIdea(t *testing.T) {
-	repo := contextFixture(t)
-	pack := func() (string, string) {
-		p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err := json.Marshal(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p.Text(), string(raw)
+	const wantText = `F-0001  [in_development]  Plain card
+epic: E-0001  E-0001
+
+## spec
+# F-0001
+
+## Problema
+
+Follows [[N-0001]].
+
+## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)
+[a] N-0001  note  N-0001
+  Body of N-0001.
+[a] N-0002  note  N-0002
+  Body of N-0002.
+
+## on demand (components cli)
+decisions: 0
+references: 0
+runbooks: 0
+rejected or superseded proposals: 0
+research: 1 — cerne research list --component cli
+`
+	const wantJSON = `{"id":"F-0001","title":"Plain card","state":"in_development","epic":{"id":"E-0001","title":"E-0001"},"doc":{"name":"spec","body":"# F-0001\n\n## Problema\n\nFollows [[N-0001]]."},"items":[{"id":"N-0001","kind":"note","title":"N-0001","state":"active","ring":"a","body":"Body of N-0001."},{"id":"N-0002","kind":"note","title":"N-0002","state":"active","ring":"a","body":"Body of N-0002."}],"components":["cli"],"on_demand":[{"what":"decisions","count":0},{"what":"references","count":0},{"what":"runbooks","count":0},{"what":"rejected or superseded proposals","count":0},{"what":"research","count":1,"command":"cerne research list --component cli"}],"budget":8000,"compact":false}`
+	p, err := TaskContext(plainRepo(t), "F-0001", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
 	}
-	text, raw := pack()
-	seedResearch(t, repo, "Q-0001", []string{"I-0009", "F-0009"})
-	cardIdea(t, repo, "I-0009", "F-0009")
-	seedInformingNote(t, repo, "N-0900", []string{"I-0009"}, domain.NoteActive, ccT0)
-	if after, afterRaw := pack(); after != text || afterRaw != raw {
-		t.Fatalf("the package changed:\n%s\nwas:\n%s", after, text)
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Text() != wantText {
+		t.Errorf("text changed:\n%s\nwas:\n%s", p.Text(), wantText)
+	}
+	if string(raw) != wantJSON {
+		t.Errorf("json changed:\n%s\nwas:\n%s", raw, wantJSON)
 	}
 }
 
