@@ -65,7 +65,13 @@ func recordImport(repoDir string, rep MirrorSyncReport) error {
 			for _, p := range prev.Trackers {
 				if p.Name == runs[i].Name {
 					runs[i].Synced = p.Synced
-					runs[i].Errors = append(append([]string{}, p.Errors...), runs[i].Errors...)
+					errs := slices.Clone(p.Errors)
+					for _, e := range runs[i].Errors {
+						if !slices.Contains(errs, e) { // the same failure again, not a new one (B-0157)
+							errs = append(errs, e)
+						}
+					}
+					runs[i].Errors = errs
 				}
 			}
 		}

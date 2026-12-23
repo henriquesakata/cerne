@@ -89,6 +89,28 @@ func TestImportMirrorRecordsOnlyWhenItImports(t *testing.T) {
 	}
 }
 
+// A tracker that keeps failing is recorded once, however many quick imports
+// bring ideas in from the others.
+// B-0157
+func TestImportMirrorRecordsAFailureOnce(t *testing.T) {
+	asHuman(t)
+	repoDir, projDir, _ := newFeatureBackend(t)
+	good, bad := &trackertest.Fake{Name: "good"}, &trackertest.Fake{Name: "bad", Err: errors.New("not logged in")}
+	mirrorProject(t, projDir, mirrorConf{}, good, bad)
+	if _, err := SyncMirror(repoDir, projDir); err != nil {
+		t.Fatalf("SyncMirror: %v", err)
+	}
+	for _, title := range []string{"Crash on start", "Export the board as CSV"} {
+		good.Open(title, "Steps", "")
+		if rep, err := ImportMirror(repoDir, projDir); err != nil || len(rep.Ideas) != 1 {
+			t.Fatalf("ImportMirror = %+v, %v; want one idea", rep, err)
+		}
+	}
+	if got := LastMirrorSync(repoDir).Trackers[1].Errors; len(got) != 1 {
+		t.Fatalf("errors of the failed tracker = %q, want the failure once", got)
+	}
+}
+
 // F-0465 crit. 4: a record that cannot be written is a warning, never a failure.
 func TestMirrorSyncRecordWriteFailureWarns(t *testing.T) {
 	asHuman(t)
