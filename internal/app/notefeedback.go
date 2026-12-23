@@ -229,11 +229,13 @@ func checkFeedbackCard(repoDir, id string) error {
 // NoteFeedback counts, per context, in how many cards the note helped and in
 // how many it was noise, from the newest answer of each card.
 func NoteFeedback(repoDir, noteID string) ([]ContextFeedback, error) {
-	counts, err := noteCardCounts(repoDir)
+	// The whole log, not the answers' lines alone: 'cerne note show' warns on
+	// any line it cannot read.
+	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return nil, err
 	}
-	out := counts[domain.CanonicalID(noteID)].Feedback
+	out := countCards(cardAnswers(events))[domain.CanonicalID(noteID)].Feedback
 	slices.SortFunc(out, func(a, b ContextFeedback) int { return cmp.Compare(a.Context, b.Context) })
 	return out, nil
 }
@@ -264,10 +266,15 @@ func (c NoteCards) Line() string {
 // noteCardCounts is NoteCards of every note some card answered about, from one
 // read of the events.
 func noteCardCounts(repoDir string) (map[string]NoteCards, error) {
-	answers, err := cardAnswers(repoDir)
+	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
 	if err != nil {
 		return nil, err
 	}
+	return countCards(cardAnswers(events)), nil
+}
+
+// countCards adds up, per note, the standing answers.
+func countCards(answers map[string]noteAnswer) map[string]NoteCards {
 	out := map[string]NoteCards{}
 	byContext := map[[2]string]ContextFeedback{} // note, context
 	for _, a := range answers {
@@ -304,5 +311,5 @@ func noteCardCounts(repoDir string) (map[string]NoteCards, error) {
 			return cmp.Or(cmp.Compare(b.Noise, a.Noise), cmp.Compare(a.Context, b.Context))
 		})
 	}
-	return out, nil
+	return out
 }
