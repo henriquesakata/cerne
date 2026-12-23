@@ -1,0 +1,1 @@
+{"at":"2026-12-23T18:09:04.92055Z","trackers":[{"name":"github","synced":0,"imported":0,"errors":["test guard: gh api --hostname github.com repos/henriquesakata/cerne/issues?state=open\u0026per_page=100 must not run for real (F-0449)"]}]}

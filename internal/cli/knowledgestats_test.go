@@ -76,6 +76,10 @@ func knowledgeFixture(t *testing.T) (projDir string) {
 	if err := store.SaveFeature(repoDir, store.Feature{ID: "B-0001", Title: "fix", State: domain.StateApproved, Fixes: "F-0001", CreatedAt: old.AddDate(0, 0, 3), UpdatedAt: old}); err != nil {
 		t.Fatal(err)
 	}
+	// F-0003 has a fix and no cost anchor.
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "B-0002", Title: "fix", State: domain.StateApproved, Fixes: "F-0003", CreatedAt: old.AddDate(0, 0, 3), UpdatedAt: old}); err != nil {
+		t.Fatal(err)
+	}
 	commitBackend(t, repoDir)
 	return projDir
 }
@@ -179,8 +183,11 @@ func TestStatsKnowledgeOutcomes(t *testing.T) {
 	if !reflect.DeepEqual(cards["F-0002"], none) {
 		t.Errorf("F-0002 = %+v\nwant %+v", cards["F-0002"], none)
 	}
-	if cards["F-0003"]["fixes"] != 0.0 {
-		t.Errorf("a delivery past 28 days with no fix = %v, want 0", cards["F-0003"]["fixes"])
+	if c := cards["F-0003"]; c["fixes"] != 1.0 || c["weighted_tokens"] != nil {
+		t.Errorf("a fix of a delivery with no cost anchor = %v (tokens %v), want 1 and null", c["fixes"], c["weighted_tokens"])
+	}
+	if cards["F-0004"]["fixes"] != 0.0 {
+		t.Errorf("a delivery past 28 days with no fix = %v, want 0", cards["F-0004"]["fixes"])
 	}
 }
 
