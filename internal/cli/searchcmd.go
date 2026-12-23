@@ -111,7 +111,11 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 
 	synced := indexSyncedAt(dbPath, ctx.repoDir)
 	if !asJSON {
-		noteIndexAge(cmd.ErrOrStderr(), ctx.cfg.Backend, synced)
+		warn := cmd.ErrOrStderr()
+		if channel, _, _ := caller(cmd); channel != "cli" {
+			warn = out // an MCP tool answers stdout alone
+		}
+		noteIndexAge(warn, ctx.cfg.Backend, synced)
 	}
 
 	if worksOnly {
@@ -145,7 +149,9 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if !cmd.Flags().Changed("limit") {
 			listLimit = summaryLimit
 		}
-		fetch = max(listLimit+summaryLimit, defaultSearchLimit)
+		if listLimit >= 0 { // negative is unlimited, as in --details
+			fetch = max(listLimit+summaryLimit, defaultSearchLimit)
+		}
 		worksLimit = maxWorksOnly // to pick the active ones
 	}
 	answer, err := app.SearchWithGlossary(ctx.repoDir, dbPath, query, fetch, perDoc)
@@ -188,7 +194,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		recordSearch(cmd, ctx.repoDir, query, n, top, answer.Current, false)
 
 		printSwaps(out, swaps)
-		if len(answer.Current) == 0 && len(list) == 0 {
+		if len(answer.Current) == 0 && len(list) == 0 && worksTotal == 0 {
 			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
 		}
 		printCurrent(out, answer.Current)
@@ -223,7 +229,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 				left++
 			}
 		}
-		printSummaryLeftOut(out, query, left, worksTotal-active, active-len(shownWorks))
+		printSummaryLeftOut(out, query, left, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits)
 		return nil
 	}
 
@@ -280,7 +286,9 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	printSwaps(out, swaps)
 
 	if len(results) == 0 {
-		fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+		if len(answer.Current) == 0 {
+			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+		}
 		printWorks(out, works, worksTotal, query)
 		return nil
 	}
@@ -326,29 +334,42 @@ func printCurrent(out io.Writer, current []index.EntityResult) {
 	}
 }
 
-// printSummaryLeftOut closes a summary that left something out: how much, and the two
-// next steps, the command quoted to run as printed.
-func printSummaryLeftOut(out io.Writer, query string, results, closed, active int) {
-	var parts []string
-	add := func(n int, one, many string) {
+// printSummaryLeftOut closes a summary that left something out: how much, the
+// command that shows it, quoted to run as printed, and how to read one. The
+// works go to --works when --details, which lists maxWorkHits, would not show
+// them all.
+func printSummaryLeftOut(out io.Writer, query string, results, active, closed int, manyWorks bool) {
+	count := func(parts []string, n int, one, many string) []string {
 		switch {
 		case n == 1:
-			parts = append(parts, "1 "+one)
+			return append(parts, "1 "+one)
 		case n > 1:
-			parts = append(parts, fmt.Sprintf("%d %s", n, many))
+			return append(parts, fmt.Sprintf("%d %s", n, many))
 		}
+		return parts
 	}
-	add(results, "more result", "more results")
-	add(closed, "closed work", "closed works")
-	add(active, "more active work", "more active works")
-	if len(parts) == 0 {
-		return
+	inDetails := count(nil, results, "more result", "more results")
+	works := count(nil, active, "more active work", "more active works")
+	works = count(works, closed, "closed work", "closed works")
+	if !manyWorks {
+		inDetails, works = append(inDetails, works...), nil
 	}
-	args := app.QuoteArg(query) + " --details"
-	if strings.HasPrefix(query, "-") {
-		args = "--details -- " + app.QuoteArg(query)
+	var steps []string
+	step := func(parts []string, flag string) {
+		if len(parts) == 0 {
+			return
+		}
+		args := app.QuoteArg(query) + " " + flag
+		if strings.HasPrefix(query, "-") {
+			args = flag + " -- " + app.QuoteArg(query)
+		}
+		steps = append(steps, strings.Join(parts, " and ")+": cerne search "+args)
 	}
-	fmt.Fprintf(out, "%s: cerne search %s; read one with cerne show <id>\n", strings.Join(parts, " and "), args)
+	step(inDetails, "--details")
+	step(works, "--works")
+	if len(steps) > 0 {
+		fmt.Fprintf(out, "%s; read one with cerne show <id>\n", strings.Join(steps, "; "))
+	}
 }
 
 func workHitsJSON(works []index.WorkResult) []workHitJSON {

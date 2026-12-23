@@ -249,3 +249,68 @@ func TestSearchLogsGroupAndDetails(t *testing.T) {
 		t.Errorf("details line = %+v", full)
 	}
 }
+
+// F-0720 crit. 5: --details lists at most maxWorkHits works, so a longer list
+// of works is sent to --works, which has them all.
+func TestSearchSummaryManyWorks(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	now := time.Now().UTC()
+	for i := 1; i <= 12; i++ {
+		if err := store.SaveFeature(repoDir, store.Feature{ID: fmt.Sprintf("F-%04d", i), Title: fmt.Sprintf("Cartao %d", i), State: domain.StateCandidate, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 9; i++ {
+		w := store.Work{ID: fmt.Sprintf("W-%04d", i), Title: fmt.Sprintf("Cartao lote %d", i), State: domain.WorkActive, Actor: "ana", CreatedAt: now, UpdatedAt: now}
+		if i > 7 {
+			w.State = domain.WorkDone
+		}
+		if err := store.SaveWork(repoDir, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := search(t, projDir, "cartao")
+	want := "5 more results: cerne search 'cartao' --details; 2 more active works and 2 closed works: cerne search 'cartao' --works; read one with cerne show <id>\n"
+	if !strings.HasSuffix(out, want) {
+		t.Fatalf("summary =\n%s\nwant the end:\n%s", out, want)
+	}
+	if all := search(t, projDir, "cartao", "--works"); strings.Count(all, "W-00") != 9 {
+		t.Fatalf("--works =\n%s", all)
+	}
+	// Works alone: no --details step, nor "Nothing found".
+	out = search(t, projDir, "lote")
+	if strings.Contains(out, "--details") || strings.Contains(out, "Nothing found") ||
+		!strings.HasSuffix(out, "\n2 more active works and 2 closed works: cerne search 'lote' --works; read one with cerne show <id>\n") {
+		t.Fatalf("works only =\n%s", out)
+	}
+	// Crit. 3: --limit -1 lists every match, as before.
+	if out := search(t, projDir, "cartao", "--limit", "-1"); strings.Count(out, "[candidate] Cartao") != 12 {
+		t.Fatalf("--limit -1 =\n%s", out)
+	}
+}
+
+// F-0720 crit. 8: the MCP tool returns stdout alone, so its summary carries the
+// warning of an old index.
+func TestMCPSearchSummaryIndexAge(t *testing.T) {
+	projDir := ageFixture(t, 25*time.Hour, true)
+	cs, _, stop := startMCP(t, projDir)
+	out := callTool(t, cs, "search", map[string]any{"query": "parcelas"})
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if !strings.HasPrefix(out, "note: search index last synced 25h ago"+indexAgeSuffix) {
+		t.Fatalf("no index age:\n%s", out)
+	}
+}
+
+// F-0720 crit. 2, 6: a word the group matches by its stem alone never says
+// that nothing was found.
+func TestSearchDetailsGroupOnly(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedNote(t, repoDir, "N-0001", domain.NoteActive, "Valor estornado", "O valor estornado volta em 3 dias.")
+	commitBackend(t, repoDir)
+	out := search(t, projDir, "estornar", "--details")
+	if !strings.Contains(out, "N-0001 [active] Valor estornado") || strings.Contains(out, "Nothing found") {
+		t.Fatalf("--details =\n%s", out)
+	}
+}
