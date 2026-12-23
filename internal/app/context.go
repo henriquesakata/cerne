@@ -526,7 +526,7 @@ func linkedTo(repoDir, owner string, docs map[string]string, full bool, notes []
 	targets := []string{owner}
 	// Not IdeasCarriedBy, which the lifecycle moves depend on: a delivered
 	// card resolves its idea, and what informs the idea still informs the card.
-	ideas, _ := store.LoadAllIdeas(repoDir)
+	ideas, _ := store.LoadReadableIdeas(repoDir)
 	for _, i := range ideas {
 		if i.PromotedTo != owner || i.State != domain.IdeaPromoted && i.State != domain.IdeaResolved {
 			continue

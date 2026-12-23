@@ -181,11 +181,46 @@ func TestTaskContextSkipsAnUnreadableResearch(t *testing.T) {
 	wantRingA(t, repo, "Q-0001")
 
 	cardIdea(t, repo, "I-0001", "F-0001")
-	bad = filepath.Join(repo, "entities", "ideas", "I-0002.json")
-	if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
+	seedResearch(t, repo, "Q-0003", []string{"I-0001"})
+	seedInformingNote(t, repo, "N-0001", []string{"I-0001"}, domain.NoteActive, ccT0)
+	writeRepoFile(t, repo, "entities/ideas/I-0009.json", "{bad")
+	wantRingA(t, repo, "N-0001", "Q-0001", "Q-0003")
+}
+
+// plainRepo is a card with links of every other kind and neither research nor
+// an idea of its own, next to a research and an idea of another card.
+func plainRepo(t *testing.T) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "repo")
+	epicCard(t, repo, "E-0001", "", domain.StateInDevelopment)
+	if err := store.SaveFeature(repo, store.Feature{ID: "F-0001", Title: "Plain card", Parent: "E-0001", State: domain.StateInDevelopment, Components: []string{"cli"}, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
 		t.Fatal(err)
 	}
-	wantRingA(t, repo, "Q-0001")
+	writeSlot(t, repo, "F-0001", "spec", "Follows [[N-0001]].")
+	seedInformingNote(t, repo, "N-0001", nil, domain.NoteActive, ccT0)
+	seedInformingNote(t, repo, "N-0002", []string{"E-0001"}, domain.NoteActive, ccT0)
+	seedInformingNote(t, repo, "N-0003", []string{"I-0001"}, domain.NoteActive, ccT0)
+	for _, id := range []string{"N-0001", "N-0002", "N-0003"} {
+		writeRepoFile(t, repo, "content/notes/"+id+".md", "# "+id+"\n\nBody of "+id+".\n")
+	}
+	if err := store.SaveResearch(repo, store.Research{ID: "Q-0001", Title: "Elsewhere", Informs: []string{"I-0001", "F-0009"}, Components: []string{"cli"}, CreatedAt: ccT0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveIdea(repo, store.Idea{ID: "I-0001", Title: "Of another card", State: domain.IdeaPromoted, PromotedTo: "F-0009", CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+func writeRepoFile(t *testing.T, repo, rel, body string) {
+	t.Helper()
+	p := filepath.Join(repo, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // F-0718 crit. 2: a card with no research and no idea of its own gets the

@@ -636,6 +636,12 @@ func LoadAllIdeas(backendDir string) ([]Idea, error) {
 	return loadAllEntities[Idea](backendDir, ideasSubdir)
 }
 
+// LoadReadableIdeas is LoadAllIdeas without the files that do not read
+// (F-0718): one bad record must not hide the rest.
+func LoadReadableIdeas(backendDir string) ([]Idea, error) {
+	return loadEntities[Idea](backendDir, ideasSubdir, true)
+}
+
 // entityFile is <backendDir>/<subdir>/<id>.json, or errInvalidID for an id
 // that is not PREFIX-NNNN: the one place an entity id becomes a path (B-0034).
 func entityFile(backendDir, subdir, id string) (string, error) {
