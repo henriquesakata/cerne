@@ -63,7 +63,7 @@ type CardUsage struct {
 // The ids the record copies from a log, a file anyone can edit.
 var (
 	noteIDRe      = regexp.MustCompile(`^N-\d{4,6}$`)
-	knowledgeIDRe = regexp.MustCompile(`^(?:N|D|RB|R|Q|F|E|T|B)-\d{4,6}$`)
+	knowledgeIDRe = regexp.MustCompile(`^(?:N|D|RB|R|Q|` + domain.FeatureIDPrefix() + `)-\d{4,6}$`)
 )
 
 // cardRecord is the record complete writes for card id, as JSON; "" for an
