@@ -33,7 +33,7 @@ func DeadTriggerFindings(notes []store.Note, caveats []store.Caveat, files []str
 	var out []Finding
 	add := func(id, trig, fix, how string) {
 		out = append(out, Finding{Rule: RuleDeadTrigger, Entity: id, Fix: fix, Detail: fmt.Sprintf(
-			"%s: trigger '%s' matches no versioned file in this checkout, so it never shows on an edit — %s", id, trig, how)})
+			"%s: trigger '%s' matches no file in this repository; it may belong to another repository or an unmerged branch of the project — %s", id, trig, how)})
 	}
 	for _, n := range notes {
 		if n.State != domain.NoteActive {
@@ -48,7 +48,7 @@ func DeadTriggerFindings(notes []store.Note, caveats []store.Caveat, files []str
 		fix := strings.Join(append(append([]string{"cerne note when", n.ID}, keep...), "'edit:<path>'"), " ")
 		for _, t := range n.When {
 			if !alive(t) {
-				add(n.ID, t, fix, "replace it: "+fix)
+				add(n.ID, t, fix, "if it is stale, replace it, with the real path in place of <path>: "+fix)
 			}
 		}
 	}
@@ -59,7 +59,7 @@ func DeadTriggerFindings(notes []store.Note, caveats []store.Caveat, files []str
 		fix := "cerne caveat drop " + c.ID + ` --reason "dead edit: trigger, registered again"`
 		for _, t := range c.When {
 			if !alive(t) {
-				add(c.ID, t, fix, "no command changes a caveat's trigger: copy it from 'cerne caveat show "+c.ID+
+				add(c.ID, t, fix, "if it is stale: no command changes a caveat's trigger, so copy it from 'cerne caveat show "+c.ID+
 					"', run "+fix+" and register it again with 'cerne caveat new' and a trigger that matches")
 			}
 		}

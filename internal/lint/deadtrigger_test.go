@@ -31,7 +31,7 @@ func TestDeadTriggerNamesNoteTriggerAndFix(t *testing.T) {
 	if f.Rule != RuleDeadTrigger || f.Fix != "cerne note when N-0001 'edit:<path>'" {
 		t.Errorf("rule %q fix %q", f.Rule, f.Fix)
 	}
-	for _, want := range []string{"N-0001", "edit:internal/skills/cerne-authoring/**", "in this checkout", f.Fix} {
+	for _, want := range []string{"N-0001", "edit:internal/skills/cerne-authoring/**", "matches no file in this repository; it may belong to another repository or an unmerged branch of the project", "the real path in place of <path>", f.Fix} {
 		if !strings.Contains(f.Detail, want) {
 			t.Errorf("detail %q misses %q", f.Detail, want)
 		}
@@ -59,6 +59,18 @@ func TestDeadTriggerMatchesAsTheHook(t *testing.T) {
 	got := DeadTriggerFindings([]store.Note{note("N-0001", "edit:Internal/Lint/Lint.go")}, nil, deadFiles)
 	if len(got) != 1 {
 		t.Fatalf("findings = %+v, want the wrong-case trigger named", got)
+	}
+}
+
+// F-0727 crit. 6: a caveat's finding words it the same way, and no finding says
+// the trigger never shows: another repository of the project may show it.
+func TestDeadTriggerWording(t *testing.T) {
+	got := DeadTriggerFindings([]store.Note{note("N-0001", "edit:gone.go")},
+		[]store.Caveat{{ID: "CV-0001", State: domain.CaveatActive, When: []string{"edit:gone.go"}}}, deadFiles)
+	for _, f := range got {
+		if !strings.Contains(f.Detail, "matches no file in this repository; it may belong to another repository or an unmerged branch of the project") || strings.Contains(f.Detail, "never shows") {
+			t.Errorf("detail = %q", f.Detail)
+		}
 	}
 }
 
