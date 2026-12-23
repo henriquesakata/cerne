@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,14 +47,57 @@ func TestExperienceText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := ExperienceText(p)
+	got := ExperienceText(p, "")
 	for _, want := range []string{"rework", "pass 1", strings.Repeat("x", 200), "o juiz achou a regra torta", "flag 2", "N-0001", "A lesson"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("experience lacks %q:\n%s", want, got)
 		}
 	}
-	if ExperienceText(Precedent{ID: "F-0002"}) != "" {
+	if ExperienceText(Precedent{ID: "F-0002"}, "") != "" {
 		t.Error("a card with nothing measured must have no document")
+	}
+}
+
+// F-0720 crit. 12: the experience ends with the learnings of the result, the
+// precedents stay as they were, and learnings alone make no experience.
+func TestExperienceLearnings(t *testing.T) {
+	c := newCriticFixture(t)
+	precedentDelivered(t, c, true)
+	path := filepath.Join(c.repo, "content", "features", "F-0001", "result.md")
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := PrecedentOf(c.repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setCard(t, c.repo, "F-0001", domain.StateImplemented, "")
+	if err := os.WriteFile(path, append(body, "\n## Aprendizados e desvios\n\n- licaounica\n  em duas linhas\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d, err := ExperienceOf(c.repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(d.Text, "  learnings:\n    - licaounica\n      em duas linhas\n") {
+		t.Errorf("experience does not end with the learnings:\n%s", d.Text)
+	}
+	if !hasDoc(experienceDocs(t, c.repo, "licaounica"), "F-0001", "experience") {
+		t.Error("the indexed experience lacks the learnings")
+	}
+	after, err := PrecedentOf(c.repo, "F-0001")
+	if err != nil || after.text() != before.text() {
+		t.Errorf("the precedent changed (%v):\n%s", err, after.text())
+	}
+	// F-0720 crit. 11: an epic has no experience, however much was measured.
+	c.card("F-0009", "", nil, criticEv("e99", "F-0009", "1", "1", `["x"]`))
+	setCard(t, c.repo, "F-0009", domain.StateImplemented, "F-0001")
+	if _, err := ExperienceOf(c.repo, "F-0001"); !errors.Is(err, ErrNoExperience) {
+		t.Errorf("an epic has an experience: %v", err)
+	}
+	if ExperienceText(Precedent{ID: "F-0002"}, "- licao") != "" {
+		t.Error("learnings alone make no experience")
 	}
 }
 

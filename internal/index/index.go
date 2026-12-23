@@ -282,7 +282,7 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 		return errNoWhenTable
 	}
 	var hasExperiences int
-	if err := tx.QueryRow(`SELECT count(*) FROM meta WHERE key = 'experiences'`).Scan(&hasExperiences); err != nil {
+	if err := tx.QueryRow(hasExperiencesSQL).Scan(&hasExperiences); err != nil {
 		return err
 	}
 	if hasExperiences == 0 {

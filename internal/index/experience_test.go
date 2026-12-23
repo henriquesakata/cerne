@@ -36,6 +36,32 @@ func TestIndexWithoutExperiencesIsRebuilt(t *testing.T) {
 	}
 }
 
+// F-0720 crit. 13: an index built by the version before the learnings carries
+// the old mark: it is rebuilt once, and never updated in place.
+func TestIndexWithOldExperienceMarkIsRebuiltOnce(t *testing.T) {
+	repoDir, db := builtIndex(t)
+	h, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Exec(`UPDATE meta SET value = '1' WHERE key = 'experiences'`); err != nil {
+		t.Fatal(err)
+	}
+	h.Close()
+	if HasWorks(db) {
+		t.Error("an index with the old mark must be rebuilt")
+	}
+	if err := Update(repoDir, db, []string{"F-0001"}, time.Time{}); err == nil {
+		t.Error("Update must refuse an index with the old mark")
+	}
+	if err := Rebuild(repoDir, db, time.Time{}); err != nil || !HasWorks(db) {
+		t.Fatalf("Rebuild marks the index: %v", err)
+	}
+	if err := Update(repoDir, db, []string{"F-0001"}, time.Time{}); err != nil {
+		t.Errorf("a rebuilt index updates in place: %v", err)
+	}
+}
+
 // F-0697 crit. 6: ExperienceIDs lists the cards with an experience document,
 // all of them or those a term matches.
 func TestExperienceIDs(t *testing.T) {
