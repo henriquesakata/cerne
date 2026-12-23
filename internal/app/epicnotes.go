@@ -108,7 +108,7 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 				return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
 			},
 			func(c string, a noteAnswer, note string) bool {
-				return !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
+				return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
 			}) {
 			r := cut[note]
 			r.Context = true

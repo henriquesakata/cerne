@@ -224,4 +224,7 @@ func TestNoteCutLinkHasNoContextGroup(t *testing.T) {
 	received(cache, "F-0001", 3, "N-0001")
 	received(cache, "F-0002", 4, "N-0001")
 	wantRejected(t, cache, repo, "F-0009", byLink, 100, map[string]NoteRejection{"N-0001": byEpic})
+	// An answer with an empty context matches no note, not even one without a group.
+	answerIn(t, repo, "F-0103", 11, "", "N-0002", map[string][]string{"N-0002": {""}})
+	wantRejected(t, cache, repo, "F-0009", map[string]string{"N-0001": "path:x.go", "N-0002": "link"}, 100, map[string]NoteRejection{"N-0001": byEpic})
 }
