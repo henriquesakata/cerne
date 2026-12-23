@@ -862,3 +862,23 @@ func TestChatToolsOmitLink(t *testing.T) {
 		t.Fatalf("the other flags must stay: %v", props)
 	}
 }
+
+// The chat takes no draft version, so the typed tool of 'feature spec' offers
+// no merge (F-0719 crit. 10).
+//
+// F-0719 crit. 10
+func TestChatToolsOmitMerge(t *testing.T) {
+	tools := chatTools(func() *cobra.Command {
+		root := typedTree()
+		newRef, _, _ := root.Find([]string{"reference", "new"})
+		newRef.Flags().String("merge", "", "the current version")
+		return root
+	})
+	tool := toolByName(tools, "cerne_reference_new")
+	if tool == nil {
+		t.Fatalf("tools = %+v", tools)
+	}
+	if props := tool.Schema["properties"].(map[string]any); props["merge"] != nil {
+		t.Fatalf("merge offered to the chat: %v", props)
+	}
+}
