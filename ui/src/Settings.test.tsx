@@ -2313,7 +2313,7 @@ describe('Settings — plural das outras worktrees (F-0728)', () => {
     ['pt-BR', 'Em outra worktree, sem valer aqui', 'Em 2 outras worktrees, sem valer aqui'],
     ['en', 'In another worktree, not in effect here', 'In 2 other worktrees, not in effect here'],
   ])('%s', async (locale, one, two) => {
-    if (locale === 'en') localStorage.setItem('cerne-ui-locale', locale) // pt-BR is the default
+    if (locale === 'en') localStorage.setItem('cerne-ui-locale', locale)
     const at = (dir: string) => ({ value: true, dir, branch: 'b' })
     fetchSettings.mockResolvedValue(
       fixture({
@@ -2323,11 +2323,8 @@ describe('Settings — plural das outras worktrees (F-0728)', () => {
         ],
       }),
     )
-    render(
-      <I18nProvider>
-        <Settings />
-      </I18nProvider>,
-    )
+    // Without the provider the screen speaks Portuguese.
+    render(locale === 'en' ? <I18nProvider><Settings /></I18nProvider> : <Settings />)
     expect((await screen.findByRole('listitem', { name: 'Um' })).textContent).toContain(one)
     expect(screen.getByRole('listitem', { name: 'Dois' }).textContent).toContain(two)
   })
