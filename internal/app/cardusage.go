@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/version"
@@ -62,6 +65,27 @@ var (
 	noteIDRe      = regexp.MustCompile(`^N-\d{4,6}$`)
 	knowledgeIDRe = regexp.MustCompile(`^(?:N|D|RB|R|Q|F|E|T|B)-\d{4,6}$`)
 )
+
+// cardRecord is the record complete writes for card id, as JSON; "" for an
+// epic or a card with no use here. It runs outside the backend lock, and a
+// panic is one more reason not to write it: the card concludes either way.
+func cardRecord(repoDir, projDir, id string) (record string, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			record, err = "", fmt.Errorf("panic: %v", p)
+		}
+	}()
+	all, err := store.LoadAllFeatures(repoDir)
+	if err != nil || lint.IsEpic(domain.CanonicalID(id), all) {
+		return "", err
+	}
+	u, err := BuildCardUsage(filepath.Dir(repoDir), repoDir, projDir, id)
+	if err != nil || u == nil {
+		return "", err
+	}
+	raw, err := json.Marshal(u)
+	return string(raw), err
+}
 
 // BuildCardUsage is the record of card id from this machine's logs, the logs
 // beside the clone repoDir in cacheDir, of the project at projDir; nil with no

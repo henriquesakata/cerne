@@ -1481,6 +1481,7 @@ func handleEvents(w http.ResponseWriter, repoDir string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	events = slices.DeleteFunc(events, domain.Event.Counting)
 	// ReadEvents yields chronological order; reverse to newest-first.
 	for i, j := 0, len(events)-1; i < j; i, j = i+1, j-1 {
 		events[i], events[j] = events[j], events[i]

@@ -248,6 +248,12 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 	if !ok {
 		return out, fmt.Errorf("unknown action: %s", action)
 	}
+	// The record of the knowledge the card used (F-0721) is read from this
+	// machine's logs before the lock; it never holds the completion.
+	record, noRecord := "", error(nil)
+	if action == domain.ActionComplete && project.CardRecordEnabled(projDir) {
+		record, noRecord = cardRecord(repoDir, projDir, id)
+	}
 	// State reads, gate checks and writes run inside the backend lock's critical
 	// section (F-0122): the FSM check is a compare-and-set against the state
 	// serialized by the lock, and no concurrent process can sweep the writes.
@@ -559,6 +565,12 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		if err := store.AppendEvent(repoDir, domain.NewEvent(id, eventType, payload, actor)); err != nil {
 			return "", err
 		}
+		if record != "" {
+			ev := domain.NewEvent(id, domain.EventCardUsage, map[string]string{"record": record}, actor)
+			if err := store.AppendEvent(repoDir, ev); err != nil {
+				return "", err
+			}
+		}
 		// A task the new reading lets ride drops the reasons of an older one (F-0521).
 		if risk != nil {
 			for id, tr := range risk.tasks {
@@ -763,6 +775,9 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 	}
 	if err != nil {
 		return TransitionOutcome{}, err
+	}
+	if noRecord != nil {
+		out.Warnings = append(out.Warnings, "usage record not written: "+noRecord.Error())
 	}
 	dispatchWebhook(projDir, id, "feature", string(action), string(out.From), string(out.To), title)
 	if noticeActions[action] {
