@@ -99,6 +99,12 @@ func TestDraftBaseShowOutputStoredByEveryPathLosesTheLine(t *testing.T) {
 	run("feature", "spec", "F-0001", "--file", bodyFile(t, draft))
 	clean("feature spec", "F-0001", "spec", "Pelo verbo.")
 
+	chat := strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Pelo verbo.", "Pelo verbo.\nPelo chat.", 1)
+	if _, _, err := app.UpdateCandidateSpecBy(repoDir, projDir, "F-0001", chat, app.HumanAuthor()); err != nil {
+		t.Fatal(err)
+	}
+	clean("chat", "F-0001", "spec", "Pelo chat.")
+
 	seedDocFeature(t, repoDir, "F-0002", domain.StateInDevelopment, realDoc("F-0002", "Spec."), realDoc("F-0002", "Plan."))
 	for _, doc := range []string{"spec", "plan"} {
 		draft = strings.Replace(showDocOut(t, projDir, "F-0002", doc), ".\n", ".\nEmendado.\n", 1)
