@@ -90,7 +90,7 @@ func TestNextDosesCommandPerRule(t *testing.T) {
 		{lint.Finding{Rule: lint.RuleStaleWork, Entity: "W-0001"}, "", "cerne work done W-0001"},
 		{lint.Finding{Rule: lint.RuleWorkOutlivedFeature, Entity: "W-0002", Fix: `cerne work done W-0002 --note "feature done"`}, "", `cerne work done W-0002 --note "feature done"`},
 		{lint.Finding{Rule: lint.RuleErrataPending, Entity: "RB-0001", Fix: "cerne runbook merge RB-0001"}, "", "cerne runbook merge RB-0001"},
-		{lint.Finding{Rule: lint.RuleErrataPending, Entity: "RB-0001", File: "content/errata/RB-0001.md", Fix: `cerne runbook decide RB-0001 1 --by <alias> --quote "<decision>"`}, "", "cerne show RB-0001"},
+		{lint.Finding{Rule: lint.RuleErrataPending, Entity: "RB-0001", File: "content/errata/RB-0001.md", Fix: `cerne runbook decide RB-0001 1 --by <alias> --quote "<decision>"`}, "", `cerne show RB-0001, ask the person, then cerne runbook decide RB-0001 <item> --by <alias> --quote "<their words>"`},
 		{lint.Finding{Rule: lint.RuleInstructionBrokenPath, File: "CLAUDE.md"}, "", "edit CLAUDE.md"},
 		{lint.Finding{Rule: lint.RuleNoteUndelivered}, "", "cerne lint"},
 		// cited-code-changed: read, then confirm or correct.
@@ -114,6 +114,26 @@ func TestNextDosesCommandPerRule(t *testing.T) {
 		{lint.Finding{Rule: lint.RuleSpecMissingBar, Entity: "F-0001", File: doc("F-0001", "spec")}, domain.StateCandidate, "edit .docs/current/features/F-0001-*/spec.md, then cerne push"},
 		{lint.Finding{Rule: lint.RuleResultMissingGauntlet, Entity: "F-0001", File: doc("F-0001", "result")}, done, "cerne feature errata F-0001 --file <errata.md>"},
 		{lint.Finding{Rule: lint.RuleResultMissingEvidence, Entity: "F-0001", File: doc("F-0001", "result")}, domain.StateImplemented, `cerne feature amend F-0001 --file <result.md> --reason "<why>"`},
+		// a gate document that does not exist yet
+		{lint.Finding{Rule: lint.RuleMissingGateDoc, Entity: "F-0001"}, domain.StateApproved, "write .docs/current/features/F-0001-*/spec.md, then cerne push"},
+		{lint.Finding{Rule: lint.RuleMissingGateDoc, Entity: "F-0001"}, dev, "write the spec.md or plan.md missing in .docs/current/features/F-0001-*/, then cerne push"},
+		{lint.Finding{Rule: lint.RuleMissingGateDoc, Entity: "F-0001"}, done, "cerne feature errata F-0001 --file <errata.md>"},
+		{lint.Finding{Rule: lint.RuleEpicUnplanned, Entity: "E-0001"}, domain.StateCandidate, "write .docs/current/features/E-0001-*/plan.md, then cerne push"},
+		// a card's next step, its epic and its capability
+		{lint.Finding{Rule: lint.RuleEpicBehindChildren, Entity: "E-0001"}, domain.StateCandidate, "cerne next E-0001"},
+		{lint.Finding{Rule: lint.RuleEpicOpenChildren, Entity: "E-0001"}, done, "cerne next E-0001"},
+		{lint.Finding{Rule: lint.RuleStaleCandidate, Entity: "F-0001"}, domain.StateCandidate, `cerne next F-0001, or cerne feature reject F-0001 --reason "<why>"`},
+		{lint.Finding{Rule: lint.RuleParentNotFound, Entity: "F-0001"}, dev, "cerne feature reparent F-0001 <E-…>, or cerne feature reparent F-0001 --clear"},
+		{lint.Finding{Rule: lint.RuleParentTerminal, Entity: "F-0001"}, dev, "cerne feature reparent F-0001 <E-…>, or cerne feature reparent F-0001 --clear"},
+		{lint.Finding{Rule: lint.RuleCapabilityOrphan, Entity: "F-0001"}, dev, "cerne feature capability F-0001 <C-…>"},
+		{lint.Finding{Rule: lint.RuleDriftSuspect, Entity: "F-0001"}, done, `cerne feature errata F-0001 "<what changed>"`},
+		{lint.Finding{Rule: lint.RuleReferenceGone, Entity: "R-0001"}, "", "cerne reference check R-0001"},
+		{lint.Finding{Rule: lint.RuleRunStalled, Entity: "W-0001"}, "", "cerne runbook report W-0001, then cerne work done W-0001"},
+		// the trigger is text from the note: the command never repeats it
+		{lint.Finding{Rule: lint.RuleDeadTrigger, Entity: "N-0001", Fix: "cerne note when N-0001 'edit:x;rm'"}, "", "cerne show N-0001, then cerne note when N-0001 <every trigger, corrected>"},
+		// a mark or a hook is edited where it is
+		{lint.Finding{Rule: lint.RuleOrphanCriterionTest, Entity: "F-0001", File: "internal/a_test.go", Line: 3}, done, "edit internal/a_test.go"},
+		{lint.Finding{Rule: lint.RuleEpicMarkOtherChild, Entity: "E-0001", File: "internal/a_test.go", Line: 3}, done, "edit internal/a_test.go"},
 		// tags and the rules with a constant Fix
 		{lint.Finding{Rule: lint.RuleUntaggedLive, Entity: "N-0003"}, "", "cerne note retag N-0003 --facet <f> --component <c>"},
 		{lint.Finding{Rule: lint.RuleUntaggedLive, Entity: "R-0003"}, "", "cerne reference retag R-0003 --facet <f> --component <c>"},
@@ -297,6 +317,10 @@ func TestEntityTimesReadTheRecords(t *testing.T) {
 	}
 	got := entityTimes(repoDir, []store.Feature{{ID: "F-0001", UpdatedAt: at.Add(time.Hour)}},
 		[]lint.Finding{{Rule: lint.RuleUntaggedLive, Entity: "N-0001"}, {Rule: lint.RuleMissingGateDoc, Entity: "F-0001"}, {Rule: lint.RuleOrphanContent, File: "x.md"}})
+	// a finding about the file itself is dated by the entity the path names
+	if byFile := entityTimes(repoDir, nil, []lint.Finding{{Rule: lint.RuleIncompleteDoc, File: "content/notes/N-0001.md"}}); !byFile["N-0001"].Equal(at) {
+		t.Errorf("incomplete-doc = %v", byFile)
+	}
 	if !got["N-0001"].Equal(at) || !got["F-0001"].Equal(at.Add(time.Hour)) || len(got) != 2 {
 		t.Fatalf("times = %v", got)
 	}

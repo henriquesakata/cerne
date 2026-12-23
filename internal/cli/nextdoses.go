@@ -44,7 +44,7 @@ func printNextDoses(out io.Writer, findings []lint.Finding, person int, changed 
 			}
 			return 1
 		}
-		return cmp.Compare(changed[b.Entity].Unix(), changed[a.Entity].Unix())
+		return cmp.Compare(changed[doseID(b)].Unix(), changed[doseID(a)].Unix())
 	})
 	for _, f := range mine[:min(len(mine), nextDoses)] {
 		fmt.Fprintln(out, doseLine(f, states[f.Entity]))
@@ -109,21 +109,28 @@ func errataCommand(id, text string) string {
 	}
 }
 
+// doseID is the entity f is about: its own, or the one the path names when the
+// finding is about the file itself; "" when neither is an id.
+func doseID(f lint.Finding) string {
+	id := f.Entity
+	if m := dosedDoc.FindStringSubmatch(f.File); id == "" && m != nil {
+		id = m[2]
+	}
+	if !entityID.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
 // doseCommand is what solves f, built from the rule, the ids, the file path and
 // the state only. A title or a document's text never reaches it, and it is
 // never a person's act (approve, accept, retire, deciding): Detail is not read,
 // and a Fix is only compared, or used when it holds ids alone.
 func doseCommand(f lint.Finding, state domain.FeatureState) string {
-	id := f.Entity
-	if !entityID.MatchString(id) {
-		id = ""
-	}
+	id := doseID(f)
 	var docDir, docID string
 	if m := dosedDoc.FindStringSubmatch(f.File); m != nil {
 		docDir, docID = m[1], m[2]
-		if f.Entity == "" { // a finding about the file itself
-			id = docID
-		}
 	}
 	switch f.Rule {
 	case lint.RuleStaleWork:
@@ -135,13 +142,13 @@ func doseCommand(f lint.Finding, state domain.FeatureState) string {
 			return f.Fix
 		}
 	case lint.RuleErrataPending:
-		// Deciding is a person's act: only the merge is the agent's.
+		// Deciding is a person's act: the agent merges, or asks and records.
 		if f.Fix == "cerne runbook merge "+id {
 			return f.Fix
 		}
-		return "cerne show " + id
-	case lint.RuleInstructionBrokenPath, lint.RuleInstructionFileLagging:
-		// An instruction file is edited where it is.
+		return fmt.Sprintf(`cerne show %s, ask the person, then cerne runbook decide %s <item> --by <alias> --quote "<their words>"`, id, id)
+	case lint.RuleInstructionBrokenPath, lint.RuleInstructionFileLagging, lint.RuleOrphanCriterionTest, lint.RuleEpicMarkOtherChild:
+		// An instruction file or a test mark is edited where it is.
 		if c := "edit " + f.File; f.File != "" && utf8.RuneCountInString(c) <= nextDoseCommand {
 			return c
 		}
@@ -175,6 +182,41 @@ func doseCommand(f lint.Finding, state domain.FeatureState) string {
 				mark += fmt.Sprintf(", or edit .docs/current/features/%s-*/spec.md, then cerne push", id)
 			}
 			return mark
+		}
+	case lint.RuleMissingGateDoc:
+		docs := ".docs/current/features/" + id + "-*/"
+		switch state { // the documents each state requires (gateDocFindings)
+		case domain.StateApproved:
+			return "write " + docs + "spec.md, then cerne push"
+		case domain.StateInDevelopment:
+			return "write the spec.md or plan.md missing in " + docs + ", then cerne push"
+		case domain.StateImplemented, domain.StateDone:
+			if _, command := lint.Correction(state, id, "result"); command != "" {
+				return command
+			}
+		}
+	case lint.RuleEpicUnplanned:
+		return "write .docs/current/features/" + id + "-*/plan.md, then cerne push"
+	case lint.RuleEpicBehindChildren, lint.RuleEpicOpenChildren:
+		return "cerne next " + id // says who acts and with which command
+	case lint.RuleStaleCandidate:
+		return fmt.Sprintf(`cerne next %s, or cerne feature reject %s --reason "<why>"`, id, id)
+	case lint.RuleParentNotFound, lint.RuleParentTerminal:
+		return fmt.Sprintf("cerne feature reparent %s <E-…>, or cerne feature reparent %s --clear", id, id)
+	case lint.RuleCapabilityOrphan:
+		return "cerne feature capability " + id + " <C-…>"
+	case lint.RuleDriftSuspect:
+		if c := errataCommand(id, `"<what changed>"`); c != "" {
+			return c
+		}
+	case lint.RuleReferenceGone:
+		return "cerne reference check " + id
+	case lint.RuleRunStalled:
+		return fmt.Sprintf("cerne runbook report %s, then cerne work done %s", id, id)
+	case lint.RuleDeadTrigger:
+		// 'note when' replaces them all; the Fix repeats the note's own text.
+		if kindOf(id) == "note" {
+			return fmt.Sprintf("cerne show %s, then cerne note when %s <every trigger, corrected>", id, id)
 		}
 	}
 	if id == "" {
@@ -228,31 +270,32 @@ func countPerson(findings []lint.Finding) int {
 func entityTimes(repoDir string, features []store.Feature, findings []lint.Finding) map[string]time.Time {
 	times := map[string]time.Time{}
 	for _, f := range features {
-		if slices.ContainsFunc(findings, func(x lint.Finding) bool { return x.Entity == f.ID }) {
+		if slices.ContainsFunc(findings, func(x lint.Finding) bool { return doseID(x) == f.ID }) {
 			times[f.ID] = f.UpdatedAt
 		}
 	}
 	for _, f := range findings {
 		var at time.Time
-		switch prefix, _, _ := strings.Cut(f.Entity, "-"); prefix {
+		id := doseID(f)
+		switch prefix, _, _ := strings.Cut(id, "-"); prefix {
 		case "N":
-			n, _ := store.LoadNote(repoDir, f.Entity)
+			n, _ := store.LoadNote(repoDir, id)
 			at = n.UpdatedAt
 		case "D":
-			d, _ := store.LoadDecision(repoDir, f.Entity)
+			d, _ := store.LoadDecision(repoDir, id)
 			at = d.UpdatedAt
 		case "R":
-			r, _ := store.LoadReference(repoDir, f.Entity)
+			r, _ := store.LoadReference(repoDir, id)
 			at = r.UpdatedAt
 		case "RB":
-			rb, _ := store.LoadRunbook(repoDir, f.Entity)
+			rb, _ := store.LoadRunbook(repoDir, id)
 			at = rb.UpdatedAt
 		case "W":
-			w, _ := store.LoadWork(repoDir, f.Entity)
+			w, _ := store.LoadWork(repoDir, id)
 			at = w.UpdatedAt
 		}
 		if !at.IsZero() {
-			times[f.Entity] = at
+			times[id] = at
 		}
 	}
 	return times
