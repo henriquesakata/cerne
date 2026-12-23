@@ -70,3 +70,7 @@ trackers = [{name = "github", kind = "github", url = "https://github.com/henriqu
 # again with scripts/note-relevance.sh before changing it.
 [notes]
 suggest_max = 10
+
+[dream]
+focus = "Only what the code does not tell deserves a note: an owner's decision, the team's process, the behavior of an external system, an attempt that failed and why. Propose to retire a note that repeats what one sees by opening the file, or that a test, lint or CI already enforces. For a mixed note, propose the short version, with only the why. For notes on the same subject, propose a merge. When in doubt, keep the note."
+enabled = true
