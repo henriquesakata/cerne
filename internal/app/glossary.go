@@ -160,36 +160,64 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 		return out, broadened, err
 	}
 	alt, swaps := ExpandWithGlossary(repoDir, query)
-	current := []index.EntityResult{}
-	if !perDoc {
-		var groups []index.EntityResult
-		for _, q := range []string{query, alt} {
-			if q == "" {
-				continue
-			}
-			group, err := index.SearchCurrent(dbPath, q, currentLimit)
-			if err != nil {
-				return SearchAnswer{}, err
-			}
-			groups = append(groups, group...)
+	// The group is a query of its own, so it runs beside the list's: one after
+	// the other added over 100 ms to the slowest searches (F-0720).
+	current, currentErr := []index.EntityResult{}, error(nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if !perDoc {
+			current, currentErr = currentGroup(dbPath, query, alt)
 		}
-		if alt != "" {
-			exactFirst(groups)
+	}()
+	answer, err := listAndSwaps(search, query, alt, swaps, limit, perDoc)
+	<-done
+	if err != nil {
+		return SearchAnswer{}, err
+	}
+	if currentErr != nil {
+		return SearchAnswer{}, currentErr
+	}
+	answer.Current = current
+	return answer, nil
+}
+
+// currentGroup is the group in force of query and, when the glossary swapped a
+// word, of alt.
+func currentGroup(dbPath, query, alt string) ([]index.EntityResult, error) {
+	var groups []index.EntityResult
+	for _, q := range []string{query, alt} {
+		if q == "" {
+			continue
 		}
-		seen := map[string]bool{}
-		for _, r := range groups {
-			if !seen[r.EntityID] && len(current) < currentLimit {
-				seen[r.EntityID] = true
-				current = append(current, r)
-			}
+		group, err := index.SearchCurrent(dbPath, q, currentLimit)
+		if err != nil {
+			return nil, err
+		}
+		groups = append(groups, group...)
+	}
+	if alt != "" {
+		exactFirst(groups)
+	}
+	current, seen := []index.EntityResult{}, map[string]bool{}
+	for _, r := range groups {
+		if !seen[r.EntityID] && len(current) < currentLimit {
+			seen[r.EntityID] = true
+			current = append(current, r)
 		}
 	}
+	return current, nil
+}
+
+// listAndSwaps is the list of SearchWithGlossary: the lines of query and, when
+// the glossary swapped a word, those of alt.
+func listAndSwaps(search func(string) ([]index.EntityResult, bool, error), query, alt string, swaps []Swap, limit int, perDoc bool) (SearchAnswer, error) {
 	res, broadened, err := search(query)
 	if err != nil {
 		return SearchAnswer{}, err
 	}
 	if alt == "" {
-		return SearchAnswer{res, current, broadened, nil}, nil
+		return SearchAnswer{Results: res, Broadened: broadened}, nil
 	}
 	more, _, err := search(alt)
 	if err != nil {
@@ -210,5 +238,5 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 		}
 	}
 	partial := slices.ContainsFunc(out, func(r index.EntityResult) bool { return r.Partial })
-	return SearchAnswer{out, current, partial, swaps}, nil
+	return SearchAnswer{Results: out, Broadened: partial, Swaps: swaps}, nil
 }
