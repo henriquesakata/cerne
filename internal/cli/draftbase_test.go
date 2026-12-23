@@ -448,3 +448,30 @@ func TestDraftBaseUnreconciledDocsCopy(t *testing.T) {
 		})
 	}
 }
+
+// The draft's text and its cerne_base come from one read: the clone may move
+// between two.
+//
+// F-0714 crit. 1
+func TestDraftBaseShowReadsTheDocumentOnce(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedDocFeature(t, repoDir, "F-0001", domain.StateInDevelopment, realDoc("F-0001", "Old text."), realDoc("F-0001", "Plan."))
+	path := filepath.Join(repoDir, "content", "features", "F-0001", "spec.md")
+	read := readDocFile
+	t.Cleanup(func() { readDocFile = read })
+	moved := false
+	readDocFile = func(p string) ([]byte, error) {
+		data, err := read(p)
+		if !moved && strings.HasSuffix(p, filepath.Join("F-0001", "spec.md")) {
+			moved = true
+			mustWrite(t, path, realDoc("F-0001", "New text."))
+		}
+		return data, err
+	}
+	out := showDocOut(t, projDir, "F-0001", "spec")
+	base, _ := app.DraftBaseLine(out)
+	printed := strings.Replace(out, "cerne_base: "+base+"\n", "", 1)
+	if !moved || !strings.HasPrefix(app.ContentHash([]byte(printed)), base) {
+		t.Fatalf("cerne_base %s is not the version of the printed text:\n%s", base, out)
+	}
+}

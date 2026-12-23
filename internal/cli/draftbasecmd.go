@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -77,3 +78,6 @@ func printDraftWarning(w io.Writer, from *app.DraftBase) {
 		fmt.Fprintln(w, from.Warning)
 	}
 }
+
+// readDocFile is os.ReadFile; a test moves the file between two reads with it.
+var readDocFile = os.ReadFile
