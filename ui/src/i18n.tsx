@@ -1326,6 +1326,7 @@ const ptBR = {
     // B-0063: a ideia (ou o card) ligada a uma issue de tracker.
     issueBadge: (kind: string, ref: string) => `issue do ${kind} ${ref}`,
     sources: { label: 'Fontes', retired: '(aposentada)' },
+    research: 'Pesquisas',
     loadError: (e: string) => `Erro ao carregar as ideias: ${e}`,
     captureError: (e: string) => `A ideia não foi registrada: ${e}`,
     actionError: (e: string) => `A ação falhou: ${e}`,
@@ -4121,6 +4122,7 @@ const en: Messages = {
     stateChip: { resolved: 'Resolved', promoted: 'Promoted', dropped: 'Dropped' },
     issueBadge: (kind: string, ref: string) => `${kind} issue ${ref}`,
     sources: { label: 'Sources', retired: '(retired)' },
+    research: 'Research',
     loadError: (e: string) => `Could not load the ideas: ${e}`,
     captureError: (e: string) => `The idea was not saved: ${e}`,
     actionError: (e: string) => `The action failed: ${e}`,

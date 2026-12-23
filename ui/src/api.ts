@@ -2783,6 +2783,8 @@ export type Idea = {
   promoted_to?: string
   // F-0389: fontes externas que informam a ideia (GET /api/ideas).
   informed_by?: { id: string; title: string; url?: string; state?: string }[]
+  // F-0718: pesquisas que informam a ideia, da mais nova para a mais antiga.
+  research?: Pick<Research, 'id' | 'title' | 'created_at'>[]
   // F-0449: the outside issue `cerne mirror sync` imported this idea from.
   mirror?: { tracker: string; kind: string; id: string; url: string }
 }

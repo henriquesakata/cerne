@@ -31,10 +31,17 @@ func handleIdeas(w http.ResponseWriter, r *http.Request, repoDir string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	// F-0389: each idea carries the external sources that informed it.
+	// F-0389: each idea carries the external sources that informed it, and
+	// (F-0718) the research that tested it, read once for the whole list.
+	research, err := store.LoadReadableResearch(repoDir)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
 	type ideaWithSources struct {
 		store.Idea
 		InformedBy []store.Reference `json:"informed_by"`
+		Research   []store.Research  `json:"research"`
 	}
 	out := make([]ideaWithSources, 0, len(ideas))
 	for _, i := range ideas {
@@ -43,7 +50,11 @@ func handleIdeas(w http.ResponseWriter, r *http.Request, repoDir string) {
 			writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 			return
 		}
-		out = append(out, ideaWithSources{i, refs})
+		qs := app.NewestInforming(research, i.ID)
+		if qs == nil {
+			qs = []store.Research{}
+		}
+		out = append(out, ideaWithSources{i, refs, qs})
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Ideas []ideaWithSources `json:"ideas"`
