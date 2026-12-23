@@ -109,7 +109,8 @@ describe('Search — o grupo do que vale hoje', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([group, others])
     expect(screen.getAllByText('N-0007')).toHaveLength(1)
     const rows = screen.getAllByRole('link').map((a) => a.textContent)
-    expect(rows[0]).toContain('N-0007')
+    // O selo diz o tipo no idioma da tela, sem o "doc" interno.
+    expect(rows[0]).toBe(`N-0007${lang === 'en' ? 'note' : 'nota'}Nota vigente`)
     expect(screen.getByText('vale')).toBeInTheDocument()
     expect(screen.getByText('trecho')).toBeInTheDocument()
   })

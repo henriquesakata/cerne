@@ -102,7 +102,7 @@ function HitList({ hits }: { hits: SearchHit[] }) {
             <span className="card-id">{h.entity_id}</span>
             <span className="badge">
               {t.search.docLabels[h.doc] ??
-                `${(t.search.kindLabels as Record<string, string>)[h.kind] ?? h.kind}${h.doc ? `/${h.doc}` : ''}`}
+                `${(t.search.kindLabels as Record<string, string>)[h.kind] ?? h.kind}${h.doc && h.doc !== 'doc' ? `/${h.doc}` : ''}`}
             </span>
             <span className="entity-title">{h.title}</span>
             {h.superseded_by && (
