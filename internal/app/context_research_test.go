@@ -83,6 +83,27 @@ func TestTaskContextListsAResearchThatInforms(t *testing.T) {
 	wantRingA(t, repo, "Q-0001", "Q-0002")
 }
 
+// F-0718 crit. 2: a delivered card resolves its idea and keeps it as its own;
+// an idea turned into a note, active or dropped brings nothing.
+func TestTaskContextKeepsTheResearchOfAResolvedIdea(t *testing.T) {
+	repo := researchRepo(t, "Nothing cited.")
+	for id, i := range map[string]store.Idea{
+		"I-0001": {State: domain.IdeaResolved, PromotedTo: "F-0001"},
+		"I-0002": {State: domain.IdeaResolved, BecameNote: "N-0009"},
+		"I-0003": {State: domain.IdeaActive, PromotedTo: "F-0001"},
+		"I-0004": {State: domain.IdeaDropped, PromotedTo: "F-0001"},
+	} {
+		i.ID, i.Title, i.CreatedAt, i.UpdatedAt = id, "Idea "+id, ccT0, ccT0
+		if err := store.SaveIdea(repo, i); err != nil {
+			t.Fatal(err)
+		}
+		n := id[len(id)-1:]
+		seedResearch(t, repo, "Q-000"+n, []string{id})
+		seedInformingNote(t, repo, "N-000"+n, []string{id}, domain.NoteActive, ccT0)
+	}
+	wantRingA(t, repo, "N-0001", "Q-0001")
+}
+
 // F-0718 crit. 2: the research and the active notes of every idea promoted or
 // linked to the card; unlinking takes them away.
 func TestTaskContextListsWhatInformsTheCardsIdeas(t *testing.T) {

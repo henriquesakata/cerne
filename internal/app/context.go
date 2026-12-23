@@ -524,8 +524,13 @@ func linkedTo(repoDir, owner string, docs map[string]string, full bool, notes []
 	// F-0718: the research that informs owner, and the notes and research of
 	// the ideas it carries. Each fails open (N-0021).
 	targets := []string{owner}
-	ideas, _ := IdeasCarriedBy(repoDir, owner)
+	// Not IdeasCarriedBy, which the lifecycle moves depend on: a delivered
+	// card resolves its idea, and what informs the idea still informs the card.
+	ideas, _ := store.LoadAllIdeas(repoDir)
 	for _, i := range ideas {
+		if i.PromotedTo != owner || i.State != domain.IdeaPromoted && i.State != domain.IdeaResolved {
+			continue
+		}
 		for _, n := range notes {
 			if slices.Contains(n.Informs, i.ID) {
 				out = append(out, n.ID)
