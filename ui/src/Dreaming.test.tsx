@@ -448,4 +448,17 @@ describe('Dreaming', () => {
     await waitFor(() => expect(said).toHaveFocus())
     expect(rows().map((r) => r.getAttribute('href'))).toEqual(['#/notes/dreaming/2', '#/notes/dreaming/6', '#/notes/dreaming/p1', '#/notes/dreaming/8'])
   })
+
+  // F-0724 crit. 8
+  it('names in the list the notes a titled proposal joins', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, title: 'Uma nota só' }, { ...base, title: 'Das sessões' }])
+    vi.mocked(decideDream).mockResolvedValue({ ok: false, error: 'stale' })
+    open('pt-BR', '6')
+    const p = await panel()
+    expect(rows().map((r) => r.textContent)).toEqual(['Fusão · 12 entregas, 3 usosN-0001, N-0002 Uma nota só', 'Substituição · em 3 sessõesDas sessões'])
+    expect(within(p).getByRole('heading', { level: 2 })).toHaveTextContent(/^Uma nota só$/)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Marcar: N-0001, N-0002 Uma nota só' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aceitar 1' }))
+    expect(await screen.findByText('N-0001, N-0002 Uma nota só: stale')).toBeInTheDocument()
+  })
 })

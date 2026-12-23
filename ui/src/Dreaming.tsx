@@ -164,7 +164,7 @@ export default function Dreaming({ hash }: { hash: string }) {
                     ref={r === ref || (!ref && r === back) ? row : undefined}
                   >
                     <span className="dreaming-row-meta"><Meta p={o} /></span>
-                    <span className="dreaming-row-title"><Title p={o} /></span>
+                    <span className="dreaming-row-title">{joins(o) && <><code>{targets(o)}</code> </>}<Title p={o} /></span>
                   </a>
                 </li>
               )
@@ -214,8 +214,12 @@ function Use({ p }: { p: DreamProposal }) {
 const targets = (p: DreamProposal) => (p.target ?? '').split(',').join(', ')
 const firstLine = (p: DreamProposal) => p.text.trim().split('\n')[0].replace(/^[#\s]+/, '').slice(0, 80)
 
-// titleText is Title where no element fits: a label, a sentence.
-const titleText = (p: DreamProposal) => p.title || (p.target ? `${targets(p)} ${p.target_title ?? ''}`.trim() : firstLine(p))
+// joins: a proposal of the pass over the notes with a title of its own, which
+// does not say in the list which notes it changes.
+const joins = (p: DreamProposal) => p.from === 'notes' && !!p.title && !!p.target
+
+// titleText is a row's title where no element fits: a label, a sentence.
+const titleText = (p: DreamProposal) => p.title ? (joins(p) ? `${targets(p)} ${p.title}` : p.title) : (p.target ? `${targets(p)} ${p.target_title ?? ''}`.trim() : firstLine(p))
 
 // Title is the proposal in one line: its own title, else what it changes, else
 // the first line of its text (the title the note would get).
