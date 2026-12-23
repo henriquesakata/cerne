@@ -36,7 +36,7 @@ func EpicNoteCut(cacheDir, repoDir, id string) (map[string]bool, string) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, ""
 	}
-	events, err := store.ReadEvents(repoDir)
+	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
 	if err != nil {
 		return nil, ""
 	}
@@ -98,9 +98,6 @@ func EpicNoteCut(cacheDir, repoDir, id string) (map[string]bool, string) {
 
 	latest := map[string]domain.Event{} // the standing answer of each sibling
 	for _, ev := range events {
-		if ev.Type != eventNoteFeedback {
-			continue
-		}
 		if from := domain.CanonicalID(ev.EntityID); sibling(from) && !ev.At.Before(latest[from].At) {
 			latest[from] = ev
 		}

@@ -185,8 +185,9 @@ func TestEpicNoteCutOnlyWithinAnOpenEpic(t *testing.T) {
 	}
 }
 
-// F-0717 crit. 7: a missing log still applies the declared noise; a log or
-// events that cannot be read cut nothing.
+// F-0717 crit. 7: a missing log still applies the declared noise; a log, an
+// event file or an answer that cannot be read cuts nothing; a torn line of
+// another type holds no answer.
 func TestEpicNoteCutUnreadable(t *testing.T) {
 	cache, repo := epicFixture(t)
 	answer(t, repo, "F-0001", 10, "", "N-0001")
@@ -206,8 +207,21 @@ func TestEpicNoteCutUnreadable(t *testing.T) {
 	received(cache, "F-0001", 1, "N-0002") // ignored by two: a cut the events do not feed
 	received(cache, "F-0002", 2, "N-0002")
 	wantCut(t, cache, repo, "F-0009", "N-0001", "N-0002")
-	if err := os.WriteFile(filepath.Join(repo, "events", "9999-99.ndjson"), []byte("{torn\n"), 0o644); err != nil {
+	torn := filepath.Join(repo, "events", "9999-99.ndjson")
+	write := func(line string) {
+		if err := os.WriteFile(torn, []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"type":"feature.started",` + "\n")
+	wantCut(t, cache, repo, "F-0009", "N-0001", "N-0002")
+	write(`{"type":"feature.note_feedback",` + "\n")
+	wantCut(t, cache, repo, "F-0009")
+	if err := os.Remove(torn); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(repo, "gone"), torn); err != nil {
+		t.Skip(err)
 	}
 	wantCut(t, cache, repo, "F-0009")
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -212,6 +213,18 @@ func ReadEvents(backendDir string) ([]domain.Event, error) {
 // ReadAllEvents returns all events from events/*.ndjson in file-name then
 // line order; empty slice when the dir or files are absent.
 func ReadAllEvents(backendDir string) ([]domain.Event, error) {
+	return readEvents(backendDir, "")
+}
+
+// ReadEventsOfType is ReadAllEvents for one type, decoding only the lines that
+// carry its text (F-0717): a torn line of another type is not seen.
+func ReadEventsOfType(backendDir, eventType string) ([]domain.Event, error) {
+	all, err := readEvents(backendDir, eventType)
+	return slices.DeleteFunc(all, func(ev domain.Event) bool { return ev.Type != eventType }), err
+}
+
+// readEvents decodes the lines of the log that contain text.
+func readEvents(backendDir, text string) ([]domain.Event, error) {
 	dir := filepath.Join(backendDir, eventsSubdir)
 	dirEntries, err := os.ReadDir(dir) // sorted by filename
 	if errors.Is(err, os.ErrNotExist) {
@@ -230,7 +243,7 @@ func ReadAllEvents(backendDir string) ([]domain.Event, error) {
 			return nil, err
 		}
 		for _, line := range strings.Split(string(data), "\n") {
-			if strings.TrimSpace(line) == "" {
+			if strings.TrimSpace(line) == "" || !strings.Contains(line, text) {
 				continue
 			}
 			ev, err := domain.UnmarshalNDJSON([]byte(line))
