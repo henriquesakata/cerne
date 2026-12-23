@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -138,19 +137,12 @@ const topQueries = 10
 // readQueries is every valid line of the log, in file order; a torn line is
 // skipped and a missing or unreadable log reads as empty.
 func readQueries(cacheDir string) []QueryRecord {
-	raw, err := os.ReadFile(filepath.Join(cacheDir, queryLogFile))
-	if err != nil {
-		return nil
-	}
-	var out []QueryRecord
-	for _, l := range bytes.Split(raw, []byte("\n")) {
-		var q QueryRecord
-		if json.Unmarshal(l, &q) == nil && q.Command != "" {
-			out = append(out, q)
-		}
-	}
+	out, _ := decodeLines(filepath.Join(cacheDir, queryLogFile), loggedQuery)
 	return out
 }
+
+// loggedQuery tells a line of the query log from any other JSON.
+func loggedQuery(q QueryRecord) bool { return q.Command != "" }
 
 // queryVariant is a query as the report shows it: lower case, edge spaces
 // dropped, inner runs of spaces made one.

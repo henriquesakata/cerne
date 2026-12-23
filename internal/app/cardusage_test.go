@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/version"
 )
@@ -37,16 +38,16 @@ func TestCardUsageFields(t *testing.T) {
 	deliver(cache, 12, DeliveryContext, "F-0001", "s2", "link", "N-0001")
 	RecordNoteUse(cache, "N-0001", "s1", ccAt(13))
 	RecordNoteCut(cache, ccAt(11), "F-0001", "s1", 2, []string{"N-0003", "N-0004", "N-0005", "N-0001"})
-	read(cache, 14, "s1", "N-0004")                                        // cut and opened all the same
-	search(cache, 15, "s1", 5, []string{"D-0001"}, "N-0005", "R-0001")     // D-0001, N-0005, R-0001
-	read(cache, 16, "s1", "N-0005")                                        // position 2
-	read(cache, 16, "s1", "D-0001")                                        // position 1
-	read(cache, 16, "s1", "D-0001")                                        // the same result twice counts once
-	search(cache, 17, "s1", 0, nil)                                        // nothing found
-	search(cache, 40, "s1", 1, nil, "RB-0001")                             // never read
-	read(cache, 41, "s1", "F-0009")                                        // another card
-	read(cache, 42, "s1", "F-0001")                                        // itself
-	read(cache, 43, "s1", "Q-0001")
+	read(cache, 14, "s1", "N-0004")                                    // cut and opened all the same
+	search(cache, 15, "s1", 5, []string{"D-0001"}, "N-0005", "R-0001") // D-0001, N-0005, R-0001
+	read(cache, 16, "s1", "N-0005")                                    // position 2
+	read(cache, 16, "s1", "D-0001")                                    // position 1
+	read(cache, 16, "s1", "D-0001")                                    // the same result twice counts once
+	search(cache, 17, "s1", 0, nil)                                    // nothing found
+	search(cache, 18, "s1", 1, nil, "RB-0001")                         // never read
+	read(cache, 19, "s1", "F-0009")                                    // another card
+	read(cache, 19, "s1", "F-0001")                                    // itself
+	read(cache, 19, "s1", "Q-0001")
 
 	got := usageOf(t, cache, repo, t.TempDir(), "f-0001")
 	want := &CardUsage{
@@ -55,7 +56,7 @@ func TestCardUsageFields(t *testing.T) {
 			{ID: "N-0001", Contexts: []string{"link"}, Times: 2, Opened: true},
 			{ID: "N-0002", Contexts: []string{"link"}, Times: 1},
 		},
-		Cut: 3, // N-0001 was shown, so it is no cut note
+		Cut:       3, // N-0001 was shown, so it is no cut note
 		CutOpened: []CutNote{{ID: "N-0004", Position: 4}, {ID: "N-0005", Position: 5}},
 		Searches:  CardSearches{Total: 3, NoResult: 1, Unread: 1, ReadsByPosition: map[int]int{1: 1, 2: 1}},
 		Opened:    []string{"D-0001", "F-0009", "N-0001", "N-0004", "N-0005", "Q-0001"},
@@ -151,7 +152,7 @@ func TestCardUsageCarriesNoPlantedSecret(t *testing.T) {
 			t.Errorf("%q reached the record: %s", bad, raw)
 		}
 	}
-	want := []string{"bash", "component", "edit", "other", "path:external", "prompt"}
+	want := []string{"bash", "component", "other", "path:external", "prompt"}
 	if !reflect.DeepEqual(got.Shown[0].Contexts, want) {
 		t.Errorf("contexts = %v, want %v", got.Shown[0].Contexts, want)
 	}
@@ -162,7 +163,9 @@ func TestCardUsageCarriesNoPlantedSecret(t *testing.T) {
 func TestCardUsageContextPaths(t *testing.T) {
 	cache, repo := feedbackFixture(t)
 	proj := t.TempDir()
-	seedInformingNote(t, repo, "N-0001", []string{"hooks"}, "active", ccT0)
+	if err := store.SaveNote(repo, store.Note{ID: "N-0001", Title: "n", State: domain.NoteActive, Components: []string{"hooks"}, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []string{
 		"path:" + filepath.Join(proj, "internal", "a.go"),
 		"path:" + filepath.Join(proj, ".claude", "worktrees", "agent-x", "internal", "b.go"),

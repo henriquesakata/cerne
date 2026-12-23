@@ -1,0 +1,310 @@
+package app
+
+import (
+	"errors"
+	"io/fs"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/version"
+)
+
+// The record of the knowledge a card used (F-0721). It goes to the backend,
+// and git forgets nothing, so it is built from a closed list: ids of a known
+// shape, counts, and contexts of a known form. No text of a search, a prompt
+// or a command, no session id and no person ever enters it.
+
+// CardNote is one note a card's sessions were shown.
+type CardNote struct {
+	ID       string   `json:"id"`
+	Contexts []string `json:"contexts"`
+	Times    int      `json:"times"`
+	Opened   bool     `json:"opened,omitempty"`
+}
+
+// CutNote is a note left out by a binding point's limit and opened anyway.
+type CutNote struct {
+	ID       string `json:"id"`
+	Position int    `json:"position"`
+}
+
+// CardSearches counts the searches of a card's sessions.
+type CardSearches struct {
+	Total           int         `json:"total"`
+	NoResult        int         `json:"no_result"`
+	Unread          int         `json:"unread"`
+	ReadsByPosition map[int]int `json:"reads_by_position,omitempty"`
+}
+
+// CardUsage is the record of one card, as this machine saw it.
+type CardUsage struct {
+	V          int          `json:"v"`
+	Cerne      string       `json:"cerne"`
+	SuggestMax int          `json:"suggest_max"`
+	Shown      []CardNote   `json:"shown,omitempty"`
+	Cut        int          `json:"cut"`
+	CutOpened  []CutNote    `json:"cut_opened,omitempty"`
+	Searches   CardSearches `json:"searches"`
+	Opened     []string     `json:"opened,omitempty"`
+}
+
+// The ids the record copies from a log, a file anyone can edit.
+var (
+	noteIDRe      = regexp.MustCompile(`^N-\d{4,6}$`)
+	knowledgeIDRe = regexp.MustCompile(`^(?:N|D|RB|R|Q|F|E|T|B)-\d{4,6}$`)
+)
+
+// BuildCardUsage is the record of card id from this machine's logs, the logs
+// beside the clone repoDir in cacheDir, of the project at projDir; nil with no
+// use of the card here.
+func BuildCardUsage(cacheDir, repoDir, projDir, id string) (*CardUsage, error) {
+	return buildCardUsage(cacheDir, repoDir, projDir, id, time.Now())
+}
+
+func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*CardUsage, error) {
+	id = domain.CanonicalID(id)
+	b, err := cost.NewBinder(cacheDir, repoDir)
+	if err != nil {
+		return nil, err
+	}
+	sessions := b.Sessions(id)
+	if len(sessions) == 0 {
+		return nil, nil
+	}
+	notes, err := loadNoteLog(cacheDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	reads, err := decodeLines(filepath.Join(cacheDir, readLogFile), func(r readRecord) bool { return r.ID != "" })
+	if err != nil {
+		return nil, err
+	}
+	queries, err := decodeLines(filepath.Join(cacheDir, queryLogFile), loggedQuery)
+	if err != nil {
+		return nil, err
+	}
+	cuts, err := decodeLines(filepath.Join(cacheDir, noteCutFile), func(c noteCut) bool { return len(c.Cut) > 0 })
+	if err != nil {
+		return nil, err
+	}
+	// mine is whether an agent's line of session belongs to the card.
+	mine := func(named, session string, at time.Time) bool {
+		return slices.Contains(sessions, session) && cardOf(b, named, session, at) == id
+	}
+
+	u := &CardUsage{V: 1, Cerne: version.Version, SuggestMax: project.NoteSuggestMax(projDir)}
+	opened := map[string]bool{}
+	open := func(read string) {
+		if x := domain.CanonicalID(read); x != id && knowledgeIDRe.MatchString(x) {
+			opened[x] = true
+		}
+	}
+	for _, d := range notes { // note show leaves only a use line
+		if d.Channel == DeliveryUse && mine("", d.Session, d.TS) {
+			open(d.Note)
+		}
+	}
+	var cardReads []readRecord
+	sessionReads := map[string][]readRecord{}
+	for _, r := range reads {
+		sessionReads[r.Session] = append(sessionReads[r.Session], r)
+		if r.Actor == "agent" && mine("", r.Session, r.TS) {
+			cardReads = append(cardReads, r)
+			open(r.ID)
+		}
+	}
+
+	shown := shownTo(b, notes, id, sessions)
+	if err := addShownNotes(u, repoDir, projDir, shown); err != nil {
+		return nil, err
+	}
+	addCutNotes(u, cuts, shown, opened, mine)
+	addSearches(u, queries, sessionReads, cardReads, mine, now)
+	for x := range opened {
+		u.Opened = append(u.Opened, x)
+	}
+	slices.Sort(u.Opened)
+	if len(u.Shown)+u.Cut+u.Searches.Total+len(u.Opened) == 0 {
+		return nil, nil
+	}
+	return u, nil
+}
+
+// addShownNotes adds the notes of shown, each context in its recorded form.
+func addShownNotes(u *CardUsage, repoDir, projDir string, shown map[string]*ShownNote) error {
+	if len(shown) == 0 {
+		return nil
+	}
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return err
+	}
+	components := map[string][]string{}
+	for _, n := range notes {
+		components[domain.CanonicalID(n.ID)] = n.Components
+	}
+	roots := []string{projDir, project.MainCheckout(projDir)}
+	for id, n := range shown {
+		if !noteIDRe.MatchString(id) {
+			continue
+		}
+		var contexts []string
+		for _, c := range n.Contexts {
+			contexts = append(contexts, recordContext(c, components[id], roots))
+		}
+		slices.Sort(contexts)
+		u.Shown = append(u.Shown, CardNote{id, slices.Compact(contexts), n.Shown, n.Read})
+	}
+	slices.SortFunc(u.Shown, func(a, b CardNote) int { return strings.Compare(a.ID, b.ID) })
+	return nil
+}
+
+// addCutNotes counts the notes a binding point of the card cut and never
+// showed it, and places those opened all the same in the whole list.
+func addCutNotes(u *CardUsage, cuts []noteCut, shown map[string]*ShownNote, opened map[string]bool, mine func(string, string, time.Time) bool) {
+	seen := map[string]bool{}
+	for _, c := range cuts {
+		if !mine(c.Card, c.Session, c.TS) {
+			continue
+		}
+		for i, raw := range c.Cut {
+			x := domain.CanonicalID(raw)
+			if seen[x] || shown[x] != nil || !noteIDRe.MatchString(x) {
+				continue
+			}
+			seen[x] = true
+			u.Cut++
+			if opened[x] {
+				u.CutOpened = append(u.CutOpened, CutNote{x, c.Shown + i + 1})
+			}
+		}
+	}
+	slices.SortFunc(u.CutOpened, func(a, b CutNote) int { return a.Position - b.Position })
+}
+
+// addSearches counts the card's searches as the usage screen does, and each
+// result opened by its position, on the latest search that had shown it.
+func addSearches(u *CardUsage, queries []QueryRecord, sessionReads map[string][]readRecord, cardReads []readRecord, mine func(string, string, time.Time) bool, now time.Time) {
+	detailed := map[string][]QueryRecord{}
+	for _, q := range queries {
+		if q.Command == "search" && q.Details {
+			detailed[q.Session] = append(detailed[q.Session], q)
+		}
+	}
+	var own []QueryRecord
+	for _, q := range queries {
+		if q.Command != "search" || q.Actor != "agent" || !mine("", q.Session, q.TS) {
+			continue
+		}
+		own = append(own, q)
+		u.Searches.Total++
+		switch {
+		case q.Results == 0:
+			u.Searches.NoResult++
+		case followed(q, sessionReads[q.Session]) || askedDetails(q, detailed[q.Session]):
+		case now.Sub(q.TS) >= readWindow:
+			u.Searches.Unread++
+		}
+	}
+	type hit struct {
+		search int
+		id     string
+	}
+	counted := map[hit]bool{}
+	for _, r := range cardReads {
+		for i := len(own) - 1; i >= 0; i-- {
+			q := own[i]
+			if d := r.TS.Sub(q.TS); q.Session != r.Session || d < 0 || d > readWindow {
+				continue
+			}
+			ids := q.Shown
+			if ids == nil { // a line from before F-0721
+				ids = slices.Concat(q.Current, q.Top)
+			}
+			pos := slices.Index(ids, r.ID)
+			if pos < 0 {
+				continue
+			}
+			if h := (hit{i, r.ID}); !counted[h] {
+				counted[h] = true
+				if u.Searches.ReadsByPosition == nil {
+					u.Searches.ReadsByPosition = map[int]int{}
+				}
+				u.Searches.ReadsByPosition[pos+1]++
+			}
+			break
+		}
+	}
+}
+
+// recordContext is a delivery context in the only forms the record takes. A
+// component is named only when the note declares it; a text of no known form
+// is "other".
+func recordContext(c string, components, roots []string) string {
+	kind, value, _ := strings.Cut(c, ":")
+	switch {
+	case c == "link" || c == "prompt" || c == DeliveryEdit || c == DeliveryBash:
+		return c
+	case kind == "path":
+		return "path:" + recordPath(value, roots)
+	case kind == "component" || kind == "prompt":
+		if slices.Contains(components, value) {
+			return c
+		}
+		return kind
+	}
+	return "other"
+}
+
+// recordPath is p relative to the project root, from a worktree of it too, or
+// "external": outside it, or anything that does not read as a file path.
+// ponytail: a path with a space reads as external; a command line has them.
+func recordPath(p string, roots []string) string {
+	const external = "external"
+	if p == "" || len(p) > 200 || strings.Contains(p, "://") || strings.HasPrefix(p, "~") ||
+		strings.ContainsFunc(p, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) ||
+		RedactSecrets(p) != p {
+		return external
+	}
+	if filepath.IsAbs(p) {
+		rel := ""
+		for _, root := range roots {
+			for _, r := range []string{root, evalOr(root)} {
+				if x, err := filepath.Rel(r, p); err == nil && filepath.IsLocal(x) && (rel == "" || len(x) < len(rel)) {
+					rel = x
+				}
+			}
+		}
+		if rel == "" {
+			return external
+		}
+		p = rel
+	}
+	p = path.Clean(filepath.ToSlash(p))
+	if rest, ok := strings.CutPrefix(p, ".claude/worktrees/"); ok {
+		if _, inside, ok := strings.Cut(rest, "/"); ok {
+			p = inside
+		}
+	}
+	if !filepath.IsLocal(p) {
+		return external
+	}
+	return p
+}
+
+// evalOr is dir with its symlinks resolved, dir itself when it cannot be.
+func evalOr(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		return r
+	}
+	return dir
+}

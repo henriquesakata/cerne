@@ -1,9 +1,7 @@
 package app
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -37,18 +35,21 @@ func RecordRead(cacheDir string, now time.Time, id, channel, actor, session stri
 // readReads is every valid line of the log, in file order; a torn line is
 // skipped and a missing or unreadable log reads as empty.
 func readReads(cacheDir string) []readRecord {
-	raw, err := os.ReadFile(filepath.Join(cacheDir, readLogFile))
-	if err != nil {
-		return nil
-	}
-	var out []readRecord
-	for _, l := range bytes.Split(raw, []byte("\n")) {
-		var r readRecord
-		if json.Unmarshal(l, &r) == nil && r.ID != "" {
-			out = append(out, r)
+	out, _ := decodeLines(filepath.Join(cacheDir, readLogFile), func(r readRecord) bool { return r.ID != "" })
+	return out
+}
+
+// decodeLines is logLines decoded: the lines that read as a T and pass valid.
+func decodeLines[T any](path string, valid func(T) bool) ([]T, error) {
+	lines, err := logLines(path)
+	var out []T
+	for _, l := range lines {
+		var v T
+		if json.Unmarshal(l, &v) == nil && valid(v) {
+			out = append(out, v)
 		}
 	}
-	return out
+	return out, err
 }
 
 // UnreadCount is one search text that found something and led to no read in
