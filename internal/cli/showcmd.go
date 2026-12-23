@@ -473,7 +473,13 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 			return fmt.Errorf("%s --doc %s: %w", id, doc, err)
 		}
 		if !asJSON {
-			fmt.Fprintf(w, "%s\n", res.content[0].body)
+			// F-0714: the draft says which version it starts from, by the file's
+			// bytes; text and version come from this one read.
+			stored, err := readDocFile(app.FeatureDocPath(ctx.repoDir, id, doc+".md"))
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(w, "%s\n", app.AddDraftBase(strings.TrimRight(string(stored), "\n"), stored))
 			return nil
 		}
 	}
@@ -749,7 +755,7 @@ func singleContent(repoDir, subdir, id string) []showDoc {
 // readRealDoc returns the trimmed markdown body of a content doc, or "" when the
 // file is missing or is still a stub scaffold (no real content yet).
 func readRealDoc(path string) string {
-	data, err := os.ReadFile(path)
+	data, err := readDocFile(path)
 	if err != nil || !doccheck.HasRealContent(data) {
 		return ""
 	}

@@ -160,7 +160,7 @@ func TestPushAmendRefusesWhenRemoteMovedPastCopy(t *testing.T) {
 	if err := os.WriteFile(other, []byte(implementedResultBody(id, "critério 2 provado por outra sessão.")), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := execCerne(t, "feature", "amend", id, "--file", other, "--reason", "outra sessão", "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "feature", "amend", id, "--file", other, "--reason", "outra sessão", "--base", currentBase(t, projDir, id, "result"), "--dir", projDir); err != nil {
 		t.Fatalf("amend: %v\n%s", err, out)
 	}
 	theirs := backendResult(t, repoDir, id)
