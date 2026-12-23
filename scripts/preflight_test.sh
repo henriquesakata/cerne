@@ -11,6 +11,7 @@ fail=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
+# F-0729 crit. 3: the preflight runs the Copilot and MCP guards by name.
 guards=$(sed -n "s/^GUARDS='\(.*\)'\$/\1/p" "$here/preflight.sh" 2>/dev/null)
 [ -n "$guards" ] && ok "GUARDS is set" || bad "GUARDS is not set in scripts/preflight.sh"
 
@@ -23,7 +24,9 @@ for name in \
   TestNewCardNextStep_HarnessIndependent \
   TestRuntimeOutputIsEnglish \
   TestSkillInstallKeepsTodaysDelivery \
-  TestInitEmptyDirKeepsTodaysOutput; do
+  TestInitEmptyDirKeepsTodaysOutput \
+  TestDecodeHookInput_CopilotCamelCase \
+  TestMCP_ToolMatchesJSONCommand; do
   grep -q "^func $name(" "$root"/internal/cli/*_test.go "$root"/internal/app/*_test.go \
     || { bad "$name: no such test in internal/cli or internal/app"; continue; }
   [ -n "$guards" ] && echo "$name" | grep -qE -- "$guards" && ok "$name" || bad "$name: GUARDS does not run it"
