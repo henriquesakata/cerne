@@ -246,7 +246,72 @@ func TestSkillInstall_ProviderFailureIsSkipped(t *testing.T) {
 }
 
 func block(skill string) string {
-	return pointerBegin + "\ncerne authoring guide: before creating or managing cerne features, decisions or references, read `" + skill + "`.\n" + pointerEnd
+	return pointerBegin + "\n" + skillLine(skill) + "\n" +
+		"- Start with `cerne next`; open a card with `cerne context <id>`.\n" +
+		"- Before you decide or debug something, run `cerne search \"<topic>\"`: it may be settled already.\n" +
+		"- Register the work before you start it (`cerne feature new`, `cerne bug new`, `cerne work start`).\n" +
+		"- Record what the code does not tell with `cerne note new`, not in this file.\n" +
+		"- Anything else: `cerne guide \"<question>\"`.\n" +
+		pointerEnd
+}
+
+func skillLine(skill string) string {
+	return "cerne authoring guide: before creating or managing cerne features, decisions or references, read `" + skill + "`."
+}
+
+// F-0722 crit. 6: the block says how to use cerne, in at most 6 lines.
+func TestSkillInstall_PointerSaysHowToUseCerne(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Install(dir, hooks.ProviderCodex, hooks.ProviderGemini); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"AGENTS.md", "GEMINI.md"} {
+		lines := strings.Split(strings.TrimRight(read(t, filepath.Join(dir, name)), "\n"), "\n")
+		if len(lines) < 4 {
+			t.Fatalf("%s: %q", name, lines)
+		}
+		inner := lines[1 : len(lines)-1]
+		if !strings.HasPrefix(inner[0], "cerne authoring guide:") {
+			t.Errorf("%s: the skill line is gone: %q", name, inner[0])
+		}
+		usage := strings.Join(inner[1:], "\n")
+		if n := len(inner) - 1; n > 6 {
+			t.Errorf("%s: %d usage lines, want <= 6", name, n)
+		}
+		for _, want := range []string{"cerne next", "cerne context", "cerne search", "cerne feature new", "cerne note new", "cerne guide"} {
+			if !strings.Contains(usage, want) {
+				t.Errorf("%s: the block lacks %q:\n%s", name, want, usage)
+			}
+		}
+	}
+}
+
+// F-0722 crit. 7: the previous version's block is swapped, and every byte
+// outside the markers stays.
+func TestSkillInstall_PointerReplacesThePreviousBlock(t *testing.T) {
+	const skill = ".agents/skills/cerne-authoring/SKILL.md"
+	for name, nl := range map[string]string{"lf": "\n", "crlf": "\r\n"} {
+		t.Run(name, func(t *testing.T) {
+			eol := func(s string) string { return strings.ReplaceAll(s, "\n", nl) }
+			before := eol("# Mine\n\nrules   \n\n")
+			after := eol("\n\n## After\n\n\ttail without newline")
+			old := eol(pointerBegin + "\n" + skillLine(skill) + "\n" + pointerEnd)
+			dir := t.TempDir()
+			agents := filepath.Join(dir, "AGENTS.md")
+			if err := os.WriteFile(agents, []byte(before+old+after), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			want := before + eol(block(skill)) + after
+			for range 2 {
+				if _, err := Install(dir, hooks.ProviderCodex); err != nil {
+					t.Fatal(err)
+				}
+				if got := read(t, agents); got != want {
+					t.Fatalf("got:\n%q\nwant:\n%q", got, want)
+				}
+			}
+		})
+	}
 }
 
 // Markers quoted inside a user's code fence are text, not our block: the file
