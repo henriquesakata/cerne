@@ -2289,7 +2289,7 @@ describe('Settings — valor em outra worktree (F-0728)', () => {
     render(<Settings />)
     const dream = await screen.findByRole('listitem', { name: 'Dream' })
     const said =
-      'Em outra worktree, sem valer aqui: ligado em /w/0 (branch b0), ligado em /w/1 (HEAD destacado), ligado em /w/2 (branch b2) e mais 2'
+      'Em 5 outras worktrees, sem valer aqui: ligado em /w/0 (branch b0), ligado em /w/1 (HEAD destacado), ligado em /w/2 (branch b2) e mais 2'
     expect(within(dream).getByText(said)).toBeInTheDocument()
     expect(row('Outra').textContent).not.toContain('outra worktree')
   })
@@ -2304,5 +2304,31 @@ describe('Settings — valor em outra worktree (F-0728)', () => {
     )
     const dream = await screen.findByRole('listitem', { name: 'Dream' })
     expect(within(dream).getByText('In another worktree, not in effect here: on in /w/0 (branch b0)')).toBeInTheDocument()
+  })
+})
+
+// F-0728 crit. 8: several worktrees are said in the plural, one in the singular.
+describe('Settings — plural das outras worktrees (F-0728)', () => {
+  it.each([
+    ['pt-BR', 'Em outra worktree, sem valer aqui', 'Em 2 outras worktrees, sem valer aqui'],
+    ['en', 'In another worktree, not in effect here', 'In 2 other worktrees, not in effect here'],
+  ])('%s', async (locale, one, two) => {
+    if (locale === 'en') localStorage.setItem('cerne-ui-locale', locale) // pt-BR is the default
+    const at = (dir: string) => ({ value: true, dir, branch: 'b' })
+    fetchSettings.mockResolvedValue(
+      fixture({
+        settings: [
+          key({ id: 'a.one', title: 'Um', elsewhere: [at('/w/1')] }),
+          key({ id: 'a.two', title: 'Dois', elsewhere: [at('/w/1'), at('/w/2')] }),
+        ],
+      }),
+    )
+    render(
+      <I18nProvider>
+        <Settings />
+      </I18nProvider>,
+    )
+    expect((await screen.findByRole('listitem', { name: 'Um' })).textContent).toContain(one)
+    expect(screen.getByRole('listitem', { name: 'Dois' }).textContent).toContain(two)
   })
 })

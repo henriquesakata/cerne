@@ -13,6 +13,7 @@ export default function Elsewhere({ items = [], fmt, name }: { items: ResolvedSe
       {name && <code>{name}</code>}
       {name && ' — '}
       {ts.elsewhere(
+        items.length,
         items.slice(0, 3).map((e) => ts.elsewhereAt(show(e.value), e.dir, e.branch)).join(', '),
         Math.max(items.length - 3, 0),
       )}
