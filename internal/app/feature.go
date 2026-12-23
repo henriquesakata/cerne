@@ -756,6 +756,7 @@ func saveFeatureDoc(repoDir, projDir, id, doc, content, base, reason string, by 
 	if err := checkCerneID(id, content); err != nil {
 		return err
 	}
+	content = StripDraftBase(content) // F-0714: the line of 'cerne show --doc' is never stored
 	var sentBack bool
 	err := mutateAndSnapshot(repoDir, projDir, base != "", func() (string, error) {
 		sentBack = false // the closure reruns after a rebase retry
@@ -1174,7 +1175,7 @@ func stampedDoc(id, doc, body string, fresh bool) (string, error) {
 	for j, l := range inner {
 		if k, _, _ := strings.Cut(l, ":"); j == i {
 			kept = append(kept, "cerne_id: "+id)
-		} else if !slices.Contains(okfProjectionKeys, k) {
+		} else if k != draftBaseKey && !slices.Contains(okfProjectionKeys, k) {
 			kept = append(kept, l)
 		}
 	}

@@ -473,7 +473,13 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 			return fmt.Errorf("%s --doc %s: %w", id, doc, err)
 		}
 		if !asJSON {
-			fmt.Fprintf(w, "%s\n", res.content[0].body)
+			body := res.content[0].body
+			// F-0714: the draft says which version it starts from, by the file's bytes.
+			stored, err := os.ReadFile(app.FeatureDocPath(ctx.repoDir, id, doc+".md"))
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(w, "%s\n", app.AddDraftBase(body, stored))
 			return nil
 		}
 	}

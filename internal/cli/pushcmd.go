@@ -442,6 +442,14 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 			return err
 		}
 		want, tracked := manifest[rel]
+		if strings.HasPrefix(rel, "current/features/") {
+			// F-0714: the cerne_base line of a draft is never sent, and alone it
+			// is no change.
+			if tracked && docHash(blocks, rel, body) == want {
+				return nil
+			}
+			body = []byte(app.StripDraftBase(string(body)))
+		}
 		sum := docHash(blocks, rel, body)
 		switch {
 		case tracked && sum == want:
