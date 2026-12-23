@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -176,4 +177,26 @@ func sameSettingValue(a, b any) bool {
 		return j
 	}
 	return bytes.Equal(empty(x), empty(y))
+}
+
+// DescribeElsewhere says the first 3 of diffs and counts the rest.
+func DescribeElsewhere(diffs []Elsewhere) string {
+	var parts []string
+	for i, d := range diffs {
+		if i == 3 {
+			parts = append(parts, fmt.Sprintf("and %d more", len(diffs)-i))
+			break
+		}
+		v, ok := d.Value.(string)
+		if !ok {
+			b, _ := json.Marshal(d.Value)
+			v = string(b)
+		}
+		branch := "detached HEAD"
+		if d.Branch != "" {
+			branch = "branch " + d.Branch
+		}
+		parts = append(parts, fmt.Sprintf("%s in %s (%s)", v, d.Dir, branch))
+	}
+	return strings.Join(parts, ", ")
 }

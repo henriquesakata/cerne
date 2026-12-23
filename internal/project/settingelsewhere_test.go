@@ -152,3 +152,23 @@ func TestSettingsElsewhereNoGit(t *testing.T) {
 		t.Fatalf("got %v others=%v", got, others)
 	}
 }
+
+// F-0728 crit. 5: up to 3 worktrees are cited, the rest is counted.
+func TestDescribeElsewhere(t *testing.T) {
+	d := []Elsewhere{
+		{Value: true, Dir: "/a", Branch: "x"},
+		{Value: false, Dir: "/b"},
+		{Value: []string{"p"}, Dir: "/c", Branch: "y"},
+		{Value: "s", Dir: "/d", Branch: "z"},
+		{Value: int64(2), Dir: "/e", Branch: "w"},
+	}
+	for n, want := range map[int]string{
+		1: "true in /a (branch x)",
+		3: `true in /a (branch x), false in /b (detached HEAD), ["p"] in /c (branch y)`,
+		5: `true in /a (branch x), false in /b (detached HEAD), ["p"] in /c (branch y), and 2 more`,
+	} {
+		if got := DescribeElsewhere(d[:n]); got != want {
+			t.Errorf("%d: %q, want %q", n, got, want)
+		}
+	}
+}
