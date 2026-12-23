@@ -5,13 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
-	"unicode"
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -172,24 +174,53 @@ func addShownNotes(u *CardUsage, repoDir, projDir string, shown map[string]*Show
 	if err != nil {
 		return err
 	}
-	components := map[string][]string{}
+	byID := map[string]store.Note{}
 	for _, n := range notes {
-		components[domain.CanonicalID(n.ID)] = n.Components
+		byID[domain.CanonicalID(n.ID)] = n
 	}
 	roots := []string{projDir, project.MainCheckout(projDir)}
+	versioned := sync.OnceValue(func() map[string]bool { return versionedFiles(roots) })
 	for id, n := range shown {
 		if !noteIDRe.MatchString(id) {
 			continue
 		}
 		var contexts []string
 		for _, c := range n.Contexts {
-			contexts = append(contexts, recordContext(c, components[id], roots))
+			contexts = append(contexts, recordContext(c, byID[id].Components, roots, func(p string) bool {
+				return versioned()[p] || noteNames(repoDir, byID[id], p)
+			}))
 		}
 		slices.Sort(contexts)
 		u.Shown = append(u.Shown, CardNote{id, slices.Compact(contexts), n.Shown, n.Read})
 	}
 	slices.SortFunc(u.Shown, func(a, b CardNote) int { return strings.Compare(a.ID, b.ID) })
 	return nil
+}
+
+// versionedFiles are the files git versions under each of dirs, by their path
+// from it; a dir with no git adds none.
+func versionedFiles(dirs []string) map[string]bool {
+	out := map[string]bool{}
+	for _, dir := range slices.Compact(slices.Clone(dirs)) {
+		list, err := exec.Command("git", "-C", dir, "ls-files", "-z").Output()
+		if err != nil {
+			continue
+		}
+		for _, f := range strings.Split(string(list), "\x00") {
+			out[f] = true
+		}
+	}
+	delete(out, "")
+	return out
+}
+
+// noteNames is whether note n declares p in an edit: trigger or cites it.
+func noteNames(repoDir string, n store.Note, p string) bool {
+	if slices.Contains(n.When, "edit:"+p) {
+		return true
+	}
+	body, _ := os.ReadFile(NoteDocPath(repoDir, n.ID)) // none: it cites nothing
+	return slices.Contains(citedPaths(string(body)), p)
 }
 
 // addCutNotes counts the notes a binding point of the card cut and never
@@ -271,15 +302,18 @@ func addSearches(u *CardUsage, queries []QueryRecord, sessionReads map[string][]
 }
 
 // recordContext is a delivery context in the only forms the record takes. A
-// component is named only when the note declares it; a text of no known form
-// is "other".
-func recordContext(c string, components, roots []string) string {
+// component is named only when the note declares it, a path only when known
+// says it is one of the project's; a text of no known form is "other".
+func recordContext(c string, components, roots []string, known func(string) bool) string {
 	kind, value, _ := strings.Cut(c, ":")
 	switch {
 	case c == "link" || c == "prompt" || c == DeliveryEdit || c == DeliveryBash:
 		return c
 	case kind == "path":
-		return "path:" + recordPath(value, roots)
+		if p := relativePath(value, roots); p != "" && known(p) {
+			return "path:" + p
+		}
+		return "path:external"
 	case kind == "component" || kind == "prompt":
 		if slices.Contains(components, value) {
 			return c
@@ -289,16 +323,9 @@ func recordContext(c string, components, roots []string) string {
 	return "other"
 }
 
-// recordPath is p relative to the project root, from a worktree of it too, or
-// "external": outside it, or anything that does not read as a file path.
-// ponytail: a path with a space reads as external; a command line has them.
-func recordPath(p string, roots []string) string {
-	const external = "external"
-	if p == "" || len(p) > 200 || strings.Contains(p, "://") || strings.HasPrefix(p, "~") ||
-		strings.ContainsFunc(p, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) ||
-		RedactSecrets(p) != p {
-		return external
-	}
+// relativePath is p from the project root, from a worktree of it too; "" for
+// one outside it.
+func relativePath(p string, roots []string) string {
 	if filepath.IsAbs(p) {
 		rel := ""
 		for _, root := range roots {
@@ -308,9 +335,6 @@ func recordPath(p string, roots []string) string {
 				}
 			}
 		}
-		if rel == "" {
-			return external
-		}
 		p = rel
 	}
 	p = path.Clean(filepath.ToSlash(p))
@@ -319,8 +343,8 @@ func recordPath(p string, roots []string) string {
 			p = inside
 		}
 	}
-	if !filepath.IsLocal(p) {
-		return external
+	if p == "." || !filepath.IsLocal(p) {
+		return ""
 	}
 	return p
 }

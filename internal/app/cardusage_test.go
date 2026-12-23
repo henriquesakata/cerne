@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -162,8 +163,9 @@ func TestCardUsageCarriesNoPlantedSecret(t *testing.T) {
 // too; a component leaves by name only when the note declares it.
 func TestCardUsageContextPaths(t *testing.T) {
 	cache, repo := feedbackFixture(t)
-	proj := t.TempDir()
-	if err := store.SaveNote(repo, store.Note{ID: "N-0001", Title: "n", State: domain.NoteActive, Components: []string{"hooks"}, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+	proj := versioned(t, "internal/a.go", "internal/b.go", "internal/c.go", "docs/with space.md")
+	if err := store.SaveNote(repo, store.Note{ID: "N-0001", Title: "n", State: domain.NoteActive, Components: []string{"hooks"},
+		When: []string{"edit:internal/hooks/**"}, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []string{
@@ -171,12 +173,19 @@ func TestCardUsageContextPaths(t *testing.T) {
 		"path:" + filepath.Join(proj, ".claude", "worktrees", "agent-x", "internal", "b.go"),
 		"path:.claude/worktrees/agent-x/internal/c.go",
 		"path:internal/hooks/**",
-		"component:hooks", "prompt:hooks", "link",
+		"component:hooks", "prompt:hooks", "link", "path:docs/with space.md",
+		"path:internal/cited/gone.go",
 	} {
 		deliver(cache, 11, DeliveryContext, "F-0001", "s1", c, "N-0001")
 	}
+	if err := os.MkdirAll(filepath.Join(repo, "content", "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(NoteDocPath(repo, "N-0001"), []byte("see `internal/cited/gone.go:12`\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	got := usageOf(t, cache, repo, proj, "F-0001")
-	want := []string{"component:hooks", "link", "path:internal/a.go", "path:internal/b.go", "path:internal/c.go", "path:internal/hooks/**", "prompt:hooks"}
+	want := []string{"component:hooks", "link", "path:docs/with space.md", "path:internal/a.go", "path:internal/b.go", "path:internal/c.go", "path:internal/cited/gone.go", "path:internal/hooks/**", "prompt:hooks"}
 	if !reflect.DeepEqual(got.Shown[0].Contexts, want) {
 		t.Fatalf("contexts = %v", got.Shown[0].Contexts)
 	}
@@ -192,5 +201,41 @@ func TestCardUsageUnreadableLog(t *testing.T) {
 		if _, err := buildCardUsage(cache, repo, t.TempDir(), "F-0001", ccAt(1000)); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// versioned is a project folder whose git index holds files.
+func versioned(t *testing.T, files ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, f := range files {
+		p := filepath.Join(dir, f)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return dir
+}
+
+// F-0721 crit. 4: a path that names no versioned file, and no note declares or
+// cites, leaves as external, however much it reads as a path.
+func TestCardUsageRefusesAnUnknownPath(t *testing.T) {
+	cache, repo := feedbackFixture(t)
+	proj := versioned(t, "internal/a.go")
+	for _, p := range []string{`C:\Users\zulmira\x.go`, "Users/zulmira/segredo/x.go", "zulmira@example.invalid", "zzFAKETOKENzz-sk-0000"} {
+		deliver(cache, 11, DeliveryContext, "F-0001", "s1", "path:"+p, "N-0001")
+		deliver(cache, 11, DeliveryEdit, p, "s1", "", "N-0001")
+	}
+	got := usageOf(t, cache, repo, proj, "F-0001")
+	if !reflect.DeepEqual(got.Shown[0].Contexts, []string{"path:external"}) {
+		t.Fatalf("contexts = %q", got.Shown[0].Contexts)
 	}
 }
