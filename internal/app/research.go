@@ -132,6 +132,19 @@ func ResearchInforming(repoDir, entityID string) ([]store.Research, error) {
 	return out, nil
 }
 
+// NewestInforming picks from all the research that informs entityID, newest
+// first (F-0718): the caller loads once and asks for as many ids as it needs.
+func NewestInforming(all []store.Research, entityID string) []store.Research {
+	var out []store.Research
+	for _, r := range all {
+		if slices.Contains(r.Informs, entityID) {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b store.Research) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out
+}
+
 // ResearchDocPath is where a research's markdown lives in the backend.
 func ResearchDocPath(repoDir, id string) string {
 	return filepath.Join(repoDir, "content", "research", id+".md")

@@ -48,11 +48,13 @@ type pendingShow struct {
 	PromotedToState domain.FeatureState `json:"promoted_to_state,omitempty"`
 }
 
-// ideaShow is how show presents an idea that sources inform (F-0389): the
-// stored entity plus the references, lifted to informed_by in the JSON.
+// ideaShow is how show presents an idea that sources or research inform
+// (F-0389, F-0718): the stored entity plus both, lifted to informed_by and
+// research in the JSON.
 type ideaShow struct {
 	store.Idea
 	InformedBy []store.Reference `json:"-"`
+	Research   []store.Research  `json:"-"`
 }
 
 // noteShow is how show presents a note that replaced others (F-0574): the
@@ -436,7 +438,22 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 				lines = append(lines, line)
 			}
 			res.content = append(res.content, showDoc{name: "informed by", body: strings.Join(lines, "\n")})
-			res.entity = ideaShow{Idea: i, InformedBy: refs}
+		}
+		// F-0718: the research that tested it; an unreadable one is left out.
+		all, err := store.LoadReadableResearch(ctx.repoDir)
+		if err != nil {
+			return err
+		}
+		research := app.NewestInforming(all, id)
+		if len(research) > 0 {
+			var lines []string
+			for _, q := range research {
+				lines = append(lines, fmt.Sprintf("%s  %s  %s", q.ID, q.CreatedAt.Format(time.DateOnly), q.Title))
+			}
+			res.content = append(res.content, showDoc{name: "research", body: strings.Join(lines, "\n")})
+		}
+		if len(refs) > 0 || len(research) > 0 {
+			res.entity = ideaShow{Idea: i, InformedBy: refs, Research: research}
 		}
 	}
 	if res.kind == "idea" || res.kind == "handoff" {
@@ -1095,6 +1112,7 @@ func writeSuccession(w io.Writer, supersededBy, reason string) {
 
 type showJSON struct {
 	InformedBy     []store.Reference    `json:"informed_by,omitempty"` // ideas only (F-0389)
+	Research       []store.Research     `json:"research,omitempty"`    // ideas only (F-0718), newest first
 	Kind           string               `json:"kind"`
 	Entity         any                  `json:"entity"`
 	Content        []showDocJSON        `json:"content,omitempty"`
@@ -1196,22 +1214,26 @@ func importProvenance(content []showDoc) (from, anchor string) {
 
 func (r showResult) toJSON(handoffs []store.HandoffEntry) showJSON {
 	var docs []showDocJSON
+	var research []store.Research
+	entity := r.entity
+	var informedBy []store.Reference
+	if is, ok := entity.(ideaShow); ok {
+		informedBy, research, entity = is.InformedBy, is.Research, is.Idea
+	}
 	for _, d := range r.content {
+		if d.name == "research" && research != nil { // structured in Research
+			continue
+		}
 		if d.name != "informed by" && d.name != "amendments" && d.name != "handoffs" && d.name != "legacy handoffs" && d.name != "log" { // structured in Amendments / Handoffs
 			docs = append(docs, showDocJSON{d.name, d.body})
 		}
-	}
-	var informedBy []store.Reference
-	entity := r.entity
-	if is, ok := entity.(ideaShow); ok {
-		informedBy, entity = is.InformedBy, is.Idea
 	}
 	from, anchor := importProvenance(r.content)
 	var writes *[]app.DocWrite
 	if r.writes != nil {
 		writes = &r.writes
 	}
-	return showJSON{InformedBy: informedBy, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, Holders: r.holders, Amendments: r.amendments, Writes: writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}
+	return showJSON{InformedBy: informedBy, Research: research, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, Holders: r.holders, Amendments: r.amendments, Writes: writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}
 }
 
 // approvalStaleLine is how show and next flag a stale approval (F-0318): the
