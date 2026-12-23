@@ -22,7 +22,7 @@ func TestNextShowsForbiddenTermDebt(t *testing.T) {
 		t.Fatalf("note new: %v\n%s", err, out)
 	}
 	out, err := execCerne(t, "next", "--dir", projDir)
-	if err != nil || !strings.Contains(out, "FORBIDDEN-TERM (1)") || !strings.Contains(out, `uses "boleto"`) {
+	if err != nil || !strings.Contains(out, "FORBIDDEN-TERM content/notes/") || !strings.Contains(out, `uses "boleto"`) {
 		t.Fatalf("next (%v):\n%s", err, out)
 	}
 	if out, err := execCerne(t, "lint", "--dir", projDir); err != nil || !strings.Contains(out, "FORBIDDEN-TERM") {
