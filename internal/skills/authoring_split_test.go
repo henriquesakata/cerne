@@ -221,7 +221,7 @@ func TestNoSentenceOfTheOldSkillIsLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNoSentenceLost(t, b0015Renames.Replace(string(old)), isRewritten)
+	assertNoSentenceLost(t, b0015Renames.Replace(string(old)), isRewritten, "rewritten")
 }
 
 // F-0675 crit. 2: every sentence of the SKILL.md of 2026-12-19, before the
@@ -239,11 +239,12 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 			}
 		}
 		return false
-	})
+	}, "f0675Rewritten")
 }
 
 // f0675Rewritten are the sentences F-0675 changed on purpose, each by its
-// start, with the reason (N-0152). Every other moved sentence is carried whole.
+// start, with the reason: a sentence changed on purpose is listed here in the
+// commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
 	// F-0675: the pointer now names the destination section too, so the test
 	// that every pointer carries its section title holds.
@@ -255,8 +256,9 @@ var f0675Rewritten = []string{
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
-// nor a reference file still holds, unless exempt names it.
-func assertNoSentenceLost(t *testing.T, old string, exempt func(string) bool) {
+// nor a reference file still holds, unless exempt names it. list is the
+// variable that feeds exempt, named in the failure.
+func assertNoSentenceLost(t *testing.T, old string, exempt func(string) bool, list string) {
 	t.Helper()
 	now := fullAuthoring(t)
 	lost := 0
@@ -275,7 +277,11 @@ func assertNoSentenceLost(t *testing.T, old string, exempt func(string) bool) {
 		}
 	}
 	if lost > 0 {
-		t.Fatalf("%d sentences lost", lost)
+		t.Fatalf(`%d sentences lost.
+Changed on purpose: add the start of each old sentence to %s in internal/skills/authoring_split_test.go, under a "// F-NNNN: <why>" comment, in the same commit. Then regenerate the f0630 goldens and the known contents:
+  go test ./internal/cli/ -run 'TestSkillInstallKeepsTodaysDelivery|TestInitEmptyDirKeepsTodaysOutput' -update-regression
+  go run ./tools/knowncontents
+Not meant to change: put the sentence back in skills/cerne-authoring/SKILL.md or its reference/ file, and do not list it.`, lost, list)
 	}
 }
 
