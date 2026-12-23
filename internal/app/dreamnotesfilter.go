@@ -97,11 +97,26 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		dropped[reason] = append(dropped[reason], ClipExcerpt(oneLine(target)))
 	}
 	var checked []store.DreamProposal
+	// What an earlier ingestion queued counts too: the parts come in one by one.
 	leaving, stays := map[string]bool{}, map[string]bool{}
+	for _, o := range queue {
+		if _, stale := DreamStale(repoDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" {
+			continue
+		}
+		for _, id := range dreamTargets(o) {
+			leaving[id] = true
+		}
+		if o.Why == dreamWhyDuplicate && len(o.Proof) > 0 {
+			stays[o.Proof[0].Note] = true
+		}
+	}
 	for _, r := range raw {
 		p, reason := c.proposal(r)
 		if reason == "" {
 			reason = dreamNotesRepeated(repoDir, p, slices.Concat(queue, checked))
+		}
+		if reason == "" && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
+			reason = DreamDropKeeper
 		}
 		if reason != "" {
 			drop(reason, r.Target)

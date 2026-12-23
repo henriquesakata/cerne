@@ -208,6 +208,43 @@ func TestFilterDreamNotes_TheNoteThatStaysStays(t *testing.T) {
 	}
 }
 
+// F-0724 crit. 5: the parts of one review may come in two ingestions: the open
+// proposals of the first count for the second, in both orders, while they hold.
+func TestIngestDreamNotes_TheNoteThatStaysStaysAcrossIngestions(t *testing.T) {
+	const dup = `[{"kind":"retire","target":"N-0002","why":"duplicate","proof":[{"note":"N-0001"}],"reason":"r"}]`
+	const keeper = `[{"kind":"retire","target":"N-0001","why":"in-code","proof":[{"file":"a.go","text":"func Retry() { backoff(3) }"}],"reason":"r"}]`
+	const chain = `[{"kind":"retire","target":"N-0001","why":"duplicate","proof":[{"note":"N-0003"}],"reason":"r"}]`
+	for name, tc := range map[string]struct{ first, second, dropped string }{
+		"the one that stays leaves later":  {dup, keeper, "N-0001"},
+		"the one that stays leaves before": {keeper, dup, "N-0002"},
+		"it repeats a third":               {dup, chain, "N-0001"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, proj, pass := notesFilterFixture(t)
+			ingest := func(answer string) DreamNotesIngest {
+				t.Helper()
+				got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			if got := ingest(tc.first); len(got.Queued) != 1 {
+				t.Fatalf("first = %+v", got)
+			}
+			if got := ingest(tc.second); len(got.Queued) != 0 || !reflect.DeepEqual(got.Dropped, map[string][]string{DreamDropKeeper: {tc.dropped}}) {
+				t.Fatalf("second = %+v; want %s dropped", got, tc.dropped)
+			}
+			if _, err := RejectDream(repo, proj, t.TempDir(), "1", "no"); err != nil {
+				t.Fatal(err)
+			}
+			if got := ingest(tc.second); len(got.Queued) != 1 {
+				t.Errorf("once the first is rejected = %+v; want it queued", got)
+			}
+		})
+	}
+}
+
 // F-0724 crit. 11: the same action on the same notes, open or rejected, is not
 // queued again while their text is the same.
 func TestIngestDreamNotes_ARejectedProposalDoesNotComeBackForTheSameText(t *testing.T) {
