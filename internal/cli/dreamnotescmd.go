@@ -211,6 +211,14 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		}
 		line("use", strings.Join(use, "; "))
 	}
+	if v.FeedbackUnread {
+		line("cards", "not read (the event log did not open)")
+	}
+	for _, n := range v.Notes {
+		if n.Helped+n.Noise > 0 {
+			line("cards", n.ID+" "+n.Line())
+		}
+	}
 	if v.CitesUnread {
 		line("cited by", "not read (git or the search index did not answer)")
 	} else {

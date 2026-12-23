@@ -68,7 +68,7 @@ func TestDreamViews_WhatThePersonDecidesWith(t *testing.T) {
 	RecordNoteDeliveries(cache, time.Now(), DeliveryEdit, "a.go", "s1", []string{"N-0001"})
 	RecordNoteUse(cache, "N-0001", "s1", time.Now())
 	views, _ = DreamViews(repo, t.TempDir(), cache, nil) // no git there
-	if got := views[0]; !reflect.DeepEqual(got.Notes, []DreamNoteSeen{{"N-0001", text("N-0001"), 1, 1}, {"N-0002", text("N-0002"), 0, 0}}) || got.Unmeasured || !got.CitesUnread || got.CitedFiles != nil {
+	if got := views[0]; !reflect.DeepEqual(got.Notes, []DreamNoteSeen{{ID: "N-0001", Chars: text("N-0001"), Deliveries: 1, Uses: 1}, {ID: "N-0002", Chars: text("N-0002")}}) || got.Unmeasured || !got.CitesUnread || got.CitedFiles != nil {
 		t.Errorf("notes = %v, unread = %v", got.Notes, got.CitesUnread)
 	}
 }
@@ -123,5 +123,43 @@ func TestAcceptDream_TheNewNoteHasItsGistAndWhatTheOldOnesHad(t *testing.T) {
 		if n.State != domain.NoteActive || n.Title != want.Title || n.Gist != want.Gist || !reflect.DeepEqual(n.When, want.When) || !reflect.DeepEqual(n.Components, want.Components) || !reflect.DeepEqual(n.Informs, want.Informs) {
 			t.Errorf("accept %s made %+v, want %+v", ref, n, want)
 		}
+	}
+}
+
+// F-0730 crit. 4, 5, 6: each note a live proposal of the pass changes brings
+// what the cards answered, on a machine that measured nothing too; a stale one
+// and one of the sessions bring none, and an unreadable log is said.
+func TestDreamViews_WhatTheCardsAnswered(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: "alpha body"}, store.Note{ID: "N-0002", Title: "Bravo", Reason: "bravo body"}, store.Note{ID: "N-0003", Title: "Charlie", Reason: "charlie body"})
+	h := noteHashes(t, repo, "N-0001", "N-0002", "N-0003")
+	dreamQueued(t, repo, proj, cache,
+		store.DreamProposal{Kind: "merge", Target: "N-0001,N-0002", Text: "one", From: store.DreamFromNotes, NoteHashes: map[string]string{"N-0001": h["N-0001"], "N-0002": h["N-0002"]}},
+		store.DreamProposal{Kind: "retire", Target: "N-0003", From: store.DreamFromNotes, Why: "in-code", NoteHashes: map[string]string{"N-0003": h["N-0003"]}},
+		store.DreamProposal{Kind: "retire", Target: "N-0001", Text: "said in 3 sessions"})
+	if _, err := AddErrata(repo, proj, "N-0003", "it changed", "human"); err != nil {
+		t.Fatal(err)
+	}
+	answerCard(t, repo, "F-0001", 1, "", "N-0001,N-0003", `{"N-0001":["prompt","link"],"N-0003":["link"]}`)
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 3 {
+		t.Fatalf("%d views, %v", len(views), err)
+	}
+	merge, sessions, stale := views[0], views[1], views[2]
+	want := NoteCards{Noise: 1, Feedback: []ContextFeedback{{"link", 0, 1}, {"prompt", 0, 1}}}
+	if len(merge.Notes) != 2 || !reflect.DeepEqual(merge.Notes[0].NoteCards, want) || !reflect.DeepEqual(merge.Notes[1].NoteCards, NoteCards{}) || !merge.Unmeasured || merge.FeedbackUnread {
+		t.Errorf("merge = %+v", merge)
+	}
+	if sessions.Notes != nil || sessions.FeedbackUnread || stale.Notes != nil || stale.FeedbackUnread || !stale.Stale() {
+		t.Errorf("sessions = %+v, stale = %+v", sessions, stale)
+	}
+	tornEvents(t, repo)
+	views, err = DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 3 {
+		t.Fatalf("%d views, %v", len(views), err)
+	}
+	merge = views[0]
+	if !merge.FeedbackUnread || len(merge.Notes) != 2 || !reflect.DeepEqual(merge.Notes[0].NoteCards, NoteCards{}) || views[1].FeedbackUnread || views[2].FeedbackUnread {
+		t.Errorf("unread: %+v", views)
 	}
 }

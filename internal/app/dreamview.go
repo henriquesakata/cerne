@@ -19,6 +19,7 @@ type DreamNoteSeen struct {
 	Chars      int    `json:"chars"`
 	Deliveries int    `json:"deliveries"`
 	Uses       int    `json:"uses"`
+	NoteCards         // what the cards answered about it (F-0730)
 }
 
 // DreamLost is what a repeated note has and the one that stays lacks: accepting
@@ -50,6 +51,9 @@ type DreamView struct {
 	CitedDocs  []string `json:"cited_docs,omitempty"`
 	// CitesUnread: git or the index did not answer, so the two lists say nothing.
 	CitesUnread bool `json:"cites_unread,omitempty"`
+	// FeedbackUnread: the event log did not open, so the answers of Notes say
+	// nothing (F-0730).
+	FeedbackUnread bool `json:"feedback_unread,omitempty"`
 }
 
 // Stale reports whether a note the proposal depends on changed or left.
@@ -92,16 +96,18 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 	files, filesErr := noteCitations(projDir, ids)
 	docs, docsErr := liveCiting(repoDir, ids)
 	use, unmeasured := NoteDeliveries(cacheDir), NoteDeliveriesSince(cacheDir).IsZero()
+	cards, cardsErr := noteCardCounts(repoDir) // unread: the views say so (N-0021)
 	for i := range views {
 		v := &views[i]
 		if v.From != store.DreamFromNotes || v.Stale() {
 			continue
 		}
 		v.CitesUnread, v.Unmeasured = filesErr != nil || docsErr != nil, unmeasured
+		v.FeedbackUnread = cardsErr != nil
 		targets := dreamTargets(v.DreamProposal)
 		for _, id := range targets {
 			text, _ := dreamNoteText(repoDir, id)
-			v.Notes = append(v.Notes, DreamNoteSeen{ID: id, Chars: utf8.RuneCountInString(text), Deliveries: use[id].Count, Uses: use[id].uses()})
+			v.Notes = append(v.Notes, DreamNoteSeen{ID: id, Chars: utf8.RuneCountInString(text), Deliveries: use[id].Count, Uses: use[id].uses(), NoteCards: cards[id]})
 			v.CitedFiles = append(v.CitedFiles, files[id]...)
 			for _, by := range docs[id] {
 				if !slices.Contains(targets, by) { // it leaves too

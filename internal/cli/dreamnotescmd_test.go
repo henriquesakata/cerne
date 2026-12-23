@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -314,5 +315,37 @@ func TestDreamAccept_SeveralAtOnce(t *testing.T) {
 	}
 	if out, err := execCerne(t, "dream", "accept", "4", "--dir", projDir); err != nil || !strings.Contains(out, "#4 accepted: created N-0005") {
 		t.Errorf("accept 4: %v\n%s", err, out)
+	}
+}
+
+// F-0730 crit. 4, 5, 6: pending says what the cards answered about each note a
+// proposal changes, --json carries it, and an unreadable log is said.
+func TestDreamPending_ShowsWhatTheCardsAnswered(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation", "Alpha body.", "Bravo body.", "Charlie body.")
+	dreamNotesQueue(t, projDir, repoDir)
+	ev := domain.NewEvent("F-0001", "feature.note_feedback", map[string]string{"helped": "", "noise": "N-0001,N-0003", "contexts": `{"N-0001":["link"],"N-0003":["link"]}`}, "human")
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "dream", "pending", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "    cards: N-0001 helped on 0, noise on 1 (link: helped 0, noise 1)\n") {
+		t.Fatalf("pending: %v\n%s", err, out)
+	}
+	// N-0002 has no answer, N-0003 is stale: one line in all
+	if n := strings.Count(out, "    cards: "); n != 1 {
+		t.Errorf("%d cards lines, want 1:\n%s", n, out)
+	}
+	js, err := execCerne(t, "dream", "pending", "--json", "--dir", projDir)
+	for _, want := range []string{`"helped": 0`, `"noise": 1`, `"noise": 0`, `"feedback": [`, `"context": "link"`} {
+		if err != nil || !strings.Contains(js, want) {
+			t.Errorf("--json lacks %q: %v\n%s", want, err, js)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(repoDir, "events", "torn.ndjson"), []byte(`{"type":"feature.note_feedback","ent`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = execCerne(t, "dream", "pending", "--dir", projDir)
+	if err != nil || strings.Count(out, "    cards: not read (the event log did not open)\n") != 2 || strings.Count(out, "    cards: ") != 2 {
+		t.Errorf("unread: %v\n%s", err, out)
 	}
 }
