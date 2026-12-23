@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"net/http"
+
+	"github.com/henriquesakata/cerne/internal/app"
 )
 
 // This file is the single source of truth for the cerne data API routes. The
@@ -140,6 +142,38 @@ func dataRoutes() []dataRoute {
 		}},
 		{"POST", "/dream/proposals/{n}/reject", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleDreamReject(w, r, repoDir, projDir, r.PathValue("n"))
+		}},
+		// The person's answers to a lint finding (F-0726): each the operation the
+		// CLI runs. Local ui only.
+		{"POST", "/notes/{id}/retire", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleRetire(w, r, func(reason string) (any, error) {
+				return app.TransitionNote(repoDir, projDir, r.PathValue("id"), "", reason)
+			})
+		}},
+		{"POST", "/decisions/{id}/retire", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleRetire(w, r, func(reason string) (any, error) {
+				return app.RetireDecision(repoDir, projDir, r.PathValue("id"), reason)
+			})
+		}},
+		{"POST", "/references/{id}/retire", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleRetire(w, r, func(reason string) (any, error) {
+				return app.RetireReference(repoDir, projDir, r.PathValue("id"), reason)
+			})
+		}},
+		{"POST", "/pendings/{id}/resolve", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			p, err := app.ResolvePending(repoDir, projDir, r.PathValue("id"))
+			writeAnswer(w, p, err)
+		}},
+		{"POST", "/pendings/{id}/drop", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleRetire(w, r, func(reason string) (any, error) {
+				return app.DropPending(repoDir, projDir, r.PathValue("id"), reason)
+			})
+		}},
+		{"POST", "/lint/ack", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleLintAck(w, r, repoDir, projDir)
+		}},
+		{"POST", "/lint/defer", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
+			handleLintDefer(w, r, repoDir)
 		}},
 		{"POST", "/notes/merge", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleNoteMerge(w, r, repoDir, projDir)
