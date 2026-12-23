@@ -34,7 +34,7 @@ func TestLiveCiting(t *testing.T) {
 	doc("content/notes/N-0003.md", "See N-0001.\n")
 	save(store.SaveDecision(repo, store.Decision{ID: "D-0001", Title: "After N-0001", State: domain.DecisionActive}))
 	save(store.SaveDecision(repo, store.Decision{ID: "D-0002", Title: "RN-0001 and N-00012 and N 0001", State: domain.DecisionActive}))
-	for id, st := range map[string]domain.FeatureState{"F-0001": domain.StateInDevelopment, "F-0002": domain.StateImplemented, "F-0003": domain.StateRejected} {
+	for id, st := range map[string]domain.FeatureState{"F-0001": domain.StateInDevelopment, "F-0002": domain.StateImplemented, "F-0003": domain.StateRejected, "F-0004": domain.StateDone} {
 		save(store.SaveFeature(repo, store.Feature{ID: id, Title: "Card", State: st}))
 		doc("content/features/"+id+"/spec.md", "N-0001 says so.\n")
 		doc("content/features/"+id+"/plan.md", "N-0001 again.\n")
@@ -42,7 +42,7 @@ func TestLiveCiting(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "index.db")
 	save(Rebuild(repo, db, time.Now()))
 	got, err := LiveCiting(db, []string{"N-0001", "N-0002"})
-	if want := map[string][]string{"N-0001": {"D-0001", "F-0001", "N-0002"}}; err != nil || !reflect.DeepEqual(got, want) {
+	if want := map[string][]string{"N-0001": {"D-0001", "F-0001", "F-0002", "N-0002"}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("LiveCiting = %v, %v; want %v", got, err, want)
 	}
 }
