@@ -40,7 +40,7 @@ func worktreesOf(t *testing.T, projDir string) func(name, body string) string {
 	}
 }
 
-const onlyThisCopy = "note: only this copy's .cernerc changed; the other worktrees get it once it is committed and merged\n"
+const onlyThisCopy = "; worktrees with their own .cernerc get it once it is committed and merged\n"
 
 // F-0728 crit. 1: a project-scope write in a repository with more than one
 // worktree says only this copy changed.
@@ -52,7 +52,9 @@ func TestSettingsSetSaysOnlyThisCopy(t *testing.T) {
 	says := func(args []string, want bool) {
 		t.Helper()
 		out, err := execCerne(t, args...)
-		if err != nil || strings.Contains(out, onlyThisCopy) != want {
+		file := filepath.Join(args[len(args)-1], ".cernerc")
+		if err != nil || strings.Contains(out, "note: this write changed only ") != want ||
+			want && !strings.Contains(out, file+onlyThisCopy) {
 			t.Errorf("%v (want the note: %v): %v\n%s", args[1:3], want, err, out)
 		}
 	}

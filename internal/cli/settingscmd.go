@@ -164,7 +164,7 @@ func newSettingsSetCmd(dir *string) *cobra.Command {
 				// Only the project scope outranks another: say why the value did not take.
 				fmt.Fprintf(out, "note: overridden by %s scope (effective: %v)\n", s.Origin, s.Value)
 			}
-			printOnlyThisCopy(out, *dir, scope)
+			printOnlyThisCopy(out, *dir, scope, file)
 			return nil
 		},
 	}
@@ -191,7 +191,7 @@ func newSettingsUnsetCmd(dir *string) *cobra.Command {
 			s, file, warn := writtenSetting(cmd, *dir, args[0], scope)
 			defer warn()
 			fmt.Fprintf(cmd.OutOrStdout(), "unset %s from %s scope (%s)\neffective: %v (%s)\n", args[0], scope, file, s.Value, s.Origin)
-			printOnlyThisCopy(cmd.OutOrStdout(), *dir, scope)
+			printOnlyThisCopy(cmd.OutOrStdout(), *dir, scope, file)
 			return nil
 		},
 	}
@@ -202,12 +202,14 @@ func newSettingsUnsetCmd(dir *string) *cobra.Command {
 
 // printOnlyThisCopy says, after a project write in a repository with other
 // worktrees, that they do not see it yet (F-0728).
-func printOnlyThisCopy(w io.Writer, dir, scope string) {
+func printOnlyThisCopy(w io.Writer, dir, scope, file string) {
 	if scope != project.ScopeProject {
 		return
 	}
 	if _, others := project.SettingsElsewhere(dir); others {
-		fmt.Fprintln(w, "note: only this copy's .cernerc changed; the other worktrees get it once it is committed and merged")
+		// A worktree with no .cernerc of its own reads the main checkout's, so
+		// only those with one are said to wait for the merge.
+		fmt.Fprintf(w, "note: this write changed only %s; worktrees with their own .cernerc get it once it is committed and merged\n", file)
 	}
 }
 
