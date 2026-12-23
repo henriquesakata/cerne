@@ -6,10 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -228,5 +230,22 @@ func TestMCPSearchSummaryAndDetails(t *testing.T) {
 	}
 	if !json.Valid([]byte(full)) || !strings.Contains(full, `"snippet"`) || !strings.Contains(full, `"current"`) {
 		t.Errorf("details is not the whole answer:\n%s", full)
+	}
+}
+
+// F-0720 crit. 10: the search logs the ids of the group apart from the first
+// three of the list, and marks --details; results stays what matched.
+func TestSearchLogsGroupAndDetails(t *testing.T) {
+	projDir, repoDir := summaryFixture(t, 7)
+	search(t, projDir, "parcelas")
+	search(t, projDir, "parcelas", "--details")
+	log := app.RecentQueries(filepath.Dir(repoDir), 2)
+	full, brief := log[0], log[1]
+	if !reflect.DeepEqual(brief.Current, []string{"N-0001"}) || brief.Details ||
+		!reflect.DeepEqual(brief.Top, []string{"F-0001", "F-0002", "F-0003"}) || brief.Results != 10 {
+		t.Errorf("summary line = %+v", brief)
+	}
+	if !full.Details || !reflect.DeepEqual(full.Current, []string{"N-0001"}) || full.Top[0] != "N-0001" {
+		t.Errorf("details line = %+v", full)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/index"
 )
 
 // mcpChannel marks the context jsonExec runs a command in: the query log names
@@ -29,6 +30,20 @@ func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top [
 		return
 	}
 	app.RecordSessionQuery(filepath.Dir(repoDir), time.Now(), app.ClaudeSession(), command, channel, actor, text, n, top)
+}
+
+// recordSearch is recordQuery for a search, with the ids of the group in force
+// and whether the whole answer was asked for (F-0720).
+func recordSearch(cmd *cobra.Command, repoDir, text string, n int, top []string, current []index.EntityResult, details bool) {
+	channel, actor, ok := caller(cmd)
+	if !ok {
+		return
+	}
+	var ids []string
+	for _, r := range current {
+		ids = append(ids, r.EntityID)
+	}
+	app.RecordSearch(filepath.Dir(repoDir), time.Now(), app.ClaudeSession(), channel, actor, text, n, top, ids, details)
 }
 
 // recordRead appends an entity show or context opened to the project's read

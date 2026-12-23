@@ -29,6 +29,11 @@ type QueryRecord struct {
 	// F-0602): it ties a search to the reads that followed it. "" when none,
 	// as in every line written before it.
 	Session string `json:"session,omitempty"`
+	// Current is the ids of the group in force a search opened with, and
+	// Details whether it asked for the whole answer (F-0720); both absent in
+	// every line written before them.
+	Current []string `json:"current,omitempty"`
+	Details bool     `json:"details,omitempty"`
 }
 
 // RecordQuery appends one line for a search or ask that answered: cmd is
@@ -45,11 +50,22 @@ func RecordQuery(cacheDir string, now time.Time, cmd, channel, actor, text strin
 // RecordSessionQuery is RecordQuery with the session of who searched
 // (F-0602), "" for none.
 func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, actor, text string, n int, top []string) {
-	if len(top) > 3 {
-		top = top[:3]
+	record(cacheDir, QueryRecord{TS: now.UTC(), Command: cmd, Channel: channel, Actor: actor, Query: text, Results: n, Top: top, Session: session})
+}
+
+// RecordSearch is RecordSessionQuery for a search of the terminal or the MCP
+// tool, with the ids of the group in force and whether it asked for the whole
+// answer (F-0720).
+func RecordSearch(cacheDir string, now time.Time, session, channel, actor, text string, n int, top, current []string, details bool) {
+	record(cacheDir, QueryRecord{now.UTC(), "search", channel, actor, text, n, top, session, current, details})
+}
+
+func record(cacheDir string, q QueryRecord) {
+	if len(q.Top) > 3 {
+		q.Top = q.Top[:3]
 	}
-	text = ClipExcerpt(text)
-	line, err := json.Marshal(QueryRecord{now.UTC(), cmd, channel, actor, text, n, top, session})
+	q.Query = ClipExcerpt(q.Query)
+	line, err := json.Marshal(q)
 	if err != nil {
 		return
 	}

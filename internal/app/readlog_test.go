@@ -128,3 +128,56 @@ func TestUsageTopUnread(t *testing.T) {
 		t.Fatalf("top unread = %+v (unread %d), want %+v", got.Queries.TopUnread, got.Queries.Unread, want)
 	}
 }
+
+// F-0720 crit. 10: a read of an id of the group in force, or the same search
+// repeated with --details, counts the first search as read; a read of one of
+// the list still counts, and the lines written before stay valid.
+func TestUsageUnreadGroupAndDetails(t *testing.T) {
+	repoDir, cache := usageRepo(t), t.TempDir()
+	now := qlT0.Add(time.Hour)
+	at := func(m int) time.Time { return qlT0.Add(time.Duration(m) * time.Minute) }
+	search := func(m int, sess, q string, details bool, top, current []string) {
+		RecordSearch(cache, at(m), sess, "cli", "agent", q, 5, top, current, details)
+	}
+	search(0, "s1", "group read", false, []string{"F-1"}, []string{"N-1", "N-2", "N-3", "N-4", "N-5"})
+	RecordRead(cache, at(1), "N-5", "cli", "agent", "s1")
+	search(0, "s2", "list read", false, []string{"F-2"}, []string{"N-6"})
+	RecordRead(cache, at(1), "F-2", "cli", "agent", "s2")
+	search(0, "s3", "Then  Details", false, []string{"F-3"}, nil)
+	search(2, "s3", "then details", true, []string{"F-3"}, nil)
+	RecordRead(cache, at(3), "F-3", "cli", "agent", "s3")
+	// Unread: details by another session, of another query, or too late; and
+	// a plain repetition is no second step.
+	search(0, "s4", "other session", false, []string{"F-4"}, []string{"N-7"})
+	search(1, "s5", "other session", true, []string{"F-4"}, nil)
+	RecordRead(cache, at(2), "F-4", "cli", "agent", "s5")
+	search(0, "s6", "other query", false, []string{"F-6"}, nil)
+	search(1, "s6", "another one", true, []string{"F-7"}, nil)
+	RecordRead(cache, at(2), "F-7", "cli", "agent", "s6")
+	search(0, "s7", "too late", false, []string{"F-8"}, nil)
+	search(11, "s7", "too late", true, []string{"F-8"}, nil)
+	RecordRead(cache, at(12), "F-8", "cli", "agent", "s7")
+	search(0, "s8", "plain again", false, nil, []string{"N-9"})
+	search(1, "s8", "plain again", false, nil, []string{"N-9"})
+	// A line written before F-0720.
+	RecordSessionQuery(cache, qlT0, "s9", "search", "cli", "agent", "old line", 1, []string{"N-10"})
+	RecordRead(cache, at(1), "N-10", "cli", "agent", "s9")
+
+	got, err := Usage(repoDir, cache, now, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unread := map[string][]string{}
+	for _, u := range got.Queries.TopUnread {
+		unread[u.Query] = u.Top
+	}
+	want := map[string][]string{
+		"other session": {"N-7", "F-4"},
+		"other query":   {"F-6"},
+		"too late":      {"F-8"},
+		"plain again":   {"N-9"},
+	}
+	if !reflect.DeepEqual(unread, want) {
+		t.Fatalf("unread = %v, want %v", unread, want)
+	}
+}

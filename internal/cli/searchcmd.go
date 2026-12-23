@@ -185,7 +185,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			top = append(top, w.ID)
 		}
 		n := max(len(full)+min(len(works), maxWorkHits), len(answer.Current))
-		recordQuery(cmd, ctx.repoDir, "search", query, n, top)
+		recordSearch(cmd, ctx.repoDir, query, n, top, answer.Current, false)
 
 		printSwaps(out, swaps)
 		if len(answer.Current) == 0 && len(list) == 0 {
@@ -235,7 +235,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	for _, w := range works {
 		top = append(top, w.ID)
 	}
-	recordQuery(cmd, ctx.repoDir, "search", query, len(top), top)
+	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current)), top, answer.Current, details)
 
 	if asJSON {
 		hits := make([]searchHitJSON, len(results))
