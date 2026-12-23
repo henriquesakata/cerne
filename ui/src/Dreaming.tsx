@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { decideDream, dreamRef, type DreamDecision, type DreamProposal } from './api'
 import { useDreamQueue } from './dreamQueue'
+import { DREAMING } from './entityRoute'
 import { useT } from './i18n'
 import { LoadNotice, LoadPending } from './liveLoad'
 import Markdown from './Markdown'
 
-export const DREAMING = '#/notes/dreaming'
 export const isDreaming = (hash: string) => hash === DREAMING || hash.startsWith(`${DREAMING}/`)
 
 // A decision made on this screen: the proposal as it was, since the reread

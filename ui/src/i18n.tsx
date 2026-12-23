@@ -150,6 +150,7 @@ const ptBR = {
     nativeBatch: (n: number) => `${n} alterações novas`,
     nativeActionBody: (k: number, n: number) => `${n} alterações (${k} pedem sua ação)`,
     actionChip: 'ação',
+    dreamDecide: (n: number) => (n === 1 ? '1 proposta para decidir' : `${n} propostas para decidir`),
   },
   errata: {
     title: 'Errata',
@@ -2443,6 +2444,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
   history: {
     typeLabels: {
       'feature.created': 'criada',
+      'dream.ingested': 'passada sem propostas para o projeto',
       'feature.approved': 'aprovada',
       'feature.started': 'iniciada',
       'feature.completed': 'concluída',
@@ -3012,6 +3014,7 @@ const en: Messages = {
     nativeBatch: (n: number) => `${n} new changes`,
     nativeActionBody: (k: number, n: number) => `${n} changes (${k} need your action)`,
     actionChip: 'action',
+    dreamDecide: (n: number) => (n === 1 ? '1 proposal to decide' : `${n} proposals to decide`),
   },
   errata: {
     title: 'Errata',
@@ -5248,6 +5251,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
   history: {
     typeLabels: {
       'feature.created': 'created',
+      'dream.ingested': 'pass with no project proposals',
       'feature.approved': 'approved',
       'feature.started': 'started',
       'feature.completed': 'completed',

@@ -34,3 +34,6 @@ export function entityHref(id: string): string | null {
 export function isFeatureFamily(id: string): boolean {
   return FEATURE_FAMILY.has(prefixOf(id))
 }
+
+// DREAMING is the screen where the dream proposals are decided (F-0723).
+export const DREAMING = '#/notes/dreaming'

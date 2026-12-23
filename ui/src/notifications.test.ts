@@ -3,6 +3,7 @@ import type { LifecycleEvent } from './api'
 import {
   buildNativePayload,
   classifyEvent,
+  eventHref,
   countUnread,
   modelsNotice,
   NOTIF_MAX,
@@ -71,14 +72,14 @@ describe('windowEvents', () => {
 describe('classifyEvent', () => {
   // C9: evento cujo desfecho é um gate humano → ação; demais → ciência.
   it('gates humanos são ação', () => {
-    expect(classifyEvent('feature.created')).toBe('action')
-    expect(classifyEvent('feature.completed')).toBe('action')
-    expect(classifyEvent('drift.auto')).toBe('action')
+    expect(classifyEvent({ type: 'feature.created' })).toBe('action')
+    expect(classifyEvent({ type: 'feature.completed' })).toBe('action')
+    expect(classifyEvent({ type: 'drift.auto' })).toBe('action')
   })
 
   it('demais tipos são ciência', () => {
     for (const t of ['feature.started', 'feature.approved', 'work.done', 'note.created', 'desconhecido']) {
-      expect(classifyEvent(t)).toBe('info')
+      expect(classifyEvent({ type: t })).toBe('info')
     }
   })
 })
@@ -89,6 +90,7 @@ describe('buildNativePayload', () => {
     nativeActionTitle: (p) => `${p} — ação necessária`,
     nativeBatch: (n) => `${n} alterações novas`,
     nativeActionBody: (k, n) => `${n} alterações (${k} pedem sua ação)`,
+    dreamDecide: (n) => `${n} propostas para decidir`,
   }
   const typeLabel = (t: string) => (t === 'feature.approved' ? 'aprovada' : t)
   const info = (id: string): LifecycleEvent => ({ ...ev(id, 60_000), type: 'feature.approved' })
@@ -127,6 +129,25 @@ describe('buildNativePayload', () => {
     expect(p.title).toBe('cerne — ação necessária')
     expect(p.body).toBe('F-0009 feature.created')
     expect(p.requireInteraction).toBe(true)
+  })
+})
+
+// F-0723 crit. 7: a finished pass goes by its type, not by the id "dream".
+describe('a finished dream pass', () => {
+  const pass = (accepted: string): LifecycleEvent => ({ ...ev('1', MIN), entity_id: 'dream', type: 'dream.ingested', payload: { accepted } })
+
+  it('asks for action, and leads to the Dreaming screen, only when it left proposals', () => {
+    expect(classifyEvent(pass('10'))).toBe('action')
+    expect(eventHref(pass('10'))).toBe('#/notes/dreaming')
+    expect(classifyEvent(pass('0'))).toBe('info')
+    expect(eventHref(pass('0'))).toBeNull()
+    expect(classifyEvent({ type: 'dream.ingested' })).toBe('info')
+    expect(eventHref(ev('1', MIN))).toBe('#/f/F-0001')
+  })
+
+  it('names itself in the system notification', () => {
+    const labels = { nativeTitle: (p: string) => p, nativeActionTitle: (p: string) => `${p}!`, nativeBatch: String, nativeActionBody: String, dreamDecide: (n: number) => `${n} propostas para decidir` }
+    expect(buildNativePayload([pass('10')], 'cerne', labels, (t) => t)).toMatchObject({ title: 'cerne!', body: 'Dreaming: 10 propostas para decidir', requireInteraction: true })
   })
 })
 
