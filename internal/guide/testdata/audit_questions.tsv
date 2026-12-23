@@ -963,3 +963,4 @@ how do I see which knowledge the delivered cards used?	faq	How do I see which kn
 how does an agent set up a new project with cerne	faq	First setup: how do I set up cerne in a new project?
 which rules belong in CLAUDE.md and which in cerne notes	faq	What stays in CLAUDE.md or AGENTS.md
 how do I mark an approved card I will implement later	faq	How do I mark an approved card I will implement later?
+why does my note never show up when I edit the file	faq	Why does my note never show up when I edit the file? What is the lint warning dead-trigger, a trigger that matches no file?
