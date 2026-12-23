@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -43,5 +45,32 @@ func TestSearchEndpointCurrent(t *testing.T) {
 	rec := doJSON(t, h, http.MethodGet, "/api/search?q=zzzz", "", &got)
 	if got.Current == nil || len(got.Current) != 0 {
 		t.Fatalf("current must be [] when empty: %s", rec.Body.String())
+	}
+}
+
+// F-0720 crit. 9, 10: the query log counts what the screen showed, the group
+// included: a word only the group matched did not find nothing.
+func TestSearchEndpointLogsGroup(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	now := time.Now().UTC()
+	if err := store.SaveNote(repoDir, store.Note{ID: "N-0001", Title: "Valor estornado", State: domain.NoteActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(repoDir, "content", "notes", "N-0001.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("O valor estornado volta em 3 dias."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var got searchResponse
+	doJSON(t, New(repoDir, projDir, "proj-search"), http.MethodGet, "/api/search?q=estornar", "", &got)
+	if len(got.Current) != 1 || len(got.Results) != 0 {
+		t.Fatalf("fixture: current %+v, results %+v", got.Current, got.Results)
+	}
+	log := app.RecentQueries(filepath.Dir(repoDir), 1)
+	if len(log) != 1 || log[0].Results != 1 || !slices.Equal(log[0].Current, []string{"N-0001"}) {
+		t.Fatalf("log = %+v", log)
 	}
 }

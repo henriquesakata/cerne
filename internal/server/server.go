@@ -895,12 +895,19 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		return
 	}
 	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
+	if !servedRemotely(r) { // as recordUIQuery, with the group in force apart (F-0720)
+		app.RecordSearch(filepath.Dir(repoDir), time.Now(), "", "ui", "human", query,
+			max(len(results), len(answer.Current)), entityIDs(results), entityIDs(answer.Current), false)
+	}
+	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps})
+}
+
+func entityIDs(results []index.EntityResult) []string {
 	ids := make([]string, len(results))
 	for i, res := range results {
 		ids[i] = res.EntityID
 	}
-	recordUIQuery(r, repoDir, "search", query, ids)
-	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps})
+	return ids
 }
 
 // searchHits projects index results to the API's shape, [] when none.

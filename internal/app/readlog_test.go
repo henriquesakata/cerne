@@ -144,8 +144,8 @@ func TestUsageUnreadGroupAndDetails(t *testing.T) {
 	search(0, "s2", "list read", false, []string{"F-2"}, []string{"N-6"})
 	RecordRead(cache, at(1), "F-2", "cli", "agent", "s2")
 	search(0, "s3", "Then  Details", false, []string{"F-3"}, nil)
-	search(2, "s3", "then details", true, []string{"F-3"}, nil)
-	RecordRead(cache, at(3), "F-3", "cli", "agent", "s3")
+	search(2, "s3", "then details", true, []string{"F-30"}, nil)
+	RecordRead(cache, at(3), "F-30", "cli", "agent", "s3") // of the second search only: --details alone counts the first
 	// Unread: details by another session, of another query, or too late; and
 	// a plain repetition is no second step.
 	search(0, "s4", "other session", false, []string{"F-4"}, []string{"N-7"})
