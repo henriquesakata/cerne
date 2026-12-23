@@ -63,13 +63,12 @@ func printUsageGroups(out io.Writer, title string, groups []app.UsageGroup) {
 }
 
 func printUsageTotals(out io.Writer, indent string, cards int, t app.UsageTotals) {
-	cut := fmt.Sprintf("%d cut by the limit", t.NotesCut)
-	switch t.CutCards {
-	case cards:
-	case 0:
-		cut = "cut by the limit: not measured"
-	default:
-		cut += fmt.Sprintf(" (measured on %d of %d cards)", t.CutCards, cards)
+	cut := "cut by the limit: not measured"
+	if t.NotesCut != nil {
+		cut = fmt.Sprintf("%d cut by the limit", *t.NotesCut)
+		if t.CutCards < cards {
+			cut += fmt.Sprintf(" (measured on %d of %d cards)", t.CutCards, cards)
+		}
 	}
 	fmt.Fprintf(out, "%s%d notes shown, %d opened; %s\n", indent, t.NotesShown, t.NotesOpened, cut)
 	fmt.Fprintf(out, "%scut notes opened anyway: %s\n", indent, byPosition(t.CutOpened))

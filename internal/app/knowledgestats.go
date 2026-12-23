@@ -22,7 +22,7 @@ const MinCardGroup = 8
 type UsageTotals struct {
 	NotesShown  int         `json:"notes_shown"`
 	NotesOpened int         `json:"notes_opened"`
-	NotesCut    int         `json:"notes_cut"`
+	NotesCut    *int        `json:"notes_cut"` // null when no card measured it
 	CutCards    int         `json:"cards_with_cut_measured"`
 	CutOpened   map[int]int `json:"cut_opened_by_position"`
 	Reads       map[int]int `json:"reads_by_search_position"`
@@ -40,7 +40,10 @@ func (t *UsageTotals) add(u *CardUsage) {
 		}
 	}
 	if u.Cut != nil {
-		t.NotesCut += *u.Cut
+		if t.NotesCut == nil {
+			t.NotesCut = new(int)
+		}
+		*t.NotesCut += *u.Cut
 		t.CutCards++
 	}
 	for _, c := range u.CutOpened {

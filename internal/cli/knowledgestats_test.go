@@ -212,3 +212,28 @@ func TestStatsKnowledgeSmallSample(t *testing.T) {
 		t.Errorf("a causal claim:\n%s", text)
 	}
 }
+
+// F-0721 crit. 9: with no card that measured the cut, the totals say null and
+// the text says not measured, never zero.
+func TestStatsKnowledgeCutNotMeasured(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	at := time.Now().UTC().Add(-time.Hour)
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "a", State: domain.StateDone, CreatedAt: at, UpdatedAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	for typ, payload := range map[string]map[string]string{"feature.completed": nil, "feature.usage": {"record": `{"v":1,"cerne":"0.22.0","suggest_max":3,"cut":null,"searches":{"total":1,"no_result":0,"unread":0}}`}} {
+		ev := domain.NewEvent("F-0001", typ, payload, "tester")
+		ev.At = at
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitBackend(t, repoDir)
+	if raw := stdoutOf(t, "stats", "--knowledge", "--json", "--dir", projDir); strings.Contains(raw, `"notes_cut": 0`) || !strings.Contains(raw, `"notes_cut": null`) {
+		t.Errorf("json:\n%s", raw)
+	}
+	if text := mustCerne(t, "stats", "--knowledge", "--dir", projDir); !strings.Contains(text, "cut by the limit: not measured") {
+		t.Errorf("text:\n%s", text)
+	}
+}
