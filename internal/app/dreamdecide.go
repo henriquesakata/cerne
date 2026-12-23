@@ -217,13 +217,13 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = p.Target
 	case p.Kind == "supersede":
-		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, p.Gist, reason, false, false, cards, check)
+		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, p.Gist, reason, false, false, cards, check, false)
 		if err != nil {
 			return got, err
 		}
 		got.ID = succ.ID
 	case p.Kind == "merge":
-		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, p.Gist, reason, false, cards, check)
+		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, p.Gist, reason, false, cards, check, false)
 		if err != nil {
 			return got, err
 		}
@@ -233,7 +233,7 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		if p.Why == dreamWhyDuplicate && len(p.Proof) > 0 {
 			by = p.Proof[0].Note
 		}
-		if _, err := transitionNote(repoDir, projDir, p.Target, by, reason, check); err != nil {
+		if _, err := transitionNote(repoDir, projDir, p.Target, by, reason, check, false); err != nil {
 			return got, err
 		}
 		got.ID = p.Target
