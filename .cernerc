@@ -72,4 +72,5 @@ trackers = [{name = "github", kind = "github", url = "https://github.com/henriqu
 suggest_max = 10
 
 [dream]
+focus = "Vale nota só o que o código não conta: decisão do dono, processo do time, comportamento de sistema externo, tentativa que falhou e por quê. Proponha aposentar a nota que repete o que se vê ao abrir o arquivo, ou que um teste, lint ou CI já cobra. Nota mista: proponha a versão curta, só com o porquê. Notas sobre o mesmo assunto: proponha juntar. Na dúvida, mantenha."
 enabled = true
