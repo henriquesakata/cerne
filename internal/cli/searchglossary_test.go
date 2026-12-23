@@ -51,7 +51,7 @@ func TestSearchGlossarySwap(t *testing.T) {
 
 	// The MCP search tool runs the same command: the swap reaches the agent.
 	cs, _, stop := startMCP(t, projDir)
-	if got := callTool(t, cs, "search", map[string]any{"query": "timezone"}); !strings.Contains(got, `"swaps"`) || !strings.Contains(got, "N-0002") {
+	if got := callTool(t, cs, "search", map[string]any{"query": "timezone", "details": true}); !strings.Contains(got, `"swaps"`) || !strings.Contains(got, "N-0002") {
 		t.Errorf("MCP search lacks the swap or the note:\n%s", got)
 	}
 	if err := stop(); err != nil {

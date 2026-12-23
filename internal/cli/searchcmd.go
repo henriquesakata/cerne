@@ -252,6 +252,10 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			}
 			entities[i] = entityHitJSON{hits[i], r.Docs}
 		}
+		current := make([]entityHitJSON, len(answer.Current))
+		for i, r := range answer.Current {
+			current[i] = entityHitJSON{searchHitJSON{r.EntityID, r.Kind, r.Doc, r.State, r.Title, r.Snippet, r.SupersededBy}, r.Docs}
+		}
 		var payload any = entities
 		if perDoc {
 			payload = hits
@@ -259,13 +263,14 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
-			Results       any           `json:"results"`
-			Broadened     bool          `json:"broadened,omitempty"`
-			Swaps         []app.Swap    `json:"swaps,omitempty"`
-			IndexSyncedAt *string       `json:"index_synced_at"`
-			Works         []workHitJSON `json:"works"`
-			WorksTotal    int           `json:"works_total"`
-		}{payload, broadened, swaps, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
+			Current       []entityHitJSON `json:"current"` // the group in force (F-0720)
+			Results       any             `json:"results"`
+			Broadened     bool            `json:"broadened,omitempty"`
+			Swaps         []app.Swap      `json:"swaps,omitempty"`
+			IndexSyncedAt *string         `json:"index_synced_at"`
+			Works         []workHitJSON   `json:"works"`
+			WorksTotal    int             `json:"works_total"`
+		}{current, payload, broadened, swaps, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
 	}
 
 	if details && len(answer.Current) > 0 {

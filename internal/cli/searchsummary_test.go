@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -177,5 +178,55 @@ func TestSearchDetails(t *testing.T) {
 	}
 	if a, b := search(t, projDir, "parcelas", "--json"), search(t, projDir, "parcelas", "--json", "--details"); a != b {
 		t.Errorf("--details changed --json:\n%s\nvs\n%s", a, b)
+	}
+}
+
+// F-0720 crit. 8: --json carries the group in current, always present, with the
+// fields of a results item; results is the one of before this feature.
+func TestSearchJSONCurrent(t *testing.T) {
+	projDir, _ := summaryFixture(t, 7)
+	golden, err := os.ReadFile(filepath.Join("testdata", "search_results.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]json.RawMessage
+	out := search(t, projDir, "parcelas", "--json")
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if string(m["results"]) != string(golden) {
+		t.Fatalf("results changed:\n%s\nwant:\n%s", m["results"], golden)
+	}
+	var current []map[string]any
+	if err := json.Unmarshal(m["current"], &current); err != nil || len(current) != 1 {
+		t.Fatalf("current = %s, %v", m["current"], err)
+	}
+	for _, k := range []string{"entity_id", "kind", "doc", "state", "title", "snippet", "docs"} {
+		if _, ok := current[0][k]; !ok {
+			t.Errorf("current lacks %q: %v", k, current[0])
+		}
+	}
+	for _, args := range [][]string{{"zzzz", "--json"}, {"parcelas", "--json", "--per-doc"}} {
+		if out := search(t, projDir, args...); !strings.Contains(out, `"current": []`) {
+			t.Errorf("%v: want current [] in:\n%s", args, out)
+		}
+	}
+}
+
+// F-0720 crit. 8: the MCP search tool answers the summary, and the whole
+// answer in JSON with details.
+func TestMCPSearchSummaryAndDetails(t *testing.T) {
+	projDir, _ := summaryFixture(t, 7)
+	cs, _, stop := startMCP(t, projDir)
+	brief := callTool(t, cs, "search", map[string]any{"query": "parcelas"})
+	full := callTool(t, cs, "search", map[string]any{"query": "parcelas", "details": true})
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
+	}
+	if !strings.HasPrefix(brief, group) || strings.Contains(brief, "«") {
+		t.Errorf("default is not the summary:\n%s", brief)
+	}
+	if !json.Valid([]byte(full)) || !strings.Contains(full, `"snippet"`) || !strings.Contains(full, `"current"`) {
+		t.Errorf("details is not the whole answer:\n%s", full)
 	}
 }
