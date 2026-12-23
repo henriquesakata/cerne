@@ -26,7 +26,7 @@ func TestFeatureReparent(t *testing.T) {
 		t.Fatalf("output missing confirmation:\n%s", out)
 	}
 	// F-0235 crit.5: reparenting under a still-stub-planned epic prints the advisory.
-	if !strings.Contains(out, "epic plan scaffolded — fill it in before approve (N-0031)") {
+	if !strings.Contains(out, "epic plan scaffolded — fill it in before approve\n") {
 		t.Fatalf("output missing epic-scaffold advisory:\n%s", out)
 	}
 	if f, _ := store.LoadFeature(repoDir, "F-0002"); f.Parent != "F-0001" {
