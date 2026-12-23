@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -124,7 +126,7 @@ func scanWorktrees(ctx context.Context, projDir string, ids []string) (map[strin
 			continue
 		}
 		file, err := readElsewhere(path)
-		if err != nil || file["project_id"] != own["project_id"] { // another project
+		if err != nil || !reflect.DeepEqual(file["project_id"], own["project_id"]) { // another project
 			continue
 		}
 		for _, s := range view.Settings {
@@ -133,7 +135,7 @@ func scanWorktrees(ctx context.Context, projDir string, ids []string) (map[strin
 			}
 			v, ok := projectValue(s.Setting, file)
 			if ok && !sameSettingValue(v, s.Value) {
-				all = append(all, found{Elsewhere{Value: v, Dir: dir, Branch: branch}, s.ID, st.ModTime()})
+				all = append(all, found{Elsewhere{Value: withoutSecrets(v), Dir: dir, Branch: branch}, s.ID, st.ModTime()})
 			}
 		}
 	}
@@ -171,6 +173,17 @@ func projectValue(s Setting, file map[string]any) (any, bool) {
 		return items, err == nil
 	}
 	return v, hasSettingType(s, v)
+}
+
+// withoutSecrets drops the user, the query and the fragment of a URL value: a
+// key kept there in another folder's file is not repeated here.
+func withoutSecrets(v any) any {
+	s, _ := v.(string)
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return v
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
 }
 
 // sameSettingValue compares as JSON: a TOML int64 equals an int default, and

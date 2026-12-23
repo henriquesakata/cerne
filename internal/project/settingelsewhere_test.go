@@ -207,3 +207,29 @@ func TestSettingsElsewhereOtherProject(t *testing.T) {
 		t.Fatalf("got %v others=%v, want no difference", got, others)
 	}
 }
+
+// F-0728 crit. 7: a project_id that is not a text is another worktree's broken
+// file, never a panic.
+func TestSettingsElsewhereBrokenProjectID(t *testing.T) {
+	proj, add := elsewhereRepo(t, "")
+	body := []byte("project_id = [1]\nbackend = \"/tmp/b\"\n" + dreamOn)
+	for _, dir := range []string{proj, add("broken", "", day)} {
+		if err := os.WriteFile(filepath.Join(dir, ".cernerc"), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := SettingsElsewhere(proj, "dream.enabled"); len(got) != 0 {
+		t.Fatalf("got %v, want no difference", got)
+	}
+}
+
+// F-0728 crit. 2, 8: a password or a key inside a URL of another folder's file
+// is not repeated.
+func TestSettingsElsewhereHidesURLSecrets(t *testing.T) {
+	proj, add := elsewhereRepo(t, "")
+	add("url", "[llm]\nbase_url = \"https://user:SECRET@llm.example/v1?key=SECRET#SECRET\"\n", day)
+	got, _ := SettingsElsewhere(proj, "llm.base_url")
+	if d := got["llm.base_url"]; len(d) != 1 || d[0].Value != "https://llm.example/v1" {
+		t.Fatalf("got %v", got)
+	}
+}
