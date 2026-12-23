@@ -668,3 +668,30 @@ func TestBuildAskPromptEnvelopesSources(t *testing.T) {
 		}
 	}
 }
+
+// F-0716 crit. 6: a compiled page with no source left describes what is gone,
+// so ask does not deliver it; an accepted feature is a source.
+func TestRetrieveSkipsWikiPageWithNoSource(t *testing.T) {
+	for state, want := range map[domain.FeatureState]bool{domain.StateDone: true, domain.StateRejected: false} {
+		repoDir, dbPath := seed(t)
+		f, err := store.LoadFeature(repoDir, "F-0001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.State = state
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		if err := index.Rebuild(repoDir, dbPath, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		snips, err := Retrieve(repoDir, dbPath, "boletos", true, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := slices.ContainsFunc(snips, func(s Snippet) bool { return s.Source == "wiki:modules/finance" })
+		if got != want {
+			t.Errorf("only source %s: wiki page delivered = %v, want %v", state, got, want)
+		}
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/wiki"
 )
 
 // Snippet is one retrieved piece of context. State travels with every snippet
@@ -180,19 +181,12 @@ func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts R
 
 	// Wiki context first (high-level synthesis), then the entity hits. Order
 	// among wiki pages: project (when present), decisions, references, modules.
-	var snips []Snippet
-	if s, ok := readWiki(repoDir, "project"); ok {
-		snips = append(snips, s)
-	}
+	rels := []string{"project"}
 	if sawDecision {
-		if s, ok := readWiki(repoDir, "decisions"); ok {
-			snips = append(snips, s)
-		}
+		rels = append(rels, "decisions")
 	}
 	if sawReference {
-		if s, ok := readWiki(repoDir, "references"); ok {
-			snips = append(snips, s)
-		}
+		rels = append(rels, "references")
 	}
 	mods := make([]string, 0, len(modules))
 	for m := range modules {
@@ -200,11 +194,9 @@ func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts R
 	}
 	sort.Strings(mods)
 	for _, m := range mods {
-		if s, ok := readWiki(repoDir, "modules/"+m); ok {
-			snips = append(snips, s)
-		}
+		rels = append(rels, "modules/"+m)
 	}
-	return append(snips, entitySnips...), nil
+	return append(readWiki(repoDir, rels), entitySnips...), nil
 }
 
 // maxPassages is the cap of windows delivered per entity.
@@ -230,14 +222,69 @@ func ReadWikiPage(repoDir, rel string) (string, bool) {
 	return stripFrontmatter(string(data)), true
 }
 
-// readWiki loads a compiled page (rel without extension, e.g. "project" or
-// "modules/finance") as a state-tagged Snippet for the prompt.
-func readWiki(repoDir, rel string) (Snippet, bool) {
-	body, ok := ReadWikiPage(repoDir, rel)
-	if !ok {
-		return Snippet{}, false
+// readWiki loads the compiled pages among rels (without extension, e.g.
+// "project" or "modules/finance") as state-tagged Snippets for the prompt. A
+// page with no source left is not delivered: it describes what is gone, and
+// the next compile removes it (F-0716).
+func readWiki(repoDir string, rels []string) []Snippet {
+	var snips []Snippet
+	for _, rel := range rels {
+		if body, ok := ReadWikiPage(repoDir, rel); ok {
+			snips = append(snips, Snippet{Source: "wiki:" + rel, Kind: "wiki", State: "current", Text: body})
+		}
 	}
-	return Snippet{Source: "wiki:" + rel, Kind: "wiki", State: "current", Text: body}, true
+	if len(snips) == 0 {
+		return nil
+	}
+	live, err := LiveWikiPages(repoDir)
+	if err != nil { // fail open: the page is an extra, never a reason to lose the answer
+		return snips
+	}
+	return slices.DeleteFunc(snips, func(s Snippet) bool { return !live[strings.TrimPrefix(s.Source, "wiki:")] })
+}
+
+// LiveWikiPages names the wiki pages (rel, without extension) that have at
+// least one source: the same rule as compile.Pages, which this package cannot
+// import (compile sits above app, app above ask). A test in compile holds the
+// two together.
+func LiveWikiPages(repoDir string) (map[string]bool, error) {
+	proj, err := store.LoadProject(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	decisions, err := store.LoadAllDecisions(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	references, err := store.LoadAllReferences(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	live := map[string]bool{}
+	for _, f := range features {
+		switch {
+		case !wiki.SourceState(f.State):
+		case len(proj.Modules) == 0:
+			live["project"] = true
+		case slices.Contains(proj.Modules, f.Module):
+			live["modules/"+f.Module] = true
+		}
+	}
+	for _, d := range decisions {
+		if d.State == domain.DecisionActive {
+			live["decisions"] = true
+		}
+	}
+	for _, r := range references {
+		if r.State == domain.ReferenceCurrent {
+			live["references"] = true
+		}
+	}
+	return live, nil
 }
 
 // stripFrontmatter removes a leading "---" block so the synthesis body alone
