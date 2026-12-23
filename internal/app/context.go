@@ -342,6 +342,12 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			it.Unreviewed = NoteUnreviewed(repoDir, n)
 		} else if !full {
 			return
+		} else if strings.HasPrefix(id, "Q-") { // F-0718: no state to be in force; id and title only
+			q, err := store.LoadResearch(repoDir, id)
+			if err != nil {
+				return
+			}
+			it.Kind, it.Title = "research", q.Title
 		} else if domain.IsFeatureID(id) {
 			f, err := store.LoadFeature(repoDir, id)
 			if err != nil || !featureLive(f.State) { // concluded work is in the code (criterion 19)
@@ -488,8 +494,9 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 }
 
 // linkedTo lists what is linked to owner, in ring (a) order: what its documents
-// cite, what informs it, and the relations a person accepted. Without full only
-// a cited note resolves. An id may repeat.
+// cite, what informs it or an idea it carries, and the relations a person
+// accepted. Without full only a cited note resolves and no research is read.
+// An id may repeat.
 func linkedTo(repoDir, owner string, docs map[string]string, full bool, notes []store.Note, decs []store.Decision, refs []store.Reference, confirmed map[string][]string) []string {
 	var out []string
 	for _, name := range docSlots {
@@ -512,6 +519,26 @@ func linkedTo(repoDir, owner string, docs map[string]string, full bool, notes []
 	for _, r := range refs {
 		if slices.Contains(r.Informs, owner) {
 			out = append(out, r.ID)
+		}
+	}
+	// F-0718: the research that informs owner, and the notes and research of
+	// the ideas it carries. Each fails open (N-0021).
+	targets := []string{owner}
+	ideas, _ := IdeasCarriedBy(repoDir, owner)
+	for _, i := range ideas {
+		for _, n := range notes {
+			if slices.Contains(n.Informs, i.ID) {
+				out = append(out, n.ID)
+			}
+		}
+		targets = append(targets, i.ID)
+	}
+	if full {
+		research, _ := store.LoadReadableResearch(repoDir)
+		for _, q := range research {
+			if slices.ContainsFunc(targets, func(id string) bool { return slices.Contains(q.Informs, id) }) {
+				out = append(out, q.ID)
+			}
 		}
 	}
 	isNoteDecisionOrRef := func(id string) bool {
@@ -650,7 +677,8 @@ func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store
 			set.ids[3] = append(set.ids[3], f.ID)
 		}
 	}
-	all, err := store.LoadAllResearch(repoDir) // F-0670: no lifecycle, so every one counts
+	// F-0670: no lifecycle, so every one counts; F-0718: an unreadable one is left out.
+	all, err := store.LoadReadableResearch(repoDir)
 	if err != nil {
 		return set, err
 	}

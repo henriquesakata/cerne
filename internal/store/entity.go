@@ -724,6 +724,12 @@ func readEntity[T any](path, id string) (T, error) {
 }
 
 func loadAllEntities[T any](backendDir, subdir string) ([]T, error) {
+	return loadEntities[T](backendDir, subdir, false)
+}
+
+// loadEntities is loadAllEntities; with skipUnreadable a file that does not
+// read is left out instead of failing the whole list.
+func loadEntities[T any](backendDir, subdir string, skipUnreadable bool) ([]T, error) {
 	dir := filepath.Join(backendDir, filepath.FromSlash(subdir))
 	dirEntries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -744,6 +750,9 @@ func loadAllEntities[T any](backendDir, subdir string) ([]T, error) {
 	for _, id := range ids {
 		e, err := readEntity[T](filepath.Join(dir, id+".json"), id) // a listed name has no separator
 		if err != nil {
+			if skipUnreadable {
+				continue
+			}
 			return nil, err
 		}
 		entities = append(entities, e)

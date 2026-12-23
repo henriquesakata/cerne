@@ -1,0 +1,202 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+func researchRepo(t *testing.T, spec string) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "repo")
+	epicCard(t, repo, "E-0001", "", domain.StateInDevelopment)
+	epicCard(t, repo, "F-0001", "E-0001", domain.StateInDevelopment)
+	writeSlot(t, repo, "F-0001", "spec", spec)
+	return repo
+}
+
+func seedResearch(t *testing.T, repo, id string, informs []string, comps ...string) {
+	t.Helper()
+	if err := store.SaveResearch(repo, store.Research{ID: id, Title: "Question " + id, Informs: informs, Components: comps, CreatedAt: ccT0}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func cardIdea(t *testing.T, repo, id, card string) {
+	t.Helper()
+	i := store.Idea{ID: id, Title: "Idea " + id, State: domain.IdeaActive, CreatedAt: ccT0, UpdatedAt: ccT0}
+	if card != "" {
+		i.State, i.PromotedTo = domain.IdeaPromoted, card
+	}
+	if err := store.SaveIdea(repo, i); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ringA(t *testing.T, repo, card string) []string {
+	t.Helper()
+	p, err := TaskContext(repo, card, DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, it := range p.Items {
+		if it.Ring == "a" {
+			out = append(out, it.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func wantRingA(t *testing.T, repo string, want ...string) {
+	t.Helper()
+	if got := ringA(t, repo, "F-0001"); !slices.Equal(got, want) {
+		t.Fatalf("ring (a) = %v, want %v", got, want)
+	}
+}
+
+// F-0718 crit. 1: a cited research is listed by id and title, without a body.
+func TestTaskContextListsACitedResearch(t *testing.T) {
+	repo := researchRepo(t, "See [[Q-0001]] and [[I-0001]].")
+	seedResearch(t, repo, "Q-0001", nil)
+	cardIdea(t, repo, "I-0001", "")
+	wantRingA(t, repo, "I-0001", "Q-0001")
+	p, _ := TaskContext(repo, "F-0001", DefaultContextBudget)
+	if !strings.Contains(p.Text(), "[a] Q-0001  research  Question Q-0001\n") {
+		t.Fatalf("no research line:\n%s", p.Text())
+	}
+}
+
+// F-0718 crit. 1: informs alone is enough, to the card or to its epic.
+func TestTaskContextListsAResearchThatInforms(t *testing.T) {
+	repo := researchRepo(t, "Nothing cited.")
+	seedResearch(t, repo, "Q-0001", []string{"F-0001"})
+	seedResearch(t, repo, "Q-0002", []string{"E-0001"})
+	seedResearch(t, repo, "Q-0003", []string{"F-0099"})
+	wantRingA(t, repo, "Q-0001", "Q-0002")
+}
+
+// F-0718 crit. 2: the research and the active notes of every idea promoted or
+// linked to the card; unlinking takes them away.
+func TestTaskContextListsWhatInformsTheCardsIdeas(t *testing.T) {
+	repo := researchRepo(t, "Nothing cited.")
+	cardIdea(t, repo, "I-0001", "F-0001")
+	cardIdea(t, repo, "I-0002", "F-0001")
+	cardIdea(t, repo, "I-0003", "E-0001")
+	seedResearch(t, repo, "Q-0001", []string{"I-0001"})
+	seedResearch(t, repo, "Q-0002", []string{"I-0002"})
+	seedInformingNote(t, repo, "N-0001", []string{"I-0001"}, domain.NoteActive, ccT0)
+	seedInformingNote(t, repo, "N-0002", []string{"I-0002"}, domain.NoteSuperseded, ccT0)
+	seedInformingNote(t, repo, "N-0004", []string{"I-0003"}, domain.NoteActive, ccT0)
+	wantRingA(t, repo, "N-0001", "N-0004", "Q-0001", "Q-0002")
+
+	index, err := TaskIndex(repo, "F-0001") // a binding point: notes only
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range index {
+		if it.Kind != "note" {
+			t.Fatalf("binding point lists %+v", it)
+		}
+	}
+	if len(index) != 2 {
+		t.Fatalf("binding point = %+v, want the two notes", index)
+	}
+
+	cardIdea(t, repo, "I-0001", "")
+	cardIdea(t, repo, "I-0002", "")
+	cardIdea(t, repo, "I-0003", "")
+	wantRingA(t, repo)
+}
+
+// F-0718 crit. 3: a research listed in ring (a) leaves the on-demand count;
+// one that only shares a component stays in it.
+func TestTaskContextCountsAListedResearchOnce(t *testing.T) {
+	repo := researchRepo(t, "Nothing cited.")
+	f, err := store.LoadFeature(repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Components = []string{"cli"}
+	if err := store.SaveFeature(repo, f); err != nil {
+		t.Fatal(err)
+	}
+	seedResearch(t, repo, "Q-0001", []string{"F-0001"}, "cli")
+	seedResearch(t, repo, "Q-0002", nil, "cli")
+	p, err := TaskContext(repo, "F-0001", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := OnDemand{What: "research", Count: 1, Listed: 1, Command: "cerne research list --component cli"}
+	if p.OnDemand[4] != want {
+		t.Fatalf("on demand = %+v, want %+v", p.OnDemand[4], want)
+	}
+}
+
+// F-0718 crit. 7: a research or an idea that does not read is left out, and
+// the package is assembled with the rest.
+func TestTaskContextSkipsAnUnreadableResearch(t *testing.T) {
+	repo := researchRepo(t, "See [[Q-0002]].")
+	f, err := store.LoadFeature(repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Components = []string{"cli"}
+	if err := store.SaveFeature(repo, f); err != nil {
+		t.Fatal(err)
+	}
+	seedResearch(t, repo, "Q-0001", []string{"F-0001"})
+	bad := filepath.Join(repo, "entities", "research", "Q-0002.json")
+	if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantRingA(t, repo, "Q-0001")
+
+	cardIdea(t, repo, "I-0001", "F-0001")
+	bad = filepath.Join(repo, "entities", "ideas", "I-0002.json")
+	if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantRingA(t, repo, "Q-0001")
+}
+
+// F-0718 crit. 2: a card with no research and no idea of its own gets the
+// package it got before, whatever the backend holds for others.
+func TestTaskContextUnchangedWithoutResearchOrIdea(t *testing.T) {
+	repo := contextFixture(t)
+	pack := func() (string, string) {
+		p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Text(), string(raw)
+	}
+	text, raw := pack()
+	seedResearch(t, repo, "Q-0001", []string{"I-0009", "F-0009"})
+	cardIdea(t, repo, "I-0009", "F-0009")
+	seedInformingNote(t, repo, "N-0900", []string{"I-0009"}, domain.NoteActive, ccT0)
+	if after, afterRaw := pack(); after != text || afterRaw != raw {
+		t.Fatalf("the package changed:\n%s\nwas:\n%s", after, text)
+	}
+}
+
+// F-0718 crit. 2: a note that reaches the card through its idea is linked by
+// the card, so the epic cut leaves it.
+func TestEpicNoteCutKeepsTheNotesOfTheCardsIdea(t *testing.T) {
+	cache, repo := epicFixture(t)
+	seedInformingNote(t, repo, "N-0007", []string{"I-0001"}, domain.NoteActive, ccT0)
+	cardIdea(t, repo, "I-0001", "F-0009")
+	answer(t, repo, "F-0001", 10, "", "N-0001,N-0007")
+	wantCut(t, cache, repo, "F-0009", "N-0001")
+}

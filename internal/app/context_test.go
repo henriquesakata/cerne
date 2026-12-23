@@ -618,8 +618,8 @@ func TestTaskContextCountsResearch(t *testing.T) {
 }
 
 // F-0670 crit. 7: a backend with no research directory counts none and does
-// not fail; a corrupt research file fails the package as a corrupt runbook
-// does (both go through the same entity loader).
+// not fail; a corrupt runbook file fails the package, a corrupt research file
+// is left out (F-0718 crit. 7).
 func TestTaskContextResearchDirectory(t *testing.T) {
 	repo := contextFixture(t)
 	if err := os.RemoveAll(filepath.Join(repo, "entities", "research")); err != nil {
@@ -638,8 +638,8 @@ func TestTaskContextResearchDirectory(t *testing.T) {
 		if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := TaskContext(repo, "T-0002", DefaultContextBudget); err == nil {
-			t.Fatalf("a corrupt %s file was ignored", sub)
+		if _, err := TaskContext(repo, "T-0002", DefaultContextBudget); (err == nil) != (sub == "research") {
+			t.Fatalf("a corrupt %s file: %v", sub, err)
 		}
 		os.Remove(bad)
 	}
