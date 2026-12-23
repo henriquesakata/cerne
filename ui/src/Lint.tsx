@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fetchLintStatus, type LintFinding } from './api'
-import LintQuestions, { findingKey } from './LintQuestions'
+import LintQuestions, { keyed } from './LintQuestions'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
 
@@ -24,8 +24,12 @@ export default function Lint() {
   // F-0726: what the person just answered leaves at once; the server's cached
   // lint pass catches up behind.
   const [answered, setAnswered] = useState<string[]>([])
-  const findings = load.data?.findings.filter((f) => !answered.includes(findingKey(f))) ?? null
+  const findings = load.data && keyed(load.data.findings).filter((f) => !answered.includes(f.key))
   const stale = load.data?.stale ?? false
+  // A current pass is the truth: what it still reports is open again.
+  useEffect(() => {
+    if (load.data && !load.data.stale) setAnswered([])
+  }, [load.data])
   const { t } = useT()
 
   if (!findings) return <LoadPending load={load} message={t.lint.error} />
@@ -67,7 +71,7 @@ export default function Lint() {
       <LintQuestions
         findings={findings}
         onAnswered={(f) => {
-          setAnswered((all) => [...all, findingKey(f)])
+          setAnswered((all) => [...all, f.key])
           void load.reload()
         }}
       />

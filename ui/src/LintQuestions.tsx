@@ -10,6 +10,7 @@ import {
   postLint,
   postTransition,
   transitionBody,
+  type FeatureDetail,
   type LintAnswer,
   type LintFinding,
   type SaveOutcome,
@@ -33,7 +34,27 @@ const rank = (f: LintFinding) => {
   return i >= 0 ? i : FIRST.length + (f.advisory ? 1 : 0)
 }
 
-export const findingKey = (f: LintFinding) => [f.rule, f.entity, f.file, f.detail].join('|')
+export type KeyedFinding = LintFinding & { key: string }
+
+// Two findings may read the same (two markers asking the same words), so the
+// key carries which one of them it is.
+export function keyed(findings: LintFinding[]): KeyedFinding[] {
+  const seen = new Map<string, number>()
+  return findings.map((f) => {
+    const same = [f.rule, f.entity, f.file, f.detail].join('|')
+    const n = seen.get(same) ?? 0
+    seen.set(same, n + 1)
+    return { ...f, key: `${same}|${n}` }
+  })
+}
+
+// The reason a finding already carries, without the command that follows it.
+// The question itself already says what these two quote.
+const why = (f: LintFinding) => {
+  if (f.rule === 'open-clarification' || f.rule === 'instruction-in-content') return ''
+  const i = f.detail.lastIndexOf(' — ')
+  return i < 0 ? f.detail : f.detail.slice(0, i)
+}
 
 const KINDS: Record<string, string> = { N: 'notes', D: 'decisions', R: 'references', RB: 'runbooks' }
 const kindOf = (id: string) => KINDS[id.split('-')[0]]
@@ -42,29 +63,29 @@ export default function LintQuestions({
   findings,
   onAnswered,
 }: {
-  findings: LintFinding[]
-  onAnswered: (f: LintFinding) => void
+  findings: KeyedFinding[]
+  onAnswered: (f: KeyedFinding) => void
 }) {
   const { t } = useT()
   const headingId = useId()
   const [later, setLater] = useState<string[]>([])
-  const asked = findings
-    .filter((f) => f.owner === 'person' && f.answers?.length && !f.deferred && !later.includes(findingKey(f)))
-    .sort((a, b) => rank(a) - rank(b))
-    .slice(0, MAX_ASKED)
+  const open = findings.filter((f) => f.owner === 'person' && f.answers?.length && !f.deferred && !later.includes(f.key))
+  const asked = [...open].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_ASKED)
   if (asked.length === 0) return null
   return (
-    <section className="lint-asks" aria-labelledby={headingId}>
-      <h2 id={headingId}>{t.lint.asks}</h2>
+    <section className="lint-asks entity-group" aria-labelledby={headingId}>
+      <h2 id={headingId}>
+        {t.lint.asks} <span className="column-count">{t.lint.asksCount(asked.length, open.length)}</span>
+      </h2>
       <ul>
         {asked.map((f) => (
           <Question
-            key={findingKey(f)}
+            key={f.key}
             finding={f}
             // Two open markers may ask the same words: which one of them.
             nth={findings.filter((o) => o.file === f.file && o.detail === f.detail).indexOf(f)}
             onAnswered={() => onAnswered(f)}
-            onLater={() => setLater((all) => [...all, findingKey(f)])}
+            onLater={() => setLater((all) => [...all, f.key])}
           />
         ))}
       </ul>
@@ -91,7 +112,7 @@ function Question({
   const [reason, setReason] = useState(EMPTY_REASON)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [delta, setDelta] = useState<{ approved: string; current: string } | null>(null)
+  const [delta, setDelta] = useState<FeatureDetail['approval_delta'] | null>(null)
   const targets = f.targets ?? []
   const id = targets[0]?.id ?? f.entity ?? ''
 
@@ -108,7 +129,7 @@ function Question({
   }
   // from: the card may have moved since the list was read; the server then
   // refuses instead of acting on what the person did not see.
-  const transition = (action: 'approve' | 'accept' | 'revert', from: 'approved' | 'implemented', why?: string) =>
+  const transition = (action: 'accept' | 'revert', from: 'approved' | 'implemented', why?: string) =>
     run(() => postTransition(id, transitionBody(action, undefined, why, from)))
   const open = (answer: LintAnswer, target = id) => {
     setReason(EMPTY_REASON)
@@ -135,7 +156,7 @@ function Question({
       case 'resolve':
         return run(() => postLint(`pendings/${id}/resolve`, {}))
       case 'reapprove':
-        return transition('approve', 'approved')
+        return reapprove()
       default:
         return open(answer)
     }
@@ -156,6 +177,19 @@ function Question({
     }
   }
 
+  // What is approved is what was read: the spec may have moved since it was
+  // shown. seen_spec has the server refuse one that moves after this read.
+  const reapprove = () =>
+    run(async () => {
+      const { approval_delta: now } = await fetchFeature(id)
+      if (!now) return { ok: false, error: t.lint.docGone }
+      if (now.digest !== delta?.digest) {
+        setDelta(now)
+        return { ok: false, error: t.lint.specMoved }
+      }
+      return postTransition(id, { ...transitionBody('approve', undefined, undefined, 'approved'), seen_spec: now.digest })
+    })
+
   const showChange = () =>
     run(
       async () => {
@@ -168,7 +202,7 @@ function Question({
     )
 
   const options = form?.answer === 'backlog' ? t.reasonField.approved : []
-  const why = reasonOf(options, reason).reason
+  const typed = reasonOf(options, reason).reason
 
   return (
     <li>
@@ -187,12 +221,13 @@ function Question({
         })}
         {f.answers?.includes('accept') && <a href={entityHref(id) ?? '#/'}>{t.lint.readResult}</a>}
       </p>
+      {why(f) && <p className="lint-why">{why(f)}</p>}
       {/* The person judges the quoted text itself. */}
       {f.rule === 'instruction-in-content' && <p className="lint-detail">{f.detail}</p>}
       {f.answers?.includes('answer') && <Doubt finding={f} nth={nth} busy={busy} run={run} />}
       {f.answers?.includes('reapprove') && (
         <>
-          <button type="button" aria-expanded={delta !== null} onClick={() => (delta ? setDelta(null) : showChange())}>
+          <button type="button" className="queue-btn" aria-expanded={delta !== null} onClick={() => (delta ? setDelta(null) : showChange())}>
             {t.lint.showChange}
           </button>
           {delta && <ApprovalDiff delta={delta} />}
@@ -204,7 +239,7 @@ function Question({
           .flatMap((a) =>
             a === 'retire' && targets.length > 1
               ? targets.map((target) => (
-                  <button key={target.id} type="button" disabled={busy} onClick={() => open('retire', target.id)}>
+                  <button key={target.id} type="button" className="queue-btn" disabled={busy} onClick={() => open('retire', target.id)}>
                     {t.lint.retireOne(target.id)}
                   </button>
                 ))
@@ -212,6 +247,7 @@ function Question({
                   <button
                     key={a}
                     type="button"
+                    className="queue-btn"
                     disabled={busy || (a === 'reapprove' && delta === null)}
                     onClick={() => click(a)}
                   >
@@ -221,6 +257,7 @@ function Question({
           )}
         <button
           type="button"
+          className="queue-btn"
           disabled={busy}
           onClick={() =>
             run(
@@ -235,6 +272,7 @@ function Question({
       {form?.answer === 'accept' && (
         // The same second click the card page asks for.
         <div className="action-form">
+          <div className="dream-actions">
           <button
             type="button"
             className="queue-btn-primary"
@@ -243,9 +281,10 @@ function Question({
           >
             {t.feature.confirmFinal.accept}
           </button>
-          <button type="button" disabled={busy} onClick={() => setForm(null)}>
+          <button type="button" className="queue-btn" disabled={busy} onClick={() => setForm(null)}>
             {t.common.cancel}
           </button>
+          </div>
         </div>
       )}
       {form && form.answer !== 'accept' && (
@@ -254,7 +293,7 @@ function Question({
           className="action-form"
           onSubmit={(e) => {
             e.preventDefault()
-            if (why) submit(form, why)
+            if (typed) submit(form, typed)
           }}
         >
           {options.length > 0 ? (
@@ -270,14 +309,16 @@ function Question({
               />
             </label>
           )}
-          <button type="submit" disabled={busy || !why}>
+          <div className="dream-actions">
+          <button type="submit" className="queue-btn-primary" disabled={busy || !typed}>
             {t.feature.confirmAction(
               form.answer === 'retire' && targets.length > 1 ? t.lint.retireOne(form.id) : label[form.answer],
             )}
           </button>
-          <button type="button" disabled={busy} onClick={() => setForm(null)}>
+          <button type="button" className="queue-btn" disabled={busy} onClick={() => setForm(null)}>
             {t.common.cancel}
           </button>
+          </div>
         </form>
       )}
       {error && (

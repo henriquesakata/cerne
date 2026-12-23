@@ -221,7 +221,7 @@ export type FeatureDetail = {
   // F-0318: o que a comparação leu, só quando vencida — corpo aprovado e corpo
   // atual já normalizados (sem frontmatter, CRLF, BOM nem espaço no fim); a
   // página diffa estes dois, nunca o docs.spec cru.
-  approval_delta?: { approved: string; current: string }
+  approval_delta?: { approved: string; current: string; digest?: string }
   // F-0612: o cartão devolvido ao desenvolvimento (motivo e revisão da spec
   // entregue) e, de volta em Pronta, o delta da spec entre as duas entregas.
   sent_back?: { reason: string; rev?: number }
@@ -1218,7 +1218,7 @@ export function transitionBody(action: TransitionAction, by?: string, reason?: s
 
 export async function postTransition(
   id: string,
-  body: { action: TransitionAction; by?: string; reason?: string; from?: FeatureState },
+  body: { action: TransitionAction; by?: string; reason?: string; from?: FeatureState; seen_spec?: string },
 ): Promise<TransitionOutcome> {
   const r = await fetch(`${base()}/features/${encodeURIComponent(id)}/transition`, {
     method: 'POST',

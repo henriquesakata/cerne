@@ -245,6 +245,7 @@ function ClarifyChip({
             />
             <span className="clarify-pop-actions">
               <button
+                className="queue-btn"
                 type="button"
                 disabled={text.trim() === '' || text.trim() === info.answer}
                 onClick={() => submit(text.trim())}
@@ -332,12 +333,17 @@ export function ClarifyAnswers({
       )}
       <span className="clarify-pop-actions">
         {(!hasOptions || other) && (
-          <button type="button" disabled={text.trim() === ''} onClick={() => onSubmit(text.trim())}>
+          <button
+            type="button"
+            className="queue-btn"
+            disabled={text.trim() === ''}
+            onClick={() => onSubmit(text.trim())}
+          >
             {t.clarify.confirm}
           </button>
         )}
         {onCancel && (
-          <button type="button" onClick={onCancel}>
+          <button type="button" className="queue-btn" onClick={onCancel}>
             {t.common.cancel}
           </button>
         )}

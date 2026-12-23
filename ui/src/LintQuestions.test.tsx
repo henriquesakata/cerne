@@ -24,13 +24,18 @@ vi.mock('./api', async (importOriginal) => ({
 }))
 vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
 
+// As the server does: right after a write the cached pass comes back stale.
 const show = (findings: LintFinding[]) =>
-  vi.mocked(fetchLintStatus).mockResolvedValue({ findings, stale: false })
+  vi
+    .mocked(fetchLintStatus)
+    .mockReset()
+    .mockResolvedValueOnce({ findings, stale: false })
+    .mockResolvedValue({ findings, stale: true })
 
 const note = (n: number, extra: Partial<LintFinding> = {}): LintFinding => ({
   rule: 'stale-note',
   entity: `N-000${n}`,
-  detail: `only informs concluded work (F-${n})`,
+  detail: `only informs concluded work (F-${n}) — retire it or confirm it is still durable`,
   owner: 'person',
   answers: ['keep', 'retire'],
   targets: [{ id: `N-000${n}`, title: `Nota ${n}` }],
@@ -76,7 +81,7 @@ const spec = [
 const detail = (docs: Partial<FeatureDetail['docs']>, extra = {}) =>
   ({ feature: {}, docs: { spec: '', plan: '', result: '', ...docs }, ...extra }) as unknown as FeatureDetail
 
-const asks = () => screen.queryByRole('region', { name: 'Só você decide' })
+const asks = () => screen.queryByRole('region', { name: /^Só você decide/ })
 const rows = () => (asks() ? within(asks()!).getAllByRole('listitem') : [])
 
 beforeEach(() => {
@@ -129,7 +134,7 @@ describe('Lint — perguntas do dono', () => {
       rule: 'stale-note',
       entity: 'N-0002',
       file: undefined,
-      detail: 'only informs concluded work (F-2)',
+      detail: 'only informs concluded work (F-2) — retire it or confirm it is still durable',
     })
     expect(screen.getByText(/concluded work \(F-2\)/)).toBeInTheDocument()
   })
@@ -194,7 +199,7 @@ describe('Lint — perguntas do dono', () => {
   // F-0726 crit. 6: re-approve only after what changed is on screen.
   it('reaprovar só depois de abrir o que mudou', async () => {
     vi.mocked(fetchFeature).mockResolvedValue(
-      detail({}, { approval_delta: { approved: 'antes', current: 'depois' } }),
+      detail({}, { approval_delta: { approved: 'antes', current: 'depois', digest: 'h1' } }),
     )
     show([stale])
     render(<Lint />)
@@ -207,7 +212,9 @@ describe('Lint — perguntas do dono', () => {
     expect(await screen.findByText('+ depois')).toBeInTheDocument()
     expect(screen.getByText('- antes')).toBeInTheDocument()
     fireEvent.click(reapprove)
-    await waitFor(() => expect(postTransition).toHaveBeenCalledWith('F-0002', { action: 'approve', from: 'approved' }))
+    await waitFor(() =>
+      expect(postTransition).toHaveBeenCalledWith('F-0002', { action: 'approve', from: 'approved', seen_spec: 'h1' }),
+    )
   })
 
   it('voltar ao Backlog usa os motivos da página do card', async () => {
@@ -250,5 +257,67 @@ describe('Lint — perguntas do dono', () => {
       spec.indexOf('[ESCLARECER: qual nome?]'),
       'cerne',
     )
+  })
+
+  // F-0726 crit. 6: what is approved is what was read.
+  it('não reaprova uma spec que mudou depois de mostrada', async () => {
+    const delta = (current: string, digest: string) =>
+      detail({}, { approval_delta: { approved: 'antes', current, digest } })
+    vi.mocked(fetchFeature).mockResolvedValueOnce(delta('depois', 'h1')).mockResolvedValue(delta('outra coisa', 'h2'))
+    show([stale])
+    render(<Lint />)
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Ver o que mudou' }))
+    await screen.findByText('+ depois')
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Reaprovar' }))
+    expect(await screen.findByText('+ outra coisa')).toBeInTheDocument()
+    expect(within(rows()[0]).getByRole('alert')).toHaveTextContent('A spec mudou de novo')
+    expect(postTransition).not.toHaveBeenCalled()
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Reaprovar' }))
+    await waitFor(() =>
+      expect(postTransition).toHaveBeenCalledWith('F-0002', { action: 'approve', from: 'approved', seen_spec: 'h2' }),
+    )
+  })
+
+  // F-0726 crit. 6: the server has the last word on what is still open.
+  it('um achado respondido que o lint atual ainda acusa volta', async () => {
+    vi.mocked(fetchLintStatus)
+      .mockReset()
+      .mockImplementation(async () => ({ findings: [note(1)], stale: false }))
+    render(<Lint />)
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Manter' }))
+    await waitFor(() => expect(fetchLintStatus).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(screen.getByText('1 problema(s)')).toBeInTheDocument()
+  })
+
+  it('duas dúvidas com a mesma pergunta são duas: responder uma deixa a outra', async () => {
+    vi.mocked(fetchFeature).mockResolvedValue(detail({ spec: '[ESCLARECER: qual?]\n\n[ESCLARECER: qual?]' }))
+    show([doubt('qual?'), doubt('qual?')])
+    render(<Lint />)
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    fireEvent.change(await within(rows()[0]).findByRole('textbox'), { target: { value: 'um' } })
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Responder' }))
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(screen.getAllByText('open clarification: qual?')).toHaveLength(1)
+  })
+
+  // F-0726 crit. 5: how many there are, why each one, and the app's buttons.
+  it('diz quantas são, o porquê de cada uma e usa os botões das outras telas', async () => {
+    show([1, 2, 3, 4, 5, 6, 7, 8].map((n) => note(n)))
+    render(<Lint />)
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    expect(asks()!.querySelector('h2')).toHaveTextContent('Só você decide 5 de 8')
+    const row = rows()[0]
+    expect(within(row).getByText('only informs concluded work (F-1)')).toBeInTheDocument()
+    for (const name of ['Manter', 'Aposentar', 'Adiar']) {
+      expect(within(row).getByRole('button', { name })).toHaveClass('queue-btn')
+    }
+    fireEvent.click(within(row).getByRole('button', { name: 'Aposentar' }))
+    const confirm = within(row).getByRole('button', { name: 'Confirmar aposentar' })
+    expect(confirm).toHaveClass('queue-btn-primary')
+    expect(confirm.parentElement).toHaveClass('dream-actions')
+    expect(within(row).getByRole('button', { name: 'Cancelar' })).toHaveClass('queue-btn')
   })
 })
