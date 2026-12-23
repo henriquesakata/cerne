@@ -143,7 +143,7 @@ func noteHistory(cacheDir, repoDir string) ([]noteReceipt, map[string]noteAnswer
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, err
 	}
-	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
+	answers, err := cardAnswers(repoDir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -177,7 +177,16 @@ func noteHistory(cacheDir, repoDir string) ([]noteReceipt, map[string]noteAnswer
 	for i, r := range receipts {
 		receipts[i].read = read[[2]string{r.note, r.card}]
 	}
+	return receipts, answers, nil
+}
 
+// cardAnswers is the standing answer of each card about the notes it was
+// shown: the newest one (F-0710). Unreadable contexts are none.
+func cardAnswers(repoDir string) (map[string]noteAnswer, error) {
+	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
+	if err != nil {
+		return nil, err
+	}
 	latest := map[string]domain.Event{}
 	for _, ev := range events {
 		if from := domain.CanonicalID(ev.EntityID); !ev.At.Before(latest[from].At) {
@@ -187,10 +196,12 @@ func noteHistory(cacheDir, repoDir string) ([]noteReceipt, map[string]noteAnswer
 	answers := map[string]noteAnswer{}
 	for from, ev := range latest {
 		a := noteAnswer{at: ev.At, noise: canonicalList(ev.Payload["noise"]), helped: canonicalList(ev.Payload["helped"])}
-		_ = json.Unmarshal([]byte(ev.Payload["contexts"]), &a.contexts) // none recorded: no context counts
+		if json.Unmarshal([]byte(ev.Payload["contexts"]), &a.contexts) != nil {
+			a.contexts = nil // none recorded: no context counts
+		}
 		answers[from] = a
 	}
-	return receipts, answers, nil
+	return answers, nil
 }
 
 // canonicalList is the note ids of a comma list, in canonical form.

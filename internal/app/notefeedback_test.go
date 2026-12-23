@@ -276,3 +276,53 @@ func TestShownNotesContextDeliveryBelongsToItsTarget(t *testing.T) {
 		}
 	}
 }
+
+// answerCard appends one card's answer as the backend keeps it.
+func answerCard(t *testing.T, repo, card string, min int, helped, noise, contexts string) {
+	t.Helper()
+	ev := domain.NewEvent(card, eventNoteFeedback, map[string]string{"helped": helped, "noise": noise, "contexts": contexts}, "human")
+	ev.At = ccAt(min)
+	if err := store.AppendEvent(repo, ev); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0730 crit. 1: the total is in cards, the newest answer of each, one per
+// note however many contexts it was shown in; an answer with no readable
+// contexts counts in the total and shows none. Contexts go by noise, then name.
+func TestNoteFeedbackCountsOfEveryNote(t *testing.T) {
+	repo := t.TempDir()
+	answerCard(t, repo, "F-0001", 1, "n-0001", "", `{"N-0001":["prompt"]}`)
+	answerCard(t, repo, "F-0001", 2, "", "n-0001", `{"N-0001":["prompt","link","component:ui"]}`) // replaces the first
+	answerCard(t, repo, "F-0002", 3, "N-0001", "N-0002", `{"N-0001":["link"],"N-0002":["prompt","bash"]}`)
+	answerCard(t, repo, "F-0003", 4, "", "N-0001", "")
+	answerCard(t, repo, "F-0004", 5, "N-0002", "", "not json")
+	got, err := noteCardCounts(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]NoteCards{
+		"N-0001": {Helped: 1, Noise: 2, Feedback: []ContextFeedback{{"component:ui", 0, 1}, {"link", 1, 1}, {"prompt", 0, 1}}},
+		"N-0002": {Helped: 1, Noise: 1, Feedback: []ContextFeedback{{"bash", 0, 1}, {"prompt", 0, 1}}},
+	}
+	// link and prompt tie on noise with component:ui: name decides
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("noteCardCounts = %+v\nwant %+v", got, want)
+	}
+	// note show keeps the contexts by name
+	one, err := NoteFeedback(repo, "n-0001")
+	if err != nil || !reflect.DeepEqual(one, []ContextFeedback{{"component:ui", 0, 1}, {"link", 1, 1}, {"prompt", 0, 1}}) {
+		t.Errorf("NoteFeedback = %+v, %v", one, err)
+	}
+}
+
+// F-0730 crit. 1: the context with more noise goes first, whatever its name.
+func TestNoteFeedbackCountsPutTheNoisiestContextFirst(t *testing.T) {
+	repo := t.TempDir()
+	answerCard(t, repo, "F-0001", 1, "", "N-0001", `{"N-0001":["a","z"]}`)
+	answerCard(t, repo, "F-0002", 2, "", "N-0001", `{"N-0001":["z"]}`)
+	got, err := noteCardCounts(repo)
+	if want := []ContextFeedback{{"z", 0, 2}, {"a", 0, 1}}; err != nil || !reflect.DeepEqual(got["N-0001"].Feedback, want) {
+		t.Errorf("contexts = %+v, %v; want %+v", got["N-0001"].Feedback, err, want)
+	}
+}
