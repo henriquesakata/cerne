@@ -359,3 +359,70 @@ func TestDreamIngestPrintsWhatWasLeftOut(t *testing.T) {
 		t.Fatalf("queue holds %d proposals, want 1 (a left-out item is never queued)", len(q))
 	}
 }
+
+// F-0723 crit. 6: next says how many proposals wait for a person and asks the
+// agent to pass it on. F-0723 crit. 19: not with dream.enabled off.
+func TestNextCountsTheOpenDreamProposals(t *testing.T) {
+	projDir, repoDir := dreamPassProject(t, "delegation")
+	seedAcceptEvent(t, repoDir)
+	pend := func() int {
+		t.Helper()
+		js, err := execCerne(t, "next", "--json", "--dir", projDir)
+		if err != nil {
+			t.Fatalf("next --json: %v\n%s", err, js)
+		}
+		var q struct {
+			DreamPending int `json:"dream_pending"`
+		}
+		if err := json.Unmarshal([]byte(js[strings.Index(js, "{"):]), &q); err != nil {
+			t.Fatalf("%v\n%s", err, js)
+		}
+		if q.DreamPending == 0 && strings.Contains(js, "dream_pending") {
+			t.Error("dream_pending is in the JSON with nothing open")
+		}
+		return q.DreamPending
+	}
+	const head = "DREAM PROPOSALS"
+	if out, err := execCerne(t, "next", "--dir", projDir); err != nil || strings.Contains(out, head) || !strings.Contains(out, "Nothing pending") || pend() != 0 {
+		t.Fatalf("next with an empty queue: %v\n%s", err, out)
+	}
+
+	open := func(n int) store.DreamProposal {
+		return store.DreamProposal{N: n, Kind: "new", Scope: "personal", Text: "x", Status: store.DreamOpen}
+	}
+	decided := open(3)
+	decided.Status = store.DreamRejected
+	cache := filepath.Dir(repoDir)
+	if err := store.SavePersonalDream(cache, []store.DreamProposal{open(1), open(2), decided}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "next", "--dir", projDir)
+	if err != nil || pend() != 2 {
+		t.Fatalf("next: %v\n%s", err, out)
+	}
+	for _, want := range []string{head + " (2)", "tell the person", "Knowledge › Notes", "cerne dream accept|reject <n|pN>", "cerne dream pending"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("next lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Nothing pending") {
+		t.Errorf("next says nothing is pending over an open queue:\n%s", out)
+	}
+
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "next", "--dir", projDir); err != nil || strings.Contains(out, head) || pend() != 0 {
+		t.Errorf("next with the dream off: %v\n%s", err, out)
+	}
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(cache, "dream-personal.json"), []byte("{broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "next", "--dir", projDir); err != nil || strings.Contains(out, head) {
+		t.Errorf("next with an unreadable queue: %v\n%s", err, out)
+	}
+}

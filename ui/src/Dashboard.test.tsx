@@ -3,12 +3,14 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Dashboard, { gateCounts, LightModeNotice, LocalBackendNotice, FirstStepsBlock } from './Dashboard'
 import type { Feature } from './api'
+import { DreamQueueProvider } from './dreamQueue'
 import { I18nProvider } from './i18n'
 
 // F-0589: the Dashboard reads features.enabled through useProjects.
 let mockFeatures: boolean | undefined = undefined
+let mockDream = false // F-0723: dream.enabled, the same way
 vi.mock('./live', () => ({
-  useProjects: () => ({ projects: [{ pid: 'p1', name: 'P1', features: mockFeatures }], activePid: 'p1' }),
+  useProjects: () => ({ projects: [{ pid: 'p1', name: 'P1', features: mockFeatures, dream: mockDream }], activePid: 'p1' }),
   useLiveVersion: () => 0,
 }))
 
@@ -580,5 +582,54 @@ describe('the dashboard page (F-0708)', () => {
     expect(screen.getByText('compared with the 28 days before')).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: '437 agent queries to cerne' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'In progress' })).toBeInTheDocument()
+  })
+})
+
+describe('the dream proposals in what waits for the person (F-0723)', () => {
+  const base = { attention: { unreviewed_notes: 0, stalled_runs: [], unanswered: 0, rarely_queried: false } }
+  const quiet = { '/state': { features: [], first_steps: [] }, '/lint': { findings: [] }, '/dashboard': { ...summary, base } }
+  const mount = () => render(<DreamQueueProvider><Dashboard /></DreamQueueProvider>)
+  beforeEach(() => {
+    mockDream = true
+  })
+  afterEach(() => {
+    mockDream = false
+    mockFeatures = undefined
+  })
+
+  // F-0723 crit. 5
+  it.each([
+    [undefined, 'Aguardando você'],
+    [false, 'Pede atenção'],
+  ])('one line leads to the Dreaming screen, with features.enabled=%s', async (features, title) => {
+    mockFeatures = features
+    stub({ ...quiet, '/dream/proposals': { proposals: [{ n: 1 }, { n: 2 }] } })
+    mount()
+    const link = await screen.findByRole('link', { name: '2 propostas do dreaming para decidir' })
+    expect(link).toHaveAttribute('href', '#/notes/dreaming')
+    expect(link.querySelector('.pending-sign')).not.toBeNull()
+    expect(link.closest('section')).toBe(section(title))
+  })
+
+  // F-0723 crit. 5
+  it('does not say nothing waits while the queue is still being read', async () => {
+    stub(quiet) // the queue never answers
+    mount()
+    await screen.findByText('Aguardando você')
+    await screen.findByText('entregas')
+    expect(within(section('Aguardando você')).getByText('Carregando…')).toBeInTheDocument()
+  })
+
+  // F-0723 crit. 8, F-0723 crit. 19
+  it.each([
+    ['the route is not there', true],
+    ['the dream is off', false],
+  ])('has no line and no error when %s', async (_, on) => {
+    mockDream = on
+    stub({ ...quiet, '/dream/proposals': on ? 404 : { proposals: [{ n: 1 }] } })
+    mount()
+    await screen.findByText('entregas')
+    expect(await within(section('Aguardando você')).findByText('Nada aguardando você — nenhum gate aberto, nenhum débito.')).toBeInTheDocument()
+    expect(screen.queryByText(/dreaming/)).toBeNull()
   })
 })

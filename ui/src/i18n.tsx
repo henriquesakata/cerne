@@ -42,8 +42,22 @@ import type {
 const ptBR = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
-    title: (n: number) => `Propostas da passada pelas sessões (${n})`,
-    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas fontes (sessões, PRs e cards entregues) o padrão apareceu e mostra os trechos de onde veio.',
+    screen: 'Dreaming',
+    intro: 'O dreaming é a passada do cerne pelas sessões recentes: o que se repete nelas vira proposta de mudança nas notas. Nada muda até você aceitar.',
+    waiting: (n: number) => (n === 1 ? '1 proposta do dreaming para decidir' : `${n} propostas do dreaming para decidir`),
+    listLabel: (n: number) => `Propostas para decidir (${n})`,
+    panelLabel: 'Proposta escolhida',
+    pick: 'Escolha uma proposta para ver o que ela muda e de onde veio.',
+    back: '← Todas as propostas',
+    gone: (ref: string) => `A proposta ${ref} não está mais aberta`,
+    goneWhy: 'Ela já foi decidida ou não existe.',
+    goneList: 'Ver as propostas abertas',
+    next: 'Próxima:',
+    empty: 'Nada para decidir.',
+    emptyRun: 'Para procurar o que se repete nas sessões, rode',
+    emptyKey: 'A chave que liga a passada fica em',
+    emptySettings: 'Configurações › IA',
+    loadError: (e: string) => `Não foi possível ler as propostas: ${e}`,
     kind: {
       new: 'Nota nova',
       errata: 'Errata',
@@ -52,8 +66,7 @@ const ptBR = {
       retire: 'Aposentadoria',
       instruction: 'Instrução desatualizada',
     },
-    scopeProject: 'Projeto',
-    scopePersonal: 'Pessoal',
+    machineOnly: 'só desta máquina',
     personalNote: 'Só desta máquina: não vai para o backend. Aceitar mostra o texto para guardar na memória do seu agente.',
     sessions: (n: number, prs = 0, cards = 0) => {
       if (prs + cards === 0) return `em ${n} sessões`
@@ -74,7 +87,7 @@ const ptBR = {
     reason: 'Motivo',
     accept: 'Aceitar',
     reject: 'Rejeitar',
-    appliedNote: (id: string) => `Aceita: ${id}.`,
+    appliedNote: 'Aceita. Nota:',
     appliedInstruction: 'A linha foi trocada no arquivo; nada foi commitado. Revise a mudança e faça o commit:',
     appliedPersonal: 'Aceita. Nenhuma nota foi criada. Guarde o texto na memória do seu agente:',
     memoryDir: (d: string) => `Pasta da memória: ${d}`,
@@ -137,6 +150,7 @@ const ptBR = {
     nativeBatch: (n: number) => `${n} alterações novas`,
     nativeActionBody: (k: number, n: number) => `${n} alterações (${k} pedem sua ação)`,
     actionChip: 'ação',
+    dreamDecide: (n: number) => (n === 1 ? '1 proposta para decidir' : `${n} propostas para decidir`),
   },
   errata: {
     title: 'Errata',
@@ -2430,6 +2444,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
   history: {
     typeLabels: {
       'feature.created': 'criada',
+      'dream.ingested': 'passada concluída',
       'feature.approved': 'aprovada',
       'feature.started': 'iniciada',
       'feature.completed': 'concluída',
@@ -2891,8 +2906,22 @@ export type Messages = typeof ptBR
 const en: Messages = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
-    title: (n: number) => `Proposals from the session pass (${n})`,
-    intro: 'Nothing changes until you accept. Each proposal says in how many sources (sessions, PRs and delivered cards) the pattern showed up and shows the excerpts it came from.',
+    screen: 'Dreaming',
+    intro: "Dreaming is cerne's pass over the recent sessions: what repeats across them becomes a proposed change to the notes. Nothing changes until you accept.",
+    waiting: (n: number) => (n === 1 ? '1 dreaming proposal to decide' : `${n} dreaming proposals to decide`),
+    listLabel: (n: number) => `Proposals to decide (${n})`,
+    panelLabel: 'Chosen proposal',
+    pick: 'Choose a proposal to see what it changes and where it came from.',
+    back: '← All proposals',
+    gone: (ref: string) => `Proposal ${ref} is no longer open`,
+    goneWhy: 'It was already decided, or it does not exist.',
+    goneList: 'See the open proposals',
+    next: 'Next:',
+    empty: 'Nothing to decide.',
+    emptyRun: 'To look for what repeats across the sessions, run',
+    emptyKey: 'The key that turns the pass on is in',
+    emptySettings: 'Settings › AI',
+    loadError: (e: string) => `Could not read the proposals: ${e}`,
     kind: {
       new: 'New note',
       errata: 'Erratum',
@@ -2901,8 +2930,7 @@ const en: Messages = {
       retire: 'Retirement',
       instruction: 'Out-of-date instruction',
     },
-    scopeProject: 'Project',
-    scopePersonal: 'Personal',
+    machineOnly: 'this machine only',
     personalNote: 'This machine only: it never goes to the backend. Accepting shows the text to keep in your agent\'s memory.',
     sessions: (n: number, prs = 0, cards = 0) => {
       if (prs + cards === 0) return `in ${n} sessions`
@@ -2923,7 +2951,7 @@ const en: Messages = {
     reason: 'Reason',
     accept: 'Accept',
     reject: 'Reject',
-    appliedNote: (id: string) => `Accepted: ${id}.`,
+    appliedNote: 'Accepted. Note:',
     appliedInstruction: 'The line was replaced in the file; nothing was committed. Review the change and commit it yourself:',
     appliedPersonal: 'Accepted. No note was created. Keep the text in your agent\'s memory:',
     memoryDir: (d: string) => `Memory folder: ${d}`,
@@ -2986,6 +3014,7 @@ const en: Messages = {
     nativeBatch: (n: number) => `${n} new changes`,
     nativeActionBody: (k: number, n: number) => `${n} changes (${k} need your action)`,
     actionChip: 'action',
+    dreamDecide: (n: number) => (n === 1 ? '1 proposal to decide' : `${n} proposals to decide`),
   },
   errata: {
     title: 'Errata',
@@ -5222,6 +5251,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
   history: {
     typeLabels: {
       'feature.created': 'created',
+      'dream.ingested': 'pass finished',
       'feature.approved': 'approved',
       'feature.started': 'started',
       'feature.completed': 'completed',

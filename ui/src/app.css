@@ -5159,20 +5159,104 @@ a.usage-id { color: var(--link); }
 
 .costs-tabs { display: flex; gap: 0.5rem; margin: 1rem 0 0; }
 
-/* F-0618: the session pass's proposals, on the Notes tab above the list. Each
-   one is a container like the accept queue's rows (the same kind of decision,
-   a person's, item by item); the proposed and the current text are prose, so
-   they render as a doc, side by side when the column allows and stacked when
-   it does not. */
-.dream { margin: 0 0 1.5rem; }
-.dream > .muted { margin: 0 0 0.7rem; max-width: 75ch; }
-.dream-list > li.dream-item {
-  margin-top: 0.5rem;
-  padding: 0.6rem 0.7rem;
+/* A triangle with an exclamation mark: something waits for a person (F-0723).
+   Pale fill and dark ink, or the reverse in the dark theme, so that one of the
+   two stands out on any ground, the active menu item included. */
+.pending-sign { flex: none; width: 1rem; height: 1rem; }
+.pending-sign-shape { fill: var(--gold-bg); stroke: var(--gold-fg); stroke-width: 1.3; stroke-linejoin: round; }
+.pending-sign-mark { fill: none; stroke: var(--gold-fg); stroke-width: 1.7; stroke-linecap: round; }
+
+/* position: relative keeps the .sr-only text inside, and the page from growing;
+   vertical-align: top keeps the count on the label's line and the menu item's height. */
+.waiting { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; vertical-align: top; }
+
+.notes-dreaming { margin: 0.75rem 0; }
+.notes-dreaming .queue-btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.8rem; text-decoration: none; }
+
+/* Dreaming (F-0723): the open proposals on the left, the chosen one on the
+   right. The screen takes the height left by the nav and each side scrolls
+   inside, so the panel's header, with the buttons, stays in sight. */
+.dreaming {
+  flex: 1;
+  min-height: 24rem;
+  display: grid;
+  grid-template-columns: minmax(17rem, 25rem) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1rem 1.5rem;
+  padding: 1.5rem;
+  box-sizing: border-box;
+}
+.dreaming-head { grid-column: 1 / -1; }
+.dreaming-head > p { margin: 0.35rem 0 0; max-width: 75ch; line-height: 1.45; color: var(--muted); }
+.dreaming h1:focus, .dreaming h2:focus { outline: none; }
+.dreaming-list { min-width: 0; min-height: 0; overflow-y: auto; }
+.dreaming-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.dreaming-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.55rem 0.7rem;
   border: 1px solid var(--border-card);
   border-radius: 6px;
   background: var(--surface);
+  color: inherit;
+  text-decoration: none;
 }
+.dreaming-row:hover { border-color: var(--border-strong); }
+.dreaming-row[aria-current] { border-color: var(--fg); background: var(--surface-3); }
+.dreaming-row:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.dreaming-row-meta { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.dreaming-row-title { line-height: 1.4; overflow-wrap: anywhere; }
+.dreaming-empty > p { margin: 0 0 0.5rem; }
+.dreaming-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 1.1rem 1.1rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.dreaming-panel h2 { margin: 0; font-size: 1.1rem; line-height: 1.35; text-transform: none; letter-spacing: 0; color: var(--fg); overflow-wrap: anywhere; }
+.dreaming-panel > h2 { margin-top: 1rem; }
+.dreaming-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0 -1.1rem;
+  padding: 0.9rem 1.1rem 0.8rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-soft);
+}
+.dreaming-panel-head > p { margin: 0; }
+.dreaming-panel .muted { color: var(--muted); }
+.dreaming .dream-item { padding-top: 0.6rem; }
+.dreaming .dream-item > p { line-height: 1.45; }
+.dreaming .dream-item > h3 { margin-top: 1rem; }
+.dreaming .dream-compare { row-gap: 0.5rem; }
+/* Accept and reject are two answers to one question: the same size, and only
+   the fill says which one the screen expects. */
+.dreaming .dream-actions button { font-size: 0.9rem; padding: 0.35rem 0.9rem; }
+.dreaming .dream-actions button[aria-disabled] { opacity: 0.5; cursor: default; }
+.dreaming-pick { margin: 1rem 0 0; color: var(--muted); }
+.dreaming a:not(.dreaming-row) { color: var(--link); }
+.dreaming-back { display: none; }
+
+/* One column: the list, or the chosen proposal in its place. */
+@media (max-width: 60rem) {
+  .dreaming { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+  .dreaming:not(.dreaming-picked) .dreaming-panel,
+  .dreaming-picked .dreaming-list,
+  .dreaming-picked .dreaming-head > p { display: none; }
+  .dreaming-back { display: inline-block; margin: 0.8rem 0 0; }
+}
+
+/* F-0618: a proposal's body. The proposed and the current text are prose, so
+   they render as a doc, side by side when the column allows and stacked when
+   it does not. */
 .dream-item > p { margin: 0 0 0.4rem; max-width: 75ch; }
 .dream-item h3 { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .dream-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.25rem; }
@@ -5183,7 +5267,7 @@ a.usage-id { color: var(--link); }
    docs use, not the UA blue (unreadable on the dark theme). */
 .dream-excerpts a { color: var(--link); text-decoration: none; }
 .dream-excerpts a:hover { text-decoration: underline; }
-.dream-actions { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0 0; }
+.dream-actions { display: flex; gap: 0.5rem; align-items: center; }
 .dream-diff { overflow-x: auto; font-size: 0.78rem; }
 
 /* Experiences (F-0697): the queue row of F-0416. The judge's sentence of the

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/harness"
@@ -19,6 +20,9 @@ import (
 type dreamProposalView struct {
 	store.DreamProposal
 	Current string `json:"current"`
+	// TargetTitle names the note it changes (F-0723), the first of a merge:
+	// most errata and retirements carry no title of their own.
+	TargetTitle string `json:"target_title,omitempty"`
 }
 
 // handleDreamList is GET /api/dream/proposals: {"proposals"} with the open ones.
@@ -31,7 +35,12 @@ func handleDreamList(w http.ResponseWriter, repoDir, projDir string) {
 	instr, _ := harness.ProjectInstructionFiles(projDir)
 	views := make([]dreamProposalView, 0, len(open))
 	for _, p := range open {
-		views = append(views, dreamProposalView{p, app.DreamCurrent(repoDir, instr, p)})
+		v := dreamProposalView{DreamProposal: p, Current: app.DreamCurrent(repoDir, instr, p)}
+		if id, _, _ := strings.Cut(p.Target, ","); id != "" && p.Kind != "instruction" {
+			n, _ := store.LoadNote(repoDir, id) // a deleted note is listed by its id alone
+			v.TargetTitle = n.Title
+		}
+		views = append(views, v)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"proposals": views})
 }

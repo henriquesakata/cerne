@@ -9,7 +9,9 @@ import AnswerableDoc from './AnswerableDoc'
 import Markdown, { stripFrontmatter } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
-import DreamProposals from './DreamProposals'
+import { DREAMING } from './entityRoute'
+import { useDreamCount, useDreamQueue } from './dreamQueue'
+import { Waiting } from './PendingSign'
 import ReviewLine from './ReviewLine'
 import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
@@ -112,7 +114,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
         {t.notes.counts(shown.length)}{hasFilter && t.common.ofTotal(notes.length)}
       </p>
       <HarvestPanel />
-      <DreamProposals />
+      <DreamingButton />
       <label className="note-sort">
         {t.notes.sortLabel}{' '}
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
@@ -685,5 +687,22 @@ function HarvestRow({ item, onDone }: { item: HarvestItem; onDone: () => void })
       )}
       {error && <p role="alert" className="form-error">{error}</p>}
     </li>
+  )
+}
+
+// DreamingButton (F-0723) leads to the screen where the proposals of the pass
+// over the sessions are decided, and says how many wait. No button with
+// dream.enabled off.
+function DreamingButton() {
+  const { t } = useT()
+  const n = useDreamCount()
+  if (!useDreamQueue()) return null
+  return (
+    <p className="notes-dreaming">
+      <a className="queue-btn" href={DREAMING}>
+        {t.dream.screen}
+        {!!n && <Waiting n={n} />}
+      </a>
+    </p>
   )
 }
