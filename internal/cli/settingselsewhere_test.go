@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/project"
 )
 
@@ -92,4 +94,60 @@ func TestSettingsGetSaysElsewhere(t *testing.T) {
 			t.Errorf("%v: %v\nstdout %q want %q\nstderr %q want %q", args, err, out, before[i], errOut, want)
 		}
 	}
+}
+
+// F-0728 crit. 3, 6: a command refused because a key is off says where it is
+// on; without a difference the refusal reads byte for byte as before, and the
+// value over there never takes effect.
+func TestRefusalsSayWhereTheKeyIsOn(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	if err := project.SetSetting(projDir, "features.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	add := worktreesOf(t, projDir)
+	cases := []struct {
+		id   string
+		is   error
+		text string
+		args []string
+	}{
+		{"dream.enabled", errDreamOff, "dream.enabled is off — the project owner turns it on with 'cerne settings set dream.enabled true'", []string{"dream"}},
+		{"links.suggest", errLinksSuggestOff, "links.suggest is off — the project owner turns it on with 'cerne settings set links.suggest true'", []string{"links", "suggest"}},
+		{"ask.semantic", errWarmSemanticOff, errWarmSemanticOff.Error(), []string{"ask", "--warm"}},
+		{"features.enabled", app.ErrFeaturesDisabled, "the feature flow is off: features.enabled is off in this project; a person turns it on with: cerne settings set features.enabled true --scope project", []string{"feature", "new", "X", "--context", "y"}},
+		{"references.archive", app.ErrArchiveOff, "references.archive is off: nothing is sent; a human turns it on in the Settings screen of cerne ui", []string{"reference", "archive"}},
+		{"mirror.enabled", app.ErrMirrorOff, "mirror is off: a human turns on mirror.enabled in the Settings screen of cerne ui", []string{"mirror", "sync"}},
+	}
+	for _, tc := range cases {
+		_, err := execCerne(t, append(tc.args, "--dir", projDir)...)
+		if !errors.Is(err, tc.is) || err.Error() != tc.text {
+			t.Errorf("%s alone: %v", tc.id, err)
+		}
+	}
+	wt := add("on", "")
+	for _, tc := range cases {
+		if err := project.SetSetting(wt, tc.id, project.ScopeProject, "true"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(id string, is error, text string, args []string) {
+		t.Helper()
+		want := text + "\nnote: " + id + " is on in another worktree: true in " + wt + " (branch on); that value does not apply here"
+		_, err := execCerne(t, append(args, "--dir", projDir)...)
+		if !errors.Is(err, is) || err.Error() != want {
+			t.Errorf("%s: %v\nwant %s", id, err, want)
+		}
+	}
+	for _, tc := range cases {
+		refused(tc.id, tc.is, tc.text, tc.args)
+	}
+	// The cards window is refused only once the pass itself is on here.
+	for dir, id := range map[string]string{projDir: "dream.enabled", wt: "dream.delivered_cards"} {
+		if err := project.SetSetting(dir, id, project.ScopeProject, "true"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused("dream.delivered_cards", errDreamCardsOff,
+		"--cards-since needs dream.delivered_cards on — the project owner turns it on with 'cerne settings set dream.delivered_cards true'",
+		[]string{"dream", "--cards-since", "2026-01-01"})
 }

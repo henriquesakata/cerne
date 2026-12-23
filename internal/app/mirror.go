@@ -33,6 +33,11 @@ var (
 // card in a sync; a variable so a test can shrink it.
 var mirrorTimeout = 5 * time.Second
 
+// mirrorOff is the refusal of a mirror command while mirror.enabled is off.
+func mirrorOff(projDir string) error {
+	return project.WithElsewhere(fmt.Errorf("%w: a human turns on mirror.enabled in the Settings screen of cerne ui", ErrMirrorOff), projDir, "mirror.enabled")
+}
+
 // MirrorFeature publishes card id to the tracker named trackerName ("" = the
 // first of mirror.trackers) with the public title and summary a human gave,
 // then records the link on the card. An agent is refused before anything is
@@ -48,7 +53,7 @@ func MirrorFeature(repoDir, projDir, id, trackerName, title, summary string) (st
 	}
 	cfg := project.MirrorSettings(projDir)
 	if !cfg.Enabled {
-		return store.Feature{}, fmt.Errorf("%w: a human turns on mirror.enabled in the Settings screen of cerne ui", ErrMirrorOff)
+		return store.Feature{}, mirrorOff(projDir)
 	}
 	tc, err := pickTracker(cfg, trackerName)
 	if err != nil {
@@ -291,7 +296,7 @@ func syncMirror(repoDir, projDir string, cards bool) (MirrorSyncReport, error) {
 	var rep MirrorSyncReport
 	cfg := project.MirrorSettings(projDir)
 	if !cfg.Enabled {
-		return rep, fmt.Errorf("%w: a human turns on mirror.enabled in the Settings screen of cerne ui", ErrMirrorOff)
+		return rep, mirrorOff(projDir)
 	}
 	linked, err := linkedURLs(repoDir)
 	if err != nil {

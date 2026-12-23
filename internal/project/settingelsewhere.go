@@ -200,3 +200,19 @@ func DescribeElsewhere(diffs []Elsewhere) string {
 	}
 	return strings.Join(parts, ", ")
 }
+
+// WithElsewhere adds to err, the refusal of a command because bool key id is
+// off here, the worktrees that have it on. It wraps err, and returns it as is
+// when there is none.
+func WithElsewhere(err error, projDir, id string) error {
+	diffs, _ := SettingsElsewhere(projDir, id)
+	on := slices.DeleteFunc(diffs[id], func(d Elsewhere) bool { return d.Value != true })
+	if len(on) == 0 {
+		return err
+	}
+	where := "another worktree"
+	if len(on) > 1 {
+		where = fmt.Sprintf("%d other worktrees", len(on))
+	}
+	return fmt.Errorf("%w\nnote: %s is on in %s: %s; that value does not apply here", err, id, where, DescribeElsewhere(on))
+}

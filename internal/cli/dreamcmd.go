@@ -88,7 +88,7 @@ func dreamProject(dir string) (projCtx, error) {
 		return ctx, err
 	}
 	if !on {
-		return ctx, fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.enabled true'", errDreamOff)
+		return ctx, project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.enabled true'", errDreamOff), ctx.projDir, "dream.enabled")
 	}
 	return ctx, nil
 }
@@ -105,7 +105,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 	var cardsFrom time.Time
 	if cardsSince != "" {
 		if !cardsOn {
-			return fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.delivered_cards true'", errDreamCardsOff)
+			return project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.delivered_cards true'", errDreamCardsOff), ctx.projDir, "dream.delivered_cards")
 		}
 		if cardsFrom, err = time.Parse("2006-01-02", cardsSince); err != nil {
 			return fmt.Errorf("--cards-since must be a date as YYYY-MM-DD, got %q", cardsSince)
