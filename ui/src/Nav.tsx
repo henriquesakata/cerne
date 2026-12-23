@@ -4,7 +4,10 @@ import { useTheme } from './theme'
 import { useT, type Lang, type Messages } from './i18n'
 import { fetchIdeas, fetchVersion, type Idea } from './api'
 import { isImported, readSeen, SEEN_EVENT } from './ideasSeen'
+import { useDreamCount } from './dreamQueue'
+import { DREAMING } from './entityRoute'
 import NotificationBell from './NotificationBell'
+import { Waiting } from './PendingSign'
 
 type NavItem = { href: string; key: keyof Messages['nav'] }
 
@@ -111,6 +114,7 @@ function activeHref(hash: string): string {
 export function pageName(hash: string, nav: Messages['nav']): string {
   const detail = /^#\/(?:f|d|r|q|rb|n)\/(.+)$/.exec(hash)
   if (detail) return decodeURIComponent(detail[1])
+  if (hash.startsWith(DREAMING)) return 'Dreaming' // a screen of its own inside Notes (F-0723)
   const href = activeHref(hash)
   if (href === '#/settings') return nav.settings
   const item = [DASHBOARD, ...GROUPS.flatMap((g) => g.items)].find((l) => l.href === href)
@@ -154,6 +158,7 @@ function NavLinks({ active, hash }: { active: string; hash: string }) {
   const activeGroup = GROUPS.find((g) => g.items.some((l) => l.href === active))?.key
   const [open, setOpen] = useState<string | null>(null)
   const unread = useUnreadImported(noFlow ? '' : activePid) // no flow, no Ideas screen to link to (B-0157)
+  const dreams = useDreamCount() ?? 0 // proposals a person decides from Notes (F-0723)
   // Apontam para o grupo aberto: "fora" é fora dele, não fora da barra inteira.
   const openRef = useRef<HTMLDivElement>(null)
   const openBtnRef = useRef<HTMLButtonElement>(null)
@@ -212,7 +217,7 @@ function NavLinks({ active, hash }: { active: string; hash: string }) {
               aria-expanded={isOpen}
               onClick={() => setOpen(isOpen ? null : g.key)}
             >
-              {t.nav[g.key]} <span aria-hidden="true">▾</span>
+              {t.nav[g.key]} {g.key === 'groupKnowledge' && dreams > 0 && <Waiting n={dreams} count={false} />}<span aria-hidden="true">▾</span>
             </button>
             {/* F-0487: the count is a direct link to Ideas, one click from anywhere. */}
             {g.key === 'groupWork' && unread > 0 && (
@@ -234,6 +239,7 @@ function NavLinks({ active, hash }: { active: string; hash: string }) {
                   >
                     {t.nav[l.key]}
                     {l.key === 'ideas' && <NavCount n={unread} />}
+                    {l.key === 'notes' && dreams > 0 && <> <Waiting n={dreams} /></>}
                   </a>
                 ))}
               </div>

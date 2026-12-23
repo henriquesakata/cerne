@@ -5166,8 +5166,11 @@ a.usage-id { color: var(--link); }
 .pending-sign-shape { fill: var(--gold-bg); stroke: var(--gold-fg); stroke-width: 1.3; stroke-linejoin: round; }
 .pending-sign-mark { fill: none; stroke: var(--gold-fg); stroke-width: 1.7; stroke-linecap: round; }
 
+/* position: relative keeps the .sr-only text inside, and the page from growing. */
+.waiting { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; vertical-align: middle; }
+
 .notes-dreaming { margin: 0.75rem 0; }
-.notes-dreaming .queue-btn { position: relative; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.8rem; text-decoration: none; }
+.notes-dreaming .queue-btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.8rem; text-decoration: none; }
 
 /* Dreaming (F-0723): the open proposals on the left, the chosen one on the
    right. The screen takes the height left by the nav and each side scrolls

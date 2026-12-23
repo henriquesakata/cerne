@@ -109,3 +109,21 @@ describe("the dashboard's spend columns (F-0708)", () => {
     }
   })
 })
+
+// F-0723 crit. 9: the sign that something waits stands out on every ground it
+// sits on, the active menu item (--fg) included: its ink or its fill reaches
+// 3:1 against the ground, and the mark reaches 3:1 on the fill.
+describe('the pending sign (F-0723)', () => {
+  it.each([
+    ['light', ':root'],
+    ['dark', "[data-theme='dark']"],
+  ])('%s: 3:1 on the menu, the item, the active item and the button', (_, selector) => {
+    const b = block(selector)
+    const [ink, fill] = [token(b, 'gold-fg'), token(b, 'gold-bg')]
+    expect(ratio(ink, fill)).toBeGreaterThanOrEqual(3)
+    for (const ground of ['surface-2', 'surface-3', 'surface', 'fg']) {
+      const g = token(b, ground)
+      expect(Math.max(ratio(ink, g), ratio(fill, g)), `on --${ground}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+})

@@ -11,7 +11,7 @@ import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import { DREAMING } from './entityRoute'
 import { useDreamCount, useDreamQueue } from './dreamQueue'
-import PendingSign from './PendingSign'
+import { Waiting } from './PendingSign'
 import ReviewLine from './ReviewLine'
 import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
@@ -701,13 +701,7 @@ function DreamingButton() {
     <p className="notes-dreaming">
       <a className="queue-btn" href={DREAMING}>
         {t.dream.screen}
-        {!!n && (
-          <>
-            <PendingSign />
-            <span aria-hidden="true">{n}</span>
-            <span className="sr-only">, {t.dream.waiting(n)}</span>
-          </>
-        )}
+        {!!n && <Waiting n={n} />}
       </a>
     </p>
   )
