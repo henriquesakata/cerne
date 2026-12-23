@@ -147,6 +147,10 @@ func recordContextDeliveries(cmd *cobra.Command, repoDir, task string, items []a
 			ids = append(ids, it.ID)
 		}
 	}
+	if cmd != nil { // the package command: its lines are marked (F-0717)
+		app.RecordPackDeliveries(filepath.Dir(repoDir), time.Now(), task, app.ClaudeSession(), ids, contexts)
+		return
+	}
 	app.RecordContextDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, app.ClaudeSession(), ids, contexts)
 }
 
