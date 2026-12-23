@@ -51,7 +51,7 @@ describe('Settings — mirror pieces of T10 (F-0449)', () => {
     fireEvent.click(within(r).getByRole('checkbox', { name: 'Mirror (unit)' }))
     const ask = within(r).getByRole('group')
     expect(ask).toHaveTextContent('Ligar Mirror (unit)? A partir de agora, um card que um humano marcar como público é publicado nos trackers abaixo')
-    expect(ask).toHaveTextContent('Isto grava em .cernerc.')
+    expect(ask).toHaveTextContent('Isto grava em .cernerc, versionado — lembre de commitar.')
     expect(within(ask).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
     fireEvent.keyDown(within(ask).getByRole('button', { name: 'Cancelar' }), { key: 'Escape' })
     expect(within(r).queryByRole('group')).toBeNull()

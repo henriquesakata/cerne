@@ -4726,6 +4726,7 @@ details.backlinks-section > summary:focus-visible { outline: 2px solid var(--fg)
 .ai-override { max-width: 70ch; margin: 0.6rem 0 0; font-size: 0.9rem; color: var(--fg); }
 .ai-auto { margin-top: 0.4rem; }
 .ai-terminal { margin-top: 0.75rem; }
+.settings-ai-rows { margin-top: 1.5rem; }
 .ai-terminal code { font-size: 0.78rem; user-select: all; }
 .ai-origin { color: var(--muted); font-size: 0.85rem; }
 .ai-paths { margin-top: 0.75rem; border-top: 1px solid var(--border); }

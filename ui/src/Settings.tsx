@@ -122,6 +122,7 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
     void reload()
   }, [projects, reload])
   const hintId = useId()
+  const aiRowsId = useId()
   // The AI page opens on Host (F-0414): a subscription is personal, and a
   // Project value would pin it for every teammate. Only the initial value on
   // entering the group; the selector stays free.
@@ -207,6 +208,8 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
   const groups = SETTING_GROUPS.filter((g) => (g === 'general' ? true : all.some((s) => groupOf(s) === g)))
 
   const aiPage = group === 'ai' && q === ''
+  // The AI panel edits the llm.* keys; the group's other keys are rows below it (B-0155).
+  const rows = aiPage ? shown.filter((s) => !s.id.startsWith('llm.')) : shown
   // The scope selector and the file escape: under the headline on the AI page.
   const scopeUI = view ? (
     <>
@@ -340,11 +343,14 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
               busy={load.retrying}
             />
           ))}
-          {aiPage ? null : shown.length === 0 ? (
-            <p className="settings-empty">{ts.noMatch(query.trim())}</p>
+          {aiPage && rows.length > 0 && (
+            <h2 id={aiRowsId} className="settings-group-title settings-ai-rows">{ts.aiRows}</h2>
+          )}
+          {rows.length === 0 ? (
+            aiPage ? null : <p className="settings-empty">{ts.noMatch(query.trim())}</p>
           ) : (
-            <ul className="settings-list">
-              {shown.map((s) => (
+            <ul className="settings-list" aria-labelledby={aiPage ? aiRowsId : undefined}>
+              {rows.map((s) => (
                 <SettingRow
                   key={s.id}
                   s={s}
@@ -727,7 +733,7 @@ function SettingRow({
     const what = ts.consequence[`${s.id}:${String(pending)}`]
     ask = (what ? `${what} ` : '') + ts.confirmValue(tx(s.title), fmt(pending), file, ws === 'project')
   }
-  else if (confirming) ask = turningOn ? ts.confirmOn(tx(s.title), file) : ts.confirmOff(tx(s.title), file, ws === 'project')
+  else if (confirming) ask = turningOn ? ts.confirmOn(tx(s.title), ts.consequence[`${s.id}:true`] ?? '', file, ws === 'project') : ts.confirmOff(tx(s.title), file, ws === 'project')
   const confirmBox = confirming && (
     <div
       className="settings-confirm"
