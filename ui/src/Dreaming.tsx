@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { decideDream, dreamRef, type DreamDecision, type DreamProposal } from './api'
 import { useDreamQueue } from './dreamQueue'
-import { DREAMING } from './entityRoute'
+import { DREAMING, entityHref } from './entityRoute'
 import { useT } from './i18n'
 import { LoadNotice, LoadPending } from './liveLoad'
 import Markdown from './Markdown'
@@ -15,8 +15,13 @@ type Done = { p: DreamProposal; after: string[]; res?: DreamDecision }
 // A decision asked for and not taken yet: on its way, or refused with a reason.
 type Asked = { p: DreamProposal; error?: string }
 
+// Several at once (F-0724) is for the notes of the project: a personal proposal
+// or an instruction gives back something the person must read, and a stale one
+// can only be rejected.
+const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && !p.stale_why
+
 // Dreaming (F-0723) is where a person decides what the pass over the sessions
-// proposed (F-0618): the open proposals on one side, a line each, and the
+// proposed (F-0618), or the one over the notes (F-0724): the open proposals on one side, a line each, and the
 // chosen one on the other. Nothing here writes until a click. The chosen one is
 // in the address, so Back closes it and a link opens it.
 export default function Dreaming({ hash }: { hash: string }) {
@@ -24,6 +29,13 @@ export default function Dreaming({ hash }: { hash: string }) {
   const load = useDreamQueue()
   const [done, setDone] = useState<Record<string, Done>>({})
   const [asked, setAsked] = useState<Record<string, Asked>>({})
+  const [marked, setMarked] = useState<string[]>([])
+  const [batch, setBatch] = useState<{ i: number; n: number } | null>(null)
+  const [report, setReport] = useState<{ ok: number; failed: { p: DreamProposal; error: string }[] } | null>(null)
+  const said = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (report) said.current?.focus() // the rows that had the focus are gone
+  }, [report])
   const ref = hash.slice(DREAMING.length + 1)
   const title = useRef<HTMLHeadingElement>(null)
   const panel = useRef<HTMLHeadingElement>(null)
@@ -61,14 +73,33 @@ export default function Dreaming({ hash }: { hash: string }) {
   // The server commits before it answers, and the queue is reread on that
   // commit: a decision on its way keeps its proposal on the panel (crit. 18).
   const p = open.find((o) => dreamRef(o) === ref) ?? (busy ? ask.p : undefined)
+  const send = async (proposal: DreamProposal, action: 'accept' | 'reject', after: string[]) => {
+    const at = dreamRef(proposal)
+    setAsked((a) => ({ ...a, [at]: { p: proposal } }))
+    const r = await decideDream(at, action)
+    if (r.ok) setDone((d) => ({ ...d, [at]: { p: proposal, after, res: action === 'accept' ? r : undefined } }))
+    else setAsked((a) => ({ ...a, [at]: { p: proposal, error: r.error } }))
+    return r
+  }
   const decide = async (proposal: DreamProposal, action: 'accept' | 'reject') => {
-    if (busy) return
+    if (busy || batch) return
     const refs = open.map(dreamRef)
-    const after = refs.slice(refs.indexOf(ref) + 1)
-    setAsked((a) => ({ ...a, [ref]: { p: proposal } }))
-    const r = await decideDream(ref, action)
-    if (r.ok) setDone((d) => ({ ...d, [ref]: { p: proposal, after, res: action === 'accept' ? r : undefined } }))
-    else setAsked((a) => ({ ...a, [ref]: { p: proposal, error: r.error } }))
+    await send(proposal, action, refs.slice(refs.indexOf(ref) + 1))
+    void load.reload()
+  }
+  const chosen = open.filter((o) => canMark(o) && marked.includes(dreamRef(o)))
+  const acceptMarked = async () => {
+    if (busy || batch || chosen.length === 0) return
+    setReport(null)
+    const failed: { p: DreamProposal; error: string }[] = []
+    for (const [i, o] of chosen.entries()) {
+      setBatch({ i: i + 1, n: chosen.length })
+      const r = await send(o, 'accept', [])
+      if (!r.ok) failed.push({ p: o, error: r.error })
+    }
+    setBatch(null)
+    setMarked([])
+    setReport({ ok: chosen.length - failed.length, failed })
     void load.reload()
   }
   const next = decided && (open.find((o) => decided.after.includes(dreamRef(o))) ?? open[0])
@@ -82,6 +113,26 @@ export default function Dreaming({ hash }: { hash: string }) {
         <p>{t.dream.intro}</p>
       </header>
       <section className="dreaming-list" aria-label={t.dream.listLabel(open.length)}>
+        {(batch || open.some(canMark)) && (
+          <p className="dreaming-batch dream-actions">
+            <button type="button" className="queue-btn" aria-disabled={!!batch || busy || chosen.length === 0 || undefined} onClick={() => void acceptMarked()}>
+              {batch ? t.dream.accepting(batch.i, batch.n) : t.dream.acceptMany(chosen.length)}
+            </button>
+          </p>
+        )}
+        {report && (
+          <div role="status" className="dreaming-report" ref={said} tabIndex={-1}>
+            {report.ok > 0 && <p>{t.dream.acceptedMany(report.ok)}</p>}
+            {report.failed.length > 0 && (
+              <>
+                <p>{t.dream.failedMany(report.failed.length)}</p>
+                <ul>
+                  {report.failed.map(({ p: f, error }) => <li key={dreamRef(f)}>{titleText(f)}: {error}</li>)}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
         {open.length === 0 ? (
           <div className="dreaming-empty">
             <p>{t.dream.empty}</p>
@@ -95,6 +146,17 @@ export default function Dreaming({ hash }: { hash: string }) {
               const r = dreamRef(o)
               return (
                 <li key={r}>
+                  {canMark(o) && (
+                    <label className="dreaming-mark">
+                      <input
+                        type="checkbox"
+                        aria-label={t.dream.mark(titleText(o))}
+                        checked={marked.includes(r)}
+                        disabled={!!batch}
+                        onChange={(e) => setMarked(e.target.checked ? [...marked, r] : marked.filter((m) => m !== r))}
+                      />
+                    </label>
+                  )}
                   <a
                     href={`${DREAMING}/${r}`}
                     className="dreaming-row"
@@ -116,7 +178,7 @@ export default function Dreaming({ hash }: { hash: string }) {
           {decided ? (
             <Decided d={decided} next={next} heading={panel} />
           ) : p ? (
-            <Proposal key={ref} p={p} heading={panel} busy={busy} error={ask?.error} decide={(action) => void decide(p, action)} />
+            <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action) => void decide(p, action)} />
           ) : ref ? (
             <>
               <h2 ref={panel} tabIndex={-1}>{t.dream.gone(ref)}</h2>
@@ -136,11 +198,24 @@ function Meta({ p }: { p: DreamProposal }) {
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
 }
+
+// Use is how often the notes of a proposal reached an agent and were read.
+function Use({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const sum = (key: 'deliveries' | 'uses') => (p.notes ?? []).reduce((n, note) => n + note[key], 0)
+  return <>{p.unmeasured ? t.dream.unmeasured : t.dream.use(sum('deliveries'), sum('uses'))}</>
+}
+
+const targets = (p: DreamProposal) => (p.target ?? '').split(',').join(', ')
+const firstLine = (p: DreamProposal) => p.text.trim().split('\n')[0].replace(/^[#\s]+/, '').slice(0, 80)
+
+// titleText is Title where no element fits: a label, a sentence.
+const titleText = (p: DreamProposal) => p.title || (p.target ? `${targets(p)} ${p.target_title ?? ''}`.trim() : firstLine(p))
 
 // Title is the proposal in one line: its own title, else what it changes, else
 // the first line of its text (the title the note would get).
@@ -149,10 +224,10 @@ function Title({ p }: { p: DreamProposal }) {
   if (p.target)
     return (
       <>
-        <code>{p.target.split(',').join(', ')}</code> {p.target_title}
+        <code>{targets(p)}</code> {p.target_title}
       </>
     )
-  return <>{p.text.trim().split('\n')[0].replace(/^[#\s]+/, '').slice(0, 80)}</>
+  return <>{firstLine(p)}</>
 }
 
 type Heading = React.RefObject<HTMLHeadingElement | null>
@@ -166,18 +241,19 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         <p className="dreaming-row-meta"><Meta p={p} /></p>
         <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
         <p className="dream-actions">
-          <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>
+          {!p.stale_why && <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>}
           <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject')}>{t.dream.reject}</button>
         </p>
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>
       <div className="dream-item">
-        {p.title && p.target && <p><code>{p.target.split(',').join(', ')}</code> {p.target_title}</p>}
+        {p.stale_why && <p>{t.dream.staleWhy[p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.title && p.target && <p><code>{targets(p)}</code> {p.target_title}</p>}
         {p.scope === 'personal' && <p>{t.dream.personalNote}</p>}
         <div className="dream-compare">
           <div>
             <h3>{t.dream.proposed}</h3>
-            <div className="doc"><Markdown>{p.text}</Markdown></div>
+            {p.from === 'notes' && p.kind === 'retire' ? <p>{t.dream.leaves}</p> : <div className="doc"><Markdown>{p.text}</Markdown></div>}
           </div>
           {p.current && (
             <div>
@@ -189,30 +265,97 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         {p.reason && (
           <>
             <h3>{t.dream.reason}</h3>
-            <p>{p.reason}</p>
+            <p>{p.why && `${t.dream.why[p.why]}: `}{p.reason}</p>
           </>
         )}
-        <h3>{t.dream.excerpts}</h3>
-        <ul className="dream-excerpts">
-          {p.excerpts.map((e, i) => {
-            const cardId = e.session.startsWith('card:') ? e.session.slice(5) : ''
-            return (
-              <li key={i}>
-                <span className="muted">{cardId ? `${t.dream.card} ` : e.session.startsWith('pr:') ? 'PR ' : `${t.dream.session} `}</span>
-                {cardId ? (
-                  <a href={`#/f/${cardId}`}><code>{cardId}</code></a>
-                ) : e.url && /^https?:\/\//i.test(e.url) ? (
-                  <a href={e.url} target="_blank" rel="noreferrer noopener"><code>{e.session}</code></a>
-                ) : (
-                  <code>{e.session}</code>
-                )}
-                {e.machine && <><span className="muted"> · {t.dream.machine} </span><code>{e.machine}</code></>}
-                : <q>{e.text}</q>
-              </li>
-            )
-          })}
-        </ul>
+        {p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
       </div>
+    </>
+  )
+}
+
+// Evidence is what a proposal of the pass over the notes stands on (F-0724):
+// the quotes cerne checked, what the new text drops and who cites the old id.
+function Evidence({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const files = p.cited_files ?? []
+  const docs = p.cited_docs ?? []
+  return (
+    <>
+      {p.gist && (
+        <>
+          <h3>{t.dream.gist}</h3>
+          <p>{p.gist}</p>
+        </>
+      )}
+      {!!p.proof?.length && (
+        <>
+          <h3>{t.dream.proof}</h3>
+          <ul className="dream-excerpts">
+            {p.proof.map((e, i) => (
+              <li key={i}>
+                {e.file ? <code>{e.file}</code> : <Entity id={e.entity ?? e.note ?? ''} />}
+                {e.text ? <>: <q>{e.text}</q></> : ` ${t.dream.sameAs}`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {p.kind !== 'retire' && (
+        <>
+          <h3>{t.dream.removed}</h3>
+          {p.removed?.length ? <ul className="dream-excerpts">{p.removed.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p>{t.dream.removedNone}</p>}
+        </>
+      )}
+      {!p.stale_why && (
+        <>
+          <h3>{t.dream.cites}</h3>
+          {p.cites_unread ? (
+            <p>{t.dream.citesUnread}</p>
+          ) : files.length + docs.length === 0 ? (
+            <p>{t.dream.citesNone}</p>
+          ) : (
+            <ul className="dream-excerpts">
+              {docs.map((id) => <li key={id}><Entity id={id} /></li>)}
+              {files.map((f) => <li key={f}><code>{f}</code></li>)}
+            </ul>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+function Entity({ id }: { id: string }) {
+  const href = entityHref(id)
+  return href ? <a href={href}><code>{id}</code></a> : <code>{id}</code>
+}
+
+// Excerpts is where a proposal of the pass over the sessions came from.
+function Excerpts({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  return (
+    <>
+      <h3>{t.dream.excerpts}</h3>
+      <ul className="dream-excerpts">
+        {p.excerpts.map((e, i) => {
+          const cardId = e.session.startsWith('card:') ? e.session.slice(5) : ''
+          return (
+            <li key={i}>
+              <span className="muted">{cardId ? `${t.dream.card} ` : e.session.startsWith('pr:') ? 'PR ' : `${t.dream.session} `}</span>
+              {cardId ? (
+                <a href={`#/f/${cardId}`}><code>{cardId}</code></a>
+              ) : e.url && /^https?:\/\//i.test(e.url) ? (
+                <a href={e.url} target="_blank" rel="noreferrer noopener"><code>{e.session}</code></a>
+              ) : (
+                <code>{e.session}</code>
+              )}
+              {e.machine && <><span className="muted"> · {t.dream.machine} </span><code>{e.machine}</code></>}
+              : <q>{e.text}</q>
+            </li>
+          )
+        })}
+      </ul>
     </>
   )
 }

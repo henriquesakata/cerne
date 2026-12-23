@@ -3090,6 +3090,19 @@ export interface DreamProposal {
   sessions: string[]
   excerpts: { session: string; text: string; url?: string; machine?: string }[] // url: the review comment's link, on a PR ("pr:<n>") (F-0632)
   current: string
+  // The pass over the notes (F-0724); absent on a proposal of the sessions.
+  from?: 'notes'
+  why?: 'in-code' | 'outdated' | 'duplicate'
+  proof?: { file?: string; entity?: string; note?: string; text?: string }[] // one of the three places
+  removed?: string[]
+  gist?: string
+  stale_note?: string
+  stale_why?: 'inactive' | 'changed' // set: a note it depends on is not what the pass read
+  notes?: { id: string; chars: number; deliveries: number; uses: number }[]
+  unmeasured?: boolean // this machine recorded no delivery, so the zeros say nothing
+  cited_files?: string[]
+  cited_docs?: string[]
+  cites_unread?: boolean
 }
 
 export async function fetchDreamProposals(): Promise<DreamProposal[]> {
