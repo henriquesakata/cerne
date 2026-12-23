@@ -6,8 +6,12 @@ import (
 )
 
 // experiencesMarkSQL records that the index was built knowing experience
-// documents (F-0697): one built before has none for any card.
-const experiencesMarkSQL = `INSERT OR REPLACE INTO meta (key, value) VALUES ('experiences', '1')`
+// documents (F-0697), with the learnings in them (F-0720, value 2): one built
+// before is rebuilt once.
+const (
+	experiencesMarkSQL = `INSERT OR REPLACE INTO meta (key, value) VALUES ('experiences', '2')`
+	hasExperiencesSQL  = `SELECT count(*) FROM meta WHERE key = 'experiences' AND value = '2'`
+)
 
 // errNoExperiences makes Update fail on an index built before F-0697, so the
 // caller falls back to a whole Rebuild.

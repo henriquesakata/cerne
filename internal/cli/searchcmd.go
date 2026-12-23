@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -18,22 +20,25 @@ import (
 func newSearchCmd() *cobra.Command {
 	var dir string
 	var limit int
-	var asJSON, perDoc, worksOnly bool
+	var asJSON, perDoc, worksOnly, details bool
 	cmd := &cobra.Command{
 		Use:   "search <query>",
 		Short: "Full-text search over the whole history (superseded and rejected included)",
-		Long:  "Full-text search over the whole history (superseded and rejected included).\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".",
+		Long:  "Full-text search over the whole history (superseded and rejected included).\nThe answer is a summary: the knowledge in force first (up to 5), then up to 5 other results, one line each,\nand the active works. Read one with 'cerne show <id>'; --details prints snippets and the whole answer.\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSearch(cmd, dir, args[0], limit, asJSON, perDoc, worksOnly)
+			return runSearch(cmd, dir, args[0], limit, asJSON, perDoc, worksOnly, details)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
-	cmd.Flags().IntVar(&limit, "limit", 10, "maximum number of results (entities; documents with --per-doc)")
+	cmd.Flags().IntVar(&limit, "limit", defaultSearchLimit, "maximum number of results (entities; documents with --per-doc); the summary lists 5 unless it is given")
 	cmd.Flags().BoolVar(&perDoc, "per-doc", false, "one line per document instead of per entity")
 	cmd.Flags().BoolVar(&worksOnly, "works", false, "list only the works (W-) that match, up to 50: is someone already on this?")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+	cmd.Flags().BoolVar(&details, "details", false, "the whole answer, with snippets, matching documents and every listed work")
+	cmd.MarkFlagsMutuallyExclusive("details", "per-doc")
+	cmd.MarkFlagsMutuallyExclusive("details", "works")
 	return cmd
 }
 
@@ -57,6 +62,13 @@ type entityHitJSON struct {
 	Docs []string `json:"docs"`
 }
 
+// defaultSearchLimit is what --details, --json and --per-doc list; summaryLimit
+// is the list of the summary, after the group in force (F-0720).
+const (
+	defaultSearchLimit = 10
+	summaryLimit       = 5
+)
+
 // maxWorkHits caps the works group (F-0408).
 const maxWorkHits = 5
 
@@ -71,7 +83,7 @@ type workHitJSON struct {
 	Title string `json:"title"`
 }
 
-func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc, worksOnly bool) (err error) {
+func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc, worksOnly, details bool) (err error) {
 	// Offline by design: search reads the cached clone and the local index,
 	// never the remote. 'cerne pull' is the sync point that refreshes both.
 	ctx, err := resolvePaths(dir)
@@ -99,7 +111,11 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 
 	synced := indexSyncedAt(dbPath, ctx.repoDir)
 	if !asJSON {
-		noteIndexAge(cmd.ErrOrStderr(), ctx.cfg.Backend, synced)
+		warn := cmd.ErrOrStderr()
+		if channel, _, _ := caller(cmd); channel != "cli" {
+			warn = out // an MCP tool answers stdout alone
+		}
+		noteIndexAge(warn, ctx.cfg.Backend, synced)
 	}
 
 	if worksOnly {
@@ -124,13 +140,106 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		return nil
 	}
 
-	results, broadened, swaps, err := app.SearchWithGlossary(ctx.repoDir, dbPath, query, limit, perDoc)
+	// The summary lists summaryLimit entities (or --limit) after dropping the
+	// group's, so it asks for enough, and for one more to know whether the
+	// answer ends there; --details would show the first defaultSearchLimit.
+	summary := !asJSON && !perDoc && !details
+	listLimit, fetch, worksLimit := limit, limit, maxWorkHits
+	if summary {
+		if !cmd.Flags().Changed("limit") {
+			listLimit = summaryLimit
+		}
+		if listLimit >= 0 { // negative is unlimited, as in --details
+			fetch = max(listLimit+summaryLimit, defaultSearchLimit) + 1
+		}
+		worksLimit = maxWorksOnly // to pick the active ones
+	}
+	answer, err := app.SearchWithGlossary(ctx.repoDir, dbPath, query, fetch, perDoc)
 	if err != nil {
 		return err
 	}
+	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
 
 	// The works group is a bonus: a failure to read it never fails the search.
-	works, worksTotal, _ := index.SearchWorks(dbPath, query, maxWorkHits)
+	works, worksTotal, _ := index.SearchWorks(dbPath, query, worksLimit)
+
+	if summary {
+		full := results[:min(len(results), defaultSearchLimit)]
+		inGroup := map[string]bool{}
+		for _, r := range answer.Current {
+			inGroup[r.EntityID] = true
+		}
+		var list []index.EntityResult
+		for _, r := range results {
+			if !inGroup[r.EntityID] && (listLimit < 0 || len(list) < listLimit) {
+				list = append(list, r)
+			}
+		}
+		active := 0
+		for active < len(works) && works[active].State == string(domain.WorkActive) {
+			active++
+		}
+		shownWorks := works[:min(active, maxWorkHits)]
+
+		// The log's top is the list's; its count is what matched at all, so
+		// "found nothing" keeps meaning nothing.
+		var top []string
+		for _, r := range list {
+			top = append(top, r.EntityID)
+		}
+		for _, w := range shownWorks {
+			top = append(top, w.ID)
+		}
+		matched := len(results)
+		if listLimit >= 0 {
+			matched = min(matched, max(listLimit, defaultSearchLimit))
+		}
+		n := max(matched+min(len(works), maxWorkHits), len(answer.Current))
+		recordSearch(cmd, ctx.repoDir, query, n, top, answer.Current, false)
+
+		printSwaps(out, swaps)
+		if len(answer.Current) == 0 && len(results) == 0 && worksTotal == 0 {
+			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+		}
+		printCurrent(out, answer.Current)
+		if len(list) > 0 {
+			if len(answer.Current) > 0 {
+				fmt.Fprintln(out, "\nOther results:")
+			}
+			exact := slices.ContainsFunc(results, func(r index.EntityResult) bool { return !r.Partial })
+			if broadened && list[0].Partial {
+				if exact {
+					fmt.Fprintln(out, partialNotice)
+				} else {
+					fmt.Fprintln(out, broadenedNotice)
+				}
+			}
+			for i, r := range list {
+				if r.Partial && i > 0 && !list[i-1].Partial {
+					fmt.Fprintln(out, partialNotice)
+				}
+				fmt.Fprintln(out, summaryLine(r))
+			}
+		}
+		printWorks(out, shownWorks, len(shownWorks), query)
+
+		shown := inGroup
+		for _, r := range list {
+			shown[r.EntityID] = true
+		}
+		left, beyond := 0, 0 // what --details adds, and what matched past it, as far as fetched
+		for i, r := range results {
+			switch {
+			case shown[r.EntityID]:
+			case i < len(full):
+				left++
+			default:
+				beyond++
+			}
+		}
+		printSummaryLeftOut(out, query, left, beyond, listLimit, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits)
+		return nil
+	}
 
 	// The log counts what the search showed: entities, then the works listed.
 	var top []string
@@ -140,7 +249,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	for _, w := range works {
 		top = append(top, w.ID)
 	}
-	recordQuery(cmd, ctx.repoDir, "search", query, len(top), top)
+	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current)), top, answer.Current, details)
 
 	if asJSON {
 		hits := make([]searchHitJSON, len(results))
@@ -157,6 +266,10 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			}
 			entities[i] = entityHitJSON{hits[i], r.Docs}
 		}
+		current := make([]entityHitJSON, len(answer.Current))
+		for i, r := range answer.Current {
+			current[i] = entityHitJSON{searchHitJSON{r.EntityID, r.Kind, r.Doc, r.State, r.Title, r.Snippet, r.SupersededBy}, r.Docs}
+		}
 		var payload any = entities
 		if perDoc {
 			payload = hits
@@ -164,30 +277,35 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
-			Results       any           `json:"results"`
-			Broadened     bool          `json:"broadened,omitempty"`
-			Swaps         []app.Swap    `json:"swaps,omitempty"`
-			IndexSyncedAt *string       `json:"index_synced_at"`
-			Works         []workHitJSON `json:"works"`
-			WorksTotal    int           `json:"works_total"`
-		}{payload, broadened, swaps, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
+			Current       []entityHitJSON `json:"current"` // the group in force (F-0720)
+			Results       any             `json:"results"`
+			Broadened     bool            `json:"broadened,omitempty"`
+			Swaps         []app.Swap      `json:"swaps,omitempty"`
+			IndexSyncedAt *string         `json:"index_synced_at"`
+			Works         []workHitJSON   `json:"works"`
+			WorksTotal    int             `json:"works_total"`
+		}{current, payload, broadened, swaps, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
 	}
 
-	for _, s := range swaps {
-		fmt.Fprintf(out, "Also searched with \"%s\" in place of \"%s\" (glossary note %s).\n", s.To, s.From, s.Note)
+	if details && len(answer.Current) > 0 {
+		printCurrent(out, answer.Current)
+		fmt.Fprintln(out)
 	}
+	printSwaps(out, swaps)
 
 	if len(results) == 0 {
-		fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+		if len(answer.Current) == 0 {
+			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+		}
 		printWorks(out, works, worksTotal, query)
 		return nil
 	}
 	if broadened && (perDoc || results[0].Partial) {
-		fmt.Fprintln(out, "No document has all the terms; showing those that have any.")
+		fmt.Fprintln(out, broadenedNotice)
 	}
 	for i, r := range results {
 		if r.Partial && i > 0 && !results[i-1].Partial {
-			fmt.Fprintln(out, "The lines below have only some of the terms.")
+			fmt.Fprintln(out, partialNotice)
 		}
 		if perDoc {
 			fmt.Fprintln(out, resultHeader(r.Result))
@@ -200,6 +318,73 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	}
 	printWorks(out, works, worksTotal, query)
 	return nil
+}
+
+const (
+	broadenedNotice = "No document has all the terms; showing those that have any."
+	partialNotice   = "The lines below have only some of the terms."
+)
+
+func printSwaps(out io.Writer, swaps []app.Swap) {
+	for _, s := range swaps {
+		fmt.Fprintf(out, "Also searched with \"%s\" in place of \"%s\" (glossary note %s).\n", s.To, s.From, s.Note)
+	}
+}
+
+// printCurrent prints the group of knowledge in force, nothing when empty.
+func printCurrent(out io.Writer, current []index.EntityResult) {
+	if len(current) == 0 {
+		return
+	}
+	fmt.Fprintln(out, "In force now:")
+	for _, r := range current {
+		fmt.Fprintln(out, summaryLine(r))
+	}
+}
+
+// printSummaryLeftOut closes a summary that left something out: how much, the
+// command that shows it, quoted to run as printed, and how to read one. The
+// works go to --works when --details, which lists maxWorkHits, would not show
+// them all. beyond counts results past what --details lists: the count is then
+// a floor ("5+"), and when --details adds none the step is a larger --limit.
+func printSummaryLeftOut(out io.Writer, query string, results, beyond, limit, active, closed int, manyWorks bool) {
+	count := func(parts []string, n int, one, many string) []string {
+		switch {
+		case n == 1:
+			return append(parts, "1 "+one)
+		case n > 1:
+			return append(parts, fmt.Sprintf("%d %s", n, many))
+		}
+		return parts
+	}
+	inDetails := count(nil, results, "more result", "more results")
+	if beyond > 0 && results > 0 {
+		inDetails = []string{fmt.Sprintf("%d+ more results", results)}
+	}
+	works := count(nil, active, "more active work", "more active works")
+	works = count(works, closed, "closed work", "closed works")
+	if !manyWorks {
+		inDetails, works = append(inDetails, works...), nil
+	}
+	var steps []string
+	step := func(parts []string, flag string) {
+		if len(parts) == 0 {
+			return
+		}
+		args := app.QuoteArg(query) + " " + flag
+		if strings.HasPrefix(query, "-") {
+			args = flag + " -- " + app.QuoteArg(query)
+		}
+		steps = append(steps, strings.Join(parts, " and ")+": cerne search "+args)
+	}
+	if beyond > 0 && results == 0 {
+		step([]string{fmt.Sprintf("%d+ more results", beyond)}, fmt.Sprintf("--limit %d", 2*limit))
+	}
+	step(inDetails, "--details")
+	step(works, "--works")
+	if len(steps) > 0 {
+		fmt.Fprintf(out, "%s; read one with cerne show <id>\n", strings.Join(steps, "; "))
+	}
 }
 
 func workHitsJSON(works []index.WorkResult) []workHitJSON {
@@ -250,19 +435,25 @@ func resultHeader(r index.Result) string {
 	return b.String()
 }
 
-// entityHeader renders one entity line (F-0367):
-// "F-0007 [superseded → F-0009] Bills (boletos) — spec, result". The arrow
-// appears only on superseded entities; the matching documents only on
+// summaryLine renders one entity of the summary (F-0720):
+// "F-0007 [superseded → F-0009] Bills (boletos)". The arrow appears only on
+// superseded entities; a research has no state, so no brackets.
+func summaryLine(r index.EntityResult) string {
+	if r.State == "" {
+		return r.EntityID + " " + r.Title
+	}
+	line := r.EntityID + " [" + r.State
+	if r.SupersededBy != "" {
+		line += " → " + r.SupersededBy
+	}
+	return line + "] " + r.Title
+}
+
+// entityHeader is summaryLine with the matching documents (F-0367), only on
 // features, whose docs are the lifecycle documents.
 func entityHeader(r index.EntityResult) string {
-	var b strings.Builder
-	b.WriteString(r.EntityID + " [" + r.State)
-	if r.SupersededBy != "" {
-		b.WriteString(" → " + r.SupersededBy)
-	}
-	b.WriteString("] " + r.Title)
 	if r.Kind == "feature" && len(r.Docs) > 0 {
-		b.WriteString(" — " + strings.Join(r.Docs, ", "))
+		return summaryLine(r) + " — " + strings.Join(r.Docs, ", ")
 	}
-	return b.String()
+	return summaryLine(r)
 }

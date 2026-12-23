@@ -846,6 +846,7 @@ type searchHit struct {
 
 // searchResponse is the GET /api/search payload.
 type searchResponse struct {
+	Current   []searchHit `json:"current"` // the group of knowledge in force, never null (F-0720)
 	Results   []searchHit `json:"results"`
 	Broadened bool        `json:"broadened,omitempty"` // F-0343: no document had every term
 	Swaps     []app.Swap  `json:"swaps,omitempty"`     // F-0603: the glossary swaps the search made
@@ -888,16 +889,29 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	results, broadened, swaps, err := app.SearchWithGlossary(repoDir, dbPath, query, limit, false)
+	answer, err := app.SearchWithGlossary(repoDir, dbPath, query, limit, false)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
+	if !servedRemotely(r) { // as recordUIQuery, with the group in force apart (F-0720)
+		app.RecordSearch(filepath.Dir(repoDir), time.Now(), "", "ui", "human", query,
+			max(len(results), len(answer.Current)), entityIDs(results), entityIDs(answer.Current), false)
+	}
+	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps})
+}
+
+func entityIDs(results []index.EntityResult) []string {
 	ids := make([]string, len(results))
 	for i, res := range results {
 		ids[i] = res.EntityID
 	}
-	recordUIQuery(r, repoDir, "search", query, ids)
+	return ids
+}
+
+// searchHits projects index results to the API's shape, [] when none.
+func searchHits(results []index.EntityResult) []searchHit {
 	hits := make([]searchHit, len(results))
 	for i, res := range results {
 		hits[i] = searchHit{
@@ -911,7 +925,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 			Docs:         res.Docs,
 		}
 	}
-	writeJSON(w, http.StatusOK, searchResponse{Results: hits, Broadened: broadened, Swaps: swaps})
+	return hits
 }
 
 // recordUIQuery appends a Search or Ask screen query to the local query log

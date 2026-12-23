@@ -3,6 +3,7 @@ package index
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -57,7 +58,7 @@ func SearchEntities(dbPath, query string, limit int) ([]EntityResult, bool, erro
 	}
 	defer db.Close()
 
-	hits, match, err := exactRows(db, query)
+	hits, match, err := exactRows(db, query, "")
 	if err != nil {
 		return nil, false, err
 	}
@@ -100,7 +101,7 @@ func RankEntities(dbPath, query string, limit int) ([]EntityResult, error) {
 	if terms := keywordTerms(query); len(terms) > 0 {
 		return coverageEntities(db, terms, limit)
 	}
-	hits, match, err := exactRows(db, query)
+	hits, match, err := exactRows(db, query, "")
 	if err != nil {
 		return nil, err
 	}
@@ -136,14 +137,52 @@ func RankActiveNotes(dbPath, query string, limit int) ([]string, error) {
 	return ids, nil
 }
 
-// exactRows matches query as given, retried as one quoted phrase when FTS5
-// rejects it (the Search fallback); it returns the MATCH string that worked.
-func exactRows(db *sql.DB, query string) ([]rankedRow, string, error) {
-	if hits, err := entityRows(db, query, ""); err == nil {
+// currentKnowledge narrows a ranking to the knowledge in force (F-0720); a
+// research has no state.
+const currentKnowledge = ` AND ((kind IN ('note', 'decision', 'runbook') AND state = 'active')
+	OR (kind = 'reference' AND state = 'current') OR kind = 'research')`
+
+// SearchCurrent is the group that opens a search (F-0720): the knowledge in
+// force that covers at least half of the query's terms, in coverage order, up
+// to limit, ranked on its own so the cards never crowd it out. A query in FTS5
+// syntax, or with no keyword, is matched as written, with no floor.
+func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
+	db, err := openDB(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+
+	var res []EntityResult
+	var match string
+	if terms := keywordTerms(query); len(terms) > 0 && !ftsSyntax.MatchString(query) {
+		res, match, err = coverageRank(db, terms, currentKnowledge)
+		n := min(len(terms), maxCoverageTerms)
+		res = slices.DeleteFunc(res, func(r EntityResult) bool { return 2*r.Coverage < n })
+		for i := range res {
+			res[i].Partial = res[i].Coverage < n
+		}
+	} else {
+		var hits []rankedRow
+		hits, match, err = exactRows(db, query, currentKnowledge)
+		res = groupRows(hits)
+	}
+	if err != nil {
+		return nil, err
+	}
+	res = truncate(res, limit)
+	return res, fillSnippets(db, match, res)
+}
+
+// exactRows matches query as given over the documents filter admits, retried
+// as one quoted phrase when FTS5 rejects it (the Search fallback); it returns
+// the MATCH string that worked.
+func exactRows(db *sql.DB, query, filter string) ([]rankedRow, string, error) {
+	if hits, err := entityRows(db, query, filter); err == nil {
 		return hits, query, nil
 	}
 	match := quotePhrase(query)
-	hits, err := entityRows(db, match, "")
+	hits, err := entityRows(db, match, filter)
 	return hits, match, err
 }
 

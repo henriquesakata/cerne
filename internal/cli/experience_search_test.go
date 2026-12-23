@@ -49,7 +49,7 @@ func TestSearchAndAskFindExperience(t *testing.T) {
 	id := deliveredWithCriticPass(t, projDir, repoDir, "atribuicaoerrada")
 
 	os.Remove(project.IndexPathForRepo(repoDir)) // built whole, after the events: the refresh of an event is F-0697 crit. 3
-	out, err := execCerne(t, "search", "atribuicaoerrada", "--dir", projDir)
+	out, err := execCerne(t, "search", "atribuicaoerrada", "--details", "--dir", projDir)
 	if err != nil || !strings.Contains(out, id+" [implemented] Parcelamento — experience") {
 		t.Fatalf("search lacks the experience of %s (%v):\n%s", id, err, out)
 	}

@@ -1,0 +1,62 @@
+N-0001 [active] Parcelas sem juros
+  Nunca cobrar juros nas «parcelas».
+F-0001 [candidate] Cartao 1 — spec
+  # Título
+
+As «parcelas» do cartao no extrato.
+
+## Verificação
+
+Barra: fixture de teste…
+F-0002 [candidate] Cartao 2 — spec
+  # Título
+
+As «parcelas» do cartao no extrato.
+
+## Verificação
+
+Barra: fixture de teste…
+F-0003 [candidate] Cartao 3 — spec
+  # Título
+
+As «parcelas» do cartao no extrato.
+
+## Verificação
+
+Barra: fixture de teste…
+F-0004 [candidate] Cartao 4 — spec
+  # Título
+
+As «parcelas» do cartao no extrato.
+
+## Verificação
+
+Barra: fixture de teste…
+F-0005 [candidate] Cartao 5 — spec
+  # Título
+
+As «parcelas» do cartao no extrato.
+
+## Verificação
+
+Barra: fixture de teste…
+F-0006 [candidate] Cartao 6 — spec
+  # Título
+
+As «parcelas» do cartao no extrato.
+
+## Verificação
+
+Barra: fixture de teste…
+F-0007 [candidate] Cartao 7 — spec
+  # Título
+
+As «parcelas» do cartao no extrato.
+
+## Verificação
+
+Barra: fixture de teste…
+
+Works:
+W-0001 [active] ana — Conciliar parcelas
+W-0002 [done] ana — Fechar parcelas antigas

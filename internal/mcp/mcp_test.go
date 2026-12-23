@@ -362,8 +362,9 @@ func TestMCP_ToolArgv(t *testing.T) {
 		{"status", map[string]any{}, []string{"status", "--json"}},
 		{"status", map[string]any{"active": true}, []string{"status", "--json", "--active"}},
 		{"next", map[string]any{}, []string{"next", "--json"}},
-		{"search", map[string]any{"query": "login google"}, []string{"search", "login google", "--json"}},
-		{"search", map[string]any{"query": "x", "limit": 5}, []string{"search", "x", "--json", "--limit", "5"}},
+		{"search", map[string]any{"query": "login google"}, []string{"search", "login google"}}, // F-0720 crit. 8
+		{"search", map[string]any{"query": "x", "details": false, "limit": 5}, []string{"search", "x", "--limit", "5"}},
+		{"search", map[string]any{"query": "x", "details": true}, []string{"search", "x", "--json", "--details"}}, // F-0720 crit. 8
 		{"show", map[string]any{"id": "F-0363"}, []string{"show", "F-0363", "--json"}},
 		{"show", map[string]any{"id": "RB-0001"}, []string{"show", "RB-0001", "--json"}},
 		{"show", map[string]any{"id": "CV-0001"}, []string{"show", "CV-0001", "--json"}}, // F-0699 crit. 11

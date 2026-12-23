@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -11,17 +12,30 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/restmpl"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // ExperienceText is the experience document of a delivered card: everything its
-// Precedent holds, texts whole, "" when nothing was measured (F-0697). It is
-// the text the search index holds, never stored in the backend.
-func ExperienceText(p Precedent) string {
+// Precedent holds, texts whole, then the learnings of its result (F-0720); ""
+// when nothing was measured (F-0697). It is the text the search index holds,
+// never stored in the backend.
+func ExperienceText(p Precedent, learnings string) string {
 	if p.Rework == nil && p.Critic == nil && p.Rounds == nil && p.CerneFailures == nil && len(p.Notes) == 0 {
 		return ""
 	}
-	return p.render(0)
+	if learnings == "" {
+		return p.render(0)
+	}
+	return p.render(0) + "  learnings:\n    " + strings.ReplaceAll(learnings, "\n", "\n    ") + "\n"
+}
+
+// learningsOf is the learnings section of the card's result, "" when it has
+// none or cannot be read.
+func learningsOf(repoDir, id string) string {
+	raw, _ := os.ReadFile(FeatureDocPath(repoDir, id, "result.md"))
+	return restmpl.LearningsText(string(raw))
 }
 
 func init() {
@@ -36,7 +50,7 @@ func init() {
 			if err != nil { // a card that cannot be read has no experience
 				return ""
 			}
-			return ExperienceText(p)
+			return ExperienceText(p, learningsOf(repoDir, f.ID))
 		}
 	}
 }
@@ -181,8 +195,12 @@ func ExperienceOf(repoDir, id string) (ExperienceDetail, error) {
 	if err != nil {
 		return ExperienceDetail{}, err
 	}
+	all, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return ExperienceDetail{}, err
+	}
 	p, err := PrecedentOf(repoDir, id)
-	if err != nil || f.State != domain.StateImplemented && f.State != domain.StateDone || ExperienceText(p) == "" {
+	if err != nil || lint.IsEpic(id, all) || f.State != domain.StateImplemented && f.State != domain.StateDone || ExperienceText(p, "") == "" {
 		return ExperienceDetail{}, fmt.Errorf("%w: %s", ErrNoExperience, id)
 	}
 	events, _ := store.ReadEvents(repoDir)
@@ -190,7 +208,7 @@ func ExperienceOf(repoDir, id string) (ExperienceDetail, error) {
 	if at.IsZero() {
 		at = f.UpdatedAt
 	}
-	return ExperienceDetail{experienceItem(p, f, at), ExperienceText(p)}, nil
+	return ExperienceDetail{experienceItem(p, f, at), ExperienceText(p, learningsOf(repoDir, id))}, nil
 }
 
 // ErrNoExperience is returned for a card with no experience document.

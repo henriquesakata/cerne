@@ -127,7 +127,9 @@ type gapsArgs struct {
 
 type searchArgs struct {
 	Query string `json:"query" jsonschema:"full-text query over every document, history included"`
-	Limit *int   `json:"limit,omitempty" jsonschema:"maximum number of results, 1 to 50 (default 10)"`
+	Limit *int   `json:"limit,omitempty" jsonschema:"maximum number of results, 1 to 50 (default: 5 after the knowledge in force; 10 with details)"`
+	// Details asks for the second step (F-0720).
+	Details bool `json:"details,omitempty" jsonschema:"the whole answer as JSON: snippets, matching documents and works; ask only when the summary is not enough"`
 }
 
 type showArgs struct {
@@ -222,7 +224,7 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 		func(noArgs) ([]string, error) { return []string{"brief", "--json"}, nil })
 	add(s, g, exec, "next", "What to do next: active features grouped by their next action, plus the documentation debts lint finds.", nil,
 		func(noArgs) ([]string, error) { return []string{"next", "--json"}, nil })
-	add(s, g, exec, "search", "Find entities and documents by subject (full-text, history included).",
+	add(s, g, exec, "search", "Find entities and documents by subject (full-text, history included). Answers a summary: the knowledge in force first, one line per entity. Read one with show; call again with details true for snippets and the whole answer.",
 		func(p map[string]*jsonschema.Schema) {
 			p["query"].MinLength = jsonschema.Ptr(1)
 			p["limit"].Type, p["limit"].Types = "integer", nil
@@ -232,7 +234,10 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			if err := plainText("query", in.Query); err != nil {
 				return nil, err
 			}
-			args := []string{"search", in.Query, "--json"}
+			args := []string{"search", in.Query}
+			if in.Details { // --details marks the query log (F-0720)
+				args = append(args, "--json", "--details")
+			}
 			if in.Limit != nil {
 				if *in.Limit < 1 || *in.Limit > 50 {
 					return nil, fmt.Errorf("limit %d is outside 1..50: %w", *in.Limit, ErrBadArgument)

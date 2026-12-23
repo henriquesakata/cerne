@@ -37,6 +37,10 @@ var ErrNoSuchDoc = errors.New("no such document")
 // featureDocNames are the document slots a feature carries, in reading order.
 var featureDocNames = []string{"spec", "plan", "result"}
 
+// experienceDoc is the computed document --doc also reads (F-0720); it is no
+// slot, so featureDocNames, which other outputs walk, leaves it out.
+const experienceDoc = "experience"
+
 // showResult is one resolved cerne_id: its kind, the loaded entity value, and
 // any markdown content sections read straight from the backend store. Feature
 // docs split into spec/plan/result; other kinds carry a single body (name "").
@@ -185,7 +189,7 @@ func newShowCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().Bool(noReadLogFlag, false, "a read cerne runs on its own: not logged as the agent's (F-0602)")
 	_ = cmd.Flags().MarkHidden(noReadLogFlag)
-	cmd.Flags().StringVar(&doc, "doc", "", "print only this feature document, raw: "+strings.Join(featureDocNames, "|"))
+	cmd.Flags().StringVar(&doc, "doc", "", "print only this feature document, raw: "+strings.Join(featureDocNames, "|")+"|"+experienceDoc)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (entity + content)")
 	return cmd
 }
@@ -490,8 +494,22 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 	}
 	w := cmd.OutOrStdout()
 	if doc != "" {
+		// F-0720: the experience is computed, not a file of the card.
+		if doc == experienceDoc && res.kind == "feature" {
+			d, err := app.ExperienceOf(ctx.repoDir, id)
+			if errors.Is(err, app.ErrNoExperience) {
+				return fmt.Errorf("%s --doc %s: %w: %s has no measured experience", id, doc, ErrNoSuchDoc, id)
+			} else if err != nil {
+				return err
+			}
+			res.content = append(res.content, showDoc{name: experienceDoc, body: d.Text})
+		}
 		if err := res.selectDoc(doc); err != nil {
 			return fmt.Errorf("%s --doc %s: %w", id, doc, err)
+		}
+		if !asJSON && doc == experienceDoc { // no file, so no draft base
+			fmt.Fprint(w, res.content[0].body)
+			return nil
 		}
 		if !asJSON {
 			// F-0714: the draft says which version it starts from, by the file's
@@ -560,8 +578,8 @@ func (r *showResult) selectDoc(name string) error {
 		}
 		return fmt.Errorf("%w: only features have spec/plan/result documents (this is %s %s)", ErrNoSuchDoc, article, r.kind)
 	}
-	if !slices.Contains(featureDocNames, name) {
-		return fmt.Errorf("%w: valid: %s", ErrNoSuchDoc, strings.Join(featureDocNames, ", "))
+	if name != experienceDoc && !slices.Contains(featureDocNames, name) {
+		return fmt.Errorf("%w: valid: %s, %s", ErrNoSuchDoc, strings.Join(featureDocNames, ", "), experienceDoc)
 	}
 	for _, d := range r.content {
 		if d.name == name {

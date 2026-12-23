@@ -18,17 +18,7 @@ var (
 // item of its own, or, when the section has no list, its prose as one item. The template comment and a nothing-marker (N/A, None,
 // Nenhum, ...) are not items.
 func LearningItems(result string) []string {
-	var lines []string
-	in := false
-	for _, l := range strings.Split(commentRe.ReplaceAllString(result, ""), "\n") {
-		if h, ok := strings.CutPrefix(l, "## "); ok {
-			in = doclang.IsLearningsSection(h)
-			continue
-		}
-		if in {
-			lines = append(lines, strings.TrimRight(l, " \t\r"))
-		}
-	}
+	lines := learningLines(result)
 	var items, pre []string
 	var cur []string
 	started, fenced := false, false
@@ -68,4 +58,29 @@ func LearningItems(result string) []string {
 		}
 	}
 	return out
+}
+
+// learningLines are the lines of the learnings section, comments stripped.
+func learningLines(result string) []string {
+	var lines []string
+	in := false
+	for _, l := range strings.Split(commentRe.ReplaceAllString(result, ""), "\n") {
+		if h, ok := strings.CutPrefix(l, "## "); ok {
+			in = doclang.IsLearningsSection(h)
+			continue
+		}
+		if in {
+			lines = append(lines, strings.TrimRight(l, " \t\r"))
+		}
+	}
+	return lines
+}
+
+// LearningsText is the learnings section of a result as written (F-0720), ""
+// when it has no item: only the template comment or a nothing-marker.
+func LearningsText(result string) string {
+	if len(LearningItems(result)) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(strings.Join(learningLines(result), "\n"))
 }

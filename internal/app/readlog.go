@@ -69,14 +69,24 @@ const readWindow = 10 * time.Minute
 // ones with results and no session to follow; a search with no read whose
 // window is still open at now is Pending. Only search counts: an ask already
 // hands the text over. top is never nil.
-// ponytail: the log keeps the first three ids, so a read of the fourth result does not count.
+// Read is a read of an id of the group in force or of the list, or the same
+// search repeated with --details (F-0720).
+// ponytail: the log keeps the first three ids of the list, so a read of the
+// fourth does not count; the group is kept whole.
 func unreadSearches(cacheDir string, since, now time.Time) (out SearchOutcomes, top []UnreadCount) {
 	reads := map[string][]readRecord{}
 	for _, r := range readReads(cacheDir) {
 		reads[r.Session] = append(reads[r.Session], r)
 	}
 	counts, last := map[string]*queryGroup{}, map[string][]string{}
-	for _, q := range readQueries(cacheDir) {
+	queries := readQueries(cacheDir)
+	detailed := map[string][]QueryRecord{}
+	for _, q := range queries {
+		if q.Command == "search" && q.Details {
+			detailed[q.Session] = append(detailed[q.Session], q)
+		}
+	}
+	for _, q := range queries {
 		if q.Command != "search" || q.TS.Before(since) {
 			continue
 		}
@@ -86,7 +96,7 @@ func unreadSearches(cacheDir string, since, now time.Time) (out SearchOutcomes, 
 			out.NoResult++
 		case q.Session == "":
 			out.NoSession++
-		case followed(q, reads[q.Session]):
+		case followed(q, reads[q.Session]) || askedDetails(q, detailed[q.Session]):
 			out.Read++
 		case now.Sub(q.TS) < readWindow:
 			out.Pending++
@@ -94,7 +104,13 @@ func unreadSearches(cacheDir string, since, now time.Time) (out SearchOutcomes, 
 			out.Unread++
 			key := normalizeQuery(q.Query)
 			if c := counts[key]; c == nil || !q.TS.Before(c.Last) {
-				last[key] = q.Top
+				ids := slices.Clone(q.Current)
+				for _, id := range q.Top { // --details and --json list the group's too
+					if !slices.Contains(ids, id) {
+						ids = append(ids, id)
+					}
+				}
+				last[key] = ids
 			}
 			countQuery(counts, q.Query, q.TS)
 		}
@@ -112,11 +128,20 @@ func followed(q QueryRecord, reads []readRecord) bool {
 	return readOf(q, reads) != ""
 }
 
+// askedDetails is whether one of the session's --details searches repeats the
+// summary q within readWindow after it.
+func askedDetails(q QueryRecord, detailed []QueryRecord) bool {
+	return !q.Details && slices.ContainsFunc(detailed, func(d QueryRecord) bool {
+		since := d.TS.Sub(q.TS)
+		return since >= 0 && since <= readWindow && normalizeQuery(d.Query) == normalizeQuery(q.Query)
+	})
+}
+
 // readOf is the first id q returned that one of reads opened within
 // readWindow after it; "" for none.
 func readOf(q QueryRecord, reads []readRecord) string {
 	for _, r := range reads {
-		if d := r.TS.Sub(q.TS); d >= 0 && d <= readWindow && slices.Contains(q.Top, r.ID) {
+		if d := r.TS.Sub(q.TS); d >= 0 && d <= readWindow && (slices.Contains(q.Top, r.ID) || slices.Contains(q.Current, r.ID)) {
 			return r.ID
 		}
 	}
