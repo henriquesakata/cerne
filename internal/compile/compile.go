@@ -133,7 +133,8 @@ func Pages(repoDir string) ([]Page, error) {
 }
 
 // maxPagePromptChars is the ceiling of a module or project page's prompt,
-// about 25 thousand tokens, however many features the project has (F-0716).
+// about 42 thousand tokens in Portuguese, however many features the project has
+// (F-0716).
 const maxPagePromptChars = 100_000
 
 // sortForPage orders the features as a page takes them: what is not delivered
