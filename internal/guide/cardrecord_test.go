@@ -16,7 +16,7 @@ func TestCardRecordEntryRanksFirst(t *testing.T) {
 	if len(got) != 1 || got[0].Source != "faq" || utf8.RuneCountInString(got[0].Text) > 1200 {
 		t.Fatalf("rank 1 = %+v", got)
 	}
-	for _, want := range []string{"cerne stats --knowledge", "usage.card_record", "does not prove"} {
+	for _, want := range []string{"cerne stats --knowledge", "usage.card_record", "does not prove", "a card with children is an epic"} {
 		if !strings.Contains(got[0].Text, want) {
 			t.Errorf("entry lacks %q: %s", want, got[0].Text)
 		}
