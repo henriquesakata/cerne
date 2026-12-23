@@ -18,11 +18,126 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.21.1] - 2026-12-23
+
+### Added
+
+- Say which notes helped a card and which were noise. `cerne feature complete`
+  lists up to 10 notes shown to the card's sessions on this machine, and
+  `cerne note feedback <card> --helped N-… --noise N-…` records the answer in
+  the backend. It is optional and never blocks. `cerne note show` counts the
+  answers per context, also in `--json` (`feedback`).
+  ([#533](https://github.com/henriquesakata/cerne/pull/533))
+- `--merge <current version>` on `cerne feature amend` and
+  `cerne feature spec`. When your draft is old and the other session edited a
+  different part of the document, the refusal (see Changed) offers it: one
+  write stores both edits and lists every line it added to or removed from your
+  draft. If the edits touch the same or neighbouring lines, nothing is stored.
+  ([#546](https://github.com/henriquesakata/cerne/pull/546))
+- `cerne ui`: drag an Approved card back to the Backlog. A dialog offers
+  ready-made reasons (postpone, revisit the spec, a missing decision, a
+  dependency, approved by mistake) or your own text, and Revert on the card's
+  page offers the same ones. The other backward drags use the dialog too, so
+  they also work in embedded browsers that block `prompt()`.
+  ([#535](https://github.com/henriquesakata/cerne/pull/535))
+- The research that tested an idea reaches who builds it. `cerne show I-NNNN`
+  and the Ideas panel list the research that informs the idea, and
+  `cerne context <id>` lists, by id and title, the research linked to the card,
+  its epic or the idea it came from. The research template now asks which
+  strategies were not tested.
+  ([#541](https://github.com/henriquesakata/cerne/pull/541))
+
 ### Changed
 
-- The Dashboard shows the project rhythm (the activity heatmap) at the top
-  again, right below "Waiting on you" and before the numbers. On a narrow
-  screen it opens on the latest weeks.
+- `cerne feature amend`, `cerne feature spec` and `cerne push` refuse a draft
+  that started from an old version of the document and would erase what another
+  person or session wrote since. They write nothing and show the lines, who
+  wrote them and when. `cerne show <id> --doc spec|plan|result` marks the
+  version a draft starts from in a `cerne_base` line, which is never stored;
+  `cerne push` checks the `.docs/` files that carry that line, and sends the
+  others as before. To replace the text on purpose, pass `--base <current version>`, or,
+  for `cerne push`, which has no such flag, put that version in the
+  `cerne_base` line. `--force` does not skip the check in `amend`.
+  ([#540](https://github.com/henriquesakata/cerne/pull/540),
+  [#545](https://github.com/henriquesakata/cerne/pull/545))
+- `cerne feature reject` ends a card from any state before done, not only a
+  candidate, and so does the Reject button of the card's page. It is final. The
+  documents and delivery links stay, the card's works close, and its pendings
+  and ideas reopen. Past candidate, the command refuses while another session
+  works on the card, unless you pass `--force`.
+  ([#534](https://github.com/henriquesakata/cerne/pull/534))
+- An agent may send an approved card back to candidate with
+  `cerne feature revert`, with no human gate: the card moves again only after a
+  new human approval. Approving a card and undoing an acceptance are still
+  human acts.
+  ([#536](https://github.com/henriquesakata/cerne/pull/536))
+- A note that did not serve the delivered cards of an epic, or those that got
+  it through the same file or component in the last 30 days, is no longer
+  suggested when the next such card starts, and the next note takes its place.
+  It counts as not serving when the newest answer about it says noise or, with
+  no answer, when the last two cards that got it did not open it. A
+  `Left out` line names the notes and the reason. `cerne context <id>` and the
+  searches still show them, a note the card links itself always stays, and
+  opening the note on one of those cards, or answering `--helped`, brings it
+  back.
+  ([#539](https://github.com/henriquesakata/cerne/pull/539))
+- The wiki pages count accepted features. `cerne compile` used to leave them
+  out, so a page could describe a small part of the system. Each delivered
+  feature enters by its result, the newest first, up to 100,000 characters per
+  page, and the page says how many were left out. A page with no source left is
+  removed by the next `cerne compile`, which names it.
+  ([#538](https://github.com/henriquesakata/cerne/pull/538))
+- `cerne ui`: the Dashboard shows the project rhythm (the activity heatmap) at
+  the top again, right below "Waiting on you" and before the numbers. On a
+  narrow screen it opens on the latest weeks.
+  ([#532](https://github.com/henriquesakata/cerne/pull/532))
+
+### Fixed
+
+- `cerne ask` labels an accepted feature as a historical record and ranks it
+  below the live ones, as it already did for one waiting for acceptance. It
+  used to present accepted features as if they described the present.
+  ([#537](https://github.com/henriquesakata/cerne/pull/537))
+- An approved card that is superseded no longer leaves open the work that the
+  push of its plan had started.
+  ([#534](https://github.com/henriquesakata/cerne/pull/534))
+- A research file that cannot be read no longer makes `cerne context` fail: it
+  is left out of the package.
+  ([#541](https://github.com/henriquesakata/cerne/pull/541))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.21.1` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.21.1`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The first `cerne compile` after the update rewrites the module and project
+  pages once**, and a page of a large project costs more to write: on cerne's
+  own backend, one went from about 5 to 46 thousand input tokens. With
+  `compile_on_push` on, this happens at the next push.
+- **A script that amends a document with a text written from scratch** can now
+  be refused. Start from `cerne show <id> --doc <doc>`, or pass `--base` with
+  the version the refusal prints.
+- **A script that reads `cerne show <id> --doc …`** finds one more frontmatter
+  line, `cerne_base`.
+- **`[gates] revert` now covers only undoing an acceptance.** No setting keeps
+  an agent from sending an approved card back to candidate.
+- **The authoring guide changed** (note feedback, drafts of an old version,
+  reject and revert, research on ideas). It renews on its own at the next agent
+  session start, unless your git tracks it or you edited it: then run
+  `cerne skill install` and commit what changed. The hooks did not change.
+
+### Known limitations
+
+- `cerne push` has no `--merge`, and `cerne push --dry-run` does not report a
+  draft of an old version.
+- Which notes a card's sessions were shown and opened is read from the log of
+  the machine you are on, so sessions on other machines do not count.
+
+**Full changelog:** [v0.21.0...v0.21.1](https://github.com/henriquesakata/cerne/compare/v0.21.0...v0.21.1)
 
 ## [0.21.0] - 2026-12-22
 
@@ -3503,7 +3618,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/henriquesakata/cerne/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/henriquesakata/cerne/compare/v0.20.6...v0.21.0
 [0.20.6]: https://github.com/henriquesakata/cerne/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/henriquesakata/cerne/compare/v0.20.4...v0.20.5
