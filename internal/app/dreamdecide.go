@@ -207,13 +207,13 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = p.Target
 	case p.Kind == "supersede":
-		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, "", reason, false, false, cards, check)
+		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, p.Gist, reason, false, false, cards, check)
 		if err != nil {
 			return got, err
 		}
 		got.ID = succ.ID
 	case p.Kind == "merge":
-		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false, cards, check)
+		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, p.Gist, reason, false, cards, check)
 		if err != nil {
 			return got, err
 		}
@@ -346,16 +346,21 @@ func replaceInstructionLine(projDir string, instr []lint.InstructionFile, p stor
 // beside the proposed one: the body of the note an erratum, a replacement or a
 // retirement targets, the bodies of the notes of a merge, the quoted line of an
 // instruction as the file has it now ("" when it is gone). "" for a new note
-// and for a personal proposal.
+// and for a personal proposal. The pass over the notes read them whole, so its
+// proposals show the errata too (F-0724).
 func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamProposal) string {
+	note := store.LoadNoteContent
+	if p.From == store.DreamFromNotes {
+		note = dreamNoteText
+	}
 	switch p.Kind {
 	case "errata", "supersede", "retire":
-		body, _ := store.LoadNoteContent(repoDir, p.Target)
+		body, _ := note(repoDir, p.Target)
 		return body
 	case "merge":
 		var parts []string
 		for _, id := range strings.Split(p.Target, ",") {
-			if body, err := store.LoadNoteContent(repoDir, id); err == nil {
+			if body, err := note(repoDir, id); err == nil {
 				parts = append(parts, id+"\n"+body)
 			}
 		}
