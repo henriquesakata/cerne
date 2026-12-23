@@ -143,7 +143,7 @@ const boardTemplate = `{{define "caveats"}}{{if .Caveats}}
 {{end}}{{if .MoreHandoffs}}- {{.MoreHandoffs}} more: cerne handoff list
 {{end}}{{end}}{{end}}`
 
-// contextMaxBytes is the CONTEXT.md ceiling (E-0005 criterion 3): a constant, no setting (N-0121).
+// contextMaxBytes is the CONTEXT.md ceiling (E-0005 criterion 3): a constant, no setting (N-0246).
 const contextMaxBytes = 16 * 1024
 
 // maxPendingHandoffs caps the CONTEXT.md handoff block (F-0368 crit. 10).

@@ -24,3 +24,12 @@ func TestGuideTeachesDreamFirst(t *testing.T) {
 		}
 	}
 }
+
+// F-0723 crit. 10
+func TestGuideSaysWhereTheWaitingDreamProposalsShow(t *testing.T) {
+	const q = "how do I know there are proposals waiting for my decision after a pass over the sessions"
+	got := guide.Search(guide.Corpus(cli.Root()), q, 1)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "Knowledge") || !strings.Contains(got[0].Text, "Dreaming") {
+		t.Errorf("rank 1 = %+v, want the entry that says where the sign shows and where to decide", got)
+	}
+}

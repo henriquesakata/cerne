@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { classifyEvent, entityHref, useNotifications } from './notifications'
+import { classifyEvent, dreamWaiting, eventHref, useNotifications } from './notifications'
 import { useT } from './i18n'
 
 // Sino de notificações no Nav (F-0160): badge de não-lidos, dropdown com as
@@ -85,21 +85,23 @@ export default function NotificationBell() {
           ) : (
             <ul className="notif-list">
               {items.map((ev) => {
-                const href = entityHref(ev.entity_id)
-                const label =
+                const href = eventHref(ev)
+                const waiting = dreamWaiting(ev)
+                const subject = waiting > 0 ? 'Dreaming' : ev.entity_id
+                const label = waiting > 0 ? t.notif.dreamDecide(waiting) :
                   (t.history.typeLabels as Record<string, string>)[ev.type] ??
                   ev.type
                 return (
                   <li key={ev.id} className="notif-item">
                     {href ? (
                       <a className="card-id" href={href} onClick={() => setOpen(false)}>
-                        {ev.entity_id}
+                        {subject}
                       </a>
                     ) : (
-                      <span className="card-id">{ev.entity_id}</span>
+                      <span className="card-id">{subject}</span>
                     )}
                     <span className="notif-type">{label}</span>
-                    {classifyEvent(ev.type) === 'action' && (
+                    {classifyEvent(ev) === 'action' && (
                       <span className="notif-chip-action">{t.notif.actionChip}</span>
                     )}
                     {ev.payload?.by && <span className="badge">→ {ev.payload.by}</span>}

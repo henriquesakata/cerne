@@ -225,6 +225,11 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		}
 		fmt.Fprint(w, stale)
 		total += len(stale)
+		// F-0479, B-0158: last of the notice lines, and the only caller: the
+		// claim of the once-per-version marker sits right next to the print.
+		notice := updateNotice(projDir)
+		fmt.Fprint(w, notice)
+		total += len(notice)
 	}
 	if !cloneIsOurs(cfg, projDir) { // F-0434
 		return

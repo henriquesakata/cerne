@@ -343,7 +343,7 @@ async function errorMessage(r: Response): Promise<string> {
 // refetches, então toda chamada de dados abaixo usa base() com o pid corrente.
 // graph/mindmap: settings graph.enabled (F-0315) e mindmap.enabled (F-0187/F-0314)
 // efetivos do projeto; ausente (servidor antigo) = ligado.
-export type ProjectInfo = { pid: string; name: string; graph?: boolean; mindmap?: boolean; features?: boolean }
+export type ProjectInfo = { pid: string; name: string; graph?: boolean; mindmap?: boolean; features?: boolean; dream?: boolean }
 
 let activePid = ''
 export function setApiProject(pid: string): void {
@@ -1061,6 +1061,31 @@ export async function postMirrorCheck(): Promise<MirrorCheckOutcome> {
     if (r.status === 409) return { kind: 'off' }
     if (!r.ok) return { kind: 'error', message: await errorMessage(r) }
     return { kind: 'ok', results: ((await r.json()) as { results: MirrorCheck[] | null }).results ?? [] }
+  } catch (e) {
+    return { kind: 'error', message: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+// F-0487: the Sync button of the ideas screen. Never throws: 409 is the mirror
+// being off or another sync running, told apart by the body's reason.
+export type MirrorSyncOutcome =
+  | { kind: 'ok'; ideas: string[] }
+  | { kind: 'off' }
+  | { kind: 'busy' }
+  | { kind: 'error'; message: string }
+
+export async function postMirrorSync(): Promise<MirrorSyncOutcome> {
+  try {
+    const r = await fetch(`${base()}/mirror/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    })
+    if (r.status === 409) {
+      const b = (await r.json().catch(() => ({}))) as { reason?: string }
+      return b.reason === 'running' ? { kind: 'busy' } : { kind: 'off' }
+    }
+    if (!r.ok) return { kind: 'error', message: await errorMessage(r) }
+    return { kind: 'ok', ideas: ((await r.json()) as { ideas: string[] | null }).ideas ?? [] }
   } catch (e) {
     return { kind: 'error', message: e instanceof Error ? e.message : String(e) }
   }
@@ -3055,6 +3080,7 @@ export interface DreamProposal {
   scope: 'project' | 'personal'
   title?: string
   target?: string
+  target_title?: string // the target note's title, the first of a merge (F-0723)
   line?: string
   text: string
   reason: string

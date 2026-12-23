@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { fetchEvents, fetchEventsFor, type LifecycleEvent, type ModelsChange } from './api'
 import { useProjects } from './live'
-import { entityHref } from './entityRoute'
+import { DREAMING, entityHref } from './entityRoute'
 import { useT } from './i18n'
 
 // Sininho de notificações (F-0160): o núcleo puro (janela, dedupe, não-lidos)
@@ -58,9 +58,19 @@ export type NotifClass = 'action' | 'info'
 
 const ACTION_TYPES = new Set(['feature.created', 'feature.completed', 'drift.auto'])
 
-export function classifyEvent(type: string): NotifClass {
-  return ACTION_TYPES.has(type) ? 'action' : 'info'
+export function classifyEvent(ev: Pick<LifecycleEvent, 'type' | 'payload'>): NotifClass {
+  return ACTION_TYPES.has(ev.type) || dreamWaiting(ev) > 0 ? 'action' : 'info'
 }
+
+// dreamWaiting is how many proposals a finished dream pass left for a person
+// (F-0723): 0 for any other event. The payload carries it as text.
+export function dreamWaiting(ev: Pick<LifecycleEvent, 'type' | 'payload'>): number {
+  return ev.type === 'dream.ingested' ? Number(ev.payload?.accepted) || 0 : 0
+}
+
+// eventHref is where a click on the event leads. A pass is an event of the
+// backend, not of an entity, so it goes by its type.
+export const eventHref = (ev: LifecycleEvent) => (dreamWaiting(ev) > 0 ? DREAMING : entityHref(ev.entity_id))
 
 // NativeLabels desacopla o payload do i18n: o provider passa t.notif, os
 // testes passam um fake.
@@ -69,6 +79,7 @@ export type NativeLabels = {
   nativeActionTitle: (project: string) => string
   nativeBatch: (n: number) => string
   nativeActionBody: (k: number, n: number) => string
+  dreamDecide: (n: number) => string
 }
 
 export type NativePayload = {
@@ -89,11 +100,13 @@ export function buildNativePayload(
   typeLabel: (type: string) => string,
 ): NativePayload | null {
   if (fresh.length === 0) return null
-  const actions = fresh.filter((e) => classifyEvent(e.type) === 'action').length
+  const actions = fresh.filter((e) => classifyEvent(e) === 'action').length
   const hasAction = actions > 0
   const single = fresh.length === 1 ? fresh[0] : null
   const body = single
-    ? `${single.entity_id} ${typeLabel(single.type)}`
+    ? dreamWaiting(single) > 0
+      ? `Dreaming: ${labels.dreamDecide(dreamWaiting(single))}`
+      : `${single.entity_id} ${typeLabel(single.type)}`
     : hasAction
       ? labels.nativeActionBody(actions, fresh.length)
       : labels.nativeBatch(fresh.length)
@@ -104,10 +117,6 @@ export function buildNativePayload(
     single,
   }
 }
-
-// entityHref roteia cada tipo de entidade para sua página; sem rota, sem link.
-// (Vive aqui porque o banner nativo também navega — o sino importa daqui.)
-export { entityHref }
 
 // modelsNotice (F-0311 critério 22) leva o refresh do catálogo de modelos —
 // global, fora do log de eventos do projeto — para o formato de uma entrada do
@@ -216,7 +225,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     n.onclick = () => {
       window.focus()
       if (pid !== activeRef.current) setActivePid(pid)
-      const href = payload.single ? entityHref(payload.single.entity_id) : null
+      const href = payload.single ? eventHref(payload.single) : null
       if (href) window.location.hash = href
     }
   }
@@ -289,7 +298,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const items = useMemo(() => windowEvents([...raw, ...modelNotices], Date.now()), [raw, modelNotices, tick])
   const unread = enabled ? countUnread(items, lastSeen) : 0
   const unreadAction = enabled
-    ? countUnread(items.filter((e) => classifyEvent(e.type) === 'action'), lastSeen)
+    ? countUnread(items.filter((e) => classifyEvent(e) === 'action'), lastSeen)
     : 0
 
   const markAllSeen = () => {

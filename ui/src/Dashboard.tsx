@@ -1,3 +1,6 @@
+import { useDreamCount } from './dreamQueue'
+import { DREAMING } from './entityRoute'
+import PendingSign from './PendingSign'
 import { useLayoutEffect, useRef } from 'react'
 import {
   fetchDashboard,
@@ -133,16 +136,20 @@ function Attention({
   const d = t.dashboard
   const { approve, accept, lint } = gateCounts(features ?? [], findings ?? [])
   const base = summary.data?.base?.attention
+  const dreams = useDreamCount()
   const item = (on: unknown, href: string, text: string, chip?: [string, string]) => (on ? { href, text, chip } : null)
+  const proposals = item(dreams, DREAMING, t.dream.waiting(dreams ?? 0)) // F-0723
   const debts = item(lint, '#/lint', d.attentionLint(lint), ['chip-lint', d.attentionLintChip])
   const items = (
     flow
       ? [
           item(approve, '#/backlog', d.attentionApprove(approve), ['chip-candidate', t.state.candidate]),
           item(accept, '#/kanban', d.attentionAccept(accept), ['chip-implemented', t.state.implemented]),
+          proposals,
           debts,
         ]
       : [
+          proposals,
           item(base?.unreviewed_notes, '#/notes', d.unreviewedNotes(base?.unreviewed_notes ?? 0)),
           item(base?.stalled_runs.length, '#/activity', d.stalledRuns(base?.stalled_runs.length ?? 0)),
           debts,
@@ -151,7 +158,7 @@ function Attention({
         ]
   ).filter((i) => i !== null)
   // what is known shows at once; "nothing waits for you" waits for the rest
-  const missing = !features || !findings || (!flow && !base)
+  const missing = !features || !findings || dreams === null || (!flow && !base)
   if (failed && items.length === 0 && missing) return null
   return (
     <section className="dash-attention">
@@ -164,6 +171,7 @@ function Attention({
             <li key={`${i.href} ${i.text}`}>
               <a href={i.href}>
                 {i.chip && <span className={`chip ${i.chip[0]}`}>{i.chip[1]}</span>}
+                {i === proposals && <PendingSign />}
                 <span className="dash-attention-label">{i.text}</span>
               </a>
             </li>

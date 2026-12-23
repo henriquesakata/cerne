@@ -51,6 +51,66 @@ func TestMirrorSyncRecordsLastRun(t *testing.T) {
 	}
 }
 
+// A quick import that brought ideas in updates the record, so the line never
+// says 0 ideas next to new ones; it keeps the full sync's card counts. One that
+// brought nothing leaves the record alone.
+// F-0487 crit. 4
+func TestImportMirrorRecordsOnlyWhenItImports(t *testing.T) {
+	asHuman(t)
+	repoDir, projDir, _ := newFeatureBackend(t)
+	good := &trackertest.Fake{Name: "good"}
+	mirrorProject(t, projDir, mirrorConf{}, good)
+	r := issueOn(t, good, "F-0001", domain.StateCandidate)
+	seedMirrored(t, repoDir, "F-0001", domain.StateCandidate, r)
+	if _, err := SyncMirror(repoDir, projDir); err != nil {
+		t.Fatalf("SyncMirror: %v", err)
+	}
+	full := LastMirrorSync(repoDir)
+	if _, err := ImportMirror(repoDir, projDir); err != nil {
+		t.Fatalf("ImportMirror: %v", err)
+	}
+	if got := LastMirrorSync(repoDir); !got.At.Equal(full.At) {
+		t.Fatalf("an import of nothing rewrote the record: %v -> %v", full.At, got.At)
+	}
+	good.Open("Crash on start", "Steps", "")
+	good.Calls = nil
+	rep, err := ImportMirror(repoDir, projDir)
+	if err != nil || len(rep.Ideas) != 1 {
+		t.Fatalf("ImportMirror = %+v, %v; want one idea", rep, err)
+	}
+	for _, c := range good.Calls {
+		if c.Op != "ListOpen" {
+			t.Fatalf("the quick import called %s; it only lists", c.Op)
+		}
+	}
+	got := LastMirrorSync(repoDir)
+	if g := got.Trackers[0]; !got.At.After(full.At) || g.Imported != 1 || g.Synced != 1 {
+		t.Fatalf("record after the import = %+v, want a newer time, 1 imported and the full sync's 1 synced", got)
+	}
+}
+
+// A tracker that keeps failing is recorded once, however many quick imports
+// bring ideas in from the others.
+// B-0157
+func TestImportMirrorRecordsAFailureOnce(t *testing.T) {
+	asHuman(t)
+	repoDir, projDir, _ := newFeatureBackend(t)
+	good, bad := &trackertest.Fake{Name: "good"}, &trackertest.Fake{Name: "bad", Err: errors.New("not logged in")}
+	mirrorProject(t, projDir, mirrorConf{}, good, bad)
+	if _, err := SyncMirror(repoDir, projDir); err != nil {
+		t.Fatalf("SyncMirror: %v", err)
+	}
+	for _, title := range []string{"Crash on start", "Export the board as CSV"} {
+		good.Open(title, "Steps", "")
+		if rep, err := ImportMirror(repoDir, projDir); err != nil || len(rep.Ideas) != 1 {
+			t.Fatalf("ImportMirror = %+v, %v; want one idea", rep, err)
+		}
+	}
+	if got := LastMirrorSync(repoDir).Trackers[1].Errors; len(got) != 1 {
+		t.Fatalf("errors of the failed tracker = %q, want the failure once", got)
+	}
+}
+
 // F-0465 crit. 4: a record that cannot be written is a warning, never a failure.
 func TestMirrorSyncRecordWriteFailureWarns(t *testing.T) {
 	asHuman(t)

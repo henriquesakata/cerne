@@ -42,8 +42,22 @@ import type {
 const ptBR = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
-    title: (n: number) => `Propostas da passada pelas sessões (${n})`,
-    intro: 'Nada muda até você aceitar. Cada proposta diz em quantas fontes (sessões, PRs e cards entregues) o padrão apareceu e mostra os trechos de onde veio.',
+    screen: 'Dreaming',
+    intro: 'O dreaming é a passada do cerne pelas sessões recentes: o que se repete nelas vira proposta de mudança nas notas. Nada muda até você aceitar.',
+    waiting: (n: number) => (n === 1 ? '1 proposta do dreaming para decidir' : `${n} propostas do dreaming para decidir`),
+    listLabel: (n: number) => `Propostas para decidir (${n})`,
+    panelLabel: 'Proposta escolhida',
+    pick: 'Escolha uma proposta para ver o que ela muda e de onde veio.',
+    back: '← Todas as propostas',
+    gone: (ref: string) => `A proposta ${ref} não está mais aberta`,
+    goneWhy: 'Ela já foi decidida ou não existe.',
+    goneList: 'Ver as propostas abertas',
+    next: 'Próxima:',
+    empty: 'Nada para decidir.',
+    emptyRun: 'Para procurar o que se repete nas sessões, rode',
+    emptyKey: 'A chave que liga a passada fica em',
+    emptySettings: 'Configurações › IA',
+    loadError: (e: string) => `Não foi possível ler as propostas: ${e}`,
     kind: {
       new: 'Nota nova',
       errata: 'Errata',
@@ -52,8 +66,7 @@ const ptBR = {
       retire: 'Aposentadoria',
       instruction: 'Instrução desatualizada',
     },
-    scopeProject: 'Projeto',
-    scopePersonal: 'Pessoal',
+    machineOnly: 'só desta máquina',
     personalNote: 'Só desta máquina: não vai para o backend. Aceitar mostra o texto para guardar na memória do seu agente.',
     sessions: (n: number, prs = 0, cards = 0) => {
       if (prs + cards === 0) return `em ${n} sessões`
@@ -74,7 +87,7 @@ const ptBR = {
     reason: 'Motivo',
     accept: 'Aceitar',
     reject: 'Rejeitar',
-    appliedNote: (id: string) => `Aceita: ${id}.`,
+    appliedNote: 'Aceita. Nota:',
     appliedInstruction: 'A linha foi trocada no arquivo; nada foi commitado. Revise a mudança e faça o commit:',
     appliedPersonal: 'Aceita. Nenhuma nota foi criada. Guarde o texto na memória do seu agente:',
     memoryDir: (d: string) => `Pasta da memória: ${d}`,
@@ -137,6 +150,7 @@ const ptBR = {
     nativeBatch: (n: number) => `${n} alterações novas`,
     nativeActionBody: (k: number, n: number) => `${n} alterações (${k} pedem sua ação)`,
     actionChip: 'ação',
+    dreamDecide: (n: number) => (n === 1 ? '1 proposta para decidir' : `${n} propostas para decidir`),
   },
   errata: {
     title: 'Errata',
@@ -367,7 +381,7 @@ const ptBR = {
   mirror: {
     title: 'Espelho',
     subtitle:
-      'O que está publicado nos trackers, em que estado está lá fora e que commits citam cada card. Só leitura: publicar e sincronizar continuam na CLI.',
+      'O que está publicado nos trackers, em que estado está lá fora e que commits citam cada card. Publicar continua na CLI; o sync roda sozinho no cerne ui a cada 5 minutos e no botão Sincronizar da tela de Ideias.',
     loadError: (_e: string) => 'Não foi possível carregar o espelho.',
     lastSync: (when: ReactNode, cards: string, ideas: string) => (
       <>
@@ -1325,6 +1339,18 @@ const ptBR = {
     stateChip: { resolved: 'Resolvida', promoted: 'Promovida', dropped: 'Descartada' },
     // B-0063: a ideia (ou o card) ligada a uma issue de tracker.
     issueBadge: (kind: string, ref: string) => `issue do ${kind} ${ref}`,
+    // F-0487: a importada que este navegador ainda não tinha visto.
+    newChip: 'nova',
+    unread: (n: number) => `${n} ${n === 1 ? 'ideia importada não lida' : 'ideias importadas não lidas'}`,
+    sync: {
+      button: 'Sincronizar',
+      running: 'Sincronizando…',
+      never: 'O sync ainda não rodou neste computador.',
+      busy: 'Já há um sync rodando; a lista atualiza quando ele terminar.',
+      off: 'O espelho foi desligado; nada foi sincronizado.',
+      failed: (e: string) => `O sync falhou: ${e}`,
+      trackerFailed: (name: string, e: string) => `O tracker ${name} falhou no último sync: ${e}`,
+    },
     sources: { label: 'Fontes', retired: '(aposentada)' },
     research: 'Pesquisas',
     loadError: (e: string) => `Erro ao carregar as ideias: ${e}`,
@@ -2423,6 +2449,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
   history: {
     typeLabels: {
       'feature.created': 'criada',
+      'dream.ingested': 'passada concluída',
       'feature.approved': 'aprovada',
       'feature.started': 'iniciada',
       'feature.completed': 'concluída',
@@ -2754,6 +2781,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Check for a new release': 'Procurar versão nova',
       'On, the cerne ui panel asks GitHub for the latest release when it starts and every 24 hours while it is open, and shows an Update button when a newer one exists. Off, the panel never asks; cerne update still checks when you run it. It applies to every project on this machine.':
         'Ligado, o painel do cerne ui pergunta ao GitHub qual é a última release quando sobe e a cada 24 horas enquanto está aberto, e mostra o botão Atualizar quando há uma mais nova. Desligado, o painel nunca pergunta; o cerne update continua conferindo quando você o roda. Vale para todos os projetos desta máquina.',
+      'New release notice': 'Aviso de versão nova',
+      "On, an agent's session start asks GitHub for the latest release at most once a day, and tells one agent per machine, once per version, to ask you to run cerne update. Off, no session asks. CERNE_NO_UPDATE_NOTIFIER or CI turns it off whatever this says. It applies to every project on this machine.":
+        'Ligado, o início de sessão de um agente pergunta ao GitHub qual é a última release, no máximo uma vez por dia, e avisa um agente por máquina, uma vez por versão, para pedir que você rode o cerne update. Desligado, nenhuma sessão pergunta. CERNE_NO_UPDATE_NOTIFIER ou CI desligam o aviso seja qual for esta configuração. Vale para todos os projetos desta máquina.',
       'Wiki': 'Wiki',
       "On keeps the wiki live: when compile_on_push is set, a push recompiles the dirty pages, and wiki lint debt counts as pending work in 'cerne next'. Off stops both; the wiki stays readable, with a stale banner and an on-demand recompile.":
         "Ligado mantém a wiki viva: com compile_on_push ligado, um push recompila as páginas sujas, e a dívida de lint da wiki conta como trabalho pendente no 'cerne next'. Desligado, os dois param: a wiki continua legível, com aviso de desatualizada e recompilação sob demanda.",
@@ -2881,8 +2911,22 @@ export type Messages = typeof ptBR
 const en: Messages = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
-    title: (n: number) => `Proposals from the session pass (${n})`,
-    intro: 'Nothing changes until you accept. Each proposal says in how many sources (sessions, PRs and delivered cards) the pattern showed up and shows the excerpts it came from.',
+    screen: 'Dreaming',
+    intro: "Dreaming is cerne's pass over the recent sessions: what repeats across them becomes a proposed change to the notes. Nothing changes until you accept.",
+    waiting: (n: number) => (n === 1 ? '1 dreaming proposal to decide' : `${n} dreaming proposals to decide`),
+    listLabel: (n: number) => `Proposals to decide (${n})`,
+    panelLabel: 'Chosen proposal',
+    pick: 'Choose a proposal to see what it changes and where it came from.',
+    back: '← All proposals',
+    gone: (ref: string) => `Proposal ${ref} is no longer open`,
+    goneWhy: 'It was already decided, or it does not exist.',
+    goneList: 'See the open proposals',
+    next: 'Next:',
+    empty: 'Nothing to decide.',
+    emptyRun: 'To look for what repeats across the sessions, run',
+    emptyKey: 'The key that turns the pass on is in',
+    emptySettings: 'Settings › AI',
+    loadError: (e: string) => `Could not read the proposals: ${e}`,
     kind: {
       new: 'New note',
       errata: 'Erratum',
@@ -2891,8 +2935,7 @@ const en: Messages = {
       retire: 'Retirement',
       instruction: 'Out-of-date instruction',
     },
-    scopeProject: 'Project',
-    scopePersonal: 'Personal',
+    machineOnly: 'this machine only',
     personalNote: 'This machine only: it never goes to the backend. Accepting shows the text to keep in your agent\'s memory.',
     sessions: (n: number, prs = 0, cards = 0) => {
       if (prs + cards === 0) return `in ${n} sessions`
@@ -2913,7 +2956,7 @@ const en: Messages = {
     reason: 'Reason',
     accept: 'Accept',
     reject: 'Reject',
-    appliedNote: (id: string) => `Accepted: ${id}.`,
+    appliedNote: 'Accepted. Note:',
     appliedInstruction: 'The line was replaced in the file; nothing was committed. Review the change and commit it yourself:',
     appliedPersonal: 'Accepted. No note was created. Keep the text in your agent\'s memory:',
     memoryDir: (d: string) => `Memory folder: ${d}`,
@@ -2976,6 +3019,7 @@ const en: Messages = {
     nativeBatch: (n: number) => `${n} new changes`,
     nativeActionBody: (k: number, n: number) => `${n} changes (${k} need your action)`,
     actionChip: 'action',
+    dreamDecide: (n: number) => (n === 1 ? '1 proposal to decide' : `${n} proposals to decide`),
   },
   errata: {
     title: 'Errata',
@@ -3206,7 +3250,7 @@ const en: Messages = {
   mirror: {
     title: 'Mirror',
     subtitle:
-      'What is published on the trackers, its state out there, and which commits cite each card. Read-only: publishing and syncing stay in the CLI.',
+      'What is published on the trackers, its state out there, and which commits cite each card. Publishing stays in the CLI; cerne ui syncs by itself every 5 minutes and on the Sync button of the Ideas screen.',
     loadError: (_e: string) => 'Could not load the mirror.',
     lastSync: (when: ReactNode, cards: string, ideas: string) => (
       <>
@@ -4129,6 +4173,17 @@ const en: Messages = {
     states: { active: 'Active', resolved: 'Resolved', dropped: 'Dropped', promoted: 'Promoted', all: 'All' },
     stateChip: { resolved: 'Resolved', promoted: 'Promoted', dropped: 'Dropped' },
     issueBadge: (kind: string, ref: string) => `${kind} issue ${ref}`,
+    newChip: 'new',
+    unread: (n: number) => `${n} unread imported ${n === 1 ? 'idea' : 'ideas'}`,
+    sync: {
+      button: 'Sync',
+      running: 'Syncing…',
+      never: 'Sync has not run on this computer yet.',
+      busy: 'A sync is already running; the list updates when it ends.',
+      off: 'The mirror was turned off; nothing was synced.',
+      failed: (e: string) => `The sync failed: ${e}`,
+      trackerFailed: (name: string, e: string) => `Tracker ${name} failed in the last sync: ${e}`,
+    },
     sources: { label: 'Sources', retired: '(retired)' },
     research: 'Research',
     loadError: (e: string) => `Could not load the ideas: ${e}`,
@@ -5205,6 +5260,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
   history: {
     typeLabels: {
       'feature.created': 'created',
+      'dream.ingested': 'pass finished',
       'feature.approved': 'approved',
       'feature.started': 'started',
       'feature.completed': 'completed',

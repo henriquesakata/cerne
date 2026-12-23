@@ -218,4 +218,18 @@ describe('NotificationBell — catálogo de modelos (F-0311)', () => {
     expect(screen.getByText(/catálogo de modelos atualizado/i)).toBeInTheDocument()
     expect(screen.getByText('+ m-novo-1 · − m-velho-1')).toBeInTheDocument()
   })
+
+  // F-0723 crit. 7
+  it('shows a finished dream pass as an action that leads to the Dreaming screen', async () => {
+    fetchEventsMock.mockResolvedValue([
+      { ...ev('1', 60_000, 'dream'), type: 'dream.ingested', payload: { accepted: '10' } },
+      { ...ev('2', 60_000, 'dream'), type: 'dream.ingested', payload: { accepted: '0' } },
+    ])
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: /notificações/i }))
+    expect(await screen.findByRole('link', { name: 'Dreaming' })).toHaveAttribute('href', '#/notes/dreaming')
+    expect(screen.getByText('10 propostas para decidir')).toBeInTheDocument()
+    expect(screen.getAllByText('ação')).toHaveLength(1)
+    expect(screen.getByText('passada concluída')).toBeInTheDocument()
+  })
 })
