@@ -119,6 +119,18 @@ func TestEpicNoteCutTwoLatest(t *testing.T) {
 	wantCut(t, cache, repo, "F-0009", "N-0001")
 }
 
+// F-0717 crit. 1: the siblings are ordered by the last delivery each received,
+// not the first.
+func TestEpicNoteCutOrdersByLastDelivery(t *testing.T) {
+	cache, repo := epicFixture(t)
+	received(cache, "F-0001", 1, "N-0001")
+	received(cache, "F-0002", 2, "N-0001")
+	received(cache, "F-0003", 3, "N-0001")
+	received(cache, "F-0001", 10, "N-0001")
+	opened(cache, "F-0001", 11, "N-0001")
+	wantCut(t, cache, repo, "F-0009")
+}
+
 // F-0717 crit. 1: a delivery whose reading could not be measured is not one
 // received; a lowercase target is the same card.
 func TestEpicNoteCutUnmeasurableDeliveries(t *testing.T) {
