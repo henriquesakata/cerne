@@ -96,7 +96,7 @@ func withoutFrontmatter(doc string) string {
 // noteCitationsTimeout bounds the one git grep behind noteCitations.
 const noteCitationsTimeout = 10 * time.Second
 
-var noteIDInText = regexp.MustCompile(`N-[0-9]+`)
+var noteIDInText = regexp.MustCompile(`(?i)N-[0-9]+`)
 
 // noteCitations is, per note id, the versioned files of the project that cite
 // it. An error means the citations were not read, never that there are none.
@@ -117,20 +117,23 @@ func noteCitations(projDir string, ids []string) (map[string][]string, error) {
 	return out, nil
 }
 
+// NoteCiteExcluded is what noteCiteLines does not read: .docs/ is the notes
+// themselves, and the skills cerne installs and rewrites hold example ids.
+var NoteCiteExcluded = []string{":(exclude).docs", ":(exclude).*/skills/cerne-*", ":(exclude).*/skills/learned-*"}
+
 // noteCiteLines is the lines of the versioned files of the project that cite
-// ids, in git's order, from one git grep for all of them; .docs/ is the notes
-// themselves.
+// ids, in git's order, from one git grep for all of them.
 func noteCiteLines(projDir string, ids []string, timeout time.Duration) ([]NoteCite, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	args := []string{"-C", projDir, "grep", "-I", "-n", "-z", "-F", "--no-color"}
+	args := []string{"-C", projDir, "grep", "-I", "-n", "-z", "-i", "-F", "--no-color"}
 	for _, id := range ids {
 		args = append(args, "-e", id)
 	}
-	cmd := exec.CommandContext(ctx, "git", append(args, "--", ".", ":(exclude).docs")...)
+	cmd := exec.CommandContext(ctx, "git", append(append(args, "--", "."), NoteCiteExcluded...)...)
 	cmd.WaitDelay = time.Second // a child of git holding the pipe
 	raw, err := cmd.Output()
 	var exit *exec.ExitError
@@ -150,22 +153,28 @@ func noteCiteLines(projDir string, ids []string, timeout time.Duration) ([]NoteC
 		if !ok {
 			continue
 		}
-		var cited []string
-		for _, m := range noteIDInText.FindAllIndex(text, -1) {
-			id := string(text[m[0]:m[1]])
-			// a longer id ("RN-0001") is another word
-			if m[0] > 0 && (text[m[0]-1] == '-' || pathChar(text[m[0]-1]) && text[m[0]-1] != '.') {
-				continue
-			}
-			if slices.Contains(ids, id) && !slices.Contains(cited, id) {
-				cited = append(cited, id)
-			}
-		}
+		cited := citedIDs(text, ids)
 		if len(cited) > 0 {
 			out = append(out, NoteCite{string(file) + ":" + string(num), cited})
 		}
 	}
 	return out, nil
+}
+
+// citedIDs is which of ids, in canonical form, text cites, whatever the case.
+func citedIDs(text []byte, ids []string) []string {
+	var cited []string
+	for _, m := range noteIDInText.FindAllIndex(text, -1) {
+		id := strings.ToUpper(string(text[m[0]:m[1]]))
+		// a longer id ("RN-0001") is another word
+		if m[0] > 0 && (text[m[0]-1] == '-' || pathChar(text[m[0]-1]) && text[m[0]-1] != '.') {
+			continue
+		}
+		if slices.Contains(ids, id) && !slices.Contains(cited, id) {
+			cited = append(cited, id)
+		}
+	}
+	return cited
 }
 
 // dreamNoteBlock is one active note as the request shows it.

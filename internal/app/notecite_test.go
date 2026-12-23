@@ -30,6 +30,24 @@ func citeGit(t *testing.T, dir string, args ...string) {
 	}
 }
 
+// citeBackend is a committed backend clone with these notes and documents.
+func citeBackend(t *testing.T, notes map[string]domain.NoteState, docs map[string]string) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "repo")
+	for id, st := range notes {
+		if err := store.SaveNote(repo, store.Note{ID: id, Title: "Note " + id, State: st}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for rel, body := range docs {
+		citeFile(t, repo, rel, body)
+	}
+	citeGit(t, repo, "init", "-q") // the index follows the clone's HEAD
+	citeGit(t, repo, "add", "-A")
+	citeGit(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "docs")
+	return repo
+}
+
 // F-0725 crit. 1: the versioned files that cite a note, with path and line, and
 // only by that very id.
 func TestWhoCitesCode(t *testing.T) {
@@ -93,5 +111,59 @@ func TestWhoCitesUnread(t *testing.T) {
 	t.Setenv("PATH", bin)
 	if got := WhoCites(repo, proj, []string{"N-0001"}); !got.CodeUnread {
 		t.Fatalf("a failing git read as %+v", got)
+	}
+}
+
+// F-0725 crit. 1, 2: a citation in lower case is one, and is reported by the
+// canonical id, in the code and in the documents.
+func TestWhoCitesIgnoresCase(t *testing.T) {
+	proj := t.TempDir()
+	citeGit(t, proj, "init", "-q")
+	citeFile(t, proj, "a.go", "// n-0001 rule\n// rn-0001 and Rn-0001\n")
+	citeGit(t, proj, "add", "-A")
+	repo := citeBackend(t, map[string]domain.NoteState{"N-0001": domain.NoteActive, "N-0002": domain.NoteActive},
+		map[string]string{"content/notes/N-0002.md": "See [[n-0001]].\n"})
+	got := WhoCites(repo, proj, []string{"N-0001"})
+	if want := []NoteCite{{"a.go:1", []string{"N-0001"}}}; !reflect.DeepEqual(got.Code, want) {
+		t.Fatalf("code = %v, want %v", got.Code, want)
+	}
+	if want := []NoteCite{{"N-0002", []string{"N-0001"}}}; !reflect.DeepEqual(got.Docs, want) {
+		t.Fatalf("docs = %v, want %v", got.Docs, want)
+	}
+}
+
+// F-0725 crit. 2: a live note's gist reaches agents, and an errata is where a
+// concluded entity is still corrected: both cite.
+func TestWhoCitesReadsGistsAndErrata(t *testing.T) {
+	repo := citeBackend(t, map[string]domain.NoteState{"N-0001": domain.NoteActive}, map[string]string{
+		"content/errata/F-0009.md": "Follow N-0001.\n",
+		"content/errata/N-0001.md": "N-0001 was wrong.\n",
+	})
+	for id, st := range map[string]domain.NoteState{"N-0002": domain.NoteActive, "N-0003": domain.NoteSuperseded} {
+		if err := store.SaveNote(repo, store.Note{ID: id, Title: "Note " + id, State: st, Gist: "Read n-0001 first"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := WhoCites(repo, t.TempDir(), []string{"N-0001"})
+	want := []NoteCite{{"F-0009", []string{"N-0001"}}, {"N-0002", []string{"N-0001"}}}
+	if got.DocsUnread || !reflect.DeepEqual(got.Docs, want) {
+		t.Fatalf("docs = %v unread=%v, want %v", got.Docs, got.DocsUnread, want)
+	}
+}
+
+// F-0725 crit. 1: the skill files cerne installs hold example ids and are not
+// the project's to edit.
+func TestWhoCitesLeavesOutInstalledSkills(t *testing.T) {
+	proj := t.TempDir()
+	citeGit(t, proj, "init", "-q")
+	for _, f := range []string{".claude/skills/cerne-authoring/SKILL.md", ".agents/skills/cerne-authoring/reference/a.md",
+		".cursor/skills/learned-x/SKILL.md", ".claude/skills/mine/SKILL.md", "skills/cerne-authoring/SKILL.md"} {
+		citeFile(t, proj, f, "N-0001\n")
+	}
+	citeGit(t, proj, "add", "-A", "-f")
+	got := WhoCites(filepath.Join(t.TempDir(), "repo"), proj, []string{"N-0001"})
+	want := []NoteCite{{".claude/skills/mine/SKILL.md:1", []string{"N-0001"}}, {"skills/cerne-authoring/SKILL.md:1", []string{"N-0001"}}}
+	if !reflect.DeepEqual(got.Code, want) {
+		t.Fatalf("code = %v, want %v", got.Code, want)
 	}
 }

@@ -1,11 +1,16 @@
 package app
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/mdlink"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // noteCiteTimeout bounds the git grep of a command that takes a note out
@@ -23,6 +28,8 @@ type NoteCite struct {
 // nothing about who cites them.
 type NoteCitations struct {
 	IDs                    []string // the notes that leave, in canonical form
+	Project, Backend       string   // the folders read: the project's and the backend clone's
+	Subfolder              bool     // the project is a folder of its repository
 	Code, Docs             []NoteCite
 	CodeUnread, DocsUnread bool
 }
@@ -34,23 +41,61 @@ func WhoCites(repoDir, projDir string, ids []string) NoteCitations {
 	for i, id := range ids {
 		canon[i] = mdlink.CanonicalID(id)
 	}
-	out := NoteCitations{IDs: canon}
+	out := NoteCitations{IDs: canon, Project: projDir, Backend: repoDir}
+	prefix, _ := exec.Command("git", "-C", projDir, "rev-parse", "--show-prefix").Output() // no repository: unread below
+	out.Subfolder = strings.TrimSpace(string(prefix)) != ""
 	var err error
 	out.Code, err = noteCiteLines(projDir, canon, noteCiteTimeout)
 	out.CodeUnread = err != nil
-	docs, err := liveCiting(repoDir, canon)
-	out.DocsUnread = err != nil
 	by := map[string][]string{}
-	for _, id := range canon {
-		for _, doc := range docs[id] {
-			if !slices.Contains(canon, doc) { // it leaves too
+	cite := func(doc string, ids ...string) {
+		for _, id := range ids {
+			if !slices.Contains(canon, doc) && !slices.Contains(by[doc], id) { // a note that leaves does not count
 				by[doc] = append(by[doc], id)
 			}
 		}
 	}
+	docs, err := liveCiting(repoDir, canon)
+	out.DocsUnread = err != nil
+	for _, id := range canon {
+		for _, doc := range docs[id] {
+			cite(doc, id)
+		}
+	}
+	if err := citeUnindexed(repoDir, canon, cite); err != nil {
+		out.DocsUnread = true
+	}
 	for doc, cited := range by {
+		slices.Sort(cited)
 		out.Docs = append(out.Docs, NoteCite{doc, cited})
 	}
 	slices.SortFunc(out.Docs, func(a, b NoteCite) int { return strings.Compare(a.Where, b.Where) })
 	return out
+}
+
+// citeUnindexed reads what the search index does not hold and still cites: the
+// gist of each active note, which reaches agents, and every errata, which lint
+// reads whatever the state of its entity.
+func citeUnindexed(repoDir string, ids []string, cite func(doc string, ids ...string)) error {
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return err
+	}
+	for _, n := range notes {
+		if n.State == domain.NoteActive {
+			cite(n.ID, citedIDs([]byte(n.Gist), ids)...)
+		}
+	}
+	errata, err := filepath.Glob(filepath.Join(repoDir, "content", "errata", "*.md"))
+	if err != nil {
+		return err
+	}
+	for _, path := range errata {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		cite(strings.TrimSuffix(filepath.Base(path), ".md"), citedIDs(text, ids)...)
+	}
+	return nil
 }

@@ -83,7 +83,7 @@ func TestNoteCitationsAreCutAtTen(t *testing.T) {
 		if got := strings.Count(out, "D-00"); got != 10 {
 			t.Fatalf("%d document lines of %d:\n%s", got, n, out)
 		}
-		rest := []string{"2 more: git grep -n -w -F -e N-0001 -- . ':(exclude).docs'", "2 more: cerne search N-0001 --limit 100"}
+		rest := []string{"2 more: git -C '", "' grep -n -w -i -F -e N-0001 -- content entities"}
 		for _, r := range rest {
 			if strings.Contains(out, r) != (n == 12) {
 				t.Fatalf("with %d, %q:\n%s", n, r, out)
@@ -98,7 +98,7 @@ func TestNoteCitationsUnreadAndNone(t *testing.T) {
 	projDir, _, write := citeProject(t, 1)
 	write("a.go", "package a\n")
 	out := mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dir", projDir)
-	wants(t, out, "Nothing in the versioned files or the live documents cites N-0001.\n")
+	wants(t, out, "Nothing cites N-0001 in the versioned files, the live titles, texts and note gists, or the errata.\n")
 	var said []string
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
 		if !strings.HasPrefix(l, "cerne: wrote to") {
@@ -112,8 +112,8 @@ func TestNoteCitationsUnreadAndNone(t *testing.T) {
 	other, _, _ := setupProject(t) // no git
 	mustCerne(t, "note", "new", "sem repositorio", "--dir", other)
 	out = mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dir", other)
-	wants(t, out, "N-0001 retired", "In the code: not read", "No live document cites N-0001.")
-	if strings.Contains(out, "Nothing in the versioned files") {
+	wants(t, out, "N-0001 retired", "In the versioned files: not read", "No live title, text or note gist, and no errata, cites N-0001.")
+	if strings.Contains(out, "Nothing cites") {
 		t.Fatalf("unread told as nothing:\n%s", out)
 	}
 }
@@ -129,4 +129,71 @@ func TestMCP_NoteSupersedeListsWhoCites(t *testing.T) {
 		t.Fatalf("cerne mcp: %v", err)
 	}
 	wants(t, text, "N-0001: active → superseded", "a.go:1  N-0001", "D-0001  N-0001")
+}
+
+// printed is the "N more:" command of out that holds has.
+func printed(t *testing.T, out, has string) string {
+	t.Helper()
+	for _, l := range strings.Split(out, "\n") {
+		if _, cmd, ok := strings.Cut(l, " more: "); ok && strings.Contains(cmd, has) {
+			return cmd
+		}
+	}
+	t.Fatalf("no command with %q:\n%s", has, out)
+	return ""
+}
+
+// F-0725 crit. 5: the printed commands show every citation from any folder,
+// whatever its case, and leave the installed skills out.
+func TestPrintedCitationCommandsRun(t *testing.T) {
+	projDir, _, write := citeProject(t, 1)
+	write("a.go", strings.Repeat("// n-0001\n", 12))
+	if err := os.MkdirAll(filepath.Join(projDir, ".claude", "skills", "cerne-x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(".claude/skills/cerne-x/SKILL.md", "N-0001\n")
+	for i := 0; i < 11; i++ {
+		mustCerne(t, "decision", "new", fmt.Sprintf("decisao %c%c sobre n-0001", 'a'+i, 'm'+i), "--force", "--dir", projDir)
+	}
+	out := mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dry-run", "--dir", projDir)
+	run := func(command string) string {
+		c := exec.Command("sh", "-c", command)
+		c.Dir = t.TempDir()
+		got, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", command, err, got)
+		}
+		return string(got)
+	}
+	code := run(printed(t, out, "':(exclude)"))
+	if strings.Count(code, "a.go:") != 12 || strings.Contains(code, "SKILL.md") {
+		t.Fatalf("the code command finds:\n%s", code)
+	}
+	docs := run(printed(t, out, "content entities"))
+	if !strings.Contains(docs, "D-0011") {
+		t.Fatalf("the documents command finds:\n%s", docs)
+	}
+}
+
+// F-0725 crit. 1: a project that is a folder of its repository, or one found
+// through CERNE_ROOT, has the folder that was read named.
+func TestNoteCitationsNameTheFolderRead(t *testing.T) {
+	projDir, _, _ := citeProject(t, 2)
+	out := mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dry-run", "--dir", projDir)
+	if strings.Contains(out, " under ") {
+		t.Fatalf("the repository's own folder needs no name:\n%s", out)
+	}
+	t.Setenv("CERNE_ROOT", projDir)
+	t.Chdir(t.TempDir())
+	out = mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dry-run")
+	wants(t, out, "versioned files under "+projDir)
+
+	t.Setenv("CERNE_ROOT", "")
+	other, _, _ := setupProject(t)
+	if o, err := exec.Command("git", "init", "-q", filepath.Dir(other)).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, o)
+	}
+	mustCerne(t, "note", "new", "em subpasta", "--dir", other)
+	out = mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dir", other)
+	wants(t, out, "versioned files under "+other)
 }
