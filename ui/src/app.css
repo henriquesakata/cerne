@@ -5166,8 +5166,9 @@ a.usage-id { color: var(--link); }
 .pending-sign-shape { fill: var(--gold-bg); stroke: var(--gold-fg); stroke-width: 1.3; stroke-linejoin: round; }
 .pending-sign-mark { fill: none; stroke: var(--gold-fg); stroke-width: 1.7; stroke-linecap: round; }
 
-/* position: relative keeps the .sr-only text inside, and the page from growing. */
-.waiting { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; vertical-align: middle; }
+/* position: relative keeps the .sr-only text inside, and the page from growing;
+   vertical-align: top keeps the count on the label's line and the menu item's height. */
+.waiting { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; vertical-align: top; }
 
 .notes-dreaming { margin: 0.75rem 0; }
 .notes-dreaming .queue-btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.8rem; text-decoration: none; }
@@ -5186,7 +5187,7 @@ a.usage-id { color: var(--link); }
   box-sizing: border-box;
 }
 .dreaming-head { grid-column: 1 / -1; }
-.dreaming-head > p { margin: 0.35rem 0 0; max-width: 75ch; color: var(--muted); }
+.dreaming-head > p { margin: 0.35rem 0 0; max-width: 75ch; line-height: 1.45; color: var(--muted); }
 .dreaming h1:focus, .dreaming h2:focus { outline: none; }
 .dreaming-list { min-width: 0; min-height: 0; overflow-y: auto; }
 .dreaming-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
@@ -5232,6 +5233,13 @@ a.usage-id { color: var(--link); }
 }
 .dreaming-panel-head > p { margin: 0; }
 .dreaming-panel .muted { color: var(--muted); }
+.dreaming .dream-item { padding-top: 0.6rem; }
+.dreaming .dream-item > p { line-height: 1.45; }
+.dreaming .dream-item > h3 { margin-top: 1rem; }
+.dreaming .dream-compare { row-gap: 0.5rem; }
+/* Accept and reject are two answers to one question: the same size, and only
+   the fill says which one the screen expects. */
+.dreaming .dream-actions button { font-size: 0.9rem; padding: 0.35rem 0.9rem; }
 .dreaming-pick { margin: 1rem 0 0; color: var(--muted); }
 .dreaming a:not(.dreaming-row) { color: var(--link); }
 .dreaming-back { display: none; }
