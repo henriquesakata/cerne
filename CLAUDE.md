@@ -1,6 +1,15 @@
 # cerne
 
-This file holds only what every task here needs and the code does not tell. Specialized rules live in cerne: `cerne context <id>` brings the ones of your task, and `cerne guide "<question>"` says how to use cerne.
+This file holds only what every task here needs and the code does not tell. Everything else lives in cerne.
+
+## Use cerne
+
+- Start with `cerne next`. For a card, `cerne context <id>` brings its document and the notes that apply to it.
+- Before you decide or debug something, run `cerne search "<topic>"`: it may be decided or solved already. `cerne show <id>` opens one entity.
+- Register the work before you start it (`cerne feature new`, `cerne bug new`, `cerne work start`).
+- Learned something the code does not tell? Record it with `cerne note new`, not here.
+- `approve`, `accept` and the PR merge are the owner's.
+- How to do anything else: `cerne guide "<question>"`.
 
 ## Build / test / run
 
@@ -16,7 +25,6 @@ sh scripts/preflight.sh                              # green before the push tha
 
 ## Conventions
 
-- The project's documents live in the `cerne-docs` backend, through cerne, not in `docs/`.
 - TDD, strictly: write the failing test, run it red, implement minimally, run it green, commit. One concern per commit.
 - Minimal surface: no speculative API; export only what has a consumer.
 - Layers: domain pure, store below app, cli and server outermost (checked by `e2e/boundaries_test.go`).
