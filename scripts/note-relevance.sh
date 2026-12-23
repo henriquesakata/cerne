@@ -17,7 +17,9 @@
 #
 # The expected notes of a card are the ones its result cites (the cost section
 # aside) plus the `helped` of its latest note feedback, when the note was active
-# at the start and neither the spec nor the plan of that moment cites it.
+# at the start and neither the spec nor the plan of that moment cites it. An id
+# in code or in a table row is an example, and so is a plain id under N-0010,
+# which every fixture mints: write [[N-0003]] for the real one (B-0153).
 #
 # Prints, per card, the position of each expected note among the notes of the
 # package and its ring ("-" when absent), then the totals; a difference comes with
@@ -121,10 +123,15 @@ def ids(text):
 
 
 def cited(result):
-    """The note ids of a result, without comments and without the cost section."""
+    """The notes a result says it used: not its comments, its cost section or its examples."""
     text = re.sub(r"<!--.*?-->", "", result, flags=re.S)
     text = re.sub(r"^## Custo[ \t]*$.*?(?=^## |\Z)", "", text, flags=re.S | re.M)
-    return ids(text)
+    text = re.sub(r"^[ \t]*(```+|~~~+).*?(?:^[ \t]*\1[ \t]*$|\Z)", "", text, flags=re.S | re.M)
+    text = re.sub(r"(`+)(?!`)[^\n]*?(?<!`)\1(?!`)", "", text)
+    text = re.sub(r"^[ \t]*\|.*$", "", text, flags=re.M)
+    # ponytail: every fixture and demo mints its notes from N-0001 on, so a plain
+    # low id is taken for an example; a real one counts when written [[N-0003]].
+    return {n for n in ids(text) if int(n[2:]) >= 10 or f"[[{n}" in text.upper()}
 
 
 def find_cases(repo, cut):
