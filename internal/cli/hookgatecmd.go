@@ -420,7 +420,7 @@ var (
 // Windows, B-0094), and cerne's global flags (B-0070: `rtk proxy cerne feature
 // start … | tail` bound nothing).
 // ponytail: literal wrapper list; one with value flags (`nice -n 5`) is not seen.
-const cerneRunPrefix = `^(?:\w+=\S*\s+)*(?:(?:rtk(?:\s+proxy)?|time|nice|command|env)\s+(?:\w+=\S*\s+)*)*(?:\S*/)?cerne(?:\.exe)?\s+(?:-\S+\s+)*`
+const cerneRunPrefix = `^(?:\w+=\S*\s+)*(?:` + cost.Wrappers + `\s+(?:\w+=\S*\s+)*)*(?:\S*/)?cerne(?:\.exe)?\s+(?:-\S+\s+)*`
 
 var (
 	// A command substitution runs a command of its own: `$(` and a backtick

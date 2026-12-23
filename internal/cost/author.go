@@ -135,9 +135,15 @@ func scanAuthor(path, sess string, args []string) (pending []authorCall, last au
 	return pending, last, lastTS, ok
 }
 
+// Wrappers is the regexp of the commands that run the command after them
+// (B-0070, B-0160).
+const Wrappers = `(?:rtk(?:\s+proxy)?|time|nice|command|env)`
+
+var wrapperRe = regexp.MustCompile(`^` + Wrappers + `$`)
+
 // Runs reports whether a shell command calls cerne with the verb words of
 // args: a simple command that starts with cerne (any path ending in /cerne),
-// after VAR=value or env prefixes, whose own verb words begin with those.
+// after VAR=value prefixes and Wrappers, whose own verb words begin with those.
 // Text in quotes or in another command's arguments is no call, and args
 // with no verb words match nothing.
 func Runs(command string, args []string) bool {
@@ -146,10 +152,7 @@ func Runs(command string, args []string) bool {
 		return false
 	}
 	for _, seg := range commandSegments(stripHeredocs(command)) {
-		i := 0
-		for i < len(seg) && (seg[i] == "env" || envAssign.MatchString(seg[i])) {
-			i++
-		}
+		i := skipPrefixes(seg)
 		if i < len(seg) && isCerne(filepath.Base(seg[i])) {
 			if got := verbWords(seg[i+1:]); len(got) >= len(want) && slices.Equal(got[:len(want)], want) {
 				return true
@@ -157,6 +160,22 @@ func Runs(command string, args []string) bool {
 		}
 	}
 	return false
+}
+
+// skipPrefixes is the index of the word a simple command really runs.
+func skipPrefixes(seg []string) int {
+	i := 0
+	for i < len(seg) {
+		switch {
+		case i+1 < len(seg) && wrapperRe.MatchString(seg[i]+" "+seg[i+1]): // "rtk proxy"
+			i += 2
+		case wrapperRe.MatchString(seg[i]), envAssign.MatchString(seg[i]):
+			i++
+		default:
+			return i
+		}
+	}
+	return i
 }
 
 func isCerne(base string) bool { return base == "cerne" || base == "cerne.exe" }

@@ -168,6 +168,22 @@ func TestAuthorModel(t *testing.T) {
 	}
 }
 
+// B-0160: a wrapper in front of cerne still runs it, so the wrapped call is
+// the running one; a mention behind a wrapper stays a mention.
+func TestRunsThroughWrapper(t *testing.T) {
+	push := []string{"push"}
+	for _, w := range []string{"rtk proxy ", "rtk ", "time ", "nice ", "command ", "env FOO=1 ", `A="x y" time `, "rtk proxy /opt/homebrew/bin/"} {
+		if c := "cd /w && " + w + "cerne push 2>&1 | tail -3"; !Runs(c, push) {
+			t.Errorf("%q: not seen as a call", c)
+		}
+	}
+	for _, c := range []string{"echo rtk proxy cerne push", "rtk grep cerne push", "command -v cerne push", "proxy cerne push", "time rtk proxy echo cerne push", "env cerne-x push"} {
+		if Runs(c, push) {
+			t.Errorf("%q: a mention read as a call", c)
+		}
+	}
+}
+
 // TestAuthorEffort (F-0670 crit. 2): the effort comes from the same line as
 // the model; pending calls that disagree on it give "", never a guess.
 func TestAuthorEffort(t *testing.T) {
