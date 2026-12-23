@@ -305,6 +305,15 @@ function Evidence({ p }: { p: DreamProposal }) {
           </ul>
         </>
       )}
+      {p.lost && (
+        <>
+          <h3>{t.dream.lost}</h3>
+          <p>{t.dream.lostStays(p.proof?.[0]?.note ?? '')}</p>
+          <ul className="dream-excerpts">
+            {(['when', 'components', 'links'] as const).map((k) => !!p.lost?.[k]?.length && <li key={k}>{t.dream.lostKind[k]}: {p.lost[k].join(', ')}</li>)}
+          </ul>
+        </>
+      )}
       {p.kind !== 'retire' && (
         <>
           <h3>{t.dream.removed}</h3>

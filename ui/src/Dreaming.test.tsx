@@ -461,4 +461,20 @@ describe('Dreaming', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aceitar 1' }))
     expect(await screen.findByText('N-0001, N-0002 Uma nota só: stale')).toBeInTheDocument()
   })
+
+  // F-0724 crit. 8
+  it('says what only the repeated note had', async () => {
+    const dup = { ...retire, why: 'duplicate' as const, proof: [{ note: 'N-0001' }] }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...dup, lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] } }, { ...dup, n: 9 }])
+    open('pt-BR', '7')
+    const p = await panel()
+    const lost = within(p).getByRole('heading', { name: 'O que se perde com a nota' })
+    expect(lost.nextElementSibling).toHaveTextContent('N-0001 fica como está, sem estes:')
+    expect(lost.nextElementSibling!.nextElementSibling).toHaveTextContent('Gatilhos: edit:a/**, bash:makeLigações: F-0001')
+    fireEvent.click(rows()[1])
+    await waitFor(() => expect(within(p).queryByRole('heading', { name: 'O que se perde com a nota' })).not.toBeInTheDocument())
+    cleanup()
+    open('en', '7')
+    expect(within(await panel()).getByRole('heading', { name: 'What is lost with the note' })).toBeInTheDocument()
+  })
 })

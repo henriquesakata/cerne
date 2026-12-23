@@ -73,6 +73,32 @@ func TestDreamViews_WhatThePersonDecidesWith(t *testing.T) {
 	}
 }
 
+// F-0724 crit. 8: a repeated note shows the triggers, the components and the
+// links that leave with it, because the one that stays does not have them.
+func TestDreamViews_WhatARepeatedNoteTakesAway(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj,
+		store.Note{ID: "N-0001", Title: "Alpha", When: []string{"edit:a/**", "bash:make"}, Components: []string{"cli", "ui"}, Informs: []string{"N-0002", "N-0003", "F-0001"}, Reason: "alpha body"},
+		store.Note{ID: "N-0002", Title: "Bravo", When: []string{"bash:make"}, Components: []string{"cli"}, Informs: []string{"N-0003"}, Reason: "bravo body"},
+		store.Note{ID: "N-0003", Title: "Charlie", When: []string{"bash:make"}, Components: []string{"cli"}, Reason: "charlie body"})
+	retire := func(target, keeper string) store.DreamProposal {
+		return store.DreamProposal{Kind: "retire", Target: target, From: store.DreamFromNotes, Why: dreamWhyDuplicate, Proof: []store.DreamProof{{Note: keeper}}, NoteHashes: noteHashes(t, repo, target, keeper)}
+	}
+	inCode := retire("N-0001", "N-0002")
+	inCode.Why = "in-code"
+	dreamQueued(t, repo, proj, cache, retire("N-0001", "N-0002"), retire("N-0003", "N-0002"), inCode)
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 3 {
+		t.Fatalf("%d views, %v", len(views), err)
+	}
+	if want := (&DreamLost{When: []string{"edit:a/**"}, Components: []string{"ui"}, Links: []string{"F-0001"}}); !reflect.DeepEqual(views[0].Lost, want) {
+		t.Errorf("lost = %+v, want %+v: the link to the one that stays is no loss", views[0].Lost, want)
+	}
+	if views[1].Lost != nil || views[2].Lost != nil {
+		t.Errorf("lost = %+v and %+v, want nothing", views[1].Lost, views[2].Lost)
+	}
+}
+
 // F-0724 crit. 9: the new note is born with the proposed gist and inherits the
 // triggers, the components and the links, in a merge and in a shortening.
 func TestAcceptDream_TheNewNoteHasItsGistAndWhatTheOldOnesHad(t *testing.T) {

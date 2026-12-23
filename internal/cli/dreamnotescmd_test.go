@@ -242,6 +242,22 @@ func TestDreamPending_ShowsWhatANotesProposalWouldDo(t *testing.T) {
 	}
 }
 
+// F-0724 crit. 8: the terminal says what only the repeated note had.
+func TestPrintDreamNote_WhatIsLost(t *testing.T) {
+	v := app.DreamView{DreamProposal: store.DreamProposal{N: 1, Kind: "retire", Target: "N-0002", Why: "duplicate", Proof: []store.DreamProof{{Note: "N-0001"}}, From: store.DreamFromNotes},
+		Lost: &app.DreamLost{When: []string{"edit:a/**", "bash:make"}, Links: []string{"F-0001"}}}
+	var b strings.Builder
+	printDreamNote(&b, v)
+	if want := "lost with it: triggers edit:a/**, bash:make; links F-0001 (N-0001 stays as it is, without them)\n"; !strings.Contains(b.String(), want) {
+		t.Errorf("lacks %q:\n%s", want, b.String())
+	}
+	v.Lost = nil
+	b.Reset()
+	if printDreamNote(&b, v); strings.Contains(b.String(), "lost with it") {
+		t.Errorf("says something is lost:\n%s", b.String())
+	}
+}
+
 // F-0724 crit. 12: an agent accepts none of the numbers it lists, and nothing is written.
 func TestDreamAccept_SeveralIsHumanToo(t *testing.T) {
 	projDir, repoDir := dreamNotesProject(t, "delegation", "Alpha body.", "Bravo body.", "Charlie body.")

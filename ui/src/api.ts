@@ -3096,6 +3096,7 @@ export interface DreamProposal {
   proof?: { file?: string; entity?: string; note?: string; text?: string }[] // one of the three places
   removed?: string[]
   gist?: string
+  lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have
   stale_note?: string
   stale_why?: 'inactive' | 'changed' // set: a note it depends on is not what the pass read
   notes?: { id: string; chars: number; deliveries: number; uses: number }[]

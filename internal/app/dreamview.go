@@ -21,6 +21,14 @@ type DreamNoteSeen struct {
 	Uses       int    `json:"uses"`
 }
 
+// DreamLost is what a repeated note has and the one that stays lacks: accepting
+// takes it away, since the note that stays does not change.
+type DreamLost struct {
+	When       []string `json:"when,omitempty"`
+	Components []string `json:"components,omitempty"`
+	Links      []string `json:"links,omitempty"`
+}
+
 // DreamView is an open proposal with what a person decides it with: the text it
 // would change and, for one of the pass over the notes (F-0724), why it is
 // stale, the use of its notes and who still cites them.
@@ -33,6 +41,8 @@ type DreamView struct {
 	StaleNote   string          `json:"stale_note,omitempty"`
 	StaleWhy    string          `json:"stale_why,omitempty"` // DreamStaleInactive or DreamStaleChanged
 	Notes       []DreamNoteSeen `json:"notes,omitempty"`
+	// Lost is set only for a repeated note that has something of its own.
+	Lost *DreamLost `json:"lost,omitempty"`
 	// Unmeasured: this machine recorded no delivery at all, so the zeros of
 	// Notes say nothing.
 	Unmeasured bool     `json:"unmeasured,omitempty"`
@@ -99,11 +109,32 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 				}
 			}
 		}
+		if v.Why == dreamWhyDuplicate && len(v.Proof) > 0 {
+			v.Lost = dreamLost(repoDir, v.Target, v.Proof[0].Note)
+		}
 		slices.Sort(v.CitedFiles)
 		slices.Sort(v.CitedDocs)
 		v.CitedFiles, v.CitedDocs = slices.Compact(v.CitedFiles), slices.Compact(v.CitedDocs)
 	}
 	return views, nil
+}
+
+// dreamLost is what the note that leaves has and keeper lacks, word for word: a
+// trigger that a wider one of keeper covers is listed too. nil when nothing.
+func dreamLost(repoDir, leaves, keeper string) *DreamLost {
+	a, errA := store.LoadNote(repoDir, leaves)
+	b, errB := store.LoadNote(repoDir, keeper)
+	if errA != nil || errB != nil {
+		return nil
+	}
+	only := func(from, in []string) []string {
+		return slices.DeleteFunc(slices.Clone(from), func(x string) bool { return x == keeper || slices.Contains(in, x) })
+	}
+	l := DreamLost{When: only(a.When, b.When), Components: only(a.Components, b.Components), Links: only(a.Informs, b.Informs)}
+	if len(l.When)+len(l.Components)+len(l.Links) == 0 {
+		return nil
+	}
+	return &l
 }
 
 // liveCiting asks the search index, built here when there is none yet.

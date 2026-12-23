@@ -186,6 +186,18 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 	if v.Kind != "retire" {
 		line("left out", dreamList(v.Removed, "; "))
 	}
+	if l := v.Lost; l != nil {
+		var lost []string
+		for _, x := range []struct {
+			name  string
+			items []string
+		}{{"triggers", l.When}, {"components", l.Components}, {"links", l.Links}} {
+			if len(x.items) > 0 {
+				lost = append(lost, x.name+" "+strings.Join(x.items, ", "))
+			}
+		}
+		line("lost with it", fmt.Sprintf("%s (%s stays as it is, without them)", strings.Join(lost, "; "), v.Proof[0].Note))
+	}
 	if v.Unmeasured {
 		line("use", "not measured on this machine")
 	} else {
