@@ -46,7 +46,7 @@ func TestGauntletSettingDeclared(t *testing.T) {
 	// F-0643 crit. 3: and so is silencing the local-backend warning.
 	// F-0698 crit. 7: and so is reading the delivered cards.
 	// F-0633 crit. 7: and so is sharing the session digests through the backend.
-	humanOnly := []string{"ask.embed_model", "ask.embed_url", "ask.semantic", "dream.delivered_cards", "dream.enabled", "dream.share_digests", "features.enabled", "gates.accept", "gates.approve", "gates.gauntlet", "gates.risk_calibration", "gates.risk_human_facets", "gates.risk_human_paths", "gates.risk_relax_after", "git.commit_as", "git.local_backend_ok", "links.suggest", "mirror.enabled", "mirror.trackers", "references.archive"}
+	humanOnly := []string{"ask.embed_model", "ask.embed_url", "ask.semantic", "dream.delivered_cards", "dream.enabled", "dream.share_digests", "features.enabled", "gates.accept", "gates.approve", "gates.gauntlet", "gates.risk_calibration", "gates.risk_human_facets", "gates.risk_human_paths", "gates.risk_relax_after", "git.commit_as", "git.local_backend_ok", "links.suggest", "mirror.enabled", "mirror.trackers", "references.archive", "usage.card_record"}
 	for _, r := range settingsRegistry {
 		if r.HumanOnly != slices.Contains(humanOnly, r.ID) {
 			t.Errorf("%s: human-only = %v; want human-only exactly %v", r.ID, r.HumanOnly, humanOnly)

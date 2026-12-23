@@ -209,6 +209,17 @@ func TestShowOfANoteRecordsItsUse(t *testing.T) {
 		t.Fatalf("a read with no session recorded a use: %+v", got)
 	}
 	t.Setenv("CERNE_SESSION", "sess-use")
+	// F-0721 crit. 3: a person's own read in a shell that carries a session.
+	t.Setenv("CERNE_ACTOR", "human")
+	for _, args := range [][]string{{"show", "N-0001"}, {"note", "show", "N-0001"}} {
+		if _, err := execCerne(t, append(args, "--dir", projDir)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := app.NoteDeliveries(cache)["N-0001"]; got.Spontaneous != 0 {
+		t.Fatalf("a person's read recorded a use: %+v", got)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
 	for _, args := range [][]string{{"show", "N-0001"}, {"note", "show", "N-0001"}, {"show", "F-0001"}} {
 		if _, err := execCerne(t, append(args, "--dir", projDir)...); err != nil && args[1] != "F-0001" {
 			t.Fatal(err)
