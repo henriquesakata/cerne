@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -110,20 +112,20 @@ func promptChannel(in hookInput, block string, copilot bool) string {
 
 // promptContext is the context the reminder's deliveries are measured under:
 // "prompt:<first component>" of the task the session is bound to, else "prompt"
-// (F-0700).
-func promptContext(cacheDir, repoDir, sess string) string {
+// (F-0700). card is that task, "" without one.
+func promptContext(cacheDir, repoDir, sess string) (pctx, card string) {
 	bound, ok, err := app.CurrentBinding(cacheDir, repoDir, sess, "")
 	if err != nil || !ok {
-		return "prompt"
+		return "prompt", ""
 	}
 	id := bound
 	if w, err := store.LoadWork(repoDir, bound); err == nil {
 		id = taskRef(w.Refs)
 	}
 	if f, err := store.LoadFeature(repoDir, id); err == nil && len(f.Components) > 0 {
-		return "prompt:" + f.Components[0]
+		return "prompt:" + f.Components[0], id
 	}
-	return "prompt"
+	return "prompt", id
 }
 
 // promptNotesBlock is the reminder for prompt in the project at dir, or "".
@@ -167,7 +169,13 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	repoDir, repoErr := guardedRepoDir(cacheDir, cfg, projDir)
 	pctx := "prompt"
 	if repoErr == nil {
-		pctx = promptContext(cacheDir, repoDir, sess)
+		var card string
+		pctx, card = promptContext(cacheDir, repoDir, sess)
+		cut, _ := app.EpicNoteCut(cacheDir, repoDir, card) // F-0717: silently
+		fresh = slices.DeleteFunc(fresh, func(h index.TitleHit) bool { return cut[domain.CanonicalID(h.ID)] })
+		if len(fresh) == 0 {
+			return "", nil
+		}
 	}
 	use := app.NoteUseByContext(cacheDir)
 	fresh = app.OrderByUse(fresh, func(h index.TitleHit) app.NoteContext { return app.NoteContext{Note: h.ID, Context: pctx} }, use)

@@ -126,3 +126,35 @@ func TestEpicCutOnHandoffTake(t *testing.T) {
 	out := stdoutOf(t, "handoff", "take", "HO-0001", "--note", "li", "--dir", projDir)
 	wantCutIndex(t, repoDir, out, "F-0001", []string{"N-0001", "N-0003", "N-0004"}, "N-0002")
 }
+
+// F-0717 crit. 1, 2, 3, 5, 6: the prompt reminder leaves the cut notes out
+// before the cap, says nothing of it and logs none of them; a session on no
+// card gets today's list; an emptied reminder is silence.
+func TestEpicCutOnPromptReminder(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	notes := map[string][2]string{}
+	for _, n := range []string{"N-0001", "N-0002", "N-0003", "N-0004"} {
+		notes[n] = [2]string{"Webhook cliente timeout " + n, "b"}
+	}
+	seedEditNotes(t, repoDir, notes)
+	underEpic(t, repoDir, id, "N-0001")
+	startBoundWork(t, projDir, repoDir, "sess-epic", "Investigar", "--ref", id)
+	out, _ := execCerneStdin(t, promptJSON(t, "sess-epic", projDir, promptSymptom), "hook", "prompt-notes")
+	if strings.Count(out, "— Webhook") != 3 || strings.Contains(out, "N-0001") || strings.Contains(out, "Left out") {
+		t.Fatalf("reminder: %q", out)
+	}
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
+	if strings.Contains(string(raw), `"note":"N-0001"`) {
+		t.Fatalf("a cut note was logged:\n%s", raw)
+	}
+	if o, _ := execCerneStdin(t, promptJSON(t, "sess-free", projDir, "webhook cliente timeout N-0001"), "hook", "prompt-notes"); !strings.Contains(o, "N-0001") {
+		t.Fatalf("free session: %q", o)
+	}
+	underEpic(t, repoDir, id, "N-0001", "N-0002", "N-0003", "N-0004")
+	startBoundWork(t, projDir, repoDir, "sess-none", "Outra", "--ref", id, "--force")
+	if o, err := execCerneStdin(t, promptJSON(t, "sess-none", projDir, promptSymptom), "hook", "prompt-notes"); err != nil || o != "" {
+		t.Fatalf("all cut: %v %q", err, o)
+	}
+}
