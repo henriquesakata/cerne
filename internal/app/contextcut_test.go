@@ -190,3 +190,16 @@ func TestNoteCutContextNoiseLiftedByReadInAnotherContext(t *testing.T) {
 	RecordNoteUse(cache, "N-0001", "b", ccAt(12))
 	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
 }
+
+// F-0717 crit. 1: an answer that cites the note, helped too, leaves the ignored
+// rule out, in each group.
+func TestNoteCutAnswerSuppressesIgnored(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	answer(t, repo, "F-0001", 10, "N-0002", "")
+	received(cache, "F-0002", 1, "N-0002")
+	received(cache, "F-0003", 2, "N-0002")
+	answerIn(t, repo, "F-0101", 10, "N-0001", "", map[string][]string{"N-0001": {"path:a.go"}})
+	receivedIn(cache, "F-0102", 3, "path:a.go", "N-0001")
+	receivedIn(cache, "F-0103", 4, "path:a.go", "N-0001")
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
+}
