@@ -1285,14 +1285,22 @@ func DreamDeliveredCards(projDir string) bool {
 }
 
 // CardRecordEnabled is usage.card_record: whether complete records the
-// knowledge a card used (F-0721).
-func CardRecordEnabled(projDir string) bool {
+// knowledge a card used (F-0721). It sends usage to a shared backend, so any
+// doubt in the project scope is off (projectOptIn); why says so when the
+// stored value is not a boolean, "" otherwise.
+func CardRecordEnabled(projDir string) (on bool, why string) {
+	const id = "usage.card_record"
 	for _, s := range ResolveSettings(projDir).Settings {
-		if s.ID == "usage.card_record" {
-			return s.Value == true
+		if s.ID != id {
+			continue
+		}
+		for _, p := range s.Invalid {
+			if p.Scope == ScopeProject {
+				why = fmt.Sprintf("%s is %s in %s, not true or false, so it reads as off", id, p.Raw, p.File)
+			}
 		}
 	}
-	return false
+	return projectOptIn(projDir, id), why
 }
 
 // NoteSuggestMax is notes.suggest_max: the notes a binding point and the

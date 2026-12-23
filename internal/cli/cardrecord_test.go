@@ -181,3 +181,32 @@ func TestShowLeavesTheRecordOut(t *testing.T) {
 		}
 	}
 }
+
+// F-0721 crit. 11: a value written by hand that is not a boolean turns the
+// record off, and complete says so in one line.
+func TestCardRecordSettingMalformedIsOff(t *testing.T) {
+	for _, value := range []string{`"false"`, `0`, `"true"`} {
+		noSession(t)
+		projDir, _, repoDir := setupProject(t)
+		rc := filepath.Join(projDir, ".cernerc")
+		raw, err := os.ReadFile(rc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(rc, append(raw, []byte("\n[usage]\ncard_record = "+value+"\n")...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		seedToClose(t, repoDir, "F-0001", domain.StateInDevelopment, "")
+		usedOnCard(t, repoDir, "s1", "F-0001", "N-0001")
+		_, errOut, err := execCerneSplit(t, "feature", "complete", "F-0001", "--dir", projDir)
+		if err != nil {
+			t.Fatalf("%s: %v", value, err)
+		}
+		if got := cardRecords(t, repoDir, "F-0001"); len(got) != 0 {
+			t.Errorf("%s: recorded %+v", value, got)
+		}
+		if strings.Count(errOut, "usage record not written: usage.card_record") != 1 {
+			t.Errorf("%s: stderr:\n%s", value, errOut)
+		}
+	}
+}
