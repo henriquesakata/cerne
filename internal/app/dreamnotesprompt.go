@@ -1,0 +1,146 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// dreamNoteData is what the request says of a note besides its own fields.
+type dreamNoteData struct {
+	use      map[string]DeliveryStat
+	since    time.Time // when this machine started to count; zero when it never did
+	files    map[string][]string
+	filesErr error
+	decided  map[string][]store.DreamProposal
+}
+
+// uses is the reads of a note: the ones after a delivery and the ones nobody prompted.
+func (s DeliveryStat) uses() int { return s.Used + s.Spontaneous }
+
+func orNone(s string) string {
+	if s == "" {
+		return "(none)"
+	}
+	return s
+}
+
+func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "=== Note %s ===\nTitle: %s\nGist: %s\nTriggers: %s\nComponents: %s\nLinks: %s\n", n.ID, RedactSecrets(oneLine(n.Title)), orNone(RedactSecrets(oneLine(n.Gist))),
+		orNone(RedactSecrets(strings.Join(n.When, ", "))), orNone(strings.Join(n.Components, ", ")), orNone(strings.Join(n.Informs, ", ")))
+	if d.since.IsZero() {
+		b.WriteString("Use: not measured on this machine\n")
+	} else {
+		s := d.use[n.ID]
+		fmt.Fprintf(&b, "Use: %d deliveries, %d uses (this machine, since %s)\n", s.Count, s.uses(), d.since.Format("2006-01-02"))
+	}
+	files := d.files[n.ID]
+	switch {
+	case d.filesErr != nil:
+		b.WriteString("Files that cite it: not read (git grep failed), search for the id yourself\n")
+	case len(files) > dreamNotesFilesMax:
+		fmt.Fprintf(&b, "Files that cite it (%d, the first %d): %s\n", len(files), dreamNotesFilesMax, strings.Join(files[:dreamNotesFilesMax], ", "))
+	default:
+		fmt.Fprintf(&b, "Files that cite it: %s\n", orNone(strings.Join(files, ", ")))
+	}
+	for _, p := range d.decided[n.ID] {
+		what := p.Kind + " " + strings.Join(dreamTargets(p), ", ")
+		if p.Status == store.DreamOpen {
+			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose it again.\n", what)
+			continue
+		}
+		why := ""
+		if p.RejectReason != "" {
+			why = " (" + RedactSecrets(oneLine(p.RejectReason)) + ")"
+		}
+		fmt.Fprintf(&b, "Already rejected by a person, for this same text: %s%s. Do not propose it again.\n", what, why)
+	}
+	fmt.Fprintf(&b, "Text:\n%s\n\n", RedactSecrets(text))
+	return b.String()
+}
+
+// dreamNotesCriterion is what makes a note worth keeping, and the checks before
+// one is proposed to go (F-0724 crit. 3, 4). It is the method that worked by
+// hand on a real collection: change it with evidence.
+const dreamNotesCriterion = `A note earns its place when it says what the code cannot: a decision of the owner, how the team works, how an outside system behaves, an attempt that failed and why. A note that repeats what a file, a test or a lint rule already says costs every agent that reads it and helps none.
+
+Read every note below whole, and open the code it talks about before you judge it. For each one that might go, ask two questions:
+1. Would whoever needs this open the file that explains it anyway? If they would only find out after the mistake, the note stays.
+2. If a test or a lint rule enforces it, does it fail before the push, and does its message say the way out? If it fails late or says nothing useful, the note stays.
+In doubt, keep it: a good note that leaves costs more than a useless one that stays.
+
+- Few deliveries or uses are no reason to retire: a note about a rare problem shows up rarely and saves the session when it does. The numbers only help you choose where to start.
+- Join only notes that are needed at the same moment, by the same person, doing the same thing. Same subject with different triggers: leave them apart.
+- Shorten a note that mixes the two: keep the decision, the reason and the trap, drop what the code shows. List what you dropped.
+- Before you say the code does or does not have something, check that your search works: run it on a string you know is there. A search that finds nothing proves nothing by itself.
+`
+
+const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N- id it changes and "reason" why, in a sentence, for the person who decides:
+- retire: the note leaves. "why" is one of:
+  - "in-code": the code already shows it, or a test or a lint rule already enforces it. "proof" quotes that file: {"file": "path/from/the/project/root", "text": "..."}.
+  - "outdated": it is no longer true. "proof" quotes the note, {"note": "its id", "text": "..."}, and what contradicts it: a file, or an entity of cerne, {"entity": "D-0001", "text": "..."}.
+  - "duplicate": another active note says the same. "proof" names the one that stays: {"note": "N-0002"}. It cannot leave in this same answer.
+- merge: two or more notes become one. "target" is their ids separated by commas. "proof" quotes each of them.
+- supersede: the note gets shorter, or loses what is not worth keeping. No proof is needed: the person compares both texts.
+merge and supersede also need "text" (the whole new body, in markdown), "gist" (the one line an agent needs when the note shows up: what to do or avoid, 160 characters at most) and "removed" (a list with each thing the old text said and the new one does not; [] when nothing left). "title" is optional. The new note inherits the triggers, the components and the links.
+
+cerne checks every quote before a person sees the proposal, and drops the ones that fail:
+- a quote is copied EXACTLY, 300 characters at most and at least 12 besides spaces, in the language it is written in;
+- "file" is a versioned file, its path as 'git ls-files' prints it, with no line number;
+- where a note below shows [redacted], cerne hid something shaped like a secret: do not quote that line, and do not merge or shorten that note.
+`
+
+// dreamNotesPrompts is the request of each part.
+func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, focus string, file func(int, string) string) []string {
+	var catalog strings.Builder
+	total := 0
+	partOf := map[string]int{}
+	var all []store.Note
+	for i, part := range parts {
+		for _, n := range part {
+			partOf[n.note.ID] = i + 1
+			all = append(all, n.note)
+			total++
+		}
+	}
+	slices.SortFunc(all, func(a, b store.Note) int { return strings.Compare(a.ID, b.ID) })
+	for _, n := range all {
+		fmt.Fprintf(&catalog, "%s  (part %d)  %s", n.ID, partOf[n.ID], RedactSecrets(oneLine(n.Title)))
+		if n.Gist != "" {
+			fmt.Fprintf(&catalog, " | %s", RedactSecrets(oneLine(n.Gist)))
+		}
+		catalog.WriteString("\n")
+	}
+	out := make([]string, len(parts))
+	for i, part := range parts {
+		var b strings.Builder
+		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
+		b.WriteString(dreamNotesCriterion)
+		if focus = strings.TrimSpace(focus); focus != "" {
+			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
+		}
+		b.WriteString("\n" + dreamNotesAnswer)
+		fmt.Fprintf(&b, `
+Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
+{"kind": "retire", "target": "N-0001", "why": "in-code|outdated|duplicate", "proof": [{"file": "", "text": ""}], "reason": ""}
+{"kind": "merge", "target": "N-0001,N-0002", "title": "", "text": "", "gist": "", "removed": [""], "proof": [{"note": "N-0001", "text": ""}, {"note": "N-0002", "text": ""}], "reason": ""}
+{"kind": "supersede", "target": "N-0001", "title": "", "text": "", "gist": "", "removed": [""], "reason": ""}
+{"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
+Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
+
+`, file(i+1, "json"))
+		fmt.Fprintf(&b, "All the active notes, to recognize the same subject in another part. A note of another part may be a target or the one that stays, but read it whole in that part first (%s, for part 1):\n%s\n", file(1, "md"), catalog.String())
+		b.WriteString("The notes of this part:\n\n")
+		for _, n := range part {
+			b.WriteString(n.block)
+		}
+		b.WriteString(doclang.Reply(l)) // the texts, titles, gists and reasons are the project's
+		out[i] = b.String()
+	}
+	return out
+}

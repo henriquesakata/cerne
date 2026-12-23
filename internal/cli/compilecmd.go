@@ -402,7 +402,9 @@ func ingestPending(cmd *cobra.Command, ctx projCtx, pages []compile.Page) error 
 		if !ok {
 			return fmt.Errorf("page %s from the manifest matches no compilable page", e.Page)
 		}
-		if !isFresh(e, body, promptPath, responsePath) {
+		// The round outlives a pull (F-0724): an answer to sources that changed
+		// since would be stamped as if it had read the new ones.
+		if e.SourceHash != p.InputHash() || !isFresh(e, body, promptPath, responsePath) {
 			statuses = append(statuses, pageStatus{e.Page, "stale"})
 			continue
 		}

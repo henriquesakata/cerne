@@ -145,6 +145,13 @@ describe('a finished dream pass', () => {
     expect(eventHref(ev('1', MIN))).toBe('#/f/F-0001')
   })
 
+  // F-0724 crit. 8
+  it('counts the review of the notes the same way', () => {
+    const review = { ...pass('4'), type: 'dream.notes_ingested' }
+    expect(classifyEvent(review)).toBe('action')
+    expect(eventHref(review)).toBe('#/notes/dreaming')
+  })
+
   it('names itself in the system notification', () => {
     const labels = { nativeTitle: (p: string) => p, nativeActionTitle: (p: string) => `${p}!`, nativeBatch: String, nativeActionBody: String, dreamDecide: (n: number) => `${n} propostas para decidir` }
     expect(buildNativePayload([pass('10')], 'cerne', labels, (t) => t)).toMatchObject({ title: 'cerne!', body: 'Dreaming: 10 propostas para decidir', requireInteraction: true })

@@ -354,4 +354,149 @@ describe('Dreaming', () => {
     open('pt-BR', '1')
     expect((await screen.findByRole('link', { name: 'F-0012' })).closest('li')).toHaveTextContent('Card F-0012: wrap the error with %w')
   })
+
+  const review: DreamProposal = {
+    ...base, n: 6, kind: 'merge', target: 'N-0001,N-0002', target_title: 'Primeira', text: 'Um texto só.', reason: 'usadas no mesmo momento', current: 'O texto velho.',
+    count: 0, sessions: [], excerpts: [], from: 'notes', gist: 'Faça os dois.', removed: ['a história da nota'],
+    proof: [{ note: 'N-0001', text: 'o trecho da primeira' }, { note: 'N-0002', text: 'o trecho da segunda' }],
+    notes: [{ id: 'N-0001', chars: 900, deliveries: 10, uses: 1 }, { id: 'N-0002', chars: 100, deliveries: 2, uses: 2 }],
+    cited_files: ['internal/app/dream.go'], cited_docs: ['D-0010'],
+  }
+  const retire: DreamProposal = {
+    ...review, n: 7, kind: 'retire', target: 'N-0003', target_title: 'Terceira', text: '', gist: undefined, removed: undefined, why: 'in-code',
+    proof: [{ file: 'a.go', text: 'func Retry()' }], notes: [{ id: 'N-0003', chars: 50, deliveries: 1, uses: 0 }], cited_files: undefined, cited_docs: undefined,
+  }
+  const stale: DreamProposal = { ...retire, n: 8, target: 'N-0004', target_title: 'Quarta', stale_note: 'N-0004', stale_why: 'changed', notes: undefined }
+
+  // F-0724 crit. 8
+  it('shows a proposal of the notes with its proof, what left, its use and who still cites it', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([review, { ...retire, unmeasured: true }, base])
+    open('pt-BR', '6')
+    const p = await panel()
+    expect(rows().map((r) => r.textContent)).toEqual([
+      'Fusão · 12 entregas, 3 usosN-0001, N-0002 Primeira',
+      'Aposentadoria · uso não medido nesta máquinaN-0003 Terceira',
+      'Substituição · em 3 sessõesN-0007 ',
+    ])
+    for (const text of ['Um texto só.', 'O texto velho.', 'usadas no mesmo momento', 'o trecho da primeira', 'o trecho da segunda', 'a história da nota', 'Faça os dois.', 'internal/app/dream.go']) {
+      expect(within(p).getByText(text)).toBeInTheDocument()
+    }
+    expect(within(p).getByRole('link', { name: 'D-0010' })).toHaveAttribute('href', '#/d/D-0010')
+    expect(within(p).queryByRole('heading', { name: 'Trechos' })).not.toBeInTheDocument()
+    fireEvent.click(rows()[1])
+    expect(await within(p).findByText(/A nota sai/)).toBeInTheDocument()
+    expect(within(p).getByText(/O código já mostra/)).toBeInTheDocument()
+    expect(within(p).getByText('func Retry()').closest('li')).toHaveTextContent('a.go')
+    expect(within(p).getByText('Nenhum arquivo do projeto nem documento vivo.')).toBeInTheDocument()
+    expect(within(p).queryByRole('heading', { name: 'O que saiu do texto' })).not.toBeInTheDocument()
+    cleanup()
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, removed: undefined, cites_unread: true }, { ...retire, why: 'duplicate', proof: [{ note: 'N-0009' }] }])
+    open('en', '6')
+    const en = await panel()
+    expect(within(en).getByText('Nothing left.')).toBeInTheDocument()
+    expect(within(en).getByText(/could not be read/)).toBeInTheDocument()
+    fireEvent.click(rows()[1])
+    expect((await within(en).findByRole('link', { name: 'N-0009' })).closest('li')).toHaveTextContent('N-0009 says the same and stays')
+  })
+
+  // F-0724 crit. 10
+  it('marks a stale proposal, says why, and only lets it be rejected', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([retire, stale])
+    open('pt-BR', '8')
+    const p = await panel()
+    expect(rows()[1]).toHaveTextContent('vencida')
+    expect(rows()[0]).not.toHaveTextContent('vencida')
+    expect(within(p).getByText(/O texto de N-0004 mudou depois da passada/)).toBeInTheDocument()
+    expect(within(p).queryByRole('button', { name: 'Aceitar' })).not.toBeInTheDocument()
+    expect(within(p).queryByRole('heading', { name: 'Quem ainda cita' })).not.toBeInTheDocument()
+    vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
+    fireEvent.click(within(p).getByRole('button', { name: 'Rejeitar' }))
+    await waitFor(() => expect(decideDream).toHaveBeenCalledWith('8', 'reject'))
+  })
+
+  // F-0724 crit. 8, 9: several notes proposals in one act; the personal, the
+  // instruction and the stale ones are never in it.
+  it('accepts the marked ones one at a time and says what passed and what failed', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([base, instruction, review, retire, personal, stale])
+    open('pt-BR')
+    await screen.findByText('Terceira')
+    const boxes = screen.getAllByRole('checkbox')
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Marcar: N-0007', 'Marcar: N-0001, N-0002 Primeira', 'Marcar: N-0003 Terceira'])
+    const button = screen.getByRole('button', { name: 'Aceitar as marcadas' })
+    fireEvent.click(button)
+    expect(decideDream).not.toHaveBeenCalled()
+    boxes.forEach((b) => fireEvent.click(b))
+    expect(button).toHaveTextContent('Aceitar 3')
+    fireEvent.click(boxes[0])
+    fireEvent.click(boxes[0])
+    let answer = (_: Awaited<ReturnType<typeof decideDream>>) => {}
+    vi.mocked(decideDream).mockImplementation(() => new Promise((r) => { answer = r }))
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(decideDream).toHaveBeenCalledTimes(1))
+    expect(button).toHaveTextContent('Aceitando 1 de 3…')
+    await act(async () => answer({ ok: true, id: 'N-0050', diff: '', memory_dir: '' }))
+    expect(decideDream).toHaveBeenCalledTimes(2)
+    await act(async () => answer({ ok: false, error: 'stale dream proposal' }))
+    expect(decideDream).toHaveBeenCalledTimes(3)
+    await act(async () => answer({ ok: true, id: 'N-0051', diff: '', memory_dir: '' }))
+    expect(vi.mocked(decideDream).mock.calls).toEqual([['1', 'accept'], ['6', 'accept'], ['7', 'accept']])
+    const said = screen.getByRole('status')
+    expect(said).toHaveTextContent('2 propostas aceitas.')
+    expect(said).toHaveTextContent('1 não foi aceita:')
+    expect(said).toHaveTextContent('N-0001, N-0002 Primeira: stale dream proposal')
+    await waitFor(() => expect(said).toHaveFocus())
+    expect(rows().map((r) => r.getAttribute('href'))).toEqual(['#/notes/dreaming/2', '#/notes/dreaming/6', '#/notes/dreaming/p1', '#/notes/dreaming/8'])
+  })
+
+  // F-0724 crit. 8
+  it('names in the list the notes a titled proposal joins', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, title: 'Uma nota só' }, { ...base, title: 'Das sessões' }])
+    vi.mocked(decideDream).mockResolvedValue({ ok: false, error: 'stale' })
+    open('pt-BR', '6')
+    const p = await panel()
+    expect(rows().map((r) => r.textContent)).toEqual(['Fusão · 12 entregas, 3 usosN-0001, N-0002 Uma nota só', 'Substituição · em 3 sessõesDas sessões'])
+    expect(within(p).getByRole('heading', { level: 2 })).toHaveTextContent(/^Uma nota só$/)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Marcar: N-0001, N-0002 Uma nota só' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aceitar 1' }))
+    expect(await screen.findByText('N-0001, N-0002 Uma nota só: stale')).toBeInTheDocument()
+  })
+
+  // F-0724 crit. 8
+  it('shows the documents and five files, and keeps the other files behind a count', async () => {
+    const files = Array.from({ length: 212 }, (_, i) => `f${i + 1}.go`)
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, cited_files: files }, { ...retire, cited_files: files.slice(0, 5) }, { ...retire, n: 9, cited_files: files.slice(0, 6) }])
+    open('pt-BR', '6')
+    const p = await panel()
+    const more = within(p).getByText('Mais 207 arquivos')
+    const details = more.closest('details')!
+    expect(more.tagName).toBe('SUMMARY')
+    expect(details.open).toBe(false)
+    expect(within(details).getAllByRole('listitem', { hidden: true })).toHaveLength(207)
+    expect(details).not.toContainElement(within(p).getByText('f5.go'))
+    expect(details).toContainElement(within(p).getByText('f6.go'))
+    expect(details).not.toContainElement(within(p).getByText('D-0010'))
+    fireEvent.click(rows()[1])
+    await waitFor(() => expect(p.querySelector('details')).toBeNull())
+    expect(within(p).getByText('f5.go')).toBeInTheDocument()
+    cleanup()
+    open('en', '9')
+    expect(within(await panel()).getByText('1 more file')).toBeInTheDocument()
+  })
+
+  // F-0724 crit. 8
+  it('says what only the repeated note had', async () => {
+    const dup = { ...retire, why: 'duplicate' as const, proof: [{ note: 'N-0001' }] }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...dup, lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] } }, { ...dup, n: 9 }])
+    open('pt-BR', '7')
+    const p = await panel()
+    const lost = within(p).getByRole('heading', { name: 'O que se perde com a nota' })
+    expect(lost.nextElementSibling).toHaveTextContent('N-0001 fica como está, sem estes:')
+    expect(lost.nextElementSibling!.nextElementSibling).toHaveTextContent('Gatilhos: edit:a/**, bash:makeLigações: F-0001')
+    fireEvent.click(rows()[1])
+    await waitFor(() => expect(within(p).queryByRole('heading', { name: 'O que se perde com a nota' })).not.toBeInTheDocument())
+    cleanup()
+    open('en', '7')
+    expect(within(await panel()).getByRole('heading', { name: 'What is lost with the note' })).toBeInTheDocument()
+  })
 })

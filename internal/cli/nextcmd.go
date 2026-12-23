@@ -378,7 +378,11 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 
 	dreamOn, _ := project.DreamEnabled(ctx.projDir)
 	if open, err := app.DreamPending(ctx.repoDir, filepath.Dir(ctx.repoDir)); err == nil && dreamOn {
-		q.DreamPending = len(open)
+		for _, p := range open {
+			if _, stale := app.DreamStale(ctx.repoDir, p); stale == "" { // a stale one waits for nobody (F-0724)
+				q.DreamPending++
+			}
+		}
 	}
 
 	q.RunbookPreflight = nextPreflights(ctx.repoDir, app.MRHost(ctx.cfg.Delivery))

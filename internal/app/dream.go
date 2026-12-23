@@ -228,11 +228,15 @@ type RawDreamProposal struct {
 // ParseDreamProposals reads the agent's answer: the JSON array between the
 // first "[" and the last "]", so a fence or a line of prose around it is fine.
 func ParseDreamProposals(reply string) ([]RawDreamProposal, error) {
+	return parseDreamAnswer[RawDreamProposal](reply)
+}
+
+func parseDreamAnswer[T any](reply string) ([]T, error) {
 	i, j := strings.Index(reply, "["), strings.LastIndex(reply, "]")
 	if i < 0 || j < i {
 		return nil, fmt.Errorf("%w: no JSON array in the answer", ErrDreamReply)
 	}
-	var out []RawDreamProposal
+	var out []T
 	if err := json.Unmarshal([]byte(reply[i:j+1]), &out); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrDreamReply, err)
 	}
@@ -399,6 +403,11 @@ type DreamIngest struct {
 	LeftOutTotal int
 }
 
+// leftOut reports whether r is a pattern seen and not proposed.
+func (r RawDreamProposal) leftOut() bool {
+	return strings.EqualFold(strings.TrimSpace(r.Kind), "left_out")
+}
+
 // splitDreamLeftOut takes the left_out items out of the answer: they are no
 // proposal, so they are neither checked nor counted as dropped. The first
 // dreamLeftOutMax with a text are kept, on one line, redacted and clipped.
@@ -407,7 +416,7 @@ func splitDreamLeftOut(raw []RawDreamProposal) ([]RawDreamProposal, []DreamLeftO
 	var left []DreamLeftOut
 	total := 0
 	for _, r := range raw {
-		if !strings.EqualFold(strings.TrimSpace(r.Kind), "left_out") {
+		if !r.leftOut() {
 			props = append(props, r)
 			continue
 		}
