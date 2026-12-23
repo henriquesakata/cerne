@@ -106,7 +106,7 @@ func mutateAndSnapshot(repoDir, projDir string, latest bool, mutate func() (stri
 	op := telemetry.StartOp("backend")
 	err := mutateAndSnapshotOp(op, repoDir, projDir, latest, mutate)
 	status := "ok"
-	if err != nil {
+	if err != nil && !errors.Is(err, errDryRun) { // a dry run that passed (F-0725)
 		status = "error"
 	}
 	op.End(status)
