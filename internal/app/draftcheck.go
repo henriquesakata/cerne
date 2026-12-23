@@ -27,6 +27,7 @@ type DraftBase struct {
 	Hash     string // 12 or more hex characters of the version's ContentHash; "": the draft names none
 	Declared bool   // Hash is the --base flag
 	Warning  string // one line to print after the write, set by it
+	Refusal  error  // why the command cannot tell the version: returned by a write that would change the text
 }
 
 // draftOf is the DraftBase of an optional parameter.
@@ -52,6 +53,9 @@ const maxLostLines = 20
 func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byte, draft string, by DocAuthor) (map[string]string, error) {
 	if d == nil {
 		return nil, nil
+	}
+	if d.Refusal != nil {
+		return nil, d.Refusal
 	}
 	d.Warning = "" // the write reruns after a rebase retry
 	now := ContentHash(cur)

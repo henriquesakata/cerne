@@ -41,34 +41,35 @@ func draftBase(cmd *cobra.Command, flag, body string) (*app.DraftBase, error) {
 // fromDocs gives a draft that names no version the hash .docs/ received, when
 // file is a document there. Under OKF that copy never hashes like the backend
 // file, as for 'cerne push'. A copy whose conflict is not reconciled is refused
-// as 'cerne push' refuses it: the hash is already the other writer's.
-func fromDocs(from *app.DraftBase, projDir, file string) error {
+// as 'cerne push' refuses it, by the write and not here, so that a copy equal
+// to the stored text stays a no-op: the hash is already the other writer's.
+func fromDocs(from *app.DraftBase, projDir, file string) {
 	if from.Hash != "" || file == "" {
-		return nil
+		return
 	}
 	abs, err := filepath.Abs(file)
 	if err != nil {
-		return nil
+		return
 	}
 	docsDir := filepath.Join(projDir, ".docs")
 	rel, err := filepath.Rel(docsDir, abs)
 	if err != nil {
-		return nil
+		return
 	}
 	manifest, err := project.LoadManifest(projDir)
 	if _, okf := manifest["index.md"]; err != nil || okf {
-		return nil
+		return
 	}
 	hash, tracked := manifest[filepath.ToSlash(rel)]
 	if !tracked {
-		return nil
+		return
 	}
 	if open := unreconciled(docsDir, filepath.ToSlash(rel)); len(open) > 0 {
-		return fmt.Errorf("%w, nothing written:\n%s\nFold the remote changes you want to keep into your file, delete its copy under .docs/.conflicts/, and run the command again",
+		from.Refusal = fmt.Errorf("%w, nothing written:\n%s\nFold the remote changes you want to keep into your file, delete its copy under .docs/.conflicts/, and run the command again",
 			errUnreconciledConflict, open[0])
+		return
 	}
 	from.Hash = hash
-	return nil
 }
 
 // printDraftWarning prints the line a write that could not tell whose text it

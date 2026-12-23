@@ -179,9 +179,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
 	if err != nil {
 		return err
 	}
-	if err := fromDocs(from, ctx.projDir, file); err != nil {
-		return err
-	}
+	fromDocs(from, ctx.projDir, file)
 	var checked []*app.DraftBase
 	if !inChat() { // the chat writes as it did: it took no draft from a file (F-0714)
 		checked = append(checked, from)
@@ -256,9 +254,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
 	if err != nil {
 		return err
 	}
-	if err := fromDocs(from, ctx.projDir, file); err != nil {
-		return err
-	}
+	fromDocs(from, ctx.projDir, file)
 	if doc != "result" {
 		f, rev, changed, notes, err := app.AmendFeatureDoc(ctx.repoDir, ctx.projDir, id, doc, body, reason, force, from)
 		if err != nil {

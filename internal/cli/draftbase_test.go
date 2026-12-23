@@ -9,6 +9,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 )
 
 func backendDoc(t *testing.T, repoDir, id, doc string) string {
@@ -359,7 +360,10 @@ func TestDraftBaseHelpAndLifecycleExplainTheRefusal(t *testing.T) {
 // After a conflicting pull the manifest holds the other writer's hash while the
 // .docs/ file is still the old draft: it says nothing until it is reconciled.
 //
-// F-0714 crit. 3
+// A copy already equal to the stored document writes nothing and is not refused
+// (crit. 10), stash or not.
+//
+// F-0714 crit. 3, 10
 func TestDraftBaseUnreconciledDocsCopy(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, doc string
@@ -372,12 +376,12 @@ func TestDraftBaseUnreconciledDocsCopy(t *testing.T) {
 		{"amend result", "F-0001", "result", domain.StateImplemented, []string{"feature", "amend", "F-0001", "--reason", "r"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var projDir, repoDir, shared string
+			var projDir, origin, repoDir, shared string
 			if tc.doc == "result" {
-				projDir, _, repoDir, _, _ = implementedResultProject(t)
+				projDir, origin, repoDir, _, _ = implementedResultProject(t)
 				shared = "critério 2 provado."
 			} else {
-				projDir, _, repoDir = setupProject(t)
+				projDir, origin, repoDir = setupProject(t)
 				seedDocFeature(t, repoDir, "F-0001", tc.state, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
 				shared = map[string]string{"spec": "Spec.", "plan": "Plan."}[tc.doc]
 			}
@@ -434,6 +438,20 @@ func TestDraftBaseUnreconciledDocsCopy(t *testing.T) {
 					t.Fatalf("%s: the backend changed:\n%s", pull, got)
 				}
 			}
+
+			old, err := os.ReadFile(local)
+			if err != nil {
+				t.Fatal(err)
+			}
+			head, _ := gitback.HeadSHA(origin)
+			mustWrite(t, local, after)
+			if out, err := run(mine...); err != nil {
+				t.Fatalf("equal to the stored text, stash in place: %v\n%s", err, out)
+			}
+			if h, _ := gitback.HeadSHA(origin); h != head {
+				t.Fatalf("an equal draft moved the backend: %s -> %s", head, h)
+			}
+			mustWrite(t, local, string(old))
 
 			edit(shared+" Meu.", theirs+" Meu.")
 			if err := os.Remove(stash); err != nil {
