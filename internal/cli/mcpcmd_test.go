@@ -134,7 +134,20 @@ func callTool(t *testing.T, cs *sdk.ClientSession, name string, args map[string]
 		t.Fatalf("tools/call %s %v: %v", name, args, err)
 	}
 	if res.IsError || len(res.Content) != 1 {
-		t.Fatalf("tools/call %s %v: %+v", name, args, res)
+		var text strings.Builder
+		for _, c := range res.Content {
+			if tc, ok := c.(*sdk.TextContent); ok {
+				text.WriteString(tc.Text)
+			}
+		}
+		hint := ""
+		if strings.Contains(text.String(), "unknown flag: --dir") {
+			hint = "\ncerne mcp appends --dir to every tool: the command the tool runs must accept --dir " +
+				"(declare it on that command in internal/cli, hidden and ignored if it uses no project). " +
+				"A new tool also goes in the allCalls table and in the tool list of TestMCP_NoWriteTools, " +
+				"both in internal/cli/mcpcmd_test.go."
+		}
+		t.Fatalf("tools/call %s %v: isError=%v, %d content: %s%s", name, args, res.IsError, len(res.Content), text.String(), hint)
 	}
 	return res.Content[0].(*sdk.TextContent).Text
 }
