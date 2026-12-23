@@ -284,3 +284,50 @@ func TestCardUsagePositionOfTheLatestSearch(t *testing.T) {
 		t.Fatalf("searches = %+v", got.Searches)
 	}
 }
+
+// F-0721 crit. 2: a note opened with note show leaves only a use line, and is
+// still a read of the search that returned it.
+func TestCardUsageNoteShowReadsASearch(t *testing.T) {
+	cache, repo := feedbackFixture(t)
+	search(cache, 15, "s1", 2, nil, "R-0001", "N-0005")
+	RecordNoteUse(cache, "N-0005", "s1", ccAt(16))
+	got := usageOf(t, cache, repo, t.TempDir(), "F-0001").Searches
+	if want := (CardSearches{Total: 1, ReadsByPosition: map[int]int{2: 1}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("searches = %+v, want %+v", got, want)
+	}
+	// cerne show writes both lines for one read: it counts once.
+	read(cache, 16, "s1", "N-0005")
+	if n := usageOf(t, cache, repo, t.TempDir(), "F-0001").Searches.ReadsByPosition[2]; n != 1 {
+		t.Errorf("one read with two lines counts %d times", n)
+	}
+}
+
+// F-0721 crit. 2: "opened all the same" is a read by the session the binding
+// point cut the note for, after the cut.
+func TestCardUsageCutOpenedOnlyAfterTheCut(t *testing.T) {
+	cache, repo := feedbackFixture(t)
+	read(cache, 11, "s1", "N-0004")
+	RecordNoteCut(cache, ccAt(12), "F-0001", "s1", 2, []string{"N-0004", "N-0005"})
+	read(cache, 13, "s2", "N-0005") // another session of the card
+	got := usageOf(t, cache, repo, t.TempDir(), "F-0001")
+	if *got.Cut != 2 || got.CutOpened != nil {
+		t.Errorf("cut = %d, opened all the same = %v; want 2 and none", *got.Cut, got.CutOpened)
+	}
+	// A later cut of the same note, then opened: counted once, at that place.
+	RecordNoteCut(cache, ccAt(14), "F-0001", "s1", 3, []string{"N-0004"})
+	read(cache, 15, "s1", "N-0004")
+	got = usageOf(t, cache, repo, t.TempDir(), "F-0001")
+	if want := []CutNote{{ID: "N-0004", Position: 4}}; *got.Cut != 2 || !reflect.DeepEqual(got.CutOpened, want) {
+		t.Errorf("cut = %d, opened all the same = %v; want 2 and %v", *got.Cut, got.CutOpened, want)
+	}
+}
+
+// F-0721 crit. 3: a person's read does not make the agent's search a read one.
+func TestCardUsagePersonReadLeavesTheSearchUnread(t *testing.T) {
+	cache, repo := feedbackFixture(t)
+	search(cache, 15, "s1", 1, nil, "R-0001")
+	RecordRead(cache, ccAt(16), "R-0001", "cli", "human", "s1")
+	if got := usageOf(t, cache, repo, t.TempDir(), "F-0001").Searches; got.Unread != 1 {
+		t.Errorf("unread = %d, want 1", got.Unread)
+	}
+}

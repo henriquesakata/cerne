@@ -146,16 +146,19 @@ func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*Card
 			opened[x] = true
 		}
 	}
-	for _, d := range notes { // note show leaves only a use line
-		if d.Channel == DeliveryUse && mine("", d.Session, d.TS) {
-			open(d.Note)
+	for _, d := range notes { // note show leaves only a use line: a read like any other
+		if d.Channel == DeliveryUse {
+			reads = append(reads, readRecord{TS: d.TS, ID: domain.CanonicalID(d.Note), Actor: "agent", Session: d.Session})
 		}
 	}
 	var cardReads []readRecord
 	sessionReads := map[string][]readRecord{}
 	for _, r := range reads {
+		if r.Actor != "agent" {
+			continue
+		}
 		sessionReads[r.Session] = append(sessionReads[r.Session], r)
-		if r.Actor == "agent" && mine("", r.Session, r.TS) {
+		if mine("", r.Session, r.TS) {
 			cardReads = append(cardReads, r)
 			open(r.ID)
 		}
@@ -165,7 +168,7 @@ func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*Card
 	if err := addShownNotes(u, repoDir, projDir, shown); err != nil {
 		return nil, err
 	}
-	addCutNotes(u, cuts, shown, opened, mine)
+	addCutNotes(u, cuts, shown, cardReads, mine)
 	addSearches(u, queries, sessionReads, cardReads, mine, now)
 	for x := range opened {
 		u.Opened = append(u.Opened, x)
@@ -226,10 +229,11 @@ func noteNames(repoDir string, n store.Note, p string) bool {
 }
 
 // addCutNotes counts the notes a binding point of the card cut and never
-// showed it, and places those opened all the same in the whole list.
-func addCutNotes(u *CardUsage, cuts []noteCut, shown map[string]*ShownNote, opened map[string]bool, mine func(string, string, time.Time) bool) {
-	seen := map[string]bool{}
-	for _, c := range cuts {
+// showed it, and places in the whole list those the same session opened after
+// the cut.
+func addCutNotes(u *CardUsage, cuts []noteCut, shown map[string]*ShownNote, cardReads []readRecord, mine func(string, string, time.Time) bool) {
+	seen, opened := map[string]bool{}, map[string]bool{}
+	for _, c := range slices.Backward(cuts) { // the latest cut before the read places it
 		if !mine(c.Card, c.Session, c.TS) {
 			continue
 		}
@@ -238,12 +242,17 @@ func addCutNotes(u *CardUsage, cuts []noteCut, shown map[string]*ShownNote, open
 		}
 		for i, raw := range c.Cut {
 			x := domain.CanonicalID(raw)
-			if seen[x] || shown[x] != nil || !noteIDRe.MatchString(x) {
+			if shown[x] != nil || !noteIDRe.MatchString(x) {
 				continue
 			}
-			seen[x] = true
-			*u.Cut++
-			if opened[x] {
+			if !seen[x] {
+				seen[x] = true
+				*u.Cut++
+			}
+			if !opened[x] && slices.ContainsFunc(cardReads, func(r readRecord) bool {
+				return r.Session == c.Session && !r.TS.Before(c.TS) && domain.CanonicalID(r.ID) == x
+			}) {
+				opened[x] = true
 				u.CutOpened = append(u.CutOpened, CutNote{x, c.Shown + i + 1})
 			}
 		}
