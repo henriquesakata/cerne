@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -243,5 +245,74 @@ func TestEpicCutNeverCutsARunbook(t *testing.T) {
 	out, _ := execCerneStdin(t, promptJSON(t, "sess-rb", projDir, promptSymptom), "hook", "prompt-notes")
 	if !strings.Contains(out, "RB-0001") || strings.Contains(out, "N-0001") {
 		t.Fatalf("reminder: %q", out)
+	}
+}
+
+// sharedComponent saves n active notes on component x, puts card id on it and
+// has the delivered card F-0091, outside any epic, answer noise for them there
+// (F-0717).
+func sharedComponent(t *testing.T, repoDir, id string, n int, noise ...string) {
+	t.Helper()
+	now := time.Now().UTC()
+	for i := 1; i <= n; i++ {
+		nid := fmt.Sprintf("N-%04d", i)
+		if err := store.SaveNote(repoDir, store.Note{ID: nid, Title: fmt.Sprintf("Rule %d", i), State: domain.NoteActive,
+			Components: []string{"x"}, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Components = []string{"x"}
+	for _, x := range []store.Feature{f, {ID: "F-0091", Title: "Elsewhere", State: domain.StateDone, CreatedAt: now, UpdatedAt: now}} {
+		if err := store.SaveFeature(repoDir, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contexts := map[string][]string{}
+	for _, nid := range noise {
+		contexts[nid] = []string{"component:x"}
+	}
+	raw, _ := json.Marshal(contexts)
+	ev := domain.NewEvent("F-0091", "feature.note_feedback", map[string]string{"noise": strings.Join(noise, ","), "contexts": string(raw)}, "agent")
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+}
+
+// F-0717 crit. 1, 2, 5: a card with no epic leaves out what the context
+// rejects and says so; the prompt reminder does not use that group.
+func TestContextCutOnBindingPointNotOnPrompt(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	sharedComponent(t, repoDir, id, 4, "N-0001")
+	out := stdoutOf(t, "work", "start", "Investigar", "--ref", id, "--dir", projDir)
+	line := "Left out (they did not serve the delivered cards that got them in the same context): N-0001. All of them: cerne context " + id + "\n"
+	if !strings.Contains(out, line) || strings.Contains(out, "[c] N-0001") || strings.Count(out, "  [c] ") != 3 {
+		t.Fatalf("out:\n%s", out)
+	}
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Webhook cliente timeout", "b"}})
+	startBoundWork(t, projDir, repoDir, "sess-ctx", "Outra", "--ref", id, "--force")
+	if o, _ := execCerneStdin(t, promptJSON(t, "sess-ctx", projDir, promptSymptom), "hook", "prompt-notes"); !strings.Contains(o, "N-0001") {
+		t.Fatalf("reminder: %q", o)
+	}
+}
+
+// F-0717 crit. 5: notes rejected by the two groups name both in one line.
+func TestCutLineNamesBothReasons(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	sharedComponent(t, repoDir, id, 5, "N-0001")
+	underEpic(t, repoDir, id, "N-0002")
+	var b strings.Builder
+	printTaskIndex(&b, projDir, repoDir, id, "", false)
+	line := "Left out (they did not serve the delivered cards of epic E-0001 or those that got them in the same context): N-0001, N-0002. All of them: cerne context " + id + "\n"
+	if !strings.Contains(b.String(), line) {
+		t.Fatalf("out:\n%s", b.String())
 	}
 }

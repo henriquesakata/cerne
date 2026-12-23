@@ -33,7 +33,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 		// F-0700 crit. 5: the same command binding point again in the session.
 		fmt.Fprintf(w, "Notes already shown for %s in this session: %s (the list: cerne context %s)\n", id, strings.Join(app.BindShownNotes(cache, sess, id), ", "), id)
 	} else {
-		items, left, epic := cutForEpic(cache, repoDir, id, items) // F-0717
+		items, left, why := cutList(cache, repoDir, id, items, time.Now()) // F-0717
 		if len(items) > 0 {
 			fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path or a shared component; a body: cerne show <id>):\n", id)
 		}
@@ -71,7 +71,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
 		if len(left) > 0 {
-			fmt.Fprintf(w, "Left out (they did not serve the delivered cards of epic %s): %s. All of them: cerne context %s\n", epic, namedIDs(left), id)
+			fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s\n", why, namedIDs(left), id)
 		}
 	}
 	if precs, err := app.TaskPrecedents(repoDir, id); err == nil && len(precs) > 0 { // F-0696
@@ -90,18 +90,33 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 // leftOutIDs caps the ids the left-out line names.
 const leftOutIDs = 10
 
-// cutForEpic drops from a binding point's list what did not serve the card's
-// epic; left is what it dropped, in list order.
-func cutForEpic(cache, repoDir, id string, items []app.ContextItem) (kept []app.ContextItem, left []string, epic string) {
-	cut, epic := app.EpicNoteCut(cache, repoDir, id)
+// cutList drops from a binding point's list what did not serve the card's epic
+// or the cards that got it in the same context; left is what it dropped, in
+// list order, and why names whom it did not serve.
+func cutList(cache, repoDir, id string, items []app.ContextItem, now time.Time) (kept []app.ContextItem, left []string, why string) {
+	contexts := map[string]string{}
 	for _, it := range items {
-		if cut[domain.CanonicalID(it.ID)] {
+		_, contexts[domain.CanonicalID(it.ID)] = indexReason(it, id)
+	}
+	cut, epic := app.NoteCut(cache, repoDir, id, contexts, now)
+	var groups app.NoteRejection
+	for _, it := range items {
+		if r, out := cut[domain.CanonicalID(it.ID)]; out {
 			left = append(left, it.ID)
+			groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
 		} else {
 			kept = append(kept, it)
 		}
 	}
-	return kept, left, epic
+	switch {
+	case !groups.Context:
+		why = "the delivered cards of epic " + epic
+	case !groups.Epic:
+		why = "the delivered cards that got them in the same context"
+	default:
+		why = "the delivered cards of epic " + epic + " or those that got them in the same context"
+	}
+	return kept, left, why
 }
 
 // namedIDs is the first leftOutIDs of ids, and how many it does not name.

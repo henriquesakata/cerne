@@ -171,8 +171,8 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	if repoErr == nil {
 		var card string
 		pctx, card = promptContext(cacheDir, repoDir, sess)
-		cut, _ := app.EpicNoteCut(cacheDir, repoDir, card) // F-0717: silently
-		fresh = slices.DeleteFunc(fresh, func(h index.TitleHit) bool { return cut[domain.CanonicalID(h.ID)] })
+		cut, _ := app.NoteCut(cacheDir, repoDir, card, nil, time.Now()) // F-0717: silently
+		fresh = slices.DeleteFunc(fresh, func(h index.TitleHit) bool { _, out := cut[domain.CanonicalID(h.ID)]; return out })
 		if len(fresh) == 0 {
 			return "", nil
 		}

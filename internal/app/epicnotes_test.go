@@ -60,7 +60,7 @@ func answer(t *testing.T, repo, card string, min int, helped, noise string) {
 
 func wantCut(t *testing.T, cache, repo, card string, want ...string) {
 	t.Helper()
-	cut, epic := EpicNoteCut(cache, repo, card)
+	cut, epic := NoteCut(cache, repo, card, nil, ccAt(1000))
 	got := slices.Sorted(maps.Keys(cut))
 	if !slices.Equal(got, want) {
 		t.Fatalf("cut of %s = %v, want %v", card, got, want)
