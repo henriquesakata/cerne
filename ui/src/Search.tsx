@@ -75,13 +75,17 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
         <p className="muted">{t.search.nothing}</p>
       )}
       {hits && current.length > 0 && (
-        <>
+        <section className="entity-group">
           <h2>{t.search.current}</h2>
           <HitList hits={current} />
-          {hits.length > 0 && <h2>{t.search.others}</h2>}
-        </>
+        </section>
       )}
-      {hits && hits.length > 0 && <HitList hits={hits} />}
+      {hits && hits.length > 0 && (
+        <section className="entity-group">
+          {current.length > 0 && <h2>{t.search.others}</h2>}
+          <HitList hits={hits} />
+        </section>
+      )}
     </main>
   )
 }
