@@ -99,41 +99,70 @@ const noteCitationsTimeout = 10 * time.Second
 var noteIDInText = regexp.MustCompile(`N-[0-9]+`)
 
 // noteCitations is, per note id, the versioned files of the project that cite
-// it, from one git grep for all of them; .docs/ is the notes themselves. An
-// error means the citations were not read, never that there are none.
+// it. An error means the citations were not read, never that there are none.
 func noteCitations(projDir string, ids []string) (map[string][]string, error) {
-	out := map[string][]string{}
-	if len(ids) == 0 {
-		return out, nil
+	cites, err := noteCiteLines(projDir, ids, noteCitationsTimeout)
+	if err != nil {
+		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), noteCitationsTimeout)
+	out := map[string][]string{}
+	for _, c := range cites {
+		file := c.Where[:strings.LastIndexByte(c.Where, ':')]
+		for _, id := range c.IDs {
+			if !slices.Contains(out[id], file) {
+				out[id] = append(out[id], file)
+			}
+		}
+	}
+	return out, nil
+}
+
+// noteCiteLines is the lines of the versioned files of the project that cite
+// ids, in git's order, from one git grep for all of them; .docs/ is the notes
+// themselves.
+func noteCiteLines(projDir string, ids []string, timeout time.Duration) ([]NoteCite, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	args := []string{"-C", projDir, "grep", "-I", "-z", "-F", "--no-color"}
+	args := []string{"-C", projDir, "grep", "-I", "-n", "-z", "-F", "--no-color"}
 	for _, id := range ids {
 		args = append(args, "-e", id)
 	}
-	raw, err := exec.CommandContext(ctx, "git", append(args, "--", ".", ":(exclude).docs")...).Output()
+	cmd := exec.CommandContext(ctx, "git", append(args, "--", ".", ":(exclude).docs")...)
+	cmd.WaitDelay = time.Second // a child of git holding the pipe
+	raw, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return out, nil // git grep's "nothing found"
+		return nil, nil // git grep's "nothing found"
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the files that cite the notes: %w", err)
 	}
+	var out []NoteCite
 	for _, line := range bytes.Split(raw, []byte("\n")) {
-		file, text, ok := bytes.Cut(line, []byte{0})
+		file, rest, ok := bytes.Cut(line, []byte{0})
 		if !ok {
 			continue
 		}
+		num, text, ok := bytes.Cut(rest, []byte{0})
+		if !ok {
+			continue
+		}
+		var cited []string
 		for _, m := range noteIDInText.FindAllIndex(text, -1) {
 			id := string(text[m[0]:m[1]])
 			// a longer id ("RN-0001") is another word
 			if m[0] > 0 && (text[m[0]-1] == '-' || pathChar(text[m[0]-1]) && text[m[0]-1] != '.') {
 				continue
 			}
-			if f := string(file); slices.Contains(ids, id) && !slices.Contains(out[id], f) {
-				out[id] = append(out[id], f)
+			if slices.Contains(ids, id) && !slices.Contains(cited, id) {
+				cited = append(cited, id)
 			}
+		}
+		if len(cited) > 0 {
+			out = append(out, NoteCite{string(file) + ":" + string(num), cited})
 		}
 	}
 	return out, nil
