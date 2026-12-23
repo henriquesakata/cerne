@@ -86,3 +86,27 @@ func TestFileVersionsKeepsBothSidesOfAParallelWrite(t *testing.T) {
 		t.Errorf("unknown path: %v %v", none, err)
 	}
 }
+
+// The commits go to git on stdin: as arguments, a long history overflows the
+// command line (about 800 versions on Windows).
+//
+// F-0714 crit. 4
+func TestAddedLinesTakesManyCommits(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("init: %v %s", err, out)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "events"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "events/a", "one\n")
+	commitAt(t, dir, "one", "2026-01-01T10:00:00Z")
+	sha, err := gitRun(dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := addedLines(dir, slices.Repeat([]string{sha}, 40000), "events")
+	if err != nil || !slices.Equal(got[sha], []string{"one"}) {
+		t.Fatalf("%v %v", got, err)
+	}
+}

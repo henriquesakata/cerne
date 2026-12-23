@@ -121,12 +121,14 @@ func addedLines(repoDir string, shas []string, dir string) (map[string][]string,
 	if len(shas) == 0 {
 		return out, nil
 	}
-	args := append([]string{"log", "--no-walk=unsorted", "-p", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x00%H"}, shas...)
-	raw, err := gitRun(repoDir, append(args, "--", dir)...)
-	if err != nil {
+	// The commits go on stdin: a long history would overflow the command line.
+	args := []string{"log", "--no-walk=unsorted", "-p", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x00%H", "--stdin", "--", dir}
+	cmd := newGitCmd(context.Background(), repoDir, args...)
+	cmd.Stdin = strings.NewReader(strings.Join(shas, "\n") + "\n")
+	if err := finishGitCmd(cmd, args); err != nil {
 		return nil, err
 	}
-	for _, block := range strings.Split(raw, "\x00") {
+	for _, block := range strings.Split(strings.TrimRight(builderText(cmd.Stdout), "\n"), "\x00") {
 		sha, diff, _ := strings.Cut(block, "\n")
 		for _, l := range strings.Split(diff, "\n") {
 			if added, ok := strings.CutPrefix(l, "+"); ok && !strings.HasPrefix(added, "++ ") {
