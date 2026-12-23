@@ -1024,6 +1024,13 @@ var ErrAmendDocState = errors.New("only the spec or plan of an approved or in-de
 // an amendment as a section (lint.AmendmentLines) instead of rewriting the text.
 var ErrAppendedAmendment = errors.New("the body appends an amendment as a section")
 
+// mergedAmendment is the refusal of a section --merge would bring in: it matches
+// ErrAppendedAmendment without its words about the body.
+type mergedAmendment string
+
+func (e mergedAmendment) Error() string        { return string(e) }
+func (e mergedAmendment) Is(target error) bool { return target == ErrAppendedAmendment }
+
 // ErrAmendNoDoc is returned by AmendFeatureDoc for a spec or plan that is
 // absent or still the template stub: there is no text to amend, and archiving
 // it would leave an empty revision in an append-only history.
@@ -1115,8 +1122,10 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
 		if string(lint.SpecContent(cur)) == string(lint.SpecContent([]byte(text))) { // a merge can add up to it
 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
 		}
-		if err := appended(text); err != nil { // and can bring a section the draft did not have
-			return "", err
+		if appended(text) != nil { // the draft passed it: the section is the current text's
+			return "", mergedAmendment(fmt.Sprintf("the current %s of %s holds an amendment appended as a section, which --merge would bring into your draft: nothing was written. "+
+				"Write that section into the text it changes first ('cerne show %s --doc %s > <file>', edit, 'cerne feature amend %s --doc %s --file <file> --reason \"<why>\"'), then run your command again",
+				doc, id, id, doc, id, doc))
 		}
 		// Before any write, so a refused amend leaves no revision behind.
 		crossed, guardNotes, err := guardAmend(repoDir, f, doc, force)

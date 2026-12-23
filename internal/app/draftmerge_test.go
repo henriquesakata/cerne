@@ -254,7 +254,20 @@ func TestDraftMergeRulesApplyToTheMergedText(t *testing.T) {
 			before := b.read(doc)
 			err := b.write(doc, draft, &DraftBase{Hash: base, Merge: b.base(doc)})
 			if !errors.Is(err, ErrAppendedAmendment) || b.read(doc) != before {
-				t.Errorf("%s: %v", doc, err)
+				t.Fatalf("%s: %v", doc, err)
+			}
+			// The section is the current text's: the message blames no draft line.
+			show := "'cerne show F-0001 --doc " + doc + " > <file>'"
+			want := "the current " + doc + " of F-0001 holds an amendment appended as a section, which --merge would bring into your draft: nothing was written. " +
+				"Write that section into the text it changes first (" + show + ", edit, 'cerne feature amend F-0001 --doc " + doc + ` --file <file> --reason "<why>"'), then run your command again`
+			if err.Error() != want {
+				t.Errorf("%s:\n%v\nwant:\n%s", doc, err, want)
+			}
+			// The way on it names works.
+			b.must(doc, b.edit(doc, "## Emenda\n\n", ""), &DraftBase{Hash: b.base(doc)})
+			b.must(doc, draft, &DraftBase{Hash: base, Merge: b.base(doc)})
+			if got := b.read(doc); !strings.Contains(got, "Alpha mine.") || !strings.Contains(got, "Deles.") {
+				t.Errorf("%s stored:\n%s", doc, got)
 			}
 		}
 	})
