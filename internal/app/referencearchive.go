@@ -191,7 +191,7 @@ type ArchiveResult struct {
 func ArchiveReferences(repoDir, projDir string, ids []string, n ArchiveNet, dryRun bool) ([]ArchiveResult, error) {
 	on := project.ReferencesArchive(projDir)
 	if !on {
-		return nil, fmt.Errorf("%w: nothing is sent; a human turns it on in the Settings screen of cerne ui", ErrArchiveOff)
+		return nil, project.WithElsewhere(fmt.Errorf("%w: nothing is sent; a human turns it on in the Settings screen of cerne ui", ErrArchiveOff), projDir, "references.archive")
 	}
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {

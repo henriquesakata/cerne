@@ -206,7 +206,7 @@ func stripUserinfo(raw string) string {
 func CheckMirror(repoDir, projDir string) ([]MirrorCheck, error) {
 	cfg := project.MirrorSettings(projDir)
 	if !cfg.Enabled {
-		return nil, fmt.Errorf("%w: a human turns on mirror.enabled in the Settings screen of cerne ui", ErrMirrorOff)
+		return nil, mirrorOff(projDir)
 	}
 	type listing struct {
 		open map[string]bool

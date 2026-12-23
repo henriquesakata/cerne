@@ -18,6 +18,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -96,48 +97,109 @@ func withoutFrontmatter(doc string) string {
 // noteCitationsTimeout bounds the one git grep behind noteCitations.
 const noteCitationsTimeout = 10 * time.Second
 
-var noteIDInText = regexp.MustCompile(`N-[0-9]+`)
+var noteIDInText = regexp.MustCompile(`(?i)N-[0-9]+`)
 
 // noteCitations is, per note id, the versioned files of the project that cite
-// it, from one git grep for all of them; .docs/ is the notes themselves. An
-// error means the citations were not read, never that there are none.
+// it. An error means the citations were not read, never that there are none.
 func noteCitations(projDir string, ids []string) (map[string][]string, error) {
-	out := map[string][]string{}
-	if len(ids) == 0 {
-		return out, nil
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), noteCitationsTimeout)
 	defer cancel()
-	args := []string{"-C", projDir, "grep", "-I", "-z", "-F", "--no-color"}
-	for _, id := range ids {
-		args = append(args, "-e", id)
-	}
-	raw, err := exec.CommandContext(ctx, "git", append(args, "--", ".", ":(exclude).docs")...).Output()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return out, nil // git grep's "nothing found"
-	}
+	cites, err := noteCiteLines(ctx, projDir, ids)
 	if err != nil {
-		return nil, fmt.Errorf("reading the files that cite the notes: %w", err)
+		return nil, err
 	}
-	for _, line := range bytes.Split(raw, []byte("\n")) {
-		file, text, ok := bytes.Cut(line, []byte{0})
-		if !ok {
-			continue
-		}
-		for _, m := range noteIDInText.FindAllIndex(text, -1) {
-			id := string(text[m[0]:m[1]])
-			// a longer id ("RN-0001") is another word
-			if m[0] > 0 && (text[m[0]-1] == '-' || pathChar(text[m[0]-1]) && text[m[0]-1] != '.') {
-				continue
-			}
-			if f := string(file); slices.Contains(ids, id) && !slices.Contains(out[id], f) {
-				out[id] = append(out[id], f)
+	out := map[string][]string{}
+	for _, c := range cites {
+		file := c.Where[:strings.LastIndexByte(c.Where, ':')]
+		for _, id := range c.IDs {
+			if !slices.Contains(out[id], file) {
+				out[id] = append(out[id], file)
 			}
 		}
 	}
 	return out, nil
 }
+
+// NoteCiteExcluded is what noteCiteLines does not read in projDir, as git
+// pathspecs: .docs/ is the notes themselves, and the skills cerne installs and
+// rewrites hold example ids.
+func NoteCiteExcluded(projDir string) []string {
+	out := []string{":(exclude).docs"}
+	for _, dir := range skills.ManagedDirs(projDir) {
+		out = append(out, ":(exclude)"+dir)
+	}
+	return out
+}
+
+// NoteCitePattern is the extended regular expression of a citation of ids, for
+// a case-insensitive grep: an id glued to a letter or a digit, also through an
+// underscore ("N-0001_v2"), or after a dash, is another word; the underscores of
+// an emphasis ("_N-0001_") are not. citedIDs reads by the same rule.
+func NoteCitePattern(ids []string) string {
+	quoted := make([]string, len(ids))
+	for i, id := range ids {
+		quoted[i] = regexp.QuoteMeta(id)
+	}
+	return "(^|[^A-Za-z0-9_-])_*(" + strings.Join(quoted, "|") + ")_*($|[^A-Za-z0-9_])"
+}
+
+// noteCiteLines is the lines of the versioned files of the project that cite
+// ids, in git's order, from one git grep for all of them.
+func noteCiteLines(ctx context.Context, projDir string, ids []string) ([]NoteCite, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	args := []string{"-C", projDir, "grep", "-I", "-n", "-z", "-i", "-F", "--no-color"}
+	for _, id := range ids {
+		args = append(args, "-e", id)
+	}
+	cmd := exec.CommandContext(ctx, "git", append(append(args, "--", "."), NoteCiteExcluded(projDir)...)...)
+	cmd.WaitDelay = time.Second // a child of git holding the pipe
+	raw, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return nil, nil // git grep's "nothing found"
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the files that cite the notes: %w", err)
+	}
+	var out []NoteCite
+	for _, line := range bytes.Split(raw, []byte("\n")) {
+		file, rest, ok := bytes.Cut(line, []byte{0})
+		if !ok {
+			continue
+		}
+		num, text, ok := bytes.Cut(rest, []byte{0})
+		if !ok {
+			continue
+		}
+		cited := citedIDs(text, ids)
+		if len(cited) > 0 {
+			out = append(out, NoteCite{string(file) + ":" + string(num), cited})
+		}
+	}
+	return out, nil
+}
+
+// citedIDs is which of ids, in canonical form, text cites, whatever the case.
+func citedIDs(text []byte, ids []string) []string {
+	var cited []string
+	for _, m := range noteIDInText.FindAllIndex(text, -1) {
+		id := strings.ToUpper(string(text[m[0]:m[1]]))
+		// a longer word ("RN-0001", "N-0001a") is another one: NoteCitePattern's rule
+		before, after := bytes.TrimRight(text[:m[0]], "_"), bytes.TrimLeft(text[m[1]:], "_")
+		if n := len(before); n > 0 && (before[n-1] == '-' || wordByte(before[n-1])) || len(after) > 0 && wordByte(after[0]) {
+			continue
+		}
+		if slices.Contains(ids, id) && !slices.Contains(cited, id) {
+			cited = append(cited, id)
+		}
+	}
+	return cited
+}
+
+// wordByte reports an ASCII letter, digit or underscore.
+func wordByte(b byte) bool { return pathChar(b) && b != '-' && b != '.' }
 
 // dreamNoteBlock is one active note as the request shows it.
 type dreamNoteBlock struct {

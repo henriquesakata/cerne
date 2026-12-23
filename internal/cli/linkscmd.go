@@ -78,7 +78,7 @@ func runLinksSuggest(cmd *cobra.Command, dir string, ids []string, yes, ingest b
 		return err
 	}
 	if !on {
-		return fmt.Errorf("%w — the project owner turns it on with 'cerne settings set links.suggest true'", errLinksSuggestOff)
+		return project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set links.suggest true'", errLinksSuggestOff), ctx.projDir, "links.suggest")
 	}
 	out := cmd.OutOrStdout()
 	if ingest {

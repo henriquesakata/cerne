@@ -170,3 +170,13 @@ func TestCerneFrictionQuestionRanksFirst(t *testing.T) { // F-0689 crit. 7
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+// F-0725 crit. 9: how to retire a note gets, in first place, the entry that
+// names --dry-run (the question is also pinned in audit_questions.tsv).
+func TestRetireNoteQuestionRanksFirst(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "how do I retire a note", 1)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "How do I retire a note?") ||
+		!strings.Contains(got[0].Text, "--dry-run") {
+		t.Fatalf("rank 1 = %+v", got)
+	}
+}
