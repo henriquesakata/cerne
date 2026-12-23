@@ -583,11 +583,14 @@ func runNoteRetire(cmd *cobra.Command, dir, id, reason string) error {
 	if err != nil {
 		return err
 	}
+	// read before the write and outside the backend lock (F-0725)
+	cites := app.WhoCites(ctx.repoDir, ctx.projDir, []string{id})
 	out, err := app.TransitionNote(ctx.repoDir, ctx.projDir, id, "", reason)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s retired: %s → %s\n", out.ID, out.From, out.To)
+	printNoteCitations(cmd.OutOrStdout(), cites, "")
 	return nil
 }
 
@@ -884,6 +887,8 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 	if err != nil {
 		return err
 	}
+	// read before the write and outside the backend lock (F-0725)
+	cites := app.WhoCites(ctx.repoDir, ctx.projDir, []string{id})
 	if withBody {
 		out, succ, err := app.SupersedeNoteWithContent(ctx.repoDir, ctx.projDir, id, title, body, gist, reason)
 		if err != nil {
@@ -905,6 +910,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "  %s inherits from %s: facets %s · components %s · informs %s · when %s; gist: %s\n",
 			succ.ID, out.ID, list(succ.Facets), list(succ.Components), list(succ.Informs), list(succ.When), g)
+		printNoteCitations(cmd.OutOrStdout(), cites, succ.ID)
 		return nil
 	}
 	out, err := app.TransitionNote(ctx.repoDir, ctx.projDir, id, by, reason)
@@ -912,6 +918,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", out.ID, out.From, out.To)
+	printNoteCitations(cmd.OutOrStdout(), cites, by)
 	return nil
 }
 
@@ -975,10 +982,13 @@ func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, f
 	if err != nil {
 		return err
 	}
+	// read before the write and outside the backend lock (F-0725)
+	cites := app.WhoCites(ctx.repoDir, ctx.projDir, ids)
 	_, succ, err := app.MergeNotes(ctx.repoDir, ctx.projDir, ids, title, body, gist, reason, force)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) — already synced. Superseded: %s\n", succ.ID, strings.Join(ids, ", "))
+	printNoteCitations(cmd.OutOrStdout(), cites, succ.ID)
 	return nil
 }

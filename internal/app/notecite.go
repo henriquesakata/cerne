@@ -22,6 +22,7 @@ type NoteCite struct {
 // NoteCitations is who still cites the notes that leave. An unread side says
 // nothing about who cites them.
 type NoteCitations struct {
+	IDs                    []string // the notes that leave, in canonical form
 	Code, Docs             []NoteCite
 	CodeUnread, DocsUnread bool
 }
@@ -33,7 +34,7 @@ func WhoCites(repoDir, projDir string, ids []string) NoteCitations {
 	for i, id := range ids {
 		canon[i] = mdlink.CanonicalID(id)
 	}
-	var out NoteCitations
+	out := NoteCitations{IDs: canon}
 	var err error
 	out.Code, err = noteCiteLines(projDir, canon, noteCiteTimeout)
 	out.CodeUnread = err != nil
