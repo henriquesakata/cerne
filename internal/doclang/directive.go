@@ -153,6 +153,15 @@ func Examples(l Lang) Prose {
 	return proseForms[PT]
 }
 
+// WikiLeftOut is the line cerne writes under the title of a compiled wiki page
+// whose features did not all fit (F-0716).
+func WikiLeftOut(l Lang, n int) string {
+	if l == EN {
+		return fmt.Sprintf("> This page covers what is in progress and the most recent deliveries. %d features were left out: find them with `cerne search \"<words>\"`.", n)
+	}
+	return fmt.Sprintf("> Esta página cobre o que está em andamento e as entregas mais recentes. Ficaram de fora %d features: ache-as com `cerne search \"<palavras>\"`.", n)
+}
+
 // ClarifyForm is the clarification marker with proposed options and a
 // recommended one, written in language l (F-0517). The suffix is the
 // project's, like every protocol form (F-0418).

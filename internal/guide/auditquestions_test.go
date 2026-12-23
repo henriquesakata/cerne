@@ -58,6 +58,8 @@ func readAuditQuestions(t *testing.T) []auditQuestion {
 // handoff is one of the audit lines, so the entry that answers it keeps rank 1.
 // F-0692 crit. 7: "how do I know whether the agent uses the notes it receives" is an
 // audit line, so the entry that explains the use measure keeps rank 1.
+// F-0716 crit. 7: "why is my feature not on the wiki page" is an audit line, so
+// the entry that gives the ceiling, the order and what to do keeps rank 1.
 func TestAuditQuestionsKeepRankOne(t *testing.T) {
 	qs := readAuditQuestions(t)
 	if len(qs) < 800 {

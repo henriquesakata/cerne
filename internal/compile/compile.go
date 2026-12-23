@@ -5,6 +5,7 @@
 package compile
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,10 +14,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -30,7 +34,7 @@ type EntitySource struct {
 	Kind    string // feature | decision | reference
 	State   string
 	Title   string
-	Content string // ORIGINAL source content — what InputHash hashes (dirty-tracking)
+	Content string // ORIGINAL source content — what InputHash hashes (dirty-tracking); of a delivered feature, only what the prompt carries (F-0716)
 	// promptContent is Content with references to superseded entities resolved to
 	// their terminal successor ("D-0002 (formerly D-0003)"); it feeds the prompt only,
 	// so the rewrite never changes InputHash. Empty means "use Content unchanged".
@@ -44,17 +48,9 @@ type Page struct {
 	Name    string // module name, "decisions", "references", or "project"
 	Rel     string // path under content/wiki without extension ("modules/x" | "decisions" | "references" | "project")
 	Sources []EntitySource
-}
-
-// wikiSourceStates are the feature states that feed the wiki. Unlike lint /
-// materialize (which target the current-work view and exclude implemented),
-// the wiki must synthesize the DELIVERED system, so implemented is included.
-// This set is local to package compile.
-var wikiSourceStates = map[domain.FeatureState]bool{
-	domain.StateCandidate:     true,
-	domain.StateApproved:      true,
-	domain.StateInDevelopment: true,
-	domain.StateImplemented:   true,
+	// LeftOut is how many of the page's features did not fit maxPagePromptChars
+	// (F-0716). They are no source: a change in one does not mark the page.
+	LeftOut int
 }
 
 // Pages computes the deterministic page set for the backend at repoDir:
@@ -86,22 +82,26 @@ func Pages(repoDir string) ([]Page, error) {
 		return nil, err
 	}
 
+	features = slices.DeleteFunc(features, func(f store.Feature) bool { return !wiki.SourceState(f.State) })
+	if err := sortForPage(repoDir, features); err != nil {
+		return nil, err
+	}
+	resolve := supersededResolver(repoDir)
+
 	var pages []Page
 	for _, m := range proj.Modules {
-		var srcs []EntitySource
-		for _, f := range features {
-			if wikiSourceStates[f.State] && f.Module == m {
-				srcs = append(srcs, featureSource(repoDir, f))
-			}
-		}
-		pages = append(pages, Page{Name: m, Rel: "modules/" + m, Sources: srcs})
+		p := Page{Name: m, Rel: "modules/" + m}
+		p.addFeatures(repoDir, features, func(f store.Feature) bool { return f.Module == m }, resolve)
+		pages = append(pages, p)
 	}
 
 	// decisions page: active decisions, only when at least one exists.
 	var dsrcs []EntitySource
 	for _, d := range decisions {
 		if d.State == domain.DecisionActive {
-			dsrcs = append(dsrcs, decisionSource(repoDir, d))
+			src := decisionSource(repoDir, d)
+			src.promptContent = rewriteSupersededRefs(src.Content, resolve)
+			dsrcs = append(dsrcs, src)
 		}
 	}
 	if len(dsrcs) > 0 {
@@ -112,7 +112,9 @@ func Pages(repoDir string) ([]Page, error) {
 	var rsrcs []EntitySource
 	for _, r := range references {
 		if r.State == domain.ReferenceCurrent {
-			rsrcs = append(rsrcs, referenceSource(repoDir, r))
+			src := referenceSource(repoDir, r)
+			src.promptContent = rewriteSupersededRefs(src.Content, resolve)
+			rsrcs = append(rsrcs, src)
 		}
 	}
 	if len(rsrcs) > 0 {
@@ -123,34 +125,89 @@ func Pages(repoDir string) ([]Page, error) {
 	// declared. It holds every live/implemented feature. With modules, the
 	// module-less features are deliberately omitted from the wiki.
 	if len(proj.Modules) == 0 {
-		var proje []EntitySource
-		for _, f := range features {
-			if wikiSourceStates[f.State] {
-				proje = append(proje, featureSource(repoDir, f))
-			}
-		}
-		pages = append(pages, Page{Name: "project", Rel: "project", Sources: proje})
+		p := Page{Name: "project", Rel: "project"}
+		p.addFeatures(repoDir, features, func(store.Feature) bool { return true }, resolve)
+		pages = append(pages, p)
 	}
-	resolveSupersededInPages(repoDir, pages)
 	return pages, nil
 }
 
-// resolveSupersededInPages fills each source's promptContent with its Content
-// rewritten so a reference to a superseded entity resolves to the terminal
-// successor. Run after assembly so the resolver sees every entity; Content (and
-// thus InputHash) is left untouched — the resolution feeds the prompt only.
-func resolveSupersededInPages(repoDir string, pages []Page) {
-	resolve := func(id string) (string, bool) {
-		succ, ok, err := app.TerminalSuccessor(repoDir, id)
-		if err != nil || !ok {
-			return "", false
-		}
-		return succ, true
+// maxPagePromptChars is the ceiling of a module or project page's prompt,
+// about 42 thousand tokens in Portuguese, however many features the project has
+// (F-0716).
+const maxPagePromptChars = 100_000
+
+// sortForPage orders the features as a page takes them: what is not delivered
+// yet, by id, then the deliveries from the newest to the oldest. The delivery
+// date is the last feature.completed; an imported card has none and counts by
+// its creation (UpdatedAt would move with a retag).
+func sortForPage(repoDir string, features []store.Feature) error {
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return err
 	}
-	for pi := range pages {
-		for si := range pages[pi].Sources {
-			pages[pi].Sources[si].promptContent = rewriteSupersededRefs(pages[pi].Sources[si].Content, resolve)
+	at := map[string]time.Time{}
+	for _, e := range events {
+		if e.Type == "feature.completed" && e.At.After(at[e.EntityID]) {
+			at[e.EntityID] = e.At
 		}
+	}
+	date := func(f store.Feature) time.Time {
+		if !delivered(f) {
+			return time.Time{}
+		}
+		if t, ok := at[f.ID]; ok {
+			return t
+		}
+		return f.CreatedAt
+	}
+	slices.SortFunc(features, func(a, b store.Feature) int {
+		switch da, db := delivered(a), delivered(b); {
+		case !da && !db:
+			return strings.Compare(a.ID, b.ID)
+		case !da:
+			return -1
+		case !db:
+			return 1
+		}
+		return cmp.Or(date(b).Compare(date(a)), strings.Compare(b.ID, a.ID))
+	})
+	return nil
+}
+
+func delivered(f store.Feature) bool {
+	return f.State == domain.StateImplemented || f.State == domain.StateDone
+}
+
+// addFeatures fills the page with the features it takes, in the order given,
+// until the next one would push the prompt past maxPagePromptChars; the rest is
+// only counted, and never read.
+func (p *Page) addFeatures(repoDir string, features []store.Feature, takes func(store.Feature) bool, resolve func(string) (string, bool)) {
+	size := utf8.RuneCountInString(BuildPagePrompt(store.DocsLanguage(repoDir), *p))
+	for _, f := range features {
+		if !takes(f) {
+			continue
+		}
+		if p.LeftOut == 0 {
+			src := featureSource(repoDir, f)
+			src.promptContent = rewriteSupersededRefs(src.Content, resolve)
+			size += utf8.RuneCountInString(promptBlock(src))
+			if size <= maxPagePromptChars {
+				p.Sources = append(p.Sources, src)
+				continue
+			}
+		}
+		p.LeftOut++
+	}
+}
+
+// supersededResolver answers the terminal successor of a superseded entity, for
+// the promptContent of a source; Content (and thus InputHash) keeps the
+// original reference.
+func supersededResolver(repoDir string) func(id string) (string, bool) {
+	return func(id string) (string, bool) {
+		succ, ok, err := app.TerminalSuccessor(repoDir, id)
+		return succ, err == nil && ok
 	}
 }
 
@@ -178,7 +235,7 @@ func ModulelessSkipped(repoDir string) (int, error) {
 	}
 	n := 0
 	for _, f := range features {
-		if wikiSourceStates[f.State] && !moduleSet[f.Module] {
+		if wiki.SourceState(f.State) && !moduleSet[f.Module] {
 			n++
 		}
 	}
@@ -235,15 +292,53 @@ func Compilable(pages []Page, scope string) []Page {
 	return out
 }
 
+// Orphans are the compiled pages with no source left: the module lost its last
+// feature or left the project, or the project gained modules (F-0716). There is
+// nothing to synthesize them from, so `cerne compile` removes them. A file with
+// no cerne stamp is somebody else's and is never listed.
+func Orphans(repoDir string, pages []Page) ([]Page, error) {
+	live := map[string]bool{}
+	for _, p := range pages {
+		live[p.Rel] = len(p.Sources) > 0
+	}
+	var out []Page
+	for _, pattern := range []string{"*.md", "modules/*.md"} {
+		files, err := filepath.Glob(filepath.Join(repoDir, "content", "wiki", filepath.FromSlash(pattern)))
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range files {
+			name := strings.TrimSuffix(filepath.Base(file), ".md")
+			rel := strings.TrimSuffix(pattern, "*.md") + name
+			if live[rel] {
+				continue
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				return nil, err
+			}
+			if wiki.ParseProvenance(data).Page != "" {
+				out = append(out, Page{Name: name, Rel: rel})
+			}
+		}
+	}
+	return out, nil
+}
+
 // Stale is the wiki's freshness signal (F-0316): the pages a plain
-// `cerne compile` would recompile — compilable and Dirty — so it empties
-// exactly when that compile finishes.
+// `cerne compile` would recompile — compilable and Dirty — or remove
+// (Orphans), so it empties exactly when that compile finishes.
 func Stale(repoDir string) ([]Page, error) {
 	pages, err := Pages(repoDir)
 	if err != nil {
 		return nil, err
 	}
-	return Dirty(repoDir, Compilable(pages, ""), false)
+	stale, err := Dirty(repoDir, Compilable(pages, ""), false)
+	if err != nil {
+		return nil, err
+	}
+	orphans, err := Orphans(repoDir, pages)
+	return append(stale, orphans...), err
 }
 
 // LockPath is the single-flight compile lock (F-0286). It sits NEXT TO the
@@ -267,18 +362,24 @@ func Running(repoDir string) bool {
 // maxSourceExcerptChars bounds each source's content in the synthesis prompt so
 // a page aggregating many entities (e.g. the cross-cutting project page) stays
 // within one LLM call. It bounds only the PROMPT text — InputHash still hashes
-// each source's full content (see InputHash), so deep edits keep marking dirty.
+// the source's whole Content (see InputHash), so deep edits keep marking dirty.
 const maxSourceExcerptChars = 800
 
-// excerpt returns content unchanged when within the cap, otherwise the first
-// maxSourceExcerptChars runes (cut on a rune boundary, preferring the last
-// newline within the cap) followed by a truncation marker.
-func excerpt(content string) string {
+// maxResultExcerptChars bounds the result section of a delivered feature: the
+// median section fits whole, and some 200 deliveries fit a page (F-0716).
+const maxResultExcerptChars = 400
+
+func excerpt(content string) string { return clip(content, maxSourceExcerptChars) }
+
+// clip returns content unchanged when within limit, otherwise its first limit
+// runes (cut on a rune boundary, preferring the last newline within the cap)
+// followed by a truncation marker.
+func clip(content string, limit int) string {
 	r := []rune(content)
-	if len(r) <= maxSourceExcerptChars {
+	if len(r) <= limit {
 		return content
 	}
-	head := string(r[:maxSourceExcerptChars])
+	head := string(r[:limit])
 	if nl := strings.LastIndexByte(head, '\n'); nl > 0 {
 		head = head[:nl]
 	}
@@ -303,19 +404,56 @@ func BuildPagePrompt(l doclang.Lang, p Page) string {
 	b.WriteString("Do not write files, do not use tools and do not report what you did.\n")
 	b.WriteString(promptdata.DataLine + "\n\n")
 	for _, s := range p.Sources {
-		content := s.Content
-		if s.promptContent != "" {
-			content = s.promptContent
-		}
-		fmt.Fprintf(&b, "## %s — %s (%s, %s)\n\n%s\n\n", s.ID, s.Title, s.Kind, s.State, promptdata.Wrap(s.Kind, s.ID, excerpt(strings.TrimSpace(content))))
+		b.WriteString(promptBlock(s))
 	}
 	b.WriteString(doclang.Reply(l))
 	return b.String()
 }
 
+// promptBlock is one source as the prompt shows it.
+func promptBlock(s EntitySource) string {
+	content := s.Content
+	if s.promptContent != "" {
+		content = s.promptContent
+	}
+	return fmt.Sprintf("## %s — %s (%s, %s)\n\n%s\n\n", s.ID, s.Title, s.Kind, s.State, promptdata.Wrap(s.Kind, s.ID, excerpt(strings.TrimSpace(content))))
+}
+
+// featureSource reads a feature. A delivered one speaks by what it delivered,
+// its result section: the start of its documents is the spec's problem, which
+// the delivery ended (F-0716). With no filled section it reads as the others.
 func featureSource(repoDir string, f store.Feature) EntitySource {
+	content := ""
+	if delivered(f) {
+		content = resultSection(repoDir, f.ID)
+	}
+	if content == "" {
+		content = readFeatureContent(repoDir, f.ID)
+	}
 	return EntitySource{ID: f.ID, Kind: "feature", State: string(f.State), Title: f.Title,
-		Content: withErrata(repoDir, f.ID, readFeatureContent(repoDir, f.ID))}
+		Content: withErrata(repoDir, f.ID, content)}
+}
+
+// resultSection is the bounded text of the feature's result section, in any
+// documentation language, without the template's comments; "" when it has none.
+func resultSection(repoDir, id string) string {
+	result := doccheck.StripHTMLComments([]byte(readFile(filepath.Join(repoDir, "content", "features", id, "result.md"))))
+	var body []string
+	var fence doccheck.Fence
+	in := false
+	for _, line := range strings.Split(string(result), "\n") {
+		if !fence.Line(line) && (strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ")) {
+			if in {
+				break
+			}
+			in = doclang.IsResultSection(strings.TrimPrefix(line, "## "))
+			continue
+		}
+		if in {
+			body = append(body, line)
+		}
+	}
+	return clip(strings.TrimSpace(strings.Join(body, "\n")), maxResultExcerptChars)
 }
 
 func decisionSource(repoDir string, d store.Decision) EntitySource {

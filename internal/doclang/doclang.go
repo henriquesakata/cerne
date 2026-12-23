@@ -111,6 +111,7 @@ const (
 const (
 	specProblem      = 0 // where feature new seeds the context
 	specCriteria     = 1 // its numbered items are the acceptance contract
+	resultOutcome    = 0 // what the delivery ships
 	resultDebts      = 3 // what the delivery left open
 	resultLearnings  = 4 // what the delivery taught
 	specVerification = 4 // where the bar and the judge's question live
@@ -126,6 +127,10 @@ func ProblemHeadings() []string {
 	}
 	return out
 }
+
+// IsResultSection reports whether heading opens the result section that says
+// what the delivery ships, in any language.
+func IsResultSection(heading string) bool { return IsSection(Result, resultOutcome, heading) }
 
 // IsDebtsSection reports whether heading opens the result section that lists
 // what the delivery left open, in any language.
