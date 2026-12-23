@@ -182,7 +182,7 @@ function Question({
   const reapprove = () =>
     run(async () => {
       const { approval_delta: now } = await fetchFeature(id)
-      if (!now) return { ok: false, error: t.lint.docGone }
+      if (!now) return { ok: false, error: t.lint.noChange }
       if (now.digest !== delta?.digest) {
         setDelta(now)
         return { ok: false, error: t.lint.specMoved }
@@ -194,7 +194,7 @@ function Question({
     run(
       async () => {
         const detail = await fetchFeature(id)
-        if (!detail.approval_delta) return { ok: false, error: t.lint.docGone }
+        if (!detail.approval_delta) return { ok: false, error: t.lint.noChange }
         setDelta(detail.approval_delta)
         return { ok: true }
       },
@@ -248,7 +248,8 @@ function Question({
                     key={a}
                     type="button"
                     className="queue-btn"
-                    disabled={busy || (a === 'reapprove' && delta === null)}
+                    // Both decide on a change: neither opens before it was shown.
+                    disabled={busy || ((a === 'reapprove' || a === 'backlog') && delta === null)}
                     onClick={() => click(a)}
                   >
                     {label[a]}

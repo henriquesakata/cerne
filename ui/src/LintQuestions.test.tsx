@@ -217,10 +217,26 @@ describe('Lint — perguntas do dono', () => {
     )
   })
 
-  it('voltar ao Backlog usa os motivos da página do card', async () => {
+  it('spec sem mudança a mostrar: diz isso, e nenhuma resposta abre', async () => {
+    vi.mocked(fetchFeature).mockResolvedValue(detail({}))
     show([stale])
     render(<Lint />)
     await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Ver o que mudou' }))
+    expect(await screen.findByText('A spec está igual à aprovada: nada a decidir. Atualize a página.')).toBeInTheDocument()
+    expect(within(rows()[0]).getByRole('button', { name: 'Voltar ao Backlog' })).toBeDisabled()
+  })
+
+  it('voltar ao Backlog usa os motivos da página do card, só depois de ver o que mudou', async () => {
+    vi.mocked(fetchFeature).mockResolvedValue(
+      detail({}, { approval_delta: { approved: 'antes', current: 'depois', digest: 'h1' } }),
+    )
+    show([stale])
+    render(<Lint />)
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(within(rows()[0]).getByRole('button', { name: 'Voltar ao Backlog' })).toBeDisabled()
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Ver o que mudou' }))
+    await screen.findByText('+ depois')
     fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Voltar ao Backlog' }))
     fireEvent.click(within(rows()[0]).getByRole('radio', { name: 'Adiar o desenvolvimento' }))
     fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Confirmar voltar ao backlog' }))
