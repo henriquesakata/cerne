@@ -115,6 +115,42 @@ func TestDreamNotes_WritesThePartsAndIngestsTheAnswers(t *testing.T) {
 	}
 }
 
+// F-0724 crit. 1, 10: two worktrees of the project review the notes at once: each
+// answer is checked against what its own request showed, not the last one's.
+func TestDreamNotes_EachWorktreeHasItsOwnPass(t *testing.T) {
+	a, repoDir := dreamNotesProject(t, "delegation", "Alpha body.", "Bravo body.")
+	b := t.TempDir()
+	for _, f := range []string{".cernerc", "docs.lock", "a.go"} {
+		data, err := os.ReadFile(filepath.Join(a, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(b, f), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "a.go"}} {
+		if out, err := exec.Command("git", append([]string{"-C", b}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if out, err := execCerne(t, "dream", "--notes", "--dir", a); err != nil {
+		t.Fatalf("in a: %v\n%s", err, out)
+	}
+	if _, err := app.AddErrata(repoDir, a, "N-0001", "it changed", "human"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "dream", "--notes", "--dir", b); err != nil {
+		t.Fatalf("in b: %v\n%s", err, out)
+	}
+	for dir, want := range map[string]string{a: "note-changed-after-the-pass: N-0001", b: "Queued 1 proposal(s)"} {
+		writeDreamNotesAnswer(t, dir, "1", "["+retireAlpha+"]")
+		if out, err := execCerne(t, "dream", "--notes", "--ingest", "--dir", dir); err != nil || !strings.Contains(out, want) {
+			t.Errorf("ingest lacks %q: %v\n%s", want, err, out)
+		}
+	}
+}
+
 // F-0724 crit. 12: the switch is dream.enabled; a mode that sends the request
 // to a model through an API is refused with how to run it, and so are the flags
 // of the pass over the sessions.

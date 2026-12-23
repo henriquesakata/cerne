@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,6 +29,11 @@ func dreamNotesRel(part int, ext string) string {
 	return fmt.Sprintf(".docs/dream/.pending/notes-%d.%s", part, ext)
 }
 
+// dreamNotesDir holds the requests, the answers and the pass they belong to.
+func dreamNotesDir(projDir string) string {
+	return filepath.Join(projDir, filepath.FromSlash(path.Dir(dreamNotesRel(1, "md"))))
+}
+
 // runDreamNotes is cerne dream --notes: it writes the request of the review of
 // the notes for the agent, or, with ingest, queues what it answered.
 func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
@@ -35,16 +41,15 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 	if err != nil {
 		return err
 	}
-	cacheDir := filepath.Dir(ctx.repoDir)
 	if ingest {
-		return ingestDreamNotes(cmd.OutOrStdout(), ctx, cacheDir)
+		return ingestDreamNotes(cmd.OutOrStdout(), ctx)
 	}
 	// A CLI agent's mode is the detected default of who works with one: the
 	// request goes to files all the same, and the agent at hand answers it.
 	if mode := llm.ResolveMode(ctx.cfg.LLM.Mode); mode != llm.ModeDelegation && !linksCLIAgent(mode) {
 		return fmt.Errorf("%w, and the mode %s sends the request to a model through an API: run 'cerne settings set llm.mode delegation --scope project', then ask your agent to run 'cerne dream --notes'", errDreamNotesMode, mode)
 	}
-	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, cacheDir, project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now())
+	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now())
 	if err != nil {
 		return err
 	}
@@ -53,23 +58,23 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 		fmt.Fprintln(out, "No active notes to review.")
 		return nil
 	}
-	path := func(rel string) string { return filepath.Join(ctx.projDir, filepath.FromSlash(rel)) }
-	if err := os.MkdirAll(filepath.Dir(path(dreamNotesRel(1, "md"))), 0o755); err != nil {
+	pending := dreamNotesDir(ctx.projDir)
+	if err := os.MkdirAll(pending, 0o755); err != nil {
 		return err
 	}
 	// Only this pass's files: an earlier review's part would be read as an answer.
-	old, _ := filepath.Glob(filepath.Join(filepath.Dir(path(dreamNotesRel(1, "md"))), "notes-*"))
+	old, _ := filepath.Glob(filepath.Join(pending, "notes-*"))
 	for _, f := range old {
 		if err := os.Remove(f); err != nil {
 			return err
 		}
 	}
 	for i, text := range parts {
-		if err := os.WriteFile(path(dreamNotesRel(i+1, "md")), []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(ctx.projDir, filepath.FromSlash(dreamNotesRel(i+1, "md"))), []byte(text), 0o644); err != nil {
 			return err
 		}
 	}
-	if err := app.SaveDreamNotesPass(cacheDir, pass); err != nil {
+	if err := app.SaveDreamNotesPass(pending, pass); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%d active note(s) in %d part(s), ~%d tokens to read (estimate: half of the characters).\n", len(pass.Hashes), len(parts), app.EstimateLinkTokens(parts))
@@ -80,8 +85,8 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 	return nil
 }
 
-func ingestDreamNotes(out io.Writer, ctx projCtx, cacheDir string) error {
-	pass, err := app.LoadDreamNotesPass(cacheDir)
+func ingestDreamNotes(out io.Writer, ctx projCtx) error {
+	pass, err := app.LoadDreamNotesPass(dreamNotesDir(ctx.projDir))
 	if err != nil {
 		return fmt.Errorf("%w — run 'cerne dream --notes' first", err)
 	}

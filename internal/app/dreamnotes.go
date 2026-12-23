@@ -38,25 +38,23 @@ const dreamNotesPartChars = 100_000
 // names; it says how many there are.
 const dreamNotesFilesMax = 30
 
-const dreamNotesPassFile = "dream-notes-pass.json"
+const dreamNotesPassFile = "notes-pass.json"
 
-// SaveDreamNotesPass keeps the pass in the project's cache until its --ingest.
-func SaveDreamNotesPass(cacheDir string, pass DreamNotesPass) error {
+// SaveDreamNotesPass keeps the pass in dir, beside the request it wrote and the
+// answers to it: each worktree of the project has its own.
+func SaveDreamNotesPass(dir string, pass DreamNotesPass) error {
 	data, err := json.Marshal(pass)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(cacheDir, dreamNotesPassFile), data, 0o600)
+	return os.WriteFile(filepath.Join(dir, dreamNotesPassFile), data, 0o600)
 }
 
 // LoadDreamNotesPass reads the pass SaveDreamNotesPass kept; ErrNoDreamPass
-// when none was run on this machine.
-func LoadDreamNotesPass(cacheDir string) (DreamNotesPass, error) {
+// when there is none.
+func LoadDreamNotesPass(dir string) (DreamNotesPass, error) {
 	var pass DreamNotesPass
-	data, err := os.ReadFile(filepath.Join(cacheDir, dreamNotesPassFile))
+	data, err := os.ReadFile(filepath.Join(dir, dreamNotesPassFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return pass, ErrNoDreamPass
 	}
