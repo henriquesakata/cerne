@@ -20,6 +20,7 @@ import { FixBlock } from './Harness'
 import { checkProjectName } from './projectName'
 import AISettings, { groupTitleId } from './AISettings'
 import RiskGatePanel from './RiskGatePanel'
+import Elsewhere from './Elsewhere'
 
 // Settings (F-0315): the active project's settings, derived from the registry
 // F-0314 serves. The screen knows no key: title, description, type and scopes
@@ -1068,14 +1069,7 @@ function SettingRow({
                 </button>
               </span>
             ))}
-            {elsewhere.length > 0 && (
-              <span>
-                {ts.elsewhere(
-                  elsewhere.slice(0, 3).map((e) => ts.elsewhereAt(fmt(e.value), e.dir, e.branch)).join(', '),
-                  Math.max(elsewhere.length - 3, 0),
-                )}
-              </span>
-            )}
+            <Elsewhere items={elsewhere} fmt={fmt} />
           </p>
         )}
         <p aria-live="polite" className="settings-saved">
