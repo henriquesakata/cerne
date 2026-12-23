@@ -202,6 +202,9 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		if reason != "" {
 			return p, reason
 		}
+		if e.Note != "" && !c.mark(p, e.Note) {
+			return p, DreamDropNoteChanged
+		}
 		p.Proof = append(p.Proof, e)
 	}
 	return p, c.enough(&p, ids)
@@ -322,9 +325,6 @@ func (c dreamNotesCheck) enough(p *store.DreamProposal, ids []string) string {
 		}
 		keeper := p.Proof[i]
 		p.Proof = slices.Insert(slices.Delete(p.Proof, i, i+1), 0, keeper)
-		if !c.mark(*p, keeper.Note) {
-			return DreamDropNoteChanged
-		}
 	case p.Kind == "merge":
 		for _, id := range ids {
 			ok = ok && has(func(e store.DreamProof) bool { return e.Note == id })

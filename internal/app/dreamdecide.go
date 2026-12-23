@@ -37,16 +37,26 @@ const (
 // an active note already says the same.
 const dreamWhyDuplicate = "duplicate"
 
-// DreamStale is the first note of p that is no longer what the pass over the
-// notes read, with why; both are "" while p holds, and always for a proposal
-// of the sessions. Nothing is stored: it is worked out on every read (F-0724).
-func DreamStale(repoDir string, p store.DreamProposal) (note, why string) {
+// DreamStale is the first thing p stands on that is no longer what the pass
+// over the notes read, with why: a note it changes or quotes, or an entity
+// whose text lost the quote (its state is not looked at). Both are "" while p
+// holds, and always for a proposal of the sessions. Nothing is stored: it is
+// worked out on every read (F-0724).
+func DreamStale(repoDir string, p store.DreamProposal) (id, why string) {
 	for _, id := range slices.Sorted(maps.Keys(p.NoteHashes)) {
 		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteActive {
 			return id, DreamStaleInactive
 		}
 		if h, err := store.ReviewContentHash(repoDir, "note", id); err != nil || h != p.NoteHashes[id] {
 			return id, DreamStaleChanged
+		}
+	}
+	for _, e := range p.Proof {
+		if e.Entity == "" {
+			continue
+		}
+		if text, ok := dreamEntityText(repoDir, e.Entity); !ok || !strings.Contains(strings.ReplaceAll(text, "\r\n", "\n"), e.Text) {
+			return e.Entity, DreamStaleChanged
 		}
 	}
 	return "", ""

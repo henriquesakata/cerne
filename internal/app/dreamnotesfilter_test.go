@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -240,6 +241,60 @@ func TestIngestDreamNotes_TheNoteThatStaysStaysAcrossIngestions(t *testing.T) {
 			}
 			if got := ingest(tc.second); len(got.Queued) != 1 {
 				t.Errorf("once the first is rejected = %+v; want it queued", got)
+			}
+		})
+	}
+}
+
+// F-0724 crit. 10: a proposal is stale too when what contradicts its note is not
+// there any more: the quoted note left or changed, or the quote left the
+// entity. The rest of the entity may change.
+func TestDreamStale_WhatTheProofQuotes(t *testing.T) {
+	const quoted = `{"note":"N-0003","text":"Deploy only on Tuesdays"}`
+	const byNote = quoted + `,{"note":"N-0004","text":"Ask before a deploy"}`
+	const byCard = quoted + `,{"entity":"F-0001","text":"a deploy may run on Mondays"}`
+	spec := func(text string) func(t *testing.T, repo, proj string) error {
+		return func(t *testing.T, repo, proj string) error {
+			return MutateAndSnapshot(repo, proj, func() (string, error) {
+				return "cerne: edit", os.WriteFile(filepath.Join(repo, "content", "features", "F-0001", "spec.md"), []byte(text), 0o644)
+			})
+		}
+	}
+	for name, tc := range map[string]struct {
+		proof     string
+		act       func(t *testing.T, repo, proj string) error
+		note, why string
+	}{
+		"the quoted note changed": {byNote, func(t *testing.T, repo, proj string) error {
+			_, err := AddErrata(repo, proj, "N-0004", "Not any more.", "human")
+			return err
+		}, "N-0004", DreamStaleChanged},
+		"the quoted note left": {byNote, func(t *testing.T, repo, proj string) error {
+			_, err := transitionNote(repo, proj, "N-0004", "", "gone", nil)
+			return err
+		}, "N-0004", DreamStaleInactive},
+		"the quote left the card":    {byCard, spec("Never on Mondays.\n"), "F-0001", DreamStaleChanged},
+		"the card changed elsewhere": {byCard, spec("The spec says a deploy may run on Mondays.\n\n- [x] done\n"), "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, proj, pass := notesFilterFixture(t)
+			got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[{"kind":"retire","target":"N-0003","why":"outdated","proof":[`+tc.proof+`],"reason":"r"}]`), time.Now())
+			if err != nil || len(got.Queued) != 1 {
+				t.Fatalf("queued %+v, %v", got, err)
+			}
+			if note, why := DreamStale(repo, got.Queued[0]); why != "" {
+				t.Fatalf("stale at birth: %s %s", note, why)
+			}
+			if err := tc.act(t, repo, proj); err != nil {
+				t.Fatal(err)
+			}
+			if note, why := DreamStale(repo, got.Queued[0]); note != tc.note || why != tc.why {
+				t.Errorf("stale = %q %q, want %q %q", note, why, tc.note, tc.why)
+			}
+			_, err = AcceptDream(repo, proj, t.TempDir(), nil, "1")
+			n, _ := store.LoadNote(repo, "N-0003")
+			if stale := tc.why != ""; errors.Is(err, ErrDreamStale) != stale || (n.State == domain.NoteActive) != stale {
+				t.Errorf("accept: %v, N-0003 is %s", err, n.State)
 			}
 		})
 	}

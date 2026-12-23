@@ -406,7 +406,7 @@ describe('Dreaming', () => {
     const p = await panel()
     expect(rows()[1]).toHaveTextContent('vencida')
     expect(rows()[0]).not.toHaveTextContent('vencida')
-    expect(within(p).getByText(/O texto da nota N-0004 mudou depois da passada/)).toBeInTheDocument()
+    expect(within(p).getByText(/O texto de N-0004 mudou depois da passada/)).toBeInTheDocument()
     expect(within(p).queryByRole('button', { name: 'Aceitar' })).not.toBeInTheDocument()
     expect(within(p).queryByRole('heading', { name: 'Quem ainda cita' })).not.toBeInTheDocument()
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
