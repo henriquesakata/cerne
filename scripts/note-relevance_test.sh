@@ -53,6 +53,7 @@ def event(kind, entity, **payload):
 STAMP = {"created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
 
 def note(n, state="active", informs=(), components=("store",)):
+    n += 20  # the ids under N-0010 are what every fixture mints
     write(f"entities/notes/N-{n:04d}.json", json.dumps({"id": f"N-{n:04d}", "title": f"Note {n}", "state": state,
           "informs": list(informs), "components": list(components), **STAMP}))
     write(f"content/notes/N-{n:04d}.md", f"# Note {n}\n\nBody of note {n}.\n")
@@ -74,30 +75,32 @@ write("project.json", json.dumps({"name": "Fix", "modules": None}))
 for n in (1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
     note(n)
 for id in ("F-0001", "F-0002", "F-0003", "B-0004", "F-0005"):
-    card(id, "approved"); doc(id, "spec", "# Spec\n\n## Problem\n\nx\n"); doc(id, "plan", "# Plan\n\nSee [[n-0003]].\n")
+    card(id, "approved"); doc(id, "spec", "# Spec\n\n## Problem\n\nx\n"); doc(id, "plan", "# Plan\n\nSee [[n-0023]].\n")
 note(9, informs=["F-0005"])
+note(-19, components=("other",)); note(-18, components=("other",))
 commit("seed")
-note(4, state="obsolete"); commit("retire N-0004")
+note(4, state="obsolete"); commit("retire N-0024")
 start("F-0001")
-note(2); commit("N-0002 is born after the start")
-doc("F-0001", "plan", "# Plan\n\nSee [[N-0003]] and, since the work began, [[N-0001]].")
+note(2); commit("N-0022 is born after the start")
+doc("F-0001", "plan", "# Plan\n\nSee [[N-0023]] and, since the work began, [[N-0021]].")
 start("F-0001")  # again, after a revert: the first start is the one that counts
-event("feature.note_feedback", "F-0001", helped="N-0008", noise="N-0001")
-event("feature.note_feedback", "F-0001", helped="N-0007,N-0002", noise="")
-deliver("F-0001", "## Result\n\nUsed N-0001 and [[N-0005]], N-0001 again; N-0002, N-0003 and N-0004 too.\n<!-- N-0010 -->\n\n"
+event("feature.note_feedback", "F-0001", helped="N-0028", noise="N-0021")
+event("feature.note_feedback", "F-0001", helped="N-0027,N-0022", noise="")
+deliver("F-0001", "## Result\n\nUsed N-0021 and [[N-0025]], N-0021 again; N-0022, N-0023 and N-0024 too.\n"
+        "Ran `cerne show N-0029`; the fixture's N-0001 and N-0002 are examples.\n\n```\nN-0031 created\n```\n\n| N-0032 | a listed note |\n\n<!-- N-0030 -->\n\n"
         "## Custo\n\nN-0006 in a stamp.\n\n## Entrega\n\nPR.")
-note(5, informs=["F-0001"]); commit("link N-0005 to the delivered card")
+note(5, informs=["F-0001"]); commit("link N-0025 to the delivered card")
 start("F-0002"); deliver("F-0002", "## Result\n\nNo note here.")
-deliver("F-0003", "## Result\n\nDelivered with no start: N-0001.")
-start("B-0004"); deliver("B-0004", "## Result\n\nUsed N-0011.")
-start("F-0005"); deliver("F-0005", "## Result\n\nUsed N-0009 and N-0012.")
+deliver("F-0003", "## Result\n\nDelivered with no start: N-0021.")
+start("B-0004"); deliver("B-0004", "## Result\n\nUsed N-0031.")
+start("F-0005"); deliver("F-0005", "## Result\n\nUsed N-0029 and N-0032.")
 start("F-0007")  # never delivered
-start("F-0006"); note(7, state="obsolete"); deliver("F-0006", "## Result\n\nBorn already started: N-0001.")
+start("F-0006"); note(7, state="obsolete"); deliver("F-0006", "## Result\n\nBorn already started: N-0021.")
 # After the cut-off date: another edit of a result, and another card.
-doc("F-0005", "result", "## Result\n\nUsed N-0009, N-0012 and N-0001.")
-event("feature.note_feedback", "F-0005", helped="N-0011", noise=""); commit("late edit")
-write("content/features/F-0002/result.md", "Used N-0001."); commit("late edit 2")
-open(f"{cache}/notedelivery.ndjson", "w").write('{"note":"N-0001"}\n')
+doc("F-0005", "result", "## Result\n\nUsed N-0029, N-0032, N-0021 and [[N-0002]].")
+event("feature.note_feedback", "F-0005", helped="N-0031", noise=""); commit("late edit")
+write("content/features/F-0002/result.md", "Used N-0021."); commit("late edit 2")
+open(f"{cache}/notedelivery.ndjson", "w").write('{"note":"N-0021"}\n')
 PY
 [ -d "$tmp/cache/fix/repo/.git" ] || { bad "the fixture was not built"; exit 1; }
 
@@ -126,11 +129,11 @@ if mode == "odd":
     print("[]"); sys.exit()
 card = json.load(open(f"{repo}/entities/features/{id}.json"))
 notes = [json.load(open(f)) for f in sorted(glob.glob(f"{repo}/entities/notes/*.json"))]
-notes = [n for n in notes if n["state"] == "active"]
-if mode == "b":  # another order; N-0012 gained, N-0001 lost
-    notes = [n for n in reversed(notes) if n["id"] != "N-0001"]
+notes = [n for n in notes if n["state"] == "active" and n["id"] > "N-0010"]
+if mode == "b":  # another order; N-0032 gained, N-0021 lost
+    notes = [n for n in reversed(notes) if n["id"] != "N-0021"]
 else:
-    notes = [n for n in notes if n["id"] != "N-0012"]
+    notes = [n for n in notes if n["id"] != "N-0032"]
 items = [{"id": "D-0001", "kind": "decision", "ring": "a"}]
 items += [{"id": n["id"], "kind": "note", "ring": "a"} for n in notes if id in n["informs"]]
 items += [{"id": n["id"], "kind": "note", "ring": "c"} for n in notes if id not in n["informs"]]
@@ -147,20 +150,23 @@ until=2026-01-17
 snap >"$tmp/before"
 run "$tmp/cache/fix" "$tmp/bin-a" --until $until >"$tmp/one" 2>"$tmp/one.err" || { bad "one binary: exit $?"; cat "$tmp/one.err"; }
 
-# F-0715 crit. 1: N-0002 (born later), N-0003 (in the plan), N-0004 (retired),
-# N-0006 (cost section), N-0008 (an older feedback) and N-0010 (a comment) are
-# not expected, though a later plan cites N-0001 and N-0007 is retired later;
+# F-0715 crit. 1: N-0022 (born later), N-0023 (in the plan), N-0024 (retired),
+# N-0026 (cost section), N-0028 (an older feedback) and N-0030 (a comment) are
+# not expected, though a later plan cites N-0021 and N-0027 is retired later;
 # F-0002, F-0003 and F-0007 are no case.
+# B-0153: an id in code, in a table row or minted by a fixture is an example:
+# N-0029, N-0031, N-0032, N-0001 and N-0002 are not expected of F-0001. A low id
+# counts as a wikilink (N-0002, in the late edit of F-0005).
 # F-0715 crit. 3: position among the notes, "-" for a missing one, and the ring.
-# F-0715 crit. 2: N-0005, linked to the card after the delivery, is in ring c.
-has "expected notes and positions" "$tmp/one" "F-0001  N-0001 1c  N-0005 3c  N-0007 5c"
-has "a linked note and a missing one" "$tmp/one" "F-0005  N-0009 1a  N-0012 -"
+# F-0715 crit. 2: N-0025, linked to the card after the delivery, is in ring c.
+has "expected notes and positions" "$tmp/one" "F-0001  N-0021 1c  N-0025 3c  N-0027 5c"
+has "a linked note and a missing one" "$tmp/one" "F-0005  N-0029 1a  N-0032 -"
 grep -qE '^(F-0002|F-0003|F-0007) ' "$tmp/one" && bad "a card that is no case was measured" || ok "only started and delivered cards with expected notes"
 has "top 3" "$tmp/one" "expected notes in the top 3: 3/5 (60.0%)"
 has "top 5" "$tmp/one" "expected notes in the top 5: 4/5 (80.0%)"
 has "top 10" "$tmp/one" "expected notes in the top 10: 4/5 (80.0%)"
 has "whole package" "$tmp/one" "expected notes in the package: 4/5 (80.0%)"
-# F-0001 sees 9 notes (12 seeded less N-0002, N-0004 and N-0012), F-0005 10.
+# F-0001 sees 9 notes (12 seeded less N-0022, N-0024 and N-0032), F-0005 10.
 has "notes per card" "$tmp/one" "notes delivered per card: 9.5"
 has "by ring" "$tmp/one" "expected notes by ring: a 1, c 3, missing 1"
 
@@ -168,7 +174,7 @@ has "by ring" "$tmp/one" "expected notes by ring: a 1, c 3, missing 1"
 has "cut-off and cases" "$tmp/one" "until 2026-01-17 (UTC): 2 cases measured, 2 left out"
 run "$tmp/cache/fix" "$tmp/bin-a" --until $until --jobs 1 >"$tmp/again" 2>/dev/null
 cmp -s "$tmp/one" "$tmp/again" && ok "the same round prints the same bytes" || bad "a second round differs"
-run "$tmp/cache/fix" "$tmp/bin-a" --until 2026-01-31 2>/dev/null | grep -q '^F-0005  N-0001 2c  N-0009 1a  N-0011 10c  N-0012 -$' \
+run "$tmp/cache/fix" "$tmp/bin-a" --until 2026-01-31 2>/dev/null | grep -q '^F-0005  N-0002 -  N-0021 2c  N-0029 1a  N-0031 10c  N-0032 -$' \
   && ok "a later cut-off reads the later result and feedback" || bad "a later cut-off does not read the later result"
 run "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/out" 2>&1 && bad "no --until was accepted" || ok "--until is required"
 run "$tmp/cache/fix" "$tmp/bin-a" --until yesterday >"$tmp/out" 2>&1 && bad "a bad date was accepted" || ok "a bad date is refused"
@@ -198,13 +204,13 @@ has "a card the start commit does not hold" "$tmp/one" "left out: F-0006: the ba
 
 # F-0715 crit. 4: the same cases, totals side by side, gains and losses per cut.
 run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" --until $until >"$tmp/two" 2>/dev/null || bad "two binaries: exit $?"
-has "both positions" "$tmp/two" "F-0001  N-0001 1c/-  N-0005 3c/8c  N-0007 5c/6c"
+has "both positions" "$tmp/two" "F-0001  N-0021 1c/-  N-0025 3c/8c  N-0027 5c/6c"
 has "totals side by side" "$tmp/two" "expected notes in the top 3: A 3/5 (60.0%)  B 2/5 (40.0%) diff -20.0 [-66.7, +50.0]"
 has "a gain and a loss in the same total" "$tmp/two" "expected notes in the package: A 4/5 (80.0%)  B 4/5 (80.0%) diff +0.0 [-33.3, +50.0]"
 has "how many packages changed" "$tmp/two" "B kept the same notes in the same order in 0 of 2 cards; notes in 2, out 2; changed: F-0001 F-0005"
 run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-a" --until $until 2>/dev/null | grep -qx 'B kept the same notes in the same order in 2 of 2 cards' && ok "a binary against itself changes no package" || bad "a binary against itself"
-has "gained" "$tmp/two" "  B gained: F-0005 N-0012 (2c)"
-has "lost" "$tmp/two" "  B lost: F-0001 N-0001 (1c)"
+has "gained" "$tmp/two" "  B gained: F-0005 N-0032 (2c)"
+has "lost" "$tmp/two" "  B lost: F-0001 N-0021 (1c)"
 # One round takes several binaries, each against the first, and binaries that
 # build the same index share it: 3 cards and the check on one of them (B-0004
 # fails in bin-a, before bin-b builds).
@@ -231,8 +237,8 @@ if command -v go >/dev/null; then
   wait
   run "$tmp/cache/fix" "$tmp/cerne" --until $until >"$tmp/real" 2>"$tmp/real.err" || { bad "the real cerne: exit $?"; cat "$tmp/real.err"; }
   # F-0715 crit. 2: a note linked later comes by the shared component only; the
-  # plan's N-0003 opens ring a, ahead of N-0009, which informs the card.
-  grep -qE '^F-0001  N-0001 [0-9]+c  N-0005 [0-9]+c  N-0007 [0-9]+c$' "$tmp/real" && grep -qE '^F-0005  N-0009 2a' "$tmp/real" \
+  # plan's N-0023 opens ring a, ahead of N-0029, which informs the card.
+  grep -qE '^F-0001  N-0021 [0-9]+c  N-0025 [0-9]+c  N-0027 [0-9]+c$' "$tmp/real" && grep -qE '^F-0005  N-0029 2a' "$tmp/real" \
     && ok "the real cerne is measured" || { bad "the real cerne"; cat "$tmp/real"; }
   snap | cmp -s "$tmp/before" - && ok "the real cerne leaves the project untouched" || bad "the real cerne changed the project"
 else

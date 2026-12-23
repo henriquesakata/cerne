@@ -289,7 +289,7 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     expect(line.closest('details')).toBeNull()
     expect(line).toHaveClass('muted')
     expect(line.getAttribute('role')).toBeNull()
-    expect(indicator('Custo ponderado')).toEqual(['1 mil'])
+    await waitFor(() => expect(indicator('Custo ponderado')).toEqual(['1 mil', '4× a mediana do nível']))
   })
 
   // F-0705 crit. 1, 2
