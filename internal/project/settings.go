@@ -109,6 +109,9 @@ type ResolvedSetting struct {
 	// Fallback is the value used when this one is empty (F-0333). Only the
 	// /settings endpoint fills it, on every answer; ResolveSettings never does.
 	Fallback string `json:"fallback,omitempty"`
+	// Elsewhere is SettingsElsewhere's answer for this key (F-0728), filled
+	// like Fallback: by the /settings endpoint only.
+	Elsewhere []Elsewhere `json:"elsewhere,omitempty"`
 }
 
 // SettingProblem is what the resolution skipped instead of failing: a stored

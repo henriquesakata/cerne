@@ -2167,6 +2167,8 @@ export type ResolvedSetting = {
   // Name used when the value is empty (F-0333); every /settings response
   // carries it for channel.human_name, ResolveSettings never does.
   fallback?: string
+  // Other worktrees keeping another value, newest first (F-0728).
+  elsewhere?: { value: unknown; dir: string; branch?: string }[]
 }
 
 export type SettingsView = {

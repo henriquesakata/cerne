@@ -186,7 +186,7 @@ func runAskWarm(cmd *cobra.Command, projDir, projectID, dbPath string) error {
 	opts := app.AskRetrieveOptions(projDir, projectID, cmd.ErrOrStderr())
 	switch {
 	case opts.Embed == nil:
-		return errWarmSemanticOff
+		return project.WithElsewhere(errWarmSemanticOff, projDir, "ask.semantic")
 	case opts.Model == "":
 		return errWarmNoModel
 	}
