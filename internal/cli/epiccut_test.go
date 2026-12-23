@@ -226,3 +226,22 @@ func TestEpicCutChangesNothingElse(t *testing.T) {
 		t.Errorf("note: %+v %v", n, err)
 	}
 }
+
+// F-0717 crit. 1: the epic cuts notes only; a runbook a sibling called noise
+// stays in the prompt reminder.
+func TestEpicCutNeverCutsARunbook(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	now := time.Now().UTC()
+	if err := store.SaveRunbook(repoDir, store.Runbook{ID: "RB-0001", Title: "Webhook cliente timeout runbook", State: domain.RunbookActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Webhook cliente timeout N-0001", "b"}})
+	underEpic(t, repoDir, id, "RB-0001", "N-0001")
+	startBoundWork(t, projDir, repoDir, "sess-rb", "Investigar", "--ref", id)
+	out, _ := execCerneStdin(t, promptJSON(t, "sess-rb", projDir, promptSymptom), "hook", "prompt-notes")
+	if !strings.Contains(out, "RB-0001") || strings.Contains(out, "N-0001") {
+		t.Fatalf("reminder: %q", out)
+	}
+}

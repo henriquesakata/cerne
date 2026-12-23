@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -142,6 +143,8 @@ func EpicNoteCut(cacheDir, repoDir, id string) (map[string]bool, string) {
 			cut[note] = true
 		}
 	}
+	// Notes only: a runbook can be delivered and answered too, and is never cut.
+	maps.DeleteFunc(cut, func(id string, _ bool) bool { return !strings.HasPrefix(id, "N-") })
 	if len(cut) == 0 {
 		return nil, ""
 	}
