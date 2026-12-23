@@ -37,10 +37,10 @@ func duplicateLiveFindings(notes []store.Note, decisions []store.Decision, refer
 				continue
 			}
 			out = append(out, Finding{
-				Rule:   RuleDuplicateLive,
-				Entity: g[0],
-				Related: g,
-				Detail: fmt.Sprintf("live %ss register the same thing: %s — keep %s and retire the others, e.g. '%s'", noun, strings.Join(g, ", "), g[0], remedy(g[1], g[0])),
+				Rule:    RuleDuplicateLive,
+				Entity:  g[0],
+				Related: strings.Join(g, " "),
+				Detail:  fmt.Sprintf("live %ss register the same thing: %s — keep %s and retire the others, e.g. '%s'", noun, strings.Join(g, ", "), g[0], remedy(g[1], g[0])),
 			})
 		}
 	}

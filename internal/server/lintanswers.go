@@ -41,8 +41,8 @@ func offerAnswers(repoDir string, f lint.Finding, out *lintFinding) {
 	switch {
 	case f.Rule == lint.RuleStalePending: // Entity is the pending's origin
 		ids = []string{strings.TrimSuffix(path.Base(f.File), ".json")}
-	case len(f.Related) > 0:
-		ids = f.Related
+	case f.Related != "":
+		ids = strings.Fields(f.Related)
 	}
 	for _, id := range ids {
 		out.Targets = append(out.Targets, lintTarget{ID: id, Title: entityTitle(repoDir, id)})

@@ -27,3 +27,13 @@ func TestEveryRuleHasAnOwner(t *testing.T) {
 		}
 	}
 }
+
+// F-0726 crit. 8: the owner changes who is called, never the severity: what
+// failed 'cerne lint' still fails it.
+func TestEveryOwnerKeepsItsSeverity(t *testing.T) {
+	for _, r := range []string{RuleStaleReady, RuleOpenClarification, RuleSpecChangedAfterApproval, RuleStaleNote, RuleDuplicateLive} {
+		if !Blocking(Finding{Rule: r}) {
+			t.Errorf("%s no longer fails the lint", r)
+		}
+	}
+}
