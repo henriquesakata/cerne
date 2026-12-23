@@ -178,6 +178,9 @@ type projectInfo struct {
 	// Features is features.enabled (F-0589): false hides the feature-flow
 	// screens in the UI.
 	Features bool `json:"features"`
+	// Dream is dream.enabled (F-0723): anything but true hides the Dreaming
+	// screen and its signs.
+	Dream bool `json:"dream"`
 }
 
 // newProjectInfo resolves the project's tab gates once (project > host >
@@ -197,6 +200,8 @@ func newProjectInfo(pid, name, projDir string) projectInfo {
 			info.Mindmap = s.Value != false
 		case "features.enabled":
 			info.Features = s.Value != false
+		case "dream.enabled":
+			info.Dream = s.Value == true
 		}
 	}
 	return info

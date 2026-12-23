@@ -360,13 +360,10 @@ func TestDreamIngestPrintsWhatWasLeftOut(t *testing.T) {
 	}
 }
 
-// F-0723 crit. 6: next says how many proposals wait for a person, with or
-// without the reminder to run a pass, and asks the agent to pass it on.
+// F-0723 crit. 6: next says how many proposals wait for a person and asks the
+// agent to pass it on. F-0723 crit. 19: not with dream.enabled off.
 func TestNextCountsTheOpenDreamProposals(t *testing.T) {
 	projDir, repoDir := dreamPassProject(t, "delegation")
-	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "false"); err != nil {
-		t.Fatal(err)
-	}
 	seedAcceptEvent(t, repoDir)
 	pend := func() int {
 		t.Helper()
@@ -410,6 +407,16 @@ func TestNextCountsTheOpenDreamProposals(t *testing.T) {
 	}
 	if strings.Contains(out, "Nothing pending") {
 		t.Errorf("next says nothing is pending over an open queue:\n%s", out)
+	}
+
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "next", "--dir", projDir); err != nil || strings.Contains(out, head) || pend() != 0 {
+		t.Errorf("next with the dream off: %v\n%s", err, out)
+	}
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "true"); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := os.WriteFile(filepath.Join(cache, "dream-personal.json"), []byte("{broken"), 0o644); err != nil {

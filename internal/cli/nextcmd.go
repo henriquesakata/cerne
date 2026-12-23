@@ -376,7 +376,8 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		q.DriftPending = len(pending)
 	}
 
-	if open, err := app.DreamPending(ctx.repoDir, filepath.Dir(ctx.repoDir)); err == nil {
+	dreamOn, _ := project.DreamEnabled(ctx.projDir)
+	if open, err := app.DreamPending(ctx.repoDir, filepath.Dir(ctx.repoDir)); err == nil && dreamOn {
 		q.DreamPending = len(open)
 	}
 
@@ -443,7 +444,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		fmt.Fprintln(out, docsTrackedLine)
 	}
 	// F-0618: sessions piled up since the last pass; file times only.
-	if on, _ := project.DreamEnabled(ctx.projDir); on && app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), on, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
+	if dreamOn && app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), dreamOn, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
 		spoke = true
 		fmt.Fprintln(out, "The project has sessions that no dream pass has read: run 'cerne dream' to look for what repeats across them.")
 	}
