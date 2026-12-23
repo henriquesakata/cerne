@@ -64,3 +64,9 @@ enabled = false
 close_on = "merge"
 enabled = true
 trackers = [{name = "github", kind = "github", url = "https://github.com/henriquesakata/cerne"}]
+
+# F-0715/B-0153: measured on this project's delivered cards, the first 10 notes
+# hold 57 of the 131 a card needed, the first 3 (the default) hold 21. Measure
+# again with scripts/note-relevance.sh before changing it.
+[notes]
+suggest_max = 10
