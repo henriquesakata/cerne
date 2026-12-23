@@ -103,6 +103,17 @@ func LoadPersonalDream(cacheDir string) ([]DreamProposal, error) {
 	return readDream(dreamPersonalPath(cacheDir))
 }
 
+// PersonalDreamStamp changes whenever the personal queue is written, "" while
+// it has no file: the cerne ui watcher follows it, for that queue moves no HEAD
+// (F-0723).
+func PersonalDreamStamp(cacheDir string) string {
+	fi, err := os.Stat(dreamPersonalPath(cacheDir))
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprint(fi.ModTime().UnixNano(), fi.Size())
+}
+
 // SavePersonalDream writes them.
 func SavePersonalDream(cacheDir string, list []DreamProposal) error {
 	return writeDream(dreamPersonalPath(cacheDir), list)

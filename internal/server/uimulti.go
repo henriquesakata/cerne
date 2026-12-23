@@ -320,12 +320,15 @@ func (r *registry) list() (infos []projectInfo, def string) {
 // when ctx is cancelled (project removed / server down).
 // A query makes no commit: the same tick sends a queries event when the query
 // log beside the clone grows (F-0590), for the one list that shows it, and
-// never a change, which would refetch every screen.
+// never a change, which would refetch every screen. The personal dream queue
+// (F-0723) moves no HEAD either, but the menu of every screen counts it: when
+// its file changes, the event is a change.
 func watchHeadMulti(ctx context.Context, hub *multiHub, pid, repoDir string, interval time.Duration, last string) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	cacheDir := filepath.Dir(repoDir)
 	logSize := app.QueryLogSize(cacheDir)
+	personal := store.PersonalDreamStamp(cacheDir)
 	for {
 		select {
 		case <-ctx.Done():
@@ -341,8 +344,8 @@ func watchHeadMulti(ctx context.Context, hub *multiHub, pid, repoDir string, int
 			if err != nil {
 				continue
 			}
-			if sha != last {
-				last = sha
+			if p := store.PersonalDreamStamp(cacheDir); sha != last || p != personal {
+				last, personal = sha, p
 				hub.broadcast(liveEvent{kind: "change", pid: pid, sha: sha})
 			}
 		}

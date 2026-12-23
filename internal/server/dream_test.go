@@ -1,13 +1,16 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -136,5 +139,37 @@ func TestDreamRoutes_ListNamesTheTargetNote(t *testing.T) {
 		if got.Proposals[i].TargetTitle != want {
 			t.Errorf("proposal %d: target_title = %q, want %q", i+1, got.Proposals[i].TargetTitle, want)
 		}
+	}
+}
+
+// F-0723 crit. 4: the personal queue lives in the cache and moves no HEAD, so
+// the watcher follows its file: a pass that left only personal proposals, or a
+// decision made in the terminal, reaches the open pages.
+func TestWatcherFollowsThePersonalDreamQueue(t *testing.T) {
+	_, repoDir, _, _ := dreamServer(t)
+	head, err := gitback.HeadSHA(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	hub := newMultiHub(ctx.Done())
+	events := hub.subscribe()
+	go watchHeadMulti(ctx, hub, "proj-a", repoDir, 10*time.Millisecond, head)
+	select {
+	case e := <-events:
+		t.Fatalf("%+v with nothing changed", e)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := store.SavePersonalDream(filepath.Dir(repoDir), nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case e := <-events:
+		if e.kind != "change" || e.pid != "proj-a" {
+			t.Fatalf("event = %+v, want a change of proj-a", e)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no event after the personal queue changed")
 	}
 }
