@@ -108,6 +108,8 @@ mode, args = sys.argv[1], sys.argv[2:]
 assert not [k for k in os.environ if k.startswith("CERNE_") and k != "CERNE_CACHE_DIR"], "the caller's environment leaked"
 repo = os.environ["CERNE_CACHE_DIR"] + "/fix/repo"
 if args[0] == "search":
+    if mode == "noindex":
+        print("no index", file=sys.stderr); sys.exit(4)
     open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db", "x").write("index of b" if mode == "b" else "index")  # refuses a leftover one
     open(os.path.dirname(os.path.abspath(__file__)) + "/builds", "a").write(mode + "\n")
     sys.exit()
@@ -134,7 +136,7 @@ items += [{"id": n["id"], "kind": "note", "ring": "a"} for n in notes if id in n
 items += [{"id": n["id"], "kind": "note", "ring": "c"} for n in notes if id not in n["informs"]]
 print(json.dumps({"id": card["id"], "items": items}))
 PY
-for m in a b steady odd slow; do
+for m in a b steady odd slow noindex; do
   printf '#!/bin/sh\nexec python3 "%s" %s "$@"\n' "$tmp/fake.py" "$m" >"$tmp/bin-$m"
   chmod +x "$tmp/bin-$m"
 done
@@ -210,6 +212,10 @@ has "lost" "$tmp/two" "  B lost: F-0001 N-0001 (1c)"
 run "$tmp/cache/fix" "$tmp/bin-steady" "$tmp/bin-b" "$tmp/bin-a" --until $until >"$tmp/three" 2>/dev/null || bad "three binaries: exit $?"
 has "each binary against the first" "$tmp/three" "expected notes in the top 3: A 3/5 (60.0%)  B 2/5 (40.0%) diff -20.0 [-66.7, +50.0]  C 3/5 (60.0%) diff +0.0 [+0.0, +0.0]"
 [ "$(sort "$tmp/builds" | uniq -c | tr -s ' \n' ' ')" = " 1 a 3 b 4 steady " ] && ok "equal indexes are built once, another one apart" || { bad "index builds"; sort "$tmp/builds" | uniq -c; }
+grep -q 'bin-a (same index as A)$' "$tmp/three" && grep -q 'bin-b$' "$tmp/three" && ok "says which index is shared" || bad "does not say which index is shared"
+# F-0715 crit. 7: a binary that cannot build its index is named, card by card.
+run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-noindex" --until $until >"$tmp/noindex" 2>/dev/null && bad "a round with no case exits 0"
+has "a binary with no index" "$tmp/noindex" "left out: F-0001: B failed: no index"
 # F-0715 crit. 7: the card that fails in one leaves both.
 run "$tmp/cache/fix" "$tmp/bin-steady" --until $until 2>/dev/null | grep -q '^B-0004 ' && ok "the steady binary measures B-0004" || bad "steady lost B-0004"
 run "$tmp/cache/fix" "$tmp/bin-steady" "$tmp/bin-b" --until $until >"$tmp/mixed" 2>/dev/null

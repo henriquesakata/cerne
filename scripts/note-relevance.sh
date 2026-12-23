@@ -180,14 +180,14 @@ def index_builders(slot, before):
     ponytail: compared on one card's backend; a binary whose index differs only
     on other content would share one that is not its own.
     """
-    git(f"{slot}/cache/{project}/repo", "checkout", "-q", "-f", "-B", "main", before)
     seen, builders = {}, []
     for n, binary in enumerate(bins):
         try:
+            git(f"{slot}/cache/{project}/repo", "checkout", "-q", "-f", "-B", "main", before)
             build_index(binary, slot)
             with open(f"{slot}/cache/{project}/index.db", "rb") as f:
                 key = hashlib.sha256(f.read()).digest()
-        except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        except (RuntimeError, OSError, subprocess.SubprocessError):
             key = n  # the measurement names the failure
         builders.append(seen.setdefault(key, n))
     return builders
@@ -268,8 +268,8 @@ print(f"until {args.until} (UTC): {len(measured)} cases measured, {len(left)} le
 if len(cases) < found:
     print(f"sample: {len(cases)} of {found} cases (the same ones for the same --sample)")
 print("An agent cites more the notes it received: compare two binaries, do not read a figure as a grade.")
-for name, binary in zip(NAMES, bins):
-    print(f"{name} = {binary}")
+for n, (name, binary, builder) in enumerate(zip(NAMES, bins, builders)):
+    print(f"{name} = {binary}" + (f" (same index as {NAMES[builder]})" if builder != n else ""))
 print()
 places = [{} for _ in bins]  # per binary: (card, note) -> (position, ring)
 for id, expected, packs in sorted(measured):
