@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -78,10 +79,11 @@ func TestSearchWithGlossary(t *testing.T) {
 	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	res, _, swaps, err := SearchWithGlossary(repo, db, "timezone", 10, false)
+	ans, err := SearchWithGlossary(repo, db, "timezone", 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	res, swaps := ans.Results, ans.Swaps
 	ids := map[string]int{}
 	for _, r := range res {
 		ids[r.EntityID]++
@@ -91,11 +93,13 @@ func TestSearchWithGlossary(t *testing.T) {
 	}
 	// The note found only through the swap is not cut by the partial lines
 	// of the query as typed: exact lines come first.
-	res, _, _, err = SearchWithGlossary(repo, db, "timezone reports", 1, false)
+	ans, err = SearchWithGlossary(repo, db, "timezone reports", 1, false)
+	res = ans.Results
 	if err != nil || len(res) != 1 || res[0].EntityID != "N-0004" || res[0].Partial {
 		t.Fatalf("limit 1: %+v %v, want the exact N-0004", res, err)
 	}
-	res, _, swaps, err = SearchWithGlossary(repo, db, "timezone", 10, true)
+	ans, err = SearchWithGlossary(repo, db, "timezone", 10, true)
+	res, swaps = ans.Results, ans.Swaps
 	if err != nil || len(swaps) != 1 || len(res) == 0 {
 		t.Fatalf("per doc: %+v %+v %v", res, swaps, err)
 	}
@@ -106,6 +110,45 @@ func TestSearchWithGlossary(t *testing.T) {
 			t.Fatalf("per doc repeats %s: %+v", k, res)
 		}
 		seen[k] = true
+	}
+}
+
+// F-0720 crit. 7: the swapped query feeds the group in force too, without
+// repeating an id and at most five; --per-doc has no group.
+func TestSearchWithGlossaryCurrent(t *testing.T) {
+	repo := glossaryRepo(t)
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(ans SearchAnswer) []string {
+		out := []string{}
+		for _, r := range ans.Current {
+			out = append(out, r.EntityID)
+		}
+		slices.Sort(out)
+		return out
+	}
+	// "timezone" alone finds only the glossary note; N-0004 comes from the term.
+	ans, err := SearchWithGlossary(repo, db, "timezone", 10, false)
+	if err != nil || !reflect.DeepEqual(ids(ans), []string{"N-0001", "N-0004"}) {
+		t.Fatalf("current = %v, %v; want N-0001 and N-0004 once each", ids(ans), err)
+	}
+	ans, err = SearchWithGlossary(repo, db, "timezone", 10, true)
+	if err != nil || ans.Current == nil || len(ans.Current) != 0 {
+		t.Fatalf("per doc current = %v, %v; want empty", ans.Current, err)
+	}
+	now := time.Now().UTC()
+	for _, id := range []string{"N-0101", "N-0102", "N-0103", "N-0104", "N-0105"} {
+		if err := store.SaveNote(repo, store.Note{ID: id, Title: "Fuso horário " + id, State: domain.NoteActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if ans, err = SearchWithGlossary(repo, db, "timezone", 10, false); err != nil || len(ans.Current) != 5 {
+		t.Fatalf("current = %v, %v; want 5", ids(ans), err)
 	}
 }
 

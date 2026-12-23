@@ -114,12 +114,25 @@ func ExpandWithGlossary(repoDir, query string) (string, []Swap) {
 	return out, swaps
 }
 
+// SearchAnswer is what a search answers, to the CLI, the MCP search tool and
+// the Search screen. Current is the group of knowledge in force that opens it
+// (F-0720), never nil.
+type SearchAnswer struct {
+	Results   []index.EntityResult
+	Current   []index.EntityResult
+	Broadened bool // a line has only some of the terms
+	Swaps     []Swap
+}
+
+// currentLimit caps the group in force; --limit sizes the list only.
+const currentLimit = 5
+
 // SearchWithGlossary is the search of cerne search, the MCP search tool and
 // the Search screen (F-0603): the query as typed and, when the glossary swaps
 // a word, the swapped query too, joined without repeating an id (an id and a
-// document with perDoc), the lines with every term first, at most limit.
-// broadened is whether a line has only some of the terms.
-func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) ([]index.EntityResult, bool, []Swap, error) {
+// document with perDoc), the lines with every term first, at most limit. The
+// group in force is fed by both queries; --per-doc has none.
+func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (SearchAnswer, error) {
 	search := func(q string) ([]index.EntityResult, bool, error) {
 		if !perDoc {
 			return index.SearchEntities(dbPath, q, limit)
@@ -131,17 +144,36 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 		}
 		return out, broadened, err
 	}
+	alt, swaps := ExpandWithGlossary(repoDir, query)
+	current := []index.EntityResult{}
+	if !perDoc {
+		seen := map[string]bool{}
+		for _, q := range []string{query, alt} {
+			if q == "" {
+				continue
+			}
+			group, err := index.SearchCurrent(dbPath, q, currentLimit)
+			if err != nil {
+				return SearchAnswer{}, err
+			}
+			for _, r := range group {
+				if !seen[r.EntityID] && len(current) < currentLimit {
+					seen[r.EntityID] = true
+					current = append(current, r)
+				}
+			}
+		}
+	}
 	res, broadened, err := search(query)
 	if err != nil {
-		return nil, false, nil, err
+		return SearchAnswer{}, err
 	}
-	alt, swaps := ExpandWithGlossary(repoDir, query)
 	if alt == "" {
-		return res, broadened, nil, nil
+		return SearchAnswer{res, current, broadened, nil}, nil
 	}
 	more, _, err := search(alt)
 	if err != nil {
-		return nil, false, nil, err
+		return SearchAnswer{}, err
 	}
 	all := append(res, more...)
 	slices.SortStableFunc(all, func(a, b index.EntityResult) int {
@@ -165,5 +197,6 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 			out = append(out, r)
 		}
 	}
-	return out, slices.ContainsFunc(out, func(r index.EntityResult) bool { return r.Partial }), swaps, nil
+	partial := slices.ContainsFunc(out, func(r index.EntityResult) bool { return r.Partial })
+	return SearchAnswer{out, current, partial, swaps}, nil
 }

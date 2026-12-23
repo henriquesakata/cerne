@@ -888,11 +888,12 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	results, broadened, swaps, err := app.SearchWithGlossary(repoDir, dbPath, query, limit, false)
+	answer, err := app.SearchWithGlossary(repoDir, dbPath, query, limit, false)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
+	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
 	ids := make([]string, len(results))
 	for i, res := range results {
 		ids[i] = res.EntityID

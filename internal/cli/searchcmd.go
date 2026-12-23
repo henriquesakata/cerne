@@ -124,10 +124,11 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		return nil
 	}
 
-	results, broadened, swaps, err := app.SearchWithGlossary(ctx.repoDir, dbPath, query, limit, perDoc)
+	answer, err := app.SearchWithGlossary(ctx.repoDir, dbPath, query, limit, perDoc)
 	if err != nil {
 		return err
 	}
+	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
 
 	// The works group is a bonus: a failure to read it never fails the search.
 	works, worksTotal, _ := index.SearchWorks(dbPath, query, maxWorkHits)
