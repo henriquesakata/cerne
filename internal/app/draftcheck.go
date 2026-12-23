@@ -109,7 +109,11 @@ func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byt
 		d.Warning = v.warn
 		return draft, nil, nil
 	}
-	return "", nil, draftRefusal(refusalText(repoDir, f, doc, cur, d, v))
+	offer := false // 'cerne push' has no --merge
+	if !d.Pushed && mode == draftBased {
+		_, offer = mergeDraft(f.ID, doc, base, draft, cur)
+	}
+	return "", nil, draftRefusal(refusalText(repoDir, f, doc, cur, d, v, offer))
 }
 
 // mergeDraft is the draft with what cur changed since base, by the merge of
@@ -207,8 +211,9 @@ func stubLines(repoDir string, f store.Feature, doc string) func(string) bool {
 }
 
 // refusalText is what a refused draft says: the lines it would erase, whose
-// they are, what writing would cause and the two ways on.
-func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *DraftBase, v draftVerdict) string {
+// they are, what writing would cause and the ways on. offer adds --merge, and
+// then every line shows: a merge is asked for only of what was read.
+func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *DraftBase, v draftVerdict, offer bool) string {
 	now, base := ContentHash(cur)[:12], d.Hash
 	var b strings.Builder
 	header := `your draft would drop what was written since then ("-": missing from it, "+": removed there, back in it):`
@@ -224,16 +229,23 @@ func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *Dra
 	}
 	fmt.Fprintln(&b, writeEffect(f.State, doc))
 	fmt.Fprintln(&b, header)
-	for _, l := range v.lost[:min(len(v.lost), maxLostLines)] {
+	shown := len(v.lost)
+	if !offer {
+		shown = min(shown, maxLostLines)
+	}
+	for _, l := range v.lost[:shown] {
 		fmt.Fprintln(&b, l)
 	}
-	if n := len(v.lost) - maxLostLines; n > 0 {
+	if n := len(v.lost) - shown; n > 0 {
 		fmt.Fprintf(&b, "(%d more not shown)\n", n)
 	}
 	fmt.Fprintf(&b, "bring these lines into your draft and run the command again, or start over from 'cerne show %s --doc %s > <file>'\n", f.ID, doc)
 	onPurpose := "add --base " + now
 	if d.Pushed {
 		onPurpose = "change the draft's cerne_base line to " + now
+	}
+	if offer {
+		fmt.Fprintf(&b, "the two edits touch separate parts: to store your draft with these changes in it, add --merge %s\n", now)
 	}
 	fmt.Fprintf(&b, "to replace them on purpose, %s", onPurpose)
 	return b.String()

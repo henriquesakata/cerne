@@ -2,8 +2,10 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -156,7 +158,8 @@ func TestDraftMergeStoresNothingWhenItCannotMerge(t *testing.T) {
 			b, draft, base := stale(t, state, doc)
 			version := b.base(doc)
 			b.theirs(doc, "Bravo.", "Bravo theirs.")
-			b.refused(doc, draft, &DraftBase{Hash: base, Merge: version}, reason, "- Bravo theirs.", b.base(doc))
+			// The refusal offers the merge again, of the new version.
+			b.refused(doc, draft, &DraftBase{Hash: base, Merge: version}, reason, "- Bravo theirs.", "add --merge "+b.base(doc))
 		})
 		t.Run(doc+"/crossing", func(t *testing.T) {
 			b, draft, base := stale(t, state, doc)
@@ -424,6 +427,105 @@ func TestDraftMergeAfterALostRace(t *testing.T) {
 		}
 		if got := gitOut(t, b.origin, "show", "HEAD:"+spec); !strings.Contains(got, "Alpha mine.") || !strings.Contains(got, "Charlie theirs.") {
 			t.Errorf("origin:\n%s", got)
+		}
+	})
+}
+
+var refusalStamp = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d UTC`)
+
+// todaysRefusal is the whole refusal of a spec draft in development, written by
+// sess-them after base, when no merge is offered: the F-0714 text.
+func todaysRefusal(base, now string, lines []string, more, onPurpose string) string {
+	return "the spec of F-0001 changed after the version your draft starts from (" + base + ", now " + now + "): nothing was written\n" +
+		"last written by agent:m, session sess-the, TIME\n" +
+		"in_development: the spec amend takes effect at once, with no re-approval\n" +
+		`your draft would drop what was written since then ("-": missing from it, "+": removed there, back in it):` + "\n" +
+		strings.Join(lines, "\n") + "\n" + more +
+		"bring these lines into your draft and run the command again, or start over from 'cerne show F-0001 --doc spec > <file>'\n" +
+		"to replace them on purpose, " + onPurpose
+}
+
+func manyLines(n int) (added string, lost []string) {
+	for i := range n {
+		added += fmt.Sprintf("Theirs %02d.\n", i)
+		lost = append(lost, fmt.Sprintf("- Theirs %02d.", i))
+	}
+	return added, lost
+}
+
+// F-0719 crit. 1
+func TestDraftMergeOfferedByTheRefusal(t *testing.T) {
+	b := newMergeBackend(t, domain.StateInDevelopment)
+	as(t, "sess-me")
+	draft, base := b.edit("spec", "Alpha.", "Alpha mine."), b.base("spec")
+	added, lost := manyLines(23)
+	b.theirs("spec", "Charlie.\n", "Charlie.\n"+added)
+	now := b.base("spec")
+	msg := b.refused("spec", draft, &DraftBase{Hash: base})
+	want := strings.Replace(todaysRefusal(base, now, lost, "", "add --base "+now), "to replace them on purpose",
+		"the two edits touch separate parts: to store your draft with these changes in it, add --merge "+now+"\nto replace them on purpose", 1)
+	if got := refusalStamp.ReplaceAllString(msg, "TIME"); got != want {
+		t.Errorf("refusal:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// F-0719 crit. 2
+func TestDraftMergeNotOfferedKeepsTodaysRefusal(t *testing.T) {
+	added, lost := manyLines(23)
+	lost, more := lost[:20], "(3 more not shown)\n"
+	for _, tc := range []struct {
+		name, old, new string // theirs
+		lost           []string
+		more           string
+	}{
+		{"the same line", "Alpha.\n", "Alpha theirs.\n" + added, append([]string{"- Alpha theirs."}, lost[:19]...), "(4 more not shown)\n"},
+		{"neighbouring lines", "Alpha.\n\n", "Alpha.\nNext.\n", []string{"- Next."}, ""},
+		{"additions at the same point", "Bravo.\n", "Bravo.\n" + added, lost, more},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newMergeBackend(t, domain.StateInDevelopment)
+			as(t, "sess-me")
+			draft, base := b.edit("spec", "Alpha.", "Alpha mine."), b.base("spec")
+			if tc.name == "additions at the same point" {
+				draft = b.edit("spec", "Bravo.\n", "Bravo.\nMine.\n")
+			}
+			b.theirs("spec", tc.old, tc.new)
+			msg := b.refused("spec", draft, &DraftBase{Hash: base})
+			want := todaysRefusal(base, b.base("spec"), tc.lost, tc.more, "add --base "+b.base("spec"))
+			if got := refusalStamp.ReplaceAllString(msg, "TIME"); got != want {
+				t.Errorf("refusal:\n%s\nwant:\n%s", got, want)
+			}
+		})
+	}
+	// Separate edits, which only a command with --merge may be told about.
+	t.Run("cerne push", func(t *testing.T) {
+		b, draft, base := stale(t, domain.StateInDevelopment, "spec")
+		msg := b.refused("spec", draft, &DraftBase{Hash: base, Pushed: true})
+		want := todaysRefusal(base, b.base("spec"), []string{"- Charlie theirs.", "+ Charlie."}, "", "change the draft's cerne_base line to "+b.base("spec"))
+		if got := refusalStamp.ReplaceAllString(msg, "TIME"); got != want {
+			t.Errorf("refusal:\n%s\nwant:\n%s", got, want)
+		}
+	})
+	t.Run("base not in the history", func(t *testing.T) {
+		b, draft, _ := stale(t, domain.StateInDevelopment, "spec")
+		msg := b.refused("spec", draft, &DraftBase{Hash: "000000000000"})
+		want := todaysRefusal("000000000000", b.base("spec"), []string{"- Alpha.", "- Charlie theirs."}, "", "add --base "+b.base("spec"))
+		if got := refusalStamp.ReplaceAllString(msg, "TIME"); got != want {
+			t.Errorf("refusal:\n%s\nwant:\n%s", got, want)
+		}
+	})
+	t.Run("no base", func(t *testing.T) {
+		b, draft, _ := stale(t, domain.StateInDevelopment, "spec")
+		now := b.base("spec")
+		msg := b.refused("spec", draft, &DraftBase{})
+		want := "your draft of the spec of F-0001 does not say which version it starts from and lacks text of the current one (" + now + "): nothing was written\n" +
+			"last written by agent:m, session sess-the, TIME\n" +
+			"in_development: the spec amend takes effect at once, with no re-approval\n" +
+			"your draft lacks these lines of the current text:\n- Alpha.\n- Charlie theirs.\n" +
+			"bring these lines into your draft and run the command again, or start over from 'cerne show F-0001 --doc spec > <file>'\n" +
+			"to replace them on purpose, add --base " + now
+		if got := refusalStamp.ReplaceAllString(msg, "TIME"); got != want {
+			t.Errorf("refusal:\n%s\nwant:\n%s", got, want)
 		}
 	})
 }

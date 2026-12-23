@@ -224,3 +224,47 @@ func TestDraftMergeCLIResult(t *testing.T) {
 		t.Errorf("stored:\n%s", got)
 	}
 }
+
+// The merge the refusal prints, added to the same command, stores both edits.
+// 'cerne push' has no --merge and is not told of one.
+//
+// F-0719 crit. 1, 3, 10
+func TestDraftMergeCLIFromTheRefusal(t *testing.T) {
+	projDir, repoDir, draft := draftMergeCLI(t, domain.StateInDevelopment)
+	sessionWrite(t, projDir, "sess-them", "Charlie.", "Charlie theirs.")
+	file := bodyFile(t, draft)
+	_, err := tryAmend(t, projDir, file)
+	if !errors.Is(err, app.ErrContentConflict) {
+		t.Fatalf("no refusal: %v", err)
+	}
+	offer := regexp.MustCompile(`add (--merge) ([0-9a-f]{12})\n`).FindStringSubmatch(err.Error())
+	if offer == nil {
+		t.Fatalf("no offer:\n%v", err)
+	}
+
+	execCerneOK(t, "pull", "--dir", projDir)
+	matches, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", "F-0001-*", "spec.md"))
+	if len(matches) != 1 {
+		t.Fatalf("materialized spec: %v", matches)
+	}
+	before := backendDoc(t, repoDir, "F-0001", "spec")
+	mustWrite(t, matches[0], draft)
+	out, err := execCerne(t, "push", "--dir", projDir)
+	if err == nil || strings.Contains(out+err.Error(), "--merge") || backendDoc(t, repoDir, "F-0001", "spec") != before {
+		t.Errorf("push: %v\n%s", err, out)
+	}
+
+	if out, err := tryAmend(t, projDir, file, offer[1], offer[2]); err != nil {
+		t.Fatalf("%v: %v\n%s", offer[1:], err, out)
+	}
+	if got := backendDoc(t, repoDir, "F-0001", "spec"); !strings.Contains(got, "Alpha mine.") || !strings.Contains(got, "Charlie theirs.") {
+		t.Errorf("stored:\n%s", got)
+	}
+}
+
+func execCerneOK(t *testing.T, args ...string) {
+	t.Helper()
+	if out, err := execCerne(t, args...); err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+}
