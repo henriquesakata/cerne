@@ -160,6 +160,7 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&file, "file", "", "file with the full spec body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&base, "base", "", baseHelp)
+	addMergeFlag(cmd)
 	return verbs.MarkChatTool(cmd)
 }
 
@@ -174,6 +175,9 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
 	from, err := draftBase(cmd, base, body)
 	if err != nil {
 		return err
+	}
+	if inChat() && from.Merge != "" {
+		return errMergeInChat
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -192,6 +196,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s spec unchanged — nothing to update.\n", f.ID)
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s spec updated (%s) — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+		printMerge(cmd.OutOrStdout(), from, f.ID, "spec")
 	}
 	printDraftWarning(cmd.OutOrStdout(), from)
 	if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale {
@@ -238,6 +243,7 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the full document body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why the document is amended (required; recorded on the event)")
 	cmd.Flags().StringVar(&base, "base", "", baseHelp)
+	addMergeFlag(cmd)
 	return cmd
 }
 
@@ -266,6 +272,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s %s amended (%s) — revision %d keeps the previous text: 'cerne show %s --doc %s --rev %d'. Run 'cerne pull' to refresh .docs/.\n",
 			f.ID, doc, f.State, rev, f.ID, doc, rev)
+		printMerge(cmd.OutOrStdout(), from, f.ID, doc)
 		printDraftWarning(cmd.OutOrStdout(), from)
 		for _, n := range notes {
 			fmt.Fprintln(cmd.OutOrStdout(), n)
@@ -280,6 +287,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
 		fmt.Fprintf(cmd.OutOrStdout(), "%s result unchanged — nothing to amend.\n", f.ID)
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s result amended (%s) — already synced. Read it with 'cerne show %s --doc result'.\n", f.ID, f.State, f.ID)
+		printMerge(cmd.OutOrStdout(), from, f.ID, "result")
 	}
 	printDraftWarning(cmd.OutOrStdout(), from)
 	// An amend read from the .docs/ copy leaves that copy behind: push refuses it
