@@ -325,4 +325,15 @@ func TestNoteFeedbackCountsPutTheNoisiestContextFirst(t *testing.T) {
 	if want := []ContextFeedback{{"z", 0, 2}, {"a", 0, 1}}; err != nil || !reflect.DeepEqual(got["N-0001"].Feedback, want) {
 		t.Errorf("contexts = %+v, %v; want %+v", got["N-0001"].Feedback, err, want)
 	}
+	// note show keeps them by name, and a later event of the card that is not an
+	// answer replaces none
+	later := domain.NewEvent("F-0002", "feature.accepted", nil, "human")
+	later.At = ccAt(3)
+	if err := store.AppendEvent(repo, later); err != nil {
+		t.Fatal(err)
+	}
+	one, err := NoteFeedback(repo, "N-0001")
+	if want := []ContextFeedback{{"a", 0, 1}, {"z", 0, 2}}; err != nil || !reflect.DeepEqual(one, want) {
+		t.Errorf("NoteFeedback = %+v, %v; want %+v", one, err, want)
+	}
 }
