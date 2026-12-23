@@ -240,7 +240,9 @@ func TestFollowingTheLintMessageClearsIt(t *testing.T) {
 				t.Fatalf("detail should name the amend of an implemented feature: %q", line)
 			}
 		}
-		run(t, projDir, id, lintLine(out, evidenceMark), write(t, realDoc(id, good)), "fecha o débito")
+		// The draft keeps the current line: one that dropped it, over a result
+		// nobody signed, is refused (F-0714 crit. 7).
+		run(t, projDir, id, lintLine(out, evidenceMark), write(t, realDoc(id, "Result sem nada.\n\n"+good)), "fecha o débito")
 		if out, _ := execCerne(t, "lint", "--feature", id, "--dir", projDir); lintLine(out, evidenceMark) != "" || lintLine(out, gauntletMark) != "" {
 			t.Fatalf("findings survived the amend:\n%s", out)
 		}
