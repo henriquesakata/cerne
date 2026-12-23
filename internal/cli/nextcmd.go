@@ -214,8 +214,11 @@ type nextJSON struct {
 	// LocalBackend (F-0643): the backend is a local folder with no remote.
 	LocalBackend *nextLocalBackend `json:"local_backend,omitempty"`
 	// Caveats (F-0699): the active caveats, the overdue ones to close or extend.
-	Caveats  []nextCaveat `json:"caveats,omitempty"`
-	riskGate app.RiskGateView
+	Caveats []nextCaveat `json:"caveats,omitempty"`
+	// DreamPending (F-0723): the dream proposals, of the project and personal,
+	// that wait for a person.
+	DreamPending int `json:"dream_pending,omitempty"`
+	riskGate     app.RiskGateView
 }
 
 // nextCaveat is an active caveat (F-0699) and whether its date passed.
@@ -373,6 +376,10 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		q.DriftPending = len(pending)
 	}
 
+	if open, err := app.DreamPending(ctx.repoDir, filepath.Dir(ctx.repoDir)); err == nil {
+		q.DreamPending = len(open)
+	}
+
 	q.RunbookPreflight = nextPreflights(ctx.repoDir, app.MRHost(ctx.cfg.Delivery))
 
 	// What the risk gate asks its owner (F-0518): informational, never the agent's.
@@ -466,6 +473,12 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			}
 		}
 		fmt.Fprintln(out)
+	}
+	// F-0723: the person reads no `cerne next`, so the line asks the agent to
+	// pass it on; deciding is a human act (F-0618).
+	if q.DreamPending > 0 {
+		printed = true
+		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
 	}
 	// First steps (E-0004): derived from the event log, shown above the
 	// sections until the first accept; nothing is stored for them.
