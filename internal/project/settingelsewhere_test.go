@@ -1,0 +1,154 @@
+package project
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// elsewhereRepo is a repository holding a project in sub ("" = the root) whose
+// committed .cernerc has no key, and returns the project dir and a function
+// adding a linked worktree with that .cernerc replaced by body, dated at.
+func elsewhereRepo(t *testing.T, sub string) (proj string, add func(name, body string, at time.Time) (projInWt string)) {
+	t.Helper()
+	isolateLookup(t)
+	old := ElsewhereBudget
+	ElsewhereBudget = time.Minute
+	t.Cleanup(func() { ElsewhereBudget = old })
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(root, "repo")
+	proj = filepath.Join(repo, sub)
+	mkdirs(t, proj)
+	git(t, repo, "init", "-q", "-b", "main")
+	mkProject(t, proj, "p")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-q", "-m", "init")
+	return proj, func(name, body string, at time.Time) string {
+		t.Helper()
+		wt := filepath.Join(root, name)
+		git(t, repo, "worktree", "add", "-q", "-b", name, wt)
+		cfg := filepath.Join(wt, sub, ".cernerc")
+		data, err := os.ReadFile(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cfg, append(data, []byte("\n"+body)...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(cfg, at, at); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(wt, sub)
+	}
+}
+
+const dreamOn, dreamOff = "[dream]\nenabled = true\n", "[dream]\nenabled = false\n"
+
+var day = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// F-0728 crit. 4: only a worktree that stores the key counts, and only with
+// another value; an old copy without the key is not a difference.
+func TestSettingsElsewhere(t *testing.T) {
+	for _, sub := range []string{"", "apps/demo"} {
+		proj, add := elsewhereRepo(t, sub)
+		if got, others := SettingsElsewhere(proj, "dream.enabled"); others || len(got) != 0 {
+			t.Fatalf("sub %q, one worktree: %v others=%v", sub, got, others)
+		}
+		on := add("on", dreamOn, day)
+		add("off", dreamOff, day)
+		add("old", "", day)
+		got, others := SettingsElsewhere(proj, "dream.enabled", "links.suggest")
+		want := map[string][]Elsewhere{"dream.enabled": {{Value: true, Dir: on, Branch: "on"}}}
+		if !others || !reflect.DeepEqual(got, want) {
+			t.Fatalf("sub %q: got %v others=%v, want %v", sub, got, others, want)
+		}
+		// Seen from the worktree that is on, "off" stores another value.
+		got, _ = SettingsElsewhere(on, "dream.enabled")
+		if d := got["dream.enabled"]; len(d) != 1 || d[0].Branch != "off" || d[0].Value != false {
+			t.Fatalf("sub %q, from on: %v", sub, got)
+		}
+	}
+}
+
+// F-0728 crit. 5: most recently changed first.
+func TestSettingsElsewhereNewestFirst(t *testing.T) {
+	proj, add := elsewhereRepo(t, "")
+	for i, n := range []string{"c", "a", "e", "b", "d"} {
+		add(n, dreamOn, day.AddDate(0, 0, []int{3, 1, 5, 2, 4}[i]))
+	}
+	got, _ := SettingsElsewhere(proj, "dream.enabled")
+	var order string
+	for _, d := range got["dream.enabled"] {
+		order += d.Branch
+	}
+	if order != "edcba" {
+		t.Fatalf("order = %q", order)
+	}
+}
+
+// F-0728 crit. 6: what another worktree stores never takes effect here, and a
+// key only a person writes is no different.
+func TestSettingsElsewhereNeverResolves(t *testing.T) {
+	proj, add := elsewhereRepo(t, "")
+	before := ResolveSettings(proj).Settings
+	add("on", dreamOn+"[mirror]\nenabled = true\n", day)
+	got, _ := SettingsElsewhere(proj, "dream.enabled", "mirror.enabled")
+	if len(got["dream.enabled"]) != 1 || len(got["mirror.enabled"]) != 1 || !SettingHumanOnly("mirror.enabled") {
+		t.Fatalf("got %v", got)
+	}
+	after := ResolveSettings(proj).Settings
+	for i, s := range after {
+		if !reflect.DeepEqual(s.Value, before[i].Value) || s.Origin != before[i].Origin {
+			t.Errorf("%s = %v (%s), was %v (%s)", s.ID, s.Value, s.Origin, before[i].Value, before[i].Origin)
+		}
+	}
+}
+
+// F-0728 crit. 7: a worktree that cannot be read is skipped, and past the
+// budget nothing is said.
+func TestSettingsElsewhereSkipsAndBudget(t *testing.T) {
+	proj, add := elsewhereRepo(t, "")
+	on := add("on", dreamOn, day)
+	add("broken", "[dream\n", day)
+	add("wrongtype", "[dream]\nenabled = \"yes\"\n", day)
+	gone := add("gone", dreamOn, day)
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	// Inside a git hook these name another repository.
+	t.Setenv("GIT_DIR", filepath.Join(t.TempDir(), "nowhere"))
+	t.Setenv("GIT_WORK_TREE", t.TempDir())
+	got, others := SettingsElsewhere(proj, "dream.enabled")
+	if d := got["dream.enabled"]; !others || len(d) != 1 || d[0].Dir != on {
+		t.Fatalf("got %v others=%v, want only %s", got, others, on)
+	}
+
+	release, done := make(chan struct{}), make(chan struct{}, 8)
+	readElsewhere = func(path string) (map[string]any, error) {
+		defer func() { done <- struct{}{} }()
+		<-release
+		return readTOMLFile(path)
+	}
+	t.Cleanup(func() { readElsewhere = readTOMLFile })
+	ElsewhereBudget = 200 * time.Millisecond // the read never ends on its own
+	got, others = SettingsElsewhere(proj, "dream.enabled")
+	close(release)
+	if got != nil || others {
+		t.Fatalf("past the budget: %v others=%v", got, others)
+	}
+}
+
+// F-0728 crit. 7: no git repository, nothing to say.
+func TestSettingsElsewhereNoGit(t *testing.T) {
+	isolateLookup(t)
+	dir := t.TempDir()
+	mkProject(t, dir, "p")
+	if got, others := SettingsElsewhere(dir, "dream.enabled"); got != nil || others {
+		t.Fatalf("got %v others=%v", got, others)
+	}
+}

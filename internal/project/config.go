@@ -3,6 +3,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -981,9 +982,9 @@ func gitCommonDir(dir string) string {
 	return ""
 }
 
-// gitRevParse is `git -C dir rev-parse arg`, "" on any failure.
-func gitRevParse(dir, arg string) string {
-	cmd := exec.Command("git", "-C", dir, "rev-parse", arg)
+// gitCommand is `git -C dir args...`, killed when ctx ends.
+func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	// Inside a git hook these point at the outer repository and override -C,
 	// which would make every repository look like the same one.
 	for _, kv := range os.Environ() {
@@ -993,6 +994,12 @@ func gitRevParse(dir, arg string) string {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
+	return cmd
+}
+
+// gitRevParse is `git -C dir rev-parse arg`, "" on any failure.
+func gitRevParse(dir, arg string) string {
+	cmd := gitCommand(context.Background(), dir, "rev-parse", arg)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
