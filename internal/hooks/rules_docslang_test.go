@@ -115,3 +115,20 @@ func TestReminder_TakesThePlanningItemFromCerne(t *testing.T) {
 		t.Errorf("script output:\n%s", out)
 	}
 }
+
+// B-0159: whoever will implement an approved card marks it at once, one work
+// per queued card, open until feature start.
+func TestRulesAskToMarkTheQueuedCard(t *testing.T) {
+	var line string
+	for _, l := range strings.Split(LangRules(""), "\n") {
+		if strings.Contains(l, "ALREADY-APPROVED") {
+			line = l
+		}
+	}
+	for _, want := range []string{"implement", "now or after another", "before planning", "--ref F-NNNN", "one per queued card",
+		"leave it open until `cerne feature start`", "`cerne push` of the plan", "F-0208", "F-0341"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("rules line lacks %q:\n%s", want, line)
+		}
+	}
+}
