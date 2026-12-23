@@ -1,8 +1,16 @@
 package app
 
 import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -19,6 +27,7 @@ func ProjectLint(repoDir, projDir string, cfg project.Config) ([]lint.Finding, e
 		return nil, err
 	}
 	findings = append(findings, undeliveredFindings(repoDir, cfg)...)
+	findings = append(findings, deadTriggerFindings(repoDir, projDir)...)
 	lint.Sort(findings)
 	return LintMode(findings, cfg.Gates), nil
 }
@@ -55,6 +64,100 @@ func undeliveredFindings(repoDir string, cfg project.Config) []lint.Finding {
 		return nil
 	}
 	return lint.NoteUndeliveredFindings(notes, lastDeliveries(cacheDir), NoteDeliveriesSince(cacheDir), lintNow())
+}
+
+// gitLsFilesBudget bounds the one listing dead-trigger reads; past it the rule
+// is skipped.
+const gitLsFilesBudget = 2 * time.Second
+
+// gitLsFiles lists every versioned file of the repository holding dir,
+// relative to its root. A var so a test can count or fail the call.
+var gitLsFiles = func(ctx context.Context, dir string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, gitLsFilesBudget)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z", "--full-name", "--", ":/")
+	cmd.Env = gitback.ScrubbedEnv() // inside a hook git's variables override -C
+	return cmd.Output()
+}
+
+// deadTriggerFindings feeds the lint rule the project's versioned files, which
+// internal/lint cannot list (F-0727). They come from projDir, never from
+// repoDir, and git is asked only when an active edit: trigger exists. Any
+// failure only drops the rule.
+func deadTriggerFindings(repoDir, projDir string) []lint.Finding {
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return nil
+	}
+	caveats, err := store.LoadAllCaveats(repoDir)
+	if err != nil {
+		return nil
+	}
+	isEdit := func(t string) bool { return strings.HasPrefix(t, "edit:") }
+	if !slices.ContainsFunc(notes, func(n store.Note) bool { return n.State == domain.NoteActive && slices.ContainsFunc(n.When, isEdit) }) &&
+		!slices.ContainsFunc(caveats, func(c store.Caveat) bool {
+			return c.State == domain.CaveatActive && slices.ContainsFunc(c.When, isEdit)
+		}) {
+		return nil
+	}
+	return lint.DeadTriggerFindings(notes, caveats, versionedFiles(projDir))
+}
+
+// versionedFiles is the project's versioned paths, both from the repository
+// root (how triggers are written) and from the project folder (what the edit
+// hook matches): a trigger is dead only when neither has it. Nil outside git,
+// when git fails, or when nothing under the project folder is versioned (an
+// unversioned folder inside someone else's repository).
+func versionedFiles(projDir string) []string {
+	if _, root, err := project.LoadConfig(projDir); err == nil {
+		projDir = root
+	}
+	dir, err := filepath.Abs(projDir)
+	if err != nil {
+		return nil
+	}
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		return nil
+	}
+	top := dir
+	for {
+		if _, err := os.Stat(filepath.Join(top, ".git")); err == nil {
+			break
+		}
+		if filepath.Dir(top) == top {
+			return nil
+		}
+		top = filepath.Dir(top)
+	}
+	out, err := gitLsFiles(context.Background(), dir)
+	if err != nil {
+		return nil
+	}
+	prefix, err := filepath.Rel(top, dir)
+	if err != nil {
+		return nil
+	}
+	prefix = filepath.ToSlash(prefix) + "/"
+	if prefix == "./" {
+		prefix = ""
+	}
+	var files, inProject []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f == "" {
+			continue
+		}
+		files = append(files, f)
+		if rest, ok := strings.CutPrefix(f, prefix); ok {
+			inProject = append(inProject, rest)
+		}
+	}
+	if len(inProject) == 0 {
+		return nil
+	}
+	if prefix != "" {
+		files = append(files, inProject...)
+	}
+	return files
 }
 
 // LintMode applies the project's Gauntlet mode to lint findings: in light

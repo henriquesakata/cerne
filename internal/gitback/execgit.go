@@ -242,7 +242,7 @@ func newGitCmd(ctx context.Context, workdir string, args ...string) *exec.Cmd {
 		"-c", "core.autocrlf=false",
 	}, args...)...)
 	cmd.Dir = workdir
-	cmd.Env = append(scrubbedEnv(),
+	cmd.Env = append(ScrubbedEnv(),
 		// Never let git ask for input (a credential or passphrase prompt would
 		// hang a CLI with no terminal attached).
 		"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
@@ -285,8 +285,9 @@ var repoScopedEnv = []string{
 // repoScopedEnvPrefixes are the indexed companions of GIT_CONFIG_COUNT.
 var repoScopedEnvPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"}
 
-// scrubbedEnv is the parent environment minus repoScopedEnv.
-func scrubbedEnv() []string {
+// ScrubbedEnv is the parent environment minus repoScopedEnv, for a git call
+// that must stay on the repository its -C names.
+func ScrubbedEnv() []string {
 	env := os.Environ()
 	out := env[:0:0]
 	for _, kv := range env {
