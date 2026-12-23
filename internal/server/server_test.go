@@ -854,6 +854,22 @@ func TestEventsEndpoint(t *testing.T) {
 	}
 }
 
+// F-0721 crit. 12: the card record is a count, not an activity: neither the
+// Activity view nor the bell, both fed by /api/events, sees it.
+func TestEventsEndpointLeavesTheCardRecordOut(t *testing.T) {
+	repoDir, projDir := newBackend(t)
+	for _, typ := range []string{"feature.completed", "feature.usage"} {
+		if err := store.AppendEvent(repoDir, domain.NewEvent("F-0001", typ, nil, "tester")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sink map[string]any
+	rec := doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/events", "", &sink)
+	if body := rec.Body.String(); strings.Contains(body, "feature.usage") || !strings.Contains(body, "feature.completed") {
+		t.Fatalf("events = %s", body)
+	}
+}
+
 // F-0442: a legacy work.started serves the pseudonym in payload.actor too.
 func TestEventsEndpointLabelsPayloadActor(t *testing.T) {
 	repoDir, projDir := newBackend(t)

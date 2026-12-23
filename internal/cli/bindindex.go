@@ -28,6 +28,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 		return
 	}
 	if len(items) == 0 {
+		app.RecordNoteCut(filepath.Dir(repoDir), time.Now(), id, app.ClaudeSession(), 0, nil) // F-0721
 		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
 	} else if sess, cache := app.ClaudeSession(), filepath.Dir(repoDir); command && len(app.BindShownNotes(cache, sess, id)) > 0 {
 		// F-0700 crit. 5: the same command binding point again in the session.
@@ -67,7 +68,12 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 			}
 			_ = app.MarkBindNotesShown(cache, sess, id, ids)
 		}
-		if rest := len(items) - len(shown); rest > 0 {
+		var cut []string
+		for _, it := range items[len(shown):] {
+			cut = append(cut, it.ID)
+		}
+		app.RecordNoteCut(cache, time.Now(), id, sess, len(shown), cut) // F-0721
+		if rest := len(cut); rest > 0 {
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
 		if len(left) > 0 {

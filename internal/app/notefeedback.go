@@ -40,34 +40,7 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	if len(sessions) == 0 {
 		return nil, nil
 	}
-	seen := map[string]*ShownNote{}
-	deliveries, _ := attributeUses(readNoteLog(cacheDir))
-	for _, d := range deliveries {
-		if !slices.Contains(sessions, d.Session) {
-			continue
-		}
-		card := ""
-		if d.Channel == DeliveryContext {
-			card = b.CardOf(domain.CanonicalID(d.Target))
-		}
-		if card == "" {
-			card = b.EntityAtOrNext(d.Session, d.TS)
-		}
-		if card != id {
-			continue
-		}
-		note := domain.CanonicalID(d.Note)
-		n := seen[note]
-		if n == nil {
-			n = &ShownNote{ID: note}
-			seen[note] = n
-		}
-		n.Shown++
-		n.Read = n.Read || d.Used
-		if c := deliveryContext(d.noteDelivery); !slices.Contains(n.Contexts, c) {
-			n.Contexts = append(n.Contexts, c)
-		}
-	}
+	seen := shownTo(b, readNoteLog(cacheDir), id, sessions)
 	if len(seen) == 0 {
 		return nil, nil
 	}
@@ -95,6 +68,52 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 		return cmp.Or(cmp.Compare(y.Shown, x.Shown), cmp.Compare(x.ID, y.ID))
 	})
 	return out, nil
+}
+
+// cardOf is the card a log line of session belongs to (F-0710, F-0721): the
+// one it names (a context delivery, a cut list), else the one its session was
+// bound to at that instant, else the next it binds. named is "" for a line
+// that names none.
+func cardOf(b *cost.Binder, named, session string, at time.Time) string {
+	card := ""
+	if named != "" {
+		card = b.CardOf(domain.CanonicalID(named))
+	}
+	if card == "" {
+		card = b.EntityAtOrNext(session, at)
+	}
+	return card
+}
+
+// shownTo is the notes log delivered to card id in its sessions, by note id,
+// with no title nor state.
+func shownTo(b *cost.Binder, log []noteDelivery, id string, sessions []string) map[string]*ShownNote {
+	seen := map[string]*ShownNote{}
+	deliveries, _ := attributeUses(log)
+	for _, d := range deliveries {
+		if !slices.Contains(sessions, d.Session) {
+			continue
+		}
+		named := ""
+		if d.Channel == DeliveryContext {
+			named = d.Target
+		}
+		if cardOf(b, named, d.Session, d.TS) != id {
+			continue
+		}
+		note := domain.CanonicalID(d.Note)
+		n := seen[note]
+		if n == nil {
+			n = &ShownNote{ID: note}
+			seen[note] = n
+		}
+		n.Shown++
+		n.Read = n.Read || d.Used
+		if c := deliveryContext(d.noteDelivery); !slices.Contains(n.Contexts, c) {
+			n.Contexts = append(n.Contexts, c)
+		}
+	}
+	return seen
 }
 
 // deliveryContext is the recorded context of d, else path:<file> for an edit

@@ -6,6 +6,7 @@ import (
 
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -51,6 +52,7 @@ func canon(t *testing.T, raw json.RawMessage) any {
 }
 
 // F-0625 crit. 1
+// F-0729 crit. 1, 3: the failure says the fix; the preflight runs this test.
 func TestDecodeHookInput_CopilotCamelCase(t *testing.T) {
 	pairs := []struct{ camel, snake string }{
 		{"camel-sessionStart", "pascal-SessionStart"},
@@ -80,7 +82,16 @@ func TestDecodeHookInput_CopilotCamelCase(t *testing.T) {
 				in.ToolResponse = mustJSON(t, canon(t, in.ToolResponse))
 			}
 			if !reflect.DeepEqual(c, s) {
-				t.Errorf("camelCase and snake_case decode differently:\ncamel %+v\nsnake %+v", c, s)
+				var diff strings.Builder
+				cv, sv := reflect.ValueOf(c), reflect.ValueOf(s)
+				for i := range cv.NumField() {
+					if a, b := cv.Field(i).Interface(), sv.Field(i).Interface(); !reflect.DeepEqual(a, b) {
+						fmt.Fprintf(&diff, "\n  %s: camel %s, snake %s", cv.Type().Field(i).Name, mustJSON(t, a), mustJSON(t, b))
+					}
+				}
+				t.Errorf("camelCase and snake_case decode differently in:%s\n"+
+					"A field of hookInput that Copilot also sends needs its camelCase name in copilotCamel "+
+					"and a fill in mergeCopilot, both in internal/cli/hookgatecmd.go.", diff.String())
 			}
 		})
 	}
