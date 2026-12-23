@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -191,7 +192,7 @@ func handleLintDefer(w http.ResponseWriter, r *http.Request, repoDir string) {
 	all := append(slices.DeleteFunc(readDeferrals(repoDir), d.same), d)
 	data, err := json.Marshal(all)
 	if err == nil {
-		err = os.WriteFile(deferralsPath(repoDir), data, 0o644)
+		err = project.WriteFileAtomic(filepath.Dir(repoDir), filepath.Base(deferralsPath(repoDir)), data)
 	}
 	writeAnswer(w, d, err)
 }
