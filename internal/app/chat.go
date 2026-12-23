@@ -70,7 +70,7 @@ const ChatGauntletMarker = "STOP STANDARD (Gauntlet protocol)"
 // The prose is English (N-0068); every form the document carries — the three
 // header labels, the two exemptions, the alternative standard, the section
 // name — is quoted from doclang in the project's language l (F-0447), so the
-// protocol is never rebuilt by text substitution (N-0087).
+// protocol is never rebuilt by text substitution.
 func GauntletContract(l doclang.Lang) string {
 	d := func(t doclang.Term) string { return doclang.Display(t, l) }
 	bar, method, exit := d(doclang.BarLabel)+":", d(doclang.MethodLabel)+":", d(doclang.ExitLabel)+":"

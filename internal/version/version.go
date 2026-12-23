@@ -31,7 +31,7 @@ var (
 // fromBuildInfo returns the main module's version when it is a release tag,
 // else "dev". Since Go 1.24 a local `go build` stamps a VCS pseudo-version
 // (v0.9.1-0.20261113210843-d962cf8b5776, +dirty), which can name an older
-// minor than the tag it was built from; local builds stay "dev" (N-0008).
+// minor than the tag it was built from; local builds stay "dev".
 func fromBuildInfo(bi *debug.BuildInfo, ok bool) string {
 	if !ok || bi == nil {
 		return "dev"

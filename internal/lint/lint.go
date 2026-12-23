@@ -780,7 +780,7 @@ func parentFindings(features []store.Feature) []Finding {
 
 // epicUnplannedFindings (F-0235) flags a live epic (candidate/approved/
 // in_development feature with at least one live child) whose plan.md is still
-// the unfilled scaffold — the mechanical backstop for N-0031 ("épico nasce
+// the unfilled scaffold — the mechanical backstop for the rule ("épico nasce
 // decomposto E planejado"). Unlike epic-behind-children, it does not require a
 // child to have started: a candidate epic decomposed but never planned is
 // already a finding. The two rules are not mutually exclusive by design (a
@@ -821,7 +821,7 @@ func epicUnplannedFindings(repoDir string, features []store.Feature) ([]Finding,
 		findings = append(findings, Finding{
 			Rule:   RuleEpicUnplanned,
 			Entity: epicID,
-			Detail: fmt.Sprintf("epic %s has live children but no real plan.md yet — fill it before approve (see N-0031)", epicID),
+			Detail: fmt.Sprintf("epic %s has live children but no real plan.md yet — fill it before approve", epicID),
 		})
 	}
 	return findings, nil
