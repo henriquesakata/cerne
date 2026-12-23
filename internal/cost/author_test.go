@@ -18,6 +18,8 @@ type tline struct {
 	cmd    string // command of the tool_use; "" for a message without one
 	tool   string // tool name; "" means Bash
 	result bool   // the tool_result for id instead of an assistant message
+	stop   string // stop_reason of the assistant message
+	prompt string // a user line with this text instead
 }
 
 func (l tline) json(sess string) string {
@@ -28,7 +30,10 @@ func (l tline) json(sess string) string {
 	if l.effort != "" {
 		o["effort"] = l.effort
 	}
-	if l.result {
+	if l.prompt != "" {
+		o["type"] = "user"
+		o["message"] = map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": l.prompt}}}
+	} else if l.result {
 		o["type"] = "user"
 		o["message"] = map[string]any{"role": "user", "content": []any{
 			map[string]any{"type": "tool_result", "tool_use_id": l.id, "content": "ok"}}}
@@ -44,6 +49,9 @@ func (l tline) json(sess string) string {
 		o["type"] = "assistant"
 		o["message"] = map[string]any{"id": "msg-" + l.id, "model": l.model, "role": "assistant",
 			"content": content, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1}}
+		if l.stop != "" {
+			o["message"].(map[string]any)["stop_reason"] = l.stop
+		}
 	}
 	raw, _ := json.Marshal(o)
 	return string(raw)
@@ -68,8 +76,8 @@ func writeTranscript(t *testing.T, root, sess string, lines ...tline) {
 // TestAuthorModel (F-0375 crit. 2, 3): the model is the one of the assistant
 // whose Bash tool_use running this cerne invocation has no tool_result yet —
 // in the main file or a subagent's; two such pending calls with different
-// models are ambiguous ("" but found); none pending falls back to the last
-// assistant message of the session; no transcript is not found.
+// models are ambiguous ("" but found); none pending falls back to the model
+// the files in use agree on (B-0160); no transcript is not found.
 func TestAuthorModel(t *testing.T) {
 	const sess = "s-author"
 	push := []string{"push"}
@@ -102,14 +110,14 @@ func TestAuthorModel(t *testing.T) {
 			{ts: at(0), agent: "dev1", model: "claude-sonnet-5", id: "d1", cmd: "cerne push"},
 			{ts: at(1), agent: "dev2", model: "claude-sonnet-5", id: "d2", cmd: "cerne sync;cerne push"},
 		}, push, "claude-sonnet-5", true},
-		{"another verb is not this invocation: last message wins", []tline{
+		{"another verb is not this invocation: two models in use, unknown", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: "cerne pull"},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
-		}, push, "claude-opus-5-5", true},
+		}, push, "", true},
 		{"a longer verb does not match a prefix", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: "cerne pushx"},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
-		}, push, "claude-opus-5-5", true},
+		}, push, "", true},
 		{"no transcript for the session", nil, push, "", false},
 		// Critic round 1, item 2: the verb words skip cerne's flags and their
 		// values on both sides; only a call that starts a command segment
@@ -121,11 +129,11 @@ func TestAuthorModel(t *testing.T) {
 		{"a quoted mention is not a call", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: `git commit -m "fix: cerne push now records"`},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
-		}, push, "claude-opus-5-5", true},
+		}, push, "", true},
 		{"an argument of another command is not a call", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: "echo cerne push"},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
-		}, push, "claude-opus-5-5", true},
+		}, push, "", true},
 		{"env and VAR= prefixes still start the call", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: "cd /w && (FOO=1 env BAR=2 ./bin/cerne push)"},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
@@ -134,7 +142,7 @@ func TestAuthorModel(t *testing.T) {
 		{"a heredoc body is no call", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: "cat <<EOF\ncerne push\nEOF"},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
-		}, push, "claude-opus-5-5", true},
+		}, push, "", true},
 		{"cerne.exe is a call", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: "cerne.exe push"},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
@@ -142,7 +150,7 @@ func TestAuthorModel(t *testing.T) {
 		{"no verb words match nothing", []tline{
 			{ts: at(0), agent: "dev", model: "claude-sonnet-5", id: "d1", cmd: "cerne push"},
 			{ts: at(1), model: "claude-opus-5-5", id: "m1"},
-		}, []string{"--verbose"}, "claude-opus-5-5", true},
+		}, []string{"--verbose"}, "", true},
 	}
 	// A request blob repeats the running call with no model and another type:
 	// neither a pending call nor the last message.
@@ -163,6 +171,61 @@ func TestAuthorModel(t *testing.T) {
 			model, _, found := AuthorModel([]string{root}, sess, tc.inv)
 			if model != tc.wantModel || found != tc.wantFound {
 				t.Fatalf("AuthorModel = (%q, %v), want (%q, %v)", model, found, tc.wantModel, tc.wantFound)
+			}
+		})
+	}
+}
+
+// B-0160: a wrapper in front of cerne still runs it, so the wrapped call is
+// the running one; a mention behind a wrapper stays a mention.
+func TestRunsThroughWrapper(t *testing.T) {
+	push := []string{"push"}
+	for _, w := range []string{"rtk proxy ", "rtk ", "time ", "nice ", "command ", "env FOO=1 ", `A="x y" time `, "rtk proxy /opt/homebrew/bin/"} {
+		if c := "cd /w && " + w + "cerne push 2>&1 | tail -3"; !Runs(c, push) {
+			t.Errorf("%q: not seen as a call", c)
+		}
+	}
+	for _, c := range []string{"echo rtk proxy cerne push", "rtk grep cerne push", "command -v cerne push", "proxy cerne push", "time rtk proxy echo cerne push", "env cerne-x push"} {
+		if Runs(c, push) {
+			t.Errorf("%q: a mention read as a call", c)
+		}
+	}
+}
+
+// B-0160: with no pending call found, the last message of the files in use is
+// the author only when they agree; else unknown, never a guess (F-0375).
+func TestAuthorModelWithoutAPendingCall(t *testing.T) {
+	const sess = "s-fallback"
+	main := tline{ts: at(0), model: "claude-opus-5-5", effort: "high", id: "m1"}
+	dev := tline{ts: at(1), agent: "dev", model: "claude-sonnet-5", effort: "medium", id: "d1"}
+	ended := dev
+	ended.stop = "end_turn"
+	mainEnded := main
+	mainEnded.stop = "end_turn"
+	sameModel := dev
+	sameModel.model = "claude-opus-5-5"
+	cases := []struct {
+		name                  string
+		lines                 []tline
+		wantModel, wantEffort string
+	}{
+		{"a working subagent on another model", []tline{main, dev}, "", ""},
+		{"a background subagent beside an idle main thread", []tline{mainEnded, dev}, "", ""},
+		{"a finished subagent is not in use", []tline{main, ended}, "claude-opus-5-5", "high"},
+		{"an interrupted subagent is not in use", []tline{main, dev,
+			{ts: at(2), agent: "dev", prompt: "[Request interrupted by user]"}}, "claude-opus-5-5", "high"},
+		{"a resumed subagent is in use again", []tline{main, ended,
+			{ts: at(2), agent: "dev", prompt: "one more thing"}}, "", ""},
+		{"same model, different efforts", []tline{main, sameModel}, "claude-opus-5-5", ""},
+		{"no message of the main thread", []tline{dev}, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTranscript(t, root, sess, tc.lines...)
+			model, effort, found := AuthorModel([]string{root}, sess, []string{"push"})
+			if model != tc.wantModel || effort != tc.wantEffort || !found {
+				t.Fatalf("AuthorModel = (%q, %q, %v), want (%q, %q, true)", model, effort, found, tc.wantModel, tc.wantEffort)
 			}
 		})
 	}
