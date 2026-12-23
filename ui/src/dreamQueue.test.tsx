@@ -71,4 +71,12 @@ describe('the dream queue every screen reads', () => {
     rerender(ui())
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3'))
   })
+
+  // F-0724 crit. 10: a stale proposal waits for nobody.
+  it('does not count the stale ones', async () => {
+    const [a, b] = queue(2)
+    vi.mocked(fetchDreamProposals).mockResolvedValue([a, { ...b, stale_note: 'N-0001', stale_why: 'changed' }])
+    render(ui())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1'))
+  })
 })

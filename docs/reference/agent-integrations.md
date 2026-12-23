@@ -20,10 +20,10 @@ cerne is built for six agents: Claude Code, Cursor, Codex CLI, Gemini CLI, GitHu
 |---|---|---|---|
 | Claude Code | `.claude/hooks/`, `.claude/settings.json` | `.claude/skills/` | loaded automatically |
 | Cursor | `.cursor/rules/cerne.mdc`, `.cursor/hooks.json` | `.cursor/skills/` | documented as loaded automatically; no setting documented |
-| Codex CLI | `.codex/hooks.json`, `.codex/config.toml` | `.agents/skills/`, plus a one-line pointer in `AGENTS.md` | detected automatically; restart Codex if it does not appear |
-| Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | `.gemini/skills/`, plus a one-line pointer in `GEMINI.md` | only while the skill is enabled (`/skills list`, `/skills enable cerne-authoring`); asks your consent on activation |
+| Codex CLI | `.codex/hooks.json`, `.codex/config.toml` | `.agents/skills/`, plus a short block on using cerne in `AGENTS.md` | detected automatically; restart Codex if it does not appear |
+| Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | `.gemini/skills/`, plus a short block on using cerne in `GEMINI.md` | only while the skill is enabled (`/skills list`, `/skills enable cerne-authoring`); asks your consent on activation |
 | GitHub Copilot | `.github/hooks/cerne.json`, `.mcp.json` | `.claude/skills/` with Claude Code connected, else `.github/skills/` (never both), plus `.github/instructions/cerne.instructions.md` pointing at it | documented as available to the Copilot CLI, VS Code agent mode and the cloud agent; the agent invokes the skill when its description matches |
-| Droid (Factory) | `.factory/settings.json`, `.factory/mcp.json` | `.agents/skills/` (the copy Codex reads too), plus a one-line pointer in `AGENTS.md` | documented as a compatibility path for project skills; check `/skills` if it does not appear |
+| Droid (Factory) | `.factory/settings.json`, `.factory/mcp.json` | `.agents/skills/` (the copy Codex reads too), plus a short block on using cerne in `AGENTS.md` | documented as a compatibility path for project skills; check `/skills` if it does not appear |
 
 Some hooks cannot be hosted by a given agent's extension surface; the hook install prints them as `skipped`, with the manual step. The full table is in [Provider parity matrix](../provider-parity.md).
 

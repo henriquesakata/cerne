@@ -32,8 +32,21 @@ type DreamExcerpt struct {
 	Machine string `json:"machine,omitempty"`
 }
 
+// DreamFromNotes is the From of a proposal of the pass over the notes (F-0724).
+const DreamFromNotes = "notes"
+
+// DreamProof is one piece of evidence of a notes proposal (F-0724): the file,
+// the entity or the note it is in, and the words quoted from there. The note
+// that already says the same as a repeated one is named with nothing quoted.
+type DreamProof struct {
+	File   string `json:"file,omitempty"`
+	Entity string `json:"entity,omitempty"`
+	Note   string `json:"note,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
 // DreamProposal is one change to the notes that a pass over the session
-// transcripts proposes (F-0618).
+// transcripts (F-0618), or over the notes themselves (F-0724), proposes.
 type DreamProposal struct {
 	N        int            `json:"n"`
 	Kind     string         `json:"kind"`
@@ -48,12 +61,22 @@ type DreamProposal struct {
 	Excerpts []DreamExcerpt `json:"excerpts"`
 	// Components a new note takes, as the proposal named them (F-0698); the
 	// accept keeps only those the project uses.
-	Components   []string  `json:"components,omitempty"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"created_at"`
-	DecidedAt    time.Time `json:"decided_at,omitzero"`
-	DecidedBy    string    `json:"decided_by,omitempty"`
-	RejectReason string    `json:"reject_reason,omitempty"`
+	Components []string `json:"components,omitempty"`
+	// The fields of the pass over the notes (F-0724), absent from a proposal of
+	// the sessions: where it came from, why a note leaves (in-code, outdated,
+	// duplicate), the evidence, what the new text drops, the new note's gist,
+	// and the ReviewContentHash of each note it depends on when the pass read it.
+	From         string            `json:"from,omitempty"`
+	Why          string            `json:"why,omitempty"`
+	Proof        []DreamProof      `json:"proof,omitempty"`
+	Removed      []string          `json:"removed,omitempty"`
+	Gist         string            `json:"gist,omitempty"`
+	NoteHashes   map[string]string `json:"note_hashes,omitempty"`
+	Status       string            `json:"status"`
+	CreatedAt    time.Time         `json:"created_at"`
+	DecidedAt    time.Time         `json:"decided_at,omitzero"`
+	DecidedBy    string            `json:"decided_by,omitempty"`
+	RejectReason string            `json:"reject_reason,omitempty"`
 }
 
 func readDream(path string) ([]DreamProposal, error) {

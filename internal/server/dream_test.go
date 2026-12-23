@@ -173,3 +173,56 @@ func TestWatcherFollowsThePersonalDreamQueue(t *testing.T) {
 		t.Fatal("no event after the personal queue changed")
 	}
 }
+
+// F-0724 crit. 8, 10: the route brings, for a proposal of the notes, its
+// evidence, the use of the note and who cites it; a stale one says why, goes
+// last and is refused with a conflict; one of the sessions has none of it.
+func TestDreamRoutes_AProposalOfTheNotes(t *testing.T) {
+	h, repoDir, projDir, note := dreamServer(t)
+	other, err := app.CreateNote(repoDir, projDir, "Lint command", "Run the linter; see "+note.ID+".", nil, nil, nil, nil, "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := func(n int, id string) store.DreamProposal {
+		hash, err := store.ReviewContentHash(repoDir, "note", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store.DreamProposal{N: n, Kind: "supersede", Scope: "project", Target: id, Text: "Short.", Gist: "g", Reason: "r", Removed: []string{"the rest"}, From: store.DreamFromNotes,
+			Proof: []store.DreamProof{{File: "a.go", Text: "func Retry()"}}, NoteHashes: map[string]string{id: hash}, Sessions: []string{}, Excerpts: []store.DreamExcerpt{}, Status: store.DreamOpen}
+	}
+	sessions := store.DreamProposal{N: 3, Kind: "retire", Scope: "project", Target: note.ID, Text: "x", Status: store.DreamOpen, Count: 3, Sessions: []string{"s1", "s2", "s3"}}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{of(1, other.ID), of(2, note.ID), sessions})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.AddErrata(repoDir, projDir, other.ID, "it changed", "human"); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Proposals []map[string]any `json:"proposals"`
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &got); rec.Code != http.StatusOK || len(got.Proposals) != 4 {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	live, plain, stale := got.Proposals[0], got.Proposals[1], got.Proposals[3]
+	if live["n"] != 2.0 || live["from"] != "notes" || live["proof"] == nil || live["removed"] == nil || live["notes"] == nil || live["cited_docs"].([]any)[0] != other.ID || live["target_title"] != "Test command" {
+		t.Errorf("proposal of the notes = %v", live)
+	}
+	for _, k := range []string{"from", "proof", "removed", "notes", "cited_docs", "cites_unread", "stale_why", "unmeasured"} {
+		if v, ok := plain[k]; ok {
+			t.Errorf("a proposal of the sessions carries %s = %v", k, v)
+		}
+	}
+	if stale["n"] != 1.0 || stale["stale_note"] != other.ID || stale["stale_why"] != "changed" {
+		t.Errorf("stale = %v", stale)
+	}
+	var e map[string]any
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/1/accept", "", &e); rec.Code != http.StatusConflict {
+		t.Errorf("accept the stale one = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/1/reject", "{}", &e); rec.Code != http.StatusOK {
+		t.Errorf("reject the stale one = %d %s", rec.Code, rec.Body)
+	}
+}
