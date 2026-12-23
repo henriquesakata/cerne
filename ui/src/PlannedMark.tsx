@@ -2,8 +2,8 @@ import { Fragment, useState } from 'react'
 import type { ActiveWorkItem } from './api'
 import { useT } from './i18n'
 
-// PlannedMark (F-0674) says an approved card already has an agent that planned
-// it and will implement it. On the kanban it is only a dot of full ink in the
+// PlannedMark (F-0674) says an approved card already has an agent that will
+// implement it, and planned it when its plan is filled (B-0159: no_plan). On the kanban it is only a dot of full ink in the
 // card's top-right corner, no text on the card (the owner's request). The whole
 // card is a link, so the dot is not focusable (no interactive content inside an
 // <a>): what it means, with the work, actor, session and last signal, rides in
@@ -33,7 +33,12 @@ export default function PlannedMark({
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const waiting = works.every((w) => w.handoff)
-  const label = waiting ? t.kanban.plannedWaiting : t.kanban.plannedMark
+  const unplanned = works.some((w) => w.no_plan)
+  const label = waiting
+    ? t.kanban.plannedWaiting
+    : unplanned
+      ? t.kanban.plannedQueued
+      : t.kanban.plannedMark
   if (!detailed) {
     const details = works.map(t.kanban.plannedDetail)
     return (

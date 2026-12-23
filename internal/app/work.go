@@ -343,8 +343,13 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 		title = w.Title
 		actionName = string(action)
 		out = WorkOutcome{ID: id, From: oldState, To: newState, CostLine: costLine}
-		if !abandon && closingNote == "" {
-			out.Warning = noTrailWarning(repoDir, id)
+		if !abandon {
+			var warnings []string
+			if closingNote == "" {
+				warnings = append(warnings, noTrailWarning(repoDir, id))
+			}
+			warnings = append(warnings, freedCardWarnings(repoDir, w.Refs)...)
+			out.Warning = strings.Join(slices.DeleteFunc(warnings, func(s string) bool { return s == "" }), "\n")
 		}
 		return fmt.Sprintf("cerne: finish %s", id), nil
 	})
@@ -356,6 +361,52 @@ func FinishWork(repoDir, projDir, id, note string, abandon bool, reason string) 
 	}
 	dispatchWebhook(projDir, id, "work", actionName, string(out.From), string(out.To), title)
 	return out, nil
+}
+
+// ApprovedRefs lists the refs of an active work that are approved cards: the
+// ones it holds in the queue until feature start (B-0159). Anything it cannot
+// read is left out.
+func ApprovedRefs(repoDir, id string) []string {
+	w, err := store.LoadWork(repoDir, id)
+	if err != nil {
+		return nil
+	}
+	return approvedCards(repoDir, w.Refs)
+}
+
+func approvedCards(repoDir string, refs []string) []string {
+	var ids []string
+	for _, ref := range refs {
+		if !domain.IsFeatureID(ref) {
+			continue
+		}
+		if f, err := store.LoadFeature(repoDir, ref); err == nil && f.State == domain.StateApproved {
+			ids = append(ids, ref)
+		}
+	}
+	return ids
+}
+
+// freedCardWarnings names each approved card among refs, those of a work just
+// closed, that no active work refs any more: the board and cerne next show it
+// as free again (B-0159). Advice only, silent when the works cannot be read.
+func freedCardWarnings(repoDir string, refs []string) []string {
+	cards := approvedCards(repoDir, refs)
+	if len(cards) == 0 {
+		return nil
+	}
+	works, err := store.LoadAllWorks(repoDir)
+	if err != nil {
+		return nil
+	}
+	var warnings []string
+	for _, id := range cards {
+		if !slices.ContainsFunc(works, func(w store.Work) bool { return w.State == domain.WorkActive && slices.Contains(w.Refs, id) }) {
+			warnings = append(warnings, fmt.Sprintf("warning: %s is approved and no active work refs it now, so it shows as free again. "+
+				"If you will implement it, mark it: run 'cerne work start \"Implement %s next\" --ref %s' alone.", id, id, id))
+		}
+	}
+	return warnings
 }
 
 // noTrailWarning is the F-0635 warning for a work closed without a note: ""

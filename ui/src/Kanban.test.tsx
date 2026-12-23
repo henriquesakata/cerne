@@ -643,6 +643,24 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     expect(cardOf('F-0001')?.querySelector('.badge-work')).toBeNull()
   })
 
+  // B-0159
+  it.each([
+    ['pt-BR', 'Um agente vai implementar', 'Planejado'],
+    ['en', 'An agent will implement it', 'Planned'],
+  ] as const)('card sem plano não diz que foi planejado (%s)', async (lang, want, never) => {
+    withApproved(lang, { 'F-0001': [{ ...work, no_plan: true }] })
+    const dot = await waitFor(() => {
+      const el = cardOf('F-0001')?.querySelector('.planned-dot')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
+    for (const text of [tip.textContent, dot.getAttribute('title')]) {
+      expect(text).toContain(want)
+      expect(text).not.toContain(never)
+    }
+  })
+
   // F-0674 crit. 12
   it('um clique na bolinha abre a legenda no card sem abrir a página; outro clique a recolhe', async () => {
     withApproved('pt-BR', { 'F-0001': [work] })
