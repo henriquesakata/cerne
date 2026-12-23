@@ -58,7 +58,7 @@ if [ -n "$lang_rules" ]; then
   printf '%s\n' "$lang_rules"
 else
   cat <<'PLANNING'
-- Picking up an ALREADY-APPROVED feature to plan? First action, before writing the plan: `cerne work start "F-NNNN: <what> — <planning, in the docs language>" --ref F-NNNN` (F-0208) — registers the pickup immediately, closing the blind window before `feature start` (which needs a real plan and so lags). A `cerne push` of the plan auto-opens the same work if you forget. It closes by itself at `cerne feature start` (F-0341).
+- Will you implement an ALREADY-APPROVED feature, now or after another one? First action, before planning it: `cerne work start "F-NNNN: <what> — <planning, in the docs language>" --ref F-NNNN` (F-0208), one per queued card, and leave it open until `cerne feature start`: it marks the card as taken, closing the blind window before that start (which needs a real plan and so lags). A `cerne push` of the plan auto-opens the same work if you forget. It closes by itself at `cerne feature start` (F-0341).
 PLANNING
 fi
 cat <<'RULES'

@@ -1220,6 +1220,8 @@ const ptBR = {
       `Em andamento por: ${actors.join(', ')}`,
     // F-0674: card aprovado que um agente já planejou e vai implementar.
     plannedMark: 'Planejado por agente',
+    // B-0159: card sem plano preenchido: o agente só o pôs na fila.
+    plannedQueued: 'Um agente vai implementar',
     // B-0140: o W- que segura o card foi passado e ninguém tomou a passagem.
     plannedWaiting: 'Aguardando agente',
     plannedHandoff: 'passagem',
@@ -4060,6 +4062,7 @@ const en: Messages = {
     originLabels: { human: 'human request', agent: 'agent finding' },
     activeWorkTitle: (actors: string[]) => `In progress by: ${actors.join(', ')}`,
     plannedMark: 'Planned by an agent',
+    plannedQueued: 'An agent will implement it',
     plannedWaiting: 'Waiting for an agent',
     plannedHandoff: 'handoff',
     plannedHandoffBy: 'from',

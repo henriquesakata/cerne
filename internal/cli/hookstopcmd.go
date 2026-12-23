@@ -332,6 +332,10 @@ func stopCloseout(cacheDir, repoDir, sess, transcript string) (string, func()) {
 	switch {
 	case strings.HasPrefix(id, "W-"):
 		msg = fmt.Sprintf("cerne: work %s is still active as this turn ends. Close it — `cerne work done %s --note \"<outcome>\"` (or `cerne work abandon %s --reason \"...\"`) — or leave it open deliberately if the work continues next turn.", id, id, id)
+		// B-0159: the work of an approved card is its queue mark, never to be closed here.
+		if cards := app.ApprovedRefs(repoDir, id); len(cards) > 0 {
+			msg = fmt.Sprintf("cerne: work %s is still active as this turn ends, and it holds %s (approved) in the queue until `cerne feature start`: leave it open. Passing it on is `cerne work handoff %s --next \"…\"`; giving up is `cerne work abandon %s --reason \"...\"`.", id, strings.Join(cards, ", "), id, id)
+		}
 		if n, last := sessionCompactions(cacheDir, sess, id); n > 0 {
 			if h, ok, err := latestHandoff(repoDir, id); err == nil && (!ok || !h.CreatedAt.After(last)) {
 				key = fmt.Sprintf("%s %d", id, n)

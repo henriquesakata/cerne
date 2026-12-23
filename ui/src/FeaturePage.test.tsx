@@ -2264,6 +2264,21 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
     expect(meta).toHaveTextContent('last signal 3 hours ago')
   })
 
+  // B-0159
+  it.each([
+    ['pt-BR', 'Um agente vai implementar', 'Planejado'],
+    ['en', 'An agent will implement it', 'Planned'],
+  ] as const)('sem plano, a página não diz que o card foi planejado (%s)', async (lang, want, never) => {
+    open(lang, 'approved', [{ ...work, no_plan: true }])
+    const mark = await waitFor(() => {
+      const el = document.querySelector('.feature-meta .badge-planned')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    expect(mark).toHaveTextContent(want)
+    expect(mark).not.toHaveTextContent(never)
+  })
+
   // F-0674 crit. 14
   it('sem W- ativo, ou fora de aprovada, o cabeçalho fica como hoje', async () => {
     open('pt-BR', 'approved', [])
