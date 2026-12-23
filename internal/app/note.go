@@ -204,11 +204,23 @@ func checkGlossaryCollision(repoDir string, self []string, term string, words []
 // given, applies the domain transition, persists state+superseded_by+reason,
 // appends the note.superseded event and syncs the backend + docs.lock in projDir.
 func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error) {
+	return transitionNote(repoDir, projDir, id, by, reason, nil)
+}
+
+// transitionNote is TransitionNote with check, run first inside the backend
+// lock when it is not nil, on the backend's latest state: its error writes
+// nothing (F-0724).
+func transitionNote(repoDir, projDir, id, by, reason string, check func() error) (NoteOutcome, error) {
 	var out NoteOutcome
 	if strings.TrimSpace(reason) == "" {
 		return out, fmt.Errorf("--reason is required")
 	}
-	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	err := mutateAndSnapshot(repoDir, projDir, check != nil, func() (string, error) {
+		if check != nil {
+			if err := check(); err != nil {
+				return "", err
+			}
+		}
 		n, err := store.LoadNote(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return "", fmt.Errorf("note %s not found in backend", id)
@@ -260,7 +272,7 @@ func TransitionNote(repoDir, projDir, id, by, reason string) (NoteOutcome, error
 // none). The duplicate guard skips id, so the correction may keep the title,
 // and still refuses any other live similar note.
 func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason string) (NoteOutcome, store.Note, error) {
-	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false, nil)
+	outs, succ, err := supersedeNotes(repoDir, projDir, []string{id}, title, body, gist, reason, false, false, nil, nil)
 	if err != nil {
 		return NoteOutcome{}, store.Note{}, err
 	}
@@ -271,8 +283,8 @@ func SupersedeNoteWithContent(repoDir, projDir, id, title, body, gist, reason st
 // MergeNotes (F-0574): the successor of every note in ids, carrying the union
 // of their tags, triggers and forbidden words. With merge, a note that is not
 // active is refused by name, and the live references and active decisions
-// informing one of the notes inform the successor too.
-func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool, link []string) ([]NoteOutcome, store.Note, error) {
+// informing one of the notes inform the successor too. check is transitionNote's.
+func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, reason string, merge, force bool, link []string, check func() error) ([]NoteOutcome, store.Note, error) {
 	if strings.TrimSpace(reason) == "" {
 		return nil, store.Note{}, fmt.Errorf("--reason is required")
 	}
@@ -288,7 +300,12 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	var outs []NoteOutcome
 	var succ store.Note
-	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	err := mutateAndSnapshot(repoDir, projDir, check != nil, func() (string, error) {
+		if check != nil {
+			if err := check(); err != nil {
+				return "", err
+			}
+		}
 		outs = nil // the closure reruns after a lost id race
 		var olds []store.Note
 		var facets, comps, informs, when, forbidAll []string

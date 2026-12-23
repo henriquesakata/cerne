@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,20 +39,25 @@ const (
 func newDreamCmd() *cobra.Command {
 	var dir, from, cardsSince string
 	var days int
-	var yes, ingest bool
+	var yes, ingest, notes bool
 	cmd := &cobra.Command{
 		Use:   "dream",
 		Short: "Look across the project's recent sessions for what repeats and propose changes to the notes (needs dream.enabled on)",
-		Long: "Reads the Claude Code sessions of this project (its main checkout and its worktrees) of the last --days days (default 7) and builds one " +
+		Long: "With --notes it reviews the notes instead (see the end). Without it, it reads the Claude Code sessions of this project (its main checkout and its worktrees) of the last --days days (default 7) and builds one " +
 			"digest per session: what the person typed, the agent's last reply of each turn, the tool calls that failed, the searches that found nothing and the notes the agent was given. " +
 			"Secret-shaped text is redacted before anything leaves the digest. In delegation mode it writes " + dreamPromptRel + " for the host agent to answer into " +
 			dreamAnswerRel + ", then 'cerne dream --ingest' reads it; with a model mode it asks the LLM itself, after showing a token estimate (--yes skips the question). " +
 			"With dream.review_feedback on it also reads the review comments of the PRs merged in the window, through the [delivery] forge, and counts each PR as one more source (pr:<n>); a forge that does not answer leaves the pass with the sessions and the output says how many PRs were left out. " +
 			"With dream.delivered_cards on it also reads the cards delivered in the window (or since --cards-since DATE): the learning items of each result and what the delivery went through, from the backend alone, each card one more source (card:<id>); accepting a proposal then links the note to those cards, which takes them off 'cerne feature learnings'. " +
 			"A proposal reaches the queue only if it cites at least 3 sessions, PRs or cards and every excerpt is literally in the digest of its session. Nothing changes until a person " +
-			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true).",
+			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true).\n\n" +
+			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
+			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge or shorten; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if notes {
+				return runDreamNotes(cmd, dir, ingest)
+			}
 			return runDream(cmd, dir, days, ingest, from, cardsSince, yes)
 		},
 	}
@@ -61,25 +67,39 @@ func newDreamCmd() *cobra.Command {
 	cmd.Flags().StringVar(&cardsSince, "cards-since", "", "with dream.delivered_cards on, read the cards delivered since this date (YYYY-MM-DD) instead of the last --days")
 	cmd.Flags().BoolVar(&yes, "yes", false, "send without asking for confirmation (model modes)")
 	cmd.Flags().BoolVar(&ingest, "ingest", false, "queue the agent's answer from "+dreamAnswerRel+" (delegation mode)")
+	cmd.Flags().BoolVar(&notes, "notes", false, "review the active notes instead of the sessions: propose to retire, merge or shorten them, each with its proof")
 	cmd.Flags().StringVar(&from, "from", "", "with --ingest, read the answer from this file, or - for stdin")
+	for _, f := range []string{"days", "cards-since", "from", "yes"} {
+		cmd.MarkFlagsMutuallyExclusive("notes", f) // they shape the pass over the sessions
+	}
 	cmd.AddCommand(newDreamPendingCmd(&dir), newDreamAcceptCmd(&dir), newDreamRejectCmd(&dir), verbs.MarkLocal(newDreamForgetCmd(&dir)))
 	return cmd
+}
+
+// dreamProject is the project a pass runs on, refused while its owner has not
+// turned dream.enabled on.
+func dreamProject(dir string) (projCtx, error) {
+	ctx, err := resolvePaths(dir)
+	if err != nil {
+		return ctx, err
+	}
+	on, err := project.DreamEnabled(ctx.projDir)
+	if err != nil {
+		return ctx, err
+	}
+	if !on {
+		return ctx, fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.enabled true'", errDreamOff)
+	}
+	return ctx, nil
 }
 
 func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cardsSince string, yes bool) error {
 	if days < 1 || days > 365 {
 		return fmt.Errorf("--days must be a whole number from 1 to 365, got %d", days)
 	}
-	ctx, err := resolvePaths(dir)
+	ctx, err := dreamProject(dir)
 	if err != nil {
 		return err
-	}
-	on, err := project.DreamEnabled(ctx.projDir)
-	if err != nil {
-		return err
-	}
-	if !on {
-		return fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.enabled true'", errDreamOff)
 	}
 	cardsOn := project.DreamDeliveredCards(ctx.projDir)
 	var cardsFrom time.Time
@@ -262,21 +282,27 @@ func ingestDream(cmd *cobra.Command, ctx projCtx, cacheDir string, pass app.Drea
 	if len(got.Project)+len(got.Personal) > 0 {
 		fmt.Fprintln(out, "Review them with 'cerne dream pending'.")
 	}
-	// What the pass saw and did not propose: the person learns it was seen (F-0618 crit. 16).
-	if got.LeftOutTotal > 0 {
-		fmt.Fprintf(out, "Left out by the pass (%d):\n", got.LeftOutTotal)
-		for _, l := range got.LeftOut {
-			if l.Reason == "" {
-				fmt.Fprintf(out, "  - %s\n", l.Text)
-				continue
-			}
-			fmt.Fprintf(out, "  - %s: %s\n", l.Text, l.Reason)
-		}
-		if more := got.LeftOutTotal - len(got.LeftOut); more > 0 {
-			fmt.Fprintf(out, "  and %d more\n", more)
-		}
-	}
+	printDreamLeftOut(out, got.LeftOut, got.LeftOutTotal)
 	return nil
+}
+
+// printDreamLeftOut lists what a pass saw and did not propose: the person
+// learns it was seen (F-0618 crit. 16).
+func printDreamLeftOut(out io.Writer, left []app.DreamLeftOut, total int) {
+	if total == 0 {
+		return
+	}
+	fmt.Fprintf(out, "Left out by the pass (%d):\n", total)
+	for _, l := range left {
+		if l.Reason == "" {
+			fmt.Fprintf(out, "  - %s\n", l.Text)
+			continue
+		}
+		fmt.Fprintf(out, "  - %s: %s\n", l.Text, l.Reason)
+	}
+	if more := total - len(left); more > 0 {
+		fmt.Fprintf(out, "  and %d more\n", more)
+	}
 }
 
 func newDreamPendingCmd(dir *string) *cobra.Command {
@@ -285,21 +311,23 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 		Use:   "pending",
 		Short: "List the open dream proposals with their count",
 		Long: "Lists the open proposals of the project's queue and of this machine's personal one: number, kind, target, in how many sessions " +
-			"the pattern showed up, and the start of the text. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
+			"the pattern showed up, and the start of the text. One of the pass over the notes (cerne dream --notes) shows its reason, its proof, what the new text leaves out, the use of the note, who still cites it, and the text before and after; " +
+			"the sums of that pass open the list, and a proposal whose note changed since is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, err := resolvePaths(*dir)
 			if err != nil {
 				return err
 			}
-			open, err := app.DreamPending(ctx.repoDir, filepath.Dir(ctx.repoDir))
+			instr, _ := harness.ProjectInstructionFiles(ctx.projDir) // unreadable: an instruction shows no current line
+			open, err := app.DreamViews(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr)
 			if err != nil {
 				return err
 			}
 			out := cmd.OutOrStdout()
 			if asJSON {
 				if open == nil {
-					open = []store.DreamProposal{}
+					open = []app.DreamView{}
 				}
 				enc := json.NewEncoder(out)
 				enc.SetIndent("", "  ")
@@ -309,7 +337,13 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				fmt.Fprintln(out, "No open dream proposals.")
 				return nil
 			}
-			for _, p := range open {
+			printDreamNotesSums(out, open)
+			for _, v := range open {
+				if v.From == store.DreamFromNotes {
+					printDreamNote(out, v)
+					continue
+				}
+				p := v.DreamProposal
 				scope := ""
 				if p.Scope == "personal" {
 					scope = "  personal (this machine only)"
@@ -379,16 +413,18 @@ func dreamStart(text string) string {
 
 func newDreamAcceptCmd(dir *string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "accept <n|pN>",
-		Short: "Accept a dream proposal: apply it by the operation of its kind (a person decides)",
+		Use:   "accept <n|pN>...",
+		Short: "Accept dream proposals: apply each by the operation of its kind (a person decides)",
 		Long: "Applies proposal <n> (p<N> for a personal one: the two queues number apart) by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge or a retirement. " +
 			"The note it makes or changes records the proposal and the sessions it came from. A personal proposal creates nothing: " +
 			"it prints the text to keep in your agent's memory and the folder of that memory. An out-of-date instruction proposal replaces " +
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
-			"Only a person runs it.",
-		Args: cobra.ExactArgs(1),
+			"Several numbers (cerne dream accept 3 5 7) are applied one by one, each in its own commit: one that fails is said and does not stop the others, and the command ends in error. " +
+			"A proposal of 'cerne dream --notes' whose note changed since the pass is stale and refused. Only a person runs it.",
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if _, _, err := app.ParseDreamRef(args[0]); err != nil {
+			refs, err := dreamRefs(args)
+			if err != nil {
 				return err
 			}
 			if err := app.CheckHumanDreamDecision(); err != nil {
@@ -402,28 +438,29 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			got, err := app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, args[0])
-			if err != nil {
-				return err
-			}
-			out := cmd.OutOrStdout()
-			p := got.Proposal
-			switch {
-			case p.Scope == "personal":
-				fmt.Fprintf(out, "#%s accepted (personal): no note was created and nothing was written to the backend.\n", app.DreamLabel(p))
-				fmt.Fprintf(out, "Text for your agent's memory:\n\n%s\n\n", p.Text)
-				if got.MemoryDir != "" {
-					fmt.Fprintf(out, "Memory folder: %s\n", got.MemoryDir)
-				} else {
-					fmt.Fprintln(out, "No Claude Code memory folder was found for this project; keep the text in your agent's own memory.")
-				}
-			case p.Kind == "instruction":
-				fmt.Fprintf(out, "#%s accepted: the line was replaced in %s; nothing was committed. Review the change and commit it yourself.\n\n%s", app.DreamLabel(p), p.Target, got.Diff)
-			default:
-				fmt.Fprintf(out, "#%s accepted: %s %s\n", app.DreamLabel(p), dreamVerb(p.Kind), got.ID)
-			}
-			return nil
+			return acceptDreams(cmd.OutOrStdout(), refs, func(ref string) (app.DreamAccepted, error) {
+				return app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, ref)
+			})
 		},
+	}
+}
+
+// printDreamAccepted says what one accepted proposal did.
+func printDreamAccepted(out io.Writer, got app.DreamAccepted) {
+	p := got.Proposal
+	switch {
+	case p.Scope == "personal":
+		fmt.Fprintf(out, "#%s accepted (personal): no note was created and nothing was written to the backend.\n", app.DreamLabel(p))
+		fmt.Fprintf(out, "Text for your agent's memory:\n\n%s\n\n", p.Text)
+		if got.MemoryDir != "" {
+			fmt.Fprintf(out, "Memory folder: %s\n", got.MemoryDir)
+		} else {
+			fmt.Fprintln(out, "No Claude Code memory folder was found for this project; keep the text in your agent's own memory.")
+		}
+	case p.Kind == "instruction":
+		fmt.Fprintf(out, "#%s accepted: the line was replaced in %s; nothing was committed. Review the change and commit it yourself.\n\n%s", app.DreamLabel(p), p.Target, got.Diff)
+	default:
+		fmt.Fprintf(out, "#%s accepted: %s %s\n", app.DreamLabel(p), dreamVerb(p.Kind), got.ID)
 	}
 }
 

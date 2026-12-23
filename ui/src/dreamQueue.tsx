@@ -21,10 +21,10 @@ export function DreamQueueProvider({ children }: { children: ReactNode }) {
 export const useDreamQueue = () => useContext(Ctx)
 
 // useDreamCount is how many wait for a person, or null until the first read
-// lands. A first read that fails counts as none: a server without the route
+// lands. A stale one waits for nobody: it can only be cleared (F-0724). A first read that fails counts as none: a server without the route
 // shows no sign and no error.
 export function useDreamCount(): number | null {
   const load = useDreamQueue()
   if (!load) return 0
-  return load.data?.length ?? (load.error !== null ? 0 : null)
+  return load.data?.filter((p) => !p.stale_why).length ?? (load.error !== null ? 0 : null)
 }

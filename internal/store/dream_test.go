@@ -155,3 +155,53 @@ func TestDreamDigests_OnlyTheShapeOfAMachinePseudonymIsRead(t *testing.T) {
 		}
 	}
 }
+
+// F-0724 crit. 5, 6: a queue written before the pass over the notes reads the
+// same and gains no field when it is written again; a notes proposal keeps its
+// proof, what it drops, its gist and the marks of the notes.
+func TestDreamProposal_NotesFieldsRoundTripAndOldQueuesStayAsTheyWere(t *testing.T) {
+	repo := t.TempDir()
+	old := `[
+  {
+    "n": 1,
+    "kind": "retire",
+    "scope": "project",
+    "target": "N-0001",
+    "text": "x",
+    "reason": "r",
+    "count": 3,
+    "sessions": [
+      "s1"
+    ],
+    "excerpts": [],
+    "status": "open",
+    "created_at": "2026-12-01T00:00:00Z"
+  }
+]`
+	path := filepath.Join(repo, "dream", "proposals.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	list, err := LoadDreamProposals(repo)
+	if err != nil || len(list) != 1 || list[0].From != "" {
+		t.Fatalf("old queue = %+v, %v", list, err)
+	}
+	if err := SaveDreamProposals(repo, list); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); strings.TrimSpace(string(got)) != old {
+		t.Fatalf("an old queue changed when written again:\n%s", got)
+	}
+	p := DreamProposal{N: 2, Kind: "retire", From: DreamFromNotes, Why: "in-code", Gist: "g", Removed: []string{"a"},
+		Proof: []DreamProof{{File: "a.go", Text: "func a()"}}, NoteHashes: map[string]string{"N-0001": "h"}}
+	if err := SaveDreamProposals(repo, append(list, p)); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = LoadDreamProposals(repo)
+	if g := list[1]; g.From != "notes" || g.Why != "in-code" || g.Gist != "g" || len(g.Removed) != 1 || g.Proof[0].Text != "func a()" || g.NoteHashes["N-0001"] != "h" {
+		t.Fatalf("notes proposal = %+v", g)
+	}
+}

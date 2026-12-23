@@ -1,0 +1,454 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// Why the ingestion drops a proposal of the pass over the notes (F-0724),
+// besides DreamDropKind, DreamDropTarget and DreamDropText.
+const (
+	DreamDropNoteChanged = "note-changed-after-the-pass"
+	DreamDropNoWhy       = "no-why"
+	DreamDropNoReason    = "no-reason"
+	DreamDropNoProof     = "no-proof"
+	DreamDropFile        = "file-not-versioned"
+	DreamDropEntity      = "unknown-entity"
+	DreamDropQuote       = "quote-not-found"
+	DreamDropShortQuote  = "quote-too-short"
+	DreamDropKeeper      = "note-that-stays-leaves"
+	DreamDropGist        = "bad-gist"
+	DreamDropRemoved     = "no-removed-list"
+	DreamDropSecret      = "secret-shaped-text"
+	DreamDropAlready     = "already-proposed"
+	DreamDropRejected    = "already-rejected"
+)
+
+const (
+	dreamWhyInCode   = "in-code"
+	dreamWhyOutdated = "outdated"
+)
+
+// dreamQuoteMin is the fewest characters, besides spaces, a quote proves
+// anything with: "}" is in every file.
+const dreamQuoteMin = 12
+
+// RawDreamNote is a proposal of the pass over the notes as the agent answered
+// it, before any check. Removed is nil when the answer has no such key.
+type RawDreamNote struct {
+	RawDreamProposal
+	Why     string             `json:"why"`
+	Proof   []store.DreamProof `json:"proof"`
+	Gist    string             `json:"gist"`
+	Removed []string           `json:"removed"`
+}
+
+// ParseDreamNotes reads the agent's answer to one part.
+func ParseDreamNotes(reply string) ([]RawDreamNote, error) {
+	return parseDreamAnswer[RawDreamNote](reply)
+}
+
+// dreamNotesCheck is what the proposals of one answer are checked against.
+type dreamNotesCheck struct {
+	repoDir, projDir string
+	pass             DreamNotesPass
+	versioned        map[string]bool // the files git ls-files prints
+}
+
+// versionedFiles is what git ls-files prints in projDir.
+func versionedFiles(projDir string) (map[string]bool, error) {
+	raw, err := exec.Command("git", "-C", projDir, "ls-files", "-z").Output()
+	if err != nil {
+		return nil, fmt.Errorf("listing the versioned files of %s: %w", projDir, err)
+	}
+	out := map[string]bool{}
+	for _, f := range strings.Split(string(raw), "\x00") {
+		if f != "" {
+			out[f] = true
+		}
+	}
+	return out, nil
+}
+
+// FilterDreamNotes keeps the proposals whose evidence holds and returns the
+// targets of the others by reason (the DreamDrop constants). cerne does not
+// judge whether a note is useless: it checks that what the agent quotes exists,
+// that no note leaves for one that leaves too, and that a person did not decide
+// the same already. It writes nothing.
+func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []store.DreamProposal, raw []RawDreamNote) ([]store.DreamProposal, map[string][]string, error) {
+	files, err := versionedFiles(projDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files}
+	dropped := map[string][]string{}
+	drop := func(reason, target string) {
+		dropped[reason] = append(dropped[reason], ClipExcerpt(oneLine(target)))
+	}
+	var checked []store.DreamProposal
+	// What an earlier ingestion queued counts too: the parts come in one by one.
+	leaving, stays := map[string]bool{}, map[string]bool{}
+	for _, o := range queue {
+		if _, stale := DreamStale(repoDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" {
+			continue
+		}
+		for _, id := range dreamTargets(o) {
+			leaving[id] = true
+		}
+		if o.Why == dreamWhyDuplicate && len(o.Proof) > 0 {
+			stays[o.Proof[0].Note] = true
+		}
+	}
+	for _, r := range raw {
+		p, reason := c.proposal(r)
+		if reason == "" {
+			reason = dreamNotesRepeated(repoDir, p, slices.Concat(queue, checked))
+		}
+		if reason == "" && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
+			reason = DreamDropKeeper
+		}
+		if reason != "" {
+			drop(reason, r.Target)
+			continue
+		}
+		checked = append(checked, p)
+		if p.Why != dreamWhyDuplicate {
+			for _, id := range dreamTargets(p) {
+				leaving[id] = true
+			}
+		}
+	}
+	// Only now is every note that leaves by its own evidence known.
+	var kept []store.DreamProposal
+	for _, p := range checked {
+		if p.Why == dreamWhyDuplicate {
+			keeper := p.Proof[0].Note
+			if leaving[keeper] || stays[p.Target] {
+				drop(DreamDropKeeper, p.Target)
+				continue
+			}
+			leaving[p.Target], stays[keeper] = true, true
+		}
+		kept = append(kept, p)
+	}
+	return kept, dropped, nil
+}
+
+// dreamNotesRepeated is why p is not queued again: the same action on the same
+// notes, with the same text, waits for a person or was rejected by one.
+func dreamNotesRepeated(repoDir string, p store.DreamProposal, others []store.DreamProposal) string {
+	for _, o := range others {
+		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !dreamNotesStands(repoDir, o, p.NoteHashes) {
+			continue
+		}
+		if o.Status == store.DreamRejected {
+			return DreamDropRejected
+		}
+		return DreamDropAlready
+	}
+	return ""
+}
+
+// proposal checks one element of the answer; the reason is "" when it holds.
+func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) {
+	p := store.DreamProposal{Kind: r.Kind, Scope: "project", From: store.DreamFromNotes, Status: store.DreamOpen,
+		Title: RedactSecrets(oneLine(r.Title)), Reason: RedactSecrets(strings.TrimSpace(r.Reason)), NoteHashes: map[string]string{},
+		Sessions: []string{}, Excerpts: []store.DreamExcerpt{}} // a reader of the sessions' proposals finds empty lists
+	ids := strings.Fields(strings.ReplaceAll(r.Target, ",", " "))
+	p.Target = strings.Join(ids, ",")
+	switch r.Kind {
+	case "retire", "supersede":
+		if len(ids) != 1 {
+			return p, DreamDropTarget
+		}
+	case "merge":
+		if len(ids) < 2 || len(slices.Compact(dreamTargets(p))) != len(ids) {
+			return p, DreamDropTarget
+		}
+	default:
+		return p, DreamDropKind
+	}
+	for _, id := range ids {
+		if !dreamNoteTarget(c.repoDir, id, true) {
+			return p, DreamDropTarget
+		}
+		if !c.mark(p, id) {
+			return p, DreamDropNoteChanged
+		}
+	}
+	if p.Reason == "" {
+		return p, DreamDropNoReason
+	}
+	if r.Kind == "retire" {
+		if p.Why = strings.TrimSpace(r.Why); !slices.Contains([]string{dreamWhyInCode, dreamWhyOutdated, dreamWhyDuplicate}, p.Why) {
+			return p, DreamDropNoWhy
+		}
+	} else if reason := c.newText(&p, r, ids); reason != "" {
+		return p, reason
+	}
+	for _, e := range r.Proof {
+		e, reason := c.proof(e, p.Why == dreamWhyDuplicate)
+		if reason != "" {
+			return p, reason
+		}
+		if e.Note != "" && !c.mark(p, e.Note) {
+			return p, DreamDropNoteChanged
+		}
+		p.Proof = append(p.Proof, e)
+	}
+	return p, c.enough(&p, ids)
+}
+
+// mark records the text of note id as the pass read it; false when it is not
+// that any more.
+func (c dreamNotesCheck) mark(p store.DreamProposal, id string) bool {
+	h, err := store.ReviewContentHash(c.repoDir, "note", id)
+	p.NoteHashes[id] = h
+	return err == nil && h == c.pass.Hashes[id]
+}
+
+// newText checks the note a merge or a shortening writes. A text shaped like a
+// secret, or holding what cerne hid from the request, would overwrite the real
+// one: it is dropped, never redacted.
+func (c dreamNotesCheck) newText(p *store.DreamProposal, r RawDreamNote, ids []string) string {
+	p.Text = strings.TrimSpace(r.Text)
+	if p.Text == "" {
+		return DreamDropText
+	}
+	gist, err := domain.NormalizeGist(r.Gist)
+	if err != nil {
+		return DreamDropGist
+	}
+	p.Gist = gist
+	if r.Removed == nil {
+		return DreamDropRemoved
+	}
+	for _, x := range r.Removed {
+		if x = oneLine(x); x != "" {
+			p.Removed = append(p.Removed, RedactSecrets(x))
+		}
+	}
+	if RedactSecrets(p.Text) != p.Text || RedactSecrets(gist) != gist {
+		return DreamDropSecret
+	}
+	if strings.Contains(p.Text, redacted) && !slices.ContainsFunc(ids, func(id string) bool {
+		old, _ := dreamNoteText(c.repoDir, id)
+		return strings.Contains(old, redacted)
+	}) {
+		return DreamDropSecret
+	}
+	return ""
+}
+
+// proof checks that one piece of evidence is where it says, literally. bare
+// lets a note be named with nothing quoted.
+func (c dreamNotesCheck) proof(e store.DreamProof, bare bool) (store.DreamProof, string) {
+	e.File, e.Entity, e.Note, e.Text = strings.TrimSpace(e.File), strings.TrimSpace(e.Entity), strings.TrimSpace(e.Note), strings.TrimSpace(e.Text)
+	if e.Note == "" && dreamNoteID.MatchString(e.Entity) {
+		e.Entity, e.Note = "", e.Entity
+	}
+	var text string
+	switch {
+	case e.File != "" && e.Entity == "" && e.Note == "":
+		var ok bool
+		if text, ok = c.file(e.File); !ok {
+			return e, DreamDropFile
+		}
+	case e.Entity != "" && e.File == "" && e.Note == "":
+		var ok bool
+		if text, ok = dreamEntityText(c.repoDir, e.Entity); !ok {
+			return e, DreamDropEntity
+		}
+	case e.Note != "" && e.File == "" && e.Entity == "":
+		if !dreamNoteTarget(c.repoDir, e.Note, true) {
+			return e, DreamDropEntity
+		}
+		if bare && e.Text == "" {
+			return e, ""
+		}
+		text, _ = dreamNoteText(c.repoDir, e.Note)
+	default:
+		return e, DreamDropNoProof
+	}
+	quote := strings.ReplaceAll(e.Text, "\r\n", "\n")
+	switch {
+	case quote == "":
+		return e, DreamDropNoProof
+	case RedactSecrets(quote) != quote:
+		return e, DreamDropSecret
+	case quoteLen(quote) < dreamQuoteMin:
+		return e, DreamDropShortQuote
+	case !strings.Contains(strings.ReplaceAll(text, "\r\n", "\n"), quote):
+		return e, DreamDropQuote
+	}
+	e.Text = ClipExcerpt(quote)
+	return e, ""
+}
+
+func quoteLen(s string) int {
+	n := 0
+	for _, r := range s {
+		if !unicode.IsSpace(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// enough reports what evidence is missing for the kind and the why of p, and
+// puts the note that stays first in a repeated one's.
+func (c dreamNotesCheck) enough(p *store.DreamProposal, ids []string) string {
+	has := func(f func(store.DreamProof) bool) bool { return slices.ContainsFunc(p.Proof, f) }
+	other := func(e store.DreamProof) bool { return e.Note != "" && e.Note != p.Target }
+	ok := true
+	switch {
+	case p.Why == dreamWhyInCode:
+		ok = has(func(e store.DreamProof) bool { return e.File != "" })
+	case p.Why == dreamWhyOutdated:
+		ok = has(func(e store.DreamProof) bool { return e.Note == p.Target }) &&
+			has(func(e store.DreamProof) bool { return e.File != "" || e.Entity != "" || other(e) })
+	case p.Why == dreamWhyDuplicate:
+		i := slices.IndexFunc(p.Proof, other)
+		if i < 0 {
+			return DreamDropNoProof
+		}
+		keeper := p.Proof[i]
+		p.Proof = slices.Insert(slices.Delete(p.Proof, i, i+1), 0, keeper)
+	case p.Kind == "merge":
+		for _, id := range ids {
+			ok = ok && has(func(e store.DreamProof) bool { return e.Note == id })
+		}
+	}
+	if !ok {
+		return DreamDropNoProof
+	}
+	return ""
+}
+
+// file is the text of a versioned file of the project: a regular one, with no
+// link on the way to it, and not the notes' own projection in .docs/.
+func (c dreamNotesCheck) file(name string) (string, bool) {
+	if !c.versioned[name] || strings.HasPrefix(name, ".docs/") {
+		return "", false
+	}
+	root, err := filepath.EvalSymlinks(c.projDir)
+	if err != nil {
+		return "", false
+	}
+	path := filepath.Join(root, filepath.FromSlash(name))
+	if real, err := filepath.EvalSymlinks(path); err != nil || real != path {
+		return "", false
+	}
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return "", false
+	}
+	data, err := os.ReadFile(path)
+	return string(data), err == nil
+}
+
+// dreamEntityDirs maps the prefix of an entity with one document onto its folder.
+var dreamEntityDirs = map[string]string{"D": "decisions", "R": "references", "RB": "runbooks", "Q": "research"}
+
+var dreamEntityID = regexp.MustCompile(`^([A-Z]{1,2})-[0-9]{1,6}$`)
+
+// dreamEntityText is everything cerne holds in writing about an entity: a
+// card's spec, plan and result, or the one document of the others, and the
+// errata. false when it has none.
+func dreamEntityText(repoDir, id string) (string, bool) {
+	m := dreamEntityID.FindStringSubmatch(id)
+	if m == nil {
+		return "", false
+	}
+	var paths []string
+	if domain.IsFeatureID(id) {
+		for _, doc := range []string{"spec.md", "plan.md", "result.md"} {
+			paths = append(paths, FeatureDocPath(repoDir, id, doc))
+		}
+	} else if dir := dreamEntityDirs[m[1]]; dir != "" {
+		paths = append(paths, filepath.Join(repoDir, "content", dir, id+".md"))
+	}
+	var parts []string
+	for _, p := range paths {
+		if data, err := os.ReadFile(p); err == nil {
+			parts = append(parts, string(data))
+		}
+	}
+	if len(parts) == 0 {
+		return "", false
+	}
+	errata, _ := store.LoadErrata(repoDir, id)
+	return strings.Join(append(parts, errata), "\n\n"), true
+}
+
+// DreamNotesIngest is what an ingestion of the pass over the notes did.
+type DreamNotesIngest struct {
+	Received     int
+	Queued       []store.DreamProposal
+	Dropped      map[string][]string // reason -> the targets
+	LeftOut      []DreamLeftOut
+	LeftOutTotal int
+}
+
+// IngestDreamNotes filters the answer against the pass and queues what passes
+// in the project's queue, in one backend commit with a dream.notes_ingested
+// event: its own, so this pass never silences the reminder of the sessions'
+// one. answered is how many parts the answer covers. No note changes.
+func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int, answer []RawDreamNote, now time.Time) (DreamNotesIngest, error) {
+	var res DreamNotesIngest
+	var raw []RawDreamNote
+	var base []RawDreamProposal
+	for _, r := range answer {
+		base = append(base, r.RawDreamProposal)
+		if !r.leftOut() {
+			raw = append(raw, r)
+		}
+	}
+	_, leftOut, leftOutTotal := splitDreamLeftOut(base)
+	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		queue, err := store.LoadDreamProposals(repoDir)
+		if err != nil {
+			return "", err
+		}
+		kept, dropped, err := FilterDreamNotes(repoDir, projDir, pass, queue, raw)
+		if err != nil {
+			return "", err
+		}
+		n := 0
+		for _, p := range queue {
+			n = max(n, p.N)
+		}
+		for i := range kept {
+			kept[i].N, kept[i].CreatedAt = n+1+i, now.UTC()
+		}
+		res = DreamNotesIngest{Received: len(raw), Queued: kept, Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal}
+		if len(kept) > 0 {
+			if err := store.SaveDreamProposals(repoDir, append(queue, kept...)); err != nil {
+				return "", err
+			}
+		}
+		counts := map[string]int{}
+		for reason, targets := range dropped {
+			counts[reason] = len(targets)
+		}
+		payload := map[string]string{
+			"notes": strconv.Itoa(len(pass.Hashes)), "parts": strconv.Itoa(pass.Parts), "answered": strconv.Itoa(answered),
+			"received": strconv.Itoa(len(raw)), "accepted": strconv.Itoa(len(kept)), "dropped": DreamDroppedText(counts), "left_out": strconv.Itoa(leftOutTotal),
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.notes_ingested", payload, EventActor())); err != nil {
+			return "", err
+		}
+		return "cerne: dream pass over the notes", nil
+	})
+	return res, err
+}

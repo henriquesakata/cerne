@@ -3,8 +3,8 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -51,16 +51,16 @@ type CardSearches struct {
 
 // CardUsage is the record of one card, as this machine saw it.
 type CardUsage struct {
-	V          int          `json:"v"`
-	Cerne      string       `json:"cerne"`
-	SuggestMax int          `json:"suggest_max"`
-	Shown      []CardNote   `json:"shown,omitempty"`
+	V          int        `json:"v"`
+	Cerne      string     `json:"cerne"`
+	SuggestMax int        `json:"suggest_max"`
+	Shown      []CardNote `json:"shown,omitempty"`
 	// Cut is null when no binding point of the card logged what it left out: an
 	// older cerne, or a harness with none.
-	Cut        *int         `json:"cut"`
-	CutOpened  []CutNote    `json:"cut_opened,omitempty"`
-	Searches   CardSearches `json:"searches"`
-	Opened     []string     `json:"opened,omitempty"`
+	Cut       *int         `json:"cut"`
+	CutOpened []CutNote    `json:"cut_opened,omitempty"`
+	Searches  CardSearches `json:"searches"`
+	Opened    []string     `json:"opened,omitempty"`
 }
 
 // beforeFirstBind is how far back from a card's first binding the logs are
@@ -191,7 +191,14 @@ func addShownNotes(u *CardUsage, repoDir, projDir string, shown map[string]*Show
 		byID[domain.CanonicalID(n.ID)] = n
 	}
 	roots := []string{projDir, project.MainCheckout(projDir)}
-	versioned := sync.OnceValue(func() map[string]bool { return versionedFiles(roots) })
+	versioned := sync.OnceValue(func() map[string]bool {
+		out := map[string]bool{}
+		for _, dir := range slices.Compact(slices.Clone(roots)) {
+			files, _ := versionedFiles(dir) // a dir with no git adds none
+			maps.Copy(out, files)
+		}
+		return out
+	})
 	for id, n := range shown {
 		if !noteIDRe.MatchString(id) {
 			continue
@@ -207,23 +214,6 @@ func addShownNotes(u *CardUsage, repoDir, projDir string, shown map[string]*Show
 	}
 	slices.SortFunc(u.Shown, func(a, b CardNote) int { return strings.Compare(a.ID, b.ID) })
 	return nil
-}
-
-// versionedFiles are the files git versions under each of dirs, by their path
-// from it; a dir with no git adds none.
-func versionedFiles(dirs []string) map[string]bool {
-	out := map[string]bool{}
-	for _, dir := range slices.Compact(slices.Clone(dirs)) {
-		list, err := exec.Command("git", "-C", dir, "ls-files", "-z").Output()
-		if err != nil {
-			continue
-		}
-		for _, f := range strings.Split(string(list), "\x00") {
-			out[f] = true
-		}
-	}
-	delete(out, "")
-	return out
 }
 
 // noteNames is whether note n declares p in an edit: trigger or cites it.

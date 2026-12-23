@@ -33,3 +33,17 @@ func TestGuideSaysWhereTheWaitingDreamProposalsShow(t *testing.T) {
 		t.Errorf("rank 1 = %+v, want the entry that says where the sign shows and where to decide", got)
 	}
 }
+
+// F-0724 crit. 13: whoever asks how to tidy the notes that are already there
+// gets the pass over the notes first, command first.
+func TestGuideTeachesTheReviewOfTheNotes(t *testing.T) {
+	for _, q := range []string{
+		"how do I clean up or reorganize the project's notes",
+		"how do I find the notes that no longer help",
+	} {
+		got := guide.Search(guide.Corpus(cli.Root()), q, 1)
+		if len(got) != 1 || !strings.Contains(got[0].Text, "cerne dream --notes --ingest") || !strings.Contains(got[0].Text, "cerne dream accept") {
+			t.Errorf("%q: rank 1 = %+v, want the entry of the pass over the notes", q, got)
+		}
+	}
+}

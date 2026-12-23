@@ -305,10 +305,10 @@ var parityTable = []ParityRow{
 		Capability: "Authoring guide",
 		Claude:     "delivered to .claude/skills/cerne-authoring/ — " + GuideCondition(ProviderClaude),
 		Cursor:     "delivered to .cursor/skills/ (cerne-authoring + cerne-self-learning; cerne skill install --provider cursor writes nothing under .claude/) — " + GuideCondition(ProviderCursor),
-		Codex:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — " + GuideCondition(ProviderCodex),
-		Gemini:     "delivered to .gemini/skills/cerne-authoring/ + one-line pointer in GEMINI.md — " + GuideCondition(ProviderGemini),
+		Codex:      "delivered to .agents/skills/cerne-authoring/ + a short pointer block in AGENTS.md — " + GuideCondition(ProviderCodex),
+		Gemini:     "delivered to .gemini/skills/cerne-authoring/ + a short pointer block in GEMINI.md — " + GuideCondition(ProviderGemini),
 		Copilot:    "delivered, the whole skill set, to one folder only (.claude/skills/cerne-authoring/ when Claude Code is connected, .github/skills/cerne-authoring/ when it is not, never both) + .github/instructions/cerne.instructions.md pointing at it — " + GuideCondition(ProviderCopilot),
-		Droid:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md, the copy Codex reads too — " + GuideCondition(ProviderDroid),
+		Droid:      "delivered to .agents/skills/cerne-authoring/ + a short pointer block in AGENTS.md, the copy Codex reads too — " + GuideCondition(ProviderDroid),
 	},
 	{
 		Capability: "Double execution with the .claude hooks",

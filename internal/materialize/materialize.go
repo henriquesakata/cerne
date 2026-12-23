@@ -240,12 +240,54 @@ type epicChild struct {
 	ID, State, Title string
 }
 
+// pendingAreas are the folders of .docs/ whose .pending holds a request for the
+// agent and the answer it is still writing: nothing in the backend can bring
+// those back.
+var pendingAreas = []string{"dream", "import", "links", "wiki"}
+
+// clearDocs empties docsDir but for the .pending folder of each pendingAreas.
+// It removes a link, never what the link points at.
+func clearDocs(docsDir string) error {
+	if fi, err := os.Lstat(docsDir); err != nil || !fi.IsDir() {
+		return os.RemoveAll(docsDir)
+	}
+	return clearDir(docsDir, func(e fs.DirEntry) error {
+		area := filepath.Join(docsDir, e.Name())
+		if !e.IsDir() || !slices.Contains(pendingAreas, e.Name()) {
+			return os.RemoveAll(area)
+		}
+		if err := clearDir(area, func(e fs.DirEntry) error {
+			if e.IsDir() && e.Name() == ".pending" {
+				return nil
+			}
+			return os.RemoveAll(filepath.Join(area, e.Name()))
+		}); err != nil {
+			return err
+		}
+		_ = os.Remove(area) // refused while it holds .pending
+		return nil
+	})
+}
+
+func clearDir(dir string, clear func(fs.DirEntry) error) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := clear(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Materialize wipes and rebuilds docsDir from the backend at repoDir,
 // writing only current-state entities plus a generated CONTEXT.md. When
 // scope is non-empty only features of that module are included
 // (decisions and references are project-wide). It returns the manifest of
 // written files: rel slash path -> sha256 hex (CONTEXT.md included,
-// .gitkeep excluded).
+// .gitkeep excluded). The .pending folders stay as they are (clearDocs).
 func Materialize(repoDir, docsDir, scope string, okf bool) (map[string]string, error) {
 	return MaterializeAt(repoDir, docsDir, scope, okf, project.DefaultRecentWorkDays, time.Now())
 }
@@ -297,7 +339,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		return nil, err
 	}
 
-	if err := os.RemoveAll(docsDir); err != nil {
+	if err := clearDocs(docsDir); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(docsDir, 0o755); err != nil {

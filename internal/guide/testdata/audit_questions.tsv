@@ -939,6 +939,7 @@ how do I know before registering whether a card under an epic should be a task?	
 o que aconteceu nos cards parecidos com o que vou começar?	faq	What happened in the cards similar to the one I am about to start?
 como acho o que aconteceu em entregas antigas sobre um assunto?	faq	How do I find what happened in past deliveries about a subject?
 How do I turn the lesson that repeats across the results of several cards into a note?	faq	How do I turn what repeats across the results of several cards
+how do I clean up or reorganize the project's notes	faq	How do I clean up or reorganize the project's notes
 why did feature start show only 3 notes and where is the rest?	faq	Why did the binding point show only 3 notes, and where is the rest
 por que este card custou tanto	faq	Why did this card cost so much
 why did this card cost so much	faq	Why did this card cost so much
@@ -959,4 +960,6 @@ how do I read the experience of a delivered card?	faq	How do I find what happene
 how do I get told a new release is out	faq	How do I get told that a new version of cerne is out? Can the agent warn me about a new release?
 can the agent warn me when there is a new version of cerne	faq	How do I get told that a new version of cerne is out? Can the agent warn me about a new release?
 how do I see which knowledge the delivered cards used?	faq	How do I see which knowledge the delivered cards used?
+how does an agent set up a new project with cerne	faq	First setup: how do I set up cerne in a new project?
+which rules belong in CLAUDE.md and which in cerne notes	faq	What stays in CLAUDE.md or AGENTS.md
 how do I mark an approved card I will implement later	faq	How do I mark an approved card I will implement later?
