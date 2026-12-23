@@ -437,13 +437,22 @@ func featureSource(repoDir string, f store.Feature) EntitySource {
 // documentation language, without the template's comments; "" when it has none.
 func resultSection(repoDir, id string) string {
 	result := doccheck.StripHTMLComments([]byte(readFile(filepath.Join(repoDir, "content", "features", id, "result.md"))))
-	for _, l := range doclang.Langs() {
-		body := doccheck.SectionBody(result, "## "+doclang.Section(doclang.Result, "Result", l))
-		if text := strings.TrimSpace(string(body)); text != "" {
-			return clip(text, maxResultExcerptChars)
+	var body []string
+	var fence doccheck.Fence
+	in := false
+	for _, line := range strings.Split(string(result), "\n") {
+		if !fence.Line(line) && (strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ")) {
+			if in {
+				break
+			}
+			in = doclang.IsResultSection(strings.TrimPrefix(line, "## "))
+			continue
+		}
+		if in {
+			body = append(body, line)
 		}
 	}
-	return ""
+	return clip(strings.TrimSpace(strings.Join(body, "\n")), maxResultExcerptChars)
 }
 
 func decisionSource(repoDir string, d store.Decision) EntitySource {

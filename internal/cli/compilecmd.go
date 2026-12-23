@@ -253,7 +253,7 @@ func settlePages(cmd *cobra.Command, ctx projCtx, pages []compile.Page, scope st
 		removed = append(removed, rel)
 	}
 	if len(removed) > 0 {
-		if err := app.CommitAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: remove %d wiki page(s) with no source", len(removed))); err != nil {
+		if err := app.CommitAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: remove %d wiki page(s) with no source", len(removed))); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) { // nothing: the page was never committed
 			return nil, err
 		}
 		fmt.Fprintf(out, "Removed %d wiki page(s) with no source left (the text stays in the backend's git history):\n", len(removed))

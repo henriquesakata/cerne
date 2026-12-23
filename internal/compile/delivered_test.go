@@ -85,6 +85,8 @@ func TestDeliveredSourceCarriesTheResult(t *testing.T) {
 	}{
 		{"done", "# T\n\n## Resultado\n<!-- guia -->\nEntrega o boleto.\n\n## Aceitação\n\nok\n", domain.StateDone, "Entrega o boleto.", "Hoje nada funciona"},
 		{"implemented, English heading", "# T\n\n## Result\n\nShips the invoice.\n", domain.StateImplemented, "Ships the invoice.", "Hoje nada funciona"},
+		{"section opens with a subheading", "# T\n\n## Resultado\n\n### Tela\n\nEntrega o boleto.\n\n## Aceitação\n\nok\n", domain.StateDone, "Entrega o boleto.", "Hoje nada funciona"},
+		{"heading and comment inside a code fence", "# T\n\n## resultado\n\n```sh\n# instala\n```\n\nEntrega o boleto.\n", domain.StateDone, "Entrega o boleto.", "Hoje nada funciona"},
 		{"section still the template", "# T\n\n## Resultado\n<!-- guia -->\n\n## Aceitação\n", domain.StateDone, "Hoje nada funciona", ""},
 		{"no section", "# T\n\nTexto importado.\n", domain.StateDone, "Hoje nada funciona", ""},
 		{"no result", "", domain.StateDone, "Hoje nada funciona", ""},
