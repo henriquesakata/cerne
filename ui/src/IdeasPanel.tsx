@@ -469,10 +469,13 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                       {i.research && i.research.length > 0 && (
                         <div className="ideas-sources">
                           {t.ideas.research}:
-                          <ul>
+                          <ul className="backlinks-list">
                             {i.research.map((q) => (
                               <li key={q.id}>
-                                <a href={`#/q/${q.id}`}>{q.id}</a> {date(q.created_at)} {q.title}
+                                <a href={`#/q/${q.id}`}>
+                                  <span className="card-id">{q.id}</span> <span className="backlinks-entity">{q.title}</span>
+                                </a>{' '}
+                                <span className="backlinks-type">{date(q.created_at)}</span>
                               </li>
                             ))}
                           </ul>

@@ -526,7 +526,8 @@ h2 {
 .ideas-actions { display: flex; align-items: center; gap: 0.4rem; margin-left: auto; }
 .ideas-actions select { font-size: 0.85rem; padding: 0.2rem 0.4rem; }
 .queue-detail > .ideas-sources { margin: 0 0 0.4rem; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
-.queue-detail > .ideas-sources ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
+.queue-detail > .ideas-sources a { color: var(--link); }
+.queue-detail > .ideas-sources .backlinks-list { max-width: 75ch; margin-top: 0.2rem; line-height: 1.5; }
 .queue-detail > .ideas-tagset { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0 0 0.4rem; }
 .ideas-drop,
 .ideas-similar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.5rem 0.7rem 0.7rem; border-top: 1px solid var(--border-soft); font-size: 0.85rem; }

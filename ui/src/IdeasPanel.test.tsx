@@ -278,7 +278,7 @@ describe('IdeasPanel (F-0312)', () => {
     const r = row('testada')
     expect(r.getByText('Pesquisas:')).toBeInTheDocument()
     expect(r.getAllByRole('link', { name: /^Q-/ }).map((a) => a.getAttribute('href'))).toEqual(['#/q/Q-0002', '#/q/Q-0001'])
-    const first = r.getByRole('link', { name: 'Q-0002' }).closest('li')!
+    const first = r.getByRole('link', { name: 'Q-0002 A segunda pergunta' }).closest('li')!
     expect(first).toHaveTextContent('A segunda pergunta')
     expect(first).toHaveTextContent(/2026/)
     expect(row('sem pesquisa').queryByText('Pesquisas:')).toBeNull()
