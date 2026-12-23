@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
+import { I18nProvider } from './i18n'
 import Notes, { NoteDetail } from './Notes'
-import type { Note, NoteDetail as NoteDetailData, StateResponse } from './api'
-import { fetchHarvest, fetchNote, fetchState, harvestLeave, harvestTake, mergeNotes, saveNoteForbid } from './api'
+import { DreamQueueProvider } from './dreamQueue'
+import type { DreamProposal, Note, NoteDetail as NoteDetailData, StateResponse } from './api'
+import { fetchDreamProposals, fetchHarvest, fetchNote, fetchState, harvestLeave, harvestTake, mergeNotes, saveNoteForbid } from './api'
 
 const note: Note = {
   id: 'N-0001',
@@ -29,6 +31,7 @@ const harvested = vi.hoisted(() => ({ done: false }))
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchState: vi.fn(async () => state),
+  fetchDreamProposals: vi.fn(async () => []),
   fetchNote: vi.fn(async () => detail),
   fetchGraph: vi.fn(async () => ({ nodes: [], edges: [] })),
   saveNoteForbid: vi.fn(async () => ({ ok: true })),
@@ -53,7 +56,8 @@ vi.mock('./api', async (importOriginal) => ({
 
 // Versão ao vivo controlável (F-0300): a tela re-busca quando ela muda.
 const live = vi.hoisted(() => ({ version: 0 }))
-vi.mock('./live', () => ({ useLiveVersion: () => live.version }))
+const dream = vi.hoisted(() => ({ on: true }))
+vi.mock('./live', () => ({ useLiveVersion: () => live.version, useProjects: () => ({ activePid: 'a', projects: [{ pid: 'a', dream: dream.on }] }) }))
 
 beforeEach(() => {
   cleanup()
@@ -443,5 +447,38 @@ describe('NoteDetail — conferência (F-0578)', () => {
     live.version = 1
     rerender(<NoteDetail id="N-0001" />)
     expect(await screen.findByText('Conferida em 2026-12-05 por agente (agent:m-1)')).toBeInTheDocument()
+  })
+})
+
+describe('the Dreaming button (F-0723)', () => {
+  const ui = <I18nProvider><DreamQueueProvider><Notes /></DreamQueueProvider></I18nProvider>
+
+  // F-0723 crit. 11
+  it('carries the sign and the count while proposals wait, and no proposal shows on the page', async () => {
+    const p = { n: 1, kind: 'new', scope: 'project', text: 'Run go test.', reason: '', count: 3, sessions: [], excerpts: [], current: '' } as DreamProposal
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce([p, { ...p, n: 2 }])
+    render(ui)
+    const link = await screen.findByRole('link', { name: /^Dreaming.*2 dreaming proposals to decide$/ })
+    expect(link).toHaveAttribute('href', '#/notes/dreaming')
+    expect(link.querySelector('.pending-sign')).not.toBeNull()
+    expect(screen.queryByText('Run go test.')).not.toBeInTheDocument()
+  })
+
+  // F-0723 crit. 8, F-0723 crit. 11
+  it('is only its name with nothing open, or when the route is not there', async () => {
+    vi.mocked(fetchDreamProposals).mockRejectedValueOnce(new Error('HTTP 404'))
+    render(ui)
+    const link = await screen.findByRole('link', { name: 'Dreaming' })
+    expect(link.querySelector('.pending-sign')).toBeNull()
+    expect(screen.queryByText(/404/)).not.toBeInTheDocument()
+  })
+
+  // F-0723 crit. 19
+  it('is not there with the dream off', async () => {
+    dream.on = false
+    render(ui)
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Dreaming/ })).not.toBeInTheDocument()
+    dream.on = true
   })
 })

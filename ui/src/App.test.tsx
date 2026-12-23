@@ -443,3 +443,18 @@ describe('App — custos (F-0391)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
   })
 })
+
+// F-0723 crit. 11, F-0723 crit. 19
+describe('App — the Dreaming screen', () => {
+  it.each(['#/notes/dreaming', '#/notes/dreaming/4'])('%s opens it, inside the Notes area, only with dream.enabled on', async (hash) => {
+    mockProjects = [{ pid: 'p1', name: 'P', dream: true }]
+    window.location.hash = hash
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dreaming' })).toBeInTheDocument()
+    cleanup()
+    mockProjects = [{ pid: 'p1', name: 'P', dream: false }]
+    render(<App />)
+    await waitFor(() => expect(window.location.hash).toBe('#/notes'))
+    expect(screen.queryByRole('heading', { level: 1, name: 'Dreaming' })).not.toBeInTheDocument()
+  })
+})

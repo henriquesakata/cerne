@@ -8,6 +8,8 @@ import References, { ReferenceDetail } from './References'
 import Research, { ResearchDetail } from './Research'
 import Runbooks, { RunbookDetail } from './Runbooks'
 import Notes, { NoteDetail } from './Notes'
+import Dreaming, { isDreaming } from './Dreaming'
+import { DreamQueueProvider } from './dreamQueue'
 import Conventions from './Conventions'
 import Experiences from './Experiences'
 import Search from './Search'
@@ -81,11 +83,13 @@ export default function App() {
   return (
     <LiveProvider>
       <NotificationsProvider>
-        <Nav hash={hash} />
-        {/* Global por design (F-0196): a palette vale em qualquer rota, e não
-            pode depender de qual tela está montada. */}
-        <Palette />
-        <Routed hash={hash} />
+        <DreamQueueProvider>
+          <Nav hash={hash} />
+          {/* Global por design (F-0196): a palette vale em qualquer rota, e não
+              pode depender de qual tela está montada. */}
+          <Palette />
+          <Routed hash={hash} />
+        </DreamQueueProvider>
       </NotificationsProvider>
     </LiveProvider>
   )
@@ -120,6 +124,12 @@ function Routed({ hash }: { hash: string }) {
   useEffect(() => {
     if (gated) window.location.replace('#/')
   }, [gated])
+  // dream.enabled off: the Dreaming screen goes, back to the notes it is part of
+  // (F-0723).
+  const dreamOff = isDreaming(hash) && !!info && !info.dream
+  useEffect(() => {
+    if (dreamOff) window.location.replace('#/notes')
+  }, [dreamOff])
   const feature = /^#\/f\/(.+)$/.exec(hash)
   if (feature) return <FeaturePage key={feature[1]} id={decodeURIComponent(feature[1])} />
   const decision = /^#\/d\/(.+)$/.exec(hash)
@@ -153,6 +163,9 @@ function Routed({ hash }: { hash: string }) {
   if (hash === '#/references') return <References />
   if (hash === '#/research') return <Research />
   if (hash === '#/runbooks') return <Runbooks />
+  // Keyed by project, never by proposal: a remount would lose the result of the
+  // decision just made (F-0723).
+  if (isDreaming(hash)) return <Dreaming key={activePid} hash={hash} />
   // #/notes?undelivered abre o filtro das notas que não chegam (F-0590).
   if (hash === '#/notes' || hash === '#/notes?undelivered')
     return <Notes key={hash} undelivered={hash === '#/notes?undelivered'} />

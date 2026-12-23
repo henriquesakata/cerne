@@ -343,7 +343,7 @@ async function errorMessage(r: Response): Promise<string> {
 // refetches, então toda chamada de dados abaixo usa base() com o pid corrente.
 // graph/mindmap: settings graph.enabled (F-0315) e mindmap.enabled (F-0187/F-0314)
 // efetivos do projeto; ausente (servidor antigo) = ligado.
-export type ProjectInfo = { pid: string; name: string; graph?: boolean; mindmap?: boolean; features?: boolean }
+export type ProjectInfo = { pid: string; name: string; graph?: boolean; mindmap?: boolean; features?: boolean; dream?: boolean }
 
 let activePid = ''
 export function setApiProject(pid: string): void {
@@ -3079,6 +3079,7 @@ export interface DreamProposal {
   scope: 'project' | 'personal'
   title?: string
   target?: string
+  target_title?: string // the target note's title, the first of a merge (F-0723)
   line?: string
   text: string
   reason: string
