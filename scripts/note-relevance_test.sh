@@ -103,7 +103,7 @@ PY
 
 # --- fake binaries: the notes of the rebuilt backend, linked ones in ring a ---
 cat >"$tmp/fake.py" <<'PY'
-import glob, json, os, sys
+import glob, json, os, sys, time
 mode, args = sys.argv[1], sys.argv[2:]
 assert not [k for k in os.environ if k.startswith("CERNE_") and k != "CERNE_CACHE_DIR"], "the caller's environment leaked"
 repo = os.environ["CERNE_CACHE_DIR"] + "/fix/repo"
@@ -115,6 +115,8 @@ id = args[1]
 if id == "B-0004" and mode != "steady":
     print("boom in " + os.getcwd(), file=sys.stderr); sys.exit(3)
 open(os.environ["CERNE_CACHE_DIR"] + "/fix/notedelivery.ndjson", "a").write("delivered\n")
+if mode == "slow":
+    open(os.path.join(os.environ["CERNE_CACHE_DIR"], "fix", "started"), "w").close(); time.sleep(3); sys.exit(1)
 if mode == "odd":
     print("[]"); sys.exit()
 card = json.load(open(f"{repo}/entities/features/{id}.json"))
@@ -129,7 +131,7 @@ items += [{"id": n["id"], "kind": "note", "ring": "a"} for n in notes if id in n
 items += [{"id": n["id"], "kind": "note", "ring": "c"} for n in notes if id not in n["informs"]]
 print(json.dumps({"id": card["id"], "items": items}))
 PY
-for m in a b steady odd; do
+for m in a b steady odd slow; do
   printf '#!/bin/sh\nexec python3 "%s" %s "$@"\n' "$tmp/fake.py" "$m" >"$tmp/bin-$m"
   chmod +x "$tmp/bin-$m"
 done
@@ -166,6 +168,23 @@ run "$tmp/cache/fix" "$tmp/bin-a" --until 2026-01-31 2>/dev/null | grep -q '^F-0
 run "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/out" 2>&1 && bad "no --until was accepted" || ok "--until is required"
 run "$tmp/cache/fix" "$tmp/bin-a" --until yesterday >"$tmp/out" 2>&1 && bad "a bad date was accepted" || ok "a bad date is refused"
 
+# A sample is always the same cards, so its command repeats its figures.
+run "$tmp/cache/fix" "$tmp/bin-steady" --until $until --sample 2 >"$tmp/sample" 2>/dev/null
+has "a sample says its size" "$tmp/sample" "sample: 2 of 3 cases (the same ones for the same --sample)"
+[ "$(grep -cE '^[BF]-[0-9]+  ' "$tmp/sample")" = 2 ] && ok "a sample measures that many cards" || bad "a sample of 2 measured another number"
+run "$tmp/cache/fix" "$tmp/bin-steady" --until $until --sample 2 --jobs 1 2>/dev/null | cmp -s "$tmp/sample" - && ok "the same sample prints the same bytes" || bad "a second sample differs"
+run "$tmp/cache/fix" "$tmp/bin-steady" --until $until --sample 9 2>/dev/null | grep -q '^sample' && bad "a sample larger than the cases" || ok "a sample larger than the cases is the whole round"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --sample 0 >"$tmp/out" 2>&1 && bad "a sample of 0 was accepted" || ok "a sample of 0 is refused"
+
+# Stopped halfway: nothing is left behind.
+mkdir -p "$tmp/term"
+TMPDIR="$tmp/term" bash "$here/note-relevance.sh" "$tmp/cache/fix" "$tmp/bin-slow" --until $until >/dev/null 2>&1 &
+slow=$!
+i=0; until ls -d "$tmp"/term/*/[0-9]*/cache/fix/started >/dev/null 2>&1 || [ $i = 100 ]; do sleep 0.1; i=$((i + 1)); done
+[ $i = 100 ] && bad "the slow round never started"
+kill $slow; wait $slow && bad "a stopped round exits 0"
+[ -z "$(ls -A "$tmp/term")" ] && ok "a stopped round leaves no copy behind" || bad "a stopped round left its copies"
+
 # F-0715 crit. 7: named with the reason, counted apart, and the rest goes on.
 has "a failing binary leaves the card out" "$tmp/one" "left out: B-0004: A failed: boom in <tmp>/proj"
 run "$tmp/cache/fix" "$tmp/bin-odd" --until $until >"$tmp/odd" 2>/dev/null
@@ -177,6 +196,8 @@ run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" --until $until >"$tmp/two" 2>/dev
 has "both positions" "$tmp/two" "F-0001  N-0001 1c/-  N-0005 3c/8c  N-0007 5c/6c"
 has "totals side by side" "$tmp/two" "expected notes in the top 3: A 3/5 (60.0%)  B 2/5 (40.0%)  diff -20.0 points"
 has "a gain and a loss in the same total" "$tmp/two" "expected notes in the package: A 4/5 (80.0%)  B 4/5 (80.0%)  diff +0.0 points"
+has "how many packages changed" "$tmp/two" "same notes in the same order: 0 of 2 cards"
+run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-a" --until $until 2>/dev/null | grep -qx 'same notes in the same order: 2 of 2 cards' && ok "a binary against itself changes no package" || bad "a binary against itself"
 has "gained" "$tmp/two" "  B gained: F-0005 N-0012"
 has "lost" "$tmp/two" "  B lost: F-0001 N-0001"
 # F-0715 crit. 7: the card that fails in one leaves both.

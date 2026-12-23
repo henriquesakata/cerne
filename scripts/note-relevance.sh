@@ -4,10 +4,12 @@
 # Offline and read-only: each delivered card is measured on a throwaway copy of
 # the backend as it was right before the card started.
 #
-# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary] [binary-b] --until YYYY-MM-DD [--jobs N]
+# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary] [binary-b] --until YYYY-MM-DD [--sample N] [--jobs N]
 #   cache-dir      a cerne project cache (holds repo/), e.g. ~/Library/Caches/cerne/cerne
 #   cerne-binary   defaults to `cerne` on PATH; with binary-b, both are measured on the same cards
 #   --until        cut-off, the whole day in UTC: later commits are ignored, so a round can be repeated
+#   --sample       measure only N cards, always the same ones for the same N: a quick
+#                  answer whose command repeats its figures (default: every card)
 #   --jobs         cards measured at once (default: half the cores); a card costs some 10 s of CPU per binary
 #
 # The expected notes of a card are the ones its result cites (the cost section
@@ -18,7 +20,7 @@
 # package and its ring ("-" when absent), then the totals. Progress goes to stderr.
 set -euo pipefail
 exec python3 -I - "$@" <<'PY'
-import argparse, collections, datetime, json, os, queue, re, shutil, subprocess, sys, tempfile
+import argparse, collections, datetime, hashlib, json, os, queue, re, shutil, signal, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 CUTS = (3, 5, 10, None)
@@ -29,7 +31,10 @@ ap.add_argument("cache", metavar="cache-dir")
 ap.add_argument("bins", metavar="cerne-binary", nargs="*")
 ap.add_argument("--until", required=True, metavar="YYYY-MM-DD", type=datetime.date.fromisoformat)
 ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+ap.add_argument("--sample", type=int, metavar="N")
 args = ap.parse_intermixed_args()
+if args.sample is not None and args.sample < 1:
+    ap.error("--sample takes 1 or more")
 if len(args.bins) > 2:
     ap.error("at most two binaries")
 bins = []
@@ -43,6 +48,7 @@ if not os.path.isdir(os.path.join(source, ".git")):
     ap.error(f"no backend clone at {source}")
 project = os.path.basename(os.path.abspath(args.cache))
 
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so a stopped round still removes its copies
 work = os.path.realpath(tempfile.mkdtemp(prefix="note-relevance-"))
 # A clean environment: no agent identity, no user settings, no network.
 env = {"PATH": os.environ["PATH"], "HOME": f"{work}/home", "TMPDIR": f"{work}/tmp", "LANG": "C.UTF-8",
@@ -193,6 +199,9 @@ try:
     if not cut:
         sys.exit(f"the backend has no commit until {args.until}")
     cases, left = find_cases(base, cut)
+    found = len(cases)
+    if args.sample and args.sample < found:
+        cases = sorted(cases, key=lambda case: hashlib.sha256(case[0].encode()).digest())[:args.sample]
     slots = queue.Queue()
     jobs = max(1, min(args.jobs, len(cases)))
     for n in range(jobs):
@@ -204,17 +213,23 @@ try:
         slots.put(slot)
     measured = []
     with ThreadPoolExecutor(jobs) as pool:
-        for n, (case, packs) in enumerate(zip(cases, pool.map(measure, cases)), 1):
-            print(f"\r{n}/{len(cases)} cards", end="", file=sys.stderr, flush=True)
-            if isinstance(packs, str):
-                left.append((case[0], packs))
-            else:
-                measured.append((case[0], case[2], packs))
+        try:
+            for n, (case, packs) in enumerate(zip(cases, pool.map(measure, cases)), 1):
+                print(f"\r{n}/{len(cases)} cards", end="", file=sys.stderr, flush=True)
+                if isinstance(packs, str):
+                    left.append((case[0], packs))
+                else:
+                    measured.append((case[0], case[2], packs))
+        except BaseException:  # stopped: do not start the cards still waiting
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     print(file=sys.stderr)
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
 print(f"until {args.until} (UTC): {len(measured)} cases measured, {len(left)} left out")
+if len(cases) < found:
+    print(f"sample: {len(cases)} of {found} cases (the same ones for the same --sample)")
 print("An agent cites more the notes it received: compare two binaries, do not read a figure as a grade.")
 for name, binary in zip("AB", bins):
     print(f"{name} = {binary}")
@@ -248,6 +263,9 @@ for top in CUTS:
     for verb, keys in (("gained", b - a), ("lost", a - b)):
         if keys:
             print(f"  B {verb}: " + ", ".join(f"{id} {note}" for id, note in sorted(keys)))
+if len(bins) == 2:
+    same = sum(a == b for a, b in ([[id for id, _ in pack] for pack in packs] for _, _, packs in measured))
+    print(f"same notes in the same order: {same} of {len(measured)} cards")
 labels = ["A ", "B "] if len(bins) == 2 else [""]
 means = [sum(len(packs[n]) for _, _, packs in measured) / len(measured) for n in range(len(bins))]
 print("notes delivered per card: " + "  ".join(f"{label}{mean:.1f}" for label, mean in zip(labels, means)))
