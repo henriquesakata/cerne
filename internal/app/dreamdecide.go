@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +23,56 @@ var (
 	ErrDreamDecided = errors.New("dream proposal already decided")
 	// ErrDreamLineGone: the instruction file no longer holds the quoted line.
 	ErrDreamLineGone = errors.New("the quoted line is no longer in the instruction file")
+	// ErrDreamStale: a note the proposal depends on is not what the pass read.
+	ErrDreamStale = errors.New("stale dream proposal")
 )
+
+// Why a proposal is stale (F-0724): the note left, or its text changed.
+const (
+	DreamStaleInactive = "inactive"
+	DreamStaleChanged  = "changed"
+)
+
+// dreamWhyDuplicate is the Why of a retirement of the pass over the notes when
+// an active note already says the same.
+const dreamWhyDuplicate = "duplicate"
+
+// DreamStale is the first note of p that is no longer what the pass over the
+// notes read, with why; both are "" while p holds, and always for a proposal
+// of the sessions. Nothing is stored: it is worked out on every read (F-0724).
+func DreamStale(repoDir string, p store.DreamProposal) (note, why string) {
+	for _, id := range slices.Sorted(maps.Keys(p.NoteHashes)) {
+		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteActive {
+			return id, DreamStaleInactive
+		}
+		if h, err := store.ReviewContentHash(repoDir, "note", id); err != nil || h != p.NoteHashes[id] {
+			return id, DreamStaleChanged
+		}
+	}
+	return "", ""
+}
+
+// DreamStaleText is why in words, for the command line and the refusal.
+func DreamStaleText(note, why string) string {
+	if why == DreamStaleInactive {
+		return note + " is no longer active"
+	}
+	return note + " changed after the pass"
+}
+
+// checkDreamStale is what the write of a notes proposal runs inside the backend
+// lock, on the backend's latest state; nil for a proposal of the sessions.
+func checkDreamStale(repoDir string, p store.DreamProposal) func() error {
+	if p.From != store.DreamFromNotes {
+		return nil
+	}
+	return func() error {
+		if note, why := DreamStale(repoDir, p); why != "" {
+			return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamStaleText(note, why), DreamLabel(p))
+		}
+		return nil
+	}
+}
 
 // CheckHumanDreamDecision refuses an agent actor on accepting or rejecting a
 // dream proposal: changing the notes from what the sessions showed is a
@@ -140,6 +190,7 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		cards, comps = dreamCardsOf(repoDir, p)
 	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
+	check := checkDreamStale(repoDir, p)
 	switch {
 	case personal:
 		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
@@ -156,19 +207,23 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = p.Target
 	case p.Kind == "supersede":
-		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, "", reason, false, false, cards)
+		_, succ, err := supersedeNotes(repoDir, projDir, []string{p.Target}, p.Title, p.Text, "", reason, false, false, cards, check)
 		if err != nil {
 			return got, err
 		}
 		got.ID = succ.ID
 	case p.Kind == "merge":
-		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false, cards)
+		_, succ, err := mergeNotes(repoDir, projDir, strings.Split(p.Target, ","), p.Title, p.Text, "", reason, false, cards, check)
 		if err != nil {
 			return got, err
 		}
 		got.ID = succ.ID
 	case p.Kind == "retire":
-		if _, err := TransitionNote(repoDir, projDir, p.Target, "", reason); err != nil {
+		by := "" // a repeated note points at the one that stays (F-0724)
+		if p.Why == dreamWhyDuplicate && len(p.Proof) > 0 {
+			by = p.Proof[0].Note
+		}
+		if _, err := transitionNote(repoDir, projDir, p.Target, by, reason, check); err != nil {
 			return got, err
 		}
 		got.ID = p.Target
