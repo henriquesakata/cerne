@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { decideDream, dreamRef, type DreamDecision, type DreamProposal } from './api'
 import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
@@ -289,6 +289,7 @@ function Evidence({ p }: { p: DreamProposal }) {
   const files = p.cited_files ?? []
   const docs = p.cited_docs ?? []
   const file = (f: string) => <li key={f}><code>{f}</code></li>
+  const answered = (p.notes ?? []).filter((n) => n.helped + n.noise > 0)
   return (
     <>
       {p.gist && (
@@ -325,6 +326,27 @@ function Evidence({ p }: { p: DreamProposal }) {
           {p.removed?.length ? <ul className="dream-excerpts">{p.removed.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p>{t.dream.removedNone}</p>}
         </>
       )}
+      {(p.feedback_unread || answered.length > 0) && (
+        <>
+          <h3>{t.dream.cards}</h3>
+          {p.feedback_unread ? (
+            <p>{t.dream.cardsUnread}</p>
+          ) : (
+            <ul className="dream-excerpts">
+              {answered.map((n) => (
+                <li key={n.id}>
+                  <Entity id={n.id} />: {t.dream.cardsHelped(n.helped)}<Cards ids={n.helped_cards} />, {t.dream.cardsNoise(n.noise)}<Cards ids={n.noise_cards} />
+                  {!!n.feedback?.length && (
+                    <ul className="dream-contexts">
+                      {n.feedback.map((f) => <li key={f.context}><Where context={f.context} />: {t.dream.cardsContext(f.helped, f.noise)}</li>)}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
       {!p.stale_why && (
         <>
           <h3>{t.dream.cites}</h3>
@@ -355,6 +377,19 @@ function Evidence({ p }: { p: DreamProposal }) {
 function Entity({ id }: { id: string }) {
   const href = entityHref(id)
   return href ? <a href={href}><code>{id}</code></a> : <code>{id}</code>
+}
+
+// Cards names the cards behind a count.
+function Cards({ ids }: { ids?: string[] }) {
+  return ids?.length ? <> ({ids.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)})</> : null
+}
+
+// Where names the context a note was shown in: a channel in words, a file by its
+// path, a component as cerne writes it.
+function Where({ context }: { context: string }) {
+  const { t } = useT()
+  const labels: Record<string, string> = { ...t.notes.channelLabels, link: t.dream.cardsLink }
+  return labels[context] ? <>{labels[context]}</> : <code>{context.replace(/^path:/, '')}</code>
 }
 
 // Excerpts is where a proposal of the pass over the sessions came from.

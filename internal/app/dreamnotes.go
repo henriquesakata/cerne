@@ -282,6 +282,8 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	}
 	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, queue, pass.Hashes)}
 	d.files, d.filesErr = noteCitations(projDir, ids)
+	var cardsErr error
+	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)
 	blocks := make([]dreamNoteBlock, 0, len(active))
 	for _, n := range active {
 		text, err := dreamNoteText(repoDir, n.ID)
@@ -293,7 +295,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	}
 	parts := dreamNoteParts(blocks, dreamNotesPartChars)
 	pass.Parts = len(parts)
-	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, focus, file), nil
+	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, focus, file), nil
 }
 
 // dreamNotesDecided is, per note, the proposals of an earlier pass over the

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -224,5 +225,73 @@ func TestDreamRoutes_AProposalOfTheNotes(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/1/reject", "{}", &e); rec.Code != http.StatusOK {
 		t.Errorf("reject the stale one = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// F-0730 crit. 4, 5, 6: the route brings what the cards answered about each note
+// of a proposal of the notes, and says when it could not read it.
+func TestDreamRoutes_WhatTheCardsAnswered(t *testing.T) {
+	h, repoDir, projDir, note := dreamServer(t)
+	other, err := app.CreateNote(repoDir, projDir, "Lint command", "Run the linter before the push.", nil, nil, nil, nil, "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := store.DreamProposal{N: 1, Kind: "merge", Scope: "project", Target: note.ID + "," + other.ID, Text: "Both.", Gist: "g", Reason: "r", From: store.DreamFromNotes,
+		NoteHashes: map[string]string{}, Sessions: []string{}, Excerpts: []store.DreamExcerpt{}, Status: store.DreamOpen}
+	for _, id := range []string{note.ID, other.ID} {
+		if p.NoteHashes[id], err = store.ReviewContentHash(repoDir, "note", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{p})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ev := domain.NewEvent("F-0001", "feature.note_feedback", map[string]string{"helped": note.ID, "noise": "", "contexts": `{"` + note.ID + `":["prompt"]}`}, "human")
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Proposals []map[string]any `json:"proposals"`
+	}
+	get := func() map[string]any {
+		got.Proposals = nil
+		if rec := doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &got); rec.Code != http.StatusOK || len(got.Proposals) == 0 {
+			t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+		}
+		for _, v := range got.Proposals {
+			if v["from"] == "notes" {
+				return v
+			}
+		}
+		t.Fatal("no proposal of the notes")
+		return nil
+	}
+	v := get()
+	notes := v["notes"].([]any)
+	a, b := notes[0].(map[string]any), notes[1].(map[string]any)
+	if a["helped"] != 1.0 || a["noise"] != 0.0 || a["feedback"].([]any)[0].(map[string]any)["context"] != "prompt" {
+		t.Errorf("answered note = %v", a)
+	}
+	if ids, _ := a["helped_cards"].([]any); len(ids) != 1 || ids[0] != "F-0001" {
+		t.Errorf("cards of the answered note = %v", a)
+	}
+	for _, key := range []string{"helped_cards", "noise_cards"} {
+		if _, has := b[key]; has {
+			t.Errorf("unanswered note has %s: %v", key, b)
+		}
+	}
+	if _, has := b["feedback"]; has || b["helped"] != 0.0 || b["noise"] != 0.0 {
+		t.Errorf("unanswered note = %v", b)
+	}
+	if _, has := v["feedback_unread"]; has {
+		t.Errorf("feedback_unread on a read log: %v", v)
+	}
+	if err := os.WriteFile(filepath.Join(repoDir, "events", "torn.ndjson"), []byte(`{"type":"feature.note_feedback","ent`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v := get(); v["feedback_unread"] != true {
+		t.Errorf("feedback_unread = %v", v["feedback_unread"])
 	}
 }

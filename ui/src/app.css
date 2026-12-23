@@ -5278,6 +5278,8 @@ a.usage-id { color: var(--link); }
 .dream-compare .doc { padding: 0; }
 .dream-excerpts { margin: 0 0 0.5rem; padding-left: 1.25rem; font-size: 0.9rem; }
 .dream-excerpts li { margin: 0.15rem 0; }
+.dream-excerpts a { white-space: nowrap; } /* an id never breaks at its hyphen */
+.dream-contexts { margin: 0; padding: 0; list-style: none; color: var(--muted); overflow-wrap: anywhere; }
 /* F-0632: a PR excerpt links to its review comment, in the link colour the
    docs use, not the UA blue (unreadable on the dark theme). */
 .dream-excerpts a { color: var(--link); text-decoration: none; }

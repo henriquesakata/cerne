@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -342,5 +343,101 @@ func TestBuildDreamNotes_SaysWhatWasAlreadyProposed(t *testing.T) {
 	}
 	if got := request(); strings.Contains(got, "Already") {
 		t.Errorf("the text changed and the request still says it was proposed:\n%s", got)
+	}
+}
+
+// tornEvents leaves a line of the event log half written, the one kind the
+// read of the cards' answers fails on.
+func tornEvents(t *testing.T, repo string) {
+	t.Helper()
+	p := filepath.Join(repo, "events", "torn.ndjson")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(`{"type":"feature.note_feedback","ent`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0730 crit. 1, 2: each note some card answered about says in how many it
+// helped and was noise, with or without a delivery measured here; every part
+// says how to read it.
+func TestBuildDreamNotes_WhatTheCardsAnswered(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj,
+		store.Note{ID: "N-0001", Title: "Alpha", Reason: strings.Repeat("a ", 40_000)},
+		store.Note{ID: "N-0002", Title: "Bravo", Reason: strings.Repeat("b ", 40_000)},
+		store.Note{ID: "N-0003", Title: "Charlie", Reason: "charlie body"})
+	answerCard(t, repo, "F-0001", 1, "N-0001", "", `{"N-0001":["prompt"]}`)
+	answerCard(t, repo, "F-0001", 2, "", "N-0001", `{"N-0001":["prompt","link","component:ui"]}`)
+	answerCard(t, repo, "F-0002", 3, "N-0002", "", "")
+	answerCard(t, repo, "F-0003", 4, "N-0001", "", `{"N-0001":["prompt"]}`)
+	build := func() []string {
+		_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+		if err != nil || len(parts) != 2 {
+			t.Fatalf("%d parts, %v", len(parts), err)
+		}
+		return parts
+	}
+	all := strings.Join(build(), "\n")
+	for _, want := range []string{
+		"Use: not measured on this machine\nCards: helped on 1 (F-0003), noise on 1 (F-0001). By context: component:ui: helped 0, noise 1; link: helped 0, noise 1; prompt: helped 1, noise 1\n",
+		"Use: not measured on this machine\nCards: helped on 1 (F-0002), noise on 0\n",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the request lacks %q", want)
+		}
+	}
+	if n := strings.Count(all, "\nCards: "); n != 2 {
+		t.Errorf("%d Cards lines, want 2: a note nobody answered about has none", n)
+	}
+	RecordNoteDeliveries(cache, time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), DeliveryEdit, "a.go", "s1", []string{"N-0001"})
+	parts := build()
+	if all := strings.Join(parts, "\n"); !strings.Contains(all, "since 2026-12-01)\nCards: helped on 1 (F-0003), noise on 1 (F-0001). By") {
+		t.Error("measured deliveries moved the Cards line")
+	}
+	for i, p := range parts {
+		for _, want := range []string{
+			"A note without the line was not answered by any card.",
+			"Noise in a context means the note showed up where it did not serve, not that it is wrong.",
+			"A note that was noise in several contexts and never helped is one of the first to check",
+			"Noise is never a reason nor a proof for a note to leave.",
+		} {
+			if !strings.Contains(p, want) {
+				t.Errorf("part %d lacks %q", i+1, want)
+			}
+		}
+	}
+}
+
+// F-0730 crit. 6: a log of answers that does not open leaves the request as it
+// was and says the answers were not read, in place of the rule of the note
+// without the line.
+func TestBuildDreamNotes_AnswersThatCannotBeRead(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: "alpha body"})
+	build := func() string {
+		_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+		if err != nil || len(parts) != 1 {
+			t.Fatalf("%d parts, %v", len(parts), err)
+		}
+		return parts[0]
+	}
+	before := build()
+	answerCard(t, repo, "F-0001", 1, "", "N-0001", "")
+	tornEvents(t, repo)
+	got := build()
+	const unread = "The cards' answers were not read (the event log did not open)"
+	if strings.Count(got, unread) != 1 || strings.Contains(got, "\nCards: ") || strings.Contains(got, "was not answered by any card") {
+		t.Fatalf("request = %s", got)
+	}
+	rule := func(s string) string {
+		lines := strings.Split(s, "\n")
+		return strings.Join(slices.DeleteFunc(lines, func(l string) bool {
+			return strings.Contains(l, unread) || strings.Contains(l, "was not answered by any card")
+		}), "\n")
+	}
+	if rule(got) != rule(before) {
+		t.Errorf("the rest changed:\n%s\n---\n%s", before, got)
 	}
 }

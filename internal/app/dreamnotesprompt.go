@@ -17,6 +17,7 @@ type dreamNoteData struct {
 	files    map[string][]string
 	filesErr error
 	decided  map[string][]store.DreamProposal
+	cards    map[string]NoteCards // what the cards answered (F-0730)
 }
 
 // uses is the reads of a note: the ones after a delivery and the ones nobody prompted.
@@ -38,6 +39,9 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 	} else {
 		s := d.use[n.ID]
 		fmt.Fprintf(&b, "Use: %d deliveries, %d uses (this machine, since %s)\n", s.Count, s.uses(), d.since.Format("2006-01-02"))
+	}
+	if c, ok := d.cards[n.ID]; ok {
+		fmt.Fprintf(&b, "Cards: %s\n", RedactSecrets(oneLine(c.Line())))
 	}
 	files := d.files[n.ID]
 	switch {
@@ -80,6 +84,19 @@ In doubt, keep it: a good note that leaves costs more than a useless one that st
 - Before you say the code does or does not have something, check that your search works: run it on a string you know is there. A search that finds nothing proves nothing by itself.
 `
 
+// dreamCardsCriterion is how to read the Cards lines (F-0730 crit. 2, 6): noise
+// only says where to look first, and never takes a note out.
+func dreamCardsCriterion(unread bool) string {
+	read := "- A \"Cards:\" line says what the delivered cards answered about the note: on how many it helped and on how many it was noise, with their ids, then the same counts for each context it was shown in. A card that was shown the note in two contexts counts once in the first numbers and in both contexts. A note without the line was not answered by any card.\n"
+	if unread {
+		read = "- The cards' answers were not read (the event log did not open): no note has a \"Cards:\" line, which says nothing about them.\n"
+	}
+	return read + `- Noise in a context means the note showed up where it did not serve, not that it is wrong.
+- A note that was noise in several contexts and never helped is one of the first to check: start there, and ask it the same two questions.
+- Noise is never a reason nor a proof for a note to leave.
+`
+}
+
 const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N- id it changes and "reason" why, in a sentence, for the person who decides:
 - retire: the note leaves. "why" is one of:
   - "in-code": the code already shows it, or a test or a lint rule already enforces it. "proof" quotes that file: {"file": "path/from/the/project/root", "text": "..."}.
@@ -96,7 +113,7 @@ cerne checks every quote before a person sees the proposal, and drops the ones t
 `
 
 // dreamNotesPrompts is the request of each part.
-func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, focus string, file func(int, string) string) []string {
+func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
 	total := 0
 	partOf := map[string]int{}
@@ -120,7 +137,7 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, focus string, f
 	for i, part := range parts {
 		var b strings.Builder
 		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
-		b.WriteString(dreamNotesCriterion)
+		b.WriteString(dreamNotesCriterion + dreamCardsCriterion(cardsUnread))
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}

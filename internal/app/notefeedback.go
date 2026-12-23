@@ -229,41 +229,100 @@ func checkFeedbackCard(repoDir, id string) error {
 // NoteFeedback counts, per context, in how many cards the note helped and in
 // how many it was noise, from the newest answer of each card.
 func NoteFeedback(repoDir, noteID string) ([]ContextFeedback, error) {
+	// The whole log, not the answers' lines alone: 'cerne note show' warns on
+	// any line it cannot read.
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return nil, err
 	}
-	latest := map[string]domain.Event{}
-	for _, ev := range events {
-		if ev.Type == eventNoteFeedback && !ev.At.Before(latest[ev.EntityID].At) {
-			latest[ev.EntityID] = ev
-		}
-	}
-	noteID = domain.CanonicalID(noteID)
-	count := map[string]*ContextFeedback{}
-	for _, ev := range latest {
-		var contexts map[string][]string
-		if json.Unmarshal([]byte(ev.Payload["contexts"]), &contexts) != nil {
-			continue
-		}
-		helped := slices.Contains(strings.Split(ev.Payload["helped"], ","), noteID)
-		for _, c := range contexts[noteID] {
-			n := count[c]
-			if n == nil {
-				n = &ContextFeedback{Context: c}
-				count[c] = n
-			}
-			if helped {
-				n.Helped++
-			} else {
-				n.Noise++
-			}
-		}
-	}
-	var out []ContextFeedback
-	for _, n := range count {
-		out = append(out, *n)
-	}
+	out := countCards(cardAnswers(events))[domain.CanonicalID(noteID)].Feedback
 	slices.SortFunc(out, func(a, b ContextFeedback) int { return cmp.Compare(a.Context, b.Context) })
 	return out, nil
+}
+
+// NoteCards is what the cards answered about one note (F-0730): the totals are
+// in cards, one per card however many contexts showed it the note, and the
+// lists name those cards by id; Feedback goes by noise, then by context.
+type NoteCards struct {
+	Helped      int               `json:"helped"`
+	HelpedCards []string          `json:"helped_cards,omitempty"`
+	Noise       int               `json:"noise"`
+	NoiseCards  []string          `json:"noise_cards,omitempty"`
+	Feedback    []ContextFeedback `json:"feedback,omitempty"`
+}
+
+// Line is c as the review request and 'cerne dream pending' write it: the
+// first numbers are cards, those of a context the cards of that context.
+func (c NoteCards) Line() string {
+	side := func(n int, cards []string) string {
+		if n == 0 {
+			return "0"
+		}
+		return fmt.Sprintf("%d (%s)", n, strings.Join(cards, ", "))
+	}
+	line := "helped on " + side(c.Helped, c.HelpedCards) + ", noise on " + side(c.Noise, c.NoiseCards)
+	var contexts []string
+	for _, f := range c.Feedback {
+		contexts = append(contexts, fmt.Sprintf("%s: helped %d, noise %d", f.Context, f.Helped, f.Noise))
+	}
+	if len(contexts) > 0 {
+		line += ". By context: " + strings.Join(contexts, "; ")
+	}
+	return line
+}
+
+// noteCardCounts is NoteCards of every note some card answered about, from one
+// read of the events.
+func noteCardCounts(repoDir string) (map[string]NoteCards, error) {
+	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
+	if err != nil {
+		return nil, err
+	}
+	return countCards(cardAnswers(events)), nil
+}
+
+// countCards adds up, per note, the standing answers.
+func countCards(answers map[string]noteAnswer) map[string]NoteCards {
+	out := map[string]NoteCards{}
+	byContext := map[[2]string]ContextFeedback{} // note, context
+	for card, a := range answers {
+		helped := map[string]bool{} // note -> its side; helped wins
+		for _, n := range a.noise {
+			helped[n] = false
+		}
+		for _, n := range a.helped {
+			helped[n] = true
+		}
+		for note, h := range helped {
+			c := out[note]
+			side := ContextFeedback{Noise: 1}
+			if h {
+				side = ContextFeedback{Helped: 1}
+				c.HelpedCards = append(c.HelpedCards, card)
+			} else {
+				c.NoiseCards = append(c.NoiseCards, card)
+			}
+			c.Helped += side.Helped
+			c.Noise += side.Noise
+			out[note] = c
+			for _, ctx := range a.contexts[note] {
+				n := byContext[[2]string{note, ctx}]
+				n.Context, n.Helped, n.Noise = ctx, n.Helped+side.Helped, n.Noise+side.Noise
+				byContext[[2]string{note, ctx}] = n
+			}
+		}
+	}
+	for k, n := range byContext {
+		c := out[k[0]]
+		c.Feedback = append(c.Feedback, n)
+		out[k[0]] = c
+	}
+	for _, c := range out {
+		slices.Sort(c.HelpedCards)
+		slices.Sort(c.NoiseCards)
+		slices.SortFunc(c.Feedback, func(a, b ContextFeedback) int {
+			return cmp.Or(cmp.Compare(b.Noise, a.Noise), cmp.Compare(a.Context, b.Context))
+		})
+	}
+	return out
 }
