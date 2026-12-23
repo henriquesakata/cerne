@@ -70,3 +70,6 @@ trackers = [{name = "github", kind = "github", url = "https://github.com/henriqu
 # again with scripts/note-relevance.sh before changing it.
 [notes]
 suggest_max = 10
+
+[dream]
+enabled = true
