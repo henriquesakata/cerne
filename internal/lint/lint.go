@@ -121,7 +121,7 @@ const StalePendingAfter = 30 * 24 * time.Hour
 
 // advisoryRules are the warning-severity rules: printed like any other, but
 // they never fail 'cerne lint' on their own.
-var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleReviewDue: true, RuleCriterionTestsConfig: true, RuleEpicMarkOtherChild: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleNoteUndelivered: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true, RuleForbiddenTerm: true, RuleCitedCodeChanged: true, RuleInstructionInContent: true, RuleOverdueCaveat: true}
+var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleReviewDue: true, RuleCriterionTestsConfig: true, RuleEpicMarkOtherChild: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleNoteUndelivered: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true, RuleForbiddenTerm: true, RuleCitedCodeChanged: true, RuleInstructionInContent: true, RuleOverdueCaveat: true, RuleDeadTrigger: true}
 
 // Advisory reports whether rule is a warning that does not fail the lint.
 func Advisory(rule string) bool { return advisoryRules[rule] }
@@ -168,7 +168,7 @@ func DropGauntletRules(findings []Finding, gauntletOn bool) []Finding {
 func Blocking(f Finding) bool { return !Advisory(f.Rule) && !f.Downgraded }
 
 // RuleOrder is the deterministic report order of the lint rules.
-var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging, RuleForbiddenTerm, RuleNoteUndelivered, RuleReviewDue, RuleEpicMarkOtherChild, RuleCitedCodeChanged, RuleInstructionInContent, RuleOverdueCaveat}
+var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging, RuleForbiddenTerm, RuleNoteUndelivered, RuleReviewDue, RuleEpicMarkOtherChild, RuleCitedCodeChanged, RuleInstructionInContent, RuleOverdueCaveat, RuleDeadTrigger}
 
 var ruleRank = map[string]int{
 	RuleRefToSuperseded:          0,
@@ -226,6 +226,7 @@ var ruleRank = map[string]int{
 	RuleCitedCodeChanged:         52,
 	RuleInstructionInContent:     53,
 	RuleOverdueCaveat:            54,
+	RuleDeadTrigger:              55,
 }
 
 // Finding is one lint problem detected in the backend.
