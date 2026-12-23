@@ -53,6 +53,9 @@ func TestLiveCitingIgnoresCase(t *testing.T) {
 	if err := store.SaveDecision(repo, store.Decision{ID: "D-0001", Title: "After [[n-0001]]", State: domain.DecisionActive}); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.SaveDecision(repo, store.Decision{ID: "D-0002", Title: "N-0001a and N-0001_v2", State: domain.DecisionActive}); err != nil {
+		t.Fatal(err)
+	}
 	db := filepath.Join(t.TempDir(), "index.db")
 	if err := Rebuild(repo, db, time.Now()); err != nil {
 		t.Fatal(err)

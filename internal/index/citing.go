@@ -22,7 +22,7 @@ func LiveCiting(dbPath string, ids []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	for _, id := range ids {
 		// the tokenizer drops the dash and the case: "n 0001" matches too
-		literal := regexp.MustCompile(`(?i)(^|[^A-Za-z0-9-])` + regexp.QuoteMeta(id) + `([^0-9]|$)`)
+		literal := regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_-])` + regexp.QuoteMeta(id) + `([^A-Za-z0-9_]|$)`)
 		rows, err := db.Query(liveCitingSQL, "{title body} : "+quotePhrase(id))
 		if err != nil {
 			return nil, err
