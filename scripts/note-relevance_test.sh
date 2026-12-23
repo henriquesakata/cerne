@@ -74,12 +74,14 @@ write("project.json", json.dumps({"name": "Fix", "modules": None}))
 for n in (1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
     note(n)
 for id in ("F-0001", "F-0002", "F-0003", "B-0004", "F-0005"):
-    card(id, "approved"); doc(id, "spec", "# Spec\n\n## Problem\n\nx\n"); doc(id, "plan", "# Plan\n\nSee [[N-0003]].\n")
+    card(id, "approved"); doc(id, "spec", "# Spec\n\n## Problem\n\nx\n"); doc(id, "plan", "# Plan\n\nSee [[n-0003]].\n")
 note(9, informs=["F-0005"])
 commit("seed")
 note(4, state="obsolete"); commit("retire N-0004")
 start("F-0001")
 note(2); commit("N-0002 is born after the start")
+doc("F-0001", "plan", "# Plan\n\nSee [[N-0003]] and, since the work began, [[N-0001]].")
+start("F-0001")  # again, after a revert: the first start is the one that counts
 event("feature.note_feedback", "F-0001", helped="N-0008", noise="N-0001")
 event("feature.note_feedback", "F-0001", helped="N-0007,N-0002", noise="")
 deliver("F-0001", "## Result\n\nUsed N-0001 and [[N-0005]], N-0001 again; N-0002, N-0003 and N-0004 too.\n<!-- N-0010 -->\n\n"
@@ -90,9 +92,10 @@ deliver("F-0003", "## Result\n\nDelivered with no start: N-0001.")
 start("B-0004"); deliver("B-0004", "## Result\n\nUsed N-0011.")
 start("F-0005"); deliver("F-0005", "## Result\n\nUsed N-0009 and N-0012.")
 start("F-0007")  # never delivered
-start("F-0006"); deliver("F-0006", "## Result\n\nBorn already started: N-0001.")
+start("F-0006"); note(7, state="obsolete"); deliver("F-0006", "## Result\n\nBorn already started: N-0001.")
 # After the cut-off date: another edit of a result, and another card.
-doc("F-0005", "result", "## Result\n\nUsed N-0009, N-0012 and N-0001."); commit("late edit")
+doc("F-0005", "result", "## Result\n\nUsed N-0009, N-0012 and N-0001.")
+event("feature.note_feedback", "F-0005", helped="N-0011", noise=""); commit("late edit")
 write("content/features/F-0002/result.md", "Used N-0001."); commit("late edit 2")
 open(f"{cache}/notedelivery.ndjson", "w").write('{"note":"N-0001"}\n')
 PY
@@ -110,8 +113,10 @@ if args[0] == "search":
 assert args[0] == "context" and "--json" in args and os.path.exists(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db")
 id = args[1]
 if id == "B-0004" and mode != "steady":
-    print("boom: cannot read the card", file=sys.stderr); sys.exit(3)
+    print("boom in " + os.getcwd(), file=sys.stderr); sys.exit(3)
 open(os.environ["CERNE_CACHE_DIR"] + "/fix/notedelivery.ndjson", "a").write("delivered\n")
+if mode == "odd":
+    print("[]"); sys.exit()
 card = json.load(open(f"{repo}/entities/features/{id}.json"))
 notes = [json.load(open(f)) for f in sorted(glob.glob(f"{repo}/entities/notes/*.json"))]
 notes = [n for n in notes if n["state"] == "active"]
@@ -124,20 +129,21 @@ items += [{"id": n["id"], "kind": "note", "ring": "a"} for n in notes if id in n
 items += [{"id": n["id"], "kind": "note", "ring": "c"} for n in notes if id not in n["informs"]]
 print(json.dumps({"id": card["id"], "items": items}))
 PY
-for m in a b steady; do
+for m in a b steady odd; do
   printf '#!/bin/sh\nexec python3 "%s" %s "$@"\n' "$tmp/fake.py" "$m" >"$tmp/bin-$m"
   chmod +x "$tmp/bin-$m"
 done
 snap() { (cd "$tmp/cache" && find . -type f -exec cksum {} + | sort -k3); }
 run() { CERNE_SESSION=leak bash "$here/note-relevance.sh" "$@"; }
-until=2026-01-16
+until=2026-01-17
 
 snap >"$tmp/before"
 run "$tmp/cache/fix" "$tmp/bin-a" --until $until >"$tmp/one" 2>"$tmp/one.err" || { bad "one binary: exit $?"; cat "$tmp/one.err"; }
 
 # F-0715 crit. 1: N-0002 (born later), N-0003 (in the plan), N-0004 (retired),
 # N-0006 (cost section), N-0008 (an older feedback) and N-0010 (a comment) are
-# not expected; F-0002, F-0003 and F-0007 are no case.
+# not expected, though a later plan cites N-0001 and N-0007 is retired later;
+# F-0002, F-0003 and F-0007 are no case.
 # F-0715 crit. 3: position among the notes, "-" for a missing one, and the ring.
 # F-0715 crit. 2: N-0005, linked to the card after the delivery, is in ring c.
 has "expected notes and positions" "$tmp/one" "F-0001  N-0001 1c  N-0005 3c  N-0007 5c"
@@ -152,16 +158,18 @@ has "notes per card" "$tmp/one" "notes delivered per card: 9.5"
 has "by ring" "$tmp/one" "expected notes by ring: a 1, c 3, missing 1"
 
 # F-0715 crit. 5
-has "cut-off and cases" "$tmp/one" "until 2026-01-16 (UTC): 2 cases measured, 2 left out"
+has "cut-off and cases" "$tmp/one" "until 2026-01-17 (UTC): 2 cases measured, 2 left out"
 run "$tmp/cache/fix" "$tmp/bin-a" --until $until --jobs 1 >"$tmp/again" 2>/dev/null
 cmp -s "$tmp/one" "$tmp/again" && ok "the same round prints the same bytes" || bad "a second round differs"
-run "$tmp/cache/fix" "$tmp/bin-a" --until 2026-01-31 2>/dev/null | grep -q '^F-0005  N-0001 2c  N-0009 1a  N-0012 -$' \
-  && ok "a later cut-off reads the later result" || bad "a later cut-off does not read the later result"
+run "$tmp/cache/fix" "$tmp/bin-a" --until 2026-01-31 2>/dev/null | grep -q '^F-0005  N-0001 2c  N-0009 1a  N-0011 10c  N-0012 -$' \
+  && ok "a later cut-off reads the later result and feedback" || bad "a later cut-off does not read the later result"
 run "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/out" 2>&1 && bad "no --until was accepted" || ok "--until is required"
 run "$tmp/cache/fix" "$tmp/bin-a" --until yesterday >"$tmp/out" 2>&1 && bad "a bad date was accepted" || ok "a bad date is refused"
 
 # F-0715 crit. 7: named with the reason, counted apart, and the rest goes on.
-has "a failing binary leaves the card out" "$tmp/one" "left out: B-0004: A failed: boom: cannot read the card"
+has "a failing binary leaves the card out" "$tmp/one" "left out: B-0004: A failed: boom in <tmp>/proj"
+run "$tmp/cache/fix" "$tmp/bin-odd" --until $until >"$tmp/odd" 2>/dev/null
+has "an answer in another shape leaves the card out" "$tmp/odd" "left out: F-0001: A failed: unexpected answer (TypeError)"
 has "a card the start commit does not hold" "$tmp/one" "left out: F-0006: the backend did not hold the card before its start"
 
 # F-0715 crit. 4: the same cases, totals side by side, gains and losses per cut.
@@ -175,7 +183,7 @@ has "lost" "$tmp/two" "  B lost: F-0001 N-0001"
 run "$tmp/cache/fix" "$tmp/bin-steady" --until $until 2>/dev/null | grep -q '^B-0004 ' && ok "the steady binary measures B-0004" || bad "steady lost B-0004"
 run "$tmp/cache/fix" "$tmp/bin-steady" "$tmp/bin-b" --until $until >"$tmp/mixed" 2>/dev/null
 grep -q '^B-0004 ' "$tmp/mixed" && bad "a card that failed in B was measured" || ok "a card that fails in one leaves both"
-has "names the side that failed" "$tmp/mixed" "left out: B-0004: B failed: boom: cannot read the card"
+has "names the side that failed" "$tmp/mixed" "left out: B-0004: B failed: boom in <tmp>/proj"
 
 # F-0715 crit. 6
 snap >"$tmp/after"

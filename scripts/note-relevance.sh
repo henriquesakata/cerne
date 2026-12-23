@@ -22,7 +22,7 @@ import argparse, collections, datetime, json, os, queue, re, shutil, subprocess,
 from concurrent.futures import ThreadPoolExecutor
 
 CUTS = (3, 5, 10, None)
-NOTE = re.compile(r"\bN-\d{4,}\b")
+NOTE = re.compile(r"\bN-\d{4,}\b", re.I)
 
 ap = argparse.ArgumentParser(prog="scripts/note-relevance.sh")
 ap.add_argument("cache", metavar="cache-dir")
@@ -43,7 +43,7 @@ if not os.path.isdir(os.path.join(source, ".git")):
     ap.error(f"no backend clone at {source}")
 project = os.path.basename(os.path.abspath(args.cache))
 
-work = tempfile.mkdtemp(prefix="note-relevance-")
+work = os.path.realpath(tempfile.mkdtemp(prefix="note-relevance-"))
 # A clean environment: no agent identity, no user settings, no network.
 env = {"PATH": os.environ["PATH"], "HOME": f"{work}/home", "TMPDIR": f"{work}/tmp", "LANG": "C.UTF-8",
        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file",
@@ -105,11 +105,15 @@ def history(repo, cut):
     return starts, helped
 
 
+def ids(text):
+    return {n.upper() for n in NOTE.findall(text)}
+
+
 def cited(result):
     """The note ids of a result, without comments and without the cost section."""
     text = re.sub(r"<!--.*?-->", "", result, flags=re.S)
     text = re.sub(r"^## Custo[ \t]*$.*?(?=^## |\Z)", "", text, flags=re.S | re.M)
-    return set(NOTE.findall(text))
+    return ids(text)
 
 
 def find_cases(repo, cut):
@@ -119,9 +123,9 @@ def find_cases(repo, cut):
     for id, started in starts.items():
         if tree.entity(cut, "features", id).get("state") not in ("implemented", "done"):
             continue
-        notes = cited(tree.read(cut, f"content/features/{id}/result.md")) | set(NOTE.findall(helped.get(id, "")))
+        notes = cited(tree.read(cut, f"content/features/{id}/result.md")) | ids(helped.get(id, ""))
         before = f"{started}^"
-        linked = set(NOTE.findall(tree.read(before, f"content/features/{id}/spec.md") + tree.read(before, f"content/features/{id}/plan.md")))
+        linked = ids(tree.read(before, f"content/features/{id}/spec.md") + tree.read(before, f"content/features/{id}/plan.md"))
         expected = sorted(n for n in notes - linked if tree.entity(before, "notes", n).get("state") == "active")
         if not expected:
             continue
@@ -163,8 +167,10 @@ def measure(case):
                 packs.append(package(binary, slot, id))
             except subprocess.TimeoutExpired:
                 return f"{name} failed: no answer in 300 s"
-            except (RuntimeError, ValueError, KeyError) as e:
-                return f"{name} failed: {e}"
+            except (RuntimeError, OSError) as e:  # the slot varies from round to round
+                return f"{name} failed: {e}".replace(slot, "<tmp>")
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
+                return f"{name} failed: unexpected answer ({type(e).__name__})"
         return packs
     except subprocess.CalledProcessError as e:
         return f"cannot rebuild the backend: {(e.stderr or str(e)).strip().splitlines()[0]}"
