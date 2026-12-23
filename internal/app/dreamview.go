@@ -1,0 +1,175 @@
+package app
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// DreamNoteSeen is one note a proposal changes: how long its text is and its
+// use on this machine.
+type DreamNoteSeen struct {
+	ID         string `json:"id"`
+	Chars      int    `json:"chars"`
+	Deliveries int    `json:"deliveries"`
+	Uses       int    `json:"uses"`
+}
+
+// DreamLost is what a repeated note has and the one that stays lacks: accepting
+// takes it away, since the note that stays does not change.
+type DreamLost struct {
+	When       []string `json:"when,omitempty"`
+	Components []string `json:"components,omitempty"`
+	Links      []string `json:"links,omitempty"`
+}
+
+// DreamView is an open proposal with what a person decides it with: the text it
+// would change and, for one of the pass over the notes (F-0724), why it is
+// stale, the use of its notes and who still cites them.
+type DreamView struct {
+	store.DreamProposal
+	Current string `json:"current"`
+	// TargetTitle names the note it changes (F-0723), the first of a merge:
+	// most errata and retirements carry no title of their own.
+	TargetTitle string          `json:"target_title,omitempty"`
+	StaleNote   string          `json:"stale_note,omitempty"`
+	StaleWhy    string          `json:"stale_why,omitempty"` // DreamStaleInactive or DreamStaleChanged
+	Notes       []DreamNoteSeen `json:"notes,omitempty"`
+	// Lost is set only for a repeated note that has something of its own.
+	Lost *DreamLost `json:"lost,omitempty"`
+	// Unmeasured: this machine recorded no delivery at all, so the zeros of
+	// Notes say nothing.
+	Unmeasured bool     `json:"unmeasured,omitempty"`
+	CitedFiles []string `json:"cited_files,omitempty"`
+	CitedDocs  []string `json:"cited_docs,omitempty"`
+	// CitesUnread: git or the index did not answer, so the two lists say nothing.
+	CitesUnread bool `json:"cites_unread,omitempty"`
+}
+
+// Stale reports whether a note the proposal depends on changed or left.
+func (v DreamView) Stale() bool { return v.StaleWhy != "" }
+
+// DreamViews is the open proposals of both queues as a person reads them, in
+// the order of DreamPending with the stale ones last.
+func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile) ([]DreamView, error) {
+	open, err := DreamPending(repoDir, cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	var views []DreamView
+	var ids []string // the notes the live proposals of the pass over the notes change
+	for _, p := range open {
+		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p)}
+		if id, _, _ := strings.Cut(p.Target, ","); id != "" && p.Kind != "instruction" {
+			n, _ := store.LoadNote(repoDir, id) // a deleted note is listed by its id alone
+			v.TargetTitle = n.Title
+		}
+		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, p); !v.Stale() && p.From == store.DreamFromNotes {
+			ids = append(ids, dreamTargets(p)...)
+		}
+		views = append(views, v)
+	}
+	slices.SortStableFunc(views, func(a, b DreamView) int {
+		switch {
+		case a.Stale() == b.Stale():
+			return 0
+		case a.Stale():
+			return 1
+		}
+		return -1
+	})
+	if len(ids) == 0 {
+		return views, nil
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	files, filesErr := noteCitations(projDir, ids)
+	docs, docsErr := liveCiting(repoDir, ids)
+	use, unmeasured := NoteDeliveries(cacheDir), NoteDeliveriesSince(cacheDir).IsZero()
+	for i := range views {
+		v := &views[i]
+		if v.From != store.DreamFromNotes || v.Stale() {
+			continue
+		}
+		v.CitesUnread, v.Unmeasured = filesErr != nil || docsErr != nil, unmeasured
+		targets := dreamTargets(v.DreamProposal)
+		for _, id := range targets {
+			text, _ := dreamNoteText(repoDir, id)
+			v.Notes = append(v.Notes, DreamNoteSeen{ID: id, Chars: utf8.RuneCountInString(text), Deliveries: use[id].Count, Uses: use[id].uses()})
+			v.CitedFiles = append(v.CitedFiles, files[id]...)
+			for _, by := range docs[id] {
+				if !slices.Contains(targets, by) { // it leaves too
+					v.CitedDocs = append(v.CitedDocs, by)
+				}
+			}
+		}
+		if v.Why == dreamWhyDuplicate && len(v.Proof) > 0 {
+			v.Lost = dreamLost(repoDir, v.Target, v.Proof[0].Note)
+		}
+		slices.Sort(v.CitedFiles)
+		slices.Sort(v.CitedDocs)
+		v.CitedFiles, v.CitedDocs = slices.Compact(v.CitedFiles), slices.Compact(v.CitedDocs)
+	}
+	return views, nil
+}
+
+// dreamLost is what the note that leaves has and keeper lacks, word for word: a
+// trigger that a wider one of keeper covers is listed too. nil when nothing.
+func dreamLost(repoDir, leaves, keeper string) *DreamLost {
+	a, errA := store.LoadNote(repoDir, leaves)
+	b, errB := store.LoadNote(repoDir, keeper)
+	if errA != nil || errB != nil {
+		return nil
+	}
+	only := func(from, in []string) []string {
+		return slices.DeleteFunc(slices.Clone(from), func(x string) bool { return x == keeper || slices.Contains(in, x) })
+	}
+	l := DreamLost{When: only(a.When, b.When), Components: only(a.Components, b.Components), Links: only(a.Informs, b.Informs)}
+	if len(l.When)+len(l.Components)+len(l.Links) == 0 {
+		return nil
+	}
+	return &l
+}
+
+// liveCiting asks the search index, built here when there is none yet.
+func liveCiting(repoDir string, ids []string) (map[string][]string, error) {
+	db := project.IndexPathForRepo(repoDir)
+	if _, err := os.Stat(db); err != nil {
+		refreshIndex(repoDir, true)
+	}
+	return index.LiveCiting(db, ids)
+}
+
+// DreamNotesTotals is what the open proposals of the pass over the notes would
+// do together: the notes that leave and enter, and the characters of their text.
+type DreamNotesTotals struct{ Leave, Enter, Before, After int }
+
+// SumDreamNotes adds up the proposals of the pass over the notes that still
+// hold; a note two of them change counts once.
+func SumDreamNotes(views []DreamView) DreamNotesTotals {
+	var t DreamNotesTotals
+	seen := map[string]bool{}
+	for _, v := range views {
+		if v.From != store.DreamFromNotes || v.Stale() {
+			continue
+		}
+		for _, n := range v.Notes {
+			if !seen[n.ID] {
+				seen[n.ID] = true
+				t.Leave++
+				t.Before += n.Chars
+			}
+		}
+		if v.Kind != "retire" {
+			t.Enter++
+			t.After += utf8.RuneCountInString(v.Text)
+		}
+	}
+	return t
+}

@@ -371,6 +371,10 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		// not %q: the request names `cerne guide "interview"`.
 		fmt.Fprintf(out, "  %d. Ask your agent: \"%s\"\n", step, guide.InterviewAsk)
 		step++
+		if files := longInstructionFiles(targetDir); files != "" {
+			fmt.Fprintf(out, "  %d. Ask your agent: \"%s\"\n", step, guide.SlimAsk(files))
+			step++
+		}
 	}
 	if project.KnowledgeMode(targetDir) {
 		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstNoteAsk)
@@ -402,6 +406,32 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	}
 	fmt.Fprintln(out, "First week: "+guide.FirstWeekURL)
 	return nil
+}
+
+// instructionLimit is the size above which init asks to slim an instruction
+// file (F-0722): it enters every session whole.
+const instructionLimit = 6 * 1024
+
+// longInstructionFiles names each instruction file at dir's root that is over
+// instructionLimit, cerne's own block aside, as "AGENTS.md (43 KB)", joined by
+// " and "; "" when none is. A symlink is skipped: its target is listed itself
+// or lives elsewhere.
+func longInstructionFiles(dir string) string {
+	var long []string
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
+		path := filepath.Join(dir, name)
+		if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if n := len(skills.StripManagedBlock(raw)); n > instructionLimit {
+			long = append(long, fmt.Sprintf("%s (%d KB)", name, n/1024))
+		}
+	}
+	return strings.Join(long, " and ")
 }
 
 // ErrGitignoreSymlink: .gitignore is a symlink, so init will not write through it.

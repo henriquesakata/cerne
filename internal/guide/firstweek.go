@@ -22,3 +22,9 @@ const FirstNoteAsk = "Use cerne to remember <something you learned>: save it as 
 // KnowledgeAskLine is the fixed query line under those steps; `cerne ask`
 // writes no event, so it is not a step.
 const KnowledgeAskLine = `Query what the project knows: cerne ask "<question>"`
+
+// SlimAsk is the request a new project with a long instruction file hands its
+// agent (F-0722); files names each one with its size.
+func SlimAsk(files string) string {
+	return "Use cerne to slim " + files + `: show me what stays and where each other rule goes, and wait for my yes before changing anything (cerne guide "what stays in CLAUDE.md").`
+}

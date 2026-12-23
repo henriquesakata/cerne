@@ -315,6 +315,14 @@ func StripManagedBlock(raw []byte) []byte {
 	return out
 }
 
+// pointerUsage is how to use cerne, for the agents that read the block and may
+// have no session hook (F-0722): at most 6 lines, it enters every session.
+const pointerUsage = "- Start with `cerne next`; open a card with `cerne context <id>`.\n" +
+	"- Before you decide or debug something, run `cerne search \"<topic>\"`: it may be settled already.\n" +
+	"- Register the work before you start it: a card (`cerne feature new`, `cerne bug new`) when the project keeps cards, else `cerne work start`.\n" +
+	"- Record what the code does not tell with `cerne note new`, not in this file.\n" +
+	"- Anything else: `cerne guide \"<question>\"`."
+
 // writePointer adds or refreshes the single managed block in a user-owned doc.
 // It never rewrites anything outside the markers, never writes through a
 // symlink, mirrors the file's predominant line ending, writes atomically, and
@@ -350,6 +358,7 @@ func writePointer(projDir, name, skillPath string, dry bool) Result {
 	}
 	block := pointerBegin + nl +
 		"cerne authoring guide: before creating or managing cerne features, decisions or references, read `" + skillPath + "`." + nl +
+		strings.ReplaceAll(pointerUsage, "\n", nl) + nl +
 		pointerEnd
 
 	start, end, found, ok := scanBlock(raw)

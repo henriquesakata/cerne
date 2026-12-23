@@ -562,3 +562,62 @@ func TestMaterializeWipesSupersededOnRerun(t *testing.T) {
 		}
 	}
 }
+
+// F-0724 crit. 1, 2: a pull keeps the requests and answers waiting in the
+// .pending folder of each area, and still clears everything else, a linked
+// folder included, without following the link.
+func TestMaterializeKeepsPendingAnswers(t *testing.T) {
+	backend := seedBackend(t)
+	docsDir := filepath.Join(t.TempDir(), ".docs")
+	elsewhere := filepath.Join(t.TempDir(), "links")
+	write := func(p string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("kept"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	var keep, clear []string
+	for _, rel := range []string{"dream/.pending/notes-1.json", "import/.pending/plan.json", "wiki/.pending/modules/finance.md"} {
+		keep = append(keep, write(filepath.Join(docsDir, filepath.FromSlash(rel))))
+	}
+	for _, rel := range []string{"wiki/old.md", "wiki/modules/old.md", "dream/x.md", "current/.pending/x.md", "current/notes/N-0099-x.md", "other/.pending/x", ".pending/x", "old.md"} {
+		clear = append(clear, write(filepath.Join(docsDir, filepath.FromSlash(rel))))
+	}
+	target := write(filepath.Join(elsewhere, "mine.md"))
+	if err := os.Symlink(elsewhere, filepath.Join(docsDir, "links")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	manifest, err := Materialize(backend, docsDir, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append(keep, target) {
+		if got, err := os.ReadFile(p); err != nil || string(got) != "kept" {
+			t.Errorf("%s = %q, %v; want it kept", p, got, err)
+		}
+	}
+	for _, p := range append(clear, filepath.Join(docsDir, "links")) {
+		mustNotExist(t, p)
+	}
+	for rel := range manifest {
+		if strings.Contains(rel, ".pending") {
+			t.Errorf("the manifest tracks %s", rel)
+		}
+	}
+
+	// A .docs that is itself a link is replaced, never emptied through it.
+	linked := filepath.Join(t.TempDir(), ".docs")
+	if err := os.Symlink(elsewhere, linked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Materialize(backend, linked, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("a linked .docs was emptied: %v", err)
+	}
+}

@@ -1,0 +1,294 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/llm"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// errDreamNotesMode: the pass over the notes needs an agent that opens the code (F-0724).
+var errDreamNotesMode = errors.New("cerne dream --notes needs an agent that opens the code")
+
+// dreamNotesRel is the request ("md") or the answer ("json") of one part of
+// the pass over the notes.
+func dreamNotesRel(part int, ext string) string {
+	return fmt.Sprintf(".docs/dream/.pending/notes-%d.%s", part, ext)
+}
+
+// dreamNotesDir holds the requests, the answers and the pass they belong to.
+func dreamNotesDir(projDir string) string {
+	return filepath.Join(projDir, filepath.FromSlash(path.Dir(dreamNotesRel(1, "md"))))
+}
+
+// runDreamNotes is cerne dream --notes: it writes the request of the review of
+// the notes for the agent, or, with ingest, queues what it answered.
+func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
+	ctx, err := dreamProject(dir)
+	if err != nil {
+		return err
+	}
+	if ingest {
+		return ingestDreamNotes(cmd.OutOrStdout(), ctx)
+	}
+	// A CLI agent's mode is the detected default of who works with one: the
+	// request goes to files all the same, and the agent at hand answers it.
+	if mode := llm.ResolveMode(ctx.cfg.LLM.Mode); mode != llm.ModeDelegation && !linksCLIAgent(mode) {
+		return fmt.Errorf("%w, and the mode %s sends the request to a model through an API: run 'cerne settings set llm.mode delegation --scope project', then ask your agent to run 'cerne dream --notes'", errDreamNotesMode, mode)
+	}
+	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now())
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if len(parts) == 0 {
+		fmt.Fprintln(out, "No active notes to review.")
+		return nil
+	}
+	pending := dreamNotesDir(ctx.projDir)
+	if err := os.MkdirAll(pending, 0o755); err != nil {
+		return err
+	}
+	// Only this pass's files: an earlier review's part would be read as an answer.
+	old, _ := filepath.Glob(filepath.Join(pending, "notes-*"))
+	for _, f := range old {
+		if err := os.Remove(f); err != nil {
+			return err
+		}
+	}
+	for i, text := range parts {
+		if err := os.WriteFile(filepath.Join(ctx.projDir, filepath.FromSlash(dreamNotesRel(i+1, "md"))), []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
+	if err := app.SaveDreamNotesPass(pending, pass); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%d active note(s) in %d part(s), ~%d tokens to read (estimate: half of the characters).\n", len(pass.Hashes), len(parts), app.EstimateLinkTokens(parts))
+	for i := range parts {
+		fmt.Fprintf(out, "  answer %s into %s\n", dreamNotesRel(i+1, "md"), dreamNotesRel(i+1, "json"))
+	}
+	fmt.Fprintln(out, "Answer every part, opening the code each note talks about (one subagent per part, when your harness has them), then run 'cerne dream --notes --ingest'.")
+	return nil
+}
+
+func ingestDreamNotes(out io.Writer, ctx projCtx) error {
+	pass, err := app.LoadDreamNotesPass(dreamNotesDir(ctx.projDir))
+	if err != nil {
+		return fmt.Errorf("%w — run 'cerne dream --notes' first", err)
+	}
+	var raw []app.RawDreamNote
+	var missing []string
+	var unreadable []error
+	answered := 0
+	for i := 1; i <= pass.Parts; i++ {
+		rel := dreamNotesRel(i, "json")
+		data, err := os.ReadFile(filepath.Join(ctx.projDir, filepath.FromSlash(rel)))
+		if errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, rel)
+			continue
+		}
+		var got []app.RawDreamNote
+		if err == nil {
+			got, err = app.ParseDreamNotes(string(data))
+		}
+		if err != nil {
+			unreadable = append(unreadable, fmt.Errorf("%s: %w", rel, err))
+			continue
+		}
+		answered++
+		raw = append(raw, got...)
+	}
+	if answered == 0 {
+		if len(unreadable) > 0 {
+			return errors.Join(unreadable...)
+		}
+		return fmt.Errorf("no part has an answer yet: answer %s into %s, then run 'cerne dream --notes --ingest'", dreamNotesRel(1, "md"), dreamNotesRel(1, "json"))
+	}
+	got, err := app.IngestDreamNotes(ctx.repoDir, ctx.projDir, pass, answered, raw, time.Now())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Queued %d proposal(s) from %d received, over %d of %d part(s).\n", len(got.Queued), got.Received, answered, pass.Parts)
+	if len(missing) > 0 {
+		fmt.Fprintf(out, "No answer for: %s. Answer it and run 'cerne dream --notes --ingest' again: what is queued already is not queued twice.\n", strings.Join(missing, ", "))
+	}
+	for _, err := range unreadable {
+		fmt.Fprintf(out, "Unreadable answer: %v\n", err)
+	}
+	if len(got.Dropped) > 0 {
+		n := 0
+		var reasons []string
+		for reason, targets := range got.Dropped {
+			n += len(targets)
+			reasons = append(reasons, reason+": "+strings.Join(targets, "; "))
+		}
+		slices.Sort(reasons)
+		fmt.Fprintf(out, "Dropped %d:\n  - %s\n", n, strings.Join(reasons, "\n  - "))
+	}
+	if len(got.Queued) > 0 {
+		fmt.Fprintln(out, "A person reviews them with 'cerne dream pending' or on the Dreaming screen of cerne ui.")
+	}
+	printDreamLeftOut(out, got.LeftOut, got.LeftOutTotal)
+	return nil
+}
+
+// printDreamNotesSums opens 'cerne dream pending' when the pass over the notes
+// left something to decide.
+func printDreamNotesSums(out io.Writer, views []app.DreamView) {
+	if t := app.SumDreamNotes(views); t.Leave > 0 {
+		fmt.Fprintf(out, "Review of the notes: %d note(s) would leave and %d would enter; their text goes from %d to %d characters.\n\n", t.Leave, t.Enter, t.Before, t.After)
+	}
+}
+
+// dreamCitedFilesMax is how many of the files that cite a note pending names;
+// the Dreaming screen opens with as many (citedFilesMax in Dreaming.tsx).
+const dreamCitedFilesMax = 5
+
+// printDreamNote is one proposal of the pass over the notes as a person decides it.
+func printDreamNote(out io.Writer, v app.DreamView) {
+	title := v.TargetTitle
+	if v.Title != "" {
+		title = v.Title
+	}
+	head := fmt.Sprintf("#%s  %s  %s  %s", app.DreamLabel(v.DreamProposal), v.Kind, strings.ReplaceAll(v.Target, ",", ", "), title)
+	if v.Stale() {
+		fmt.Fprintf(out, "%s  stale: %s\n    close it with 'cerne dream reject %s'\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), app.DreamLabel(v.DreamProposal))
+		return
+	}
+	line := func(label, text string) { fmt.Fprintf(out, "    %s: %s\n", label, text) }
+	block := func(label, text string) {
+		fmt.Fprintf(out, "    %s:\n      | %s\n", label, strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n      | "))
+	}
+	fmt.Fprintln(out, head)
+	if v.Why != "" {
+		line("why", v.Why+": "+v.Reason)
+	} else {
+		line("why", v.Reason)
+	}
+	for _, e := range v.Proof {
+		where := e.File + e.Entity + e.Note // exactly one is set
+		if e.Text == "" {
+			line("proof", where+" says the same")
+			continue
+		}
+		line("proof", fmt.Sprintf("%s: %q", where, e.Text))
+	}
+	if v.Kind != "retire" {
+		line("left out", dreamList(v.Removed, "; "))
+	}
+	if l := v.Lost; l != nil {
+		var lost []string
+		for _, x := range []struct {
+			name  string
+			items []string
+		}{{"triggers", l.When}, {"components", l.Components}, {"links", l.Links}} {
+			if len(x.items) > 0 {
+				lost = append(lost, x.name+" "+strings.Join(x.items, ", "))
+			}
+		}
+		line("lost with it", fmt.Sprintf("%s (%s stays as it is, without them)", strings.Join(lost, "; "), v.Proof[0].Note))
+	}
+	if v.Unmeasured {
+		line("use", "not measured on this machine")
+	} else {
+		var use []string
+		for _, n := range v.Notes {
+			use = append(use, fmt.Sprintf("%s %d deliveries, %d uses", n.ID, n.Deliveries, n.Uses))
+		}
+		line("use", strings.Join(use, "; "))
+	}
+	if v.CitesUnread {
+		line("cited by", "not read (git or the search index did not answer)")
+	} else {
+		if n := len(v.CitedFiles); n > dreamCitedFilesMax {
+			line(fmt.Sprintf("files that cite it (%d)", n), fmt.Sprintf("%s and %d more: 'cerne dream pending --json' lists all", strings.Join(v.CitedFiles[:dreamCitedFilesMax], ", "), n-dreamCitedFilesMax))
+		} else {
+			line("files that cite it", dreamList(v.CitedFiles, ", "))
+		}
+		line("documents that cite it", dreamList(v.CitedDocs, ", "))
+	}
+	block("before", v.Current)
+	if v.Kind == "retire" {
+		line("after", "the note leaves")
+		return
+	}
+	line("gist", v.Gist)
+	block("after", v.Text)
+}
+
+func dreamList(items []string, sep string) string {
+	if len(items) == 0 {
+		return "nothing"
+	}
+	return strings.Join(items, sep)
+}
+
+// acceptDreams applies the proposals of refs one by one, each in its own
+// commit: what fails is said and does not stop the others. With a single one
+// its error is the command's.
+func acceptDreams(out io.Writer, refs []string, accept func(ref string) (app.DreamAccepted, error)) error {
+	var failed []error
+	for _, ref := range refs {
+		got, err := accept(ref)
+		if err == nil {
+			printDreamAccepted(out, got)
+			continue
+		}
+		if len(refs) == 1 {
+			return err
+		}
+		fmt.Fprintf(out, "#%s not accepted: %v\n", ref, err)
+		failed = append(failed, err)
+	}
+	if len(failed) > 0 {
+		return &dreamSomeFailed{failed: failed, of: len(refs)}
+	}
+	return nil
+}
+
+// dreamSomeFailed ends an accept of several where some failed: each cause was
+// printed in its turn, so the message only counts them.
+type dreamSomeFailed struct {
+	failed []error
+	of     int
+}
+
+func (e *dreamSomeFailed) Error() string {
+	return fmt.Sprintf("%d of %d proposals were not accepted; the reasons are above", len(e.failed), e.of)
+}
+
+func (e *dreamSomeFailed) Unwrap() []error { return e.failed }
+
+// dreamRefs checks every reference before any is applied and drops the
+// repeated ones.
+func dreamRefs(args []string) ([]string, error) {
+	var refs []string
+	for _, a := range args {
+		n, personal, err := app.ParseDreamRef(a)
+		if err != nil {
+			return nil, err
+		}
+		p := store.DreamProposal{N: n}
+		if personal {
+			p.Scope = "personal"
+		}
+		if ref := app.DreamLabel(p); !slices.Contains(refs, ref) {
+			refs = append(refs, ref)
+		}
+	}
+	return refs, nil
+}

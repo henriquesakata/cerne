@@ -1,0 +1,275 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// DreamNotesPass is what a pass over the notes read (F-0724): the mark of each
+// active note's text, which its answer is checked against, and in how many
+// parts the request went out.
+type DreamNotesPass struct {
+	At     time.Time         `json:"at"`
+	Parts  int               `json:"parts"`
+	Hashes map[string]string `json:"hashes"`
+}
+
+// dreamNotesPartChars is the most characters of notes one part of the request
+// holds; a single note over it goes alone, whole.
+const dreamNotesPartChars = 100_000
+
+// dreamNotesFilesMax is how many of the files that cite a note the request
+// names; it says how many there are.
+const dreamNotesFilesMax = 30
+
+const dreamNotesPassFile = "notes-pass.json"
+
+// SaveDreamNotesPass keeps the pass in dir, beside the request it wrote and the
+// answers to it: each worktree of the project has its own.
+func SaveDreamNotesPass(dir string, pass DreamNotesPass) error {
+	data, err := json.Marshal(pass)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, dreamNotesPassFile), data, 0o600)
+}
+
+// LoadDreamNotesPass reads the pass SaveDreamNotesPass kept; ErrNoDreamPass
+// when there is none.
+func LoadDreamNotesPass(dir string) (DreamNotesPass, error) {
+	var pass DreamNotesPass
+	data, err := os.ReadFile(filepath.Join(dir, dreamNotesPassFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return pass, ErrNoDreamPass
+	}
+	if err != nil {
+		return pass, err
+	}
+	if err := json.Unmarshal(data, &pass); err != nil {
+		return pass, fmt.Errorf("%s: %w", dreamNotesPassFile, err)
+	}
+	return pass, nil
+}
+
+// dreamNoteText is a note as an agent reads it: the body without its
+// frontmatter and the errata.
+func dreamNoteText(repoDir, id string) (string, error) {
+	body, err := store.LoadNoteContent(repoDir, id)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	errata, err := store.LoadErrata(repoDir, id)
+	if err != nil {
+		return "", err
+	}
+	text := withoutFrontmatter(body)
+	if errata = withoutFrontmatter(errata); errata != "" {
+		text += "\n\n" + errata
+	}
+	return text, nil
+}
+
+func withoutFrontmatter(doc string) string {
+	lines := strings.Split(strings.ReplaceAll(doc, "\r\n", "\n"), "\n")
+	if _, rest, opens, closed := doccheck.LeadingBlock(lines); opens && closed {
+		lines = rest
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// noteCitationsTimeout bounds the one git grep behind noteCitations.
+const noteCitationsTimeout = 10 * time.Second
+
+var noteIDInText = regexp.MustCompile(`N-[0-9]+`)
+
+// noteCitations is, per note id, the versioned files of the project that cite
+// it, from one git grep for all of them; .docs/ is the notes themselves. An
+// error means the citations were not read, never that there are none.
+func noteCitations(projDir string, ids []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), noteCitationsTimeout)
+	defer cancel()
+	args := []string{"-C", projDir, "grep", "-I", "-z", "-F", "--no-color"}
+	for _, id := range ids {
+		args = append(args, "-e", id)
+	}
+	raw, err := exec.CommandContext(ctx, "git", append(args, "--", ".", ":(exclude).docs")...).Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return out, nil // git grep's "nothing found"
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the files that cite the notes: %w", err)
+	}
+	for _, line := range bytes.Split(raw, []byte("\n")) {
+		file, text, ok := bytes.Cut(line, []byte{0})
+		if !ok {
+			continue
+		}
+		for _, m := range noteIDInText.FindAllIndex(text, -1) {
+			id := string(text[m[0]:m[1]])
+			// a longer id ("RN-0001") is another word
+			if m[0] > 0 && (text[m[0]-1] == '-' || pathChar(text[m[0]-1]) && text[m[0]-1] != '.') {
+				continue
+			}
+			if f := string(file); slices.Contains(ids, id) && !slices.Contains(out[id], f) {
+				out[id] = append(out[id], f)
+			}
+		}
+	}
+	return out, nil
+}
+
+// dreamNoteBlock is one active note as the request shows it.
+type dreamNoteBlock struct {
+	note  store.Note
+	block string
+	size  int
+}
+
+// dreamNoteParts splits the notes into parts of at most limit characters,
+// whole notes only: the notes of one first component stay together when they
+// fit in a part, and a note over the limit goes alone.
+func dreamNoteParts(notes []dreamNoteBlock, limit int) [][]dreamNoteBlock {
+	groups := map[string][]dreamNoteBlock{}
+	var names []string
+	for _, n := range notes {
+		name := ""
+		if len(n.note.Components) > 0 {
+			name = n.note.Components[0]
+		}
+		if groups[name] == nil {
+			names = append(names, name)
+		}
+		groups[name] = append(groups[name], n)
+	}
+	slices.Sort(names)
+	var parts [][]dreamNoteBlock
+	var sizes []int
+	open := func(size int) int { // the first part with room for size, or a new one
+		for i := range parts {
+			if sizes[i]+size <= limit {
+				return i
+			}
+		}
+		parts, sizes = append(parts, nil), append(sizes, 0)
+		return len(parts) - 1
+	}
+	for _, name := range names {
+		size := 0
+		for _, n := range groups[name] {
+			size += n.size
+		}
+		if size <= limit {
+			i := open(size)
+			parts[i], sizes[i] = append(parts[i], groups[name]...), sizes[i]+size
+			continue
+		}
+		for _, n := range groups[name] {
+			i := open(n.size)
+			parts[i], sizes[i] = append(parts[i], n), sizes[i]+n.size
+		}
+	}
+	return parts
+}
+
+// BuildDreamNotes writes the request of a pass over the notes (F-0724): every
+// active note once, whole, with its use on this machine and the files that cite
+// it, in as many parts as they need. file is the path of a part's request
+// ("md") or answer ("json"). Nothing is written and no session is read.
+func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part int, ext string) string, now time.Time) (DreamNotesPass, []string, error) {
+	pass := DreamNotesPass{At: now.UTC(), Hashes: map[string]string{}}
+	all, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return pass, nil, err
+	}
+	var active []store.Note
+	var ids []string
+	for _, n := range all {
+		if n.State == domain.NoteActive {
+			active, ids = append(active, n), append(ids, n.ID)
+		}
+	}
+	for _, id := range ids {
+		if pass.Hashes[id], err = store.ReviewContentHash(repoDir, "note", id); err != nil {
+			return pass, nil, err
+		}
+	}
+	queue, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return pass, nil, err
+	}
+	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, queue, pass.Hashes)}
+	d.files, d.filesErr = noteCitations(projDir, ids)
+	blocks := make([]dreamNoteBlock, 0, len(active))
+	for _, n := range active {
+		text, err := dreamNoteText(repoDir, n.ID)
+		if err != nil {
+			return pass, nil, err
+		}
+		b := renderDreamNote(n, text, d)
+		blocks = append(blocks, dreamNoteBlock{note: n, block: b, size: utf8.RuneCountInString(b)})
+	}
+	parts := dreamNoteParts(blocks, dreamNotesPartChars)
+	pass.Parts = len(parts)
+	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, focus, file), nil
+}
+
+// dreamNotesDecided is, per note, the proposals of an earlier pass over the
+// notes that still stand for its present text: open ones and rejected ones.
+func dreamNotesDecided(repoDir string, queue []store.DreamProposal, hashes map[string]string) map[string][]store.DreamProposal {
+	out := map[string][]store.DreamProposal{}
+	for _, p := range queue {
+		if !dreamNotesStands(repoDir, p, hashes) {
+			continue
+		}
+		for _, id := range dreamTargets(p) {
+			out[id] = append(out[id], p)
+		}
+	}
+	return out
+}
+
+// dreamNotesStands reports whether p, of an earlier pass over the notes, was
+// rejected or waits for a person, with its notes as they are in hashes.
+func dreamNotesStands(repoDir string, p store.DreamProposal, hashes map[string]string) bool {
+	if p.From != store.DreamFromNotes || p.Status == store.DreamAccepted {
+		return false
+	}
+	for _, id := range dreamTargets(p) {
+		if h := hashes[id]; h == "" || h != p.NoteHashes[id] {
+			return false
+		}
+	}
+	if p.Status == store.DreamOpen {
+		_, why := DreamStale(repoDir, p) // the note that stays may have changed
+		return why == ""
+	}
+	return true
+}
+
+// dreamTargets is the notes a proposal changes, by id.
+func dreamTargets(p store.DreamProposal) []string {
+	ids := strings.Split(p.Target, ",")
+	slices.Sort(ids)
+	return ids
+}
