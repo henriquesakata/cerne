@@ -158,3 +158,71 @@ func TestEpicCutOnPromptReminder(t *testing.T) {
 		t.Fatalf("all cut: %v %q", err, o)
 	}
 }
+
+// F-0717 crit. 6: the cut touches neither cerne context nor cerne search, the
+// on-edit warning, a card of another epic, a card with no epic or the notes'
+// state.
+func TestEpicCutChangesNothingElse(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	alone := newFeature(t, projDir, "Feature B", 2)
+	far := newFeature(t, projDir, "Feature C", 3)
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Webhook cliente timeout", "see infra/release.sh"}})
+	n, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n[0].Informs = []string{"E-0001", "E-0002", alone}
+	if err := store.SaveNote(repoDir, n[0]); err != nil {
+		t.Fatal(err)
+	}
+	underEpic(t, repoDir, id)
+	other, err := store.LoadFeature(repoDir, far)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Parent = "E-0002"
+	now := time.Now().UTC()
+	for _, x := range []store.Feature{other, {ID: "E-0002", Title: "Other epic", State: domain.StateApproved, CreatedAt: now, UpdatedAt: now}} {
+		if err := store.SaveFeature(repoDir, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitBackend(t, repoDir)
+	read := func() []string {
+		return []string{
+			mustCerne(t, "context", id, "--dir", projDir),
+			mustCerne(t, "context", id, "--json", "--dir", projDir),
+			mustCerne(t, "search", "Webhook", "--dir", projDir),
+		}
+	}
+	before := read()
+	underEpic(t, repoDir, id, "N-0001")
+	after := read()
+	for i := range before {
+		if before[i] != after[i] {
+			t.Errorf("read %d changed:\n%s\n---\n%s", i, before[i], after[i])
+		}
+	}
+	index := func(card string) string {
+		var b strings.Builder
+		printTaskIndex(&b, projDir, repoDir, card, "", false)
+		return b.String()
+	}
+	if o := index(id); !strings.Contains(o, "Left out") {
+		t.Fatalf("the cut is not active:\n%s", o)
+	}
+	for _, card := range []string{alone, far} {
+		if o := index(card); !strings.Contains(o, "N-0001  Webhook") || strings.Contains(o, "Left out") {
+			t.Errorf("%s:\n%s", card, o)
+		}
+	}
+	startBoundWork(t, projDir, repoDir, "sess-edit", "Mexer", "--ref", id)
+	if o, _ := execCerneStdin(t, editJSON(t, "sess-edit", projDir, "infra/release.sh"), "hook", "work-gate"); !strings.Contains(o, "N-0001") {
+		t.Errorf("the edit warning is gone: %q", o)
+	}
+	if n, err := store.LoadAllNotes(repoDir); err != nil || n[0].State != domain.NoteActive {
+		t.Errorf("note: %+v %v", n, err)
+	}
+}
