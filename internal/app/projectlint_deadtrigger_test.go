@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -175,5 +176,20 @@ func TestProjectLintDeadTriggerUntrackedOnly(t *testing.T) {
 	put(t, dir, "a.go")
 	if got := deadTriggers(t, dir, "edit:gone.go"); got != nil {
 		t.Fatalf("nothing versioned: %v", got)
+	}
+}
+
+// F-0727 crit. 4: a child of git holding stdout open cannot outlast the budget.
+func TestGitLsFilesDoesNotWaitForAChild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake git is a shell script")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nsleep 5 &\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, err := gitLsFiles(context.Background(), t.TempDir()); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Fatalf("err = %v, want %v", err, exec.ErrWaitDelay)
 	}
 }

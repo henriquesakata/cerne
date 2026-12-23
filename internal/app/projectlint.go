@@ -80,6 +80,7 @@ var gitLsFiles = func(ctx context.Context, dir string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z", "--stage", "--cached", "--others",
 		"--directory", "--no-empty-directory", "--full-name", "--", ":/")
 	cmd.Env = gitback.ScrubbedEnv() // inside a hook git's variables override -C
+	cmd.WaitDelay = time.Second     // a child holding stdout cannot outlast the budget
 	return cmd.Output()
 }
 
