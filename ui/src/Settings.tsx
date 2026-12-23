@@ -1060,7 +1060,7 @@ function SettingRow({
           )}
         </p>
         {hasInfo && (
-          <p id={infoId} className="settings-scope-info">
+          <div id={infoId} className="settings-scope-info">
             {others.map((sc) => (
               <span key={sc}>
                 {above(sc) ? ts.overriddenBy(ts.scopes[sc]) : inherited ? ts.inheritedFrom(ts.scopes[sc]) : ts.alsoModifiedIn(ts.scopes[sc])}{' '}
@@ -1070,7 +1070,7 @@ function SettingRow({
               </span>
             ))}
             <Elsewhere items={elsewhere} fmt={fmt} />
-          </p>
+          </div>
         )}
         <p aria-live="polite" className="settings-saved">
           {saved ? (saved === 'project' ? ts.savedProject : ts.saved) : ''}

@@ -9,14 +9,16 @@ export default function Elsewhere({ items = [], fmt, name }: { items: ResolvedSe
   if (items.length === 0) return null
   const show = fmt ?? ((v: unknown) => (v === '' ? ts.empty : String(v)))
   return (
-    <span>
+    <div className="settings-elsewhere">
       {name && <code>{name}</code>}
       {name && ' — '}
-      {ts.elsewhere(
-        items.length,
-        items.slice(0, 3).map((e) => ts.elsewhereAt(show(e.value), e.dir, e.branch)).join(', '),
-        Math.max(items.length - 3, 0),
-      )}
-    </span>
+      {ts.elsewhere(items.length)}
+      <ul>
+        {items.slice(0, 3).map((e) => (
+          <li key={e.dir}>{ts.elsewhereAt(show(e.value), e.dir, e.branch)}</li>
+        ))}
+        {items.length > 3 && <li>{ts.elsewhereMore(items.length - 3)}</li>}
+      </ul>
+    </div>
   )
 }

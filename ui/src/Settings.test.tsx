@@ -2288,9 +2288,13 @@ describe('Settings — valor em outra worktree (F-0728)', () => {
     fetchSettings.mockResolvedValue(withElsewhere(5))
     render(<Settings />)
     const dream = await screen.findByRole('listitem', { name: 'Dream' })
-    const said =
-      'Em 5 outras worktrees, sem valer aqui: ligado em /w/0 (branch b0), ligado em /w/1 (HEAD destacado), ligado em /w/2 (branch b2) e mais 2'
-    expect(within(dream).getByText(said)).toBeInTheDocument()
+    expect(within(dream).getByText('Em 5 outras worktrees, sem valer aqui:')).toBeInTheDocument()
+    expect(within(dream).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'ligado em /w/0 (branch b0)',
+      'ligado em /w/1 (HEAD destacado)',
+      'ligado em /w/2 (branch b2)',
+      'e mais 2',
+    ])
     expect(row('Outra').textContent).not.toContain('outra worktree')
   })
 
@@ -2303,7 +2307,8 @@ describe('Settings — valor em outra worktree (F-0728)', () => {
       </I18nProvider>,
     )
     const dream = await screen.findByRole('listitem', { name: 'Dream' })
-    expect(within(dream).getByText('In another worktree, not in effect here: on in /w/0 (branch b0)')).toBeInTheDocument()
+    expect(within(dream).getByText('In another worktree, not in effect here:')).toBeInTheDocument()
+    expect(within(dream).getByRole('listitem').textContent).toBe('on in /w/0 (branch b0)')
   })
 })
 
