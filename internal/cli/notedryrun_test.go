@@ -8,6 +8,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // citationsOf is the list a command printed, without the lines around it.
@@ -46,6 +47,14 @@ func TestNoteLeavingDryRun(t *testing.T) {
 		}
 		dry := mustCerne(t, append(args, "--dry-run", "--dir", projDir)...)
 		wants(t, dry, "Dry run: nothing written.")
+		for _, r := range telemetry.Snapshot() { // newest first
+			if r.Kind == "backend" {
+				if r.Status != "ok" {
+					t.Fatalf("%v: a dry run that passed is logged as status=%s", args, r.Status)
+				}
+				break
+			}
+		}
 		after, _ := gitback.HeadSHA(repoDir)
 		now, _ := store.ReadEvents(repoDir)
 		if after != head || len(now) != len(events) {
