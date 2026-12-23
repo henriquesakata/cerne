@@ -33,6 +33,20 @@ func AddDraftBase(body string, stored []byte) string {
 	return body
 }
 
+// DraftBaseLine is the value of the cerne_base line of the block that opens
+// body, false when it has none.
+func DraftBaseLine(body string) (string, bool) {
+	lines := strings.Split(body, "\n")
+	start, end := openingBlock(lines)
+	for i := start + 1; i < end; i++ {
+		if isKey(lines[i], draftBaseKey) {
+			_, v, _ := strings.Cut(lines[i], ":")
+			return strings.TrimSpace(v), true
+		}
+	}
+	return "", false
+}
+
 // StripDraftBase drops the cerne_base lines of the block that opens content.
 func StripDraftBase(content string) string {
 	return stripDraftBaseExcept(strings.Split(content, "\n"), -1)

@@ -116,7 +116,7 @@ func TestAmendRequiresReasonAndBody(t *testing.T) {
 func TestFeatureAmendCommand(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := seedResultFeatures(t, repoDir, domain.StateImplemented)[domain.StateImplemented]
-	out, err := execCerne(t, "feature", "amend", id, "--file", amendFile(t, id), "--reason", "faltava o critério", "--dir", projDir)
+	out, err := execCerne(t, "feature", "amend", id, "--file", amendFile(t, id), "--reason", "faltava o critério", "--base", currentBase(t, projDir, id, "result"), "--dir", projDir)
 	if err != nil {
 		t.Fatalf("amend: %v\n%s", err, out)
 	}
@@ -144,8 +144,9 @@ func TestFeatureAmendFromStdinAndUnknownID(t *testing.T) {
 	projDir, origin, repoDir := setupProject(t)
 	id := seedResultFeatures(t, repoDir, domain.StateImplemented)[domain.StateImplemented]
 	body, _ := os.ReadFile(amendFile(t, id))
+	base := currentBase(t, projDir, id, "result")
 	pipeStdinBody(t, string(body))
-	if out, err := execCerne(t, "feature", "amend", id, "--reason", "via stdin", "--dir", projDir); err != nil || !strings.Contains(out, "result amended") {
+	if out, err := execCerne(t, "feature", "amend", id, "--reason", "via stdin", "--base", base, "--dir", projDir); err != nil || !strings.Contains(out, "result amended") {
 		t.Fatalf("stdin amend: err %v, output %q", err, out)
 	}
 	if got, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md")); !strings.Contains(string(got), "Result emendado.") {
@@ -175,8 +176,9 @@ func TestAmendFromDocsCopySaysToRemoveIt(t *testing.T) {
 	rel := ".docs/current/features/" + id + "-x/result.md"
 	want := "remove " + rel + " now"
 
+	base := currentBase(t, projDir, id, "result")
 	for _, step := range []string{"amended", "unchanged"} {
-		out, err := execCerne(t, "feature", "amend", id, "--file", local, "--reason", "r", "--dir", projDir)
+		out, err := execCerne(t, "feature", "amend", id, "--file", local, "--reason", "r", "--base", base, "--dir", projDir)
 		if err != nil || !strings.Contains(out, step) || !strings.Contains(out, want) {
 			t.Fatalf("%s: err %v, output %q, want %q", step, err, out, want)
 		}
@@ -222,7 +224,7 @@ func TestFeatureAmendDocCommand(t *testing.T) {
 
 	for _, tc := range []struct{ id, doc, state string }{{"F-0001", "spec", "approved"}, {"F-0002", "plan", "in_development"}} {
 		file := bodyFile(t, realDoc(tc.id, "Texto emendado."))
-		out, err := execCerne(t, "feature", "amend", tc.id, "--doc", tc.doc, "--file", file, "--reason", "prefixo mudou", "--dir", projDir)
+		out, err := execCerne(t, "feature", "amend", tc.id, "--doc", tc.doc, "--file", file, "--reason", "prefixo mudou", "--base", currentBase(t, projDir, tc.id, tc.doc), "--dir", projDir)
 		if err != nil {
 			t.Fatalf("amend --doc %s: %v\n%s", tc.doc, err, out)
 		}
@@ -309,7 +311,7 @@ func TestAmendRealCase(t *testing.T) {
 		{map[int]bool{1: true, 2: true, 3: true}, "emenda 2: prefixo no critério 3"},
 		{map[int]bool{1: true, 2: true, 3: true, 4: true}, "emenda 3: prefixo no critério 4"},
 	} {
-		out, err := execCerne(t, "feature", "amend", "F-0001", "--doc", "spec", "--file", bodyFile(t, realCaseSpec(step.crit, false)), "--reason", step.reason, "--dir", projDir)
+		out, err := execCerne(t, "feature", "amend", "F-0001", "--doc", "spec", "--file", bodyFile(t, realCaseSpec(step.crit, false)), "--reason", step.reason, "--base", currentBase(t, projDir, "F-0001", "spec"), "--dir", projDir)
 		if err != nil || !strings.Contains(out, fmt.Sprintf("revision %d keeps the previous text", i+1)) {
 			t.Fatalf("amend %d: %v\n%s", i+1, err, out)
 		}

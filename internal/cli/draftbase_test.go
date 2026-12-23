@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,17 @@ func showDocOut(t *testing.T, projDir, id, doc string) string {
 		t.Fatalf("show %s --doc %s: %v\n%s", id, doc, err, out)
 	}
 	return out
+}
+
+// currentBase is the version of the stored document, for a test that replaces
+// a seeded text on purpose (F-0714 crit. 6).
+func currentBase(t *testing.T, projDir, id, doc string) string {
+	t.Helper()
+	v, ok := app.DraftBaseLine(showDocOut(t, projDir, id, doc))
+	if !ok {
+		t.Fatalf("show %s --doc %s prints no cerne_base", id, doc)
+	}
+	return v
 }
 
 // F-0714 crit. 1
@@ -139,5 +151,187 @@ func TestDraftBasePushAmendedResultAndLLMDraft(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(path); strings.Contains(string(got), "cerne_base") {
 		t.Fatalf("LLM draft keeps the line:\n%s", got)
+	}
+}
+
+// draftBaseCLI is an in-development feature whose spec another session changed
+// after this one took draft from 'cerne show'.
+func draftBaseCLI(t *testing.T) (projDir, repoDir, draft string) {
+	t.Helper()
+	projDir, _, repoDir = setupProject(t)
+	seedDocFeature(t, repoDir, "F-0001", domain.StateInDevelopment, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
+	t.Setenv("CERNE_ACTOR", "agent:m")
+	t.Setenv("CERNE_SESSION", "sess-me")
+	draft = strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Spec.", "Spec.\nMine.", 1)
+	theirWrite(t, projDir, "Theirs.")
+	return projDir, repoDir, draft
+}
+
+// theirWrite adds line to F-0001's spec from another session.
+func theirWrite(t *testing.T, projDir, line string) {
+	t.Helper()
+	body := strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Spec.", "Spec.\n"+line, 1)
+	t.Setenv("CERNE_SESSION", "sess-them")
+	amendDoc(t, projDir, "F-0001", "spec", body, "r")
+	t.Setenv("CERNE_SESSION", "sess-me")
+}
+
+func tryAmend(t *testing.T, projDir, file string, extra ...string) (string, error) {
+	t.Helper()
+	return execCerne(t, append([]string{"feature", "amend", "F-0001", "--doc", "spec", "--file", file, "--reason", "r", "--dir", projDir}, extra...)...)
+}
+
+func versionOf(t *testing.T, repoDir string) string {
+	return app.ContentHash([]byte(backendDoc(t, repoDir, "F-0001", "spec")))[:12]
+}
+
+func withoutBaseLine(draft string) string {
+	i := strings.Index(draft, "cerne_base:")
+	return draft[:i] + draft[i+strings.Index(draft[i:], "\n")+1:]
+}
+
+// F-0714 crit. 3, 6, 8
+func TestDraftBaseFlagAndLineOnTheCommand(t *testing.T) {
+	projDir, repoDir, draft := draftBaseCLI(t)
+	file := bodyFile(t, draft)
+
+	_, err := tryAmend(t, projDir, file)
+	if !errors.Is(err, app.ErrContentConflict) || !strings.Contains(err.Error(), "- Theirs.") {
+		t.Fatalf("the draft's own line: %v", err)
+	}
+	// The command the refusal quotes runs once <file> is a path.
+	quoted := quotedCmd.FindStringSubmatch(err.Error())
+	if quoted == nil {
+		t.Fatalf("no quoted command: %v", err)
+	}
+	args := strings.Fields(strings.TrimSuffix(quoted[1], " > <file>"))
+	if out, err := execCerne(t, append(args, "--dir", projDir)...); err != nil || !strings.Contains(out, "Theirs.") {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+
+	// The flag comes before the line, both ways.
+	stale := withoutBaseLine(draft)
+	if _, err := tryAmend(t, projDir, bodyFile(t, stale), "--base", "000000000000"); !errors.Is(err, app.ErrContentConflict) {
+		t.Fatalf("a wrong --base: %v", err)
+	}
+	named := versionOf(t, repoDir)
+	theirWrite(t, projDir, "Theirs again.")
+	if _, err := tryAmend(t, projDir, file, "--base", named); !errors.Is(err, app.ErrContentConflict) || !strings.Contains(err.Error(), "- Theirs again.") {
+		t.Fatalf("--base outdated by a write: %v", err)
+	}
+	if out, err := tryAmend(t, projDir, file, "--base", strings.ToUpper(versionOf(t, repoDir))); err != nil {
+		t.Fatalf("--base of the current text: %v\n%s", err, out)
+	}
+}
+
+// F-0714 crit. 3
+func TestDraftBaseRefusesABadValue(t *testing.T) {
+	projDir, repoDir, draft := draftBaseCLI(t)
+	before := backendDoc(t, repoDir, "F-0001", "spec")
+	for name, args := range map[string][]string{
+		"short flag": {"--base", "0123456789a"},
+		"not hex":    {"--base", "0123456789zz"},
+		"empty flag": {"--base", ""},
+		"short line": {"--file", bodyFile(t, strings.Replace(draft, "cerne_base: ", "cerne_base: x", 1))},
+	} {
+		for _, cmd := range [][]string{{"feature", "amend", "F-0001", "--doc", "spec", "--reason", "r"}, {"feature", "spec", "F-0001"}} {
+			all := append(append(cmd, "--file", bodyFile(t, draft)), args...)
+			_, err := execCerne(t, append(all, "--dir", projDir)...)
+			if !errors.Is(err, errBadDraftBase) {
+				t.Errorf("%s %v: %v", name, cmd[:2], err)
+			}
+		}
+	}
+	if backendDoc(t, repoDir, "F-0001", "spec") != before {
+		t.Error("the spec changed")
+	}
+}
+
+// F-0714 crit. 3, 8
+func TestDraftBaseFromTheDocsCopy(t *testing.T) {
+	for _, okf := range []bool{false, true} {
+		projDir, _, repoDir := setupProject(t)
+		seedDocFeature(t, repoDir, "F-0001", domain.StateInDevelopment, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
+		t.Setenv("CERNE_ACTOR", "agent:m")
+		t.Setenv("CERNE_SESSION", "sess-them")
+		pull := []string{"pull", "--dir", projDir}
+		if okf {
+			pull = append(pull, "--okf")
+		}
+		if out, err := execCerne(t, pull...); err != nil {
+			t.Fatalf("pull: %v\n%s", err, out)
+		}
+		matches, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", "F-0001-*", "spec.md"))
+		if len(matches) != 1 {
+			t.Fatalf("materialized spec: %v", matches)
+		}
+		// The last write is this session's: without a base the draft would be taken.
+		body := strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Spec.", "Spec.\nMine later.", 1)
+		amendDoc(t, projDir, "F-0001", "spec", body, "r")
+		t.Setenv("CERNE_SESSION", "sess-them")
+		theirs := strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Spec.", "Spec.\nTheirs.", 1)
+		t.Setenv("CERNE_SESSION", "sess-me")
+		amendDoc(t, projDir, "F-0001", "spec", theirs, "r")
+		t.Setenv("CERNE_SESSION", "sess-them")
+
+		_, err := tryAmend(t, projDir, matches[0])
+		if !errors.Is(err, app.ErrContentConflict) {
+			t.Fatalf("okf %v: %v", okf, err)
+		}
+		// Under OKF the .docs/ hash says nothing: the refusal is the no-base one.
+		if got := strings.Contains(err.Error(), "does not say which version"); got != okf {
+			t.Errorf("okf %v:\n%v", okf, err)
+		}
+	}
+}
+
+// F-0714 crit. 7, 9
+func TestDraftBaseSpecCommandWarnsAndSparesTheChat(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedDocFeature(t, repoDir, "F-0001", domain.StateCandidate, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
+	spec := func(body string) (string, error) {
+		return execCerne(t, "feature", "spec", "F-0001", "--file", bodyFile(t, body), "--dir", projDir)
+	}
+	t.Setenv("CERNE_ACTOR", "agent:m")
+	first := realDoc("F-0001", "First.")
+	if _, err := spec(first); !errors.Is(err, app.ErrContentConflict) {
+		t.Fatalf("over the seeded text, no base: %v", err)
+	}
+	if out, err := spec(strings.Replace(realDoc("F-0001", "Spec."), "Spec.", "Spec.\nSecond.", 1)); err != nil {
+		t.Fatalf("keeping every line: %v\n%s", err, out)
+	}
+	out, err := spec(first)
+	if err != nil || !strings.Contains(out, "spec updated") || !strings.HasSuffix(strings.SplitN(out, "spec updated", 2)[1], "\n") || !strings.Contains(out, "\nwarning: the draft does not say") {
+		t.Fatalf("uncertain write: %v\n%s", err, out)
+	}
+	t.Setenv("CERNE_SESSION", "sess-me")
+	if _, err := spec(realDoc("F-0001", "Mine.")); err != nil {
+		t.Fatalf("one side has a session: %v", err)
+	}
+	t.Setenv("CERNE_SESSION", "sess-them")
+	if _, err := spec(first); !errors.Is(err, app.ErrContentConflict) {
+		t.Fatalf("another session: %v", err)
+	}
+	t.Setenv("CERNE_ORIGIN", "chat")
+	if out, err := spec(first); err != nil {
+		t.Fatalf("the chat writes as before: %v\n%s", err, out)
+	}
+}
+
+// F-0714 crit. 7, 8
+func TestDraftBaseAmendResultOnTheCommand(t *testing.T) {
+	projDir, _, repoDir, id, _ := implementedResultProject(t)
+	t.Setenv("CERNE_ACTOR", "agent:m")
+	t.Setenv("CERNE_SESSION", "sess-me")
+	draft := showDocOut(t, projDir, id, "result")
+	t.Setenv("CERNE_SESSION", "sess-them")
+	out, err := execCerne(t, "feature", "amend", id, "--file", bodyFile(t, strings.Replace(draft, "Entregue;", "Entregue;\n\nDeles.\n\n", 1)), "--reason", "r", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("theirs: %v\n%s", err, out)
+	}
+	t.Setenv("CERNE_SESSION", "sess-me")
+	_, err = execCerne(t, "feature", "amend", id, "--file", bodyFile(t, strings.Replace(draft, "Entregue;", "Meu;", 1)), "--reason", "r", "--dir", projDir)
+	if !errors.Is(err, app.ErrContentConflict) || strings.Contains(backendResult(t, repoDir, id), "Meu;") {
+		t.Fatalf("mine over theirs: %v", err)
 	}
 }
