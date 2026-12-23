@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/henriquesakata/cerne/internal/ask"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -225,5 +226,31 @@ func TestStaleListsOrphans(t *testing.T) {
 	}
 	if got, want := pageRels(stale), []string{"project", "modules/gone", "modules/undeclared"}; !equalStrings(got, want) {
 		t.Errorf("Stale = %v, want %v", got, want)
+	}
+
+	// ask reads "which page has a source" from its own copy of the rule.
+	for _, modules := range [][]string{{"core", "gone"}, nil} {
+		dir := seedBackend(t, modules...)
+		addFeature(t, dir, "F-0001", "core", domain.StateDone, "# T\n")
+		addFeature(t, dir, "F-0002", "gone", domain.StateRejected, "# T\n")
+		if err := store.SaveDecision(dir, store.Decision{ID: "D-0001", Title: "ADR", State: domain.DecisionActive, CreatedAt: time.Unix(0, 0).UTC(), UpdatedAt: time.Unix(0, 0).UTC()}); err != nil {
+			t.Fatal(err)
+		}
+		pages, err := Pages(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		live, err := ask.LiveWikiPages(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range pages {
+			if live[p.Rel] != (len(p.Sources) > 0) {
+				t.Errorf("modules %v, page %s: ask says live=%v, compile has %d sources", modules, p.Rel, live[p.Rel], len(p.Sources))
+			}
+		}
+		if compilable := Compilable(pages, ""); len(live) != len(compilable) {
+			t.Errorf("modules %v: ask says %v, compile %v", modules, live, pageRels(compilable))
+		}
 	}
 }
