@@ -2270,3 +2270,39 @@ describe('Settings — skills.learned (F-0663)', () => {
     expect(putSetting).toHaveBeenCalledWith('skills.learned', 'project', false)
   })
 })
+
+// F-0728 crit. 8: the value another worktree keeps shows on the key's row,
+// where "Também modificado em" is, up to 3 with the rest counted.
+describe('Settings — valor em outra worktree (F-0728)', () => {
+  const elsewhere = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ value: true, dir: `/w/${i}`, branch: i === 1 ? undefined : `b${i}` }))
+  const withElsewhere = (n: number) =>
+    fixture({
+      settings: [
+        key({ id: 'dream.enabled', title: 'Dream', default: false, value: false, elsewhere: elsewhere(n) }),
+        key({ id: 'wiki.enabled', title: 'Outra' }),
+      ],
+    })
+
+  it('diz o valor, a pasta e a branch, só na chave que difere', async () => {
+    fetchSettings.mockResolvedValue(withElsewhere(5))
+    render(<Settings />)
+    const dream = await screen.findByRole('listitem', { name: 'Dream' })
+    const said =
+      'Em outra worktree, sem valer aqui: ligado em /w/0 (branch b0), ligado em /w/1 (HEAD destacado), ligado em /w/2 (branch b2) e mais 2'
+    expect(within(dream).getByText(said)).toBeInTheDocument()
+    expect(row('Outra').textContent).not.toContain('outra worktree')
+  })
+
+  it('en', async () => {
+    localStorage.setItem('cerne-ui-locale', 'en')
+    fetchSettings.mockResolvedValue(withElsewhere(1))
+    render(
+      <I18nProvider>
+        <Settings />
+      </I18nProvider>,
+    )
+    const dream = await screen.findByRole('listitem', { name: 'Dream' })
+    expect(within(dream).getByText('In another worktree, not in effect here: on in /w/0 (branch b0)')).toBeInTheDocument()
+  })
+})

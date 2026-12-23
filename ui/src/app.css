@@ -4581,6 +4581,7 @@ details.backlinks-section > summary:focus-visible { outline: 2px solid var(--fg)
 .settings-scopes .lang-option.active .badge { background: transparent; color: inherit; border-color: currentColor; }
 .settings-hint { max-width: 70ch; margin: 0; font-size: 0.85rem; color: var(--muted); }
 .settings-scope-info { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--muted); }
+.settings-scope-info > span { min-width: 0; overflow-wrap: anywhere; } /* a worktree path at 375px (F-0728) */
 .settings-switch {
   font: inherit;
   padding: 0;

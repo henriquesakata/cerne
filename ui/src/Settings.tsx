@@ -714,7 +714,8 @@ function SettingRow({
   const lock = busy || undefined
   // What a screen reader hears with the field: the description, then the
   // effective value and where a stored value shows through from.
-  const hasInfo = others.length > 0 || inherited
+  const elsewhere = s.elsewhere ?? []
+  const hasInfo = others.length > 0 || inherited || elsewhere.length > 0
   const described = `${descId} ${effId}${hasInfo ? ` ${infoId}` : ''}`
 
   // A bool is an affirmative checkbox: the title is its visible label, the
@@ -1057,7 +1058,7 @@ function SettingRow({
             </button>
           )}
         </p>
-        {(others.length > 0 || inherited) && (
+        {hasInfo && (
           <p id={infoId} className="settings-scope-info">
             {others.map((sc) => (
               <span key={sc}>
@@ -1067,6 +1068,14 @@ function SettingRow({
                 </button>
               </span>
             ))}
+            {elsewhere.length > 0 && (
+              <span>
+                {ts.elsewhere(
+                  elsewhere.slice(0, 3).map((e) => ts.elsewhereAt(fmt(e.value), e.dir, e.branch)).join(', '),
+                  Math.max(elsewhere.length - 3, 0),
+                )}
+              </span>
+            )}
           </p>
         )}
         <p aria-live="polite" className="settings-saved">
