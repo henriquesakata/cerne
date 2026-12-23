@@ -2578,9 +2578,10 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     confirmOff: (title: string, file: string, versioned: boolean) =>
       `Esta chave é só do dono do projeto. Desligar ${title} grava off no ${file}${versioned ? ', versionado — lembre de commitar' : ''}; dá para religar aqui.`,
     turnOff: 'Desligar',
-    // F-0449: ligar uma chave só-humano cujo padrão é desligado (o espelho).
-    confirmOn: (title: string, file: string) =>
-      `Ligar ${title}? A partir de agora, um card que um humano marcar como público é publicado nos trackers abaixo: título e resumo públicos, id e estado. Isto grava em ${file}.`,
+    // F-0449: ligar uma chave só-humano cujo padrão é desligado; what é a
+    // consequência própria da chave, se houver (B-0155).
+    confirmOn: (title: string, what: string, file: string, versioned: boolean) =>
+      `Ligar ${title}? ${what ? `${what} ` : ''}Isto grava em ${file}${versioned ? ', versionado — lembre de commitar' : ' e vale para todos os projetos deste host'}.`,
     turnOn: 'Ligar',
     // F-0515: uma chave só-humano de valores declarados que sai do padrão.
     confirmValue: (title: string, value: string, file: string, versioned: boolean) =>
@@ -2595,6 +2596,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'gates.accept:merge': 'Daqui em diante, o merge do PR da entrega vale como aceite.',
       'gates.accept:risk': 'Daqui em diante, o card que não toca área sensível, venceu o Gauntlet e tem teste para cada critério vai direto a concluído, marcado como aceito por baixo risco; os outros esperam o merge humano.',
       // F-0518: desligar a calibração.
+      'mirror.enabled:true': 'A partir de agora, um card que um humano marcar como público é publicado nos trackers abaixo: título e resumo públicos, id e estado.',
       'gates.risk_calibration:0': 'Daqui em diante, o gate de risco decide sozinho já na próxima entrega, sem esperar as suas respostas.',
     } as Record<string, string>,
     // F-0449: o editor de uma chave de registros (mirror.trackers).
@@ -2621,6 +2623,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     stateOff: 'Desligado',
     emptyEnum: 'Nenhum',
     resultsAll: 'Resultados em todos os grupos',
+    aiRows: 'Recursos que usam IA',
     savedProject: 'Salvo no .cernerc — lembre de commitar.',
     overriddenBy: (scope: string) => `Sobrescrito por ${scope}`,
     editIn: (scope: string) => `Editar em ${scope}`,
@@ -5351,8 +5354,8 @@ mergeDone: (id: string) => `Note ${id} created.`,
     confirmOff: (title: string, file: string, versioned: boolean) =>
       `This key is the project owner's alone. Turning ${title} off writes off to ${file}${versioned ? ', versioned — remember to commit' : ''}; you can turn it back on here.`,
     turnOff: 'Turn off',
-    confirmOn: (title: string, file: string) =>
-      `Turn on ${title}? From now on, a card a human marks public is published to the trackers below: its public title, summary, id and state. This writes to ${file}.`,
+    confirmOn: (title: string, what: string, file: string, versioned: boolean) =>
+      `Turn on ${title}? ${what ? `${what} ` : ''}This writes to ${file}${versioned ? ', versioned — remember to commit' : ' and applies to every project on this host'}.`,
     turnOn: 'Turn on',
     confirmValue: (title: string, value: string, file: string, versioned: boolean) =>
       `This key is the project owner's alone. Changing ${title} to ${value} writes to ${file}${versioned ? ', versioned — remember to commit' : ''}; you can change it back here.`,
@@ -5363,6 +5366,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
       'gates.accept:auto': 'From now on a card an agent completes goes straight to done, marked accepted without human review.',
       'gates.accept:merge': 'From now on the merge of the delivery PR counts as the acceptance.',
       'gates.accept:risk': 'From now on a card that touches no sensitive area, won its Gauntlet and has a test for every criterion goes straight to done, marked accepted as low risk; the rest wait for the human merge.',
+      'mirror.enabled:true': 'From now on, a card a human marks public is published to the trackers below: its public title, summary, id and state.',
       'gates.risk_calibration:0': 'From now on the risk gate decides on its own from the next delivery, without waiting for your answers.',
     },
     records: {
@@ -5386,6 +5390,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
     stateOff: 'Off',
     emptyEnum: 'None',
     resultsAll: 'Results in all groups',
+    aiRows: 'Features that use AI',
     savedProject: 'Saved to .cernerc — remember to commit it.',
     overriddenBy: (scope: string) => `Overridden by ${scope}`,
     editIn: (scope: string) => `Edit in ${scope}`,

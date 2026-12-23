@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Settings from './Settings'
 import { I18nProvider } from './i18n'
@@ -20,9 +20,10 @@ const llmKey = (id: string): ResolvedSetting => ({
   group: 'ai',
 })
 const other: ResolvedSetting = { ...llmKey('graph.enabled'), type: 'bool', default: true, value: true, group: 'interface' }
+const dream: ResolvedSetting = { ...llmKey('dream.enabled'), title: 'Dream (unit)', type: 'bool', default: false, value: false, human_only: true }
 const view: SettingsView = {
   files: { project: '/r/.cernerc', host: '/h/settings.toml' },
-  settings: [...['llm.mode', 'llm.provider', 'llm.model', 'llm.base_url'].map(llmKey), other],
+  settings: [...['llm.mode', 'llm.provider', 'llm.model', 'llm.base_url'].map(llmKey), dream, other],
 }
 const config: LLMConfig = {
   mode: 'delegation',
@@ -74,6 +75,42 @@ describe('Settings, ai group (F-0414)', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'llm.mode' } })
     await waitFor(() => expect(screen.queryByRole('radiogroup')).toBeNull())
     expect(screen.getByText('llm.mode')).toBeInTheDocument()
+  })
+
+  // B-0155
+  it('the ai page lists, below the panel, the keys of the group the panel does not edit', async () => {
+    render(
+      <I18nProvider>
+        <Settings group="ai" />
+      </I18nProvider>,
+    )
+    await screen.findByText(/Em uso:/)
+    const list = screen.getByRole('list', { name: 'Recursos que usam IA' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(list).getByText('dream.enabled')).toBeInTheDocument()
+    expect(screen.queryByText('llm.provider')).toBeNull()
+    expect(screen.queryByText('graph.enabled')).toBeNull()
+  })
+
+  // B-0155
+  it('turning on a human-only key says where it writes and what that reaches, not the mirror text', async () => {
+    render(
+      <I18nProvider>
+        <Settings group="ai" />
+      </I18nProvider>,
+    )
+    await screen.findByText(/Em uso:/)
+    const ask = () => {
+      const r = screen.getByRole('listitem', { name: 'Dream (unit)' })
+      fireEvent.click(within(r).getByRole('checkbox'))
+      return within(r).getByRole('group')
+    }
+    const host = ask()
+    expect(host).toHaveTextContent('Ligar Dream (unit)? Isto grava em settings.toml e vale para todos os projetos deste host.')
+    expect(host).not.toHaveTextContent(/tracker/)
+    fireEvent.click(within(host).getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Projeto' }))
+    expect(ask()).toHaveTextContent('Ligar Dream (unit)? Isto grava em .cernerc, versionado — lembre de commitar.')
   })
 
   it('M5: the Host default holds only on the ai page; leaving it restores the previous scope', async () => {

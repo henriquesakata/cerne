@@ -16,6 +16,7 @@ func TestGuideTeachesDreamFirst(t *testing.T) {
 		"how do I make cerne learn from what repeats across sessions",
 		"a command keeps failing the same way in every session and nobody wrote a note",
 		"how do I find an instruction file that is out of date",
+		"where in the Settings screen of cerne ui do I turn on the session pass", // B-0155
 	} {
 		got := guide.Search(guide.Corpus(cli.Root()), q, 1)
 		if len(got) != 1 || !strings.Contains(got[0].Text, "cerne dream accept") || !strings.Contains(got[0].Text, "dream.enabled") {
