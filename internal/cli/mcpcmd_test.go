@@ -187,6 +187,7 @@ var allCalls = []struct {
 // TestMCP_ToolMatchesJSONCommand: F-0536 crit. 1; criterion 2 — every tool answers exactly the
 // bytes its command prints with --json, and a second call with other arguments
 // is not polluted by the first (fresh cli.Root per call).
+// F-0729 crit. 1, 3: callTool says the fix; the preflight runs this test.
 func TestMCP_ToolMatchesJSONCommand(t *testing.T) {
 	projDir, _, _ := mcpFixture(t)
 	cs, _, stop := startMCP(t, projDir)

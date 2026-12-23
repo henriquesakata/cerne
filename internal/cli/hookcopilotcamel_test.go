@@ -52,6 +52,7 @@ func canon(t *testing.T, raw json.RawMessage) any {
 }
 
 // F-0625 crit. 1
+// F-0729 crit. 1, 3: the failure says the fix; the preflight runs this test.
 func TestDecodeHookInput_CopilotCamelCase(t *testing.T) {
 	pairs := []struct{ camel, snake string }{
 		{"camel-sessionStart", "pascal-SessionStart"},

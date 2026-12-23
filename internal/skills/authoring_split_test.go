@@ -258,6 +258,7 @@ var f0675Rewritten = []string{
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
 // nor a reference file still holds, unless exempt names it. list is the
 // variable that feeds exempt, named in the failure.
+// F-0729 crit. 1, 2: the failure says both ways out.
 func assertNoSentenceLost(t *testing.T, old string, exempt func(string) bool, list string) {
 	t.Helper()
 	now := fullAuthoring(t)
