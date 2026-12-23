@@ -268,3 +268,17 @@ func execCerneOK(t *testing.T, args ...string) {
 		t.Fatalf("%v: %v\n%s", args, err, out)
 	}
 }
+
+// F-0719 crit. 11
+func TestDraftMergeCLIHelpAndLifecycle(t *testing.T) {
+	for _, args := range [][]string{{"feature", "spec", "--help"}, {"feature", "amend", "--help"}} {
+		out, err := execCerne(t, args...)
+		if err != nil || !strings.Contains(out, "When the two edits do not cross") || !strings.Contains(out, "--merge <current version>") {
+			t.Errorf("%v: %v\n%s", args, err, out)
+		}
+	}
+	doc, err := os.ReadFile(filepath.Join("..", "..", "skills", "cerne-authoring", "reference", "lifecycle.md"))
+	if err != nil || !strings.Contains(string(doc), "--merge <current version>") {
+		t.Errorf("lifecycle.md: %v", err)
+	}
+}

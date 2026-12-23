@@ -150,7 +150,9 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
 			"re-approves (F-0318). Past approval it is refused.\n" +
 			"A draft that would erase what someone else wrote after the version it started from (--base, else the " +
 			"cerne_base line 'cerne show <id> --doc spec' put in it) is refused, showing those lines: bring them into " +
-			"the draft, or name the current version with --base to replace them.",
+			"the draft, or name the current version with --base to replace them.\n" +
+			"When the two edits do not cross, the refusal also offers --merge <current version>: it stores the draft " +
+			"together with what changed since it started, and lists the lines it brought in.",
 		Example: "  cerne feature spec F-0001 --file spec.md\n" +
 			"  cat spec.md | cerne feature spec F-0001",
 		Args: cobra.ExactArgs(1),
@@ -227,7 +229,9 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 			"All three forms refuse a draft that would erase what someone else wrote after the version it started from " +
 			"(--base, else the cerne_base line 'cerne show' put in it, else the .docs/ copy's): the refusal shows those " +
 			"lines. Bring them into the draft, or name the current version with --base to replace them; --force does not " +
-			"skip this.\n" +
+			"skip this. When the two edits do not cross, the refusal also offers --merge <current version>: it stores " +
+			"the draft together with what changed since it started, and lists the lines it brought in; --force does " +
+			"not stand for it, nor it for --force.\n" +
 			"Start from the stored text: 'cerne show <id> --doc <doc> > <doc>.md'. Before the approve a spec is a " +
 			"draft (pull/push); anything else is corrected with 'cerne feature errata'.",
 		Example: "  cerne feature amend F-0001 --file result.md --reason \"criterion 2 had no evidence\"\n" +
