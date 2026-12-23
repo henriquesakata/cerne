@@ -186,8 +186,24 @@ func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reas
 // the transition's lock_wait/fetch/push story correlates with the HTTP log
 // line. The person at the form is the human whatever env the server runs in,
 // so no approve or accept through it is marked auto (F-0515).
-func TransitionFeatureFromUI(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery) (TransitionOutcome, error) {
-	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI, nil, "")
+func TransitionFeatureFromUI(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, checks ...func(store.Feature) error) (TransitionOutcome, error) {
+	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI, nil, "", checks...)
+}
+
+// ErrSpecMoved refuses an approve of a spec other than the one on screen.
+var ErrSpecMoved = errors.New("the spec changed again after it was shown: read the new changes before approving")
+
+// SeenSpec is a check for TransitionFeatureFromUI (F-0726): the spec, read
+// under the backend lock on its latest state, is the one whose lint.SpecDigest
+// the person's screen carried.
+func SeenSpec(repoDir, digest string) func(store.Feature) error {
+	return func(f store.Feature) error {
+		_, _, current := lint.SpecChangedAfterApproval(repoDir, f)
+		if lint.SpecDigest(current) != digest {
+			return ErrSpecMoved
+		}
+		return nil
+	}
 }
 
 // TransitionFeatureOpForce is TransitionFeature recording its phases on op,
@@ -225,7 +241,7 @@ func (ta *trackerApproval) payload() map[string]string {
 // transitionFeature is the one transition path; m is non-nil only for an
 // accept on merge (F-0488), ta only for an approval from the tracker
 // (F-0567); src says who stands behind the act (F-0515).
-func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource, ta *trackerApproval, ref string) (TransitionOutcome, error) {
+func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource, ta *trackerApproval, ref string, checks ...func(store.Feature) error) (TransitionOutcome, error) {
 	if m != nil && action != domain.ActionAccept {
 		return TransitionOutcome{}, fmt.Errorf("an acceptance on merge is an accept, not %s", action)
 	}
@@ -266,13 +282,18 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 	// serialized by the lock, and no concurrent process can sweep the writes.
 	// A revert reads the tip of origin: its human gate depends on the state a
 	// stale clone may not have seen (F-0612).
-	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert, func() (string, error) {
+	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert || len(checks) > 0, func() (string, error) {
 		f, err := store.LoadFeature(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return "", fmt.Errorf("feature %s not found in backend", id)
 		}
 		if err != nil {
 			return "", err
+		}
+		for _, check := range checks {
+			if err := check(f); err != nil {
+				return "", err
+			}
 		}
 		if action == domain.ActionSupersede {
 			if by == id {
