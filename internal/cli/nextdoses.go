@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -97,23 +95,22 @@ func countPerson(findings []lint.Finding) int {
 	return n
 }
 
-// findingTimes dates the files of the findings with one walk of the backend's
-// history. ponytail: a failure means no order by date, never a failed next.
+// recentCommits bounds the history read to date the findings' files.
+const recentCommits = 2000
+
+// findingTimes dates the files of the findings from the backend's recent
+// history. ponytail: a file unchanged for longer, or a failed read, means no
+// order by date, never a failed next.
 func findingTimes(repoDir string, findings []lint.Finding) map[string]time.Time {
-	var paths []string
+	paths := make([]string, 0, len(findings))
 	for _, f := range findings {
-		if f.File == "" || slices.Contains(paths, f.File) {
-			continue
-		}
-		// A file the backend does not hold would send the walk to the first
-		// commit for nothing.
-		if _, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(f.File))); err == nil {
+		if f.File != "" {
 			paths = append(paths, f.File)
 		}
 	}
 	if len(paths) == 0 {
 		return nil
 	}
-	times, _ := gitback.LastCommitTimes(repoDir, paths)
+	times, _ := gitback.RecentCommitTimes(repoDir, paths, recentCommits)
 	return times
 }
