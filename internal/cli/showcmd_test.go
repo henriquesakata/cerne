@@ -412,7 +412,7 @@ func TestShowPendingNamesTargetState(t *testing.T) {
 // amendDoc runs `cerne feature amend id --doc doc` with body and reason.
 func amendDoc(t *testing.T, projDir, id, doc, body, reason string) {
 	t.Helper()
-	if out, err := execCerne(t, "feature", "amend", id, "--doc", doc, "--file", bodyFile(t, body), "--reason", reason, "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "feature", "amend", id, "--doc", doc, "--file", bodyFile(t, body), "--reason", reason, "--base", currentBase(t, projDir, id, doc), "--dir", projDir); err != nil {
 		t.Fatalf("amend %s %s: %v\n%s", id, doc, err, out)
 	}
 }

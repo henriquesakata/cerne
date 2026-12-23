@@ -139,7 +139,7 @@ func runFeatureNew(cmd *cobra.Command, dir string, args []string, module, parent
 }
 
 func newFeatureSpecCmd(dir *string) *cobra.Command {
-	var file string
+	var file, base string
 	cmd := &cobra.Command{
 		Use:   "spec <id>",
 		Short: "Rewrite a candidate's or an approved feature's spec from a file or stdin",
@@ -147,19 +147,23 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
 			"chat performs on confirmation (F-0256), now reachable from the CLI so an agent can update a feature it did " +
 			"not just create. Touches the document only: no state transition, no retitle. On an approved feature a spec " +
 			"that differs from the approved one stales the approval: 'cerne feature start' is refused until a human " +
-			"re-approves (F-0318). Past approval it is refused.",
+			"re-approves (F-0318). Past approval it is refused.\n" +
+			"A draft that would erase what someone else wrote after the version it started from (--base, else the " +
+			"cerne_base line 'cerne show <id> --doc spec' put in it) is refused, showing those lines: bring them into " +
+			"the draft, or name the current version with --base to replace them.",
 		Example: "  cerne feature spec F-0001 --file spec.md\n" +
 			"  cat spec.md | cerne feature spec F-0001",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFeatureSpec(cmd, *dir, args[0], file)
+			return runFeatureSpec(cmd, *dir, args[0], file, base)
 		},
 	}
 	cmd.Flags().StringVar(&file, "file", "", "file with the full spec body (defaults to piped stdin)")
+	cmd.Flags().StringVar(&base, "base", "", baseHelp)
 	return verbs.MarkChatTool(cmd)
 }
 
-func runFeatureSpec(cmd *cobra.Command, dir, id, file string) error {
+func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
 		return err
@@ -167,11 +171,20 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file string) error {
 	if strings.TrimSpace(body) == "" {
 		return missingInput("empty spec body: pass the full spec via --file <spec.md> or on stdin")
 	}
+	from, err := draftBase(cmd, base, body)
+	if err != nil {
+		return err
+	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
 	}
-	f, changed, err := app.UpdateCandidateSpec(ctx.repoDir, ctx.projDir, id, body)
+	fromDocs(from, ctx.projDir, file)
+	var checked []*app.DraftBase
+	if !inChat() { // the chat writes as it did: it took no draft from a file (F-0714)
+		checked = append(checked, from)
+	}
+	f, changed, err := app.UpdateCandidateSpec(ctx.repoDir, ctx.projDir, id, body, checked...)
 	if err != nil {
 		return err
 	}
@@ -180,6 +193,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file string) error {
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s spec updated (%s) — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
 	}
+	printDraftWarning(cmd.OutOrStdout(), from)
 	if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale {
 		fmt.Fprintln(cmd.OutOrStdout(), approvalStaleLine(f.ID))
 	}
@@ -188,7 +202,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file string) error {
 }
 
 func newFeatureAmendCmd(dir *string) *cobra.Command {
-	var file, reason, doc string
+	var file, reason, doc, base string
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "amend <id>",
@@ -205,6 +219,10 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 			"card or on a live child: it lists who is on it, what the amend causes in that state and what was written " +
 			"against the current text — confirm with them, then --force to amend anyway (recorded as guard: forced). " +
 			"A same-actor work with no session bound on this machine only warns.\n" +
+			"All three forms refuse a draft that would erase what someone else wrote after the version it started from " +
+			"(--base, else the cerne_base line 'cerne show' put in it, else the .docs/ copy's): the refusal shows those " +
+			"lines. Bring them into the draft, or name the current version with --base to replace them; --force does not " +
+			"skip this.\n" +
 			"Start from the stored text: 'cerne show <id> --doc <doc> > <doc>.md'. Before the approve a spec is a " +
 			"draft (pull/push); anything else is corrected with 'cerne feature errata'.",
 		Example: "  cerne feature amend F-0001 --file result.md --reason \"criterion 2 had no evidence\"\n" +
@@ -212,18 +230,23 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 			"  cat plan.md | cerne feature amend F-0001 --doc plan --reason \"<why>\"",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFeatureAmend(cmd, *dir, args[0], doc, file, reason, force)
+			return runFeatureAmend(cmd, *dir, args[0], doc, file, reason, base, force)
 		},
 	}
 	cmd.Flags().StringVar(&doc, "doc", "result", "document to amend: result|spec|plan")
 	cmd.Flags().BoolVar(&force, "force", false, "spec/plan: amend even though another session or actor has active work on the card")
 	cmd.Flags().StringVar(&file, "file", "", "file with the full document body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why the document is amended (required; recorded on the event)")
+	cmd.Flags().StringVar(&base, "base", "", baseHelp)
 	return cmd
 }
 
-func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason string, force bool) error {
+func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string, force bool) error {
 	body, err := readOptionalBody(cmd, file)
+	if err != nil {
+		return err
+	}
+	from, err := draftBase(cmd, base, body)
 	if err != nil {
 		return err
 	}
@@ -231,8 +254,9 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason string, forc
 	if err != nil {
 		return err
 	}
+	fromDocs(from, ctx.projDir, file)
 	if doc != "result" {
-		f, rev, changed, notes, err := app.AmendFeatureDoc(ctx.repoDir, ctx.projDir, id, doc, body, reason, force)
+		f, rev, changed, notes, err := app.AmendFeatureDoc(ctx.repoDir, ctx.projDir, id, doc, body, reason, force, from)
 		if err != nil {
 			return err
 		}
@@ -242,12 +266,13 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason string, forc
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s %s amended (%s) — revision %d keeps the previous text: 'cerne show %s --doc %s --rev %d'. Run 'cerne pull' to refresh .docs/.\n",
 			f.ID, doc, f.State, rev, f.ID, doc, rev)
+		printDraftWarning(cmd.OutOrStdout(), from)
 		for _, n := range notes {
 			fmt.Fprintln(cmd.OutOrStdout(), n)
 		}
 		return nil
 	}
-	f, changed, err := app.AmendFeatureResult(ctx.repoDir, ctx.projDir, id, body, reason)
+	f, changed, err := app.AmendFeatureResultFromDraft(ctx.repoDir, ctx.projDir, id, body, reason, from)
 	if err != nil {
 		return err
 	}
@@ -256,6 +281,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason string, forc
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s result amended (%s) — already synced. Read it with 'cerne show %s --doc result'.\n", f.ID, f.State, f.ID)
 	}
+	printDraftWarning(cmd.OutOrStdout(), from)
 	// An amend read from the .docs/ copy leaves that copy behind: push refuses it
 	// until it is removed, so say so (F-0307).
 	if abs, err := filepath.Abs(file); file != "" && err == nil {

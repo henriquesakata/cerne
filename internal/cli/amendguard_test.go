@@ -33,8 +33,9 @@ func TestFeatureAmendRefusesAnotherSessionsCard(t *testing.T) {
 	}
 	t.Setenv("CERNE_SESSION", "minhasessao")
 	file := bodyFile(t, realDoc("E-0001", "Spec emendada."))
+	base := currentBase(t, projDir, "E-0001", "spec")
 
-	out, err := execCerne(t, "feature", "amend", "E-0001", "--doc", "spec", "--file", file, "--reason", "critério 2 mudou", "--dir", projDir)
+	out, err := execCerne(t, "feature", "amend", "E-0001", "--doc", "spec", "--file", file, "--reason", "critério 2 mudou", "--base", base, "--dir", projDir)
 	if !errors.Is(err, app.ErrActiveWorkElsewhere) {
 		t.Fatalf("amend: err = %v, want ErrActiveWorkElsewhere\n%s", err, out)
 	}
@@ -44,7 +45,7 @@ func TestFeatureAmendRefusesAnotherSessionsCard(t *testing.T) {
 		}
 	}
 
-	out, err = execCerne(t, "feature", "amend", "E-0001", "--doc", "spec", "--file", file, "--reason", "critério 2 mudou", "--force", "--dir", projDir)
+	out, err = execCerne(t, "feature", "amend", "E-0001", "--doc", "spec", "--file", file, "--reason", "critério 2 mudou", "--force", "--base", base, "--dir", projDir)
 	if err != nil {
 		t.Fatalf("amend --force: %v\n%s", err, out)
 	}
@@ -66,7 +67,7 @@ func TestFeatureAmendResultIgnoresSessionGuard(t *testing.T) {
 	}
 	commitBackend(t, repoDir)
 
-	if out, err := execCerne(t, "feature", "amend", id, "--file", amendFile(t, id), "--reason", "corrigir", "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "feature", "amend", id, "--file", amendFile(t, id), "--reason", "corrigir", "--base", currentBase(t, projDir, id, "result"), "--dir", projDir); err != nil {
 		t.Fatalf("result amend refused: %v\n%s", err, out)
 	}
 }

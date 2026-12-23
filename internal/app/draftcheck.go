@@ -1,0 +1,237 @@
+package app
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/plantmpl"
+	"github.com/henriquesakata/cerne/internal/restmpl"
+	"github.com/henriquesakata/cerne/internal/spectmpl"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// DraftBase is what a command knows of the version its draft started from
+// (F-0714). Only 'cerne feature spec' and 'cerne feature amend' pass one; a
+// write without it is not checked.
+type DraftBase struct {
+	Hash     string // 12 or more hex characters of the version's ContentHash; "": the draft names none
+	Declared bool   // Hash is the --base flag
+	Warning  string // one line to print after the write, set by it
+	Refusal  error  // why the command cannot tell the version: returned by a write that would change the text
+}
+
+// draftOf is the DraftBase of an optional parameter.
+func draftOf(from []*DraftBase) *DraftBase {
+	if len(from) == 0 {
+		return nil
+	}
+	return from[0]
+}
+
+// draftRefusal is the refusal's full text, matching ErrContentConflict without
+// prefixing it.
+type draftRefusal string
+
+func (e draftRefusal) Error() string        { return string(e) }
+func (e draftRefusal) Is(target error) bool { return target == ErrContentConflict }
+
+// maxLostLines is how many lines a refusal shows.
+const maxLostLines = 20
+
+// check refuses, inside the write's lock, a draft of f's doc that would erase
+// what someone else wrote over cur, and returns what the write's event carries.
+func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byte, draft string, by DocAuthor) (map[string]string, error) {
+	if d == nil {
+		return nil, nil
+	}
+	if d.Refusal != nil {
+		return nil, d.Refusal
+	}
+	d.Warning = "" // the write reruns after a rebase retry
+	now := ContentHash(cur)
+	if d.Hash != "" && strings.HasPrefix(now, d.Hash) {
+		if d.Declared {
+			return map[string]string{"base": "declared"}, nil
+		}
+		return nil, nil
+	}
+	writes, mode := draftHistory(repoDir, f.ID, doc, d.Hash)
+	who := draftWriter{session: by.payload()["session"], actor: domain.ActorLabel(EventActor())}
+	v := judgeDraft(writes, cur, []byte(draft), who, stubLines(repoDir, f, doc), mode)
+	if !v.refuse {
+		d.Warning = v.warn
+		return nil, nil
+	}
+	return nil, draftRefusal(refusalText(repoDir, f, doc, cur, d.Hash, v))
+}
+
+// draftHistory is the writes of doc a draft has not seen: those after the
+// version hash names (its oldest occurrence, which compares the most), every
+// one when no version hashes so, the last one when hash is "". A history that
+// cannot be read is empty: the current text then counts as nobody's.
+func draftHistory(repoDir, id, doc, hash string) ([]draftWrite, draftMode) {
+	path := "content/features/" + id + "/" + doc + ".md"
+	mode, limit := draftNoBase, 1
+	if hash != "" {
+		mode, limit = draftUnfound, 0
+	}
+	versions, err := gitback.FileVersions(repoDir, path, limit)
+	if err != nil {
+		return nil, mode
+	}
+	for i := len(versions) - 1; hash != "" && i >= 0; i-- {
+		if versions[i].Content == nil || !strings.HasPrefix(ContentHash(versions[i].Content), hash) {
+			continue
+		}
+		since, err := gitback.FileCommitsSince(repoDir, versions[i].SHA, path)
+		if err != nil {
+			break
+		}
+		versions = slices.DeleteFunc(versions, func(v gitback.FileVersion) bool { return !since[v.SHA] })
+		mode = draftBased
+		break
+	}
+	writes := make([]draftWrite, len(versions))
+	for i, v := range versions {
+		writes[i] = draftWrite{before: v.Before, after: v.Content, ev: docEditedIn(v.Events, id, doc), subject: v.Subject, at: v.At}
+	}
+	return writes, mode
+}
+
+// docEditedIn is the feature.doc_edited event of id's doc among a commit's
+// event lines, nil when the commit carries none: another card's or another
+// document's event says nothing about who wrote this one.
+func docEditedIn(lines []string, id, doc string) *domain.Event {
+	var found *domain.Event
+	for _, l := range lines {
+		ev, err := domain.UnmarshalNDJSON([]byte(l))
+		if err == nil && ev.EntityID == id && ev.Type == "feature.doc_edited" && ev.Payload["doc"] == doc {
+			ev.Actor = domain.ActorLabel(ev.Actor)
+			found = &ev
+		}
+	}
+	return found
+}
+
+// stubLines reports a line of the empty template cerne puts in a new document
+// of f, in either language: losing one loses nothing anybody wrote.
+func stubLines(repoDir string, f store.Feature, doc string) func(string) bool {
+	set := map[string]bool{}
+	add := func(s string) {
+		for l := range strings.SplitSeq(s, "\n") {
+			set[strings.TrimRight(l, " \t\r")] = true
+		}
+	}
+	for _, l := range []doclang.Lang{doclang.PT, doclang.EN} {
+		switch doc {
+		case "spec":
+			stub := spectmpl.StubIn(l, f.Title)
+			add(stub)
+			add(spectmpl.WithoutGauntlet(stub))
+		case "plan":
+			children, _ := epicChildren(repoDir, f.ID)
+			add(plantmpl.StubForEpicIn(l, f.Title, children))
+			add(plantmpl.StubIn(l, f.Title))
+		case "result":
+			add(restmpl.StubIn(l, f.Title))
+			if spec, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "spec.md")); err == nil && isTask(f.ID) {
+				if bar, err := doccheck.SpecBar(spec); err == nil {
+					add(restmpl.TaskBarNote(l, bar))
+				}
+			}
+		}
+	}
+	// A stub born from an English context cites the English markers.
+	marker := strings.NewReplacer("[CLARIFY", "[ESCLARECER", "[CLARIFIED", "[ESCLARECIDO")
+	return func(l string) bool { return set[l] || set[marker.Replace(l)] }
+}
+
+// refusalText is what a refused draft says: the lines it would erase, whose
+// they are, what writing would cause and the two ways on.
+func refusalText(repoDir string, f store.Feature, doc string, cur []byte, base string, v draftVerdict) string {
+	now := ContentHash(cur)[:12]
+	var b strings.Builder
+	header := `your draft would drop what was written since then ("-": missing from it, "+": removed there, back in it):`
+	if base == "" {
+		fmt.Fprintf(&b, "your draft of the %s of %s does not say which version it starts from and lacks text of the current one (%s): nothing was written\n", doc, f.ID, now)
+		header = `your draft lacks these lines of the current text:`
+	} else {
+		fmt.Fprintf(&b, "the %s of %s changed after the version your draft starts from (%s, now %s): nothing was written\n", doc, f.ID, base[:12], now)
+	}
+	fmt.Fprintln(&b, lastWriteLine(v.last))
+	if at, ok := humanApproval(repoDir, f.ID, cur); ok && doc == "spec" {
+		fmt.Fprintf(&b, "a human approved this text on %s\n", utcMinute(at))
+	}
+	fmt.Fprintln(&b, writeEffect(f.State, doc))
+	fmt.Fprintln(&b, header)
+	for _, l := range v.lost[:min(len(v.lost), maxLostLines)] {
+		fmt.Fprintln(&b, l)
+	}
+	if n := len(v.lost) - maxLostLines; n > 0 {
+		fmt.Fprintf(&b, "(%d more not shown)\n", n)
+	}
+	fmt.Fprintf(&b, "bring these lines into your draft and run the command again, or start over from 'cerne show %s --doc %s > <file>'\n", f.ID, doc)
+	fmt.Fprintf(&b, "to replace them on purpose, add --base %s", now)
+	return b.String()
+}
+
+func utcMinute(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
+
+func lastWriteLine(w *draftWrite) string {
+	switch {
+	case w == nil:
+		return "last write unknown: the history could not be read"
+	case w.ev == nil:
+		return fmt.Sprintf("last written by the commit %q, %s", w.subject, utcMinute(w.at))
+	case cost.BookkeepingReason(w.ev.Payload["reason"]):
+		return fmt.Sprintf("last written by cerne itself: %s, %s", w.ev.Payload["reason"], utcMinute(w.ev.At))
+	}
+	who := w.ev.Actor
+	if s := w.ev.Payload["session"]; s != "" {
+		who += ", session " + s[:min(len(s), 8)]
+	}
+	return fmt.Sprintf("last written by %s, %s", who, utcMinute(w.ev.At))
+}
+
+func writeEffect(state domain.FeatureState, doc string) string {
+	switch {
+	case state == domain.StateCandidate:
+		return "candidate: the spec is still a draft, with no approval"
+	case state == domain.StateApproved && doc == "spec":
+		return "approved: this write stales the approval, and the owner has to re-approve"
+	case doc == "result":
+		return string(state) + ": the result is the text the owner reads at the accept"
+	case state == domain.StateImplemented:
+		return "implemented: this write sends the card back to development"
+	}
+	return string(state) + ": the " + doc + " amend takes effect at once, with no re-approval"
+}
+
+// humanApproval is when a human approved the spec text cur is, false when the
+// last approval was of another text or an agent's.
+func humanApproval(repoDir, id string, cur []byte) (time.Time, bool) {
+	approved, err := os.ReadFile(store.ApprovedSpecPath(repoDir, id))
+	if err != nil || !bytes.Equal(lint.SpecContent(approved), lint.SpecContent(cur)) {
+		return time.Time{}, false
+	}
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return time.Time{}, false
+	}
+	for _, ev := range slices.Backward(evs) {
+		if ev.EntityID == id && ev.Type == "feature.approved" {
+			return ev.At, !isAgentActor(ev.Actor)
+		}
+	}
+	return time.Time{}, false
+}

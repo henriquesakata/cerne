@@ -24,7 +24,7 @@ func TestShowPrintsTheSpecDeltaOfAReturnedCard(t *testing.T) {
 	if err := os.WriteFile(file, []byte(realDoc(id, "Spec ajustada a pedido.")), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := execCerne(t, "feature", "amend", id, "--doc", "spec", "--file", file, "--reason", "pedido do humano", "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "feature", "amend", id, "--doc", "spec", "--file", file, "--reason", "pedido do humano", "--base", currentBase(t, projDir, id, "spec"), "--dir", projDir); err != nil {
 		t.Fatalf("amend: %v\n%s", err, out)
 	}
 	f, _ := store.LoadFeature(repoDir, id)
