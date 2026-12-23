@@ -3099,8 +3099,9 @@ export interface DreamProposal {
   lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have
   stale_note?: string
   stale_why?: 'inactive' | 'changed' // set: a note it depends on is not what the pass read
-  // helped, noise and feedback are what the cards answered about the note (F-0730), in cards
-  notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; noise: number; feedback?: { context: string; helped: number; noise: number }[] }[]
+  // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
+  // the two lists name them
+  notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; helped_cards?: string[]; noise: number; noise_cards?: string[]; feedback?: { context: string; helped: number; noise: number }[] }[]
   unmeasured?: boolean // this machine recorded no delivery, so the zeros say nothing
   cited_files?: string[]
   cited_docs?: string[]

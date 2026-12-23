@@ -505,8 +505,8 @@ describe('Dreaming', () => {
     const note = { chars: 50, deliveries: 0, uses: 0 }
     const answered: DreamProposal = {
       ...retire, n: 9, target: 'N-0001,N-0002,N-0003', unmeasured: true, notes: [
-        { ...note, id: 'N-0001', helped: 3, noise: 1, feedback: [{ context: 'component:ui', helped: 1, noise: 1 }, { context: 'path:a.go', helped: 0, noise: 1 }, { context: 'link', helped: 1, noise: 0 }, { context: 'prompt', helped: 2, noise: 0 }] },
-        { ...note, id: 'N-0002', helped: 1, noise: 2 },
+        { ...note, id: 'N-0001', helped: 3, helped_cards: ['B-0002', 'F-0004', 'F-0005'], noise: 1, noise_cards: ['F-0006'], feedback: [{ context: 'component:ui', helped: 1, noise: 1 }, { context: 'path:a.go', helped: 0, noise: 1 }, { context: 'link', helped: 1, noise: 0 }, { context: 'prompt', helped: 2, noise: 0 }] },
+        { ...note, id: 'N-0002', helped: 0, noise: 2, noise_cards: ['F-0004', 'F-0006'] },
         { ...note, id: 'N-0003', helped: 0, noise: 0 },
       ],
     }
@@ -526,10 +526,11 @@ describe('Dreaming', () => {
     ])
     contexts.remove()
     expect(Array.from(h.nextElementSibling!.children, (li) => li.textContent)).toEqual([
-      'N-0001: ajudou em 3 cards, foi ruído em 1 card',
-      'N-0002: ajudou em 1 card, foi ruído em 2 cards',
+      'N-0001: ajudou em 3 cards (B-0002, F-0004, F-0005), foi ruído em 1 card (F-0006)',
+      'N-0002: ajudou em 0 cards, foi ruído em 2 cards (F-0004, F-0006)',
     ])
     expect(within(h.nextElementSibling as HTMLElement).getByRole('link', { name: 'N-0001' })).toHaveAttribute('href', '#/n/N-0001')
+    expect(within(h.nextElementSibling as HTMLElement).getByRole('link', { name: 'B-0002' })).toHaveAttribute('href', '#/f/B-0002')
     fireEvent.click(rows()[1])
     await waitFor(() => expect(within(p).queryByRole('heading', { name: 'O que os cards responderam' })).not.toBeInTheDocument())
     fireEvent.click(rows()[2])
@@ -538,7 +539,7 @@ describe('Dreaming', () => {
     open('en', '9')
     const en = await panel()
     const eh = within(en).getByRole('heading', { name: 'What the cards answered' })
-    expect(eh.nextElementSibling).toHaveTextContent('N-0001: helped on 3 cards, noise on 1 card')
+    expect(eh.nextElementSibling).toHaveTextContent('N-0001: helped on 3 cards (B-0002, F-0004, F-0005), noise on 1 card (F-0006)')
     expect(eh.nextElementSibling).toHaveTextContent('link to the card: helped 1, noise 0')
     expect(eh.nextElementSibling).toHaveTextContent('prompt reminder: helped 2, noise 0')
     fireEvent.click(rows()[2])

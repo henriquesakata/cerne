@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { decideDream, dreamRef, type DreamDecision, type DreamProposal } from './api'
 import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
@@ -335,7 +335,7 @@ function Evidence({ p }: { p: DreamProposal }) {
             <ul className="dream-excerpts">
               {answered.map((n) => (
                 <li key={n.id}>
-                  <Entity id={n.id} />: {t.dream.cardsSaid(n.helped, n.noise)}
+                  <Entity id={n.id} />: {t.dream.cardsHelped(n.helped)}<Cards ids={n.helped_cards} />, {t.dream.cardsNoise(n.noise)}<Cards ids={n.noise_cards} />
                   {!!n.feedback?.length && (
                     <ul className="dream-contexts">
                       {n.feedback.map((f) => <li key={f.context}><Where context={f.context} />: {t.dream.cardsContext(f.helped, f.noise)}</li>)}
@@ -377,6 +377,11 @@ function Evidence({ p }: { p: DreamProposal }) {
 function Entity({ id }: { id: string }) {
   const href = entityHref(id)
   return href ? <a href={href}><code>{id}</code></a> : <code>{id}</code>
+}
+
+// Cards names the cards behind a count.
+function Cards({ ids }: { ids?: string[] }) {
+  return ids?.length ? <> ({ids.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)})</> : null
 }
 
 // Where names the context a note was shown in: a channel in words, a file by its
