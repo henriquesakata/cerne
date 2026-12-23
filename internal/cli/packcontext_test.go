@@ -73,3 +73,34 @@ func TestPackageLinesAreNoUseMeasure(t *testing.T) {
 		t.Fatalf("before:\n%s\nafter:\n%s", before, after)
 	}
 }
+
+// F-0717 crit. 9: a glossary note the binding point lists by a shared component
+// is claimed by the glossary ring in the package; its line still says the
+// context the binding point gives.
+func TestContextLogsTheBindingContextOfAGlossaryNote(t *testing.T) {
+	noSession(t)
+	projDir := contextProject(t)
+	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
+	mustCerne(t, "note", "new", "agência", "--component", "glossary,gitea", "--dir", projDir)
+	var b strings.Builder
+	printTaskIndex(&b, projDir, repoDir, "F-0001", "", false)
+	if !strings.Contains(b.String(), "[c] N-0003") {
+		t.Fatalf("the binding point does not list it by component:\n%s", b.String())
+	}
+	if out := mustCerne(t, "context", "F-0001", "--dir", projDir); !strings.Contains(out, "[e] N-0003") {
+		t.Fatalf("the package does not claim it for the glossary ring:\n%s", out)
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range outLines(string(raw)) {
+		if strings.Contains(l, `"note":"N-0003"`) && strings.Contains(l, `"pack":true`) {
+			if !strings.Contains(l, `"context":"component:`) {
+				t.Fatalf("no context: %s", l)
+			}
+			return
+		}
+	}
+	t.Fatalf("no package line:\n%s", raw)
+}

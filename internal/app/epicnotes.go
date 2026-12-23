@@ -23,7 +23,10 @@ type NoteRejection struct{ Epic, Context bool }
 // noteReceipt is one measurable context delivery of a note to a card.
 type noteReceipt struct {
 	note, card, context string
-	at, read            time.Time // read is zero when the session did not read it
+	at                  time.Time
+	// read is the card's last read of the note, after any of its deliveries of
+	// it, whatever the context; zero when it never read it.
+	read time.Time
 }
 
 // noteAnswer is the standing feedback of one card.
@@ -35,9 +38,9 @@ type noteAnswer struct {
 
 // NoteCut returns the notes to leave out of card id's suggestions, and the
 // card's epic (F-0717). Two groups of delivered cards decide, each alone: the
-// siblings, while the epic is open; and, for a note with a context in contexts,
-// the cards of the project that got it in that context in the last
-// contextWindow. A group rejects a note when the newest standing feedback of
+// siblings, while the epic is open; and, for a note whose context in contexts is
+// a file or a component, the cards of the project that got it in that context in
+// the last contextWindow. A group rejects a note when the newest standing feedback of
 // its cards that cites it says noise and none of them read it since, or, with
 // no such feedback, when the two that received it last did not read it. A note
 // the card links itself stays, and only notes are cut. It only reads, and any
@@ -60,7 +63,13 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 			epic = e.ID
 		}
 	}
-	if epic == "" && len(contexts) == 0 {
+	// Only a file or a component groups cards of the project: a link says nothing
+	// they have in common (F-0717, the owner's call).
+	grouped := maps.Clone(contexts)
+	maps.DeleteFunc(grouped, func(_, c string) bool {
+		return !strings.HasPrefix(c, "path:") && !strings.HasPrefix(c, "component:")
+	})
+	if epic == "" && len(grouped) == 0 {
 		return nil, ""
 	}
 	receipts, answers, err := noteHistory(cacheDir, repoDir)
@@ -92,14 +101,14 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 			cut[note] = NoteRejection{Epic: true}
 		}
 	}
-	if len(contexts) > 0 {
+	if len(grouped) > 0 {
 		from := now.Add(-contextWindow)
 		for note := range groupRejects(receipts, answers,
 			func(r noteReceipt) bool {
-				return r.context != "" && r.context == contexts[r.note] && !r.at.Before(from) && other(r.card).ok
+				return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
 			},
 			func(c string, a noteAnswer, note string) bool {
-				return !a.at.Before(from) && slices.Contains(a.contexts[note], contexts[note]) && other(c).ok
+				return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
 			}) {
 			r := cut[note]
 			r.Context = true
@@ -152,15 +161,21 @@ func noteHistory(cacheDir, repoDir string) ([]noteReceipt, map[string]noteAnswer
 		}
 	}
 	var receipts []noteReceipt
+	read := map[[2]string]time.Time{} // note, card
 	for _, d := range log {
 		if d.Channel != DeliveryContext || d.Session == "" || since.IsZero() || d.TS.Before(since) {
 			continue
 		}
 		r := noteReceipt{note: domain.CanonicalID(d.Note), card: domain.CanonicalID(d.Target), context: d.Context, at: d.TS}
-		if u := lastUse[[2]string{r.note, d.Session}]; u.After(d.TS) {
-			r.read = u
+		k := [2]string{r.note, r.card}
+		if u := lastUse[[2]string{r.note, d.Session}]; u.After(d.TS) && u.After(read[k]) {
+			read[k] = u
 		}
 		receipts = append(receipts, r)
+	}
+	// Read is per card: set before a group drops any of its receipts.
+	for i, r := range receipts {
+		receipts[i].read = read[[2]string{r.note, r.card}]
 	}
 
 	latest := map[string]domain.Event{}

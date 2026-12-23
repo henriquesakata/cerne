@@ -18,6 +18,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/compile"
 	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -64,7 +65,6 @@ func runCompile(cmd *cobra.Command, dir, scope string, force, ingest bool) error
 	if err != nil {
 		return err
 	}
-	pages = compile.Compilable(pages, scope)
 
 	// byo-key: one-phase synchronous synthesis via the configured Provider.
 	if llm.ResolveMode(ctx.cfg.LLM.Mode) != llm.ModeDelegation {
@@ -76,9 +76,10 @@ func runCompile(cmd *cobra.Command, dir, scope string, force, ingest bool) error
 
 	// delegation (default): two-phase via prompt files for the host agent.
 	if ingest {
-		return ingestPending(cmd, ctx, pages)
+		return ingestPending(cmd, ctx, compile.Compilable(pages, scope))
 	}
-	if err := reportModulelessSkipped(cmd, ctx.repoDir); err != nil {
+	pages, err = settlePages(cmd, ctx, pages, scope)
+	if err != nil {
 		return err
 	}
 	dirty, err := compile.Dirty(ctx.repoDir, pages, force)
@@ -109,7 +110,8 @@ func compileSynchronous(cmd *cobra.Command, ctx projCtx, pages []compile.Page, s
 		return nil
 	}
 	defer lock.release()
-	if err := reportModulelessSkipped(cmd, ctx.repoDir); err != nil {
+	pages, err := settlePages(cmd, ctx, pages, scope)
+	if err != nil {
 		return err
 	}
 
@@ -117,7 +119,7 @@ func compileSynchronous(cmd *cobra.Command, ctx projCtx, pages []compile.Page, s
 	op.Project = ctx.cfg.ProjectID
 	start := time.Now()
 	var done []compile.Page
-	err := func() error {
+	err = func() error {
 		for round := 0; round < maxCompileRounds; round++ {
 			if round > 0 {
 				// Re-read: sources changed under us while the LLM was running.
@@ -228,6 +230,47 @@ func compileDirtyPages(goCtx context.Context, ctx projCtx, pages []compile.Page,
 		return done, fmt.Errorf("%w (%s)", compile.ErrNotAPage, strings.Join(rejected, "; "))
 	}
 	return done, nil
+}
+
+// settlePages does what a compile does before any synthesis: it removes from
+// the backend the pages with no source left, naming each (F-0716), says what
+// the wiki leaves out, and returns the pages worth compiling.
+func settlePages(cmd *cobra.Command, ctx projCtx, pages []compile.Page, scope string) ([]compile.Page, error) {
+	out := cmd.OutOrStdout()
+	orphans, err := compile.Orphans(ctx.repoDir, pages)
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	for _, p := range orphans {
+		if scope != "" && p.Name != scope {
+			continue
+		}
+		rel := "content/wiki/" + p.Rel + ".md"
+		if err := os.Remove(filepath.Join(ctx.repoDir, filepath.FromSlash(rel))); err != nil {
+			return nil, err
+		}
+		removed = append(removed, rel)
+	}
+	if len(removed) > 0 {
+		if err := app.CommitAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: remove %d wiki page(s) with no source", len(removed))); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) { // nothing: the page was never committed
+			return nil, err
+		}
+		fmt.Fprintf(out, "Removed %d wiki page(s) with no source left (the text stays in the backend's git history):\n", len(removed))
+		for _, rel := range removed {
+			fmt.Fprintf(out, "  %s\n", rel)
+		}
+	}
+	if err := reportModulelessSkipped(cmd, ctx.repoDir); err != nil {
+		return nil, err
+	}
+	pages = compile.Compilable(pages, scope)
+	for _, p := range pages {
+		if p.LeftOut > 0 {
+			fmt.Fprintf(out, "%s: %d feature(s) left out of the page, over its size ceiling (the newest deliveries go first); find them with cerne search.\n", p.Name, p.LeftOut)
+		}
+	}
+	return pages, nil
 }
 
 // reportModulelessSkipped tells the user, on the prepare phase, how many live
@@ -447,7 +490,13 @@ func writeStampedPage(repoDir string, p compile.Page, head string, body []byte) 
 		return err
 	}
 	prov := wiki.Provenance{Page: p.Name, Sources: sourceIDs(p), CompiledFrom: head, InputHash: p.InputHash()}
-	stamped := wiki.RenderProvenance(prov) + "\n" + string(stripLeadingFrontmatter(body))
+	text := string(stripLeadingFrontmatter(body))
+	if p.LeftOut > 0 {
+		// Right under the title, which ValidatePageBody guarantees comes first.
+		title, rest, _ := strings.Cut(strings.TrimLeft(text, " \t\r\n"), "\n")
+		text = title + "\n\n" + doclang.WikiLeftOut(store.DocsLanguage(repoDir), p.LeftOut) + "\n" + rest
+	}
+	stamped := wiki.RenderProvenance(prov) + "\n" + text
 	return os.WriteFile(pagePath, []byte(stamped), 0o644)
 }
 
