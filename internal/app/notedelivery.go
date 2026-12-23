@@ -193,9 +193,16 @@ func NoteUseSince(cacheDir string) time.Time {
 // readNoteLog is the valid lines of the log in time order; a torn line is
 // skipped and a missing log reads as empty.
 func readNoteLog(cacheDir string) []noteDelivery {
+	all, _ := loadNoteLog(cacheDir)
+	return all
+}
+
+// loadNoteLog is readNoteLog for a caller that tells a missing log from one it
+// cannot read (F-0717).
+func loadNoteLog(cacheDir string) ([]noteDelivery, error) {
 	raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile))
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var all []noteDelivery
 	for _, l := range bytes.Split(raw, []byte("\n")) {
@@ -205,7 +212,7 @@ func readNoteLog(cacheDir string) []noteDelivery {
 		}
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].TS.Before(all[j].TS) })
-	return all
+	return all, nil
 }
 
 // noteUse is one delivery with the first read of the same session after it

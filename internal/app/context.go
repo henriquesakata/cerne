@@ -371,45 +371,8 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		}{t.epic.ID, t.epicDocs})
 	}
 	for _, o := range owners {
-		for _, name := range docSlots {
-			cited, _ := mdlink.WikiLinks(o.docs[name], func(target string) (string, bool) {
-				id := mdlink.CanonicalID(target)
-				return id, (full || strings.HasPrefix(id, "N-")) && store.EntityExists(repoDir, id)
-			})
-			for _, id := range cited {
-				add(id, "a", "")
-			}
-		}
-		for _, n := range notes {
-			if slices.Contains(n.Informs, o.id) {
-				add(n.ID, "a", "")
-			}
-		}
-		for _, d := range decs {
-			if slices.Contains(d.Informs, o.id) {
-				add(d.ID, "a", "")
-			}
-		}
-		for _, r := range refs {
-			if slices.Contains(r.Informs, o.id) {
-				add(r.ID, "a", "")
-			}
-		}
-		isNoteDecisionOrRef := func(id string) bool {
-			_, isNote := byID[id]
-			return isNote || slices.ContainsFunc(decs, func(d store.Decision) bool { return d.ID == id }) ||
-				slices.ContainsFunc(refs, func(r store.Reference) bool { return r.ID == id })
-		}
-		// F-0502: relations a person accepted from a link suggestion — what
-		// the owner links out to, then the notes, decisions and references
-		// that link in, like an informs.
-		for _, to := range confirmed[o.id] {
-			add(to, "a", "")
-		}
-		for _, from := range slices.Sorted(maps.Keys(confirmed)) {
-			if slices.Contains(confirmed[from], o.id) && isNoteDecisionOrRef(from) {
-				add(from, "a", "")
-			}
+		for _, id := range linkedTo(repoDir, o.id, o.docs, full, notes, decs, refs, confirmed) {
+			add(id, "a", "")
 		}
 	}
 
@@ -520,6 +483,50 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	}
 	if out == nil {
 		out = []ContextItem{}
+	}
+	return out
+}
+
+// linkedTo lists what is linked to owner, in ring (a) order: what its documents
+// cite, what informs it, and the relations a person accepted. Without full only
+// a cited note resolves. An id may repeat.
+func linkedTo(repoDir, owner string, docs map[string]string, full bool, notes []store.Note, decs []store.Decision, refs []store.Reference, confirmed map[string][]string) []string {
+	var out []string
+	for _, name := range docSlots {
+		cited, _ := mdlink.WikiLinks(docs[name], func(target string) (string, bool) {
+			id := mdlink.CanonicalID(target)
+			return id, (full || strings.HasPrefix(id, "N-")) && store.EntityExists(repoDir, id)
+		})
+		out = append(out, cited...)
+	}
+	for _, n := range notes {
+		if slices.Contains(n.Informs, owner) {
+			out = append(out, n.ID)
+		}
+	}
+	for _, d := range decs {
+		if slices.Contains(d.Informs, owner) {
+			out = append(out, d.ID)
+		}
+	}
+	for _, r := range refs {
+		if slices.Contains(r.Informs, owner) {
+			out = append(out, r.ID)
+		}
+	}
+	isNoteDecisionOrRef := func(id string) bool {
+		return slices.ContainsFunc(notes, func(n store.Note) bool { return n.ID == id }) ||
+			slices.ContainsFunc(decs, func(d store.Decision) bool { return d.ID == id }) ||
+			slices.ContainsFunc(refs, func(r store.Reference) bool { return r.ID == id })
+	}
+	// F-0502: relations a person accepted from a link suggestion — what
+	// the owner links out to, then the notes, decisions and references
+	// that link in, like an informs.
+	out = append(out, confirmed[owner]...)
+	for _, from := range slices.Sorted(maps.Keys(confirmed)) {
+		if slices.Contains(confirmed[from], owner) && isNoteDecisionOrRef(from) {
+			out = append(out, from)
+		}
 	}
 	return out
 }
