@@ -76,20 +76,6 @@ func isNextState(s domain.FeatureState) bool {
 	return false
 }
 
-// nextDebtPerRuleCap bounds each lint rule's items in the DEBTS block of cerne
-// next (F-0514); every rule header and its total stay.
-const nextDebtPerRuleCap = 5
-
-// printNextDebts is the DEBTS body: each rule capped at nextDebtPerRuleCap
-// unless all is set.
-func printNextDebts(out io.Writer, findings []lint.Finding, all bool) {
-	perRule := nextDebtPerRuleCap
-	if all {
-		perRule = 0
-	}
-	printFindingsCapped(out, findings, "", perRule)
-}
-
 // nextCollisionFileCap bounds the files listed per epic in the COLLISIONS
 // block of cerne next (F-0600); the rest is counted.
 const nextCollisionFileCap = 5
@@ -138,7 +124,7 @@ func newNextCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (the same sections)")
-	cmd.Flags().BoolVar(&all, "all", false, "text only: lift the caps on DEBTS (5 per rule), OPEN PENDINGS (10) and COLLISIONS (5 files per epic); --json is never capped")
+	cmd.Flags().BoolVar(&all, "all", false, "text only: list every DEBTS finding (default: 3 of yours and the totals), and lift the caps on OPEN PENDINGS (10) and COLLISIONS (5 files per epic); --json is never capped")
 	return cmd
 }
 
@@ -361,6 +347,8 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		q.Caveats = append(q.Caveats, nextCaveat{c, domain.CaveatOverdue(c.Until, now)})
 	}
 	// ... and an overdue caveat is in CAVEATS with its two commands (F-0699).
+	// The person's total counts before that filter, as the Lint screen does.
+	person := countPerson(findings)
 	findings = slices.DeleteFunc(findings, func(f lint.Finding) bool {
 		return f.Rule == lint.RuleStalePending || f.Rule == lint.RuleOverdueCaveat || f.Rule == lint.RuleSpecChangedAfterApproval || f.Downgraded ||
 			f.Rule == lint.RuleComponentSingleUse || f.Rule == lint.RuleComponentSameRoot || f.Rule == lint.RuleComponentNoteOnly ||
@@ -589,10 +577,18 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		fmt.Fprintln(out)
 	}
 
-	if len(findings) > 0 {
+	if len(findings) > 0 || (!all && person > 0) {
 		printed = true
 		fmt.Fprintln(out, "DEBTS (cerne lint):")
-		printNextDebts(out, findings, all)
+		if all {
+			printFindings(out, findings)
+		} else {
+			states := map[string]domain.FeatureState{}
+			for _, f := range features {
+				states[f.ID] = f.State
+			}
+			printNextDoses(out, findings, person, entityTimes(ctx.repoDir, features, findings), states)
+		}
 	}
 
 	if q.DriftPending > 0 {

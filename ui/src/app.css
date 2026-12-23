@@ -3606,13 +3606,15 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 
 .lint-list > li {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--surface-3);
   font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
 
-.lint-detail { color: var(--muted); }
+.lint-detail { min-width: 0; color: var(--muted); }
 
 /* histórico */
 .history-list { list-style: none; margin: 1rem 0 0; padding: 0; }
@@ -5403,3 +5405,17 @@ a.usage-id { color: var(--link); }
 .dash-progress-lists progress { width: 5rem; flex: none; accent-color: var(--blue); }
 .dash-footer { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
 .dash-footer a { color: var(--muted); }
+
+/* F-0726: the person's questions on top of the Lint screen. */
+.lint-asks ul { list-style: none; margin: 0 0 1.5rem; padding: 0; }
+.lint-asks li { padding: 0.75rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.lint-asks p { margin: 0 0 0.4rem; }
+.lint-ask { font-weight: 600; }
+.lint-ask-about { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.lint-ask-about a { color: var(--link); }
+.lint-asks .lint-why { font-size: 0.85rem; color: var(--muted); }
+.lint-answers,
+.lint-doubt fieldset { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; }
+.lint-answers { margin-top: 0.5rem; }
+.lint-doubt fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.lint-doubt .clarify-free { flex-basis: 100%; }

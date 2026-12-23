@@ -463,6 +463,8 @@ type sentBackInfo struct {
 type approvalDelta struct {
 	Approved string `json:"approved"`
 	Current  string `json:"current"`
+	// Digest is lint.SpecDigest of Current: an approve sends it back (F-0726).
+	Digest string `json:"digest"`
 }
 
 type featureDocs struct {
@@ -583,7 +585,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	specChanged, approvedSpec, currentSpec := lint.SpecChangedAfterApproval(repoDir, f)
 	var delta *approvalDelta
 	if specChanged {
-		delta = &approvalDelta{string(approvedSpec), string(currentSpec)}
+		delta = &approvalDelta{string(approvedSpec), string(currentSpec), lint.SpecDigest(currentSpec)}
 	}
 	var dd *deliveryDelta
 	if delivered, current, rev, ok := app.DeliveryDelta(repoDir, f); ok {
@@ -1430,10 +1432,22 @@ type lintFinding struct {
 	Line     int    `json:"line,omitempty"`
 	Fix      string `json:"fix,omitempty"`
 	Advisory bool   `json:"advisory,omitempty"`
+	// Who can clear it (F-0726): "agent" or "person". The rest is filled for
+	// the person's findings only.
+	Owner    string       `json:"owner,omitempty"`
+	Answers  []string     `json:"answers,omitempty"`
+	Targets  []lintTarget `json:"targets,omitempty"`
+	Deferred bool         `json:"deferred,omitempty"`
+}
+
+// lintTarget is one entity an answer acts on.
+type lintTarget struct {
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"`
 }
 
 func newLintFinding(f lint.Finding) lintFinding {
-	return lintFinding{Rule: f.Rule, Entity: f.Entity, File: f.File, Detail: f.Detail, Line: f.Line, Fix: f.Fix, Advisory: !lint.Blocking(f)}
+	return lintFinding{Rule: f.Rule, Entity: f.Entity, File: f.File, Detail: f.Detail, Line: f.Line, Fix: f.Fix, Advisory: !lint.Blocking(f), Owner: lint.Owner(f.Rule)}
 }
 
 // lintResponse is the GET /api/lint payload; findings come already ordered
@@ -1471,8 +1485,14 @@ func handleLint(w http.ResponseWriter, r *http.Request, repoDir, projDir, projec
 	wikiOn, _ := project.WikiEnabled(projDir)
 	lint.DowngradeWikiDebt(findings, wikiOn)
 	out := make([]lintFinding, len(findings))
+	deferred := readDeferrals(repoDir)
 	for i, f := range findings {
 		out[i] = newLintFinding(f)
+		// The remote serve mounts no answer route, so it offers none.
+		if !servedRemotely(r) && out[i].Owner == lint.OwnerPerson {
+			offerAnswers(repoDir, f, &out[i])
+			out[i].Deferred = deferred.hides(f)
+		}
 	}
 	writeJSON(w, http.StatusOK, lintResponse{Findings: out, Stale: stale})
 }
@@ -1919,6 +1939,8 @@ type transitionRequest struct {
 	// many states, so a card that moved while the reason was typed is refused,
 	// not moved from somewhere else.
 	From string `json:"from"`
+	// Seen (F-0726) is the digest of the spec the person read before approving.
+	Seen string `json:"seen_spec"`
 }
 
 func handleTransition(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
@@ -1942,7 +1964,11 @@ func handleTransition(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 		writeJSON(w, http.StatusConflict, errorBody(fmt.Sprintf("%s is now %s, not %s: nothing was changed", id, f.State, req.From)))
 		return
 	}
-	out, err := app.TransitionFeatureFromUI(telemetry.OpFromContext(r.Context()), repoDir, projDir, id, domain.Action(req.Action), req.By, req.Reason, nil)
+	var checks []func(store.Feature) error
+	if req.Seen != "" {
+		checks = append(checks, app.SeenSpec(repoDir, req.Seen))
+	}
+	out, err := app.TransitionFeatureFromUI(telemetry.OpFromContext(r.Context()), repoDir, projDir, id, domain.Action(req.Action), req.By, req.Reason, nil, checks...)
 	if err != nil {
 		// Domain, gate and validation failures surface as 422 with the
 		// same message the CLI prints.

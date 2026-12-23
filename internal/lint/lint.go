@@ -241,6 +241,9 @@ type Finding struct {
 	// Fix: the command that clears the finding when File cannot be edited — an
 	// errata is append-only (F-0329) — so tools need not parse it from Detail.
 	Fix string
+	// Related: every entity of a duplicate-live group (F-0726), space-separated
+	// so Finding stays comparable; the screen need not parse them from Detail.
+	Related string `json:",omitempty"`
 	// Downgraded: wiki debt while wiki.enabled is off (F-0316) — advisory,
 	// outside cerne next.
 	Downgraded bool

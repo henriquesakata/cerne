@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
 import { fetchLintStatus, type LintFinding } from './api'
+import LintQuestions, { keyed } from './LintQuestions'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
 
@@ -18,9 +20,21 @@ const RULE_ORDER = [
 ]
 
 export default function Lint() {
-  const load = useLiveLoad(fetchLintStatus)
-  const findings = load.data?.findings ?? null
+  // Counts the answers, to tell a pass asked for before the last one.
+  const answers = useRef(0)
+  const load = useLiveLoad(() => {
+    const before = answers.current
+    return fetchLintStatus().then((d) => ({ ...d, before }))
+  })
+  // F-0726: what the person just answered leaves at once; the server's cached
+  // lint pass catches up behind.
+  const [answered, setAnswered] = useState<string[]>([])
+  const findings = load.data && keyed(load.data.findings).filter((f) => !answered.includes(f.key))
   const stale = load.data?.stale ?? false
+  // A current pass is the truth: what it still reports is open again.
+  useEffect(() => {
+    if (load.data && !load.data.stale && load.data.before === answers.current) setAnswered([])
+  }, [load.data])
   const { t } = useT()
 
   if (!findings) return <LoadPending load={load} message={t.lint.error} />
@@ -59,6 +73,14 @@ export default function Lint() {
       <h1>
         {t.lint.title} {staleBadge}
       </h1>
+      <LintQuestions
+        findings={findings}
+        onAnswered={(f) => {
+          answers.current++
+          setAnswered((all) => [...all, f.key])
+          void load.reload()
+        }}
+      />
       <p className="counts">
         {t.lint.counts(findings.length - advisory)}
         {advisory > 0 && ` · ${t.lint.advisoryCount(advisory)}`}

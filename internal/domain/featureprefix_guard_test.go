@@ -40,6 +40,7 @@ var handWrittenAllowed = []struct{ file, contains, reason string }{
 	{"internal/lint/resultgauntlet.go", `strings.HasPrefix(c.ID, "T-")`, "tests one kind of the family (a bug or a task), not the family"},
 	{"internal/app/epiccoverage.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug), not the family"},
 	{"internal/cli/hookstopcmd.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug), not the family"},
+	{"internal/cli/nextdoses.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug), not the family"},
 }
 
 // TestNoHandWrittenFeaturePrefixLists (B-0021): non-test Go source must not
