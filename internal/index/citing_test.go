@@ -46,3 +46,19 @@ func TestLiveCiting(t *testing.T) {
 		t.Fatalf("LiveCiting = %v, %v; want %v", got, err, want)
 	}
 }
+
+// F-0725 crit. 2: a citation in lower case is one.
+func TestLiveCitingIgnoresCase(t *testing.T) {
+	repo := t.TempDir()
+	if err := store.SaveDecision(repo, store.Decision{ID: "D-0001", Title: "After [[n-0001]]", State: domain.DecisionActive}); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := Rebuild(repo, db, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LiveCiting(db, []string{"N-0001"})
+	if want := map[string][]string{"N-0001": {"D-0001"}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("LiveCiting = %v, %v; want %v", got, err, want)
+	}
+}
