@@ -1,0 +1,128 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// underEpic puts card id under the open epic E-0001, whose delivered card
+// F-0090 answered that the noise notes did not serve it (F-0717).
+func underEpic(t *testing.T, repoDir, id string, noise ...string) {
+	t.Helper()
+	now := time.Now().UTC()
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Parent = "E-0001"
+	for _, x := range []store.Feature{f,
+		{ID: "E-0001", Title: "Epic", State: domain.StateApproved, CreatedAt: now, UpdatedAt: now},
+		{ID: "F-0090", Title: "Sibling", Parent: "E-0001", State: domain.StateImplemented, CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := store.SaveFeature(repoDir, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ev := domain.NewEvent("F-0090", "feature.note_feedback", map[string]string{"helped": "", "noise": strings.Join(noise, ",")}, "agent")
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+}
+
+// wantCutIndex asserts the binding output lists shown, in order, then the line
+// that names what the epic left out, and that nothing left out was delivered.
+func wantCutIndex(t *testing.T, repoDir, out, id string, shown []string, left string) {
+	t.Helper()
+	var got []string
+	for _, l := range outLines(out) {
+		if strings.HasPrefix(l, "  [") {
+			got = append(got, strings.Fields(l)[1])
+		}
+	}
+	if strings.Join(got, " ") != strings.Join(shown, " ") {
+		t.Fatalf("listed %v, want %v:\n%s", got, shown, out)
+	}
+	line := "Left out (they did not serve the delivered cards of epic E-0001): " + left + ". All of them: cerne context " + id + "\n"
+	if !strings.Contains(out, line) {
+		t.Fatalf("no %q:\n%s", line, out)
+	}
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
+	for _, n := range strings.Split(left, ", ") {
+		if strings.Contains(string(raw), `"note":"`+n+`"`) {
+			t.Fatalf("%s was left out and logged:\n%s", n, raw)
+		}
+	}
+}
+
+// F-0717 crit. 1, 2, 5: feature start leaves the cut notes out before the cap,
+// so the next ones take their place, then names them; the last line stays.
+func TestEpicCutOnFeatureStart(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := approvedWithPlan(t, projDir, repoDir)
+	seedInformingNotes(t, repoDir, "E-0001", 6)
+	underEpic(t, repoDir, id, "N-0001", "N-0002")
+	out := stdoutOf(t, "feature", "start", id, "--dir", projDir)
+	wantCutIndex(t, repoDir, out, id, []string{"N-0003", "N-0004", "N-0005"}, "N-0001, N-0002")
+	more := strings.Index(out, "  and 1 more: cerne context "+id+"\n")
+	if more < 0 || more > strings.Index(out, "Left out") {
+		t.Fatalf("count of the rest, then the cut:\n%s", out)
+	}
+	if last := outLines(out)[len(outLines(out))-1]; last != "Task package: cerne context "+id {
+		t.Fatalf("last line %q", last)
+	}
+}
+
+// F-0717 crit. 5: the line names ten ids and counts the rest; a cut that
+// empties the list leaves only the line.
+func TestEpicCutNamesTenAndAnEmptiedList(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := approvedWithPlan(t, projDir, repoDir)
+	seedInformingNotes(t, repoDir, "E-0001", 12)
+	underEpic(t, repoDir, id, "N-0001", "N-0002", "N-0003", "N-0004", "N-0005", "N-0006",
+		"N-0007", "N-0008", "N-0009", "N-0010", "N-0011", "N-0012")
+	var b strings.Builder
+	printTaskIndex(&b, projDir, repoDir, id, "", true)
+	out := b.String()
+	want := "Left out (they did not serve the delivered cards of epic E-0001): N-0001, N-0002, N-0003, N-0004, N-0005, N-0006, N-0007, N-0008, N-0009, N-0010 and 2 more. All of them: cerne context " + id + "\n"
+	if !strings.HasPrefix(out, want) || strings.Contains(out, "No note informs") || strings.Contains(out, "Notes that inform") {
+		t.Fatalf("out:\n%s", out)
+	}
+	if deliveryLines(t, repoDir) != 0 {
+		t.Fatal("a cut note was logged")
+	}
+}
+
+// F-0717 crit. 1, 2, 5: work start --ref and a subagent's start cut too.
+func TestEpicCutOnWorkStartAndSubagentStart(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	seedInformingNotes(t, repoDir, "E-0001", 4)
+	underEpic(t, repoDir, id, "N-0001")
+	out := stdoutOf(t, "work", "start", "Investigar erro X", "--ref", id, "--dir", projDir)
+	wantCutIndex(t, repoDir, out, id, []string{"N-0002", "N-0003", "N-0004"}, "N-0001")
+	bindsTo(t, projDir, repoDir, "sess-tail", `cerne work start "Investigar erro X" --ref F-0001 | tail -1`, outLines(out)[len(outLines(out))-1], "W-0001")
+	if err := app.BindSession(filepath.Dir(repoDir), "sess-sub", "W-0001"); err != nil {
+		t.Fatal(err)
+	}
+	wantCutIndex(t, repoDir, sessionTask("demo", projDir, "sess-sub", ""), id, []string{"N-0002", "N-0003", "N-0004"}, "N-0001")
+}
+
+// F-0717 crit. 1, 2, 5: handoff take cuts too.
+func TestEpicCutOnHandoffTake(t *testing.T) {
+	projDir, repoDir := handoffProject(t)
+	seedInformingNotes(t, repoDir, "E-0001", 4)
+	underEpic(t, repoDir, "F-0001", "N-0002")
+	out := stdoutOf(t, "handoff", "take", "HO-0001", "--note", "li", "--dir", projDir)
+	wantCutIndex(t, repoDir, out, "F-0001", []string{"N-0001", "N-0003", "N-0004"}, "N-0002")
+}
