@@ -954,3 +954,5 @@ the wiki page says some features were left out, how do I find them	faq	Why is a 
 cerne compile removed a wiki page, why?	faq	Why is a feature missing from the wiki page
 my amend was refused because another session edited a different part of the document: how do I keep both edits?	faq	My amend was refused because another session edited a different part of the document: how do I keep both edits? (--merge)
 another session changed the spec while I was writing my draft: will my amend overwrite it?	faq	Another session changed the spec while I was writing my draft: will my amend overwrite it? Amend or feature spec refused my old draft: what are cerne_base and --base?
+how do I get told a new release is out	faq	How do I get told that a new version of cerne is out? Can the agent warn me about a new release?
+can the agent warn me when there is a new version of cerne	faq	How do I get told that a new version of cerne is out? Can the agent warn me about a new release?

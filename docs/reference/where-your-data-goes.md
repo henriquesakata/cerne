@@ -2,12 +2,13 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-Everything cerne sends or stores, by what it is. What cerne sends on its own, the two version checks: [No hosted service](no-hosted-service.md).
+Everything cerne sends or stores, by what it is. What cerne sends on its own, the three version checks: [No hosted service](no-hosted-service.md).
 
 | What | Where it goes | When |
 |---|---|---|
 | Specs, plans, results, decisions, notes, runbooks, references, the event log | The backend git repository you chose: a folder on your machine, a git server you host, or a private repository on a hosting service | Always. It is the only place cerne stores your documentation. `cerne ui` syncs with it every 15 s by default (`--pull-interval`) |
 | The latest release tag and, when it is newer, its binary and `SHA256SUMS` | The cerne repository on GitHub, or the `CERNE_BASE_URL` you set. Under Homebrew, `brew upgrade` asks the tap instead | Only when you run `cerne update`, never with `--check` |
+| The latest release tag, asked by an agent's session start; nothing is downloaded | The cerne repository on GitHub, or the `CERNE_BASE_URL` you set | About once every 24 hours per machine, only with `update.notify` on (off by default) and never with `CERNE_NO_UPDATE_NOTIFIER` or `CI` set. One agent per machine hears of each version |
 | The latest release tag, read by the panel; on the Update button, the same download as `cerne update` | The cerne repository on GitHub, or the `CERNE_BASE_URL` you set. Under Homebrew, the button runs `brew upgrade` | While `cerne ui` runs: when it starts and every 24 hours while it is open, unless `ui.update_check` is off. The download only when you press **Update** |
 | `.docs/`, the search index, the cached backend clone | Your disk | Always. All are rebuilt from the backend |
 | The dashboard | Served by the binary on `127.0.0.1:7717`, with every asset embedded | While `cerne ui` runs |
