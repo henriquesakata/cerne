@@ -83,7 +83,7 @@ func TestNoteCitationsAreCutAtTen(t *testing.T) {
 		if got := strings.Count(out, "D-00"); got != 10 {
 			t.Fatalf("%d document lines of %d:\n%s", got, n, out)
 		}
-		rest := []string{"2 more: git -C '", "' grep -n -w -i -F -e N-0001 -- content entities"}
+		rest := []string{"2 more: git -C '", "' grep -n -i -E -e '(^|[^A-Za-z0-9_-])(N-0001)($|[^A-Za-z0-9_])' -- content entities"}
 		for _, r := range rest {
 			if strings.Contains(out, r) != (n == 12) {
 				t.Fatalf("with %d, %q:\n%s", n, r, out)
@@ -98,7 +98,7 @@ func TestNoteCitationsUnreadAndNone(t *testing.T) {
 	projDir, _, write := citeProject(t, 1)
 	write("a.go", "package a\n")
 	out := mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dir", projDir)
-	wants(t, out, "Nothing cites N-0001 in the versioned files, the live titles, texts and note gists, or the errata.\n")
+	wants(t, out, "Nothing cites N-0001 in the versioned files, in live cards, decisions, notes, runbooks, references, research or caveats (HTML comments aside), or in any errata.\n")
 	var said []string
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
 		if !strings.HasPrefix(l, "cerne: wrote to") {
@@ -112,7 +112,7 @@ func TestNoteCitationsUnreadAndNone(t *testing.T) {
 	other, _, _ := setupProject(t) // no git
 	mustCerne(t, "note", "new", "sem repositorio", "--dir", other)
 	out = mustCerne(t, "note", "retire", "N-0001", "--reason", "x", "--dir", other)
-	wants(t, out, "N-0001 retired", "In the versioned files: not read", "No live title, text or note gist, and no errata, cites N-0001.")
+	wants(t, out, "N-0001 retired", "In the versioned files: not read", "No live card, decision, note, runbook, reference, research or caveat (HTML comments aside), and no errata, cites N-0001.")
 	if strings.Contains(out, "Nothing cites") {
 		t.Fatalf("unread told as nothing:\n%s", out)
 	}
@@ -147,11 +147,13 @@ func printed(t *testing.T, out, has string) string {
 // whatever its case, and leave the installed skills out.
 func TestPrintedCitationCommandsRun(t *testing.T) {
 	projDir, _, write := citeProject(t, 1)
-	write("a.go", strings.Repeat("// n-0001\n", 12))
-	if err := os.MkdirAll(filepath.Join(projDir, ".claude", "skills", "cerne-x"), 0o755); err != nil {
-		t.Fatal(err)
+	write("a.go", strings.Repeat("// n-0001\n", 12)+"// N-0001a N-0001_v2\n")
+	for _, name := range []string{"cerne-authoring", "cerne-x"} { // one installed, one the project's own
+		if err := os.MkdirAll(filepath.Join(projDir, ".claude", "skills", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(".claude/skills/"+name+"/SKILL.md", "N-0001\n")
 	}
-	write(".claude/skills/cerne-x/SKILL.md", "N-0001\n")
 	for i := 0; i < 11; i++ {
 		mustCerne(t, "decision", "new", fmt.Sprintf("decisao %c%c sobre n-0001", 'a'+i, 'm'+i), "--force", "--dir", projDir)
 	}
@@ -166,7 +168,7 @@ func TestPrintedCitationCommandsRun(t *testing.T) {
 		return string(got)
 	}
 	code := run(printed(t, out, "':(exclude)"))
-	if strings.Count(code, "a.go:") != 12 || strings.Contains(code, "SKILL.md") {
+	if strings.Count(code, "a.go:") != 12 || strings.Contains(code, "cerne-authoring/") || !strings.Contains(code, "cerne-x/SKILL.md") {
 		t.Fatalf("the code command finds:\n%s", code)
 	}
 	docs := run(printed(t, out, "content entities"))

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,7 +101,9 @@ func TestWhoCitesUnread(t *testing.T) {
 	}
 	proj := t.TempDir()
 	citeGit(t, proj, "init", "-q")
-	if _, err := noteCiteLines(proj, []string{"N-0001"}, time.Nanosecond); err == nil {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	if _, err := noteCiteLines(ctx, proj, []string{"N-0001"}); err == nil {
 		t.Fatal("a git out of time read as nothing found")
 	}
 	bin := t.TempDir()
@@ -152,18 +155,61 @@ func TestWhoCitesReadsGistsAndErrata(t *testing.T) {
 }
 
 // F-0725 crit. 1: the skill files cerne installs hold example ids and are not
-// the project's to edit.
+// the project's to edit; the project's own skill under the same prefix is.
 func TestWhoCitesLeavesOutInstalledSkills(t *testing.T) {
 	proj := t.TempDir()
 	citeGit(t, proj, "init", "-q")
-	for _, f := range []string{".claude/skills/cerne-authoring/SKILL.md", ".agents/skills/cerne-authoring/reference/a.md",
-		".cursor/skills/learned-x/SKILL.md", ".claude/skills/mine/SKILL.md", "skills/cerne-authoring/SKILL.md"} {
-		citeFile(t, proj, f, "N-0001\n")
+	for f, body := range map[string]string{
+		".claude/skills/cerne-authoring/SKILL.md":       "N-0001\n",
+		".agents/skills/cerne-authoring/reference/a.md": "N-0001\n",
+		".cursor/skills/learned-x/SKILL.md":             "made by `cerne skill sync`: N-0001\n",
+		".claude/skills/cerne-mine/SKILL.md":            "N-0001\n",
+		".claude/skills/learned-own/SKILL.md":           "N-0001\n",
+		"skills/cerne-authoring/SKILL.md":               "N-0001\n",
+	} {
+		citeFile(t, proj, f, body)
 	}
 	citeGit(t, proj, "add", "-A", "-f")
 	got := WhoCites(filepath.Join(t.TempDir(), "repo"), proj, []string{"N-0001"})
-	want := []NoteCite{{".claude/skills/mine/SKILL.md:1", []string{"N-0001"}}, {"skills/cerne-authoring/SKILL.md:1", []string{"N-0001"}}}
-	if !reflect.DeepEqual(got.Code, want) {
-		t.Fatalf("code = %v, want %v", got.Code, want)
+	var files []string
+	for _, c := range got.Code {
+		files = append(files, c.Where)
+	}
+	want := []string{".claude/skills/cerne-mine/SKILL.md:1", ".claude/skills/learned-own/SKILL.md:1", "skills/cerne-authoring/SKILL.md:1"}
+	if !reflect.DeepEqual(files, want) {
+		t.Fatalf("code = %v, want %v", files, want)
+	}
+}
+
+// F-0725 crit. 1, 2: an id glued to a letter or an underscore is another word.
+func TestWhoCitesGluedIDs(t *testing.T) {
+	proj := t.TempDir()
+	citeGit(t, proj, "init", "-q")
+	citeFile(t, proj, "a.go", "N-0001a N-0001_v2 _N-0001\nsee N-0001-slug.md, notes/N-0001.\n")
+	citeGit(t, proj, "add", "-A")
+	repo := citeBackend(t, map[string]domain.NoteState{"N-0001": domain.NoteActive, "N-0002": domain.NoteActive, "N-0003": domain.NoteActive},
+		map[string]string{"content/notes/N-0002.md": "N-0001a and N-0001_v2\n", "content/errata/N-0003.md": "N-0001b\n"})
+	got := WhoCites(repo, proj, []string{"N-0001"})
+	if want := []NoteCite{{"a.go:2", []string{"N-0001"}}}; !reflect.DeepEqual(got.Code, want) || len(got.Docs) != 0 {
+		t.Fatalf("code = %v docs = %v, want %v and none", got.Code, got.Docs, want)
+	}
+}
+
+// F-0725 crit. 6: every git call of the reading is under the one deadline. The
+// marker is written only by a call that was left to finish.
+func TestWhoCitesBoundsEveryGitCall(t *testing.T) {
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "finished")
+	citeFile(t, bin, "git", "#!/bin/sh\nsleep 3\ntouch '"+marker+"'\n")
+	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	old := noteCiteTimeout
+	noteCiteTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { noteCiteTimeout = old })
+	got := WhoCites(filepath.Join(t.TempDir(), "repo"), t.TempDir(), []string{"N-0001"})
+	if _, err := os.Stat(marker); err == nil || !got.CodeUnread {
+		t.Fatalf("a git call ran to the end (marker: %v), unread=%v", err, got.CodeUnread)
 	}
 }

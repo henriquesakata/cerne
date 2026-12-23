@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +16,7 @@ import (
 
 // noteCiteTimeout bounds the git grep of a command that takes a note out
 // (F-0725 crit. 6).
-const noteCiteTimeout = 5 * time.Second
+var noteCiteTimeout = 5 * time.Second // a test shortens it
 
 // NoteCite is one place that cites notes: a "path:line" of the project, or the
 // id of a live document of the backend.
@@ -42,10 +43,14 @@ func WhoCites(repoDir, projDir string, ids []string) NoteCitations {
 		canon[i] = mdlink.CanonicalID(id)
 	}
 	out := NoteCitations{IDs: canon, Project: projDir, Backend: repoDir}
-	prefix, _ := exec.Command("git", "-C", projDir, "rev-parse", "--show-prefix").Output() // no repository: unread below
+	ctx, cancel := context.WithTimeout(context.Background(), noteCiteTimeout) // one deadline for git
+	defer cancel()
+	rev := exec.CommandContext(ctx, "git", "-C", projDir, "rev-parse", "--show-prefix")
+	rev.WaitDelay = time.Second // a child of git holding the pipe
+	prefix, _ := rev.Output()   // no repository: unread below
 	out.Subfolder = strings.TrimSpace(string(prefix)) != ""
 	var err error
-	out.Code, err = noteCiteLines(projDir, canon, noteCiteTimeout)
+	out.Code, err = noteCiteLines(ctx, projDir, canon)
 	out.CodeUnread = err != nil
 	by := map[string][]string{}
 	cite := func(doc string, ids ...string) {
