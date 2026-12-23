@@ -38,9 +38,9 @@ type noteAnswer struct {
 
 // NoteCut returns the notes to leave out of card id's suggestions, and the
 // card's epic (F-0717). Two groups of delivered cards decide, each alone: the
-// siblings, while the epic is open; and, for a note with a context in contexts,
-// the cards of the project that got it in that context in the last
-// contextWindow. A group rejects a note when the newest standing feedback of
+// siblings, while the epic is open; and, for a note whose context in contexts is
+// a file or a component, the cards of the project that got it in that context in
+// the last contextWindow. A group rejects a note when the newest standing feedback of
 // its cards that cites it says noise and none of them read it since, or, with
 // no such feedback, when the two that received it last did not read it. A note
 // the card links itself stays, and only notes are cut. It only reads, and any
@@ -63,7 +63,13 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 			epic = e.ID
 		}
 	}
-	if epic == "" && len(contexts) == 0 {
+	// Only a file or a component groups cards of the project: a link says nothing
+	// they have in common (F-0717, the owner's call).
+	grouped := maps.Clone(contexts)
+	maps.DeleteFunc(grouped, func(_, c string) bool {
+		return !strings.HasPrefix(c, "path:") && !strings.HasPrefix(c, "component:")
+	})
+	if epic == "" && len(grouped) == 0 {
 		return nil, ""
 	}
 	receipts, answers, err := noteHistory(cacheDir, repoDir)
@@ -95,14 +101,14 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 			cut[note] = NoteRejection{Epic: true}
 		}
 	}
-	if len(contexts) > 0 {
+	if len(grouped) > 0 {
 		from := now.Add(-contextWindow)
 		for note := range groupRejects(receipts, answers,
 			func(r noteReceipt) bool {
-				return r.context != "" && r.context == contexts[r.note] && !r.at.Before(from) && other(r.card).ok
+				return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
 			},
 			func(c string, a noteAnswer, note string) bool {
-				return !a.at.Before(from) && slices.Contains(a.contexts[note], contexts[note]) && other(c).ok
+				return !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
 			}) {
 			r := cut[note]
 			r.Context = true

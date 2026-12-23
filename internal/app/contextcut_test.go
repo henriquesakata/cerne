@@ -17,7 +17,7 @@ var (
 	byEpic    = NoteRejection{Epic: true}
 	byContext = NoteRejection{Context: true}
 	byBoth    = NoteRejection{Epic: true, Context: true}
-	inLink    = map[string]string{"N-0001": "link", "N-0002": "link", "N-0003": "link", "N-0004": "link", "N-0005": "link"}
+	inPath    = map[string]string{"N-0001": "path:a.go", "N-0002": "path:a.go", "N-0003": "path:a.go", "N-0004": "path:a.go", "N-0005": "path:a.go"}
 )
 
 // ctxCutFixture is epicFixture with delivered cards outside the epic: F-0101
@@ -65,29 +65,29 @@ func wantRejected(t *testing.T, cache, repo, card string, contexts map[string]st
 // note in the same context and did not read it reject it, epic or not.
 func TestNoteCutContextIgnored(t *testing.T) {
 	cache, repo := ctxCutFixture(t)
-	receivedIn(cache, "F-0101", 1, "link", "N-0001", "N-0003", "N-0004")
-	receivedIn(cache, "F-0201", 2, "link", "N-0001")
-	receivedIn(cache, "F-0102", 3, "link", "N-0002")
+	receivedIn(cache, "F-0101", 1, "path:a.go", "N-0001", "N-0003", "N-0004")
+	receivedIn(cache, "F-0201", 2, "path:a.go", "N-0001")
+	receivedIn(cache, "F-0102", 3, "path:a.go", "N-0002")
 	receivedIn(cache, "F-0103", 4, "component:x", "N-0002") // another context
-	receivedIn(cache, "F-0104", 5, "link", "N-0003")        // in development
-	receivedIn(cache, "F-0009", 6, "link", "N-0004")        // the card itself
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, map[string]NoteRejection{"N-0001": byContext})
+	receivedIn(cache, "F-0104", 5, "path:a.go", "N-0003")   // in development
+	receivedIn(cache, "F-0009", 6, "path:a.go", "N-0004")   // the card itself
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{"N-0001": byContext})
 	// A card with no epic runs the group too; the reminder, with no context, does not.
 	epicCard(t, repo, "F-0010", "", domain.StateApproved)
-	wantRejected(t, cache, repo, "F-0010", inLink, 100, map[string]NoteRejection{"N-0001": byContext})
+	wantRejected(t, cache, repo, "F-0010", inPath, 100, map[string]NoteRejection{"N-0001": byContext})
 	wantRejected(t, cache, repo, "F-0010", nil, 100, nil)
 	// A card under a closed epic too.
 	epicCard(t, repo, "E-0001", "", domain.StateDone)
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, map[string]NoteRejection{"N-0001": byContext})
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{"N-0001": byContext})
 }
 
 // F-0717 crit. 1: a card that got the note in two contexts counts in each.
 func TestNoteCutContextTwoContexts(t *testing.T) {
 	cache, repo := ctxCutFixture(t)
-	receivedIn(cache, "F-0101", 1, "link", "N-0001")
+	receivedIn(cache, "F-0101", 1, "path:a.go", "N-0001")
 	receivedIn(cache, "F-0101", 2, "component:x", "N-0001")
-	receivedIn(cache, "F-0102", 3, "link", "N-0001")
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, map[string]NoteRejection{"N-0001": byContext})
+	receivedIn(cache, "F-0102", 3, "path:a.go", "N-0001")
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{"N-0001": byContext})
 	wantRejected(t, cache, repo, "F-0009", map[string]string{"N-0001": "component:x"}, 100, nil)
 }
 
@@ -96,25 +96,25 @@ func TestNoteCutContextTwoContexts(t *testing.T) {
 func TestNoteCutContextNoise(t *testing.T) {
 	cache, repo := ctxCutFixture(t)
 	answerIn(t, repo, "F-0101", 10, "", "N-0001,N-0002,N-0003", map[string][]string{
-		"N-0001": {"link"}, "N-0002": {"component:x"}, "N-0003": {"path:a.go", "link"}})
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, map[string]NoteRejection{"N-0001": byContext, "N-0003": byContext})
-	answerIn(t, repo, "F-0102", 20, "N-0001", "", map[string][]string{"N-0001": {"link"}})
-	receivedIn(cache, "F-0103", 2, "link", "N-0003")
+		"N-0001": {"path:a.go"}, "N-0002": {"component:x"}, "N-0003": {"component:x", "path:a.go"}})
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{"N-0001": byContext, "N-0003": byContext})
+	answerIn(t, repo, "F-0102", 20, "N-0001", "", map[string][]string{"N-0001": {"path:a.go"}})
+	receivedIn(cache, "F-0103", 2, "path:a.go", "N-0003")
 	opened(cache, "F-0103", 30, "N-0003")
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, nil)
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
 }
 
 // F-0717 crit. 4: the context group forgets after 30 days, deliveries and
 // answers alike; the epic group does not.
 func TestNoteCutContextWindow(t *testing.T) {
 	cache, repo := ctxCutFixture(t)
-	receivedIn(cache, "F-0101", 1, "link", "N-0001")
-	receivedIn(cache, "F-0102", 1, "link", "N-0001")
-	answerIn(t, repo, "F-0103", 1, "", "N-0002", map[string][]string{"N-0002": {"link"}})
-	received(cache, "F-0001", 1, "N-0003")
-	received(cache, "F-0002", 1, "N-0003")
-	wantRejected(t, cache, repo, "F-0009", inLink, 1+29*day, map[string]NoteRejection{"N-0001": byContext, "N-0002": byContext, "N-0003": byBoth})
-	wantRejected(t, cache, repo, "F-0009", inLink, 1+31*day, map[string]NoteRejection{"N-0003": byEpic})
+	receivedIn(cache, "F-0101", 1, "path:a.go", "N-0001")
+	receivedIn(cache, "F-0102", 1, "path:a.go", "N-0001")
+	answerIn(t, repo, "F-0103", 1, "", "N-0002", map[string][]string{"N-0002": {"path:a.go"}})
+	receivedIn(cache, "F-0001", 1, "path:a.go", "N-0003")
+	receivedIn(cache, "F-0002", 1, "path:a.go", "N-0003")
+	wantRejected(t, cache, repo, "F-0009", inPath, 1+29*day, map[string]NoteRejection{"N-0001": byContext, "N-0002": byContext, "N-0003": byBoth})
+	wantRejected(t, cache, repo, "F-0009", inPath, 1+31*day, map[string]NoteRejection{"N-0003": byEpic})
 }
 
 // F-0717 crit. 1, 4: each group decides alone; a read in one does not clear the
@@ -126,16 +126,16 @@ func TestNoteCutEachGroupAlone(t *testing.T) {
 	// read lately by the context.
 	receivedIn(cache, "F-0001", 1, "component:x", "N-0001")
 	receivedIn(cache, "F-0002", 2, "component:x", "N-0001")
-	receivedIn(cache, "F-0101", 3, "link", "N-0002")
-	receivedIn(cache, "F-0102", 4, "link", "N-0002")
-	receivedIn(cache, "F-0003", 5, "link", "N-0003")
-	receivedIn(cache, "F-0201", 6, "link", "N-0003")
+	receivedIn(cache, "F-0101", 3, "path:a.go", "N-0002")
+	receivedIn(cache, "F-0102", 4, "path:a.go", "N-0002")
+	receivedIn(cache, "F-0003", 5, "path:a.go", "N-0003")
+	receivedIn(cache, "F-0201", 6, "path:a.go", "N-0003")
 	answer(t, repo, "F-0001", 7, "", "N-0003") // a sibling's noise with no context recorded
-	receivedIn(cache, "F-0001", 8, "link", "N-0004")
-	receivedIn(cache, "F-0002", 9, "link", "N-0004")
-	receivedIn(cache, "F-0103", 20, "link", "N-0004")
+	receivedIn(cache, "F-0001", 8, "path:a.go", "N-0004")
+	receivedIn(cache, "F-0002", 9, "path:a.go", "N-0004")
+	receivedIn(cache, "F-0103", 20, "path:a.go", "N-0004")
 	opened(cache, "F-0103", 21, "N-0004")
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, map[string]NoteRejection{
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{
 		"N-0001": byEpic, "N-0002": byContext, "N-0003": byBoth, "N-0004": byEpic})
 }
 
@@ -143,29 +143,26 @@ func TestNoteCutEachGroupAlone(t *testing.T) {
 // be read cut nothing in either group.
 func TestNoteCutContextOwnAndUnreadable(t *testing.T) {
 	cache, repo := ctxCutFixture(t)
-	answerIn(t, repo, "F-0101", 10, "", "N-0001,N-0002", map[string][]string{"N-0001": {"link"}, "N-0002": {"link"}})
+	answerIn(t, repo, "F-0101", 10, "", "N-0001,N-0002", map[string][]string{"N-0001": {"path:a.go"}, "N-0002": {"path:a.go"}})
 	seedInformingNote(t, repo, "N-0002", []string{"F-0009"}, domain.NoteActive, ccT0)
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, map[string]NoteRejection{"N-0001": byContext})
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{"N-0001": byContext})
 	log := filepath.Join(cache, deliveryFile)
 	if err := os.Remove(log); err != nil {
 		t.Fatal(err)
 	}
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, map[string]NoteRejection{"N-0001": byContext}) // missing log
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, map[string]NoteRejection{"N-0001": byContext}) // missing log
 	if err := os.Mkdir(log, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, nil)
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
 	if err := os.Remove(log); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(repo, "gone"), filepath.Join(repo, "events", "9999-99.ndjson")); err != nil {
 		t.Fatal(err)
 	}
-	wantRejected(t, cache, repo, "F-0009", inLink, 100, nil)
+	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
 }
-
-// inPath is N-0001 reaching the asking card through a cited file.
-var inPath = map[string]string{"N-0001": "path:a.go"}
 
 // F-0717 crit. 1: a card read the note when any of its deliveries was followed
 // by the read, not only the ones in the context that puts it in the group.
@@ -213,4 +210,18 @@ func TestNoteCutTheAskingCardDoesNotCount(t *testing.T) {
 	receivedIn(cache, "F-0101", 3, "path:a.go", "N-0001")
 	receivedIn(cache, "F-0102", 4, "path:a.go", "N-0001")
 	wantRejected(t, cache, repo, "F-0101", inPath, 100, nil)
+}
+
+// F-0717 crit. 1: a link groups no cards, so what two delivered cards ignored,
+// or called noise, by link stays; only the epic group can reject it.
+func TestNoteCutLinkHasNoContextGroup(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	byLink := map[string]string{"N-0001": "link", "N-0002": "link"}
+	receivedIn(cache, "F-0101", 1, "link", "N-0001")
+	receivedIn(cache, "F-0102", 2, "link", "N-0001")
+	answerIn(t, repo, "F-0103", 10, "", "N-0002", map[string][]string{"N-0002": {"link"}})
+	wantRejected(t, cache, repo, "F-0009", byLink, 100, nil)
+	received(cache, "F-0001", 3, "N-0001")
+	received(cache, "F-0002", 4, "N-0001")
+	wantRejected(t, cache, repo, "F-0009", byLink, 100, map[string]NoteRejection{"N-0001": byEpic})
 }

@@ -19,7 +19,7 @@ func TestGuideAnswersWhyANoteStoppedInTheEpic(t *testing.T) {
 	if n := utf8.RuneCountInString(got[0].Text); n > 1200 {
 		t.Errorf("entry has %d characters, the guide prints 1200", n)
 	}
-	for _, want := range []string{"cerne note feedback", "--helped", "cerne context", "[[N-NNNN]]", "Left out", "same context", "30 days", "epic"} {
+	for _, want := range []string{"cerne note feedback", "--helped", "cerne context", "[[N-NNNN]]", "Left out", "same context", "cited file or component", "a link has no such group", "30 days", "epic"} {
 		if !strings.Contains(got[0].Text, want) {
 			t.Errorf("answer lacks %q", want)
 		}
