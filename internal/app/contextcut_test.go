@@ -203,3 +203,14 @@ func TestNoteCutAnswerSuppressesIgnored(t *testing.T) {
 	receivedIn(cache, "F-0103", 4, "path:a.go", "N-0001")
 	wantRejected(t, cache, repo, "F-0009", inPath, 100, nil)
 }
+
+// F-0717 crit. 1: the asking card, delivered or not, is in neither group.
+func TestNoteCutTheAskingCardDoesNotCount(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	received(cache, "F-0001", 1, "N-0002") // a sibling and, below, the asking card
+	received(cache, "F-0002", 2, "N-0002")
+	wantRejected(t, cache, repo, "F-0001", nil, 100, nil)
+	receivedIn(cache, "F-0101", 3, "path:a.go", "N-0001")
+	receivedIn(cache, "F-0102", 4, "path:a.go", "N-0001")
+	wantRejected(t, cache, repo, "F-0101", inPath, 100, nil)
+}
