@@ -62,8 +62,10 @@ type pushedDoc struct {
 	rel        string // manifest key, slash-separated relative to .docs/
 	backendRel string // destination inside the backend clone, slash-separated
 	body       []byte
-	sum        string // sha256 hex of body
-	amend      bool   // result.md of an implemented feature: sent by app.AmendFeatureResult (F-0555)
+	sum        string         // sha256 hex of body
+	amend      bool           // result.md of an implemented feature: sent by app.AmendFeatureResult (F-0555)
+	raw        []byte         // a feature document as it is on disk, its cerne_base line included
+	from       *app.DraftBase // what its cerne_base line names, nil when it has none (B-0154)
 }
 
 func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {
@@ -115,6 +117,17 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 		}
 	}
 
+	for i, d := range changed {
+		from, err := draftBase(cmd, "", string(d.raw))
+		if err != nil {
+			return fmt.Errorf("%s: %w (nothing sent)", d.rel, err)
+		}
+		if from.Hash != "" {
+			from.Pushed = true
+			changed[i].from = from
+		}
+	}
+
 	if dryRun {
 		return reportDryRun(cmd, ctx, changed)
 	}
@@ -139,9 +152,9 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 		// OKF, whose form never hashes like the backend file.
 		amend := func() (err error) {
 			if okfProject {
-				_, _, err = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, id, string(a.body), reason)
+				_, _, err = app.AmendFeatureResultFromDraft(ctx.repoDir, ctx.projDir, id, string(a.body), reason, a.from)
 			} else {
-				_, _, err = app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, manifest[a.rel])
+				_, _, err = app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, manifest[a.rel], a.from)
 			}
 			return err
 		}
@@ -152,6 +165,9 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 		// body) and realign the manifest to it, as a pull would, so a later failure
 		// never asks for the reason again and the next base check sees the backend's form.
 		a.sum = sha256Hex(a.body)
+		if err := dropDraftLine(cmd, docsDir, a); err != nil {
+			return err
+		}
 		if stored, err := os.ReadFile(filepath.Join(ctx.repoDir, "content", "features", id, "result.md")); err == nil && !okfProject {
 			if err := os.WriteFile(filepath.Join(docsDir, filepath.FromSlash(a.rel)), stored, 0o644); err != nil {
 				return err
@@ -179,7 +195,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	changes := make([]app.FileChange, len(docs))
 	for i, d := range docs {
 		sum, tracked := manifest[d.rel]
-		changes[i] = app.FileChange{Path: d.backendRel, Content: d.body, New: !tracked}
+		changes[i] = app.FileChange{Path: d.backendRel, Content: d.body, New: !tracked, Draft: d.from}
 		if tracked && !okf {
 			changes[i].BaseSum = sum
 		}
@@ -188,6 +204,9 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	// F-0375: who writes the feature documents, read before the lock below —
 	// the transcript read never holds the shared clone.
 	author := app.PushAuthor(ctx.projDir, changes)
+	for i := range changes {
+		changes[i].By = author
+	}
 	// The lock wait, the fetch and the push live in this one call and can each
 	// take long: the phase beats on stderr so the wait never looks like a hang.
 	endReconcile := startPhase(cmd.ErrOrStderr(), "reconciling with the backend")
@@ -223,6 +242,9 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	// Sent over --force: the stashed remote copy no longer guards anything.
 	for _, d := range docs {
 		_ = os.Remove(conflictCopyPath(docsDir, d.rel))
+		if err := dropDraftLine(cmd, docsDir, d); err != nil {
+			return err
+		}
 	}
 	if head == "" {
 		fmt.Fprintln(cmd.OutOrStdout(), "Nothing to send.")
@@ -296,6 +318,21 @@ func maybeCompileOnPush(cmd *cobra.Command, ctx projCtx) {
 	fmt.Fprintf(cmd.OutOrStdout(), "Wiki recompiling in background (log: %s).\n", compileLogPath(ctx.repoDir))
 }
 
+// dropDraftLine takes the cerne_base line out of the .docs/ copy of a document
+// that was sent (B-0154): what the copy starts from now is the version the
+// manifest holds. It also prints the warning the check of the line left. A copy
+// edited since the push read it stays as it is.
+func dropDraftLine(cmd *cobra.Command, docsDir string, d pushedDoc) error {
+	if d.from == nil {
+		return nil
+	}
+	printDraftWarning(cmd.OutOrStdout(), d.from)
+	if cur, err := os.ReadFile(filepath.Join(docsDir, filepath.FromSlash(d.rel))); err != nil || !bytes.Equal(cur, d.raw) {
+		return nil
+	}
+	return writeDocsFile(docsDir, d.rel, []byte(app.StripDraftBase(string(d.raw))))
+}
+
 // reportPushConflicts prints each same-document conflict with its diff and a
 // non-destructive resolution path, then returns a non-nil error so the command
 // exits non-zero. Nothing was written to the backend.
@@ -308,7 +345,10 @@ func reportPushConflicts(cmd *cobra.Command, conflicts []app.Conflict) error {
 			fmt.Fprintf(out, "    %s\n", line)
 		}
 	}
-	fmt.Fprintln(out, "\nThe same document changed in the backend since your copy. Run 'cerne pull': it merges the remote edit into yours when they touch different lines, or keeps yours and stashes the remote one in .docs/.conflicts/. Then run 'cerne push'.")
+	// A draft of an old version says its own way out: a pull has nothing to bring.
+	if slices.ContainsFunc(conflicts, func(c app.Conflict) bool { return !c.Draft }) {
+		fmt.Fprintln(out, "\nThe same document changed in the backend since your copy. Run 'cerne pull': it merges the remote edit into yours when they touch different lines, or keeps yours and stashes the remote one in .docs/.conflicts/. Then run 'cerne push'.")
+	}
 	return classed{fmt.Sprintf("%d document(s) in conflict", len(conflicts)), app.ErrConflict}
 }
 
@@ -451,6 +491,7 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 		if err != nil {
 			return err
 		}
+		var raw []byte
 		want, tracked := manifest[rel]
 		if strings.HasPrefix(rel, "current/features/") {
 			// F-0714: the cerne_base line of a draft is never sent, and alone it
@@ -458,7 +499,7 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 			if tracked && docHash(blocks, rel, body) == want {
 				return nil
 			}
-			body = []byte(app.StripDraftBase(string(body)))
+			raw, body = body, []byte(app.StripDraftBase(string(body)))
 		}
 		sum := docHash(blocks, rel, body)
 		switch {
@@ -499,7 +540,7 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 				return err
 			}
 			if err == nil && f.State == domain.StateImplemented && path.Base(rel) == "result.md" {
-				docs = append(docs, pushedDoc{rel: rel, backendRel: backendRel, body: stripped, sum: sum, amend: true})
+				docs = append(docs, pushedDoc{rel: rel, backendRel: backendRel, body: stripped, sum: sum, amend: true, raw: raw})
 				return nil
 			}
 			if err == nil && !domain.TitleEditable(f.State) {
@@ -507,7 +548,7 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 				return nil
 			}
 		}
-		docs = append(docs, pushedDoc{rel: rel, backendRel: backendRel, body: stripped, sum: sum})
+		docs = append(docs, pushedDoc{rel: rel, backendRel: backendRel, body: stripped, sum: sum, raw: raw})
 		return nil
 	})
 	if err != nil {

@@ -325,6 +325,12 @@ func reapplyUnsent(repoDir, prevSnap, docsDir string, prev, fresh map[string]str
 	for rel, raw := range mine {
 		baseHash := prev[rel]
 		theirsHash, theirsTracked := fresh[rel]
+		// B-0154: a cerne_base line that names the version .docs/ had is this
+		// merge's base, and the manifest now moves past it. One that names an
+		// older version stays, for push to check.
+		if v, _ := app.DraftBaseLine(string(raw)); len(v) >= 12 && theirsTracked && theirsHash != baseHash && strings.HasPrefix(baseHash, v) {
+			raw = []byte(app.StripDraftBase(string(raw)))
+		}
 		// B-0012: mine without the block the last pull recorded for it, then under
 		// the block this pull generated. A block I altered (serr) stays as I left
 		// it: push refuses it with the reason.
