@@ -328,7 +328,7 @@ func TestDreamPending_ShowsWhatTheCardsAnswered(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := execCerne(t, "dream", "pending", "--dir", projDir)
-	if err != nil || !strings.Contains(out, "    cards: N-0001 helped on 0, noise on 1 (link: helped 0, noise 1)\n") {
+	if err != nil || !strings.Contains(out, "    cards: N-0001 helped on 0, noise on 1 (F-0001). By context: link: helped 0, noise 1\n") {
 		t.Fatalf("pending: %v\n%s", err, out)
 	}
 	// N-0002 has no answer, N-0003 is stale: one line in all

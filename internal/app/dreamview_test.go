@@ -146,7 +146,7 @@ func TestDreamViews_WhatTheCardsAnswered(t *testing.T) {
 		t.Fatalf("%d views, %v", len(views), err)
 	}
 	merge, sessions, stale := views[0], views[1], views[2]
-	want := NoteCards{Noise: 1, Feedback: []ContextFeedback{{"link", 0, 1}, {"prompt", 0, 1}}}
+	want := NoteCards{Noise: 1, NoiseCards: []string{"F-0001"}, Feedback: []ContextFeedback{{"link", 0, 1}, {"prompt", 0, 1}}}
 	if len(merge.Notes) != 2 || !reflect.DeepEqual(merge.Notes[0].NoteCards, want) || !reflect.DeepEqual(merge.Notes[1].NoteCards, NoteCards{}) || !merge.Unmeasured || merge.FeedbackUnread {
 		t.Errorf("merge = %+v", merge)
 	}

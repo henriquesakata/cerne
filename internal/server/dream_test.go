@@ -274,6 +274,14 @@ func TestDreamRoutes_WhatTheCardsAnswered(t *testing.T) {
 	if a["helped"] != 1.0 || a["noise"] != 0.0 || a["feedback"].([]any)[0].(map[string]any)["context"] != "prompt" {
 		t.Errorf("answered note = %v", a)
 	}
+	if ids, _ := a["helped_cards"].([]any); len(ids) != 1 || ids[0] != "F-0001" {
+		t.Errorf("cards of the answered note = %v", a)
+	}
+	for _, key := range []string{"helped_cards", "noise_cards"} {
+		if _, has := b[key]; has {
+			t.Errorf("unanswered note has %s: %v", key, b)
+		}
+	}
 	if _, has := b["feedback"]; has || b["helped"] != 0.0 || b["noise"] != 0.0 {
 		t.Errorf("unanswered note = %v", b)
 	}

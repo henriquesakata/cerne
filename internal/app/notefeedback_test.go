@@ -288,7 +288,7 @@ func answerCard(t *testing.T, repo, card string, min int, helped, noise, context
 }
 
 // F-0730 crit. 1: the total is in cards, the newest answer of each, one per
-// note however many contexts it was shown in; an answer with no readable
+// note however many contexts it was shown in, with their ids in order; an answer with no readable
 // contexts counts in the total and shows none. Contexts go by noise, then name.
 func TestNoteFeedbackCountsOfEveryNote(t *testing.T) {
 	repo := t.TempDir()
@@ -302,8 +302,8 @@ func TestNoteFeedbackCountsOfEveryNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]NoteCards{
-		"N-0001": {Helped: 1, Noise: 2, Feedback: []ContextFeedback{{"component:ui", 0, 1}, {"link", 1, 1}, {"prompt", 0, 1}}},
-		"N-0002": {Helped: 1, Noise: 1, Feedback: []ContextFeedback{{"bash", 0, 1}, {"prompt", 0, 1}}},
+		"N-0001": {Helped: 1, HelpedCards: []string{"F-0002"}, Noise: 2, NoiseCards: []string{"F-0001", "F-0003"}, Feedback: []ContextFeedback{{"component:ui", 0, 1}, {"link", 1, 1}, {"prompt", 0, 1}}},
+		"N-0002": {Helped: 1, HelpedCards: []string{"F-0004"}, Noise: 1, NoiseCards: []string{"F-0002"}, Feedback: []ContextFeedback{{"bash", 0, 1}, {"prompt", 0, 1}}},
 	}
 	// link and prompt tie on noise with component:ui: name decides
 	if !reflect.DeepEqual(got, want) {

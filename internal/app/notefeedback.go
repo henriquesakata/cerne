@@ -241,24 +241,32 @@ func NoteFeedback(repoDir, noteID string) ([]ContextFeedback, error) {
 }
 
 // NoteCards is what the cards answered about one note (F-0730): the totals are
-// in cards, one per card however many contexts showed it the note; Feedback
-// goes by noise, then by context.
+// in cards, one per card however many contexts showed it the note, and the
+// lists name those cards by id; Feedback goes by noise, then by context.
 type NoteCards struct {
-	Helped   int               `json:"helped"`
-	Noise    int               `json:"noise"`
-	Feedback []ContextFeedback `json:"feedback,omitempty"`
+	Helped      int               `json:"helped"`
+	HelpedCards []string          `json:"helped_cards,omitempty"`
+	Noise       int               `json:"noise"`
+	NoiseCards  []string          `json:"noise_cards,omitempty"`
+	Feedback    []ContextFeedback `json:"feedback,omitempty"`
 }
 
 // Line is c as the review request and 'cerne dream pending' write it: the
-// outer numbers are cards, the inner ones the cards of that context.
+// first numbers are cards, those of a context the cards of that context.
 func (c NoteCards) Line() string {
-	line := fmt.Sprintf("helped on %d, noise on %d", c.Helped, c.Noise)
+	side := func(n int, cards []string) string {
+		if n == 0 {
+			return "0"
+		}
+		return fmt.Sprintf("%d (%s)", n, strings.Join(cards, ", "))
+	}
+	line := "helped on " + side(c.Helped, c.HelpedCards) + ", noise on " + side(c.Noise, c.NoiseCards)
 	var contexts []string
 	for _, f := range c.Feedback {
 		contexts = append(contexts, fmt.Sprintf("%s: helped %d, noise %d", f.Context, f.Helped, f.Noise))
 	}
 	if len(contexts) > 0 {
-		line += " (" + strings.Join(contexts, "; ") + ")"
+		line += ". By context: " + strings.Join(contexts, "; ")
 	}
 	return line
 }
@@ -277,7 +285,7 @@ func noteCardCounts(repoDir string) (map[string]NoteCards, error) {
 func countCards(answers map[string]noteAnswer) map[string]NoteCards {
 	out := map[string]NoteCards{}
 	byContext := map[[2]string]ContextFeedback{} // note, context
-	for _, a := range answers {
+	for card, a := range answers {
 		helped := map[string]bool{} // note -> its side; helped wins
 		for _, n := range a.noise {
 			helped[n] = false
@@ -290,6 +298,9 @@ func countCards(answers map[string]noteAnswer) map[string]NoteCards {
 			side := ContextFeedback{Noise: 1}
 			if h {
 				side = ContextFeedback{Helped: 1}
+				c.HelpedCards = append(c.HelpedCards, card)
+			} else {
+				c.NoiseCards = append(c.NoiseCards, card)
 			}
 			c.Helped += side.Helped
 			c.Noise += side.Noise
@@ -307,6 +318,8 @@ func countCards(answers map[string]noteAnswer) map[string]NoteCards {
 		out[k[0]] = c
 	}
 	for _, c := range out {
+		slices.Sort(c.HelpedCards)
+		slices.Sort(c.NoiseCards)
 		slices.SortFunc(c.Feedback, func(a, b ContextFeedback) int {
 			return cmp.Or(cmp.Compare(b.Noise, a.Noise), cmp.Compare(a.Context, b.Context))
 		})

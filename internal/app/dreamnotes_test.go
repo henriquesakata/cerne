@@ -381,8 +381,8 @@ func TestBuildDreamNotes_WhatTheCardsAnswered(t *testing.T) {
 	}
 	all := strings.Join(build(), "\n")
 	for _, want := range []string{
-		"Use: not measured on this machine\nCards: helped on 1, noise on 1 (component:ui: helped 0, noise 1; link: helped 0, noise 1; prompt: helped 1, noise 1)\n",
-		"Use: not measured on this machine\nCards: helped on 1, noise on 0\n",
+		"Use: not measured on this machine\nCards: helped on 1 (F-0003), noise on 1 (F-0001). By context: component:ui: helped 0, noise 1; link: helped 0, noise 1; prompt: helped 1, noise 1\n",
+		"Use: not measured on this machine\nCards: helped on 1 (F-0002), noise on 0\n",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the request lacks %q", want)
@@ -393,7 +393,7 @@ func TestBuildDreamNotes_WhatTheCardsAnswered(t *testing.T) {
 	}
 	RecordNoteDeliveries(cache, time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), DeliveryEdit, "a.go", "s1", []string{"N-0001"})
 	parts := build()
-	if all := strings.Join(parts, "\n"); !strings.Contains(all, "since 2026-12-01)\nCards: helped on 1, noise on 1 (") {
+	if all := strings.Join(parts, "\n"); !strings.Contains(all, "since 2026-12-01)\nCards: helped on 1 (F-0003), noise on 1 (F-0001). By") {
 		t.Error("measured deliveries moved the Cards line")
 	}
 	for i, p := range parts {

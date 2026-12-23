@@ -87,7 +87,7 @@ In doubt, keep it: a good note that leaves costs more than a useless one that st
 // dreamCardsCriterion is how to read the Cards lines (F-0730 crit. 2, 6): noise
 // only says where to look first, and never takes a note out.
 func dreamCardsCriterion(unread bool) string {
-	read := "- A \"Cards:\" line says what the delivered cards answered about the note: on how many it helped and on how many it was noise, then the same for each context it was shown in. A note without the line was not answered by any card.\n"
+	read := "- A \"Cards:\" line says what the delivered cards answered about the note: on how many it helped and on how many it was noise, with their ids, then the same counts for each context it was shown in. A card that was shown the note in two contexts counts once in the first numbers and in both contexts. A note without the line was not answered by any card.\n"
 	if unread {
 		read = "- The cards' answers were not read (the event log did not open): no note has a \"Cards:\" line, which says nothing about them.\n"
 	}
