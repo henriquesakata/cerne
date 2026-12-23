@@ -276,6 +276,18 @@ type MirrorSyncReport struct {
 // sync imports nothing. A tracker or card that fails is a warning, not an
 // error. ponytail: sequential, one card at a time; parallelize if a sync gets slow.
 func SyncMirror(repoDir, projDir string) (MirrorSyncReport, error) {
+	return syncMirror(repoDir, projDir, true)
+}
+
+// ImportMirror is SyncMirror's quick half (F-0487): it only imports new outside
+// issues as ideas, so cerne ui can look for them every few seconds without
+// touching each mirrored card's issue. It writes the last-sync record only when
+// it imported something.
+func ImportMirror(repoDir, projDir string) (MirrorSyncReport, error) {
+	return syncMirror(repoDir, projDir, false)
+}
+
+func syncMirror(repoDir, projDir string, cards bool) (MirrorSyncReport, error) {
 	var rep MirrorSyncReport
 	cfg := project.MirrorSettings(projDir)
 	if !cfg.Enabled {
@@ -316,9 +328,13 @@ func SyncMirror(repoDir, projDir string) (MirrorSyncReport, error) {
 		for _, r := range remotes {
 			status[r.URL] = r.Status
 			if !linked[r.URL] {
+				approved := trackerGate && approvalStatus(cfg, tc.Name, r.Status)
+				if approved && !cards { // arrives as a card in the next full sync, not as an idea (B-0157)
+					continue
+				}
 				linked[r.URL] = true
 				runs[tc.Name].Imported++
-				if trackerGate && approvalStatus(cfg, tc.Name, r.Status) {
+				if approved {
 					approvedOutside = append(approvedOutside, outsideIssue{tc, r})
 					continue
 				}
@@ -342,6 +358,14 @@ func SyncMirror(repoDir, projDir string) (MirrorSyncReport, error) {
 		if rep.Ideas, err = saveImportedIdeas(repoDir, projDir, fresh); err != nil {
 			return rep, err
 		}
+	}
+	if !cards {
+		if len(rep.Ideas) > 0 {
+			if err := recordImport(repoDir, rep); err != nil {
+				rep.Notes = append(rep.Notes, fmt.Sprintf("cerne: mirror sync: last sync not recorded: %v", err))
+			}
+		}
+		return rep, nil
 	}
 	// Before the approvals: a promoted card is approved in the same sync.
 	if err := promoteFromTracker(repoDir, projDir, cfg, status, &rep); err != nil {
