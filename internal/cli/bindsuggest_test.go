@@ -172,3 +172,30 @@ func TestBindingPointDoesNotRepeatInTheSession(t *testing.T) {
 		t.Fatalf("after compaction:\n%s", after)
 	}
 }
+
+// F-0721 crit. 5: the binding point logs the ids its limit cut, in order, and
+// adds no delivery line for them.
+func TestBindingPointLogsTheCutNotes(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := approvedWithPlan(t, projDir, repoDir)
+	seedInformingNotes(t, repoDir, id, 5)
+	t.Setenv("CERNE_SESSION", "sess-cut")
+	var b strings.Builder
+	printTaskIndex(&b, projDir, repoDir, id, "", true)
+	cache := filepath.Dir(repoDir)
+	raw, err := os.ReadFile(filepath.Join(cache, "notecut.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"card":"`+id+`","session":"sess-cut","shown":3,"cut":["N-0004","N-0005"]`) {
+		t.Fatalf("cut log: %s", raw)
+	}
+	dl, err := os.ReadFile(filepath.Join(cache, "notedelivery.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(dl), "\n"); n != 3 {
+		t.Fatalf("delivery lines = %d:\n%s", n, dl)
+	}
+}

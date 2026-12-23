@@ -68,6 +68,11 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 			_ = app.MarkBindNotesShown(cache, sess, id, ids)
 		}
 		if rest := len(items) - len(shown); rest > 0 {
+			cut := make([]string, rest)
+			for i, it := range items[len(shown):] {
+				cut[i] = it.ID
+			}
+			app.RecordNoteCut(cache, time.Now(), id, sess, len(shown), cut) // F-0721
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
 		if len(left) > 0 {

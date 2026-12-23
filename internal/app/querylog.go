@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +35,10 @@ type QueryRecord struct {
 	// every line written before them.
 	Current []string `json:"current,omitempty"`
 	Details bool     `json:"details,omitempty"`
+	// Shown is every id a search showed, in order: the group in force, then
+	// the list (F-0721). Absent in every line written before it, and in an
+	// ask or a guide question.
+	Shown []string `json:"shown,omitempty"`
 }
 
 // RecordQuery appends one line for a search or ask that answered: cmd is
@@ -57,7 +62,13 @@ func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, a
 // tool, with the ids of the group in force and whether it asked for the whole
 // answer (F-0720).
 func RecordSearch(cacheDir string, now time.Time, session, channel, actor, text string, n int, top, current []string, details bool) {
-	record(cacheDir, QueryRecord{now.UTC(), "search", channel, actor, text, n, top, session, current, details})
+	var shown []string
+	for _, id := range slices.Concat(current, top) {
+		if !slices.Contains(shown, id) {
+			shown = append(shown, id)
+		}
+	}
+	record(cacheDir, QueryRecord{now.UTC(), "search", channel, actor, text, n, top, session, current, details, shown})
 }
 
 func record(cacheDir string, q QueryRecord) {
