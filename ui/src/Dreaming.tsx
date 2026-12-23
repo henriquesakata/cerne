@@ -12,6 +12,9 @@ export const isDreaming = (hash: string) => hash === DREAMING || hash.startsWith
 // drops it from the queue, and the ones that came after it in the list.
 type Done = { p: DreamProposal; after: string[]; res?: DreamDecision }
 
+// A decision asked for and not taken yet: on its way, or refused with a reason.
+type Asked = { p: DreamProposal; error?: string }
+
 // Dreaming (F-0723) is where a person decides what the pass over the sessions
 // proposed (F-0618): the open proposals on one side, a line each, and the
 // chosen one on the other. Nothing here writes until a click. The chosen one is
@@ -20,6 +23,7 @@ export default function Dreaming({ hash }: { hash: string }) {
   const { t } = useT()
   const load = useDreamQueue()
   const [done, setDone] = useState<Record<string, Done>>({})
+  const [asked, setAsked] = useState<Record<string, Asked>>({})
   const ref = hash.slice(DREAMING.length + 1)
   const title = useRef<HTMLHeadingElement>(null)
   const panel = useRef<HTMLHeadingElement>(null)
@@ -35,8 +39,11 @@ export default function Dreaming({ hash }: { hash: string }) {
     const prev = last.current
     if (prev.at === at) return
     last.current = { at, ref }
-    if (ref) panel.current?.focus()
-    else (row.current ?? title.current)?.focus()
+    if (ref) {
+      panel.current?.focus()
+      const box = panel.current?.closest('.dreaming-panel')
+      if (box) box.scrollTop = 0
+    } else (row.current ?? title.current)?.focus()
   }, [at, ref])
 
   if (!load) return null
@@ -49,11 +56,19 @@ export default function Dreaming({ hash }: { hash: string }) {
     )
 
   const open = load.data.filter((p) => !done[dreamRef(p)])
-  const p = open.find((o) => dreamRef(o) === ref)
-  const onDone = (proposal: DreamProposal, res?: DreamDecision) => {
+  const ask = asked[ref]
+  const busy = !!ask && ask.error === undefined
+  // The server commits before it answers, and the queue is reread on that
+  // commit: a decision on its way keeps its proposal on the panel (crit. 18).
+  const p = open.find((o) => dreamRef(o) === ref) ?? (busy ? ask.p : undefined)
+  const decide = async (proposal: DreamProposal, action: 'accept' | 'reject') => {
+    if (busy) return
     const refs = open.map(dreamRef)
-    const after = refs.slice(refs.indexOf(dreamRef(proposal)) + 1)
-    setDone((d) => ({ ...d, [dreamRef(proposal)]: { p: proposal, after, res } }))
+    const after = refs.slice(refs.indexOf(ref) + 1)
+    setAsked((a) => ({ ...a, [ref]: { p: proposal } }))
+    const r = await decideDream(ref, action)
+    if (r.ok) setDone((d) => ({ ...d, [ref]: { p: proposal, after, res: action === 'accept' ? r : undefined } }))
+    else setAsked((a) => ({ ...a, [ref]: { p: proposal, error: r.error } }))
     void load.reload()
   }
   const next = decided && (open.find((o) => decided.after.includes(dreamRef(o))) ?? open[0])
@@ -101,7 +116,7 @@ export default function Dreaming({ hash }: { hash: string }) {
           {decided ? (
             <Decided d={decided} next={next} heading={panel} />
           ) : p ? (
-            <Proposal key={ref} p={p} heading={panel} onDone={(res) => onDone(p, res)} />
+            <Proposal key={ref} p={p} heading={panel} busy={busy} error={ask?.error} decide={(action) => void decide(p, action)} />
           ) : ref ? (
             <>
               <h2 ref={panel} tabIndex={-1}>{t.dream.gone(ref)}</h2>
@@ -142,25 +157,17 @@ function Title({ p }: { p: DreamProposal }) {
 
 type Heading = React.RefObject<HTMLHeadingElement | null>
 
-function Proposal({ p, heading, onDone }: { p: DreamProposal; heading: Heading; onDone: (res?: DreamDecision) => void }) {
+// The buttons lock with aria-disabled, which keeps the focus on the pressed one (F-0302).
+function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; heading: Heading; busy: boolean; error?: string; decide: (action: 'accept' | 'reject') => void }) {
   const { t } = useT()
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const decide = async (action: 'accept' | 'reject') => {
-    setBusy(true)
-    const r = await decideDream(dreamRef(p), action)
-    setBusy(false)
-    if (!r.ok) return setError(r.error)
-    onDone(action === 'accept' ? r : undefined)
-  }
   return (
     <>
       <header className="dreaming-panel-head">
         <p className="dreaming-row-meta"><Meta p={p} /></p>
         <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
         <p className="dream-actions">
-          <button type="button" className="queue-btn-primary" disabled={busy} onClick={() => void decide('accept')}>{t.dream.accept}</button>
-          <button type="button" className="queue-btn" disabled={busy} onClick={() => void decide('reject')}>{t.dream.reject}</button>
+          <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>
+          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject')}>{t.dream.reject}</button>
         </p>
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>

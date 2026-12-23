@@ -2444,7 +2444,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
   history: {
     typeLabels: {
       'feature.created': 'criada',
-      'dream.ingested': 'passada sem propostas para o projeto',
+      'dream.ingested': 'passada concluída',
       'feature.approved': 'aprovada',
       'feature.started': 'iniciada',
       'feature.completed': 'concluída',
@@ -5251,7 +5251,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
   history: {
     typeLabels: {
       'feature.created': 'created',
-      'dream.ingested': 'pass with no project proposals',
+      'dream.ingested': 'pass finished',
       'feature.approved': 'approved',
       'feature.started': 'started',
       'feature.completed': 'completed',

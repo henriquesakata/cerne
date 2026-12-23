@@ -5240,6 +5240,7 @@ a.usage-id { color: var(--link); }
 /* Accept and reject are two answers to one question: the same size, and only
    the fill says which one the screen expects. */
 .dreaming .dream-actions button { font-size: 0.9rem; padding: 0.35rem 0.9rem; }
+.dreaming .dream-actions button[aria-disabled] { opacity: 0.5; cursor: default; }
 .dreaming-pick { margin: 1rem 0 0; color: var(--muted); }
 .dreaming a:not(.dreaming-row) { color: var(--link); }
 .dreaming-back { display: none; }

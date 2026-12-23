@@ -230,6 +230,6 @@ describe('NotificationBell — catálogo de modelos (F-0311)', () => {
     expect(await screen.findByRole('link', { name: 'Dreaming' })).toHaveAttribute('href', '#/notes/dreaming')
     expect(screen.getByText('10 propostas para decidir')).toBeInTheDocument()
     expect(screen.getAllByText('ação')).toHaveLength(1)
-    expect(screen.getByText('passada sem propostas para o projeto')).toBeInTheDocument()
+    expect(screen.getByText('passada concluída')).toBeInTheDocument()
   })
 })

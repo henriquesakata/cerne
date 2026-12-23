@@ -120,6 +120,9 @@ describe('the pending sign (F-0723)', () => {
   ])('%s: 3:1 on the menu, the item, the active item and the button', (_, selector) => {
     const b = block(selector)
     const [ink, fill] = [token(b, 'gold-fg'), token(b, 'gold-bg')]
+    // the sign is drawn with the two tokens measured here
+    expect(css).toMatch(/\.pending-sign-shape \{ fill: var\(--gold-bg\); stroke: var\(--gold-fg\)/)
+    expect(css).toMatch(/\.pending-sign-mark \{ fill: none; stroke: var\(--gold-fg\)/)
     expect(ratio(ink, fill)).toBeGreaterThanOrEqual(3)
     for (const ground of ['surface-2', 'surface-3', 'surface', 'fg']) {
       const g = token(b, ground)

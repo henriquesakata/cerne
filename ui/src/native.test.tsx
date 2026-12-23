@@ -204,6 +204,19 @@ describe('notificações nativas (F-0161)', () => {
     expect(FakeNotification.instances).toHaveLength(0)
   })
 
+  // F-0723 crit. 7
+  it('a click on a finished dream pass leads to the Dreaming screen', async () => {
+    enableNativePref()
+    await mount()
+    api.events.mockResolvedValue([{ ...ev('d', 'dream', 'dream.ingested', 5_000), payload: { accepted: '3' } }])
+    act(() => live.set({ version: 1 }))
+    await waitFor(() => expect(FakeNotification.instances).toHaveLength(1))
+    expect(FakeNotification.instances[0].options.body).toBe('Dreaming: 3 propostas para decidir')
+    act(() => FakeNotification.instances[0].onclick!())
+    expect(window.location.hash).toBe('#/notes/dreaming')
+    window.location.hash = ''
+  })
+
   // C11: lote com ação → requireInteraction.
   it('lote com evento de ação usa requireInteraction', async () => {
     enableNativePref()

@@ -176,6 +176,47 @@ describe('Dreaming', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  // F-0723 crit. 15, F-0723 crit. 18: the server commits before it answers, so
+  // the queue may drop the proposal while the decision is still on its way.
+  it('a decision on its way keeps the proposal, its focus and its lock, whatever the queue says', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce([base, errata]).mockResolvedValueOnce([errata]).mockResolvedValue([base, errata])
+    let answer: (r: { ok: false; error: string }) => void = () => {}
+    vi.mocked(decideDream).mockReturnValue(new Promise((r) => { answer = r }))
+    const view = open('en', '1')
+    const accept = await screen.findByRole('button', { name: 'Accept' })
+    accept.focus()
+    fireEvent.click(accept)
+    live.version = 1
+    view.rerender(ui())
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(screen.queryByText(/no longer open/)).not.toBeInTheDocument()
+    expect(accept).toHaveFocus()
+    // another line and back: still locked, one request only
+    fireEvent.click(rows()[0])
+    await screen.findByRole('heading', { level: 2, name: /N-0014/ })
+    act(() => { window.location.hash = '#/notes/dreaming/1'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    const again = await screen.findByRole('button', { name: 'Accept' })
+    expect(again).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(again)
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    expect(decideDream).toHaveBeenCalledTimes(1)
+    await act(async () => answer({ ok: false, error: 'the push was refused' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('the push was refused')
+    await waitFor(() => expect(rows()).toHaveLength(2)) // what the server kept
+    expect(screen.getByRole('button', { name: 'Accept' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  // F-0723 crit. 14
+  it('opens each proposal at its top', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([base, errata])
+    open('en', '1')
+    const p = await panel()
+    p.scrollTop = 300
+    fireEvent.click(rows()[1])
+    await within(p).findByRole('heading', { level: 2, name: /N-0014/ })
+    expect(p.scrollTop).toBe(0)
+  })
+
   // F-0723 crit. 16
   it('an empty queue says how to run the pass and where its key is', async () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue([])
