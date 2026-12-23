@@ -104,3 +104,37 @@ func TestDreamRoutes_AcceptAndReject(t *testing.T) {
 		t.Fatalf("GET after every decision = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// F-0723 crit. 13: a proposal without a title of its own is listed by its
+// target note's title; a merge by the first one, a deleted note by none.
+func TestDreamRoutes_ListNamesTheTargetNote(t *testing.T) {
+	h, repoDir, projDir, note := dreamServer(t)
+	other, err := app.CreateNote(repoDir, projDir, "Lint command", "Run the linter before the push.", nil, nil, nil, nil, "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(n int, kind, target string) store.DreamProposal {
+		return store.DreamProposal{N: n, Kind: kind, Scope: "project", Target: target, Text: "x", Status: store.DreamOpen}
+	}
+	err = app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{
+			add(1, "errata", note.ID), add(2, "merge", other.ID+","+note.ID), add(3, "retire", "N-9999"), add(4, "instruction", "AGENTS.md"),
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Proposals []struct {
+			TargetTitle string `json:"target_title"`
+		} `json:"proposals"`
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &got); rec.Code != http.StatusOK || len(got.Proposals) != 5 {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	for i, want := range []string{"Test command", "Lint command", "", "", ""} {
+		if got.Proposals[i].TargetTitle != want {
+			t.Errorf("proposal %d: target_title = %q, want %q", i+1, got.Proposals[i].TargetTitle, want)
+		}
+	}
+}
