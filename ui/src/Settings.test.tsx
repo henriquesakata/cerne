@@ -1295,7 +1295,8 @@ describe('Settings — cabeçalho de escopo, busca e confirmação (F-0413)', ()
     render(<Settings group="interface" />)
     const r = await interfaceRow('Grafo')
     fireEvent.click(within(r).getByRole('checkbox', { name: 'Grafo' }))
-    expect(await within(r).findByText('Salvo no .cernerc — lembre de commitar.')).toHaveAttribute('aria-live', 'polite')
+    // F-0728 crit. 1: the write reached this copy only.
+    expect(await within(r).findByText('Salvo só no .cernerc desta cópia — lembre de commitar: as outras recebem depois do merge.')).toHaveAttribute('aria-live', 'polite')
   })
 
   it('a confirmação some na próxima interação com a linha', async () => {
@@ -2268,5 +2269,69 @@ describe('Settings — skills.learned (F-0663)', () => {
     expect(within(item).getByText(/Desligado, apaga toda pasta learned-\*/)).toBeInTheDocument()
     fireEvent.click(within(item).getByRole('checkbox'))
     expect(putSetting).toHaveBeenCalledWith('skills.learned', 'project', false)
+  })
+})
+
+// F-0728 crit. 8: the value another worktree keeps shows on the key's row,
+// where "Também modificado em" is, up to 3 with the rest counted.
+describe('Settings — valor em outra worktree (F-0728)', () => {
+  const elsewhere = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ value: true, dir: `/w/${i}`, branch: i === 1 ? undefined : `b${i}` }))
+  const withElsewhere = (n: number) =>
+    fixture({
+      settings: [
+        key({ id: 'dream.enabled', title: 'Dream', default: false, value: false, elsewhere: elsewhere(n) }),
+        key({ id: 'wiki.enabled', title: 'Outra' }),
+      ],
+    })
+
+  it('diz o valor, a pasta e a branch, só na chave que difere', async () => {
+    fetchSettings.mockResolvedValue(withElsewhere(5))
+    render(<Settings />)
+    const dream = await screen.findByRole('listitem', { name: 'Dream' })
+    expect(within(dream).getByText('Em 5 outras worktrees, sem valer aqui:')).toBeInTheDocument()
+    expect(within(dream).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'ligado em /w/0 (branch b0)',
+      'ligado em /w/1 (HEAD destacado)',
+      'ligado em /w/2 (branch b2)',
+      'e mais 2',
+    ])
+    expect(row('Outra').textContent).not.toContain('outra worktree')
+  })
+
+  it('en', async () => {
+    localStorage.setItem('cerne-ui-locale', 'en')
+    fetchSettings.mockResolvedValue(withElsewhere(1))
+    render(
+      <I18nProvider>
+        <Settings />
+      </I18nProvider>,
+    )
+    const dream = await screen.findByRole('listitem', { name: 'Dream' })
+    expect(within(dream).getByText('In another worktree, not in effect here:')).toBeInTheDocument()
+    expect(within(dream).getByRole('listitem').textContent).toBe('on in /w/0 (branch b0)')
+  })
+})
+
+// F-0728 crit. 8: several worktrees are said in the plural, one in the singular.
+describe('Settings — plural das outras worktrees (F-0728)', () => {
+  it.each([
+    ['pt-BR', 'Em outra worktree, sem valer aqui', 'Em 2 outras worktrees, sem valer aqui'],
+    ['en', 'In another worktree, not in effect here', 'In 2 other worktrees, not in effect here'],
+  ])('%s', async (locale, one, two) => {
+    if (locale === 'en') localStorage.setItem('cerne-ui-locale', locale)
+    const at = (dir: string) => ({ value: true, dir, branch: 'b' })
+    fetchSettings.mockResolvedValue(
+      fixture({
+        settings: [
+          key({ id: 'a.one', title: 'Um', elsewhere: [at('/w/1')] }),
+          key({ id: 'a.two', title: 'Dois', elsewhere: [at('/w/1'), at('/w/2')] }),
+        ],
+      }),
+    )
+    // Without the provider the screen speaks Portuguese.
+    render(locale === 'en' ? <I18nProvider><Settings /></I18nProvider> : <Settings />)
+    expect((await screen.findByRole('listitem', { name: 'Um' })).textContent).toContain(one)
+    expect(screen.getByRole('listitem', { name: 'Dois' }).textContent).toContain(two)
   })
 })

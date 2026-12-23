@@ -69,7 +69,14 @@ func projectNameStatus(err error) int {
 // stored.
 func handleSettingsGet(w http.ResponseWriter, projDir string) {
 	view := project.ResolveSettings(projDir)
+	ids := make([]string, len(view.Settings))
 	for i, s := range view.Settings {
+		ids[i] = s.ID
+	}
+	// One look at the worktrees for every key (F-0728).
+	elsewhere, _ := project.SettingsElsewhere(projDir, ids...)
+	for i, s := range view.Settings {
+		view.Settings[i].Elsewhere = elsewhere[s.ID]
 		if s.ID == "channel.human_name" {
 			view.Settings[i].Fallback = app.ChannelFallbackName()
 		}

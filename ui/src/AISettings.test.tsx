@@ -412,7 +412,7 @@ describe('AISettings (F-0414)', () => {
   it('P1.1: escrita no Projeto lembra de commitar o .cernerc', async () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Usar Gemini CLI' }))
-    expect(await screen.findByText(/lembre de commitar/)).toBeInTheDocument()
+    expect(await screen.findByText(/salvo só no \.cernerc desta cópia — lembre de commitar: as outras recebem depois do merge/)).toBeInTheDocument()
   })
 
   it('P2.3: voltar à detecção automática anuncia e põe o foco no título, nunca no body', async () => {

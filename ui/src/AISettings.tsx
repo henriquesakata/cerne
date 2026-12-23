@@ -13,6 +13,7 @@ import {
   type SettingScope,
   type SettingsView,
 } from './api'
+import Elsewhere from './Elsewhere'
 import { FixBlock } from './Harness'
 import { useT, type Messages } from './i18n'
 
@@ -310,6 +311,14 @@ export default function AISettings({
         </p>
         <p className="ai-origin">{originText}</p>
       </div>
+      {/* The llm.* keys have no row here, so the panel says it (F-0728). */}
+      {settings.some((s) => s.id.startsWith('llm.') && s.elsewhere?.length) && (
+        <div className="settings-scope-info">
+          {settings.filter((s) => s.id.startsWith('llm.')).map((s) => (
+            <Elsewhere key={s.id} name={s.id} items={s.elsewhere} />
+          ))}
+        </div>
+      )}
       {winner && (
         <p className="ai-override" role="status">
           <span>{ai.projectDefines(winner.id, String(winner.stored?.project))}</span>{' '}

@@ -20,6 +20,7 @@ import { FixBlock } from './Harness'
 import { checkProjectName } from './projectName'
 import AISettings, { groupTitleId } from './AISettings'
 import RiskGatePanel from './RiskGatePanel'
+import Elsewhere from './Elsewhere'
 
 // Settings (F-0315): the active project's settings, derived from the registry
 // F-0314 serves. The screen knows no key: title, description, type and scopes
@@ -714,7 +715,8 @@ function SettingRow({
   const lock = busy || undefined
   // What a screen reader hears with the field: the description, then the
   // effective value and where a stored value shows through from.
-  const hasInfo = others.length > 0 || inherited
+  const elsewhere = s.elsewhere ?? []
+  const hasInfo = others.length > 0 || inherited || elsewhere.length > 0
   const described = `${descId} ${effId}${hasInfo ? ` ${infoId}` : ''}`
 
   // A bool is an affirmative checkbox: the title is its visible label, the
@@ -1057,8 +1059,8 @@ function SettingRow({
             </button>
           )}
         </p>
-        {(others.length > 0 || inherited) && (
-          <p id={infoId} className="settings-scope-info">
+        {hasInfo && (
+          <div id={infoId} className="settings-scope-info">
             {others.map((sc) => (
               <span key={sc}>
                 {above(sc) ? ts.overriddenBy(ts.scopes[sc]) : inherited ? ts.inheritedFrom(ts.scopes[sc]) : ts.alsoModifiedIn(ts.scopes[sc])}{' '}
@@ -1067,7 +1069,8 @@ function SettingRow({
                 </button>
               </span>
             ))}
-          </p>
+            <Elsewhere items={elsewhere} fmt={fmt} />
+          </div>
         )}
         <p aria-live="polite" className="settings-saved">
           {saved ? (saved === 'project' ? ts.savedProject : ts.saved) : ''}
