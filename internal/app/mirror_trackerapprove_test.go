@@ -367,3 +367,24 @@ func TestNextStepTrackerGateWithoutStatuses(t *testing.T) {
 		t.Fatalf("next = %+v (%v), want the typed approve", s, err)
 	}
 }
+
+// TestImportMirrorLeavesApprovedIssue: the quick import cerne ui runs every few
+// seconds brings a new issue as an idea, but leaves one already in an approval
+// status to the full sync, so it arrives as an approved card and not as an idea.
+// B-0157
+func TestImportMirrorLeavesApprovedIssue(t *testing.T) {
+	repoDir, projDir, pub := trackerApproveProject(t, project.GateTracker, "Approved")
+	ready := pub.Open("Export the board as CSV", "Steps", "")
+	pub.Issues[ready.ID].Status = "Approved"
+	pub.Open("Crash on start", "Steps", "")
+	rep, err := ImportMirror(repoDir, projDir)
+	if err != nil {
+		t.Fatalf("ImportMirror: %v", err)
+	}
+	if len(rep.Ideas) != 1 || len(rep.Cards) != 0 || rep.Trackers[0].Imported != 1 {
+		t.Fatalf("quick import = %+v, want the open issue as the only idea and no card", rep)
+	}
+	if full := syncOrFail(t, repoDir, projDir); len(full.Cards) != 1 || len(full.Ideas) != 0 {
+		t.Fatalf("full sync = %+v, want the approved issue as a card", full)
+	}
+}
