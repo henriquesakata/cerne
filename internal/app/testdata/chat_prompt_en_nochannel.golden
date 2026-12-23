@@ -64,7 +64,7 @@ Execução recomendada: <capacidade de modelo sugerida, tarefas a manter juntas/
 Antes de começar, registre o trabalho: `cerne feature start <id>` — ou `cerne work start "<descrição>" --ref <id>` quando não for implementação de feature.
 ```
 
-If the demand is not registered yet, recommend registering it first (a handoff without an id leaves the board with no trace) — but do not block anyone who insists: emit the block with the entity "não registrada". For a complete handoff with the context already materialized, point to `cerne prompt compose <id>` as the canonical route.
+If the demand is not registered yet, recommend registering it first (a handoff without an id leaves the board with no trace) — but do not block anyone who insists: emit the block with the entity "não registrada". For a complete handoff with the context already materialized, point to `cerne context <id>` as the canonical route: it prints the card's document of the stage, its epic and the notes that inform it.
 
 Question discipline: ask through the interview protocol above. Never ask what cerne's read commands already answer.
 
