@@ -211,6 +211,7 @@
   ],
   ".agents/skills/cerne-authoring/reference/ideas-pendings.md": [
    "010c4b20ce287f5af57dfe2616cbb051b14a1272d58e9a283c0e0dac65b18aed",
+   "0654586a2ad2885d157994be6b35b475dae364c2585fdfea194496d81637485f",
    "410819120bab21c3a4fcab0cce5630924e8bd4a4ef969ce15f61dcb400e08027",
    "736fb9864be4f3cb409ac7949fe9f9ad6a97370072510af3cebd0b0fab2262da",
    "87ef0b5e3d08e459fe6e0570fe5409a04b2d07b7838e316e19ff5f61ac52cca6",
@@ -311,7 +312,8 @@
   ".agents/skills/cerne-authoring/reference/research.md": [
    "329f182e51bf2cd0569df382988e008cb5f2035f19b901cefe54d07984a431f7",
    "d7181c345c2be97e9e83f7109f27d16beb67eb2ac0da590dc85944bc31ae5d09",
-   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84"
+   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84",
+   "e4305d8c0b00be36573991674552df786e4d096c305fdc469c36cca112a52ee2"
   ],
   ".agents/skills/cerne-authoring/reference/templates.md": [
    "464a6a3e39be5c3c07e30b7930a33bd1e7f8f2df4de58b7016e31a59712f1fd7",
@@ -690,6 +692,7 @@
   ],
   ".claude/skills/cerne-authoring/reference/ideas-pendings.md": [
    "010c4b20ce287f5af57dfe2616cbb051b14a1272d58e9a283c0e0dac65b18aed",
+   "0654586a2ad2885d157994be6b35b475dae364c2585fdfea194496d81637485f",
    "410819120bab21c3a4fcab0cce5630924e8bd4a4ef969ce15f61dcb400e08027",
    "736fb9864be4f3cb409ac7949fe9f9ad6a97370072510af3cebd0b0fab2262da",
    "87ef0b5e3d08e459fe6e0570fe5409a04b2d07b7838e316e19ff5f61ac52cca6",
@@ -790,7 +793,8 @@
   ".claude/skills/cerne-authoring/reference/research.md": [
    "329f182e51bf2cd0569df382988e008cb5f2035f19b901cefe54d07984a431f7",
    "d7181c345c2be97e9e83f7109f27d16beb67eb2ac0da590dc85944bc31ae5d09",
-   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84"
+   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84",
+   "e4305d8c0b00be36573991674552df786e4d096c305fdc469c36cca112a52ee2"
   ],
   ".claude/skills/cerne-authoring/reference/templates.md": [
    "464a6a3e39be5c3c07e30b7930a33bd1e7f8f2df4de58b7016e31a59712f1fd7",
@@ -1150,6 +1154,7 @@
   ],
   ".cursor/skills/cerne-authoring/reference/ideas-pendings.md": [
    "010c4b20ce287f5af57dfe2616cbb051b14a1272d58e9a283c0e0dac65b18aed",
+   "0654586a2ad2885d157994be6b35b475dae364c2585fdfea194496d81637485f",
    "410819120bab21c3a4fcab0cce5630924e8bd4a4ef969ce15f61dcb400e08027",
    "736fb9864be4f3cb409ac7949fe9f9ad6a97370072510af3cebd0b0fab2262da",
    "87ef0b5e3d08e459fe6e0570fe5409a04b2d07b7838e316e19ff5f61ac52cca6",
@@ -1250,7 +1255,8 @@
   ".cursor/skills/cerne-authoring/reference/research.md": [
    "329f182e51bf2cd0569df382988e008cb5f2035f19b901cefe54d07984a431f7",
    "d7181c345c2be97e9e83f7109f27d16beb67eb2ac0da590dc85944bc31ae5d09",
-   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84"
+   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84",
+   "e4305d8c0b00be36573991674552df786e4d096c305fdc469c36cca112a52ee2"
   ],
   ".cursor/skills/cerne-authoring/reference/templates.md": [
    "464a6a3e39be5c3c07e30b7930a33bd1e7f8f2df4de58b7016e31a59712f1fd7",
@@ -1550,6 +1556,7 @@
   ],
   ".gemini/skills/cerne-authoring/reference/ideas-pendings.md": [
    "010c4b20ce287f5af57dfe2616cbb051b14a1272d58e9a283c0e0dac65b18aed",
+   "0654586a2ad2885d157994be6b35b475dae364c2585fdfea194496d81637485f",
    "410819120bab21c3a4fcab0cce5630924e8bd4a4ef969ce15f61dcb400e08027",
    "736fb9864be4f3cb409ac7949fe9f9ad6a97370072510af3cebd0b0fab2262da",
    "87ef0b5e3d08e459fe6e0570fe5409a04b2d07b7838e316e19ff5f61ac52cca6",
@@ -1650,7 +1657,8 @@
   ".gemini/skills/cerne-authoring/reference/research.md": [
    "329f182e51bf2cd0569df382988e008cb5f2035f19b901cefe54d07984a431f7",
    "d7181c345c2be97e9e83f7109f27d16beb67eb2ac0da590dc85944bc31ae5d09",
-   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84"
+   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84",
+   "e4305d8c0b00be36573991674552df786e4d096c305fdc469c36cca112a52ee2"
   ],
   ".gemini/skills/cerne-authoring/reference/templates.md": [
    "464a6a3e39be5c3c07e30b7930a33bd1e7f8f2df4de58b7016e31a59712f1fd7",
@@ -1936,6 +1944,7 @@
    "b8bb45f178f5bb4460266b2aea87a9288c11d6487ce7111f2072faf3775574d9"
   ],
   ".github/skills/cerne-authoring/reference/ideas-pendings.md": [
+   "0654586a2ad2885d157994be6b35b475dae364c2585fdfea194496d81637485f",
    "410819120bab21c3a4fcab0cce5630924e8bd4a4ef969ce15f61dcb400e08027",
    "736fb9864be4f3cb409ac7949fe9f9ad6a97370072510af3cebd0b0fab2262da",
    "87ef0b5e3d08e459fe6e0570fe5409a04b2d07b7838e316e19ff5f61ac52cca6",
@@ -2035,7 +2044,8 @@
   ".github/skills/cerne-authoring/reference/research.md": [
    "329f182e51bf2cd0569df382988e008cb5f2035f19b901cefe54d07984a431f7",
    "d7181c345c2be97e9e83f7109f27d16beb67eb2ac0da590dc85944bc31ae5d09",
-   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84"
+   "ddb883df8f6d69c50e8d67975e826ccdefd5c0105323d4515b02294dd40c7f84",
+   "e4305d8c0b00be36573991674552df786e4d096c305fdc469c36cca112a52ee2"
   ],
   ".github/skills/cerne-authoring/reference/templates.md": [
    "6549f06cd4b83d349a056adc6ba89cc1e96a2b68df3e659031bfb651bb5377a7",

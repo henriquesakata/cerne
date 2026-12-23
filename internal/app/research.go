@@ -132,6 +132,19 @@ func ResearchInforming(repoDir, entityID string) ([]store.Research, error) {
 	return out, nil
 }
 
+// NewestInforming picks from all the research that informs entityID, newest
+// first (F-0718): the caller loads once and asks for as many ids as it needs.
+func NewestInforming(all []store.Research, entityID string) []store.Research {
+	var out []store.Research
+	for _, r := range all {
+		if slices.Contains(r.Informs, entityID) {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b store.Research) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out
+}
+
 // ResearchDocPath is where a research's markdown lives in the backend.
 func ResearchDocPath(repoDir, id string) string {
 	return filepath.Join(repoDir, "content", "research", id+".md")
@@ -141,9 +154,9 @@ func ResearchDocPath(repoDir, id string) string {
 // headings in the documents' language.
 func researchModel(l doclang.Lang) string {
 	s := doclang.Sections(doclang.Research, l)
-	return "## " + s[0] + "\n<how it was searched: queries, sources, order>\n\n" +
+	return "## " + s[0] + "\n<how it was searched: queries, sources, order; if it tested something, the strategy you tested>\n\n" +
 		"## " + s[1] + "\n<what it found, with the sources>\n\n" +
-		"## " + s[2] + "\n<what was searched and not found; \"none\" is valid>"
+		"## " + s[2] + "\n<what was searched and not found, and the strategies you did not test that could change the result; \"none\" is valid>"
 }
 
 // hasSectionsWithText reports whether every one of names is a level-2 heading

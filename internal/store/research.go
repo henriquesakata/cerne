@@ -39,3 +39,9 @@ func LoadResearch(backendDir, id string) (Research, error) {
 func LoadAllResearch(backendDir string) ([]Research, error) {
 	return loadAllEntities[Research](backendDir, researchSubdir)
 }
+
+// LoadReadableResearch is LoadAllResearch without the files that do not read
+// (F-0718): one bad record must not hide the rest.
+func LoadReadableResearch(backendDir string) ([]Research, error) {
+	return loadEntities[Research](backendDir, researchSubdir, true)
+}

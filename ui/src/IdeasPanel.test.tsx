@@ -260,6 +260,30 @@ describe('IdeasPanel (F-0312)', () => {
     expect(row('sem fonte').queryByText('Fontes:')).toBeNull()
   })
 
+  it('lista as pesquisas que informam a ideia aberta, com link, data e pergunta (F-0718 crit. 4)', async () => {
+    ideas = [
+      {
+        ...idea('I-0001', 'testada'),
+        state: 'active',
+        research: [
+          { id: 'Q-0002', title: 'A segunda pergunta', created_at: '2026-12-09T12:00:00Z' },
+          { id: 'Q-0001', title: 'A primeira pergunta', created_at: '2026-12-02T12:00:00Z' },
+        ],
+      },
+      { ...idea('I-0002', 'sem pesquisa'), research: [] },
+    ]
+    render(<IdeasPanel modules={[]} onPromoted={() => {}} />)
+    await screen.findByText('testada')
+    fireEvent.click(screen.getByRole('button', { name: 'Expandir tudo' }))
+    const r = row('testada')
+    expect(r.getByText('Pesquisas:')).toBeInTheDocument()
+    expect(r.getAllByRole('link', { name: /^Q-/ }).map((a) => a.getAttribute('href'))).toEqual(['#/q/Q-0002', '#/q/Q-0001'])
+    const first = r.getByRole('link', { name: 'Q-0002 A segunda pergunta' }).closest('li')!
+    expect(first).toHaveTextContent('A segunda pergunta')
+    expect(first).toHaveTextContent(/2026/)
+    expect(row('sem pesquisa').queryByText('Pesquisas:')).toBeNull()
+  })
+
   it('marca a fonte aposentada e aceita fonte sem URL (F-0389)', async () => {
     ideas = [
       {

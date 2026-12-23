@@ -177,7 +177,7 @@ type referenceNewArgs struct {
 
 type researchNewArgs struct {
 	Question   string   `json:"question" jsonschema:"the research question; it is the title"`
-	Body       string   `json:"body" jsonschema:"markdown with real content under three sections: Method, Findings and Gaps (pt-BR projects: Método, Achados, Lacunas); the gaps are what was searched for and not found"`
+	Body       string   `json:"body" jsonschema:"markdown with real content under three sections: Method, Findings and Gaps (pt-BR projects: Método, Achados, Lacunas); the method says the strategy you tested, if any; the gaps are what was searched for and not found, and the strategies you did not test that could change the result"`
 	Sources    []string `json:"sources,omitempty" jsonschema:"R- ids of the references that moved the conclusion, e.g. R-0068; each gains this research in its informs"`
 	Follows    []string `json:"follows,omitempty" jsonschema:"earlier research this one follows, each as Q-NNNN:complements, Q-NNNN:confirms or Q-NNNN:contradicts"`
 	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
