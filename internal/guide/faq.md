@@ -397,8 +397,39 @@ Each item of the agent's plan carries `evidence`: one to three snippets copied l
 ## Q: How does cerne import --agent --ingest find a source file, and when is the same file imported twice?
 The `source` is resolved against `--root` (default the project directory) and must be a regular file inside it, resolved through symlinks; otherwise it is `source not found:`. A `#fragment` after the file name is ignored, so a `#` in `source` always starts the fragment and a file with `#` in its name is not found. An invalid UTF-8 byte in a snippet may fail to match (the lines are unaffected). The import key is source plus title: a new mapping of the same file with rewritten titles imports notes, decisions, runbooks and references again (features keep the title guard), and so does a folder-convention `cerne import` followed by `cerne import --agent --ingest` over the same file with a different title. The dry-run, the default, shows the duplicate before `--yes`.
 
+## Q: First setup: how do I set up cerne in a new project? How does an agent set up a new project with cerne, and in what order?
+In the first setup, the agent follows this order:
+
+1. `cerne init` at the root of the repository. With docs already there, `cerne import --agent` maps them.
+2. Connect every agent the team uses: `cerne hook install --provider <name>`, then `cerne skill install`. Then open a new conversation: the running one has neither the rules nor the skill.
+3. Interview the human: `cerne guide "interview"`.
+4. Slim the instruction file: `cerne guide "what stays in CLAUDE.md"`.
+5. Look at what this machine's agent memory knows about the project: `cerne note harvest`.
+6. Register the first feature, or the work in progress, and write its spec.
+7. Commit the files `init` names. Never commit `.docs/`.
+
+The human's part: where the backend lives, the yes to each table before you write, the approve, the accept, the merge and the `[gates]` settings.
+
+## Q: What stays in CLAUDE.md or AGENTS.md, and what goes to cerne? What should the instruction file contain? Which rules belong in it, and which in cerne notes? My CLAUDE.md or AGENTS.md is too long: what do I move out?
+The instruction file enters every session whole, so a line stays only when every task needs it. Two locks first:
+
+- Change nothing before the human's yes to a table: each passage, whether it stays, and where it goes.
+- Remove a passage only after `cerne show <id>` opens the entity that received it.
+
+**Stays:** how to build, test and run; the conventions of every task; what only the human does; a few lines on using cerne, when no session hook delivers them. In doubt, it stays.
+
+**Goes, each to its place** (`cerne search` first: it may be recorded already):
+
+- a rule for one part of the code: a note shown when that part is edited, `cerne note new "<title>" --file <body.md> --when "edit:<dir>/**"`;
+- a choice and its why: `cerne decision new`;
+- a procedure: `cerne runbook new`;
+- a source: `cerne reference new`;
+- what the code, a test or CI already says: nowhere, just remove it.
+
+Leave cerne's own marked block alone.
+
 ## Q: What do I do after installing cerne? What comes after init?
-Run `cerne init` at the project root (or `cerne import --agent` when it already has docs), then follow the first steps it prints: open the dashboard (`cerne ui`), ask your agent to interview you about the project, with the ask `init` prints (the protocol is in `cerne guide "interview"`: the agent shows what it will record and waits for your yes; `init` prints it only when it created the backend; `cerne next` shows it until the first note, decision or reference), ask your agent for a small feature ("Use cerne to plan <a small change you want>: register the feature and write its spec."), and approve the spec on the dashboard. `cerne next` lists those steps plus the accept (`cerne feature accept <id>`), each ticked from the event log until the first accept. The first-week guide covers the rest in order: connecting each agent, the first feature, changing your mind, search and the wiki, the backlog and the daily routine: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md (`docs/first-week.md` in the repository).
+Run `cerne init` at the project root (or `cerne import --agent` when it already has docs; a new backend with a long `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, over 6 KB, also gets the ask to slim it), then follow the first steps it prints: open the dashboard (`cerne ui`), ask your agent to interview you about the project, with the ask `init` prints (the protocol is in `cerne guide "interview"`: the agent shows what it will record and waits for your yes; `init` prints it only when it created the backend; `cerne next` shows it until the first note, decision or reference), ask your agent for a small feature ("Use cerne to plan <a small change you want>: register the feature and write its spec."), and approve the spec on the dashboard. `cerne next` lists those steps plus the accept (`cerne feature accept <id>`), each ticked from the event log until the first accept. The first-week guide covers the rest in order: connecting each agent, the first feature, changing your mind, search and the wiki, the backlog and the daily routine: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md (`docs/first-week.md` in the repository).
 
 ## Q: Which files from cerne init do I commit? Do I commit the .claude folder?
 In a git repository, commit the files `init` names at the root: `.cernerc`, `docs.lock`, `.gitattributes` and `.gitignore` (which now ignores `.docs/`, the generated projection). Outside git `init` writes only `.cernerc` and `docs.lock`: the entry on a folder that became a repository later has the rest. When it connects Claude Code, `init` also writes `.claude/`: commit `.claude/settings.json` and `.claude/hooks/` too, so a teammate's Claude Code gets the same hooks and `CERNE_ACTOR=agent`. `.claude/skills/` can stay out of git (add it to `.gitignore`): `cerne skill install` recreates it on each clone, and `cerne update` renews it with each release.
