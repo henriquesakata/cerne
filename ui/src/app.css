@@ -5444,3 +5444,20 @@ a.usage-id { color: var(--link); }
 .costs-title .costs-dream { display: block; width: fit-content; margin-top: 0.2rem; white-space: nowrap; }
 .costs-filters .costs-only { display: flex; width: fit-content; align-items: center; gap: 0.4rem; margin-top: 0.75rem; color: var(--fg); }
 .costs-filters .costs-only input { width: auto; margin: 0; }
+
+/* F-0737: the notes week by week. A column is picked by mouse, key or finger;
+   the drawings are wide, so a narrow screen scrolls them inside the card. */
+.dash-notes h3 { margin: 1rem 0 0.25rem; font-size: 0.85rem; }
+.dash-charts.dash-notes .dash-card svg { min-width: 900px; }
+.costs-pick { cursor: pointer; }
+.costs-columns .costs-pick-area { fill: transparent; }
+.costs-columns .costs-pick[data-on] .costs-pick-area { fill: color-mix(in srgb, var(--fg) 12%, transparent); }
+.costs-columns .costs-pick[data-on] text { fill: var(--fg); font-weight: 700; }
+.costs-columns .costs-pick:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.costs-columns .costs-week-empty { fill: var(--muted); }
+.dash-notes-week { font-size: 0.85rem; }
+.dash-notes-week ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; list-style: none; margin: 0.25rem 0 0; padding: 0; font-variant-numeric: tabular-nums; }
+.dash-notes .costs-seg-helped { fill: var(--green); background: var(--green); }
+.dash-notes .costs-seg-noise { fill: var(--amber); background: var(--amber); }
+/* A number drawn over a mark's line keeps the card's colour around it. */
+.dash-notes .costs-week-total { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
