@@ -354,8 +354,9 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 
 // writeSuccessor is the writes of supersedeNotes, inside the caller's commit,
 // with the commit's message. beside lets the successor resemble the notes the
-// old ones already resembled: a person kept them side by side.
-func writeSuccessor(repoDir string, ids []string, title, body, gist, reason string, merge, force, beside bool, link []string, by DocAuthor, dry bool) ([]NoteOutcome, store.Note, string, error) {
+// old ones already resembled: a person kept them side by side. So does pair,
+// naming them (F-0740).
+func writeSuccessor(repoDir string, ids []string, title, body, gist, reason string, merge, force, beside bool, link []string, by DocAuthor, dry bool, pair ...string) ([]NoteOutcome, store.Note, string, error) {
 	var outs []NoteOutcome
 	var olds []store.Note
 	var facets, comps, informs, when, forbidAll []string
@@ -401,7 +402,7 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 	if t == "" {
 		t = olds[0].Title
 	}
-	except := ids
+	except := append(slices.Clone(ids), pair...)
 	if beside {
 		all, err := store.LoadAllNotes(repoDir)
 		if err != nil {

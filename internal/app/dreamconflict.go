@@ -266,6 +266,14 @@ func dreamConflictStands(repoDir, projDir string, p store.DreamProposal, hashes 
 	return len(p.Sides) > 0
 }
 
+// dreamKeepBoth is the answer that each side holds in its case (F-0740).
+const dreamKeepBoth = "both"
+
+// dreamHasEachCase reports whether p offers that answer.
+func dreamHasEachCase(p store.DreamProposal) bool {
+	return p.When != "" && len(p.Sides) == 2 && p.Sides[0].Own != nil && p.Sides[1].Own != nil
+}
+
 // dreamKept is the side of p that keep names and the one that loses to it.
 // Without one of the two it refuses, showing both.
 func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSide, err error) {
@@ -280,8 +288,12 @@ func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSid
 	case b.ID:
 		return b, a, nil
 	}
-	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: \"%s\"\n  %s says: \"%s\"\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s', or, when both hold, 'cerne dream reject %s --reason \"both hold\"'",
-		ErrDreamKeep, ref, p.Question, a.ID, flatSpaces(a.Quote), b.ID, flatSpaces(b.Quote), ref, a.ID, ref, b.ID, ref)
+	each := ""
+	if dreamHasEachCase(p) {
+		each = fmt.Sprintf(", or, when each holds in its case, 'cerne dream accept %s --keep %s'", ref, dreamKeepBoth)
+	}
+	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: \"%s\"\n  %s says: \"%s\"\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s'%s, or, when there is no contradiction, 'cerne dream reject %s --reason \"both hold\"'",
+		ErrDreamKeep, ref, p.Question, a.ID, flatSpaces(a.Quote), b.ID, flatSpaces(b.Quote), ref, a.ID, ref, b.ID, each, ref)
 }
 
 // dreamQuoteLine is the line of the instruction file where the quote starts, 0
@@ -296,17 +308,18 @@ func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
 	return strings.Count(before, "\n") + 1
 }
 
-// dreamConflictEdit is what a person does about the side that lost when it is
-// not a note: cerne changes neither a decision nor an instruction file.
-func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) string {
+// dreamConflictEdit is what a person does about a side that is not a note and
+// is to say text: cerne changes neither a decision nor an instruction file.
+// record and reason word the way of a decision.
+func dreamConflictEdit(repoDir, projDir string, lost store.DreamSide, text, record, reason string) string {
 	// The proposal closes here and the same texts are not asked about again.
 	const yours = "The edit is yours: cerne does not make it, and this proposal will not remind you again."
-	if dreamDecisionID.MatchString(loser.ID) {
-		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
-			loser.ID, yours, loser.ID, winner.ID, winner.Other)
+	if dreamDecisionID.MatchString(lost.ID) {
+		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s %s with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s\"'. What it would say:\n%s",
+			lost.ID, yours, record, lost.ID, reason, text)
 	}
 	return fmt.Sprintf("%s was not changed: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s\n%s",
-		loser.ID, dreamQuoteLine(repoDir, projDir, loser), flatSpaces(loser.Quote), yours, winner.Other)
+		lost.ID, dreamQuoteLine(repoDir, projDir, lost), flatSpaces(lost.Quote), yours, text)
 }
 
 // seeDreamSide reads what is shown of one side.

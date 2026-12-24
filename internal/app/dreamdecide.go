@@ -249,6 +249,7 @@ type DreamAccepted struct {
 	Diff      string // an instruction proposal: the change made to the file
 	Keep      string // a contradiction: the side that holds, and Lost the other
 	Lost      string
+	Also      string // the second note of "each in its case" (F-0740)
 	Edit      string // a contradiction a decision or a file lost: what the person changes there (F-0735)
 	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
 }
@@ -304,7 +305,10 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	got := DreamAccepted{Proposal: p}
 	var winner, loser store.DreamSide // the two sides of a contradiction
 	sized := p                        // what the accept does to the notes
-	if p.Kind == dreamKindConflict {
+	each := p.Kind == dreamKindConflict && keep == dreamKeepBoth && dreamHasEachCase(p)
+	if each {
+		got.Keep = keep
+	} else if p.Kind == dreamKindConflict {
 		if winner, loser, err = dreamKept(p, keep); err != nil {
 			return got, err
 		}
@@ -344,6 +348,12 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = note.ID
+	case each: // both texts and the decision are one commit
+		if got.ID, got.Also, got.Edit, err = acceptDreamEachCase(repoDir, projDir, p, reason, check); err != nil {
+			return got, err
+		}
+		got.Proposal.Status = store.DreamAccepted
+		return got, nil
 	case p.Kind == dreamKindCheck: // the card, the link and the decision are one commit
 		if got.ID, err = acceptDreamCheck(repoDir, projDir, p, check); err != nil {
 			return got, err
@@ -393,7 +403,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = succ.ID
 	case p.Kind == dreamKindConflict:
-		got.Edit, inLock = dreamConflictEdit(repoDir, projDir, winner, loser), check
+		got.Edit, inLock = dreamConflictEdit(repoDir, projDir, loser, winner.Other, "If it no longer holds, record what holds now", winner.ID+" holds"), check
 	case p.Kind == "instruction":
 		inLock = func() error { // the file is written only while the proposal is open
 			if err := check(); err != nil || got.Diff != "" {
@@ -432,6 +442,58 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	}
 	got.Proposal.Status = store.DreamAccepted
 	return got, nil
+}
+
+// acceptDreamEachCase replaces each note of a contradiction with its own text,
+// the case in which it holds included, and closes the proposal, all in one
+// commit: a failure on the way commits nothing (F-0740). edit is what a person
+// changes in the side that is a decision or a file.
+func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason string, check func() error) (id, also, edit string, err error) {
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
+	var notes []store.DreamSide
+	var pair, ids []string
+	for _, s := range p.Sides {
+		if dreamNoteID.MatchString(s.ID) {
+			notes, pair = append(notes, s), append(pair, s.ID)
+		} else {
+			edit = dreamConflictEdit(repoDir, projDir, s, s.Own.Text, "To write the case into it, record it", "each in its case")
+		}
+	}
+	err = mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
+		if err := check(); err != nil {
+			return "", err
+		}
+		ids = nil // a lost id race runs this again
+		var size dreamSize
+		after := 0
+		for _, s := range notes {
+			old, err := dreamNoteText(repoDir, s.ID)
+			size.unread = size.unread || err != nil
+			size.before += utf8.RuneCountInString(old)
+			// The two were kept side by side: neither new one is a repeat of the other.
+			_, succ, _, err := writeSuccessor(repoDir, []string{s.ID}, "", s.Own.Text, s.Own.Gist, "each in its case: "+reason, false, false, true, nil, by, false, append(slices.Clone(pair), ids...)...)
+			if err != nil {
+				return "", err
+			}
+			ids = append(ids, succ.ID)
+			text, err := dreamNoteText(repoDir, succ.ID)
+			size.unread = size.unread || err != nil
+			after += utf8.RuneCountInString(text)
+		}
+		n := strconv.Itoa(len(ids))
+		fields := map[string]string{"keep": dreamKeepBoth, "created": strings.Join(ids, ","), "notes_out": n, "notes_in": n}
+		if !size.unread {
+			fields["chars_before"], fields["chars_after"] = strconv.Itoa(size.before), strconv.Itoa(after)
+		}
+		return writeDreamDecision(repoDir, p, store.DreamAccepted, "", ids[0], fields)
+	})
+	if err != nil {
+		return "", "", "", err
+	}
+	if len(ids) > 1 {
+		also = ids[1]
+	}
+	return ids[0], also, edit, nil
 }
 
 // RejectDream closes proposal n without changing anything.

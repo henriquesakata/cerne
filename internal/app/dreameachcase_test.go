@@ -2,8 +2,16 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 const eachCondition = "The release train or a hotfix, as N-0001 says."
@@ -93,5 +101,211 @@ func TestFilterDreamNotes_ConflictEachInItsCase(t *testing.T) {
 			strings.Contains(string(data), "hunter2") || strings.Contains(string(data), `"own"`) {
 			t.Errorf("%s: %s", c.name, data)
 		}
+	}
+}
+
+// eachQueued is conflictFixture with one contradiction between a and b in the
+// queue as #1, carrying the field: each side's own text is "<id> in its case."
+// unless own says otherwise. The two notes have their own tags.
+func eachQueued(t *testing.T, a, b string, own map[string]string) (repo, proj, cache string) {
+	t.Helper()
+	repo, proj, cache, pass := conflictFixture(t)
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) {
+		for id, comp := range map[string]string{"N-0001": "cli", "N-0002": "ui"} {
+			n, err := store.LoadNote(repo, id)
+			if err != nil {
+				return "", err
+			}
+			n.Components, n.When, n.Informs = []string{comp}, []string{"edit:a.go"}, []string{"D-0001"}
+			if err := store.SaveNote(repo, n); err != nil {
+				return "", err
+			}
+		}
+		return "cerne: tags", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now(), conflictInstr(t, proj)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quotes := map[string]string{"N-0001": conflictN1, "N-0002": conflictN2, "D-0001": conflictD, "CLAUDE.md": conflictClaud}
+	var sides []map[string]any
+	for _, id := range []string{a, b} {
+		text := own[id]
+		if text == "" {
+			text = id + " in its case."
+		}
+		sides = append(sides, eachSide(id, quotes[id], "New words from "+id+".", text))
+	}
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, eachRaw(t, eachCondition, sides...)), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 1 || got.Queued[0].When == "" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	return repo, proj, cache
+}
+
+func commitsSince(t *testing.T, repo, sha string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", repo, "rev-list", "--count", sha+"..HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// F-0740 crit. 6, 10: both notes change in one commit, with the decision; each
+// new one keeps the tags of the one it replaces.
+func TestAcceptDream_ConflictEachInItsCaseRewritesBothNotes(t *testing.T) {
+	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", nil)
+	since := time.Now().Add(-time.Hour)
+	head := headOf(t, repo)
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := commitsSince(t, repo, head); n != "1" {
+		t.Errorf("%s commits, want 1", n)
+	}
+	if got.Keep != "both" || got.Lost != "" || got.Edit != "" || got.ID == "" || got.Also == "" || got.Proposal.Status != store.DreamAccepted {
+		t.Fatalf("%+v", got)
+	}
+	for id, old := range map[string]string{got.ID: "N-0001", got.Also: "N-0002"} {
+		n, err := store.LoadNote(repo, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		was, _ := store.LoadNote(repo, old)
+		if was.State != domain.NoteSuperseded || was.SupersededBy != id || n.State != domain.NoteActive || n.Gist != "Deploy day by case." ||
+			!slices.Equal(n.Components, was.Components) || !slices.Equal(n.When, was.When) || !slices.Equal(n.Informs, was.Informs) || len(n.Components) == 0 {
+			t.Errorf("%s from %s: %+v, was %+v", id, old, n, was)
+		}
+		if body, _ := dreamNoteText(repo, id); body != old+" in its case." {
+			t.Errorf("%s says %q", id, body)
+		}
+	}
+	ev := dreamEvent(t, repo, "dream.accepted")
+	if ev == nil || ev.EntityID != got.ID || ev.Payload["keep"] != "both" || ev.Payload["created"] != got.ID+","+got.Also || ev.Payload["kind"] != "conflict" ||
+		ev.Payload["notes_out"] != "2" || ev.Payload["notes_in"] != "2" || ev.Payload["chars_before"] != strconv.Itoa(len(conflictN1+conflictN2)) {
+		t.Errorf("event %+v", ev)
+	}
+	decided, err := DreamDecidedViews(repo, cache)
+	if err != nil || len(decided) != 1 || decided[0].Kept != "both" || decided[0].Result != got.ID || decided[0].ResultAlso != got.Also {
+		t.Errorf("history %+v, %v", decided, err)
+	}
+	events, err := store.ReadEvents(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// what a card says of either new note counts for the dreaming
+	for i, id := range []string{got.ID, got.Also} {
+		events = append(events, domain.NewEvent("F-000"+strconv.Itoa(i+1), eventNoteFeedback, map[string]string{"helped": id}, "human"))
+	}
+	r := DreamResultOf(events, since, time.Now().Add(time.Hour))
+	if r == nil || r.ConflictsResolved != 1 || r.ConflictsRejected != 0 || r.Helped != 2 || r.CharsAfter != len("N-0001 in its case.N-0002 in its case.") {
+		t.Errorf("results %+v", r)
+	}
+}
+
+// F-0740 crit. 6: the second note fails after the first was written: both stay
+// as they were, the proposal stays open and nothing is committed.
+func TestAcceptDream_ConflictEachInItsCaseIsAllOrNothing(t *testing.T) {
+	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", map[string]string{"N-0002": "# Hotfix deploy window\n\nBody."})
+	dreamNote(t, repo, proj, "Hotfix deploy window")
+	head, bodies, notes := headOf(t, repo), activeNoteBodies(t, repo), noteStates(t, repo)
+	var similar *SimilarExistsError // the second note's write is what refused
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both"); !errors.As(err, &similar) || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("err = %v", err)
+	}
+	if headOf(t, repo) != head || !slices.Equal(activeNoteBodies(t, repo), bodies) || !slices.Equal(noteStates(t, repo), notes) {
+		t.Errorf("something changed: %v", noteStates(t, repo))
+	}
+	if out, err := exec.Command("git", "-C", repo, "status", "--porcelain").Output(); err != nil || len(out) != 0 {
+		t.Errorf("tree left dirty: %s %v", out, err)
+	}
+	if open, err := DreamPending(repo, cache); err != nil || len(open) != 1 {
+		t.Errorf("proposal: %+v %v", open, err)
+	}
+}
+
+func noteStates(t *testing.T, repo string) []string {
+	t.Helper()
+	all, err := store.LoadAllNotes(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, n := range all {
+		out = append(out, n.ID+" "+string(n.State))
+	}
+	return out
+}
+
+// F-0740 crit. 6: two new texts under the same heading are not a repeated note.
+func TestAcceptDream_ConflictEachInItsCaseTwoTextsOfOneSubject(t *testing.T) {
+	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", map[string]string{"N-0001": "# Deploy day by case\n\nTrains.", "N-0002": "# Deploy day by case\n\nHotfixes."})
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0740 crit. 7: a decision or a file is not changed; the person is told what
+// to write there, and the note is swapped.
+func TestAcceptDream_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
+	for other, want := range map[string][]string{
+		"D-0001":    {"D-0001 was not changed", "'cerne decision supersede D-0001 --by ", "--reason \"each in its case\"", "D-0001 in its case."},
+		"CLAUDE.md": {"CLAUDE.md was not changed", "line 3", conflictClaud, "CLAUDE.md in its case."},
+	} {
+		repo, proj, cache := eachQueued(t, other, "N-0001", nil)
+		file, decision := readFile(t, proj, "CLAUDE.md"), readFile(t, repo, "content/decisions/D-0001.md")
+		head := headOf(t, repo)
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+		if err != nil {
+			t.Fatalf("%s: %v", other, err)
+		}
+		for _, w := range append(want, "The edit is yours") {
+			if !strings.Contains(got.Edit, w) {
+				t.Errorf("%s: %q lacks %q", other, got.Edit, w)
+			}
+		}
+		if body, _ := dreamNoteText(repo, got.ID); body != "N-0001 in its case." || got.Also != "" || commitsSince(t, repo, head) != "1" {
+			t.Errorf("%s: %+v says %q", other, got, body)
+		}
+		if readFile(t, proj, "CLAUDE.md") != file || readFile(t, repo, "content/decisions/D-0001.md") != decision {
+			t.Errorf("%s: it was changed", other)
+		}
+	}
+}
+
+// F-0740 crit. 8: without the field "both" is refused and the answers that
+// exist are named; with it, a refusal names the fourth one too.
+func TestAcceptDream_ConflictEachInItsCaseNeedsTheField(t *testing.T) {
+	const answer = "'cerne dream accept 1 --keep both'"
+	repo, proj, cache := conflictQueued(t, "N-0001", "N-0002")
+	head := headOf(t, repo)
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	if !errors.Is(err, ErrDreamKeep) || strings.Contains(err.Error(), answer) || headOf(t, repo) != head {
+		t.Fatalf("err = %v", err)
+	}
+	for _, w := range []string{"--keep N-0001'", "--keep N-0002'", "no contradiction", `--reason "both hold"`} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("%q lacks %q", err, w)
+		}
+	}
+	repo, proj, cache = eachQueued(t, "N-0001", "N-0002", nil)
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamKeep) || !strings.Contains(err.Error(), answer) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// F-0740 crit. 6: what changed since the pass is not rewritten.
+func TestAcceptDream_ConflictEachInItsCaseGoneStale(t *testing.T) {
+	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", nil)
+	if _, err := addErrataLinked(repo, proj, "N-0002", "More.", "human", nil, false, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	head := headOf(t, repo)
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both"); !errors.Is(err, ErrDreamStale) || headOf(t, repo) != head {
+		t.Fatalf("err = %v", err)
 	}
 }
