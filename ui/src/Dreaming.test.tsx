@@ -868,7 +868,7 @@ describe('the panel in blocks (F-0739)', () => {
     ['swap', swap, ['Motivo', 'O que muda', 'O que se perde (2)', 'Texto', 'Prova (1)', 'Quem ainda cita (2)', 'O que os cards responderam (2)'], ['Reason', 'What changes', 'What is lost (2)', 'Text', 'Proof (1)', 'Who still cites it (2)', 'What the cards answered (2)'],
       ['Desatualizada: a história já está no card', 'N-0007 sai e uma nota nova entra no lugar.', 'Título de hoje', '12 entregas, 3 usos', 'Use o curto.', 'Resumo da nota nova', 'func Curto()', 'b.go', 'D-0010', 'ajudou em 1 card (F-0001), foi ruído em 2 cards (F-0001, F-0002)']],
     ['merge', merge, ['Motivo', 'O que muda', 'O que se perde', 'Texto', 'Prova (1)', 'Quem ainda cita (0)'], ['Reason', 'What changes', 'What is lost', 'Text', 'Proof (1)', 'Who still cites it (0)'],
-      ['N-0001, N-0002 saem e uma nota nova entra no lugar.', 'Nada se perde.', 'uso não medido nesta máquina', 'Nenhum arquivo do projeto nem documento vivo.']],
+      ['N-0001, N-0002 saem e uma nota nova entra no lugar.', 'Nada se perde.', 'Usonão medido nesta máquina', 'N-0001 Título de hoje', 'Nenhum arquivo do projeto nem documento vivo.']],
     ['repeated', repeated, ['Motivo', 'O que muda', 'O que se perde (3)', 'Texto', 'Prova (1)', 'Quem ainda cita', 'O que os cards responderam'], ['Reason', 'What changes', 'What is lost (3)', 'Text', 'Proof (1)', 'Who still cites it', 'What the cards answered'],
       ['Repetida: ', 'N-0007 sai e N-0009 fica. A que sai continua na busca, como histórico.', 'N-0009 fica como está, sem estes:', 'O texto longo de hoje.', 'diz o mesmo e fica', 'Não foi possível ler quem cita', 'As respostas dos cards não foram lidas']],
     ['new', fresh, ['Motivo', 'O que muda', 'Texto', 'Trechos (2)'], ['Reason', 'What changes', 'Text', 'Excerpts (2)'], ['Entra uma nota nova.', 'Run go test.', 'always run go test']],
@@ -913,6 +913,13 @@ describe('the panel in blocks (F-0739)', () => {
     // no note's text changes, or nothing was measured: no number
     for (const p of [move, addition, check, instruction, personal]) expect(block(await at(p), /^O que muda$/)).not.toHaveTextContent('caracteres')
     expect(block(await at(fresh), /^O que muda$/)).not.toHaveTextContent(/uso/i)
+  })
+
+  // F-0739 crit. 3
+  it('reads the ids and the `names` of the reason as links and code', async () => {
+    const why = block(await at({ ...swap, reason: 'o `gh pr merge` da N-0014 já barra' }), /^Motivo$/)
+    expect(within(why).getByText('gh pr merge').tagName).toBe('CODE')
+    expect(within(why).getByRole('link', { name: 'N-0014' })).toHaveAttribute('href', '#/n/N-0014')
   })
 
   // F-0739 crit. 4

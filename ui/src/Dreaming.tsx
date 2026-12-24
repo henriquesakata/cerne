@@ -389,8 +389,8 @@ function Reason({ p }: { p: DreamProposal }) {
   if (!p.reason && !p.why && !more) return null
   return (
     <Block title={t.dream.reason}>
-      <p className="dream-reason">{p.why && <strong>{t.dream.why[p.why]}: </strong>}{p.reason}</p>
-      {more && <p className="dream-reason">{more}</p>}
+      <p className="dream-reason">{p.why && <strong>{t.dream.why[p.why]}: </strong>}<Linked>{p.reason}</Linked></p>
+      {more && <p className="dream-reason"><Linked>{more}</Linked></p>}
     </Block>
   )
 }
@@ -420,12 +420,11 @@ function Change({ p }: { p: DreamProposal }) {
   const { t } = useT()
   const sizeText = useSize()
   const size = noteSize(p)
-  const first = (p.target ?? '').split(',')[0]
   const facts: [string, React.ReactNode][] = []
-  if (p.title && p.target_title) facts.push([t.dream.current, <><Entity id={first} /> {p.target_title}</>])
+  if (p.title && p.target_title) facts.push([t.dream.current, p.kind === 'merge' ? <><Entity id={p.target!.split(',')[0]} /> {p.target_title}</> : p.target_title])
   if (p.source_note) facts.push([t.dream.fromNote, <Entity id={p.source_note} />])
   if (size) facts.push([t.dream.size, sizeText(size)])
-  if (p.notes?.length || p.unmeasured) facts.push([t.dream.usage, <Use p={p} />])
+  if (p.notes?.length || p.unmeasured) facts.push([t.dream.usage, p.unmeasured ? t.dream.usageUnmeasured : <Use p={p} />])
   return (
     <Block title={t.dream.changes}>
       {p.kind === 'conflict' ? <Outcomes p={p} /> : <p><Linked>{effect(p, t)}</Linked></p>}
@@ -484,12 +483,12 @@ function losses(p: DreamProposal, t: Messages): React.ReactNode[] | null {
   const item = (k: 'when' | 'components' | 'links', x: string) => <>{t.dream.lostItem[k]}: {k === 'links' ? <Entity id={x} /> : <code>{x}</code>}</>
   if (p.kind === 'conflict') {
     if (isPast(p) || !p.sides?.some((s) => isNote(s.id))) return null
-    return p.sides.flatMap((s, i) => (isNote(p.sides![1 - i]?.id ?? '') ? (s.removed ?? []).map((x) => <>{t.dream.ifHolds(s.id)}: {x}</>) : []))
+    return p.sides.flatMap((s, i) => (isNote(p.sides![1 - i]?.id ?? '') ? (s.removed ?? []).map((x) => <>{t.dream.ifHolds(s.id)}: <Linked>{x}</Linked></>) : []))
   }
   if (p.kind === 'trigger') return placeLists(p).flatMap((l) => left(l).map((x) => item(l.key, x)))
   if (p.lost) return (['when', 'components', 'links'] as const).flatMap((k) => (p.lost?.[k] ?? []).map((x) => item(k, x)))
   if (p.from !== 'notes' || p.kind === 'retire' || p.kind === 'check' || onRunbook(p)) return null
-  return [...(p.removed ?? []), ...(p.keeps ? [] : p.note_triggers ?? []).map((x) => <Linked>{t.dream.triggerGoes(x)}</Linked>)]
+  return [...(p.removed ?? []), ...(p.keeps ? [] : p.note_triggers ?? []).map(t.dream.triggerGoes)].map((x) => <Linked>{x}</Linked>)
 }
 
 function Losses({ p }: { p: DreamProposal }) {
