@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -385,5 +386,56 @@ func TestDreamRoutes_Check(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/4/accept", "", &out); rec.Code != http.StatusConflict || !strings.Contains(out.Error, "is not done") {
 		t.Fatalf("second = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// F-0738 crit. 2, 3, 12, 13: the open list brings how many were accepted and
+// rejected, of both queues, and none of them; they have a route of their own.
+func TestDreamRoutes_TheDecidedOnes(t *testing.T) {
+	h, _, _, _ := dreamServer(t)
+	counts := func(open, accepted, rejected int) {
+		t.Helper()
+		var q struct {
+			Proposals          []store.DreamProposal `json:"proposals"`
+			Accepted, Rejected *int
+		}
+		if rec := doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &q); rec.Code != http.StatusOK || q.Accepted == nil || q.Rejected == nil {
+			t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+		}
+		if len(q.Proposals) != open || *q.Accepted != accepted || *q.Rejected != rejected {
+			t.Errorf("%d open, %d accepted, %d rejected; want %d, %d, %d", len(q.Proposals), *q.Accepted, *q.Rejected, open, accepted, rejected)
+		}
+	}
+	var raw map[string]any
+	if rec := doJSON(t, h, http.MethodGet, "/api/dream/decided", "", &raw); rec.Code != http.StatusOK || !reflect.DeepEqual(raw, map[string]any{"proposals": []any{}}) {
+		t.Fatalf("no decision yet = %d %s; want an empty list, never null", rec.Code, rec.Body)
+	}
+	counts(3, 0, 0)
+	var out struct {
+		ID string `json:"id"`
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/1/accept", "", &out); rec.Code != http.StatusOK {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	counts(2, 1, 0)
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/p1/reject", `{"reason":"mine only"}`, &raw); rec.Code != http.StatusOK {
+		t.Fatalf("reject = %d %s", rec.Code, rec.Body)
+	}
+	counts(1, 1, 1)
+	var got struct {
+		Proposals []struct {
+			store.DreamProposal
+			Result  string  `json:"result"`
+			Current *string `json:"current"`
+		} `json:"proposals"`
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/dream/decided", "", &got); rec.Code != http.StatusOK || len(got.Proposals) != 2 {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	if p := got.Proposals[0]; p.Scope != "personal" || p.Status != store.DreamRejected || p.RejectReason != "mine only" {
+		t.Errorf("newest = %+v", p)
+	}
+	if p := got.Proposals[1]; p.N != 1 || p.Status != store.DreamAccepted || p.Result != out.ID {
+		t.Errorf("accepted = %+v, want the result %s", p, out.ID)
 	}
 }

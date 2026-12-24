@@ -137,6 +137,9 @@ func dataRoutes() []dataRoute {
 		{"GET", "/dream/proposals", false, func(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
 			handleDreamList(w, repoDir, projDir)
 		}},
+		{"GET", "/dream/decided", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
+			handleDreamDecided(w, repoDir)
+		}},
 		{"POST", "/dream/proposals/{n}/accept", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleDreamAccept(w, r, repoDir, projDir, r.PathValue("n"))
 		}},

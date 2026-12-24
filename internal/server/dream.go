@@ -14,11 +14,27 @@ import (
 // personal queue, and accepting an instruction proposal edits the working tree.
 // The screen is a person's act, so no agent gate applies here.
 
-// handleDreamList is GET /api/dream/proposals: {"proposals"} with the open
-// ones as a person decides them, the stale last (app.DreamViews).
+// handleDreamList is GET /api/dream/proposals: {"proposals","accepted",
+// "rejected"}, the open ones as a person decides them, the stale last, and how
+// many were decided (app.DreamQueue).
 func handleDreamList(w http.ResponseWriter, repoDir, projDir string) {
 	instr, _ := harness.ProjectInstructionFiles(projDir)
-	views, err := app.DreamViews(repoDir, projDir, filepath.Dir(repoDir), instr)
+	q, err := app.DreamQueueOf(repoDir, projDir, filepath.Dir(repoDir), instr)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	if q.Proposals == nil {
+		q.Proposals = []app.DreamView{}
+	}
+	writeJSON(w, http.StatusOK, q)
+}
+
+// handleDreamDecided is GET /api/dream/decided: {"proposals"}, the accepted
+// and the rejected ones, the newest decision first (F-0738). It is apart from
+// the open ones because every screen reads those.
+func handleDreamDecided(w http.ResponseWriter, repoDir string) {
+	views, err := app.DreamDecidedViews(repoDir, filepath.Dir(repoDir))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
