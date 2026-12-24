@@ -113,8 +113,8 @@ func TestRefusalsSayWhereTheKeyIsOn(t *testing.T) {
 		text string
 		args []string
 	}{
-		{"dream.enabled", errDreamOff, "dream.enabled is off — the project owner turns it on with 'cerne settings set dream.enabled true'", []string{"dream"}},
-		{"links.suggest", errLinksSuggestOff, "links.suggest is off — the project owner turns it on with 'cerne settings set links.suggest true'", []string{"links", "suggest"}},
+		{"dream.enabled", errDreamOff, "dream.enabled is off — the project owner turns it on with 'cerne settings set dream.enabled true --scope project'", []string{"dream"}},
+		{"links.suggest", errLinksSuggestOff, "links.suggest is off — the project owner turns it on with 'cerne settings set links.suggest true --scope project'", []string{"links", "suggest"}},
 		{"ask.semantic", errWarmSemanticOff, errWarmSemanticOff.Error(), []string{"ask", "--warm"}},
 		{"features.enabled", app.ErrFeaturesDisabled, "the feature flow is off: features.enabled is off in this project; a person turns it on with: cerne settings set features.enabled true --scope project", []string{"feature", "new", "X", "--context", "y"}},
 		{"references.archive", app.ErrArchiveOff, "references.archive is off: nothing is sent; a human turns it on in the Settings screen of cerne ui", []string{"reference", "archive"}},
@@ -150,6 +150,6 @@ func TestRefusalsSayWhereTheKeyIsOn(t *testing.T) {
 		}
 	}
 	refused("dream.delivered_cards", errDreamCardsOff,
-		"--cards-since needs dream.delivered_cards on — the project owner turns it on with 'cerne settings set dream.delivered_cards true'",
+		"--cards-since needs dream.delivered_cards on — the project owner turns it on with 'cerne settings set dream.delivered_cards true --scope project'",
 		[]string{"dream", "--cards-since", "2026-01-01"})
 }

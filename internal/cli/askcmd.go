@@ -33,8 +33,8 @@ type askOpts struct {
 // The refusals of `cerne ask --warm` (F-0533): both keys are the project
 // owner's (HumanOnly), so the command never turns the search on itself.
 var (
-	errWarmSemanticOff = errors.New("ask.semantic is off for this project: only the project owner turns semantic search on (cerne settings set ask.semantic true)")
-	errWarmNoModel     = errors.New("ask.embed_model is not set: only the project owner chooses the embedding model (cerne settings set ask.embed_model <model>)")
+	errWarmSemanticOff = errors.New("ask.semantic is off for this project: only the project owner turns semantic search on (cerne settings set ask.semantic true --scope project)")
+	errWarmNoModel     = errors.New("ask.embed_model is not set: only the project owner chooses the embedding model (cerne settings set ask.embed_model <model> --scope project)")
 )
 
 func newAskCmd() *cobra.Command {

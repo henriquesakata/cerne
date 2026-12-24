@@ -50,7 +50,7 @@ func newDreamCmd() *cobra.Command {
 			"With dream.review_feedback on it also reads the review comments of the PRs merged in the window, through the [delivery] forge, and counts each PR as one more source (pr:<n>); a forge that does not answer leaves the pass with the sessions and the output says how many PRs were left out. " +
 			"With dream.delivered_cards on it also reads the cards delivered in the window (or since --cards-since DATE): the learning items of each result and what the delivery went through, from the backend alone, each card one more source (card:<id>); accepting a proposal then links the note to those cards, which takes them off 'cerne feature learnings'. " +
 			"A proposal reaches the queue only if it cites at least 3 sessions, PRs or cards and every excerpt is literally in the digest of its session. Nothing changes until a person " +
-			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true).\n\n" +
+			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true --scope project).\n\n" +
 			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
 			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge or shorten; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.",
 		Args: cobra.NoArgs,
@@ -88,7 +88,7 @@ func dreamProject(dir string) (projCtx, error) {
 		return ctx, err
 	}
 	if !on {
-		return ctx, project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.enabled true'", errDreamOff), ctx.projDir, "dream.enabled")
+		return ctx, project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.enabled true --scope project'", errDreamOff), ctx.projDir, "dream.enabled")
 	}
 	return ctx, nil
 }
@@ -105,7 +105,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 	var cardsFrom time.Time
 	if cardsSince != "" {
 		if !cardsOn {
-			return project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.delivered_cards true'", errDreamCardsOff), ctx.projDir, "dream.delivered_cards")
+			return project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set dream.delivered_cards true --scope project'", errDreamCardsOff), ctx.projDir, "dream.delivered_cards")
 		}
 		if cardsFrom, err = time.Parse("2006-01-02", cardsSince); err != nil {
 			return fmt.Errorf("--cards-since must be a date as YYYY-MM-DD, got %q", cardsSince)

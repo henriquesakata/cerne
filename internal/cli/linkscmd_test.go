@@ -98,7 +98,7 @@ func TestLinksSuggestRefusedWhenOff(t *testing.T) { // F-0502 crit. 2
 	fake := &linksFake{}
 	projDir, repoDir := linksProject(t, false, fake)
 	out, err := execCerne(t, "links", "suggest", "--yes", "--dir", projDir)
-	if !errors.Is(err, errLinksSuggestOff) || !strings.Contains(err.Error(), "cerne settings set links.suggest true") {
+	if !errors.Is(err, errLinksSuggestOff) || !strings.Contains(err.Error(), "cerne settings set links.suggest true --scope project") {
 		t.Fatalf("err = %v, want errLinksSuggestOff naming the command that turns it on\n%s", err, out)
 	}
 	if n := fake.calls.Load(); n != 0 {
