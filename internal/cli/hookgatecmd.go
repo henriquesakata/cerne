@@ -433,6 +433,7 @@ var (
 	cerneStartRe        = regexp.MustCompile(cerneRunPrefix + `work\s+start\b`)
 	cerneTakeRe         = regexp.MustCompile(cerneRunPrefix + `handoff\s+take\b`)
 	cerneFeatureStartRe = regexp.MustCompile(cerneRunPrefix + `feature\s+start\b`)
+	cerneDreamRe        = regexp.MustCompile(cerneRunPrefix + `dream\b`)
 	// A one-line loop or block runs its cerne after `do`, `then`, `else`, `{`
 	// or `(` (F-0634); only the card opener reads it, binding stays as is.
 	// ponytail: `xargs … cerne feature new` stays invisible.
@@ -861,6 +862,20 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			var note string
 			if id, note = bindLostOutput(cacheDir, repoDir, in.SessionID, in.AgentID, unboundTake, warnLost); note != "" {
 				notes = append(notes, note)
+			}
+		}
+	case runsCerne(ti.Command, cerneDreamRe):
+		// F-0731: a delegated pass opens a work for its cost and prints the
+		// line of work start. A dream that prints none opened nothing.
+		if !here(cerneDreamRe) {
+			break
+		}
+		if id = createdInCall(workCreatedRe, workAdoptedRe.ReplaceAll(in.ToolResponse, nil), workCreated); id == "" {
+			for _, m := range workAdoptedRe.FindAllSubmatch(in.ToolResponse, -1) {
+				if adoptedBySession(cacheDir, repoDir, in.SessionID, string(m[1])) {
+					id = string(m[1])
+					break
+				}
 			}
 		}
 	case started != "" && here(cerneFeatureStartRe):

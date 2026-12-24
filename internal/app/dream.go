@@ -46,6 +46,7 @@ type DreamLink struct {
 // DreamPass is what one pass read: the window, how many sessions the project
 // had in it and the digests of the ones with something to say.
 type DreamPass struct {
+	DreamCarrier
 	Days     int            `json:"days"`
 	Since    time.Time      `json:"since"`
 	Until    time.Time      `json:"until"`

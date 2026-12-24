@@ -2,6 +2,9 @@ package cli
 
 import (
 	"context"
+	"fmt"
+
+	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/llm"
@@ -27,7 +30,39 @@ func completeDream(ctx context.Context, prov llm.Provider, mode, prompt string) 
 	return reply, run, err
 }
 
-// delegatedDreamRun is the run of an answer an agent wrote into files.
-func delegatedDreamRun() app.DreamRun {
-	return app.DreamRun{Version: version.Short(), Mode: string(llm.ModeDelegation)}
+// carryDreamPass is app.CarryDreamPass for an agent's session; a person at a
+// terminal opens no work. A failure is said and the pass goes on, unmeasured.
+func carryDreamPass(cmd *cobra.Command, ctx projCtx, notes bool, prev app.DreamCarrier) (app.DreamCarrier, string) {
+	sess := app.CurrentSession()
+	if sess == "" {
+		return app.DreamCarrier{}, ""
+	}
+	got, line, err := app.CarryDreamPass(ctx.repoDir, ctx.projDir, sess, notes, prev)
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: the cost of this pass will not be measured: %v\n", err)
+	}
+	return got, line
+}
+
+// closeDreamWork closes the work the pass opened, which records its cost. A
+// failure never undoes the collection.
+func closeDreamWork(cmd *cobra.Command, ctx projCtx, c app.DreamCarrier) {
+	if c.Work == "" || c.Shared {
+		return
+	}
+	got, err := app.FinishWork(ctx.repoDir, ctx.projDir, c.Work, "", false, "")
+	switch {
+	case err != nil:
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s was not closed: %v — close it with 'cerne work done %s'\n", c.Work, err, c.Work)
+	case !got.AlreadyDone:
+		fmt.Fprintf(cmd.OutOrStdout(), "%s closed: %s\n", c.Work, got.CostLine)
+	}
+}
+
+// delegatedRun is the run of the pass c carries, pass naming it when it can be
+// collected more than once.
+func delegatedRun(c app.DreamCarrier, pass string) app.DreamRun {
+	run := app.DreamRun{Version: version.Short(), Mode: string(llm.ModeDelegation)}
+	run.Work, run.Shared, run.Pass = c.Work, c.Shared, pass
+	return run
 }

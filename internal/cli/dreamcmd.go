@@ -125,7 +125,11 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		if err != nil {
 			return err
 		}
-		return ingestDream(cmd, ctx, cacheDir, pass, instr, string(data), delegatedDreamRun())
+		if err := ingestDream(cmd, ctx, cacheDir, pass, instr, string(data), delegatedRun(pass.DreamCarrier, "")); err != nil {
+			return err
+		}
+		closeDreamWork(cmd, ctx, pass.DreamCarrier)
+		return nil
 	}
 
 	pass, err := app.BuildDreamPass(cacheDir, ctx.projDir, cost.ClaudeRoots(), time.Now(), days)
@@ -183,6 +187,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		// no event in the backend: the local cache remembers it, so 'cerne next' stops reminding
 		return app.RecordEmptyDreamPass(cacheDir, time.Now())
 	}
+	prev, _ := app.LoadDreamPass(cacheDir) // none yet: nothing to reuse
 	if err := app.SaveDreamPass(cacheDir, pass); err != nil {
 		return err
 	}
@@ -202,6 +207,17 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		}
 		fmt.Fprintf(out, "%d session(s) read, %d digested. Prompt at %s.\n", pass.Read, len(pass.Sessions), dreamPromptRel)
 		fmt.Fprintf(out, "Answer it into %s and run 'cerne dream --ingest'.\n", dreamAnswerRel)
+		carrier, line := carryDreamPass(cmd, ctx, false, prev.DreamCarrier)
+		if carrier.Work == "" {
+			return nil
+		}
+		pass.DreamCarrier = carrier
+		if err := app.SaveDreamPass(cacheDir, pass); err != nil {
+			return err
+		}
+		if line != "" {
+			fmt.Fprintln(out, line) // last: a cut output keeps it for the bind hook
+		}
 		return nil
 	}
 
