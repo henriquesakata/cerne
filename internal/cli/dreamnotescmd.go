@@ -181,6 +181,10 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		title = v.Title
 	}
 	head := fmt.Sprintf("#%s  %s  %s  %s", app.DreamLabel(v.DreamProposal), v.Kind, strings.ReplaceAll(v.Target, ",", ", "), title)
+	if v.StaleWhy == app.DreamStaleCheck {
+		fmt.Fprintf(out, "%s  stale: %s\n    it can be accepted once that card is done or rejected\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy))
+		return
+	}
 	if v.Stale() {
 		fmt.Fprintf(out, "%s  stale: %s\n    close it with 'cerne dream reject %s'\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), app.DreamLabel(v.DreamProposal))
 		return
@@ -202,6 +206,23 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("why", v.Why+": "+v.Reason)
 	} else {
 		line("why", v.Reason)
+	}
+	if v.Kind == "check" {
+		k := v.Check
+		if k == nil {
+			fmt.Fprintf(out, "    the check is gone, as after an older cerne rewrote the queue: close it with 'cerne dream reject %s'\n", app.DreamLabel(v.DreamProposal))
+			return
+		}
+		line("accepting", "opens a card for the check; "+v.Target+" does not change")
+		line("rule", k.Rule)
+		line("check", "a "+k.How+" in "+k.Where)
+		block("passes", k.Passes)
+		block("fails", k.Fails)
+		line("message", k.Message)
+		for _, e := range v.Proof {
+			line("proof", fmt.Sprintf("%s: %q", e.Note, e.Text))
+		}
+		return
 	}
 	if v.Kind == "errata" { // of a runbook (F-0734): no note changes
 		if v.SourceNote != "" {

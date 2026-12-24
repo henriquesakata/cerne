@@ -1,0 +1,72 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// F-0736 crit. 4, 5: from the request to the card by the command line, in an
+// isolated project; the card it opens holds no impediment of its document.
+func TestDreamCheck_PendingAndAccept(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	projDir, _ := dreamNotesProject(t, "delegation", "Every command file starts with a package line.")
+	if err := os.MkdirAll(filepath.Join(projDir, "cmd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "cmd", "a.go"), []byte("package cmd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", projDir, "add", "cmd/a.go").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "dream", "--notes", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	answer := map[string]any{"kind": "check", "target": "N-0001", "title": "Check the package line", "rule": "Every file under cmd/ opens with a package line.",
+		"how": "test", "where": "cmd", "message": "Add the package line at the top of the file.", "passes": "package cmd", "fails": "func main() {}",
+		"proof": []any{map[string]any{"note": "N-0001", "text": "Every command file starts with a package line."}}, "reason": "A test can read the files."}
+	second := map[string]any{}
+	for k, v := range answer {
+		second[k] = v
+	}
+	second["proof"], second["title"] = []any{map[string]any{"note": "N-0001", "text": "file starts with"}}, "Another check"
+	data, err := json.Marshal([]any{answer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeDreamNotesAnswer(t, projDir, "1", string(data))
+	if out, err := execCerne(t, "dream", "--notes", "--ingest", "--dir", projDir); err != nil || !strings.Contains(out, "Queued 1 proposal(s)") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := execCerne(t, "dream", "pending", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "would leave") || strings.Contains(out, "left out") || strings.Contains(out, "cite it") {
+		t.Errorf("a check takes no note out:\n%s", out)
+	}
+	for _, want := range []string{
+		"#1  check  N-0001  Check the package line", "accepting: opens a card for the check; N-0001 does not change",
+		"rule: Every file under cmd/ opens with a package line.", "check: a test in cmd", "passes:\n      | package cmd", "fails:\n      | func main() {}",
+		"message: Add the package line at the top of the file.", `proof: N-0001: "Every command file starts with a package line."`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("pending lacks %q:\n%s", want, out)
+		}
+	}
+	out, err = execCerne(t, "dream", "accept", "1", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "#1 accepted: opened the card F-0001 for the check; N-0001 stays active") {
+		t.Fatalf("accept: %v\n%s", err, out)
+	}
+	out, _ = execCerne(t, "feature", "approve", "F-0001", "--check", "--dir", projDir)
+	t.Log(out)
+	for _, no := range []string{"incomplete_spec", "spec_missing", "open_clarification", "level_missing", "missing template"} {
+		if strings.Contains(out, no) {
+			t.Errorf("approve --check lists %s:\n%s", no, out)
+		}
+	}
+}
