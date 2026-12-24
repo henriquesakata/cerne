@@ -581,3 +581,13 @@ func TestAcceptDream_CheckTitleTakenWaits(t *testing.T) {
 		}
 	}
 }
+
+// F-0736 crit. 1, 4: an example keeps its indentation; only the blank lines
+// around it go.
+func TestFilterDreamNotes_CheckKeepsIndentation(t *testing.T) {
+	repo, proj, _, pass := checkFixture(t)
+	kept, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "\r\n\n    indented first\r\n\tsecond\n\n", "fails": "  \n  other"})))
+	if err != nil || len(kept) != 1 || kept[0].Check.Passes != "    indented first\n\tsecond" || kept[0].Check.Fails != "  other" {
+		t.Fatalf("%+v %v", kept, err)
+	}
+}

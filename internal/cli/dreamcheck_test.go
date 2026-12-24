@@ -27,7 +27,7 @@ func TestDreamCheck_PendingAndAccept(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	answer := map[string]any{"kind": "check", "target": "N-0001", "title": "Check the package line", "rule": "Every file under cmd/ opens with a package line.",
-		"how": "test", "where": "cmd", "message": "Add the package line at the top of the file.", "passes": "package cmd", "fails": "func main() {}",
+		"how": "test", "where": "cmd", "message": "Add the package line at the top of the file.", "passes": "    package cmd", "fails": "func main() {}",
 		"proof": []any{map[string]any{"note": "N-0001", "text": "Every command file starts with a package line."}}, "reason": "A test can read the files."}
 	second := map[string]any{}
 	for k, v := range answer {
@@ -51,7 +51,7 @@ func TestDreamCheck_PendingAndAccept(t *testing.T) {
 	}
 	for _, want := range []string{
 		"#1  check  N-0001  Check the package line", "accepting: opens a card for the check; N-0001 does not change",
-		"rule: Every file under cmd/ opens with a package line.", "check: a test in cmd", "passes:\n      | package cmd", "fails:\n      | func main() {}",
+		"rule: Every file under cmd/ opens with a package line.", "check: a test in cmd", "passes:\n      |     package cmd", "fails:\n      | func main() {}",
 		"message: Add the package line at the top of the file.", `proof: N-0001: "Every command file starts with a package line."`,
 	} {
 		if !strings.Contains(out, want) {

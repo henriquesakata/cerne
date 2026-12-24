@@ -82,7 +82,10 @@ func (c dreamNotesCheck) check(p *store.DreamProposal, r RawDreamNote, id string
 	}
 	k := store.DreamCheck{
 		Rule: oneLine(clean(r.Rule)), How: strings.TrimSpace(r.How), Where: strings.TrimRight(strings.TrimSpace(r.Where), "/"),
-		Message: oneLine(clean(r.Message)), Passes: clean(r.Passes), Fails: clean(r.Fails),
+		Message: oneLine(clean(r.Message)),
+		// An example is code: its indentation is part of it.
+		Passes: trimBlankLines(RedactSecrets(strings.ReplaceAll(r.Passes, "\r\n", "\n"))),
+		Fails:  trimBlankLines(RedactSecrets(strings.ReplaceAll(r.Fails, "\r\n", "\n"))),
 	}
 	if reason := dreamCheckDrop(c.projDir, c.versioned, k); reason != "" {
 		return reason
@@ -102,6 +105,19 @@ func (c dreamNotesCheck) check(p *store.DreamProposal, r RawDreamNote, id string
 	}
 	p.Check = &k
 	return ""
+}
+
+// trimBlankLines is s without the blank lines around it.
+func trimBlankLines(s string) string {
+	lines := strings.Split(s, "\n")
+	blank := func(l string) bool { return strings.TrimSpace(l) == "" }
+	for len(lines) > 0 && blank(lines[0]) {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && blank(lines[len(lines)-1]) {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // dreamSameCheck reports whether a and b are about the same words of one note:

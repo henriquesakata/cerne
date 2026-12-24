@@ -216,8 +216,10 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("accepting", "opens a card for the check; "+v.Target+" does not change")
 		line("rule", k.Rule)
 		line("check", "a "+k.How+" in "+k.Where)
-		block("passes", k.Passes)
-		block("fails", k.Fails)
+		// not block: it trims, and the indentation of an example is part of it
+		for _, x := range [][2]string{{"passes", k.Passes}, {"fails", k.Fails}} {
+			fmt.Fprintf(out, "    %s:\n      | %s\n", x[0], strings.ReplaceAll(x[1], "\n", "\n      | "))
+		}
 		line("message", k.Message)
 		for _, e := range v.Proof {
 			line("proof", fmt.Sprintf("%s: %q", e.Note, e.Text))
