@@ -11,6 +11,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- What `cerne dream` cost and changed (F-0731): each pass records the cerne
+  version, the LLM mode and, in an API mode, the tokens; in delegation an
+  agent's pass opens a work that carries its cost. `cerne ui` marks and filters
+  those works on Costs, shows each pass and its decisions on Agent usage, and
+  adds a Dashboard card with what the accepted proposals did to the notes.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints

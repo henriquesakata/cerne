@@ -52,7 +52,8 @@ func newDreamCmd() *cobra.Command {
 			"A proposal reaches the queue only if it cites at least 3 sessions, PRs or cards and every excerpt is literally in the digest of its session. Nothing changes until a person " +
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true --scope project).\n\n" +
 			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
-			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge or shorten; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.",
+			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge or shorten; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
+			"In delegation, a pass run by an agent whose session has no open work opens one for its cost, and the --ingest that concludes it closes it; cerne ui shows what each pass cost and changed (Costs, Agent usage, Dashboard).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if notes {
