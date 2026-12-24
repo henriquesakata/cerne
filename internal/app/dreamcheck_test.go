@@ -633,3 +633,27 @@ func TestAcceptDream_CheckThatWarnsWithCases(t *testing.T) {
 		t.Errorf("a check that warns refuses:\n%s", spec)
 	}
 }
+
+// F-0736 crit. 2, 6: two rules of one note in one answer are both queued; the
+// second waits for the card of the first and is accepted after it.
+func TestDreamCheck_TwoRulesOfOneNote(t *testing.T) {
+	repo, proj, cache, pass := checkFixture(t)
+	other := checkAnswer(t, map[string]any{"title": "Forbid the server import", "rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[`+strings.Trim(checkAnswer(t, nil), "[]")+`,`+strings.Trim(other, "[]")+`]`), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	first, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = AcceptDream(repo, proj, cache, nil, "2", "")
+	queue, _ := store.LoadDreamProposals(repo)
+	if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "accept it after "+first.ID) || queue[1].Status != store.DreamOpen {
+		t.Fatalf("while the first is open: %v, %s", err, queue[1].Status)
+	}
+	moveCard(t, repo, proj, first.ID, domain.StateDone)
+	if _, err := AcceptDream(repo, proj, cache, nil, "2", ""); err != nil {
+		t.Errorf("after it: %v", err)
+	}
+}
