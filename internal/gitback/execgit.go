@@ -584,9 +584,13 @@ func execClone(url, workdir, branch string) error {
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "core.splitIndex=false",
 		"-c", "index.skipHash=false", // go-git checks the index checksum
-		"clone", "--template=", "--origin", remoteName, "--branch", branch,
+		"clone", "--quiet", "--template=", "--origin", remoteName, "--branch", branch,
 		"--", url, workdir)
 	cmd.Env = append(cmd.Env, "GIT_DEFAULT_REF_FORMAT=files") // go-git reads no reftable
+	// No program asks for a credential (an agent session would wait forever):
+	// the empty GIT_ASKPASS also outranks core.askPass and SSH_ASKPASS. Stored
+	// credentials still come from the helpers.
+	cmd.Env = append(cmd.Env, "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
 	cmd.Env = append(cmd.Env, sshBatchEnv(url)...)
 	if err := finishGitCmd(cmd, []string{"clone"}); err != nil {
 		msg := err.Error()
@@ -595,6 +599,9 @@ func execClone(url, workdir, branch string) error {
 		}
 		if isHTTPURL(url) && slices.ContainsFunc(httpAuthRefusals, func(s string) bool { return strings.Contains(msg, s) }) {
 			return fmt.Errorf("%w: %w", ErrHTTPAuthRequired, err)
+		}
+		if isSSHURL(url) && strings.Contains(msg, "Permission denied") {
+			return fmt.Errorf("SSH refused: load your key with ssh-add, or test with ssh -T %s@%s: %w", sshUser(url), sshHost(url), err)
 		}
 		return err
 	}
@@ -619,7 +626,10 @@ func sshBatchEnv(url string) []string {
 		os.Getenv("GIT_SSH_COMMAND") != "" || os.Getenv("GIT_SSH") != "" {
 		return nil
 	}
-	if _, err := gitRun("", "config", "--get", "core.sshCommand"); err == nil {
+	// Asked at the file system root: the clone does not read the config of the
+	// repository cerne happens to run in.
+	root := filepath.VolumeName(os.TempDir()) + string(filepath.Separator)
+	if _, err := gitRun(root, "config", "--get", "core.sshCommand"); err == nil {
 		return nil
 	}
 	return []string{"GIT_SSH_COMMAND=ssh -o BatchMode=yes"}
