@@ -254,7 +254,8 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>
       <div className="dream-item">
-        {p.stale_why && <p>{onRunbook(p) ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.stale_why && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
         {p.title && p.target && <p><code>{targets(p)}</code> {p.target_title}</p>}
         {p.scope === 'personal' && <p>{t.dream.personalNote}</p>}
         {p.kind === 'trigger' ? <Place p={p} /> : (

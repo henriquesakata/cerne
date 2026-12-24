@@ -209,3 +209,14 @@ func dreamRunbookSource(l doclang.Lang, replaced string, ids []string) string {
 	}
 	return line
 }
+
+// dreamSourceNote is the note an erratum of a runbook came from: the one it
+// recorded the text of, "" for one of the sessions.
+func dreamSourceNote(p store.DreamProposal) string {
+	if dreamRunbookErrata(p) {
+		for id := range p.NoteHashes {
+			return id
+		}
+	}
+	return ""
+}

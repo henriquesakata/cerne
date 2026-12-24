@@ -386,8 +386,8 @@ func TestPrintDreamNote_Runbook(t *testing.T) {
 		}
 	}
 	b.Reset()
-	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 2, Kind: "errata", Target: "RB-0001", From: store.DreamFromNotes, Text: "One more step."}, Current: "the runbook"})
-	if got := b.String(); !strings.Contains(got, "| One more step.") || strings.Contains(got, "cite") || strings.Contains(got, "use:") || strings.Contains(got, "left out") {
+	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 2, Kind: "errata", Target: "RB-0001", From: store.DreamFromNotes, Text: "One more step."}, Current: "the runbook", SourceNote: "N-0007"})
+	if got := b.String(); !strings.Contains(got, "from note: N-0007") || !strings.Contains(got, "| One more step.") || strings.Contains(got, "cite") || strings.Contains(got, "use:") || strings.Contains(got, "left out") {
 		t.Errorf("errata:\n%s", got)
 	}
 }

@@ -63,6 +63,8 @@ type RawDreamNote struct {
 	Removed []string           `json:"removed"`
 	// Keeps is what stays as a note in a "runbook" proposal (F-0734).
 	Keeps string `json:"keeps"`
+	// Note is the note an erratum of a runbook comes from.
+	Note string `json:"note"`
 }
 
 // ParseDreamNotes reads the agent's answer to one part.
@@ -164,15 +166,17 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 // notes, with the same text, waits for a person or was rejected by one.
 func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others []store.DreamProposal) string {
 	for _, o := range others {
-		// An erratum of a runbook has no note whose text could tell a new answer
-		// apart, and two proposals cannot make runbooks of one title.
+		// An erratum of a runbook changes no note: the one it came from stays as it
+		// was, so once proposed, whatever the words and the decision, it does not
+		// come back for that text. Two proposals cannot make runbooks of one title.
+		src := dreamSourceNote(p)
 		waits := o.Status == store.DreamOpen
 		switch {
-		case dreamRunbookErrata(p) && o.Kind == p.Kind && o.Target == p.Target && o.Text == p.Text && o.Status != store.DreamAccepted:
-			if waits {
-				return DreamDropAlready
+		case src != "" && o.Kind == p.Kind && o.Target == p.Target && o.NoteHashes[src] == p.NoteHashes[src]:
+			if o.Status == store.DreamRejected {
+				return DreamDropRejected
 			}
-			return DreamDropRejected
+			return DreamDropAlready
 		case p.Kind == dreamKindRunbook && o.Kind == p.Kind && waits && o.Target != p.Target && strings.EqualFold(o.Title, p.Title):
 			return DreamDropAlready
 		}
@@ -210,6 +214,13 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 			return p, DreamDropText
 		case RedactSecrets(p.Text) != p.Text || strings.Contains(p.Text, redacted):
 			return p, DreamDropSecret
+		}
+		src := strings.TrimSpace(r.Note) // the note does not change: it is what tells this erratum apart
+		if !dreamNoteTarget(c.repoDir, src, true) {
+			return p, DreamDropTarget
+		}
+		if !c.mark(p, src) {
+			return p, DreamDropNoteChanged
 		}
 		return p, ""
 	case "retire", "supersede", dreamKindTrigger, dreamKindRunbook:

@@ -58,6 +58,10 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose it again.\n", what)
 			continue
 		}
+		if p.Status == store.DreamAccepted {
+			fmt.Fprintf(&b, "Already accepted from this same text: %s. Do not propose it again.\n", what)
+			continue
+		}
 		why := ""
 		if p.RejectReason != "" {
 			why = " (" + RedactSecrets(oneLine(p.RejectReason)) + ")"
@@ -143,7 +147,7 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread boo
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}
-		b.WriteString("\n" + dreamNotesAnswer + "\n" + dreamRunbookFormat(l, runbooks))
+		b.WriteString("\n" + dreamNotesAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
 		fmt.Fprintf(&b, "\nComponents the project uses: %s\n", orNone(strings.Join(components, ", ")))
 		fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
@@ -152,7 +156,7 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "supersede", "target": "N-0001", "title": "", "text": "", "gist": "", "removed": [""], "reason": ""}
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
-{"kind": "errata", "target": "RB-0001", "text": "", "reason": ""}
+{"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 

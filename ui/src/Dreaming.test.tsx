@@ -627,13 +627,14 @@ describe('Dreaming', () => {
 
   // F-0734 crit. 3
   it('shows the erratum of a runbook as such, with no note sections', async () => {
-    const add: DreamProposal = { ...base, n: 22, kind: 'errata', from: 'notes', target: 'RB-0001', target_title: 'Deploy', text: 'S2 leva uma flag.', current: 'S1. deploy', excerpts: [], sessions: [], unmeasured: true }
+    const add: DreamProposal = { ...base, n: 22, kind: 'errata', from: 'notes', target: 'RB-0001', target_title: 'Deploy', text: 'S2 leva uma flag.', current: 'S1. deploy', source_note: 'N-0007', excerpts: [], sessions: [], unmeasured: true }
     vi.mocked(fetchDreamProposals).mockResolvedValue([add])
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'RB-0001', diff: '', memory_dir: '' })
     open('pt-BR', '22')
     const p = await panel()
     expect(rows()[0]).toHaveTextContent('Errata · soma ao runbook RB-0001')
     expect(within(p).getByRole('heading', { name: 'Runbook atual' })).toBeInTheDocument()
+    expect(within(p).getByRole('link', { name: 'N-0007' })).toHaveAttribute('href', '#/n/N-0007')
     for (const name of ['O que saiu do texto', 'Quem ainda cita']) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
     fireEvent.click(within(p).getByRole('button', { name: 'Aceitar' }))
     expect(await within(p).findByRole('link', { name: 'RB-0001' })).toHaveAttribute('href', '#/rb/RB-0001')

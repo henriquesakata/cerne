@@ -191,6 +191,9 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("why", v.Reason)
 	}
 	if v.Kind == "errata" { // of a runbook (F-0734): no note changes
+		if v.SourceNote != "" {
+			line("from note", v.SourceNote+" (it stays as it is)")
+		}
 		block("runbook now", v.Current)
 		block("add to it", v.Text)
 		return

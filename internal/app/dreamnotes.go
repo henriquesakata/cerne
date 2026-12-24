@@ -313,6 +313,12 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 func dreamNotesDecided(repoDir, projDir string, queue []store.DreamProposal, hashes map[string]string) map[string][]store.DreamProposal {
 	out := map[string][]store.DreamProposal{}
 	for _, p := range queue {
+		if src := dreamSourceNote(p); src != "" { // accepted ones too: the note is as it was
+			if p.NoteHashes[src] == hashes[src] {
+				out[src] = append(out[src], p)
+			}
+			continue
+		}
 		if !dreamNotesStands(repoDir, projDir, p, hashes) {
 			continue
 		}

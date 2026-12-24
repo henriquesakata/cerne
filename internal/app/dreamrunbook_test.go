@@ -111,24 +111,61 @@ func TestFilterDreamNotes_Runbook(t *testing.T) {
 	}
 }
 
-// F-0734 crit. 3
+// F-0734 crit. 3: the erratum keeps the note it came from, and once proposed it
+// does not come back for the same note, whatever the agent words it and whatever
+// a person decided.
 func TestFilterDreamNotes_ErrataOfAnActiveRunbook(t *testing.T) {
 	repo, proj, pass := notesFilterFixture(t)
 	rb := seedRunbook(t, repo, proj, "Deploy the API")
-	raw := `[{"kind":"errata","target":"` + rb.ID + `","text":"S2 takes a flag now.","reason":"r"}]`
-	kept, dropped := triggerFilter(t, repo, proj, pass, nil, raw)
-	if len(kept) != 1 || kept[0].Target != rb.ID || kept[0].Text != "S2 takes a flag now." {
+	raw := func(note, text string) string {
+		return `[{"kind":"errata","target":"` + rb.ID + `","note":"` + note + `","text":"` + text + `","reason":"r"}]`
+	}
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, raw("N-0001", "S2 takes a flag now."))
+	if len(kept) != 1 || kept[0].Target != rb.ID || dreamSourceNote(kept[0]) != "N-0001" || kept[0].NoteHashes["N-0001"] != pass.Hashes["N-0001"] {
 		t.Fatalf("kept %+v, dropped %v", kept, dropped)
 	}
-	// waiting for a person, it is not queued twice
-	if again, d := triggerFilter(t, repo, proj, pass, []store.DreamProposal{kept[0]}, raw); len(again) != 0 || len(d[DreamDropAlready]) != 1 {
-		t.Errorf("again = %+v, %v", again, d)
-	}
-	for _, bad := range []string{"RB-0099", "N-0001"} {
-		k, d := triggerFilter(t, repo, proj, pass, nil, `[{"kind":"errata","target":"`+bad+`","text":"x","reason":"r"}]`)
-		if len(k) != 0 || len(d) != 1 {
-			t.Errorf("errata of %s: %+v, %v", bad, k, d)
+	for status, reason := range map[string]string{store.DreamOpen: DreamDropAlready, store.DreamAccepted: DreamDropAlready, store.DreamRejected: DreamDropRejected} {
+		was := kept[0]
+		was.Status = status
+		if again, d := triggerFilter(t, repo, proj, pass, []store.DreamProposal{was}, raw("N-0001", "Other words.")); len(again) != 0 || len(d[reason]) != 1 {
+			t.Errorf("%s again = %+v, %v", status, again, d)
 		}
+		lines := dreamNotesDecided(repo, proj, []store.DreamProposal{was}, pass.Hashes)["N-0001"]
+		if len(lines) != 1 {
+			t.Errorf("%s: not listed under the note: %v", status, lines)
+			continue
+		}
+		block := renderDreamNote(store.Note{ID: "N-0001"}, "x", dreamNoteData{decided: map[string][]store.DreamProposal{"N-0001": lines}})
+		if !strings.Contains(block, "errata "+rb.ID) || !strings.Contains(block, "Do not propose it again") || (status == store.DreamAccepted) != strings.Contains(block, "Already accepted") {
+			t.Errorf("%s: block %q", status, block)
+		}
+	}
+	for name, bad := range map[string]string{
+		"no runbook":      strings.Replace(raw("N-0001", "x"), rb.ID, "RB-0099", 1),
+		"a note's":        strings.Replace(raw("N-0001", "x"), rb.ID, "N-0001", 1),
+		"no source note":  raw("", "x"),
+		"a retired source": raw("N-0005", "x"),
+	} {
+		if k, d := triggerFilter(t, repo, proj, pass, nil, bad); len(k) != 0 || len(d) != 1 {
+			t.Errorf("%s: %+v, %v", name, k, d)
+		}
+	}
+	_, parts, err := BuildDreamNotes(repo, proj, t.TempDir(), "", notesFile, time.Now())
+	if err != nil || !strings.Contains(parts[0], `"note": "N-0001"`) {
+		t.Errorf("the request does not ask for the source note: %v", err)
+	}
+}
+
+// F-0734 crit. 3
+func TestDreamViews_TheErratumOfARunbookSaysItsNote(t *testing.T) {
+	repo, proj, pass := notesFilterFixture(t)
+	rb := seedRunbook(t, repo, proj, "Deploy the API")
+	cache := t.TempDir()
+	kept, _ := triggerFilter(t, repo, proj, pass, nil, `[{"kind":"errata","target":"`+rb.ID+`","note":"N-0001","text":"More.","reason":"r"}]`)
+	dreamQueued(t, repo, proj, cache, kept...)
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 || views[0].SourceNote != "N-0001" || views[0].Stale() {
+		t.Fatalf("%+v, %v", views, err)
 	}
 }
 

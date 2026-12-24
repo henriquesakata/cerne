@@ -47,6 +47,8 @@ type DreamView struct {
 	// NoteTriggers is what stops showing up with a note that leaves for a
 	// runbook (F-0734): a runbook has no trigger.
 	NoteTriggers []string `json:"note_triggers,omitempty"`
+	// SourceNote is the note an erratum of a runbook came from.
+	SourceNote string `json:"source_note,omitempty"`
 	// Unmeasured: this machine recorded no delivery at all, so the zeros of
 	// Notes say nothing.
 	Unmeasured bool     `json:"unmeasured,omitempty"`
@@ -72,7 +74,7 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 	var views []DreamView
 	var ids []string // the notes the live proposals of the pass over the notes change
 	for _, p := range open {
-		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p)}
+		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), SourceNote: dreamSourceNote(p)}
 		if id, _, _ := strings.Cut(p.Target, ","); id != "" && p.Kind != "instruction" {
 			n, _ := store.LoadNote(repoDir, id) // a deleted note is listed by its id alone
 			v.TargetTitle = n.Title
