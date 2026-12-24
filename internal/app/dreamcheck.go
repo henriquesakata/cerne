@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -84,8 +85,7 @@ func (c dreamNotesCheck) check(p *store.DreamProposal, r RawDreamNote, id string
 		Rule: oneLine(clean(r.Rule)), How: strings.TrimSpace(r.How), Warns: r.Warns, Where: strings.TrimRight(strings.TrimSpace(r.Where), "/"),
 		Message: oneLine(clean(r.Message)),
 		// An example is code: its indentation is part of it.
-		Passes: trimBlankLines(RedactSecrets(strings.ReplaceAll(r.Passes, "\r\n", "\n"))),
-		Fails:  trimBlankLines(RedactSecrets(strings.ReplaceAll(r.Fails, "\r\n", "\n"))),
+		Passes: dreamExample(r.Passes), Fails: dreamExample(r.Fails),
 	}
 	if reason := dreamCheckDrop(c.projDir, c.versioned, k); reason != "" {
 		return reason
@@ -105,6 +105,16 @@ func (c dreamNotesCheck) check(p *store.DreamProposal, r RawDreamNote, id string
 	}
 	p.Check = &k
 	return ""
+}
+
+// dreamFence is a line that only opens or closes a code block.
+var dreamFence = regexp.MustCompile("^\\s*(```+|~~~+)\\s*[^`\\s]*\\s*$")
+
+// dreamExample is an example of an answer as the proposal keeps it. A card and
+// a screen read one case per line, so a fence around it would be a case.
+func dreamExample(s string) string {
+	lines := strings.Split(RedactSecrets(strings.ReplaceAll(s, "\r\n", "\n")), "\n")
+	return trimBlankLines(strings.Join(slices.DeleteFunc(lines, dreamFence.MatchString), "\n"))
 }
 
 // trimBlankLines is s without the blank lines around it.

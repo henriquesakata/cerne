@@ -657,3 +657,17 @@ func TestDreamCheck_TwoRulesOfOneNote(t *testing.T) {
 		t.Errorf("after it: %v", err)
 	}
 }
+
+// F-0736 crit. 3, 4: a code fence an example came wrapped in is no case, and an
+// example of fences alone is a missing field.
+func TestFilterDreamNotes_CheckDropsFences(t *testing.T) {
+	repo, proj, _, pass := checkFixture(t)
+	kept, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "```sh\nkeep one\n```\n\n  ~~~~\nkeep two\n  ~~~~", "fails": "```` c++\nbad\n````"})))
+	if err != nil || len(kept) != 1 || kept[0].Check.Passes != "keep one\n\nkeep two" || kept[0].Check.Fails != "bad" {
+		t.Fatalf("%+v %v", kept, err)
+	}
+	_, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"fails": "```go\n\n```"})))
+	if err != nil || len(dropped[DreamDropNoField]) != 1 {
+		t.Errorf("dropped %v %v", dropped, err)
+	}
+}
