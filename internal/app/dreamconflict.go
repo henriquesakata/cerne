@@ -43,9 +43,27 @@ func dreamSideText(repoDir, projDir, id string) (string, bool) {
 	return projectFile(projDir, id) // the backend is shared
 }
 
-// dreamQuoted reports whether text holds quote, line endings aside.
+const (
+	dreamQuoteGap = "[…]" // between two passages of a quote that stand apart in its text
+	dreamQuoteMax = 600   // a side's quote may carry two sentences, unlike an excerpt
+)
+
+// dreamPassages is quote as the pieces text holds: itself, or what the gaps part.
+func dreamPassages(text, quote string) []string {
+	if strings.Contains(text, quote) {
+		return []string{quote}
+	}
+	parts := strings.Split(quote, dreamQuoteGap)
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return parts
+}
+
+// dreamQuoted reports whether text holds every passage of quote, line endings aside.
 func dreamQuoted(text, quote string) bool {
-	return strings.Contains(strings.ReplaceAll(text, "\r\n", "\n"), quote)
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	return !slices.ContainsFunc(dreamPassages(text, quote), func(p string) bool { return p == "" || !strings.Contains(text, p) })
 }
 
 // conflict checks a "conflict" proposal and fills it; the reason is "" when it
@@ -87,12 +105,12 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 			return DreamDropQuote
 		case RedactSecrets(quote) != quote:
 			return DreamDropSecret
-		case quoteLen(quote) < dreamQuoteMin:
+		case slices.ContainsFunc(dreamPassages(text, quote), func(p string) bool { return quoteLen(p) < dreamQuoteMin }):
 			return DreamDropShortQuote
 		case !dreamQuoted(text, quote):
 			return DreamDropQuote
 		}
-		p.Sides = append(p.Sides, store.DreamSide{ID: s.ID, Quote: ClipExcerpt(quote)})
+		p.Sides = append(p.Sides, store.DreamSide{ID: s.ID, Quote: string([]rune(quote)[:min(len([]rune(quote)), dreamQuoteMax)])})
 		if isNote {
 			if !c.mark(*p, s.ID) {
 				return DreamDropNoteChanged
@@ -177,7 +195,7 @@ func dreamConflictStands(repoDir, projDir string, p store.DreamProposal, hashes 
 			}
 			continue
 		}
-		if text, ok := dreamSideText(repoDir, projDir, s.ID); !ok || !strings.Contains(flatSpaces(text), flatSpaces(s.Quote)) {
+		if text, ok := dreamSideText(repoDir, projDir, s.ID); !ok || !dreamQuoted(flatSpaces(text), flatSpaces(s.Quote)) {
 			return false
 		}
 	}
@@ -206,7 +224,8 @@ func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSid
 // when it is not there.
 func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
 	text, _ := dreamSideText(repoDir, projDir, s.ID)
-	before, _, found := strings.Cut(strings.ReplaceAll(text, "\r\n", "\n"), s.Quote)
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	before, _, found := strings.Cut(text, dreamPassages(text, s.Quote)[0])
 	if !found {
 		return 0
 	}

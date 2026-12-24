@@ -104,6 +104,7 @@ func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
 		"In doubt, stay silent", "Do not say which side you think is right",
 		`"other": ""}], "reason": "", "settle": ""}`, `"stake": ""`, "Measure both sides the same way", "only a person's decision settles it",
 		`In "reason", "stake" and "settle", mark as a deduction what no text says`, "give the id of any third text",
+		"quote that sentence too", `with " […] " between them; 600 characters at most`,
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)

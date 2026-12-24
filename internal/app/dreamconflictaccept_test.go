@@ -295,3 +295,51 @@ func TestAcceptDream_DecidedElsewhereMeanwhile(t *testing.T) {
 		t.Errorf("personal = %v", err)
 	}
 }
+
+// F-0735 crit. 4: a disagreement that sits in two places of a text is quoted
+// whole, each passage copied from it, and the proposal still stands on both.
+func TestAcceptDream_QuoteWithTwoPassages(t *testing.T) {
+	repo, proj, cache, pass := conflictFixture(t)
+	quote := conflictClaud + " […] " + conflictRule
+	note := side("N-0001", conflictN1, "Say Tuesdays there.")
+	for bad, drop := range map[string]string{
+		conflictClaud + " […] Nobody deploys at night.": DreamDropQuote,
+		conflictClaud + " […] may":                      DreamDropShortQuote,
+	} {
+		_, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, note, side("CLAUDE.md", bad, "x")))
+		if len(dropped[drop]) != 1 {
+			t.Errorf("%q: dropped %v, want %s", bad, dropped, drop)
+		}
+	}
+	raw := conflictRaw(t, note, side("CLAUDE.md", quote, "Alpha now says any green pipeline."))
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, raw), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if again, dropped := triggerFilter(t, repo, proj, pass, got.Queued, raw); len(again) != 0 {
+		t.Errorf("asked again: %v", dropped)
+	}
+	done, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(done.Edit, "edit line 3,") {
+		t.Errorf("edit %q", done.Edit)
+	}
+}
+
+// F-0735 crit. 4: a quote keeps more than an excerpt does, for two sentences.
+func TestFilterDreamNotes_ConflictKeepsALongQuote(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	long := strings.Repeat("Deploy on Tuesdays. ", 25)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: long}, store.Note{ID: "N-0002", Title: "Bravo", Reason: conflictN2})
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote := strings.TrimSpace(long)
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, side("N-0001", quote, "Bravo says Tuesdays."), side("N-0002", conflictN2, "Alpha says any day.")))
+	if len(kept) != 1 || kept[0].Sides[0].Quote != quote {
+		t.Errorf("kept %+v, dropped %v", kept, dropped)
+	}
+}
