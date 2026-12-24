@@ -26,9 +26,9 @@ import (
 type TransitionOutcome struct {
 	// AlreadyDone: an accept on a card already done (F-0506); nothing was written.
 	AlreadyDone bool
-	ID   string
-	From domain.FeatureState
-	To   domain.FeatureState
+	ID          string
+	From        domain.FeatureState
+	To          domain.FeatureState
 	// Propagated holds the ancestor epics that a start pulled into development
 	// alongside this feature, nearest-first. Empty for the common case and for
 	// every action other than start. See propagateStartToAncestors.

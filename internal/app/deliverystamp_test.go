@@ -66,8 +66,8 @@ func TestStampDeliveryNoLink(t *testing.T) {
 func TestDeliveryBlockLabels(t *testing.T) {
 	cases := map[string]string{
 		"https://gitlab.com/acme/cerne/-/merge_requests/7": "[acme/cerne#7]",
-		"https://git.example.com/acme/hub/pulls/2150":     "[acme/hub#2150]",
-		"https://example.com/odd":                           "[https://example.com/odd]",
+		"https://git.example.com/acme/hub/pulls/2150":      "[acme/hub#2150]",
+		"https://example.com/odd":                          "[https://example.com/odd]",
 	}
 	for pr, want := range cases {
 		if got := deliveryBlock(nil, []string{pr}); !strings.Contains(got, want) {

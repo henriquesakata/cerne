@@ -53,12 +53,12 @@ func TestCreateResearchRefusesBadBody(t *testing.T) {
 		lang, body string
 		want       []string
 	}{
-		"empty-pt":      {"", "", []string{"## Método", "## Achados", "## Lacunas"}},
-		"template-pt":   {"", "## Método\n\n## Achados\n\n## Lacunas\n", []string{"## Método"}},
-		"missing-pt":    {"", "## Método\n\nx\n\n## Achados\n\ny\n", []string{"## Lacunas"}},
-		"empty-en":      {"en", "  \n", []string{"## Method", "## Findings", "## Gaps"}},
-		"missing-en":    {"en", "## Method\n\nx\n\n## Gaps\n\ny\n", []string{"## Findings"}},
-		"template-en":   {"en", "<!-- fill -->\n## Method\n## Findings\n## Gaps\n", []string{"## Gaps"}},
+		"empty-pt":    {"", "", []string{"## Método", "## Achados", "## Lacunas"}},
+		"template-pt": {"", "## Método\n\n## Achados\n\n## Lacunas\n", []string{"## Método"}},
+		"missing-pt":  {"", "## Método\n\nx\n\n## Achados\n\ny\n", []string{"## Lacunas"}},
+		"empty-en":    {"en", "  \n", []string{"## Method", "## Findings", "## Gaps"}},
+		"missing-en":  {"en", "## Method\n\nx\n\n## Gaps\n\ny\n", []string{"## Findings"}},
+		"template-en": {"en", "<!-- fill -->\n## Method\n## Findings\n## Gaps\n", []string{"## Gaps"}},
 		// Only the headings of the backend's language count, and each section
 		// needs a line of text under it.
 		"wrong-lang-en": {"en", researchBodyPT, []string{"## Method", "## Findings", "## Gaps"}},

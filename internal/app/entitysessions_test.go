@@ -71,11 +71,11 @@ func TestEntitySessions(t *testing.T) {
 	mark("s-plan", "F-0001", "plan", at(3)) // another session planned it
 	mark("s-plan", "F-0001", "plan", at(4)) // a second push: one role
 	mark("s-tl", "F-0001", "result", at(10))
-	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-dev", Entity: "F-0001", TS: at(5)})                       // dev subagent ran feature start
+	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-dev", Entity: "F-0001", TS: at(5)})                               // dev subagent ran feature start
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-crit", Entity: "F-0001", Role: "critic", Retro: true, TS: at(9)}) // cost attribute
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-rev", Entity: "W-0012", TS: at(7)})
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-codex", Entity: "W-0010", Harness: "other", TS: at(8)})
-	ledgerBind(t, cacheDir, cost.Bind{Session: "s-x", Entity: "W-0011", TS: at(1)}) // not about F-0001
+	ledgerBind(t, cacheDir, cost.Bind{Session: "s-x", Entity: "W-0011", TS: at(1)})                  // not about F-0001
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-dev", Entity: "F-0001", TS: at(6)}) // start re-run: one role
 
 	writeTranscript(t, root, "s-tl", "TL do lote", "/w/tl", map[string]string{"a-dev": "dev", "a-crit": "code-reviewer"})

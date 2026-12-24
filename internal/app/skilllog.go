@@ -139,7 +139,7 @@ func SkillUsage(cacheDir string, since time.Time) SkillStats {
 	by := map[string]*SkillCount{}
 	seen := map[string]map[string]bool{} // skill -> sessions that listed it
 	listed := map[string]bool{}
-	last := map[string]time.Time{} // skill -> time of the listing its bytes come from
+	last := map[string]time.Time{}  // skill -> time of the listing its bytes come from
 	var latest []skills.ListedSkill // the period's latest listing (F-0681)
 	var latestTS time.Time
 	get := func(name string) *SkillCount {

@@ -53,7 +53,7 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 		fmt.Fprintf(&b, "Files that cite it: %s\n", orNone(strings.Join(files, ", ")))
 	}
 	for _, p := range d.decided[n.ID] {
-		what := p.Kind + " " + strings.Join(dreamTargets(p), ", ")
+		what := p.Kind + " " + strings.Join(dreamTargets(p), ", ") + dreamPlaceChange(p)
 		if p.Status == store.DreamOpen {
 			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose it again.\n", what)
 			continue
@@ -104,6 +104,7 @@ const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N-
   - "duplicate": another active note says the same. "proof" names the one that stays: {"note": "N-0002"}. It cannot leave in this same answer.
 - merge: two or more notes become one. "target" is their ids separated by commas. "proof" quotes each of them.
 - supersede: the note gets shorter, or loses what is not worth keeping. No proof is needed: the person compares both texts.
+- trigger: the note is right and shows up in the wrong place. Only for a note with noise in its "Cards:" line: it was noise in one context and helps, or should, in another. The text does not change. Give "when" (the whole new list of triggers), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A trigger is edit:<path> (an exact versioned file, or <dir>/**) or bash:<words> (consecutive words of a shell command). A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
 merge and supersede also need "text" (the whole new body, in markdown), "gist" (the one line an agent needs when the note shows up: what to do or avoid, 160 characters at most) and "removed" (a list with each thing the old text said and the new one does not; [] when nothing left). "title" is optional. The new note inherits the triggers, the components and the links.
 
 cerne checks every quote before a person sees the proposal, and drops the ones that fail:
@@ -113,7 +114,7 @@ cerne checks every quote before a person sees the proposal, and drops the ones t
 `
 
 // dreamNotesPrompts is the request of each part.
-func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, focus string, file func(int, string) string) []string {
+func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components []string, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
 	total := 0
 	partOf := map[string]int{}
@@ -136,17 +137,19 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread boo
 	out := make([]string, len(parts))
 	for i, part := range parts {
 		var b strings.Builder
-		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
+		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, and the ones that should show up somewhere else. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
 		b.WriteString(dreamNotesCriterion + dreamCardsCriterion(cardsUnread))
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}
 		b.WriteString("\n" + dreamNotesAnswer)
+		fmt.Fprintf(&b, "\nComponents the project uses: %s\n", orNone(strings.Join(components, ", ")))
 		fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
 {"kind": "retire", "target": "N-0001", "why": "in-code|outdated|duplicate", "proof": [{"file": "", "text": ""}], "reason": ""}
 {"kind": "merge", "target": "N-0001,N-0002", "title": "", "text": "", "gist": "", "removed": [""], "proof": [{"note": "N-0001", "text": ""}, {"note": "N-0002", "text": ""}], "reason": ""}
 {"kind": "supersede", "target": "N-0001", "title": "", "text": "", "gist": "", "removed": [""], "reason": ""}
+{"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 
