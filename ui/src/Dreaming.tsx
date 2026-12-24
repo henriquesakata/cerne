@@ -68,7 +68,7 @@ export default function Dreaming({ hash }: { hash: string }) {
       </main>
     )
 
-  const open = load.data.filter((p) => !done[dreamRef(p)])
+  const open = load.data.proposals.filter((p) => !done[dreamRef(p)])
   const ask = asked[ref]
   const busy = !!ask && ask.error === undefined
   // The server commits before it answers, and the queue is reread on that

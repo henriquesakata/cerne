@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { fetchDreamProposals, type DreamProposal } from './api'
+import { fetchDreamProposals, type DreamQueue } from './api'
 import { useProjects } from './live'
 import { useLiveLoad, type LiveLoad } from './liveLoad'
 
@@ -7,9 +7,9 @@ import { useLiveLoad, type LiveLoad } from './liveLoad'
 // place that counts or lists them, so the menu, the Dashboard, the Notes button
 // and the Dreaming screen never disagree. It is null with dream.enabled off:
 // the screen and every sign go with the switch.
-const Ctx = createContext<LiveLoad<DreamProposal[]> | null>(null)
+const Ctx = createContext<LiveLoad<DreamQueue> | null>(null)
 
-const nothing = async (): Promise<DreamProposal[]> => []
+const nothing = async (): Promise<DreamQueue> => ({ proposals: [], accepted: 0, rejected: 0 })
 
 export function DreamQueueProvider({ children }: { children: ReactNode }) {
   const { projects, activePid } = useProjects()
@@ -26,5 +26,5 @@ export const useDreamQueue = () => useContext(Ctx)
 export function useDreamCount(): number | null {
   const load = useDreamQueue()
   if (!load) return 0
-  return load.data?.filter((p) => !p.stale_why).length ?? (load.error !== null ? 0 : null)
+  return load.data?.proposals.filter((p) => !p.stale_why).length ?? (load.error !== null ? 0 : null)
 }

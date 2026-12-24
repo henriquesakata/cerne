@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { DreamQueueProvider, useDreamCount } from './dreamQueue'
-import { fetchDreamProposals, type DreamProposal } from './api'
+import { fetchDreamProposals, type DreamProposal, type DreamQueue } from './api'
 import { I18nProvider } from './i18n'
+import { queueOf } from './testDreamQueue'
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -25,7 +26,7 @@ beforeEach(() => {
 describe('the dream queue every screen reads', () => {
   // F-0723 crit. 4, F-0723 crit. 8
   it('is unknown until read, follows the backend, and keeps the last value when a reread fails', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queue(3)).mockResolvedValueOnce(queue(2)).mockRejectedValue(new Error('HTTP 500'))
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf(queue(3))).mockResolvedValueOnce(queueOf(queue(2))).mockRejectedValue(new Error('HTTP 500'))
     const { rerender } = render(ui())
     expect(screen.getByRole('status')).toHaveTextContent('null')
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3'))
@@ -48,21 +49,21 @@ describe('the dream queue every screen reads', () => {
 
   // F-0723 crit. 8
   it('drops the count of the previous project until the new one lands', async () => {
-    let land = (_: DreamProposal[]) => {}
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queue(3)).mockReturnValueOnce(new Promise((r) => { land = r }))
+    let land = (_: DreamQueue) => {}
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf(queue(3))).mockReturnValueOnce(new Promise((r) => { land = r }))
     const { rerender } = render(ui())
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3'))
     live.activePid = 'b'
     rerender(ui())
     expect(screen.getByRole('status')).toHaveTextContent('null')
-    await act(async () => land(queue(1)))
+    await act(async () => land(queueOf(queue(1))))
     expect(screen.getByRole('status')).toHaveTextContent('1')
   })
 
   // F-0723 crit. 19
   it.each([false, undefined])('asks for nothing and counts none with the dream off (%s)', async (dream) => {
     live.projects = [{ pid: 'a', dream }]
-    vi.mocked(fetchDreamProposals).mockResolvedValue(queue(3))
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf(queue(3)))
     const { rerender } = render(ui())
     await act(async () => {})
     expect(screen.getByRole('status')).toHaveTextContent('0')
@@ -75,7 +76,7 @@ describe('the dream queue every screen reads', () => {
   // F-0724 crit. 10: a stale proposal waits for nobody.
   it('does not count the stale ones', async () => {
     const [a, b] = queue(2)
-    vi.mocked(fetchDreamProposals).mockResolvedValue([a, { ...b, stale_note: 'N-0001', stale_why: 'changed' }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([a, { ...b, stale_note: 'N-0001', stale_why: 'changed' }]))
     render(ui())
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1'))
   })
