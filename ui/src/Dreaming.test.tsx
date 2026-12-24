@@ -804,7 +804,7 @@ it('sends both and links the two new notes', async () => {
 
 // F-0740 crit. 7
 it('says what the person still writes in a file that holds in its case', async () => {
-  const withFile = { ...eachCase, sides: [eachCase.sides![0], { ...conflict.sides![1], own: { text: 'Any day, for hotfixes.' } }], sides_seen: conflict.sides_seen }
+  const withFile = { ...eachCase, sides: [eachCase.sides![0], { ...conflict.sides![1], own: { text: 'Any day, for hotfixes, unlike N-0001.' } }], sides_seen: conflict.sides_seen }
   vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withFile]))
   vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'N-0003', diff: '', memory_dir: '' })
   open('en', '7')
@@ -812,7 +812,8 @@ it('says what the person still writes in a file that holds in its case', async (
   await screen.findByText('Accepted: each in its case.')
   expect(screen.getByRole('link', { name: 'N-0003' })).toBeInTheDocument()
   expect(screen.getByText(/CLAUDE\.md does not change: edit it yourself\. From line 12 on/)).toBeInTheDocument()
-  expect(screen.getByText('Any day, for hotfixes.')).toBeInTheDocument()
+  // it cites the note that took the replaced one's place
+  expect(screen.getByRole('status')).toHaveTextContent('Any day, for hotfixes, unlike N-0003.')
 })
 
 const check: DreamProposal = {

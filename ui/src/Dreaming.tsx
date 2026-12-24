@@ -651,6 +651,13 @@ function Replacement({ p, i, text, reason }: { p: DreamProposal; i: number; text
   )
 }
 
+// cited is a text of "each in its case" once accepted (F-0740): each id of a
+// replaced note becomes its successor's; made is them, in the order of the sides.
+function cited(p: DreamProposal, text: string, made: (string | undefined)[]) {
+  const old = (p.sides ?? []).map((s) => s.id).filter(isNote)
+  return text.replace(/\bN-\d+\b/g, (id) => made[old.indexOf(id)] ?? id)
+}
+
 type PlaceList = { key: 'when' | 'components'; was: string[]; now: string[] }
 
 const placeLists = (p: DreamProposal): PlaceList[] => [
@@ -941,7 +948,7 @@ function PastSides({ p }: { p: DreamProposal }) {
       {p.kept === EACH ? (
         <Block title={t.dream.eachCaseTexts}>
           <p>{t.dream.caseIs} <Linked>{p.when ?? ''}</Linked></p>
-          {sides.map((s) => <Fragment key={s.id}><h4><Entity id={s.id} /></h4><Doc>{s.own?.text ?? ''}</Doc></Fragment>)}
+          {sides.map((s) => <Fragment key={s.id}><h4><Entity id={s.id} /></h4><Doc>{cited(p, s.own?.text ?? '', [p.result, p.result_also])}</Doc></Fragment>)}
         </Block>
       ) : sides.filter((s) => !p.kept || s.id === p.kept).map((s) => (
         <Block key={s.id} title={p.kept ? t.dream.proposed : t.dream.ifHolds(s.id)}><Doc>{s.other}</Doc></Block>
@@ -963,7 +970,7 @@ function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: Dream
           <>
             <p>{t.dream.eachAccepted}</p>
             <p>{t.dream.appliedNote} {[res.id, res.also].filter(Boolean).map((id, i) => <Fragment key={id}>{i > 0 && ', '}<a href={`#/n/${id}`}>{id}</a></Fragment>)}.</p>
-            {p.sides?.map((s, i) => !isNote(s.id) && <Fragment key={s.id}><p>{t.dream.editIsYours}</p><Replacement p={p} i={i} text={s.own!.text} reason="each in its case" /></Fragment>)}
+            {p.sides?.map((s, i) => !isNote(s.id) && <Fragment key={s.id}><p>{t.dream.editIsYours}</p><Replacement p={p} i={i} text={cited(p, s.own!.text, [res.id, res.also])} reason="each in its case" /></Fragment>)}
           </>
         ) : p.kind === 'conflict' && keep ? (
           <>

@@ -252,7 +252,7 @@ describe('the decided proposals (F-0738)', () => {
   it('a contradiction answered with each in its case shows the two new notes', async () => {
     const both: DreamProposal = {
       ...past(32, '20'), kind: 'conflict', from: 'notes', target: 'N-0001,N-0002', title: undefined, question: 'Which day?', when: 'Releases or hotfixes.', kept: 'both', result: 'N-0003', result_also: 'N-0004', text: '',
-      sides: [{ id: 'N-0001', quote: 'On Tuesdays.', other: 'Loser two.', own: { text: 'Releases on Tuesdays.' } }, { id: 'N-0002', quote: 'When green.', other: 'Loser one.', own: { text: 'Hotfixes any day.' } }],
+      sides: [{ id: 'N-0001', quote: 'On Tuesdays.', other: 'Loser two.', own: { text: 'Releases on Tuesdays, unlike N-0002.' } }, { id: 'N-0002', quote: 'When green.', other: 'Loser one.', own: { text: 'Hotfixes any day.' } }],
     }
     vi.mocked(fetchDreamDecided).mockResolvedValue([both])
     open('en', '32')
@@ -264,7 +264,7 @@ describe('the decided proposals (F-0738)', () => {
     expect(within(p).getByRole('link', { name: 'N-0004' })).toBeInTheDocument()
     expect(p).toHaveTextContent('In place of: N-0001, N-0002')
     expect(p).toHaveTextContent('Releases or hotfixes.')
-    expect(p).toHaveTextContent('Releases on Tuesdays.')
+    expect(p).toHaveTextContent('Releases on Tuesdays, unlike N-0004.')
     expect(p).toHaveTextContent('Hotfixes any day.')
     expect(p).not.toHaveTextContent('Loser')
     expect(within(p).queryByRole('button')).not.toBeInTheDocument()
