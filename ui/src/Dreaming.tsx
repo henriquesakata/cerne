@@ -588,7 +588,7 @@ function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: Dream
         ) : p.kind === 'conflict' && keep ? (
           <>
             <p>{t.dream.conflictHeld(keep)}</p>
-            {res.id ? <p>{t.dream.appliedNote} <a href={`#/n/${res.id}`}>{res.id}</a>.</p> : <Outcome p={p} keep={keep} />}
+            {res.id ? <p>{t.dream.appliedNote} <a href={`#/n/${res.id}`}>{res.id}</a>.</p> : <><p>{t.dream.editIsYours}</p><Outcome p={p} keep={keep} /></>}
           </>
         ) : p.scope === 'personal' ? (
           <>

@@ -208,12 +208,14 @@ func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
 // dreamConflictEdit is what a person does about the side that lost when it is
 // not a note: cerne changes neither a decision nor an instruction file.
 func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) string {
+	// The proposal closes here and the same texts are not asked about again.
+	const yours = "The edit is yours: cerne does not make it, and this proposal will not remind you again."
 	if dreamDecisionID.MatchString(loser.ID) {
-		return fmt.Sprintf("%s was not changed: a decision has its own cycle. If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
-			loser.ID, loser.ID, winner.ID, winner.Other)
+		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
+			loser.ID, yours, loser.ID, winner.ID, winner.Other)
 	}
-	return fmt.Sprintf("%s was not changed: edit line %d, which says %q, and commit it yourself. What it would say:\n%s",
-		loser.ID, dreamQuoteLine(repoDir, projDir, loser), loser.Quote, winner.Other)
+	return fmt.Sprintf("%s was not changed: edit line %d, which says %q, and commit it yourself. %s What it would say:\n%s",
+		loser.ID, dreamQuoteLine(repoDir, projDir, loser), loser.Quote, yours, winner.Other)
 }
 
 // seeDreamSide reads what is shown of one side.

@@ -684,6 +684,7 @@ it('sends the side that holds, and says what the person still edits', async () =
   open('pt-BR', '7')
   fireEvent.click(await screen.findByRole('button', { name: 'Vale N-0001' }))
   await screen.findByText('Aceita: vale N-0001.')
+  expect(screen.getByText('A edição é sua: o cerne não a faz, e esta proposta não vai lembrar de novo.')).toBeInTheDocument()
   expect(decideDream).toHaveBeenCalledWith('7', 'accept', '', 'N-0001')
   expect(screen.getByText(/CLAUDE\.md não muda: edite a linha 12/)).toBeInTheDocument()
   expect(screen.getByText('Deploy when the pipeline is green, on Tuesdays.')).toBeInTheDocument()

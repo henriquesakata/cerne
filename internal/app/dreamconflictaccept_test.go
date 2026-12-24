@@ -89,7 +89,7 @@ func TestAcceptDream_ConflictLeavesADecisionAndAFileAlone(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", loser, err)
 		}
-		for _, w := range want {
+		for _, w := range append(want, "The edit is yours", "will not remind you again") {
 			if !strings.Contains(got.Edit, w) {
 				t.Errorf("%s: %q lacks %q", loser, got.Edit, w)
 			}

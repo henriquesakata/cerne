@@ -156,6 +156,7 @@ const ptBR = {
     conflictStale: (id: string) => `${id} mudou ou saiu depois da passada.`,
     conflictIncomplete: 'A proposta perdeu os lados: um cerne mais antigo regravou a fila.',
     conflictHeld: (id: string) => `Aceita: vale ${id}.`,
+    editIsYours: 'A edição é sua: o cerne não a faz, e esta proposta não vai lembrar de novo.',
   },
   nav: {
     dashboard: 'Dashboard',
@@ -3214,6 +3215,7 @@ const en: Messages = {
     conflictStale: (id: string) => `${id} changed or left after the pass.`,
     conflictIncomplete: 'The proposal lost its sides: an older cerne rewrote the queue.',
     conflictHeld: (id: string) => `Accepted: ${id} holds.`,
+    editIsYours: 'The edit is yours: cerne does not make it, and this proposal will not remind you again.',
   },
   nav: {
     dashboard: 'Dashboard',
