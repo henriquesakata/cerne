@@ -728,6 +728,7 @@ function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
         {lost.length > 0 && (
           <p>{swapped ? t.dream.insteadOf : t.dream.about}: {lost.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)} {lost.length === 1 && p.title && p.target_title}</p>
         )}
+        {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
         {p.kind === 'conflict' ? <PastSides p={p} /> : p.kind === 'check' ? <Check p={p} /> : p.kind === 'trigger' ? <Place p={p} /> : p.text && (
           <>
             <h3>{p.kind === 'runbook' ? t.dream.runbookProposed : t.dream.proposed}</h3>

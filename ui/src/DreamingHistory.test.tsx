@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { useEffect, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -26,7 +27,7 @@ const stale: DreamProposal = { ...base, n: 3, target: 'N-0009', stale_why: 'chan
 const past = (n: number, day: string, more: Partial<DreamProposal> = {}): DreamProposal => ({
   ...base, n, current: '', status: 'accepted', decided_at: `2026-12-${day}T15:00:00Z`, decided_by: 'local', result: 'N-0050', ...more,
 })
-const swapped = past(11, '23', { title: 'Run the tests with go' })
+const swapped = past(11, '23', { title: 'Run the tests with go', current: 'Text of today.' })
 const refused = past(12, '22', { status: 'rejected', result: undefined, reject_reason: 'not ours' })
 const mine = past(1, '21', { scope: 'personal', kind: 'new', target: undefined, target_title: undefined, text: 'Answer in Portuguese.', result: undefined })
 
@@ -75,6 +76,15 @@ describe('the counts of the Dreaming screen (F-0738)', () => {
     expect(screen.getByText(blocked)).toBeInTheDocument()
     expect(screen.getByTestId('menu')).toHaveTextContent('2') // the menu's number
     expect(fetchDreamDecided).not.toHaveBeenCalled()
+  })
+
+  // F-0738 crit. 4: jsdom lays nothing out, so this reads the rule.
+  it('the filter is in the block that sticks to the top of the list', async () => {
+    open('en')
+    await screen.findAllByRole('checkbox')
+    const block = screen.getByRole('group', { name: 'State' }).closest('.dreaming-list > .dreaming-tools')
+    expect(block).not.toBeNull()
+    expect(readFileSync('src/app.css', 'utf8')).toMatch(/^\.dreaming-tools \{ position: sticky; top: 0;/m)
   })
 
   // F-0738 crit. 3
@@ -158,7 +168,7 @@ describe('the decided proposals (F-0738)', () => {
     expect(p).toHaveTextContent('Run go test.')
     expect(p).toHaveTextContent('the sessions use go test')
     expect(p).toHaveTextContent('always run go test')
-    expect(p).not.toHaveTextContent('Current note')
+    expect(p).not.toHaveTextContent(/Current note|Text of today/)
     expect(within(p).queryByRole('button')).not.toBeInTheDocument()
     expect(within(p).getByRole('link', { name: /All proposals/ })).toHaveAttribute('href', '#/notes/dreaming/accepted')
   })
@@ -186,7 +196,7 @@ describe('the decided proposals (F-0738)', () => {
       past(20, '20', { from: 'notes', removed: ['the old step'], gist: 'Use go.', sessions: [], excerpts: [] }),
       past(21, '19', { from: 'notes', kind: 'retire', why: 'in-code', text: '', result: 'N-0007', proof: [{ file: 'a.go', text: 'func x' }], sessions: [], excerpts: [] }),
       past(22, '18', { from: 'notes', kind: 'check', result: 'F-0042', check: { rule: 'r', how: 'test', where: 'a_test.go', message: 'm', passes: 'ok', fails: 'no' }, sessions: [], excerpts: [] }),
-      past(23, '17', { kind: 'runbook', title: 'Cut a release', result: 'RB-0003', result_note: 'N-0060', keeps: 'By hand.' }),
+      past(23, '17', { kind: 'runbook', title: 'Cut a release', result: 'RB-0003', result_note: 'N-0060', keeps: 'By hand.', source_note: 'N-0070' }),
     ])
     const at = async (ref: string) => {
       cleanup()
@@ -208,6 +218,7 @@ describe('the decided proposals (F-0738)', () => {
     expect(within(p).getByRole('link', { name: 'RB-0003' })).toBeInTheDocument()
     expect(within(p).getByRole('link', { name: 'N-0060' })).toBeInTheDocument()
     expect(p).toHaveTextContent('By hand.')
+    expect(within(p).getByRole('link', { name: 'N-0070' })).toBeInTheDocument()
   })
 
   // F-0738 crit. 6, F-0738 crit. 7

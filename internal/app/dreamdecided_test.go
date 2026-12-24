@@ -1,11 +1,14 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -76,6 +79,48 @@ func TestDreamDecidedViews_ARunbookNamesTheNoteItLeft(t *testing.T) {
 	}
 	if v := decidedViews(t, repo, cache)["1"]; v.Result != got.ID || v.ResultNote != got.Note || got.Note == "" {
 		t.Errorf("result %q, note %q; want %q and %q", v.Result, v.ResultNote, got.ID, got.Note)
+	}
+}
+
+// F-0738 crit. 7: the other kinds an accept handles, each with what it made or
+// changed.
+func TestDreamDecidedViews_TheResultOfEachOtherKind(t *testing.T) {
+	const line = "Run `make test` before you push."
+	instr := []lint.InstructionFile{{Path: "AGENTS.md", Text: line + "\n"}}
+	for kind, queued := range map[string]func(*testing.T) (repo, proj, cache string){
+		"check":   checkQueued,
+		"trigger": triggerQueued,
+		"merge": func(t *testing.T) (string, string, string) {
+			repo, proj, _ := newFeatureBackend(t)
+			cache := t.TempDir()
+			a, b := dreamNote(t, repo, proj, "Alpha command"), dreamNote(t, repo, proj, "Bravo lint")
+			dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "merge", Target: a.ID + "," + b.ID, Title: "Both", Text: "One.", Reason: "r"})
+			return repo, proj, cache
+		},
+		"instruction": func(t *testing.T) (string, string, string) {
+			repo, proj, _ := newFeatureBackend(t)
+			cache := t.TempDir()
+			if err := os.WriteFile(filepath.Join(proj, "AGENTS.md"), []byte(instr[0].Text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "instruction", Target: "AGENTS.md", Line: line, Text: "Run `go test`.", Reason: "r"})
+			return repo, proj, cache
+		},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			repo, proj, cache := queued(t)
+			got, err := AcceptDream(repo, proj, cache, instr, "1", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := got.ID
+			if kind == "instruction" {
+				want = "" // the file is the target, and the accept makes no entity
+			}
+			if v := decidedViews(t, repo, cache)["1"]; v.Kind != kind || v.Status != store.DreamAccepted || v.Result != want {
+				t.Errorf("%+v; want the result %q", v, want)
+			}
+		})
 	}
 }
 
