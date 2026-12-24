@@ -14,6 +14,7 @@ import (
 func TestDreamNotes_ARunbookFromRequestToAccept(t *testing.T) {
 	projDir, repoDir := dreamNotesProject(t, "delegation", "Tag, push, check the release.")
 	t.Setenv("CERNE_ACTOR", "")
+	informsRetired(t, projDir, repoDir)
 	if out, err := execCerne(t, "dream", "--notes", "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -38,7 +39,22 @@ func TestDreamNotes_ARunbookFromRequestToAccept(t *testing.T) {
 		t.Fatalf("accept: %v\n%s", err, out)
 	}
 	out, _ = execCerne(t, "lint", "--dir", projDir)
-	if strings.Contains(out, "RB-0001") && strings.Contains(out, "N-0001") {
+	if strings.Contains(out, "RB-0001.md") {
 		t.Errorf("lint flags the runbook:\n%s", out)
+	}
+}
+
+// informsRetired links the first note to a decision that another one replaced.
+func informsRetired(t *testing.T, projDir, repoDir string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"decision", "new", "Releases by hand"},
+		{"decision", "new", "Ships go through the pipeline"},
+		{"note", "link", "N-0001", "--informs", "D-0001"},
+		{"decision", "supersede", "D-0001", "--by", "D-0002", "--reason", "changed"},
+	} {
+		if out, err := execCerne(t, append(args, "--dir", projDir)...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
 	}
 }

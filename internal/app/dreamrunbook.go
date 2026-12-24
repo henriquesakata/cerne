@@ -169,7 +169,7 @@ func acceptDreamRunbook(repoDir, projDir string, p store.DreamProposal, check fu
 			rb.Facets, rb.Components = note.Facets, note.Components
 			links = append([]string{note.ID}, note.Informs...)
 		}
-		rb, err := writeRunbook(repoDir, rb, p.Text+dreamRunbookSource(store.DocsLanguage(repoDir), note.ID, links), by)
+		rb, err := writeRunbook(repoDir, rb, p.Text+dreamRunbookSource(store.DocsLanguage(repoDir), links), by)
 		if err != nil {
 			return "", err
 		}
@@ -197,17 +197,14 @@ func acceptDreamRunbook(repoDir, projDir string, p store.DreamProposal, check fu
 }
 
 // dreamRunbookSource is the line that ends a runbook of the dreaming: what it
-// came from, as links the graph reads (a runbook has no link field). The note
-// it replaces is marked as a mention on purpose.
-func dreamRunbookSource(l doclang.Lang, replaced string, ids []string) string {
+// came from, as links the graph reads (a runbook has no link field). It is
+// history, so the line is marked: the note it replaces leaves, and an entity
+// that note informed may be replaced already, or later.
+func dreamRunbookSource(l doclang.Lang, ids []string) string {
 	if len(ids) == 0 {
 		return ""
 	}
-	line := "\n\n" + doclang.Display(doclang.SourceLabel, l) + ": [[" + strings.Join(ids, "]], [[") + "]]"
-	if replaced != "" {
-		line += " <!-- lint:ok-superseded " + replaced + " -->"
-	}
-	return line
+	return "\n\n" + doclang.Display(doclang.SourceLabel, l) + ": [[" + strings.Join(ids, "]], [[") + "]] <!-- lint:ok-superseded " + strings.Join(ids, ", ") + " -->"
 }
 
 // dreamSourceNote is the note an erratum of a runbook came from: the one it
