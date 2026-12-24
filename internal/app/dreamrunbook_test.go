@@ -144,9 +144,9 @@ func TestFilterDreamNotes_ErrataOfAnActiveRunbook(t *testing.T) {
 		}
 	}
 	for name, bad := range map[string]string{
-		"no runbook":      strings.Replace(raw("N-0001", "x"), rb.ID, "RB-0099", 1),
-		"a note's":        strings.Replace(raw("N-0001", "x"), rb.ID, "N-0001", 1),
-		"no source note":  raw("", "x"),
+		"no runbook":       strings.Replace(raw("N-0001", "x"), rb.ID, "RB-0099", 1),
+		"a note's":         strings.Replace(raw("N-0001", "x"), rb.ID, "N-0001", 1),
+		"no source note":   raw("", "x"),
 		"a retired source": raw("N-0005", "x"),
 	} {
 		if k, d := triggerFilter(t, repo, proj, pass, nil, bad); len(k) != 0 || len(d) != 1 {
@@ -226,7 +226,7 @@ func TestBuildDreamNotes_OffersTheRunbookKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	headings := doclang.Sections(doclang.Runbook, store.DocsLanguage(repo))
-	for _, w := range append([]string{`"kind": "runbook"`, `"removed"`, `"keeps"`, `"S1.", "S2."`, rb.ID + "  Deploy the API  [cli]", `"kind": "errata", "target": "RB-0001"`}, headings...) {
+	for _, w := range append([]string{`"kind": "runbook"`, `"removed"`, `"keeps"`, `"S1.", "S2."`, rb.ID + "  Deploy the API  [cli]", `"kind": "errata", "target": "RB-0001"`}, append(runbookWritingAsks, headings...)...) {
 		if !strings.Contains(parts[0], w) {
 			t.Errorf("the request lacks %q", w)
 		}
@@ -243,7 +243,7 @@ func TestBuildDreamPrompt_OffersTheRunbookKind(t *testing.T) {
 	pass := dreamPassOf()
 	pass.Runbooks = DreamRunbookLines(repo)
 	got := BuildDreamPrompt(doclang.EN, pass, nil, nil, "", "answer.json")
-	for _, w := range []string{"- runbook:", `"S1.", "S2."`, "## Procedure", "3 sessions", rb.ID + "  Deploy the API", `"kind": "errata", "target": "RB-0001"`, "|runbook"} {
+	for _, w := range append([]string{"- runbook:", `"S1.", "S2."`, "## Procedure", "3 sessions", rb.ID + "  Deploy the API", `"kind": "errata", "target": "RB-0001"`, "|runbook"}, runbookWritingAsks...) {
 		if !strings.Contains(got, w) {
 			t.Errorf("the prompt lacks %q", w)
 		}
@@ -621,4 +621,22 @@ func TestDreamAcceptError_NamesNoFlag(t *testing.T) {
 	if got := dreamAcceptError(plain, "3"); got != plain {
 		t.Errorf("an error with no flag is kept: %v", got)
 	}
+}
+
+// runbookWritingAsks is what both requests ask of the text of a runbook, so
+// that a fresh agent has nothing to invent.
+var runbookWritingAsks = []string{
+	"only this text, nobody to ask, and a shell that forgets variables",
+	"length is not a defect",
+	"Check against the code every command, flag, path, address and on-screen text",
+	"could not run says so in its step",
+	"Give whole what must exist",
+	"never described",
+	"Say what starts out empty",
+	"in the order they must run",
+	"how to stop only that",
+	"what proves the end, not on its first sign",
+	"what a wrong result looks like",
+	"a person's act",
+	"leaves out of date, and with the cleanup",
 }

@@ -162,6 +162,18 @@ func DreamRunbookLines(repoDir string) []string {
 	return out
 }
 
+// dreamRunbookWriting is how the text of a runbook is to be written: thin ones
+// left a fresh agent to invent what was missing.
+const dreamRunbookWriting = `Write it for an agent that has only this text, nobody to ask, and a shell that forgets variables between calls. A missing piece is what makes that agent invent, so length is not a defect here:
+- Check against the code every command, flag, path, address and on-screen text the source gives, and correct it. A part you changed and could not run says so in its step.
+- Give whole what must exist: a script or a config goes inline, complete, never described; give the command that builds or gets the tool, the exact address of a page, and the format of each value to write, with an example.
+- Say what starts out empty and how to fill it.
+- Put the steps in the order they must run: whatever reads a file only once is stopped before that file is written. Say what runs in the background and how to stop only that.
+- A wait ends on what proves the end, not on its first sign, and a check says what a wrong result looks like.
+- Name each step that is a person's act (an approval, anything the tool refuses to an agent), and how to leave it ready for them.
+- End with what else the change leaves out of date, and with the cleanup.
+`
+
 // dreamRunbookFormat is what both requests say of the body of a runbook and of
 // the runbooks that exist.
 func dreamRunbookFormat(l doclang.Lang, runbooks []string) string {
@@ -174,10 +186,10 @@ func dreamRunbookFormat(l doclang.Lang, runbooks []string) string {
 		listed = strings.Join(runbooks, "\n")
 	}
 	return fmt.Sprintf(`The "text" of a runbook is markdown with these headings, in this order: %s. No frontmatter and no "# " title. Under %q every step is a line that starts "S1.", "S2.", ... or a "### S1" heading (%d of them at least), each one a command or an action with the result to expect. cerne drops a runbook with a section missing, with fewer steps, with an open clarification marker, with anything shaped like a secret, or with the title of an active runbook.
-Active runbooks of the project:
+%sActive runbooks of the project:
 %s
 When one of them already covers the case, do not propose another: propose {"kind": "errata", "target": "RB-0001", "text": "what to add to it", "reason": ""}, with the id of that runbook.
-`, strings.Join(headings, ", "), doclang.Section(doclang.Runbook, "Procedure", l), dreamMinSteps, listed)
+`, strings.Join(headings, ", "), doclang.Section(doclang.Runbook, "Procedure", l), dreamMinSteps, dreamRunbookWriting, listed)
 }
 
 // acceptDreamRunbook creates the runbook of p and, for one of a note, takes the
