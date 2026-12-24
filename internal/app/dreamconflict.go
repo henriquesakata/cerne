@@ -141,6 +141,30 @@ func dreamSideIDs(p store.DreamProposal) []string {
 	return ids
 }
 
+func flatSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// dreamSameContradiction reports whether p quotes what old quoted, both between
+// the same two sides: a text says many things, so the pair alone does not name a
+// contradiction. A note against a decision or a file is told by what the other
+// quotes; two notes by both quotes. One quote holding the other is the same.
+func dreamSameContradiction(old, p store.DreamProposal) bool {
+	if !slices.Equal(dreamSideIDs(old), dreamSideIDs(p)) {
+		return false
+	}
+	twoNotes := !slices.ContainsFunc(p.Sides, func(s store.DreamSide) bool { return !dreamNoteID.MatchString(s.ID) })
+	for _, s := range p.Sides {
+		if !twoNotes && dreamNoteID.MatchString(s.ID) {
+			continue
+		}
+		i := slices.IndexFunc(old.Sides, func(o store.DreamSide) bool { return o.ID == s.ID })
+		a, b := flatSpaces(old.Sides[i].Quote), flatSpaces(s.Quote)
+		if !strings.Contains(a, b) && !strings.Contains(b, a) {
+			return false
+		}
+	}
+	return true
+}
+
 // dreamConflictStands reports whether the contradiction p already asked about
 // is between the same texts: its notes as they are in hashes and what it quoted
 // elsewhere still there. Accepted ones too: when the side that lost was a
@@ -153,7 +177,7 @@ func dreamConflictStands(repoDir, projDir string, p store.DreamProposal, hashes 
 			}
 			continue
 		}
-		if text, ok := dreamSideText(repoDir, projDir, s.ID); !ok || !dreamQuoted(text, s.Quote) {
+		if text, ok := dreamSideText(repoDir, projDir, s.ID); !ok || !strings.Contains(flatSpaces(text), flatSpaces(s.Quote)) {
 			return false
 		}
 	}

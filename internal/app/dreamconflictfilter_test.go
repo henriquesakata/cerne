@@ -18,11 +18,12 @@ const (
 	conflictN2    = "Deploy on any day of the week, Friday included."
 	conflictD     = "We freeze deploys on every Monday."
 	conflictClaud = "Deploy whenever the pipeline is green."
+	conflictRule  = "Only the   on-call person may deploy."
 )
 
 func conflictFixture(t *testing.T) (repo, proj, cache string, pass DreamNotesPass) {
 	t.Helper()
-	repo, proj, cache = notesProject(t, map[string]string{"CLAUDE.md": "# Rules\n\n" + conflictClaud + "\npassword = hunter2hunter2\n", "a.go": "package a\n"})
+	repo, proj, cache = notesProject(t, map[string]string{"CLAUDE.md": "# Rules\n\n" + conflictClaud + "\npassword = hunter2hunter2\n" + conflictRule + "\n", "a.go": "package a\n"})
 	seedNotes(t, repo, proj,
 		store.Note{ID: "N-0001", Title: "Alpha", Reason: conflictN1},
 		store.Note{ID: "N-0002", Title: "Bravo", Reason: conflictN2},
@@ -177,4 +178,59 @@ func readFile(t *testing.T, dir, name string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// F-0735 crit. 4: a file, a decision or a long note says many things: another
+// contradiction between the same two is another proposal.
+func TestFilterDreamNotes_AnotherContradictionOnTheSamePair(t *testing.T) {
+	repo, proj, _, pass := conflictFixture(t)
+	const n1, rule = "Deploy only on Tuesdays", "Only the on-call person may deploy."
+	note, file := side("N-0001", n1+", says the owner.", "x"), side("CLAUDE.md", conflictClaud, "y")
+	two := side("N-0002", conflictN2, "z")
+	with := func(m map[string]any, quote string) map[string]any {
+		out := map[string]any{}
+		for k, v := range m {
+			out[k] = v
+		}
+		out["quote"] = quote
+		return out
+	}
+	for name, c := range map[string]struct {
+		was, again []map[string]any
+		same       bool
+	}{
+		"another line of the file":   {[]map[string]any{note, file}, []map[string]any{note, with(file, conflictRule)}, false},
+		"part of the old line":       {[]map[string]any{note, file}, []map[string]any{note, with(file, "whenever the pipeline is green")}, true},
+		"the note quoted otherwise":  {[]map[string]any{note, file}, []map[string]any{with(note, n1), file}, true},
+		"other words of both notes":  {[]map[string]any{with(note, n1), with(two, "Deploy on any day")}, []map[string]any{with(note, "Tuesdays, says the owner."), with(two, "Friday included.")}, false},
+		"part of each old quote":     {[]map[string]any{note, two}, []map[string]any{with(note, n1), with(two, "Deploy on any day")}, true},
+		"a different part of a note": {[]map[string]any{with(note, n1), two}, []map[string]any{with(note, "Tuesdays, says the owner."), two}, false},
+	} {
+		kept, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, c.was...))
+		if len(kept) != 1 {
+			t.Fatalf("%s: %v", name, dropped)
+		}
+		for _, status := range []string{store.DreamOpen, store.DreamAccepted, store.DreamRejected} {
+			was := kept[0]
+			was.Status = status
+			if again, d := triggerFilter(t, repo, proj, pass, []store.DreamProposal{was}, conflictRaw(t, c.again...)); (len(again) == 0) != c.same {
+				t.Errorf("%s, %s: kept %d, %v", name, status, len(again), d)
+			}
+		}
+	}
+	// spaces do not tell one quote from another
+	was, _ := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, note, with(file, conflictRule)))
+	was[0].Sides[1].Quote = rule
+	if again, _ := triggerFilter(t, repo, proj, pass, was, conflictRaw(t, note, with(file, conflictRule))); len(again) != 0 {
+		t.Error("the same line with other spacing came back")
+	}
+	// the request says which contradiction was decided
+	was[0].Status = store.DreamRejected
+	lines := dreamNotesDecided(repo, proj, was, pass.Hashes)["N-0001"]
+	got := renderDreamNote(store.Note{ID: "N-0001"}, "", dreamNoteData{decided: map[string][]store.DreamProposal{"N-0001": lines}})
+	for _, want := range []string{`N-0001 "Deploy only on Tuesdays, says the owner."`, `CLAUDE.md "` + rule + `"`, "Do not propose this contradiction again"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the request lacks %q:\n%s", want, got)
+		}
+	}
 }

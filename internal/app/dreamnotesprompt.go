@@ -53,24 +53,27 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 		fmt.Fprintf(&b, "Files that cite it: %s\n", orNone(strings.Join(files, ", ")))
 	}
 	for _, p := range d.decided[n.ID] {
-		who := dreamTargets(p)
-		if p.Kind == dreamKindConflict { // the decision or file it is against too
-			who = dreamSideIDs(p)
+		what, it := p.Kind+" "+strings.Join(dreamTargets(p), ", ")+dreamPlaceChange(p), "it"
+		if p.Kind == dreamKindConflict { // which contradiction: the texts may hold others
+			var sides []string
+			for _, s := range p.Sides {
+				sides = append(sides, fmt.Sprintf("%s %q", s.ID, RedactSecrets(oneLine(s.Quote))))
+			}
+			what, it = "the contradiction between "+strings.Join(sides, " and "), "this contradiction"
 		}
-		what := p.Kind + " " + strings.Join(who, ", ") + dreamPlaceChange(p)
 		if p.Status == store.DreamOpen {
-			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose it again.\n", what)
+			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose %s again.\n", what, it)
 			continue
 		}
 		if p.Status == store.DreamAccepted {
-			fmt.Fprintf(&b, "Already accepted from this same text: %s. Do not propose it again.\n", what)
+			fmt.Fprintf(&b, "Already accepted from this same text: %s. Do not propose %s again.\n", what, it)
 			continue
 		}
 		why := ""
 		if p.RejectReason != "" {
 			why = " (" + RedactSecrets(oneLine(p.RejectReason)) + ")"
 		}
-		fmt.Fprintf(&b, "Already rejected by a person, for this same text: %s%s. Do not propose it again.\n", what, why)
+		fmt.Fprintf(&b, "Already rejected by a person, for this same text: %s%s. Do not propose %s again.\n", what, why, it)
 	}
 	fmt.Fprintf(&b, "Text:\n%s\n\n", RedactSecrets(text))
 	return b.String()

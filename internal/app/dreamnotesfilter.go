@@ -184,8 +184,8 @@ func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others [
 			}
 			return DreamDropAlready
 		}
-		if p.Kind == dreamKindConflict { // the pair, in either order
-			if o.Kind != p.Kind || !slices.Equal(dreamSideIDs(o), dreamSideIDs(p)) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
+		if p.Kind == dreamKindConflict { // these words of this pair, in either order
+			if o.Kind != p.Kind || !dreamSameContradiction(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
 				continue
 			}
 		} else if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
