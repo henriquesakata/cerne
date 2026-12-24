@@ -472,8 +472,14 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		if kind == dreamKindRunbook {
 			note = e.Payload["note"] // "" when the note left, or there was none
 		}
-		if at, ok := written[note]; note != "" && kind != "retire" && (!ok || e.At.Before(at)) {
-			written[note] = e.At
+		made := []string{note}
+		if _, also, ok := strings.Cut(e.Payload["created"], ","); ok {
+			made = append(made, also) // "each in its case" writes two (F-0740)
+		}
+		for _, note := range made {
+			if at, ok := written[note]; note != "" && kind != "retire" && (!ok || e.At.Before(at)) {
+				written[note] = e.At
+			}
 		}
 	}
 	r.ChecksDone = len(done)

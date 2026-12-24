@@ -5336,6 +5336,8 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .dream-more .dream-excerpts { font-size: inherit; }
 .dream-actions { display: flex; gap: 0.5rem; align-items: center; }
 .dream-diff { overflow-x: auto; font-size: 0.78rem; }
+/* F-0740: a text to copy wraps, never scrolls the page on a phone. */
+.dream-source pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; line-height: 1.5; }
 
 /* Experiences (F-0697): the queue row of F-0416. The judge's sentence of the
    last loss sits inside the closed row, aligned with the title (the chevron's

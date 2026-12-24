@@ -57,6 +57,29 @@ type DreamSide struct {
 	Stake   string   `json:"stake,omitempty"` // what follows if this side holds
 	Gist    string   `json:"gist,omitempty"`
 	Removed []string `json:"removed,omitempty"`
+	// Own is what THIS side becomes when each holds in one case (F-0740): its
+	// text with that case. Set on both sides with the proposal's When, or on none.
+	Own *DreamOwn `json:"own,omitempty"`
+}
+
+// DreamOwn is the text one side of a contradiction keeps with the case in which
+// it holds: the new body of a note, with its gist and what it drops, or else
+// what a person would write in the decision or the file.
+type DreamOwn struct {
+	Text    string   `json:"text"`
+	Gist    string   `json:"gist,omitempty"`
+	Removed []string `json:"removed,omitempty"`
+}
+
+// UnmarshalJSON reads a wrong shape as empty, so that an answer of a pass is
+// not lost for it: the fourth answer is (F-0740).
+func (o *DreamOwn) UnmarshalJSON(data []byte) error {
+	type shape DreamOwn
+	var v shape
+	if json.Unmarshal(data, &v) == nil {
+		*o = DreamOwn(v)
+	}
+	return nil
 }
 
 // DreamCheck is the check a "check" proposal asks for (F-0736): what it
@@ -122,6 +145,9 @@ type DreamProposal struct {
 	Question string      `json:"question,omitempty"`
 	Settle   string      `json:"settle,omitempty"` // how to find out which side holds
 	Sides    []DreamSide `json:"sides,omitempty"`
+	// When is the case that decides which side holds, when each holds in one
+	// (F-0740); "" without the fourth answer.
+	When string `json:"when,omitempty"`
 
 	// A "check" proposal of the pass over the notes (F-0736): Target is the
 	// note and Proof quotes the rule in it.

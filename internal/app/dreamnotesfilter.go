@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -70,8 +71,22 @@ type RawDreamNote struct {
 	Question string            `json:"question"`
 	Settle   string            `json:"settle"`
 	Sides    []store.DreamSide `json:"sides"`
+	// Condition is the case that decides, when each side holds in one (F-0740).
+	// Not "when": that is the triggers of a "trigger".
+	Condition looseString `json:"condition"`
 	// What a "check" proposal asks for (F-0736).
 	store.DreamCheck
+}
+
+// looseString is "" for anything but a string.
+type looseString string
+
+func (l *looseString) UnmarshalJSON(data []byte) error {
+	var s string
+	if json.Unmarshal(data, &s) == nil {
+		*l = looseString(s)
+	}
+	return nil
 }
 
 // ParseDreamNotes reads the agent's answer to one part.

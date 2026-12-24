@@ -330,7 +330,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 		Short: "List the open dream proposals with their count",
 		Long: "Lists the open proposals of the project's queue and of this machine's personal one: number, kind, target, in how many sessions " +
 			"the pattern showed up, and the start of the text. One of the pass over the notes (cerne dream --notes) shows its reason, its proof, what the new text leaves out, the use of the note, who still cites it, and the text before and after; " +
-			"one of kind conflict shows the question, what each of the two sides says and what follows from each choice; " +
+			"one of kind conflict shows the question, what each of the two sides says and what follows from each choice, \"each in its case\" among them when the proposal says the case; " +
 			"one of kind trigger shows its triggers and components before and after instead of text; one of kind runbook shows the procedure it creates and what stays as a note; the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -444,7 +444,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
 			"Several numbers (cerne dream accept 3 5 7) are applied one by one, each in its own commit: one that fails is said and does not stop the others, and the command ends in error. " +
 			"A proposal of kind check is a rule of a note that a machine could confirm: it opens a candidate card for the check, linked to the note, and the note stays. " +
-			"A proposal of kind conflict is two texts that contradict each other: it takes --keep <side> and corrects the other side when it is a note; a decision or an instruction file that lost is not changed, and the command says what to edit. When both hold, reject it. " +
+			"A proposal of kind conflict is two texts that contradict each other: it takes --keep <side> and corrects the other side when it is a note; a decision or an instruction file that lost is not changed, and the command says what to edit. When each holds in one case and the proposal says which, --keep both rewrites each with it, the two notes in one commit. When there is no contradiction, reject it. " +
 			"A proposal of 'cerne dream --notes' whose note changed since the pass, or any that would take out a note no longer active, is stale and refused. Only a person runs it.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -471,7 +471,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&keep, "keep", "", "for a conflict proposal: the side that holds, a note or decision id or an instruction file")
+	cmd.Flags().StringVar(&keep, "keep", "", "for a conflict proposal: the side that holds (a note or decision id or an instruction file), or both, when each holds in its case")
 	return cmd
 }
 
@@ -486,6 +486,20 @@ func printDreamAccepted(out io.Writer, got app.DreamAccepted) {
 			fmt.Fprintf(out, "Memory folder: %s\n", got.MemoryDir)
 		} else {
 			fmt.Fprintln(out, "No Claude Code memory folder was found for this project; keep the text in your agent's own memory.")
+		}
+	case p.Kind == "conflict" && got.Keep == "both":
+		var swapped []string // the note sides, in the order of the new ids
+		for _, s := range p.Sides {
+			if strings.HasPrefix(s.ID, "N-") {
+				swapped = append(swapped, s.ID+" replaced by ")
+			}
+		}
+		for i, id := range []string{got.ID, got.Also}[:len(swapped)] {
+			swapped[i] += id
+		}
+		fmt.Fprintf(out, "#%s accepted: each in its case; %s\n", app.DreamLabel(p), strings.Join(swapped, ", "))
+		if got.Edit != "" {
+			fmt.Fprintln(out, got.Edit)
 		}
 	case p.Kind == "conflict" && got.Edit != "":
 		fmt.Fprintf(out, "#%s accepted: %s holds.\n%s\n", app.DreamLabel(p), got.Keep, got.Edit)

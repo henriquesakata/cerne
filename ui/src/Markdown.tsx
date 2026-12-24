@@ -357,7 +357,7 @@ export function ClarifyAnswers({
 // sem a cerca e sem o rótulo de linguagem (critério 2), sem precisar recuperar
 // offsets da fonte. Botão sempre visível: afordância só no hover não existe
 // para teclado nem toque, e este bloco existe para ser copiado.
-function CodeBlock({ children, ...rest }: ComponentProps<'pre'>) {
+export function CodeBlock({ children, ...rest }: ComponentProps<'pre'>) {
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLPreElement>(null)
   const { t } = useT()

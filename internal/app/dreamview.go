@@ -82,6 +82,8 @@ type DreamView struct {
 	Result     string `json:"result,omitempty"`
 	ResultNote string `json:"result_note,omitempty"`
 	Kept       string `json:"kept,omitempty"`
+	// ResultAlso is the second note of "each in its case" (F-0740).
+	ResultAlso string `json:"result_also,omitempty"`
 }
 
 // Stale reports whether a note the proposal depends on changed or left.
@@ -235,6 +237,9 @@ func DreamDecidedViews(repoDir, cacheDir string) ([]DreamView, error) {
 		if e, ok := accepts[strconv.Itoa(p.N)]; ok && p.Status == store.DreamAccepted && p.Scope != "personal" {
 			if v.ResultNote, v.Kept = e.Payload["note"], e.Payload["keep"]; e.EntityID != "dream" {
 				v.Result = e.EntityID
+			}
+			if _, also, ok := strings.Cut(e.Payload["created"], ","); ok {
+				v.ResultAlso = also
 			}
 		}
 		views = append(views, v)

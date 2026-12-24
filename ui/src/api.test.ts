@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ChatRunsError,
+  decideDream,
   DraftChangedError,
   fetchEvents,
   fetchPendings,
@@ -392,5 +393,14 @@ describe('postMirrorSync (F-0487)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(reply('running')).mockResolvedValueOnce(reply('off')))
     expect(await postMirrorSync()).toEqual({ kind: 'busy' })
     expect(await postMirrorSync()).toEqual({ kind: 'off' })
+  })
+})
+
+describe('decideDream (F-0740)', () => {
+  // F-0740 crit. 5, 7: what the screen shows after the accept comes from here
+  it('brings the second note and the commands of the accept', async () => {
+    const got = { id: 'N-0003', diff: '', memory_dir: '', also: 'N-0004', record: ['cerne decision new "T" --file <file>'] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...got, proposal: {}, edit: 'text' }), { status: 200 })))
+    expect(await decideDream('1', 'accept', '', 'both')).toEqual({ ok: true, ...got })
   })
 })

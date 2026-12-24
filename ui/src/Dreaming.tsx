@@ -4,7 +4,7 @@ import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
 import { useInstant, useT, type Messages } from './i18n'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
-import Markdown from './Markdown'
+import Markdown, { CodeBlock } from './Markdown'
 
 export const isDreaming = (hash: string) => hash === DREAMING || hash.startsWith(`${DREAMING}/`)
 
@@ -459,32 +459,48 @@ function effect(p: DreamProposal, t: Messages): string {
 function Outcomes({ p }: { p: DreamProposal }) {
   const { t } = useT()
   const sizeText = useSize()
+  const sides = p.sides ?? []
+  const notes = sides.flatMap((s, i) => (isNote(s.id) ? [i] : []))
+  const was = notes.reduce((n, i) => n + chars(p.sides_seen?.[i]?.current), 0)
   return (
     <ul className="dream-excerpts">
-      {(p.sides ?? []).map((s, i) => {
+      {sides.map((s, i) => {
         const other = p.sides![1 - i]
         if (!other) return null
-        const was = chars(p.sides_seen?.[1 - i]?.current)
+        const before = chars(p.sides_seen?.[1 - i]?.current)
         const e = t.dream.effect
         return (
           <li key={s.id}>
             {t.dream.ifHolds(s.id)}, <Linked>{isNote(other.id) ? e.supersede(other.id) : e.yours(other.id)}</Linked>
-            {isNote(other.id) && was > 0 && <> {sizeText([was, chars(s.other)])}.</>}
+            {isNote(other.id) && before > 0 && <> {sizeText([before, chars(s.other)])}.</>}
           </li>
         )
       })}
+      {eachCase(p) && (
+        <li>
+          {t.dream.eachCase}, <Linked>{sides.map((s) => (isNote(s.id) ? t.dream.effect.supersede(s.id) : t.dream.effect.yours(s.id))).join(' ')}</Linked>
+          {was > 0 && <> {sizeText([was, notes.reduce((n, i) => n + chars(sides[i].own?.text), 0)])}.</>}
+        </li>
+      )}
     </ul>
   )
 }
 
 const isNote = (id: string) => id.startsWith('N-')
 
+// EACH is the answer that each side holds in its case (F-0740), offered only
+// with the condition and both texts.
+const EACH = 'both'
+const eachCase = (p: DreamProposal) => !!p.when && !!p.sides?.every((s) => s.own?.text)
+
 // losses is what the accept takes away, an item each; null when the kind does not say.
 function losses(p: DreamProposal, t: Messages): React.ReactNode[] | null {
   const item = (k: 'when' | 'components' | 'links', x: string) => <>{t.dream.lostItem[k]}: {k === 'links' ? <Entity id={x} /> : <code>{x}</code>}</>
   if (p.kind === 'conflict') {
     if (isPast(p) || !p.sides?.some((s) => isNote(s.id))) return null
-    return p.sides.flatMap((s, i) => (isNote(p.sides![1 - i]?.id ?? '') ? (s.removed ?? []).map((x) => <>{t.dream.ifHolds(s.id)}: <Linked>{x}</Linked></>) : []))
+    const ifHolds = p.sides.flatMap((s, i) => (isNote(p.sides![1 - i]?.id ?? '') ? (s.removed ?? []).map((x) => <>{t.dream.ifHolds(s.id)}: <Linked>{x}</Linked></>) : []))
+    const each = eachCase(p) ? p.sides.flatMap((s) => (s.own?.removed ?? []).map((x) => <>{t.dream.eachCase}, <Entity id={s.id} />: <Linked>{x}</Linked></>)) : []
+    return [...ifHolds, ...each]
   }
   if (p.kind === 'trigger') return placeLists(p).flatMap((l) => left(l).map((x) => item(l.key, x)))
   if (p.lost) return (['when', 'components', 'links'] as const).flatMap((k) => (p.lost?.[k] ?? []).map((x) => item(k, x)))
@@ -580,42 +596,86 @@ function Answers({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide:
             </div>
           ))}
         </div>
+        {!p.stale_why && eachCase(p) && (
+          <>
+            <p><strong>{t.dream.ifDepends}</strong> <Linked>{p.when!}</Linked></p>
+            <p className="dream-actions">
+              <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('accept', EACH)}>{t.dream.eachCase}</button>
+            </p>
+          </>
+        )}
         {!p.stale_why && (
-          <p className="dream-actions">
-            <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, BOTH_HOLD)}>{t.dream.bothHold}</button>
-            <span className="muted">{t.dream.bothHoldDoes}</span>
-          </p>
+          <>
+            <p>{t.dream.bothHoldDoes}</p>
+            <p className="dream-actions">
+              <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, BOTH_HOLD)}>{t.dream.bothHold}</button>
+            </p>
+          </>
         )}
         {settle}
       </Block>
       {sides.map((s) => <Block key={s.id} title={t.dream.ifHolds(s.id)}><Outcome p={p} keep={s.id} /></Block>)}
+      {eachCase(p) && (
+        <Block title={t.dream.eachCaseTexts}>
+          {sides.map((s, i) => <Replacement key={s.id} p={p} i={i} text={s.own!.text} reason="each in its case" />)}
+        </Block>
+      )}
     </>
   )
 }
 
-// Outcome is what happens to the other side when keep holds: a note is
-// rewritten; a decision or an instruction file stays for the person to edit.
+// Outcome is what happens to the other side when keep holds.
 function Outcome({ p, keep }: { p: DreamProposal; keep: string }) {
-  const { t } = useT()
   const i = p.sides?.findIndex((s) => s.id === keep) ?? -1
   const won = p.sides?.[i]
-  const lost = p.sides?.[1 - i]
-  if (!won || !lost) return null
-  const seen = p.sides_seen?.[1 - i]
-  const note = isNote(lost.id)
+  if (!won) return null
+  return <Replacement p={p} i={1 - i} text={won.other} reason={`${keep} holds`} />
+}
+
+// Replacement is what side i becomes: a note is rewritten; a decision or an
+// instruction file stays for the person to edit.
+function Replacement({ p, i, text, reason, record }: { p: DreamProposal; i: number; text: string; reason: string; record?: string[] }) {
+  const { t } = useT()
+  const side = p.sides?.[i]
+  if (!side) return null
+  const seen = p.sides_seen?.[i]
+  const note = isNote(side.id)
+  const each = reason === 'each in its case'
+  const [decision, file] = each ? [t.dream.eachDecision, t.dream.eachFile] : [t.dream.keptDecision, t.dream.keptFile]
   return (
     <>
-      <p>{note ? t.dream.wouldSay(lost.id) : lost.id.startsWith('D-') ? t.dream.keptDecision(lost.id) : t.dream.keptFile(lost.id, seen?.line ?? 0)}</p>
-      <Doc>{won.other}</Doc>
-      {lost.id.startsWith('D-') && <p><code>cerne decision supersede {lost.id} --by D-NNNN --reason "{keep} holds"</code></p>}
+      <p>{note ? t.dream.wouldSay(side.id) : side.id.startsWith('D-') ? decision(side.id) : file(side.id, seen?.line ?? 0)}</p>
+      {record ? (
+        <>
+          {/* the source: a copy of the rendered text loses its headings, and
+              with them the Decision section */}
+          <div className="dream-source"><CodeBlock><code>{`${text}\n`}</code></CodeBlock></div>
+          <p>{t.dream.compareFirst(side.id)}</p>
+          <p>{record.length > 1 ? t.dream.saveAndRun : t.dream.recordFirst}</p>
+          {record.map((c) => <p key={c}><code>{c}</code></p>)}
+        </>
+      ) : (
+        <>
+          <Doc>{text}</Doc>
+          {side.id.startsWith('D-') && (each ? <p>{t.dream.commandsAfter}</p> : <p><code>cerne decision supersede {side.id} --by D-NNNN --reason "{reason}"</code></p>)}
+        </>
+      )}
+      {each && !note && <p>{t.dream.untilThen}</p>}
       {note && seen?.current && (
         <details className="dream-more">
-          <summary>{t.dream.saysNow(lost.id)}</summary>
+          <summary>{t.dream.saysNow(side.id)}</summary>
           <Doc>{seen.current}</Doc>
         </details>
       )}
     </>
   )
+}
+
+// cited is a text of "each in its case" once accepted (F-0740): each id of a
+// replaced note becomes its successor's; made is them, in the order of the sides.
+function cited(p: DreamProposal, text: string, made: (string | undefined)[]) {
+  const old = (p.sides ?? []).map((s) => s.id).filter(isNote)
+  return text.replace(/\bN-\d+\b/g, (id) => made[old.indexOf(id)] ?? id)
 }
 
 type PlaceList = { key: 'when' | 'components'; was: string[]; now: string[] }
@@ -850,7 +910,7 @@ function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
   const { t } = useT()
   const instant = useInstant()
   const accepted = p.status === 'accepted'
-  const lost = p.kind === 'conflict' ? (p.sides ?? []).filter((s) => p.result && s.id !== p.kept).map((s) => s.id) : (p.target ?? '').split(',').filter((id) => id && id !== p.result)
+  const lost = p.kind === 'conflict' ? (p.sides ?? []).filter((s) => p.result && (p.kept === EACH ? isNote(s.id) : s.id !== p.kept)).map((s) => s.id) : (p.target ?? '').split(',').filter((id) => id && id !== p.result)
   const swapped = !!p.result && ['supersede', 'merge', 'runbook', 'conflict'].includes(p.kind)
   return (
     <>
@@ -867,8 +927,8 @@ function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
         change={(p.reject_reason || p.kept || p.result || p.source_note || lost.length > 0) && (
           <Block title={t.dream.decision}>
             {p.reject_reason && <p>{t.dream.rejectedWhy}: {p.kind === 'conflict' && p.reject_reason === BOTH_HOLD ? t.dream.bothHold : p.reject_reason}</p>}
-            {p.kept && <p>{t.dream.holds(p.kept)}.</p>}
-            {p.result && <p>{onRunbook(p) ? t.dream.runbookCorrected : t.dream.made[p.kind]}: <Entity id={p.result} /></p>}
+            {p.kept && <p>{p.kept === EACH ? t.dream.eachCase : t.dream.holds(p.kept)}.</p>}
+            {p.result && <p>{onRunbook(p) ? t.dream.runbookCorrected : t.dream.made[p.kind]}: <Entity id={p.result} />{p.result_also && <>, <Entity id={p.result_also} /></>}</p>}
             {p.result_note && <p>{t.dream.keeps}: <Entity id={p.result_note} /></p>}
             {lost.length > 0 && (
               <p>{swapped ? t.dream.insteadOf : t.dream.about}: {lost.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)} {lost.length === 1 && p.title && p.target_title}</p>
@@ -905,7 +965,12 @@ function PastSides({ p }: { p: DreamProposal }) {
         </div>
         {p.settle && <><h4>{t.dream.settle}</h4><p>{p.settle}</p></>}
       </Block>
-      {sides.filter((s) => !p.kept || s.id === p.kept).map((s) => (
+      {p.kept === EACH ? eachCase(p) && ( // an older cerne that rewrote the queue dropped the texts
+        <Block title={t.dream.eachCaseTexts}>
+          <p><strong>{t.dream.ifDepends}</strong> <Linked>{p.when!}</Linked></p>
+          {sides.map((s) => <Fragment key={s.id}><h4><Entity id={s.id} /></h4><Doc>{cited(p, s.own?.text ?? '', [p.result, p.result_also])}</Doc></Fragment>)}
+        </Block>
+      ) : sides.filter((s) => !p.kept || s.id === p.kept).map((s) => (
         <Block key={s.id} title={p.kept ? t.dream.proposed : t.dream.ifHolds(s.id)}><Doc>{s.other}</Doc></Block>
       ))}
     </>
@@ -921,6 +986,12 @@ function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: Dream
       <div role="status">
         {!res ? (
           <p>{t.dream.rejected}</p>
+        ) : p.kind === 'conflict' && keep === EACH ? (
+          <>
+            <p>{t.dream.eachAccepted}</p>
+            <p>{t.dream.appliedNote} {[res.id, res.also].filter(Boolean).map((id, i) => <Fragment key={id}>{i > 0 && ', '}<a href={`#/n/${id}`}>{id}</a></Fragment>)}.</p>
+            {p.sides?.map((s, i) => !isNote(s.id) && <Fragment key={s.id}><p>{t.dream.editIsYours}</p><Replacement p={p} i={i} text={cited(p, s.own!.text, [res.id, res.also])} reason="each in its case" record={s.id.startsWith('D-') ? res.record : undefined} /></Fragment>)}
+          </>
         ) : p.kind === 'conflict' && keep ? (
           <>
             <p>{t.dream.conflictHeld(keep)}</p>

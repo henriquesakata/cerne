@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -249,8 +250,10 @@ type DreamAccepted struct {
 	Diff      string // an instruction proposal: the change made to the file
 	Keep      string // a contradiction: the side that holds, and Lost the other
 	Lost      string
-	Edit      string // a contradiction a decision or a file lost: what the person changes there (F-0735)
-	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
+	Also      string   // the second note of "each in its case" (F-0740)
+	Record    []string // and the commands that record a new decision, after it
+	Edit      string   // a contradiction a decision or a file lost: what the person changes there (F-0735)
+	MemoryDir string   // a personal proposal: where the agent's memory lives, "" when not found
 }
 
 // findOpenDream is proposal n of either queue; personal says which. A
@@ -291,7 +294,11 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
 	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref, keep)
 	if err != nil {
-		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"), got.Proposal.Kind)
+		var each []string // the sides of an "each in its case" that did not apply
+		if p := got.Proposal; p.Kind == dreamKindConflict && keep == dreamKeepBoth && len(p.Sides) == 2 {
+			each = []string{p.Sides[0].ID, p.Sides[1].ID}
+		}
+		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"), got.Proposal.Kind, each...)
 	}
 	return got, nil
 }
@@ -304,7 +311,10 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	got := DreamAccepted{Proposal: p}
 	var winner, loser store.DreamSide // the two sides of a contradiction
 	sized := p                        // what the accept does to the notes
-	if p.Kind == dreamKindConflict {
+	each := p.Kind == dreamKindConflict && keep == dreamKeepBoth && DreamHasEachCase(p)
+	if each {
+		got.Keep = keep
+	} else if p.Kind == dreamKindConflict {
 		if winner, loser, err = dreamKept(p, keep); err != nil {
 			return got, err
 		}
@@ -344,6 +354,12 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = note.ID
+	case each: // both texts and the decision are one commit
+		if got.ID, got.Also, got.Edit, got.Record, err = acceptDreamEachCase(repoDir, projDir, p, reason, check); err != nil {
+			return got, err
+		}
+		got.Proposal.Status = store.DreamAccepted
+		return got, nil
 	case p.Kind == dreamKindCheck: // the card, the link and the decision are one commit
 		if got.ID, err = acceptDreamCheck(repoDir, projDir, p, check); err != nil {
 			return got, err
@@ -432,6 +448,78 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	}
 	got.Proposal.Status = store.DreamAccepted
 	return got, nil
+}
+
+// acceptDreamEachCase replaces each note of a contradiction with its own text,
+// the case in which it holds included, and closes the proposal, all in one
+// commit: a failure on the way commits nothing (F-0740). edit is what a person
+// changes in the side that is a decision or a file.
+func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason string, check func() error) (id, also, edit string, record []string, err error) {
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
+	var notes []store.DreamSide
+	var pair, ids []string
+	var file *store.DreamSide // the side that is not a note
+	for _, s := range p.Sides {
+		if dreamNoteID.MatchString(s.ID) {
+			notes, pair = append(notes, s), append(pair, s.ID)
+		} else {
+			file = &s
+		}
+	}
+	err = mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
+		if err := check(); err != nil {
+			return "", err
+		}
+		ids = nil // a lost id race runs this again
+		var size dreamSize
+		renamed := map[string]string{}
+		var made []store.Note
+		for _, s := range notes {
+			old, err := dreamNoteText(repoDir, s.ID)
+			size.unread = size.unread || err != nil
+			size.before += utf8.RuneCountInString(old)
+			// The two were kept side by side: neither new one is a repeat of the other.
+			_, succ, _, err := writeSuccessor(repoDir, []string{s.ID}, "", s.Own.Text, s.Own.Gist, "each in its case: "+reason, false, false, true, nil, by, false, append(slices.Clone(pair), ids...)...)
+			if err != nil {
+				return "", err
+			}
+			ids, made = append(ids, succ.ID), append(made, succ)
+			renamed[s.ID] = succ.ID
+		}
+		// Only now are both new ids known: a text that cites a note it replaces
+		// cites its successor.
+		rename := func(text string) string {
+			return citedNoteID.ReplaceAllStringFunc(text, func(id string) string { return cmp.Or(renamed[id], id) })
+		}
+		after := 0
+		for i, succ := range made {
+			succ.Title, succ.Gist = rename(succ.Title), rename(succ.Gist)
+			if err := store.SaveNote(repoDir, succ); err != nil {
+				return "", err
+			}
+			body := rename(notes[i].Own.Text)
+			if err := writeNoteBody(repoDir, succ.ID, succ.Title, body); err != nil {
+				return "", err
+			}
+			after += utf8.RuneCountInString(strings.TrimSpace(body))
+		}
+		if file != nil {
+			edit, record = dreamEachEdit(repoDir, projDir, *file, rename(file.Own.Text), rename)
+		}
+		n := strconv.Itoa(len(ids))
+		fields := map[string]string{"keep": dreamKeepBoth, "created": strings.Join(ids, ","), "notes_out": n, "notes_in": n}
+		if !size.unread {
+			fields["chars_before"], fields["chars_after"] = strconv.Itoa(size.before), strconv.Itoa(after)
+		}
+		return writeDreamDecision(repoDir, p, store.DreamAccepted, "", ids[0], fields)
+	})
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	if len(ids) > 1 {
+		also = ids[1]
+	}
+	return ids[0], also, edit, record, nil
 }
 
 // RejectDream closes proposal n without changing anything.
@@ -683,6 +771,9 @@ func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string)
 
 var cardIDInText = regexp.MustCompile(`F-[0-9]+`)
 
+// citedNoteID is a whole note id in a text: N-0002 is not in N-00021.
+var citedNoteID = regexp.MustCompile(`\bN-[0-9]+\b`)
+
 // dreamRefused is a refusal of the notes' rules as the accept of a proposal
 // says it: they advise flags, which 'cerne dream accept' does not have.
 type dreamRefused struct {
@@ -693,8 +784,9 @@ type dreamRefused struct {
 func (e *dreamRefused) Error() string { return e.msg }
 func (e *dreamRefused) Unwrap() error { return e.err }
 
-// dreamAcceptError is err as the accept of proposal ref says it.
-func dreamAcceptError(err error, ref, kind string) error {
+// dreamAcceptError is err as the accept of proposal ref says it. each is the two
+// sides of a contradiction answered "both" (F-0740).
+func dreamAcceptError(err error, ref, kind string, each ...string) error {
 	var similar *SimilarExistsError
 	var why, taken string // taken: the live items whose title the accept ran into
 	switch {
@@ -712,8 +804,15 @@ func dreamAcceptError(err error, ref, kind string) error {
 		why = "a component it writes is close to one the project already uses (see 'cerne tags')"
 	case errors.Is(err, domain.ErrForbidNotGlossary):
 		why = "the note it writes would hold forbidden words without being a glossary term"
+	case each != nil && errors.Is(err, domain.ErrForbidOtherTerm):
+		why = err.Error()
 	default:
 		return err
+	}
+	// A rejected contradiction does not come back, and the other answers may
+	// still apply (F-0740).
+	if each != nil {
+		return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied with --keep both: %s; nothing was changed — 'cerne dream accept %s --keep %s' and 'cerne dream accept %s --keep %s' are still open", ref, why, ref, each[0], ref, each[1]), err}
 	}
 	// The other item closes some day, and a reject of a check is for good.
 	if kind == dreamKindCheck && taken != "" {

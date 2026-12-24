@@ -105,7 +105,7 @@ func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
 		`{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": ""`, `"other"`,
 		"exception", "different versions", "platforms", "scopes", "erratum of a note that corrects its own body", `"supersede"`,
 		"In doubt, stay silent", "Do not say which side you think is right",
-		`"other": ""}], "reason": "", "settle": ""}`, `"stake": ""`, "Measure both sides the same way", "only a person's decision settles it",
+		`"own": {"text": ""}}], "reason": "", "settle": "", "condition": ""}`, `"stake": ""`, "Measure both sides the same way", "only a person's decision settles it",
 		`In "reason", "stake" and "settle", mark as a deduction what no text says`, "give the id of any third text",
 		"prefer neither.\n  - In ", "in the language you are answering in",
 		"in the place of your quote from it, and nothing else", "which way it goes", "When the answer can differ by case",
@@ -138,6 +138,39 @@ func TestDreamNotesSources_FencedHeadingsAndNoDecisionSection(t *testing.T) {
 	for _, not := range []string{"Not shown.", "Written freely", "D-0003"} {
 		if strings.Contains(got, not) {
 			t.Errorf("the sources hold %q", not)
+		}
+	}
+}
+
+// F-0740 crit. 1
+func TestBuildDreamNotes_TheRequestAsksWhenEachSideHolds(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: "Alpha body."})
+	_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"condition": ""`, `"own": {"text": "", "gist": "", "removed": [""]}`, `"own": {"text": ""}`,
+		`"condition" is one sentence`, "the case in which it holds", "written in a text of this request or in a file you opened", "with its id or path",
+		"texts that themselves say they are about different versions", "both speak as if they always held, while the case that separates them is written elsewhere, are a contradiction with a condition",
+		"where it comes from", `leave "condition" and "own" out`, "never a way out of the question",
+		`then "settle" does not repeat what each text would say`,
+		"which side holds in which case", `"in case P the first holds, in case Q the second"`, "choose without reading the texts",
+		"the whole decision that would replace it", `first line "# <its new title>"`, "the section names the current decision uses",
+		"open it whole with 'cerne show D-NNNN'", "keep the context and the consequences that still hold and adapt the ones that change",
+		"When you cannot open it, say so in one sentence", "instead of guessing", "Write only what it and the texts say, inventing nothing", "leave out a section you have no source for",
+		`"## ` + doclang.Section(doclang.Decision, "Context", store.DocsLanguage(repo)) + `"`, `"## ` + doclang.Section(doclang.Decision, "Consequences", store.DocsLanguage(repo)) + `"`,
+		"Each own text is read alone later: it states every case, what holds in each, and the id or path the case comes from",
+		"Every sentence that holds in only one case says which one", "no sentence of the old rule stays without its case",
+		"A note's own text never cites by id a decision that is a side", "a new one takes its place, and the id would point at the old rule",
+		"name what it is about", "Notes and files are still cited by id or path",
+		"adapted to both cases",
+		"Say what holds from now on", "cite the other side only as the place of its case", "do not tell what a side used to say",
+		"the reason is why there are two cases, not which text said what", "a prohibition, an error message, a check, the reason", "Both texts change: a side that already states its case does not make a contradiction",
+	} {
+		if !strings.Contains(parts[0], want) {
+			t.Errorf("the request lacks %q", want)
 		}
 	}
 }

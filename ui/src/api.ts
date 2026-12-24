@@ -3207,7 +3207,10 @@ export interface DreamProposal {
   // lado passa a dizer se este valer. sides_seen acompanha sides, um a um.
   question?: string
   settle?: string
-  sides?: { id: string; quote: string; other: string; stake?: string; gist?: string; removed?: string[] }[]
+  // own e when (F-0740): o texto do próprio lado com o caso em que vale, e a
+  // condição; os dois lados têm own, ou nenhum
+  sides?: { id: string; quote: string; other: string; stake?: string; gist?: string; removed?: string[]; own?: { text: string; gist?: string; removed?: string[] } }[]
+  when?: string
   sides_seen?: { title?: string; current?: string; line?: number }[]
   // kind 'check' (F-0736): a verificação que o card vai pedir
   check?: { rule: string; how: 'test' | 'lint' | 'hook'; where: string; warns?: boolean; message: string; passes: string; fails: string }
@@ -3231,6 +3234,7 @@ export interface DreamProposal {
   result?: string
   result_note?: string
   kept?: string
+  result_also?: string // a segunda nota de "cada um no seu caso" (F-0740)
 }
 
 // DreamQueue é a resposta de GET /api/dream/proposals: as abertas, e quantas já
@@ -3262,6 +3266,8 @@ export interface DreamDecision {
   id: string
   diff: string
   memory_dir: string
+  also?: string // a segunda nota de "cada um no seu caso" (F-0740)
+  record?: string[] // e os comandos que registram a decisão nova
 }
 
 // dreamRef é a referência de uma proposta: 4 na fila do projeto, p4 na pessoal
@@ -3274,7 +3280,7 @@ export async function decideDream(
   ref: string,
   action: 'accept' | 'reject',
   reason = '',
-  keep?: string, // só numa contradição: o lado que vale (F-0735)
+  keep?: string, // só numa contradição: o lado que vale (F-0735), ou "both" (F-0740)
 ): Promise<({ ok: true } & DreamDecision) | { ok: false; error: string }> {
   const r = await fetch(`${base()}/dream/proposals/${ref}/${action}`, {
     method: 'POST',
@@ -3283,7 +3289,7 @@ export async function decideDream(
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   const body = (await r.json()) as Partial<DreamDecision>
-  return { ok: true, id: body.id ?? '', diff: body.diff ?? '', memory_dir: body.memory_dir ?? '' }
+  return { ok: true, id: body.id ?? '', diff: body.diff ?? '', memory_dir: body.memory_dir ?? '', also: body.also ?? '', record: body.record ?? undefined }
 }
 
 // DashboardReport: GET /api/dashboard (F-0708) — espelho de app.DashboardReport.
