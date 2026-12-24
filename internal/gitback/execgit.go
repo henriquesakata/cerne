@@ -9,7 +9,8 @@ package gitback
 // hard reset (0.8s vs 0.1s). Together they made every lifecycle transition a
 // ~40s wait.
 //
-// So: when `git` is on PATH, shell out for those four. Everything else stays
+// So: when `git` is on PATH, shell out for those four, and for the first clone
+// (B-0163: 175s on go-git against 24s). Everything else stays
 // go-git, and a missing binary falls back to go-git too — the git binary is an
 // optimization, never a requirement. CERNE_NO_GIT_BIN=1 forces the fallback
 // (used by the tests that pin both paths to the same behavior).
@@ -573,6 +574,65 @@ func isHexSHA(s string) bool {
 		}
 	}
 	return true
+}
+
+// execClone is CloneBranch's clone via the git binary. No network deadline: a
+// first clone takes as long as the backend is big, as it did on go-git.
+func execClone(url, workdir, branch string) error {
+	// The user's template and hooksPath could run code on checkout.
+	cmd := newGitCmd(context.Background(), "",
+		"-c", "core.hooksPath=/dev/null",
+		"-c", "core.splitIndex=false",
+		"-c", "index.skipHash=false", // go-git checks the index checksum
+		"clone", "--quiet", "--template=", "--origin", remoteName, "--branch", branch,
+		"--", url, workdir)
+	cmd.Env = append(cmd.Env, "GIT_DEFAULT_REF_FORMAT=files") // go-git reads no reftable
+	// No program asks for a credential (an agent session would wait forever):
+	// the empty GIT_ASKPASS also outranks core.askPass and SSH_ASKPASS. Stored
+	// credentials still come from the helpers.
+	cmd.Env = append(cmd.Env, "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
+	cmd.Env = append(cmd.Env, sshBatchEnv(url)...)
+	if err := finishGitCmd(cmd, []string{"clone"}); err != nil {
+		msg := err.Error()
+		if strings.Contains(msg, "Remote branch "+branch+" not found") {
+			return errNoRemoteBranch
+		}
+		if isHTTPURL(url) && slices.ContainsFunc(httpAuthRefusals, func(s string) bool { return strings.Contains(msg, s) }) {
+			return fmt.Errorf("%w: %w", ErrHTTPAuthRequired, err)
+		}
+		if isSSHURL(url) && strings.Contains(msg, "Permission denied") {
+			return fmt.Errorf("SSH refused: load your key with ssh-add, or test with ssh -T %s@%s: %w", sshUser(url), sshHost(url), err)
+		}
+		return err
+	}
+	// --branch also takes a tag, which leaves HEAD detached: not the branch.
+	if head, err := gitRun(workdir, "symbolic-ref", "-q", "HEAD"); err != nil || head != "refs/heads/"+branch {
+		return errNoRemoteBranch
+	}
+	// git rewrites a local path to an absolute one; origin stays as named.
+	_, err := gitRun(workdir, "config", "remote."+remoteName+".url", url)
+	return err
+}
+
+// httpAuthRefusals is how git words a server asking for or refusing
+// credentials; stable under the C locale newGitCmd pins.
+var httpAuthRefusals = []string{"Authentication failed", "could not read Username",
+	"could not read Password", "returned error: 401", "returned error: 403"}
+
+// sshBatchEnv keeps the clone's ssh from asking for a passphrase or a host key
+// on the terminal, unless the user chose an ssh command of their own.
+func sshBatchEnv(url string) []string {
+	if isLocalBackend(url) || isHTTPURL(url) ||
+		os.Getenv("GIT_SSH_COMMAND") != "" || os.Getenv("GIT_SSH") != "" {
+		return nil
+	}
+	// Asked at the file system root: the clone does not read the config of the
+	// repository cerne happens to run in.
+	root := filepath.VolumeName(os.TempDir()) + string(filepath.Separator)
+	if _, err := gitRun(root, "config", "--get", "core.sshCommand"); err == nil {
+		return nil
+	}
+	return []string{"GIT_SSH_COMMAND=ssh -o BatchMode=yes"}
 }
 
 // execFetch is Fetch via the git binary.
