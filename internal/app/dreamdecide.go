@@ -212,6 +212,14 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 // dream.accepted event on the note it made or changed, carrying the proposal
 // number and the sessions it came from.
 func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
+	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref)
+	if err != nil {
+		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"))
+	}
+	return got, nil
+}
+
+func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
 	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
 	if err != nil {
 		return DreamAccepted{}, err
@@ -520,4 +528,35 @@ func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string)
 		}
 	}
 	return cards, comps
+}
+
+// dreamRefused is a refusal of the notes' rules as the accept of a proposal
+// says it: they advise flags, which 'cerne dream accept' does not have.
+type dreamRefused struct {
+	msg string
+	err error
+}
+
+func (e *dreamRefused) Error() string { return e.msg }
+func (e *dreamRefused) Unwrap() error { return e.err }
+
+// dreamAcceptError is err as the accept of proposal ref says it.
+func dreamAcceptError(err error, ref string) error {
+	var similar *SimilarExistsError
+	var why string
+	switch {
+	case errors.As(err, &similar):
+		var ids []string
+		for _, m := range similar.Live {
+			ids = append(ids, m.ID)
+		}
+		why = "the title it writes is like the one of " + strings.Join(ids, ", ")
+	case errors.Is(err, ErrNearComponent):
+		why = "a component it writes is close to one the project already uses (see 'cerne tags')"
+	case errors.Is(err, domain.ErrForbidNotGlossary):
+		why = "the note it writes would hold forbidden words without being a glossary term"
+	default:
+		return err
+	}
+	return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied: %s; nothing was changed — reject it with 'cerne dream reject %s'", ref, why, ref), err}
 }

@@ -229,7 +229,7 @@ func acceptDreamRunbook(repoDir, projDir string, p store.DreamProposal, check fu
 				return "", err
 			}
 		default:
-			_, succ, _, err := writeSuccessor(repoDir, []string{note.ID}, "", p.Keeps+"\n\nRunbook: [["+rb.ID+"]]", p.Gist, reason, false, false, nil, by, false)
+			_, succ, _, err := writeSuccessor(repoDir, []string{note.ID}, "", p.Keeps+"\n\nRunbook: [["+rb.ID+"]]", p.Gist, reason, false, false, true, nil, by, false)
 			if err != nil {
 				return "", err
 			}

@@ -342,7 +342,8 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 		}
 		var msg string
 		var err error
-		outs, succ, msg, err = writeSuccessor(repoDir, ids, title, body, gist, reason, merge, force, link, by, dry)
+		// check is the dream's alone (F-0734).
+		outs, succ, msg, err = writeSuccessor(repoDir, ids, title, body, gist, reason, merge, force, check != nil, link, by, dry)
 		return msg, err
 	})
 	if err != nil {
@@ -352,8 +353,9 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 }
 
 // writeSuccessor is the writes of supersedeNotes, inside the caller's commit,
-// with the commit's message.
-func writeSuccessor(repoDir string, ids []string, title, body, gist, reason string, merge, force bool, link []string, by DocAuthor, dry bool) ([]NoteOutcome, store.Note, string, error) {
+// with the commit's message. beside lets the successor resemble the notes the
+// old ones already resembled: a person kept them side by side.
+func writeSuccessor(repoDir string, ids []string, title, body, gist, reason string, merge, force, beside bool, link []string, by DocAuthor, dry bool) ([]NoteOutcome, store.Note, string, error) {
 	var outs []NoteOutcome
 	var olds []store.Note
 	var facets, comps, informs, when, forbidAll []string
@@ -399,7 +401,19 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 	if t == "" {
 		t = olds[0].Title
 	}
-	if _, err := guardNote(repoDir, t, ids, tagSet{facets, comps, informs}, force); err != nil {
+	except := ids
+	if beside {
+		all, err := store.LoadAllNotes(repoDir)
+		if err != nil {
+			return nil, store.Note{}, "", err
+		}
+		for _, o := range olds {
+			for _, n := range similarNotes(all, o.Title, ids) {
+				except = append(slices.Clone(except), n.ID)
+			}
+		}
+	}
+	if _, err := guardNote(repoDir, t, except, tagSet{facets, comps, informs}, force); err != nil {
 		return nil, store.Note{}, "", err
 	}
 	newID, err := store.NextID(repoDir, "N")

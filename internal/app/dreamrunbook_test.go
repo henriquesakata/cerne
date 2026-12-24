@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -356,9 +357,10 @@ func TestAcceptDream_ARunbookRefusedChangesNothing(t *testing.T) {
 		"an older cerne lost what stays": {"Kept.", func(t *testing.T, repo, proj string) {
 			rewriteQueue(t, repo, proj, func(p *store.DreamProposal) { p.Keeps = "" })
 		}, ErrDreamStale},
-		// fails after the runbook is written: a twin of the note refuses the successor
-		"the successor is refused": {"Kept.", func(t *testing.T, repo, proj string) {
-			if _, err := CreateNote(repo, proj, "Release by hand", "a twin", nil, nil, nil, nil, "", nil, false, true); err != nil {
+		// fails after the runbook is written: the new heading of what stays is
+		// another note's title
+		"the successor is refused": {"# Payments go through the queue\n\nKept.", func(t *testing.T, repo, proj string) {
+			if _, err := CreateNote(repo, proj, "Payments go through the queue", "another", nil, nil, nil, nil, "", nil, false, true); err != nil {
 				t.Fatal(err)
 			}
 		}, ErrSimilarExists},
@@ -568,5 +570,55 @@ func TestFilterDreamNotes_OneOpenRunbookPerTitle(t *testing.T) {
 	kept, dropped := triggerFilter(t, repo, proj, pass, nil, "["+of("N-0001", "Retry a call")+","+of("N-0002", "retry  a  call")+"]")
 	if len(kept) != 1 || len(dropped[DreamDropAlready]) != 1 {
 		t.Fatalf("kept %+v, dropped %v", kept, dropped)
+	}
+}
+
+// F-0734 crit. 5, 7: a note the person kept beside a look-alike still shortens,
+// and no refusal of the accept names a flag it does not have.
+func TestAcceptDream_AShorterNoteKeptBesideALookAlike(t *testing.T) {
+	twin := func(t *testing.T, repo, proj, title string) {
+		t.Helper()
+		if _, err := CreateNote(repo, proj, title, "a twin", nil, nil, nil, nil, "", nil, false, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo, proj, cache, _ := runbookQueued(t, "Only the owner tags.")
+	twin(t, repo, proj, "Release by hand")
+	if got, err := AcceptDream(repo, proj, cache, nil, "1"); err != nil || got.Note == "" {
+		t.Fatalf("runbook: %+v, %v", got, err)
+	}
+
+	repo, proj, _ = newFeatureBackend(t)
+	cache = t.TempDir()
+	n := dreamNote(t, repo, proj, "Alpha vocabulary")
+	twin(t, repo, proj, "Alpha vocabulary")
+	twin(t, repo, proj, "Payments go through the queue")
+	dreamQueued(t, repo, proj, cache,
+		store.DreamProposal{Kind: "supersede", Target: n.ID, Title: "Payments go through the queue", Text: "Shorter.", Reason: "r"},
+		store.DreamProposal{Kind: "supersede", Target: n.ID, Text: "Shorter.", Reason: "r"})
+	_, err := AcceptDream(repo, proj, cache, nil, "1")
+	if !errors.Is(err, ErrSimilarExists) || strings.Contains(err.Error(), "--") || !strings.Contains(err.Error(), "cerne dream reject 1") {
+		t.Errorf("a new title like another note: %v", err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "2"); err != nil {
+		t.Errorf("shortened with its own title: %v", err)
+	}
+}
+
+// F-0734: whatever a note rule suggests for another command, the accept says
+// its own way out.
+func TestDreamAcceptError_NamesNoFlag(t *testing.T) {
+	for _, err := range []error{
+		&NearComponentError{Component: "clii", Near: "cli"},
+		fmt.Errorf("%w: add --component glossary", domain.ErrForbidNotGlossary),
+	} {
+		got := dreamAcceptError(err, "3")
+		if strings.Contains(got.Error(), "--") || !strings.Contains(got.Error(), "cerne dream reject 3") || !errors.Is(got, errors.Unwrap(err)) && !errors.Is(got, err) {
+			t.Errorf("%v -> %v", err, got)
+		}
+	}
+	plain := errors.New("disk full")
+	if got := dreamAcceptError(plain, "3"); got != plain {
+		t.Errorf("an error with no flag is kept: %v", got)
 	}
 }
