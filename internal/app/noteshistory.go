@@ -2,6 +2,8 @@ package app
 
 import (
 	"cmp"
+	"errors"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -164,6 +166,31 @@ func weekAnswers(events []domain.Event) (map[time.Time]*NotesAnswers, string) {
 	return weeks, monday(first).Format(time.DateOnly)
 }
 
+// noteText is a note's text as dreamNoteText composes it, its errata apart so
+// that a past week takes only those it already had.
+type noteText struct{ body, errata string }
+
+func readNoteText(repoDir, id string) *noteText {
+	body, err := store.LoadNoteContent(repoDir, id)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	errata, err := store.LoadErrata(repoDir, id)
+	if err != nil {
+		return nil
+	}
+	return &noteText{withoutFrontmatter(body), withoutFrontmatter(errata)}
+}
+
+// chars is the size of the text up to the errata dated lastDay.
+func (t noteText) chars(lastDay string) int {
+	text := t.body
+	if errata := strings.TrimSpace(store.ErrataUntil(t.errata, lastDay)); errata != "" {
+		text += "\n\n" + errata
+	}
+	return utf8.RuneCountInString(text)
+}
+
 // notesHistory is the weeks of a period of days, from the first note on; nil
 // under two of them.
 func notesHistory(repoDir string, events []domain.Event, notes []store.Note, today time.Time, days int) (*NotesHistory, error) {
@@ -176,22 +203,23 @@ func notesHistory(repoDir string, events []domain.Event, notes []store.Note, tod
 	cols := dashWeeks(today, days)
 	answers, since := weekAnswers(events)
 	h := &NotesHistory{Weeks: []NotesWeek{}, AnswersSince: since}
-	sizes := map[string]*int{} // today's text of each note read, nil if it does not open
-	size := func(id string) *int {
-		n, read := sizes[id]
-		if !read {
-			if text, err := dreamNoteText(repoDir, id); err == nil {
-				c := utf8.RuneCountInString(text)
-				n = &c
-			}
-			sizes[id] = n
+	texts := map[string]*noteText{} // each note read once, nil if it does not open
+	read := func(id string) *noteText {
+		t, done := texts[id]
+		if !done {
+			t = readNoteText(repoDir, id)
+			texts[id] = t
 		}
-		return n
+		return t
 	}
 	for i := range cols.n {
 		start := cols.first.AddDate(0, 0, 7*i)
 		end := start.AddDate(0, 0, 7)
 		within := func(at time.Time) bool { return !at.Before(start) && at.Before(end) }
+		lastDay := end.AddDate(0, 0, -1).Format(time.DateOnly)
+		if i == cols.n-1 {
+			lastDay = "9999-12-31" // the running week reads the note as it is today
+		}
 		w := NotesWeek{Start: start.Format(time.DateOnly), Marks: []NotesMark{}, Answers: answers[start]}
 		chars, unread, existed := 0, false, false
 		for _, s := range spans {
@@ -209,8 +237,8 @@ func notesHistory(repoDir string, events []domain.Event, notes []store.Note, tod
 				continue
 			}
 			w.Active++
-			if n := size(s.id); n != nil {
-				chars += *n
+			if t := read(s.id); t != nil {
+				chars += t.chars(lastDay)
 			} else {
 				unread = true
 			}

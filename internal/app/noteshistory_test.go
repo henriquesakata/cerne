@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -187,5 +188,27 @@ func TestNotesHistory_CardAnswersByWeek(t *testing.T) {
 	want := map[string]NotesAnswers{"2026-04-20": {Cards: 3, Helped: 2, Noise: 1}, "2026-05-04": {Cards: 1, Noise: 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("answers = %+v, want %+v", got, want)
+	}
+}
+
+// F-0737 crit. 2: an erratum counts from its own date on; the running week is
+// the note as it reads today.
+func TestNotesHistory_ErrataCountFromTheirDate(t *testing.T) {
+	k := newKnowledgeBase(t)
+	k.note("N-0001", dashAt(4, 20, 9), domain.NoteActive, false)
+	k.noteText("N-0001", "abc")
+	k.ok(store.AppendErrata(k.repo, "N-0001", "first", "agent:a", dashAt(4, 26, 9))) // the Sunday that ends the first week
+	k.ok(store.AppendErrata(k.repo, "N-0001", "second", "agent:a", dashAt(5, 4, 9)))
+	today, err := dreamNoteText(k.repo, "N-0001")
+	k.ok(err)
+	all := utf8.RuneCountInString(today)
+	first := utf8.RuneCountInString(today[:strings.LastIndex(today, "## errata")]) - 2 // the blank line between entries
+	want := []string{
+		fmt.Sprintf("2026-04-20 1 +1 -0 %d", first),
+		fmt.Sprintf("2026-04-27 1 +0 -0 %d", first),
+		fmt.Sprintf("2026-05-04 1 +0 -0 %d", all),
+	}
+	if got := weeksText(k.report(28).NotesHistory); !slices.Equal(got, want) {
+		t.Errorf("weeks = %q, want %q", got, want)
 	}
 }
