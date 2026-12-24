@@ -796,6 +796,26 @@ it('offers each in its case only with the field, with the condition and the two 
   expect(q).not.toHaveTextContent('Cada um no seu caso')
 })
 
+// F-0740 crit. 5, 7: a whole new decision comes with the commands that record
+// it, with the new note ids after the accept
+it('shows the commands that record the new decision', async () => {
+  const withDecision = {
+    ...eachCase,
+    sides: [eachCase.sides![0], { id: 'D-0001', quote: 'Freeze on Mondays.', other: 'No freeze.', own: { text: '# Freeze for N-0001\n\n## Decision\n\nTrains only.' } }],
+    sides_seen: [eachCase.sides_seen![0], { title: 'Freeze', record: ['cerne decision new "Freeze for N-0001" --file <file>', 'cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"'] }],
+  }
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withDecision]))
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'N-0003', diff: '', memory_dir: '' })
+  open('en', '7')
+  const block = within(await panel()).getByRole('heading', { name: 'With each in its case' }).closest('section')!
+  expect(within(block).getByText('cerne decision new "Freeze for N-0001" --file <file>', { selector: 'code' })).toBeInTheDocument()
+  expect(within(block).getByText('cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"', { selector: 'code' })).toBeInTheDocument()
+  expect(block).toHaveTextContent('Save the text to a file and run these, with the id the first one prints in place of D-NNNN:')
+  fireEvent.click(screen.getByRole('button', { name: 'Each in its case' }))
+  await screen.findByText('Accepted: each in its case.')
+  expect(screen.getByText('cerne decision new "Freeze for N-0003" --file <file>', { selector: 'code' })).toBeInTheDocument()
+})
+
 // F-0740 crit. 5, 9: what is read to choose is a full paragraph above its button
 it('puts the case and the no-contradiction sentence in their own paragraphs above the buttons', async () => {
   vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([eachCase]))

@@ -617,7 +617,7 @@ function Answers({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide:
       {sides.map((s) => <Block key={s.id} title={t.dream.ifHolds(s.id)}><Outcome p={p} keep={s.id} /></Block>)}
       {eachCase(p) && (
         <Block title={t.dream.eachCaseTexts}>
-          {sides.map((s, i) => <Replacement key={s.id} p={p} i={i} text={s.own!.text} reason="each in its case" />)}
+          {sides.map((s, i) => <Replacement key={s.id} p={p} i={i} text={s.own!.text} reason="each in its case" record={p.sides_seen?.[i]?.record} />)}
         </Block>
       )}
     </>
@@ -634,7 +634,7 @@ function Outcome({ p, keep }: { p: DreamProposal; keep: string }) {
 
 // Replacement is what side i becomes: a note is rewritten; a decision or an
 // instruction file stays for the person to edit.
-function Replacement({ p, i, text, reason }: { p: DreamProposal; i: number; text: string; reason: string }) {
+function Replacement({ p, i, text, reason, record }: { p: DreamProposal; i: number; text: string; reason: string; record?: string[] }) {
   const { t } = useT()
   const side = p.sides?.[i]
   if (!side) return null
@@ -644,7 +644,12 @@ function Replacement({ p, i, text, reason }: { p: DreamProposal; i: number; text
     <>
       <p>{note ? t.dream.wouldSay(side.id) : side.id.startsWith('D-') ? t.dream.keptDecision(side.id) : t.dream.keptFile(side.id, seen?.line ?? 0)}</p>
       <Doc>{text}</Doc>
-      {side.id.startsWith('D-') && <p><code>cerne decision supersede {side.id} --by D-NNNN --reason "{reason}"</code></p>}
+      {record ? (
+        <>
+          <p>{t.dream.saveAndRun}</p>
+          {record.map((c) => <p key={c}><code>{c}</code></p>)}
+        </>
+      ) : side.id.startsWith('D-') && <p><code>cerne decision supersede {side.id} --by D-NNNN --reason "{reason}"</code></p>}
       {note && seen?.current && (
         <details className="dream-more">
           <summary>{t.dream.saysNow(side.id)}</summary>
@@ -974,7 +979,7 @@ function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: Dream
           <>
             <p>{t.dream.eachAccepted}</p>
             <p>{t.dream.appliedNote} {[res.id, res.also].filter(Boolean).map((id, i) => <Fragment key={id}>{i > 0 && ', '}<a href={`#/n/${id}`}>{id}</a></Fragment>)}.</p>
-            {p.sides?.map((s, i) => !isNote(s.id) && <Fragment key={s.id}><p>{t.dream.editIsYours}</p><Replacement p={p} i={i} text={cited(p, s.own!.text, [res.id, res.also])} reason="each in its case" /></Fragment>)}
+            {p.sides?.map((s, i) => !isNote(s.id) && <Fragment key={s.id}><p>{t.dream.editIsYours}</p><Replacement p={p} i={i} text={cited(p, s.own!.text, [res.id, res.also])} reason="each in its case" record={p.sides_seen?.[i]?.record?.map((c) => cited(p, c, [res.id, res.also]))} /></Fragment>)}
           </>
         ) : p.kind === 'conflict' && keep ? (
           <>

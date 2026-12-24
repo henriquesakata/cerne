@@ -3211,7 +3211,7 @@ export interface DreamProposal {
   // condição; os dois lados têm own, ou nenhum
   sides?: { id: string; quote: string; other: string; stake?: string; gist?: string; removed?: string[]; own?: { text: string; gist?: string; removed?: string[] } }[]
   when?: string
-  sides_seen?: { title?: string; current?: string; line?: number }[]
+  sides_seen?: { title?: string; current?: string; line?: number; record?: string[] }[] // record: the commands for a whole new decision (F-0740)
   // kind 'check' (F-0736): a verificação que o card vai pedir
   check?: { rule: string; how: 'test' | 'lint' | 'hook'; where: string; warns?: boolean; message: string; passes: string; fails: string }
   stale_note?: string
