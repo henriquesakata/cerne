@@ -81,7 +81,7 @@ func (c dreamNotesCheck) check(p *store.DreamProposal, r RawDreamNote, id string
 		return RedactSecrets(strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")))
 	}
 	k := store.DreamCheck{
-		Rule: oneLine(clean(r.Rule)), How: strings.TrimSpace(r.How), Where: strings.TrimRight(strings.TrimSpace(r.Where), "/"),
+		Rule: oneLine(clean(r.Rule)), How: strings.TrimSpace(r.How), Warns: r.Warns, Where: strings.TrimRight(strings.TrimSpace(r.Where), "/"),
 		Message: oneLine(clean(r.Message)),
 		// An example is code: its indentation is part of it.
 		Passes: trimBlankLines(RedactSecrets(strings.ReplaceAll(r.Passes, "\r\n", "\n"))),
@@ -175,7 +175,7 @@ func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, check func
 		}
 		body := doclang.DreamCheckCard(store.DocsLanguage(repoDir), doclang.DreamCheck{
 			Note: note.ID, Quote: oneLine(p.Proof[0].Text), Rule: k.Rule, How: k.How, Where: k.Where,
-			Message: k.Message, Passes: k.Passes, Fails: k.Fails,
+			Message: k.Message, Passes: k.Passes, Fails: k.Fails, Warns: k.Warns, Limits: oneLine(p.Reason),
 		})
 		n, err := prepareFeature("F", firstNonEmpty(p.Title, dreamTitle(k.Rule)), module, "", note.Facets, note.Components, body, false, "", "")
 		if err != nil {

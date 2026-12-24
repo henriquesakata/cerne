@@ -158,11 +158,16 @@ const dreamConflictAnswer = `- conflict: two texts in force say opposite things,
 // dreamCheckAnswer is the "check" kind (F-0736). A card nobody should write
 // costs more than a note that stays, so most of it says what does not qualify.
 const dreamCheckAnswer = `- check: the note states a rule that a machine could confirm, and nothing confirms it yet: it is only obeyed by whoever reads the note in time. Accepting opens a card for the check to be written; the note does not change. "target" is that one note.
-  - "rule": what the check confirms, in one sentence, something that is true or false of the files or of a command.
+  Before writing the rule, look in the code and in the note for the other forms of the same mistake (another spelling, another target, another command with the same effect) and for the uses that look like it and are right. The rule covers the first and lets the second through: state it by what causes the harm, not by one literal line.
+  Take the note's main prohibition. When it has legitimate exceptions that a machine can tell apart, the rule names them; when a machine cannot tell them apart, propose a check that warns instead of refusing, and say so in the rule. Leave the prohibition out only when even a warning would be mostly wrong, and say that in "reason".
+  A note with two independent rules may yield two proposals.
+  - "rule": what the check confirms, in a sentence or two, something that is true or false of the files or of a command.
   - "how": "test", "lint" or "hook". A hook runs on the machine of the person or agent before the mistake goes on: before a command, an edit or a commit.
   - "where": the versioned file the check would go into or, for a new file, the versioned folder it would go in, as 'git ls-files' prints it.
-  - "message": what the check says to whoever breaks the rule: what is wrong and what to do instead.
-  - "passes" and "fails": one example each, written as the code or the command would be, that the check lets through and that it refuses.
+  - "warns": true when the check says its message and lets the work go on, false when it refuses.
+  - "message": what the check says to whoever breaks the rule: what is wrong and why it hurts, what to do now with the exact command or function, and, when an exception exists, when it is right to go on.
+  - "passes" and "fails": examples written as the code or the command would be. "passes" holds the legitimate cases closest to the mistake, not merely the recommended alternative; "fails" holds the mistake. When the rule covers several forms, each holds a few lines, one case per line.
+  - "reason": what the check does not catch and the false alarms it will have, if any.
   - "title": the title of the card, one line.
   - "proof": the words of the note that state the rule, {"note": "its id", "text": "..."}.
   Take everything from the note and from the code you opened. Do not invent a name, a path, a command or a behavior, and let the examples follow from the rule without adding to it. These do NOT qualify:
@@ -175,7 +180,7 @@ const dreamCheckAnswer = `- check: the note states a rule that a machine could c
 `
 
 // dreamCheckShape is the line of the answer's format for a "check".
-const dreamCheckShape = `{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}
+const dreamCheckShape = `{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "warns": false, "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}
 `
 
 // dreamNotesPrompts is the request of each part.

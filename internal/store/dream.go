@@ -60,11 +60,13 @@ type DreamSide struct {
 
 // DreamCheck is the check a "check" proposal asks for (F-0736): what it
 // confirms, whether it is a test, a lint rule or a hook, the versioned file or
-// folder it would go in, what it says on a failure and one example of each.
+// folder it would go in, what it says on a failure and examples of each, one
+// case per line. Warns: it says so and lets go on, instead of refusing.
 type DreamCheck struct {
 	Rule    string `json:"rule"`
 	How     string `json:"how"`
 	Where   string `json:"where"`
+	Warns   bool   `json:"warns,omitempty"`
 	Message string `json:"message"`
 	Passes  string `json:"passes"`
 	Fails   string `json:"fails"`

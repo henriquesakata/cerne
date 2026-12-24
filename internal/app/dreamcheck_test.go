@@ -30,12 +30,24 @@ func TestBuildDreamNotes_OffersTheCheckKind(t *testing.T) {
 	}
 	for _, want := range []string{
 		"- check: ", `"rule": `, `"how": "test", "lint" or "hook"`, `"where": `, `"message": `, `"passes" and "fails": `,
-		`{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}`,
+		`{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "warns": false, "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}`,
 		"a rule of judgement", "a fact about an external system", "a procedure, something executed step by step", "could only fail after the push",
 		"already enforces: that is \"retire\"", "In doubt, stay silent",
+		// The pass wrote rules too narrow or too literal: it is told how not to.
+		"the other forms of the same mistake", "the uses that look like it and are right", "not by one literal line",
+		"Take the note's main prohibition", "propose a check that warns instead of refusing", "only when even a warning would be mostly wrong",
+		"the legitimate cases closest to the mistake, not merely the recommended alternative", "one case per line",
+		"what to do now with the exact command or function", "when it is right to go on",
+		"what the check does not catch and the false alarms", "may yield two proposals", `"warns": false`,
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)
+		}
+	}
+	// General: no example that hints at the notes of any real project.
+	for _, no := range []string{"go test", "git checkout", "errors.Is", "error message matching", "terminal", "event stream"} {
+		if strings.Contains(dreamCheckAnswer, no) {
+			t.Errorf("the text of check hints at %q", no)
 		}
 	}
 }
@@ -589,5 +601,35 @@ func TestFilterDreamNotes_CheckKeepsIndentation(t *testing.T) {
 	kept, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "\r\n\n    indented first\r\n\tsecond\n\n", "fails": "  \n  other"})))
 	if err != nil || len(kept) != 1 || kept[0].Check.Passes != "    indented first\n\tsecond" || kept[0].Check.Fails != "  other" {
 		t.Fatalf("%+v %v", kept, err)
+	}
+}
+
+// F-0736 crit. 4, 5: a check that warns, with several cases, is kept and its
+// card says so, one case apart from the other and cited by the criteria.
+func TestAcceptDream_CheckThatWarnsWithCases(t *testing.T) {
+	repo, proj, cache, pass := checkFixture(t)
+	answer := checkAnswer(t, map[string]any{"warns": true, "passes": "keep one\n\nkeep two", "fails": "bad one\nbad two", "reason": "It misses the third spelling."})
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 1 || !got.Queued[0].Check.Warns {
+		t.Fatalf("%+v %v", got, err)
+	}
+	accepted, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := os.ReadFile(FeatureDocPath(repo, accepted.ID, "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"avisa, sem recusar, em cada caso que falha (F1, F2)", "cada caso que passa (P1, P2)", "Avisa e deixa seguir", "It misses the third spelling.",
+		"**P1**\n```\nkeep one\n```", "**P2**\n```\nkeep two\n```", "**F1**\n```\nbad one\n```", "**F2**\n```\nbad two\n```",
+	} {
+		if !strings.Contains(string(spec), want) {
+			t.Errorf("the spec lacks %q:\n%s", want, spec)
+		}
+	}
+	if strings.Contains(string(spec), "A verificação recusa") {
+		t.Errorf("a check that warns refuses:\n%s", spec)
 	}
 }
