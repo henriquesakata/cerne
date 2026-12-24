@@ -86,6 +86,16 @@ type dreamNotesCheck struct {
 	cards            map[string]NoteCards
 	cardsErr         error
 	checks           map[string]dreamCheckCard
+	checksErr        error
+}
+
+// holder is the card that holds note id, "" when none does. With the log
+// unread, any note may be held.
+func (c dreamNotesCheck) holder(id string) string {
+	if c.checksErr != nil {
+		return "cards not read"
+	}
+	return c.checks[id].open
 }
 
 // versionedFiles is what git ls-files prints in projDir.
@@ -115,7 +125,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	}
 	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files}
 	c.cards, c.cardsErr = noteCardCounts(repoDir)
-	c.checks = dreamCheckCards(repoDir)
+	c.checks, c.checksErr = dreamCheckCards(repoDir)
 	dropped := map[string][]string{}
 	drop := func(reason, target string) {
 		dropped[reason] = append(dropped[reason], ClipExcerpt(oneLine(target)))
@@ -146,7 +156,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 			reason = DreamDropKeeper
 		}
 		if reason == DreamDropCardOpen || reason == DreamDropCheckWaits {
-			r.Target += " (" + c.checks[p.Target].open + ")"
+			r.Target += " (" + c.holder(p.Target) + ")"
 		}
 		if reason != "" {
 			for _, s := range r.Sides { // a conflict has no target of its own
@@ -279,7 +289,7 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		if !project.FeaturesEnabled(c.projDir) { // a check is a card
 			return p, DreamDropNoFlow
 		}
-		if c.checks[ids[0]].open != "" {
+		if c.holder(ids[0]) != "" {
 			return p, DreamDropCardOpen
 		}
 		return p, c.check(&p, r, ids[0])
@@ -292,7 +302,7 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		if p.Why = strings.TrimSpace(r.Why); !slices.Contains([]string{dreamWhyInCode, dreamWhyOutdated, dreamWhyDuplicate}, p.Why) {
 			return p, DreamDropNoWhy
 		}
-		if p.Why == dreamWhyInCode && c.checks[ids[0]].open != "" {
+		if p.Why == dreamWhyInCode && c.holder(ids[0]) != "" {
 			return p, DreamDropCheckWaits
 		}
 	} else if reason := c.newText(&p, r, ids); reason != "" {

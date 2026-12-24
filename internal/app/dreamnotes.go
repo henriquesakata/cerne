@@ -291,7 +291,8 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	if err != nil {
 		return pass, nil, err
 	}
-	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, projDir, queue, pass.Hashes), checks: dreamCheckCards(repoDir)}
+	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, projDir, queue, pass.Hashes)}
+	d.checks, _ = dreamCheckCards(repoDir) // unread: the ingestion holds every note
 	d.files, d.filesErr = noteCitations(projDir, ids)
 	var cardsErr error
 	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)

@@ -146,6 +146,9 @@ func checkDreamStale(repoDir, projDir string, p store.DreamProposal) func() erro
 				return err
 			}
 		}
+		if err := dreamCheckUnread(repoDir, p); err != nil {
+			return fmt.Errorf("%w: the cards of the checks could not be read (%v); nothing was changed — run 'cerne pull' and accept it again", ErrDreamStale, err)
+		}
 		if note, why := DreamStale(repoDir, projDir, p); why == DreamStaleCheck {
 			// The proposal holds again once the card is done: not one to reject.
 			return fmt.Errorf("%w: %s; nothing was changed — accept it after %s is done, or once that card is rejected", ErrDreamStale, DreamStaleText(note, why), note)

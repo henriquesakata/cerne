@@ -197,26 +197,36 @@ const DreamStaleCheck = "check-open"
 
 // dreamCheckCard is the cards the accepted checks of one note opened: the one
 // still open, and else the delivered one, "" when there is none. A card that was
-// rejected or superseded counts as none.
-type dreamCheckCard struct{ open, done string }
+// rejected or superseded counts as none. err: the card open names could not be
+// read, so it is taken as open.
+type dreamCheckCard struct {
+	open, done string
+	err        error
+}
 
 // dreamCheckCards reads them, per note, from the accept events: a queue an
 // older cerne rewrote may have lost what the event keeps. A card holds its note
-// and the ones that took its place. Unread is empty.
-func dreamCheckCards(repoDir string) map[string]dreamCheckCard {
+// and the ones that took its place. The error is the event log's: with it,
+// nobody knows which note is held.
+func dreamCheckCards(repoDir string) (map[string]dreamCheckCard, error) {
 	out := map[string]dreamCheckCard{}
-	events, _ := store.ReadEvents(repoDir)
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return out, err
+	}
 	heirs := noteHeirs(events)
 	for _, e := range events {
 		if e.Type != "dream.accepted" || e.Payload["kind"] != dreamKindCheck {
 			continue
 		}
 		f, err := store.LoadFeature(repoDir, e.EntityID)
-		if err != nil {
-			continue
-		}
 		for _, id := range heirs(e.Payload["target"]) {
 			c := out[id]
+			if err != nil { // the rule is not lost for a card that did not open
+				c.open, c.err = e.EntityID, err
+				out[id] = c
+				continue
+			}
 			switch f.State {
 			case domain.StateDone:
 				c.done = f.ID
@@ -227,7 +237,7 @@ func dreamCheckCards(repoDir string) map[string]dreamCheckCard {
 			out[id] = c
 		}
 	}
-	return out
+	return out, nil
 }
 
 // noteHeirs reads which note took the place of which and returns, for a note,
@@ -249,11 +259,29 @@ func noteHeirs(events []domain.Event) func(id string) []string {
 	}
 }
 
-// dreamCheckWaits is the open card p waits for, "" when it waits for none: a
-// second check of a note, or its retirement as in-code.
+// dreamCheckHeld reports whether a card of a check can hold p back: a second
+// check of a note, or its retirement as in-code.
+func dreamCheckHeld(p store.DreamProposal) bool {
+	return p.Kind == dreamKindCheck || p.Kind == "retire" && p.Why == dreamWhyInCode
+}
+
+// dreamCheckWaits is the open card p waits for, "" when it waits for none.
 func dreamCheckWaits(repoDir string, p store.DreamProposal) string {
-	if p.Kind != dreamKindCheck && !(p.Kind == "retire" && p.Why == dreamWhyInCode) {
+	if !dreamCheckHeld(p) {
 		return ""
 	}
-	return dreamCheckCards(repoDir)[p.Target].open
+	cards, _ := dreamCheckCards(repoDir) // an unread log refuses at the accept
+	return cards[p.Target].open
+}
+
+// dreamCheckUnread is why the accept of p cannot tell whether a card holds it.
+func dreamCheckUnread(repoDir string, p store.DreamProposal) error {
+	if !dreamCheckHeld(p) {
+		return nil
+	}
+	cards, err := dreamCheckCards(repoDir)
+	if err == nil {
+		err = cards[p.Target].err
+	}
+	return err
 }

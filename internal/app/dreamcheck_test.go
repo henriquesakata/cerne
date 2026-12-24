@@ -505,3 +505,43 @@ func holds(t *testing.T, repo, proj, cache, name, id, card string) {
 		t.Errorf("%s: the request does not say the check exists (%v)", name, err)
 	}
 }
+
+// F-0736 crit. 6: a card or a log that cannot be read holds the note, and the
+// accept refuses.
+func TestDreamCheck_AnUnreadCardHolds(t *testing.T) {
+	for name, spoil := range map[string]func(repo, card string) (string, string){
+		"the card":      func(repo, card string) (string, string) { return filepath.Join(repo, "entities", "features", card+".json"), "{torn" },
+		"the event log": func(repo, _ string) (string, string) { return filepath.Join(repo, "events", "zz-torn.ndjson"), "{torn\n" },
+	} {
+		repo, proj, cache, pass := checkFixture(t)
+		other := checkAnswer(t, map[string]any{"title": "Check the server import", "rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
+		if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[`+strings.Trim(checkAnswer(t, nil), "[]")+`,`+strings.Trim(other, "[]")+`]`), DreamRun{}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		path, garbage := spoil(repo, got.ID)
+		if name == "the card" {
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(path, []byte(garbage), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "torn"}, {"push", "-q", "origin", "HEAD"}} {
+			gitIn(t, repo, args...)
+		}
+		before := backendCommits(t, repo)
+		_, err = AcceptDream(repo, proj, cache, nil, "2", "")
+		if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "could not be read") || backendCommits(t, repo) != before {
+			t.Errorf("%s: accept: %v", name, err)
+		}
+		kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, other))
+		if err != nil || len(kept) != 0 || len(dropped[DreamDropCardOpen]) != 1 {
+			t.Errorf("%s: kept %+v, dropped %v %v", name, kept, dropped, err)
+		}
+	}
+}
