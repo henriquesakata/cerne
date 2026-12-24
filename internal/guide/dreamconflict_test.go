@@ -33,7 +33,7 @@ func TestGuideExplainsEachTextInItsCase(t *testing.T) {
 		if len(got) != 1 {
 			t.Fatalf("%s: no answer", q)
 		}
-		for _, w := range []string{"cerne dream accept <n> --keep both", "one commit", "the case in which it holds"} {
+		for _, w := range []string{"cerne dream accept <n> --keep both", "one commit", "the case in which it holds", "the commands that record it"} {
 			if !strings.Contains(got[0].Text, w) {
 				t.Errorf("%s: rank 1 lacks %q: %.300s", q, w, got[0].Title)
 			}
