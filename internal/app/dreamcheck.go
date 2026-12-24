@@ -201,29 +201,52 @@ const DreamStaleCheck = "check-open"
 type dreamCheckCard struct{ open, done string }
 
 // dreamCheckCards reads them, per note, from the accept events: a queue an
-// older cerne rewrote may have lost what the event keeps. Unread is empty.
+// older cerne rewrote may have lost what the event keeps. A card holds its note
+// and the ones that took its place. Unread is empty.
 func dreamCheckCards(repoDir string) map[string]dreamCheckCard {
 	out := map[string]dreamCheckCard{}
-	events, _ := store.ReadEventsOfType(repoDir, "dream.accepted")
+	events, _ := store.ReadEvents(repoDir)
+	heirs := noteHeirs(events)
 	for _, e := range events {
-		if e.Payload["kind"] != dreamKindCheck {
+		if e.Type != "dream.accepted" || e.Payload["kind"] != dreamKindCheck {
 			continue
 		}
 		f, err := store.LoadFeature(repoDir, e.EntityID)
 		if err != nil {
 			continue
 		}
-		c := out[e.Payload["target"]]
-		switch f.State {
-		case domain.StateDone:
-			c.done = f.ID
-		case domain.StateRejected, domain.StateSuperseded:
-		default:
-			c.open = f.ID
+		for _, id := range heirs(e.Payload["target"]) {
+			c := out[id]
+			switch f.State {
+			case domain.StateDone:
+				c.done = f.ID
+			case domain.StateRejected, domain.StateSuperseded:
+			default:
+				c.open = f.ID
+			}
+			out[id] = c
 		}
-		out[e.Payload["target"]] = c
 	}
 	return out
+}
+
+// noteHeirs reads which note took the place of which and returns, for a note,
+// itself and its successors in order. A runbook that took a note's place ends
+// the chain, and a loop does too.
+func noteHeirs(events []domain.Event) func(id string) []string {
+	next := map[string]string{}
+	for _, e := range events {
+		if e.Type == "note.superseded" && dreamNoteID.MatchString(e.Payload["by"]) {
+			next[e.EntityID] = e.Payload["by"]
+		}
+	}
+	return func(id string) []string {
+		var ids []string
+		for ; id != "" && !slices.Contains(ids, id); id = next[id] {
+			ids = append(ids, id)
+		}
+		return ids
+	}
 }
 
 // dreamCheckWaits is the open card p waits for, "" when it waits for none: a

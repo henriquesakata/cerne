@@ -388,6 +388,7 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 	cardNote := map[string]string{}     // card of a check -> its note
 	delivered := map[string]time.Time{} // note -> when a card of its check was first accepted
 	done := map[string]bool{}           // the cards of a check accepted in the period
+	heirs := noteHeirs(events)
 	for _, e := range slices.SortedStableFunc(slices.Values(events), func(a, b domain.Event) int { return a.At.Compare(b.At) }) {
 		if e.Type == "dream.accepted" && e.Payload["kind"] == dreamKindCheck {
 			cardNote[e.EntityID] = e.Payload["target"]
@@ -396,8 +397,10 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		if e.Type != "feature.accepted" || !mine || !e.At.Before(until) {
 			continue
 		}
-		if _, ok := delivered[note]; !ok {
-			delivered[note] = e.At
+		for _, id := range heirs(note) {
+			if _, ok := delivered[id]; !ok {
+				delivered[id] = e.At
+			}
 		}
 		if !e.At.Before(since) {
 			done[e.EntityID] = true

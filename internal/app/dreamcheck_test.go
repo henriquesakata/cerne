@@ -435,3 +435,73 @@ func TestDreamCheck_FeatureFlowOff(t *testing.T) {
 		t.Errorf("kept %+v, dropped %v %v", kept, dropped, err)
 	}
 }
+
+// F-0736 crit. 6: what holds a note holds the ones that take its place, by a
+// shortening, a merge or a runbook that keeps a part of it, queued before the
+// card or proposed after.
+func TestDreamCheck_TheHoldFollowsTheSuccessor(t *testing.T) {
+	for name, replace := range map[string]func(t *testing.T, repo, proj, id string) string{
+		"shortened": func(t *testing.T, repo, proj, id string) string {
+			_, succ, err := SupersedeNoteWithContent(repo, proj, id, "Commands, short", checkQuote+" "+checkOther, "", "shorter")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return succ.ID
+		},
+		"merged": func(t *testing.T, repo, proj, id string) string {
+			_, succ, err := supersedeNotes(repo, proj, []string{"N-0002", id}, "Both", checkQuote+" "+checkOther, "", "one", true, false, nil, nil, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return succ.ID
+		},
+		"split into a runbook": func(t *testing.T, repo, proj, id string) string {
+			var succ store.Note
+			if err := mutateAndSnapshot(repo, proj, true, func() (string, error) {
+				var err error
+				_, succ, _, err = writeSuccessor(repo, []string{id}, "", checkQuote+" "+checkOther, "", "split", false, false, true, nil, DocAuthor{}, false)
+				return "cerne: split", err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return succ.ID
+		},
+	} {
+		repo, proj, cache := checkQueued(t)
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(proj, "cmd", "a.go"), []byte("package cmd\n// every file has one\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		id := replace(t, repo, proj, "N-0001")
+		if name != "merged" { // a chain of two; N-0002 left in the merge already
+			id = replace(t, repo, proj, id)
+		}
+		holds(t, repo, proj, cache, name, id, got.ID)
+	}
+}
+
+// holds checks that note id is held by card, and told it exists once done.
+func holds(t *testing.T, repo, proj, cache, name, id, card string) {
+	t.Helper()
+	pass, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(parts[0], "A card for a check of this note is open: "+card) {
+		t.Errorf("%s: the request does not say the card is open", name)
+	}
+	answer := `[` + strings.Trim(checkAnswer(t, map[string]any{"target": id, "proof": []any{map[string]any{"note": id, "text": checkOther}}}), "[]") +
+		`,{"kind":"retire","target":"` + id + `","why":"in-code","proof":[{"file":"cmd/a.go","text":"package cmd\n// every file has one"}],"reason":"r"}]`
+	kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, answer))
+	held := []string{id + " (" + card + ")"}
+	if err != nil || len(kept) != 0 || !slices.Equal(dropped[DreamDropCardOpen], held) || !slices.Equal(dropped[DreamDropCheckWaits], held) {
+		t.Errorf("%s: kept %+v, dropped %v %v", name, kept, dropped, err)
+	}
+	moveCard(t, repo, proj, card, domain.StateDone)
+	if _, parts, err = BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now()); err != nil || !strings.Contains(parts[0], "The check exists: "+card) {
+		t.Errorf("%s: the request does not say the check exists (%v)", name, err)
+	}
+}

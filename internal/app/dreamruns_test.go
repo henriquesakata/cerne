@@ -332,3 +332,21 @@ func TestDreamResultOf_Checks(t *testing.T) {
 		t.Fatalf("a later period = %+v, want %+v", got, want)
 	}
 }
+
+// F-0736 crit. 7: the note that replaced the one of a delivered check counts.
+func TestDreamResultOf_ChecksOfAReplacedNote(t *testing.T) {
+	ev := func(h int, id, typ string, p map[string]string) domain.Event {
+		return dreamEv(dreamT0.Add(time.Duration(h)*time.Hour), id, typ, p)
+	}
+	events := []domain.Event{
+		ev(1, "F-0001", "dream.accepted", map[string]string{"kind": "check", "target": "N-0001"}),
+		ev(2, "N-0001", "note.superseded", map[string]string{"by": "N-0003"}),
+		ev(3, "F-0001", "feature.accepted", nil),
+		ev(4, "N-0003", "note.superseded", map[string]string{"by": "N-0004"}),
+		ev(5, "N-0004", "note.superseded", map[string]string{"by": "N-0003"}), // a loop ends
+		ev(6, "N-0004", "dream.accepted", map[string]string{"kind": "retire", "target": "N-0004", "why": "in-code"}),
+	}
+	if got := DreamResultOf(events, dreamT0, dreamT0.Add(48*time.Hour)); got == nil || got.ChecksRetired != 1 {
+		t.Fatalf("result = %+v", got)
+	}
+}
