@@ -126,7 +126,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		if err != nil {
 			return err
 		}
-		if err := ingestDream(cmd, ctx, cacheDir, pass, instr, string(data), delegatedRun(pass.DreamCarrier, "")); err != nil {
+		if err := ingestDream(cmd, ctx, cacheDir, pass, instr, string(data), delegatedRun(pass.DreamCarrier, pass.Until.UTC().Format(time.RFC3339Nano))); err != nil {
 			return err
 		}
 		closeDreamWork(cmd, ctx, pass.DreamCarrier)

@@ -150,32 +150,39 @@ func payloadInt(e domain.Event, key string) int {
 	return n
 }
 
-// run is the counts of the collections. Each collection of the notes reads
-// every answered part again: the queued ones add up, the rest is the last's,
-// less the ones it only found already queued by the earlier ones.
+// run is the counts of the collections. Each one reads the whole answer again.
+// Over the sessions every collection queues it all, so they add up and only
+// what was read is the same. Over the notes the queued ones add up and the rest
+// is the last's, less what it only found already queued by the earlier ones.
 func (c dreamCollections) run() DreamPassRun {
 	first, last := c[0], c[len(c)-1]
 	r := DreamPassRun{At: first.At, Type: c.kind(), Version: last.Payload["version"], Mode: last.Payload["mode"],
-		Read: payloadInt(last, "read") + payloadInt(last, "notes"), Received: payloadInt(last, "received"),
-		Personal: payloadInt(last, "personal"), Dropped: map[string]int{}}
-	earlier := 0
-	for i, e := range c {
-		r.Queued += payloadInt(e, "accepted")
-		if i < len(c)-1 {
+		Read: payloadInt(last, "read") + payloadInt(last, "notes"), Dropped: map[string]int{}}
+	counted, earlier := c, 0
+	if r.Type == dreamOfNotes {
+		counted = c[len(c)-1:]
+		for _, e := range c[:len(c)-1] {
 			earlier += payloadInt(e, "accepted")
 		}
 	}
-	for _, part := range strings.Split(last.Payload["dropped"], ", ") {
-		reason, n, ok := strings.Cut(part, ": ")
-		count, err := strconv.Atoi(n)
-		if !ok || err != nil {
-			continue
-		}
-		if reason == DreamDropAlready {
-			count -= earlier
-		}
-		if count > 0 {
-			r.Dropped[reason] = count
+	for _, e := range c {
+		r.Queued += payloadInt(e, "accepted")
+	}
+	for _, e := range counted {
+		r.Received += payloadInt(e, "received")
+		r.Personal += payloadInt(e, "personal")
+		for _, part := range strings.Split(e.Payload["dropped"], ", ") {
+			reason, n, ok := strings.Cut(part, ": ")
+			count, err := strconv.Atoi(n)
+			if !ok || err != nil {
+				continue
+			}
+			if reason == DreamDropAlready {
+				count -= earlier
+			}
+			if count > 0 {
+				r.Dropped[reason] += count
+			}
 		}
 	}
 	return r
@@ -223,6 +230,26 @@ func (c dreamCollections) cost(repoDir string) DreamCost {
 		Tokens: w.Cost.Input + w.Cost.CacheCreation + w.Cost.CacheRead + w.Cost.Output}
 }
 
+// ownWork is the work the pass was opened on, "" when it has none of its own.
+func (c dreamCollections) ownWork() string {
+	if last := c[len(c)-1]; last.Payload["shared"] != "true" {
+		return last.Payload["work"]
+	}
+	return ""
+}
+
+// dreamCharged is, per work opened for passes, the index of the one that shows
+// its cost: the latest, so a work redone or collected again is charged once.
+func dreamCharged(groups []dreamCollections) map[string]int {
+	out := map[string]int{}
+	for i, c := range groups {
+		if w := c.ownWork(); w != "" {
+			out[w] = i
+		}
+	}
+	return out
+}
+
 // dreamProposalPass is, per proposal of the queue, the index in groups of the
 // pass that queued it: the collection whose "created_at" it carries, else, for
 // the older events, the first one of its type recorded at or after it.
@@ -266,12 +293,14 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 		return rep, err
 	}
 	passOf := dreamProposalPass(groups, queue)
+	charged := dreamCharged(groups)
+	inPeriod := func(i int) bool { return !groups[i][0].At.Before(since) && groups[i][0].At.Before(until) }
 	spent, accepted := 0.0, 0
 	for i, c := range groups {
-		r := c.run()
-		if r.At.Before(since) || !r.At.Before(until) {
+		if !inPeriod(i) {
 			continue
 		}
+		r := c.run()
 		for _, p := range queue {
 			if at, ok := passOf[p.N]; !ok || at != i {
 				continue
@@ -296,9 +325,20 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 				rep.Rates[j].Open++
 			}
 		}
-		if r.Cost = c.cost(repoDir); r.Cost.State == dreamMeasured {
+		r.Cost = c.cost(repoDir)
+		owner, twice := charged[c.ownWork()]
+		switch twice = twice && owner != i && r.Cost.State == dreamMeasured; {
+		case twice:
+			// its accepts are paid by the work, so they count when it does
+			r.Cost = DreamCost{State: dreamShared, On: r.Cost.On}
+			if inPeriod(owner) {
+				accepted += r.Accepted
+			} else {
+				rep.CostLeftOut++
+			}
+		case r.Cost.State == dreamMeasured:
 			spent, accepted = spent+r.Cost.Weighted, accepted+r.Accepted
-		} else {
+		default:
 			rep.CostLeftOut++
 		}
 		rep.Passes = append(rep.Passes, r)

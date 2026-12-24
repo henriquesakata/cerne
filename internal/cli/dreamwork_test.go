@@ -203,3 +203,20 @@ func TestDream_NoWorkWithoutAnAgentSessionOrSomethingToRead(t *testing.T) {
 		t.Errorf("a pass with nothing to read opened works: %+v", works)
 	}
 }
+
+// F-0731 crit. 4: the same answer of the sessions collected twice is one pass.
+func TestDream_TheSessionsPassHasAnID(t *testing.T) {
+	projDir, repoDir := dreamPassProject(t, "delegation")
+	t.Setenv("CERNE_SESSION", dreamSess)
+	dreamRun1(t, projDir)
+	var ids []string
+	for range 2 {
+		if o, err := execCerneStdin(t, "[]", "dream", "--ingest", "--from", "-", "--dir", projDir); err != nil {
+			t.Fatalf("ingest: %v\n%s", err, o)
+		}
+		ids = append(ids, lastDreamEvent(t, repoDir, "dream.ingested")["pass"])
+	}
+	if ids[0] == "" || ids[0] != ids[1] {
+		t.Errorf("pass ids = %q", ids)
+	}
+}
