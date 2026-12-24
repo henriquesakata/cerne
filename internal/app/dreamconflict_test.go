@@ -156,6 +156,9 @@ func TestBuildDreamNotes_TheRequestAsksWhenEachSideHolds(t *testing.T) {
 		"texts that themselves say they are about different versions", "both speak as if they always held, while the case that separates them is written elsewhere, are a contradiction with a condition",
 		"where it comes from", `leave "condition" and "own" out`, "never a way out of the question",
 		`then "settle" does not repeat what each text would say`,
+		"Each own text is read alone later: it states every case, what holds in each, and the id or path the case comes from",
+		"Every sentence that holds in only one case says which one", "no sentence of the old rule stays without its case",
+		"adapted to both cases", "a prohibition, an error message, a check, the reason", "Both texts change: a side that already states its case does not make a contradiction",
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)
