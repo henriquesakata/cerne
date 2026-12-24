@@ -57,7 +57,7 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 		if p.Kind == dreamKindConflict { // which contradiction: the texts may hold others
 			var sides []string
 			for _, s := range p.Sides {
-				sides = append(sides, fmt.Sprintf("%s %q", s.ID, RedactSecrets(oneLine(s.Quote))))
+				sides = append(sides, fmt.Sprintf("%s \"%s\"", s.ID, RedactSecrets(oneLine(s.Quote))))
 			}
 			what, it = "the contradiction between "+strings.Join(sides, " and "), "this contradiction"
 		}

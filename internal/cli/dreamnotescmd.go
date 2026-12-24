@@ -304,14 +304,25 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 func printDreamConflict(out io.Writer, v app.DreamView) {
 	ref := app.DreamLabel(v.DreamProposal)
 	a, b := v.Sides[0].ID, v.Sides[1].ID
-	fmt.Fprintf(out, "#%s  conflict  %s / %s  %s\n    why: %s\n", ref, a, b, v.Question, v.Reason)
+	// each quote with what follows from it and its answer, then what settles it,
+	// why they cannot both hold, and the long texts last
+	fmt.Fprintf(out, "#%s  conflict  %s / %s  %s\n", ref, a, b, v.Question)
 	for i, s := range v.Sides {
 		name := s.ID
 		if t := v.SidesSeen[i].Title; t != "" {
 			name += " (" + t + ")"
 		}
-		fmt.Fprintf(out, "    %s says: %q\n", name, s.Quote)
+		fmt.Fprintf(out, "    %s says: \"%s\"\n", name, flatTitle(s.Quote))
+		if s.Stake != "" { // queued before stakes existed
+			fmt.Fprintf(out, "      if it holds: %s\n", s.Stake)
+		}
+		fmt.Fprintf(out, "      choose: cerne dream accept %s --keep %s\n", ref, s.ID)
 	}
+	fmt.Fprintf(out, "    both hold (the proposal leaves, both texts stay): cerne dream reject %s --reason \"both hold\"\n", ref)
+	if v.Settle != "" {
+		fmt.Fprintf(out, "    to find out: %s\n", v.Settle)
+	}
+	fmt.Fprintf(out, "    why: %s\n", v.Reason)
 	block := func(text string) {
 		fmt.Fprintf(out, "      | %s\n", strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n      | "))
 	}
@@ -332,7 +343,6 @@ func printDreamConflict(out io.Writer, v app.DreamView) {
 			block(s.Other)
 		}
 	}
-	fmt.Fprintf(out, "    decide: cerne dream accept %s --keep <%s or %s>\n    when both hold: cerne dream reject %s --reason \"both hold\"\n", ref, a, b, ref)
 }
 
 // printDreamPlace is one list of a "trigger" proposal, before and after, with

@@ -216,8 +216,8 @@ func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSid
 	case b.ID:
 		return b, a, nil
 	}
-	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: %q\n  %s says: %q\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s', or, when both hold, 'cerne dream reject %s --reason \"both hold\"'",
-		ErrDreamKeep, ref, p.Question, a.ID, a.Quote, b.ID, b.Quote, ref, a.ID, ref, b.ID, ref)
+	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: \"%s\"\n  %s says: \"%s\"\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s', or, when both hold, 'cerne dream reject %s --reason \"both hold\"'",
+		ErrDreamKeep, ref, p.Question, a.ID, flatSpaces(a.Quote), b.ID, flatSpaces(b.Quote), ref, a.ID, ref, b.ID, ref)
 }
 
 // dreamQuoteLine is the line of the instruction file where the quote starts, 0
@@ -241,8 +241,8 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
 			loser.ID, yours, loser.ID, winner.ID, winner.Other)
 	}
-	return fmt.Sprintf("%s was not changed: edit line %d, which says %q, and commit it yourself. %s What it would say:\n%s",
-		loser.ID, dreamQuoteLine(repoDir, projDir, loser), loser.Quote, yours, winner.Other)
+	return fmt.Sprintf("%s was not changed: edit line %d, which says \"%s\", and commit it yourself. %s What it would say:\n%s",
+		loser.ID, dreamQuoteLine(repoDir, projDir, loser), flatSpaces(loser.Quote), yours, winner.Other)
 }
 
 // seeDreamSide reads what is shown of one side.
