@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -456,11 +457,12 @@ func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason 
 	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	var notes []store.DreamSide
 	var pair, ids []string
+	var file *store.DreamSide // the side that is not a note
 	for _, s := range p.Sides {
 		if dreamNoteID.MatchString(s.ID) {
 			notes, pair = append(notes, s), append(pair, s.ID)
 		} else {
-			edit = dreamConflictEdit(repoDir, projDir, s, s.Own.Text, "To write the case into it, record it", "each in its case")
+			file = &s
 		}
 	}
 	err = mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
@@ -469,7 +471,8 @@ func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason 
 		}
 		ids = nil // a lost id race runs this again
 		var size dreamSize
-		after := 0
+		renamed := map[string]string{}
+		var made []store.Note
 		for _, s := range notes {
 			old, err := dreamNoteText(repoDir, s.ID)
 			size.unread = size.unread || err != nil
@@ -479,10 +482,28 @@ func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason 
 			if err != nil {
 				return "", err
 			}
-			ids = append(ids, succ.ID)
-			text, err := dreamNoteText(repoDir, succ.ID)
-			size.unread = size.unread || err != nil
-			after += utf8.RuneCountInString(text)
+			ids, made = append(ids, succ.ID), append(made, succ)
+			renamed[s.ID] = succ.ID
+		}
+		// Only now are both new ids known: a text that cites a note it replaces
+		// cites its successor.
+		rename := func(text string) string {
+			return citedNoteID.ReplaceAllStringFunc(text, func(id string) string { return cmp.Or(renamed[id], id) })
+		}
+		after := 0
+		for i, succ := range made {
+			succ.Title, succ.Gist = rename(succ.Title), rename(succ.Gist)
+			if err := store.SaveNote(repoDir, succ); err != nil {
+				return "", err
+			}
+			body := rename(notes[i].Own.Text)
+			if err := writeNoteBody(repoDir, succ.ID, succ.Title, body); err != nil {
+				return "", err
+			}
+			after += utf8.RuneCountInString(strings.TrimSpace(body))
+		}
+		if file != nil {
+			edit = dreamConflictEdit(repoDir, projDir, *file, rename(file.Own.Text), "To write the case into it, record it", "each in its case")
 		}
 		n := strconv.Itoa(len(ids))
 		fields := map[string]string{"keep": dreamKeepBoth, "created": strings.Join(ids, ","), "notes_out": n, "notes_in": n}
@@ -748,6 +769,9 @@ func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string)
 }
 
 var cardIDInText = regexp.MustCompile(`F-[0-9]+`)
+
+// citedNoteID is a whole note id in a text: N-0002 is not in N-00021.
+var citedNoteID = regexp.MustCompile(`\bN-[0-9]+\b`)
 
 // dreamRefused is a refusal of the notes' rules as the accept of a proposal
 // says it: they advise flags, which 'cerne dream accept' does not have.

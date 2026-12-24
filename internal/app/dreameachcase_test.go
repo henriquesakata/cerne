@@ -210,7 +210,7 @@ func TestAcceptDream_ConflictEachInItsCaseRewritesBothNotes(t *testing.T) {
 			!slices.Equal(n.Components, was.Components) || !slices.Equal(n.When, was.When) || !slices.Equal(n.Informs, was.Informs) || len(n.Components) == 0 {
 			t.Errorf("%s from %s: %+v, was %+v", id, old, n, was)
 		}
-		if body, _ := dreamNoteText(repo, id); body != old+" in its case." {
+		if body, _ := dreamNoteText(repo, id); body != id+" in its case." {
 			t.Errorf("%s says %q", id, body)
 		}
 	}
@@ -309,7 +309,7 @@ func TestAcceptDream_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
 				t.Errorf("%s: %q lacks %q", other, got.Edit, w)
 			}
 		}
-		if body, _ := dreamNoteText(repo, got.ID); body != "N-0001 in its case." || got.Also != "" || commitsSince(t, repo, head) != "1" {
+		if body, _ := dreamNoteText(repo, got.ID); body != got.ID+" in its case." || got.Also != "" || commitsSince(t, repo, head) != "1" {
 			t.Errorf("%s: %+v says %q", other, got, body)
 		}
 		if readFile(t, proj, "CLAUDE.md") != file || readFile(t, repo, "content/decisions/D-0001.md") != decision {
@@ -348,5 +348,35 @@ func TestAcceptDream_ConflictEachInItsCaseGoneStale(t *testing.T) {
 	head := headOf(t, repo)
 	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both"); !errors.Is(err, ErrDreamStale) || headOf(t, repo) != head {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// F-0740 crit. 6, 7: a new text that cites a replaced note, the other side's or
+// its own, cites the note that took its place.
+func TestAcceptDream_ConflictEachInItsCaseCitesTheNewNotes(t *testing.T) {
+	const cites = "Unlike N-0002 and [[N-0002]], not N-00021; was N-0001."
+	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", map[string]string{"N-0001": cites, "N-0002": "A hotfix, see [[N-0001]]."})
+	rewriteQueue(t, repo, proj, func(p *store.DreamProposal) { p.Sides[1].Own.Gist = "Hotfix, not N-0001." })
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := got.ID, got.Also
+	for id, want := range map[string]string{a: "Unlike " + b + " and [[" + b + "]], not N-00021; was " + a + ".", b: "A hotfix, see [[" + a + "]]."} {
+		if body, _ := dreamNoteText(repo, id); body != want {
+			t.Errorf("%s says %q, want %q", id, body, want)
+		}
+	}
+	if n, _ := store.LoadNote(repo, b); n.Gist != "Hotfix, not "+a+"." {
+		t.Errorf("gist %q", n.Gist)
+	}
+
+	repo, proj, cache = eachQueued(t, "N-0001", "CLAUDE.md", map[string]string{"CLAUDE.md": "Any day for a hotfix, as N-0001 says."})
+	got, err = AcceptDream(repo, proj, cache, nil, "1", "both")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got.Edit, "as "+got.ID+" says.") {
+		t.Errorf("edit = %q", got.Edit)
 	}
 }
