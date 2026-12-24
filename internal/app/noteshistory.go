@@ -16,6 +16,9 @@ import (
 // the backend already holds: nothing is written and no git history is read.
 type NotesHistory struct {
 	Weeks []NotesWeek `json:"weeks"`
+	// AnswersSince is the Monday of the project's first card answer, "" with
+	// none: what is before it is not "no answer".
+	AnswersSince string `json:"answers_since"`
 }
 
 // NotesWeek is one week, from its Monday (UTC): the notes active at its end,
@@ -30,6 +33,16 @@ type NotesWeek struct {
 	// Marks is the dreaming passes of the week and the accepts decided in it of
 	// an earlier week's pass.
 	Marks []NotesMark `json:"marks"`
+	// Answers is null in a week no card answered.
+	Answers *NotesAnswers `json:"answers"`
+}
+
+// NotesAnswers is the cards whose standing answer about their notes (F-0710)
+// is of the week, and in how many some note helped or was noise.
+type NotesAnswers struct {
+	Cards  int `json:"cards"`
+	Helped int `json:"helped"`
+	Noise  int `json:"noise"`
 }
 
 // NotesMark is one of them. Accepted is all the pass had accepted on its own
@@ -120,6 +133,37 @@ func noteMarks(events []domain.Event, queue []store.DreamProposal) []NotesMark {
 	return marks
 }
 
+// weekAnswers is the card answers by the Monday of their week, and the Monday
+// of the first one the project ever gave.
+func weekAnswers(events []domain.Event) (map[time.Time]*NotesAnswers, string) {
+	var first time.Time
+	for _, e := range events {
+		if e.Type == eventNoteFeedback && (first.IsZero() || e.At.Before(first)) {
+			first = e.At
+		}
+	}
+	weeks := map[time.Time]*NotesAnswers{}
+	for _, a := range cardAnswers(events) {
+		week := monday(a.at)
+		w := weeks[week]
+		if w == nil {
+			w = &NotesAnswers{}
+			weeks[week] = w
+		}
+		w.Cards++
+		if len(a.helped) > 0 {
+			w.Helped++
+		}
+		if len(a.noise) > 0 {
+			w.Noise++
+		}
+	}
+	if first.IsZero() {
+		return weeks, ""
+	}
+	return weeks, monday(first).Format(time.DateOnly)
+}
+
 // notesHistory is the weeks of a period of days, from the first note on; nil
 // under two of them.
 func notesHistory(repoDir string, events []domain.Event, notes []store.Note, today time.Time, days int) (*NotesHistory, error) {
@@ -130,7 +174,8 @@ func notesHistory(repoDir string, events []domain.Event, notes []store.Note, tod
 	}
 	marks := noteMarks(events, queue)
 	cols := dashWeeks(today, days)
-	h := &NotesHistory{Weeks: []NotesWeek{}}
+	answers, since := weekAnswers(events)
+	h := &NotesHistory{Weeks: []NotesWeek{}, AnswersSince: since}
 	sizes := map[string]*int{} // today's text of each note read, nil if it does not open
 	size := func(id string) *int {
 		n, read := sizes[id]
@@ -147,7 +192,7 @@ func notesHistory(repoDir string, events []domain.Event, notes []store.Note, tod
 		start := cols.first.AddDate(0, 0, 7*i)
 		end := start.AddDate(0, 0, 7)
 		within := func(at time.Time) bool { return !at.Before(start) && at.Before(end) }
-		w := NotesWeek{Start: start.Format(time.DateOnly), Marks: []NotesMark{}}
+		w := NotesWeek{Start: start.Format(time.DateOnly), Marks: []NotesMark{}, Answers: answers[start]}
 		chars, unread, existed := 0, false, false
 		for _, s := range spans {
 			if !s.in.Before(end) {

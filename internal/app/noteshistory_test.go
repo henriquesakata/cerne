@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -154,5 +155,37 @@ func TestNotesHistory_MarksThePassesAndTheAccepts(t *testing.T) {
 	}
 	if got := marksText(k.report(28).NotesHistory); !slices.Equal(got, want) {
 		t.Errorf("marks = %q, want %q", got, want)
+	}
+}
+
+// F-0737 crit. 4, 5: the standing answer of each card, in its week; a week
+// with none is null, and the history says when the answers began.
+func TestNotesHistory_CardAnswersByWeek(t *testing.T) {
+	k := newKnowledgeBase(t)
+	k.note("N-0001", dashAt(3, 2, 12), domain.NoteActive, false)
+	if h := k.report(28).NotesHistory; h.AnswersSince != "" || h.Weeks[7].Answers != nil {
+		t.Errorf("no answer yet: since %q, last %+v", h.AnswersSince, h.Weeks[7].Answers)
+	}
+	answer := func(card string, at time.Time, helped, noise string) {
+		k.ok(store.AppendEvent(k.repo, dreamEv(at, card, "feature.note_feedback", map[string]string{"helped": helped, "noise": noise})))
+	}
+	answer("F-0001", dashAt(4, 7, 9), "N-0001", "") // replaced below
+	answer("F-0001", dashAt(4, 21, 9), "N-0001,N-0002", "")
+	answer("F-0002", dashAt(4, 22, 9), "N-0001", "N-0002")
+	answer("F-0003", dashAt(4, 22, 10), "", "")
+	answer("F-0004", dashAt(5, 5, 9), "", "N-0001")
+	h := k.report(28).NotesHistory
+	if h.AnswersSince != "2026-04-06" {
+		t.Errorf("since = %q", h.AnswersSince)
+	}
+	got := map[string]NotesAnswers{}
+	for _, w := range h.Weeks {
+		if w.Answers != nil {
+			got[w.Start] = *w.Answers
+		}
+	}
+	want := map[string]NotesAnswers{"2026-04-20": {Cards: 3, Helped: 2, Noise: 1}, "2026-05-04": {Cards: 1, Noise: 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %+v, want %+v", got, want)
 	}
 }
