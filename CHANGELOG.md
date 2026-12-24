@@ -18,6 +18,152 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+## [0.21.2] - 2026-12-23
+
+### Added
+
+- `cerne dream --notes` reviews the project's notes instead of the sessions.
+  Your agent reads every active note, with its use and the files that cite it,
+  and proposes to retire, merge or shorten some. Only proposals whose proof
+  cerne finds are queued, and nothing changes until a person accepts.
+  `cerne dream pending` and the screen show the proof, what leaves the text,
+  who still cites the note and how many cards said it helped or was noise.
+  `cerne dream accept` takes several numbers. It needs `dream.enabled`.
+  ([#560](https://github.com/henriquesakata/cerne/pull/560),
+  [#564](https://github.com/henriquesakata/cerne/pull/564))
+- `cerne ui`: a Dreaming screen for the proposals that wait for you, one per
+  line with its details beside. The menu, the Dashboard, the Notes page and the
+  bell say when there are some, and so does `cerne next`. With `dream.enabled`
+  off, only the bell's record of a past pass shows.
+  ([#555](https://github.com/henriquesakata/cerne/pull/555))
+- `cerne ui`: the Lint screen asks you, up to five at a time, the questions
+  only a person can answer (retire a note, approve a changed spec again, drop a
+  pending), and writes the answer. Later hides one from the top for 30 days on
+  this computer.
+  ([#566](https://github.com/henriquesakata/cerne/pull/566))
+- `cerne note retire`, `supersede` and `merge` list who still cites the note
+  that leaves: the versioned files, with path and line, and the live documents.
+  `--dry-run` shows the list and writes nothing. No citation is changed.
+  ([#563](https://github.com/henriquesakata/cerne/pull/563))
+- `cerne lint` warns `dead-trigger` when the `edit:` trigger of an active note
+  or caveat matches no file of the project, for example after a folder moved.
+  It is a warning: the exit code does not change.
+  ([#562](https://github.com/henriquesakata/cerne/pull/562))
+- `cerne stats --knowledge` sets the notes, searches and documents each
+  delivered card used beside how its delivery went. `cerne feature complete`
+  now writes that record in your own backend: ids, counts and project paths, no
+  text of a search, prompt or command, no session id and no person's name.
+  ([#558](https://github.com/henriquesakata/cerne/pull/558))
+- `cerne ui`: with `mirror.enabled` on, new issues from the tracker arrive as
+  ideas by themselves while it is open. The menu counts the ones you have not
+  seen, and the Ideas screen has a Sync button and says when a tracker failed.
+  ([#554](https://github.com/henriquesakata/cerne/pull/554))
+- An opt-in notice of a new release. With
+  `cerne settings set update.notify true --scope host`, Claude Code's session
+  start checks about once every 24 hours and tells one agent per machine, once
+  per version, to ask you to run `cerne update`.
+  ([#553](https://github.com/henriquesakata/cerne/pull/553))
+- cerne says when a setting has another value in another worktree of the
+  repository: in `cerne settings get`, in the Settings screen and when a
+  command is refused because its setting is off here. The other value never
+  takes effect.
+  ([#565](https://github.com/henriquesakata/cerne/pull/565))
+- `cerne show <id> --doc experience` prints what a delivered card taught, now
+  with the learnings of its result.
+  ([#552](https://github.com/henriquesakata/cerne/pull/552))
+- `cerne guide "first setup"` says what to keep in `CLAUDE.md` or `AGENTS.md`
+  and where the rest goes, and `cerne init` on a new backend asks the agent to
+  slim an instruction file over 6 KB.
+  ([#557](https://github.com/henriquesakata/cerne/pull/557))
+
+### Changed
+
+- `cerne search` answers with a short summary: up to 5 entries of the knowledge
+  in force first, then 5 other results, one line each, and the active works.
+  `cerne show <id>` opens one, and `--details` prints the previous output below
+  the knowledge in force. The MCP `search` tool does the same, with
+  `details: true`, `--json` gains `current`, and the Search screen shows the
+  knowledge in force on top.
+  ([#552](https://github.com/henriquesakata/cerne/pull/552))
+- `cerne next` shows three lint findings the agent can clear, each with the
+  command or edit that solves it, and one line with the totals for the agent
+  and for a person. `--all` and `--json` still list everything.
+  ([#566](https://github.com/henriquesakata/cerne/pull/566))
+- The first download of the backend uses the installed `git` and shows its
+  progress. On a backend of 13,723 commits, the first `cerne pull` went from
+  236 to 31 seconds. A clone that fails or is interrupted is never left in
+  place half done.
+  ([#569](https://github.com/henriquesakata/cerne/pull/569))
+- The block cerne keeps in `AGENTS.md` and `GEMINI.md` says how to use cerne in
+  a few lines, instead of only pointing to the guide.
+  ([#557](https://github.com/henriquesakata/cerne/pull/557))
+
+### Fixed
+
+- A command that writes finishes when nobody reads its output.
+  `cerne push 2>&1 | head -1` used to save nothing and still exit 0.
+  ([#567](https://github.com/henriquesakata/cerne/pull/567))
+- An unattended Claude Code session (`claude -p`, a scheduled or CI run) is no
+  longer told to leave `cerne feature wait` running, which kept its process
+  alive for up to 24 hours.
+  ([#568](https://github.com/henriquesakata/cerne/pull/568))
+- A document written by the main session is no longer stamped with the model of
+  a subagent working beside it. When cerne cannot tell, the author is unknown.
+  ([#559](https://github.com/henriquesakata/cerne/pull/559))
+- An approved card an agent will implement keeps its mark on the board: the end
+  of the turn no longer asks to close the work that holds it, and
+  `cerne work done` warns when the card shows as free again.
+  ([#556](https://github.com/henriquesakata/cerne/pull/556))
+- `cerne ui`: Settings › AI lists all its keys. Ten of them, `dream.*`,
+  `ask.*` and `links.suggest`, showed up only through the search. Turning on a
+  key that only a person may change no longer shows the issue mirror's text.
+  ([#548](https://github.com/henriquesakata/cerne/pull/548))
+- The Backlog chat no longer recommends `cerne prompt compose`, a command that
+  does not exist. It points to `cerne context <id>`.
+  ([#550](https://github.com/henriquesakata/cerne/pull/550))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.21.2` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.21.2`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **A script that reads the text of `cerne search`** needs `--details` or
+  `--json`, and so does an MCP client that needs the whole answer:
+  `details: true`.
+- **With the issue mirror on, an open `cerne ui` now syncs by itself**, in full
+  every 5 minutes. Under `[gates] approve = "tracker"` it also creates,
+  promotes and approves cards from the state of the issues, which until now
+  took someone running `cerne mirror sync`.
+- **The record of what a card used is on by default** and goes only to your
+  backend. A person turns it off with
+  `cerne settings set usage.card_record false`.
+- **A command cut short by `| head`** now runs to the end and returns its own
+  exit code instead of 141. The ones that run until stopped, such as
+  `cerne ui` and `cerne feature wait`, still end with their reader.
+- **The search index is rebuilt once** after the update.
+- **The session start hook, the authoring guide and the `AGENTS.md` and
+  `GEMINI.md` block changed.** They renew on their own at the next agent
+  session start, unless your git tracks them or you edited them: then run
+  `cerne hook install` and `cerne skill install`, and commit what changed. In
+  the block, only the text between cerne's markers changes.
+
+### Known limitations
+
+- With `CERNE_GIT_TOKEN` or `CERNE_SSH_DIR` set, the first download of the
+  backend still uses the slower built-in client. The new one was not run on
+  Windows.
+- An older cerne shows and accepts the proposals of `cerne dream --notes`
+  without their proof, and without checking that the note changed since.
+- `cerne stats --knowledge` holds what the machine that completed the card saw.
+  It does not prove that a note helped.
+- `dead-trigger` is not on the Lint screen of `cerne ui`.
+
+**Full changelog:** [v0.21.1...v0.21.2](https://github.com/henriquesakata/cerne/compare/v0.21.1...v0.21.2)
+
 ## [0.21.1] - 2026-12-23
 
 ### Added
@@ -3618,7 +3764,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.2...HEAD
+[0.21.2]: https://github.com/henriquesakata/cerne/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/henriquesakata/cerne/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/henriquesakata/cerne/compare/v0.20.6...v0.21.0
 [0.20.6]: https://github.com/henriquesakata/cerne/compare/v0.20.5...v0.20.6
