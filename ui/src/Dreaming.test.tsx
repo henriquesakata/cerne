@@ -672,9 +672,14 @@ it('shows a contradiction with the question, both quotes side by side and three 
   expect(p).toHaveTextContent('N-0001 would then say')
   expect(p).toHaveTextContent('Tuesdays only')
   const answers = within(p).getAllByRole('button')
-  expect(answers.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Both hold', 'N-0001 holds', 'CLAUDE.md holds'])
+  expect(answers.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['N-0001 holds', 'CLAUDE.md holds', 'Both hold'])
   expect(answers.map((b) => b.className)).toEqual(['queue-btn', 'queue-btn', 'queue-btn'])
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  // both quotes come before any of the long texts, so they are read together
+  const order = p.textContent ?? ''
+  expect(order.indexOf('Deploy when green.')).toBeLessThan(order.indexOf('If N-0001 holds'))
+  expect(order.indexOf('Both hold')).toBeLessThan(order.indexOf('If N-0001 holds'))
+  expect(order).toContain('If CLAUDE.md holds')
 })
 
 // F-0735 crit. 5, 6
