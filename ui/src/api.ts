@@ -3263,6 +3263,19 @@ export type DashboardBase = {
   gaps: { query: string; count: number }[]
   attention: { unreviewed_notes: number; stalled_runs: string[]; unanswered: number; rarely_queried: boolean }
 }
+// F-0737: espelho de app.NotesHistory. chars null: um texto não abriu;
+// answers null: nenhum card respondeu na semana.
+export type NotesMark = { at: string; kind: 'sessions' | 'notes'; pass: boolean; accepted: number }
+export type NotesWeek = {
+  start: string
+  active: number
+  in: number
+  out: number
+  chars: number | null
+  marks: NotesMark[]
+  answers: { cards: number; helped: number; noise: number } | null
+}
+export type NotesHistory = { weeks: NotesWeek[]; answers_since: string }
 export type DashboardReport = {
   days: number
   since: string
@@ -3275,6 +3288,7 @@ export type DashboardReport = {
   cards: DashboardCards | null
   base: DashboardBase | null
   dream?: DreamResult | null // sem aceite no período; ausente num servidor antigo (F-0731)
+  notes_history?: NotesHistory | null // menos de 2 semanas de notas; ausente num servidor antigo (F-0737)
 }
 
 export async function fetchDashboard(days: number): Promise<DashboardReport> {

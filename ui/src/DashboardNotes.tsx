@@ -1,0 +1,136 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { NotesHistory, NotesMark, NotesWeek } from './api'
+import { WeekColumns, type Column } from './CostCharts'
+import { fmtTok } from './costFormat'
+import { isoWeek, isPartial } from './costStats'
+import { useT } from './i18n'
+import { useDay } from './UsageCharts'
+
+// As notas semana a semana no Dashboard (F-0737): quantas são, quanto texto têm
+// e em quantos cards serviram, na mesma linha do tempo, com as rodadas do
+// dreaming marcadas. Três gráficos, cada um com a sua escala.
+
+const SERIES = ['cards', 'helped', 'noise']
+const seg = (part: string) => `costs-seg-${SERIES.indexOf(part) + 1}`
+
+export default function DashboardNotes({ history, until = '' }: { history: NotesHistory | null | undefined; until?: string }) {
+  const { t, lang } = useT()
+  const short = useDay()
+  const [picked, setPicked] = useState<number | null>(null)
+  // a narrow screen shows part of a drawing: the latest weeks, not the oldest
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    for (const el of box.current?.querySelectorAll('.dash-process-scroll') ?? []) el.scrollLeft = el.scrollWidth
+  }, [history?.weeks.length])
+  if (!history) return null
+  const m = t.dashboard.notesHistory
+  const { weeks, answers_since: since } = history
+  const at = Math.min(picked ?? weeks.length - 1, weeks.length - 1)
+  const num = (v: number) => new Intl.NumberFormat(lang).format(v)
+  const day = (iso: string) => short(iso.slice(0, 10))
+  const now = Date.parse(`${until}T12:00:00Z`) // the report's clock, not this machine's
+  const answered = weeks.some((w) => w.answers)
+  const inChart = (w: NotesWeek) => since !== '' && w.start >= since
+
+  const column = (w: NotesWeek, extra: Partial<Column>): Column => {
+    const start = Date.parse(`${w.start}T00:00:00Z`)
+    return { week: isoWeek(start), start, total: 0, byRole: {}, ...extra }
+  }
+  const of = (c: Column) => weeks.findIndex((w) => Date.parse(`${w.start}T00:00:00Z`) === c.start)
+  const title = (w: NotesWeek) =>
+    m.week(day(w.start)) + (isPartial(Date.parse(`${w.start}T00:00:00Z`), weeks[0].start, until, now) ? ` (${t.costs.charts.partial})` : '')
+  const size = (w: NotesWeek) => (w.chars === null ? m.unmeasured : m.chars(num(w.chars)))
+  const answers = (w: NotesWeek) => (w.answers ? m.answers(w.answers.cards, w.answers.helped, w.answers.noise) : m.noAnswer)
+  const said = (x: NotesMark) => (x.pass ? m.pass : m.accepts)(day(x.at), m.kinds[x.kind] ?? x.kind, x.accepted)
+  const values = (w: NotesWeek) => [
+    m.activeNotes(num(w.active)),
+    m.entered(num(w.in)),
+    m.left(num(w.out)),
+    size(w),
+    ...(inChart(w) ? [answers(w)] : []),
+    ...w.marks.map(said),
+  ]
+  const line = (w: NotesWeek) => `${title(w)}: ${values(w).join('; ')}`
+
+  // one dashed line a day, written as its date; what happened is in the list
+  const all = weeks.flatMap((w) => w.marks)
+  const marks = [...new Map(all.map((x) => [day(x.at), { id: day(x.at), at: x.at }])).values()]
+
+  const chart = (name: string, columns: Column[], extra: Partial<Parameters<typeof WeekColumns>[0]>) => (
+    <>
+      <h3>{name}</h3>
+      <WeekColumns
+        weeks={columns}
+        total={columns.reduce((a, c) => a + c.total, 0)}
+        since={weeks[0].start}
+        until={until}
+        now={now}
+        order={(a, b) => SERIES.indexOf(a) - SERIES.indexOf(b)}
+        name={(p) => m.series[p]}
+        seg={seg}
+        whole="costs-seg-1"
+        labelOf={(c) => day(new Date(c.start).toISOString())}
+        marks={marks}
+        format={(v) => fmtTok(v, lang)}
+        label={() => name}
+        partsName={t.dashboard.charts.legend(name)}
+        weeksName={t.dashboard.charts.values(name)}
+        pick={{ at, on: setPicked }}
+        {...extra}
+      />
+    </>
+  )
+
+  return (
+    <div className="dash-process dash-charts dash-notes" ref={box}>
+      <section className="dash-card">
+        <h2>
+          <a href="#/notes">{m.title}</a>
+        </h2>
+        {!answered && <p className="muted dash-note">{m.fewer}</p>}
+        {chart(
+          m.active,
+          weeks.map((w) => column(w, { total: w.active })),
+          { describe: (c) => line(weeks[of(c)]), pick: { at, on: setPicked, label: (c) => line(weeks[of(c)]) } },
+        )}
+        {/* what a mouse, a key or a finger asks of one week */}
+        <div className="dash-notes-week" data-testid="notes-week">
+          <strong>{title(weeks[at])}</strong>
+          <ul>
+            {values(weeks[at]).map((v) => (
+              <li key={v}>{v}</li>
+            ))}
+          </ul>
+        </div>
+        {chart(
+          m.size,
+          weeks.map((w) => column(w, { total: w.chars ?? 0, empty: w.chars === null })),
+          { describe: (c) => `${title(weeks[of(c)])}: ${size(weeks[of(c)])}`, emptyMark: '—' },
+        )}
+        {answered && (
+          <>
+            {chart(
+              m.use,
+              weeks.map((w) => {
+                const a = inChart(w) ? w.answers : null
+                const byRole: Record<string, number> = a ? { cards: a.cards, helped: a.helped, noise: a.noise } : {}
+                return column(w, { total: a?.cards ?? 0, byRole, empty: inChart(w) && !a, skip: !inChart(w) })
+              }),
+              { whole: undefined, beside: true, emptyMark: '—', describe: (c) => `${title(weeks[of(c)])}: ${answers(weeks[of(c)])}` },
+            )}
+            <p className="muted dash-note">
+              {m.since(day(since))} {weeks.some((w) => inChart(w) && !w.answers) && m.blank}
+            </p>
+          </>
+        )}
+        {all.length > 0 && (
+          <ul className="dash-changes" aria-label={m.marks}>
+            {[...all].reverse().map((x) => (
+              <li key={`${x.at} ${x.kind} ${x.pass}`}>{said(x)}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}

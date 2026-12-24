@@ -1,0 +1,120 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import type { NotesHistory, NotesWeek } from './api'
+import DashboardNotes from './DashboardNotes'
+
+afterEach(cleanup)
+
+const week = (start: string, extra: Partial<NotesWeek>): NotesWeek => ({ start, active: 2, in: 0, out: 0, chars: 10, marks: [], answers: null, ...extra })
+
+const history: NotesHistory = {
+  answers_since: '2026-04-27',
+  weeks: [
+    week('2026-04-20', { active: 48, in: 48, chars: 53000, marks: [{ at: '2026-04-21T09:00:00Z', kind: 'sessions', pass: true, accepted: 3 }] }),
+    week('2026-04-27', {
+      active: 60,
+      in: 14,
+      out: 2,
+      chars: null,
+      marks: [{ at: '2026-04-28T09:00:00Z', kind: 'sessions', pass: false, accepted: 2 }],
+      answers: { cards: 3, helped: 2, noise: 1 },
+    }),
+    week('2026-05-04', { active: 52, in: 1, out: 9, chars: 41000 }),
+  ],
+}
+
+// the viewer's date preference writes the day, not the language
+const d = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
+const show = (h: NotesHistory | null = history) => render(<DashboardNotes history={h} until="2026-05-06" />)
+const chart = (name: string) => screen.getByRole('list', { name })
+const lines = (name: string) => within(chart(name)).getAllByRole('listitem').map((li) => li.textContent ?? '')
+const ACTIVE = 'Valores: Notas ativas ao fim da semana'
+const SIZE = 'Valores: Texto das notas ativas, em caracteres'
+const USE = 'Valores: Cards que responderam sobre as notas'
+const n = (v: number) => new Intl.NumberFormat('pt-BR').format(v)
+
+describe('Dashboard — as notas semana a semana', () => {
+  // F-0737 crit. 1
+  it('mostra as notas ativas ao fim de cada semana', () => {
+    show()
+    expect(screen.getByRole('heading', { name: 'As notas, semana a semana' })).toBeInTheDocument()
+    expect(lines(ACTIVE).map((l) => /(\d+) notas ativas/.exec(l)?.[1])).toEqual(['48', '60', '52'])
+  })
+
+  // F-0737 crit. 2
+  it('mostra o tamanho do texto num gráfico próprio, e não como zero quando não medido', () => {
+    show()
+    const size = lines(SIZE)
+    expect(size).toHaveLength(3)
+    expect(size[0]).toContain(`${n(53000)} caracteres`)
+    expect(size[1]).toContain('tamanho não medido')
+  })
+
+  // F-0737 crit. 3
+  it('marca a semana da rodada e a do aceite, com data, tipo e aceitas', () => {
+    const { container } = show()
+    const marks = within(screen.getByRole('list', { name: 'Rodadas do dreaming e aceites no período' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+    expect(marks).toEqual([`${d('2026-04-28')}: 2 aceitas de uma rodada das sessões`, `${d('2026-04-21')}: rodada das sessões do dreaming, 3 propostas aceitas`])
+    expect([...container.querySelectorAll('.costs-mark text')].map((e) => e.textContent)).toContain(d('2026-04-21'))
+  })
+
+  // F-0737 crit. 4, 5
+  it('mostra por semana os cards que responderam, e sem resposta nunca é zero', () => {
+    show()
+    const use = lines(USE)
+    // the week before the first answer is not in the chart
+    expect(use).toHaveLength(2)
+    expect(use[0]).toContain('3 cards responderam: alguma nota ajudou em 2, foi ruído em 1')
+    expect(use[1]).toContain('sem resposta')
+    expect(use[1]).not.toMatch(/\b0\b/)
+  })
+
+  // F-0737 crit. 6
+  it('marca a semana em curso como parcial', () => {
+    show()
+    const active = lines(ACTIVE)
+    expect(active[2]).toContain('parcial')
+    expect(active[1]).not.toContain('parcial')
+  })
+
+  // F-0737 crit. 7
+  it('dá os valores exatos da semana ao focar, passar o mouse ou tocar', () => {
+    show()
+    const detail = () => screen.getByTestId('notes-week').textContent ?? ''
+    const columns = screen.getAllByRole('button', { name: /^Semana de/ })
+    expect(columns).toHaveLength(3)
+    expect(detail()).toContain('52 notas ativas') // the running week to start with
+    fireEvent.focus(columns[0])
+    for (const part of ['48 notas ativas', 'entraram 48', 'saíram 0', `${n(53000)} caracteres`, `${d('2026-04-21')}: rodada das sessões do dreaming, 3`])
+      expect(detail()).toContain(part)
+    fireEvent.mouseEnter(columns[1])
+    expect(detail()).toContain('60 notas ativas')
+    fireEvent.click(columns[2])
+    expect(detail()).toContain('saíram 9')
+  })
+
+  // F-0737 crit. 8
+  it('escreve os mesmos valores para o leitor de tela', () => {
+    show()
+    for (const part of ['48 notas ativas', 'entraram 48', 'saíram 0', `${n(53000)} caracteres`, `${d('2026-04-21')}: rodada`]) expect(lines(ACTIVE)[0]).toContain(part)
+  })
+
+  // F-0737 crit. 9
+  it('sem resposta no período, diz que menos notas não é acervo melhor', () => {
+    const sentence = /menos notas, sozinho, não quer dizer acervo melhor/
+    show()
+    expect(screen.queryByText(sentence)).toBeNull()
+    cleanup()
+    show({ answers_since: '', weeks: history.weeks.map((w) => ({ ...w, answers: null })) })
+    expect(screen.getByText(sentence)).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: USE })).toBeNull()
+  })
+
+  it('sem histórico, não há bloco', () => {
+    const { container } = show(null)
+    expect(container).toBeEmptyDOMElement()
+  })
+})
