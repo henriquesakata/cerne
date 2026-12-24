@@ -243,18 +243,19 @@ func TestDreamPasses_AWorkIsChargedOnce(t *testing.T) {
 	}
 }
 
-// F-0731 crit. 4: the answer of the pass over the sessions collected twice is one
-// pass: every collection queued, what was read is counted once.
+// F-0731 crit. 4, 7: the answer of the pass over the sessions collected twice is
+// one pass, counted as the one over the notes: every collection queued, the rest
+// is the last answer's, once.
 func TestDreamPasses_TheSessionsAnswerCollectedTwiceIsOnePass(t *testing.T) {
 	repo, _, _ := newFeatureBackend(t)
 	collect := func(at time.Time) domain.Event {
-		return dreamEv(at, "dream", "dream.ingested", map[string]string{"pass": "p", "read": "3", "received": "2", "accepted": "1", "personal": "0", "dropped": "no-excerpt: 1"})
+		return dreamEv(at, "dream", "dream.ingested", map[string]string{"pass": "p", "read": "3", "received": "2", "accepted": "1", "personal": "1", "dropped": "no-excerpt: 1"})
 	}
 	got, err := DreamPasses(repo, []domain.Event{collect(dreamT0), collect(dreamT0.Add(time.Minute))}, dreamT0.Add(-time.Hour), dreamT0.Add(time.Hour))
 	if err != nil || len(got.Passes) != 1 {
 		t.Fatalf("passes = %+v, %v", got.Passes, err)
 	}
-	if p := got.Passes[0]; p.Read != 3 || p.Received != 4 || p.Queued != 2 || p.Dropped["no-excerpt"] != 2 {
+	if p := got.Passes[0]; p.Read != 3 || p.Received != 2 || p.Queued != 2 || p.Personal != 1 || p.Dropped["no-excerpt"] != 1 {
 		t.Errorf("pass = %+v", p)
 	}
 }

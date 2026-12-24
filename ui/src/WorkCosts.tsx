@@ -171,6 +171,7 @@ export default function WorkCostsBody({
   // F-0731: the filter narrows the rows, and every total is of what it leaves.
   const onlyDream = params.get('dream') === '1'
   const r = onlyDream ? dreamOnly(all) : all
+  const apiRows = r.works.some((w) => !w.id) // a pass an API answered counts in closed and is no work
   const dreamTitle = (w: WorkCostRow) => w.dream!.split(',').map((type) => t.costs.works.dreamTypes[type] ?? type).join(', ') + (w.dream_shared ? t.costs.works.dreamShared : '')
   const key = (w: WorkCostRow) => w.id || `dream ${w.ended_at}`
   const when = (iso: string) => (
@@ -211,10 +212,10 @@ export default function WorkCostsBody({
         {onlyDream ? (
           <p>{t.costs.works.dreamCoverage(r.closed, r.measured)}</p>
         ) : r.closed > 0 && r.measured === 0 ? (
-          <p>{t.costs.works.none(r.closed)}</p>
+          <p>{t.costs.works.none(r.closed, apiRows)}</p>
         ) : (
           <p>
-            {t.costs.works.coverage(r.closed, r.measured)}
+            {t.costs.works.coverage(r.closed, r.measured, apiRows)}
             {r.closed > r.measured && <span> · {t.costs.works.unmeasuredCount(r.closed - r.measured)}</span>}
           </p>
         )}

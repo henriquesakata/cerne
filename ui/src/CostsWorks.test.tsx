@@ -539,6 +539,14 @@ describe('Custos — trabalhos de dreaming', () => {
     expect(screen.getByText('2 registro(s) com dreaming no período, 2 com custo')).toBeInTheDocument()
   })
 
+  // F-0731 crit. 6
+  it('com passada de API entre as linhas, a cobertura não a chama de trabalho fechado', async () => {
+    withDreams()
+    view('#/costs?view=work')
+    await table()
+    expect(screen.getByText('2 trabalho(s) fechado(s) ou passada(s) de API no período, 2 com custo')).toBeInTheDocument()
+  })
+
   it('sem passada de dreaming, o filtro não aparece', async () => {
     view('#/costs?view=work')
     await table()

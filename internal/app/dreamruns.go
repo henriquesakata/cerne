@@ -150,39 +150,33 @@ func payloadInt(e domain.Event, key string) int {
 	return n
 }
 
-// run is the counts of the collections. Each one reads the whole answer again.
-// Over the sessions every collection queues it all, so they add up and only
-// what was read is the same. Over the notes the queued ones add up and the rest
-// is the last's, less what it only found already queued by the earlier ones.
+// run is the counts of the collections. Each one reads the whole answer again,
+// so only the queued ones add up and the rest is the last's, less what it only
+// found already queued by the earlier ones.
 func (c dreamCollections) run() DreamPassRun {
 	first, last := c[0], c[len(c)-1]
 	r := DreamPassRun{At: first.At, Type: c.kind(), Version: last.Payload["version"], Mode: last.Payload["mode"],
 		Read: payloadInt(last, "read") + payloadInt(last, "notes"), Dropped: map[string]int{}}
-	counted, earlier := c, 0
-	if r.Type == dreamOfNotes {
-		counted = c[len(c)-1:]
-		for _, e := range c[:len(c)-1] {
-			earlier += payloadInt(e, "accepted")
-		}
+	earlier := 0
+	for _, e := range c[:len(c)-1] {
+		earlier += payloadInt(e, "accepted")
 	}
 	for _, e := range c {
 		r.Queued += payloadInt(e, "accepted")
 	}
-	for _, e := range counted {
-		r.Received += payloadInt(e, "received")
-		r.Personal += payloadInt(e, "personal")
-		for _, part := range strings.Split(e.Payload["dropped"], ", ") {
-			reason, n, ok := strings.Cut(part, ": ")
-			count, err := strconv.Atoi(n)
-			if !ok || err != nil {
-				continue
-			}
-			if reason == DreamDropAlready {
-				count -= earlier
-			}
-			if count > 0 {
-				r.Dropped[reason] += count
-			}
+	r.Received = payloadInt(last, "received")
+	r.Personal = payloadInt(last, "personal")
+	for _, part := range strings.Split(last.Payload["dropped"], ", ") {
+		reason, n, ok := strings.Cut(part, ": ")
+		count, err := strconv.Atoi(n)
+		if !ok || err != nil {
+			continue
+		}
+		if reason == DreamDropAlready {
+			count -= earlier
+		}
+		if count > 0 {
+			r.Dropped[reason] += count
 		}
 	}
 	return r

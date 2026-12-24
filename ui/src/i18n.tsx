@@ -663,7 +663,7 @@ const ptBR = {
       subtitleSolo: 'O que os trabalhos (pesquisa, troubleshooting, perguntas) gastaram, gravado no fechamento com cerne work done — somente leitura.',
       loadError: (e: string) => `Erro ao carregar os custos dos trabalhos: ${e}`,
       table: 'Trabalhos fechados no período',
-      coverage: (closed: number, measured: number) => `${closed} trabalho(s) fechado(s) no período, ${measured} com custo`,
+      coverage: (closed: number, measured: number, api: boolean) => `${closed} trabalho(s) fechado(s)${api ? ' ou passada(s) de API' : ''} no período, ${measured} com custo`,
       totals: 'Total do período',
       empty: 'Nenhum trabalho fechado com custo no período.',
       cols: { id: 'Id', title: 'Título', actor: 'Quem', start: 'Início', end: 'Fim', state: 'Estado', active: 'Tempo ativo', weighted: 'Tokens ponderados', tokens: 'Tokens', refs: 'Refs' },
@@ -686,7 +686,7 @@ const ptBR = {
       dreamTypes: { notes: 'dreaming: notas', sessions: 'dreaming: sessões' } as Record<string, string>,
       dreamCoverage: (n: number, measured: number) => `${n} registro(s) com dreaming no período, ${measured} com custo`,
       dreamShared: ' e outro trabalho',
-      none: (closed: number) => `${closed} trabalho(s) fechado(s) no período, nenhum com custo medido. O custo é gravado ao fechar o trabalho; os fechados antes desse registro ficam sem medida.`,
+      none: (closed: number, api: boolean) => `${closed} trabalho(s) fechado(s)${api ? ' ou passada(s) de API' : ''} no período, nenhum com custo medido. O custo é gravado ao fechar o trabalho; os fechados antes desse registro ficam sem medida.`,
     },
     // F-0703: os gráficos novos.
     charts: {
@@ -3691,7 +3691,7 @@ const en: Messages = {
       subtitleSolo: 'What the works (research, troubleshooting, questions) spent, recorded when closed with cerne work done — read-only.',
       loadError: (e: string) => `Failed to load the works costs: ${e}`,
       table: 'Works closed in the period',
-      coverage: (closed: number, measured: number) => `${closed} work(s) closed in the period, ${measured} with a cost`,
+      coverage: (closed: number, measured: number, api: boolean) => `${closed} work(s) closed ${api ? 'or API pass(es) ' : ''}in the period, ${measured} with a cost`,
       totals: 'Period total',
       empty: 'No work closed with a cost in the period.',
       cols: { id: 'Id', title: 'Title', actor: 'Who', start: 'Start', end: 'End', state: 'State', active: 'Active time', weighted: 'Weighted tokens', tokens: 'Tokens', refs: 'Refs' },
@@ -3714,7 +3714,7 @@ const en: Messages = {
       dreamTypes: { notes: 'dreaming: notes', sessions: 'dreaming: sessions' } as Record<string, string>,
       dreamCoverage: (n: number, measured: number) => `${n} record(s) with dreaming in the period, ${measured} with a cost`,
       dreamShared: ' and other work',
-      none: (closed: number) => `${closed} work(s) closed in the period, none with a measured cost. The cost is recorded when the work is closed; works closed before that recording have none.`,
+      none: (closed: number, api: boolean) => `${closed} work(s) closed ${api ? 'or API pass(es) ' : ''}in the period, none with a measured cost. The cost is recorded when the work is closed; works closed before that recording have none.`,
     },
     // F-0703: the new charts.
     charts: {
