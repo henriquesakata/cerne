@@ -536,12 +536,32 @@ describe('Custos — trabalhos de dreaming', () => {
     expect(rowIds()).not.toContain('W-0001')
     const totals = screen.getByRole('group', { name: 'Total do período' })
     expect(totals.textContent).toContain(compact(1_500_000))
-    expect(screen.getByText('2 passada(s) de dreaming no período, 2 com custo')).toBeInTheDocument()
+    expect(screen.getByText('2 registro(s) com dreaming no período, 2 com custo')).toBeInTheDocument()
   })
 
   it('sem passada de dreaming, o filtro não aparece', async () => {
     view('#/costs?view=work')
     await table()
     expect(screen.queryByRole('checkbox', { name: 'Só dreaming' })).toBeNull()
+  })
+})
+
+describe('Custos — modelo da passada de API e trabalho compartilhado', () => {
+  const table = () => screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+
+  // F-0731 crit. 6
+  it('a linha de API mostra o modelo, e o trabalho compartilhado diz que não é só dreaming', async () => {
+    api.fetchWorkCosts.mockResolvedValue(
+      report({
+        works: [work('W-0007', { dream: 'notes', dream_shared: true }), work('', { title: '', dream: 'sessions', model: 'claude-x-1', weighted_by_model: { 'claude-x-1': 1 } })],
+        closed: 2,
+        measured: 2,
+      }),
+    )
+    view('#/costs?view=work&dream=1')
+    const t = await table()
+    expect(t.textContent).toContain('dreaming: notas e outro trabalho')
+    expect(t.querySelector('.costs-title')!.parentElement!.parentElement!.textContent).toContain('claude-x-1')
+    expect(screen.getByText('2 registro(s) com dreaming no período, 2 com custo')).toBeInTheDocument()
   })
 })

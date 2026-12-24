@@ -171,7 +171,7 @@ export default function WorkCostsBody({
   // F-0731: the filter narrows the rows, and every total is of what it leaves.
   const onlyDream = params.get('dream') === '1'
   const r = onlyDream ? dreamOnly(all) : all
-  const dreamTitle = (w: WorkCostRow) => w.dream!.split(',').map((type) => t.costs.works.dreamTypes[type] ?? type).join(', ')
+  const dreamTitle = (w: WorkCostRow) => w.dream!.split(',').map((type) => t.costs.works.dreamTypes[type] ?? type).join(', ') + (w.dream_shared ? t.costs.works.dreamShared : '')
   const key = (w: WorkCostRow) => w.id || `dream ${w.ended_at}`
   const when = (iso: string) => (
     // browser time zone unless the viewer chose another; the whole instant on hover
@@ -248,6 +248,7 @@ export default function WorkCostsBody({
                     <td className="costs-title">
                       {w.title}
                       {w.dream && <span className="chip chip-candidate costs-dream">{dreamTitle(w)}</span>}
+                      {w.model && <span className="chip costs-dream">{w.model}</span>}
                     </td>
                     <td className="costs-level">
                       {/* the chip the work wears on Activity: done in green, abandoned struck */}

@@ -909,6 +909,8 @@ export type WorkCostRow = {
   // F-0731: os tipos de passada de dreaming que o trabalho carregou ("notes",
   // "sessions" ou os dois com vírgula); uma passada no modo de API vem sem id.
   dream?: string
+  dream_shared?: boolean // o trabalho já estava aberto: não é só dreaming
+  model?: string // passada no modo de API
 }
 export type WorkCostsReport = {
   since: string

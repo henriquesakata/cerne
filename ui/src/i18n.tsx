@@ -661,7 +661,8 @@ const ptBR = {
       rawTokens: (v: string) => `Tokens brutos no período: ${v}`,
       onlyDream: 'Só dreaming',
       dreamTypes: { notes: 'dreaming: notas', sessions: 'dreaming: sessões' } as Record<string, string>,
-      dreamCoverage: (n: number, measured: number) => `${n} passada(s) de dreaming no período, ${measured} com custo`,
+      dreamCoverage: (n: number, measured: number) => `${n} registro(s) com dreaming no período, ${measured} com custo`,
+      dreamShared: ' e outro trabalho',
       none: (closed: number) => `${closed} trabalho(s) fechado(s) no período, nenhum com custo medido. O custo é gravado ao fechar o trabalho; os fechados antes desse registro ficam sem medida.`,
     },
     // F-0703: os gráficos novos.
@@ -3665,7 +3666,8 @@ const en: Messages = {
       rawTokens: (v: string) => `Raw tokens in the period: ${v}`,
       onlyDream: 'Dreaming only',
       dreamTypes: { notes: 'dreaming: notes', sessions: 'dreaming: sessions' } as Record<string, string>,
-      dreamCoverage: (n: number, measured: number) => `${n} dreaming pass(es) in the period, ${measured} with a cost`,
+      dreamCoverage: (n: number, measured: number) => `${n} record(s) with dreaming in the period, ${measured} with a cost`,
+      dreamShared: ' and other work',
       none: (closed: number) => `${closed} work(s) closed in the period, none with a measured cost. The cost is recorded when the work is closed; works closed before that recording have none.`,
     },
     // F-0703: the new charts.
