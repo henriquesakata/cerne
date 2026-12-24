@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -154,5 +155,111 @@ func TestBuildDreamNotes_OffersTheTriggerKind(t *testing.T) {
 	_, prompts, _ = BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
 	if !strings.Contains(prompts[0], "Already proposed: trigger N-0001 (components: none)") {
 		t.Error("the open trigger proposal does not say its lists")
+	}
+}
+
+// triggerQueued is the fixture with one trigger proposal of N-0001 waiting:
+// new triggers and no component.
+func triggerQueued(t *testing.T) (repo, proj, cache string) {
+	t.Helper()
+	repo, proj, cache = triggerFixture(t)
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, triggerRaw("N-0001", `"when":["edit:internal/**"],"components":[],`))
+	if len(kept) != 1 {
+		t.Fatalf("dropped %v", dropped)
+	}
+	dreamQueued(t, repo, proj, cache, kept[0])
+	return repo, proj, cache
+}
+
+// F-0732 crit. 5
+func TestAcceptDream_ATriggerChangesThePlaceInOneCommitAndNothingElse(t *testing.T) {
+	repo, proj, cache := triggerQueued(t)
+	body, _ := store.LoadNoteContent(repo, "N-0001")
+	before := headCommits(t, repo)
+	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	if err != nil || got.ID != "N-0001" {
+		t.Fatalf("accept = %+v, %v", got, err)
+	}
+	// one commit changes the note, one closes the proposal
+	if n := headCommits(t, repo) - before; n != 2 {
+		t.Errorf("commits = %d, want 2", n)
+	}
+	n, _ := store.LoadNote(repo, "N-0001")
+	if !reflect.DeepEqual(n.When, []string{"edit:internal/**"}) || len(n.Components) != 0 || n.State != domain.NoteActive || n.SupersededBy != "" {
+		t.Errorf("note = %+v", n)
+	}
+	if after, _ := store.LoadNoteContent(repo, "N-0001"); after != body {
+		t.Errorf("body changed: %q", after)
+	}
+	if when, tags := dreamEvent(t, repo, "note.when"), dreamEvent(t, repo, "note.retagged"); when == nil || tags == nil || when.Payload["when"] != "edit:internal/**" || tags.Payload["components"] != "" {
+		t.Errorf("events = %+v, %+v", when, tags)
+	}
+	ev := dreamEvent(t, repo, "dream.accepted")
+	if ev == nil || ev.EntityID != "N-0001" || ev.Payload["kind"] != "trigger" || ev.Payload["chars_before"] != "" || ev.Payload["notes_in"] != "" {
+		t.Errorf("accepted = %+v; a move has no size", ev)
+	}
+}
+
+// F-0732 crit. 6
+func TestDreamStale_ANoteThatMovedAfterThePass(t *testing.T) {
+	for name, move := range map[string]func(repo, proj string) error{
+		"triggers": func(repo, proj string) error {
+			_, err := SetNoteWhen(repo, proj, "N-0001", []string{"bash:go vet"})
+			return err
+		},
+		"components": func(repo, proj string) error {
+			_, err := RetagNote(repo, proj, "N-0001", nil, []string{"cli"}, false, true, false)
+			return err
+		},
+		"text": func(repo, proj string) error {
+			_, err := AddErrata(repo, proj, "N-0001", "more", "human")
+			return err
+		},
+	} {
+		repo, proj, cache := triggerQueued(t)
+		if err := move(repo, proj); err != nil {
+			t.Fatal(err)
+		}
+		views, err := DreamViews(repo, proj, cache, nil)
+		if err != nil || len(views) != 1 || views[0].StaleNote != "N-0001" || views[0].StaleWhy != DreamStaleChanged {
+			t.Errorf("%s: views = %+v, %v", name, views, err)
+		}
+		before := headCommits(t, repo)
+		if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, ErrDreamStale) || headCommits(t, repo) != before {
+			t.Errorf("%s: accept = %v", name, err)
+		}
+	}
+}
+
+// F-0732 crit. 4: the view has the lists and the answers per context, and the
+// move is in no sum of notes that leave.
+func TestDreamViews_ATriggerProposal(t *testing.T) {
+	repo, proj, cache := triggerQueued(t)
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 {
+		t.Fatal(views, err)
+	}
+	v := views[0]
+	if v.TargetTitle != "Alpha" || v.Current != "" || len(v.Notes) != 1 || v.Notes[0].Noise != 1 || len(v.Notes[0].Feedback) != 5 || v.CitedFiles != nil {
+		t.Errorf("view = %+v", v)
+	}
+	if got := SumDreamNotes(views); got != (DreamNotesTotals{}) {
+		t.Errorf("totals = %+v", got)
+	}
+}
+
+// F-0732 crit. 6: a glossary with forbidden words keeps its component.
+func TestAcceptDream_ATriggerDoesNotOrphanTheForbiddenWords(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Word", Reason: "body", Components: []string{domain.GlossaryComponent}, Forbid: []string{"nope"}})
+	h := noteHashes(t, repo, "N-0001")
+	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "trigger", Target: "N-0001", From: store.DreamFromNotes, NoteHashes: h,
+		NewComponents: &[]string{}, ComponentsBefore: []string{domain.GlossaryComponent}})
+	if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, domain.ErrForbidNotGlossary) {
+		t.Fatalf("accept = %v", err)
 	}
 }

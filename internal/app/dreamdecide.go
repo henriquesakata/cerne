@@ -60,6 +60,11 @@ func DreamStale(repoDir string, p store.DreamProposal) (id, why string) {
 			return id, DreamStaleChanged
 		}
 	}
+	if p.Kind == dreamKindTrigger {
+		if n, err := store.LoadNote(repoDir, p.Target); err != nil || !slices.Equal(n.When, p.WhenBefore) || !slices.Equal(n.Components, p.ComponentsBefore) {
+			return p.Target, DreamStaleChanged
+		}
+	}
 	for _, e := range p.Proof {
 		if e.Entity == "" {
 			continue
@@ -244,6 +249,11 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = p.Target
+	case p.Kind == dreamKindTrigger:
+		if err := moveNote(repoDir, projDir, p, check); err != nil {
+			return got, err
+		}
+		got.ID = p.Target
 	case p.Kind == "instruction":
 		if got.Diff, err = replaceInstructionLine(projDir, instr, p); err != nil {
 			return got, err
@@ -350,8 +360,12 @@ func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
 	return z
 }
 
-// after is the fields of the accept's event: id is the note made or changed.
+// after is the fields of the accept's event: id is the note made or changed. A
+// move changes no text, so it has no size.
 func (z dreamSize) after(repoDir, kind, id string) map[string]string {
+	if kind == dreamKindTrigger {
+		return nil
+	}
 	n := 0
 	if kind != "retire" && kind != "instruction" {
 		text, err := dreamNoteText(repoDir, id)

@@ -512,28 +512,15 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 			n.Facets = nf
 		}
 		if setComponents {
-			n.Components = domain.NormalizeComponents(components)
-			if err := checkComponents(repoDir, n.Components, force); err != nil {
+			if err := setNoteComponents(repoDir, &n, components, force); err != nil {
 				return "", err
-			}
-			// F-0550: glossary and its forbid list move together.
-			if !slices.Contains(n.Components, domain.GlossaryComponent) && len(n.Forbid) > 0 {
-				return "", fmt.Errorf("%w: %s has forbidden words — empty the list first (cerne note forbid %s --clear)", domain.ErrForbidNotGlossary, id, id)
-			}
-			if slices.Contains(n.Components, domain.GlossaryComponent) && n.State == domain.NoteActive {
-				if err := checkGlossaryCollision(repoDir, []string{id}, n.Title, n.Forbid); err != nil {
-					return "", err
-				}
 			}
 		}
 		n.UpdatedAt = time.Now().UTC()
 		if err := store.SaveNote(repoDir, n); err != nil {
 			return "", err
 		}
-		ev := domain.NewEvent(id, "note.retagged", map[string]string{
-			"facets":     strings.Join(n.Facets, ","),
-			"components": strings.Join(n.Components, ","),
-		}, EventActor())
+		ev := noteRetaggedEvent(n)
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}
@@ -543,6 +530,34 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 		return store.Note{}, err
 	}
 	return n, nil
+}
+
+// setNoteComponents replaces n's components in memory, refusing what a retag
+// refuses.
+func setNoteComponents(repoDir string, n *store.Note, components []string, force bool) error {
+	n.Components = domain.NormalizeComponents(components)
+	if err := checkComponents(repoDir, n.Components, force); err != nil {
+		return err
+	}
+	// F-0550: glossary and its forbid list move together.
+	if !slices.Contains(n.Components, domain.GlossaryComponent) && len(n.Forbid) > 0 {
+		return fmt.Errorf("%w: %s has forbidden words — empty the list first (cerne note forbid %s --clear)", domain.ErrForbidNotGlossary, n.ID, n.ID)
+	}
+	if slices.Contains(n.Components, domain.GlossaryComponent) && n.State == domain.NoteActive {
+		return checkGlossaryCollision(repoDir, []string{n.ID}, n.Title, n.Forbid)
+	}
+	return nil
+}
+
+func noteRetaggedEvent(n store.Note) domain.Event {
+	return domain.NewEvent(n.ID, "note.retagged", map[string]string{
+		"facets":     strings.Join(n.Facets, ","),
+		"components": strings.Join(n.Components, ","),
+	}, EventActor())
+}
+
+func noteWhenEvent(n store.Note) domain.Event {
+	return domain.NewEvent(n.ID, "note.when", map[string]string{"when": strings.Join(n.When, ",")}, EventActor())
 }
 
 // SetNoteForbid replaces the forbid list of an active glossary note in the
@@ -625,7 +640,7 @@ func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error)
 		if err := store.SaveNote(repoDir, n); err != nil {
 			return "", err
 		}
-		ev := domain.NewEvent(id, "note.when", map[string]string{"when": strings.Join(norm, ",")}, EventActor())
+		ev := noteWhenEvent(n)
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}

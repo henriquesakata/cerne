@@ -102,12 +102,16 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 		if v.From != store.DreamFromNotes || v.Stale() {
 			continue
 		}
-		v.CitesUnread, v.Unmeasured = filesErr != nil || docsErr != nil, unmeasured
+		moves := v.Kind == dreamKindTrigger // who cites it does not matter: it stays
+		v.CitesUnread, v.Unmeasured = !moves && (filesErr != nil || docsErr != nil), unmeasured
 		v.FeedbackUnread = cardsErr != nil
 		targets := dreamTargets(v.DreamProposal)
 		for _, id := range targets {
 			text, _ := dreamNoteText(repoDir, id)
 			v.Notes = append(v.Notes, DreamNoteSeen{ID: id, Chars: utf8.RuneCountInString(text), Deliveries: use[id].Count, Uses: use[id].uses(), NoteCards: cards[id]})
+			if moves {
+				continue
+			}
 			v.CitedFiles = append(v.CitedFiles, files[id]...)
 			for _, by := range docs[id] {
 				if !slices.Contains(targets, by) { // it leaves too
@@ -162,7 +166,7 @@ func SumDreamNotes(views []DreamView) DreamNotesTotals {
 	var t DreamNotesTotals
 	seen := map[string]bool{}
 	for _, v := range views {
-		if v.From != store.DreamFromNotes || v.Stale() {
+		if v.From != store.DreamFromNotes || v.Stale() || v.Kind == dreamKindTrigger {
 			continue
 		}
 		for _, n := range v.Notes {

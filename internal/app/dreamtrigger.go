@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -132,4 +133,42 @@ func dreamPlaceChange(p store.DreamProposal) string {
 		return ""
 	}
 	return " (" + strings.ReplaceAll(strings.Join(out, "; "), "(none)", "none") + ")"
+}
+
+// moveNote changes the triggers and components of an accepted "trigger"
+// proposal in one commit, as 'note when' and 'note retag' would. check runs
+// inside the backend lock.
+func moveNote(repoDir, projDir string, p store.DreamProposal, check func() error) error {
+	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		if err := check(); err != nil {
+			return "", err
+		}
+		n, err := store.LoadNote(repoDir, p.Target)
+		if err != nil {
+			return "", err
+		}
+		var events []domain.Event
+		if p.NewComponents != nil {
+			if err := setNoteComponents(repoDir, &n, *p.NewComponents, false); err != nil {
+				return "", err
+			}
+			events = append(events, noteRetaggedEvent(n))
+		}
+		if p.NewWhen != nil {
+			if n.When, err = domain.NormalizeTriggers(*p.NewWhen); err != nil {
+				return "", err
+			}
+			events = append(events, noteWhenEvent(n))
+		}
+		n.UpdatedAt = time.Now().UTC()
+		if err := store.SaveNote(repoDir, n); err != nil {
+			return "", err
+		}
+		for _, ev := range events {
+			if err := store.AppendEvent(repoDir, ev); err != nil {
+				return "", err
+			}
+		}
+		return "cerne: move " + p.Target, nil
+	})
 }
