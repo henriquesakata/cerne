@@ -46,6 +46,18 @@ describe('Dashboard — cartão do dreaming', () => {
     expect(lines()).toContain('Texto ativonão medido')
   })
 
+  // F-0732 crit. 7
+  it('conta as notas que mudaram de lugar, com o que os cards disseram antes e depois', () => {
+    const moved = { ...result, moved: 3, moved_before_helped: 4, moved_before_noise: 9, moved_after_helped: 0, moved_after_noise: 0, moved_answered: false }
+    const { rerender } = render(<DashboardDream dream={moved} />)
+    expect(lines()).toContain('Notas que mudaram de lugar3')
+    expect(screen.getByText('Das que mudaram de lugar, antes: ajudaram em 4 cards, foram ruído em 9. Nenhum card respondeu depois do aceite.')).toBeInTheDocument()
+    rerender(<DashboardDream dream={{ ...moved, moved_answered: true, moved_after_helped: 5, moved_after_noise: 1 }} />)
+    expect(screen.getByText('Das que mudaram de lugar, antes: ajudaram em 4 cards, foram ruído em 9. Depois: ajudaram em 5 cards, foram ruído em 1.')).toBeInTheDocument()
+    rerender(<DashboardDream dream={result} />)
+    expect(screen.queryByText(/mudaram de lugar, antes/)).not.toBeInTheDocument()
+  })
+
   // F-0731 crit. 12
   it('sem aceite no período, não há cartão', () => {
     const { container } = render(<DashboardDream dream={null} />)

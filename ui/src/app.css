@@ -5278,6 +5278,7 @@ a.usage-id { color: var(--link); }
 .dream-item h3 { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .dream-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.25rem; }
 .dream-compare .doc { padding: 0; }
+.dream-compare h4 { margin: 0.4rem 0 0.1rem; font-size: 0.8rem; color: var(--muted); } /* F-0732 */
 .dream-excerpts { margin: 0 0 0.5rem; padding-left: 1.25rem; font-size: 0.9rem; }
 .dream-excerpts li { margin: 0.15rem 0; }
 .dream-excerpts a { white-space: nowrap; } /* an id never breaks at its hyphen */

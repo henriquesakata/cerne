@@ -545,4 +545,31 @@ describe('Dreaming', () => {
     fireEvent.click(rows()[2])
     expect(await within(en).findByText(/The cards’ answers were not read/)).toBeInTheDocument()
   })
+
+  // F-0732 crit. 4
+  it('shows a move as triggers and components before and after, with the answers per context and no text', async () => {
+    const move: DreamProposal = {
+      ...base, n: 12, kind: 'trigger', from: 'notes', target: 'N-0162', target_title: 'Testes do cli', text: '', current: '', excerpts: [], sessions: [],
+      when_before: ['edit:internal/cli/**'], components_before: ['cli', 'testing'], new_components: ['app'],
+      notes: [{ id: 'N-0162', chars: 50, deliveries: 1, uses: 0, helped: 2, helped_cards: ['F-0001', 'F-0002'], noise: 1, noise_cards: ['F-0003'], feedback: [{ context: 'component:cli', helped: 0, noise: 1 }] }],
+    }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([move, { ...move, n: 13, new_when: [], new_components: undefined, stale_why: 'changed', stale_note: 'N-0162' }])
+    open('pt-BR', '12')
+    const p = await panel()
+    const column = (name: string) => within(p).getByRole('heading', { name }).parentElement!
+    expect(column('Antes')).toHaveTextContent('Gatilhosedit:internal/cli/**Componentescli (sai)testing (sai)')
+    expect(column('Depois')).toHaveTextContent('Gatilhosedit:internal/cli/**Componentesapp (entra)')
+    expect(within(p).getByRole('heading', { name: 'O que os cards responderam' }).nextElementSibling).toHaveTextContent('component:cli: ajudou 0, ruído 1')
+    for (const name of ['O que saiu do texto', 'Quem ainda cita', 'Nota atual', 'Proposta']) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
+    expect(rows()[0]).toHaveTextContent('Lugar da nota · 1 entrega, 0 usosN-0162 Testes do cli')
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1) // accepting several takes a move
+    fireEvent.click(rows()[1])
+    expect(await within(p).findByText(/O texto, os gatilhos ou os componentes de N-0162 mudaram/)).toBeInTheDocument()
+    expect(column('Depois')).toHaveTextContent('GatilhosnenhumComponentesclitesting')
+    cleanup()
+    open('en', '12')
+    const en = await panel()
+    expect(within(en).getByRole('heading', { name: 'After' }).parentElement).toHaveTextContent('app (added)')
+    expect(within(en).getByRole('heading', { name: 'Before' }).parentElement).toHaveTextContent('cli (removed)')
+  })
 })
