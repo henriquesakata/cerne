@@ -118,7 +118,7 @@ func ingestDreamNotes(out io.Writer, ctx projCtx) error {
 		}
 		return fmt.Errorf("no part has an answer yet: answer %s into %s, then run 'cerne dream --notes --ingest'", dreamNotesRel(1, "md"), dreamNotesRel(1, "json"))
 	}
-	got, err := app.IngestDreamNotes(ctx.repoDir, ctx.projDir, pass, answered, raw, time.Now())
+	got, err := app.IngestDreamNotes(ctx.repoDir, ctx.projDir, pass, answered, raw, delegatedDreamRun(), time.Now())
 	if err != nil {
 		return err
 	}

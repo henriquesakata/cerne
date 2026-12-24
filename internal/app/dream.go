@@ -448,7 +448,7 @@ func DreamDroppedText(dropped map[string]int) string {
 // backend's queue; the personal ones go to the project's local cache and never
 // to the backend. Each queue numbers apart, never reusing a number. No note, no
 // instruction file changes (F-0618).
-func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint.InstructionFile, answer []RawDreamProposal, now time.Time) (DreamIngest, error) {
+func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint.InstructionFile, answer []RawDreamProposal, run DreamRun, now time.Time) (DreamIngest, error) {
 	var res DreamIngest
 	var personal []store.DreamProposal
 	raw, leftOut, leftOutTotal := splitDreamLeftOut(answer)
@@ -500,6 +500,8 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 			"accepted": strconv.Itoa(len(res.Project)), "personal": strconv.Itoa(len(res.Personal)), "dropped": DreamDroppedText(dropped),
 			"left_out": strconv.Itoa(leftOutTotal),
 		}
+		payload["created_at"] = now.UTC().Format(time.RFC3339Nano) // the proposals of this collection carry it
+		run.payload(payload)
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.ingested", payload, EventActor())); err != nil {
 			return "", err
 		}

@@ -125,7 +125,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		if err != nil {
 			return err
 		}
-		return ingestDream(cmd, ctx, cacheDir, pass, instr, string(data))
+		return ingestDream(cmd, ctx, cacheDir, pass, instr, string(data), delegatedDreamRun())
 	}
 
 	pass, err := app.BuildDreamPass(cacheDir, ctx.projDir, cost.ClaudeRoots(), time.Now(), days)
@@ -227,11 +227,11 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 	if err != nil {
 		return err
 	}
-	reply, err := prov.Complete(cmd.Context(), prompt)
+	reply, run, err := completeDream(cmd.Context(), prov, mode, prompt)
 	if err != nil {
 		return err
 	}
-	return ingestDream(cmd, ctx, cacheDir, pass, instr, reply)
+	return ingestDream(cmd, ctx, cacheDir, pass, instr, reply, run)
 }
 
 // dreamPRLine says how many PRs the pass read and, when the forge left some
@@ -264,12 +264,12 @@ func readDreamAnswer(cmd *cobra.Command, projDir, from string) ([]byte, error) {
 
 // ingestDream parses the answer, queues what passes every check and prints
 // the outcome.
-func ingestDream(cmd *cobra.Command, ctx projCtx, cacheDir string, pass app.DreamPass, instr []lint.InstructionFile, reply string) error {
+func ingestDream(cmd *cobra.Command, ctx projCtx, cacheDir string, pass app.DreamPass, instr []lint.InstructionFile, reply string, run app.DreamRun) error {
 	raw, err := app.ParseDreamProposals(reply)
 	if err != nil {
 		return err
 	}
-	got, err := app.IngestDream(ctx.repoDir, ctx.projDir, cacheDir, pass, instr, raw, time.Now())
+	got, err := app.IngestDream(ctx.repoDir, ctx.projDir, cacheDir, pass, instr, raw, run, time.Now())
 	if err != nil {
 		return err
 	}

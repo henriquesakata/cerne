@@ -404,7 +404,7 @@ type DreamNotesIngest struct {
 // in the project's queue, in one backend commit with a dream.notes_ingested
 // event: its own, so this pass never silences the reminder of the sessions'
 // one. answered is how many parts the answer covers. No note changes.
-func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int, answer []RawDreamNote, now time.Time) (DreamNotesIngest, error) {
+func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int, answer []RawDreamNote, run DreamRun, now time.Time) (DreamNotesIngest, error) {
 	var res DreamNotesIngest
 	var raw []RawDreamNote
 	var base []RawDreamProposal
@@ -445,6 +445,8 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int
 			"notes": strconv.Itoa(len(pass.Hashes)), "parts": strconv.Itoa(pass.Parts), "answered": strconv.Itoa(answered),
 			"received": strconv.Itoa(len(raw)), "accepted": strconv.Itoa(len(kept)), "dropped": DreamDroppedText(counts), "left_out": strconv.Itoa(leftOutTotal),
 		}
+		payload["created_at"] = now.UTC().Format(time.RFC3339Nano) // the proposals of this collection carry it
+		run.payload(payload)
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.notes_ingested", payload, EventActor())); err != nil {
 			return "", err
 		}

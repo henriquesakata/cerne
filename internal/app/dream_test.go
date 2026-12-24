@@ -311,7 +311,7 @@ func TestIngestDream_QueuesProjectInTheBackendPersonalInTheCacheAndChangesNoNote
 		}),
 		dreamRaw(func(r *RawDreamProposal) { r.Excerpts = r.Excerpts[:1] }), // dropped
 	}
-	got, err := IngestDream(repo, proj, cache, dreamPassOf(), dreamInstr(instrText), raw, dreamNow)
+	got, err := IngestDream(repo, proj, cache, dreamPassOf(), dreamInstr(instrText), raw, DreamRun{}, dreamNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +382,7 @@ func TestIngestDream_ATokenInATranscriptNeverReachesTheQueue(t *testing.T) {
 	clean := leak
 	clean.Excerpts = []RawDreamExcerpt{quote("sa"), quote("sb"), quote("sc")}
 
-	got, err := IngestDream(repo, proj, cache, pass, nil, []RawDreamProposal{leak, clean}, dreamNow)
+	got, err := IngestDream(repo, proj, cache, pass, nil, []RawDreamProposal{leak, clean}, DreamRun{}, dreamNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestIngestDream_ListsWhatWasLeftOutAndQueuesNoneOfIt(t *testing.T) {
 	for i := range dreamLeftOutMax + 1 {
 		raw = append(raw, RawDreamProposal{Kind: "left_out", Text: fmt.Sprintf("one-off %d", i), Reason: "a single request"})
 	}
-	got, err := IngestDream(repo, proj, cache, dreamPassOf(), nil, raw, dreamNow)
+	got, err := IngestDream(repo, proj, cache, dreamPassOf(), nil, raw, DreamRun{}, dreamNow)
 	if err != nil {
 		t.Fatal(err)
 	}
