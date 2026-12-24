@@ -40,6 +40,7 @@ func TestBuildDreamNotes_OffersTheCheckKind(t *testing.T) {
 		"what to do now with the exact command or function", "when it is right to go on",
 		"may yield two proposals", `"warns": false`,
 		"A case is always a single line", "reduced to the line that decides", "no code fences",
+		"in a comment at the end of the case's own line",
 		"why the check is worth having, then what it does not catch and its false alarms. Never empty",
 	} {
 		if !strings.Contains(parts[0], want) {
