@@ -534,6 +534,15 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int
 			"received": strconv.Itoa(len(raw)), "accepted": strconv.Itoa(len(kept)), "dropped": DreamDroppedText(counts), "left_out": strconv.Itoa(leftOutTotal),
 		}
 		payload["created_at"] = now.UTC().Format(time.RFC3339Nano) // the proposals of this collection carry it
+		conflicts := 0
+		for _, p := range kept {
+			if p.Kind == dreamKindConflict {
+				conflicts++
+			}
+		}
+		if conflicts > 0 {
+			payload["conflicts"] = strconv.Itoa(conflicts)
+		}
 		run.payload(payload)
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.notes_ingested", payload, EventActor())); err != nil {
 			return "", err

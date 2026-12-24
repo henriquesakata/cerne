@@ -174,3 +174,50 @@ func TestAcceptDream_ConflictGoneStale(t *testing.T) {
 		}
 	}
 }
+
+// F-0735 crit. 8: the results count the contradictions found, resolved and
+// rejected; text is measured only when a note was replaced.
+func TestDreamResultOf_Conflicts(t *testing.T) {
+	repo, proj, cache, pass := conflictFixture(t)
+	n1, n2 := side("N-0001", conflictN1, "Say Tuesdays."), side("N-0002", conflictN2, "Say any day.")
+	file := side("CLAUDE.md", conflictClaud, "Say green.")
+	dec := side("D-0001", conflictD, "Say Mondays.")
+	raw := conflictRaw(t, n1, n2)
+	raw = raw[:len(raw)-1] + "," + conflictRaw(t, n1, file)[1:]
+	raw = raw[:len(raw)-1] + "," + conflictRaw(t, n2, dec)[1:]
+	since := time.Now().Add(-time.Hour)
+	if got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, raw), DreamRun{}, time.Now()); err != nil || len(got.Queued) != 3 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	result := func() DreamResult {
+		t.Helper()
+		events, err := store.ReadEvents(repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := DreamResultOf(events, since, time.Now().Add(time.Hour))
+		if r == nil {
+			t.Fatal("no dreaming card")
+		}
+		return *r
+	}
+	if r := result(); r.Conflicts != 3 || r.ConflictsResolved != 0 || r.ConflictsRejected != 0 {
+		t.Errorf("after the pass: %+v", r)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "2", "N-0001"); err != nil { // the file lost: no note changes
+		t.Fatal(err)
+	}
+	if r := result(); r.ConflictsResolved != 1 || r.CharsBefore+r.CharsAfter+r.Unsized != 0 {
+		t.Errorf("a file lost: %+v", r)
+	}
+	if _, err := RejectDream(repo, proj, cache, "3", "both hold"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001"); err != nil {
+		t.Fatal(err)
+	}
+	r := result()
+	if r.Conflicts != 3 || r.ConflictsResolved != 2 || r.ConflictsRejected != 1 || r.CharsBefore == 0 || r.CharsAfter != len("Say Tuesdays.") || r.Unsized != 0 || r.Shortened != 0 {
+		t.Errorf("after the decisions: %+v", r)
+	}
+}

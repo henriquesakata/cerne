@@ -123,6 +123,11 @@ type DreamResult struct {
 	Runs       int `json:"runs"`
 	RunsOK     int `json:"runs_ok"`
 	RunsFailed int `json:"runs_failed"`
+	// The contradictions the passes over the notes queued (F-0735), and what a
+	// person did with them: chose a side, or said both hold.
+	Conflicts         int `json:"conflicts"`
+	ConflictsResolved int `json:"conflicts_resolved"`
+	ConflictsRejected int `json:"conflicts_rejected"`
 }
 
 // dreamCollections is the collections of one pass, oldest first.
@@ -376,7 +381,18 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 	runbooks := map[string]time.Time{} // runbook the dreaming created -> its accept
 	found := false
 	for _, e := range events {
-		if e.Type != "dream.accepted" || e.At.Before(since) || !e.At.Before(until) {
+		if e.At.Before(since) || !e.At.Before(until) {
+			continue
+		}
+		switch {
+		case e.Type == "dream.notes_ingested" && payloadInt(e, "conflicts") > 0:
+			r.Conflicts += payloadInt(e, "conflicts")
+			found = true
+		case e.Type == "dream.rejected" && e.Payload["kind"] == dreamKindConflict:
+			r.ConflictsRejected++
+			found = true
+		}
+		if e.Type != "dream.accepted" {
 			continue
 		}
 		found = true
@@ -402,6 +418,11 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		case dreamKindRunbook:
 			r.Runbooks++
 			runbooks[e.EntityID] = e.At
+		case dreamKindConflict:
+			r.ConflictsResolved++
+			if !strings.HasPrefix(e.EntityID, "N-") {
+				continue // a decision or a file lost: no note changed
+			}
 		case dreamKindTrigger: // the text stays: no size
 			if at, ok := moved[e.EntityID]; !ok || e.At.Before(at) {
 				moved[e.EntityID] = e.At
