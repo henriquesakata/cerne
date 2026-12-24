@@ -93,3 +93,13 @@ func TestPrintDreamNote_CheckThatWarns(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// F-0736 crit. 5: with the flow off a check waits; it is not called stale.
+func TestPrintDreamNote_WaitsForTheFlow(t *testing.T) {
+	var b strings.Builder
+	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 3, Kind: "check", Target: "N-0001", From: store.DreamFromNotes, Scope: "project"},
+		StaleNote: "N-0001", StaleWhy: app.DreamStaleNoFlow})
+	if got := b.String(); strings.Contains(got, "stale") || !strings.Contains(got, "waiting: the feature flow is off") || strings.Contains(got, "card is done") {
+		t.Errorf("%s", got)
+	}
+}

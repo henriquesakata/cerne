@@ -201,7 +201,7 @@ function Meta({ p }: { p: DreamProposal }) {
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -265,7 +265,8 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
       ) : (
       <div className="dream-item">
         {p.stale_why === 'check-open' && <p>{t.dream.waitsForCard} <Entity id={p.stale_note ?? ''} />{t.dream.waitsForWhy}</p>}
-        {p.stale_why && p.stale_why !== 'check-open' && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.stale_why === 'flow-off' && <p>{t.dream.flowOff}</p>}
+        {p.stale_why && p.stale_why !== 'check-open' && p.stale_why !== 'flow-off' && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
         {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
         {p.title && p.target && <p><code>{targets(p)}</code> {p.target_title}</p>}
         {p.scope === 'personal' && <p>{t.dream.personalNote}</p>}

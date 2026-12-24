@@ -717,3 +717,17 @@ func TestDreamCheck_AGoneCardHoldsNothing(t *testing.T) {
 		t.Errorf("%+v %v", cards["N-0001"], err)
 	}
 }
+
+// F-0736 crit. 5: a check queued before the feature flow was turned off waits,
+// and says why; the flow back on, it is accepted.
+func TestDreamCheck_QueuedBeforeTheFlowWasOff(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	featuresOff(t, proj)
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 || views[0].StaleWhy != DreamStaleNoFlow || views[0].StaleNote != "N-0001" {
+		t.Fatalf("%+v %v", views, err)
+	}
+	if got := DreamStaleText("N-0001", DreamStaleNoFlow); !strings.Contains(got, "the feature flow is off") {
+		t.Error(got)
+	}
+}

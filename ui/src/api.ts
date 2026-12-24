@@ -3211,7 +3211,7 @@ export interface DreamProposal {
   // kind 'check' (F-0736): a verificação que o card vai pedir
   check?: { rule: string; how: 'test' | 'lint' | 'hook'; where: string; warns?: boolean; message: string; passes: string; fails: string }
   stale_note?: string
-  stale_why?: 'inactive' | 'changed' | 'helped' | 'check-open' // set: a note it depends on is not what the pass read, or a card of a check holds it
+  stale_why?: 'inactive' | 'changed' | 'helped' | 'check-open' | 'flow-off' // set: it cannot be accepted now: a note changed, a card of a check holds it, or the feature flow is off
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
   // the two lists name them
   notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; helped_cards?: string[]; noise: number; noise_cards?: string[]; feedback?: { context: string; helped: number; noise: number }[] }[]

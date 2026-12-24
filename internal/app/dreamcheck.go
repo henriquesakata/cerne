@@ -232,6 +232,10 @@ func dreamCheckModule(modules, components []string, where string) string {
 // note is what protects the rule until then. The note of DreamStale is the card.
 const DreamStaleCheck = "check-open"
 
+// DreamStaleNoFlow: a check is a card, and the feature flow is off. The
+// proposal holds again once it is on.
+const DreamStaleNoFlow = "flow-off"
+
 // dreamCheckCard is the cards the accepted checks of one note opened: the one
 // still open, and else the delivered one, "" when there is none. A card that was
 // rejected or superseded counts as none. err: the card open names could not be

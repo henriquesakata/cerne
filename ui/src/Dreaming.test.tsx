@@ -774,3 +774,14 @@ it('says a check warns and shows each case apart', async () => {
   expect(p.textContent).toContain('Warns and lets the work go on; it does not refuse.')
   expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['keep one', 'keep two', 'bad one'])
 })
+
+// F-0736 crit. 5
+it('says a check waits for the feature flow, and never that it is stale', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'flow-off', stale_note: 'N-0001' }])
+  open('en', '8')
+  const p = await panel()
+  expect(rows()[0].textContent).toContain('Check · waits for the feature flow')
+  expect(p.textContent).toContain('The feature flow is off: this can be accepted once it is turned on.')
+  expect(document.body.textContent).not.toMatch(/stale|Reject it to clear/)
+  expect(within(p).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
+})

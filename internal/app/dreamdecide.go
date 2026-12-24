@@ -15,6 +15,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -90,6 +91,9 @@ func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string)
 			}
 		}
 	}
+	if p.Kind == dreamKindCheck && !project.FeaturesEnabled(projDir) {
+		return p.Target, DreamStaleNoFlow
+	}
 	if card := dreamCheckWaits(repoDir, p); card != "" {
 		return card, DreamStaleCheck
 	}
@@ -111,6 +115,8 @@ func DreamStaleText(note, why string) string {
 		return note + " is no longer active"
 	case DreamStaleCheck:
 		return "the check of " + note + " is not done: until then the note is what protects the rule"
+	case DreamStaleNoFlow:
+		return "the feature flow is off: a check is a card"
 	case DreamStaleHelped:
 		return note + " has since helped in a context the move drops"
 	}
@@ -152,6 +158,8 @@ func checkDreamStale(repoDir, projDir string, p store.DreamProposal) func() erro
 		if note, why := DreamStale(repoDir, projDir, p); why == DreamStaleCheck {
 			// The proposal holds again once the card is done: not one to reject.
 			return fmt.Errorf("%w: %s; nothing was changed — accept it after %s is done, or once that card is rejected", ErrDreamStale, DreamStaleText(note, why), note)
+		} else if why == DreamStaleNoFlow { // turned off since the accept began
+			return fmt.Errorf("%w; nothing was changed", ErrFeaturesDisabled)
 		} else if why != "" {
 			return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamStaleText(note, why), DreamLabel(p))
 		}
