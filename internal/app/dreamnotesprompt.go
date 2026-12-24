@@ -53,7 +53,11 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 		fmt.Fprintf(&b, "Files that cite it: %s\n", orNone(strings.Join(files, ", ")))
 	}
 	for _, p := range d.decided[n.ID] {
-		what := p.Kind + " " + strings.Join(dreamTargets(p), ", ") + dreamPlaceChange(p)
+		who := dreamTargets(p)
+		if p.Kind == dreamKindConflict { // the decision or file it is against too
+			who = dreamSideIDs(p)
+		}
+		what := p.Kind + " " + strings.Join(who, ", ") + dreamPlaceChange(p)
 		if p.Status == store.DreamOpen {
 			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose it again.\n", what)
 			continue

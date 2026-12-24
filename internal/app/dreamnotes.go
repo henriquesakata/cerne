@@ -341,7 +341,13 @@ func dreamNotesDecided(repoDir, projDir string, queue []store.DreamProposal, has
 // dreamNotesStands reports whether p, of an earlier pass over the notes, was
 // rejected or waits for a person, with its notes as they are in hashes.
 func dreamNotesStands(repoDir, projDir string, p store.DreamProposal, hashes map[string]string) bool {
-	if p.From != store.DreamFromNotes || p.Status == store.DreamAccepted {
+	if p.From != store.DreamFromNotes {
+		return false
+	}
+	if p.Kind == dreamKindConflict {
+		return dreamConflictStands(repoDir, projDir, p, hashes)
+	}
+	if p.Status == store.DreamAccepted {
 		return false
 	}
 	for _, id := range dreamTargets(p) {

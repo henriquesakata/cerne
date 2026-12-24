@@ -65,6 +65,9 @@ type RawDreamNote struct {
 	Keeps string `json:"keeps"`
 	// Note is the note an erratum of a runbook comes from.
 	Note string `json:"note"`
+	// The question and the sides of a "conflict" proposal (F-0735).
+	Question string            `json:"question"`
+	Sides    []store.DreamSide `json:"sides"`
 }
 
 // ParseDreamNotes reads the agent's answer to one part.
@@ -116,7 +119,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	// What an earlier ingestion queued counts too: the parts come in one by one.
 	leaving, stays := map[string]bool{}, map[string]bool{}
 	for _, o := range queue {
-		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger {
+		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger || o.Kind == dreamKindConflict {
 			continue
 		}
 		for _, id := range dreamTargets(o) {
@@ -131,11 +134,15 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		if reason == "" {
 			reason = dreamNotesRepeated(repoDir, projDir, p, slices.Concat(queue, checked))
 		}
-		moves := p.Kind == dreamKindTrigger // the note changes place, it does not leave
+		// A trigger moves the note and a conflict only asks: neither takes one out.
+		moves := p.Kind == dreamKindTrigger || p.Kind == dreamKindConflict
 		if reason == "" && !moves && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
 			reason = DreamDropKeeper
 		}
 		if reason != "" {
+			for _, s := range r.Sides { // a conflict has no target of its own
+				r.Target = strings.TrimPrefix(r.Target+","+s.ID, ",")
+			}
 			drop(reason, r.Target)
 			continue
 		}
@@ -177,7 +184,11 @@ func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others [
 			}
 			return DreamDropAlready
 		}
-		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
+		if p.Kind == dreamKindConflict { // the pair, in either order
+			if o.Kind != p.Kind || !slices.Equal(dreamSideIDs(o), dreamSideIDs(p)) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
+				continue
+			}
+		} else if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
 			continue
 		}
 		if o.Status == store.DreamRejected {
@@ -199,6 +210,8 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	ids := strings.Fields(strings.ReplaceAll(r.Target, ",", " "))
 	p.Target = strings.Join(ids, ",")
 	switch r.Kind {
+	case dreamKindConflict:
+		return p, c.conflict(&p, r)
 	case "errata": // of a runbook that already covers the case: the note stays as it is
 		if !dreamRunbookErrata(p) {
 			return p, DreamDropKind // a note's erratum is not of this pass
