@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 )
 
@@ -26,17 +27,21 @@ var endless = map[string]bool{
 // (B-0161): `cerne push 2>&1 | head -1` used to die by SIGPIPE at the next
 // progress line, before the commit, and the pipeline still exited 0.
 func surviveClosedOutput(cmd *cobra.Command) {
-	if endless[cmd.CommandPath()] {
+	root := cmd.Root()
+	// Another writer: cerne mcp runs this command in process, and its signals
+	// are the server's.
+	if endless[cmd.CommandPath()] || root.OutOrStdout() != os.Stdout {
 		return
 	}
 	// Notify, not Ignore: an ignored signal would be inherited by the git
 	// processes cerne runs. Nobody reads the channel; the write gets EPIPE.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
-	root := cmd.Root()
-	if root.OutOrStdout() == os.Stdout {
+	// A terminal never closes on its writer, and a program cerne runs (brew)
+	// draws its progress only when it gets the terminal itself.
+	if !isatty.IsTerminal(os.Stdout.Fd()) {
 		root.SetOut(unreadOK{os.Stdout})
 	}
-	if root.ErrOrStderr() == os.Stderr {
+	if root.ErrOrStderr() == os.Stderr && !isatty.IsTerminal(os.Stderr.Fd()) {
 		root.SetErr(unreadOK{os.Stderr})
 	}
 }

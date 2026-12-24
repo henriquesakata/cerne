@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
@@ -12,5 +14,16 @@ func TestEndlessCommandsExist(t *testing.T) {
 		if err != nil || cmd.CommandPath() != path {
 			t.Errorf("no command %q (found %q, %v)", path, cmd.CommandPath(), err)
 		}
+	}
+}
+
+// B-0161: 'cerne mcp' runs commands in process, with its own writer: they must
+// not change the signals of the server around them.
+func TestInProcessCommandKeepsItsHostOutput(t *testing.T) {
+	root := Root()
+	root.SetOut(&bytes.Buffer{})
+	surviveClosedOutput(root)
+	if root.ErrOrStderr() != os.Stderr {
+		t.Error("an in-process command changed the output of its host")
 	}
 }
