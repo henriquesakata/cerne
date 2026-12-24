@@ -163,6 +163,8 @@ func TestBuildDreamNotes_TheRequestAsksWhenEachSideHolds(t *testing.T) {
 		`"## ` + doclang.Section(doclang.Decision, "Context", store.DocsLanguage(repo)) + `"`, `"## ` + doclang.Section(doclang.Decision, "Consequences", store.DocsLanguage(repo)) + `"`,
 		"Each own text is read alone later: it states every case, what holds in each, and the id or path the case comes from",
 		"Every sentence that holds in only one case says which one", "no sentence of the old rule stays without its case",
+		"A note's own text never cites by id a decision that is a side", "a new one takes its place, and the id would point at the old rule",
+		"name what it is about", "Notes and files are still cited by id or path",
 		"adapted to both cases",
 		"Say what holds from now on", "cite the other side only as the place of its case", "do not tell what a side used to say",
 		"the reason is why there are two cases, not which text said what", "a prohibition, an error message, a check, the reason", "Both texts change: a side that already states its case does not make a contradiction",
