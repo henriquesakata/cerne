@@ -343,3 +343,20 @@ func TestFilterDreamNotes_ConflictKeepsALongQuote(t *testing.T) {
 		t.Errorf("kept %+v, dropped %v", kept, dropped)
 	}
 }
+
+// F-0735 crit. 6: a proposal queued before stakes and settle existed is still
+// decided.
+func TestAcceptDream_ConflictWithoutStakeOrSettle(t *testing.T) {
+	repo, proj, cache := conflictQueued(t, "N-0001", "N-0002")
+	list, err := store.LoadDreamProposals(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list[0].Settle, list[0].Sides[0].Stake, list[0].Sides[1].Stake = "", "", ""
+	if err := store.SaveDreamProposals(repo, list); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001"); err != nil {
+		t.Fatal(err)
+	}
+}
