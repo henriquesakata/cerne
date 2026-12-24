@@ -27,6 +27,7 @@ func Root() *cobra.Command {
 		Args:          cobra.ArbitraryArgs, // non-nil: cobra's own legacy check would answer first, without the guide hint
 		RunE:          rootRunE,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			surviveClosedOutput(cmd)
 			if err := refuseAgentLifecycle(cmd); err != nil {
 				return err
 			}
