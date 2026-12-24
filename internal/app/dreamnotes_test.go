@@ -61,13 +61,13 @@ func TestDreamStale_ANoteThatChangedAfterThePassRefusesTheAccept(t *testing.T) {
 			p := store.DreamProposal{Kind: "retire", Target: target, Text: "Repeated.", Reason: "repeated", From: store.DreamFromNotes, Why: "duplicate",
 				Proof: []store.DreamProof{{Note: keeper}}, NoteHashes: noteHashes(t, repo, target, keeper), Sessions: []string{}}
 			dreamQueued(t, repo, proj, cache, p)
-			if note, why := DreamStale(repo, p); why != "" {
+			if note, why := DreamStale(repo, proj, p); why != "" {
 				t.Fatalf("stale before any change: %s %s", note, why)
 			}
 			if err := tc.change(repo, proj, target, keeper); err != nil {
 				t.Fatal(err)
 			}
-			if note, why := DreamStale(repo, p); note != tc.note(target, keeper) || why != tc.why {
+			if note, why := DreamStale(repo, proj, p); note != tc.note(target, keeper) || why != tc.why {
 				t.Fatalf("DreamStale = %q, %q; want %q, %q", note, why, tc.note(target, keeper), tc.why)
 			}
 			head, _ := gitback.HeadSHA(repo)

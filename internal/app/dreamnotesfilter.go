@@ -112,7 +112,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	// What an earlier ingestion queued counts too: the parts come in one by one.
 	leaving, stays := map[string]bool{}, map[string]bool{}
 	for _, o := range queue {
-		if _, stale := DreamStale(repoDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger {
+		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger {
 			continue
 		}
 		for _, id := range dreamTargets(o) {
@@ -125,7 +125,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	for _, r := range raw {
 		p, reason := c.proposal(r)
 		if reason == "" {
-			reason = dreamNotesRepeated(repoDir, p, slices.Concat(queue, checked))
+			reason = dreamNotesRepeated(repoDir, projDir, p, slices.Concat(queue, checked))
 		}
 		moves := p.Kind == dreamKindTrigger // the note changes place, it does not leave
 		if reason == "" && !moves && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
@@ -160,9 +160,9 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 
 // dreamNotesRepeated is why p is not queued again: the same action on the same
 // notes, with the same text, waits for a person or was rejected by one.
-func dreamNotesRepeated(repoDir string, p store.DreamProposal, others []store.DreamProposal) string {
+func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others []store.DreamProposal) string {
 	for _, o := range others {
-		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, o, p.NoteHashes) {
+		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
 			continue
 		}
 		if o.Status == store.DreamRejected {

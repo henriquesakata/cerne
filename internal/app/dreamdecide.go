@@ -32,6 +32,7 @@ var (
 const (
 	DreamStaleInactive = "inactive"
 	DreamStaleChanged  = "changed"
+	DreamStaleHelped   = "helped" // a card since said it helped where the move takes it from
 )
 
 // dreamWhyDuplicate is the Why of a retirement of the pass over the notes when
@@ -44,7 +45,7 @@ const dreamWhyDuplicate = "duplicate"
 // text, so only a note it would take out and that already left counts (B-0166).
 // Both are "" while p holds. Nothing is stored: it is worked out on every read
 // (F-0724).
-func DreamStale(repoDir string, p store.DreamProposal) (id, why string) {
+func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string) {
 	if p.From != store.DreamFromNotes && slices.Contains([]string{"supersede", "merge", "retire"}, p.Kind) {
 		for _, id := range dreamTargets(p) {
 			if !dreamNoteTarget(repoDir, id, true) {
@@ -64,6 +65,9 @@ func DreamStale(repoDir string, p store.DreamProposal) (id, why string) {
 		if n, err := store.LoadNote(repoDir, p.Target); err != nil || !slices.Equal(n.When, p.WhenBefore) || !slices.Equal(n.Components, p.ComponentsBefore) {
 			return p.Target, DreamStaleChanged
 		}
+		if moveTakesHelped(repoDir, projDir, p) {
+			return p.Target, DreamStaleHelped
+		}
 	}
 	for _, e := range p.Proof {
 		if e.Entity == "" {
@@ -78,17 +82,20 @@ func DreamStale(repoDir string, p store.DreamProposal) (id, why string) {
 
 // DreamStaleText is why in words, for the command line and the refusal.
 func DreamStaleText(note, why string) string {
-	if why == DreamStaleInactive {
+	switch why {
+	case DreamStaleInactive:
 		return note + " is no longer active"
+	case DreamStaleHelped:
+		return note + " has since helped in a context the move drops"
 	}
 	return note + " changed after the pass"
 }
 
 // checkDreamStale is what the write of a proposal that takes a note out runs
 // inside the backend lock, on the backend's latest state.
-func checkDreamStale(repoDir string, p store.DreamProposal) func() error {
+func checkDreamStale(repoDir, projDir string, p store.DreamProposal) func() error {
 	return func() error {
-		if note, why := DreamStale(repoDir, p); why != "" {
+		if note, why := DreamStale(repoDir, projDir, p); why != "" {
 			return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamStaleText(note, why), DreamLabel(p))
 		}
 		return nil
@@ -211,7 +218,7 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		cards, comps = dreamCardsOf(repoDir, p)
 	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
-	check := checkDreamStale(repoDir, p)
+	check := checkDreamStale(repoDir, projDir, p)
 	size := dreamSizeBefore(repoDir, p)
 	switch {
 	case personal:

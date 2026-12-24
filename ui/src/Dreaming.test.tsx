@@ -546,6 +546,20 @@ describe('Dreaming', () => {
     expect(await within(en).findByText(/The cards’ answers were not read/)).toBeInTheDocument()
   })
 
+  // F-0732 crit. 6
+  it('a move whose note has since helped can only be rejected, and is left out of accepting several', async () => {
+    const move: DreamProposal = { ...base, n: 12, kind: 'trigger', from: 'notes', target: 'N-0162', text: '', current: '', excerpts: [], sessions: [], components_before: ['cli'], new_components: [], stale_why: 'helped', stale_note: 'N-0162' }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([move])
+    open('pt-BR', '12')
+    const p = await panel()
+    expect(within(p).getByText(/N-0162 ajudou depois num contexto que a troca tira/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(within(p).queryByRole('button', { name: 'Aceitar' })).not.toBeInTheDocument()
+    cleanup()
+    open('en', '12')
+    expect(within(await panel()).getByText(/N-0162 has since helped in a context the move drops/)).toBeInTheDocument()
+  })
+
   // F-0732 crit. 4
   it('shows a move as triggers and components before and after, with the answers per context and no text', async () => {
     const move: DreamProposal = {

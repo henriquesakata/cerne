@@ -74,7 +74,7 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 			n, _ := store.LoadNote(repoDir, id) // a deleted note is listed by its id alone
 			v.TargetTitle = n.Title
 		}
-		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, p); !v.Stale() && p.From == store.DreamFromNotes {
+		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, projDir, p); !v.Stale() && p.From == store.DreamFromNotes {
 			ids = append(ids, dreamTargets(p)...)
 		}
 		views = append(views, v)

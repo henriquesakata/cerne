@@ -286,7 +286,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	if err != nil {
 		return pass, nil, err
 	}
-	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, queue, pass.Hashes)}
+	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, projDir, queue, pass.Hashes)}
 	d.files, d.filesErr = noteCitations(projDir, ids)
 	var cardsErr error
 	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)
@@ -310,10 +310,10 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 
 // dreamNotesDecided is, per note, the proposals of an earlier pass over the
 // notes that still stand for its present text: open ones and rejected ones.
-func dreamNotesDecided(repoDir string, queue []store.DreamProposal, hashes map[string]string) map[string][]store.DreamProposal {
+func dreamNotesDecided(repoDir, projDir string, queue []store.DreamProposal, hashes map[string]string) map[string][]store.DreamProposal {
 	out := map[string][]store.DreamProposal{}
 	for _, p := range queue {
-		if !dreamNotesStands(repoDir, p, hashes) {
+		if !dreamNotesStands(repoDir, projDir, p, hashes) {
 			continue
 		}
 		for _, id := range dreamTargets(p) {
@@ -325,7 +325,7 @@ func dreamNotesDecided(repoDir string, queue []store.DreamProposal, hashes map[s
 
 // dreamNotesStands reports whether p, of an earlier pass over the notes, was
 // rejected or waits for a person, with its notes as they are in hashes.
-func dreamNotesStands(repoDir string, p store.DreamProposal, hashes map[string]string) bool {
+func dreamNotesStands(repoDir, projDir string, p store.DreamProposal, hashes map[string]string) bool {
 	if p.From != store.DreamFromNotes || p.Status == store.DreamAccepted {
 		return false
 	}
@@ -335,7 +335,7 @@ func dreamNotesStands(repoDir string, p store.DreamProposal, hashes map[string]s
 		}
 	}
 	if p.Status == store.DreamOpen {
-		_, why := DreamStale(repoDir, p) // the note that stays may have changed
+		_, why := DreamStale(repoDir, projDir, p) // the note that stays may have changed
 		return why == ""
 	}
 	return true

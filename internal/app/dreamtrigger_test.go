@@ -320,3 +320,35 @@ func TestFilterDreamNotes_TriggerAppliesTheGlossaryRules(t *testing.T) {
 	triggerDrop(t, repo, proj, cache, "N-0001", `"components":["cli"],`, DreamDropGlossary) // orphans the forbidden words
 	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["glossary"],`, DreamDropGlossary) // its title is a forbidden word
 }
+
+// F-0732 crit. 3, 6: a card that says it helped after the ingest stops the move.
+func TestDreamStale_ACardSaidItHelpedAfterTheIngest(t *testing.T) {
+	repo, proj, cache := triggerQueued(t) // drops cli and testing
+	triggerAnswer(t, repo, proj, "F-0006", "N-0001", true, "component:testing")
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 || views[0].StaleNote != "N-0001" || views[0].StaleWhy != DreamStaleHelped {
+		t.Fatalf("views = %+v, %v", views, err)
+	}
+	before := headCommits(t, repo)
+	_, err = AcceptDream(repo, proj, cache, nil, "1")
+	if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "helped in a context") || headCommits(t, repo) != before {
+		t.Errorf("accept = %v", err)
+	}
+}
+
+// F-0732 crit. 3: without the answers the accept cannot tell, so it refuses.
+func TestAcceptDream_ATriggerNeedsTheAnswers(t *testing.T) {
+	repo, proj, cache := triggerQueued(t)
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) { // the lock reads what is committed
+		tornEvents(t, repo)
+		return "cerne: torn", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1"); err == nil {
+		t.Fatal("accepted with the answers unread")
+	}
+	if n, _ := store.LoadNote(repo, "N-0001"); len(n.Components) != 2 {
+		t.Errorf("note = %+v", n)
+	}
+}

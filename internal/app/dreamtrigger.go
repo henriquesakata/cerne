@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -151,6 +152,26 @@ func dreamPlaceChange(p store.DreamProposal) string {
 	return " (" + strings.ReplaceAll(strings.Join(out, "; "), "(none)", "none") + ")"
 }
 
+// moveTakesHelped is takesHelped against the answers of now: a card may have
+// said the note helped after the ingest. Unread answers say nothing here;
+// moveNote refuses them.
+func moveTakesHelped(repoDir, projDir string, p store.DreamProposal) bool {
+	cards, err := noteCardCounts(repoDir)
+	if err != nil {
+		return false
+	}
+	when, comps := p.WhenBefore, p.ComponentsBefore
+	var files map[string]bool // read only for a move of triggers
+	if p.NewWhen != nil {
+		when = *p.NewWhen
+		files, _ = versionedFiles(projDir) // no git: the glob itself is still checked
+	}
+	if p.NewComponents != nil {
+		comps = *p.NewComponents
+	}
+	return takesHelped(cards[p.Target].Feedback, files, p.WhenBefore, when, p.ComponentsBefore, comps)
+}
+
 // moveNote changes the triggers and components of an accepted "trigger"
 // proposal in one commit, as 'note when' and 'note retag' would. check runs
 // inside the backend lock.
@@ -158,6 +179,9 @@ func moveNote(repoDir, projDir string, p store.DreamProposal, check func() error
 	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		if err := check(); err != nil {
 			return "", err
+		}
+		if _, err := noteCardCounts(repoDir); err != nil {
+			return "", fmt.Errorf("reading the cards' answers: %w", err)
 		}
 		n, err := store.LoadNote(repoDir, p.Target)
 		if err != nil {

@@ -3188,7 +3188,7 @@ export interface DreamProposal {
   components_before?: string[]
   lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have
   stale_note?: string
-  stale_why?: 'inactive' | 'changed' // set: a note it depends on is not what the pass read
+  stale_why?: 'inactive' | 'changed' | 'helped' // set: a note it depends on is not what the pass read
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
   // the two lists name them
   notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; helped_cards?: string[]; noise: number; noise_cards?: string[]; feedback?: { context: string; helped: number; noise: number }[] }[]
