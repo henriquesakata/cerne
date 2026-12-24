@@ -158,6 +158,15 @@ describe('Dashboard — as notas semana a semana', () => {
     expect(detail()).toContain('52 notas ativas')
   })
 
+  // F-0737 crit. 4
+  it('ajudou leva a cor de bom e ruído a de alerta, na barra e na legenda', () => {
+    const { container } = show()
+    for (const cls of ['.costs-seg-helped', '.costs-seg-noise']) {
+      expect(container.querySelector(`rect${cls}`)).not.toBeNull()
+      expect(container.querySelector(`.costs-swatch${cls}`)).not.toBeNull()
+    }
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()

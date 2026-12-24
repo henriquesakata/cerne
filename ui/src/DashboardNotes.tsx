@@ -11,7 +11,8 @@ import { useDay } from './UsageCharts'
 // dreaming marcadas. Três gráficos, cada um com a sua escala.
 
 const SERIES = ['cards', 'helped', 'noise']
-const seg = (part: string) => `costs-seg-${SERIES.indexOf(part) + 1}`
+// helped is the good one and noise the warning one, in the system's own colours
+const seg = (part: string) => (part === 'cards' ? 'costs-seg-1' : `costs-seg-${part}`)
 
 export default function DashboardNotes({ history, until = '' }: { history: NotesHistory | null | undefined; until?: string }) {
   const { t, lang } = useT()
