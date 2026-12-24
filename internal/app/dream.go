@@ -257,7 +257,7 @@ const dreamMaxCited = 30
 
 var dreamNoteID = regexp.MustCompile(`^N-\d+$`)
 
-var dreamKinds = []string{"new", "errata", "supersede", "merge", "retire", "instruction"}
+var dreamKinds = []string{"new", "errata", "supersede", "merge", "retire", "instruction", dreamKindRunbook}
 
 // FilterDreamProposals keeps the proposals that pass every check and counts
 // the others by reason (the DreamDrop constants): a known kind and scope, a
@@ -337,7 +337,15 @@ func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr [
 	slices.Sort(sessions)
 	p.Sessions, p.Count, p.Excerpts = sessions, len(sessions), kept
 	switch r.Kind {
+	case dreamKindRunbook:
+		p.Target, p.Line = "", ""
+		if reason := dreamRunbookDrop(repoDir, r.Title, r.Text); reason != "" {
+			return p, reason, nil
+		}
 	case "errata", "supersede", "retire":
+		if r.Kind == "errata" && dreamActiveRunbook(repoDir, p.Target) {
+			break
+		}
 		if !dreamNoteTarget(repoDir, p.Target, r.Kind != "errata") {
 			return p, DreamDropTarget, nil
 		}

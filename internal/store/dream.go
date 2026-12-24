@@ -77,6 +77,10 @@ type DreamProposal struct {
 	// lists the pass read.
 	NewWhen          *[]string `json:"new_when,omitempty"`
 	NewComponents    *[]string `json:"new_components,omitempty"`
+	// A "runbook" proposal of a note that mixes a decision with a procedure
+	// (F-0734): the text that stays as a note, shortened, with Gist its gist.
+	// Title and Text are the runbook's.
+	Keeps            string    `json:"keeps,omitempty"`
 	WhenBefore       []string  `json:"when_before,omitempty"`
 	ComponentsBefore []string  `json:"components_before,omitempty"`
 	Status           string    `json:"status"`

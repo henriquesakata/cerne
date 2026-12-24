@@ -53,6 +53,9 @@ func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string)
 			}
 		}
 	}
+	if dreamRunbookErrata(p) && !dreamActiveRunbook(repoDir, p.Target) {
+		return p.Target, DreamStaleInactive
+	}
 	for _, id := range slices.Sorted(maps.Keys(p.NoteHashes)) {
 		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteActive {
 			return id, DreamStaleInactive

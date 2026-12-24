@@ -61,6 +61,8 @@ type RawDreamNote struct {
 	Proof   []store.DreamProof `json:"proof"`
 	Gist    string             `json:"gist"`
 	Removed []string           `json:"removed"`
+	// Keeps is what stays as a note in a "runbook" proposal (F-0734).
+	Keeps string `json:"keeps"`
 }
 
 // ParseDreamNotes reads the agent's answer to one part.
@@ -162,6 +164,18 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 // notes, with the same text, waits for a person or was rejected by one.
 func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others []store.DreamProposal) string {
 	for _, o := range others {
+		// An erratum of a runbook has no note whose text could tell a new answer
+		// apart, and two proposals cannot make runbooks of one title.
+		waits := o.Status == store.DreamOpen
+		switch {
+		case dreamRunbookErrata(p) && o.Kind == p.Kind && o.Target == p.Target && o.Text == p.Text && o.Status != store.DreamAccepted:
+			if waits {
+				return DreamDropAlready
+			}
+			return DreamDropRejected
+		case p.Kind == dreamKindRunbook && o.Kind == p.Kind && waits && o.Target != p.Target && strings.EqualFold(o.Title, p.Title):
+			return DreamDropAlready
+		}
 		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
 			continue
 		}
@@ -181,7 +195,24 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	ids := strings.Fields(strings.ReplaceAll(r.Target, ",", " "))
 	p.Target = strings.Join(ids, ",")
 	switch r.Kind {
-	case "retire", "supersede", dreamKindTrigger:
+	case "errata": // of a runbook that already covers the case: the note stays as it is
+		if !dreamRunbookErrata(p) {
+			return p, DreamDropKind // a note's erratum is not of this pass
+		}
+		if len(ids) != 1 || !dreamActiveRunbook(c.repoDir, ids[0]) {
+			return p, DreamDropTarget
+		}
+		p.Title, p.Text = "", strings.TrimSpace(r.Text)
+		switch {
+		case p.Reason == "":
+			return p, DreamDropNoReason
+		case p.Text == "":
+			return p, DreamDropText
+		case RedactSecrets(p.Text) != p.Text || strings.Contains(p.Text, redacted):
+			return p, DreamDropSecret
+		}
+		return p, ""
+	case "retire", "supersede", dreamKindTrigger, dreamKindRunbook:
 		if len(ids) != 1 {
 			return p, DreamDropTarget
 		}
@@ -207,7 +238,11 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		p.Title = "" // it renames nothing: the note's own title says which
 		return p, c.place(&p, r, ids[0])
 	}
-	if r.Kind == "retire" {
+	if r.Kind == dreamKindRunbook {
+		if reason := c.runbook(&p, r, ids); reason != "" {
+			return p, reason
+		}
+	} else if r.Kind == "retire" {
 		if p.Why = strings.TrimSpace(r.Why); !slices.Contains([]string{dreamWhyInCode, dreamWhyOutdated, dreamWhyDuplicate}, p.Why) {
 			return p, DreamDropNoWhy
 		}
@@ -251,21 +286,33 @@ func (c dreamNotesCheck) newText(p *store.DreamProposal, r RawDreamNote, ids []s
 	if r.Removed == nil {
 		return DreamDropRemoved
 	}
-	for _, x := range r.Removed {
-		if x = oneLine(x); x != "" {
-			p.Removed = append(p.Removed, RedactSecrets(x))
-		}
-	}
-	if RedactSecrets(p.Text) != p.Text || RedactSecrets(gist) != gist {
-		return DreamDropSecret
-	}
-	if strings.Contains(p.Text, redacted) && !slices.ContainsFunc(ids, func(id string) bool {
-		old, _ := dreamNoteText(c.repoDir, id)
-		return strings.Contains(old, redacted)
-	}) {
+	p.Removed = dreamRemoved(r.Removed)
+	if c.hidesText(p.Text, gist, ids) {
 		return DreamDropSecret
 	}
 	return ""
+}
+
+func dreamRemoved(raw []string) []string {
+	var out []string
+	for _, x := range raw {
+		if x = oneLine(x); x != "" {
+			out = append(out, RedactSecrets(x))
+		}
+	}
+	return out
+}
+
+// hidesText reports whether a new body of the notes ids, with its gist, is
+// shaped like a secret or holds what cerne hid from the request.
+func (c dreamNotesCheck) hidesText(text, gist string, ids []string) bool {
+	if RedactSecrets(text) != text || RedactSecrets(gist) != gist {
+		return true
+	}
+	return strings.Contains(text, redacted) && !slices.ContainsFunc(ids, func(id string) bool {
+		old, _ := dreamNoteText(c.repoDir, id)
+		return strings.Contains(old, redacted)
+	})
 }
 
 // proof checks that one piece of evidence is where it says, literally. bare
