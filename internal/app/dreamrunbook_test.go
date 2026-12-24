@@ -3,7 +3,10 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -379,5 +382,79 @@ func TestAcceptDream_ARunbookOfTheSessionsAndTheErratumOfOne(t *testing.T) {
 	}
 	if _, err := AcceptDream(repo, proj, cache, nil, "3"); !errors.Is(err, ErrDreamStale) {
 		t.Errorf("errata of a retired runbook = %v", err)
+	}
+}
+
+// F-0734 crit. 6, 7
+func TestDreamViews_ARunbookProposal(t *testing.T) {
+	repo, proj, cache, note := runbookQueued(t, "")
+	if err := os.WriteFile(filepath.Join(proj, "doc.md"), []byte("See N-0001.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, proj, "add", "doc.md")
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 {
+		t.Fatalf("%+v, %v", views, err)
+	}
+	v := views[0]
+	if !slices.Equal(v.CitedFiles, []string{"doc.md"}) || !slices.Equal(v.NoteTriggers, note.When) || !strings.Contains(v.Current, "Tag, push, check.") {
+		t.Errorf("view %+v", v)
+	}
+	if got := SumDreamNotes(views); got.Leave != 1 || got.Enter != 0 || got.After != 0 {
+		t.Errorf("sums %+v", got)
+	}
+
+	repo, proj, cache, _ = runbookQueued(t, "Kept text.")
+	views, err = DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 {
+		t.Fatalf("%+v, %v", views, err)
+	}
+	if got := SumDreamNotes(views); got.Enter != 1 || got.After != len("Kept text.") || views[0].NoteTriggers != nil {
+		t.Errorf("mixed: sums %+v, triggers %v", got, views[0].NoteTriggers)
+	}
+}
+
+// F-0734 crit. 3
+func TestDreamViews_TheErratumOfARunbook(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	cache := t.TempDir()
+	rb := seedRunbook(t, repo, proj, "Deploy the API")
+	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "errata", Target: rb.ID, Text: "More.", Reason: "r", From: store.DreamFromNotes})
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 {
+		t.Fatalf("%+v, %v", views, err)
+	}
+	v := views[0]
+	if v.Stale() || v.TargetTitle != rb.Title || !strings.Contains(v.Current, "S3.") || len(v.Notes) != 0 || SumDreamNotes(views) != (DreamNotesTotals{}) {
+		t.Errorf("view %+v", v)
+	}
+}
+
+// F-0734 crit. 8
+func TestDreamResultOf_RunbooksAndTheirRuns(t *testing.T) {
+	ev := func(h int, entity, typ string, payload map[string]string) domain.Event {
+		return dreamEv(dreamT0.Add(time.Duration(h)*time.Hour), entity, typ, payload)
+	}
+	run := func(h int, work, rb string, states ...string) []domain.Event {
+		out := []domain.Event{ev(h, work, "work.started", map[string]string{"runbook": rb})}
+		for _, s := range states {
+			out = append(out, ev(h, work, "run.step", map[string]string{"state": s}))
+		}
+		return out
+	}
+	events := run(1, "W-0001", "RB-0001", "ok") // before the accept: not counted
+	events = append(events,
+		ev(2, "RB-0001", "dream.accepted", map[string]string{"kind": "runbook", "notes_out": "1", "notes_in": "0", "chars_before": "90", "chars_after": "0"}),
+		ev(2, "RB-0002", "dream.accepted", map[string]string{"kind": "runbook", "note": "N-0009", "chars_before": "50", "chars_after": "10"}))
+	events = append(events, run(3, "W-0002", "RB-0001", "ok", "ok")...)
+	events = append(events, ev(3, "W-0002", "work.done", nil))
+	events = append(events, run(4, "W-0003", "RB-0002", "ok", "pare")...)
+	events = append(events, run(5, "W-0004", "RB-0002")...)       // open: neither
+	events = append(events, run(6, "W-0005", "RB-0007", "ok")...) // not one of the dreaming
+	events = append(events, ev(7, "F-0001", eventNoteFeedback, map[string]string{"helped": "N-0009"}))
+	got := DreamResultOf(events, dreamT0, dreamT0.Add(48*time.Hour))
+	want := DreamResult{Runbooks: 2, Runs: 3, RunsOK: 1, RunsFailed: 1, CharsBefore: 140, CharsAfter: 10, Answered: true, Helped: 1}
+	if got == nil || !reflect.DeepEqual(*got, want) {
+		t.Fatalf("result = %+v, want %+v", got, want)
 	}
 }
