@@ -13,6 +13,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -353,7 +354,9 @@ func printCompleteNextStep(w io.Writer, repoDir, id string, noStamp bool, gates 
 			fmt.Fprintf(w, "  - %s\n", line)
 		}
 	}
-	if merge {
+	if merge && hooks.Unattended() {
+		fmt.Fprintf(w, "  - to record the acceptance on the merge: %s; after the merge run 'cerne feature accept %s --merged'\n", hooks.NoWait, id)
+	} else if merge {
 		fmt.Fprintf(w, "  - to record the acceptance on the merge: %s, leave '%s' running in the background before you stop (each round asks the forge and records the merge); otherwise stop, and after the merge run 'cerne feature accept %s --merged'\n", waitWhen, app.WaitDoneCommand(id), id)
 	} else if !task && !done { // last: it is what the agent does right before it stops (F-0460)
 		fmt.Fprintln(w, waitStep(id, domain.StateDone))
@@ -535,7 +538,11 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 	}
 	if app.CheckHumanGate(ctx.cfg.Gates.ApproveGate()) != nil {
 		fmt.Fprintf(w, "Next: ask a human to run 'cerne feature approve %s'.\n", id)
-		fmt.Fprintf(w, "Then, %s, leave 'cerne feature wait %s --for approved' running in the background before you stop; otherwise just stop.\n", waitWhen, id)
+		if hooks.Unattended() {
+			fmt.Fprintf(w, "Then: %s.\n", hooks.NoWait)
+		} else {
+			fmt.Fprintf(w, "Then, %s, leave 'cerne feature wait %s --for approved' running in the background before you stop; otherwise just stop.\n", waitWhen, id)
+		}
 	} else {
 		fmt.Fprintf(w, "Next: cerne feature approve %s\n", id)
 	}
@@ -634,6 +641,9 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool
 // waitStep is the line that teaches the background wait at a human gate
 // (F-0460): only where the harness wakes the agent; the gate stays human.
 func waitStep(id string, st domain.FeatureState) string {
+	if hooks.Unattended() {
+		return "  - " + hooks.NoWait
+	}
 	return fmt.Sprintf("  - to be woken when they do: %s, leave 'cerne feature wait %s --for %s' running in the background before you stop; otherwise just stop", waitWhen, id, st)
 }
 

@@ -24,7 +24,7 @@ var hints = []Hint{
 	{
 		ID:       "accept-merged-id",
 		Match:    regexp.MustCompile(`\bcerne\s+feature\s+accept\b[^;&|\n]*(?:\b[A-Z]-\d+\b[^;&|\n]*--merged\b|--merged\b[^;&|\n]*\b[A-Z]-\d+\b)`),
-		Text:     "without an id, `cerne feature accept --merged` sweeps every merged card; `cerne feature wait <id> --for done` in the background records the accept the moment the PR merges.",
+		Text:     "without an id, `cerne feature accept --merged` sweeps every merged card; `cerne feature wait <id> --for done` in the background (never in `claude -p`) records the accept the moment the PR merges.",
 		Question: "wait for the human to merge the PR and record the acceptance",
 	},
 }

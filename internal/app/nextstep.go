@@ -10,6 +10,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -268,6 +269,8 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		case gates.AcceptsOnMerge() && !epic && mr == "":
 			s.Step = "link the delivery PR: under the " + gates.AcceptGate() + " gate its merge is the acceptance; for a delivery with no PR, a human runs 'cerne feature accept " + id + "'"
 			s.Command = "cerne feature deliver " + id + " --mr <url>"
+		case gates.AcceptsOnMerge() && !epic && hooks.Unattended():
+			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: " + hooks.NoWait + "; after the merge run 'cerne feature accept " + id + " --merged'"
 		case gates.AcceptsOnMerge() && !epic:
 			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' running in the background, it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
 			s.Command = WaitDoneCommand(id)

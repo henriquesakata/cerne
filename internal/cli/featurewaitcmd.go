@@ -63,6 +63,7 @@ func newFeatureWaitCmd(dir *string) *cobra.Command {
 			"errors. Exit 4: a channel message addressed to your session ($CERNE_SESSION), not yet shown to it, arrived first — e.g. the human's, " +
 			"from the card's page; it prints the message and how to answer, then wait again. Run it in the background after " +
 			"asking a human to approve or accept, if your harness wakes you when a background command ends; the gate stays human. " +
+			"Never in a claude -p, scheduled or CI run: its process would not end. " +
 			"Under [gates] accept = \"merge\" (F-0488), --for done also asks the forge each round and, once the card's PR merged " +
 			"into the default branch, records that merge as the human's acceptance (the one write it makes).",
 		Args: cobra.ExactArgs(1),
