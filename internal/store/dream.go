@@ -106,6 +106,7 @@ type DreamProposal struct {
 	// A "conflict" proposal of the pass over the notes (F-0735): what the person
 	// is asked and the two sides. Target holds only the sides that are notes.
 	Question string      `json:"question,omitempty"`
+	Settle   string      `json:"settle,omitempty"` // how to find out which side holds
 	Sides    []DreamSide `json:"sides,omitempty"`
 }
 

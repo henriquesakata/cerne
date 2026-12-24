@@ -102,6 +102,7 @@ func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
 		`{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": ""`, `"other"`,
 		"exception", "different versions", "platforms", "scopes", "erratum of a note that corrects its own body", `"supersede"`,
 		"In doubt, stay silent", "Do not say which side you think is right",
+		`"other": ""}], "reason": "", "settle": ""}`, `"stake": ""`, "Measure both sides the same way", "only a person's decision settles it",
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)

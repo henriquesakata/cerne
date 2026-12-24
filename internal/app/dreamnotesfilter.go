@@ -67,6 +67,7 @@ type RawDreamNote struct {
 	Note string `json:"note"`
 	// The question and the sides of a "conflict" proposal (F-0735).
 	Question string            `json:"question"`
+	Settle   string            `json:"settle"`
 	Sides    []store.DreamSide `json:"sides"`
 }
 

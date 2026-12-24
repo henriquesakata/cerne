@@ -127,9 +127,10 @@ cerne checks every quote before a person sees the proposal, and drops the ones t
 
 // dreamConflictAnswer is the "conflict" kind (F-0735). A false alarm costs the
 // person who decides, so most of it says what is not one.
-const dreamConflictAnswer = `- conflict: two texts in force say opposite things, so an agent does what it happens to read first. A person decides which one holds: you point and ask. Do not say which side you think is right, in "question", in "reason" or anywhere else, and do not try to find out.
+const dreamConflictAnswer = `- conflict: two texts in force say opposite things, so an agent does what it happens to read first. A person decides which one holds: you point and ask. Do not say which side you think is right, in "question", in "reason" or anywhere else, and do not decide it yourself.
   - "question": one neutral sentence that names both answers, for someone who has not opened either text.
   - "reason": why both cannot be right at once.
+  - "settle": what a person who does not know the answer would look at to find out which holds: a file, a command, a record, who to ask. One or two sentences, taken from the two texts and the files you opened, never invented. Never empty: when there is nothing to check, say that only a person's decision settles it.
   - "sides": exactly two, each with "id" (a note's N- id, an active decision's D- id, or an instruction file's path as written below), "quote" (copied exactly from that side's text, 300 characters at most), "stake" and "other": what the OTHER side becomes if this side holds. When the other side is a note, "other" is its whole new body in markdown, changing only what the contradiction needs, with "gist" and "removed" as in supersede. When the other side is a decision or an instruction file, "other" is what the person would write there instead; cerne changes neither.
   - "stake", on each side: one or two sentences on what follows, for whoever does the work, if this side holds: what is lost or risked and, when the text describes something that exists, what outside the text has to change (a job, a column, old data, a screen). Measure both sides the same way and prefer neither.\n  - At least one side is a note. A conflict has no "target".
   It is a conflict only when both texts speak about the same thing, for the same case and the same time, and nobody can obey or believe both. Before you propose one, name to yourself a concrete situation where following one text breaks the other. If you cannot, it is not one. These are NOT contradictions:
@@ -180,7 +181,7 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
 {"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
-{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "stake": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "stake": "", "other": ""}], "reason": ""}
+{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "stake": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "stake": "", "other": ""}], "reason": "", "settle": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 

@@ -49,7 +49,7 @@ func side(id, quote, other string) map[string]any {
 
 func conflictRaw(t *testing.T, sides ...map[string]any) string {
 	t.Helper()
-	data, err := json.Marshal([]any{map[string]any{"kind": "conflict", "question": "Which day may a deploy run?", "sides": sides, "reason": "They give different days."}})
+	data, err := json.Marshal([]any{map[string]any{"kind": "conflict", "question": "Which day may a deploy run?", "sides": sides, "reason": "They give different days.", "settle": "Read the deploy job."}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,6 @@ func TestFilterDreamNotes_Conflict(t *testing.T) {
 		{"unknown decision", DreamDropSide, []map[string]any{good, with(dec, "id", "D-0009")}},
 		{"file not shown", DreamDropSide, []map[string]any{good, side("a.go", "package a // whatever", "x")}},
 		{"no stake", DreamDropNoStake, []map[string]any{good, with(two, "stake", " ")}},
-		{"secret in stake", DreamDropSecret, []map[string]any{with(good, "stake", "password = hunter2hunter2"), two}},
 		{"no other text", DreamDropNoOther, []map[string]any{good, with(two, "other", " ")}},
 		{"no other line", DreamDropNoOther, []map[string]any{with(good, "other", ""), dec}},
 		{"secret in other", DreamDropSecret, []map[string]any{good, with(two, "other", "password = hunter2hunter2")}},
@@ -117,11 +116,11 @@ func TestFilterDreamNotes_Conflict(t *testing.T) {
 
 	kept, _ := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, dec, good))
 	p := kept[0]
-	if p.Target != "N-0001" || p.Question != "Which day may a deploy run?" || len(p.Sides) != 2 || p.Sides[0].ID != "D-0001" || p.Sides[0].Quote != conflictD ||
+	if p.Settle != "Read the deploy job." || p.Target != "N-0001" || p.Question != "Which day may a deploy run?" || len(p.Sides) != 2 || p.Sides[0].ID != "D-0001" || p.Sides[0].Quote != conflictD ||
 		p.Sides[1].Other != "Say Tuesdays there." || p.Sides[1].Stake != "The deploy job has to change." || p.NoteHashes["N-0001"] != pass.Hashes["N-0001"] || len(p.NoteHashes) != 1 {
 		t.Errorf("kept %+v", p)
 	}
-	for name, drop := range map[string]string{`"question":""`: DreamDropNoQuestion, `"reason":""`: DreamDropNoReason} {
+	for name, drop := range map[string]string{`"question":""`: DreamDropNoQuestion, `"reason":""`: DreamDropNoReason, `"settle":""`: DreamDropNoSettle} {
 		raw := twoNotes(t)
 		key, _, _ := strings.Cut(name, ":")
 		i := strings.Index(raw, key+`:"`) + len(key) + 2
@@ -130,6 +129,16 @@ func TestFilterDreamNotes_Conflict(t *testing.T) {
 		if len(dropped[drop]) != 1 {
 			t.Errorf("%s: %v", name, dropped)
 		}
+	}
+}
+
+// F-0735 crit. 4: neither new field ever carries a secret.
+func TestFilterDreamNotes_ConflictSecretsInStakeAndSettle(t *testing.T) {
+	repo, proj, _, pass := conflictFixture(t)
+	raw := strings.NewReplacer("Read the deploy job.", "password = hunter2hunter2", "The deploy job has to change.", "token = hunter2hunter2").Replace(twoNotes(t))
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, raw)
+	if len(kept) != 1 || strings.Contains(kept[0].Settle+kept[0].Sides[0].Stake+kept[0].Sides[1].Stake, "hunter2") {
+		t.Errorf("kept %+v, dropped %v", kept, dropped)
 	}
 }
 

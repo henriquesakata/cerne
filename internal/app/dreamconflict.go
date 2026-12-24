@@ -20,6 +20,7 @@ const (
 	DreamDropNoNote     = "no-side-is-a-note"
 	DreamDropSide       = "side-not-in-force"
 	DreamDropNoQuestion = "no-question"
+	DreamDropNoSettle   = "no-settle"
 	DreamDropNoOther    = "side-without-the-other-text"
 	DreamDropNoStake    = "side-without-stake"
 )
@@ -61,11 +62,14 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 		return DreamDropSameSides
 	}
 	p.Title, p.Question = "", RedactSecrets(oneLine(r.Question))
+	p.Settle = RedactSecrets(oneLine(r.Settle))
 	switch {
 	case p.Question == "":
 		return DreamDropNoQuestion
 	case p.Reason == "":
 		return DreamDropNoReason
+	case p.Settle == "":
+		return DreamDropNoSettle
 	}
 	var notes []string
 	for _, s := range r.Sides {
@@ -104,11 +108,8 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 	for i, s := range r.Sides {
 		loser := r.Sides[1-i].ID
 		into := &p.Sides[i]
-		switch into.Stake = oneLine(s.Stake); {
-		case into.Stake == "":
+		if into.Stake = RedactSecrets(oneLine(s.Stake)); into.Stake == "" {
 			return DreamDropNoStake
-		case RedactSecrets(into.Stake) != into.Stake:
-			return DreamDropSecret
 		}
 		if into.Other = strings.TrimSpace(s.Other); into.Other == "" {
 			return DreamDropNoOther
