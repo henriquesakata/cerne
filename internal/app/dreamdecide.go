@@ -200,8 +200,9 @@ func DreamLabel(p store.DreamProposal) string {
 	return strconv.Itoa(p.N)
 }
 
-// DreamPending is the open proposals of both queues, by number.
-func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
+// dreamQueues is every proposal, open or decided: the project's, then this
+// machine's personal ones.
+func dreamQueues(repoDir, cacheDir string) ([]store.DreamProposal, error) {
 	proj, err := store.LoadDreamProposals(repoDir)
 	if err != nil {
 		return nil, err
@@ -210,8 +211,19 @@ func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
 	if err != nil {
 		return nil, err
 	}
+	return append(proj, pers...), nil
+}
+
+// DreamPending is the open proposals of both queues, by number.
+func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
+	all, err := dreamQueues(repoDir, cacheDir)
+	return openDreams(all), err
+}
+
+// openDreams is the ones of all that wait for a decision.
+func openDreams(all []store.DreamProposal) []store.DreamProposal {
 	var open []store.DreamProposal
-	for _, p := range append(proj, pers...) {
+	for _, p := range all {
 		if p.Status == store.DreamOpen {
 			open = append(open, p)
 		}
@@ -226,7 +238,7 @@ func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
 		}
 		return a.N - b.N
 	})
-	return open, nil
+	return open
 }
 
 // DreamAccepted is what accepting a proposal did.

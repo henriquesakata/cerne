@@ -1,11 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -70,6 +73,12 @@ type DreamView struct {
 	// FeedbackUnread: the event log did not open, so the answers of Notes say
 	// nothing (F-0730).
 	FeedbackUnread bool `json:"feedback_unread,omitempty"`
+	// Of a decided proposal only (F-0738), as its accept recorded them: the
+	// entity it made or changed, the shorter note a runbook left, and the side
+	// that held of a contradiction.
+	Result     string `json:"result,omitempty"`
+	ResultNote string `json:"result_note,omitempty"`
+	Kept       string `json:"kept,omitempty"`
 }
 
 // Stale reports whether a note the proposal depends on changed or left.
@@ -78,24 +87,44 @@ func (v DreamView) Stale() bool { return v.StaleWhy != "" }
 // DreamViews is the open proposals of both queues as a person reads them, in
 // the order of DreamPending with the stale ones last.
 func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile) ([]DreamView, error) {
-	open, err := DreamPending(repoDir, cacheDir)
+	q, err := DreamQueueOf(repoDir, projDir, cacheDir, instr)
+	return q.Proposals, err
+}
+
+// DreamQueue is the open proposals with how many were already decided, all of
+// one read of the queues, so the three numbers agree (F-0738).
+type DreamQueue struct {
+	Proposals []DreamView `json:"proposals"`
+	Accepted  int         `json:"accepted"`
+	Rejected  int         `json:"rejected"`
+}
+
+// DreamQueueOf is DreamViews with the counts of the decided ones.
+func DreamQueueOf(repoDir, projDir, cacheDir string, instr []lint.InstructionFile) (q DreamQueue, err error) {
+	all, err := dreamQueues(repoDir, cacheDir)
 	if err != nil {
-		return nil, err
+		return q, err
 	}
+	for _, p := range all {
+		switch p.Status {
+		case store.DreamAccepted:
+			q.Accepted++
+		case store.DreamRejected:
+			q.Rejected++
+		}
+	}
+	q.Proposals = dreamOpenViews(repoDir, projDir, cacheDir, instr, openDreams(all))
+	return q, nil
+}
+
+func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, open []store.DreamProposal) []DreamView {
 	var views []DreamView
 	var ids []string // the notes the live proposals of the pass over the notes change
 	for _, p := range open {
-		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), SourceNote: dreamSourceNote(p)}
-		if id, _, _ := strings.Cut(p.Target, ","); id != "" && p.Kind != "instruction" {
-			n, _ := store.LoadNote(repoDir, id) // a deleted note is listed by its id alone
-			v.TargetTitle = n.Title
-			if dreamRunbookErrata(p) {
-				rb, _ := store.LoadRunbook(repoDir, id)
-				v.TargetTitle = rb.Title
-			}
-			if p.Kind == dreamKindRunbook && p.Keeps == "" {
-				v.NoteTriggers = n.When
-			}
+		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), TargetTitle: dreamTargetTitle(repoDir, p), SourceNote: dreamSourceNote(p)}
+		if p.Kind == dreamKindRunbook && p.Keeps == "" && p.Target != "" {
+			n, _ := store.LoadNote(repoDir, p.Target)
+			v.NoteTriggers = n.When
 		}
 		for _, s := range p.Sides {
 			v.SidesSeen = append(v.SidesSeen, seeDreamSide(repoDir, projDir, s))
@@ -117,7 +146,7 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 		return -1
 	})
 	if len(ids) == 0 {
-		return views, nil
+		return views
 	}
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
@@ -154,6 +183,59 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 		slices.Sort(v.CitedDocs)
 		v.CitedFiles, v.CitedDocs = slices.Compact(v.CitedFiles), slices.Compact(v.CitedDocs)
 	}
+	return views
+}
+
+// dreamTargetTitle is the title of what p changes, "" when it was deleted: it
+// is listed by its id alone then.
+func dreamTargetTitle(repoDir string, p store.DreamProposal) string {
+	id, _, _ := strings.Cut(p.Target, ",")
+	if id == "" || p.Kind == "instruction" {
+		return ""
+	}
+	if dreamRunbookErrata(p) {
+		rb, _ := store.LoadRunbook(repoDir, id)
+		return rb.Title
+	}
+	n, _ := store.LoadNote(repoDir, id)
+	return n.Title
+}
+
+// DreamDecidedViews is the accepted and the rejected proposals of both queues,
+// the newest decision first (F-0738). They come as they were proposed: what a
+// view works out from today's notes is left out, for a note may have changed
+// since. What an accept made is read from its event, which a personal one, and
+// one whose event is not in the log, does not have.
+func DreamDecidedViews(repoDir, cacheDir string) ([]DreamView, error) {
+	all, err := dreamQueues(repoDir, cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	events, err := store.ReadEventsOfType(repoDir, "dream."+store.DreamAccepted)
+	if err != nil {
+		return nil, err
+	}
+	accepts := map[string]domain.Event{}
+	for _, e := range events {
+		accepts[e.Payload["dream_proposal"]] = e
+	}
+	var views []DreamView
+	for _, p := range all {
+		if p.Status == store.DreamOpen {
+			continue
+		}
+		v := DreamView{DreamProposal: p, TargetTitle: dreamTargetTitle(repoDir, p), SourceNote: dreamSourceNote(p)}
+		v.NoteHashes = nil
+		if e, ok := accepts[strconv.Itoa(p.N)]; ok && p.Status == store.DreamAccepted && p.Scope != "personal" {
+			if v.ResultNote, v.Kept = e.Payload["note"], e.Payload["keep"]; e.EntityID != "dream" {
+				v.Result = e.EntityID
+			}
+		}
+		views = append(views, v)
+	}
+	slices.SortStableFunc(views, func(a, b DreamView) int {
+		return cmp.Or(b.DecidedAt.Compare(a.DecidedAt), b.N-a.N)
+	})
 	return views, nil
 }
 
