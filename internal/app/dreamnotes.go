@@ -305,7 +305,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	}
 	parts := dreamNoteParts(blocks, dreamNotesPartChars)
 	pass.Parts = len(parts)
-	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, slices.Sorted(maps.Keys(use)), focus, file), nil
+	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), focus, file), nil
 }
 
 // dreamNotesDecided is, per note, the proposals of an earlier pass over the

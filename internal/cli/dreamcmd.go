@@ -196,6 +196,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 	if err != nil {
 		return err
 	}
+	pass.Runbooks = app.DreamRunbookLines(ctx.repoDir)
 	prompt := app.BuildDreamPrompt(store.DocsLanguage(ctx.repoDir), pass, instr, notes, project.DreamFocus(ctx.projDir), dreamAnswerRel)
 	mode := llm.ResolveMode(ctx.cfg.LLM.Mode)
 	if mode == llm.ModeDelegation {

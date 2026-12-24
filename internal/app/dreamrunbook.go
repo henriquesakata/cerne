@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -97,4 +98,40 @@ func (c dreamNotesCheck) runbook(p *store.DreamProposal, r RawDreamNote, ids []s
 	}
 	p.Keeps, p.Gist, p.Why = keeps, gist, dreamWhyMixed
 	return ""
+}
+
+// DreamRunbookLines is the active runbooks as a request lists them: id, title
+// and components. Unread runbooks list none: the ingest reads them again.
+func DreamRunbookLines(repoDir string) []string {
+	all, _ := store.LoadAllRunbooks(repoDir)
+	var out []string
+	for _, rb := range all {
+		if rb.State != domain.RunbookActive {
+			continue
+		}
+		line := rb.ID + "  " + RedactSecrets(oneLine(rb.Title))
+		if len(rb.Components) > 0 {
+			line += "  [" + strings.Join(rb.Components, ", ") + "]"
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// dreamRunbookFormat is what both requests say of the body of a runbook and of
+// the runbooks that exist.
+func dreamRunbookFormat(l doclang.Lang, runbooks []string) string {
+	var headings []string
+	for _, h := range doclang.Sections(doclang.Runbook, l) {
+		headings = append(headings, `"## `+h+`"`)
+	}
+	listed := "(none)"
+	if len(runbooks) > 0 {
+		listed = strings.Join(runbooks, "\n")
+	}
+	return fmt.Sprintf(`The "text" of a runbook is markdown with these headings, in this order: %s. No frontmatter and no "# " title. Under %q every step is named S1, S2, ... (%d of them at least), each one a command or an action with the result to expect. cerne drops a runbook with a section missing, with fewer steps, with an open clarification marker, with anything shaped like a secret, or with the title of an active runbook.
+Active runbooks of the project:
+%s
+When one of them already covers the case, do not propose another: propose {"kind": "errata", "target": "RB-0001", "text": "what to add to it", "reason": ""}, with the id of that runbook.
+`, strings.Join(headings, ", "), doclang.Section(doclang.Runbook, "Procedure", l), dreamMinSteps, listed)
 }

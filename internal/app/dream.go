@@ -63,6 +63,8 @@ type DreamPass struct {
 	Cards         int      `json:"cards,omitempty"`
 	CardsWithText int      `json:"cards_with_text,omitempty"`
 	Components    []string `json:"components,omitempty"`
+	// Runbooks is the active runbooks as the request lists them (F-0734).
+	Runbooks []string `json:"-"`
 	// The digests other machines shared (F-0633): how many were read, how many
 	// were left out (unreadable or over the size cap) and why.
 	Remote        int    `json:"remote,omitempty"`

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -158,4 +159,45 @@ func TestFilterDreamProposals_Runbook(t *testing.T) {
 		}
 	}
 	_ = domain.RunbookActive
+}
+
+// F-0734 crit. 1, 3, 7
+func TestBuildDreamNotes_OffersTheRunbookKind(t *testing.T) {
+	repo, proj, cache := notesProject(t, map[string]string{"a.go": "package a\n"})
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: "alpha body"})
+	rb := seedRunbook(t, repo, proj, "Deploy the API")
+	old := seedRunbook(t, repo, proj, "Old procedure")
+	if _, err := TransitionRunbook(repo, proj, old.ID, "", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RetagRunbook(repo, proj, rb.ID, nil, []string{"cli"}, false, true, true); err != nil {
+		t.Fatal(err)
+	}
+	_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	headings := doclang.Sections(doclang.Runbook, store.DocsLanguage(repo))
+	for _, w := range append([]string{`"kind": "runbook"`, `"removed"`, `"keeps"`, "S1, S2", rb.ID + "  Deploy the API  [cli]", `"kind": "errata", "target": "RB-0001"`}, headings...) {
+		if !strings.Contains(parts[0], w) {
+			t.Errorf("the request lacks %q", w)
+		}
+	}
+	if strings.Contains(parts[0], "Old procedure") {
+		t.Error("a retired runbook is listed")
+	}
+}
+
+// F-0734 crit. 2, 3
+func TestBuildDreamPrompt_OffersTheRunbookKind(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	rb := seedRunbook(t, repo, proj, "Deploy the API")
+	pass := dreamPassOf()
+	pass.Runbooks = DreamRunbookLines(repo)
+	got := BuildDreamPrompt(doclang.EN, pass, nil, nil, "", "answer.json")
+	for _, w := range []string{"- runbook:", "S1, S2", "## Procedure", "3 sessions", rb.ID + "  Deploy the API", `"kind": "errata", "target": "RB-0001"`, "|runbook"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("the prompt lacks %q", w)
+		}
+	}
 }
