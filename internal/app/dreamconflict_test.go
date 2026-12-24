@@ -162,7 +162,9 @@ func TestBuildDreamNotes_TheRequestAsksWhenEachSideHolds(t *testing.T) {
 		`"## ` + doclang.Section(doclang.Decision, "Context", store.DocsLanguage(repo)) + `"`, `"## ` + doclang.Section(doclang.Decision, "Consequences", store.DocsLanguage(repo)) + `"`,
 		"Each own text is read alone later: it states every case, what holds in each, and the id or path the case comes from",
 		"Every sentence that holds in only one case says which one", "no sentence of the old rule stays without its case",
-		"adapted to both cases", "a prohibition, an error message, a check, the reason", "Both texts change: a side that already states its case does not make a contradiction",
+		"adapted to both cases",
+		"Say what holds from now on", "cite the other side only as the place of its case", "do not tell what a side used to say",
+		"the reason is why there are two cases, not which text said what", "a prohibition, an error message, a check, the reason", "Both texts change: a side that already states its case does not make a contradiction",
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)
