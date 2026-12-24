@@ -258,3 +258,15 @@ func TestDreamPasses_TheSessionsAnswerCollectedTwiceIsOnePass(t *testing.T) {
 		t.Errorf("pass = %+v", p)
 	}
 }
+
+// F-0731 crit. 7: "still open" only of a work that is open.
+func TestDreamPasses_AClosedWorkWithNoCostIsNotOpen(t *testing.T) {
+	repo, _, _ := newFeatureBackend(t)
+	if err := store.SaveWork(repo, store.Work{ID: "W-0001", Title: "w", State: domain.WorkAbandoned, CreatedAt: dreamT0, UpdatedAt: dreamT0}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := DreamPasses(repo, []domain.Event{dreamEv(dreamT0, "dream", "dream.ingested", map[string]string{"work": "W-0001"})}, dreamT0.Add(-time.Hour), dreamT0.Add(time.Hour))
+	if err != nil || len(got.Passes) != 1 || got.Passes[0].Cost.Reason != "W-0001 was closed with no cost recorded" {
+		t.Fatalf("passes = %+v, %v", got.Passes, err)
+	}
+}

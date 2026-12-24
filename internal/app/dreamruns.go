@@ -221,6 +221,8 @@ func (c dreamCollections) cost(repoDir string) DreamCost {
 		return DreamCost{State: dreamOnCard, On: w.Refs[i]}
 	case last.Payload["shared"] == "true":
 		return DreamCost{State: dreamShared, On: on}
+	case w.Cost == nil && w.State != domain.WorkActive:
+		return DreamCost{State: dreamUnmeasured, On: on, Reason: on + " was closed with no cost recorded"}
 	case w.Cost == nil:
 		return DreamCost{State: dreamUnmeasured, On: on, Reason: on + " is still open"}
 	case w.Cost.Unmeasured != "":
