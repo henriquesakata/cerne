@@ -105,7 +105,7 @@ func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
 		`{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": ""`, `"other"`,
 		"exception", "different versions", "platforms", "scopes", "erratum of a note that corrects its own body", `"supersede"`,
 		"In doubt, stay silent", "Do not say which side you think is right",
-		`"other": ""}], "reason": "", "settle": ""}`, `"stake": ""`, "Measure both sides the same way", "only a person's decision settles it",
+		`"own": {"text": ""}}], "reason": "", "settle": "", "condition": ""}`, `"stake": ""`, "Measure both sides the same way", "only a person's decision settles it",
 		`In "reason", "stake" and "settle", mark as a deduction what no text says`, "give the id of any third text",
 		"prefer neither.\n  - In ", "in the language you are answering in",
 		"in the place of your quote from it, and nothing else", "which way it goes", "When the answer can differ by case",
@@ -138,6 +138,26 @@ func TestDreamNotesSources_FencedHeadingsAndNoDecisionSection(t *testing.T) {
 	for _, not := range []string{"Not shown.", "Written freely", "D-0003"} {
 		if strings.Contains(got, not) {
 			t.Errorf("the sources hold %q", not)
+		}
+	}
+}
+
+// F-0740 crit. 1
+func TestBuildDreamNotes_TheRequestAsksWhenEachSideHolds(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: "Alpha body."})
+	_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"condition": ""`, `"own": {"text": "", "gist": "", "removed": [""]}`, `"own": {"text": ""}`,
+		`"condition" is one sentence`, "the case in which it holds", "written in the two texts or in a file you opened",
+		"where it comes from", `leave "condition" and "own" out`, "never a way out of the question",
+		`then "settle" does not repeat what each text would say`,
+	} {
+		if !strings.Contains(parts[0], want) {
+			t.Errorf("the request lacks %q", want)
 		}
 	}
 }
