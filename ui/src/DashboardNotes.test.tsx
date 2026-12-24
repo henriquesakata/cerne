@@ -63,7 +63,9 @@ describe('Dashboard — as notas semana a semana', () => {
 
   // F-0737 crit. 4, 5
   it('mostra por semana os cards que responderam, e sem resposta nunca é zero', () => {
-    show()
+    const { container } = show()
+    // each bar of the utility chart says its number
+    expect([...container.querySelectorAll('.costs-beside-total')].map((e) => e.textContent)).toEqual(['3', '2', '1'])
     const use = lines(USE)
     // the week before the first answer is not in the chart
     expect(use).toHaveLength(2)

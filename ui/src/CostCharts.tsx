@@ -297,9 +297,22 @@ export function WeekColumns({
                   </text>
                 )}
                 {beside &&
-                  parts.map((part, k, all) => (
-                    <rect key={part} className={seg(part)} x={cx - width / 2 + (k * width) / all.length} y={COL_BASE - h(w.byRole[part])} width={width / all.length - 1} height={h(w.byRole[part])} />
-                  ))}
+                  parts.map((part, k, all) => {
+                    const one = width / all.length
+                    const x = cx - width / 2 + k * one
+                    const y = COL_BASE - h(w.byRole[part])
+                    return (
+                      <g key={part}>
+                        <rect className={seg(part)} x={x} y={y} width={one - 1} height={h(w.byRole[part])} />
+                        {/* its number, where the bar has room for it */}
+                        {one >= 14 && (
+                          <text className="costs-week-total costs-beside-total" x={x + one / 2} y={y - 5} textAnchor="middle">
+                            {fmt(w.byRole[part])}
+                          </text>
+                        )}
+                      </g>
+                    )
+                  })}
                 {!beside && parts.map((part) => {
                   const size = h(w.byRole[part])
                   const gap = at > 0 ? GAP : 0
