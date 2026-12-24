@@ -698,3 +698,20 @@ func TestDreamCheck_ACaseOnBothSides(t *testing.T) {
 		t.Errorf("accept: %v", err)
 	}
 }
+
+// F-0736 crit. 6: a card that no longer exists holds nothing; one that cannot
+// be read still holds (TestDreamCheck_AnUnreadCardHolds).
+func TestDreamCheck_AGoneCardHoldsNothing(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(repo, "entities", "features", got.ID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	cards, err := dreamCheckCards(repo)
+	if err != nil || cards["N-0001"].open != "" || cards["N-0001"].err != nil {
+		t.Errorf("%+v %v", cards["N-0001"], err)
+	}
+}

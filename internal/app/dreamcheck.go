@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -256,6 +257,9 @@ func dreamCheckCards(repoDir string) (map[string]dreamCheckCard, error) {
 			continue
 		}
 		f, err := store.LoadFeature(repoDir, e.EntityID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue // a card that is gone asks for nothing
+		}
 		for _, id := range heirs(e.Payload["target"]) {
 			c := out[id]
 			if err != nil { // the rule is not lost for a card that did not open
