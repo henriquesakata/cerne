@@ -503,7 +503,7 @@ func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason 
 			after += utf8.RuneCountInString(strings.TrimSpace(body))
 		}
 		if file != nil {
-			edit = dreamEachEdit(repoDir, projDir, *file, rename(file.Own.Text))
+			edit = dreamEachEdit(repoDir, projDir, *file, rename(file.Own.Text), rename)
 		}
 		n := strconv.Itoa(len(ids))
 		fields := map[string]string{"keep": dreamKeepBoth, "created": strings.Join(ids, ","), "notes_out": n, "notes_in": n}

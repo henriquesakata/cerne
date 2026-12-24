@@ -331,7 +331,7 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 // dreamDecisionRecord is the commands that put text, a whole new decision, in
 // the place of decision id; nil when text is only a fragment: a "# "
 // title and a Decision section make it whole (F-0740).
-func dreamDecisionRecord(repoDir, id, text string) []string {
+func dreamDecisionRecord(repoDir, id, text string, rename func(string) string) []string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	title, ok := strings.CutPrefix(strings.TrimSpace(first), "# ")
 	if _, decides := decisionSection(rest); !ok || !decides {
@@ -344,6 +344,23 @@ func dreamDecisionRecord(repoDir, id, text string) []string {
 		record += ` "` + title + `"`
 	}
 	record += " --file <file>"
+	// The tags and links of the old one, or it leaves the context of the tasks
+	// that one served. A link that no longer resolves would refuse the command.
+	old, _ := store.LoadDecision(repoDir, id)
+	var informs []string
+	for _, to := range old.Informs {
+		if ok, err := validateInforms(repoDir, []string{rename(to)}); err == nil {
+			informs = append(informs, ok...)
+		}
+	}
+	for _, f := range []struct {
+		flag   string
+		values []string
+	}{{"--facet", old.Facets}, {"--component", old.Components}, {"--informs", informs}} {
+		if len(f.values) > 0 {
+			record += " " + f.flag + " " + strings.Join(f.values, ",")
+		}
+	}
 	// The old one is still live, so the guard would refuse it; --force only when
 	// nothing else is like the new title.
 	all, _ := store.LoadAllDecisions(repoDir)
@@ -361,14 +378,14 @@ func dreamDecisionRecord(repoDir, id, text string) []string {
 
 // dreamEachEdit is what a person does about the side of "each in its case" that
 // is not a note and is to say text.
-func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string) string {
+func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string, rename func(string) string) string {
 	const until = "Until you do, the old text still contradicts the new note."
 	if !dreamDecisionID.MatchString(s.ID) {
 		return fmt.Sprintf("%s says this with your edit: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s %s\n%s",
 			s.ID, dreamQuoteLine(repoDir, projDir, s), flatSpaces(s.Quote), until, dreamYours, text)
 	}
 	how := "Record it with 'cerne decision new' and run 'cerne decision supersede " + s.ID + ` --by D-NNNN --reason "each in its case"'. What it would say:`
-	if cmds := dreamDecisionRecord(repoDir, s.ID, text); cmds != nil {
+	if cmds := dreamDecisionRecord(repoDir, s.ID, text, rename); cmds != nil {
 		how = "Save the text below to a file and run these, with the id the first one prints in place of D-NNNN:\n  " + strings.Join(cmds, "\n  ")
 	}
 	return fmt.Sprintf("%s gives way to a new decision, which you record. %s %s %s\n%s", s.ID, until, dreamYours, how, text)
@@ -389,7 +406,7 @@ func seeDreamSide(repoDir, projDir string, s store.DreamSide) DreamSideSeen {
 		d, _ := store.LoadDecision(repoDir, s.ID)
 		seen.Title = d.Title
 		if s.Own != nil {
-			seen.Record = dreamDecisionRecord(repoDir, s.ID, s.Own.Text)
+			seen.Record = dreamDecisionRecord(repoDir, s.ID, s.Own.Text, func(id string) string { return id })
 		}
 	default:
 		seen.Line = dreamQuoteLine(repoDir, projDir, s)

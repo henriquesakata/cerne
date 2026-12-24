@@ -429,7 +429,7 @@ func TestDreamDecisionRecord(t *testing.T) {
 		"the section in a fence": {"# Freeze by case\n\n## Context\n\n```\n## Decision\n```", nil},
 	} {
 		repo, _, _, _ := conflictFixture(t)
-		if got := dreamDecisionRecord(repo, "D-0001", c.text); !slices.Equal(got, c.want) {
+		if got := dreamDecisionRecord(repo, "D-0001", c.text, asIs); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
@@ -450,7 +450,7 @@ func TestDreamDecisionRecord_ForceOnlyForTheOldOne(t *testing.T) {
 		repo, proj, _, _ := conflictFixture(t)
 		conflictDecision(t, repo, proj, "D-0002", "active", "## Decision\n\nAnother one.\n", time.Now())
 		setDecision(t, repo, proj, "D-0002", func(d *store.Decision) { d.Title = c.other })
-		got := dreamDecisionRecord(repo, "D-0001", "# "+c.title+"\n\n## Decision\n\nBoth.")
+		got := dreamDecisionRecord(repo, "D-0001", "# "+c.title+"\n\n## Decision\n\nBoth.", asIs)
 		if len(got) != 2 || strings.HasSuffix(got[0], " --force") != c.force {
 			t.Errorf("%s: %q", name, got)
 		}
@@ -503,5 +503,23 @@ func TestFilterDreamNotes_ConflictEachInItsCaseRedactedSide(t *testing.T) {
 		if len(kept) != 1 || kept[0].When != "" || kept[0].Sides[1].Own != nil {
 			t.Errorf("%s: kept %+v, dropped %v", other["id"], kept, dropped)
 		}
+	}
+}
+
+func asIs(id string) string { return id }
+
+// F-0740 crit. 7: the new decision keeps the tags and the links of the old one,
+// or it would leave the context of the tasks that one served.
+func TestDreamDecisionRecord_KeepsTagsAndLinks(t *testing.T) {
+	repo, proj, _, _ := conflictFixture(t)
+	setDecision(t, repo, proj, "D-0001", func(d *store.Decision) {
+		d.Facets, d.Components, d.Informs = []string{"infra", "process"}, []string{"deploy"}, []string{"N-0001", "F-9999"}
+	})
+	got := dreamDecisionRecord(repo, "D-0001", "# Hotfix windows\n\n## Decision\n\nBoth.", func(id string) string {
+		return strings.Replace(id, "N-0001", "N-0002", 1) // a replaced note
+	})
+	// F-9999 is gone: naming it would make the command refuse
+	if want := `cerne decision new "Hotfix windows" --file <file> --facet infra,process --component deploy --informs N-0002`; len(got) != 2 || got[0] != want {
+		t.Errorf("%q, want %q", got, want)
 	}
 }
