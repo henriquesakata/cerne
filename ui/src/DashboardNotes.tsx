@@ -109,7 +109,7 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
           weeks.map((w) => column(w, { total: w.chars ?? 0, empty: w.chars === null })),
           { describe: (c) => `${title(weeks[of(c)])}: ${size(weeks[of(c)])}`, emptyMark: '—' },
         )}
-        {answered && (
+        {since !== '' && (
           <>
             {chart(
               m.use,

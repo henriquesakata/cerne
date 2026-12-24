@@ -138,6 +138,14 @@ describe('Dashboard — as notas semana a semana', () => {
     expect(document.querySelectorAll('.costs-mark').length).toBeGreaterThan(0)
   })
 
+  // F-0737 crit. 5, 9
+  it('com respostas só antes do período, o gráfico fica, com as semanas sem resposta', () => {
+    show({ answers_since: '2026-01-05', weeks: history.weeks.map((w) => ({ ...w, answers: null })) })
+    expect(lines(USE)).toHaveLength(3)
+    for (const l of lines(USE)) expect(l).toContain('sem resposta')
+    expect(screen.getByText(/menos notas, sozinho/)).toBeInTheDocument()
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()
