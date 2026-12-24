@@ -323,7 +323,7 @@ func TestAcceptDream_QuoteWithTwoPassages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(done.Edit, "edit line 3,") {
+	if !strings.Contains(done.Edit, "from line 3 on, replace \"") {
 		t.Errorf("edit %q", done.Edit)
 	}
 }

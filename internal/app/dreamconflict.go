@@ -241,7 +241,7 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
 			loser.ID, yours, loser.ID, winner.ID, winner.Other)
 	}
-	return fmt.Sprintf("%s was not changed: edit line %d, which says \"%s\", and commit it yourself. %s What it would say:\n%s",
+	return fmt.Sprintf("%s was not changed: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s\n%s",
 		loser.ID, dreamQuoteLine(repoDir, projDir, loser), flatSpaces(loser.Quote), yours, winner.Other)
 }
 

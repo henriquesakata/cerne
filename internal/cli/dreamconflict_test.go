@@ -49,7 +49,7 @@ func TestDreamConflict_PendingAndKeep(t *testing.T) {
 	for _, want := range []string{
 		"#1  conflict  N-0001 / N-0002  Is Tuesday the only deploy day?", `N-0001 (Alpha) says: "Deploy only on Tuesdays."`, `N-0002 (Bravo) says: "Deploy on any day of the week."`,
 		"if N-0001 holds, N-0002 is replaced by:", "      | Deploy on Tuesdays.", "left out: any day", "if CLAUDE.md holds, N-0001 is replaced by:",
-		"#2  conflict  N-0001 / CLAUDE.md", "if N-0001 holds, edit CLAUDE.md line 3 yourself (cerne does not change it):",
+		"#2  conflict  N-0001 / CLAUDE.md", "if N-0001 holds, edit CLAUDE.md yourself (cerne does not change it): from line 3 on, put this in the place of the words quoted above:",
 		`CLAUDE.md says: "Deploy when the pipeline is green."`,
 		"choose: cerne dream accept 2 --keep N-0001", "choose: cerne dream accept 2 --keep CLAUDE.md",
 		`both hold (the proposal leaves, both texts stay): cerne dream reject 2 --reason "both hold"`,
@@ -86,10 +86,10 @@ func TestDreamConflict_PendingAndKeep(t *testing.T) {
 		t.Errorf("batch: %v\n%s", err, out)
 	}
 	out, err = execCerne(t, "dream", "accept", "2", "--keep", "N-0001", "--dir", projDir)
-	if err != nil || !strings.Contains(out, "#2 accepted: N-0001 holds") || !strings.Contains(out, "CLAUDE.md was not changed: edit line 3") {
+	if err != nil || !strings.Contains(out, "#2 accepted: N-0001 holds") || !strings.Contains(out, "CLAUDE.md was not changed: from line 3 on, replace") {
 		t.Errorf("accept against a file: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, `which says "Deploy when the pipeline is green."`) {
+	if !strings.Contains(out, `replace "Deploy when the pipeline is green."`) {
 		t.Errorf("the quote keeps its line break:\n%s", out)
 	}
 	out, err = execCerne(t, "dream", "accept", "1", "--keep", "N-0002", "--dir", projDir)
@@ -121,5 +121,18 @@ func TestPrintDreamNote_ConflictWithoutStake(t *testing.T) {
 	got := b.String()
 	if strings.Contains(got, "if it holds:") || strings.Contains(got, "to find out:") || !strings.Contains(got, `says: "Two lines."`) || !strings.Contains(got, "cerne dream accept 3 --keep N-0001") {
 		t.Errorf("%s", got)
+	}
+}
+
+// F-0735 crit. 6: a decision that would lose comes with the command that
+// replaces it, before the person answers.
+func TestPrintDreamNote_ConflictWithADecisionShowsTheCommand(t *testing.T) {
+	var b strings.Builder
+	v := app.DreamView{DreamProposal: store.DreamProposal{N: 3, Kind: "conflict", Target: "N-0001", From: store.DreamFromNotes, Scope: "project",
+		Sides: []store.DreamSide{{ID: "N-0001", Quote: "One.", Other: "x"}, {ID: "D-0002", Quote: "Two.", Other: "y"}}}}
+	v.SidesSeen = make([]app.DreamSideSeen, 2)
+	printDreamNote(&b, v)
+	if want := `then: cerne decision supersede D-0002 --by D-NNNN --reason "N-0001 holds"`; !strings.Contains(b.String(), want) {
+		t.Errorf("lacks %q:\n%s", want, b.String())
 	}
 }

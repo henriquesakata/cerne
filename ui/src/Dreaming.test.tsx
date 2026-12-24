@@ -668,7 +668,7 @@ it('shows a contradiction with the question, both quotes side by side and three 
   expect(within(p).getByRole('heading', { level: 2 })).toHaveTextContent('Is Tuesday the only deploy day?')
   expect(within(p).getByText('Deploy only on Tuesdays.', { selector: 'q' })).toBeInTheDocument()
   expect(within(p).getByText('Deploy when green.', { selector: 'q' })).toBeInTheDocument()
-  expect(p).toHaveTextContent('CLAUDE.md does not change: edit line 12 yourself')
+  expect(p).toHaveTextContent('CLAUDE.md does not change: edit it yourself. From line 12 on, put this in the place of the words quoted above:')
   expect(p).toHaveTextContent('N-0001 would then say')
   expect(p).toHaveTextContent('Tuesdays only')
   const answers = within(p).getAllByRole('button')
@@ -716,7 +716,7 @@ it('sends the side that holds, and says what the person still edits', async () =
   await screen.findByText('Aceita: vale N-0001.')
   expect(screen.getByText('A edição é sua: o cerne não a faz, e esta proposta não vai lembrar de novo.')).toBeInTheDocument()
   expect(decideDream).toHaveBeenCalledWith('7', 'accept', '', 'N-0001')
-  expect(screen.getByText(/CLAUDE\.md não muda: edite a linha 12/)).toBeInTheDocument()
+  expect(screen.getByText(/CLAUDE\.md não muda: edite você mesmo\. A partir da linha 12, ponha isto no lugar do trecho citado acima:/)).toBeInTheDocument()
   expect(screen.getByText('Deploy when the pipeline is green, on Tuesdays.')).toBeInTheDocument()
 })
 

@@ -373,10 +373,11 @@ func printDreamConflict(out io.Writer, v app.DreamView) {
 			block(s.Other)
 			fmt.Fprintf(out, "      gist: %s\n      left out: %s\n", s.Gist, dreamList(s.Removed, "; "))
 		case strings.HasPrefix(other, "D-"):
-			fmt.Fprintf(out, "    if %s holds, %s stays as it is (cerne does not change a decision). What it would say:\n", s.ID, other)
+			fmt.Fprintf(out, "    if %s holds, %s stays as it is (cerne does not change a decision). What a new one would say:\n", s.ID, other)
 			block(s.Other)
+			fmt.Fprintf(out, "      then: cerne decision supersede %s --by D-NNNN --reason \"%s holds\"\n", other, s.ID)
 		default:
-			fmt.Fprintf(out, "    if %s holds, edit %s line %d yourself (cerne does not change it):\n", s.ID, other, v.SidesSeen[1-i].Line)
+			fmt.Fprintf(out, "    if %s holds, edit %s yourself (cerne does not change it): from line %d on, put this in the place of the words quoted above:\n", s.ID, other, v.SidesSeen[1-i].Line)
 			block(s.Other)
 		}
 	}
