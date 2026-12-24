@@ -312,7 +312,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 		Short: "List the open dream proposals with their count",
 		Long: "Lists the open proposals of the project's queue and of this machine's personal one: number, kind, target, in how many sessions " +
 			"the pattern showed up, and the start of the text. One of the pass over the notes (cerne dream --notes) shows its reason, its proof, what the new text leaves out, the use of the note, who still cites it, and the text before and after; " +
-			"the sums of that pass open the list, and a proposal whose note changed since is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
+			"the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, err := resolvePaths(*dir)
@@ -339,7 +339,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 			}
 			printDreamNotesSums(out, open)
 			for _, v := range open {
-				if v.From == store.DreamFromNotes {
+				if v.From == store.DreamFromNotes || v.Stale() {
 					printDreamNote(out, v)
 					continue
 				}
@@ -420,7 +420,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			"it prints the text to keep in your agent's memory and the folder of that memory. An out-of-date instruction proposal replaces " +
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
 			"Several numbers (cerne dream accept 3 5 7) are applied one by one, each in its own commit: one that fails is said and does not stop the others, and the command ends in error. " +
-			"A proposal of 'cerne dream --notes' whose note changed since the pass is stale and refused. Only a person runs it.",
+			"A proposal of 'cerne dream --notes' whose note changed since the pass, or any that would take out a note no longer active, is stale and refused. Only a person runs it.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			refs, err := dreamRefs(args)

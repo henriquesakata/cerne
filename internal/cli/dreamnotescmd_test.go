@@ -243,6 +243,23 @@ func TestDreamPending_ShowsWhatANotesProposalWouldDo(t *testing.T) {
 	}
 }
 
+// B-0166: a proposal of the sessions whose note left is marked stale in pending.
+func TestDreamPending_MarksAStaleProposalOfTheSessions(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation", "Alpha body.")
+	p := store.DreamProposal{N: 1, Kind: "retire", Target: "N-0001", Scope: "project", Text: "Not true any more.", Count: 3, Sessions: []string{"s1", "s2", "s3"}, Status: store.DreamOpen}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{p})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.TransitionNote(repoDir, projDir, "N-0001", "", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "dream", "pending", "--dir", projDir); err != nil || !strings.Contains(out, "#1  retire  N-0001  Alpha  stale: N-0001 is no longer active") {
+		t.Errorf("pending: %v\n%s", err, out)
+	}
+}
+
 // F-0724 crit. 8: the terminal says what only the repeated note had.
 func TestPrintDreamNote_WhatIsLost(t *testing.T) {
 	v := app.DreamView{DreamProposal: store.DreamProposal{N: 1, Kind: "retire", Target: "N-0002", Why: "duplicate", Proof: []store.DreamProof{{Note: "N-0001"}}, From: store.DreamFromNotes},

@@ -38,11 +38,19 @@ const (
 const dreamWhyDuplicate = "duplicate"
 
 // DreamStale is the first thing p stands on that is no longer what the pass
-// over the notes read, with why: a note it changes or quotes, or an entity
-// whose text lost the quote (its state is not looked at). Both are "" while p
-// holds, and always for a proposal of the sessions. Nothing is stored: it is
-// worked out on every read (F-0724).
+// read, with why: a note it changes or quotes, or an entity whose text lost the
+// quote (its state is not looked at). A proposal of the sessions recorded no
+// text, so only a note it would take out and that already left counts (B-0166).
+// Both are "" while p holds. Nothing is stored: it is worked out on every read
+// (F-0724).
 func DreamStale(repoDir string, p store.DreamProposal) (id, why string) {
+	if p.From != store.DreamFromNotes && slices.Contains([]string{"supersede", "merge", "retire"}, p.Kind) {
+		for _, id := range dreamTargets(p) {
+			if !dreamNoteTarget(repoDir, id, true) {
+				return id, DreamStaleInactive
+			}
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(p.NoteHashes)) {
 		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteActive {
 			return id, DreamStaleInactive
@@ -70,12 +78,9 @@ func DreamStaleText(note, why string) string {
 	return note + " changed after the pass"
 }
 
-// checkDreamStale is what the write of a notes proposal runs inside the backend
-// lock, on the backend's latest state; nil for a proposal of the sessions.
+// checkDreamStale is what the write of a proposal that takes a note out runs
+// inside the backend lock, on the backend's latest state.
 func checkDreamStale(repoDir string, p store.DreamProposal) func() error {
-	if p.From != store.DreamFromNotes {
-		return nil
-	}
 	return func() error {
 		if note, why := DreamStale(repoDir, p); why != "" {
 			return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamStaleText(note, why), DreamLabel(p))

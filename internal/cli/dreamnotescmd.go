@@ -158,7 +158,8 @@ func printDreamNotesSums(out io.Writer, views []app.DreamView) {
 // the Dreaming screen opens with as many (citedFilesMax in Dreaming.tsx).
 const dreamCitedFilesMax = 5
 
-// printDreamNote is one proposal of the pass over the notes as a person decides it.
+// printDreamNote is one proposal of the pass over the notes as a person decides
+// it, or a stale one of either pass.
 func printDreamNote(out io.Writer, v app.DreamView) {
 	title := v.TargetTitle
 	if v.Title != "" {

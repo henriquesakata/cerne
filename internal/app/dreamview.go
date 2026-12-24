@@ -31,8 +31,8 @@ type DreamLost struct {
 }
 
 // DreamView is an open proposal with what a person decides it with: the text it
-// would change and, for one of the pass over the notes (F-0724), why it is
-// stale, the use of its notes and who still cites them.
+// would change, why it is stale and, for one of the pass over the notes
+// (F-0724), the use of its notes and who still cites them.
 type DreamView struct {
 	store.DreamProposal
 	Current string `json:"current"`
