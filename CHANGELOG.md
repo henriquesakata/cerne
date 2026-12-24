@@ -140,7 +140,7 @@ Everything not listed here needs no action.
   took someone running `cerne mirror sync`.
 - **The record of what a card used is on by default** and goes only to your
   backend. A person turns it off with
-  `cerne settings set usage.card_record false`.
+  `cerne settings set usage.card_record false --scope project`.
 - **A command cut short by `| head`** now runs to the end and returns its own
   exit code instead of 141. The ones that run until stopped, such as
   `cerne ui` and `cerne feature wait`, still end with their reader.
