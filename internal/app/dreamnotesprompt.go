@@ -118,6 +118,22 @@ cerne checks every quote before a person sees the proposal, and drops the ones t
 - where a note below shows [redacted], cerne hid something shaped like a secret: do not quote that line, and do not merge or shorten that note.
 `
 
+// dreamConflictAnswer is the "conflict" kind (F-0735). A false alarm costs the
+// person who decides, so most of it says what is not one.
+const dreamConflictAnswer = `- conflict: two texts in force say opposite things, so an agent does what it happens to read first. A person decides which one holds: you point and ask. Do not say which side you think is right, in "question", in "reason" or anywhere else, and do not try to find out.
+  - "question": one neutral sentence that names both answers, for someone who has not opened either text.
+  - "reason": why both cannot be right at once.
+  - "sides": exactly two, each with "id" (a note's N- id, an active decision's D- id, or an instruction file's path as written below), "quote" (copied exactly from that side's text, 300 characters at most) and "other": what the OTHER side becomes if this side holds. When the other side is a note, "other" is its whole new body in markdown, changing only what the contradiction needs, with "gist" and "removed" as in supersede. When the other side is a decision or an instruction file, "other" is what the person would write there instead; cerne changes neither.
+  - At least one side is a note. A conflict has no "target".
+  It is a conflict only when both texts speak about the same thing, for the same case and the same time, and nobody can obey or believe both. Before you propose one, name to yourself a concrete situation where following one text breaks the other. If you cannot, it is not one. These are NOT contradictions:
+  - a general rule and its exception, when either text declares it or one is plainly a special case of the other;
+  - texts about different versions, tools, platforms, environments, parts of the code or scopes, even in the same words;
+  - an erratum of a note that corrects its own body: the newer words hold, so shorten the note with "supersede", with that one id;
+  - two texts that say the same in other words, or one that says more than the other;
+  - a text that tells what happened in the past beside one that says what to do now.
+  In doubt, stay silent: a false alarm takes a person's attention for nothing. Name the pair in left_out if it deserves a look.
+`
+
 // dreamNotesPrompts is the request of each part.
 func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components, runbooks []string, sources, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
@@ -142,12 +158,12 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread boo
 	out := make([]string, len(parts))
 	for i, part := range parts {
 		var b strings.Builder
-		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, and the ones that should show up somewhere else. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
+		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, and the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
 		b.WriteString(dreamNotesCriterion + dreamCardsCriterion(cardsUnread))
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}
-		b.WriteString("\n" + dreamNotesAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
+		b.WriteString("\n" + dreamNotesAnswer + dreamConflictAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
 		fmt.Fprintf(&b, "\nComponents the project uses: %s\n", orNone(strings.Join(components, ", ")))
 		fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
@@ -157,6 +173,7 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
 {"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
+{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "other": ""}], "reason": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 

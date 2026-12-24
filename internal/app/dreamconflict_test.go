@@ -89,3 +89,22 @@ func TestBuildDreamNotes_InstructionsAndDecisions(t *testing.T) {
 		t.Errorf("a file over the budget: the cut is not said")
 	}
 }
+
+// F-0735 crit. 2, 3
+func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: "Alpha body."})
+	_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": ""`, `"other"`,
+		"exception", "different versions", "platforms", "scopes", "erratum of a note that corrects its own body", `"supersede"`,
+		"In doubt, stay silent", "Do not say which side you think is right",
+	} {
+		if !strings.Contains(parts[0], want) {
+			t.Errorf("the request lacks %q", want)
+		}
+	}
+}
