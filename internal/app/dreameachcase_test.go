@@ -428,9 +428,46 @@ func TestDreamDecisionRecord(t *testing.T) {
 		"context alone":        {"# Freeze by case\n\n## Context\n\nTwo cases.", nil},
 		"the section in a fence": {"# Freeze by case\n\n## Context\n\n```\n## Decision\n```", nil},
 	} {
-		if got := dreamDecisionRecord("D-0001", "Title of D-0001", c.text); !slices.Equal(got, c.want) {
+		repo, _, _, _ := conflictFixture(t)
+		if got := dreamDecisionRecord(repo, "D-0001", c.text); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+// F-0740 crit. 7: --force only passes over the decision being replaced; with
+// another one like the new title, the guard is left to say so.
+func TestDreamDecisionRecord_ForceOnlyForTheOldOne(t *testing.T) {
+	for name, c := range map[string]struct {
+		other, title string
+		force        bool
+	}{
+		"only the old one":   {"Unrelated subject", "Title of D-0001", true},
+		"a third one too":    {"Title of D-0001", "Title of D-0001", false},
+		"only a third one":   {"Freeze by case", "Freeze by case", false},
+		"none is like it":    {"Unrelated subject", "Hotfix windows", false},
+	} {
+		repo, proj, _, _ := conflictFixture(t)
+		conflictDecision(t, repo, proj, "D-0002", "active", "## Decision\n\nAnother one.\n", time.Now())
+		setDecision(t, repo, proj, "D-0002", func(d *store.Decision) { d.Title = c.other })
+		got := dreamDecisionRecord(repo, "D-0001", "# "+c.title+"\n\n## Decision\n\nBoth.")
+		if len(got) != 2 || strings.HasSuffix(got[0], " --force") != c.force {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func setDecision(t *testing.T, repo, proj, id string, f func(*store.Decision)) {
+	t.Helper()
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) {
+		d, err := store.LoadDecision(repo, id)
+		if err != nil {
+			return "", err
+		}
+		f(&d)
+		return "cerne: decision", store.SaveDecision(repo, d)
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/dupmatch"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -328,9 +329,9 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 }
 
 // dreamDecisionRecord is the commands that put text, a whole new decision, in
-// the place of decision id, titled old; nil when text is only a fragment: a "# "
+// the place of decision id; nil when text is only a fragment: a "# "
 // title and a Decision section make it whole (F-0740).
-func dreamDecisionRecord(id, old, text string) []string {
+func dreamDecisionRecord(repoDir, id, text string) []string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	title, ok := strings.CutPrefix(strings.TrimSpace(first), "# ")
 	if _, decides := decisionSection(rest); !ok || !decides {
@@ -343,7 +344,16 @@ func dreamDecisionRecord(id, old, text string) []string {
 		record += ` "` + title + `"`
 	}
 	record += " --file <file>"
-	if dupmatch.SimilarTitles(title, old) { // the old one is still live: the guard would refuse
+	// The old one is still live, so the guard would refuse it; --force only when
+	// nothing else is like the new title.
+	all, _ := store.LoadAllDecisions(repoDir)
+	var like []string
+	for _, o := range all {
+		if o.State == domain.DecisionActive && dupmatch.SimilarTitles(title, o.Title) {
+			like = append(like, o.ID)
+		}
+	}
+	if slices.Equal(like, []string{id}) {
 		record += " --force"
 	}
 	return []string{record, "cerne decision supersede " + id + ` --by D-NNNN --reason "each in its case"`}
@@ -357,9 +367,8 @@ func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string) stri
 		return fmt.Sprintf("%s says this with your edit: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s %s\n%s",
 			s.ID, dreamQuoteLine(repoDir, projDir, s), flatSpaces(s.Quote), until, dreamYours, text)
 	}
-	d, _ := store.LoadDecision(repoDir, s.ID)
 	how := "Record it with 'cerne decision new' and run 'cerne decision supersede " + s.ID + ` --by D-NNNN --reason "each in its case"'. What it would say:`
-	if cmds := dreamDecisionRecord(s.ID, d.Title, text); cmds != nil {
+	if cmds := dreamDecisionRecord(repoDir, s.ID, text); cmds != nil {
 		how = "Save the text below to a file and run these, with the id the first one prints in place of D-NNNN:\n  " + strings.Join(cmds, "\n  ")
 	}
 	return fmt.Sprintf("%s gives way to a new decision, which you record. %s %s %s\n%s", s.ID, until, dreamYours, how, text)
@@ -380,7 +389,7 @@ func seeDreamSide(repoDir, projDir string, s store.DreamSide) DreamSideSeen {
 		d, _ := store.LoadDecision(repoDir, s.ID)
 		seen.Title = d.Title
 		if s.Own != nil {
-			seen.Record = dreamDecisionRecord(s.ID, d.Title, s.Own.Text)
+			seen.Record = dreamDecisionRecord(repoDir, s.ID, s.Own.Text)
 		}
 	default:
 		seen.Line = dreamQuoteLine(repoDir, projDir, s)
